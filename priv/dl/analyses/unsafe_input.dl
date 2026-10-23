@@ -1275,8 +1275,7 @@ code_caller_export(id, e, via) :- sink_export(id, e, via), code_fed(id).
 
 sink_export_reach(id, e) :-
   exposed_sink(id, func, _, _, _),
-  sink_callers.reaches(func, e, d),
-  d > 0,
+  sink_callers.calls(func, e, _),
   api_export(e).
 
 // Suppress redundant evidence frames for exports forwarding to a higher arity of

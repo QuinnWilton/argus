@@ -55,5 +55,5 @@ task_program_reach.limit(4).
 orphaned_os_process(owner, kill, how, start, program, api, via) :-
   kills_task(owner, kill, p, how),
   process_start(start, _, p, "spawn", body),
-  task_program_reach.reaches(body, via, _),
+  task_program_reach.reaches(body, via),
   port_program_call(program, via, api).

@@ -183,13 +183,17 @@
 }
 
 // Depth-bounded reachability for nearby dependencies. For example, limit(3) covers
-// terminate, its cleanup helper and that helper's API call.
+// terminate, its cleanup helper and that helper's API call. `calls` holds the functions
+// one call or more from a root, at the fewest calls; `reaches` adds the roots.
 .comp ForwardBoundedCallReach {
   .decl root(root: symbol, func: symbol)
   .decl limit(count: number)
-  .decl reaches(root: symbol, func: symbol, depth: number)
-  reaches(r, f, 0) :- root(r, f).
-  reaches(r, h, d + 1) :- reaches(r, g, d), limit(n), d < n, call_edge(g, h).
+  .decl calls(root: symbol, func: symbol, depth: number)
+  .decl reaches(root: symbol, func: symbol)
+  calls(r, h, 1) :- root(r, g), limit(n), n > 0, call_edge(g, h).
+  calls(r, h, min(d + 1)) :- calls(r, g, d), limit(n), d < n, call_edge(g, h).
+  reaches(r, f) :- root(r, f).
+  reaches(r, f) :- calls(r, f, _).
 }
 
 // Forward reach along paths without a guard of the requested kind. `guarded` cuts call
@@ -251,7 +255,10 @@
 .comp BackwardBoundedCallReach {
   .decl root(root: symbol, func: symbol)
   .decl limit(count: number)
-  .decl reaches(root: symbol, func: symbol, depth: number)
-  reaches(r, f, 0) :- root(r, f).
-  reaches(r, g, d + 1) :- reaches(r, h, d), limit(n), d < n, call_edge(g, h).
+  .decl calls(root: symbol, func: symbol, depth: number)
+  .decl reaches(root: symbol, func: symbol)
+  calls(r, g, 1) :- root(r, h), limit(n), n > 0, call_edge(g, h).
+  calls(r, g, min(d + 1)) :- calls(r, h, d), limit(n), d < n, call_edge(g, h).
+  reaches(r, f) :- root(r, f).
+  reaches(r, f) :- calls(r, f, _).
 }

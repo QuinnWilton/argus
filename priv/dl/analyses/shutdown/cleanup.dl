@@ -72,7 +72,7 @@ writes_on_shutdown(t, id) :-
 
 writes_on_shutdown(t, id) :-
   terminate_callback(t, _, _),
-  terminate_reach.reaches(t, via, _),
+  terminate_reach.reaches(t, via),
   via != t,
   impure_call(id, via, _, _, "write").
 
@@ -115,7 +115,7 @@ cleanup_candidate(mod, id) :-
 
 cleanup_candidate(mod, id) :-
   terminate_callback(t, mod, _),
-  terminate_reach.reaches(t, via, _),
+  terminate_reach.reaches(t, via),
   impure_call(id, via, _, "ets", "write").
 
 // A named table created by init/1 remains owned until exit when its fully known options
@@ -177,7 +177,7 @@ does_unclassified_work(t, id) :-
 
 does_unclassified_work(t, id) :-
   terminate_callback(t, _, _),
-  terminate_reach.reaches(t, via, _),
+  terminate_reach.reaches(t, via),
   via != t,
   unknown_call(id, via, api, _),
   !structural_call(api).

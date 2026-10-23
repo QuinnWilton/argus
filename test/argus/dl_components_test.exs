@@ -61,7 +61,7 @@ defmodule Argus.DlComponentsTest do
   out("forward_set", f) :- forward_set.reaches(f).
   out("forward_same", f) :- forward_same.reaches("a", f).
   out("forward_cut", f) :- forward_cut.reaches("e", f).
-  out("bounded", f) :- bounded.reaches("a", f, _).
+  out("bounded", f) :- bounded.reaches("a", f).
   """
 
   setup %{tmp_dir: dir} do

@@ -132,7 +132,7 @@ tree_member(root, mod) :- dynamic_child(sup, mod, _), sup != "dynamic", tree_mem
 
 terminate_stops_children(mod) :-
   terminate_callback(func, mod, _),
-  (via = func ; teardown_reach.reaches(func, via, _)),
+  (via = func ; teardown_reach.reaches(func, via)),
   supervisor_management_call(_, via, _, op, _),
   stopping_supervisor_operation(op).
 
@@ -143,7 +143,7 @@ terminate_stops_children(mod) :-
 
 terminate_stops_child(mod, child) :-
   terminate_callback(func, mod, _),
-  (via = func ; teardown_reach.reaches(func, via, _)),
+  (via = func ; teardown_reach.reaches(func, via)),
   process_signal_var(id, via, "stop", _, _),
   stop_lands_on(id, via, child).
 
