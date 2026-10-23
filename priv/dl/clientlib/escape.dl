@@ -66,21 +66,22 @@
     !takes_somewhere(f, r),
     !runs_elsewhere(f, g).
 
-  // An unguarded path from root to callee, at depth calls. `first` is its initial call
-  // in the root; no handler on the path catches raise.
-  .decl reaches(root: symbol, raise: symbol, callee: symbol, depth: number, first: symbol)
+  // An unguarded path from root to callee within sixteen calls, the shortest such path
+  // `depth` calls long. `first` is its initial call in the root; no handler on the path
+  // catches raise.
+  .decl reaches(root: symbol, raise: symbol, callee: symbol, first: symbol, depth: number)
 
-  reaches(f, r, g, 1, call) :- root(f, r), call_instr(f, g, call), !site_takes(call, f, r).
-  reaches(f, r, g, 1, "") :- root(f, r), open_fun_edge(f, g, r).
+  reaches(f, r, g, call, 1) :- root(f, r), call_instr(f, g, call), !site_takes(call, f, r).
+  reaches(f, r, g, "", 1) :- root(f, r), open_fun_edge(f, g, r).
 
-  reaches(f, r, h, d + 1, first) :-
-    reaches(f, r, g, d, first),
+  reaches(f, r, h, first, min(d + 1)) :-
+    reaches(f, r, g, first, d),
     d < 16,
     call_instr(g, h, call),
     !site_takes(call, g, r).
 
-  reaches(f, r, h, d + 1, first) :-
-    reaches(f, r, g, d, first),
+  reaches(f, r, h, first, min(d + 1)) :-
+    reaches(f, r, g, first, d),
     d < 16,
     open_fun_edge(g, h, r).
 
@@ -116,7 +117,7 @@
 
   escapes_through(s, f, r, first) :-
     asked(s, g, f, r),
-    reaches(f, r, g, _, first),
+    reaches(f, r, g, first, _),
     !site_takes(s, g, r),
     !callers_take(f, r).
 
