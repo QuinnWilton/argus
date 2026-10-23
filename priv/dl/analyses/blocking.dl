@@ -83,30 +83,24 @@ enters(m, request, clause) :-
 
 // ── Timeout chain computation ────────────────────────────────────────
 
-// A request into clause `clause` of `from` reaches `to`'s server through
-// `depth` handle_call hops, for every depth up to ten.
-.decl request_chain_at(from: symbol, clause: symbol, to: symbol, depth: number)
+// A request into clause `clause` of `from` reaches `to`'s server within ten
+// handle_call hops, the shortest such chain `depth` hops long.
+.decl request_chain(from: symbol, clause: symbol, to: symbol, depth: number)
 
 // Base case: the clause itself calls `to` (depth 1).
-request_chain_at(from, clause, to, 1) :-
+request_chain(from, clause, to, 1) :-
   clause_dependency(from, clause, to, _),
   gen_server_like(to).
 
 // Extend through the clause entered in the next server. Stop at request cycles, which
 // `call_cycle` reports separately.
-request_chain_at(from, clause, to, d + 1) :-
+request_chain(from, clause, to, min(d + 1)) :-
   clause_dependency(from, clause, mid, request),
   enters(mid, request, mid_clause),
   !chain_cycle_clause(mid, mid_clause),
-  request_chain_at(mid, mid_clause, to, d),
+  request_chain(mid, mid_clause, to, d),
   from != to,
   d < 10.
-
-// The shortest chain from a clause to each server. A longer chain extends to longer
-// chains only, so the shortest is the one extending the shortest.
-.decl request_chain(from: symbol, clause: symbol, to: symbol, depth: number)
-
-request_chain(from, clause, to, min(d)) :- request_chain_at(from, clause, to, d).
 
 // One request following another, and the clauses on a cycle of them.
 .decl clause_step(mod: symbol, clause: symbol, to: symbol, to_clause: symbol)
