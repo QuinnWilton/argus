@@ -57,27 +57,24 @@ wait_site(f, m, id) :-
 // terminate's first call site. For fun edges, test the receiving call's coverage
 // (`fun_site`); use function-wide catches only when no such site exists. Spawned funs
 // are outside terminate's exception scope. Funs enter without a tracked reason.
-.decl stop_path(terminate: symbol, func: symbol, pos: number, depth: number, first: symbol)
+.decl stop_path(terminate: symbol, func: symbol, pos: number, first: symbol)
 
-stop_path(t, t, 0, 0, "") :- is_terminate(t, _).
+stop_path(t, t, 0, "") :- is_terminate(t, _).
+stop_path(t, f, pos, first) :- stop_step(t, f, pos, first, _).
 
-stop_path(t, g, arg, 1, call) :-
-  stop_path(t, t, 0, 0, _),
-  stop_call_edge(t, 0, g, arg, call).
+// Calls one or more from terminate, at the fewest calls.
+.decl stop_step(terminate: symbol, func: symbol, pos: number, first: symbol, depth: number)
 
-stop_path(t, g, -1, 1, "") :-
-  stop_path(t, t, 0, 0, _),
-  stop_fun_edge(t, 0, g).
+stop_step(t, g, arg, call, 1) :- is_terminate(t, _), stop_call_edge(t, 0, g, arg, call).
+stop_step(t, g, -1, "", 1) :- is_terminate(t, _), stop_fun_edge(t, 0, g).
 
-stop_path(t, h, arg, d + 1, first) :-
-  stop_path(t, g, pos, d, first),
-  d > 0,
+stop_step(t, h, arg, first, min(d + 1)) :-
+  stop_step(t, g, pos, first, d),
   d < 3,
   stop_call_edge(g, pos, h, arg, _).
 
-stop_path(t, h, -1, d + 1, first) :-
-  stop_path(t, g, pos, d, first),
-  d > 0,
+stop_step(t, h, -1, first, min(d + 1)) :-
+  stop_step(t, g, pos, first, d),
   d < 3,
   stop_fun_edge(g, pos, h).
 
@@ -86,7 +83,7 @@ stop_path(t, h, -1, d + 1, first) :-
 .decl stop_call_edge(func: symbol, pos: number, callee: symbol, arg: number, call: symbol)
 
 stop_call_edge(f, pos, g, arg, call) :-
-  stop_path(_, f, pos, _, _),
+  stop_path(_, f, pos, _),
   call_instr(f, g, call),
   (shutdown_runs(call, f, pos) ; !shutdown_chooses(f, pos)),
   !exit_guarded(call),
@@ -98,7 +95,7 @@ stop_call_edge(f, pos, g, arg, call) :-
 .decl stop_fun_edge(func: symbol, pos: number, callee: symbol)
 
 stop_fun_edge(f, pos, g) :-
-  stop_path(_, f, pos, _, _),
+  stop_path(_, f, pos, _),
   fun_site(f, g, call),
   !call_instr(f, g, _),
   (shutdown_runs(call, f, pos) ; !shutdown_chooses(f, pos)),
@@ -107,7 +104,7 @@ stop_fun_edge(f, pos, g) :-
   !runs_elsewhere(f, g).
 
 stop_fun_edge(f, pos, g) :-
-  stop_path(_, f, pos, _, _),
+  stop_path(_, f, pos, _),
   call_edge(f, g),
   !call_instr(f, g, _),
   !fun_site(f, g, _),
@@ -120,7 +117,7 @@ stop_fun_edge(f, pos, g) :-
 .decl stop_wait(terminate: symbol, func: symbol, mod: symbol, site: symbol)
 
 stop_wait(t, f, m, id) :-
-  stop_path(t, f, pos, _, _),
+  stop_path(t, f, pos, _),
   waits_on(f, m),
   wait_site(f, m, id),
   (shutdown_runs(id, f, pos) ; !shutdown_chooses(f, pos)),
@@ -128,7 +125,7 @@ stop_wait(t, f, m, id) :-
   !api_handed(f, pos, id, m, _, _).
 
 stop_wait(t, f, m, id) :-
-  stop_path(t, f, pos, _, _),
+  stop_path(t, f, pos, _),
   waits_on(f, m),
   wait_site(f, m, id),
   (shutdown_runs(id, f, pos) ; !shutdown_chooses(f, pos)),
@@ -137,7 +134,7 @@ stop_wait(t, f, m, id) :-
   api_waits_holding(g, arg, m).
 
 stop_wait(t, f, m, "") :-
-  stop_path(t, f, _, _, _),
+  stop_path(t, f, _, _),
   waits_on(f, m),
   !wait_site(f, m, _),
   !catches_exit(f).
@@ -147,7 +144,7 @@ stop_wait(t, f, m, "") :-
 .decl api_handed(func: symbol, pos: number, id: symbol, mod: symbol, api: symbol, arg: number)
 
 api_handed(f, pos, id, m, g, arg) :-
-  stop_path(_, f, pos, _, _),
+  stop_path(_, f, pos, _),
   shutdown_handed(id, f, pos, arg),
   call_instr(f, g, id),
   genserver_sync_api(g, m).
@@ -338,7 +335,7 @@ teardown_touches_sibling(mod, sibling, "terminate", "call_unordered", via, sup, 
 
 terminate_step(t, via, call) :-
   teardown_touches_sibling(_, _, "terminate", _, via, _, t, _, _),
-  stop_path(t, via, _, _, call),
+  stop_path(t, via, _, call),
   call != "".
 
 .decl terminate_stepped(handler: symbol, via: symbol)
