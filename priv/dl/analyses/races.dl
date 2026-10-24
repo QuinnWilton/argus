@@ -431,14 +431,10 @@ ets_accessor(g, w, "fixed") :- lone_ets_operation(g, w), operation_key(w, "liter
 
 .decl lone_ets_operation(func: symbol, operation: symbol)
 
-.decl ets_operation_rows(func: symbol, count: number)
-
-ets_operation_rows(g, count((w, name, a, b))) :- ets_operation(w, g, name, a, b).
-
 lone_ets_operation(g, w) :-
   ets_operation(w, g, name, _, _),
   name != "dynamic",
-  ets_operation_rows(g, 1),
+  count : ets_operation(w2, g, name2, a, b) = 1,
   !other_shared_operation(g).
 
 .decl other_shared_operation(func: symbol)
@@ -1450,9 +1446,9 @@ ets_harm_rank("stale_fill", 8).
 // Report one finding per write, choosing strongest harm, then least read and meeting
 // function (`OnePerWrite`). Group writes decided by the same read in one function as
 // branches of one race; keep the strongest finding and attach other sites as evidence.
-.decl ets_best_rank(func: symbol, read: symbol, write: symbol, rank: number)
+.decl ets_best_rank(func: symbol, read: symbol, write: symbol, rank: min<number>)
 
-ets_best_rank(f, r, w, min(m)) :- ets_race(_, f, _, _, r, w, k), ets_harm_rank(k, m).
+ets_best_rank(f, r, w, m) :- ets_race(_, f, _, _, r, w, k), ets_harm_rank(k, m).
 
 .init ets_writes = OnePerWrite
 
@@ -1479,9 +1475,9 @@ same_race(f, w, w2) :- ets_writes.also_writes(w, w2, f).
 
 .decl race_rank(func: symbol, read: symbol, write: symbol, rank: number)
 
-.decl same_race_rank(func: symbol, read: symbol, write: symbol, rank: number)
+.decl same_race_rank(func: symbol, read: symbol, write: symbol, rank: min<number>)
 
-same_race_rank(f, r, w, min(m)) :- same_race(f, w, w2), ets_best_rank(f, r, w2, m).
+same_race_rank(f, r, w, m) :- same_race(f, w, w2), ets_best_rank(f, r, w2, m).
 
 race_rank(f, r, w, n) :- ets_writes.reported(f, r, w, _), same_race_rank(f, r, w, n).
 
@@ -2610,9 +2606,9 @@ kind_rank("fill", 5).
 
 // Group weaker branches under the strongest race for each read and meeting function.
 // Shared reads used by different meeting functions remain separate races.
-.decl read_rank(func: symbol, read: symbol, rank: number)
+.decl read_rank(func: symbol, read: symbol, rank: min<number>)
 
-read_rank(f, r, min(m)) :- dirty_read_then_write_race(f, r, _, _, k), kind_rank(k, m).
+read_rank(f, r, m) :- dirty_read_then_write_race(f, r, _, _, k), kind_rank(k, m).
 
 // Prefer the read local to the write over a farther caller's read. Retain the outer
 // read as evidence if its data is also written back.

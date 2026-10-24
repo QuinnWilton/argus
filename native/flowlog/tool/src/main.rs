@@ -160,7 +160,7 @@ fn parse(program: &Path) -> Result<(Program, SourceMap), Failure> {
         str_intern: true,
         ..Config::default()
     };
-    match flowlog_parser::parse(path, &[] as &[&Path], &mut sources, &mut config) {
+    match flowlog_parser::parse_file(path, &[] as &[&Path], &mut sources, &mut config) {
         Ok(parsed) => Ok((parsed, sources)),
         Err(error) => Err(Failure::Program(render(&error.into(), &sources))),
     }

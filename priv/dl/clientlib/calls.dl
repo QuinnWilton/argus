@@ -213,10 +213,6 @@ tag_handler(mod, "cast", tag) :-
   callback_tag(h, "handle_cast", tag),
   handle_cast_function(mod, h).
 
-.decl tag_handler_count(kind: symbol, tag: symbol, count: number)
-
-tag_handler_count(kind, tag, count(h)) :- tag_handler(h, kind, tag).
-
 // Generic tags such as :get and :stop cannot identify a server, even if only one
 // matching handler is visible.
 .decl generic_tag(tag: symbol)
@@ -259,10 +255,6 @@ referred_handler(fm, kind, tag, mod) :-
   tag_handler(mod, kind, tag),
   module_refers(fm, mod).
 
-.decl referred_handler_count(from_mod: symbol, kind: symbol, tag: symbol, count: number)
-
-referred_handler_count(fm, kind, tag, count(h)) :- referred_handler(fm, kind, tag, h).
-
 // Use tag inference only if points-to did not resolve this site. A concrete target
 // overrides a conflicting tag guess and is not marked inferred.
 .decl tag_resolved_site(id: symbol, func: symbol, kind: symbol, mod: symbol)
@@ -280,7 +272,7 @@ tag_resolved_site(id, func, kind, mod) :-
   call_tag(id, func, kind, tag),
   function_def(func, fm, _, _, _),
   referred_handler(fm, kind, tag, mod),
-  referred_handler_count(fm, kind, tag, 1),
+  count : referred_handler(fm, kind, tag, h) = 1,
   fm != mod,
   !pointsto_resolved(id, func, kind).
 
@@ -289,7 +281,7 @@ tag_resolved_site(id, func, kind, mod) :-
 tag_resolved_site(id, func, kind, mod) :-
   call_tag(id, func, kind, tag),
   tag_handler(mod, kind, tag),
-  tag_handler_count(kind, tag, 1),
+  count : tag_handler(h, kind, tag) = 1,
   !generic_tag(tag),
   !info_tag(tag),
   function_def(func, fm, _, _, _),

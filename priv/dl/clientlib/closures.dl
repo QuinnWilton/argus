@@ -14,7 +14,7 @@ enclosing_function(f, owner) :- closure_def(mid, f), enclosing_function(mid, own
 
 sole_closure(func, closure) :-
   closure_def(func, closure),
-  closure_count(func, 1).
+  count : closure_def(func, c) = 1.
 
 // Use the closure passed at the call site. If none is identified and the function
 // builds exactly one closure, use it as a fallback for untracked term/variable

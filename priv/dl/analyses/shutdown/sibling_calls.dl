@@ -63,17 +63,17 @@ stop_path(t, t, 0, "") :- is_terminate(t, _).
 stop_path(t, f, pos, first) :- stop_step(t, f, pos, first, _).
 
 // Calls one or more from terminate, at the fewest calls.
-.decl stop_step(terminate: symbol, func: symbol, pos: number, first: symbol, depth: number)
+.decl stop_step(terminate: symbol, func: symbol, pos: number, first: symbol, depth: min<number>)
 
 stop_step(t, g, arg, call, 1) :- is_terminate(t, _), stop_call_edge(t, 0, g, arg, call).
 stop_step(t, g, -1, "", 1) :- is_terminate(t, _), stop_fun_edge(t, 0, g).
 
-stop_step(t, h, arg, first, min(d + 1)) :-
+stop_step(t, h, arg, first, d + 1) :-
   stop_step(t, g, pos, first, d),
   d < 3,
   stop_call_edge(g, pos, h, arg, _).
 
-stop_step(t, h, -1, first, min(d + 1)) :-
+stop_step(t, h, -1, first, d + 1) :-
   stop_step(t, g, pos, first, d),
   d < 3,
   stop_fun_edge(g, pos, h).

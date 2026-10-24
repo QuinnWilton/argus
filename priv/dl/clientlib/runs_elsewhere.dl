@@ -43,7 +43,7 @@ runs_elsewhere(f, g) :-
 runs_elsewhere(f, g) :-
   hands_funs_off(f),
   held_closure(f, g),
-  held_closures(f, 1),
+  count : held_closure(f, h) = 1,
   !call_instr(f, g, _).
 
 // A retained function is not run here if no consumer may invoke it inline. Functions
@@ -89,10 +89,6 @@ held_closure(f, g) :-
   hands_funs_off(f),
   fun_built(f, g),
   !fun_handed_to(f, g, _).
-
-.decl held_closures(func: symbol, count: number)
-
-held_closures(f, count(g)) :- held_closure(f, g).
 
 .decl hands_funs_off(func: symbol)
 

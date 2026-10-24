@@ -332,9 +332,9 @@ module_identity("module field").
   // The function holding the write site.
   .decl write_in(write: symbol, func: symbol)
 
-  .decl best_rank(write: symbol, rank: number)
+  .decl best_rank(write: symbol, rank: min<number>)
 
-  best_rank(w, min(m)) :- race(_, _, w, _, m).
+  best_rank(w, m) :- race(_, _, w, _, m).
 
   .decl best(func: symbol, read: symbol, write: symbol, kind: symbol)
 

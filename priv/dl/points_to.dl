@@ -76,17 +76,15 @@ points_to_budget(500000).
 
 .decl points_to_overflow(relation: symbol, rows: number, budget: number)
 
-.decl var_points_to_rows(count: number)
+points_to_overflow("var_points_to", n, b) :-
+  points_to_budget(b),
+  n = count : var_points_to(f, k, s, x),
+  n >= b.
 
-var_points_to_rows(count((f, k, s, x))) :- var_points_to(f, k, s, x).
-
-.decl field_points_to_rows(count: number)
-
-field_points_to_rows(count((o, sel, x))) :- field_points_to(o, sel, x).
-
-points_to_overflow("var_points_to", n, b) :- points_to_budget(b), var_points_to_rows(n), n >= b.
-
-points_to_overflow("field_points_to", n, b) :- points_to_budget(b), field_points_to_rows(n), n >= b.
+points_to_overflow("field_points_to", n, b) :-
+  points_to_budget(b),
+  n = count : field_points_to(o, sel, x),
+  n >= b.
 
 .output points_to_overflow(filename="points_to_overflow.csv")
 

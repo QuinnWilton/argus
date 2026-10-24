@@ -96,9 +96,9 @@ secret_rank("token", 3).
 // The field holds a secret, of the most severe kind its name names.
 .decl holds_secret(mod: symbol, field: symbol, kind: symbol)
 
-.decl strongest_secret(mod: symbol, field: symbol, rank: number)
+.decl strongest_secret(mod: symbol, field: symbol, rank: min<number>)
 
-strongest_secret(mod, field, min(r)) :- named_for_secret(mod, field, other), secret_rank(other, r).
+strongest_secret(mod, field, r) :- named_for_secret(mod, field, other), secret_rank(other, r).
 
 holds_secret(mod, field, kind) :-
   named_for_secret(mod, field, kind),

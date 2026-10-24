@@ -69,18 +69,18 @@
   // An unguarded path from root to callee within sixteen calls, the shortest such path
   // `depth` calls long. `first` is its initial call in the root; no handler on the path
   // catches raise.
-  .decl reaches(root: symbol, raise: symbol, callee: symbol, first: symbol, depth: number)
+  .decl reaches(root: symbol, raise: symbol, callee: symbol, first: symbol, depth: min<number>)
 
   reaches(f, r, g, call, 1) :- root(f, r), call_instr(f, g, call), !site_takes(call, f, r).
   reaches(f, r, g, "", 1) :- root(f, r), open_fun_edge(f, g, r).
 
-  reaches(f, r, h, first, min(d + 1)) :-
+  reaches(f, r, h, first, d + 1) :-
     reaches(f, r, g, first, d),
     d < 16,
     call_instr(g, h, call),
     !site_takes(call, g, r).
 
-  reaches(f, r, h, first, min(d + 1)) :-
+  reaches(f, r, h, first, d + 1) :-
     reaches(f, r, g, first, d),
     d < 16,
     open_fun_edge(g, h, r).

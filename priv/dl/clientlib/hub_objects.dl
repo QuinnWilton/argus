@@ -494,24 +494,16 @@ field_insensitive_call_site_target(id, g, kind, p) :- field_insensitive_process_
 
 // ── Hub objects ─────────────────────────────────────────────────────
 
-// The variables the field-insensitive pass finds holding an object, anywhere in them.
-.decl field_insensitive_holder(func: symbol, var_kind: symbol, var: symbol, object: symbol)
+// How many variables the field-insensitive pass finds holding each
+// object, anywhere in them: none, for an object no variable holds.
+.decl hub_spread(object: symbol, holders: number)
 
-field_insensitive_holder(f, sk, s, x) :- field_insensitive_points_to(f, sk, s, _, x).
-
-.decl hub_spread(object: symbol, count: number)
-
-.decl hub_holders(object: symbol, count: number)
-
-hub_holders(x, count((f, sk, s))) :- field_insensitive_holder(f, sk, s, x).
-
-hub_spread(x, n) :- object(x), hub_holders(x, n).
-hub_spread(x, 0) :- object(x), !hub_holders(x, _).
+hub_spread(x, n) :- object(x), n = count : field_insensitive_points_to(f, sk, s, _, x).
 
 // Every variable of the program, as TermFlow names them, but literals: a
 // value spreads through variables, and a literal names its process
 // directly. Its spellings still count among a named process's holders
-// (hub_holders), so a name spelled in many functions weighs toward a hub
+// (hub_spread), so a name spelled in many functions weighs toward a hub
 // more than its spread through values alone would.
 .decl program_var(func: symbol, var_kind: symbol, var: symbol)
 
@@ -521,14 +513,9 @@ program_var(f, "load", l) :- stage_mode("selective"), field_load(f, l, _, _, _).
 program_var(f, "term", o) :- stage_mode("selective"), term_allocation(f, o, _, _, _).
 program_var(f, "result", c) :- stage_mode("selective"), call_result_var(c, f, _).
 
-.decl program_var_count(count: number)
+.decl program_var_count(vars: number)
 
-.decl program_var_rows(count: number)
-
-program_var_rows(count((f, sk, s))) :- program_var(f, sk, s).
-
-program_var_count(n) :- stage_mode("selective"), program_var_rows(n).
-program_var_count(0) :- stage_mode("selective"), !program_var_rows(_).
+program_var_count(n) :- stage_mode("selective"), n = count : program_var(f, sk, s).
 
 .decl hub_object(object: symbol)
 

@@ -62,10 +62,11 @@ defmodule Argus.Clientlib.TagResolutionTest do
           Argus.Test.Fixtures.TagServerB,
           Argus.Test.Fixtures.TagProxy
         ],
-        ["tag_handler_count", "tag_resolved_call"]
+        ["tag_handler", "tag_resolved_call"]
       )
 
-    assert ["call", ":shared_status", "2"] in results["tag_handler_count"]
+    handlers = for [mod, "call", ":shared_status"] <- results["tag_handler"], do: mod
+    assert length(handlers) == 2
 
     refute Enum.any?(results["tag_resolved_call"], fn [func, _kind, _mod] ->
              func == "Argus.Test.Fixtures.TagProxy:status/1"
@@ -75,11 +76,12 @@ defmodule Argus.Clientlib.TagResolutionTest do
   test "a generic tag names no server even with one handler", %{tmp_dir: tmp_dir} do
     results =
       solve(tmp_dir, [Argus.Test.Fixtures.TagGetServer, Argus.Test.Fixtures.TagGenericClient], [
-        "tag_handler_count",
+        "tag_handler",
         "tag_resolved_call"
       ])
 
-    assert ["call", ":get", "1"] in results["tag_handler_count"]
+    handlers = for [mod, "call", ":get"] <- results["tag_handler"], do: mod
+    assert handlers == ["Argus.Test.Fixtures.TagGetServer"]
     assert results["tag_resolved_call"] == []
   end
 

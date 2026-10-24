@@ -113,9 +113,3 @@ param_field(g, p, s) :-
 .include "ways_in.dl"
 // Code the program did not write: library_written.
 .include "generated.dl"
-
-// How many closures a function creates — the shape a transaction body or
-// a pure higher-order function is recognised by.
-.decl closure_count(func: symbol, count: number)
-
-closure_count(func, count(c)) :- closure_def(func, c).

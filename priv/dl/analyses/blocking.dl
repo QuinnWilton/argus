@@ -85,7 +85,7 @@ enters(m, request, clause) :-
 
 // A request into clause `clause` of `from` reaches `to`'s server within ten
 // handle_call hops, the shortest such chain `depth` hops long.
-.decl request_chain(from: symbol, clause: symbol, to: symbol, depth: number)
+.decl request_chain(from: symbol, clause: symbol, to: symbol, depth: min<number>)
 
 // Base case: the clause itself calls `to` (depth 1).
 request_chain(from, clause, to, 1) :-
@@ -94,7 +94,7 @@ request_chain(from, clause, to, 1) :-
 
 // Extend through the clause entered in the next server. Stop at request cycles, which
 // `call_cycle` reports separately.
-request_chain(from, clause, to, min(d + 1)) :-
+request_chain(from, clause, to, d + 1) :-
   clause_dependency(from, clause, mid, request),
   enters(mid, request, mid_clause),
   !chain_cycle_clause(mid, mid_clause),
@@ -121,9 +121,9 @@ chain_cycle_clause(m, c) :- clause_reach(m, c, m, c).
 
 // A request into `from`'s handle_call/3 waits on `to`'s server through
 // `depth` handle_call hops: the shortest chain, from any clause of from.
-.decl waits_through_chain(from: symbol, to: symbol, depth: number)
+.decl waits_through_chain(from: symbol, to: symbol, depth: min<number>)
 
-waits_through_chain(from, to, min(d)) :- request_chain(from, _, to, d).
+waits_through_chain(from, to, d) :- request_chain(from, _, to, d).
 
 // ── Output: timeout chain risk ───────────────────────────────────────
 
@@ -655,7 +655,9 @@ direct_caller(caller_mod, server, f) :-
 
 .decl direct_callers(server: symbol, callers: number)
 
-direct_callers(server, count(c)) :- direct_caller(c, server, _).
+direct_callers(server, n) :-
+  direct_caller(_, server, _),
+  n = count : direct_caller(c, server, _).
 
 // Whether the callers share one process
 //
@@ -788,7 +790,7 @@ may_give_up(m) :- direct_caller(_, m, f), sync_dependency_timeout(f, m, ms), ms 
 may_give_up(m) :- direct_caller(_, m, f), !sync_dependency_timeout(f, m, _).
 
 // The number of modules calling each such server directly.
-.decl sync_call_fan_in(target_mod: symbol, count: number, waits: symbol)
+.decl sync_call_fan_in(target_mod: symbol, callers: number, waits: symbol)
 .output sync_call_fan_in
 
 sync_call_fan_in(target_mod, cnt, waits) :-
@@ -1446,19 +1448,16 @@ catches_any_tuple_exit(id, f) :- catch_tuple_tag(id, f, "*", "*").
 //
 // At confidence 0.8 or above, a peer classified as answering every call within the node
 // lowers the severity of infinity and cast-call findings. Peers depending on external
-// activity retain their severity. Targets resolve through module or registered name.
-.decl answers_at(target: symbol, permille: number)
+// activity retain their severity. Targets resolve through module or registered name,
+// at the most confident of their priors.
+.decl answers_at(target: symbol, permille: max<number>)
 
 answers_at(m, p) :- prior_answers("server", m, _, _, p).
 answers_at(name, p) :- named_process(m, name), prior_answers("server", m, _, _, p).
 
 .decl answering_peer(target: symbol, permille: number)
 
-.decl answers_at_most(target: symbol, permille: number)
-
-answers_at_most(t, max(q)) :- answers_at(t, q).
-
-answering_peer(t, p) :- answers_at_most(t, p), p >= 800.
+answering_peer(t, p) :- answers_at(t, p), p >= 800.
 
 .decl answered_chain(from: symbol, to: symbol, kind: symbol)
 

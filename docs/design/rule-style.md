@@ -45,10 +45,25 @@ usual operators and functors, with these differences.
   as add them. `mix argus.gen.dl` writes the
   schema's declarations this way.
 - There are no ADTs, records, `inline` relations or subsumption. A tagged value
-  is a tuple whose first field is the tag, such as `("top", field)`, and a
-  "keep only the best row" rule is a head aggregate.
-- Aggregates appear only in a rule's head: `count_of(x, count(y)) :- ...`. To
-  aggregate inside a body, give the aggregate its own relation and join it.
+  is a tuple whose first field is the tag, such as `("top", field)`.
+- A relation that keeps only its best row per group declares that column a
+  lattice: `.decl calls(root: symbol, func: symbol, depth: min<number>)` holds
+  the least `depth` for each `root` and `func` (`max<number>` the greatest),
+  and its rules derive candidates, `calls(r, h, d + 1) :- calls(r, g, d), ...`.
+  A lattice may be recursive. A relation has at most one lattice column, and
+  it is a number: a `symbol` lattice parses, but its compiled engine does not
+  build.
+- An aggregate is an expression in a rule's body: `n = count : { a(x, y), b(y) }`,
+  `s = sum w : e(x, w)`, or `min`, `max` and `mean` over a target. A lone atom
+  drops the braces, and the braces hold positive atoms and comparisons only.
+  A variable bound outside the braces groups the aggregate; the others range
+  inside it. It counts the distinct bindings of the variables the braces name,
+  not their rows: `count : r(x, _)` is one for each `x`, unlike Soufflé.
+  `count` and `sum` answer 0 for a group with no match, so
+  `hub_spread(x, n) :- object(x), n = count : holder(f, x).` gives every object
+  a row. An aggregate cannot read a relation of its own recursion.
+- `count`, `sum`, `min`, `max` and `mean` are keywords: no relation, column or
+  variable takes those names.
 - An atom's arguments are variables, constants or `_`. Bind an expression first,
   as in `next = n + 1, reaches(next)`.
 - A negated atom's variables are bound by the rule's positive atoms, not taken

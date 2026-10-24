@@ -37,9 +37,22 @@ defmodule Argus.FlowLogTest do
   open(x, y) :- reach(x, y), !blocked(y).
   .output open
 
-  .decl heaviest(x: symbol, w: number)
-  heaviest(x, max(w)) :- weight(x, w).
+  .decl heaviest(x: symbol, w: max<number>)
+  heaviest(x, w) :- weight(x, w).
   .output heaviest
+
+  .decl hops(x: symbol, y: symbol, d: min<number>)
+  hops(x, y, 1) :- edge(x, y).
+  hops(x, z, d + 1) :- hops(x, y, d), edge(y, z).
+  .output hops
+
+  .decl fanout(x: symbol, n: number)
+  fanout(x, n) :- blocked(x), n = count : edge(x, y).
+  .output fanout
+
+  .decl edge_count(n: number)
+  edge_count(n) :- n = count : edge(x, y).
+  .output edge_count
 
   .decl source(x: symbol)
   source(x) :- edge(x, _).
@@ -93,7 +106,7 @@ defmodule Argus.FlowLogTest do
       assert %{name: "weight", file: "weight.facts", columns: ["symbol", "number"]} in manifest.inputs
 
       assert Enum.map(manifest.outputs, & &1.file) |> Enum.sort() ==
-               ~w(heaviest.csv open.csv reach.csv source.facts)
+               ~w(edge_count.csv fanout.csv heaviest.csv hops.csv open.csv reach.csv source.facts)
 
       assert %{name: "reach", columns: [%{"name" => "x", "type" => _} | _]} =
                Enum.find(manifest.relations, &(&1.name == "reach"))
@@ -191,7 +204,10 @@ defmodule Argus.FlowLogTest do
       assert results == %{
                "reach" => [["a", "b"], ["a", "c"], ["b", "c"]],
                "open" => [["a", "b"]],
-               "heaviest" => [["a", "7"], ["b", "1"]]
+               "heaviest" => [["a", "7"], ["b", "1"]],
+               "hops" => [["a", "b", "1"], ["a", "c", "2"], ["b", "c", "1"]],
+               "fanout" => [["c", "0"]],
+               "edge_count" => [["2"]]
              }
 
       # A `.facts` output is a file for another program to read, not a result.
@@ -325,7 +341,10 @@ defmodule Argus.FlowLogTest do
 
         inputs = Map.new(~w(edge blocked weight), &{&1, Path.join(v1, "#{&1}.facts")})
         assert {:ok, first} = Engine.commit(engine, out1, inputs, %{}, 60_000)
-        assert Enum.sort(first.written) == ~w(heaviest.csv open.csv reach.csv source.facts)
+
+        assert Enum.sort(first.written) ==
+                 ~w(edge_count.csv fanout.csv heaviest.csv hops.csv open.csv reach.csv source.facts)
+
         assert read!(out1, "reach.csv") == [["a", "b"], ["a", "c"], ["b", "c"]]
 
         # Drop b -> c: the reachability through it is retracted.
@@ -342,12 +361,14 @@ defmodule Argus.FlowLogTest do
                    60_000
                  )
 
-        assert Enum.sort(second.written) == ~w(open.csv reach.csv source.facts)
+        assert Enum.sort(second.written) ==
+                 ~w(edge_count.csv hops.csv open.csv reach.csv source.facts)
+
         assert second.inputs["edge"] == %{"rows" => 1, "added" => 0, "removed" => 1}
         assert read!(out2, "reach.csv") == [["a", "b"]]
         assert read!(out2, "open.csv") == [["a", "b"]]
 
-        # Block b: only `open` moves.
+        # Block b: only `open` moves, and b's fan-out, none, appears.
         v3 = facts!(Path.join(tmp, "v3"), blocked: [["b"]])
         out3 = Path.join(tmp, "out3")
         File.mkdir_p!(out3)
@@ -361,11 +382,12 @@ defmodule Argus.FlowLogTest do
                    60_000
                  )
 
-        assert third.written == ["open.csv"]
+        assert Enum.sort(third.written) == ["fanout.csv", "open.csv"]
         assert read!(out3, "open.csv") == []
+        assert read!(out3, "fanout.csv") == [["b", "0"]]
       end
 
-      # Recursion, negation and an aggregate, under any sequence of edits:
+      # Recursion, negation, lattices and aggregates, under any sequence of edits:
       # what a kept engine holds after each commit (the outputs it wrote,
       # and those it kept) is what a new engine finds from the same facts.
       property "agrees with a solve from scratch after every commit", %{
@@ -424,7 +446,7 @@ defmodule Argus.FlowLogTest do
         assert {:ok, %{written: written}} =
                  Engine.commit(engine, tmp, %{}, %{}, 60_000, rewrite: true)
 
-        assert length(written) == 4
+        assert length(written) == 7
       end
 
       test "a previous file that is not what the engine holds is refused",
@@ -583,7 +605,9 @@ defmodule Argus.FlowLogTest do
       put = fn rows -> elem(Blob.put(store, Argus.Tsv.encode(rows)), 1) end
       {edge1, edge2} = {put.([["a", "b"]]), put.([["a", "b"], ["b", "c"]])}
       {blocked, weight} = {put.([]), put.([])}
-      outputs = ~w(heaviest.csv open.csv reach.csv source.facts)
+
+      outputs =
+        ~w(edge_count.csv fanout.csv heaviest.csv hops.csv open.csv reach.csv source.facts)
 
       spec = fn ->
         {:ok,

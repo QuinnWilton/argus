@@ -12,7 +12,8 @@
 //! compared, computed with, or written out.
 //!
 //! Every input argus hosts is `mutable`, so every collection here carries
-//! signed weights, and every relation is a set (each head is deduplicated).
+//! signed weights, and every relation is a set (each head is deduplicated,
+//! or for a lattice relation merged to its best value per group).
 //! Results are the compiled engine's; only `ord`, which numbers symbols in
 //! the order they were first seen, may differ, as it may between two runs
 //! of a compiled engine.
@@ -703,6 +704,51 @@ enum Step {
         key: Vec<Expr>,
         value: Vec<Expr>,
     },
+    /// An aggregate expression's answer per group of `matches`, the
+    /// braces' matches keyed by their group, then mapped: the expressions
+    /// read the group's key and the answer, the answer row's one value.
+    Aggregate {
+        matches: u64,
+        groups: Groups,
+        output: u64,
+        op: Agg,
+        /// The matches' value column aggregated; none for a count.
+        target: Option<usize>,
+        key: Vec<Expr>,
+        value: Vec<Expr>,
+        preds: Vec<Pred>,
+    },
+}
+
+/// The groups an aggregate answers over no matches.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+enum Groups {
+    /// None: a group without a match has no answer (`min`, `max`).
+    None,
+    /// The one empty group, for a count or sum without a group key.
+    Unit,
+    /// Every key of this key-only collection, for a grouped count or sum.
+    Of(u64),
+}
+
+/// The aggregates the generic engine computes.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+enum Agg {
+    Count,
+    Sum,
+    Min,
+    Max,
+}
+
+impl Agg {
+    fn name(self) -> &'static str {
+        match self {
+            Agg::Count => "count",
+            Agg::Sum => "sum",
+            Agg::Min => "min",
+            Agg::Max => "max",
+        }
+    }
 }
 
 /// `share_maps` over one scope's steps: the outputs of the maps folded
@@ -719,6 +765,14 @@ fn share_in_scope(mut steps: Vec<&mut Step>, elsewhere: &HashSet<u64>) -> HashSe
             Step::Join { left, right, .. } | Step::Antijoin { left, right, .. } => {
                 joined_only.entry(*left).or_insert(true);
                 joined_only.entry(*right).or_insert(true);
+            }
+            Step::Aggregate {
+                matches, groups, ..
+            } => {
+                joined_only.insert(*matches, false);
+                if let Groups::Of(groups) = groups {
+                    joined_only.insert(*groups, false);
+                }
             }
         }
     }
@@ -843,7 +897,7 @@ fn share_in_scope(mut steps: Vec<&mut Step>, elsewhere: &HashSet<u64>) -> HashSe
                     *left = *shared;
                 }
             }
-            Step::Map { .. } => {}
+            Step::Map { .. } | Step::Aggregate { .. } => {}
         }
     }
     folded
@@ -921,45 +975,22 @@ impl std::fmt::Debug for Shape {
 }
 
 /// A relation a stratum binds: the union of its earlier binding (when it
-/// has one) and its head collections, deduplicated, then aggregated.
+/// has one) and its head collections, deduplicated, or, for a lattice
+/// relation, merged.
 #[derive(Debug, Serialize, Deserialize)]
 struct Head {
     relation: u64,
     earlier: bool,
     parts: Vec<u64>,
-    aggregate: Option<Aggregate>,
+    lattice: Option<Merge>,
 }
 
-/// The aggregates the generic engine computes.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-enum Agg {
-    Count,
-    Sum,
-    Min,
-    Max,
-}
-
+/// A lattice relation's merge: of the rows that agree on every other
+/// column, the one with the least (or greatest) number at `position`.
 #[derive(Debug, Serialize, Deserialize)]
-struct Aggregate {
-    op: Agg,
+struct Merge {
     position: usize,
-    arity: usize,
-}
-
-impl Aggregate {
-    /// A count or sum with no group answers zero over no rows, as the
-    /// compiled engine's does.
-    fn seeded(&self) -> bool {
-        self.arity == 1 && matches!(self.op, Agg::Count | Agg::Sum)
-    }
-}
-
-impl Stratum {
-    fn seeds(&self) -> bool {
-        self.heads
-            .iter()
-            .any(|h| h.aggregate.as_ref().is_some_and(Aggregate::seeded))
-    }
+    greatest: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -988,7 +1019,7 @@ impl Recursion {
             .flat_map(|step| match step {
                 Step::Join { left, right, .. } => vec![*left, *right],
                 Step::Antijoin { right, .. } => vec![*right],
-                Step::Map { .. } => vec![],
+                Step::Map { .. } | Step::Aggregate { .. } => vec![],
             })
             .collect()
     }
@@ -1093,13 +1124,15 @@ fn column(data_type: &DataType) -> Result<Column, String> {
 impl Plan {
     fn new(program: &Program, planner: &ProgramPlanner) -> Result<Self, String> {
         let mut types: HashMap<u64, (Vec<Ty>, Vec<Ty>)> = HashMap::new();
-        let declared = |fp: u64| -> Result<Vec<Ty>, String> {
-            let relation = program
+        let relation = |fp: u64| {
+            program
                 .relations()
                 .iter()
                 .find(|r| r.fingerprint() == fp)
-                .ok_or_else(|| format!("planner error: no relation 0x{fp:016x}"))?;
-            relation.data_type().iter().map(Ty::of).collect()
+                .ok_or_else(|| format!("planner error: no relation 0x{fp:016x}"))
+        };
+        let declared = |fp: u64| -> Result<Vec<Ty>, String> {
+            relation(fp)?.data_type().iter().map(Ty::of).collect()
         };
 
         let mut inputs = Vec::new();
@@ -1168,36 +1201,28 @@ impl Plan {
             idbs.sort_by_key(|(fp, _)| **fp);
             for (idb, parts) in idbs {
                 let row = declared(*idb)?;
-                let aggregate = match stratum.idb_to_aggregation_map().get(idb) {
-                    Some((op, position, arity)) => {
-                        let ty = row.get(*position).cloned().ok_or_else(|| {
-                            "planner error: an aggregate past the relation's end".to_string()
-                        })?;
-                        let op = match (op, &ty) {
-                            (AggregationOperator::Count, _) => Agg::Count,
-                            (AggregationOperator::Sum, Ty::Num) => Agg::Sum,
-                            (AggregationOperator::Min, Ty::Num) => Agg::Min,
-                            (AggregationOperator::Max, Ty::Num) => Agg::Max,
-                            (op, ty) => {
-                                return Err(format!(
-                                    "the generic engine has no `{op}` over {ty:?} columns"
-                                ));
-                            }
-                        };
-                        Some(Aggregate {
-                            op,
-                            position: *position,
-                            arity: *arity,
-                        })
-                    }
+                let lattice = match relation(*idb)?.lattice() {
                     None => None,
+                    // FlowLog's engines merge numbers only: a symbol
+                    // lattice parses, but its engine does not compile.
+                    Some((position, _)) if row.get(position) != Some(&Ty::Num) => {
+                        return Err(format!(
+                            "the lattice column of `{}` is not a number; FlowLog merges \
+                             only numbers",
+                            relation(*idb)?.raw_name()
+                        ));
+                    }
+                    Some((position, lattice)) => Some(Merge {
+                        position,
+                        greatest: matches!(lattice, flowlog_parser::Lattice::Max),
+                    }),
                 };
                 types.insert(*idb, (Vec::new(), row));
                 heads.push(Head {
                     relation: *idb,
                     earlier: false,
                     parts: parts.clone(),
-                    aggregate,
+                    lattice,
                 });
             }
             strata.push(Stratum {
@@ -1341,10 +1366,35 @@ impl Plan {
                     output,
                     ..
                 } => (*output, format!("({} ▷ {})", name(right), name(left))),
+                Step::Aggregate {
+                    matches,
+                    output,
+                    op,
+                    ..
+                } => (*output, format!("{}({})", op.name(), name(matches))),
             };
             labels.entry(output).or_insert(label);
         }
         self.labels = labels;
+    }
+
+    /// Whether a count or sum without a group key reads the unit row.
+    fn needs_unit(&self) -> bool {
+        self.strata.iter().any(|stratum| {
+            stratum
+                .prelude
+                .iter()
+                .chain(stratum.recursion.iter().flat_map(|r| r.body.iter()))
+                .any(|step| {
+                    matches!(
+                        step,
+                        Step::Aggregate {
+                            groups: Groups::Unit,
+                            ..
+                        }
+                    )
+                })
+        })
     }
 
     /// A head folds in its relation's earlier binding when an input or an
@@ -1384,6 +1434,7 @@ fn step(tx: &Transformation, types: &mut HashMap<u64, (Vec<Ty>, Vec<Ty>)>) -> Re
             | Transformation::KvToKv { .. }
             | Transformation::JnToKv { .. }
             | Transformation::NJnToKv { .. }
+            | Transformation::AggToKv { .. }
     );
     let flow = tx.flow();
     let compile_all = |args: &[ArithmeticArgument], t: &Types<'_>| {
@@ -1506,6 +1557,88 @@ fn step(tx: &Transformation, types: &mut HashMap<u64, (Vec<Ty>, Vec<Ty>)>) -> Re
                     output: output.fingerprint(),
                     key,
                     value,
+                },
+                key_types,
+                value_types,
+            )
+        }
+        Transformation::AggToRow {
+            input: (matches, groups),
+            ..
+        }
+        | Transformation::AggToKv {
+            input: (matches, groups),
+            ..
+        } => {
+            let TransformationFlow::Aggregate {
+                operator,
+                target,
+                ty,
+                ..
+            } = flow
+            else {
+                return Err("planner error: an aggregate step without an aggregate".into());
+            };
+            let (match_key, match_value) = of(matches.fingerprint(), types)?;
+            let answer = Ty::of(ty)?;
+            let op = match (operator, &answer) {
+                (AggregationOperator::Count, Ty::Num) => Agg::Count,
+                (AggregationOperator::Sum, Ty::Num) => Agg::Sum,
+                (AggregationOperator::Min, Ty::Num) => Agg::Min,
+                (AggregationOperator::Max, Ty::Num) => Agg::Max,
+                (op, _) => {
+                    return Err(format!(
+                        "the generic engine computes no `{op}` answering a `{ty}`"
+                    ));
+                }
+            };
+            let target = match target {
+                None => None,
+                Some(TransformationArgument::KV((false, i)))
+                    if match_value.get(*i) == Some(&Ty::Num) =>
+                {
+                    Some(*i)
+                }
+                Some(other) => {
+                    return Err(format!(
+                        "planner error: an aggregate's target {other} is not a number the \
+                         matches hold"
+                    ));
+                }
+            };
+            let groups = match groups {
+                Some(groups) => Groups::Of(groups.fingerprint()),
+                None if operator.defined_on_empty() && match_key.is_empty() => Groups::Unit,
+                None => Groups::None,
+            };
+            let answer = [answer];
+            let t = Types {
+                shape: Shape::Kv,
+                key: &match_key,
+                value: &answer,
+                right_value: &[],
+            };
+            let (key, key_types) = if keyed {
+                split(compile_all(flow.key(), &t)?)
+            } else {
+                (Vec::new(), Vec::new())
+            };
+            let (value, value_types) = if keyed && output.is_k_only() {
+                (Vec::new(), Vec::new())
+            } else {
+                split(compile_all(flow.value(), &t)?)
+            };
+            let preds = predicates(flow, &t)?;
+            (
+                Step::Aggregate {
+                    matches: matches.fingerprint(),
+                    groups,
+                    output: output.fingerprint(),
+                    op,
+                    target,
+                    key,
+                    value,
+                    preds,
                 },
                 key_types,
                 value_types,
@@ -1791,15 +1924,19 @@ struct Env<'scope, T: Time> {
     arranged: HashMap<u64, Arr<'scope, T>>,
     keys: HashMap<u64, Keys<'scope, T>>,
     labels: &'static HashMap<u64, String>,
+    /// One empty row, from the first epoch on: the group a count or sum
+    /// without a group key answers zero for over no matches.
+    unit: Option<Coll<'scope, T>>,
 }
 
 impl<'scope, T: Time> Env<'scope, T> {
-    fn new(labels: &'static HashMap<u64, String>) -> Self {
+    fn new(labels: &'static HashMap<u64, String>, unit: Option<Coll<'scope, T>>) -> Self {
         Env {
             collections: HashMap::new(),
             arranged: HashMap::new(),
             keys: HashMap::new(),
             labels,
+            unit,
         }
     }
 
@@ -2019,17 +2156,80 @@ fn build_step<'scope, T: Time>(env: &mut Env<'scope, T>, step: &'static Step) {
                 });
             env.bind(*output, kept);
         }
+        Step::Aggregate {
+            matches,
+            groups,
+            output,
+            op,
+            target,
+            key,
+            value,
+            preds,
+        } => {
+            let name = env.label(*output);
+            // A group's members: its matches, and for a count or sum, the
+            // group itself, with no match, to answer zero for.
+            let members = env.get(*matches).map(|(k, v)| (k, Some(v)));
+            let members = match groups {
+                Groups::None => members,
+                Groups::Unit => members.concat(
+                    env.unit
+                        .clone()
+                        .expect("a unit row for a count or sum without a group key")
+                        .map(|(k, _)| (k, None)),
+                ),
+                Groups::Of(groups) => members.concat(env.get(*groups).map(|(k, _)| (k, None))),
+            };
+            let (op, target) = (*op, *target);
+            let answers = members.reduce_named(
+                &format!("Aggregate {name}"),
+                move |_group: &Row,
+                      input: &[(&Option<Row>, Diff)],
+                      output: &mut Vec<(Row, Diff)>| {
+                    // Each distinct match counts once, whatever its weight:
+                    // FlowLog aggregates a set of matches.
+                    let present = || input.iter().filter(|(_, diff)| *diff > 0);
+                    if present().next().is_none() {
+                        return;
+                    }
+                    let matched = present().filter_map(|(m, _)| m.as_ref());
+                    let targets = present()
+                        .filter_map(|(m, _)| m.as_ref())
+                        .map(|m| number(m[target.expect("min, max and sum have a target")]));
+                    let answer = match op {
+                        Agg::Count => Some(matched.count() as i32),
+                        Agg::Sum => Some(targets.fold(0_i32, i32::wrapping_add)),
+                        Agg::Min => targets.min(),
+                        Agg::Max => targets.max(),
+                    };
+                    if let Some(answer) = answer {
+                        output.push((Row::from_slice(&[slot_of_number(answer)]), 1));
+                    }
+                },
+            );
+            let mapped = flat_map_named(answers, &name, move |(k, v)| {
+                let ctx = Ctx {
+                    key: &k,
+                    value: &v,
+                    left: &[],
+                    right: &[],
+                };
+                preds
+                    .iter()
+                    .all(|p| p.holds(&ctx))
+                    .then(|| (project(key, &ctx), project(value, &ctx)))
+            });
+            env.bind(*output, mapped);
+        }
     }
 }
 
 /// Binds `head`'s relation in `env`: its parts and its `earlier` binding,
-/// unioned and deduplicated, then aggregated. `seed` holds one empty row,
-/// for a count or sum with no group to answer zero over no rows.
+/// unioned, then deduplicated, or for a lattice relation merged.
 fn build_head<'scope, T>(
     env: &mut Env<'scope, T>,
     head: &'static Head,
     earlier: Option<Coll<'scope, T>>,
-    seed: Option<Coll<'scope, T>>,
     watch: &Watch,
 ) where
     T: Time,
@@ -2042,27 +2242,9 @@ fn build_head<'scope, T>(
     } else {
         first.concatenate(parts)
     };
-    let deduped = union
-        .arrange_named::<KeyBatcher<Kv, T, Diff>, PairBuilder<T>, PairSpine<T>>(&format!(
-            "Derivations of {}",
-            env.label(head.relation)
-        ))
-        .reduce_abelian::<_, PairBuilder<T>, PairSpine<T>, _, _>(
-            &env.label(head.relation),
-            |_row, _input, output| output.push(((), 1)),
-            |rows, row: PairRef<'_>, updates| {
-                rows.clear();
-                rows.extend(
-                    updates
-                        .drain(..)
-                        .map(|(v, t, r)| ((Pairs::into_owned(row), v), t, r)),
-                );
-            },
-        )
-        .as_collection(|row: PairRef<'_>, _: &()| Pairs::into_owned(row));
-    let bound = match &head.aggregate {
-        None => deduped,
-        Some(aggregate) => build_aggregate(deduped, aggregate, seed, &env.label(head.relation)),
+    let bound = match &head.lattice {
+        None => dedup(union, &env.label(head.relation)),
+        Some(merge) => build_merge(union, merge, &env.label(head.relation)),
     };
     // A limited relation's rows, counted as they are derived: inside a
     // loop, every iteration's changes, which sum to its rows so far.
@@ -2088,6 +2270,64 @@ fn build_head<'scope, T>(
     env.bind(head.relation, bound);
 }
 
+/// `union`'s rows, each once.
+fn dedup<'scope, T: Time>(union: Coll<'scope, T>, relation: &str) -> Coll<'scope, T> {
+    union
+        .arrange_named::<KeyBatcher<Kv, T, Diff>, PairBuilder<T>, PairSpine<T>>(&format!(
+            "Derivations of {relation}"
+        ))
+        .reduce_abelian::<_, PairBuilder<T>, PairSpine<T>, _, _>(
+            relation,
+            |_row, _input, output| output.push(((), 1)),
+            |rows, row: PairRef<'_>, updates| {
+                rows.clear();
+                rows.extend(
+                    updates
+                        .drain(..)
+                        .map(|(v, t, r)| ((Pairs::into_owned(row), v), t, r)),
+                );
+            },
+        )
+        .as_collection(|row: PairRef<'_>, _: &()| Pairs::into_owned(row))
+}
+
+/// A lattice relation's rows merged: of the rows that agree on every
+/// other column, the one whose merged column is least (or greatest). Its
+/// union is not deduplicated first, as a row held twice merges as once.
+fn build_merge<'scope, T: Time>(
+    union: Coll<'scope, T>,
+    merge: &'static Merge,
+    relation: &str,
+) -> Coll<'scope, T> {
+    let (position, greatest) = (merge.position, merge.greatest);
+    union
+        .map(move |(_, mut row)| {
+            let value = row.remove(position);
+            (row, value)
+        })
+        .reduce_named(
+            &format!("Merge {relation}"),
+            move |_group: &Row, input: &[(&u32, Diff)], output: &mut Vec<(u32, Diff)>| {
+                let present = input
+                    .iter()
+                    .filter(|(_, diff)| *diff > 0)
+                    .map(|(value, _)| number(**value));
+                let best = if greatest {
+                    present.max()
+                } else {
+                    present.min()
+                };
+                if let Some(best) = best {
+                    output.push((slot_of_number(best), 1));
+                }
+            },
+        )
+        .map(move |(mut row, value)| {
+            row.insert(position, value);
+            (Row::new(), row)
+        })
+}
+
 /// The plan's limits and the monitor counting against them.
 struct Watch {
     limits: &'static [Limit],
@@ -2103,53 +2343,6 @@ impl Watch {
     }
 }
 
-fn build_aggregate<'scope, T>(
-    rows: Coll<'scope, T>,
-    aggregate: &'static Aggregate,
-    seed: Option<Coll<'scope, T>>,
-    relation: &str,
-) -> Coll<'scope, T>
-where
-    T: Time,
-{
-    let position = aggregate.position;
-    // A group: the row without the aggregated column; its member, the
-    // column, or none for the seed.
-    let members = rows.map(move |(_, row)| {
-        let mut group = row.clone();
-        let value = group.remove(position);
-        (group, Some(value))
-    });
-    let members = match seed {
-        Some(seed) if aggregate.seeded() => members.concat(seed.map(|(_, row)| (row, None))),
-        _ => members,
-    };
-    let op = aggregate.op;
-    let reduced = members.reduce_named(
-        &format!("The groups of {relation}"),
-        move |_group: &Row, input: &[(&Option<u32>, Diff)], output: &mut Vec<(u32, Diff)>| {
-            let values = input
-                .iter()
-                .filter_map(|(value, diff)| value.map(|v| (v, *diff)));
-            let answer = match op {
-                Agg::Count => Some(values.map(|(_, d)| d).sum::<i32>()),
-                Agg::Sum => Some(values.fold(0_i32, |sum, (v, d)| {
-                    sum.wrapping_add(number(v).wrapping_mul(d))
-                })),
-                Agg::Min => values.map(|(v, _)| number(v)).min(),
-                Agg::Max => values.map(|(v, _)| number(v)).max(),
-            };
-            if let Some(answer) = answer {
-                output.push((slot_of_number(answer), 1));
-            }
-        },
-    );
-    reduced.map(move |(mut group, answer)| {
-        group.insert(position, answer);
-        (Row::new(), group)
-    })
-}
-
 /// Builds the plan's dataflow in `scope`: an input session per input
 /// relation, and each output's changes pushed into its sink.
 fn build<'scope>(
@@ -2159,7 +2352,16 @@ fn build<'scope>(
     probe: &mut ProbeHandle<Epoch>,
     watch: &Watch,
 ) -> Vec<InputSession<Epoch, Kv, Diff>> {
-    let mut env: Env<'scope, Epoch> = Env::new(&plan.labels);
+    // One empty row, on the first worker only, when a count or sum without
+    // a group key needs it.
+    let unit = plan.needs_unit().then(|| {
+        let rows = match scope.index() {
+            0 => vec![((Row::new(), Row::new()), 0, 1)],
+            _ => Vec::new(),
+        };
+        rows.to_stream(scope).as_collection()
+    });
+    let mut env: Env<'scope, Epoch> = Env::new(&plan.labels, unit);
     let mut sessions = Vec::with_capacity(plan.inputs.len());
     for input in &plan.inputs {
         let (session, collection) = scope.new_collection::<Kv, Diff>();
@@ -2170,17 +2372,11 @@ fn build<'scope>(
         for step in &stratum.prelude {
             build_step(&mut env, step);
         }
-        // One empty row from the start, for a seeded aggregate.
-        let seed = stratum.seeds().then(|| {
-            vec![((Row::new(), Row::new()), 0, 1)]
-                .to_stream(scope)
-                .as_collection()
-        });
         match &stratum.recursion {
             None => {
                 for head in &stratum.heads {
                     let earlier = head.earlier.then(|| env.get(head.relation));
-                    build_head(&mut env, head, earlier, seed.clone(), watch);
+                    build_head(&mut env, head, earlier, watch);
                 }
             }
             Some(recursion) => {
@@ -2199,8 +2395,10 @@ fn build<'scope>(
                     .filter(|fp| joined.contains(fp))
                     .map(|fp| (*fp, env.outer_arrangement(*fp)))
                     .collect();
+                let unit = env.unit.clone();
                 let left = scope.scoped::<LoopTime, _, _>("Iterative", |inner| {
-                    let mut env_in: Env<'_, LoopTime> = Env::new(&plan.labels);
+                    let mut env_in: Env<'_, LoopTime> =
+                        Env::new(&plan.labels, unit.map(|unit| unit.enter(inner)));
                     // A head unions what entered, not its feedback variable,
                     // which shares the relation's fingerprint inside.
                     let mut entered = HashMap::new();
@@ -2226,14 +2424,13 @@ fn build<'scope>(
                     for step in &recursion.body {
                         build_step(&mut env_in, step);
                     }
-                    let seed_in = seed.clone().map(|seed| seed.enter(inner));
                     for head in &stratum.heads {
                         let earlier = if head.earlier {
                             entered.get(&head.relation).cloned()
                         } else {
                             None
                         };
-                        build_head(&mut env_in, head, earlier, seed_in.clone(), watch);
+                        build_head(&mut env_in, head, earlier, watch);
                     }
                     for (fp, variable) in variables {
                         variable.set(env_in.get(fp));
@@ -2396,7 +2593,7 @@ impl Prepared {
             str_intern: true,
             ..Config::default()
         };
-        let parsed = flowlog_parser::parse(path, &[] as &[&Path], &mut sources, &mut config)
+        let parsed = flowlog_parser::parse_file(path, &[] as &[&Path], &mut sources, &mut config)
             .map_err(|error| crate::render(&error.into(), &sources))?;
         let (inputs, outputs) = crate::interface(&parsed).map_err(|failure| match failure {
             crate::Failure::Program(text) => text,

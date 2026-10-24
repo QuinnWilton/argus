@@ -206,8 +206,8 @@ checksum = "aedcfb3409746eddb02b9e19ebda1c3394f759a152e48ee875a0844d1b955484"
 
 [[package]]
 name = "flowlog-runtime"
-version = "0.5.0"
-source = "git+https://github.com/QuinnWilton/flowlog?rev=09b7eb1bd17b731f04dc0d198ef39bedbd8f8c01#09b7eb1bd17b731f04dc0d198ef39bedbd8f8c01"
+version = "0.6.0"
+source = "git+https://github.com/QuinnWilton/flowlog?rev=ada58db60485f770855cd43d40ce0c9f68bdc8a2#ada58db60485f770855cd43d40ce0c9f68bdc8a2"
 dependencies = [
  "differential-dataflow",
  "itoa",

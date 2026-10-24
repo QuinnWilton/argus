@@ -273,23 +273,20 @@ values_budget(500000).
 .limitsize arg_value(n=500000)
 .limitsize param_origin(n=500000)
 
-.decl param_value_rows(count: number)
-
-param_value_rows(count((f, k, v))) :- param_value(f, k, v).
-
-.decl arg_value_rows(count: number)
-
-arg_value_rows(count((f, g, k, v))) :- arg_value(f, g, k, v).
-
-.decl param_origin_rows(count: number)
-
-param_origin_rows(count((g, k, f, c, v))) :- param_origin(g, k, f, c, v).
-
 .decl values_overflow(relation: symbol, rows: number, budget: number)
 
-values_overflow("param_value", n, b) :- values_budget(b), param_value_rows(n), n >= b.
-values_overflow("arg_value", n, b) :- values_budget(b), arg_value_rows(n), n >= b.
-values_overflow("param_origin", n, b) :- values_budget(b), param_origin_rows(n), n >= b.
+values_overflow("param_value", n, b) :-
+  values_budget(b),
+  n = count : param_value(f, k, v),
+  n >= b.
+values_overflow("arg_value", n, b) :-
+  values_budget(b),
+  n = count : arg_value(f, g, k, v),
+  n >= b.
+values_overflow("param_origin", n, b) :-
+  values_budget(b),
+  n = count : param_origin(g, k, f, c, v),
+  n >= b.
 
 .output values_overflow(filename="values_overflow.csv")
 

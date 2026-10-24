@@ -114,8 +114,8 @@ defmodule Argus.FlowLog.PrebuiltTest do
     facts = empty_facts!(Path.join(tmp, "facts"), stage0)
     File.write!(Path.join(facts, "edge.facts"), "a\tb\nb\tc\n")
     custom = Path.join(tmp, "custom.dl")
-    # The generic engine computes no averages: this program needs its own
-    # engine built.
+    # The generic engine holds no floats, as a mean answers: this program
+    # needs its own engine built.
     unhosted = Path.join(tmp, "unhosted.dl")
 
     File.write!(custom, """
@@ -129,9 +129,11 @@ defmodule Argus.FlowLog.PrebuiltTest do
     File.write!(unhosted, """
     .decl edge(a: symbol, b: symbol) mutable
     .input edge
-    .decl mean(n: number)
-    .output mean
-    mean(average(n)) :- edge(a, _), n = strlen(a).
+    .decl mean_length(n: f64)
+    mean_length(m) :- m = mean n : { edge(a, _), n = strlen(a) }.
+    .decl node(a: symbol)
+    .output node
+    node(a) :- edge(a, _), mean_length(_).
     """)
 
     Peer.run(peer, fn ->

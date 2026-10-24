@@ -767,8 +767,8 @@ watched_spawn(spawn) :-
 ignored_where_most_are_used(func, site, callee, used, ignored, scope) :-
   result_ignored(site, func, callee, scope),
   !returns_no_failure(callee),
-  times_used(callee, scope, used),
-  times_ignored(callee, scope, ignored),
+  used = count : program_site(a, b, callee, "used", g, scope),
+  ignored = count : program_site(c, d, callee, "ignored", h, scope),
   // A clear majority: three or more sites that agree, and the deviants a
   // quarter or fewer of the population.
   used >= 3,
@@ -781,8 +781,8 @@ ignored_where_most_are_used(func, site, callee, used, ignored, scope) :-
 
 bare_where_most_are_guarded(func, site, callee, guarded, bare, scope) :-
   called_bare(site, func, callee, scope),
-  times_guarded(callee, scope, guarded),
-  times_bare(callee, scope, bare),
+  guarded = count : program_site(a, b, callee, f, "try", scope),
+  bare = count : program_site(c, d, callee, g, "bare", scope),
   // A clear majority, as above.
   guarded >= 3,
   bare * 4 <= guarded + bare.
@@ -1085,26 +1085,6 @@ exposed.guarded_edge(f, g, "try") :- try_covers_closure(_, f, g).
 
 starts_process(f) :- process_start(_, f, _, kind, _), kind != "server".
 starts_process(f) :- hands_funs_off(f).
-
-.decl fate_count(callee: symbol, scope: symbol, fate: symbol, count: number)
-
-fate_count(callee, t, fate, count((a, b, g))) :- program_site(a, b, callee, fate, g, t).
-
-.decl guard_count(callee: symbol, scope: symbol, guard: symbol, count: number)
-
-guard_count(callee, t, guard, count((a, b, fate))) :- program_site(a, b, callee, fate, guard, t).
-
-// How many of the callee's sites in `scope` bind its result, drop it,
-// guard the call with a try, or make it bare.
-.decl times_used(callee: symbol, scope: symbol, count: number)
-.decl times_ignored(callee: symbol, scope: symbol, count: number)
-.decl times_guarded(callee: symbol, scope: symbol, count: number)
-.decl times_bare(callee: symbol, scope: symbol, count: number)
-
-times_used(c, t, n) :- fate_count(c, t, "used", n).
-times_ignored(c, t, n) :- fate_count(c, t, "ignored", n).
-times_guarded(c, t, n) :- guard_count(c, t, "try", n).
-times_bare(c, t, n) :- guard_count(c, t, "bare", n).
 
 // The one site in question, its result dropped or the call made bare,
 // and the population (`scope`) it is judged in.
