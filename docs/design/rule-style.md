@@ -37,13 +37,16 @@ Do not add an abstraction solely to meet a line-count target.
 ## The dialect
 
 The rules are written in [FlowLog](https://github.com/flowlog-rs/flowlog)'s
-dialect of Soufflé's language: declarations, components, `#include` and the
+dialect of Soufflé's language: declarations, components, `.include` and the
 usual operators and functors, with these differences.
 
 - An input's declaration ends in `mutable` (`.decl edge(a: symbol, b: symbol)
   mutable`), so that an engine kept between solves can retract its rows as well
   as add them. `mix argus.gen.dl` writes the
   schema's declarations this way.
+- A file is included only by `.include "path"`, relative to the including
+  file. There is no C preprocessor: `#` opens a line comment, as `//` does, so
+  a `#include` includes nothing.
 - There are no ADTs, records, `inline` relations or subsumption. A tagged value
   is a tuple whose first field is the tag, such as `("top", field)`.
 - A relation that keeps only its best row per group declares that column a

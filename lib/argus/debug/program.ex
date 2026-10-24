@@ -32,9 +32,7 @@ defmodule Argus.Debug.Program do
 
     for {_, file} <- files do
       content =
-        Regex.replace(~r/^(\s*[.#]include\s+)"([^"]+)"/m, File.read!(file), fn _,
-                                                                               directive,
-                                                                               ref ->
+        Regex.replace(~r/^(\s*\.include\s+)"([^"]+)"/m, File.read!(file), fn _, directive, ref ->
           included = Path.expand(ref, Path.dirname(file))
           directive <> JSON.encode!(Map.fetch!(names, included))
         end)

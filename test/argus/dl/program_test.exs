@@ -68,6 +68,46 @@ defmodule Argus.Dl.ProgramTest do
                {"lib/path.dl", Path.join([tmp, "one", "lib", "path.dl"])}
              ]
     end
+
+    # FlowLog reads `#` as a comment opener, so a solve never reads the
+    # file a `#include` names, and nothing it never reads is digested.
+    test "ignores a #include, as FlowLog does", %{tmp_dir: tmp} do
+      rules = Path.join(tmp, "p.dl")
+
+      File.write!(rules, """
+      #include "missing.dl"
+      .decl out(x: symbol)
+      .output out
+      """)
+
+      assert Program.program_files(rules) == [{"p.dl", rules}]
+      assert Program.comment_includes(rules) == [{rules, 1}]
+      assert is_binary(Program.program_digest(rules))
+    end
+  end
+
+  describe "a program behind a #include" do
+    @describetag :flowlog
+
+    test "fails to compile with a note naming the line", %{tmp_dir: tmp} do
+      File.write!(Path.join(tmp, "out.dl"), """
+      .decl out(x: symbol)
+      .output out
+      """)
+
+      rules = Path.join(tmp, "p.dl")
+
+      File.write!(rules, """
+      .decl edge(x: symbol, y: symbol) mutable
+      .input edge
+      #include "out.dl"
+      out(x) :- edge(x, _).
+      """)
+
+      assert {:error, {:flowlog_program, _, diagnostic}} = Argus.FlowLog.input_relations(rules)
+      assert diagnostic =~ "FlowLog reads `#include` as a comment"
+      assert diagnostic =~ "p.dl:3"
+    end
   end
 
   describe "stamped/2" do

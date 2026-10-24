@@ -295,10 +295,17 @@ defmodule Argus.Dl.Program do
     end
   end
 
+  # FlowLog includes a file only by `.include`. A line opened by `#` is
+  # a comment to it, `#include` too, so following one would digest, and
+  # bundle, a file the solve never reads.
+  @include ~r/^\s*\.include\s+"([^"]+)"/m
+  @comment_include ~r/^\s*#\s*include\b/
+
   @doc """
   The files of a Datalog program, `{spelling, path}` in the order they
   are first met: the program itself (spelled by its basename), then each
   `.include`d file (spelled as the include writes it), depth first.
+  `#include` is a comment, as it is to FlowLog.
   """
   @spec program_files(Path.t()) :: [{String.t(), Path.t()}]
   def program_files(rules_path) do
@@ -312,11 +319,27 @@ defmodule Argus.Dl.Program do
       walk(rest, seen, acc)
     else
       included =
-        ~r/^\s*[.#]include\s+"([^"]+)"/m
+        @include
         |> Regex.scan(Argus.RawFile.read!(path))
         |> Enum.map(fn [_, rel] -> {rel, Path.expand(rel, Path.dirname(path))} end)
 
       walk(included ++ rest, Map.put(seen, path, true), [{spelled, path} | acc])
     end
+  end
+
+  @doc """
+  The `#include` lines of a Datalog program's files, `{path, line}`:
+  what a Soufflé author writes for an include, and FlowLog reads as a
+  comment, so the program compiles without the file and fails later on
+  a relation it declares. A file that can't be read has none.
+  """
+  @spec comment_includes(Path.t()) :: [{Path.t(), pos_integer()}]
+  def comment_includes(rules_path) do
+    for {_spelled, path} <- program_files(rules_path),
+        {line, n} <- path |> Argus.RawFile.read!() |> String.split("\n") |> Enum.with_index(1),
+        Regex.match?(@comment_include, line),
+        do: {path, n}
+  rescue
+    File.Error -> []
   end
 end

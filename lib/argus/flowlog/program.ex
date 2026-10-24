@@ -85,7 +85,7 @@ defmodule Argus.FlowLog.Program do
              }}
 
           {:ok, %{"ok" => false, "diagnostic" => diagnostic}} ->
-            {:error, {:flowlog_program, path, diagnostic}}
+            {:error, {:flowlog_program, path, diagnostic <> comment_include_note(path)}}
 
           _ ->
             {:error, {:flowlog_tool, status, out}}
@@ -93,6 +93,22 @@ defmodule Argus.FlowLog.Program do
 
       {out, status} ->
         {:error, {:flowlog_tool, status, out}}
+    end
+  end
+
+  # A program that fails over a `#include` most likely fails because of
+  # it: FlowLog read the line as a comment, so what the file declares is
+  # missing, and the diagnostic names only the relation.
+  defp comment_include_note(path) do
+    case Argus.Dl.Program.comment_includes(path) do
+      [] ->
+        ""
+
+      lines ->
+        at = Enum.map_join(lines, ", ", fn {file, n} -> "#{Path.relative_to_cwd(file)}:#{n}" end)
+
+        "\n = note: FlowLog reads `#include` as a comment, so it includes nothing (#{at}); " <>
+          "write `.include`"
     end
   end
 
