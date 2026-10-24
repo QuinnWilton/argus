@@ -169,7 +169,7 @@ defmodule Argus.Analysis.Extraction do
   does, not on every edit that renumbers the instructions it reads.
 
   The stage is field-sensitive within a budget: `points_to_rules_path/0`
-  holds its fixpoint to 500,000 rows of what a variable may point to and
+  holds its fixpoint to 100,000 rows of what a variable may point to and
   of what a term's field may hold, where the largest of twenty programs
   it was measured on holds 45,000. A program whose helpers merge most of
   its terms into one value grows past that with the square of those

@@ -33,12 +33,12 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   @moduletag :tmp_dir
 
   # The budget a copy of the rules holds the stages to, and heaps within
-  # and past it: the same rules over a few hundred rows instead of half a
-  # million, so the tests solve in milliseconds.
+  # and past it: the same rules over a few hundred rows instead of a
+  # hundred thousand, so the tests solve in milliseconds.
   @budget 1_000
   @within {20, 15}
   @over {40, 30}
-  # Past the shipped budget (500,000 rows): 800 × 700 = 560,000 parameter
+  # Past the shipped budget (100,000 rows): 800 × 700 = 560,000 parameter
   # rows, for a full fixpoint slow enough to outlive a short timeout.
   @slow {800, 700}
 
@@ -108,7 +108,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
     # hold in all: the copy scales that down with the budget.
     rules =
       rules_copy!(dir, %{
-        "points_to.dl" => &String.replace(&1, "500000", "#{@budget}"),
+        "points_to.dl" => &String.replace(&1, "100000", "#{@budget}"),
         "clientlib/hub_objects.dl" => &String.replace(&1, "n > 1000,", "n > 20,")
       })
 
@@ -126,7 +126,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   # Every stage held to a budget every program here outgrows but the
   # field-insensitive one, whose var_points_to and field_points_to hold
   # no object.
-  defp tiny_budget(text), do: String.replace(text, "500000", "10")
+  defp tiny_budget(text), do: String.replace(text, "100000", "10")
 
   # The full stage says it outgrew its budget, whatever it found; the
   # selective one (which includes it) runs as it would.
