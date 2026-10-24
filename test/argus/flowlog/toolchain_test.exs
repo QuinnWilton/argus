@@ -209,9 +209,17 @@ defmodule Argus.FlowLog.ToolchainTest do
     on_exit(fn -> File.chmod(locked, 0o700) end)
     root = Path.join(locked, "flowlog")
 
+    # A Rust that is never run: the root is made before anything builds,
+    # whether or not the release's bundle matches these sources.
+    bin = Path.join(tmp, "bin")
+    File.mkdir_p!(bin)
+    File.write!(Path.join(bin, "cargo"), "#!/bin/sh\nexit 101\n")
+    File.write!(Path.join(bin, "rustc"), "#!/bin/sh\necho 'release: 1.90.0'\n")
+    for exe <- ~w(cargo rustc), do: File.chmod!(Path.join(bin, exe), 0o755)
+
     Peer.run(peer, fn ->
       System.put_env("ARGUS_FLOWLOG_DIR", root)
-      System.put_env("ARGUS_CARGO", "/nonexistent/cargo")
+      System.put_env("ARGUS_CARGO", Path.join(bin, "cargo"))
 
       assert {:error, {:unwritable_root, ^root, detail} = reason} =
                Toolchain.ensure(progress: false)
