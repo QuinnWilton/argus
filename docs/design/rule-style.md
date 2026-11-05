@@ -53,9 +53,9 @@ usual operators and functors, with these differences.
   lattice: `.decl calls(root: symbol, func: symbol, depth: min<number>)` holds
   the least `depth` for each `root` and `func` (`max<number>` the greatest),
   and its rules derive candidates, `calls(r, h, d + 1) :- calls(r, g, d), ...`.
-  A lattice may be recursive. A relation has at most one lattice column, and
-  it is a number: a `symbol` lattice parses, but its compiled engine does not
-  build.
+  A lattice may be recursive. A relation has at most one lattice column, a
+  number or a `symbol`; a `symbol` lattice keeps the least (or greatest)
+  string by its text.
 - An aggregate is an expression in a rule's body: `n = count : { a(x, y), b(y) }`,
   `s = sum w : e(x, w)`, or `min`, `max` and `mean` over a target. A lone atom
   drops the braces, and the braces hold positive atoms and comparisons only.

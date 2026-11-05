@@ -292,6 +292,51 @@ defmodule Argus.FlowLogTest do
 
       assert {:ok, %{"reach" => [["a\tb", "c\nd"]]}} = FlowLog.run(facts, program)
     end
+
+    test "both engines divide only on the rows a negation or an atom's constant keeps, and " <>
+           "merge a string lattice by its text",
+         %{tmp_dir: tmp} do
+      guarded = Path.join(tmp, "guarded.dl")
+
+      File.write!(guarded, """
+      .decl weight(x: symbol, w: number) mutable
+      .input weight
+      .decl blocked(x: symbol) mutable
+      .input blocked
+
+      .decl share(x: symbol, s: number)
+      share(x, 100 / w) :- weight(x, w), !blocked(x).
+      .output share
+
+      .decl heavy(w: number)
+      heavy(w) :- weight("div", w), 100 / w > 1.
+      .output heavy
+
+      .decl first(w: number, x: min<symbol>)
+      first(w, x) :- weight(x, w).
+      .output first
+      """)
+
+      # "zero" weighs 0: blocked, and not "div", so neither rule divides
+      # by it. "b" is read before "a", so a lattice merging by when a
+      # string was first seen would keep "b".
+      facts =
+        facts!(Path.join(tmp, "facts"),
+          weight: [["b", "1"], ["a", "1"], ["div", "50"], ["zero", "0"]],
+          blocked: [["zero"]]
+        )
+
+      for engine <- [:generic, :compiled] do
+        assert {:ok, results} = FlowLog.run(facts, guarded, engine: engine), "#{engine}"
+
+        assert results == %{
+                 "share" => [["a", "100"], ["b", "100"], ["div", "2"]],
+                 "heavy" => [["50"]],
+                 "first" => [["0", "zero"], ["1", "a"], ["50", "div"]]
+               },
+               "#{engine}"
+      end
+    end
   end
 
   describe "the query graph" do

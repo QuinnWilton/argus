@@ -64,8 +64,7 @@ use flowlog_runtime::differential_dataflow::trace::implementations::{
 use flowlog_runtime::differential_dataflow::trace::rc_blanket_impls::RcBuilder;
 use flowlog_runtime::differential_dataflow::trace::wrappers::enter::TraceEnter;
 use flowlog_runtime::intern;
-use flowlog_runtime::lasso::Key;
-use flowlog_runtime::lasso::Spur;
+use flowlog_runtime::intern::Symbol;
 use flowlog_runtime::regex::Regex;
 use flowlog_runtime::timely;
 use flowlog_runtime::timely::container::PushInto;
@@ -141,12 +140,17 @@ fn slot_of_number(n: i32) -> u32 {
     n as u32
 }
 
+/// A symbol slot is its key's position in the interner, its ordinal less one.
 fn symbol(slot: u32) -> &'static str {
-    intern::resolve(Spur::try_from_usize(slot as usize).expect("a symbol slot is an interned key"))
+    intern::resolve(interned(slot))
+}
+
+fn interned(slot: u32) -> Symbol {
+    Symbol::from_ordinal(slot + 1).expect("a symbol slot is an interned key")
 }
 
 fn slot_of_symbol(text: &str) -> u32 {
-    intern::intern(text).into_usize() as u32
+    intern::intern(text).index() as u32
 }
 
 /// Tuples, interned like symbols: a tuple slot is its id here.
@@ -499,13 +503,13 @@ fn cat_parts(
 fn arith(op: Arith, a: i32, b: i32) -> i32 {
     use flowlog_runtime::arith;
     match op {
-        Arith::Plus => a.wrapping_add(b),
-        Arith::Minus => a.wrapping_sub(b),
-        Arith::Multiply => a.wrapping_mul(b),
-        // A compiled engine's division by zero, or of the least number by
-        // -1, panics and aborts the engine; so does this one.
-        Arith::Divide => a / b,
-        Arith::Modulo => a % b,
+        Arith::Plus => arith::add(a, b),
+        Arith::Minus => arith::sub(a, b),
+        Arith::Multiply => arith::mul(a, b),
+        // A compiled engine's division by zero panics and aborts the
+        // engine; so does this one.
+        Arith::Divide => arith::div(a, b),
+        Arith::Modulo => arith::rem(a, b),
         Arith::BitAnd => a & b,
         Arith::BitOr => a | b,
         Arith::BitXor => a ^ b,
@@ -517,6 +521,25 @@ fn arith(op: Arith, a: i32, b: i32) -> i32 {
 }
 
 impl Expr {
+    /// Whether evaluating this can divide, and so abort on a zero divisor.
+    fn divides(&self) -> bool {
+        match self {
+            Expr::Col(_) | Expr::Const(_) => false,
+            Expr::Fold(init, steps) => {
+                init.divides()
+                    || steps.iter().any(|(op, operand)| {
+                        matches!(op, Arith::Divide | Arith::Modulo) || operand.divides()
+                    })
+            }
+            Expr::Strlen(e) | Expr::Ord(e) | Expr::ToString(e, _) | Expr::ToNumber(e) => {
+                e.divides()
+            }
+            Expr::Proj(e, _) => e.divides(),
+            Expr::Substr(s, start, len) => s.divides() || start.divides() || len.divides(),
+            Expr::Cat(parts) | Expr::Tuple(parts) => parts.iter().any(Expr::divides),
+        }
+    }
+
     fn eval(&self, ctx: &Ctx<'_>) -> u32 {
         match self {
             Expr::Col(slot) => ctx.read(*slot),
@@ -536,10 +559,7 @@ impl Expr {
                 let text: String = symbol(s.eval(ctx)).chars().skip(start).take(len).collect();
                 slot_of_symbol(&text)
             }
-            Expr::Ord(s) => {
-                let key = Spur::try_from_usize(s.eval(ctx) as usize).expect("an interned key");
-                slot_of_number(key.into_inner().get() as i32)
-            }
+            Expr::Ord(s) => slot_of_number(interned(s.eval(ctx)).ordinal() as i32),
             Expr::ToString(n, ty) => {
                 let value = n.eval(ctx);
                 let text = match ty {
@@ -986,11 +1006,13 @@ struct Head {
 }
 
 /// A lattice relation's merge: of the rows that agree on every other
-/// column, the one with the least (or greatest) number at `position`.
+/// column, the one with the least (or greatest) value at `position`, a
+/// number or, when `text`, a string compared by its text.
 #[derive(Debug, Serialize, Deserialize)]
 struct Merge {
     position: usize,
     greatest: bool,
+    text: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -1197,31 +1219,44 @@ impl Plan {
                     None
                 };
             let mut heads = Vec::new();
-            let mut idbs: Vec<(&u64, &Vec<u64>)> = stratum.idb_to_heads_map().iter().collect();
-            idbs.sort_by_key(|(fp, _)| **fp);
-            for (idb, parts) in idbs {
+            for (idb, binding) in stratum.relation_bindings() {
                 let row = declared(*idb)?;
                 let lattice = match relation(*idb)?.lattice() {
                     None => None,
-                    // FlowLog's engines merge numbers only: a symbol
-                    // lattice parses, but its engine does not compile.
-                    Some((position, _)) if row.get(position) != Some(&Ty::Num) => {
-                        return Err(format!(
-                            "the lattice column of `{}` is not a number; FlowLog merges \
-                             only numbers",
-                            relation(*idb)?.raw_name()
-                        ));
-                    }
                     Some((position, lattice)) => Some(Merge {
                         position,
                         greatest: matches!(lattice, flowlog_parser::Lattice::Max),
+                        text: match row.get(position) {
+                            Some(Ty::Num) => false,
+                            Some(Ty::Str) => true,
+                            _ => {
+                                return Err(format!(
+                                    "the lattice column of `{}` is neither a number nor a \
+                                     string",
+                                    relation(*idb)?.raw_name()
+                                ));
+                            }
+                        },
                     }),
+                };
+                // A binding's seed is its own relation's earlier binding:
+                // an input's, an earlier stratum's, or, in a loop, the one
+                // that entered it.
+                let earlier = match binding.seed() {
+                    None => false,
+                    Some(seed) if seed == *idb => true,
+                    Some(seed) => {
+                        return Err(format!(
+                            "planner error: relation 0x{idb:016x} is seeded by another, \
+                             0x{seed:016x}"
+                        ));
+                    }
                 };
                 types.insert(*idb, (Vec::new(), row));
                 heads.push(Head {
                     relation: *idb,
-                    earlier: false,
-                    parts: parts.clone(),
+                    earlier,
+                    parts: binding.inputs().to_vec(),
                     lattice,
                 });
             }
@@ -1254,7 +1289,6 @@ impl Plan {
             limits: limits(program),
             labels: HashMap::new(),
         };
-        plan.mark_earlier(program);
         plan.share_maps();
         plan.label(program);
         Ok(plan)
@@ -1395,27 +1429,6 @@ impl Plan {
                     )
                 })
         })
-    }
-
-    /// A head folds in its relation's earlier binding when an input or an
-    /// earlier stratum bound it, or, in a loop, when it entered the loop.
-    fn mark_earlier(&mut self, program: &Program) {
-        let mut bound: HashSet<u64> = program.edb_fingerprints().into_iter().collect();
-        for stratum in &mut self.strata {
-            let entered: HashSet<u64> = stratum
-                .recursion
-                .as_ref()
-                .map(|r| r.enter.iter().copied().collect())
-                .unwrap_or_default();
-            for head in &mut stratum.heads {
-                head.earlier = if stratum.recursion.is_some() {
-                    entered.contains(&head.relation)
-                } else {
-                    bound.contains(&head.relation)
-                };
-            }
-            bound.extend(stratum.heads.iter().map(|h| h.relation));
-        }
     }
 }
 
@@ -1649,17 +1662,12 @@ fn step(tx: &Transformation, types: &mut HashMap<u64, (Vec<Ty>, Vec<Ty>)>) -> Re
     Ok(step)
 }
 
-/// A step's comparisons and equality constraints, as filters.
+/// A step's equality constraints, then its comparisons, as filters. A
+/// row is tested in this order, as a compiled engine tests it, so an
+/// atom's constant guards the comparisons: `R("div", a, b), a / b > 1`
+/// never divides on a row of another kind.
 fn predicates(flow: &TransformationFlow, t: &Types<'_>) -> Result<Vec<Pred>, String> {
     let mut preds = Vec::new();
-    for compare in flow.compares() {
-        preds.push(compile_compare(
-            compare.operator(),
-            compare.left(),
-            compare.right(),
-            t,
-        )?);
-    }
     if let TransformationFlow::KVToKV { constraints, .. } = flow {
         for (arg, c) in constraints.constant_eq_constraints().iter() {
             let (slot, ty) = t.slot(arg)?;
@@ -1680,6 +1688,14 @@ fn predicates(flow: &TransformationFlow, t: &Types<'_>) -> Result<Vec<Pred>, Str
                 Expr::Col(slot_b),
             ));
         }
+    }
+    for compare in flow.compares() {
+        preds.push(compile_compare(
+            compare.operator(),
+            compare.left(),
+            compare.right(),
+            t,
+        )?);
     }
     Ok(preds)
 }
@@ -2142,18 +2158,22 @@ fn build_step<'scope, T: Time>(env: &mut Env<'scope, T>, step: &'static Step) {
                 Arr::Own(arranged) => arranged.join_core(keys, held),
                 Arr::Entered(arranged) => arranged.join_core(keys, held),
             };
-            let kept = env
-                .get(*right)
-                .concat(semijoin.negate())
-                .map(move |(k, v)| {
-                    let ctx = Ctx {
-                        key: &k,
-                        value: &v,
-                        left: &[],
-                        right: &[],
-                    };
-                    (project(key, &ctx), project(value, &ctx))
-                });
+            let mut kept = env.get(*right).concat(semijoin.negate());
+            // A blocked row travels as its +1 and -1 until they cancel, so a
+            // projection that divides would divide on it: a compiled engine
+            // cancels them first, and so does this one, where it divides.
+            if key.iter().chain(value).any(Expr::divides) {
+                kept = kept.consolidate();
+            }
+            let kept = kept.map(move |(k, v)| {
+                let ctx = Ctx {
+                    key: &k,
+                    value: &v,
+                    left: &[],
+                    right: &[],
+                };
+                (project(key, &ctx), project(value, &ctx))
+            });
             env.bind(*output, kept);
         }
         Step::Aggregate {
@@ -2299,7 +2319,7 @@ fn build_merge<'scope, T: Time>(
     merge: &'static Merge,
     relation: &str,
 ) -> Coll<'scope, T> {
-    let (position, greatest) = (merge.position, merge.greatest);
+    let (position, greatest, text) = (merge.position, merge.greatest, merge.text);
     union
         .map(move |(_, mut row)| {
             let value = row.remove(position);
@@ -2311,14 +2331,15 @@ fn build_merge<'scope, T: Time>(
                 let present = input
                     .iter()
                     .filter(|(_, diff)| *diff > 0)
-                    .map(|(value, _)| number(**value));
-                let best = if greatest {
-                    present.max()
-                } else {
-                    present.min()
+                    .map(|(value, _)| **value);
+                let best = match (text, greatest) {
+                    (false, false) => present.min_by_key(|slot| number(*slot)),
+                    (false, true) => present.max_by_key(|slot| number(*slot)),
+                    (true, false) => present.min_by_key(|slot| symbol(*slot)),
+                    (true, true) => present.max_by_key(|slot| symbol(*slot)),
                 };
                 if let Some(best) = best {
-                    output.push((slot_of_number(best), 1));
+                    output.push((best, 1));
                 }
             },
         )
