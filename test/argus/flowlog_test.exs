@@ -264,6 +264,8 @@ defmodule Argus.FlowLogTest do
          %{tmp_dir: tmp} do
       limited = Path.join(tmp, "limited.dl")
 
+      # reach's first rule is a stratum of its own, which the loop unions
+      # in as its seed: its rows are reach's once, not twice.
       File.write!(limited, """
       .decl edge(x: symbol, y: symbol) mutable
       .input edge
@@ -271,20 +273,22 @@ defmodule Argus.FlowLogTest do
       reach(x, y) :- edge(x, y).
       reach(x, z) :- reach(x, y), edge(y, z).
       .output reach
-      .limitsize reach(n=3)
+      .limitsize reach(n=6)
       """)
 
-      # A chain of twenty: 190 pairs reach each other, far past three.
+      # A chain of twenty: 190 pairs reach each other, far past six.
       chain = for i <- 1..19, do: ["n#{i}", "n#{i + 1}"]
       facts = facts!(Path.join(tmp, "facts"), edge: chain)
 
-      assert {:error, {:limitsize, "reach", rows, 3}} = FlowLog.run(facts, limited)
-      assert rows > 3
-      assert FlowLog.describe_error({:limitsize, "reach", rows, 3}) =~ "reach outgrew its limit"
+      assert {:error, {:limitsize, "reach", rows, 6}} = FlowLog.run(facts, limited)
+      assert rows > 6
+      assert FlowLog.describe_error({:limitsize, "reach", rows, 6}) =~ "reach outgrew its limit"
 
-      # Under the limit, the program solves as any other.
-      facts = facts!(Path.join(tmp, "small"), edge: [["a", "b"]])
-      assert {:ok, %{"reach" => [["a", "b"]]}} = FlowLog.run(facts, limited)
+      # At its limit, the program solves as any other: a chain of four,
+      # six pairs, of three edges.
+      facts = facts!(Path.join(tmp, "four"), edge: [["a", "b"], ["b", "c"], ["c", "d"]])
+      reach = [["a", "b"], ["a", "c"], ["a", "d"], ["b", "c"], ["b", "d"], ["c", "d"]]
+      assert {:ok, %{"reach" => ^reach}} = FlowLog.run(facts, limited)
     end
 
     test "a missing input file is an error, never an empty relation", %{

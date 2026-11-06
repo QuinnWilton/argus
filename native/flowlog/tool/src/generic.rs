@@ -2250,12 +2250,15 @@ fn build_step<'scope, T: Time>(env: &mut Env<'scope, T>, step: &'static Step) {
 }
 
 /// Binds `head`'s relation in `env`: its parts and its `earlier` binding,
-/// unioned, then deduplicated, or for a lattice relation merged.
+/// unioned, then deduplicated, or for a lattice relation merged. The
+/// binding is counted against the relation's limit when it has one and
+/// `stratum`, the head's, binds it last.
 fn build_head<'scope, T>(
     env: &mut Env<'scope, T>,
     head: &'static Head,
     earlier: Option<Coll<'scope, T>>,
     watch: &Watch,
+    stratum: usize,
 ) where
     T: Time,
 {
@@ -2273,7 +2276,7 @@ fn build_head<'scope, T>(
     };
     // A limited relation's rows, counted as they are derived: inside a
     // loop, every iteration's changes, which sum to its rows so far.
-    let bound = match watch.limit(head.relation) {
+    let bound = match watch.limit(head.relation, stratum) {
         None => bound,
         Some((index, rows)) => {
             let monitor = Arc::clone(&watch.monitor);
@@ -2357,15 +2360,44 @@ fn build_merge<'scope, T: Time>(
 /// The plan's limits and the monitor counting against them.
 struct Watch {
     limits: &'static [Limit],
+    /// Each limit's relation's last binding, by the position of the
+    /// stratum binding it; `None` for a relation no stratum binds.
+    last: Vec<Option<usize>>,
     monitor: Arc<Monitor>,
 }
 
 impl Watch {
-    fn limit(&self, relation: u64) -> Option<(usize, i64)> {
-        self.limits
+    fn new(plan: &'static Plan, monitor: Arc<Monitor>) -> Self {
+        let last = plan
+            .limits
             .iter()
-            .position(|limit| limit.relation == relation)
-            .map(|index| (index, self.limits[index].rows))
+            .map(|limit| {
+                plan.strata.iter().rposition(|stratum| {
+                    stratum
+                        .heads
+                        .iter()
+                        .any(|head| head.relation == limit.relation)
+                })
+            })
+            .collect();
+        Watch {
+            limits: &plan.limits,
+            last,
+            monitor,
+        }
+    }
+
+    /// The limit `relation` is counted against at its binding in the
+    /// stratum at `stratum`, by its index, and its rows. A relation bound
+    /// by several strata is counted at the last alone: it unions every
+    /// earlier binding as its seed, so its rows are each counted once,
+    /// where counting every binding would count the seed's twice.
+    fn limit(&self, relation: u64, stratum: usize) -> Option<(usize, i64)> {
+        let index = self
+            .limits
+            .iter()
+            .position(|limit| limit.relation == relation)?;
+        (self.last[index] == Some(stratum)).then(|| (index, self.limits[index].rows))
     }
 }
 
@@ -2394,7 +2426,7 @@ fn build<'scope>(
         env.bind(input.relation, collection);
         sessions.push(session);
     }
-    for stratum in &plan.strata {
+    for (position, stratum) in plan.strata.iter().enumerate() {
         for step in &stratum.prelude {
             build_step(&mut env, step);
         }
@@ -2402,7 +2434,7 @@ fn build<'scope>(
             None => {
                 for head in &stratum.heads {
                     let earlier = head.earlier.then(|| env.get(head.relation));
-                    build_head(&mut env, head, earlier, watch);
+                    build_head(&mut env, head, earlier, watch, position);
                 }
             }
             Some(recursion) => {
@@ -2456,7 +2488,7 @@ fn build<'scope>(
                         } else {
                             None
                         };
-                        build_head(&mut env_in, head, earlier, watch);
+                        build_head(&mut env_in, head, earlier, watch, position);
                     }
                     for (fp, variable) in variables {
                         variable.set(env_in.get(fp));
@@ -2787,10 +2819,7 @@ impl Generic {
                     register.insert::<TimelyEventBuilder, _>("timely", profile.operators(index));
                 }
                 let building = std::time::Instant::now();
-                let watch = Watch {
-                    limits: &plan.limits,
-                    monitor: Arc::clone(&worker_monitor),
-                };
+                let watch = Watch::new(plan, Arc::clone(&worker_monitor));
                 let mut sessions = worker.dataflow::<Epoch, _, _>(|scope| {
                     build(scope, plan, &worker_sinks, &mut probe, &watch)
                 });
