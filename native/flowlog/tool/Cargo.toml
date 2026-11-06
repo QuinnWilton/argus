@@ -14,11 +14,11 @@ name = "argus-flowlog-tool"
 path = "src/main.rs"
 
 [dependencies]
-flowlog-build = { git = "https://github.com/QuinnWilton/flowlog", rev = "4dca839403a0fd2b9054286b635f4b455b6310d5" }
-flowlog-common = { git = "https://github.com/QuinnWilton/flowlog", rev = "4dca839403a0fd2b9054286b635f4b455b6310d5" }
-flowlog-parser = { git = "https://github.com/QuinnWilton/flowlog", rev = "4dca839403a0fd2b9054286b635f4b455b6310d5" }
-flowlog-planner = { git = "https://github.com/QuinnWilton/flowlog", rev = "4dca839403a0fd2b9054286b635f4b455b6310d5" }
-flowlog-runtime = { git = "https://github.com/QuinnWilton/flowlog", rev = "4dca839403a0fd2b9054286b635f4b455b6310d5" }
+flowlog-build = { git = "https://github.com/QuinnWilton/flowlog", rev = "0ccd28140d2d638e33b0f21809da5a41237c2e94" }
+flowlog-common = { git = "https://github.com/QuinnWilton/flowlog", rev = "0ccd28140d2d638e33b0f21809da5a41237c2e94" }
+flowlog-parser = { git = "https://github.com/QuinnWilton/flowlog", rev = "0ccd28140d2d638e33b0f21809da5a41237c2e94" }
+flowlog-planner = { git = "https://github.com/QuinnWilton/flowlog", rev = "0ccd28140d2d638e33b0f21809da5a41237c2e94" }
+flowlog-runtime = { git = "https://github.com/QuinnWilton/flowlog", rev = "0ccd28140d2d638e33b0f21809da5a41237c2e94" }
 itoa = "1.0"
 libc = "0.2"
 libmimalloc-sys = { version = "0.1", features = ["extended"] }

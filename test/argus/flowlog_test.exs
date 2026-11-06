@@ -168,6 +168,24 @@ defmodule Argus.FlowLogTest do
     end
 
     @tag :tmp_dir
+    test "a negation inside its own recursion is refused, naming the relation",
+         %{tmp_dir: tmp} do
+      path = Path.join(tmp, "unstratified.dl")
+
+      # With no meaning to settle on, this ran until it was killed.
+      File.write!(path, """
+      .decl i(x: number) mutable
+      .input i
+      .decl p(x: number)
+      p(x) :- i(x), !p(x).
+      .output p
+      """)
+
+      assert {:error, {:flowlog_program, ^path, diagnostic}} = FlowLog.manifest(path)
+      assert diagnostic =~ "rule negates `p`, which its own recursion derives"
+    end
+
+    @tag :tmp_dir
     test "an output column argus cannot exchange is refused", %{tmp_dir: tmp} do
       path = Path.join(tmp, "tuple.dl")
 
