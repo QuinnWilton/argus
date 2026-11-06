@@ -347,7 +347,7 @@ checksum = "aedcfb3409746eddb02b9e19ebda1c3394f759a152e48ee875a0844d1b955484"
 [[package]]
 name = "flowlog-build"
 version = "0.7.0"
-source = "git+https://github.com/QuinnWilton/flowlog?rev=b25aecc5b191d5b17d4403681dffbcbbbd9442b5#b25aecc5b191d5b17d4403681dffbcbbbd9442b5"
+source = "git+https://github.com/QuinnWilton/flowlog?rev=4dca839403a0fd2b9054286b635f4b455b6310d5#4dca839403a0fd2b9054286b635f4b455b6310d5"
 dependencies = [
  "clap",
  "codespan-reporting",
@@ -369,7 +369,7 @@ dependencies = [
 [[package]]
 name = "flowlog-codegen"
 version = "0.1.0"
-source = "git+https://github.com/QuinnWilton/flowlog?rev=b25aecc5b191d5b17d4403681dffbcbbbd9442b5#b25aecc5b191d5b17d4403681dffbcbbbd9442b5"
+source = "git+https://github.com/QuinnWilton/flowlog?rev=4dca839403a0fd2b9054286b635f4b455b6310d5#4dca839403a0fd2b9054286b635f4b455b6310d5"
 dependencies = [
  "codespan-reporting",
  "flowlog-common",
@@ -386,7 +386,7 @@ dependencies = [
 [[package]]
 name = "flowlog-common"
 version = "0.4.0"
-source = "git+https://github.com/QuinnWilton/flowlog?rev=b25aecc5b191d5b17d4403681dffbcbbbd9442b5#b25aecc5b191d5b17d4403681dffbcbbbd9442b5"
+source = "git+https://github.com/QuinnWilton/flowlog?rev=4dca839403a0fd2b9054286b635f4b455b6310d5#4dca839403a0fd2b9054286b635f4b455b6310d5"
 dependencies = [
  "codespan-reporting",
  "prettyplease",
@@ -398,7 +398,7 @@ dependencies = [
 [[package]]
 name = "flowlog-parser"
 version = "0.4.0"
-source = "git+https://github.com/QuinnWilton/flowlog?rev=b25aecc5b191d5b17d4403681dffbcbbbd9442b5#b25aecc5b191d5b17d4403681dffbcbbbd9442b5"
+source = "git+https://github.com/QuinnWilton/flowlog?rev=4dca839403a0fd2b9054286b635f4b455b6310d5#4dca839403a0fd2b9054286b635f4b455b6310d5"
 dependencies = [
  "codespan-reporting",
  "educe",
@@ -414,7 +414,7 @@ dependencies = [
 [[package]]
 name = "flowlog-planner"
 version = "0.3.0"
-source = "git+https://github.com/QuinnWilton/flowlog?rev=b25aecc5b191d5b17d4403681dffbcbbbd9442b5#b25aecc5b191d5b17d4403681dffbcbbbd9442b5"
+source = "git+https://github.com/QuinnWilton/flowlog?rev=4dca839403a0fd2b9054286b635f4b455b6310d5#4dca839403a0fd2b9054286b635f4b455b6310d5"
 dependencies = [
  "codespan-reporting",
  "flowlog-common",
@@ -429,7 +429,7 @@ dependencies = [
 [[package]]
 name = "flowlog-profiler"
 version = "0.4.0"
-source = "git+https://github.com/QuinnWilton/flowlog?rev=b25aecc5b191d5b17d4403681dffbcbbbd9442b5#b25aecc5b191d5b17d4403681dffbcbbbd9442b5"
+source = "git+https://github.com/QuinnWilton/flowlog?rev=4dca839403a0fd2b9054286b635f4b455b6310d5#4dca839403a0fd2b9054286b635f4b455b6310d5"
 dependencies = [
  "flowlog-common",
  "flowlog-parser",
@@ -440,7 +440,7 @@ dependencies = [
 [[package]]
 name = "flowlog-runtime"
 version = "0.6.0"
-source = "git+https://github.com/QuinnWilton/flowlog?rev=b25aecc5b191d5b17d4403681dffbcbbbd9442b5#b25aecc5b191d5b17d4403681dffbcbbbd9442b5"
+source = "git+https://github.com/QuinnWilton/flowlog?rev=4dca839403a0fd2b9054286b635f4b455b6310d5#4dca839403a0fd2b9054286b635f4b455b6310d5"
 dependencies = [
  "boxcar",
  "dashmap",

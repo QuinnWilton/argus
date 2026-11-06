@@ -339,6 +339,33 @@ defmodule Argus.FlowLogTest do
     end
   end
 
+  describe "recursion" do
+    @describetag :tmp_dir
+
+    test "both engines run a loop past 65,536 rounds to its fixpoint", %{tmp_dir: tmp} do
+      chain = Path.join(tmp, "chain.dl")
+
+      # One row per round: a loop cut off at round 65,536 counts 65,536.
+      File.write!(chain, """
+      .decl n(m: number) mutable
+      .input n
+      .decl r(i: number)
+      r(0) :- n(_).
+      r(i + 1) :- r(i), n(m), i < m.
+      .decl total(c: number)
+      total(c) :- c = count : { r(i) }.
+      .output total
+      """)
+
+      facts = facts!(Path.join(tmp, "facts"), n: [["70000"]])
+
+      for engine <- [:generic, :compiled] do
+        assert {:ok, %{"total" => [["70001"]]}} = FlowLog.run(facts, chain, engine: engine),
+               "#{engine}"
+      end
+    end
+  end
+
   describe "the query graph" do
     @describetag :tmp_dir
 
