@@ -355,6 +355,104 @@ defmodule Argus.FlowLogTest do
                "#{engine}"
       end
     end
+
+    test "both engines derive no row from a partial function outside its domain, " <>
+           "whichever conjunct comes first",
+         %{tmp_dir: tmp} do
+      partial = Path.join(tmp, "partial.dl")
+
+      File.write!(partial, """
+      .decl pair(a: number, b: number) mutable
+      .input pair
+      .decl text(s: symbol, start: number, len: number) mutable
+      .input text
+
+      .decl quotient(a: number, b: number, q: number)
+      quotient(a, b, a / b) :- pair(a, b).
+      .output quotient
+
+      .decl remainder(a: number, b: number, r: number)
+      remainder(a, b, a % b) :- pair(a, b).
+      .output remainder
+
+      .decl above(a: number, b: number)
+      above(a, b) :- a / b > 1, pair(a, b).
+      .output above
+
+      .decl uneven(a: number, b: number)
+      uneven(a, b) :- pair(a, b), a % b != 0.
+      .output uneven
+
+      .decl total(t: number)
+      total(t) :- t = sum q : { pair(a, b), q = a / b }.
+      .output total
+
+      .decl number(s: symbol, n: number)
+      number(s, to_number(s)) :- text(s, _, _).
+      .output number
+
+      .decl slice(s: symbol, start: number, len: number, t: symbol)
+      slice(s, start, len, substr(s, start, len)) :- text(s, start, len).
+      .output slice
+      """)
+
+      # `7 / 0` and `7 % 0` have no value, so no rule derives a row from
+      # that pair, not even `uneven`'s `!=`. `to_number` reads only what
+      # parses as an int32: not letters, a leading space, or 2^31.
+      # `substr` takes a start from 0 to the text's length and a length
+      # that is not negative; a length past the end takes the rest.
+      facts =
+        facts!(Path.join(tmp, "facts"),
+          pair: [["6", "2"], ["7", "0"], ["-7", "2"], ["0", "3"], ["8", "4"]],
+          text: [
+            ["42", "0", "1"],
+            ["x", "0", "1"],
+            [" 42", "0", "1"],
+            ["2147483648", "0", "1"],
+            ["-5", "0", "1"],
+            ["hello", "1", "3"],
+            ["hello", "5", "0"],
+            ["hello", "6", "0"],
+            ["hello", "-1", "2"],
+            ["hello", "0", "-1"],
+            ["hello", "2", "10"]
+          ]
+        )
+
+      for engine <- [:generic, :compiled] do
+        assert {:ok, results} = FlowLog.run(facts, partial, engine: engine), "#{engine}"
+
+        assert results == %{
+                 "quotient" => [
+                   ["-7", "2", "-3"],
+                   ["0", "3", "0"],
+                   ["6", "2", "3"],
+                   ["8", "4", "2"]
+                 ],
+                 "remainder" => [
+                   ["-7", "2", "-1"],
+                   ["0", "3", "0"],
+                   ["6", "2", "0"],
+                   ["8", "4", "0"]
+                 ],
+                 "above" => [["6", "2"], ["8", "4"]],
+                 "uneven" => [["-7", "2"]],
+                 "total" => [["2"]],
+                 "number" => [["-5", "-5"], ["42", "42"]],
+                 "slice" => [
+                   [" 42", "0", "1", " "],
+                   ["-5", "0", "1", "-"],
+                   ["2147483648", "0", "1", "2"],
+                   ["42", "0", "1", "4"],
+                   ["hello", "1", "3", "ell"],
+                   ["hello", "2", "10", "llo"],
+                   ["hello", "5", "0", ""],
+                   ["x", "0", "1", "x"]
+                 ]
+               },
+               "#{engine}"
+      end
+    end
   end
 
   describe "recursion" do

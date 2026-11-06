@@ -500,15 +500,17 @@ fn cat_parts(
     Ok(())
 }
 
-fn arith(op: Arith, a: i32, b: i32) -> i32 {
+/// `a op b`, or `None` for an integer `/` or `%` by zero, which has no
+/// value.
+fn arith(op: Arith, a: i32, b: i32) -> Option<i32> {
     use flowlog_runtime::arith;
-    match op {
+    Some(match op {
         Arith::Plus => arith::add(a, b),
         Arith::Minus => arith::sub(a, b),
         Arith::Multiply => arith::mul(a, b),
-        // A compiled engine's division by zero panics and aborts the
-        // engine; so does this one.
+        Arith::Divide if b == 0 => return None,
         Arith::Divide => arith::div(a, b),
+        Arith::Modulo if b == 0 => return None,
         Arith::Modulo => arith::rem(a, b),
         Arith::BitAnd => a & b,
         Arith::BitOr => a | b,
@@ -517,51 +519,43 @@ fn arith(op: Arith, a: i32, b: i32) -> i32 {
         Arith::ShiftLeft => arith::bshl(a, b),
         Arith::ShiftRight => arith::bshr(a, b),
         Arith::ShiftRightUnsigned => arith::bshru(a, b),
-    }
+    })
 }
 
 impl Expr {
-    /// Whether evaluating this can divide, and so abort on a zero divisor.
-    fn divides(&self) -> bool {
-        match self {
-            Expr::Col(_) | Expr::Const(_) => false,
-            Expr::Fold(init, steps) => {
-                init.divides()
-                    || steps.iter().any(|(op, operand)| {
-                        matches!(op, Arith::Divide | Arith::Modulo) || operand.divides()
-                    })
-            }
-            Expr::Strlen(e) | Expr::Ord(e) | Expr::ToString(e, _) | Expr::ToNumber(e) => {
-                e.divides()
-            }
-            Expr::Proj(e, _) => e.divides(),
-            Expr::Substr(s, start, len) => s.divides() || start.divides() || len.divides(),
-            Expr::Cat(parts) | Expr::Tuple(parts) => parts.iter().any(Expr::divides),
-        }
-    }
-
-    fn eval(&self, ctx: &Ctx<'_>) -> u32 {
-        match self {
+    /// This expression's value, or `None` where it applies a partial
+    /// function outside its domain: an integer division by zero, or a
+    /// `to_number` or `substr` that `flowlog_runtime::builtin` leaves
+    /// undefined. A step derives nothing from a row any of its expressions
+    /// has no value for, as a compiled engine's domain guard drops it.
+    fn eval(&self, ctx: &Ctx<'_>) -> Option<u32> {
+        Some(match self {
             Expr::Col(slot) => ctx.read(*slot),
             Expr::Const(c) => c.slot(),
             Expr::Fold(init, steps) => {
-                let mut acc = number(init.eval(ctx));
+                let mut acc = number(init.eval(ctx)?);
                 for (op, operand) in steps {
-                    acc = arith(*op, acc, number(operand.eval(ctx)));
+                    acc = arith(*op, acc, number(operand.eval(ctx)?))?;
                 }
                 slot_of_number(acc)
             }
-            Expr::Strlen(s) => slot_of_number(symbol(s.eval(ctx)).chars().count() as i32),
+            Expr::Strlen(s) => slot_of_number(symbol(s.eval(ctx)?).chars().count() as i32),
             Expr::Substr(s, start, len) => {
-                // As the compiled engine casts them: a negative index is huge.
-                let start = number(start.eval(ctx)) as usize;
-                let len = number(len.eval(ctx)) as usize;
-                let text: String = symbol(s.eval(ctx)).chars().skip(start).take(len).collect();
-                slot_of_symbol(&text)
+                let text = symbol(s.eval(ctx)?);
+                let (start, len) = (number(start.eval(ctx)?), number(len.eval(ctx)?));
+                if !flowlog_runtime::builtin::substr_defined(text, start, len) {
+                    return None;
+                }
+                let slice: String = text
+                    .chars()
+                    .skip(start as usize)
+                    .take(len as usize)
+                    .collect();
+                slot_of_symbol(&slice)
             }
-            Expr::Ord(s) => slot_of_number(interned(s.eval(ctx)).ordinal() as i32),
+            Expr::Ord(s) => slot_of_number(interned(s.eval(ctx)?).ordinal() as i32),
             Expr::ToString(n, ty) => {
-                let value = n.eval(ctx);
+                let value = n.eval(ctx)?;
                 let text = match ty {
                     Ty::Num => number(value).to_string(),
                     Ty::Bool => (value != 0).to_string(),
@@ -570,20 +564,24 @@ impl Expr {
                 };
                 slot_of_symbol(&text)
             }
-            Expr::ToNumber(s) => slot_of_number(symbol(s.eval(ctx)).parse::<i32>().unwrap_or(0)),
+            // `to_number_defined` is exactly where this parse succeeds.
+            Expr::ToNumber(s) => slot_of_number(symbol(s.eval(ctx)?).parse::<i32>().ok()?),
             Expr::Cat(parts) => {
                 let mut text = String::new();
                 for part in parts {
-                    text.push_str(symbol(part.eval(ctx)));
+                    text.push_str(symbol(part.eval(ctx)?));
                 }
                 slot_of_symbol(&text)
             }
             Expr::Tuple(fields) => {
-                let slots: Row = fields.iter().map(|f| f.eval(ctx)).collect();
+                let slots = fields
+                    .iter()
+                    .map(|f| f.eval(ctx))
+                    .collect::<Option<Row>>()?;
                 slot_of_tuple(&slots)
             }
-            Expr::Proj(tuple, index) => tuple_field(tuple.eval(ctx), *index),
-        }
+            Expr::Proj(tuple, index) => tuple_field(tuple.eval(ctx)?, *index),
+        })
     }
 }
 
@@ -658,11 +656,17 @@ fn compile_compare(
 }
 
 impl Pred {
+    /// Whether this filter keeps a row: never when either side has no
+    /// value, whatever the filter, so a negated one keeps nothing either.
     fn holds(&self, ctx: &Ctx<'_>) -> bool {
+        self.test(ctx).unwrap_or(false)
+    }
+
+    fn test(&self, ctx: &Ctx<'_>) -> Option<bool> {
         use std::cmp::Ordering::*;
-        match self {
+        Some(match self {
             Pred::Compare(op, ty, l, r) => {
-                let (a, b) = (l.eval(ctx), r.eval(ctx));
+                let (a, b) = (l.eval(ctx)?, r.eval(ctx)?);
                 match op {
                     Cmp::Eq => a == b,
                     Cmp::Ne => a != b,
@@ -673,20 +677,19 @@ impl Pred {
                 }
             }
             Pred::Contains(negated, needle, haystack) => {
-                symbol(haystack.eval(ctx)).contains(symbol(needle.eval(ctx))) != *negated
+                let (needle, haystack) = (needle.eval(ctx)?, haystack.eval(ctx)?);
+                symbol(haystack).contains(symbol(needle)) != *negated
             }
             Pred::MatchLiteral(negated, pattern, haystack) => {
-                pattern
-                    .regex()
-                    .is_some_and(|re| re.is_match(symbol(haystack.eval(ctx))))
-                    != *negated
+                let haystack = symbol(haystack.eval(ctx)?);
+                pattern.regex().is_some_and(|re| re.is_match(haystack)) != *negated
             }
             Pred::Match(negated, pattern, haystack) => {
-                let pattern = format!("^(?:{})$", symbol(pattern.eval(ctx)));
-                Regex::new(&pattern).is_ok_and(|re| re.is_match(symbol(haystack.eval(ctx))))
-                    != *negated
+                let pattern = format!("^(?:{})$", symbol(pattern.eval(ctx)?));
+                let haystack = symbol(haystack.eval(ctx)?);
+                Regex::new(&pattern).is_ok_and(|re| re.is_match(haystack)) != *negated
             }
-        }
+        })
     }
 }
 
@@ -1662,10 +1665,11 @@ fn step(tx: &Transformation, types: &mut HashMap<u64, (Vec<Ty>, Vec<Ty>)>) -> Re
     Ok(step)
 }
 
-/// A step's equality constraints, then its comparisons, as filters. A
-/// row is tested in this order, as a compiled engine tests it, so an
-/// atom's constant guards the comparisons: `R("div", a, b), a / b > 1`
-/// never divides on a row of another kind.
+/// A step's equality constraints, then its comparisons, as filters, in
+/// the order a compiled engine tests them. The order decides only how
+/// soon a row is dropped, not whether: a comparison with no value keeps
+/// nothing, so `R("div", a, b), a / b > 1` drops `R("skip", 1, 0)` either
+/// way.
 fn predicates(flow: &TransformationFlow, t: &Types<'_>) -> Result<Vec<Pred>, String> {
     let mut preds = Vec::new();
     if let TransformationFlow::KVToKV { constraints, .. } = flow {
@@ -2077,8 +2081,19 @@ fn join<'scope, T: Time>(
     }
 }
 
-fn project(exprs: &[Expr], ctx: &Ctx<'_>) -> Row {
+/// `exprs`' values, or `None` when any has none.
+fn project(exprs: &[Expr], ctx: &Ctx<'_>) -> Option<Row> {
     exprs.iter().map(|e| e.eval(ctx)).collect()
+}
+
+/// The pair a step derives from the row `ctx` reads: its `key` and `value`
+/// projections, when every filter in `preds` keeps the row and every
+/// expression has a value.
+fn derive(preds: &[Pred], key: &[Expr], value: &[Expr], ctx: &Ctx<'_>) -> Option<Kv> {
+    if !preds.iter().all(|p| p.holds(ctx)) {
+        return None;
+    }
+    Some((project(key, ctx)?, project(value, ctx)?))
 }
 
 /// Builds `step` in `env`.
@@ -2109,10 +2124,7 @@ fn build_step<'scope, T: Time>(env: &mut Env<'scope, T>, step: &'static Step) {
                         right: &[],
                     },
                 };
-                preds
-                    .iter()
-                    .all(|p| p.holds(&ctx))
-                    .then(|| (project(key, &ctx), project(value, &ctx)))
+                derive(preds, key, value, &ctx)
             });
             env.bind(*output, mapped);
         }
@@ -2132,10 +2144,7 @@ fn build_step<'scope, T: Time>(env: &mut Env<'scope, T>, step: &'static Step) {
                     left: lv,
                     right: rv,
                 };
-                preds
-                    .iter()
-                    .all(|p| p.holds(&ctx))
-                    .then(|| (project(key, &ctx), project(value, &ctx)))
+                derive(preds, key, value, &ctx)
             });
             env.bind(*output, joined);
         }
@@ -2158,21 +2167,19 @@ fn build_step<'scope, T: Time>(env: &mut Env<'scope, T>, step: &'static Step) {
                 Arr::Own(arranged) => arranged.join_core(keys, held),
                 Arr::Entered(arranged) => arranged.join_core(keys, held),
             };
-            let mut kept = env.get(*right).concat(semijoin.negate());
-            // A blocked row travels as its +1 and -1 until they cancel, so a
-            // projection that divides would divide on it: a compiled engine
-            // cancels them first, and so does this one, where it divides.
-            if key.iter().chain(value).any(Expr::divides) {
-                kept = kept.consolidate();
-            }
-            let kept = kept.map(move |(k, v)| {
+            // A blocked row travels as its +1 and -1 until they cancel. A
+            // compiled engine cancels them before it projects; this one
+            // projects first, which is the same: both copies project to the
+            // same row, or to none where a partial function has no value.
+            let kept = env.get(*right).concat(semijoin.negate());
+            let kept = kept.flat_map(move |(k, v)| {
                 let ctx = Ctx {
                     key: &k,
                     value: &v,
                     left: &[],
                     right: &[],
                 };
-                (project(key, &ctx), project(value, &ctx))
+                Some((project(key, &ctx)?, project(value, &ctx)?))
             });
             env.bind(*output, kept);
         }
@@ -2234,10 +2241,7 @@ fn build_step<'scope, T: Time>(env: &mut Env<'scope, T>, step: &'static Step) {
                     left: &[],
                     right: &[],
                 };
-                preds
-                    .iter()
-                    .all(|p| p.holds(&ctx))
-                    .then(|| (project(key, &ctx), project(value, &ctx)))
+                derive(preds, key, value, &ctx)
             });
             env.bind(*output, mapped);
         }

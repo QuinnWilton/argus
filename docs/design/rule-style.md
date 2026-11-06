@@ -69,6 +69,14 @@ usual operators and functors, with these differences.
   variable takes those names.
 - An atom's arguments are variables, constants or `_`. Bind an expression first,
   as in `next = n + 1, reaches(next)`.
+- Integer `/` and `%`, `to_number` and `substr` are partial: a binding that
+  applies one outside its domain derives no row, wherever the expression sits
+  in the rule, where Soufflé would abort, answer 0 or warn. A divisor is not 0;
+  `to_number(s)` reads `s` only as Rust parses an `i32` (an optional sign and
+  digits, nothing around them); `substr(s, start, len)` takes a `start` from 0
+  to the length of `s` and a `len` that is not negative, and a `len` past the
+  end takes the rest. A negated comparison is no exception: `a % b != 0` holds
+  for no row whose `b` is 0.
 - A negated atom's variables are bound by the rule's positive atoms, not taken
   apart from a tuple. When a negation needs part of a value, give that part a
   relation of its own and negate that.
