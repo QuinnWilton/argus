@@ -74,10 +74,137 @@ pub fn lines(bytes: &[u8]) -> Vec<&[u8]> {
     body.split(|&b| b == b'\n').collect()
 }
 
+// =============================================================================
+// A symbol's text in a file
+// =============================================================================
+//
+// A field is the bytes between two tabs and a row the bytes up to a
+// newline, so a symbol is written with argus's escapes (`Argus.Tsv`), and
+// read back to the text it stands for: a rule then sees the value itself,
+// as a string literal in the program holds it, and `cat`, `substr`,
+// `strlen` and `match` work on it as they would on any other text.
+//
+// | character        | written as |
+// | ---------------- | ---------- |
+// | `\`              | `\\`       |
+// | tab              | `\t`       |
+// | newline          | `\n`       |
+// | carriage return  | `\r`       |
+// | a byte not UTF-8 | `\xHH`     |
+//
+// A symbol is Rust text, and argus's values are any bytes: one that is
+// not UTF-8 text is held as a character of its own, U+10FF00 plus the
+// byte (U+10FF80 to U+10FFFF), and written back as the byte's escape.
+// argus writes a character of that range as its bytes' escapes too, so
+// no character read raw is ever held as one; a file that holds one raw is
+// refused. Those characters are the last of the last private use plane:
+// only a string literal in a program could put one in a symbol, and
+// would have it written as a byte.
+
+/// The character a byte that is not UTF-8 text is held as is this plus
+/// the byte.
+const HELD_BYTES: u32 = 0x10_FF00;
+
+/// The first byte of the UTF-8 of every character from U+100000 on, those
+/// bytes are held as among them: a scan for what to escape looks for it.
+const PLANE_16: u8 = 0xF4;
+
+/// The byte `c` holds, if it is a held byte's character.
+fn held_byte(c: char) -> Option<u8> {
+    (c as u32)
+        .checked_sub(HELD_BYTES)
+        .and_then(|byte| u8::try_from(byte).ok())
+        .filter(|&byte| byte >= 0x80)
+}
+
+/// The character byte `byte` is held as: an ASCII byte is its own.
+fn held(byte: u8) -> char {
+    if byte < 0x80 {
+        char::from(byte)
+    } else {
+        char::from_u32(HELD_BYTES + u32::from(byte)).expect("U+10FF80..U+10FFFF are characters")
+    }
+}
+
+fn hex_digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// The text the written field `field` stands for, undoing argus's escapes
+/// (`Argus.Tsv.unescape/1`): borrowed when there is nothing to undo,
+/// as for nearly every field. A backslash before anything argus does not
+/// escape stands for itself, as `Argus.Tsv` reads it. Fails on a field
+/// that is not UTF-8, or that holds a held byte's character raw.
+pub fn unescape(field: &[u8]) -> Result<std::borrow::Cow<'_, str>, &'static str> {
+    use std::borrow::Cow;
+    let text = std::str::from_utf8(field).map_err(|_| "is not UTF-8")?;
+    if !field.iter().any(|&b| b == b'\\' || b == PLANE_16) {
+        return Ok(Cow::Borrowed(text));
+    }
+    if text.chars().any(|c| held_byte(c).is_some()) {
+        return Err("holds a character of U+10FF80..U+10FFFF, which argus writes as its bytes");
+    }
+    let mut value = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('\\') {
+        value.push_str(&rest[..at]);
+        let after = &rest.as_bytes()[at + 1..];
+        // Each escape's characters are ASCII, so the text resumes on a
+        // character boundary.
+        let (c, used) = match after {
+            [b'\\', ..] => ('\\', 1),
+            [b't', ..] => ('\t', 1),
+            [b'n', ..] => ('\n', 1),
+            [b'r', ..] => ('\r', 1),
+            [b'x', high, low, ..] => match (hex_digit(*high), hex_digit(*low)) {
+                (Some(high), Some(low)) => (held(high * 16 + low), 3),
+                _ => ('\\', 0),
+            },
+            _ => ('\\', 0),
+        };
+        value.push(c);
+        rest = &rest[at + 1 + used..];
+    }
+    value.push_str(rest);
+    Ok(Cow::Owned(value))
+}
+
+/// Appends `symbol` to `line` as argus reads it back
+/// (`Argus.Tsv.escape/1`): as it stands unless it holds a character to
+/// escape, as nearly no symbol does.
+pub fn push_escaped(line: &mut String, symbol: &str) {
+    if !symbol
+        .bytes()
+        .any(|b| matches!(b, b'\\' | b'\t' | b'\n' | b'\r' | PLANE_16))
+    {
+        line.push_str(symbol);
+        return;
+    }
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    for c in symbol.chars() {
+        match c {
+            '\\' => line.push_str("\\\\"),
+            '\t' => line.push_str("\\t"),
+            '\n' => line.push_str("\\n"),
+            '\r' => line.push_str("\\r"),
+            c => match held_byte(c) {
+                Some(byte) => {
+                    line.push_str("\\x");
+                    line.push(char::from(HEX[usize::from(byte >> 4)]));
+                    line.push(char::from(HEX[usize::from(byte & 0xF)]));
+                }
+                None => line.push(c),
+            },
+        }
+    }
+}
+
 /// The columns of one line, read in order. A symbol is the text between two
-/// tabs as written: argus escapes tabs and newlines inside a value
-/// (`Argus.Tsv`), and the escaped spelling travels through the rules and
-/// back out unchanged.
+/// tabs with argus's escapes undone (`unescape`).
 pub struct Fields<'a> {
     relation: &'static Relation,
     line: &'a [u8],
@@ -104,9 +231,11 @@ impl<'a> Fields<'a> {
         Ok(field)
     }
 
-    pub fn symbol(&mut self) -> Result<String, String> {
+    /// The next column's text, borrowed from the line unless an escape in
+    /// it was undone.
+    pub fn symbol(&mut self) -> Result<std::borrow::Cow<'a, str>, String> {
         let field = self.next()?;
-        String::from_utf8(field.to_vec()).map_err(|_| self.error("is not UTF-8"))
+        unescape(field).map_err(|what| self.error(what))
     }
 
     pub fn number(&mut self) -> Result<i32, String> {
@@ -894,5 +1023,126 @@ mod tests {
         assert_eq!(Held::of(b"a\nb\nc\n"), Held::of(b"c\na\nb"));
         assert_ne!(Held::of(b"a\nb\n"), Held::of(b"a\nc\n"));
         assert_ne!(Held::of(b"a\n"), Held::of(b"a\na\n"));
+    }
+
+    fn escaped(symbol: &str) -> String {
+        let mut line = String::new();
+        push_escaped(&mut line, symbol);
+        line
+    }
+
+    /// A field as argus writes `value` (`Argus.Tsv.escape/1`): its text
+    /// escaped, and each byte that is not text, or that is of a held
+    /// byte's character, as `\xHH`.
+    fn argus_escape(value: &[u8]) -> String {
+        let mut field = String::new();
+        let byte = |field: &mut String, b: u8| field.push_str(&format!("\\x{b:02X}"));
+        for chunk in value.utf8_chunks() {
+            for c in chunk.valid().chars() {
+                match c {
+                    '\\' => field.push_str("\\\\"),
+                    '\t' => field.push_str("\\t"),
+                    '\n' => field.push_str("\\n"),
+                    '\r' => field.push_str("\\r"),
+                    c if held_byte(c).is_some() => {
+                        for b in c.to_string().bytes() {
+                            byte(&mut field, b);
+                        }
+                    }
+                    c => field.push(c),
+                }
+            }
+            for &b in chunk.invalid() {
+                byte(&mut field, b);
+            }
+        }
+        field
+    }
+
+    /// Text drawn to hit every escape often, and the characters bytes are
+    /// held as at either end of their range.
+    fn text(rng: &mut Rng) -> String {
+        const PIECES: &[&str] = &[
+            "a",
+            "\\",
+            "\t",
+            "\n",
+            "\r",
+            "t",
+            "x",
+            "xF",
+            "F",
+            "0",
+            "\\t",
+            "\\x",
+            "é",
+            "😀",
+            "\u{10FF7F}",
+            "\u{10FF80}",
+            "\u{10FFFF}",
+            "\u{100000}",
+        ];
+        (0..rng.next(10))
+            .map(|_| PIECES[rng.next(PIECES.len() as u64) as usize])
+            .collect()
+    }
+
+    /// Bytes drawn to hit invalid UTF-8, a held byte's character's
+    /// encoding (F4 8F BE/BF ..), and the escapes, often.
+    fn bytes(rng: &mut Rng) -> Vec<u8> {
+        const BYTES: &[u8] = b"a\\\t\n\rtxF0\x80\xbe\xbf\x8f\xf4\xff\xc3\xa9";
+        (0..rng.next(12))
+            .map(|_| BYTES[rng.next(BYTES.len() as u64) as usize])
+            .collect()
+    }
+
+    #[test]
+    fn any_text_reads_back_as_it_was_written() {
+        let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+        for _ in 0..20_000 {
+            let value = text(&mut rng);
+            let field = escaped(&value);
+            assert!(
+                !field.contains(['\t', '\n', '\r']),
+                "{value:?} is written {field:?}"
+            );
+            assert_eq!(unescape(field.as_bytes()).as_deref(), Ok(value.as_str()));
+        }
+    }
+
+    #[test]
+    fn any_field_argus_writes_is_written_back_the_same() {
+        let mut rng = Rng(0x2545_f491_4f6c_dd1d);
+        for _ in 0..20_000 {
+            let value = bytes(&mut rng);
+            let field = argus_escape(&value);
+            let read = unescape(field.as_bytes()).expect("argus writes a readable field");
+            assert_eq!(escaped(&read), field, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn a_value_reads_as_the_text_it_stands_for() {
+        let read = |field: &[u8]| unescape(field).map(|text| text.into_owned());
+        assert_eq!(read(b"a\\tb\\nc\\rd\\\\e"), Ok("a\tb\nc\rd\\e".to_string()));
+        assert_eq!(read(b"\\\\t"), Ok("\\t".to_string()));
+        assert_eq!(read(b"\\x41\\xFF"), Ok("A\u{10FFFF}".to_string()));
+        // A backslash before anything argus does not escape is itself.
+        assert_eq!(read(b"\\q\\x4\\xff\\"), Ok("\\q\\x4\\xff\\".to_string()));
+        assert!(read(b"a\xffb").is_err());
+        assert!(read("\u{10FF80}".as_bytes()).is_err());
+        // Below the held bytes' characters, a character is text.
+        assert_eq!(read("\u{10FF7F}".as_bytes()), Ok("\u{10FF7F}".to_string()));
+    }
+
+    #[test]
+    fn a_field_with_nothing_to_undo_is_borrowed_and_written_as_it_is() {
+        let field = "Elixir.Foo:bar/2#17 é 😀";
+        assert!(matches!(
+            unescape(field.as_bytes()),
+            Ok(std::borrow::Cow::Borrowed(_))
+        ));
+        assert_eq!(escaped(field), field);
+        assert_eq!(escaped("a\tb\\\u{10FF80}"), "a\\tb\\\\\\x80");
     }
 }

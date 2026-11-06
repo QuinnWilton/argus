@@ -7,12 +7,16 @@ defmodule Argus.TsvTest do
   @moduletag :tmp_dir
 
   # Binaries drawn to hit the escaped characters often: a plain printable
-  # string rarely holds a tab or a backslash, and never two in a row.
+  # string rarely holds a tab or a backslash, and never two in a row; nor
+  # a character an engine holds a byte that is not text as, or the byte
+  # itself.
+  @special ["\\", "\t", "\n", "\r", "\\t", "\\\\", "\\xFF", "\u{10FF80}", "\u{10FFFF}", <<0xFF>>]
+
   defp field do
     one_of([
       string(:printable),
       binary(),
-      [:printable |> string(max_length: 3), member_of(["\\", "\t", "\n", "\r", "\\t", "\\\\"])]
+      [:printable |> string(max_length: 3), member_of(@special)]
       |> one_of()
       |> list_of(max_length: 8)
       |> map(&Enum.join/1)
@@ -44,13 +48,19 @@ defmodule Argus.TsvTest do
               |> String.replace("\t", "\\t")
               |> String.replace("\n", "\\n")
               |> String.replace("\r", "\\r")
+              |> String.replace(~r/[\x{10FF80}-\x{10FFFF}]/u, &bytes_escaped/1)
             else
-              for <<byte <- chunk>>, into: "", do: "\\x" <> Base.encode16(<<byte>>)
+              bytes_escaped(chunk)
             end
           end)
 
         assert Tsv.escape(value) == reference
       end
+    end
+
+    test "a character an engine holds a byte that is not text as is written as its bytes" do
+      assert Tsv.escape("a\u{10FF80}\u{10FFFF}") == "a\\xF4\\x8F\\xBE\\x80\\xF4\\x8F\\xBF\\xBF"
+      assert Tsv.escape("\u{10FF7F}") == "\u{10FF7F}"
     end
 
     # An engine's symbols are UTF-8 text: it refuses a row that is not.
@@ -65,6 +75,9 @@ defmodule Argus.TsvTest do
       assert :erts_debug.same(Tsv.escape(value), value)
     end
   end
+
+  defp bytes_escaped(bytes),
+    do: for(<<byte <- bytes>>, into: "", do: "\\x" <> Base.encode16(<<byte>>))
 
   describe "encode/1 and decode/1" do
     property "rows round-trip exactly, empty fields included" do

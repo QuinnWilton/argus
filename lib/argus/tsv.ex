@@ -2,13 +2,12 @@ defmodule Argus.Tsv do
   @moduledoc """
   The tab-separated text of `.facts` files and of an engine's outputs.
 
-  An engine reads a field as the raw bytes between two tabs, and a row as
-  the bytes up to a newline, with no quoting and no escapes of its own
-  (`native/flowlog/engine`). A value holding either character therefore
-  moves every column after it: `def unquote(:"a\\tb")()` used to write a
+  A field is the bytes between two tabs, and a row the bytes up to a
+  newline, with no quoting: a value holding either character would move
+  every column after it (`def unquote(:"a\\tb")()` used to write a
   six-column `function_def` row into a five-column relation, and the
-  solver refused the whole program's facts over it. So every field is escaped on the way out and unescaped
-  on the way back in:
+  solver refused the whole program's facts over it). So every field is
+  escaped on the way out and unescaped on the way back in:
 
   | character                     | written as |
   | ----------------------------- | ---------- |
@@ -18,21 +17,23 @@ defmodule Argus.Tsv do
   | carriage return               | `\\r`      |
   | a byte that is not UTF-8 text | `\\xHH`    |
 
-  An engine's symbols are UTF-8 text, and it refuses a row that is not.
-  A field is any binary, though (a literal's bytes, an atom's name), so a
-  byte that no valid UTF-8 sequence holds is written as its two
-  upper-case hex digits.
+  An engine reads every field the same way (`native/flowlog/engine`,
+  `host.rs`), and writes every symbol of its outputs so: a rule sees the
+  value itself, so a string literal in a program, and what `cat`,
+  `substr` or `to_string` compute, is the text it says, and is written
+  out escaped.
 
-  An engine carries the escaped spelling through untouched, as an opaque
-  symbol, so a derived row holds it as well and `decode/1` restores the
-  value. The escape works character by character, so a rule that
-  concatenates escaped symbols builds the escape of the concatenation;
-  only a rule taking a substring in the middle of an escape, or measuring
-  a symbol's length, sees the difference, and no shipped rule does
-  either on a value that could hold one of these characters.
+  A field is any binary (a literal's bytes, an atom's name), but an
+  engine's symbols are UTF-8 text. A byte that no valid UTF-8 sequence
+  holds is written as its two upper-case hex digits, and an engine holds
+  it as a character of its own, U+10FF00 plus the byte, which it writes
+  back as the same escape. So that no character is held as two different
+  values, a character of that range (U+10FF80 to U+10FFFF, the end of
+  the last private use plane) is written as its bytes' escapes too, and
+  an engine refuses one written raw.
 
-  A field that holds none of these characters and only ASCII — nearly
-  every field — is written and read as it is.
+  A field that holds none of these characters and only ASCII (nearly
+  every field) is written and read as it is.
   """
 
   @doc """
@@ -101,12 +102,20 @@ defmodule Argus.Tsv do
   defp escape_all(<<byte, rest::binary>>, acc) when byte < 0x80,
     do: escape_all(rest, [byte | acc])
 
+  # The characters an engine holds a byte that is not text as: written
+  # as their bytes, as such a byte is.
+  defp escape_all(<<char::utf8, rest::binary>>, acc) when char >= 0x10FF80 do
+    escaped = <<char::utf8>> |> :binary.bin_to_list() |> Enum.map(&escape_byte/1)
+    escape_all(rest, [escaped | acc])
+  end
+
   # A whole UTF-8 sequence (never a surrogate or an overlong form, which
   # the match refuses as an engine's reader does) is text as it stands.
   defp escape_all(<<char::utf8, rest::binary>>, acc), do: escape_all(rest, [<<char::utf8>> | acc])
 
-  defp escape_all(<<byte, rest::binary>>, acc),
-    do: escape_all(rest, [["\\x", hex(div(byte, 16)), hex(rem(byte, 16))] | acc])
+  defp escape_all(<<byte, rest::binary>>, acc), do: escape_all(rest, [escape_byte(byte) | acc])
+
+  defp escape_byte(byte), do: ["\\x", hex(div(byte, 16)), hex(rem(byte, 16))]
 
   defp hex(digit) when digit < 10, do: ?0 + digit
   defp hex(digit), do: ?A + digit - 10

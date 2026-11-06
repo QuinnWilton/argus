@@ -311,6 +311,71 @@ defmodule Argus.FlowLogTest do
       assert {:ok, %{"reach" => [["a\tb", "c\nd"]]}} = FlowLog.run(facts, program)
     end
 
+    # A rule sees a value as the text it is, as a string literal in the
+    # program holds it: an engine undoes argus's escapes as it reads a
+    # row, and escapes each symbol as it writes one. One written raw would
+    # split its row into one column more than the relation has.
+    test "both engines read and write a symbol's tabs, newlines and backslashes as its text",
+         %{tmp_dir: tmp} do
+      program = Path.join(tmp, "text.dl")
+
+      File.write!(program, ~S"""
+      .decl name(x: symbol) mutable
+      .input name
+
+      .decl same(x: symbol)
+      same(x) :- name(x).
+      .output same
+
+      .decl literal(x: symbol, y: symbol)
+      literal(x, "lit\teral\n\\") :- name(x).
+      .output literal
+
+      .decl matched(x: symbol)
+      matched(x) :- name(x), x = "in\tput\n\\".
+      .output matched
+
+      .decl joined(y: symbol)
+      joined(y) :- name(x), y = cat(x, cat("|\t|", x)).
+      .output joined
+
+      .decl measured(n: number, c: symbol)
+      measured(n, c) :- name(x), x = "in\tput\n\\", n = strlen(x), c = substr(x, 2, 1).
+      .output measured
+      """)
+
+      value = "in\tput\n\\"
+      # Bytes that are not text, and a character an engine holds one as.
+      odd = "a" <> <<0xFF>> <> "\u{10FF80}\\xFF"
+      facts = facts!(Path.join(tmp, "facts"), name: [[value], [odd], ["plain"]])
+      literal = "lit\teral\n\\"
+
+      for engine <- [:generic, :compiled] do
+        out = Path.join(tmp, "out_#{engine}")
+        File.mkdir_p!(out)
+        assert {:ok, results} = FlowLog.run(facts, program, engine: engine, output_dir: out)
+
+        assert results == %{
+                 "same" => Enum.sort([[value], [odd], ["plain"]]),
+                 "literal" => Enum.sort([[value, literal], [odd, literal], ["plain", literal]]),
+                 "matched" => [[value]],
+                 "joined" =>
+                   Enum.sort([
+                     [value <> "|\t|" <> value],
+                     [odd <> "|\t|" <> odd],
+                     ["plain|\t|plain"]
+                   ]),
+                 "measured" => [["8", "\t"]]
+               },
+               "#{engine}"
+
+        # Every row of the file is one line of two columns.
+        lines = out |> Path.join("literal.csv") |> File.read!() |> String.split("\n", trim: true)
+        assert length(lines) == 3, "#{engine}"
+        for line <- lines, do: assert(length(String.split(line, "\t")) == 2, "#{engine}: #{line}")
+      end
+    end
+
     test "both engines divide only on the rows a negation or an atom's constant keeps, and " <>
            "merge a string lattice by its text",
          %{tmp_dir: tmp} do

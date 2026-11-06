@@ -84,6 +84,7 @@ use crate::host::Dataflow;
 use crate::host::Fields;
 use crate::host::Refusal;
 use crate::host::Relation;
+use crate::host::push_escaped;
 use crate::profile::Profile;
 use flowlog_runtime::differential_dataflow::logging::DifferentialEventBuilder;
 use flowlog_runtime::timely::logging::TimelyEventBuilder;
@@ -2994,7 +2995,7 @@ impl Dataflow for Generic {
                         line.push('\t');
                     }
                     match column {
-                        Column::Symbol => line.push_str(symbol(*slot)),
+                        Column::Symbol => push_escaped(&mut line, symbol(*slot)),
                         Column::Number => line.push_str(itoa::Buffer::new().format(number(*slot))),
                     }
                 }

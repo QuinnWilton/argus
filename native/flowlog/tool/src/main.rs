@@ -460,7 +460,7 @@ fn glue(inputs: &[Io], outputs: &[Io], digest: &str) -> String {
             .columns
             .iter()
             .map(|c| match c {
-                Column::Symbol => "f.symbol()?".to_string(),
+                Column::Symbol => "f.symbol()?.into_owned()".to_string(),
                 Column::Number => "f.number()?".to_string(),
             })
             .collect();
@@ -498,7 +498,10 @@ fn glue(inputs: &[Io], outputs: &[Io], digest: &str) -> String {
             }
             match column {
                 Column::Symbol => {
-                    let _ = writeln!(encode, "            line.push_str(&row.{position});");
+                    let _ = writeln!(
+                        encode,
+                        "            crate::host::push_escaped(&mut line, &row.{position});"
+                    );
                 }
                 Column::Number => {
                     let _ = writeln!(

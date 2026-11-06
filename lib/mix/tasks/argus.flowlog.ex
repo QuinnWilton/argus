@@ -242,7 +242,8 @@ defmodule Mix.Tasks.Argus.Flowlog do
         {:ok, results} ->
           for {relation, rows} <- Enum.sort(results) do
             info("#{relation}: #{length(rows)} row(s)")
-            for row <- rows, do: info("  " <> Enum.join(row, "\t"))
+            # Escaped as the files spell them, so each row is one line.
+            for row <- rows, do: info("  " <> Enum.map_join(row, "\t", &Argus.Tsv.escape/1))
           end
 
           if report, do: print_profile(report)
