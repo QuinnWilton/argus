@@ -262,9 +262,10 @@ defmodule Argus.FlowLog do
 
     * `auto` (the default) — the program's compiled engine when it is
       installed or a release's bundle holds it, else the generic engine,
-      which runs at once; a program the generic engine refuses is built,
-      and one that holds a relation to a number of rows (`.limitsize`)
-      runs generically, as only the generic engine stops it as it grows;
+      which runs at once; a program the generic engine refuses is built.
+      Either engine stops a solve as a relation outgrows its `.limitsize`
+      (`{:limitsize, relation, rows, limit}`), counting its rows as they
+      are derived;
     * `compiled` — the compiled engine, built when missing;
     * `generic` — the generic engine; a program it refuses is an error.
 
@@ -331,9 +332,6 @@ defmodule Argus.FlowLog do
       do: generic(toolchain, path, digest),
       else: {:error, {:generic_refused, path, manifest.generic_refusal}}
   end
-
-  defp runner(:auto, toolchain, path, digest, %{generic: true, limitsize: [_ | _]}, _opts),
-    do: generic(toolchain, path, digest)
 
   defp runner(:auto, toolchain, path, digest, manifest, opts) do
     with :none <- installed(toolchain, path, digest, opts) do

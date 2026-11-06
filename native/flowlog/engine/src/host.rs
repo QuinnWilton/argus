@@ -475,6 +475,21 @@ pub struct Refusal {
     pub detail: Value,
 }
 
+impl Refusal {
+    /// `relation` outgrew the `limit` rows its `.limitsize` holds it to,
+    /// with `rows` when the engine stopped: the same refusal from every
+    /// engine, generic or compiled.
+    pub fn limitsize(relation: &str, rows: i64, limit: i64) -> Self {
+        Refusal {
+            kind: "limitsize",
+            message: format!(
+                "{relation} outgrew its limit of {limit} rows (.limitsize), with {rows} and growing"
+            ),
+            detail: json!({"relation": relation, "rows": rows, "limit": limit}),
+        }
+    }
+}
+
 /// Runs the server over `args` (the command line after the program
 /// name): `--workers N` and `--log PATH`, and the flags `make` takes,
 /// given as pairs. `make` builds the dataflow with the worker count; when

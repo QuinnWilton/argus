@@ -84,8 +84,9 @@ usual operators and functors, with these differences.
   negations or constraints with the atom that ranges over its variables.
 - There is no `.plan`: an engine plans its own joins. `.limitsize R(n=N)`
   stops a solve as `R` grows past `N` rows, and the solve fails as
-  `{:limitsize, relation, rows, limit}`. A program that declares one runs in
-  the generic engine, which counts rows as it derives them.
+  `{:limitsize, relation, rows, limit}`. Every engine, generic or compiled,
+  counts `R`'s rows as it derives them, so a fixpoint past the budget stops
+  as it grows rather than once it is done.
 
 `mix argus.flowlog solve PROGRAM FACTS_DIR` runs a program over a directory of
 `<relation>.facts` files and reports a compile error with the rule it is in. With

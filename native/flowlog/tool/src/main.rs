@@ -314,16 +314,16 @@ fn inspect(program: &Path) -> Result<Value, Failure> {
     let _ = fs::remove_dir_all(plan(program)?);
     let mut value = manifest(&inputs, &outputs);
     value["relations"] = Value::Array(relations(&parsed));
-    // Whether `serve` runs the program, or why it does not: argus builds
-    // an engine for a program the generic engine refuses.
     // The relations the program holds to a number of rows (`.limitsize`),
-    // which only the generic engine stops as they grow.
+    // which every engine stops as they grow.
     value["limitsize"] = Value::Array(
         generic::limitsizes(&parsed)
             .into_iter()
             .map(|(relation, rows)| json!({"relation": relation, "rows": rows}))
             .collect(),
     );
+    // Whether `serve` runs the program, or why it does not: argus builds
+    // an engine for a program the generic engine refuses.
     match generic::check(&parsed) {
         Ok(()) => value["generic"] = Value::Bool(true),
         Err(reason) => {
@@ -429,7 +429,12 @@ fn glue(inputs: &[Io], outputs: &[Io], digest: &str) -> String {
          fn stage(&mut self, index: usize, lines: &[&[u8]], insert: bool) -> Result<(), String> {{\n        \
          stage(&mut self.engine, index, lines, insert)\n    }}\n    \
          fn commit(&mut self, changes: &mut Changes) -> Result<(), Refusal> {{\n        \
-         drain(self.engine.commit(), changes);\n        Ok(())\n    }}\n}}\n"
+         match self.engine.try_commit() {{\n            \
+         Ok(results) => {{\n                drain(results, changes);\n                Ok(())\n            }}\n            \
+         Err(exceeded) => Err(Refusal::limitsize(\n                \
+         exceeded.relation,\n                exceeded.rows,\n                \
+         i64::try_from(exceeded.limit).unwrap_or(i64::MAX),\n            )),\n        \
+         }}\n    }}\n}}\n"
     );
     let table = |s: &mut String, name: &str, ios: &[Io]| {
         let _ = writeln!(s, "pub const {name}: &[Relation] = &[");

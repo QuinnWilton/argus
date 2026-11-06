@@ -98,6 +98,28 @@ defmodule Argus.FlowLogTest do
 
   defp read!(dir, file), do: dir |> Path.join(file) |> File.read!() |> FlowLog.decode_output()
 
+  # A program that holds reach to six rows. reach's first rule is a
+  # stratum of its own, which the loop unions in as its seed: its rows are
+  # reach's once, not twice.
+  defp limited!(dir) do
+    path = Path.join(dir, "limited.dl")
+
+    File.write!(path, """
+    .decl edge(x: symbol, y: symbol) mutable
+    .input edge
+    .decl reach(x: symbol, y: symbol)
+    reach(x, y) :- edge(x, y).
+    reach(x, z) :- reach(x, y), edge(y, z).
+    .output reach
+    .limitsize reach(n=6)
+    """)
+
+    path
+  end
+
+  # The edges of a chain of `n` nodes, n1 to n<n>.
+  defp chain(n), do: for(i <- 1..(n - 1), do: ["n#{i}", "n#{i + 1}"])
+
   describe "the tool" do
     test "lists what a program reads and writes, after pruning", %{program: program} do
       assert {:ok, manifest} = FlowLog.manifest(program)
@@ -260,35 +282,75 @@ defmodule Argus.FlowLogTest do
       assert is_float(seconds)
     end
 
-    test "a relation held to a number of rows stops the solve as it grows past them",
+    test "a relation held to a number of rows stops the solve as it grows past them, " <>
+           "alike on either engine",
          %{tmp_dir: tmp} do
-      limited = Path.join(tmp, "limited.dl")
-
-      # reach's first rule is a stratum of its own, which the loop unions
-      # in as its seed: its rows are reach's once, not twice.
-      File.write!(limited, """
-      .decl edge(x: symbol, y: symbol) mutable
-      .input edge
-      .decl reach(x: symbol, y: symbol)
-      reach(x, y) :- edge(x, y).
-      reach(x, z) :- reach(x, y), edge(y, z).
-      .output reach
-      .limitsize reach(n=6)
-      """)
+      limited = limited!(tmp)
 
       # A chain of twenty: 190 pairs reach each other, far past six.
-      chain = for i <- 1..19, do: ["n#{i}", "n#{i + 1}"]
-      facts = facts!(Path.join(tmp, "facts"), edge: chain)
+      long = facts!(Path.join(tmp, "long"), edge: chain(20))
+      # A chain of four: six pairs, as many as reach may hold.
+      four = facts!(Path.join(tmp, "four"), edge: chain(4))
+      reach = [["n1", "n2"], ["n1", "n3"], ["n1", "n4"], ["n2", "n3"], ["n2", "n4"], ["n3", "n4"]]
 
-      assert {:error, {:limitsize, "reach", rows, 6}} = FlowLog.run(facts, limited)
-      assert rows > 6
-      assert FlowLog.describe_error({:limitsize, "reach", rows, 6}) =~ "reach outgrew its limit"
+      for engine <- [:generic, :compiled] do
+        assert {:error, {:limitsize, "reach", rows, 6}} =
+                 FlowLog.run(long, limited, engine: engine),
+               "#{engine}"
 
-      # At its limit, the program solves as any other: a chain of four,
-      # six pairs, of three edges.
-      facts = facts!(Path.join(tmp, "four"), edge: [["a", "b"], ["b", "c"], ["c", "d"]])
-      reach = [["a", "b"], ["a", "c"], ["a", "d"], ["b", "c"], ["b", "d"], ["c", "d"]]
-      assert {:ok, %{"reach" => ^reach}} = FlowLog.run(facts, limited)
+        assert rows > 6, "#{engine}"
+
+        # At its limit, the program solves as any other.
+        assert {:ok, %{"reach" => ^reach}} = FlowLog.run(four, limited, engine: engine),
+               "#{engine}"
+      end
+
+      assert FlowLog.describe_error({:limitsize, "reach", 7, 6}) ==
+               "reach outgrew its limit of 6 rows (.limitsize), with 7 and growing"
+
+      # Whichever engine `:auto` runs it in.
+      assert {:error, {:limitsize, "reach", _, 6}} = FlowLog.run(long, limited)
+      assert {:ok, %{"reach" => ^reach}} = FlowLog.run(four, limited)
+    end
+
+    test "an engine a limit stopped refuses every later commit, alike on either engine",
+         %{tmp_dir: tmp} do
+      limited = limited!(tmp)
+      long = facts!(Path.join(tmp, "long"), edge: chain(20))
+      four = facts!(Path.join(tmp, "four"), edge: chain(4))
+
+      for kind <- [:generic, :compiled] do
+        {:ok, %{kind: ^kind} = built} = FlowLog.engine(limited, engine: kind, progress: false)
+        engine = start!(built)
+        out = Path.join(tmp, "out-#{kind}")
+        File.mkdir_p!(out)
+
+        assert {:error, {:limitsize, "reach", _, 6}} =
+                 Engine.commit(
+                   engine,
+                   out,
+                   %{"edge" => Path.join(long, "edge.facts")},
+                   %{},
+                   60_000
+                 ),
+               "#{kind}"
+
+        # The stopped commit loaded nothing, so the engine holds no edges to
+        # diff the next file against; and stopped part way through its
+        # epoch, it takes no other.
+        assert {:error, {:flowlog_error, "poisoned", message}} =
+                 Engine.commit(
+                   engine,
+                   out,
+                   %{"edge" => Path.join(four, "edge.facts")},
+                   %{},
+                   60_000
+                 ),
+               "#{kind}"
+
+        assert message =~ "reach outgrew its limit of 6 rows", "#{kind}"
+        assert File.ls!(out) == [], "#{kind}"
+      end
     end
 
     test "a missing input file is an error, never an empty relation", %{

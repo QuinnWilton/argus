@@ -2993,18 +2993,7 @@ impl Dataflow for Generic {
         if let Some(index) = self.monitor.exceeded() {
             let limit = &self.plan.limits[index];
             let rows = self.monitor.rows[index].load(std::sync::atomic::Ordering::Relaxed);
-            return Err(Refusal {
-                kind: "limitsize",
-                message: format!(
-                    "{} outgrew its limit of {} rows (.limitsize), with {rows} and growing",
-                    limit.name, limit.rows
-                ),
-                detail: serde_json::json!({
-                    "relation": limit.name,
-                    "rows": rows,
-                    "limit": limit.rows,
-                }),
-            });
+            return Err(Refusal::limitsize(&limit.name, rows, limit.rows));
         }
         for (index, sink) in self.sinks.iter().enumerate() {
             let updates = std::mem::take(&mut *sink.lock().expect("an output sink"));
