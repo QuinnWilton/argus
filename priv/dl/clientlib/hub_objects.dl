@@ -195,14 +195,16 @@ field_insensitive_points_to(f, "result", c, r, x) :-
   call_arg_var(c, f, g, j, "call", sk, s),
   field_insensitive_points_to(f, sk, s, r, x).
 
-field_insensitive_points_to(f, "result", c, ("top", ("", "", "", "")), cat("start ", c)) :-
+field_insensitive_points_to(f, "result", c, ("top", ("", "", "", "")), i) :-
   stage_mode("selective"),
   kept_fresh(c, f, x),
+  kept_instance(c, i),
   process_start(_, _, x, _, _).
 
-field_insensitive_points_to(f, "result", c, ("under", ("{1}", "", "", "")), cat("start ", c)) :-
+field_insensitive_points_to(f, "result", c, ("under", ("{1}", "", "", "")), i) :-
   stage_mode("selective"),
   kept_fresh(c, f, x),
+  kept_instance(c, i),
   start_term(x, _).
 
 field_insensitive_return_all(g, r, x) :- field_insensitive_returns_read(g), field_insensitive_return(g, r, x).
@@ -302,10 +304,11 @@ field_insensitive_points_to(f, "reply", id, ("deep", ("", "", "", "")), x) :-
 field_insensitive_named_pid(n, p) :- process_register_var(_, f, n, k, s), field_insensitive_points_to(f, k, s, r, p), reach_top(r), process(p).
 field_insensitive_named_pid(n, i) :- field_insensitive_named_pid(n, b), instance(i, b), i != b.
 
-field_insensitive_named_pid(n, cat("child ", cat(s, cat("#", to_string(pos))))) :-
+field_insensitive_named_pid(n, p) :-
   stage_mode("selective"),
   supervisor_child_name(s, pos, n),
   supervisor_child(s, pos, m, _, _),
+  supervised_process(p, s, pos),
   behaves_as(m, "GenServer").
 
 // The module-level guess only for a name no registration or child spec

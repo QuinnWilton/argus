@@ -21,8 +21,9 @@
 
 server_process(p, m) :- process_start(_, _, p, "server", m).
 
-server_process(cat("child ", cat(s, cat("#", to_string(pos)))), m) :-
+server_process(p, m) :-
   supervisor_child(s, pos, m, _, _),
+  supervised_process(p, s, pos),
   behaves_as(m, "GenServer").
 
 // Factory instances
@@ -52,13 +53,19 @@ outside_start(g) :-
   !function_def(g, _, _, _, _),
   match(".*:start_link/[0-9]+", g).
 
-start_term(cat("outside ", g), cat("outside ", g)) :- outside_start(g).
+// The object an outside start stands for, named once for every rule
+// that reads it.
+.decl outside_object(callee: symbol, object: symbol)
+
+outside_object(g, cat("outside ", g)) :- outside_start(g).
+
+start_term(o, o) :- outside_object(_, o).
 
 // `func` returns `x`, allocated while it ran: its own start's result, or
 // its callee's returned as it is.
 .decl fresh_return(func: symbol, object: symbol)
 
-fresh_return(g, cat("outside ", g)) :- outside_start(g).
+fresh_return(g, o) :- outside_object(g, o).
 fresh_return(g, t) :- return_var(g, "term", t), start_term(t, _).
 fresh_return(g, b) :- return_var(g, "process", b), process_start(_, g, b, _, _).
 fresh_return(g, x) :- return_var(g, "result", c), call_result_var(c, g, h), fresh_return(h, x).
@@ -80,17 +87,20 @@ kept_fresh(c, f, x) :-
 .decl instance(process: symbol, base: symbol)
 
 instance(b, b) :- process_start(_, _, b, _, _).
-instance(cat("start ", c), b) :- kept_fresh(c, _, x), fresh_base(x, b).
+instance(i, b) :- kept_fresh(c, _, x), kept_instance(c, i), fresh_base(x, b).
 
-instance(cat("child ", cat(s, cat("#", to_string(pos)))), b) :-
+instance(p, b) :-
   supervisor_child(s, pos, m, _, _),
+  supervised_process(p, s, pos),
   fresh_return(start_mfa, x), start_mfa = cat(m, ":start_link/1"),
   fresh_base(x, b).
 
 server_process(i, m) :- instance(i, b), process_start(_, _, b, "server", m).
 
 // A supervisor's child, and a process a function keeps for itself: the
-// two a rule about siblings must tell apart.
+// two a rule about siblings must tell apart. A child is named here alone,
+// `child <supervisor>#<position>`, and every rule about one reads it here:
+// the full and selective stages must name it alike.
 .decl supervised_process(process: symbol, supervisor: symbol, pos: number)
 
 supervised_process(cat("child ", cat(s, cat("#", to_string(pos)))), s, pos) :-
@@ -98,7 +108,7 @@ supervised_process(cat("child ", cat(s, cat("#", to_string(pos)))), s, pos) :-
 
 .decl private_process(process: symbol, func: symbol, site: symbol)
 
-private_process(cat("start ", c), f, c) :- kept_fresh(c, f, _).
+private_process(i, f, c) :- kept_fresh(c, f, _), kept_instance(c, i).
 
 private_process(b, f, id) :-
   process_start(id, f, b, _, _),
@@ -209,9 +219,10 @@ var_points_to(f, "result", c, i) :-
 // A kept `{:ok, pid}` is a term only while it holds its instance: one the
 // selective stage resolves field-insensitively (hub_objects.dl) is left to
 // that pass, as the field below is.
-var_points_to(f, "result", c, cat("result ", c)) :-
+var_points_to(f, "result", c, r) :-
   kept_fresh(c, f, x),
   start_term(x, _),
+  kept_result(c, r),
   kept_instance(c, i),
   !hub_object(i).
 var_points_to(f, "result", c, i) :- built_call(c, f, _, _, i), holds_object(i).
@@ -298,19 +309,16 @@ reads_field(o, sel, x) :-
 // is a pair the map stands for, `pair <map>`, its key what the map holds under `@key`
 // (keys that are not literals) and its value any other field. `**` reads any field
 // (Tuple.to_list/1).
-reads_field(o, "[]", cat("pair ", o)) :-
-  field_read(o, "[]"),
-  term_shape(o, "map", _, _),
+reads_field(o, "[]", p) :-
+  pair_map(p, o),
   holds_object(o).
 
-field_points_to(cat("pair ", o), "{0}", x) :-
-  field_read(o, "[]"),
-  term_shape(o, "map", _, _),
+field_points_to(p, "{0}", x) :-
+  pair_map(p, o),
   field_points_to(o, "@key", x).
 
-field_points_to(cat("pair ", o), "{1}", x) :-
-  field_read(o, "[]"),
-  term_shape(o, "map", _, _),
+field_points_to(p, "{1}", x) :-
+  pair_map(p, o),
   field_points_to(o, sel, x),
   sel != "@key".
 
@@ -330,6 +338,7 @@ keyed_pair_load(f, l, o, tag) :-
   var_points_to(f, bk, bs, p),
   pair_map(p, o).
 
+// The pair a map's enumeration yields, named here alone.
 .decl pair_map(pair: symbol, map: symbol)
 
 pair_map(cat("pair ", o), o) :- field_read(o, "[]"), term_shape(o, "map", _, _).
@@ -340,17 +349,24 @@ var_points_to(f, "load", l, x) :- keyed_pair_load(f, l, o, _), field_points_to(o
 field_points_to(o, sel, x) :- field_store(f, o, sel, sk, s), var_points_to(f, sk, s, x).
 
 // A kept `{:ok, pid}` holds its own instance.
-field_points_to(cat("result ", c), "{1}", i) :-
+field_points_to(r, "{1}", i) :-
   kept_fresh(c, _, x),
   start_term(x, _),
+  kept_result(c, r),
   kept_instance(c, i),
   !hub_object(i).
 
 // The instance a kept start holds, named by the start's call site. A relation of
-// its own so the negation above reads a column, not a computed value.
+// its own so the negation above reads a column, not a computed value, and so
+// every rule names the instance alike.
 .decl kept_instance(call: symbol, instance: symbol)
 
 kept_instance(c, cat("start ", c)) :- kept_fresh(c, _, _).
+
+// The `{:ok, pid}` a kept start answers, named by the start's call site.
+.decl kept_result(call: symbol, result: symbol)
+
+kept_result(c, cat("result ", c)) :- kept_fresh(c, _, x), start_term(x, _).
 
 // An update keeps the fields it does not set; a cons cell's tail holds
 // the rest of the elements.
@@ -532,7 +548,7 @@ update_keeps(i, b, sel) :- built_base(i, o, b), field_selector(b, sel), !term_up
 term_shape(o, kind, tag, n) :- term_allocation(_, o, kind, tag, n).
 term_shape(i, kind, tag, n) :- built_call(_, _, _, o, i), term_allocation(_, o, kind, tag, n).
 term_shape(p, "tuple", "@pair", "2") :- pair_map(p, _).
-term_shape(cat("result ", c), "tuple", ":ok", "2") :- kept_fresh(c, _, x), start_term(x, _).
+term_shape(r, "tuple", ":ok", "2") :- kept_result(_, r).
 
 // Fresh returns
 //
@@ -612,9 +628,10 @@ named_pid(n, p) :- process_register_var(_, f, n, k, s), var_points_to(f, k, s, p
 named_pid(n, i) :- named_pid(n, b), instance(i, b), i != b.
 
 // A child spec's `name:` names the child it starts.
-named_pid(n, cat("child ", cat(s, cat("#", to_string(pos))))) :-
+named_pid(n, p) :-
   supervisor_child_name(s, pos, n),
   supervisor_child(s, pos, m, _, _),
+  supervised_process(p, s, pos),
   behaves_as(m, "GenServer").
 
 // Fallback to named_process for unresolved names. Its module-level assumption can
