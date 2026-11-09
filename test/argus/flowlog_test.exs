@@ -654,7 +654,26 @@ defmodule Argus.FlowLogTest do
     unpacked(d, h, y) :- packed(p), p = (d, h, y).
     .output unpacked
 
+    .decl ids(d: int64, id: uint64)
+    ids(d, hash("k", d, y)) :- n(_, _, _, d, _, _, _, _, _, y).
+    .output ids
     """
+
+    # `hash`'s id of `values` as its specification gives it, on the BEAM.
+    defp hash_id(values) do
+      encoding =
+        for value <- values, into: <<>> do
+          case value do
+            text when is_binary(text) -> <<"s", byte_size(text)::64, text::binary>>
+            n when is_integer(n) -> <<"i", n::signed-128>>
+            x when x == 0.0 -> <<"f", 0::64>>
+            x when is_float(x) -> <<"f", x::float-64>>
+          end
+        end
+
+      <<id::64, _::binary>> = :crypto.hash(:sha256, encoding)
+      Integer.to_string(id)
+    end
 
     test "both engines hold, compute with and write every numeric type as its own",
          %{tmp_dir: tmp} do
@@ -710,7 +729,13 @@ defmodule Argus.FlowLogTest do
                    ~w(#{min64} 18446744073709551615 0.25),
                    ~w(10 5 0),
                    ~w(4611686018427387904 9223372036854775808 -2.5)
-                 ]
+                 ],
+                 "ids" =>
+                   Enum.sort([
+                     [min64, hash_id(["k", -9_223_372_036_854_775_808, 0.25])],
+                     ["4611686018427387904", hash_id(["k", 4_611_686_018_427_387_904, -2.5])],
+                     ["10", hash_id(["k", 10, 0.0])]
+                   ])
                },
                "#{engine}"
       end

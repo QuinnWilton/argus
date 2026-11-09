@@ -66,6 +66,8 @@ use flowlog_runtime::differential_dataflow::trace::implementations::{
 };
 use flowlog_runtime::differential_dataflow::trace::rc_blanket_impls::RcBuilder;
 use flowlog_runtime::differential_dataflow::trace::wrappers::enter::TraceEnter;
+use flowlog_runtime::hash::Field;
+use flowlog_runtime::hash::Hasher;
 use flowlog_runtime::intern;
 use flowlog_runtime::intern::Symbol;
 use flowlog_runtime::ordered_float::OrderedFloat;
@@ -295,6 +297,10 @@ impl Num {
         native!(self, T => T::of(value).write(line))
     }
 
+    fn absorb(self, hasher: Hasher, value: u64) -> Hasher {
+        native!(self, T => hasher.field(T::of(value)))
+    }
+
     /// The answer of an aggregate over `values`, in this type: `count`
     /// numbers them all, the others read each.
     fn aggregate(self, op: Agg, values: impl Iterator<Item = u64>) -> Option<u64> {
@@ -320,7 +326,7 @@ impl Num {
 }
 
 /// A numeric type's values as the engine computes with them.
-trait Native: Copy + Ord + std::fmt::Display + std::str::FromStr {
+trait Native: Copy + Ord + std::fmt::Display + std::str::FromStr + Field {
     fn of(bits: u64) -> Self;
     /// The value's one bit pattern.
     fn bits(self) -> u64;
@@ -821,6 +827,7 @@ enum Expr {
     ToString(Box<Expr>, Ty),
     ToNumber(Box<Expr>),
     Cat(Vec<Expr>),
+    Hash(Vec<(Expr, Ty)>),
     Tuple(Vec<Expr>),
     /// A tuple's field, by where its slots are among the tuple's.
     Proj(Box<Expr>, Col),
@@ -874,6 +881,16 @@ fn compile_factor(factor: &FactorArgument, types: &Types<'_>) -> Result<(Expr, T
                 cat_parts(a, types, &mut parts)?;
                 cat_parts(b, types, &mut parts)?;
                 (Expr::Cat(parts), Ty::Str)
+            }
+            (BuiltinOperator::Hash, [_, ..]) => {
+                let fields = args
+                    .iter()
+                    .map(|arg| compile(arg, types))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if fields.iter().any(|(_, ty)| matches!(ty, Ty::Tuple(_))) {
+                    return Err("planner error: `hash` of a tuple".into());
+                }
+                (Expr::Hash(fields), Ty::Num(Num::U64))
             }
             (op, args) => return Err(format!("planner error: {op} with {} arguments", args.len())),
         },
@@ -982,6 +999,19 @@ impl Expr {
                 }
                 of_symbol(&text)
             }
+            Expr::Hash(fields) => {
+                let mut hasher = Hasher::new();
+                for (field, ty) in fields {
+                    let value = field.eval(ctx)?;
+                    hasher = match ty {
+                        Ty::Num(num) => num.absorb(hasher, value),
+                        Ty::Str => hasher.text(symbol(value)),
+                        Ty::Bool => hasher.boolean(value != 0),
+                        Ty::Tuple(_) => unreachable!("typecheck rejects hash of a tuple"),
+                    };
+                }
+                hasher.finish()
+            }
             Expr::Tuple(fields) => {
                 let mut slots = Row::new();
                 for field in fields {
@@ -999,6 +1029,7 @@ impl Expr {
             Expr::Col(slot) => slot.col().wide,
             Expr::Const(c) => c.lit.wide(),
             Expr::Fold(num, ..) => num.wide(),
+            Expr::Hash(_) => true,
             Expr::Proj(_, field) => field.wide,
             Expr::Strlen(_)
             | Expr::Substr(..)
@@ -1412,6 +1443,11 @@ impl Expr {
             Expr::Cat(parts) | Expr::Tuple(parts) => {
                 for part in parts {
                     part.slots_mut(f);
+                }
+            }
+            Expr::Hash(fields) => {
+                for (field, _) in fields {
+                    field.slots_mut(f);
                 }
             }
         }
