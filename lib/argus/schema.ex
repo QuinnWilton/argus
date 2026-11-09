@@ -32,16 +32,19 @@ defmodule Argus.Schema do
   @typedoc """
   The semantic kind of a relation field.
 
-  `:symbol` and `:number` are the raw Datalog types. The richer kinds drive
-  `Argus.Facts.decode/1` for in-process consumers while serializing to the
-  same Datalog types (`:instr_id`/`:func_id` → `symbol`, `:label` → `number`):
+  `:symbol` and `:number` are the raw Datalog types, a `number` a 32-bit
+  integer; `:int64` is a 64-bit one, for a column whose values come from
+  the code's own literals and so have no bound short of that (a timeout,
+  a size limit). The richer kinds drive `Argus.Facts.decode/1` for
+  in-process consumers while serializing to the same Datalog types
+  (`:instr_id`/`:func_id` → `symbol`, `:label` → `number`):
 
   - `:instr_id` — an instruction ID (`"Mod:func/arity#idx"`), decoded to
     `Argus.InstrId.t()`.
   - `:func_id` — a function ID (`"Mod:func/arity"`), kept as a string.
   - `:label` — a BEAM label number (0 conventionally means "no label").
   """
-  @type field_type :: :symbol | :number | :instr_id | :func_id | :label
+  @type field_type :: :symbol | :number | :int64 | :instr_id | :func_id | :label
   @type field :: {atom(), field_type(), String.t()}
 
   @type relation :: %{
@@ -278,6 +281,7 @@ defmodule Argus.Schema do
   defp datalog_type(:instr_id), do: :symbol
   defp datalog_type(:func_id), do: :symbol
   defp datalog_type(:number), do: :number
+  defp datalog_type(:int64), do: :int64
   defp datalog_type(:label), do: :number
 
   @doc """

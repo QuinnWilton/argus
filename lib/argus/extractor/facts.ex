@@ -9,6 +9,14 @@ defmodule Argus.Extractor.Facts do
   alias Argus.Extractor.Helpers
 
   @doc """
+  Whether `n` fits an `:int64` column (`Argus.Schema`). A value past it
+  would fail the whole commit of every program reading the relation, so
+  an extractor emits such a value as unknown, or not at all.
+  """
+  defguard is_int64(n)
+           when is_integer(n) and n >= -0x8000_0000_0000_0000 and n <= 0x7FFF_FFFF_FFFF_FFFF
+
+  @doc """
   Prepend a row to the given relation in a facts map.
   """
   @spec add_fact(Argus.Pipeline.Emit.facts(), atom(), [String.t()]) :: Argus.Pipeline.Emit.facts()

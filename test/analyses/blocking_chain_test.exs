@@ -355,6 +355,26 @@ defmodule Argus.Analyses.BlockingChainTest do
              end)
     end
 
+    test "flags a budget between timeouts past 32 bits, and keeps a bignum's unknown" do
+      modules = [
+        Argus.Test.Fixtures.TimeoutChain.LongBudgetServer,
+        Argus.Test.Fixtures.TimeoutChain.LongDeepServer,
+        Argus.Test.Fixtures.TimeoutChain.ServerC
+      ]
+
+      # A timeout past 2^31 once failed the commit of every analysis
+      # reading it, so the analysis gave no result at all.
+      assert {:ok, results} = Memo.analyze(modules, :blocking)
+
+      assert [[caller, callee, "3000000000", "4000000000"]] = chains(results, "budget")
+      assert caller =~ "LongBudgetServer"
+      assert callee =~ "LongDeepServer"
+
+      # `beyond`'s 2^70 is no timeout: its call is held as unknown, never
+      # as a wait of that length.
+      refute Enum.any?(chains(results, "budget"), fn row -> "1180591620717411303424" in row end)
+    end
+
     test "does not flag equal timeouts (the default-vs-default chain)" do
       # ServerA -> ServerB -> ServerC all use the GenServer.call default
       # (5000ms at every hop). Equal budgets are the universal

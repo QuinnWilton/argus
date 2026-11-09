@@ -75,7 +75,7 @@ defmodule Argus.Schema.Otp do
         fields: [
           {:caller_func, :symbol, "calling function ID"},
           {:callee_mod, :symbol, "target GenServer module"},
-          {:timeout_ms, :number, "timeout in ms (-1=infinity, 0=dynamic)"}
+          {:timeout_ms, :int64, "timeout in ms (-1=infinity, 0=dynamic)"}
         ],
         doc: "GenServer.call timeout value at call site."
       },
@@ -86,7 +86,7 @@ defmodule Argus.Schema.Otp do
           {:id, :instr_id, "instruction ID of the call"},
           {:caller_func, :symbol, "calling function ID"},
           {:callee_mod, :symbol, "target GenServer module, or dynamic"},
-          {:timeout_ms, :number, "timeout in ms (-1=infinity, 0=dynamic)"}
+          {:timeout_ms, :int64, "timeout in ms (-1=infinity, 0=dynamic)"}
         ],
         doc: """
         A synchronous call's target and timeout at one site. Unlike function-level \
@@ -176,7 +176,7 @@ defmodule Argus.Schema.Otp do
           {:id, :symbol, "the return site"},
           {:func, :symbol, "the callback function"},
           {:callback, :symbol, "callback name: 'init' | 'handle_call' | ..."},
-          {:timeout_ms, :number, "the literal timeout in milliseconds"}
+          {:timeout_ms, :int64, "the literal timeout in milliseconds"}
         ],
         doc: """
         A literal integer idle timeout in an OTP callback return. Schedules `:timeout`, \

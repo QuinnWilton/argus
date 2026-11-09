@@ -15,6 +15,8 @@ defmodule Argus.Extractor.Resolve do
   alias Argus.Instr.Reaching
   alias Argus.InstrId
 
+  import Argus.Extractor.Facts, only: [is_int64: 1]
+
   @type register :: {:x, non_neg_integer()} | {:y, non_neg_integer()}
 
   @doc """
@@ -1122,7 +1124,8 @@ defmodule Argus.Extractor.Resolve do
     end
   end
 
-  defp spell_timeout(n) when is_integer(n) and n > 0, do: to_string(n)
+  # A timeout past 64 bits is no timeout Erlang accepts: it stays unknown.
+  defp spell_timeout(n) when is_int64(n) and n > 0, do: to_string(n)
   defp spell_timeout(:infinity), do: "-1"
   defp spell_timeout(_unknown), do: "0"
 end

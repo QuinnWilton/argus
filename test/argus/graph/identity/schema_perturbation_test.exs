@@ -301,6 +301,7 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
 
   defp retype(:symbol), do: :number
   defp retype(:number), do: :symbol
+  defp retype(:int64), do: :symbol
   defp retype(:instr_id), do: :label
   defp retype(:label), do: :instr_id
   defp retype(:func_id), do: :number

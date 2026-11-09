@@ -185,7 +185,7 @@
 
 // A literal integer idle timeout in an OTP callback return. Schedules `:timeout`, cancelled if another message arrives first.
 //
-.decl callback_timeout(id: symbol, func: symbol, callback: symbol, timeout_ms: number) mutable
+.decl callback_timeout(id: symbol, func: symbol, callback: symbol, timeout_ms: int64) mutable
 .input callback_timeout
 
 // An unguarded catch-all, established by the absence of branches to the function's `func_info` failure label. Every input matches; guarded catch-alls do not qualify.
@@ -875,7 +875,7 @@
 
 // A remote call that waits for an answer, with its timeout. Includes multicalls and collection of earlier asynchronous requests via yield or receive-response APIs.
 //
-.decl rpc_call(id: symbol, func: symbol, variant: symbol, timeout: number) mutable
+.decl rpc_call(id: symbol, func: symbol, variant: symbol, timeout: int64) mutable
 .input rpc_call
 
 // An RPC target in `function_def` MFA format, when module and function are literal and argument-list length is known on every path. List element values need not be known.
@@ -910,7 +910,7 @@
 
 // A branch before this call bounds byte_size of this exact argument on every path to the call. The bound applies to input bytes, not decompressed size or allocations made by decoding them. A check after use proves nothing here.
 //
-.decl security_arg_limit(id: symbol, func: symbol, pos: number, kind: symbol, limit: number) mutable
+.decl security_arg_limit(id: symbol, func: symbol, pos: number, kind: symbol, limit: int64) mutable
 .input security_arg_limit
 
 // Every reaching value has the named property. html_text means literal text or the output of HTML text escaping, not JavaScript, URL or attribute safety. path_basename means the returned value of Path.basename/1,2 or filename:basename/1,2, not containment: dot components need separate handling. Unknown calls, one guarded branch, and checks of another value do not prove safety. Phoenix.HTML.html_escape requires known binary input because safe tuples pass through it unchanged.
@@ -1260,11 +1260,11 @@
 
 // A synchronous call's target and timeout at one site. Unlike function-level `sync_call_timeout`, preserves which dependency has that timeout.
 //
-.decl sync_call_site(id: symbol, caller_func: symbol, callee_mod: symbol, timeout_ms: number) mutable
+.decl sync_call_site(id: symbol, caller_func: symbol, callee_mod: symbol, timeout_ms: int64) mutable
 .input sync_call_site
 
 // GenServer.call timeout value at call site.
-.decl sync_call_timeout(caller_func: symbol, callee_mod: symbol, timeout_ms: number) mutable
+.decl sync_call_timeout(caller_func: symbol, callee_mod: symbol, timeout_ms: int64) mutable
 .input sync_call_timeout
 
 // An ETS allocation represented as a `table` points-to source. Its reference or registered name flows through parameters, returns, fields, and server state.

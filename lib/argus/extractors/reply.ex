@@ -34,7 +34,7 @@ defmodule Argus.Extractors.Reply do
   alias Argus.InstrId
 
   import Argus.Extractor.Helpers, only: [cfg: 3]
-  import Argus.Extractor.Facts, only: [add_fact: 3]
+  import Argus.Extractor.Facts, only: [add_fact: 3, is_int64: 1]
   import Argus.Extractor.Shapes, only: [return_shapes: 1]
 
   # Callbacks whose return shape is a contract worth recording. Bounded on
@@ -119,11 +119,12 @@ defmodule Argus.Extractors.Reply do
   # fourth. `:hibernate` and `{:continue, _}` sit in the same slot and
   # are not integers.
   defp emit_timeout(facts, id, func_id, callback, tag, [_state, {:integer, ms}])
-       when tag in [:ok, :noreply] do
+       when tag in [:ok, :noreply] and is_int64(ms) do
     add_fact(facts, :callback_timeout, [id, func_id, callback, to_string(ms)])
   end
 
-  defp emit_timeout(facts, id, func_id, callback, :reply, [_reply, _state, {:integer, ms}]) do
+  defp emit_timeout(facts, id, func_id, callback, :reply, [_reply, _state, {:integer, ms}])
+       when is_int64(ms) do
     add_fact(facts, :callback_timeout, [id, func_id, callback, to_string(ms)])
   end
 

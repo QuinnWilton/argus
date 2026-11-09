@@ -78,7 +78,7 @@ defmodule Argus.Schema.SecurityValues do
           {:func, :symbol, "calling function ID"},
           {:pos, :number, "zero-based argument position"},
           {:kind, :symbol, "byte_size"},
-          {:limit, :number, "inclusive upper bound"}
+          {:limit, :int64, "inclusive upper bound"}
         ],
         doc: """
         A branch before this call bounds byte_size of this exact argument on every \

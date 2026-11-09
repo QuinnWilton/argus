@@ -30,14 +30,14 @@
 // takes a parameter the callback passes as :infinity, `after` otherwise.
 // With priors enabled, cast and infinity findings may include `peer = local` and
 // confidence in `permille` when the target is classified as answering locally.
-.decl call_chain(from: symbol, to: symbol, kind: symbol, depth: number, inferred: symbol, caller_ms: number, downstream_ms: number, peer: symbol, permille: number, site: symbol)
+.decl call_chain(from: symbol, to: symbol, kind: symbol, depth: number, inferred: symbol, caller_ms: int64, downstream_ms: int64, peer: symbol, permille: number, site: symbol)
 .output call_chain
 
 .decl unbounded_wait(func: symbol, site: symbol, kind: symbol, api: symbol, detail: symbol, nodes: symbol, peer: symbol, permille: number)
 .output unbounded_wait
 
 // What the rules below find, before a prior says whether the peer answers.
-.decl chain_found(from: symbol, to: symbol, kind: symbol, depth: number, inferred: symbol, caller_ms: number, downstream_ms: number, site: symbol)
+.decl chain_found(from: symbol, to: symbol, kind: symbol, depth: number, inferred: symbol, caller_ms: int64, downstream_ms: int64, site: symbol)
 .decl wait_found(func: symbol, site: symbol, kind: symbol, api: symbol, detail: symbol, nodes: symbol)
 
 .decl receive_in_callback(id: symbol, func: symbol, callback: symbol, behaviour: symbol, proximity: symbol, bounded: symbol, timeout: symbol)
@@ -276,7 +276,7 @@ chain_found(mod, to, "cast", 1, "", 0, 0, "") :-
 
 // `mod`'s handle_call/3 waits on another module's server for up to `ms`
 // (-1 for :infinity, 0 when the bytecode does not show it).
-.decl handle_call_waits_on(mod: symbol, to: symbol, ms: number)
+.decl handle_call_waits_on(mod: symbol, to: symbol, ms: int64)
 
 handle_call_waits_on(mod, to, ms) :-
   handle_call_function(mod, h),
@@ -287,7 +287,7 @@ handle_call_waits_on(mod, to, ms) :-
 
 // The caller's timeout is shorter than its callee's outgoing call timeout. The callee
 // may still be waiting legitimately when the caller times out.
-.decl insufficient_timeout(caller: symbol, callee: symbol, caller_ms: number, callee_ms: number)
+.decl insufficient_timeout(caller: symbol, callee: symbol, caller_ms: int64, callee_ms: int64)
 
 insufficient_timeout(caller, callee, caller_ms, callee_ms) :-
   handle_call_waits_on(caller, callee, caller_ms),
@@ -327,7 +327,7 @@ wait_found(cat(caller, ":handle_call/3"), site, "infinity", server, "", "") :-
 // resolved by tags or points-to. Uses -1 for infinity. An empty site means the wait
 // occurs in a closure without a handler call anchor; findings fall back to the
 // function.
-.decl timed_wait_site(mod: symbol, target: symbol, ms: number, site: symbol)
+.decl timed_wait_site(mod: symbol, target: symbol, ms: int64, site: symbol)
 
 timed_wait_site(mod, t, ms, id) :-
   handle_call_waits_on(mod, t, ms),
@@ -355,7 +355,7 @@ timed_wait_site(mod, t, ms, id) :-
   !side_call(h, g),
   reaches_sync_dependency_timeout(g, t, ms).
 
-.decl timed_wait(mod: symbol, target: symbol, ms: number, site: symbol)
+.decl timed_wait(mod: symbol, target: symbol, ms: int64, site: symbol)
 
 timed_wait(mod, t, ms, id) :- timed_wait_site(mod, t, ms, id).
 

@@ -664,7 +664,7 @@ reaches_async_dependency(f, m) :-
 
 // Dependency timeout: -1 means infinity and 0 unknown. Preserve the waiting wrapper's
 // timeout and pair points-to targets with that same call site.
-.decl sync_dependency_timeout(func: symbol, mod: symbol, timeout_ms: number)
+.decl sync_dependency_timeout(func: symbol, mod: symbol, timeout_ms: int64)
 
 // A spelled target, as sync_dependency's (a via or dynamic one names no module).
 sync_dependency_timeout(f, m, ms) :-
@@ -696,7 +696,7 @@ sync_dependency_timeout(f, m, ms) :-
   function_def(f, fm, _, _, _),
   fm != m.
 
-.decl reaches_sync_dependency_timeout(func: symbol, mod: symbol, timeout_ms: number)
+.decl reaches_sync_dependency_timeout(func: symbol, mod: symbol, timeout_ms: int64)
 
 reaches_sync_dependency_timeout(f, m, ms) :- sync_dependency_timeout(f, m, ms).
 

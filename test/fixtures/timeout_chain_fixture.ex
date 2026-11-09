@@ -214,6 +214,43 @@ defmodule Argus.Test.Fixtures.TimeoutChain.TightBudgetServer do
   end
 end
 
+# Timeouts past 32 bits (about 25 days and up): the facts hold them whole,
+# and a budget between two of them is still a budget. A literal past 64
+# bits is no timeout Erlang accepts, and stays unknown.
+defmodule Argus.Test.Fixtures.TimeoutChain.LongDeepServer do
+  @moduledoc false
+  use GenServer
+
+  def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+  @impl true
+  def init(state), do: {:ok, state}
+
+  @impl true
+  def handle_call(:fetch, _from, state) do
+    val = GenServer.call(Argus.Test.Fixtures.TimeoutChain.ServerC, :lookup, 4_000_000_000)
+    {:reply, val, state}
+  end
+end
+
+defmodule Argus.Test.Fixtures.TimeoutChain.LongBudgetServer do
+  @moduledoc false
+  use GenServer
+
+  def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+  @impl true
+  def init(state), do: {:ok, state}
+
+  @impl true
+  def handle_call(:go, _from, state) do
+    val = GenServer.call(Argus.Test.Fixtures.TimeoutChain.LongDeepServer, :fetch, 3_000_000_000)
+    {:reply, val, state}
+  end
+
+  def beyond(server), do: GenServer.call(server, :go, 0x40_0000_0000_0000_0000)
+end
+
 # ── Regression: pure-function reach must not manufacture a chain ──────
 # Mirrors the commanded FP: a handle_call that reaches only a PURE
 # function in another GenServer's module was chained to that module

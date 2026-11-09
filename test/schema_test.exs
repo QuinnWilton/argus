@@ -51,7 +51,7 @@ defmodule Argus.SchemaTest do
         assert is_atom(fname),
                "field name must be an atom: #{inspect(rel.name)}.#{inspect(fname)}"
 
-        assert ftype in [:symbol, :number, :instr_id, :func_id, :label],
+        assert ftype in [:symbol, :number, :int64, :instr_id, :func_id, :label],
                "unknown field type #{inspect(ftype)}: #{inspect(rel.name)}.#{inspect(fname)}"
 
         assert is_binary(fdoc) and fdoc != "",

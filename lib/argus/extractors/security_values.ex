@@ -26,7 +26,7 @@ defmodule Argus.Extractors.SecurityValues do
   alias Argus.Instr.Reaching
   alias Argus.InstrId
 
-  import Argus.Extractor.Facts, only: [add_fact: 3]
+  import Argus.Extractor.Facts, only: [add_fact: 3, is_int64: 1]
 
   @max_depth 48
   @properties ["html_text", "path_basename"]
@@ -91,9 +91,11 @@ defmodule Argus.Extractors.SecurityValues do
           end)
 
         Enum.reduce(bounds, facts, fn {checked, at, edge, limit}, acc ->
-          if value != nil and checked == value and edge_covers?(cfg, at, edge, site.idx),
-            do: add_fact(acc, :security_arg_limit, prefix ++ ["byte_size", to_string(limit)]),
-            else: acc
+          # A bound past 64 bits bounds nothing a column can hold: no row.
+          if value != nil and checked == value and is_int64(limit) and
+               edge_covers?(cfg, at, edge, site.idx),
+             do: add_fact(acc, :security_arg_limit, prefix ++ ["byte_size", to_string(limit)]),
+             else: acc
         end)
     end
   end

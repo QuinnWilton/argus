@@ -84,7 +84,7 @@ defmodule Argus.Facts do
   defp decode_value(_relation, :symbol, value), do: value
   defp decode_value(_relation, :func_id, value), do: value
 
-  defp decode_value(relation, kind, value) when kind in [:number, :label] do
+  defp decode_value(relation, kind, value) when kind in [:number, :int64, :label] do
     case Integer.parse(value) do
       {int, ""} ->
         int

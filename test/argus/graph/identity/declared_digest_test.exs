@@ -250,6 +250,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
         case String.split(field, ": ") do
           [f, "symbol"] -> "#{f}: number"
           [f, "number"] -> "#{f}: symbol"
+          [f, "int64"] -> "#{f}: symbol"
         end
       end)
 
