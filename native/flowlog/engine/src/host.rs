@@ -39,18 +39,77 @@ use rustc_hash::FxHashSet;
 use serde_json::Value;
 use serde_json::json;
 
-/// A column's type at the engine's boundary.
-#[derive(Clone, Copy)]
+/// A column's type at the engine's boundary: a symbol, or one of FlowLog's
+/// numeric types. A number is written as Rust writes it, an integer in
+/// decimal and a float as [`push_float`] does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Column {
     Symbol,
-    Number,
+    Int8,
+    Int16,
+    Int32,
+    Int64,
+    UInt8,
+    UInt16,
+    UInt32,
+    UInt64,
+    Float32,
+    Float64,
 }
 
 impl Column {
+    /// Every column type, in the order of [`Column::name`]'s table.
+    pub const ALL: [Column; 11] = [
+        Column::Symbol,
+        Column::Int8,
+        Column::Int16,
+        Column::Int32,
+        Column::Int64,
+        Column::UInt8,
+        Column::UInt16,
+        Column::UInt32,
+        Column::UInt64,
+        Column::Float32,
+        Column::Float64,
+    ];
+
+    /// The type's name in a manifest: FlowLog's own, except `number` for an
+    /// `int32`, as argus's schema calls it.
     pub fn name(self) -> &'static str {
         match self {
             Column::Symbol => "symbol",
-            Column::Number => "number",
+            Column::Int8 => "int8",
+            Column::Int16 => "int16",
+            Column::Int32 => "number",
+            Column::Int64 => "int64",
+            Column::UInt8 => "uint8",
+            Column::UInt16 => "uint16",
+            Column::UInt32 => "uint32",
+            Column::UInt64 => "uint64",
+            Column::Float32 => "f32",
+            Column::Float64 => "f64",
+        }
+    }
+
+    /// The type named `name` in a manifest.
+    pub fn named(name: &str) -> Option<Self> {
+        Column::ALL.into_iter().find(|column| column.name() == name)
+    }
+
+    /// What a field of this type is, for a row that does not parse.
+    fn what(self) -> &'static str {
+        match self {
+            Column::Symbol => "a symbol",
+            Column::Int8 => "an 8-bit integer",
+            Column::Int16 => "a 16-bit integer",
+            Column::Int32 => "a 32-bit integer",
+            Column::Int64 => "a 64-bit integer",
+            Column::UInt8 => "an 8-bit unsigned integer",
+            Column::UInt16 => "a 16-bit unsigned integer",
+            Column::UInt32 => "a 32-bit unsigned integer",
+            Column::UInt64 => "a 64-bit unsigned integer",
+            Column::Float32 => "a 32-bit float",
+            Column::Float64 => "a 64-bit float",
         }
     }
 }
@@ -203,6 +262,20 @@ pub fn push_escaped(line: &mut String, symbol: &str) {
     }
 }
 
+/// Appends `value` to `line` as Rust writes a float, the shortest decimal
+/// that reads back as it (`1`, `0.1`, `inf`, `NaN`), except that `-0` is
+/// written `0`: the engines hold the two zeros equal, as FlowLog compares
+/// them, and the generic engine holds only `0`, so a compiled engine
+/// writes the zero it holds as the generic engine would.
+pub fn push_float(line: &mut String, value: impl Into<f64> + std::fmt::Display + Copy) {
+    use std::fmt::Write as _;
+    if value.into() == 0.0 {
+        line.push('0');
+    } else {
+        let _ = write!(line, "{value}");
+    }
+}
+
 /// The columns of one line, read in order. A symbol is the text between two
 /// tabs with argus's escapes undone (`unescape`).
 pub struct Fields<'a> {
@@ -238,12 +311,16 @@ impl<'a> Fields<'a> {
         unescape(field).map_err(|what| self.error(what))
     }
 
-    pub fn number(&mut self) -> Result<i32, String> {
+    /// The next column, a number of the type `column` names, read as
+    /// Rust's `str::parse` reads one: an integer as optional sign and
+    /// decimal digits, in range; a float as decimal or exponent notation,
+    /// `inf` or `NaN`.
+    pub fn number<T: std::str::FromStr>(&mut self, column: Column) -> Result<T, String> {
         let field = self.next()?;
         std::str::from_utf8(field)
             .ok()
-            .and_then(|text| text.parse::<i32>().ok())
-            .ok_or_else(|| self.error("is not a 32-bit number"))
+            .and_then(|text| text.parse::<T>().ok())
+            .ok_or_else(|| self.error(&format!("is not {}", column.what())))
     }
 
     /// Fails unless every column was read: a line with more columns than

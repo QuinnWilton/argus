@@ -35,6 +35,7 @@ use flowlog_parser::DataType;
 use flowlog_parser::Mutability;
 use flowlog_parser::Program;
 use flowlog_parser::Relation;
+use host::Column;
 use serde_json::Value;
 use serde_json::json;
 
@@ -110,34 +111,42 @@ enum Failure {
     Program(String),
 }
 
-/// A column type an engine exchanges with argus: facts and findings are
-/// symbols and 32-bit numbers, as argus's schema declares them.
-#[derive(Clone, Copy)]
-enum Column {
-    Symbol,
-    Number,
+/// The column type an engine exchanges with argus for a column of type
+/// `data_type`, or `None` for one it does not: a bool or a tuple.
+fn column(data_type: &DataType) -> Option<Column> {
+    Some(match data_type {
+        DataType::String => Column::Symbol,
+        DataType::Int8 => Column::Int8,
+        DataType::Int16 => Column::Int16,
+        DataType::Int32 => Column::Int32,
+        DataType::Int64 => Column::Int64,
+        DataType::UInt8 => Column::UInt8,
+        DataType::UInt16 => Column::UInt16,
+        DataType::UInt32 => Column::UInt32,
+        DataType::UInt64 => Column::UInt64,
+        DataType::Float32 => Column::Float32,
+        DataType::Float64 => Column::Float64,
+        DataType::Bool | DataType::FixedTuple(_) | DataType::IntLit | DataType::FloatLit => {
+            return None;
+        }
+    })
 }
 
-impl Column {
-    fn name(self) -> &'static str {
-        match self {
-            Column::Symbol => "symbol",
-            Column::Number => "number",
-        }
-    }
-
-    fn host(self) -> host::Column {
-        match self {
-            Column::Symbol => host::Column::Symbol,
-            Column::Number => host::Column::Number,
-        }
-    }
-
-    fn variant(self) -> &'static str {
-        match self {
-            Column::Symbol => "Column::Symbol",
-            Column::Number => "Column::Number",
-        }
+/// The Rust type a compiled engine's API holds a number column of type
+/// `column` in.
+fn rust_type(column: Column) -> &'static str {
+    match column {
+        Column::Symbol => unreachable!("a symbol is not a number"),
+        Column::Int8 => "i8",
+        Column::Int16 => "i16",
+        Column::Int32 => "i32",
+        Column::Int64 => "i64",
+        Column::UInt8 => "u8",
+        Column::UInt16 => "u16",
+        Column::UInt32 => "u32",
+        Column::UInt64 => "u64",
+        Column::Float32 => "f32",
+        Column::Float64 => "f64",
     }
 }
 
@@ -251,13 +260,12 @@ fn io(rel: &Relation, file: String, role: &str, problems: &mut Vec<String>) -> O
     }
     let mut columns = Vec::with_capacity(rel.arity());
     for (attribute, data_type) in rel.attributes().iter().zip(rel.data_type()) {
-        match data_type {
-            DataType::String => columns.push(Column::Symbol),
-            DataType::Int32 => columns.push(Column::Number),
-            other => {
+        match column(&data_type) {
+            Some(column) => columns.push(column),
+            None => {
                 problems.push(format!(
-                    "{role} relation `{}` column `{}` has type `{other}`; argus exchanges \
-                     only `symbol` and `number` columns",
+                    "{role} relation `{}` column `{}` has type `{data_type}`; argus exchanges \
+                     only symbols and numbers",
                     rel.raw_name(),
                     attribute.name()
                 ));
@@ -439,7 +447,11 @@ fn glue(inputs: &[Io], outputs: &[Io], digest: &str) -> String {
     let table = |s: &mut String, name: &str, ios: &[Io]| {
         let _ = writeln!(s, "pub const {name}: &[Relation] = &[");
         for io in ios {
-            let columns: Vec<&str> = io.columns.iter().map(|c| c.variant()).collect();
+            let columns: Vec<String> = io
+                .columns
+                .iter()
+                .map(|c| format!("Column::{c:?}"))
+                .collect();
             let _ = writeln!(
                 s,
                 "    Relation {{ name: {:?}, file: {:?}, columns: &[{}] }},",
@@ -466,7 +478,7 @@ fn glue(inputs: &[Io], outputs: &[Io], digest: &str) -> String {
             .iter()
             .map(|c| match c {
                 Column::Symbol => "f.symbol()?.into_owned()".to_string(),
-                Column::Number => "f.number()?".to_string(),
+                number => format!("f.number::<{}>(Column::{number:?})?", rust_type(*number)),
             })
             .collect();
         let _ = writeln!(
@@ -508,7 +520,13 @@ fn glue(inputs: &[Io], outputs: &[Io], digest: &str) -> String {
                         "            crate::host::push_escaped(&mut line, &row.{position});"
                     );
                 }
-                Column::Number => {
+                Column::Float32 | Column::Float64 => {
+                    let _ = writeln!(
+                        encode,
+                        "            crate::host::push_float(&mut line, row.{position});"
+                    );
+                }
+                _ => {
                     let _ = writeln!(
                         encode,
                         "            line.push_str(itoa::Buffer::new().format(row.{position}));"

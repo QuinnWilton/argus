@@ -221,7 +221,7 @@ defmodule Argus.FlowLogTest do
       """)
 
       assert {:error, {:flowlog_program, ^path, diagnostic}} = FlowLog.manifest(path)
-      assert diagnostic =~ "only `symbol` and `number` columns"
+      assert diagnostic =~ "argus exchanges only symbols and numbers"
     end
   end
 
@@ -586,6 +586,156 @@ defmodule Argus.FlowLogTest do
     end
   end
 
+  describe "numbers" do
+    @describetag :tmp_dir
+
+    # Every numeric type FlowLog has, at its edges: the least and greatest
+    # of each width, an unsigned value past 2^63, and floats with a
+    # negative zero, a NaN and a zero divisor.
+    @numbers """
+    .decl n(a: int8, b: int16, c: int32, d: int64, e: uint8, f: uint16, g: uint32,
+            h: uint64, x: f32, y: f64) mutable
+    .input n
+
+    .decl same(a: int8, b: int16, c: int32, d: int64, e: uint8, f: uint16, g: uint32,
+               h: uint64, x: f32, y: f64)
+    same(a, b, c, d, e, f, g, h, x, y) :- n(a, b, c, d, e, f, g, h, x, y).
+    .output same
+
+    .decl wrapped(a: int8, e: uint8, d: int64, h: uint64)
+    wrapped(a + 1, e + 1, d * 2, h + 1) :- n(a, _, _, d, e, _, _, h, _, _).
+    .output wrapped
+
+    .decl above(h: uint64)
+    above(h) :- n(_, _, _, _, _, _, _, h, _, _), h > 9223372036854775807.
+    .output above
+
+    .decl below(d: int64)
+    below(d) :- n(_, _, _, d, _, _, _, _, _, _), d < 0.
+    .output below
+
+    .decl zero(x: f32)
+    zero(x) :- n(_, _, _, _, _, _, _, _, x, _), x = 0.0.
+    .output zero
+
+    .decl halves(y: f64, half: f64, inverse: f64, text: symbol)
+    halves(y, y / 2.0, 1.0 / y, to_string(y)) :- n(_, _, _, _, _, _, _, _, _, y).
+    .output halves
+
+    .decl count64(n: int64)
+    count64(c) :- c = count : { n(_, _, _, d, _, _, _, _, _, _) }.
+    .output count64
+
+    .decl sum64(s: int64)
+    sum64(s) :- s = sum d : { n(_, _, _, d, _, _, _, _, _, _) }.
+    .output sum64
+
+    .decl extremes(least: uint64, most: uint64)
+    extremes(l, m) :- l = min h : { n(_, _, _, _, _, _, _, h, _, _) },
+                      m = max k : { n(_, _, _, _, _, _, _, k, _, _) }.
+    .output extremes
+
+    .decl average(m: f64)
+    average(m) :- m = mean y : { n(_, _, _, _, _, _, _, _, _, y) }.
+    .output average
+
+    .decl lowest(k: symbol, d: min<int64>)
+    lowest("all", d) :- n(_, _, _, d, _, _, _, _, _, _).
+    .output lowest
+
+    .decl highest(k: symbol, y: max<f64>)
+    highest("all", y) :- n(_, _, _, _, _, _, _, _, _, y).
+    .output highest
+
+    .type W = (d: int64, h: uint64, y: f64)
+    .decl packed(p: W)
+    packed(p) :- n(_, _, _, d, _, _, _, h, _, y), p = (d, h, y).
+    .decl unpacked(d: int64, h: uint64, y: f64)
+    unpacked(d, h, y) :- packed(p), p = (d, h, y).
+    .output unpacked
+
+    """
+
+    test "both engines hold, compute with and write every numeric type as its own",
+         %{tmp_dir: tmp} do
+      program = Path.join(tmp, "numbers.dl")
+      File.write!(program, @numbers)
+
+      facts =
+        facts!(Path.join(tmp, "facts"),
+          n: [
+            ~w(127 -32768 2147483647 -9223372036854775808 255 65535 4294967295
+               18446744073709551615 1.5 0.25),
+            ~w(-1 2 -3 4611686018427387904 0 1 2 9223372036854775808 -0.0 -2.5),
+            ~w(0 0 0 10 1 1 1 5 NaN 0.0)
+          ]
+        )
+
+      min64 = "-9223372036854775808"
+
+      for engine <- [:generic, :compiled] do
+        assert {:ok, results} = FlowLog.run(facts, program, engine: engine), "#{engine}"
+
+        assert results == %{
+                 # A float's `-0` is written `0`; a NaN as `NaN`.
+                 "same" => [
+                   ~w(-1 2 -3 4611686018427387904 0 1 2 9223372036854775808 0 -2.5),
+                   ~w(0 0 0 10 1 1 1 5 NaN 0),
+                   ~w(127 -32768 2147483647 #{min64} 255 65535 4294967295
+                      18446744073709551615 1.5 0.25)
+                 ],
+                 # Each wraps in its own width.
+                 "wrapped" => [
+                   ~w(-128 0 0 0),
+                   ~w(0 1 #{min64} 9223372036854775809),
+                   ~w(1 2 20 6)
+                 ],
+                 "above" => [~w(18446744073709551615), ~w(9223372036854775808)],
+                 "below" => [[min64]],
+                 # `-0` is `0`, as a compiled engine's `OrderedFloat` holds it.
+                 "zero" => [["0"]],
+                 # Float division by zero is IEEE's, not a partial function's.
+                 "halves" => [
+                   ~w(-2.5 -1.25 -0.4 -2.5),
+                   ~w(0 0 inf 0),
+                   ~w(0.25 0.125 4 0.25)
+                 ],
+                 "count64" => [["3"]],
+                 "sum64" => [["-4611686018427387894"]],
+                 "extremes" => [~w(5 18446744073709551615)],
+                 "average" => [["-0.75"]],
+                 "lowest" => [["all", min64]],
+                 "highest" => [~w(all 0.25)],
+                 "unpacked" => [
+                   ~w(#{min64} 18446744073709551615 0.25),
+                   ~w(10 5 0),
+                   ~w(4611686018427387904 9223372036854775808 -2.5)
+                 ]
+               },
+               "#{engine}"
+      end
+    end
+
+    test "a number out of its column's range fails the commit, naming the type",
+         %{tmp_dir: tmp} do
+      program = Path.join(tmp, "numbers.dl")
+      File.write!(program, @numbers)
+
+      facts =
+        facts!(Path.join(tmp, "facts"),
+          n: [~w(128 0 0 0 0 0 0 0 0 0)]
+        )
+
+      for engine <- [:generic, :compiled] do
+        assert {:error, {:flowlog_error, "bad_row", message}} =
+                 FlowLog.run(facts, program, engine: engine),
+               "#{engine}"
+
+        assert message =~ "column 1 of a `n` row is not an 8-bit integer", "#{engine}"
+      end
+    end
+  end
+
   describe "recursion" do
     @describetag :tmp_dir
 
@@ -856,7 +1006,7 @@ defmodule Argus.FlowLogTest do
                    60_000
                  )
 
-        assert message =~ "not a 32-bit number"
+        assert message =~ "not a 32-bit integer"
 
         # Neither half of the failed commit was applied.
         out = Path.join(tmp, "out")

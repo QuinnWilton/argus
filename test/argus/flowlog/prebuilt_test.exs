@@ -114,9 +114,6 @@ defmodule Argus.FlowLog.PrebuiltTest do
     facts = empty_facts!(Path.join(tmp, "facts"), stage0)
     File.write!(Path.join(facts, "edge.facts"), "a\tb\nb\tc\n")
     custom = Path.join(tmp, "custom.dl")
-    # The generic engine holds no floats, as a mean answers: this program
-    # needs its own engine built.
-    unhosted = Path.join(tmp, "unhosted.dl")
 
     File.write!(custom, """
     .decl edge(a: symbol, b: symbol) mutable
@@ -124,16 +121,6 @@ defmodule Argus.FlowLog.PrebuiltTest do
     .decl node(a: symbol)
     .output node
     node(a) :- edge(a, _).
-    """)
-
-    File.write!(unhosted, """
-    .decl edge(a: symbol, b: symbol) mutable
-    .input edge
-    .decl mean_length(n: f64)
-    mean_length(m) :- m = mean n : { edge(a, _), n = strlen(a) }.
-    .decl node(a: symbol)
-    .output node
-    node(a) :- edge(a, _), mean_length(_).
     """)
 
     Peer.run(peer, fn ->
@@ -149,8 +136,9 @@ defmodule Argus.FlowLog.PrebuiltTest do
       # Not argus's own, so not bundled: the release's tool runs it.
       assert {:ok, %{"node" => [["a"], ["b"]]}} = FlowLog.run(facts, custom)
 
-      # One the generic engine refuses needs Rust, and the reason names it.
-      assert {:error, {:needs_rust, ^unhosted}} = FlowLog.run(facts, unhosted)
+      # A compiled engine the bundle does not hold needs Rust, and the
+      # reason names the program.
+      assert {:error, {:needs_rust, ^custom}} = FlowLog.run(facts, custom, engine: :compiled)
     end)
   end
 

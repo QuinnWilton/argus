@@ -7,16 +7,19 @@
 //! A compiled engine instantiates Differential Dataflow's operators once
 //! per row type, which is minutes of LLVM for a large program; this one
 //! instantiates them once, here. A row is a short vector of `u32` slots:
-//! a number's bits, an interned symbol's key, a `bool`, or an interned
-//! tuple's id. The planner's types decide what a slot means where it is
-//! compared, computed with, or written out.
+//! a number's bits, two for a 64-bit one, an interned symbol's key, a
+//! `bool`, or an interned tuple's id. The planner's types decide what a
+//! slot means where it is compared, computed with, or written out, and a
+//! number is computed with as the Rust type a compiled engine holds it in.
 //!
 //! Every input argus hosts is `mutable`, so every collection here carries
 //! signed weights, and every relation is a set (each head is deduplicated,
 //! or for a lattice relation merged to its best value per group).
-//! Results are the compiled engine's; only `ord`, which numbers symbols in
-//! the order they were first seen, may differ, as it may between two runs
-//! of a compiled engine.
+//! Results are the compiled engine's, except where a compiled engine's own
+//! may differ between two runs: `ord`, which numbers symbols in the order
+//! they were first seen; the last bits of a float `sum` or `mean`, which
+//! a compiled engine adds in the order its rows arrive and this one in
+//! order of value; and the sign of a zero (`Values`).
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -65,6 +68,7 @@ use flowlog_runtime::differential_dataflow::trace::rc_blanket_impls::RcBuilder;
 use flowlog_runtime::differential_dataflow::trace::wrappers::enter::TraceEnter;
 use flowlog_runtime::intern;
 use flowlog_runtime::intern::Symbol;
+use flowlog_runtime::ordered_float::OrderedFloat;
 use flowlog_runtime::regex::Regex;
 use flowlog_runtime::timely;
 use flowlog_runtime::timely::container::PushInto;
@@ -85,6 +89,7 @@ use crate::host::Fields;
 use crate::host::Refusal;
 use crate::host::Relation;
 use crate::host::push_escaped;
+use crate::host::push_float;
 use crate::profile::Profile;
 use flowlog_runtime::differential_dataflow::logging::DifferentialEventBuilder;
 use flowlog_runtime::timely::logging::TimelyEventBuilder;
@@ -105,11 +110,26 @@ type LoopTime = Product<Epoch, u32>;
 // =============================================================================
 // Values
 // =============================================================================
+//
+// A value is 64 bits: a number's, an interned symbol's position, a bool's
+// 0 or 1, or an interned tuple's id. A column holds it in one `u32` slot,
+// or a 64-bit number's in two, its low half first. A row of narrower
+// columns then costs what it did before the engine held 64-bit numbers:
+// measured on Ash's facts, holding every column in a `u64` slot instead
+// cost argus's programs, none of which holds a 64-bit number, 45% more
+// peak memory and up to 19% more time.
+//
+// A value of a type has exactly one bit pattern, so equal values are equal
+// slots, which is how arrangements key and deduplicate them: a narrower
+// number is held zero-extended from its own width, and a float without
+// `-0`, held as `0`, and with every NaN held as one. A compiled engine's
+// `OrderedFloat` holds the two zeros, and any two NaNs, equal too; only a
+// zero's sign is lost, which `1 / x` alone can tell.
 
-/// What a slot holds.
+/// What a column holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Ty {
-    Num,
+    Num(Num),
     Str,
     Bool,
     Tuple(Arc<[Ty]>),
@@ -118,7 +138,6 @@ enum Ty {
 impl Ty {
     fn of(data_type: &DataType) -> Result<Self, String> {
         Ok(match data_type {
-            DataType::Int32 => Ty::Num,
             DataType::String => Ty::Str,
             DataType::Bool => Ty::Bool,
             DataType::FixedTuple(fields) => Ty::Tuple(
@@ -128,33 +147,413 @@ impl Ty {
                     .collect::<Result<Vec<_>, _>>()?
                     .into(),
             ),
-            other => return Err(format!("the generic engine has no `{other}` columns")),
+            other => Ty::Num(
+                Num::of(other)
+                    .ok_or_else(|| format!("the generic engine has no `{other}` columns"))?,
+            ),
         })
+    }
+
+    /// Whether a value of this type takes two slots.
+    fn wide(&self) -> bool {
+        matches!(self, Ty::Num(num) if num.wide())
+    }
+
+    fn width(&self) -> usize {
+        1 + usize::from(self.wide())
     }
 }
 
-fn number(slot: u32) -> i32 {
-    slot as i32
+/// FlowLog's numeric types.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Num {
+    I8,
+    I16,
+    I32,
+    I64,
+    U8,
+    U16,
+    U32,
+    U64,
+    F32,
+    F64,
 }
 
-fn slot_of_number(n: i32) -> u32 {
-    n as u32
+/// Evaluates `$body` with `$t` the Rust type a compiled engine holds a
+/// `$num` in: each numeric type is computed with as its own Rust type, by
+/// FlowLog's own operators, so that it wraps and rounds as it does there.
+macro_rules! native {
+    ($num:expr, $t:ident => $body:expr) => {
+        match $num {
+            Num::I8 => {
+                type $t = i8;
+                $body
+            }
+            Num::I16 => {
+                type $t = i16;
+                $body
+            }
+            Num::I32 => {
+                type $t = i32;
+                $body
+            }
+            Num::I64 => {
+                type $t = i64;
+                $body
+            }
+            Num::U8 => {
+                type $t = u8;
+                $body
+            }
+            Num::U16 => {
+                type $t = u16;
+                $body
+            }
+            Num::U32 => {
+                type $t = u32;
+                $body
+            }
+            Num::U64 => {
+                type $t = u64;
+                $body
+            }
+            Num::F32 => {
+                type $t = OrderedFloat<f32>;
+                $body
+            }
+            Num::F64 => {
+                type $t = OrderedFloat<f64>;
+                $body
+            }
+        }
+    };
+}
+
+impl Num {
+    fn of(data_type: &DataType) -> Option<Self> {
+        Some(match data_type {
+            DataType::Int8 => Num::I8,
+            DataType::Int16 => Num::I16,
+            DataType::Int32 => Num::I32,
+            DataType::Int64 => Num::I64,
+            DataType::UInt8 => Num::U8,
+            DataType::UInt16 => Num::U16,
+            DataType::UInt32 => Num::U32,
+            DataType::UInt64 => Num::U64,
+            DataType::Float32 => Num::F32,
+            DataType::Float64 => Num::F64,
+            _ => return None,
+        })
+    }
+
+    /// The type of a number column argus exchanges as `column`.
+    fn of_column(column: Column) -> Option<Self> {
+        Some(match column {
+            Column::Symbol => return None,
+            Column::Int8 => Num::I8,
+            Column::Int16 => Num::I16,
+            Column::Int32 => Num::I32,
+            Column::Int64 => Num::I64,
+            Column::UInt8 => Num::U8,
+            Column::UInt16 => Num::U16,
+            Column::UInt32 => Num::U32,
+            Column::UInt64 => Num::U64,
+            Column::Float32 => Num::F32,
+            Column::Float64 => Num::F64,
+        })
+    }
+
+    fn wide(self) -> bool {
+        matches!(self, Num::I64 | Num::U64 | Num::F64)
+    }
+
+    fn float(self) -> bool {
+        matches!(self, Num::F32 | Num::F64)
+    }
+
+    /// The value `text` spells, as Rust's `str::parse` reads it.
+    fn parse(self, text: &str) -> Option<u64> {
+        native!(self, T => text.parse::<T>().ok().map(T::bits))
+    }
+
+    fn order(self, a: u64, b: u64) -> std::cmp::Ordering {
+        native!(self, T => T::of(a).cmp(&T::of(b)))
+    }
+
+    fn arith(self, op: Arith, a: u64, b: u64) -> Option<u64> {
+        native!(self, T => T::arith(op, T::of(a), T::of(b)).map(T::bits))
+    }
+
+    /// `to_string`'s text of `value`, Rust's `Display`, as a compiled
+    /// engine writes it.
+    fn text(self, value: u64) -> String {
+        native!(self, T => T::of(value).to_string())
+    }
+
+    /// Appends `value` to `line` as argus reads it back.
+    fn write(self, value: u64, line: &mut String) {
+        native!(self, T => T::of(value).write(line))
+    }
+
+    /// The answer of an aggregate over `values`, in this type: `count`
+    /// numbers them all, the others read each.
+    fn aggregate(self, op: Agg, values: impl Iterator<Item = u64>) -> Option<u64> {
+        native!(self, T => T::aggregate(op, values.map(T::of)).map(T::bits))
+    }
+
+    /// `mean`'s answer, `mean` the quotient a mean divides at: this type
+    /// is a float's.
+    fn of_mean(self, mean: f64) -> u64 {
+        match self {
+            Num::F32 => <OrderedFloat<f32> as Native>::bits(OrderedFloat(mean as f32)),
+            Num::F64 => <OrderedFloat<f64> as Native>::bits(OrderedFloat(mean)),
+            _ => unreachable!("a mean answers a float"),
+        }
+    }
+
+    /// The quotient a `mean` over `values` divides at, each widened as
+    /// FlowLog sums a mean: an integer to 64 bits, which wraps, and a float
+    /// to `f64`.
+    fn mean(self, values: impl Iterator<Item = u64>) -> Option<f64> {
+        native!(self, T => T::mean(values.map(T::of)))
+    }
+}
+
+/// A numeric type's values as the engine computes with them.
+trait Native: Copy + Ord + std::fmt::Display + std::str::FromStr {
+    fn of(bits: u64) -> Self;
+    /// The value's one bit pattern.
+    fn bits(self) -> u64;
+    /// `a op b`, or `None` for an integer `/` or `%` by zero, which has no
+    /// value.
+    fn arith(op: Arith, a: Self, b: Self) -> Option<Self>;
+    fn write(self, line: &mut String);
+    /// The answer of `op` over `values`, or `None` for a `min` or `max`
+    /// over none. A `count` is the number of values in this type, wrapped,
+    /// as a compiled engine's sum of ones wraps; a `sum` adds them as `+`
+    /// does, a float's in order of value, so that every partition of the
+    /// rows among workers sums them alike.
+    fn aggregate(op: Agg, values: impl Iterator<Item = Self>) -> Option<Self>;
+    fn mean(values: impl Iterator<Item = Self>) -> Option<f64>;
+}
+
+macro_rules! integer_native {
+    ($($ty:ty => $unsigned:ty, $wide:ty),*) => {$(
+        impl Native for $ty {
+            #[inline]
+            fn of(bits: u64) -> Self {
+                bits as $unsigned as $ty
+            }
+
+            #[inline]
+            fn bits(self) -> u64 {
+                self as $unsigned as u64
+            }
+
+            fn arith(op: Arith, a: Self, b: Self) -> Option<Self> {
+                use flowlog_runtime::arith;
+                Some(match op {
+                    Arith::Plus => arith::add(a, b),
+                    Arith::Minus => arith::sub(a, b),
+                    Arith::Multiply => arith::mul(a, b),
+                    Arith::Divide | Arith::Modulo if b == 0 => return None,
+                    Arith::Divide => arith::div(a, b),
+                    Arith::Modulo => arith::rem(a, b),
+                    Arith::BitAnd => a & b,
+                    Arith::BitOr => a | b,
+                    Arith::BitXor => a ^ b,
+                    Arith::Power => arith::pow(a, b),
+                    Arith::ShiftLeft => arith::bshl(a, b),
+                    Arith::ShiftRight => arith::bshr(a, b),
+                    Arith::ShiftRightUnsigned => arith::bshru(a, b),
+                })
+            }
+
+            fn write(self, line: &mut String) {
+                line.push_str(itoa::Buffer::new().format(self));
+            }
+
+            fn aggregate(op: Agg, values: impl Iterator<Item = Self>) -> Option<Self> {
+                match op {
+                    Agg::Count => Some(values.count() as $ty),
+                    Agg::Sum => Some(values.fold(0, flowlog_runtime::arith::add)),
+                    Agg::Min => values.min(),
+                    Agg::Max => values.max(),
+                    Agg::Mean => unreachable!("a mean answers a float"),
+                }
+            }
+
+            fn mean(values: impl Iterator<Item = Self>) -> Option<f64> {
+                let (sum, count) = values.fold((0 as $wide, 0_u64), |(sum, count), value| {
+                    (sum.wrapping_add(<$wide>::from(value)), count + 1)
+                });
+                (count > 0).then(|| sum as f64 / count as f64)
+            }
+        }
+    )*};
+}
+
+integer_native!(
+    i8 => u8, i64,
+    i16 => u16, i64,
+    i32 => u32, i64,
+    i64 => u64, i64,
+    u8 => u8, u64,
+    u16 => u16, u64,
+    u32 => u32, u64,
+    u64 => u64, u64
+);
+
+macro_rules! float_native {
+    ($($ty:ty => $bits:ty),*) => {$(
+        impl Native for OrderedFloat<$ty> {
+            #[inline]
+            fn of(bits: u64) -> Self {
+                OrderedFloat(<$ty>::from_bits(bits as $bits))
+            }
+
+            #[inline]
+            fn bits(self) -> u64 {
+                match self.0 {
+                    value if value.is_nan() => u64::from(<$ty>::NAN.to_bits()),
+                    // `-0 == 0`, so this arm takes both zeros.
+                    value if value == 0.0 => 0,
+                    value => u64::from(value.to_bits()),
+                }
+            }
+
+            fn arith(op: Arith, a: Self, b: Self) -> Option<Self> {
+                use flowlog_runtime::arith;
+                Some(match op {
+                    Arith::Plus => arith::add(a, b),
+                    Arith::Minus => arith::sub(a, b),
+                    Arith::Multiply => arith::mul(a, b),
+                    Arith::Divide => arith::div(a, b),
+                    Arith::Modulo => arith::rem(a, b),
+                    Arith::Power => arith::pow(a, b),
+                    Arith::BitAnd
+                    | Arith::BitOr
+                    | Arith::BitXor
+                    | Arith::ShiftLeft
+                    | Arith::ShiftRight
+                    | Arith::ShiftRightUnsigned => {
+                        unreachable!("the plan computes no bitwise operator on floats")
+                    }
+                })
+            }
+
+            fn write(self, line: &mut String) {
+                push_float(line, self.0);
+            }
+
+            fn aggregate(op: Agg, values: impl Iterator<Item = Self>) -> Option<Self> {
+                match op {
+                    // Exact up to 2^24 rows in an `f32`, where a compiled
+                    // engine's sum of ones stops growing and this goes on.
+                    Agg::Count => Some(OrderedFloat(values.count() as $ty)),
+                    Agg::Sum => {
+                        let mut values: Vec<Self> = values.collect();
+                        values.sort_unstable();
+                        Some(values.into_iter().fold(OrderedFloat(0.0), flowlog_runtime::arith::add))
+                    }
+                    Agg::Min => values.min(),
+                    Agg::Max => values.max(),
+                    Agg::Mean => unreachable!("a mean is answered by `Num::of_mean`"),
+                }
+            }
+
+            fn mean(values: impl Iterator<Item = Self>) -> Option<f64> {
+                let mut values: Vec<f64> = values.map(|value| f64::from(value.0)).collect();
+                values.sort_unstable_by(f64::total_cmp);
+                let count = values.len();
+                (count > 0).then(|| values.into_iter().sum::<f64>() / count as f64)
+            }
+        }
+    )*};
+}
+
+float_native!(f32 => u32, f64 => u64);
+
+/// An `int32`'s value, as `strlen`, `ord`, `to_number` and `substr` read
+/// and answer them.
+fn int32(value: u64) -> i32 {
+    <i32 as Native>::of(value)
+}
+
+fn of_int32(n: i32) -> u64 {
+    n.bits()
 }
 
 /// A symbol slot is its key's position in the interner, its ordinal less one.
-fn symbol(slot: u32) -> &'static str {
-    intern::resolve(interned(slot))
+fn symbol(value: u64) -> &'static str {
+    intern::resolve(interned(value))
 }
 
-fn interned(slot: u32) -> Symbol {
-    Symbol::from_ordinal(slot + 1).expect("a symbol slot is an interned key")
+fn interned(value: u64) -> Symbol {
+    u32::try_from(value + 1)
+        .ok()
+        .and_then(Symbol::from_ordinal)
+        .expect("a symbol slot is an interned key")
 }
 
-fn slot_of_symbol(text: &str) -> u32 {
-    intern::intern(text).index() as u32
+fn of_symbol(text: &str) -> u64 {
+    intern::intern(text).index() as u64
 }
 
-/// Tuples, interned like symbols: a tuple slot is its id here.
+/// Where a column's value is in its row: its position among the row's
+/// columns, its first slot, and whether it takes a second.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct Col {
+    index: usize,
+    at: usize,
+    wide: bool,
+}
+
+impl Col {
+    /// Column `index` of a row whose columns are `types`.
+    fn of(types: &[Ty], index: usize) -> Option<Self> {
+        let ty = types.get(index)?;
+        Some(Col {
+            index,
+            at: types[..index].iter().map(Ty::width).sum(),
+            wide: ty.wide(),
+        })
+    }
+
+    /// Every column of a row whose columns are `types`, in order.
+    fn all(types: &[Ty]) -> impl Iterator<Item = Col> + '_ {
+        let mut at = 0;
+        types.iter().enumerate().map(move |(index, ty)| {
+            let col = Col {
+                index,
+                at,
+                wide: ty.wide(),
+            };
+            at += ty.width();
+            col
+        })
+    }
+
+    fn read(self, slots: &[u32]) -> u64 {
+        let low = u64::from(slots[self.at]);
+        if self.wide {
+            low | u64::from(slots[self.at + 1]) << 32
+        } else {
+            low
+        }
+    }
+}
+
+/// Appends `value` to `row`, in two slots when `wide`.
+fn push(row: &mut Row, value: u64, wide: bool) {
+    row.push(value as u32);
+    if wide {
+        row.push((value >> 32) as u32);
+    }
+}
+
+/// Tuples, interned like symbols: a tuple slot is its id here, and the
+/// table holds its fields' slots end to end.
 #[derive(Default)]
 struct Tuples {
     ids: HashMap<Box<[u32]>, u32>,
@@ -166,26 +565,26 @@ fn tuples() -> &'static Mutex<Tuples> {
     TUPLES.get_or_init(Mutex::default)
 }
 
-fn slot_of_tuple(fields: &[u32]) -> u32 {
+fn of_tuple(fields: &[u32]) -> u64 {
     let mut tuples = tuples().lock().expect("the tuple table");
     if let Some(&id) = tuples.ids.get(fields) {
-        return id;
+        return u64::from(id);
     }
     let id = u32::try_from(tuples.fields.len()).expect("fewer than 2^32 tuples");
     tuples.fields.push(fields.into());
     tuples.ids.insert(fields.into(), id);
-    id
+    u64::from(id)
 }
 
-fn tuple_field(slot: u32, index: usize) -> u32 {
-    tuples().lock().expect("the tuple table").fields[slot as usize][index]
+fn tuple_field(tuple: u64, field: Col) -> u64 {
+    field.read(&tuples().lock().expect("the tuple table").fields[tuple as usize])
 }
 
 /// A constant as the plan keeps it: by value, for a symbol's slot is its
 /// key in this process's interner, which a cached plan cannot carry.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 enum Lit {
-    Num(i32),
+    Num(Num, u64),
     Sym(String),
     Bool(bool),
 }
@@ -194,56 +593,63 @@ impl Lit {
     fn of(c: &Constant) -> Result<Self, String> {
         let text = c.text();
         Ok(match c.ty() {
-            DataType::Int32 => Lit::Num(
-                text.parse()
-                    .map_err(|_| format!("`{text}` is not a 32-bit number"))?,
-            ),
             DataType::String => Lit::Sym(text.to_string()),
             DataType::Bool => Lit::Bool(text == "True"),
-            other => return Err(format!("the generic engine has no `{other}` constants")),
+            other => {
+                let num = Num::of(other)
+                    .ok_or_else(|| format!("the generic engine has no `{other}` constants"))?;
+                let value = num
+                    .parse(text)
+                    .ok_or_else(|| format!("`{text}` is not an `{other}`"))?;
+                Lit::Num(num, value)
+            }
         })
     }
 
-    fn slot(&self) -> u32 {
+    fn value(&self) -> u64 {
         match self {
-            Lit::Num(n) => slot_of_number(*n),
-            Lit::Sym(text) => slot_of_symbol(text),
-            Lit::Bool(b) => u32::from(*b),
+            Lit::Num(_, value) => *value,
+            Lit::Sym(text) => of_symbol(text),
+            Lit::Bool(b) => u64::from(*b),
         }
+    }
+
+    fn wide(&self) -> bool {
+        matches!(self, Lit::Num(num, _) if num.wide())
     }
 }
 
-/// A constant and its slot, interned on first use.
+/// A constant and its value, interned on first use.
 #[derive(Debug, Serialize, Deserialize)]
 struct Const {
     lit: Lit,
     #[serde(skip)]
-    slot: OnceLock<u32>,
+    value: OnceLock<u64>,
 }
 
 impl Const {
     fn new(lit: Lit) -> Self {
         Const {
             lit,
-            slot: OnceLock::new(),
+            value: OnceLock::new(),
         }
     }
 
-    fn slot(&self) -> u32 {
-        *self.slot.get_or_init(|| self.lit.slot())
+    fn value(&self) -> u64 {
+        *self.value.get_or_init(|| self.lit.value())
     }
 }
 
 /// `a` against `b`, both of type `ty`, as the compiled engine orders them:
 /// numbers by value, symbols by their text, tuples field by field.
-fn order(ty: &Ty, a: u32, b: u32) -> std::cmp::Ordering {
+fn order(ty: &Ty, a: u64, b: u64) -> std::cmp::Ordering {
     match ty {
-        Ty::Num => number(a).cmp(&number(b)),
+        Ty::Num(num) => num.order(a, b),
         Ty::Str => symbol(a).cmp(symbol(b)),
         Ty::Bool => a.cmp(&b),
         Ty::Tuple(fields) => {
-            for (index, field) in fields.iter().enumerate() {
-                let ordering = order(field, tuple_field(a, index), tuple_field(b, index));
+            for (field, col) in fields.iter().zip(Col::all(fields)) {
+                let ordering = order(field, tuple_field(a, col), tuple_field(b, col));
                 if ordering.is_ne() {
                     return ordering;
                 }
@@ -261,10 +667,18 @@ fn order(ty: &Ty, a: u32, b: u32) -> std::cmp::Ordering {
 /// left or right value. A row's columns are its value.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 enum Slot {
-    Key(usize),
-    Value(usize),
-    Left(usize),
-    Right(usize),
+    Key(Col),
+    Value(Col),
+    Left(Col),
+    Right(Col),
+}
+
+impl Slot {
+    fn col(self) -> Col {
+        match self {
+            Slot::Key(col) | Slot::Value(col) | Slot::Left(col) | Slot::Right(col) => col,
+        }
+    }
 }
 
 /// The columns an expression reads, as one step's input hands them over.
@@ -276,12 +690,12 @@ struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    fn read(&self, slot: Slot) -> u32 {
+    fn read(&self, slot: Slot) -> u64 {
         match slot {
-            Slot::Key(i) => self.key[i],
-            Slot::Value(i) => self.value[i],
-            Slot::Left(i) => self.left[i],
-            Slot::Right(i) => self.right[i],
+            Slot::Key(col) => col.read(self.key),
+            Slot::Value(col) => col.read(self.value),
+            Slot::Left(col) => col.read(self.left),
+            Slot::Right(col) => col.read(self.right),
         }
     }
 }
@@ -309,34 +723,34 @@ struct Types<'a> {
 
 impl Types<'_> {
     fn slot(&self, arg: &TransformationArgument) -> Result<(Slot, Ty), String> {
-        let pick = |types: &[Ty], i: usize, slot: Slot| {
-            types.get(i).cloned().map(|ty| (slot, ty)).ok_or_else(|| {
-                format!(
-                    "planner error: column {i} of a collection with {}",
-                    types.len()
-                )
-            })
+        let pick = |types: &[Ty], i: usize, slot: fn(Col) -> Slot| {
+            Col::of(types, i)
+                .map(|col| (slot(col), types[i].clone()))
+                .ok_or_else(|| {
+                    format!(
+                        "planner error: column {i} of a collection with {}",
+                        types.len()
+                    )
+                })
         };
         match (self.shape, *arg) {
-            (Shape::Row, TransformationArgument::KV((_, i))) => pick(self.value, i, Slot::Value(i)),
+            (Shape::Row, TransformationArgument::KV((_, i))) => pick(self.value, i, Slot::Value),
             // An antijoin's flow names the surviving side's columns as a
             // join's would; which side it names does not matter.
             (
                 Shape::Kv,
                 TransformationArgument::KV((true, i)) | TransformationArgument::Jn((_, true, i)),
-            ) => pick(self.key, i, Slot::Key(i)),
+            ) => pick(self.key, i, Slot::Key),
             (
                 Shape::Kv,
                 TransformationArgument::KV((false, i)) | TransformationArgument::Jn((_, false, i)),
-            ) => pick(self.value, i, Slot::Value(i)),
-            (Shape::Join, TransformationArgument::Jn((_, true, i))) => {
-                pick(self.key, i, Slot::Key(i))
-            }
+            ) => pick(self.value, i, Slot::Value),
+            (Shape::Join, TransformationArgument::Jn((_, true, i))) => pick(self.key, i, Slot::Key),
             (Shape::Join, TransformationArgument::Jn((true, false, i))) => {
-                pick(self.value, i, Slot::Left(i))
+                pick(self.value, i, Slot::Left)
             }
             (Shape::Join, TransformationArgument::Jn((false, false, i))) => {
-                pick(self.right_value, i, Slot::Right(i))
+                pick(self.right_value, i, Slot::Right)
             }
             (_, other) => Err(format!(
                 "planner error: {other} does not address this step's input"
@@ -363,6 +777,20 @@ enum Arith {
 }
 
 impl Arith {
+    /// Whether this operator reads its operands' bits, which a float has
+    /// none of to read.
+    fn bitwise(self) -> bool {
+        matches!(
+            self,
+            Arith::BitAnd
+                | Arith::BitOr
+                | Arith::BitXor
+                | Arith::ShiftLeft
+                | Arith::ShiftRight
+                | Arith::ShiftRightUnsigned
+        )
+    }
+
     fn of(op: &ArithmeticOperator) -> Self {
         match op {
             ArithmeticOperator::Plus => Arith::Plus,
@@ -385,8 +813,8 @@ impl Arith {
 enum Expr {
     Col(Slot),
     Const(Const),
-    /// Numbers folded left to right, as FlowLog evaluates them.
-    Fold(Box<Expr>, Vec<(Arith, Expr)>),
+    /// Numbers of one type folded left to right, as FlowLog evaluates them.
+    Fold(Num, Box<Expr>, Vec<(Arith, Expr)>),
     Strlen(Box<Expr>),
     Substr(Box<Expr>, Box<Expr>, Box<Expr>),
     Ord(Box<Expr>),
@@ -394,7 +822,8 @@ enum Expr {
     ToNumber(Box<Expr>),
     Cat(Vec<Expr>),
     Tuple(Vec<Expr>),
-    Proj(Box<Expr>, usize),
+    /// A tuple's field, by where its slots are among the tuple's.
+    Proj(Box<Expr>, Col),
 }
 
 fn compile(arg: &ArithmeticArgument, types: &Types<'_>) -> Result<(Expr, Ty), String> {
@@ -402,20 +831,21 @@ fn compile(arg: &ArithmeticArgument, types: &Types<'_>) -> Result<(Expr, Ty), St
     if arg.rest.is_empty() {
         return Ok((init, ty));
     }
+    let Ty::Num(num) = ty else {
+        return Err("planner error: arithmetic on a value that is not a number".into());
+    };
     let mut steps = Vec::with_capacity(arg.rest.len());
     for (op, factor) in &arg.rest {
         let (expr, operand) = compile_factor(factor, types)?;
-        if operand != Ty::Num {
+        let op = Arith::of(op);
+        if operand != ty || (num.float() && op.bitwise()) {
             return Err(format!(
-                "the generic engine computes `{op:?}` on numbers only"
+                "planner error: `{op:?}` of a `{ty:?}` and a `{operand:?}`"
             ));
         }
-        steps.push((Arith::of(op), expr));
+        steps.push((op, expr));
     }
-    if ty != Ty::Num {
-        return Err("the generic engine computes arithmetic on numbers only".into());
-    }
-    Ok((Expr::Fold(Box::new(init), steps), Ty::Num))
+    Ok((Expr::Fold(num, Box::new(init), steps), ty))
 }
 
 fn compile_factor(factor: &FactorArgument, types: &Types<'_>) -> Result<(Expr, Ty), String> {
@@ -428,17 +858,17 @@ fn compile_factor(factor: &FactorArgument, types: &Types<'_>) -> Result<(Expr, T
         FactorArgument::Const(c) => (Expr::Const(Const::new(Lit::of(c)?)), Ty::of(c.ty())?),
         FactorArgument::Group(inner) => compile(inner, types)?,
         FactorArgument::Builtin { op, args } => match (op, args.as_slice()) {
-            (BuiltinOperator::Strlen, [s]) => (Expr::Strlen(boxed(s)?.0), Ty::Num),
+            (BuiltinOperator::Strlen, [s]) => (Expr::Strlen(boxed(s)?.0), Ty::Num(Num::I32)),
             (BuiltinOperator::Substr, [s, start, len]) => (
                 Expr::Substr(boxed(s)?.0, boxed(start)?.0, boxed(len)?.0),
                 Ty::Str,
             ),
-            (BuiltinOperator::Ord, [s]) => (Expr::Ord(boxed(s)?.0), Ty::Num),
+            (BuiltinOperator::Ord, [s]) => (Expr::Ord(boxed(s)?.0), Ty::Num(Num::I32)),
             (BuiltinOperator::ToString, [n]) => {
                 let (expr, ty) = boxed(n)?;
                 (Expr::ToString(expr, ty), Ty::Str)
             }
-            (BuiltinOperator::ToNumber, [s]) => (Expr::ToNumber(boxed(s)?.0), Ty::Num),
+            (BuiltinOperator::ToNumber, [s]) => (Expr::ToNumber(boxed(s)?.0), Ty::Num(Num::I32)),
             (BuiltinOperator::Cat, [a, b]) => {
                 let mut parts = Vec::new();
                 cat_parts(a, types, &mut parts)?;
@@ -463,10 +893,10 @@ fn compile_factor(factor: &FactorArgument, types: &Types<'_>) -> Result<(Expr, T
             let Ty::Tuple(fields) = ty else {
                 return Err("planner error: a projection of a value that is not a tuple".into());
             };
-            let field = fields.get(*index).cloned().ok_or_else(|| {
+            let col = Col::of(&fields, *index).ok_or_else(|| {
                 format!("planner error: field {index} of a {}-tuple", fields.len())
             })?;
-            (Expr::Proj(expr, *index), field)
+            (Expr::Proj(expr, col), fields[*index].clone())
         }
         FactorArgument::FnCall { name, .. } => {
             return Err(format!(
@@ -501,49 +931,27 @@ fn cat_parts(
     Ok(())
 }
 
-/// `a op b`, or `None` for an integer `/` or `%` by zero, which has no
-/// value.
-fn arith(op: Arith, a: i32, b: i32) -> Option<i32> {
-    use flowlog_runtime::arith;
-    Some(match op {
-        Arith::Plus => arith::add(a, b),
-        Arith::Minus => arith::sub(a, b),
-        Arith::Multiply => arith::mul(a, b),
-        Arith::Divide if b == 0 => return None,
-        Arith::Divide => arith::div(a, b),
-        Arith::Modulo if b == 0 => return None,
-        Arith::Modulo => arith::rem(a, b),
-        Arith::BitAnd => a & b,
-        Arith::BitOr => a | b,
-        Arith::BitXor => a ^ b,
-        Arith::Power => arith::pow(a, b),
-        Arith::ShiftLeft => arith::bshl(a, b),
-        Arith::ShiftRight => arith::bshr(a, b),
-        Arith::ShiftRightUnsigned => arith::bshru(a, b),
-    })
-}
-
 impl Expr {
     /// This expression's value, or `None` where it applies a partial
     /// function outside its domain: an integer division by zero, or a
     /// `to_number` or `substr` that `flowlog_runtime::builtin` leaves
     /// undefined. A step derives nothing from a row any of its expressions
     /// has no value for, as a compiled engine's domain guard drops it.
-    fn eval(&self, ctx: &Ctx<'_>) -> Option<u32> {
+    fn eval(&self, ctx: &Ctx<'_>) -> Option<u64> {
         Some(match self {
             Expr::Col(slot) => ctx.read(*slot),
-            Expr::Const(c) => c.slot(),
-            Expr::Fold(init, steps) => {
-                let mut acc = number(init.eval(ctx)?);
+            Expr::Const(c) => c.value(),
+            Expr::Fold(num, init, steps) => {
+                let mut acc = init.eval(ctx)?;
                 for (op, operand) in steps {
-                    acc = arith(*op, acc, number(operand.eval(ctx)?))?;
+                    acc = num.arith(*op, acc, operand.eval(ctx)?)?;
                 }
-                slot_of_number(acc)
+                acc
             }
-            Expr::Strlen(s) => slot_of_number(symbol(s.eval(ctx)?).chars().count() as i32),
+            Expr::Strlen(s) => of_int32(symbol(s.eval(ctx)?).chars().count() as i32),
             Expr::Substr(s, start, len) => {
                 let text = symbol(s.eval(ctx)?);
-                let (start, len) = (number(start.eval(ctx)?), number(len.eval(ctx)?));
+                let (start, len) = (int32(start.eval(ctx)?), int32(len.eval(ctx)?));
                 if !flowlog_runtime::builtin::substr_defined(text, start, len) {
                     return None;
                 }
@@ -552,37 +960,54 @@ impl Expr {
                     .skip(start as usize)
                     .take(len as usize)
                     .collect();
-                slot_of_symbol(&slice)
+                of_symbol(&slice)
             }
-            Expr::Ord(s) => slot_of_number(interned(s.eval(ctx)?).ordinal() as i32),
+            Expr::Ord(s) => of_int32(interned(s.eval(ctx)?).ordinal() as i32),
             Expr::ToString(n, ty) => {
                 let value = n.eval(ctx)?;
                 let text = match ty {
-                    Ty::Num => number(value).to_string(),
+                    Ty::Num(num) => num.text(value),
                     Ty::Bool => (value != 0).to_string(),
                     Ty::Str => symbol(value).to_string(),
                     Ty::Tuple(_) => unreachable!("typecheck rejects to_string of a tuple"),
                 };
-                slot_of_symbol(&text)
+                of_symbol(&text)
             }
             // `to_number_defined` is exactly where this parse succeeds.
-            Expr::ToNumber(s) => slot_of_number(symbol(s.eval(ctx)?).parse::<i32>().ok()?),
+            Expr::ToNumber(s) => of_int32(symbol(s.eval(ctx)?).parse::<i32>().ok()?),
             Expr::Cat(parts) => {
                 let mut text = String::new();
                 for part in parts {
                     text.push_str(symbol(part.eval(ctx)?));
                 }
-                slot_of_symbol(&text)
+                of_symbol(&text)
             }
             Expr::Tuple(fields) => {
-                let slots = fields
-                    .iter()
-                    .map(|f| f.eval(ctx))
-                    .collect::<Option<Row>>()?;
-                slot_of_tuple(&slots)
+                let mut slots = Row::new();
+                for field in fields {
+                    push(&mut slots, field.eval(ctx)?, field.wide());
+                }
+                of_tuple(&slots)
             }
-            Expr::Proj(tuple, index) => tuple_field(tuple.eval(ctx)?, *index),
+            Expr::Proj(tuple, field) => tuple_field(tuple.eval(ctx)?, *field),
         })
+    }
+
+    /// Whether this expression's value takes two slots.
+    fn wide(&self) -> bool {
+        match self {
+            Expr::Col(slot) => slot.col().wide,
+            Expr::Const(c) => c.lit.wide(),
+            Expr::Fold(num, ..) => num.wide(),
+            Expr::Proj(_, field) => field.wide,
+            Expr::Strlen(_)
+            | Expr::Substr(..)
+            | Expr::Ord(_)
+            | Expr::ToString(..)
+            | Expr::ToNumber(_)
+            | Expr::Cat(_)
+            | Expr::Tuple(_) => false,
+        }
     }
 }
 
@@ -736,8 +1161,10 @@ enum Step {
         groups: Groups,
         output: u64,
         op: Agg,
-        /// The matches' value column aggregated; none for a count.
-        target: Option<usize>,
+        /// The matches' value column aggregated, and its type; none for a
+        /// count.
+        target: Option<(Col, Num)>,
+        answer: Num,
         key: Vec<Expr>,
         value: Vec<Expr>,
         preds: Vec<Pred>,
@@ -762,6 +1189,7 @@ enum Agg {
     Sum,
     Min,
     Max,
+    Mean,
 }
 
 impl Agg {
@@ -771,6 +1199,7 @@ impl Agg {
             Agg::Sum => "sum",
             Agg::Min => "min",
             Agg::Max => "max",
+            Agg::Mean => "mean",
         }
     }
 }
@@ -820,7 +1249,7 @@ fn share_in_scope(mut steps: Vec<&mut Step>, elsewhere: &HashSet<u64>) -> HashSe
     }
     // Each folded map's output: the shared one's, and where each of its
     // value columns is in the shared one's.
-    let mut folded: HashMap<u64, (u64, Vec<usize>)> = HashMap::new();
+    let mut folded: HashMap<u64, (u64, Vec<Col>)> = HashMap::new();
     for members in groups.values().filter(|members| members.len() > 1) {
         let mut union: Vec<Expr> = Vec::new();
         let mut spelled: Vec<String> = Vec::new();
@@ -847,11 +1276,25 @@ fn share_in_scope(mut steps: Vec<&mut Step>, elsewhere: &HashSet<u64>) -> HashSe
             Step::Map { output, .. } => *output,
             _ => unreachable!("a group holds maps"),
         };
+        let mut start = 0;
+        let cols: Vec<Col> = union
+            .iter()
+            .enumerate()
+            .map(|(index, expr)| {
+                let col = Col {
+                    index,
+                    at: start,
+                    wide: expr.wide(),
+                };
+                start += 1 + usize::from(col.wide);
+                col
+            })
+            .collect();
         for (&index, at) in members.iter().zip(positions) {
             let Step::Map { output, value, .. } = &mut *steps[index] else {
                 unreachable!("a group holds maps")
             };
-            folded.insert(*output, (shared, at));
+            folded.insert(*output, (shared, at.iter().map(|&i| cols[i]).collect()));
             if *output == shared {
                 *value = std::mem::take(&mut union);
             }
@@ -873,14 +1316,14 @@ fn share_in_scope(mut steps: Vec<&mut Step>, elsewhere: &HashSet<u64>) -> HashSe
                 let left_at = folded.get(left).cloned();
                 let right_at = folded.get(right).cloned();
                 let mut remap = |slot: &mut Slot| match slot {
-                    Slot::Left(i) | Slot::Value(i) => {
+                    Slot::Left(col) | Slot::Value(col) => {
                         if let Some((_, at)) = &left_at {
-                            *i = at[*i];
+                            *col = at[col.index];
                         }
                     }
-                    Slot::Right(i) => {
+                    Slot::Right(col) => {
                         if let Some((_, at)) = &right_at {
-                            *i = at[*i];
+                            *col = at[col.index];
                         }
                     }
                     Slot::Key(_) => {}
@@ -907,8 +1350,8 @@ fn share_in_scope(mut steps: Vec<&mut Step>, elsewhere: &HashSet<u64>) -> HashSe
             } => {
                 if let Some((shared, at)) = folded.get(right).cloned() {
                     let mut remap = |slot: &mut Slot| {
-                        if let Slot::Value(i) = slot {
-                            *i = at[*i];
+                        if let Slot::Value(col) = slot {
+                            *col = at[col.index];
                         }
                     };
                     for expr in key.iter_mut().chain(value.iter_mut()) {
@@ -951,7 +1394,7 @@ impl Expr {
         match self {
             Expr::Col(slot) => f(slot),
             Expr::Const(_) => {}
-            Expr::Fold(first, rest) => {
+            Expr::Fold(_, first, rest) => {
                 first.slots_mut(f);
                 for (_, expr) in rest {
                     expr.slots_mut(f);
@@ -1010,13 +1453,13 @@ struct Head {
 }
 
 /// A lattice relation's merge: of the rows that agree on every other
-/// column, the one with the least (or greatest) value at `position`, a
-/// number or, when `text`, a string compared by its text.
+/// column, the one with the least (or greatest) value at `col`, a number
+/// or a string compared by its text.
 #[derive(Debug, Serialize, Deserialize)]
 struct Merge {
-    position: usize,
+    col: Col,
     greatest: bool,
-    text: bool,
+    ty: Ty,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -1140,11 +1583,7 @@ impl Monitor {
 }
 
 fn column(data_type: &DataType) -> Result<Column, String> {
-    match data_type {
-        DataType::String => Ok(Column::Symbol),
-        DataType::Int32 => Ok(Column::Number),
-        other => Err(format!("argus exchanges no `{other}` columns")),
-    }
+    crate::column(data_type).ok_or_else(|| format!("argus exchanges no `{data_type}` columns"))
 }
 
 impl Plan {
@@ -1228,11 +1667,12 @@ impl Plan {
                 let lattice = match relation(*idb)?.lattice() {
                     None => None,
                     Some((position, lattice)) => Some(Merge {
-                        position,
+                        col: Col::of(&row, position).ok_or_else(|| {
+                            format!("planner error: lattice column {position} of a relation")
+                        })?,
                         greatest: matches!(lattice, flowlog_parser::Lattice::Max),
-                        text: match row.get(position) {
-                            Some(Ty::Num) => false,
-                            Some(Ty::Str) => true,
+                        ty: match &row[position] {
+                            ty @ (Ty::Num(_) | Ty::Str) => ty.clone(),
                             _ => {
                                 return Err(format!(
                                     "the lattice column of `{}` is neither a number nor a \
@@ -1381,8 +1821,8 @@ impl Plan {
                     let columns: Vec<String> = key
                         .iter()
                         .map(|expr| match expr {
-                            Expr::Col(Slot::Value(i)) => i.to_string(),
-                            Expr::Col(Slot::Key(i)) => format!("k{i}"),
+                            Expr::Col(Slot::Value(col)) => col.index.to_string(),
+                            Expr::Col(Slot::Key(col)) => format!("k{}", col.index),
                             _ => "…".to_string(),
                         })
                         .collect();
@@ -1597,42 +2037,56 @@ fn step(tx: &Transformation, types: &mut HashMap<u64, (Vec<Ty>, Vec<Ty>)>) -> Re
                 return Err("planner error: an aggregate step without an aggregate".into());
             };
             let (match_key, match_value) = of(matches.fingerprint(), types)?;
-            let answer = Ty::of(ty)?;
-            let op = match (operator, &answer) {
-                (AggregationOperator::Count, Ty::Num) => Agg::Count,
-                (AggregationOperator::Sum, Ty::Num) => Agg::Sum,
-                (AggregationOperator::Min, Ty::Num) => Agg::Min,
-                (AggregationOperator::Max, Ty::Num) => Agg::Max,
-                (op, _) => {
+            let answer = match Ty::of(ty)? {
+                Ty::Num(num) => num,
+                _ => {
                     return Err(format!(
-                        "the generic engine computes no `{op}` answering a `{ty}`"
+                        "the generic engine computes no `{operator}` answering a `{ty}`"
                     ));
+                }
+            };
+            let op = match operator {
+                AggregationOperator::Count => Agg::Count,
+                AggregationOperator::Sum => Agg::Sum,
+                AggregationOperator::Min => Agg::Min,
+                AggregationOperator::Max => Agg::Max,
+                AggregationOperator::Mean if answer.float() => Agg::Mean,
+                AggregationOperator::Mean => {
+                    return Err(format!("planner error: a `mean` answering a `{ty}`"));
                 }
             };
             let target = match target {
                 None => None,
-                Some(TransformationArgument::KV((false, i)))
-                    if match_value.get(*i) == Some(&Ty::Num) =>
-                {
-                    Some(*i)
-                }
-                Some(other) => {
-                    return Err(format!(
-                        "planner error: an aggregate's target {other} is not a number the \
-                         matches hold"
-                    ));
-                }
+                Some(TransformationArgument::KV((false, i))) => match match_value.get(*i) {
+                    Some(Ty::Num(num)) => Col::of(&match_value, *i).map(|col| (col, *num)),
+                    _ => None,
+                },
+                Some(_) => None,
             };
+            // A count reads no target; every other aggregate reads one of
+            // its answer's type, but a mean, which answers a float over any.
+            let typed = match (op, target) {
+                (Agg::Count, _) => true,
+                (Agg::Mean, Some(_)) => true,
+                (_, Some((_, num))) => num == answer,
+                (_, None) => false,
+            };
+            if !typed {
+                return Err(format!(
+                    "planner error: `{operator}`'s target is not a number the matches hold, \
+                     answering a `{ty}`"
+                ));
+            }
             let groups = match groups {
                 Some(groups) => Groups::Of(groups.fingerprint()),
                 None if operator.defined_on_empty() && match_key.is_empty() => Groups::Unit,
                 None => Groups::None,
             };
-            let answer = [answer];
+            let answer_row = [Ty::Num(answer)];
             let t = Types {
                 shape: Shape::Kv,
                 key: &match_key,
-                value: &answer,
+                value: &answer_row,
                 right_value: &[],
             };
             let (key, key_types) = if keyed {
@@ -1653,6 +2107,7 @@ fn step(tx: &Transformation, types: &mut HashMap<u64, (Vec<Ty>, Vec<Ty>)>) -> Re
                     output: output.fingerprint(),
                     op,
                     target,
+                    answer,
                     key,
                     value,
                     preds,
@@ -2084,7 +2539,11 @@ fn join<'scope, T: Time>(
 
 /// `exprs`' values, or `None` when any has none.
 fn project(exprs: &[Expr], ctx: &Ctx<'_>) -> Option<Row> {
-    exprs.iter().map(|e| e.eval(ctx)).collect()
+    let mut row = Row::new();
+    for expr in exprs {
+        push(&mut row, expr.eval(ctx)?, expr.wide());
+    }
+    Some(row)
 }
 
 /// The pair a step derives from the row `ctx` reads: its `key` and `value`
@@ -2190,6 +2649,7 @@ fn build_step<'scope, T: Time>(env: &mut Env<'scope, T>, step: &'static Step) {
             output,
             op,
             target,
+            answer,
             key,
             value,
             preds,
@@ -2208,7 +2668,7 @@ fn build_step<'scope, T: Time>(env: &mut Env<'scope, T>, step: &'static Step) {
                 ),
                 Groups::Of(groups) => members.concat(env.get(*groups).map(|(k, _)| (k, None))),
             };
-            let (op, target) = (*op, *target);
+            let (op, target, answer) = (*op, *target, *answer);
             let answers = members.reduce_named(
                 &format!("Aggregate {name}"),
                 move |_group: &Row,
@@ -2221,17 +2681,18 @@ fn build_step<'scope, T: Time>(env: &mut Env<'scope, T>, step: &'static Step) {
                         return;
                     }
                     let matched = present().filter_map(|(m, _)| m.as_ref());
-                    let targets = present()
-                        .filter_map(|(m, _)| m.as_ref())
-                        .map(|m| number(m[target.expect("min, max and sum have a target")]));
-                    let answer = match op {
-                        Agg::Count => Some(matched.count() as i32),
-                        Agg::Sum => Some(targets.fold(0_i32, i32::wrapping_add)),
-                        Agg::Min => targets.min(),
-                        Agg::Max => targets.max(),
+                    let value = match (op, target) {
+                        (Agg::Count, _) => answer.aggregate(op, matched.map(|_| 0)),
+                        (Agg::Mean, Some((col, num))) => num
+                            .mean(matched.map(|m| col.read(m)))
+                            .map(|mean| answer.of_mean(mean)),
+                        (_, Some((col, _))) => answer.aggregate(op, matched.map(|m| col.read(m))),
+                        (_, None) => unreachable!("every aggregate but a count has a target"),
                     };
-                    if let Some(answer) = answer {
-                        output.push((Row::from_slice(&[slot_of_number(answer)]), 1));
+                    if let Some(value) = value {
+                        let mut row = Row::new();
+                        push(&mut row, value, answer.wide());
+                        output.push((row, 1));
                     }
                 },
             );
@@ -2327,24 +2788,24 @@ fn build_merge<'scope, T: Time>(
     merge: &'static Merge,
     relation: &str,
 ) -> Coll<'scope, T> {
-    let (position, greatest, text) = (merge.position, merge.greatest, merge.text);
+    let (col, greatest, ty) = (merge.col, merge.greatest, &merge.ty);
     union
         .map(move |(_, mut row)| {
-            let value = row.remove(position);
+            let value = col.read(&row);
+            row.drain(col.at..col.at + 1 + usize::from(col.wide));
             (row, value)
         })
         .reduce_named(
             &format!("Merge {relation}"),
-            move |_group: &Row, input: &[(&u32, Diff)], output: &mut Vec<(u32, Diff)>| {
+            move |_group: &Row, input: &[(&u64, Diff)], output: &mut Vec<(u64, Diff)>| {
                 let present = input
                     .iter()
                     .filter(|(_, diff)| *diff > 0)
                     .map(|(value, _)| **value);
-                let best = match (text, greatest) {
-                    (false, false) => present.min_by_key(|slot| number(*slot)),
-                    (false, true) => present.max_by_key(|slot| number(*slot)),
-                    (true, false) => present.min_by_key(|slot| symbol(*slot)),
-                    (true, true) => present.max_by_key(|slot| symbol(*slot)),
+                let best = if greatest {
+                    present.max_by(|a, b| order(ty, *a, *b))
+                } else {
+                    present.min_by(|a, b| order(ty, *a, *b))
                 };
                 if let Some(best) = best {
                     output.push((best, 1));
@@ -2352,7 +2813,9 @@ fn build_merge<'scope, T: Time>(
             },
         )
         .map(move |(mut row, value)| {
-            row.insert(position, value);
+            let mut slots = Row::new();
+            push(&mut slots, value, col.wide);
+            row.insert_many(col.at, slots);
             (Row::new(), row)
         })
 }
@@ -2602,11 +3065,7 @@ impl IoSpec {
         IoSpec {
             name: io.name.clone(),
             file: io.file.clone(),
-            columns: io
-                .columns
-                .iter()
-                .map(|c| c.host().name().to_string())
-                .collect(),
+            columns: io.columns.iter().map(|c| c.name().to_string()).collect(),
         }
     }
 
@@ -2614,11 +3073,7 @@ impl IoSpec {
         let columns = self
             .columns
             .iter()
-            .map(|c| match c.as_str() {
-                "symbol" => Ok(Column::Symbol),
-                "number" => Ok(Column::Number),
-                other => Err(format!("a cached plan names a `{other}` column")),
-            })
+            .map(|c| Column::named(c).ok_or_else(|| format!("a cached plan names a `{c}` column")))
             .collect::<Result<Vec<_>, _>>()?;
         Ok((self.name.clone(), self.file.clone(), columns))
     }
@@ -2831,7 +3286,11 @@ impl Generic {
                 if index == 0 {
                     for (session, input) in sessions.iter_mut().zip(&plan.inputs) {
                         for fact in &input.facts {
-                            session.update((Row::new(), fact.iter().map(Lit::slot).collect()), 1);
+                            let mut row = Row::new();
+                            for lit in fact {
+                                push(&mut row, lit.value(), lit.wide());
+                            }
+                            session.update((Row::new(), row), 1);
                         }
                     }
                 }
@@ -2919,11 +3378,14 @@ impl Dataflow for Generic {
             for line in lines {
                 let mut fields = Fields::new(relation, line)?;
                 let mut row = Row::new();
-                for column in relation.columns {
-                    row.push(match column {
-                        Column::Symbol => slot_of_symbol(&fields.symbol()?),
-                        Column::Number => slot_of_number(fields.number()?),
-                    });
+                for &column in relation.columns {
+                    match Num::of_column(column) {
+                        None => push(&mut row, of_symbol(&fields.symbol()?), false),
+                        Some(num) => {
+                            let value = native!(num, T => fields.number::<T>(column)?.bits());
+                            push(&mut row, value, num.wide());
+                        }
+                    }
                 }
                 fields.end()?;
                 rows.push(row);
@@ -3008,13 +3470,21 @@ impl Dataflow for Generic {
                     continue;
                 }
                 let mut line = String::new();
-                for (position, (column, slot)) in columns.iter().zip(&row).enumerate() {
+                let mut at = 0;
+                for (position, &column) in columns.iter().enumerate() {
                     if position > 0 {
                         line.push('\t');
                     }
-                    match column {
-                        Column::Symbol => push_escaped(&mut line, symbol(*slot)),
-                        Column::Number => line.push_str(itoa::Buffer::new().format(number(*slot))),
+                    let num = Num::of_column(column);
+                    let col = Col {
+                        index: position,
+                        at,
+                        wide: num.is_some_and(Num::wide),
+                    };
+                    at += 1 + usize::from(col.wide);
+                    match num {
+                        None => push_escaped(&mut line, symbol(col.read(&row))),
+                        Some(num) => num.write(col.read(&row), &mut line),
                     }
                 }
                 changes.record(index, line, diff.signum());
@@ -3050,6 +3520,58 @@ mod tests {
         ];
         rows.sort();
         rows
+    }
+
+    /// Every width, signed or not, and both float widths: each value
+    /// reads back from the slots it was pushed into, beside a narrow one.
+    #[test]
+    fn a_value_reads_back_from_its_slots_whatever_its_width() {
+        let values: [(Num, &str); 6] = [
+            (Num::I8, "-128"),
+            (Num::U16, "65535"),
+            (Num::I64, "-9223372036854775808"),
+            (Num::U64, "18446744073709551615"),
+            (Num::F32, "-1.5"),
+            (Num::F64, "0.1"),
+        ];
+        let types: Vec<Ty> = values
+            .iter()
+            .flat_map(|(num, _)| [Ty::Num(*num), Ty::Bool])
+            .collect();
+        let mut row = Row::new();
+        for (num, text) in values {
+            push(&mut row, num.parse(text).unwrap(), num.wide());
+            push(&mut row, 1, false);
+        }
+        let cols: Vec<Col> = Col::all(&types).collect();
+        assert_eq!(row.len(), types.iter().map(Ty::width).sum::<usize>());
+        for (index, (num, text)) in values.iter().enumerate() {
+            let mut written = String::new();
+            num.write(cols[2 * index].read(&row), &mut written);
+            assert_eq!(written, *text);
+            assert_eq!(cols[2 * index + 1].read(&row), 1);
+        }
+    }
+
+    /// Equal values are equal slots: an arrangement keys and deduplicates
+    /// by slots, and a compiled engine's `OrderedFloat` holds both zeros,
+    /// and any two NaNs, equal.
+    #[test]
+    fn a_float_has_one_pattern_per_value() {
+        for num in [Num::F32, Num::F64] {
+            assert_eq!(num.parse("-0.0"), num.parse("0"));
+            assert_eq!(num.parse("NaN"), num.parse("-NaN"));
+            assert_ne!(num.parse("1"), num.parse("-1"));
+        }
+    }
+
+    /// A narrower number is held zero-extended, so a value of a type has
+    /// one pattern whichever operation made it.
+    #[test]
+    fn a_narrow_number_is_held_zero_extended() {
+        assert_eq!(Num::I8.parse("-1"), Some(0xFF));
+        assert_eq!(Num::I8.arith(Arith::Minus, 0, 1), Some(0xFF));
+        assert_eq!(Num::I32.parse("-1"), Some(0xFFFF_FFFF));
     }
 
     #[test]
