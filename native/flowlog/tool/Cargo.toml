@@ -14,6 +14,8 @@ name = "argus-flowlog-tool"
 path = "src/main.rs"
 
 [dependencies]
+boxcar = "0.2"
+dashmap = "6.2"
 flowlog-build = { git = "https://github.com/QuinnWilton/flowlog", rev = "eacc5420e42d0fa7d999c52304cb9f0deb9879f3" }
 flowlog-common = { git = "https://github.com/QuinnWilton/flowlog", rev = "eacc5420e42d0fa7d999c52304cb9f0deb9879f3" }
 flowlog-parser = { git = "https://github.com/QuinnWilton/flowlog", rev = "eacc5420e42d0fa7d999c52304cb9f0deb9879f3" }

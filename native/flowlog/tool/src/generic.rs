@@ -27,11 +27,13 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::LazyLock;
 use std::sync::Mutex;
 use std::sync::OnceLock;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 
+use dashmap::DashMap;
 use flowlog_common::Config;
 use flowlog_common::SourceMap;
 use flowlog_parser::AggregationOperator;
@@ -80,6 +82,7 @@ use flowlog_runtime::timely::dataflow::operators::probe::Handle as ProbeHandle;
 use flowlog_runtime::timely::order::Product;
 use flowlog_runtime::timely::progress::Timestamp;
 use flowlog_runtime::timely::progress::timestamp::Refines;
+use rustc_hash::FxBuildHasher;
 use serde::Deserialize;
 use serde::Serialize;
 use smallvec::SmallVec;
@@ -558,32 +561,63 @@ fn push(row: &mut Row, value: u64, wide: bool) {
     }
 }
 
-/// Tuples, interned like symbols: a tuple slot is its id here, and the
-/// table holds its fields' slots end to end.
-#[derive(Default)]
+/// Tuples, interned like symbols (`flowlog_runtime::intern`): a tuple slot
+/// is its id, its position in the table, which holds its fields' slots end
+/// to end, once, and never frees them or gives their id to another.
+///
+/// Reading a tuple's fields takes no lock: an id indexes `fields`, which
+/// only grows. Interning one reads a shard of `ids`, and a new tuple
+/// writes it. The table was one map behind a mutex, which every worker
+/// took to build or read any tuple: measured at 8 workers, sharing it this
+/// way halved the cold solve of a program that builds a tuple per row for
+/// 2 million rows, and of points-to's selective stage on Ash, whose
+/// `hub_objects` builds them. A cache per thread in front of `ids`, as
+/// upstream keeps in front of its string interner, made neither faster.
 struct Tuples {
-    ids: HashMap<Box<[u32]>, u32>,
-    fields: Vec<Box<[u32]>>,
+    ids: DashMap<&'static [u32], u32, FxBuildHasher>,
+    fields: boxcar::Vec<&'static [u32]>,
 }
 
-fn tuples() -> &'static Mutex<Tuples> {
-    static TUPLES: OnceLock<Mutex<Tuples>> = OnceLock::new();
-    TUPLES.get_or_init(Mutex::default)
+impl Default for Tuples {
+    fn default() -> Self {
+        Tuples {
+            ids: DashMap::with_hasher(FxBuildHasher),
+            fields: boxcar::Vec::new(),
+        }
+    }
+}
+
+static TUPLES: LazyLock<Tuples> = LazyLock::new(Tuples::default);
+
+impl Tuples {
+    fn intern(&self, fields: &[u32]) -> u32 {
+        if let Some(id) = self.ids.get(fields) {
+            return *id;
+        }
+        // Leaked, as the interner leaks a string: the table frees nothing,
+        // and the map and the vector share the one copy. Two threads that
+        // intern one new tuple at once both leak a copy, and the entry
+        // keeps one.
+        let fields: &'static [u32] = Box::leak(Box::from(fields));
+        *self.ids.entry(fields).or_insert_with(|| {
+            u32::try_from(self.fields.push(fields)).expect("fewer than 2^32 tuples")
+        })
+    }
+
+    fn fields(&self, id: u32) -> &'static [u32] {
+        self.fields
+            .get(id as usize)
+            .expect("a tuple slot is an interned tuple's id")
+    }
 }
 
 fn of_tuple(fields: &[u32]) -> u64 {
-    let mut tuples = tuples().lock().expect("the tuple table");
-    if let Some(&id) = tuples.ids.get(fields) {
-        return u64::from(id);
-    }
-    let id = u32::try_from(tuples.fields.len()).expect("fewer than 2^32 tuples");
-    tuples.fields.push(fields.into());
-    tuples.ids.insert(fields.into(), id);
-    u64::from(id)
+    u64::from(TUPLES.intern(fields))
 }
 
 fn tuple_field(tuple: u64, field: Col) -> u64 {
-    field.read(&tuples().lock().expect("the tuple table").fields[tuple as usize])
+    let id = u32::try_from(tuple).expect("a tuple slot is an interned tuple's id");
+    field.read(TUPLES.fields(id))
 }
 
 /// A constant as the plan keeps it: by value, for a symbol's slot is its
@@ -3608,6 +3642,34 @@ mod tests {
         assert_eq!(Num::I8.parse("-1"), Some(0xFF));
         assert_eq!(Num::I8.arith(Arith::Minus, 0, 1), Some(0xFF));
         assert_eq!(Num::I32.parse("-1"), Some(0xFFFF_FFFF));
+    }
+
+    /// Workers interning one set of new tuples at once agree on every id,
+    /// number them densely, and read each back, however the races go.
+    #[test]
+    fn racing_threads_agree_on_tuple_ids() {
+        const THREADS: usize = 8;
+        const TUPLES_RACED: u32 = 256;
+        let table = Tuples::default();
+        let tuples: Vec<[u32; 2]> = (0..TUPLES_RACED).map(|i| [i, i * 7]).collect();
+        let answers: Vec<Vec<u32>> = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..THREADS)
+                .map(|_| scope.spawn(|| tuples.iter().map(|t| table.intern(t)).collect()))
+                .collect();
+            workers
+                .into_iter()
+                .map(|worker| worker.join().expect("a worker panicked"))
+                .collect()
+        });
+        for answer in &answers {
+            assert_eq!(answer, &answers[0]);
+        }
+        let mut ids = answers[0].clone();
+        ids.sort_unstable();
+        assert_eq!(ids, (0..TUPLES_RACED).collect::<Vec<_>>());
+        for (tuple, &id) in tuples.iter().zip(&answers[0]) {
+            assert_eq!(table.fields(id), tuple);
+        }
     }
 
     #[test]

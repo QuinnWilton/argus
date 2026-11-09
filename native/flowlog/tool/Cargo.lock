@@ -65,6 +65,8 @@ dependencies = [
 name = "argus_flowlog_tool"
 version = "0.1.0"
 dependencies = [
+ "boxcar",
+ "dashmap",
  "flowlog-build",
  "flowlog-common",
  "flowlog-parser",
