@@ -6,7 +6,7 @@ defmodule Argus.Clientlib.CallgraphRulesTest do
 
   @moduletag :tmp_dir
 
-  defp priv_dl, do: Path.join(:code.priv_dir(:argus_beam), "dl")
+  defp dl_root, do: Argus.Dl.root()
 
   describe "callgraph_rules.dl" do
     @tag :tmp_dir
@@ -16,11 +16,11 @@ defmodule Argus.Clientlib.CallgraphRulesTest do
 
       # Write a custom .dl that includes the clientlib and outputs call_edge.
       rules = """
-      .include "#{Path.join(priv_dl(), "base.dl")}"
+      .include "#{Path.join(dl_root(), "base.dl")}"
 
       .decl call_edge(caller: symbol, callee: symbol)
       .output call_edge
-      .include "#{Path.join(priv_dl(), "clientlib/callgraph_rules.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/callgraph_rules.dl")}"
       """
 
       rules_path = Path.join(tmp_dir, "test_callgraph.dl")
@@ -46,11 +46,11 @@ defmodule Argus.Clientlib.CallgraphRulesTest do
       {:ok, _} = Pipeline.run([Argus.Test.Fixtures.ClosureModule], facts_dir)
 
       rules = """
-      .include "#{Path.join(priv_dl(), "base.dl")}"
+      .include "#{Path.join(dl_root(), "base.dl")}"
 
       .decl call_edge(caller: symbol, callee: symbol)
       .output call_edge
-      .include "#{Path.join(priv_dl(), "clientlib/callgraph_rules.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/callgraph_rules.dl")}"
       """
 
       rules_path = Path.join(tmp_dir, "test_closure_callgraph.dl")

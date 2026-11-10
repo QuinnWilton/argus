@@ -43,7 +43,7 @@ defmodule Argus.Findings.Degradation do
 
   def detail(name, {:points_to, :flowlog_timeout}) do
     "The #{name} analysis did not run: the points-to it reads " <>
-      "(priv/dl/points_to.dl) did not finish within :timeout. " <>
+      "(points_to.dl) did not finish within :timeout. " <>
       "Raise :timeout to include it."
   end
 
@@ -54,7 +54,7 @@ defmodule Argus.Findings.Degradation do
       end)
 
     "The #{name} analysis did not run: the points-to it reads " <>
-      "(priv/dl/points_to.dl) outgrew its budget even field-insensitive (#{reached})."
+      "(points_to.dl) outgrew its budget even field-insensitive (#{reached})."
   end
 
   def detail(name, {:values, {:over_budget, over}}) do
@@ -64,23 +64,23 @@ defmodule Argus.Findings.Degradation do
       end)
 
     "The #{name} analysis did not run: the values stage it reads " <>
-      "(priv/dl/values.dl) outgrew its budget even knowing no value (#{reached})."
+      "(values.dl) outgrew its budget even knowing no value (#{reached})."
   end
 
   def detail(name, {:values, :flowlog_timeout}) do
     "The #{name} analysis did not run: the values stage it reads " <>
-      "(priv/dl/values.dl) did not finish within :timeout. " <>
+      "(values.dl) did not finish within :timeout. " <>
       "Raise :timeout to include it."
   end
 
   def detail(name, {:values, reason}) do
     "The #{name} analysis did not run: the values stage it reads " <>
-      "(priv/dl/values.dl) could not be derived: #{Argus.FlowLog.describe_error(reason)}."
+      "(values.dl) could not be derived: #{Argus.FlowLog.describe_error(reason)}."
   end
 
   def detail(name, {:points_to, reason}) do
     "The #{name} analysis did not run: the points-to it reads " <>
-      "(priv/dl/points_to.dl) could not be derived: #{Argus.FlowLog.describe_error(reason)}."
+      "(points_to.dl) could not be derived: #{Argus.FlowLog.describe_error(reason)}."
   end
 
   def detail(name, reason) do

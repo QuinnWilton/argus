@@ -48,10 +48,13 @@ defmodule Argus.ExtractorRelationsTest do
   end
 
   defp rules_source do
+    root = Argus.Dl.root()
+
     [
-      "priv/dl/stage0.dl",
-      "priv/dl/points_to.dl",
-      "priv/dl/values.dl" | Path.wildcard("priv/dl/{analyses,clientlib}/**/*.dl")
+      Path.join(root, "stage0.dl"),
+      Path.join(root, "points_to.dl"),
+      Path.join(root, "values.dl")
+      | Path.wildcard(Path.join(root, "{analyses,clientlib}/**/*.dl"))
     ]
     |> Enum.map_join("\n", &File.read!/1)
   end

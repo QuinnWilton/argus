@@ -2,7 +2,8 @@ defmodule Argus.FindingHeadsTest do
   @moduledoc """
   Every row shape a rule can emit renders through a real builder clause.
 
-  The shapes are read off the Datalog sources, not listed by hand: each
+  The shapes are read off the Datalog programs argus ships
+  (`Argus.Dl.root/0`), not listed by hand: each
   rule head of an output relation fixes some columns to literals
   (`blocks_on_peer(mod, "init", callee, "call", "unknown", "", "",
   "conditional")`), and every combination of those literals — with the
@@ -17,8 +18,6 @@ defmodule Argus.FindingHeadsTest do
   use ExUnit.Case, async: true
 
   alias Argus.Analysis
-
-  @dl_root Path.join(:code.priv_dir(:argus_beam), "dl")
 
   # Placeholder values a free column takes, all at once per attempt: a
   # builder that needs a number, an instruction ID or an empty site
@@ -35,7 +34,7 @@ defmodule Argus.FindingHeadsTest do
 
       for relation <- @mod.output_relations() do
         shapes = Map.get(heads, Atom.to_string(relation.name), [])
-        assert shapes != [], "#{relation.name} is an output with no rule head in its .dl"
+        assert shapes != [], "#{relation.name} is an output with no rule head in its program"
 
         # A re-tier relation's rows move the analysis's findings and
         # render nothing of their own (Argus.Findings.Tooling).
@@ -139,7 +138,7 @@ defmodule Argus.FindingHeadsTest do
 
   defp heads(mod) do
     mod.rules_file()
-    |> sources(@dl_root, MapSet.new())
+    |> sources(Argus.Dl.root(), MapSet.new())
     |> Enum.map(&heads_in/1)
     |> Enum.reduce(%{}, &Map.merge(&2, &1, fn _k, a, b -> a ++ b end))
     |> Map.new(fn {name, shapes} -> {name, Enum.uniq(shapes)} end)

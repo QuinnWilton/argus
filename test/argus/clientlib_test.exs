@@ -1,6 +1,6 @@
 defmodule Argus.ClientlibTest do
   @moduledoc """
-  The vocabulary under `priv/dl/clientlib/`, run over hand-written
+  The vocabulary under `Argus.Rules.Clientlib`, run over hand-written
   facts: each predicate says what its name says.
 
   The program includes the real `imports.dl` and `otp.dl`, so every
@@ -110,7 +110,7 @@ defmodule Argus.ClientlibTest do
     # derive them.
     Argus.Test.Stages.derive_over_stage0!(facts)
 
-    lib = Path.join(:code.priv_dir(:argus_beam), "dl/clientlib")
+    lib = Argus.Dl.path("clientlib")
     program = Path.join(dir, "vocabulary.dl")
 
     File.write!(

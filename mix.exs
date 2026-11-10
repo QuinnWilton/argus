@@ -12,6 +12,9 @@ defmodule Argus.MixProject do
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
       erlc_paths: erlc_paths(Mix.env()),
+      # `:herbrand` links and checks the Datalog programs (`Argus.Programs`)
+      # from the rule modules `:elixir` has just built.
+      compilers: Mix.compilers() ++ [:herbrand],
       # The fixture projects' sources live under test/projects but are
       # compiled by their own Mix projects, never loaded as tests; the
       # report's sources are text a renderer reads; the corpus pairs, the
@@ -113,9 +116,9 @@ defmodule Argus.MixProject do
   # The `argus` escript (`Argus.CLI`): argus over a rebar3, Gleam or
   # erlang.mk project, or bare ebins, with Elixir inside it. Built in
   # :prod (`mix escript.build`), so the dev and test dependencies stay
-  # out; the Datalog rules travel in its code (`Argus.Dl.Embedded`), and
-  # so do the FlowLog toolchain's sources it builds its engines from
-  # (`Argus.FlowLog.Native`).
+  # out; the Datalog rules travel in its code as they do in every build
+  # (`Argus.Dl.Embedded`), and so do the FlowLog toolchain's sources it
+  # builds its engines from (`Argus.FlowLog.Native`).
   defp escript do
     [main_module: Argus.CLI, name: "argus", app: nil]
   end
@@ -128,7 +131,7 @@ defmodule Argus.MixProject do
       licenses: ["MIT"],
       links: %{"GitHub" => @source_url},
       files:
-        ~w(lib priv/dl native/flowlog/tool/Cargo.toml native/flowlog/tool/Cargo.lock native/flowlog/tool/src
+        ~w(lib native/flowlog/tool/Cargo.toml native/flowlog/tool/Cargo.lock native/flowlog/tool/src
            native/flowlog/engine/Cargo.toml native/flowlog/engine/Cargo.lock native/flowlog/engine/src/main.rs
            native/flowlog/engine/src/host.rs docs/bug-classes.md docs/analyses docs/design examples/contributor
            mix.exs README.md CONTRIBUTING.md LICENSE CHANGELOG.md .formatter.exs) ++

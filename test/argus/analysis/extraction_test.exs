@@ -92,7 +92,7 @@ defmodule Argus.Analysis.ExtractionTest do
       assert length(File.ls!(dir)) == length(Extraction.points_to_relations())
     end
 
-    test "the program ships in priv/dl" do
+    test "the program ships in the rules' tree" do
       assert File.exists?(Extraction.points_to_rules_path())
       assert Extraction.points_to_rules_path() == Argus.Analysis.points_to_rules_path()
       assert Extraction.points_to_relations() == Argus.Analysis.points_to_relations()
@@ -118,7 +118,7 @@ defmodule Argus.Analysis.ExtractionTest do
     end
   end
 
-  test "the stage-0 program ships in priv/dl" do
+  test "the stage-0 program ships in the rules' tree" do
     assert File.exists?(Extraction.stage0_rules_path())
     assert Extraction.stage0_rules_path() == Argus.Analysis.stage0_rules_path()
   end

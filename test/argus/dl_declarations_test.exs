@@ -2,41 +2,48 @@ defmodule Argus.DlDeclarationsTest do
   @moduledoc """
   Guards the link between `Argus.Schema` and the Datalog declarations.
 
-  Fact declarations are positional. `.decl remote_call(id: symbol, mod:
+  A fact's columns are positional. `relation remote_call(id: symbol, mod:
   symbol, ...)` has to agree with the column order `Argus.Pipeline.Emit`
   writes, and FlowLog cannot check that — two `symbol` columns swapped
   parse fine and silently join the wrong values, producing findings that
-  are wrong rather than absent. Before these files were generated, the
-  declarations were the one part of the schema with no mechanical link
-  back to it: 95 hand-written `.input` declarations of 50 distinct
-  relations across 19 files.
+  are wrong rather than absent. So the modules that declare the fact
+  relations are generated from the schema (`mix argus.gen.rules`), and
+  held to it here.
+
+  The other checks read the rules as the tree of FlowLog files argus
+  ships (`Argus.Dl.root/0`), which the rule modules are written as.
   """
 
   use ExUnit.Case, async: true
 
   alias Argus.{Analysis, Schema}
+  alias Argus.Dl.Program
+  alias Mix.Tasks.Argus.Gen.Rules
 
-  defp priv_dl, do: Path.join(:code.priv_dir(:argus_beam), "dl")
+  defp dl_root, do: Argus.Dl.root()
 
-  describe "generated declaration files" do
-    test "base.dl matches Argus.Schema.layer_1/0" do
-      assert File.read!(Path.join(priv_dl(), "base.dl")) == Schema.datalog_decls(:layer_1),
-             "priv/dl/base.dl is stale — run `mix argus.gen.dl` and commit the result"
+  describe "generated rule modules" do
+    # `mix argus.gen.rules --check`, as a test: each layer's committed
+    # module is the one the schema prints now.
+    for {layer, module} <- Rules.targets() do
+      test "#{inspect(module)} matches Argus.Schema's #{layer}" do
+        file = Rules.file(unquote(module))
+
+        assert File.read!(file) == Rules.render(unquote(layer)),
+               "#{file} is stale — run `mix argus.gen.rules` and commit the result"
+      end
     end
 
-    test "layer2.dl matches Argus.Schema.layer_2/0" do
-      assert File.read!(Path.join(priv_dl(), "layer2.dl")) == Schema.datalog_decls(:layer_2),
-             "priv/dl/layer2.dl is stale — run `mix argus.gen.dl` and commit the result"
-    end
+    # What a solve reads is the file each module is written as: it
+    # declares the schema's relations, each with the schema's columns in
+    # the schema's order, and nothing else.
+    test "each shipped declaration file holds the schema's declarations" do
+      for {layer, module} <- Rules.targets() do
+        shipped = File.read!(Argus.Dl.path(Argus.Rules.path(module)))
 
-    test "priors.dl matches Argus.Schema.layer_3/0" do
-      assert File.read!(Path.join(priv_dl(), "priors.dl")) == Schema.datalog_decls(:layer_3),
-             "priv/dl/priors.dl is stale — run `mix argus.gen.dl` and commit the result"
-    end
-
-    test "project.dl matches Argus.Schema.layer_4/0" do
-      assert File.read!(Path.join(priv_dl(), "project.dl")) == Schema.datalog_decls(:layer_4),
-             "priv/dl/project.dl is stale — run `mix argus.gen.dl` and commit the result"
+        assert {:ok, [_ | _] = declarations} = Program.declarations(shipped)
+        assert {:ok, ^declarations} = Program.declarations(Schema.datalog_decls(layer))
+      end
     end
 
     test "every schema relation is declared exactly once across the generated files" do
@@ -52,13 +59,13 @@ defmodule Argus.DlDeclarationsTest do
     end
   end
 
-  describe "hand-written declarations" do
+  describe "the rules' declarations" do
     test "no rules file redeclares a schema relation" do
       generated = ["base.dl", "layer2.dl", "priors.dl", "project.dl"]
       schema_names = MapSet.new(Schema.names(), &to_string/1)
 
       offenders =
-        priv_dl()
+        dl_root()
         |> Path.join("**/*.dl")
         |> Path.wildcard()
         |> Enum.reject(&(Path.basename(&1) in generated))
@@ -73,7 +80,7 @@ defmodule Argus.DlDeclarationsTest do
               nil -> false
             end
           end)
-          |> Enum.map(fn {line, n} -> "#{Path.relative_to(path, priv_dl())}:#{n}  #{line}" end)
+          |> Enum.map(fn {line, n} -> "#{Path.relative_to(path, dl_root())}:#{n}  #{line}" end)
         end)
 
       assert offenders == [],
@@ -89,7 +96,7 @@ defmodule Argus.DlDeclarationsTest do
     # is clientlib/closures.dl).
     test "no analysis recurses over the call graph itself" do
       offenders =
-        priv_dl()
+        dl_root()
         |> Path.join("analyses/**/*.dl")
         |> Path.wildcard()
         |> Enum.flat_map(fn path ->
@@ -97,7 +104,7 @@ defmodule Argus.DlDeclarationsTest do
           |> File.read!()
           |> String.split(~r/\.\s*\n/)
           |> Enum.filter(&recursive_over_call_graph?/1)
-          |> Enum.map(fn rule -> "#{Path.relative_to(path, priv_dl())}  #{String.trim(rule)}" end)
+          |> Enum.map(fn rule -> "#{Path.relative_to(path, dl_root())}  #{String.trim(rule)}" end)
         end)
 
       assert offenders == [],
@@ -133,7 +140,7 @@ defmodule Argus.DlDeclarationsTest do
 
     test "no rule uses a partial string functor" do
       offenders =
-        priv_dl()
+        dl_root()
         |> Path.join("**/*.dl")
         |> Path.wildcard()
         |> Enum.flat_map(fn path ->
@@ -146,7 +153,7 @@ defmodule Argus.DlDeclarationsTest do
             Enum.any?(@partial_functors, &String.contains?(line, &1 <> "("))
           end)
           |> Enum.map(fn {line, n} ->
-            "#{Path.relative_to(path, priv_dl())}:#{n}  #{String.trim(line)}"
+            "#{Path.relative_to(path, dl_root())}:#{n}  #{String.trim(line)}"
           end)
         end)
 

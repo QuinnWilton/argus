@@ -6,7 +6,7 @@ defmodule Argus.Clientlib.SupervisionTest do
 
   @moduletag :tmp_dir
 
-  defp priv_dl, do: Path.join(:code.priv_dir(:argus_beam), "dl")
+  defp dl_root, do: Argus.Dl.root()
 
   describe "supervision.dl" do
     @tag :tmp_dir
@@ -32,10 +32,10 @@ defmodule Argus.Clientlib.SupervisionTest do
       Argus.Test.Stages.derive!(facts_dir)
 
       rules = """
-      .include "#{Path.join(priv_dl(), "clientlib/imports.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
 
 
-      .include "#{Path.join(priv_dl(), "clientlib/otp.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
 
       .output child_subtree
       .output starts_before

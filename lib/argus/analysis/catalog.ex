@@ -81,7 +81,8 @@ defmodule Argus.Analysis.Catalog do
 
   @doc """
   The FlowLog program an analysis runs: a built-in's `rules_file/0`
-  under `priv/dl/`, or a custom program's own path. Either must exist.
+  under `Argus.Dl.root/0`, or a custom program's own path. Either must
+  exist.
   """
   @spec rules_path(Analysis.analysis()) :: {:ok, Path.t()} | {:error, term()}
   def rules_path({:custom, path}) do

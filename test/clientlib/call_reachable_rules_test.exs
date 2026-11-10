@@ -6,7 +6,7 @@ defmodule Argus.Clientlib.CallReachableRulesTest do
 
   @moduletag :tmp_dir
 
-  defp priv_dl, do: Path.join(:code.priv_dir(:argus_beam), "dl")
+  defp dl_root, do: Argus.Dl.root()
 
   describe "call_reachable_rules.dl" do
     @tag :tmp_dir
@@ -18,7 +18,7 @@ defmodule Argus.Clientlib.CallReachableRulesTest do
 
       # Use imports.dl which bundles cfg + callgraph + call_reachable.
       rules = """
-      .include "#{Path.join(priv_dl(), "clientlib/imports.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
       .output call_reachable
       """
 

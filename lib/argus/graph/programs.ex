@@ -71,10 +71,11 @@ defmodule Argus.Graph.Programs do
   @type tree :: Path.t() | {:program, Path.t()}
 
   @doc """
-  What a program is read from (`t:tree/0`): argus's `priv/dl` for its
-  own, and for a program of a caller's own, that program — its file and
-  every file it includes, never the directory it sits in, which may be
-  anywhere (a home directory, the system's temporary one).
+  What a program is read from (`t:tree/0`): argus's shipped tree
+  (`Argus.Dl.root/0`) for its own, and for a program of a caller's own,
+  that program — its file and every file it includes, never the
+  directory it sits in, which may be anywhere (a home directory, the
+  system's temporary one).
   """
   @spec tree(program()) :: tree()
   def tree({:custom, path}), do: {:program, Path.expand(path)}

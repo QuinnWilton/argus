@@ -5,19 +5,19 @@ defmodule Argus.Analysis.Extraction do
   `Argus.Analysis.extract_facts/3` wrote or one written by hand); the
   query graph derives them itself (`Argus.Graph.Solve`):
 
-  - **Stage 0** (`priv/dl/stage0.dl`) derives the shared call graph
+  - **Stage 0** (`Argus.Rules.Stage0`) derives the shared call graph
     (`call_edge`, `call_site`, `unconditional_call_edge`, `call_tag`,
     `call_tag_arity`, `fun_handed_to`, `fun_built`) once, so no analysis
     re-derives it and the volatile instruction-level relations stay out of
     every analysis's input set.
-  - **Points-to** (`priv/dl/points_to.dl`), when an analysis reads it,
+  - **Points-to** (`Argus.Rules.PointsTo`), when an analysis reads it,
     derives which objects a variable can hold (`points_to_relations/0`)
     once: the fixpoint is most of a solve over a large program, and it
     is the same for every analysis that asks. A program whose full
     fixpoint outgrows the stage's budget runs it selective instead
-    (`priv/dl/points_to_selective.dl`, see `derive_points_to/2`).
+    (`Argus.Rules.PointsToSelective`, see `derive_points_to/2`).
 
-  - **Values** (`priv/dl/values.dl`), when an analysis reads it, derives
+  - **Values** (`Argus.Rules.Values`), when an analysis reads it, derives
     which literals each parameter may hold (`values_relations/0`) once
     (`derive_values/2`).
 
@@ -286,7 +286,7 @@ defmodule Argus.Analysis.Extraction do
   Derives the values stage into an existing facts directory that stage
   0 has been derived into.
 
-  The values stage (`priv/dl/values.dl`) is interprocedural constant
+  The values stage (`Argus.Rules.Values`) is interprocedural constant
   propagation over `Argus.Extractors.TermFlow`'s variables: which
   literals each of the program's parameters may hold, through any chain
   of callers passing them on, which call spells each, and whether that

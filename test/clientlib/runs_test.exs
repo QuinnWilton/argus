@@ -20,7 +20,7 @@ defmodule Argus.Clientlib.RunsTest do
     {:ok, _} = Pipeline.run(@modules, facts, extractors: Argus.Analyses.Mailbox.extractors())
     Argus.Test.Stages.derive!(facts)
 
-    lib = Path.join(:code.priv_dir(:argus_beam), "dl/clientlib")
+    lib = Argus.Dl.path("clientlib")
     rules = Path.join(dir, "runs.dl")
 
     File.write!(rules, """

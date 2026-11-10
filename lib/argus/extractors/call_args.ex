@@ -11,7 +11,7 @@ defmodule Argus.Extractors.CallArgs do
     `"42"`), or to `"dynamic"` when resolution fails entirely.
   - `call_arg_forward(caller, callee, arg_pos, fwd_pos)` when the
     argument IS the caller's own parameter, forwarded through.
-    The values stage (`priv/dl/values.dl`) walks these backwards to
+    The values stage (`Argus.Rules.Values`) walks these backwards to
     propagate literal values through wrapper call chains.
   - `call_arg_field(caller, callee, arg_pos, key)` when the argument was
     read from a map under a literal key (`start_timer(ms, state.ref)`):

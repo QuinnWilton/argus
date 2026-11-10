@@ -6,11 +6,11 @@ defmodule Argus.Stages do
   selective one does (`Argus.Analysis.Extraction.derive_points_to/2`
   says why). Which one runs is a function of the facts, never of time:
   each program counts its fixpoint's rows and writes `points_to_overflow`,
-  the relations that reached the budget (`priv/dl/points_to.dl`), or its
+  the relations that reached the budget (`Argus.Rules.PointsTo`), or its
   engine stops it as one of them grows past (`{:limitsize, ...}`), which
   reads as the same overflow.
 
-  The values stage (`priv/dl/values.dl`) is held to a budget the same
+  The values stage (`Argus.Rules.Values`) is held to a budget the same
   way, and runs `values_unknown.dl` past it: a program that knows no
   value, so no consumer takes a truncated set for a complete one
   (`values/4`).

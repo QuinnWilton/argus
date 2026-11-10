@@ -41,5 +41,5 @@ defmodule Argus.InProcessRelationsTest do
   end
 
   defp rules_path(mod),
-    do: Application.app_dir(:argus_beam, Path.join("priv/dl", mod.rules_file()))
+    do: Argus.Dl.path(mod.rules_file())
 end

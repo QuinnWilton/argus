@@ -1,6 +1,6 @@
 defmodule Argus.Analysis.ValuesStageTest do
   @moduledoc """
-  The values stage (`priv/dl/values.dl`): which literals each of the
+  The values stage (`Argus.Rules.Values`): which literals each of the
   program's parameters may hold, through any chain of callers passing
   them on, where each was spelled, and which of those sets are complete,
   over the fixtures in `test/fixtures/values_fixture.ex`.

@@ -1,8 +1,9 @@
 defmodule Herbrand.GateTest do
   @moduledoc """
-  The gate for reading argus's rules through Herbrand: every program
-  argus ships, read into IR and written back as one file, is the program
-  FlowLog was given.
+  The gate for reading rule files through Herbrand: every program argus
+  ships (`Argus.Dl.shipped/0`, the tree its rule modules are written
+  as), read into IR and written back as one file, is the program FlowLog
+  was given.
 
     * **Round trip.** The written text reads back as the same IR.
     * **Manifest.** The inputs, outputs, columns and limits computed from
@@ -20,15 +21,17 @@ defmodule Herbrand.GateTest do
 
   import Herbrand.Test.Plan, only: [plan: 3, differing_keys: 2]
 
-  @root Path.expand("../../priv/dl", __DIR__)
+  defp root, do: Path.expand(Argus.Dl.shipped())
+
   @stages ~w[stage0 points_to points_to_selective points_to_field_insensitive values values_unknown]
 
   # The entry points: every analysis's program and the stages'. Any other
   # file is a fragment one of them includes.
   defp programs do
-    analyses = Path.wildcard(Path.join(@root, "analyses/*.dl"))
-    stages = Enum.map(@stages, &Path.join(@root, &1 <> ".dl"))
-    for path <- analyses ++ stages, do: {Path.relative_to(path, @root), path}
+    root = root()
+    analyses = Path.wildcard(Path.join(root, "analyses/*.dl"))
+    stages = Enum.map(@stages, &Path.join(root, &1 <> ".dl"))
+    for path <- analyses ++ stages, do: {Path.relative_to(path, root), path}
   end
 
   # `check` over every program at once; the names of those it fails,
@@ -60,7 +63,7 @@ defmodule Herbrand.GateTest do
           into: MapSet.new(),
           do: file
 
-    all = MapSet.new(Path.wildcard(Path.join(@root, "**/*.dl")))
+    all = MapSet.new(Path.wildcard(Path.join(root(), "**/*.dl")))
 
     assert MapSet.difference(all, read) == MapSet.new()
   end

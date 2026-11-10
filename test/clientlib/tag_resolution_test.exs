@@ -7,7 +7,7 @@ defmodule Argus.Clientlib.TagResolutionTest do
 
   @moduletag :tmp_dir
 
-  defp priv_dl, do: Path.join(:code.priv_dir(:argus_beam), "dl")
+  defp dl_root, do: Argus.Dl.root()
 
   defp solve(tmp_dir, modules, outputs) do
     facts_dir = Path.join(tmp_dir, "facts")
@@ -25,8 +25,8 @@ defmodule Argus.Clientlib.TagResolutionTest do
 
     rules =
       """
-      .include "#{Path.join(priv_dl(), "clientlib/imports.dl")}"
-      .include "#{Path.join(priv_dl(), "clientlib/otp.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
       #{Enum.map_join(outputs, "\n", &".output #{&1}")}
       """
 

@@ -23,7 +23,7 @@ defmodule Argus.Graph.InProcessTest do
     path = Path.join(tmp, "steps.dl")
 
     File.write!(path, """
-    .include "#{Path.join(:code.priv_dir(:argus_beam), "dl/base.dl")}"
+    .include "#{Argus.Dl.path("base.dl")}"
 
     .decl op(id: symbol, func: symbol, idx: number, op: symbol)
     .output op

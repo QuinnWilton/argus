@@ -78,7 +78,7 @@ defmodule Argus.Extractors.Dependence do
 
   The call relations are per function, not per site: an edit that keeps
   the flow does not move them, and they stay out of the volatile
-  instruction-level input set (`priv/dl/stage0.dl`).
+  instruction-level input set (`Argus.Rules.Stage0`).
 
   ## What a call's result is made of
 

@@ -6,7 +6,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
   loads for it. The same digest names the engine built for it, so a
   program whose digest holds runs an engine built from another version
   of its files. This checks that claim against FlowLog, for every
-  shipped program: in a copy of `priv/dl` whose generated files have
+  shipped program: in a copy of the shipped tree whose generated files have
   every other declaration changed — fields renamed, prose rewritten, and
   where no rule names it retyped and widened; a relation added — the
   program loads the same relations, FlowLog generates the same dataflow
@@ -37,7 +37,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
 
     on_exit(fn -> File.rm_rf!(Path.dirname(facts)) end)
 
-    dl = Path.join(:code.priv_dir(:argus_beam), "dl")
+    dl = Argus.Dl.root()
 
     programs =
       [

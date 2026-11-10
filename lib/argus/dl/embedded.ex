@@ -1,40 +1,48 @@
 defmodule Argus.Dl.Embedded do
   @moduledoc """
-  argus's Datalog rules (`priv/dl`), carried in this module's code as
-  one gzipped literal, for a build with no priv directory on disk (an
-  escript). `Argus.Dl.root/0` unpacks them when it needs a directory.
+  argus's Datalog rules as the tree of FlowLog files a solve reads,
+  carried in this module's code as one gzipped literal.
+  `Argus.Dl.shipped/0` unpacks them when it needs a directory.
 
-  The tree is read when this module compiles, and each file is an
-  external resource: an edit to a rule recompiles it, and moves the
-  tree's digest (`digest/0`), which names the directory it unpacks to.
+  The tree is written from the rule modules (`Argus.Rules.tree/0`) when
+  this module compiles, so this module is the one place where compiling
+  argus depends on its rules: it waits for every rule module of the
+  build (`Argus.Rules.compiled!/0`) and names each one's source an
+  external resource. An edit to a rule recompiles the rule's module and
+  this one, and moves the tree's digest (`digest/0`), which names the
+  directory it unpacks to. A rule module added or removed is an edit to
+  the module that includes it.
   """
 
   alias Argus.EmbeddedTree
 
-  @dl Path.expand("../../../priv/dl", __DIR__)
-
-  @files EmbeddedTree.read(@dl, [])
-
-  for {relative, _content} <- @files do
-    @external_resource Path.join(@dl, relative)
+  for module <- Argus.Rules.compiled!() do
+    @external_resource List.to_string(module.module_info(:compile)[:source])
   end
+
+  # Rules that do not link have no tree. The fault is the rule's, so it
+  # is reported at the rule's line and not at this module's.
+  @files (try do
+            Argus.Rules.tree()
+          rescue
+            error in Herbrand.Link.Error ->
+              reraise CompileError,
+                      [
+                        file: error.file || __ENV__.file,
+                        line: error.line || __ENV__.line,
+                        description: error.detail || error.message
+                      ],
+                      __STACKTRACE__
+          end)
 
   @digest EmbeddedTree.digest(@files)
   @payload EmbeddedTree.pack(@files)
-
-  # A rule added to or removed from the tree changes no file this module
-  # names as a resource: its listing does.
-  @paths Enum.map(@files, &elem(&1, 0))
-
-  @doc false
-  @spec __mix_recompile__?() :: boolean()
-  def __mix_recompile__?, do: EmbeddedTree.listing(@dl, []) != @paths
 
   @doc "The digest of the tree of rules: every file by its path and content."
   @spec digest() :: String.t()
   def digest, do: @digest
 
-  @doc "Every file of the tree, by its path relative to `dl/`, with its content."
+  @doc "Every file of the tree, by its path relative to its root, with its content."
   @spec files() :: EmbeddedTree.files()
   def files, do: EmbeddedTree.unpack(@payload)
 

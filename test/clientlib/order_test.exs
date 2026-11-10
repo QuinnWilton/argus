@@ -23,7 +23,7 @@ defmodule Argus.Clientlib.OrderTest do
     %{results: runs_after(@modules, Files.tmp_dir!("argus_order"))}
   end
 
-  defp priv_dl, do: Path.join(:code.priv_dir(:argus_beam), "dl")
+  defp dl_root, do: Argus.Dl.root()
 
   # Every call and receive is asked about (a branch is never asked of),
   # so the rows are the whole relation.
@@ -34,8 +34,8 @@ defmodule Argus.Clientlib.OrderTest do
     rules_path = Path.join(tmp_dir, "order.dl")
 
     File.write!(rules_path, """
-    .include "#{Path.join(priv_dl(), "base.dl")}"
-    .include "#{Path.join(priv_dl(), "clientlib/order.dl")}"
+    .include "#{Path.join(dl_root(), "base.dl")}"
+    .include "#{Path.join(dl_root(), "clientlib/order.dl")}"
 
     .init order = RunsAfter
     order.asked(a) :- site_block(a, "call", _, _).

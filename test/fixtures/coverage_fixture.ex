@@ -1,7 +1,7 @@
 # Deliberately-imprecise fixtures for the coverage meta-analysis.
 #
 # Each module below exists to trigger exactly one shape-gap relation
-# in priv/dl/analyses/coverage.dl or to produce a specific imprecision
+# in Argus.Rules.Analyses.Coverage or to produce a specific imprecision
 # event category when the extractors run with tracing enabled. The
 # coverage analysis test asserts that each relation fires for the
 # corresponding fixture.

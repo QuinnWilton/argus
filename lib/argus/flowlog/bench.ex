@@ -222,13 +222,11 @@ defmodule Argus.FlowLog.Bench do
     }
   end
 
-  # A program of argus's own by its path in the rules tree, whether named
-  # where the build serves it or in the checkout's priv/dl: the same name
-  # whichever way a run was asked for it.
-  @source_dl Path.expand("../../../priv/dl", __DIR__)
-
+  # A program of argus's own by its path in the rules tree, wherever
+  # the tree is unpacked: the same name in a run saved before a rule
+  # changed (another tree, another directory) and in one made after.
   defp name(program) do
-    Enum.find_value([Argus.Dl.root(), @source_dl], program, fn root ->
+    Enum.find_value([Argus.Dl.root(), Argus.Dl.shipped()], program, fn root ->
       if String.starts_with?(program, root <> "/"), do: Path.relative_to(program, root)
     end)
   end

@@ -6,7 +6,7 @@ defmodule Argus.Clientlib.OtpTest do
 
   @moduletag :tmp_dir
 
-  defp priv_dl, do: Path.join(:code.priv_dir(:argus_beam), "dl")
+  defp dl_root, do: Argus.Dl.root()
 
   describe "otp.dl" do
     @tag :tmp_dir
@@ -28,10 +28,10 @@ defmodule Argus.Clientlib.OtpTest do
       Argus.Test.Stages.derive!(facts_dir)
 
       rules = """
-      .include "#{Path.join(priv_dl(), "clientlib/imports.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
 
 
-      .include "#{Path.join(priv_dl(), "clientlib/otp.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
 
       .output init_function
       .output genserver_sync_api
@@ -88,8 +88,8 @@ defmodule Argus.Clientlib.OtpTest do
       :ok = Argus.Analysis.derive_stage0(facts_dir)
 
       rules = """
-      .include "#{Path.join(priv_dl(), "clientlib/imports.dl")}"
-      .include "#{Path.join(priv_dl(), "clientlib/otp.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
 
       .output behaves_as
       .output init_function

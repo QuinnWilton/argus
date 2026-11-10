@@ -1,6 +1,6 @@
 defmodule Argus.DlComponentsTest do
   @moduledoc """
-  The reachability components in `priv/dl/clientlib/reach.dl`, run over a
+  The reachability components in `Argus.Rules.Clientlib.Reach`, run over a
   hand-written call graph: each variant's step is what its name says.
 
       a -> b -> c -> sink        (b -> c is a closure a spawn runs: call_edge
@@ -82,7 +82,7 @@ defmodule Argus.DlComponentsTest do
         "other\tN\tother\t0\t1\n"
     )
 
-    reach = Path.join(:code.priv_dir(:argus_beam), "dl/clientlib/reach.dl")
+    reach = Argus.Dl.path("clientlib/reach.dl")
     File.cp!(reach, Path.join(dir, "reach.dl"))
     program = Path.join(dir, "components.dl")
     File.write!(program, @program)

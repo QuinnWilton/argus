@@ -62,7 +62,7 @@ defmodule Argus.Analysis.CatalogTest do
   end
 
   describe "rules_path/1" do
-    test "a built-in's program is its rules file under priv/dl" do
+    test "a built-in's program is its rules file under the shipped tree" do
       {:ok, mod} = Catalog.fetch(:startup)
       assert {:ok, path} = Catalog.rules_path(:startup)
       assert path == Argus.Dl.path(mod.rules_file())

@@ -1,6 +1,6 @@
 defmodule Argus.Clientlib.HubObjectsTest do
   @moduledoc """
-  The selective points-to stage (`priv/dl/points_to_selective.dl` over
+  The selective points-to stage (`Argus.Rules.PointsToSelective` over
   `clientlib/hub_objects.dl`): what the stage runs when the full one
   outgrows its budget (`Argus.Analysis.PointsToBudgetTest` has when it
   does). Over the PidFlow fixtures no object is a hub, so it must write

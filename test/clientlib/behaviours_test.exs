@@ -15,13 +15,13 @@ defmodule Argus.Clientlib.BehavioursTest do
 
   @canonical_dl "clientlib/behaviours.dl"
 
-  defp priv_dl, do: Path.join(:code.priv_dir(:argus_beam), "dl")
+  defp dl_root, do: Argus.Dl.root()
 
   describe "every rule asks the canonical question" do
     # Static, so it holds without an engine and without a corpus.
     test "no rule matches a declared behaviour string directly" do
       offenders =
-        priv_dl()
+        dl_root()
         |> Path.join("{analyses,clientlib}/**/*.dl")
         |> Path.wildcard()
         |> Enum.reject(&(Path.basename(&1) == "behaviours.dl"))
@@ -33,7 +33,7 @@ defmodule Argus.Clientlib.BehavioursTest do
           |> Enum.reject(fn {line, _} -> String.starts_with?(String.trim(line), "//") end)
           |> Enum.filter(fn {line, _} -> line =~ ~r/implements_behaviour\(\w+,\s*"/ end)
           |> Enum.map(fn {line, n} ->
-            "#{Path.relative_to(path, priv_dl())}:#{n}  #{String.trim(line)}"
+            "#{Path.relative_to(path, dl_root())}:#{n}  #{String.trim(line)}"
           end)
         end)
 
@@ -51,7 +51,7 @@ defmodule Argus.Clientlib.BehavioursTest do
       # the alias maps it away. Two rules matched ":gen_statem" this way
       # and stopped matching anything the moment the indirection landed.
       aliased =
-        priv_dl()
+        dl_root()
         |> Path.join(@canonical_dl)
         |> File.read!()
         |> then(&Regex.scan(~r/behaviour_alias\("([^"]+)",\s*"([^"]+)"\)/, &1))
@@ -60,7 +60,7 @@ defmodule Argus.Clientlib.BehavioursTest do
         |> MapSet.new()
 
       offenders =
-        priv_dl()
+        dl_root()
         |> Path.join("{analyses,clientlib}/**/*.dl")
         |> Path.wildcard()
         |> Enum.reject(&(Path.basename(&1) == "behaviours.dl"))
@@ -82,7 +82,7 @@ defmodule Argus.Clientlib.BehavioursTest do
 
     test "every analysis using behaves_as includes the file defining it" do
       offenders =
-        priv_dl()
+        dl_root()
         |> Path.join("analyses/*.dl")
         |> Path.wildcard()
         |> Enum.filter(fn path ->
@@ -128,8 +128,8 @@ defmodule Argus.Clientlib.BehavioursTest do
       )
 
       rules = """
-      .include "#{Path.join(priv_dl(), "clientlib/imports.dl")}"
-      .include "#{Path.join(priv_dl(), "clientlib/behaviours.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/behaviours.dl")}"
       .output behaves_as
       """
 

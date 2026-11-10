@@ -128,6 +128,6 @@ defmodule Argus.Rules do
 
   defp header(module) do
     "Written from #{inspect(module)} (#{module.__herbrand__(:file)}). Do not edit:\n" <>
-      "this file is rewritten whenever the rules compile."
+      "edit the module, and the next compile ships another tree."
   end
 end

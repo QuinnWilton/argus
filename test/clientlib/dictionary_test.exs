@@ -22,7 +22,7 @@ defmodule Argus.Clientlib.DictionaryTest do
     Dictionary.ComputedKey
   ]
 
-  defp priv_dl, do: Path.join(:code.priv_dir(:argus_beam), "dl")
+  defp dl_root, do: Argus.Dl.root()
 
   setup_all do
     tmp_dir =
@@ -37,12 +37,12 @@ defmodule Argus.Clientlib.DictionaryTest do
     rules_path = Path.join(tmp_dir, "dictionary.dl")
 
     File.write!(rules_path, """
-    .include "#{Path.join(priv_dl(), "clientlib/imports.dl")}"
-    .include "#{Path.join(priv_dl(), "clientlib/otp.dl")}"
-    .include "#{Path.join(priv_dl(), "clientlib/vocabulary.dl")}"
-    .include "#{Path.join(priv_dl(), "clientlib/tables.dl")}"
-    .include "#{Path.join(priv_dl(), "clientlib/order.dl")}"
-    .include "#{Path.join(priv_dl(), "clientlib/dictionary.dl")}"
+    .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
+    .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
+    .include "#{Path.join(dl_root(), "clientlib/vocabulary.dl")}"
+    .include "#{Path.join(dl_root(), "clientlib/tables.dl")}"
+    .include "#{Path.join(dl_root(), "clientlib/order.dl")}"
+    .include "#{Path.join(dl_root(), "clientlib/dictionary.dl")}"
 
     .decl op_table(func: symbol, op: symbol, kind: symbol, ident: symbol)
     .output op_table

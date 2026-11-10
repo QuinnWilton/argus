@@ -62,9 +62,9 @@ defmodule Argus.Dl.Program do
   A digest of a Datalog program as a solve loading `relations` reads it
   (`:all`: as any solve of it does): its own source and every file it
   includes, transitively, as `program_digest/1` names them — except
-  that a file of declarations alone, as `mix argus.gen.dl` writes them
-  (`declarations/1`), counts only by the declarations of `relations`,
-  in order, and not by its comments.
+  that a file of declarations alone, as the generated rule modules are
+  written (`declarations/1`), counts only by the declarations of
+  `relations`, in order, and not by its comments.
 
   FlowLog prunes an input relation no rule that reaches an output
   reads, before it plans anything: a declaration it prunes decides
@@ -169,16 +169,16 @@ defmodule Argus.Dl.Program do
   end
 
   @doc """
-  The declarations of a file that holds nothing else, as
-  `mix argus.gen.dl` writes one: `{:ok, [{relation, lines}]}`, each
-  relation's `.decl` and `.input` lines in order, or `:error` for any
-  other file.
+  The declarations of a file that holds nothing else, as a rule module
+  `mix argus.gen.rules` generates is written to the tree:
+  `{:ok, [{relation, lines}]}`, each relation's `.decl` and `.input`
+  lines in order, or `:error` for any other file.
 
   A line is blank, a line comment, `.decl name(field: type, ...)` or
   `.input name` right after its own `.decl` — and nothing else, not an
   attribute or another comment: anything this does not read is text a
-  key holds whole. The `mutable` qualifier `mix argus.gen.dl` gives every
-  fact relation is part of its declaration's line. A comment ending in a
+  key holds whole. The `mutable` qualifier every generated fact
+  relation has is part of its declaration's line. A comment ending in a
   backslash (or the trigraph for one) is not read as a comment either.
   """
   @spec declarations(String.t()) :: {:ok, [{String.t(), String.t()}]} | :error

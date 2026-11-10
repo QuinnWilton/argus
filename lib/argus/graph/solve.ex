@@ -2,14 +2,14 @@ defmodule Argus.Graph.Solve do
   @moduledoc """
   The solves: the three shared stages, and one per analysis.
 
-    * `stage({program, :stage0})` — the call graph (`priv/dl/stage0.dl`),
+    * `stage({program, :stage0})` — the call graph (`Argus.Rules.Stage0`),
       derived once for every analysis that reads it.
     * `stage({program, :points_to})` — points-to, the full
       program or, when it outgrows its budget, the selective one, or the
       field-insensitive one when that does too (`Argus.Stages`), over stage 0's
       call graph.
     * `stage({program, :values})` — which literals each parameter may
-      hold (`priv/dl/values.dl`), or, past its budget, the program that
+      hold (`Argus.Rules.Values`), or, past its budget, the program that
       knows none, over stage 0's call graph.
     * `stage_output({program, stage, file})` — the digest of one file a
       stage wrote: the second and third cutoff seams. An edit that moves

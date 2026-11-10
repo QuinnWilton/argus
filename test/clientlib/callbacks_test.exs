@@ -6,7 +6,7 @@ defmodule Argus.Clientlib.CallbacksTest do
 
   @moduletag :tmp_dir
 
-  defp priv_dl, do: Path.join(:code.priv_dir(:argus_beam), "dl")
+  defp dl_root, do: Argus.Dl.root()
 
   describe "callbacks.dl" do
     @tag :tmp_dir
@@ -19,11 +19,11 @@ defmodule Argus.Clientlib.CallbacksTest do
         )
 
       rules = """
-      .include "#{Path.join(priv_dl(), "clientlib/imports.dl")}"
-      .include "#{Path.join(priv_dl(), "clientlib/behaviours.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/behaviours.dl")}"
 
 
-      .include "#{Path.join(priv_dl(), "clientlib/callbacks.dl")}"
+      .include "#{Path.join(dl_root(), "clientlib/callbacks.dl")}"
 
       .output handle_call_function
       .output handle_cast_function

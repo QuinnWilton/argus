@@ -1,7 +1,8 @@
 defmodule Argus.DlTest do
   @moduledoc """
-  The rules an escript carries (`Argus.Dl.Embedded`) are the tree in
-  `priv/dl`, file for file, and unpack once per tree, atomically.
+  The rules a build carries (`Argus.Dl.Embedded`) are the tree the rule
+  modules are written as (`Argus.Rules.tree/0`), file for file, and
+  unpack once per tree, atomically.
   """
 
   use ExUnit.Case, async: true
@@ -10,23 +11,24 @@ defmodule Argus.DlTest do
 
   @moduletag :tmp_dir
 
-  @priv_dl Path.expand("../../priv/dl", __DIR__)
-
-  test "in a Mix build the rules are the application's priv/dl" do
+  test "the rules are the tree the code carries, unpacked under the store" do
+    assert Argus.Dl.shipped() == Path.join(Argus.Dirs.dl(), Embedded.digest())
     assert File.regular?(Path.join(Argus.Dl.root(), "base.dl"))
     assert Argus.Dl.path("stage0.dl") == Path.join(Argus.Dl.root(), "stage0.dl")
+
+    for {relative, content} <- Embedded.files() do
+      assert File.read!(Path.join(Argus.Dl.shipped(), relative)) == content
+    end
   end
 
-  test "the embedded tree is priv/dl, file for file" do
-    on_disk =
-      @priv_dl
-      |> Path.join("**/*")
-      |> Path.wildcard()
-      |> Enum.filter(&File.regular?/1)
-      |> Enum.sort()
-      |> Enum.map(&{Path.relative_to(&1, @priv_dl), File.read!(&1)})
+  test "the embedded tree is the one the rule modules are written as, file for file" do
+    assert Embedded.files() == Argus.Rules.tree()
+  end
 
-    assert Embedded.files() == on_disk
+  # The rules are written once, as modules: a `.dl` file in the
+  # repository would be a second copy that nothing reads.
+  test "the application keeps no rule file of its own on disk" do
+    assert Path.wildcard(Path.join(:code.priv_dir(:argus_beam), "**/*.dl")) == []
   end
 
   test "unpacking writes the tree under its digest, once", %{tmp_dir: dir} do
@@ -56,7 +58,6 @@ defmodule Argus.DlTest do
     assert targets == [Path.join(dir, Embedded.digest())]
     assert File.ls!(dir) == [Embedded.digest()]
 
-    assert File.read!(Path.join(hd(targets), "base.dl")) ==
-             File.read!(Path.join(@priv_dl, "base.dl"))
+    assert {"base.dl", File.read!(Path.join(hd(targets), "base.dl"))} in Embedded.files()
   end
 end

@@ -71,7 +71,7 @@ defmodule Argus.Clientlib.ProcessesTest do
     PidFlow.Nested
   ]
 
-  defp priv_dl, do: Path.join(:code.priv_dir(:argus_beam), "dl")
+  defp dl_root, do: Argus.Dl.root()
 
   # The relations of processes.dl the points-to stage does not stage.
   @internal ~w(field_points_to param_points_to return_points_to self_pid statem_data_points_to)
@@ -117,11 +117,11 @@ defmodule Argus.Clientlib.ProcessesTest do
         .include "#{Analysis.points_to_rules_path()}"
         """),
         run(dir, facts_dir, "staged.dl", staged, """
-        .include "#{Path.join(priv_dl(), "clientlib/imports.dl")}"
-        .include "#{Path.join(priv_dl(), "clientlib/otp.dl")}"
-        .include "#{Path.join(priv_dl(), "clientlib/process_statem.dl")}"
-        .include "#{Path.join(priv_dl(), "clientlib/sends.dl")}"
-        .include "#{Path.join(priv_dl(), "clientlib/signals.dl")}"
+        .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
+        .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
+        .include "#{Path.join(dl_root(), "clientlib/process_statem.dl")}"
+        .include "#{Path.join(dl_root(), "clientlib/sends.dl")}"
+        .include "#{Path.join(dl_root(), "clientlib/signals.dl")}"
         """)
       )
 

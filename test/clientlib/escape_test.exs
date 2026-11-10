@@ -31,7 +31,7 @@ defmodule Argus.Clientlib.EscapeTest do
     Escape.ErpcCaughtAsExit
   ]
 
-  defp priv_dl, do: Path.join(:code.priv_dir(:argus_beam), "dl")
+  defp dl_root, do: Argus.Dl.root()
 
   setup_all do
     tmp_dir = Path.join(System.tmp_dir!(), "escape_test_#{System.unique_integer([:positive])}")
@@ -48,9 +48,9 @@ defmodule Argus.Clientlib.EscapeTest do
     rules_path = Path.join(tmp_dir, "escape.dl")
 
     File.write!(rules_path, """
-    .include "#{Path.join(priv_dl(), "clientlib/imports.dl")}"
-    .include "#{Path.join(priv_dl(), "clientlib/otp.dl")}"
-    .include "#{Path.join(priv_dl(), "clientlib/escape.dl")}"
+    .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
+    .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
+    .include "#{Path.join(dl_root(), "clientlib/escape.dl")}"
 
     .init escape = Escape
 
