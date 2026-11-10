@@ -26,14 +26,8 @@ defmodule Herbrand.PlanPinsTest do
 
   alias Herbrand.Test.Plan
 
-  @stages ~w[stage0 points_to points_to_selective points_to_field_insensitive values values_unknown]
-
   # The entry points: every analysis's program and the stages'.
-  defp programs(root) do
-    analyses = root |> Path.join("analyses/*.dl") |> Path.wildcard()
-    stages = Enum.map(@stages, &Path.join(root, &1 <> ".dl"))
-    for path <- analyses ++ stages, do: Path.relative_to(path, root)
-  end
+  defp programs, do: Enum.map(Argus.Rules.entries(), &Argus.Rules.path/1)
 
   @tag :flowlog
   @tag :tmp_dir
@@ -41,7 +35,7 @@ defmodule Herbrand.PlanPinsTest do
     {:ok, toolchain} = Argus.FlowLog.toolchain()
     tool = Argus.FlowLog.Toolchain.tool(toolchain)
     root = Path.expand(Argus.Dl.root())
-    planned = Plan.digests(tool, root, programs(root), dir)
+    planned = Plan.digests(tool, root, programs(), dir)
 
     if System.get_env("HERBRAND_RECORD_PLANS") == "1" do
       File.write!(Plan.pins_file(), Plan.render(planned))

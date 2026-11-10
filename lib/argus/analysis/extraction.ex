@@ -6,8 +6,8 @@ defmodule Argus.Analysis.Extraction do
   query graph derives them itself (`Argus.Graph.Solve`):
 
   - **Stage 0** (`Argus.Rules.Stage0`) derives the shared call graph
-    (`call_edge`, `call_site`, `unconditional_call_edge`, `call_tag`,
-    `call_tag_arity`, `fun_handed_to`, `fun_built`) once, so no analysis
+    (`stage0_relations/0`: `call_edge` and the relations beside it) once,
+    so no analysis
     re-derives it and the volatile instruction-level relations stay out of
     every analysis's input set.
   - **Points-to** (`Argus.Rules.PointsTo`), when an analysis reads it,
@@ -23,25 +23,16 @@ defmodule Argus.Analysis.Extraction do
 
   `Argus.Analysis` delegates `derive_stage0/2`, `derive_points_to/2`,
   `derive_values/2`, their rules paths and relation lists here.
+
+  What each stage writes is not listed here: it is read off the stage's
+  program (`Argus.Staged`), so a relation a stage newly outputs to a
+  `.facts` file is published, required and routed with no list to add
+  it to.
   """
 
   alias Argus.Analysis
+  alias Argus.Staged
   alias Argus.Stages
-
-  # The relations stage 0 writes; a directory holding every one is staged.
-  @stage0_relations ~w(call_edge call_site unconditional_call_edge call_tag call_tag_arity
-                         fun_handed_to fun_built)
-
-  # The relations the points-to stage writes (points_to.dl's outputs):
-  # what the analyses read, and which stage wrote them.
-  @points_to_relations ~w(server_process instance supervised_process private_process process
-                          named_pid process_call process_signal call_site_target self_call
-                          var_process var_table approximated_table approximated_process
-                          kept_in_dictionary
-                          task_handled task_escapes points_to_mode)
-
-  # The relations the values stage writes (values.dl's outputs).
-  @values_relations ~w(param_value param_complete arg_value arg_complete param_origin values_mode)
 
   @doc """
   Derives the stage-0 relations into an existing facts directory.
@@ -76,7 +67,7 @@ defmodule Argus.Analysis.Extraction do
       with {:ok, _results, aside} <-
              solve_aside(facts_dir, Keyword.get(opts, :rules_path, stage0_rules_path()), opts) do
         try do
-          publish(aside, facts_dir, @stage0_relations)
+          publish(aside, facts_dir, Staged.relations(:stage0))
         after
           File.rm_rf(aside)
         end
@@ -149,9 +140,12 @@ defmodule Argus.Analysis.Extraction do
   @spec stage0_rules_path() :: Path.t()
   def stage0_rules_path, do: Argus.Dl.path("stage0.dl")
 
-  @doc "The relations stage 0 writes."
+  @doc """
+  The relations stage 0 writes (`Argus.Staged.relations/1`); a directory
+  holding every one is staged.
+  """
   @spec stage0_relations() :: [String.t()]
-  def stage0_relations, do: @stage0_relations
+  def stage0_relations, do: Staged.relations(:stage0)
 
   @doc """
   Derives the points-to stage into an existing facts directory that
@@ -162,7 +156,7 @@ defmodule Argus.Analysis.Extraction do
   used to derive it inside its own solve: over a large program, most of
   the solve, and the same rows each time. This derives them once, and
   the analyses read `points_to_relations/0` as facts
-  (`clientlib/staged_processes.dl`).
+  (`Argus.Rules.Staged.PointsTo`).
 
   Like stage 0, an incremental consumer calls it directly and memoizes
   the result: its outputs move only when a process or a resolved target
@@ -243,7 +237,7 @@ defmodule Argus.Analysis.Extraction do
              )
            ) do
         {:ok, {_dir, [aside | _] = asides}, _mode} ->
-          {publish(aside, facts_dir, @points_to_relations), asides}
+          {publish(aside, facts_dir, Staged.relations(:points_to)), asides}
 
         {:error, reason, {_dir, asides}} ->
           {{:error, reason}, asides}
@@ -278,9 +272,12 @@ defmodule Argus.Analysis.Extraction do
   @spec points_to_field_insensitive_rules_path() :: Path.t()
   def points_to_field_insensitive_rules_path, do: Argus.Dl.path("points_to_field_insensitive.dl")
 
-  @doc "The relations the points-to stage writes."
+  @doc """
+  The relations the points-to stage writes (`Argus.Staged.relations/1`):
+  what the analyses read, whichever of the stage's programs wrote them.
+  """
   @spec points_to_relations() :: [String.t()]
-  def points_to_relations, do: @points_to_relations
+  def points_to_relations, do: Staged.relations(:points_to)
 
   @doc """
   Derives the values stage into an existing facts directory that stage
@@ -291,7 +288,7 @@ defmodule Argus.Analysis.Extraction do
   literals each of the program's parameters may hold, through any chain
   of callers passing them on, which call spells each, and whether that
   set is complete. The analyses that ask read `values_relations/0` as
-  facts (`clientlib/staged_values.dl`) rather than each propagating
+  facts (`Argus.Rules.Staged.Values`) rather than each propagating
   literals through the calls it cares about.
 
   Held to a budget as the points-to stage is (`Argus.Stages.values/4`):
@@ -318,7 +315,7 @@ defmodule Argus.Analysis.Extraction do
              Keyword.get(opts, :unknown_rules_path, values_unknown_rules_path())
            ) do
         {:ok, {_dir, [aside | _] = asides}, _mode} ->
-          {publish(aside, facts_dir, @values_relations), asides}
+          {publish(aside, facts_dir, Staged.relations(:values)), asides}
 
         {:error, reason, {_dir, asides}} ->
           {{:error, reason}, asides}
@@ -343,9 +340,9 @@ defmodule Argus.Analysis.Extraction do
   @spec values_unknown_rules_path() :: Path.t()
   def values_unknown_rules_path, do: Argus.Dl.path("values_unknown.dl")
 
-  @doc "The relations the values stage writes."
+  @doc "The relations the values stage writes (`Argus.Staged.relations/1`)."
   @spec values_relations() :: [String.t()]
-  def values_relations, do: @values_relations
+  def values_relations, do: Staged.relations(:values)
 
   @doc """
   Whether an analysis reads what the values stage writes, as
@@ -354,7 +351,7 @@ defmodule Argus.Analysis.Extraction do
   @spec reads_values?(Analysis.analysis(), keyword()) :: boolean()
   def reads_values?(analysis, opts \\ []) do
     case Analysis.input_relations(analysis, opts) do
-      {:ok, relations} -> Enum.any?(relations, &(&1 in @values_relations))
+      {:ok, relations} -> Staged.reads?(:values, relations)
       {:error, _} -> true
     end
   end
@@ -369,7 +366,7 @@ defmodule Argus.Analysis.Extraction do
       Keyword.get(opts, :stage0, :auto) == :provided ->
         :ok
 
-      Enum.all?(@values_relations, &File.exists?(Path.join(facts_dir, "#{&1}.facts"))) ->
+      Enum.all?(Staged.relations(:values), &File.exists?(Path.join(facts_dir, "#{&1}.facts"))) ->
         :ok
 
       not Enum.any?(analyses, &reads_values?/1) ->
@@ -389,7 +386,7 @@ defmodule Argus.Analysis.Extraction do
   @spec reads_points_to?(Analysis.analysis(), keyword()) :: boolean()
   def reads_points_to?(analysis, opts \\ []) do
     case Analysis.input_relations(analysis, opts) do
-      {:ok, relations} -> Enum.any?(relations, &(&1 in @points_to_relations))
+      {:ok, relations} -> Staged.reads?(:points_to, relations)
       {:error, _} -> true
     end
   end
@@ -408,7 +405,7 @@ defmodule Argus.Analysis.Extraction do
       Keyword.get(opts, :stage0, :auto) == :provided ->
         :ok
 
-      Enum.all?(@points_to_relations, &File.exists?(Path.join(facts_dir, "#{&1}.facts"))) ->
+      Enum.all?(Staged.relations(:points_to), &File.exists?(Path.join(facts_dir, "#{&1}.facts"))) ->
         :ok
 
       not Enum.any?(analyses, &reads_points_to?/1) ->
@@ -442,7 +439,7 @@ defmodule Argus.Analysis.Extraction do
       Keyword.get(opts, :stage0, :auto) == :provided ->
         :ok
 
-      Enum.all?(@stage0_relations, &File.exists?(Path.join(facts_dir, "#{&1}.facts"))) ->
+      Enum.all?(Staged.relations(:stage0), &File.exists?(Path.join(facts_dir, "#{&1}.facts"))) ->
         :ok
 
       true ->

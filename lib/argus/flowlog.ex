@@ -369,21 +369,13 @@ defmodule Argus.FlowLog do
   end
 
   @doc """
-  argus's own programs: the three shared stages' (six files: the
-  selective points-to program runs in the full one's place, and the
-  field-insensitive one in the selective one's; the unknown values
-  program in the full one's) and every built-in analysis's.
+  argus's own programs: the shared stages' (`Argus.Staged.programs/0`:
+  each stage's program and the ones that run in its place past its
+  budget) and every built-in analysis's.
   """
   @spec builtin_programs() :: [Path.t()]
   def builtin_programs do
-    stages = [
-      Argus.Analysis.stage0_rules_path(),
-      Argus.Analysis.points_to_rules_path(),
-      Argus.Analysis.points_to_selective_rules_path(),
-      Argus.Analysis.points_to_field_insensitive_rules_path(),
-      Argus.Analysis.values_rules_path(),
-      Argus.Analysis.values_unknown_rules_path()
-    ]
+    stages = for {_name, file} <- Argus.Staged.programs(), do: Argus.Dl.path(file)
 
     analyses =
       for mod <- Argus.Analysis.builtin_analysis_modules(),

@@ -45,17 +45,9 @@ defmodule Argus.ExtractorCoverageTest do
         do: {extractor, MapSet.new(extractor.relations())}
   end
 
-  # Derived by stage 0 or by clientlib rules, not by any extractor.
-  @derived MapSet.new([
-             :call_edge,
-             :call_site,
-             :unconditional_call_edge,
-             :call_tag,
-             :call_tag_arity,
-             :fun_handed_to,
-             :fun_built,
-             :call_reachable
-           ])
+  # What stage 0 publishes: derived from layer-1 relations by its
+  # rules, not emitted by any extractor (`Argus.Staged`).
+  defp derived, do: MapSet.new(Argus.Staged.relations(:stage0), &String.to_atom/1)
 
   # `track_imprecision(facts, ctx, category, relation, reason)` names the
   # relation in its FOURTH argument, after a category atom — so a
@@ -75,6 +67,7 @@ defmodule Argus.ExtractorCoverageTest do
     # the program's own, which is what a run without a project is.
     project = Schema.layer_4() |> Enum.map(& &1.name) |> MapSet.new()
     outputs = extractor_outputs()
+    derived = derived()
     staged = Analysis.points_to_relations()
     {:ok, stage_reads} = Argus.FlowLog.input_relations(Analysis.points_to_rules_path())
     values = Analysis.values_relations()
@@ -94,7 +87,7 @@ defmodule Argus.ExtractorCoverageTest do
           not MapSet.member?(layer_1, atom),
           not MapSet.member?(priors, atom),
           not MapSet.member?(project, atom),
-          not MapSet.member?(@derived, atom),
+          not MapSet.member?(derived, atom),
           not MapSet.member?(@instrumentation, atom),
           not MapSet.member?(produced, atom) do
         "#{mod.name()} reads #{relation}, but none of its extractors " <>

@@ -93,26 +93,11 @@ defmodule Argus.Debug.Program do
   @spec sources(Path.t(), Path.t(), String.t()) ::
           [%{path: Path.t(), line: pos_integer(), text: String.t()}]
   def sources(root, program, name) do
-    # A qualified relation also leads to the component instantiation. Its class
-    # leads to the reusable definition, even when the declaration is inherited.
+    # A staged relation is derived by its stage's programs.
     programs =
-      cond do
-        name in Argus.Analysis.stage0_relations() ->
-          [program, "rules/stage0.dl"]
-
-        name in Argus.Analysis.points_to_relations() ->
-          [
-            program,
-            "rules/points_to.dl",
-            "rules/points_to_selective.dl",
-            "rules/points_to_field_insensitive.dl"
-          ]
-
-        name in Argus.Analysis.values_relations() ->
-          [program, "rules/values.dl", "rules/values_unknown.dl"]
-
-        true ->
-          [program]
+      case Argus.Staged.stage_of(name) do
+        {:ok, stage} -> [program | Enum.map(Argus.Staged.program_files(stage), &("rules/" <> &1))]
+        :error -> [program]
       end
 
     files =
@@ -120,6 +105,8 @@ defmodule Argus.Debug.Program do
       |> Enum.flat_map(&Program.program_files(Path.join(root, &1)))
       |> Enum.uniq_by(&elem(&1, 1))
 
+    # A qualified relation also leads to the component instantiation. Its class
+    # leads to the reusable definition, even when the declaration is inherited.
     [instance | _] = String.split(name, ".")
 
     classes =

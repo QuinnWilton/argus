@@ -8,17 +8,16 @@ defmodule Argus.InProcessRelationsTest do
   `Argus.Analysis.extract_facts/3` leaves out of the directory it stages.
   That is only sound while no program reads them, which this test asks
   FlowLog itself (the pruned manifest is the oracle, as in
-  `Argus.DlDeclarationsTest`).
+  `Argus.DlDeclarationsTest`). The build asks the same of the linked
+  programs on every compile (`Argus.Lints`, `A005`); this is the second
+  opinion, from the engine's own front end.
   """
 
   @tag :flowlog
   test "no built-in program reads an in-process-only relation" do
-    programs = [
-      Analysis.stage0_rules_path(),
-      Analysis.points_to_rules_path(),
-      Analysis.points_to_selective_rules_path()
-      | Enum.map(Analysis.builtin_analysis_modules(), &rules_path/1)
-    ]
+    programs =
+      Enum.map(Argus.Staged.programs(), fn {_name, file} -> Argus.Dl.path(file) end) ++
+        Enum.map(Analysis.builtin_analysis_modules(), &rules_path/1)
 
     in_process = MapSet.new(Schema.in_process_only(), &to_string/1)
 

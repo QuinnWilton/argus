@@ -1,0 +1,124 @@
+defmodule Argus.Staged do
+  @moduledoc """
+  What each stage publishes, computed from the stage's programs.
+
+  A stage (`Argus.Rules.stages/0`) hands relations to the programs that
+  run after it by writing them to `.facts` files, which those programs
+  read as inputs. Which relations those are is a fact about the stage's
+  program: its outputs written to a `.facts` file
+  (`Herbrand.Program.Manifest.published/1`). So nothing here is a list
+  kept by hand. The stage programs are linked when this module compiles,
+  and every caller that asks which stage a relation comes from, which
+  files a stage writes or whether an analysis reads a stage asks this
+  module: a facts directory's derivation (`Argus.Analysis.Extraction`),
+  the query graph's routing of a solve's inputs (`Argus.Graph.Solve`),
+  the debug tooling, the tests.
+
+  A stage's relations are those its first program publishes. Its other
+  programs run in the first one's place and must publish the same; the
+  build holds them to it, and holds every program's inputs to the
+  schema's fact relations and what an earlier stage publishes
+  (`Argus.Lints.Closure`).
+
+  Like `Argus.Dl.Embedded`, this module reads the rules as it compiles:
+  it waits for every rule module of the build and names each one's
+  source an external resource, so an edit to a rule compiles it again.
+
+  Everything it answers is a constant of the compiled module. No
+  function here calls into the rules or the linker, and that is on
+  purpose: the query graph versions a query by the code it can reach
+  (`Roux.Code`), and its solves ask this module. Code that reached the
+  linker from here would put the whole of it, and what it renders
+  diagnostics with, into every solve's version.
+  """
+
+  alias Herbrand.Program.Manifest
+
+  @typedoc "A stage, as `Argus.Rules.stages/0` names it."
+  @type stage :: Argus.Rules.stage()
+
+  for module <- Argus.Rules.compiled!() do
+    @external_resource List.to_string(module.module_info(:compile)[:source])
+  end
+
+  # Each stage's published relations, in the order its program declares
+  # them. Rules that do not link have no manifest: the fault is the
+  # rule's, and is reported at its line.
+  @published (try do
+                for {stage, [entry | _fallbacks]} <- Argus.Rules.stages() do
+                  linked = Herbrand.Link.trace!(entry)
+                  manifest = Herbrand.Program.manifest!(linked.program)
+                  {stage, Enum.map(Manifest.published(manifest), & &1.name)}
+                end
+              rescue
+                error in Herbrand.Link.Error ->
+                  reraise CompileError,
+                          [
+                            file: error.file || __ENV__.file,
+                            line: error.line || __ENV__.line,
+                            description: error.detail || error.message
+                          ],
+                          __STACKTRACE__
+              end)
+
+  @stage_of (for {stage, relations} <- @published, relation <- relations, into: %{} do
+               {relation, stage}
+             end)
+
+  # Each stage's programs by name, with the file each is written as.
+  @programs (for {stage, _entries} <- Argus.Rules.stages() do
+               {stage,
+                for {name, entry} <- Argus.Rules.stage_programs(),
+                    entry in Keyword.fetch!(Argus.Rules.stages(), stage) do
+                  {name, Argus.Rules.path(entry)}
+                end}
+             end)
+
+  @doc "The stages, in the order they run."
+  @spec stages() :: [stage()]
+  def stages, do: Keyword.keys(@published)
+
+  @doc """
+  The relations a stage publishes, by the names its readers declare
+  them under, in the order the stage's program declares them.
+  """
+  @spec relations(stage()) :: [String.t()]
+  def relations(stage), do: Keyword.fetch!(@published, stage)
+
+  @doc "The files a stage writes for its readers: each published relation's `.facts`."
+  @spec files(stage()) :: [String.t()]
+  def files(stage), do: Enum.map(relations(stage), &(&1 <> ".facts"))
+
+  @doc "The stage that publishes a relation, or `:error` when none does."
+  @spec stage_of(String.t()) :: {:ok, stage()} | :error
+  def stage_of(relation) when is_binary(relation), do: Map.fetch(@stage_of, relation)
+
+  @doc "The stage that writes a file (`stage_of/1` of the relation it holds), or `:error`."
+  @spec stage_of_file(String.t()) :: {:ok, stage()} | :error
+  def stage_of_file(file) when is_binary(file) do
+    case Path.extname(file) do
+      ".facts" -> stage_of(Path.rootname(file))
+      _other -> :error
+    end
+  end
+
+  @doc "Whether any of `relations` is one `stage` publishes."
+  @spec reads?(stage(), [String.t()]) :: boolean()
+  def reads?(stage, relations), do: Enum.any?(relations, &(stage_of(&1) == {:ok, stage}))
+
+  @doc """
+  A stage's programs, the one it runs by default first: each by the name
+  it goes by where a program is named by an atom (`:points_to_selective`),
+  with its file under the rules' root (`Argus.Rules.path/1`).
+  """
+  @spec programs(stage()) :: [{atom(), Path.t()}]
+  def programs(stage), do: Keyword.fetch!(@programs, stage)
+
+  @doc "Every stage's programs (`programs/1`), in the order the stages run."
+  @spec programs() :: [{atom(), Path.t()}]
+  def programs, do: Enum.flat_map(@programs, &elem(&1, 1))
+
+  @doc "The files of a stage's programs under the rules' root, the one it runs by default first."
+  @spec program_files(stage()) :: [Path.t()]
+  def program_files(stage), do: for({_name, file} <- programs(stage), do: file)
+end

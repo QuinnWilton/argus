@@ -44,21 +44,57 @@ defmodule Argus.Rules do
     Argus.Rules.Analyses.UnsafeInput
   ]
 
+  # The stages in the order they run, each with its programs: the one
+  # it runs by default, then the ones `Argus.Stages` runs in its place
+  # when that outgrows its budget.
   @stages [
-    Argus.Rules.Stage0,
-    Argus.Rules.PointsTo,
-    Argus.Rules.PointsToSelective,
-    Argus.Rules.PointsToFieldInsensitive,
-    Argus.Rules.Values,
-    Argus.Rules.ValuesUnknown
+    stage0: [Argus.Rules.Stage0],
+    points_to: [
+      Argus.Rules.PointsTo,
+      Argus.Rules.PointsToSelective,
+      Argus.Rules.PointsToFieldInsensitive
+    ],
+    values: [Argus.Rules.Values, Argus.Rules.ValuesUnknown]
   ]
+
+  @typedoc "A shared stage: a solve whose outputs later programs read as facts."
+  @type stage :: :stage0 | :points_to | :values
 
   @doc """
   The entry module of every program argus ships: the built-in analyses',
   then the stages'.
   """
   @spec entries() :: [module()]
-  def entries, do: @analyses ++ @stages
+  def entries, do: @analyses ++ Enum.flat_map(@stages, &elem(&1, 1))
+
+  @doc "The entry module of every built-in analysis's program."
+  @spec analyses() :: [module()]
+  def analyses, do: @analyses
+
+  @doc """
+  The stages in the order they run, each with its programs' entry
+  modules: the program the stage runs by default first, then the ones
+  that run in its place past its budget (`Argus.Stages`). A stage reads
+  what the stages before it publish, and the analyses read what any of
+  them does; what each publishes is computed from these programs
+  (`Argus.Staged`).
+  """
+  @spec stages() :: [{stage(), [module(), ...]}]
+  def stages, do: @stages
+
+  @stage_programs (for {_stage, entries} <- @stages, entry <- entries do
+                     name = entry |> Module.split() |> List.last() |> Macro.underscore()
+                     {String.to_atom(name), entry}
+                   end)
+
+  @doc """
+  The stages' programs by the name each goes by where a program is
+  named by an atom (`Argus.Graph.Programs`), with its entry module: the
+  module's last part, in snake case (`:points_to_selective`), in
+  `stages/0`'s order.
+  """
+  @spec stage_programs() :: [{atom(), module()}]
+  def stage_programs, do: @stage_programs
 
   @doc """
   Every rule module: the entries and what they include, transitively,
