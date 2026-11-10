@@ -10,6 +10,7 @@ defmodule Mix.Tasks.Argus.FlowlogTaskTest do
   use Argus.Test.Peer
 
   alias Argus.Test.{Fixture, Peer}
+  alias Mix.Tasks.Argus.Flowlog
 
   @moduletag :tmp_dir
 
@@ -39,5 +40,24 @@ defmodule Mix.Tasks.Argus.FlowlogTaskTest do
     assert output =~ ~r/^prebuilt:  /m
     assert output =~ "removed 1 unused toolchain(s) and bundle(s)"
     refute File.exists?(failure)
+  end
+
+  describe "a PROGRAM argument" do
+    test "names a file, or a program argus ships by its path in the rules' tree",
+         %{tmp_dir: tmp} do
+      own = Path.join(tmp, "own.dl")
+      File.write!(own, "")
+
+      assert Flowlog.program_path(own) == own
+
+      assert Flowlog.program_path("analyses/blocking.dl") ==
+               Argus.Dl.path("analyses/blocking.dl")
+
+      assert Flowlog.program_path("stage0.dl") == Argus.Dl.path("stage0.dl")
+
+      # A path that names neither is left for the solve to report.
+      assert Flowlog.program_path("analyses/nowhere.dl") ==
+               Path.expand("analyses/nowhere.dl")
+    end
   end
 end

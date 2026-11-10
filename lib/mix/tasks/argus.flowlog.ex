@@ -24,6 +24,11 @@ defmodule Mix.Tasks.Argus.Flowlog do
       mix argus.flowlog prebuilt BASE_URL OFFER.json...
                                          # write priv/flowlog/prebuilt.json from bundles' offers
 
+  A `PROGRAM` is a `.dl` file, or one of argus's own by its path in the
+  tree its rules are written as (`Argus.Dl.root/0`): `stage0.dl`,
+  `analyses/blocking.dl`. argus's own programs are rule modules under
+  `lib/argus/rules/`, and that tree is what a build ships of them.
+
   `solve` runs the program in the engine `ARGUS_FLOWLOG_ENGINE` chooses
   (the generic one, unless a compiled one is installed), loads every input from
   `FACTS_DIR` (`<relation>.facts`, tab-separated, unless the program names
@@ -105,7 +110,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
     :ok = Toolchain.forget_failures()
 
     programs =
-      if programs == [], do: FlowLog.builtin_programs(), else: Enum.map(programs, &Path.expand/1)
+      if programs == [], do: FlowLog.builtin_programs(), else: Enum.map(programs, &program_path/1)
 
     case FlowLog.prebuild(programs, progress: &info/1) do
       :ok -> Mix.shell().info("argus: #{length(programs)} FlowLog engine(s) built")
@@ -214,6 +219,25 @@ defmodule Mix.Tasks.Argus.Flowlog do
       else: Mix.Task.run("loadpaths")
   end
 
+  @doc """
+  The file a `PROGRAM` argument names: the file at that path, or, when
+  there is none and the path is relative, the program argus ships at
+  that path in its rules' tree (`Argus.Dl.root/0`).
+  """
+  @spec program_path(Path.t()) :: Path.t()
+  def program_path(program) do
+    path = Path.expand(program)
+
+    with false <- File.exists?(path),
+         :relative <- Path.type(program),
+         shipped = Argus.Dl.path(program),
+         true <- File.regular?(shipped) do
+      shipped
+    else
+      _ -> path
+    end
+  end
+
   defp usage do
     "usage: mix argus.flowlog build [PROGRAM...] | status " <>
       "| solve PROGRAM FACTS_DIR [OUT_DIR] [--profile] " <>
@@ -238,7 +262,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
         if(report, do: [profile: report], else: [])
 
     try do
-      case FlowLog.run(Path.expand(facts), Path.expand(program), opts) do
+      case FlowLog.run(Path.expand(facts), program_path(program), opts) do
         {:ok, results} ->
           for {relation, rows} <- Enum.sort(results) do
             info("#{relation}: #{length(rows)} row(s)")
@@ -327,7 +351,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
     {ready, lacking} =
       if programs == [],
         do: Bench.programs(facts),
-        else: Bench.programs(facts, Enum.map(programs, &Path.expand/1))
+        else: Bench.programs(facts, Enum.map(programs, &program_path/1))
 
     for {path, missing} <- lacking do
       info("#{Path.basename(path)}: not measured, #{facts} has no #{Enum.join(missing, ", ")}")
