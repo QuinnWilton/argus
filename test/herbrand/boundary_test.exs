@@ -7,9 +7,15 @@ defmodule Herbrand.BoundaryTest do
 
   use ExUnit.Case, async: true
 
+  # Herbrand's modules, its Mix compiler among them. The tests' own
+  # support (`Herbrand.Test.*`) is not Herbrand: it holds Herbrand to
+  # argus's rules and to argus's FlowLog toolchain.
   defp herbrand_modules do
     for module <- Application.spec(:argus_beam, :modules),
-        match?("Elixir.Herbrand" <> _, Atom.to_string(module)),
+        name = Atom.to_string(module),
+        String.starts_with?(name, "Elixir.Herbrand") or
+          name == "Elixir.Mix.Tasks.Compile.Herbrand",
+        not String.starts_with?(name, "Elixir.Herbrand.Test."),
         do: module
   end
 
@@ -47,7 +53,9 @@ defmodule Herbrand.BoundaryTest do
           Herbrand.FlowLog.Emit,
           Herbrand.Program,
           Herbrand.Rules,
-          Herbrand.Link
+          Herbrand.Link,
+          Herbrand.Link.Origins,
+          Herbrand.Diagnostic
         ],
         do: assert(module in modules)
   end

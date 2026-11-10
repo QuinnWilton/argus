@@ -15,7 +15,8 @@ defmodule Herbrand.SurfaceGateTest do
     * **Stable.** A module printed again from its own IR is the same text.
 
   Nothing generated is kept: the modules live in a temporary directory
-  and in this VM.
+  and in this VM (`Herbrand.Test.Surface`, which the checker's gate
+  shares).
   """
 
   use ExUnit.Case, async: true
@@ -27,101 +28,16 @@ defmodule Herbrand.SurfaceGateTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Link
+  alias Herbrand.Test.Surface
 
-  @root Path.expand("../../priv/dl", __DIR__)
-  @prefix Argus.Rules
-  @stages ~w[stage0 points_to points_to_selective points_to_field_insensitive values values_unknown]
+  @root Surface.root()
 
-  # The entry points, as `Herbrand.GateTest` lists them.
-  defp programs do
-    analyses = Path.wildcard(Path.join(@root, "analyses/*.dl"))
-    stages = Enum.map(@stages, &Path.join(@root, &1 <> ".dl"))
-    for path <- analyses ++ stages, do: {Path.relative_to(path, @root), path}
-  end
-
-  defp entry_module(relative), do: Printer.module_name(@prefix, relative)
+  defp programs, do: Surface.programs()
+  defp entry_module(relative), do: Surface.entry_module(relative)
+  defp without_unused_components(program), do: Surface.without_unused_components(program)
 
   setup_all do
-    dir = Path.join(System.tmp_dir!(), "herbrand-surface-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
-
-    printed =
-      Printer.print_tree(@root, prefix: @prefix, programs: Enum.map(programs(), &elem(&1, 0)))
-
-    files =
-      for unit <- printed, into: %{} do
-        path = Path.join(dir, Path.rootname(Path.relative_to(unit.file, @root)) <> ".ex")
-        File.mkdir_p!(Path.dirname(path))
-        File.write!(path, unit.source)
-        {unit.module, path}
-      end
-
-    %{printed: printed, compiled: compile(printed, files)}
-  end
-
-  # Each module compiled alone, an includer before what it includes: a
-  # module that needed one it names would find it missing. Returns, per
-  # module, which of its includes existed as it compiled, and what the
-  # compiler said.
-  defp compile(printed, files) do
-    includes =
-      for unit <- printed, into: %{} do
-        {unit.module, for(%IR.Include{unit: included} <- unit.unit.statements, do: included)}
-      end
-
-    for module <- includers_first(includes) do
-      present = Enum.filter(Map.fetch!(includes, module), &Code.ensure_loaded?/1)
-
-      {compiled, diagnostics} =
-        Code.with_diagnostics(fn -> Code.compile_file(Map.fetch!(files, module)) end)
-
-      %{
-        module: module,
-        defined: Enum.map(compiled, &elem(&1, 0)),
-        present: present,
-        diagnostics: diagnostics
-      }
-    end
-  end
-
-  defp includers_first(includes) when includes == %{}, do: []
-
-  defp includers_first(includes) do
-    included = includes |> Map.values() |> Enum.concat() |> MapSet.new()
-    free = includes |> Map.keys() |> Enum.reject(&MapSet.member?(included, &1)) |> Enum.sort()
-    assert free != [], "the files include one another in a circle"
-    free ++ includers_first(Map.drop(includes, free))
-  end
-
-  # A component in use: one an instance is made of, and what those inherit
-  # and instantiate in turn. FlowLog reads the rest and makes nothing of
-  # it; the linker leaves it out.
-  defp without_unused_components(%IR.Program{statements: statements} = program) do
-    components =
-      for %IR.Component{} = component <- statements, into: %{}, do: {component.name, component}
-
-    used = used(for(%IR.Init{component: name} <- statements, do: name), components, [])
-
-    kept =
-      Enum.reject(statements, fn
-        %IR.Component{name: name} -> name not in used
-        _other -> false
-      end)
-
-    %{program | statements: kept}
-  end
-
-  defp used([], _components, used), do: used
-
-  defp used([name | rest], components, used) do
-    if name in used do
-      used(rest, components, used)
-    else
-      %IR.Component{parent: parent, body: body} = Map.fetch!(components, name)
-      inner = for %IR.Init{component: inner} <- body, do: inner
-      used(List.wrap(parent) ++ inner ++ rest, components, [name | used])
-    end
+    Surface.compiled()
   end
 
   defp failures(check) do
