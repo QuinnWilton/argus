@@ -80,12 +80,77 @@ kept for tests and custom programs, and `rule head, extends_input: true do
 ... end` says a rule adds rows to an input on purpose, with a comment above
 it saying why.
 
+A relation a rule reads that nothing in its program derives, and that is not
+an input, is an error too (`H008`): it would hold no row in any solve. If
+another program derives it, it is a [staged relation](#staged-relations) and
+its declaration says so.
+
+The same compile runs argus's own lints over the linked programs
+(`Argus.Lints`, codes `A003` to `A006`): an analysis writes no closure of its
+own over `call_edge` or `closure_def` (seed a component of
+`Argus.Rules.Clientlib.Reach`), no rule calls `to_number` or `substr` (either
+aborts the whole program on input it cannot read), no program reads a
+relation only the in-process passes read (`instruction` among them), and no
+module declares a relation of `Argus.Schema` by hand. Each is reported at the
+rule, like the checker's own. `Argus.Lints.Closure` checks that the programs
+fit together (below).
+
 FlowLog, the engine, reads program text from files. A build writes each module
 as one `.dl` file (`Argus.Rules.Clientlib.Calls` is `clientlib/calls.dl`,
 `include` an `.include`) and ships that tree; `Argus.Dl.root/0` is where it is
 unpacked. Tests, debug bundles and `mix argus.flowlog` name programs by their
 path in it (`analyses/blocking.dl`). Nothing there is edited: change the
-module, and the next compile ships another tree.
+module, and the next compile ships another tree. A module of staged relations
+is written twice, since it reads differently in the stage that derives them
+(`staged/stage0.for_stage0.dl`) and in every other program
+(`staged/stage0.dl`).
+
+## Staged relations
+
+A stage (`Argus.Rules.stages/0`: stage 0, points-to, values) derives relations
+once and writes them to `.facts` files, which every later program reads as
+inputs. Such a relation is declared once, in a module under
+`Argus.Rules.Staged` that the stage and its readers both include:
+
+```elixir
+@doc "The call graph, derived once by stage 0 and read by every analysis."
+relation call_edge(caller: func_id, callee: symbol), shared: true
+```
+
+It says neither `mode:` nor `input`. The linker works out what it is in each
+program: where a rule or a fact derives it (the stage), it is a derived
+relation; anywhere else it is an input, `mutable`, read from `call_edge.facts`.
+A rule that adds rows to it in a reader says `extends_input: true`, as
+`Argus.Rules.Clientlib.Signals` does for `process_call`.
+
+To stage a new relation: declare it `shared: true` in the stage's module under
+`Argus.Rules.Staged`, derive it in the stage, and write it with `output name,
+file: "name.facts"`. That is all. A module whose rules derive it includes the
+declaring module, as `Argus.Rules.Clientlib.Processes` does, and its file then
+declares the relation beside those rules; rules that include nothing
+(`Argus.Rules.Clientlib.CallgraphRules`) stay a fragment, declared by their
+includer. Which relations each stage publishes is
+computed from the stage's program (`Argus.Staged`), and a facts directory's
+derivation, the query graph's routing, the debug tooling and the tests all ask
+it: there is no list to add the relation to. A stage's fallback programs
+(`Argus.Rules.PointsToSelective`, `Argus.Rules.ValuesUnknown`) include the
+stage's own, and so write it too.
+
+Every compile checks that the programs close (`Argus.Lints.Closure`): each
+input of each shipped program is a relation of the schema or one a stage that
+runs before it publishes (`A001`), and a stage's programs all publish the same
+relations (`A002`). A staged relation that its stage derives and does not
+output, or does not derive at all, is a compile error naming the program that
+reads it. At run time a program of a caller's own that reads an input nobody
+writes fails with `Argus.MissingRelationError`, on the query graph and over a
+facts directory alike; it is never read as an empty relation.
+
+FlowLog lists a program's inputs in the order they are declared, and that
+order is part of the plan each program is pinned to
+(`test/herbrand/plan_pins.exs`). So a new staged relation goes at the end of
+its module, and moving one among the others moves every reader's pin. Two
+modules exist for that reason alone (`Argus.Rules.Staged.Stage0Funs`,
+`Argus.Rules.Staged.PointsToSignals`); each says so.
 
 ## The language
 
@@ -100,6 +165,8 @@ A module's statements, in the order written:
   relation's. An input also says `mode: :mutable` and is followed by `input
   name`, so that an engine kept between solves can retract its rows as well as
   add them; `mix argus.gen.rules` writes the schema's declarations this way.
+  A relation one program derives and others read says `shared: true` instead
+  ([Staged relations](#staged-relations)).
 - `type Name :: record(field: type, ...)` names a tuple type, and `type name
   :: subtype(symbol)` a nominal subtype. There are no ADTs, `inline`
   relations or subsumption. A tagged value is a tuple whose
@@ -254,7 +321,7 @@ schema gains or changes a typed column.
 ## Values across functions
 
 A rule asking which literal a parameter holds reads the values stage
-(`Argus.Rules.Clientlib.StagedValues`): `param_value` for what it may hold from any
+(`Argus.Rules.Staged.Values`): `param_value` for what it may hold from any
 caller, `param_complete` before claiming that is all of it, `arg_value` for
 what one caller hands a callee, and `param_origin` for the call spelling a
 literal, to credit the value to that caller (a call's target is that caller's

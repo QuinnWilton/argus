@@ -18,6 +18,13 @@ which a change appeared; older names and APIs may have changed since then.
   kind against another no longer compiles. A custom program's own `symbol`
   columns still join them; `mix compile --warnings-as-errors` now fails on a
   rule checker warning.
+- A relation a stage hands to later programs is declared once
+  (`shared: true`, under `Argus.Rules.Staged`) and what each stage publishes
+  is computed from its program (`Argus.Staged`): no finding changes. A
+  program that reads an input which is neither a fact relation nor one a
+  stage publishes now fails with `Argus.MissingRelationError` on the query
+  graph, as it does over a facts directory, where it used to read an empty
+  relation; `clientlib/staged_values.dl` is `staged/values.dl`.
 
 ## 0.25.0 — 2026-10-22
 
