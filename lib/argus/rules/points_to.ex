@@ -35,7 +35,6 @@ defmodule Argus.Rules.PointsTo do
   # What the stage publishes: each relation is declared, with what it
   # means, there, and derived and written here and in the modules below.
   include Argus.Rules.Staged.PointsTo
-  include Argus.Rules.Staged.PointsToSignals
 
   include Argus.Rules.Clientlib.Imports
   include Argus.Rules.Clientlib.Behaviours

@@ -12,7 +12,7 @@ defmodule Argus.Rules.Clientlib.Signals do
   end
 
   # The signals the stage publishes, an input here.
-  include Argus.Rules.Staged.PointsToSignals
+  include Argus.Rules.Staged.PointsTo
 
   # The stage publishes the calls, casts and sends as process_call and
   # the signals apart (Argus.Rules.Staged.PointsTo). An analysis that asks

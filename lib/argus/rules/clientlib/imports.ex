@@ -36,9 +36,6 @@ defmodule Argus.Rules.Clientlib.Imports do
   # analysis that reads one waits on the stage.
   include Argus.Rules.Staged.Values
 
-  # The rest of what stage 0 publishes (the module says why it is apart).
-  include Argus.Rules.Staged.Stage0Funs
-
   @doc """
   The staged instruction where func calls project function callee. Use it to anchor
   function-level findings without reading remote_call.

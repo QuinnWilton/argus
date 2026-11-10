@@ -23,8 +23,7 @@ defmodule Argus.Rules.Staged.PointsTo do
   `process_call` holding the calls, casts and sends alone, and one that
   asks about signals includes `Argus.Rules.Clientlib.Signals`, whose
   rule adds `process_signal`'s rows back (`extends_input: true`).
-  `process_signal` is declared in `Argus.Rules.Staged.PointsToSignals`,
-  which only that module and the stage include.
+  FlowLog prunes `process_signal` from an analysis that does not.
   """
 
   use Herbrand.Rules
@@ -156,4 +155,19 @@ defmodule Argus.Rules.Staged.PointsTo do
   beside it too (none in the full stage).
   """
   relation points_to_mode(mode: symbol), shared: true
+
+  @doc """
+  The exit signals, monitors, links and unlinks, staged apart from the
+  calls, casts and sends: only signals.dl reads them. Signal kinds
+  (exit, monitor, link, unlink) are not call kinds, so a call's rows
+  are the same with or without these.
+  """
+  relation process_signal(
+             func: func_id,
+             anchor: instr_id,
+             site: instr_id,
+             signal: symbol,
+             process: symbol
+           ),
+           shared: true
 end

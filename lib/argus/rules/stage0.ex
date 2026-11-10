@@ -4,10 +4,9 @@ defmodule Argus.Rules.Stage0 do
 
   Every analysis walks `call_edge`. This program derives it once from the
   bytecode, and the analyses take the result as facts (the relations are
-  declared once for both, in `Argus.Rules.Staged.Stage0` and
-  `Argus.Rules.Staged.Stage0Funs`), so none reads the layer-1 relations
-  (`instruction`, `remote_call`, `function_def` and friends) that churn on
-  any edit to a function body. The output is far more stable than its
+  declared once for both, in `Argus.Rules.Staged.Stage0`), so none reads
+  the layer-1 relations (`instruction`, `remote_call`, `function_def` and
+  friends) that churn on any edit to a function body. The output is far more stable than its
   input: an edit that changes no call leaves call_edge byte-identical, and
   a memoizing driver stops there instead of re-solving every analysis.
 
@@ -20,11 +19,9 @@ defmodule Argus.Rules.Stage0 do
 
   include Argus.Rules.Base
   include Argus.Rules.Staged.Stage0
-  include Argus.Rules.Staged.Stage0Funs
 
   # Each staged relation is declared, with what it means, in
-  # Argus.Rules.Staged.Stage0 and Argus.Rules.Staged.Stage0Funs; its rules
-  # and its output are here.
+  # Argus.Rules.Staged.Stage0; its rules and its output are here.
 
   # call_edge.
   include Argus.Rules.Clientlib.CallgraphRules
