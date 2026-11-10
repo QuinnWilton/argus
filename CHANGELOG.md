@@ -16,8 +16,10 @@ which a change appeared; older names and APIs may have changed since then.
   included by every layer), and so are the derived columns only one of them
   reaches: the same values and the same findings, and a rule that joins one
   kind against another no longer compiles. A custom program's own `symbol`
-  columns still join them; `mix compile --warnings-as-errors` now fails on a
-  rule checker warning.
+  columns still join them, but a rule that fills one of argus's typed
+  columns from a `symbol` column, as a program seeding a component does,
+  declares that column `func_id` or `instr_id`;
+  `mix compile --warnings-as-errors` now fails on a rule checker warning.
 - Every fact column that always holds a function's ID or an instruction's ID
   is typed so in `Argus.Schema` (`:func_id`, `:instr_id`), where many were
   `:symbol`, and the derived columns those reach follow: the same rows on
