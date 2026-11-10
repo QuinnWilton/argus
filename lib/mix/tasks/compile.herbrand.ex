@@ -15,6 +15,11 @@ defmodule Mix.Tasks.Compile.Herbrand do
   each at the file and line of the rule module it is in, and is printed
   as source frames. An error fails the build; a warning does not.
 
+  The programs are read as one project (`Herbrand.Check.project/1`): a
+  relation of a module several programs include is reported as one no
+  output depends on only when that is so in every one of them. A
+  diagnostic several programs share is reported, and printed, once.
+
   ## What a run costs
 
   The task keeps a manifest: for each program, the digest of every rule
@@ -33,6 +38,7 @@ defmodule Mix.Tasks.Compile.Herbrand do
 
   use Mix.Task.Compiler
 
+  alias Herbrand.Check
   alias Herbrand.Diagnostic
   alias Herbrand.Link
   alias Herbrand.Program
@@ -202,19 +208,30 @@ defmodule Mix.Tasks.Compile.Herbrand do
   # Diagnostics
   # ---------------------------------------------------------------------------
 
-  # Every program's diagnostics as Mix's; those of the programs checked
-  # in this run are printed.
+  # Every program's diagnostics as Mix's, each once; those of the
+  # programs checked in this run are printed.
   defp diagnostics(entries, checked, print?) do
     cwd = File.cwd!()
 
-    entries
-    |> Enum.sort_by(&elem(&1, 0))
-    |> Enum.flat_map(fn {module, %{diagnostics: found}} ->
-      sources = sources(found, cwd)
-      if print? and module in checked, do: print(found, sources)
-      Enum.map(found, &mix_diagnostic(&1, sources, cwd))
-    end)
-    |> Enum.uniq()
+    found =
+      entries
+      |> Map.new(fn {module, %{digests: digests, diagnostics: found}} ->
+        {module, {Map.keys(digests || %{}), found}}
+      end)
+      |> Check.project()
+
+    if print? do
+      printed =
+        for module <- Enum.sort(checked), diagnostic <- found[module], uniq: true, do: diagnostic
+
+      print(printed, sources(printed, cwd))
+    end
+
+    all =
+      for {_module, found} <- Enum.sort(found), diagnostic <- found, uniq: true, do: diagnostic
+
+    sources = sources(all, cwd)
+    all |> Enum.map(&mix_diagnostic(&1, sources, cwd)) |> Enum.uniq()
   end
 
   defp sources(diagnostics, cwd) do

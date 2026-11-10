@@ -47,7 +47,8 @@ defmodule Herbrand.Check do
 
     * `H050` — a variable used once in a rule;
     * `H051` — a relation that no output depends on and that is not an
-      input;
+      input (across a project's programs, only one that no program
+      reads: `project/1`);
     * `H052` — a rule that derives an input relation, which FlowLog
       accepts.
 
@@ -115,6 +116,54 @@ defmodule Herbrand.Check do
     )
     |> Enum.sort_by(&{&1.span == nil, &1.span && &1.span.file, &1.span && &1.span.line})
   end
+
+  @doc """
+  What each program's check found, read as one project's: `checked`
+  holds, for each program, the rule modules it was linked from and its
+  diagnostics (`check/2`), and each program's diagnostics come back
+  without the `H051` warnings that are true of that program alone.
+
+  A module several programs include is a library to each: a program
+  that reads half of its relations leaves the other half unreached, and
+  `check/2`, which sees one program, warns of each. Here a relation is
+  unreached only when every program that was linked from its module
+  says so. One that some program reads is that program's, and is
+  reported in none.
+  """
+  @spec project(%{program => {[module()], [Diagnostic.t()]}}) :: %{program => [Diagnostic.t()]}
+        when program: term()
+  def project(checked) when is_map(checked) do
+    # Every program by the modules it was linked from, and every place a
+    # program finds an unreached relation at.
+    includers =
+      for {program, {modules, _diagnostics}} <- checked, module <- modules, reduce: %{} do
+        acc -> Map.update(acc, module, [program], &[program | &1])
+      end
+
+    unreached =
+      for {program, {_modules, diagnostics}} <- checked,
+          %Diagnostic{code: "H051", span: %Span{}} = diagnostic <- diagnostics,
+          into: MapSet.new(),
+          do: {program, unreached_at(diagnostic)}
+
+    Map.new(checked, fn {program, {_modules, diagnostics}} ->
+      {program,
+       Enum.filter(diagnostics, fn
+         %Diagnostic{code: "H051", span: %Span{module: module}} = diagnostic ->
+           at = unreached_at(diagnostic)
+
+           includers
+           |> Map.get(module, [program])
+           |> Enum.all?(&MapSet.member?(unreached, {&1, at}))
+
+         _other ->
+           true
+       end)}
+    end)
+  end
+
+  defp unreached_at(%Diagnostic{span: %Span{file: file, line: line, token: token}}),
+    do: {file, line, token}
 
   # A unit's atoms may name their arguments, which only linking places.
   defp whole!(statements) do

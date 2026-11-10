@@ -250,4 +250,54 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
       assert %{digests: nil, checks: 1} = Compiler.entries()[program]
     end)
   end
+
+  test "a relation one program reads is not reported as unread in another", ctx do
+    %{peer: peer, project: project, rename: rename, tmp_dir: dir} = ctx
+
+    # The library gains two relations: one a second program reads, one
+    # that nothing does.
+    library =
+      String.replace(
+        rename.(@edges),
+        "  input weight\n",
+        """
+          input weight
+          relation heavy(from: symbol)
+          rule heavy(f), do: weight(f, _)
+          relation light(from: symbol)
+          rule light(f), do: weight(f, _)
+        """
+      )
+
+    File.write!(Path.join(dir, "lib/edges.ex"), library)
+
+    File.write!(
+      Path.join(dir, "lib/weights.ex"),
+      rename.("""
+      defmodule HerbrandFixture.Weights do
+        use Herbrand.Rules
+
+        include HerbrandFixture.Edges
+
+        relation out(from: symbol)
+        output out
+        rule out(f), do: heavy(f)
+      end
+
+      defmodule HerbrandFixture.Weighing do
+        use Herbrand.Program, entry: HerbrandFixture.Weights
+      end
+      """)
+    )
+
+    in_project(peer, project, fn ->
+      # Both programs include the library, and each alone would warn of
+      # what the other reads; `light` is reported, and once.
+      assert {:ok, [warning], printed} = compile!()
+      assert warning.message =~ "[H051] no output depends on relation `light`"
+      assert warning.file == Path.join(File.cwd!(), "lib/edges.ex")
+      assert length(String.split(printed, "warning[H051]")) == 2
+      refute printed =~ "relation `heavy`"
+    end)
+  end
 end

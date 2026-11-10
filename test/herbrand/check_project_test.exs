@@ -1,0 +1,93 @@
+defmodule Herbrand.CheckProjectTest do
+  @moduledoc """
+  `Herbrand.Check.project/1`: a relation of a module several programs
+  include is one no output depends on only when no program reads it.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Herbrand.Check
+  alias Herbrand.Link
+
+  defmodule Lib do
+    use Herbrand.Rules
+
+    relation edge(from: symbol, to: symbol), mode: :mutable
+    input edge
+
+    relation sources(node: symbol)
+    rule sources(f), do: edge(f, _)
+
+    relation sinks(node: symbol)
+    rule sinks(t), do: edge(_, t)
+
+    relation loops(node: symbol)
+    rule loops(n), do: edge(n, n)
+  end
+
+  defmodule Sources do
+    use Herbrand.Rules
+
+    include Herbrand.CheckProjectTest.Lib
+
+    relation out(node: symbol)
+    rule out(n), do: sources(n)
+    output out
+
+    relation aside(node: symbol)
+    rule aside(n), do: sinks(n)
+  end
+
+  defmodule Sinks do
+    use Herbrand.Rules
+
+    include Herbrand.CheckProjectTest.Lib
+
+    relation out(node: symbol)
+    rule out(n), do: sinks(n)
+    output out
+  end
+
+  defp checked(entries) do
+    for entry <- entries, into: %{} do
+      linked = Link.trace!(entry)
+      {entry, {Map.keys(linked.modules), Check.check(linked)}}
+    end
+  end
+
+  defp unreached(diagnostics) do
+    for %{code: "H051", message: "no output depends on relation `" <> name} <- diagnostics,
+        do: String.trim_trailing(name, "`")
+  end
+
+  test "one program alone warns of every library relation it does not read" do
+    assert %{Sources => {[_, _], diagnostics}} = checked([Sources])
+    assert unreached(diagnostics) == ~w[sinks loops aside]
+    assert unreached(Check.project(checked([Sources]))[Sources]) == ~w[sinks loops aside]
+  end
+
+  test "a relation another program reads is reported in neither" do
+    found = Check.project(checked([Sources, Sinks]))
+
+    # `sinks` is what the second program is for, and `sources` the first;
+    # `loops` is read by neither, and `aside` is the first program's own.
+    assert unreached(found[Sources]) == ~w[loops aside]
+    assert unreached(found[Sinks]) == ~w[loops]
+  end
+
+  test "nothing else is dropped, and a program that linked no module has no say" do
+    checked = checked([Sources, Sinks])
+    {modules, diagnostics} = checked[Sinks]
+    other = %Herbrand.Diagnostic{severity: :error, code: "H001", message: "elsewhere"}
+
+    found =
+      checked
+      |> Map.put(Sinks, {modules, [other | diagnostics]})
+      |> Map.put(:broken, {[], [other]})
+      |> Check.project()
+
+    assert other in found[Sinks]
+    assert found[:broken] == [other]
+    assert unreached(found[Sources]) == ~w[loops aside]
+  end
+end
