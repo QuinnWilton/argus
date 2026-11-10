@@ -164,58 +164,44 @@ defmodule Herbrand.SharedTest do
   end
 
   describe "in the program that derives it" do
-    test "a shared relation is a derived relation, declared where it is first derived" do
+    test "a shared relation is a derived relation, declared where its module is included" do
       linked = Link.trace!(Producer)
 
       assert linked.computed == ["unread"]
       assert %IR.Relation{mode: nil, shared: true} = relation(linked.program, "link")
       refute "link" in inputs(linked.program)
 
-      # Each declaration stands just before the fact or rule that first
-      # derives its relation, and is marked as moved there.
-      names =
-        for {statement, index} <- Enum.with_index(linked.program.statements),
-            is_map_key(linked.moved, index),
-            do: {statement.name, Enum.at(linked.program.statements, index + 1)}
-
-      assert [
-               {"link", %IR.Rule{heads: [%IR.Atom{relation: "link"}]}},
-               {"ends", %IR.Fact{relation: "ends"}}
-             ] = names
+      # The declarations stand as their module wrote them, whatever
+      # order the program's rules derive them in.
+      assert ["raw", "link", "ends", "unread", "seen", "last"] =
+               for(%IR.Relation{name: name} <- linked.program.statements, do: name)
     end
 
-    test "a fragment's includer holds the declaration, before the include" do
+    test "a rule in a module that does not include the declaring one derives it too" do
       linked = Link.trace!(ByFragment)
 
       # The rule is `Fragment`'s, which knows nothing of the declaring
-      # module, and so is `Between`: the declaration goes before the
-      # include in `ByFragment`, the nearest module that includes it.
-      assert [{index, {ByFragment, include}}] = Map.to_list(linked.moved)
-
-      assert %IR.Include{unit: Between} =
-               Enum.at(ByFragment.__herbrand__(:ir).statements, include)
-
-      assert [
-               %IR.Relation{name: "link", mode: nil},
-               %IR.Rule{heads: [%IR.Atom{relation: "link"}]}
-             ] = Enum.slice(linked.program.statements, index, 2)
+      # module, and neither does `Between`.
+      assert %IR.Relation{mode: nil} = relation(linked.program, "link")
+      assert linked.computed == ["ends", "unread"]
 
       path = fn module ->
         (module |> Module.split() |> List.last() |> Macro.underscore()) <> ".dl"
       end
 
-      files = Map.new(Emit.files([linked, Link.trace!(Reader)], path: path))
+      files = Map.new(Emit.files([linked], path: path))
 
-      assert files["by_fragment.dl"] =~
-               ".decl link(from: symbol, to: symbol)\n.include \"between.dl\"\n"
+      assert files["graph.dl"] =~
+               ".decl link(from: symbol, to: symbol)\n.decl ends(node: symbol) mutable\n"
 
+      refute files["by_fragment.dl"] =~ ".decl link"
       refute files["fragment.dl"] =~ ".decl"
       refute files["between.dl"] =~ ".decl"
     end
 
     test "the declaration's place in a diagnostic is where it was written" do
       linked = Link.trace!(Producer)
-      [index | _] = Enum.sort(Map.keys(linked.moved))
+      index = Enum.find_index(linked.program.statements, &match?(%IR.Relation{name: "link"}, &1))
 
       assert %{module: Graph, line: line} = Link.Origins.place(linked.origins, [index])
 
@@ -223,10 +209,9 @@ defmodule Herbrand.SharedTest do
                "relation link(from: symbol, to: symbol), shared: true"
     end
 
-    test "a relation derived only inside a component stays where it is declared" do
+    test "a relation derived only inside a component is a derived relation" do
       linked = Link.trace!(InComponent)
 
-      assert linked.moved == %{}
       assert %IR.Relation{mode: nil} = relation(linked.program, "link")
       refute "link" in linked.computed
     end
@@ -237,7 +222,6 @@ defmodule Herbrand.SharedTest do
       linked = Link.trace!(Reader)
 
       assert linked.computed == ["link", "ends", "unread"]
-      assert linked.moved == %{}
       assert %IR.Relation{mode: :mutable} = relation(linked.program, "link")
 
       text = Emit.emit(linked.program)

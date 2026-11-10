@@ -408,7 +408,7 @@ defmodule Herbrand.FlowLog.EmitTest do
       assert map_size(files) == 5
     end
 
-    test "writes a shared relation as an input for its readers and beside the rules that derive it" do
+    test "writes a shared relation as an input for its readers and plainly for its deriver" do
       linked = Enum.map([Derives, ReadsLinks, ReadsHops], &Link.trace!/1)
       files = Map.new(Emit.files(linked, path: &path/1))
 
@@ -422,11 +422,13 @@ defmodule Herbrand.FlowLog.EmitTest do
              .input hops
              """
 
-      # The program that derives them declares each where it first
-      # derives it, and its file of the module holds what is left.
+      # FlowLog takes no `mutable` on a relation rules derive, so the
+      # program that derives them has a file of the module of its own.
       assert files["shared/graph.for_derives.dl"] == """
              .decl raw(from: symbol, to: symbol) mutable
              .input raw
+             .decl link(from: symbol, to: symbol)
+             .decl hops(from: symbol, n: number)
              """
 
       assert files["derives.dl"] == """
@@ -435,12 +437,10 @@ defmodule Herbrand.FlowLog.EmitTest do
 
              seen(f) :-
                raw(f, _).
-             .decl link(from: symbol, to: symbol)
 
              link(f, t) :-
                raw(f, t).
              .output link(filename="link.facts")
-             .decl hops(from: symbol, n: number)
 
              hops(f, n) :-
                seen(f),

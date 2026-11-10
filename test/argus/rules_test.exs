@@ -123,29 +123,23 @@ defmodule Argus.RulesTest do
       end
     end
 
-    test "writes a stage's own declarations beside its rules, and a reader's as inputs" do
+    test "writes a stage's declarations plainly for the stage, and as inputs for a reader" do
       tree = Map.new(Argus.Rules.tree())
 
       assert tree["staged/stage0.dl"] =~
                ".decl call_edge(caller: func_id, callee: symbol) mutable\n.input call_edge\n"
 
-      refute tree["staged/stage0.for_stage0.dl"] =~ ".decl"
+      assert tree["staged/stage0.for_stage0.dl"] =~
+               ".decl call_edge(caller: func_id, callee: symbol)\n"
+
+      refute tree["staged/stage0.for_stage0.dl"] =~ ".input"
       assert tree["stage0.dl"] =~ ~s(.include "staged/stage0.for_stage0.dl"\n)
       assert tree["clientlib/imports.dl"] =~ ~s(.include "../staged/stage0.dl"\n)
 
-      # The call graph's rules are a fragment a program of a caller's own
-      # includes under its own declaration: the stage declares the
-      # relation before including them.
-      assert tree["stage0.dl"] =~
-               ".decl call_edge(caller: func_id, callee: symbol)\n" <>
-                 ~s(.include "clientlib/callgraph_rules.dl"\n)
-
+      # A module of rules for a stage's relations declares none of them.
+      refute tree["stage0.dl"] =~ ".decl call_edge"
       refute tree["clientlib/callgraph_rules.dl"] =~ ".decl"
-
-      # A module that includes the declarations holds each beside the
-      # rules that derive it.
-      assert tree["clientlib/processes.dl"] =~
-               ".decl server_process(process: symbol, mod: symbol)\n\nserver_process(p, m) :-"
+      refute tree["clientlib/processes.dl"] =~ ".decl server_process"
     end
 
     test "spells each include relative to the file that holds it" do

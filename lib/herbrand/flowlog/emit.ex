@@ -91,12 +91,14 @@ defmodule Herbrand.FlowLog.Emit do
   program that derives it and an input in every other, so the module
   that declares it has one text for each: in the readers' it is declared
   `mutable` with an `.input`, and in the deriver's it is declared
-  elsewhere, where the program derives it (`Herbrand.Link`). Such a
-  module is written once for each
-  way it links. The file at the module's own path is the one for the
-  program whose entry the module is, or else the one most programs
-  read (the first of them, among equals); each other is beside it, named
-  for the first program that reads it:
+  plainly. FlowLog refuses `mutable` on a relation rules derive, and
+  the engine's host refuses an input that is not `mutable`, so no one
+  declaration serves both; and an `.include` names one file, so the
+  two are two files. Such a module is written once for each way it
+  links. The file at the module's own path is the one for the program
+  whose entry the module is, or else the one most programs read (the
+  first of them, among equals); each other is beside it, named for the
+  first program that reads it:
   `shared/graph.for_reach.dl` is `Shared.Graph` as the program at
   `reach.dl` links it. A module that includes one is itself written once
   for each file it has to name, and a program's entry file is always at
@@ -131,26 +133,15 @@ defmodule Herbrand.FlowLog.Emit do
 
   # Each module's statements as one program links them, by the index
   # each was written at: `%{module => %{index => [statement]}}`. A
-  # relation the linker made an input holds its `input` too. A
-  # declaration the linker moved is held by the module it is written in
-  # there, under `{:before, index}`: the statement, an include among
-  # them, that it is written before.
-  defp lowered(%Linked{program: program, origins: %Origins{statements: origins}, moved: moved}) do
+  # relation the linker made an input holds its `input` too.
+  defp lowered(%Linked{program: program, origins: %Origins{statements: origins}}) do
     program.statements
     |> Enum.with_index()
     |> Enum.reduce(%{}, fn {statement, index}, acc ->
-      {module, at} =
-        case moved do
-          %{^index => {module, local}} ->
-            {module, {:before, local}}
+      {module, [local]} = elem(origins, index)
 
-          _in_place ->
-            {module, [local]} = elem(origins, index)
-            {module, local}
-        end
-
-      Map.update(acc, module, %{at => [statement]}, fn statements ->
-        Map.update(statements, at, [statement], &(&1 ++ [statement]))
+      Map.update(acc, module, %{local => [statement]}, fn statements ->
+        Map.update(statements, local, [statement], &(&1 ++ [statement]))
       end)
     end)
   end
@@ -224,8 +215,7 @@ defmodule Herbrand.FlowLog.Emit do
 
   # Two programs link a module one way when every statement both hold is
   # the same statement, and what only one holds is a component the
-  # other makes no instance of: a declaration one of them moved out is
-  # another way.
+  # other makes no instance of.
   defp agree?(one, other) do
     Enum.all?(Map.keys(one) ++ Map.keys(other), fn index ->
       case {one, other} do
@@ -274,28 +264,17 @@ defmodule Herbrand.FlowLog.Emit do
       module.__herbrand__(:ir).statements
       |> Enum.with_index()
       |> Enum.flat_map(fn {statement, index} ->
-        # The shared declarations the programs derive here.
-        before = for moved <- Map.get(lowered, {:before, index}, []), do: {moved, index}
+        case {statement, lowered} do
+          {%IR.Include{unit: unit}, _lowered} ->
+            [{{:include_file, relative(included.(unit), own)}, index}]
 
-        written =
-          case {statement, lowered} do
-            {%IR.Include{unit: unit}, _lowered} ->
-              [{{:include_file, relative(included.(unit), own)}, index}]
+          {_statement, %{^index => linked}} ->
+            Enum.map(linked, &{&1, index})
 
-            {_statement, %{^index => linked}} ->
-              Enum.map(linked, &{&1, index})
-
-            # A component nothing instantiates is in no program.
-            {%IR.Component{}, _left_out} ->
-              []
-
-            # A shared relation's declaration is written where the
-            # program derives it.
-            {%IR.Relation{}, _moved} ->
-              []
-          end
-
-        before ++ written
+          # Only a component nothing instantiates is in no program.
+          {%IR.Component{}, _left_out} ->
+            []
+        end
       end)
 
     opening =

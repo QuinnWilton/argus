@@ -121,11 +121,7 @@ defmodule Herbrand.Link.Linked do
 
   `computed` names the shared relations this program reads as inputs:
   the ones nothing in it derives, which the linker declared `mutable`
-  and gave an `input` (`Herbrand.Link`). `moved` holds the shared
-  declarations the program derives, each of which the linker put where
-  the program derives it: by its index, the module it is written in
-  there and the index of the statement of that module it is written
-  before (`Herbrand.FlowLog.Emit.files/2`).
+  and gave an `input` (`Herbrand.Link`).
 
   `Herbrand.Link.Linked.new/1` wraps a program that came from elsewhere
   (a file read by `Herbrand.Dl.Parser`), which has no origins.
@@ -135,15 +131,14 @@ defmodule Herbrand.Link.Linked do
   alias Herbrand.Link.Origins
 
   @enforce_keys [:program]
-  defstruct [:program, entry: nil, origins: nil, modules: %{}, computed: [], moved: %{}]
+  defstruct [:program, entry: nil, origins: nil, modules: %{}, computed: []]
 
   @type t :: %__MODULE__{
           program: IR.Program.t(),
           entry: module() | nil,
           origins: Origins.t() | nil,
           modules: %{module() => binary()},
-          computed: [String.t()],
-          moved: %{non_neg_integer() => {module(), non_neg_integer()}}
+          computed: [String.t()]
         }
 
   @doc "A whole program with no record of where it was written."
@@ -190,24 +185,11 @@ defmodule Herbrand.Link do
   The `input` the linker adds is written where the relation is declared:
   its place (`Herbrand.Link.Origins`) is the declaration's.
 
-  In the program that derives a shared relation, its declaration is
-  put where the program derives it, as a module that declared the
-  relation for itself would have it: just before the first top-level
-  fact or rule that derives it, when the module that statement is in
-  includes the declaring module; else before the `include` that brings
-  that statement in, in the nearest includer that does. So a module of
-  rules that knows the relation is shared holds its declaration beside
-  them, and a fragment that derives a relation its includer declares
-  stays a fragment, with the declaration before its include.
-
-  FlowLog lists a program's inputs and outputs in the order they are
-  declared, so where a declaration stands is part of the program's
-  plan: this way a relation's place among the outputs of the program
-  that derives it is decided by that program's rules, and its place
-  among the inputs of a program that reads it by the module that
-  declares it, and neither moves the other. A relation derived only
-  inside components stays where it is declared. The declaration's
-  place for a diagnostic is still where it was written.
+  A shared relation is declared where its module is included, in the
+  program that derives it as in one that reads it. FlowLog lists a
+  program's inputs and outputs in the order they are declared, so a
+  module of shared relations gives every program that includes it the
+  same order of them; nothing a program computes depends on that order.
 
   ## What is checked
 
@@ -255,11 +237,10 @@ defmodule Herbrand.Link do
   @doc "The linked program and its origins (`trace/1`), raising `Herbrand.Link.Error`."
   @spec trace!(module()) :: Linked.t()
   def trace!(entry) when is_atom(entry) do
-    {entries, done} = splice(entry, [], [], %{})
+    {entries, done} = splice(entry, [], %{})
     entries = instantiated(entries)
     statements = Enum.map(entries, &elem(&1, 0))
     origins = entries |> Enum.map(&elem(&1, 1)) |> List.to_tuple()
-    chains = Enum.map(entries, &elem(&1, 2))
 
     declarations =
       try do
@@ -284,13 +265,12 @@ defmodule Herbrand.Link do
       |> Enum.map(fn {statement, index} -> lower(statement, [index], ctx) end)
 
     modules = Map.keys(done)
-    {lowered, origins, computed, moved} = shared(lowered, origins, chains, entry)
+    {lowered, origins, computed} = shared(lowered, origins, entry)
 
     %Linked{
       program: %IR.Program{statements: lowered},
       entry: entry,
       computed: computed,
-      moved: moved,
       origins: %Origins{
         statements: origins,
         modules:
@@ -334,9 +314,8 @@ defmodule Herbrand.Link do
   # ---------------------------------------------------------------------------
 
   # The statements of `module` and of what it includes, each with where it
-  # was written and the includes it was reached through, the nearest
-  # first: `{statement, {module, id}, [{includer, index}]}`.
-  defp splice(module, stack, chain, done) do
+  # was written: `{statement, {module, id}}`.
+  defp splice(module, stack, done) do
     if not Herbrand.Rules.rules?(module) do
       message =
         case stack do
@@ -370,14 +349,12 @@ defmodule Herbrand.Link do
               {acc, done}
 
             true ->
-              {entries, done} =
-                splice(included, [module | stack], [{module, index} | chain], done)
-
+              {entries, done} = splice(included, [module | stack], done)
               {Enum.reverse(entries, acc), done}
           end
 
         {statement, index}, {acc, done} ->
-          {[{statement, {module, [index]}, chain} | acc], done}
+          {[{statement, {module, [index]}} | acc], done}
       end)
 
     {Enum.reverse(entries), done}
@@ -389,15 +366,15 @@ defmodule Herbrand.Link do
 
   defp instantiated(entries) do
     components =
-      for {%IR.Component{name: name} = component, _origin, _chain} <- entries,
+      for {%IR.Component{name: name} = component, _origin} <- entries,
           into: %{},
           do: {name, component}
 
-    made = for {%IR.Init{component: name}, _origin, _chain} <- entries, do: name
+    made = for {%IR.Init{component: name}, _origin} <- entries, do: name
     used = used(made, components, %{})
 
     Enum.filter(entries, fn
-      {%IR.Component{name: name}, _origin, _chain} -> is_map_key(used, name)
+      {%IR.Component{name: name}, _origin} -> is_map_key(used, name)
       _other -> true
     end)
   end
@@ -423,146 +400,45 @@ defmodule Herbrand.Link do
   end
 
   # ---------------------------------------------------------------------------
-  # Shared relations: an input, or declared where first derived
+  # Shared relations: an input where nothing derives them
   # ---------------------------------------------------------------------------
 
   # The statements with each shared relation nothing derives made an
-  # input (`mutable`, an `input` after it) and each one something
-  # derives put where the program derives it; the origins in that order
-  # (an added `input` has its relation's); the names of the relations
-  # made inputs; and where each moved declaration is written, by its
-  # index.
-  defp shared(statements, origins, chains, entry) do
+  # input (`mutable`, an `input` after it), the origins in that order (an
+  # added `input` has its relation's), and the names of the relations
+  # made inputs.
+  defp shared(statements, origins, entry) do
     if Enum.any?(statements, &match?(%IR.Relation{shared: true}, &1)) do
       derived = derived(statements, entry)
       given = for %IR.Input{relation: name} <- statements, into: MapSet.new(), do: key(name)
-      first = first_derivations(statements)
-      at = %{origins: origins, chains: List.to_tuple(chains)}
 
-      # Each statement with what is written after it, or `nil` for one
-      # that is moved: those are gathered by the index they go before.
-      {entries, {before, computed}} =
+      {entries, computed} =
         statements
         |> Enum.zip(Tuple.to_list(origins))
-        |> Enum.with_index()
-        |> Enum.map_reduce({%{}, []}, fn
-          {{%IR.Relation{shared: true, name: name} = relation, origin}, _index},
-          {before, computed} ->
+        |> Enum.flat_map_reduce([], fn
+          {%IR.Relation{shared: true, name: name} = relation, origin} = entry, computed ->
             cond do
               MapSet.member?(derived, key(name)) ->
-                case Map.fetch(first, key(name)) do
-                  {:ok, deriving} ->
-                    {index, place} = derivation_site(deriving, elem(origin, 0), at)
-                    moved = {relation, origin, place}
-                    {nil, {Map.update(before, index, [moved], &(&1 ++ [moved])), computed}}
-
-                  # Derived only inside components: where it is declared.
-                  :error ->
-                    {{{relation, origin}, []}, {before, computed}}
-                end
+                {[entry], computed}
 
               # The module marks it itself: only the mode is the linker's.
               MapSet.member?(given, key(name)) ->
-                {{{%{relation | mode: :mutable}, origin}, []}, {before, [name | computed]}}
+                {[{%{relation | mode: :mutable}, origin}], [name | computed]}
 
               true ->
                 input = {%IR.Input{relation: name}, origin}
-                {{{%{relation | mode: :mutable}, origin}, [input]}, {before, [name | computed]}}
+                {[{%{relation | mode: :mutable}, origin}, input], [name | computed]}
             end
 
-          {entry, _index}, acc ->
-            {{entry, []}, acc}
+          entry, computed ->
+            {[entry], computed}
         end)
 
-      placed =
-        entries
-        |> Enum.with_index()
-        |> Enum.flat_map(fn {entry, index} ->
-          moved =
-            for {relation, origin, place} <- Map.get(before, index, []),
-                do: {relation, origin, place}
-
-          case entry do
-            nil -> moved
-            {entry, after_it} -> moved ++ [entry | after_it]
-          end
-        end)
-
-      moved =
-        for {{_relation, _origin, place}, index} <- Enum.with_index(placed),
-            into: %{},
-            do: {index, place}
-
-      {statements, origins} =
-        placed |> Enum.map(&{elem(&1, 0), elem(&1, 1)}) |> Enum.unzip()
-
-      {statements, List.to_tuple(origins), Enum.reverse(computed), moved}
+      {statements, origins} = Enum.unzip(entries)
+      {statements, List.to_tuple(origins), Enum.reverse(computed)}
     else
-      {statements, origins, [], %{}}
+      {statements, origins, []}
     end
-  end
-
-  # Where the declaration of a relation `declaring` declares goes, for
-  # the statement at `deriving` that first derives it: the index of the
-  # statement it is put before, and the module and statement of that
-  # module it is written before. That is the deriving statement itself
-  # when its module includes `declaring`, else the include that brought
-  # the statement in, in the nearest includer that does; the entry
-  # module's include, at the last, since the entry reaches every module.
-  defp derivation_site(deriving, declaring, at) do
-    {module, [local]} = elem(at.origins, deriving)
-    chain = elem(at.chains, deriving)
-
-    if reaches?(module, declaring) do
-      {deriving, {module, local}}
-    else
-      {{includer, include}, through} =
-        chain
-        |> Enum.with_index()
-        |> Enum.find(List.last(Enum.with_index(chain)), fn {{includer, _include}, _depth} ->
-          reaches?(includer, declaring)
-        end)
-
-      # The first statement brought in through that include: the chain of
-      # each one that was ends as this one's does from there on.
-      suffix = Enum.drop(chain, through)
-
-      first =
-        Enum.find(0..(tuple_size(at.chains) - 1)//1, fn index ->
-          List.starts_with?(Enum.reverse(elem(at.chains, index)), Enum.reverse(suffix))
-        end)
-
-      {first, {includer, include}}
-    end
-  end
-
-  # Whether `module` is `target` or includes it, directly or not.
-  defp reaches?(module, target), do: reaches?([module], target, %{})
-
-  defp reaches?([], _target, _seen), do: false
-  defp reaches?([target | _rest], target, _seen), do: true
-
-  defp reaches?([module | rest], target, seen) when is_map_key(seen, module),
-    do: reaches?(rest, target, seen)
-
-  defp reaches?([module | rest], target, seen),
-    do: reaches?(module.__herbrand__(:includes) ++ rest, target, Map.put(seen, module, true))
-
-  # The index of the first top-level fact or rule that derives each
-  # relation, by the relation's key.
-  defp first_derivations(statements) do
-    statements
-    |> Enum.with_index()
-    |> Enum.reduce(%{}, fn
-      {%IR.Fact{relation: name}, index}, first ->
-        Map.put_new(first, key(name), index)
-
-      {%IR.Rule{heads: heads, extends_input: false}, index}, first ->
-        Enum.reduce(heads, first, &Map.put_new(&2, key(&1.relation), index))
-
-      _other, first ->
-        first
-    end)
   end
 
   # The relations the program derives, by key: of a fact, or the head of
