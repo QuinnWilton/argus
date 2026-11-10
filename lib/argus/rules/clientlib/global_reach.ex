@@ -17,7 +17,7 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
   A :global call on init/1's stack holds up supervisor startup. This complements RPC
   tracking in init_phase.dl.
   """
-  relation global_call_during_init(init: symbol, site: symbol)
+  relation global_call_during_init(init: func_id, site: symbol)
 
   rule global_call_during_init(init, site) do
     init_function(func: init)

@@ -27,7 +27,7 @@ defmodule Argus.Rules.Clientlib.Imports do
   include Argus.Rules.Project
 
   @doc "Call graph, derived once by stage0.dl."
-  relation call_edge(caller: symbol, callee: symbol), mode: :mutable
+  relation call_edge(caller: func_id, callee: symbol), mode: :mutable
   input call_edge
 
   @doc """
@@ -35,8 +35,8 @@ defmodule Argus.Rules.Clientlib.Imports do
   providing finding anchors without reading remote_call.
   """
   relation call_site(
-             id: symbol,
-             caller: symbol,
+             id: instr_id,
+             caller: func_id,
              callee_mod: symbol,
              callee_func: symbol,
              arity: number
@@ -49,18 +49,18 @@ defmodule Argus.Rules.Clientlib.Imports do
   Stage-0 as well: call-graph edges with at least one site that is not
   control-dependent on a branch in the caller.
   """
-  relation unconditional_call_edge(caller: symbol, callee: symbol), mode: :mutable
+  relation unconditional_call_edge(caller: func_id, callee: symbol), mode: :mutable
   input unconditional_call_edge
 
   @doc "The message tag each GenServer.call/cast site sends (stage 0)."
-  relation call_tag(id: symbol, caller: symbol, kind: symbol, tag: symbol), mode: :mutable
+  relation call_tag(id: instr_id, caller: func_id, kind: symbol, tag: symbol), mode: :mutable
   input call_tag
 
   @doc """
   The shape of the message each call_tag site sends: 0 for the bare
   atom, N for an N-tuple tagged with it (stage 0).
   """
-  relation call_tag_arity(id: symbol, arity: number), mode: :mutable
+  relation call_tag_arity(id: instr_id, arity: number), mode: :mutable
   input call_tag_arity
 
   # Which literals each parameter may hold, derived once by values.dl.
@@ -70,21 +70,21 @@ defmodule Argus.Rules.Clientlib.Imports do
   The function each call handed a fun calls (stage 0, from fun_handed):
   the caller, the fun, and the callee (`mod:func/arity`).
   """
-  relation fun_handed_to(caller: symbol, fun: symbol, callee: symbol), mode: :mutable
+  relation fun_handed_to(caller: func_id, fun: func_id, callee: symbol), mode: :mutable
   input fun_handed_to
 
   @doc """
   The funs a function builds, closures and local captures alike (stage
   0, from closure_def).
   """
-  relation fun_built(caller: symbol, fun: symbol), mode: :mutable
+  relation fun_built(caller: func_id, fun: func_id), mode: :mutable
   input fun_built
 
   @doc """
   The staged instruction where func calls project function callee. Use it to anchor
   function-level findings without reading remote_call.
   """
-  relation call_instr(func: symbol, callee: symbol, id: symbol)
+  relation call_instr(func: func_id, callee: func_id, id: instr_id)
 
   rule call_instr(f, g, id) do
     call_site(id: id, caller: f, callee_mod: mod, callee_func: name, arity: arity)
@@ -93,7 +93,7 @@ defmodule Argus.Rules.Clientlib.Imports do
   end
 
   @doc "A function and the module it is defined in."
-  relation in_module(func: symbol, mod: symbol)
+  relation in_module(func: func_id, mod: symbol)
 
   rule in_module(f, m), do: function_def(func: f, mod: m)
 

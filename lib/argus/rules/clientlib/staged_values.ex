@@ -14,7 +14,7 @@ defmodule Argus.Rules.Clientlib.StagedValues do
   `func` holds, from some caller, through any chain of callers passing it
   on unchanged.
   """
-  relation param_value(func: symbol, pos: symbol, value: symbol), mode: :mutable
+  relation param_value(func: func_id, pos: symbol, value: symbol), mode: :mutable
   input param_value
 
   @doc """
@@ -22,7 +22,7 @@ defmodule Argus.Rules.Clientlib.StagedValues do
   caller is seen, and each hands a literal or a parameter whose own set
   is complete. A parameter with no row may hold a value no literal names.
   """
-  relation param_complete(func: symbol, pos: symbol), mode: :mutable
+  relation param_complete(func: func_id, pos: symbol), mode: :mutable
   input param_complete
 
   @doc """
@@ -30,11 +30,11 @@ defmodule Argus.Rules.Clientlib.StagedValues do
   `pos`: its own literal, or one the parameter it passes on, or a result
   it hands on, may hold.
   """
-  relation arg_value(caller: symbol, callee: symbol, pos: symbol, value: symbol), mode: :mutable
+  relation arg_value(caller: func_id, callee: func_id, pos: symbol, value: symbol), mode: :mutable
   input arg_value
 
   @doc "Every value `caller` hands `callee` at `pos` is an arg_value."
-  relation arg_complete(caller: symbol, callee: symbol, pos: symbol), mode: :mutable
+  relation arg_complete(caller: func_id, callee: func_id, pos: symbol), mode: :mutable
   input arg_complete
 
   @doc """
@@ -43,8 +43,14 @@ defmodule Argus.Rules.Clientlib.StagedValues do
   through any chain of calls passing it on unchanged: the caller a rule
   credits the value to.
   """
-  relation param_origin(func: symbol, pos: symbol, caller: symbol, site: symbol, value: symbol),
-    mode: :mutable
+  relation param_origin(
+             func: func_id,
+             pos: symbol,
+             caller: func_id,
+             site: instr_id,
+             value: symbol
+           ),
+           mode: :mutable
 
   input param_origin
 

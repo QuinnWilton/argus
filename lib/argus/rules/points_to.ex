@@ -136,9 +136,9 @@ defmodule Argus.Rules.PointsTo do
   monitors and links, which only signals.dl reads.
   """
   relation staged_process_call(
-             func: symbol,
-             anchor: symbol,
-             site: symbol,
+             func: func_id,
+             anchor: instr_id,
+             site: instr_id,
              api_kind: symbol,
              process: symbol
            )
@@ -151,9 +151,9 @@ defmodule Argus.Rules.PointsTo do
   output staged_process_call, file: "process_call.facts"
 
   relation process_signal(
-             func: symbol,
-             anchor: symbol,
-             site: symbol,
+             func: func_id,
+             anchor: instr_id,
+             site: instr_id,
              signal: symbol,
              process: symbol
            )
@@ -174,7 +174,7 @@ defmodule Argus.Rules.PointsTo do
   otherwise never needs; a rule that asks about other variables adds
   them here.
   """
-  relation var_process(func: symbol, var_kind: symbol, var: symbol, process: symbol)
+  relation var_process(func: func_id, var_kind: symbol, var: symbol, process: symbol)
 
   rule var_process(func: h, var_kind: sk, var: s, process: p) do
     handler_function(func: h)
@@ -193,7 +193,7 @@ defmodule Argus.Rules.PointsTo do
 
   output var_process, file: "var_process.facts"
 
-  relation var_table(func: symbol, var_kind: symbol, var: symbol, table: symbol)
+  relation var_table(func: func_id, var_kind: symbol, var: symbol, table: symbol)
 
   rule var_table(func: f, var_kind: sk, var: s, table: t) do
     table_use(func: f, var_kind: sk, var: s)

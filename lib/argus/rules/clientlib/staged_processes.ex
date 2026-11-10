@@ -21,7 +21,7 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   relation supervised_process(process: symbol, supervisor: symbol, pos: number), mode: :mutable
   input supervised_process
 
-  relation private_process(process: symbol, func: symbol, site: symbol), mode: :mutable
+  relation private_process(process: symbol, func: func_id, site: instr_id), mode: :mutable
   input private_process
 
   relation process(process: symbol), mode: :mutable
@@ -36,9 +36,9 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   PID-receiving helper at anchor. Signals are staged separately.
   """
   relation process_call(
-             func: symbol,
-             anchor: symbol,
-             site: symbol,
+             func: func_id,
+             anchor: instr_id,
+             site: instr_id,
              api_kind: symbol,
              process: symbol
            ),
@@ -50,13 +50,13 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   The call, cast or send at `id` in `func` may target `proc`, whoever
   supplies it.
   """
-  relation call_site_target(id: symbol, func: symbol, api_kind: symbol, process: symbol),
+  relation call_site_target(id: instr_id, func: func_id, api_kind: symbol, process: symbol),
     mode: :mutable
 
   input call_site_target
 
   @doc "A synchronous call that is provably to the calling process itself."
-  relation self_call(func: symbol, site: symbol), mode: :mutable
+  relation self_call(func: func_id, site: instr_id), mode: :mutable
   input self_call
 
   @doc """
@@ -64,12 +64,12 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   ETS operands. Do not export intermediate terms or arbitrary var_points_to rows. New
   variable demands must be added to points_to.dl.
   """
-  relation var_process(func: symbol, var_kind: symbol, var: symbol, process: symbol),
+  relation var_process(func: func_id, var_kind: symbol, var: symbol, process: symbol),
     mode: :mutable
 
   input var_process
 
-  relation var_table(func: symbol, var_kind: symbol, var: symbol, table: symbol), mode: :mutable
+  relation var_table(func: func_id, var_kind: symbol, var: symbol, table: symbol), mode: :mutable
   input var_table
 
   @doc """
@@ -99,7 +99,7 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   and the tasks whose handle goes where value flow does not follow it
   (clientlib/task_handles.dl).
   """
-  relation task_handled(func: symbol, site: symbol, operation: symbol, process: symbol),
+  relation task_handled(func: func_id, site: instr_id, operation: symbol, process: symbol),
     mode: :mutable
 
   input task_handled
@@ -111,7 +111,7 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   `func` waits on the task started at `start`, which runs `runs`: an await, yield or
   await_many it makes is handed that task (see runs_elsewhere.dl).
   """
-  relation awaits_task(func: symbol, start: symbol, runs: symbol)
+  relation awaits_task(func: func_id, start: instr_id, runs: symbol)
 
   rule awaits_task(f, start, g) do
     task_handled(func: f, operation: op, process: p)
@@ -125,14 +125,14 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   Everything that goes to a process: a call, cast or send; signals.dl
   adds the signals.
   """
-  relation pid_use(id: symbol, func: symbol, kind: symbol, var_kind: symbol, var: symbol)
+  relation pid_use(id: instr_id, func: func_id, kind: symbol, var_kind: symbol, var: symbol)
 
   rule pid_use(id: id, func: f, kind: kind, var_kind: sk, var: s) do
     process_call_var(id: id, func: f, api_kind: kind, var_kind: sk, var: s)
   end
 
   @doc "`func` calls or casts to `proc`, itself or through a helper."
-  relation call_target(func: symbol, api_kind: symbol, process: symbol)
+  relation call_target(func: func_id, api_kind: symbol, process: symbol)
 
   rule call_target(f, kind, p), do: process_call(func: f, api_kind: kind, process: p)
 

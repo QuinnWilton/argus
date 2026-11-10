@@ -87,7 +87,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   file opened through an io server, a call into code the program does not hold, or a
   call through a fun or a computed MFA (not a field access, `dot_dispatch`).
   """
-  relation may_link(func: symbol)
+  relation may_link(func: func_id)
 
   rule may_link(f) do
     remote_call(caller: f, func: name)
@@ -136,7 +136,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   A process no behaviour runs traps exits, and none of the receives its
   loop runs can take the {:EXIT, ...}.
   """
-  relation exit_without_receive(mod: symbol, trap: symbol)
+  relation exit_without_receive(mod: symbol, trap: func_id)
 
   rule exit_without_receive(mod, trap) do
     traps_in_own_loop(mod, trap)
@@ -149,7 +149,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   The trap at `trap`, a function of `mod`'s, is one no behaviour's loop
   answers (trap_loop_candidate).
   """
-  relation traps_in_own_loop(mod: symbol, trap: symbol)
+  relation traps_in_own_loop(mod: symbol, trap: func_id)
 
   rule traps_in_own_loop(mod, trap) do
     trap_loop_candidate(trap)

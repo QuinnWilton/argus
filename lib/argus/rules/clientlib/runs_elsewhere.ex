@@ -19,14 +19,14 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   (stage 0's fun_built: a closure or a local capture) or hands on (fun_ref).
   `starts_a_process` identifies non-server starts that run the supplied function.
   """
-  relation starts_a_process(call: symbol)
+  relation starts_a_process(call: instr_id)
 
   rule starts_a_process(call) do
     process_start(id: call, kind: kind)
     kind != "server"
   end
 
-  relation runs_elsewhere(func: symbol, callee: symbol)
+  relation runs_elsewhere(func: func_id, callee: symbol)
 
   rule runs_elsewhere(f, g) do
     process_start(func: f, kind: kind, runs: g)
@@ -39,7 +39,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   A function may both start a fun elsewhere and invoke it inline. Preserve
   compiler-resolved direct calls to the closure as same-stack edges.
   """
-  relation calls_fun(func: symbol)
+  relation calls_fun(func: func_id)
 
   rule calls_fun(f), do: dynamic_call(caller: f, kind: "call_fun")
 
@@ -75,7 +75,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   (`&start_transport/3`) is a fun value as a closure is: kept as a
   Keyword.get default, it runs when something calls it, not here.
   """
-  relation fun_edge(func: symbol, fun: symbol)
+  relation fun_edge(func: func_id, fun: func_id)
 
   rule fun_edge(f, g), do: fun_built(f, g)
   rule fun_edge(f, g), do: fun_ref(f, g)
@@ -84,7 +84,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   Known fun consumers either start a process ("start") or register the fun for later
   execution elsewhere ("keep"). Unknown consumers may invoke it on the caller's stack.
   """
-  relation fun_sink(callee: symbol, how: symbol)
+  relation fun_sink(callee: func_id, how: symbol)
 
   rule fun_sink(h, "start") do
     process_start(func: h, kind: kind, runs: "dynamic")
@@ -104,7 +104,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
         ]
 
   @doc "func hands g to a call that may run it on func's stack."
-  relation runs_handed(func: symbol, fun: symbol)
+  relation runs_handed(func: func_id, fun: func_id)
 
   rule runs_handed(f, g) do
     fun_handed_to(f, g, h)
@@ -112,7 +112,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   end
 
   @doc "A fun func builds and hands to no call: into a term."
-  relation held_closure(func: symbol, closure: symbol)
+  relation held_closure(func: func_id, closure: func_id)
 
   rule held_closure(f, g) do
     hands_funs_off(f)
@@ -120,7 +120,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
     not fun_handed_to(caller: f, fun: g)
   end
 
-  relation hands_funs_off(func: symbol)
+  relation hands_funs_off(func: func_id)
 
   rule hands_funs_off(f) do
     process_start(func: f, kind: kind, runs: "dynamic")

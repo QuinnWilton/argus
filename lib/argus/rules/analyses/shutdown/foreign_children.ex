@@ -11,8 +11,8 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   relation foreign_dynamic_children(
              mod: symbol,
              supervisor: symbol,
-             via: symbol,
-             site: symbol,
+             via: func_id,
+             site: instr_id,
              supervisor_site: symbol
            )
 
@@ -22,7 +22,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   A process starts children onto a supervisor in another tree, and its
   terminate/2 does not stop them: they outlive the process's own tree.
   """
-  relation children_left_behind(mod: symbol, supervisor: symbol, start: symbol)
+  relation children_left_behind(mod: symbol, supervisor: symbol, start: func_id)
 
   rule children_left_behind(mod, sup, start) do
     starts_children_under(mod, sup, start)
@@ -142,7 +142,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   Require a start function outside the supervisor's module. Its own start API may
   intentionally offer shared child ownership to callers.
   """
-  relation started_from_outside(start: symbol, supervisor: symbol)
+  relation started_from_outside(start: func_id, supervisor: symbol)
 
   rule started_from_outside(start, sup) do
     dynamic_child(supervisor: sup, caller_func: start)
@@ -214,7 +214,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   end
 
   @doc "The stop at `id` in `func` may end a process running `child`."
-  relation stop_lands_on(id: symbol, func: symbol, child: symbol)
+  relation stop_lands_on(id: instr_id, func: func_id, child: symbol)
 
   rule stop_lands_on(id, f, child) do
     signal_target(id: id, func: f, signal: "stop", process: p)
@@ -249,7 +249,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   Each process whose callback `entry` reaches a reported start: one finding per start,
   every process that makes it named beside it.
   """
-  relation foreign_children_starter(via: symbol, site: symbol, mod: symbol, entry: symbol)
+  relation foreign_children_starter(via: func_id, site: instr_id, mod: symbol, entry: symbol)
   output foreign_children_starter
 
   rule foreign_children_starter(via: start, site: site, mod: mod, entry: c) do
@@ -259,7 +259,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   end
 
   @doc "The DynamicSupervisor.start_child call in `func`."
-  relation dynamic_start_site(func: symbol, id: symbol)
+  relation dynamic_start_site(func: func_id, id: instr_id)
 
   rule dynamic_start_site(f, id) do
     call_site(id: id, caller: f, callee_mod: "DynamicSupervisor", callee_func: "start_child")
@@ -269,7 +269,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   A start with no DynamicSupervisor.start_child instruction (a
   Task.Supervisor start) anchors at its function, the site empty.
   """
-  relation dynamic_start_site_or_empty(func: symbol, site: symbol)
+  relation dynamic_start_site_or_empty(func: symbol, site: instr_id)
 
   rule dynamic_start_site_or_empty(f, id), do: dynamic_start_site(f, id)
 

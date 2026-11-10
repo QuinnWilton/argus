@@ -10,7 +10,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
 
   use Herbrand.Rules
 
-  relation exit_guarded(call: symbol)
+  relation exit_guarded(call: instr_id)
 
   rule exit_guarded(call), do: covered_by_catch(call: call, class: "exit")
 
@@ -43,7 +43,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   The call that invokes a function value, either through a receiving API such as
   Enum.each or a resolved apply.
   """
-  relation fun_site(func: symbol, callee: symbol, id: symbol)
+  relation fun_site(func: func_id, callee: func_id, id: instr_id)
 
   rule fun_site(f, g, id), do: fun_handed(id: id, caller: f, callee: g)
   rule fun_site(f, g, id), do: resolved_apply(id, f, g)
@@ -52,7 +52,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   The call waiting on mod, resolved directly, by message tag, or through a passed
   synchronous-API fun. For a fun, use its receiving call for try coverage.
   """
-  relation wait_site(func: symbol, mod: symbol, id: symbol)
+  relation wait_site(func: symbol, mod: symbol, id: instr_id)
 
   rule wait_site(f, m, id), do: sync_site(f, m, id)
 
@@ -79,7 +79,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   (`fun_site`); use function-wide catches only when no such site exists. Spawned funs
   are outside terminate's exception scope. Funs enter without a tracked reason.
   """
-  relation stop_path(terminate: symbol, func: symbol, pos: number, first: symbol)
+  relation stop_path(terminate: func_id, func: symbol, pos: number, first: instr_id)
 
   rule stop_path(terminate: t, func: t, pos: 0, first: ""), do: is_terminate(func: t)
 
@@ -89,10 +89,10 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
 
   @doc "Calls one or more from terminate, at the fewest calls."
   relation stop_step(
-             terminate: symbol,
+             terminate: func_id,
              func: symbol,
              pos: number,
-             first: symbol,
+             first: instr_id,
              depth: min(number)
            )
 
@@ -122,7 +122,13 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   An unguarded shutdown-path call from func to callee, forwarding the shutdown reason
   from pos to arg when applicable.
   """
-  relation stop_call_edge(func: symbol, pos: number, callee: symbol, arg: number, call: symbol)
+  relation stop_call_edge(
+             func: func_id,
+             pos: number,
+             callee: func_id,
+             arg: number,
+             call: instr_id
+           )
 
   rule stop_call_edge(func: f, pos: pos, callee: g, arg: arg, call: call) do
     stop_path(func: f, pos: pos)
@@ -139,7 +145,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   unguarded, and same-process. Without such a call, require no function-wide exit
   handler.
   """
-  relation stop_fun_edge(func: symbol, pos: number, callee: symbol)
+  relation stop_fun_edge(func: func_id, pos: number, callee: symbol)
 
   rule stop_fun_edge(f, pos, g) do
     stop_path(func: f, pos: pos)
@@ -165,7 +171,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   only a function-level dependency is available and no exit catch exists there.
   Reason-aware client APIs count only if their :shutdown path waits.
   """
-  relation stop_wait(terminate: symbol, func: symbol, mod: symbol, site: symbol)
+  relation stop_wait(terminate: func_id, func: symbol, mod: symbol, site: instr_id)
 
   rule stop_wait(terminate: t, func: f, mod: m, site: id) do
     stop_path(terminate: t, func: f, pos: pos)
@@ -198,11 +204,11 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   mod's client API `api` (genserver_sync_api) as argument `arg`.
   """
   relation api_handed(
-             func: symbol,
+             func: func_id,
              pos: number,
-             id: symbol,
+             id: instr_id,
              mod: symbol,
-             api: symbol,
+             api: func_id,
              arg: number
            )
 
@@ -217,13 +223,13 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   Follow mod's client API with :shutdown in parameter pos. Retain only selected calls
   while forwarding the reason; calls losing it enter with all clauses possible.
   """
-  relation api_waits_holding(func: symbol, pos: number, mod: symbol)
+  relation api_waits_holding(func: func_id, pos: number, mod: symbol)
 
   @doc """
   What api_waits_holding is asked of: the APIs a stop's call hands the
   reason to, and what they hand it on to.
   """
-  relation holding_asked(func: symbol, pos: number, mod: symbol)
+  relation holding_asked(func: func_id, pos: number, mod: symbol)
 
   rule holding_asked(g, arg, m), do: api_handed(mod: m, api: g, arg: arg)
 
@@ -272,7 +278,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   `func` is a function of mod's that makes a synchronous call, or reaches
   one (reaches_sync_caller_in, calls.dl), whatever it holds.
   """
-  relation sync_caller_in(func: symbol, mod: symbol)
+  relation sync_caller_in(func: func_id, mod: symbol)
 
   rule sync_caller_in(h, m) do
     function_def(func: h, mod: m)
@@ -295,8 +301,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
              kind: symbol,
              via: symbol,
              supervisor: symbol,
-             handler: symbol,
-             site: symbol,
+             handler: func_id,
+             site: instr_id,
              supervisor_site: symbol
            )
 
@@ -320,7 +326,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   """
   relation call_to_stopped_sibling(
              mod: symbol,
-             terminate: symbol,
+             terminate: func_id,
              via: symbol,
              sibling: symbol,
              supervisor: symbol
@@ -345,7 +351,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   """
   relation call_to_crashed_sibling(
              mod: symbol,
-             terminate: symbol,
+             terminate: func_id,
              via: symbol,
              sibling: symbol,
              supervisor: symbol
@@ -370,7 +376,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   """
   relation call_to_sibling_in_unknown_order(
              mod: symbol,
-             terminate: symbol,
+             terminate: func_id,
              via: symbol,
              sibling: symbol,
              supervisor: symbol
@@ -392,7 +398,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   During shutdown, mod waits on other without catching exits. `via` identifies
   terminate/2 or the helper making the wait.
   """
-  relation terminate_waits_unguarded(mod: symbol, terminate: symbol, via: symbol, other: symbol)
+  relation terminate_waits_unguarded(mod: symbol, terminate: func_id, via: symbol, other: symbol)
 
   rule terminate_waits_unguarded(mod: mod, terminate: t, via: via, other: other) do
     is_terminate(t, mod)
@@ -541,10 +547,10 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   instruction, use terminate itself unless the anonymous helper's location already
   supplies the anchor.
   """
-  relation terminate_path(handler: symbol, via: symbol, call: symbol)
+  relation terminate_path(handler: func_id, via: symbol, call: instr_id)
   output terminate_path
 
-  relation terminate_step(handler: symbol, via: symbol, call: symbol)
+  relation terminate_step(handler: func_id, via: symbol, call: instr_id)
 
   rule terminate_step(t, via, call) do
     teardown_touches_sibling(phase: "terminate", via: via, handler: t)
@@ -552,7 +558,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
     call != ""
   end
 
-  relation terminate_stepped(handler: symbol, via: symbol)
+  relation terminate_stepped(handler: func_id, via: symbol)
 
   rule terminate_stepped(t, via), do: terminate_step(handler: t, via: via)
 
@@ -569,7 +575,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   The helper is an anonymous function written inside terminate/2
   (`M:-terminate/2-fun-0-/1`): its line is inside terminate/2's source.
   """
-  relation closure_in_terminate(handler: symbol, via: symbol)
+  relation closure_in_terminate(handler: func_id, via: symbol)
 
   rule closure_in_terminate(t, via) do
     teardown_touches_sibling(phase: "terminate", via: via, handler: t)

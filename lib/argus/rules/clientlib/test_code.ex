@@ -14,7 +14,7 @@ defmodule Argus.Rules.Clientlib.TestCode do
 
   rule test_module(m), do: tooling(mod: m, basis: "test_support")
 
-  relation test_code(func: symbol)
+  relation test_code(func: func_id)
 
   rule test_code(f) do
     function_def(func: f, mod: m)

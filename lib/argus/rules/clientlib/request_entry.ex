@@ -10,7 +10,7 @@ defmodule Argus.Rules.Clientlib.RequestEntry do
   # Callbacks receiving externally controlled data. Preserve kind in findings to identify
   # the entry surface reaching the sink.
 
-  relation request_entry(func: symbol, kind: symbol)
+  relation request_entry(func: func_id, kind: symbol)
 
   # Plug.call/2 receives the conn. A Phoenix controller is a Plug too, but
   # its call/2 reaches its actions only through an apply (below).
@@ -106,7 +106,7 @@ defmodule Argus.Rules.Clientlib.RequestEntry do
   # Identify only parameters carrying external data. Exclude application-owned LiveView
   # sockets, Plug options and endpoint-signed mount sessions.
 
-  relation request_param(func: symbol, pos: number)
+  relation request_param(func: func_id, pos: number)
 
   # The conn: params, headers, body, cookies, path.
   rule request_param(func, 0), do: request_entry(func, "plug")

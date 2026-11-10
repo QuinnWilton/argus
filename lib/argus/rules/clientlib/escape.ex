@@ -36,7 +36,7 @@ defmodule Argus.Rules.Clientlib.Escape do
     The call at `call` hands `func` a fun that runs `callee` (a closure,
     a fun reference, an apply the facts resolve).
     """
-    relation handed(func: symbol, callee: symbol, call: symbol)
+    relation handed(func: func_id, callee: func_id, call: instr_id)
 
     rule handed(f, g, id), do: fun_handed(id: id, caller: f, callee: g)
     rule handed(f, g, id), do: resolved_apply(id, f, g)
@@ -46,7 +46,7 @@ defmodule Argus.Rules.Clientlib.Escape do
     matching handler anywhere. The wrapper-level fallback is coarse because execution
     sites inside it are unknown.
     """
-    relation runs_handed_guarded(call: symbol, func: symbol, raise: symbol)
+    relation runs_handed_guarded(call: instr_id, func: func_id, raise: symbol)
 
     rule runs_handed_guarded(c, f, r) do
       raise_asked(r)
@@ -65,7 +65,7 @@ defmodule Argus.Rules.Clientlib.Escape do
     A site-less same-process edge permits raise if any invoking call is unguarded, or
     if no call is known and f has no matching handler.
     """
-    relation open_fun_edge(func: symbol, callee: symbol, raise: symbol)
+    relation open_fun_edge(func: func_id, callee: symbol, raise: symbol)
 
     rule open_fun_edge(f, g, r) do
       raise_asked(r)
@@ -91,10 +91,10 @@ defmodule Argus.Rules.Clientlib.Escape do
     catches raise.
     """
     relation reaches(
-               root: symbol,
+               root: func_id,
                raise: symbol,
                callee: symbol,
-               first: symbol,
+               first: instr_id,
                depth: min(number)
              )
 

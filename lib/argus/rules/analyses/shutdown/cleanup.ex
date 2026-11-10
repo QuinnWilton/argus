@@ -28,7 +28,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   at process exit are excluded. Follow only calls reachable with reason :shutdown;
   cleanup for other stop reasons is not expected on this path.
   """
-  relation runs_on_shutdown(terminate: symbol, callee: symbol)
+  relation runs_on_shutdown(terminate: func_id, callee: symbol)
 
   rule runs_on_shutdown(t, g) do
     terminate_callback(func: t)
@@ -56,7 +56,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   terminate/2 performs cleanup, but the server does not trap exits, so supervisor
   shutdown skips it. Unknown trap flags (may_trap) suppress this finding.
   """
-  relation skipped_cleanup(mod: symbol, terminate: symbol, cleanup: symbol)
+  relation skipped_cleanup(mod: symbol, terminate: func_id, cleanup: instr_id)
 
   rule skipped_cleanup(mod, terminate, cleanup) do
     terminate_callback(func: terminate, mod: mod)
@@ -68,7 +68,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   Cleanup at write has effects beyond the process's lifetime. Exclude resources the
   runtime automatically releases on exit.
   """
-  relation does_cleanup(terminate: symbol, write: symbol)
+  relation does_cleanup(terminate: func_id, write: instr_id)
 
   rule does_cleanup(terminate, write) do
     writes_on_shutdown(terminate, write)
@@ -80,7 +80,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   A cleanup write reachable during supervisor shutdown, directly in terminate/2 or
   through terminate_reach helpers.
   """
-  relation writes_on_shutdown(terminate: symbol, write: symbol)
+  relation writes_on_shutdown(terminate: func_id, write: instr_id)
 
   rule writes_on_shutdown(t, id) do
     terminate_callback(func: t)
@@ -99,7 +99,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   The call's effect leaves the process and stays done when it exits
   (durable_effect, effect_model.dl).
   """
-  relation outlasts_process(call: symbol)
+  relation outlasts_process(call: instr_id)
 
   rule outlasts_process(id) do
     impure_call(id: id, category: category)
@@ -110,7 +110,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   Automatic release includes APIs in released_at_exit and writes to an owner-held ETS
   table that dies with the process. Classify the concrete call's effect API.
   """
-  relation released_by_exit(call: symbol, terminate: symbol)
+  relation released_by_exit(call: instr_id, terminate: func_id)
 
   rule released_by_exit(id, t) do
     writes_on_shutdown(t, id)
@@ -129,7 +129,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   preserves them. This includes table deletion. Unknown names, other owners, and
   heir-backed tables may survive, so their writes remain cleanup.
   """
-  relation own_table_released(mod: symbol, id: symbol)
+  relation own_table_released(mod: symbol, id: instr_id)
 
   rule own_table_released(mod, id) do
     cleanup_candidate(mod, id)
@@ -138,7 +138,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   end
 
   @doc "An ETS call terminate/2's cleanup rules ask about."
-  relation cleanup_candidate(mod: symbol, id: symbol)
+  relation cleanup_candidate(mod: symbol, id: instr_id)
 
   rule cleanup_candidate(mod, id) do
     terminate_callback(func: t, mod: mod)
@@ -186,7 +186,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
              kind: symbol,
              category: symbol,
              api: symbol,
-             via: symbol
+             via: func_id
            )
 
   output cleanup_defect
@@ -213,7 +213,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   A non-trapping server's terminate/2 contains unclassified work but no known cleanup.
   Supervisor shutdown may skip required cleanup.
   """
-  relation unclear_cleanup(mod: symbol, terminate: symbol, work: symbol)
+  relation unclear_cleanup(mod: symbol, terminate: func_id, work: instr_id)
 
   rule unclear_cleanup(mod, terminate, work) do
     terminate_callback(func: terminate, mod: mod)
@@ -227,7 +227,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   cleanup traversal. Exclude structural helper calls such as constructing structs or
   messages.
   """
-  relation does_unclassified_work(terminate: symbol, work: symbol)
+  relation does_unclassified_work(terminate: func_id, work: instr_id)
 
   rule does_unclassified_work(t, id) do
     terminate_callback(func: t)
@@ -274,7 +274,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   A trapping server's terminate/2 performs unbounded cleanup, which may exceed the
   supervisor's shutdown timeout.
   """
-  relation truncated_cleanup(mod: symbol, terminate: symbol, cleanup: symbol)
+  relation truncated_cleanup(mod: symbol, terminate: func_id, cleanup: instr_id)
 
   rule truncated_cleanup(mod, terminate, cleanup) do
     terminate_callback(func: terminate, mod: mod)
@@ -287,7 +287,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   The call has no bound of its own inside the shutdown timeout: network
   and port calls (slow_effect, effect_model.dl).
   """
-  relation unbounded(call: symbol)
+  relation unbounded(call: instr_id)
 
   rule unbounded(id) do
     impure_call(id: id, category: category)
@@ -311,7 +311,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   Every call a cleanup_defect finding is about, where it is: the frames
   of the module's finding of that kind.
   """
-  relation cleanup_site(mod: symbol, kind: symbol, api: symbol, via: symbol, site: symbol)
+  relation cleanup_site(mod: symbol, kind: symbol, api: symbol, via: func_id, site: instr_id)
   output cleanup_site
 
   rule cleanup_site(mod: mod, kind: "never_runs", api: api, via: via, site: id) do

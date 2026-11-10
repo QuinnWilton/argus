@@ -37,7 +37,7 @@ defmodule Argus.Rules.Clientlib.SqlInjection do
   generated interpolation, an application definition, or a mixed definition
   does not satisfy this boundary classification.
   """
-  relation generated_sql_delegate(id: symbol, func: symbol)
+  relation generated_sql_delegate(id: instr_id, func: func_id)
 
   rule generated_sql_delegate(id, func) do
     macro_written(func)
@@ -53,7 +53,7 @@ defmodule Argus.Rules.Clientlib.SqlInjection do
     call_arg_forward(caller: func, callee: callee, arg_pos: 3, forward_pos: 2)
   end
 
-  relation multiple_sql_delegate_calls(func: symbol, name: symbol)
+  relation multiple_sql_delegate_calls(func: func_id, name: symbol)
 
   rule multiple_sql_delegate_calls(func, name) do
     remote_call(id: first, caller: func, mod: "Ecto.Adapters.SQL", func: name, arity: 4)
@@ -65,7 +65,7 @@ defmodule Argus.Rules.Clientlib.SqlInjection do
   The implementation and default-argument shims remain query APIs. Their
   callers are checked using their own statement bytes, not bound parameters.
   """
-  relation generated_sql_api(func: symbol)
+  relation generated_sql_api(func: func_id)
   rule generated_sql_api(func), do: generated_sql_delegate(func: func)
 
   rule generated_sql_delegate(id, func) do
@@ -82,7 +82,7 @@ defmodule Argus.Rules.Clientlib.SqlInjection do
     call_arg_forward(caller: func, callee: callee, arg_pos: 0, forward_pos: 0)
   end
 
-  relation multiple_local_sql_calls(func: symbol, callee: symbol)
+  relation multiple_local_sql_calls(func: func_id, callee: symbol)
 
   rule multiple_local_sql_calls(func, callee) do
     local_call(id: first, caller: func, target: callee)

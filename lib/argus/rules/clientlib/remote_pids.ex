@@ -33,7 +33,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   syn's resolve_registry_conflict/4 receives {pid, meta, time} for holders of one name
   on two nodes. The callback itself is the origin.
   """
-  relation syn_resolver(func: symbol)
+  relation syn_resolver(func: func_id)
 
   rule syn_resolver(f) do
     behaves_as(m, ":syn_event_handler")
@@ -43,7 +43,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   rule remote_origin(f, "syn resolve_registry_conflict/4", "resolver"), do: syn_resolver(f)
 
   @doc "`func`'s variable (var_kind, var) may be another node's pid, from `origin`."
-  relation remote_value(func: symbol, var_kind: symbol, var: symbol, origin: symbol)
+  relation remote_value(func: func_id, var_kind: symbol, var: symbol, origin: symbol)
 
   rule remote_value(func: f, var_kind: "remote", var: s, origin: s) do
     process_remote_var(id: s, func: f)
@@ -72,7 +72,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
     returns_remote(g, o)
   end
 
-  relation returns_remote(func: symbol, origin: symbol)
+  relation returns_remote(func: func_id, origin: symbol)
 
   rule returns_remote(g, o) do
     return_var(g, sk, s)
@@ -83,7 +83,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   A probe of a function's parameter, or of a field of it, lifted to
   every caller that forwards its own parameter there.
   """
-  relation probes_param(func: symbol, pos: symbol, site: symbol)
+  relation probes_param(func: func_id, pos: symbol, site: instr_id)
 
   rule probes_param(g, k, id), do: process_probe_var(id: id, func: g, var_kind: "param", var: k)
 
@@ -92,7 +92,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
     probes_param(g, k, id)
   end
 
-  relation probes_field(func: symbol, pos: symbol, field: symbol, site: symbol)
+  relation probes_field(func: func_id, pos: symbol, field: symbol, site: instr_id)
 
   rule probes_field(func: g, pos: k, field: sel, site: id) do
     process_probe_var(id: id, func: g, var_kind: "load", var: l)
@@ -108,7 +108,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   A possibly remote PID from origin reaches the probe at site, directly or through a
   helper. `anchor` identifies the direct probe or helper call.
   """
-  relation remote_probe(func: symbol, anchor: symbol, site: symbol, origin: symbol)
+  relation remote_probe(func: func_id, anchor: instr_id, site: instr_id, origin: symbol)
 
   rule remote_probe(func: f, anchor: id, site: id, origin: o) do
     process_probe_var(id: id, func: f, var_kind: sk, var: s)

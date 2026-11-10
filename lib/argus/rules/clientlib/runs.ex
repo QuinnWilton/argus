@@ -61,7 +61,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   hands_on forwards the whole message as the first argument to a same-name, same-arity
   callback, including defdelegate wrappers.
   """
-  relation hands_on(mod: symbol, func: symbol, callee: symbol, site: symbol, kind: symbol)
+  relation hands_on(mod: symbol, func: func_id, callee: func_id, site: instr_id, kind: symbol)
 
   rule hands_on(mod: m, func: h, callee: g, site: c, kind: k) do
     clause_fn(m, h, k)
@@ -240,7 +240,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   gen_statem's {ok, State, Data} and a gen_event handler's {ok, Reply, State}
   have the same shape, and neither behaviour has an idle timeout.
   """
-  relation idle_timeout_return(site: symbol, func: symbol, tag: symbol)
+  relation idle_timeout_return(site: symbol, func: func_id, tag: symbol)
 
   rule idle_timeout_return(s, h, t) do
     timeout_return(s, h, t)
@@ -441,7 +441,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   A call of a clause function from another module, other than a
   hand-on: its clauses run in whatever process that caller runs in.
   """
-  relation called_from_outside(func: symbol)
+  relation called_from_outside(func: func_id)
 
   rule called_from_outside(h) do
     clause_fn(func: h)
@@ -606,7 +606,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   fun call, or protocol dispatch. A process with no such opaque call is restricted to
   visible call-graph work.
   """
-  relation opaque_call(func: symbol)
+  relation opaque_call(func: func_id)
 
   rule opaque_call(f) do
     dynamic_call(id: id, caller: f)
@@ -802,7 +802,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   # arbitrary state. Unrecognized callback return shapes count as unknown state.
 
   @doc "A return may reopen the gate by setting its field to an accepted or unknown value."
-  relation gate_reopened(site: symbol, func: symbol, key: symbol)
+  relation gate_reopened(site: symbol, func: func_id, key: symbol)
 
   rule gate_reopened(s, f, k) do
     state_gate(site: s, func: f, key: k, value: v)
@@ -818,7 +818,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     state_return(func: c, key: k, value: "dynamic")
   end
 
-  relation gated_once_site(site: symbol, func: symbol)
+  relation gated_once_site(site: symbol, func: func_id)
 
   rule gated_once_site(s, f) do
     state_gate(site: s, func: f, key: k)
@@ -842,7 +842,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   Every call to this handler helper is gated. Exclude it from the handler's
   unrestricted repeated reachability.
   """
-  relation gated_edge(func: symbol, callee: symbol)
+  relation gated_edge(func: func_id, callee: func_id)
 
   rule gated_edge(f, g) do
     gated_once_site(c, f)
@@ -856,7 +856,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     not open_edge(f, g)
   end
 
-  relation open_edge(func: symbol, callee: symbol)
+  relation open_edge(func: func_id, callee: symbol)
 
   rule open_edge(f, g) do
     gated_once_site(func: f)
@@ -924,7 +924,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   These anchor findings in the initiating module even when the request occurs in a
   helper or another module's API.
   """
-  relation once_step(mod: symbol, func: symbol, site: symbol, callee: symbol)
+  relation once_step(mod: symbol, func: func_id, site: instr_id, callee: func_id)
 
   rule once_step(mod: m, func: s, site: c, callee: g) do
     start_callback(m, s)
@@ -1017,7 +1017,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   A supervised module's start_link/N runs once per child start through its child spec,
   even without a visible call-graph edge.
   """
-  relation child_start(func: symbol)
+  relation child_start(func: func_id)
 
   rule child_start(f) do
     child_subtree(mod: m)

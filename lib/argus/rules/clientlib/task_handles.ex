@@ -47,7 +47,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
   end
 
   @doc "The Task operation at `site` in `func` does `op` to the task `proc`."
-  relation task_handled(func: symbol, site: symbol, operation: symbol, process: symbol)
+  relation task_handled(func: func_id, site: instr_id, operation: symbol, process: symbol)
 
   rule task_handled(func: f, site: id, operation: op, process: p) do
     task_operation_var(id: id, func: f, operation: op, var_kind: sk, var: s)
@@ -128,7 +128,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
 
   A fun run where no element_fun row says what its answer becomes.
   """
-  relation answers_outside(func: symbol)
+  relation answers_outside(func: func_id)
 
   rule answers_outside(g) do
     function_def(func: g, exported: 1)

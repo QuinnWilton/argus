@@ -10,7 +10,7 @@ defmodule Argus.Rules.Clientlib.LiveView do
 
   use Herbrand.Rules
 
-  relation static_render_callback(mod: symbol, func: symbol)
+  relation static_render_callback(mod: symbol, func: func_id)
 
   rule static_render_callback(m, f) do
     behaves_as(m, "Phoenix.LiveView")
@@ -40,7 +40,7 @@ defmodule Argus.Rules.Clientlib.LiveView do
 
   rule endpoint_module(m), do: function_def(mod: m, name: "__sockets__", arity: 0)
 
-  relation in_endpoint(func: symbol)
+  relation in_endpoint(func: func_id)
 
   rule in_endpoint(f) do
     endpoint_module(m)

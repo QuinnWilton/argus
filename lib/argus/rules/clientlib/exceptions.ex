@@ -27,7 +27,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   `try_covers` excludes code after try_end. Erlang catch expressions accept every
   class.
   """
-  relation covered_by_catch(call: symbol, func: symbol, try_site: symbol, class: symbol)
+  relation covered_by_catch(call: instr_id, func: symbol, try_site: symbol, class: symbol)
 
   rule covered_by_catch(call: call, func: f, try_site: t, class: class) do
     try_covers(id: t, func: f, call: call, kind: "try")
@@ -117,7 +117,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   The call is covered by a try that catches raise. Require try_covers for this site; an
   unrelated try in the same function does not count.
   """
-  relation site_takes(call: symbol, func: symbol, raise: symbol)
+  relation site_takes(call: instr_id, func: symbol, raise: symbol)
 
   rule site_takes(c, f, r) do
     try_covers(id: t, func: f, call: c)

@@ -16,9 +16,9 @@ defmodule Argus.Rules.Clientlib.Signals do
   call's rows are the same with or without these.
   """
   relation process_signal(
-             func: symbol,
-             anchor: symbol,
-             site: symbol,
+             func: func_id,
+             anchor: instr_id,
+             site: instr_id,
              signal: symbol,
              process: symbol
            ),
@@ -36,7 +36,7 @@ defmodule Argus.Rules.Clientlib.Signals do
   The exit signal, monitor, link or unlink at `id` in `func` may go to
   `proc`.
   """
-  relation signal_target(id: symbol, func: symbol, signal: symbol, process: symbol)
+  relation signal_target(id: instr_id, func: func_id, signal: symbol, process: symbol)
 
   rule signal_target(id: id, func: g, signal: signal, process: p) do
     process_signal(site: id, signal: signal, process: p)
@@ -55,9 +55,9 @@ defmodule Argus.Rules.Clientlib.Signals do
   An exit signal whose every resolved target the sending module started
   itself (and at least one resolved): a server stopping its own worker.
   """
-  relation exit_to_own_process(id: symbol, func: symbol)
+  relation exit_to_own_process(id: instr_id, func: func_id)
 
-  relation exit_to_other(id: symbol)
+  relation exit_to_other(id: instr_id)
 
   rule exit_to_other(id) do
     signal_target(id: id, func: f, signal: "exit", process: p)

@@ -14,7 +14,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
   behaviour loop. A pre-ack enter_loop is reported separately by startup.
   Acknowledgements performed by helpers are not tracked.
   """
-  relation acked_edge(func: symbol, callee: symbol)
+  relation acked_edge(func: func_id, callee: symbol)
 
   rule acked_edge(f, g) do
     call_instr(f, g, id)
@@ -27,7 +27,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
     match(":gen_(server|statem):enter_loop/[0-9]+", g)
   end
 
-  relation unacked_call(func: symbol, callee: symbol)
+  relation unacked_call(func: func_id, callee: func_id)
 
   rule unacked_call(f, g) do
     call_instr(f, g, id)
@@ -40,7 +40,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
 
   rule ack_reach.seed(f), do: acked_edge(func: f)
 
-  relation acks_in_init(init: symbol)
+  relation acks_in_init(init: func_id)
 
   rule acks_in_init(i) do
     init_function(func: i)
@@ -60,7 +60,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
   pre-acknowledgement stack, excluding detached work, logging and telemetry paths
   (side_call), and calls after the local acknowledgement (acked_edge).
   """
-  relation rpc_during_init(init: symbol, site: symbol)
+  relation rpc_during_init(init: func_id, site: symbol)
 
   # Walk backward from startup waits through same-process calls before acknowledgement.
   # Exclude side_call and acked_edge. Each instance seeds its own sites; startup's

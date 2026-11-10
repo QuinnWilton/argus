@@ -8,11 +8,11 @@ defmodule Argus.Rules.Clientlib.Replies do
 
   use Herbrand.Rules
 
-  relation answers_calls(mod: symbol, func: symbol)
+  relation answers_calls(mod: symbol, func: func_id)
 
   rule answers_calls(mod, func), do: handle_call_function(mod, func)
 
-  relation defers_reply(mod: symbol, func: symbol, id: symbol)
+  relation defers_reply(mod: symbol, func: func_id, id: symbol)
 
   rule defers_reply(mod, func, id) do
     answers_calls(mod, func)

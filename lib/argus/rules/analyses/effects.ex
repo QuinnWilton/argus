@@ -24,7 +24,7 @@ defmodule Argus.Rules.Analyses.Effects do
   Calls to transaction/1,2 on any Ecto.Repo implementation. Match the behaviour so
   application-specific repo names are covered.
   """
-  relation transaction_site(id: symbol, caller: symbol, repo: symbol)
+  relation transaction_site(id: instr_id, caller: func_id, repo: symbol)
 
   rule transaction_site(id, caller, repo) do
     remote_call(id: id, caller: caller, mod: repo, func: "transaction")
@@ -50,7 +50,7 @@ defmodule Argus.Rules.Analyses.Effects do
   # function's sole closure only when it is unambiguous. Multiple closures or
   # transactions on multiple repos prevent that fallback.
 
-  relation transaction_body(site: symbol, caller: symbol, repo: symbol, body: symbol)
+  relation transaction_body(site: instr_id, caller: func_id, repo: symbol, body: func_id)
 
   rule transaction_body(site: site, caller: caller, repo: repo, body: body) do
     transaction_site(site, caller, repo)
@@ -65,7 +65,7 @@ defmodule Argus.Rules.Analyses.Effects do
     not transaction_on_another_repo(caller, repo)
   end
 
-  relation transaction_on_another_repo(caller: symbol, repo: symbol)
+  relation transaction_on_another_repo(caller: func_id, repo: symbol)
 
   rule transaction_on_another_repo(caller, repo) do
     transaction_site(caller: caller, repo: repo)
@@ -81,13 +81,13 @@ defmodule Argus.Rules.Analyses.Effects do
   the start site (`runs_from_transaction`).
   """
   relation irreversible_write_in_transaction(
-             opened: symbol,
-             caller: symbol,
+             opened: instr_id,
+             caller: func_id,
              repo: symbol,
              category: symbol,
              api: symbol,
-             via: symbol,
-             site: symbol
+             via: func_id,
+             site: instr_id
            )
 
   rule irreversible_write_in_transaction(
@@ -124,7 +124,7 @@ defmodule Argus.Rules.Analyses.Effects do
   `clientlib/effect_model.dl`. Excludes logging and read-only effects such as
   configuration, dictionary, clock, or random reads.
   """
-  relation irreversible_write(site: symbol, func: symbol, api: symbol, category: symbol)
+  relation irreversible_write(site: instr_id, func: func_id, api: symbol, category: symbol)
 
   rule irreversible_write(site: site, func: func, api: api, category: category) do
     impure_call(id: site, caller: func, api: api, category: category, mode: "write")
@@ -166,7 +166,7 @@ defmodule Argus.Rules.Analyses.Effects do
   `caller` starts `fun` in a spawn, task, agent or forwarding helper. Functions merely
   registered or retained are traversed normally.
   """
-  relation starts_on(caller: symbol, fun: symbol)
+  relation starts_on(caller: func_id, fun: symbol)
 
   rule starts_on(caller, fun) do
     runs_elsewhere(caller, fun)
@@ -203,14 +203,14 @@ defmodule Argus.Rules.Analyses.Effects do
   the transaction call.
   """
   relation effect_in_context(
-             func: symbol,
+             func: func_id,
              context: symbol,
              scope: symbol,
              category: symbol,
              api: symbol,
-             via: symbol,
-             site: symbol,
-             opened: symbol
+             via: func_id,
+             site: instr_id,
+             opened: instr_id
            )
 
   output effect_in_context

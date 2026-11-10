@@ -44,7 +44,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   # ── Terminal states ──────────────────────────────────────────────
 
   @doc "Terminal state without stop. One row per state function."
-  relation terminal_without_stop(mod: symbol, state: symbol, site: symbol)
+  relation terminal_without_stop(mod: symbol, state: symbol, site: func_id)
   output terminal_without_stop
 
   # A state reached from another state has no outgoing transition or stop. Exclude a
@@ -129,7 +129,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   return that transition. The literal is the one the caller spells, through any chain
   of helpers handing it on (the values stage's param_origin).
   """
-  relation handed_target(mod: symbol, caller: symbol, callee: symbol, to: symbol)
+  relation handed_target(mod: symbol, caller: func_id, callee: func_id, to: symbol)
 
   rule handed_target(mod: mod, caller: c, callee: h, to: to) do
     handed_literal(mod: mod, caller: c, callee: h, literal: lit)
@@ -137,7 +137,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   end
 
   @doc "The literal `caller`'s call hands `callee`'s target parameter."
-  relation handed_literal(mod: symbol, caller: symbol, callee: symbol, literal: symbol)
+  relation handed_literal(mod: symbol, caller: func_id, callee: func_id, literal: symbol)
 
   rule handed_literal(mod: mod, caller: c, callee: h, literal: lit) do
     statem_target_param(mod, h, k)
@@ -162,7 +162,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   state of the module, or a parameter of a function whose own callers do not choose
   it (a state function's event content).
   """
-  relation unknown_handed_target(mod: symbol, caller: symbol, callee: symbol)
+  relation unknown_handed_target(mod: symbol, caller: func_id, callee: func_id)
 
   rule unknown_handed_target(mod, c, h) do
     handed_literal(mod: mod, caller: c, callee: h, literal: lit)
@@ -198,7 +198,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   Include callbacks delegating all returns to helpers and follow those return paths. A
   named state without such a function has no callback to inspect.
   """
-  relation state_function(mod: symbol, state: symbol, func: symbol)
+  relation state_function(mod: symbol, state: symbol, func: func_id)
 
   rule state_function(mod, state, func) do
     statem_state(mod: mod, state: state)
@@ -321,7 +321,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   `func` returns, as a tail call, the result of a function of the
   program in another module that is no machine.
   """
-  relation returns_program_handler(mod: symbol, func: symbol)
+  relation returns_program_handler(mod: symbol, func: func_id)
 
   rule returns_program_handler(mod, func) do
     statem_returns_call(mod, func, "dynamic")

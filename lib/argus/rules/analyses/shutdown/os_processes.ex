@@ -14,7 +14,7 @@ defmodule Argus.Rules.Analyses.Shutdown.OsProcesses do
   use Herbrand.Rules
 
   @doc "A call that runs an external program through a port."
-  relation port_program_call(id: symbol, func: symbol, api: symbol)
+  relation port_program_call(id: instr_id, func: func_id, api: symbol)
 
   rule port_program_call(id, f, "System.cmd") do
     remote_call(id: id, caller: f, mod: "System", func: "cmd")
@@ -41,7 +41,7 @@ defmodule Argus.Rules.Analyses.Shutdown.OsProcesses do
   :brutal_kill, or an exit signal sent to its pid. A task does not trap
   exits, so a signal whose reason is :normal leaves it running.
   """
-  relation kills_task(f: symbol, kill: symbol, p: symbol, how: symbol)
+  relation kills_task(f: func_id, kill: instr_id, p: symbol, how: symbol)
 
   rule kills_task(f: f, kill: id, p: p, how: "Task.shutdown") do
     task_handled(func: f, site: id, operation: "shutdown", process: p)
@@ -78,13 +78,13 @@ defmodule Argus.Rules.Analyses.Shutdown.OsProcesses do
   program call `program` (`api`) in `via`.
   """
   relation orphaned_os_process(
-             owner: symbol,
-             kill: symbol,
+             owner: func_id,
+             kill: instr_id,
              how: symbol,
-             start: symbol,
-             program: symbol,
+             start: instr_id,
+             program: instr_id,
              api: symbol,
-             via: symbol
+             via: func_id
            )
 
   output orphaned_os_process

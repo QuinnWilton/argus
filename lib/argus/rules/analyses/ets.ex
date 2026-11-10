@@ -116,7 +116,7 @@ defmodule Argus.Rules.Analyses.Ets do
   separate server. Excludes sidecar keepers. Includes a supervisor_bridge subsystem
   started on the module's own code, linked and stopped by the bridge.
   """
-  relation own_start(root: symbol, mod: symbol)
+  relation own_start(root: func_id, mod: symbol)
 
   rule own_start(g, m) do
     process_start(id: id, func: s, kind: kind, runs: g)
@@ -150,7 +150,7 @@ defmodule Argus.Rules.Analyses.Ets do
     function_def(func: g, mod: m)
   end
 
-  relation start_function(func: symbol, mod: symbol)
+  relation start_function(func: func_id, mod: symbol)
 
   rule start_function(s, m) do
     function_def(func: s, mod: m, name: n)
@@ -219,7 +219,7 @@ defmodule Argus.Rules.Analyses.Ets do
   An unnamed table returned by a behaviour module, directly or nested in a returned
   term. return_var and field_store track it as caller-owned data.
   """
-  relation handed_back(site: symbol, process: symbol)
+  relation handed_back(site: instr_id, process: symbol)
 
   rule handed_back(id, p) do
     process_root(process: p, kind: "behaviour")
@@ -229,7 +229,7 @@ defmodule Argus.Rules.Analyses.Ets do
     returns_table(f, t)
   end
 
-  relation returns_table(func: symbol, table: symbol)
+  relation returns_table(func: func_id, table: symbol)
 
   rule returns_table(f, t), do: return_var(f, "table", t)
 
@@ -238,7 +238,7 @@ defmodule Argus.Rules.Analyses.Ets do
     field_store(func: f, term: o, var_kind: "table", var: t)
   end
 
-  relation returned_term(func: symbol, term: symbol)
+  relation returned_term(func: func_id, term: symbol)
 
   rule returned_term(f, o), do: return_var(f, "term", o)
 
@@ -559,7 +559,7 @@ defmodule Argus.Rules.Analyses.Ets do
   A literal-key insert overwrites a single row when the table is a set with default key
   position. Bags and custom key positions do not establish this bound.
   """
-  relation overwrites_row(id: symbol)
+  relation overwrites_row(id: instr_id)
 
   rule overwrites_row(id) do
     ets_key(id: id, source: "literal")
@@ -1003,7 +1003,7 @@ defmodule Argus.Rules.Analyses.Ets do
   A start function creates a named table in its caller's process. The table survives
   the server, so restarting fails when :ets.new/2 reuses its name.
   """
-  relation table_made_in_start(mod: symbol, start: symbol, create: symbol)
+  relation table_made_in_start(mod: symbol, start: func_id, create: symbol)
 
   rule table_made_in_start(mod, start, create) do
     starts_server(start, mod)
@@ -1035,7 +1035,7 @@ defmodule Argus.Rules.Analyses.Ets do
   `start` is mod's `start_link`, and starts a server itself (a call to
   one of the APIs above).
   """
-  relation starts_server(start: symbol, mod: symbol)
+  relation starts_server(start: func_id, mod: symbol)
 
   rule starts_server(s, m) do
     function_def(func: s, mod: m, name: "start_link", exported: 1)
@@ -1056,7 +1056,7 @@ defmodule Argus.Rules.Analyses.Ets do
   The :ets.new/2 at `create` runs on start's own stack: in the start
   function, or a function it calls in the same process.
   """
-  relation makes_on_its_stack(start: symbol, create: symbol)
+  relation makes_on_its_stack(start: func_id, create: symbol)
 
   rule makes_on_its_stack(start, create) do
     starts_server(start: start)
@@ -1077,7 +1077,7 @@ defmodule Argus.Rules.Analyses.Ets do
   Creation is guarded by :ets.whereis/1 or :ets.info/1,2 returning :undefined, in
   either the creator or start function.
   """
-  relation made_only_when_free(create: symbol, start: symbol)
+  relation made_only_when_free(create: symbol, start: func_id)
 
   rule made_only_when_free(create, start) do
     makes_on_its_stack(start, create)
@@ -1095,7 +1095,7 @@ defmodule Argus.Rules.Analyses.Ets do
   The creator or start function gives this table, or a possible alias, away. Its owner
   is then no longer the caller.
   """
-  relation given_away(create: symbol, start: symbol)
+  relation given_away(create: symbol, start: func_id)
 
   rule given_away(create, start) do
     makes_on_its_stack(start, create)
@@ -1132,7 +1132,7 @@ defmodule Argus.Rules.Analyses.Ets do
 
   rule rescued_when_taken(create, start), do: table_miss.rescued(create, start, "badarg")
 
-  relation ets_created_in_start(name: symbol, mod: symbol, site: symbol, start: symbol)
+  relation ets_created_in_start(name: symbol, mod: symbol, site: symbol, start: func_id)
   output ets_created_in_start
 
   rule ets_created_in_start(name: name, mod: mod, site: site, start: start) do

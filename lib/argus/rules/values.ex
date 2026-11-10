@@ -49,12 +49,12 @@ defmodule Argus.Rules.Values do
   include Argus.Rules.Base
   include Argus.Rules.Layer2
 
-  relation call_edge(caller: symbol, callee: symbol), mode: :mutable
+  relation call_edge(caller: func_id, callee: symbol), mode: :mutable
   input call_edge
 
   relation call_site(
-             id: symbol,
-             caller: symbol,
+             id: instr_id,
+             caller: func_id,
              callee_mod: symbol,
              callee_func: symbol,
              arity: number
@@ -79,9 +79,9 @@ defmodule Argus.Rules.Values do
   spawn or closure runs.
   """
   relation hands(
-             site: symbol,
-             caller: symbol,
-             callee: symbol,
+             site: instr_id,
+             caller: func_id,
+             callee: func_id,
              pos: symbol,
              var_kind: symbol,
              var: symbol
@@ -98,9 +98,9 @@ defmodule Argus.Rules.Values do
   start or a spawn runs its entry.
   """
   relation forwards(
-             site: symbol,
-             caller: symbol,
-             callee: symbol,
+             site: instr_id,
+             caller: func_id,
+             callee: func_id,
              pos: symbol,
              forward_pos: symbol
            )
@@ -121,7 +121,7 @@ defmodule Argus.Rules.Values do
   end
 
   @doc "The call at `site` in `caller` to the program's function `callee`."
-  relation call_into(site: symbol, caller: symbol, callee: symbol)
+  relation call_into(site: instr_id, caller: func_id, callee: func_id)
 
   rule call_into(c, f, g) do
     call_site(id: c, caller: f, callee_mod: mod, callee_func: name, arity: arity)
@@ -130,7 +130,7 @@ defmodule Argus.Rules.Values do
   end
 
   @doc "The parameter positions of the program's function `func`."
-  relation param_of(func: symbol, pos: symbol)
+  relation param_of(func: func_id, pos: symbol)
 
   rule param_of(g, to_string(n)) do
     function_def(func: g, arity: arity)
@@ -158,7 +158,7 @@ defmodule Argus.Rules.Values do
   call graph reaches by an edge no call names (an apply, a function
   handed to another).
   """
-  relation unseen_callers(func: symbol)
+  relation unseen_callers(func: func_id)
 
   rule unseen_callers(g), do: function_def(func: g, exported: 1)
   rule unseen_callers(g), do: closure_def(closure_func: g)
@@ -175,7 +175,7 @@ defmodule Argus.Rules.Values do
   # ── Values ──────────────────────────────────────────────────────────
 
   @doc "The literals variable (var_kind, var) of `func` may hold."
-  relation var_value(func: symbol, var_kind: symbol, var: symbol, value: symbol)
+  relation var_value(func: func_id, var_kind: symbol, var: symbol, value: symbol)
 
   rule var_value(func: f, var_kind: "literal", var: v, value: v) do
     hands(caller: f, var_kind: "literal", var: v)
@@ -186,7 +186,7 @@ defmodule Argus.Rules.Values do
   rule var_value(func: f, var_kind: "result", var: c, value: v), do: result_value(c, f, v)
 
   @doc "The literals parameter `pos` of `func` may hold."
-  relation param_value(func: symbol, pos: symbol, value: symbol)
+  relation param_value(func: func_id, pos: symbol, value: symbol)
 
   rule param_value(g, k, v) do
     hands(caller: f, callee: g, pos: k, var_kind: sk, var: s)
@@ -197,7 +197,7 @@ defmodule Argus.Rules.Values do
   What `func`'s call at `site` may answer: what its callee returns, a
   parameter it hands back being what this call handed it there.
   """
-  relation result_value(site: symbol, func: symbol, value: symbol)
+  relation result_value(site: instr_id, func: func_id, value: symbol)
 
   rule result_value(c, f, v) do
     call_result_var(c, f, g)
@@ -212,7 +212,7 @@ defmodule Argus.Rules.Values do
   end
 
   @doc "A literal `func` returns, or a result it returns of a call it makes."
-  relation returns_value(func: symbol, value: symbol)
+  relation returns_value(func: func_id, value: symbol)
 
   rule returns_value(g, v) do
     return_var(g, "literal", v)
@@ -229,7 +229,7 @@ defmodule Argus.Rules.Values do
   handed back: one it spells, one a callee returns of its own, or one it
   hands a callee that passes it back.
   """
-  relation returns_own(func: symbol, value: symbol)
+  relation returns_own(func: func_id, value: symbol)
 
   rule returns_own(g, v) do
     return_var(g, "literal", v)
@@ -255,7 +255,7 @@ defmodule Argus.Rules.Values do
   `func` may return its parameter `pos` as it was handed: directly, or as
   a callee's result that hands back what `func` handed it there.
   """
-  relation passes(func: symbol, pos: symbol)
+  relation passes(func: func_id, pos: symbol)
 
   rule passes(g, k), do: return_var(g, "param", k)
 
@@ -272,7 +272,7 @@ defmodule Argus.Rules.Values do
   renumbered by any edit of its function, and the rows would change with
   it.
   """
-  relation arg_value(caller: symbol, callee: symbol, pos: symbol, value: symbol)
+  relation arg_value(caller: func_id, callee: func_id, pos: symbol, value: symbol)
 
   rule arg_value(caller: f, callee: g, pos: k, value: v) do
     hands(caller: f, callee: g, pos: k, var_kind: sk, var: s)
@@ -287,7 +287,13 @@ defmodule Argus.Rules.Values do
   through a callee handing it back, in the caller's own process: a start
   or a spawn runs its entry where no caller waits on it.
   """
-  relation param_origin(func: symbol, pos: symbol, caller: symbol, site: symbol, value: symbol)
+  relation param_origin(
+             func: func_id,
+             pos: symbol,
+             caller: func_id,
+             site: instr_id,
+             value: symbol
+           )
 
   rule param_origin(func: g, pos: k, caller: f, site: c, value: v) do
     call_arg_var(id: c, caller: f, callee: g, arg_pos: k, via: "call", var_kind: sk, var: s)
@@ -318,7 +324,7 @@ defmodule Argus.Rules.Values do
   Some call in `caller` may hand `callee` at `pos` a value no literal
   names.
   """
-  relation arg_unknown(caller: symbol, callee: symbol, pos: symbol)
+  relation arg_unknown(caller: func_id, callee: func_id, pos: symbol)
 
   # No variable term-flow follows: a computed value, a fun.
   rule arg_unknown(f, g, k) do
@@ -354,7 +360,7 @@ defmodule Argus.Rules.Values do
   facts traced_kind: [{"literal"}, {"param"}, {"result"}]
 
   @doc "Parameter `pos` of `func` may hold a value no literal names."
-  relation param_unknown(func: symbol, pos: symbol)
+  relation param_unknown(func: func_id, pos: symbol)
 
   rule param_unknown(g, k), do: arg_unknown(callee: g, pos: k)
 
@@ -364,7 +370,7 @@ defmodule Argus.Rules.Values do
   end
 
   @doc "Every value parameter `pos` of `func` may hold is a param_value."
-  relation param_complete(func: symbol, pos: symbol)
+  relation param_complete(func: func_id, pos: symbol)
 
   rule param_complete(g, k) do
     param_value(func: g, pos: k)
@@ -372,7 +378,7 @@ defmodule Argus.Rules.Values do
   end
 
   @doc "Every value `caller` hands `callee` at `pos` is an arg_value."
-  relation arg_complete(caller: symbol, callee: symbol, pos: symbol)
+  relation arg_complete(caller: func_id, callee: func_id, pos: symbol)
 
   rule arg_complete(f, g, k) do
     arg_value(caller: f, callee: g, pos: k)

@@ -11,7 +11,7 @@ defmodule Argus.Rules.Clientlib.Entries do
   A synchronous pre-ack init dependency holds startup. Post-ack calls do not. Keep
   same-module targets for consumers to classify rather than filtering them here.
   """
-  relation init_dependency(mod: symbol, to_mod: symbol, kind: symbol, witness: symbol)
+  relation init_dependency(mod: symbol, to_mod: symbol, kind: symbol, witness: func_id)
 
   rule init_dependency(mod: mod, to_mod: to, kind: "call", witness: f) do
     init_function(mod, f)
@@ -46,7 +46,7 @@ defmodule Argus.Rules.Clientlib.Entries do
   race later siblings. Pre-ack synchronous waits belong to `init_dependency` as
   startup-blocking calls.
   """
-  relation init_window_dependency(mod: symbol, to_mod: symbol, kind: symbol, witness: symbol)
+  relation init_window_dependency(mod: symbol, to_mod: symbol, kind: symbol, witness: func_id)
 
   instance init_window = ForwardCallReachCut
 
@@ -77,7 +77,7 @@ defmodule Argus.Rules.Clientlib.Entries do
              callback: symbol,
              to_mod: symbol,
              kind: symbol,
-             witness: symbol
+             witness: func_id
            )
 
   rule handler_dependency(mod: mod, callback: "handle_call", to_mod: to, kind: "call", witness: f) do
@@ -113,7 +113,7 @@ defmodule Argus.Rules.Clientlib.Entries do
   # instruction represents the path.
   rule site_demand(f), do: continue_dependency(witness: f)
 
-  relation continue_site(func: symbol, to: symbol, site: symbol)
+  relation continue_site(func: symbol, to: symbol, site: instr_id)
 
   rule continue_site(f, to, id) do
     continue_dependency(to_mod: to, witness: f)
@@ -121,7 +121,7 @@ defmodule Argus.Rules.Clientlib.Entries do
     id != ""
   end
 
-  relation continue_wait(mod: symbol, to: symbol, site: symbol)
+  relation continue_wait(mod: symbol, to: symbol, site: instr_id)
 
   rule continue_wait(mod, to, id) do
     continue_dependency(mod, to, f)

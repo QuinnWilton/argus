@@ -39,7 +39,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   `func` sets trap_exit at site, directly or through a helper that returns trapping.
   `witness` identifies the actual flag-setting call.
   """
-  relation sets_trap_at(func: symbol, site: symbol, witness: symbol)
+  relation sets_trap_at(func: symbol, site: instr_id, witness: symbol)
 
   rule sets_trap_at(f, id, f), do: trap_exit(id: id, func: f)
 
@@ -68,7 +68,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   end
 
   @doc "A clear of the flag runs after `site` in its function."
-  relation cleared_after(site: symbol)
+  relation cleared_after(site: instr_id)
 
   rule cleared_after(s) do
     untrap_exit(id: u)
@@ -76,7 +76,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   end
 
   @doc "A clear of the flag runs before `site` in its function."
-  relation cleared_before(site: symbol)
+  relation cleared_before(site: instr_id)
 
   rule cleared_before(s) do
     untrap_exit(id: u)
@@ -84,7 +84,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   end
 
   @doc "A clear runs between the set at `set` and `site`."
-  relation cleared_between(set: symbol, site: symbol)
+  relation cleared_between(set: instr_id, site: instr_id)
 
   rule cleared_between(t, s) do
     untrap_exit(id: u)
@@ -100,7 +100,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   # themselves: the site is one they bind, and no relation ranges over every site.
 
   @doc "`func` sets the flag before `site`, and nothing clears it between."
-  relation flag_set_before(func: symbol, site: symbol)
+  relation flag_set_before(func: symbol, site: instr_id)
 
   rule flag_set_before(f, s) do
     sets_trap_at(func: f, site: t)
@@ -242,7 +242,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   trap it sets is the server's. A loop of another module, or one whose
   module is not a literal, leaves the trap elsewhere.
   """
-  relation enters_own_loop(func: symbol)
+  relation enters_own_loop(func: func_id)
 
   rule enters_own_loop(f) do
     function_def(func: f, mod: mod)

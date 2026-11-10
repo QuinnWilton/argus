@@ -29,7 +29,7 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
   A handle_info/2 with no catch-all: a message no clause matches is a
   FunctionClauseError, not the default log-and-continue.
   """
-  relation partial_handle_info(mod: symbol, func: symbol)
+  relation partial_handle_info(mod: symbol, func: func_id)
 
   rule partial_handle_info(mod, func) do
     function_def(func: func, mod: mod, name: "handle_info", arity: 2)

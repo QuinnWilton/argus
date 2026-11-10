@@ -11,7 +11,7 @@ defmodule Argus.Rules.Clientlib.Generated do
 
   use Herbrand.Rules
 
-  relation library_written(func: symbol)
+  relation library_written(func: func_id)
 
   rule library_written(f) do
     macro_written(f)

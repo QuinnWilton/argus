@@ -82,7 +82,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   # ── What b's handler keeps ───────────────────────────────────────────
 
   @doc "A handler a request of `kind` enters."
-  relation request_handler(mod: symbol, kind: symbol, handler: symbol)
+  relation request_handler(mod: symbol, kind: symbol, handler: func_id)
 
   rule request_handler(m, "call", h) do
     handle_call_function(m, h)
@@ -125,7 +125,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   `kept(b, h, tag, how, store)`: the clause of b's handler h for `tag`
   ("*" for what every clause shares) keeps something.
   """
-  relation kept(mod: symbol, handler: symbol, tag: symbol, how: symbol, store: symbol)
+  relation kept(mod: symbol, handler: func_id, tag: symbol, how: symbol, store: symbol)
 
   rule kept(mod: b, handler: h, tag: tag, how: how, store: x) do
     request_handler(mod: b, handler: h)

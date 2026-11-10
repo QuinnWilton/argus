@@ -46,13 +46,13 @@ defmodule Argus.Rules.Clientlib.HubObjects do
            )
 
   relation field_insensitive_entry(func: symbol, pos: symbol, reach: Reach, object: symbol)
-  relation field_insensitive_return(func: symbol, reach: Reach, object: symbol)
-  relation field_insensitive_return_all(func: symbol, reach: Reach, object: symbol)
+  relation field_insensitive_return(func: func_id, reach: Reach, object: symbol)
+  relation field_insensitive_return_all(func: func_id, reach: Reach, object: symbol)
   relation field_insensitive_named_pid(name: symbol, process: symbol)
 
   relation field_insensitive_call_site_target(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              api_kind: symbol,
              process: symbol
            )
@@ -158,7 +158,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   which the updates read a fraction.
   """
   relation field_insensitive_field(
-             func: symbol,
+             func: func_id,
              var_kind: symbol,
              var: symbol,
              tag: symbol,
@@ -173,7 +173,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     at = {sel, _, _, _}
   end
 
-  relation field_insensitive_update_base(func: symbol, var_kind: symbol, var: symbol)
+  relation field_insensitive_update_base(func: func_id, var_kind: symbol, var: symbol)
 
   rule field_insensitive_update_base(f, sk, s) do
     stage_mode("selective")
@@ -347,8 +347,8 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     field_insensitive_points_to(func: f, var_kind: sk, var: s, reach: r, object: x)
   end
 
-  relation field_insensitive_fresh(func: symbol, reach: Reach, object: symbol)
-  relation fresh_route(func: symbol, var_kind: symbol, var: symbol)
+  relation field_insensitive_fresh(func: func_id, reach: Reach, object: symbol)
+  relation fresh_route(func: func_id, var_kind: symbol, var: symbol)
 
   rule fresh_route(g, "term", t) do
     stage_mode("selective")
@@ -496,7 +496,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   field, Deep for deeper or unknown contents.
   """
   relation field_insensitive_state_slot(
-             func: symbol,
+             func: func_id,
              tag: symbol,
              arity: symbol,
              field: symbol,
@@ -678,7 +678,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   field, one at a path not known otherwise.
   """
   relation field_insensitive_field_asked(
-             func: symbol,
+             func: func_id,
              var_kind: symbol,
              var: symbol,
              field: symbol
@@ -699,7 +699,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   end
 
   relation field_insensitive_field_reads(
-             func: symbol,
+             func: func_id,
              var_kind: symbol,
              var: symbol,
              field: symbol,
@@ -784,7 +784,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     reach_1 = {"deep", {"", "", "", ""}}
   end
 
-  relation field_insensitive_entry_field_asked(func: symbol, pos: symbol, field: symbol)
+  relation field_insensitive_entry_field_asked(func: func_id, pos: symbol, field: symbol)
 
   rule field_insensitive_entry_field_asked(f, k, sel) do
     stage_mode("selective")
@@ -799,7 +799,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   end
 
   relation field_insensitive_entry_field_reads(
-             func: symbol,
+             func: func_id,
              pos: symbol,
              field: symbol,
              reach: Reach,
@@ -883,9 +883,9 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   field-insensitive pass.
   """
   relation field_insensitive_process_use(
-             func: symbol,
-             anchor: symbol,
-             site: symbol,
+             func: func_id,
+             anchor: instr_id,
+             site: instr_id,
              api_kind: symbol,
              process: symbol
            )
@@ -992,7 +992,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   (hub_spread), so a name spelled in many functions weighs toward a hub
   more than its spread through values alone would.
   """
-  relation program_var(func: symbol, var_kind: symbol, var: symbol)
+  relation program_var(func: func_id, var_kind: symbol, var: symbol)
 
   rule program_var(g, "param", k) do
     stage_mode("selective")

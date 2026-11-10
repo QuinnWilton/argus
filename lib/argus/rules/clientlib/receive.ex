@@ -7,7 +7,7 @@ defmodule Argus.Rules.Clientlib.Receive do
 
   use Herbrand.Rules
 
-  relation receives(func: symbol)
+  relation receives(func: func_id)
 
   rule receives(func), do: receive_start(caller: func)
 
@@ -25,7 +25,7 @@ defmodule Argus.Rules.Clientlib.Receive do
   Execution whose receives are not visible: function-value calls, apply, gen behaviour
   enter_loop calls, and MFA-based hibernation.
   """
-  relation hides_receives(func: symbol)
+  relation hides_receives(func: func_id)
 
   rule hides_receives(g), do: dynamic_call(caller: g)
 
@@ -66,7 +66,7 @@ defmodule Argus.Rules.Clientlib.Receive do
   rule down_bounded(id), do: receive_down(id: id)
   rule down_bounded(id), do: receive_signal(id: id, signal: "down")
 
-  relation exit_pinned(receive: symbol, func: symbol)
+  relation exit_pinned(receive: symbol, func: func_id)
 
   rule exit_pinned(id, f) do
     receive_signal(id, f, "exit")
@@ -77,7 +77,7 @@ defmodule Argus.Rules.Clientlib.Receive do
   A call linking the current process to another process or port: link, spawn_link,
   start_link or port creation.
   """
-  relation link_site(site: symbol, func: symbol)
+  relation link_site(site: instr_id, func: func_id)
 
   rule link_site(id, f), do: spawn_call(id: id, caller: f, variant: "spawn_link")
 
@@ -97,7 +97,7 @@ defmodule Argus.Rules.Clientlib.Receive do
   rule link_site(id, f), do: call_site(id: id, caller: f, callee_func: "start_link")
 
   @doc "The function makes a link its receive can be told of (link_site)."
-  relation links_in(func: symbol)
+  relation links_in(func: func_id)
 
   rule links_in(f), do: link_site(func: f)
 

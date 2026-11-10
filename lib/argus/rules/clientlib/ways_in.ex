@@ -12,7 +12,7 @@ defmodule Argus.Rules.Clientlib.WaysIn do
 
   use Herbrand.Rules
 
-  relation api_export(func: symbol)
+  relation api_export(func: func_id)
 
   rule api_export(f) do
     function_def(func: f, name: n, arity: a, exported: 1)
@@ -53,7 +53,7 @@ defmodule Argus.Rules.Clientlib.WaysIn do
     cm != m
   end
 
-  relation library_face(func: symbol)
+  relation library_face(func: func_id)
 
   rule library_face(f) do
     api_export(f)

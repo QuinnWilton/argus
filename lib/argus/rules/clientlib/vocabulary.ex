@@ -9,12 +9,12 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   use Herbrand.Rules
 
   @doc "init/1 of a behaviour module: the callback its supervisor waits on."
-  relation is_init(func: symbol)
+  relation is_init(func: func_id)
 
   rule is_init(f), do: init_function(func: f)
 
   @doc "terminate/2 of a module whose behaviour runs one."
-  relation is_terminate(func: symbol, mod: symbol)
+  relation is_terminate(func: func_id, mod: symbol)
 
   rule is_terminate(f, m), do: terminate_callback(func: f, mod: m)
 

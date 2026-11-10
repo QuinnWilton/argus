@@ -96,7 +96,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   and the file watchers it start_links). A process started once init/1 runs is not one
   its arguments already named. A kill whose target is unresolved stays paired.
   """
-  relation born_apart(monitor: symbol, kill: symbol)
+  relation born_apart(monitor: instr_id, kill: instr_id)
 
   rule born_apart(m, k) do
     monitors_init_arg(m, mod)
@@ -106,7 +106,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   end
 
   @doc "The monitor in `mod`'s init/1 watches only what init/1's arguments hold."
-  relation monitors_init_arg(monitor: symbol, mod: symbol)
+  relation monitors_init_arg(monitor: instr_id, mod: symbol)
 
   rule monitors_init_arg(m, mod) do
     init_function(mod, f)
@@ -115,7 +115,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
     not monitor_beyond_init_arg(m, f)
   end
 
-  relation monitor_beyond_init_arg(monitor: symbol, func: symbol)
+  relation monitor_beyond_init_arg(monitor: instr_id, func: func_id)
 
   rule monitor_beyond_init_arg(m, f) do
     init_function(func: f)
@@ -124,7 +124,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   end
 
   @doc "A variable init/1 reads from its argument: the argument, or a field of it at any depth."
-  relation init_arg_var(func: symbol, var_kind: symbol, var: symbol)
+  relation init_arg_var(func: func_id, var_kind: symbol, var: symbol)
 
   rule init_arg_var(f, "param", "0"), do: init_function(func: f)
 
@@ -135,7 +135,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   end
 
   @doc "The kill may stop a process other than one `mod`'s server starts on its own stack."
-  relation stops_unborn(kill: symbol, mod: symbol)
+  relation stops_unborn(kill: instr_id, mod: symbol)
 
   rule stops_unborn(k, mod) do
     monitors_init_arg(mod: mod)

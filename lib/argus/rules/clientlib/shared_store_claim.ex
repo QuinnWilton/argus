@@ -58,7 +58,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
 
   rule store_identity_source(projected), do: projected_store_source(projected: projected)
 
-  relation mapped_store_source(transform: symbol, source: symbol, mapped: symbol)
+  relation mapped_store_source(transform: func_id, source: symbol, mapped: symbol)
 
   rule mapped_store_source(t, s, "mapped " <> t <> " " <> s) do
     shared_store_transform(t)
@@ -147,10 +147,10 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   one-use claim. An equality edge must guard this write (or its actual caller).
   """
   relation shared_absence_value(
-             func: symbol,
+             func: func_id,
              kind: symbol,
-             source: symbol,
-             read: symbol,
+             source: instr_id,
+             read: instr_id,
              value: symbol
            )
 
@@ -165,7 +165,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     g = m <> ":" <> n <> "/" <> to_string(a)
   end
 
-  relation shared_absence_return(func: symbol, read: symbol, value: symbol)
+  relation shared_absence_return(func: func_id, read: instr_id, value: symbol)
 
   rule shared_absence_return(f, r, returned) do
     shared_absence_value(func: f, kind: kind, source: src, read: r, value: tested)
@@ -190,7 +190,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   accessor. Local value identities distinguish even computed caller arguments.
   """
   relation shared_store_site_lift(
-             site: symbol,
+             site: instr_id,
              source: symbol,
              value: symbol,
              lifted_source: symbol,
@@ -204,7 +204,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   liftable or mapped source otherwise meets every parameter argument of the
   program, a product of a hundred million rows on a mid-sized project.
   """
-  relation shared_lift_demand(site: symbol, source: symbol, value: symbol)
+  relation shared_lift_demand(site: instr_id, source: symbol, value: symbol)
 
   rule [shared_lift_demand(site, ss, s), shared_lift_demand(site, ks, k)] do
     call_site(id: site, callee_mod: m, callee_func: n, arity: a)
@@ -340,10 +340,10 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   end
 
   relation shared_checked_row(
-             func: symbol,
+             func: func_id,
              kind: symbol,
-             source: symbol,
-             read: symbol,
+             source: instr_id,
+             read: instr_id,
              ss: symbol,
              store: symbol,
              ks: symbol,
@@ -388,7 +388,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     shared_store_site_lift(site: site, source: ks, value: k, lifted_source: ks2, lifted_value: k2)
   end
 
-  relation shared_absent_mark(func: symbol, read: symbol, write: symbol, anchor: symbol)
+  relation shared_absent_mark(func: func_id, read: instr_id, write: instr_id, anchor: instr_id)
 
   rule shared_absent_mark(func: f, read: r, write: w, anchor: w) do
     shared_claim.meets(f: f, c: r, a: w, rs: ss, r: s, ks: ks, k: k)
@@ -433,7 +433,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   The lock applies to exactly this closure's store and key. Isolation of another
   key, or an unrelated closure passed beside the real callback, proves nothing.
   """
-  relation shared_claim_locked(func: symbol, read: symbol, write: symbol)
+  relation shared_claim_locked(func: func_id, read: instr_id, write: instr_id)
 
   rule shared_claim_locked(f, r, w) do
     shared_claim.meets(f: f, c: r, a: w, rs: ss, r: s, ks: ks, k: k)
@@ -453,7 +453,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     shared_store_operation(site: w, func: f, operation: "put")
   end
 
-  relation shared_claim_verdict(meet: symbol, func: symbol, read: symbol)
+  relation shared_claim_verdict(meet: func_id, func: func_id, read: instr_id)
 
   rule shared_claim_verdict(f, f, r) do
     shared_claim.meets(f: f, c: r)
@@ -484,7 +484,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     shared_store_callback(g, h)
   end
 
-  relation shared_claim_escapes(func: symbol, read: symbol)
+  relation shared_claim_escapes(func: func_id, read: instr_id)
 
   rule shared_claim_escapes(f, r) do
     shared_claim_verdict(f, g, r)
@@ -505,11 +505,11 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
 
   relation shared_store_claim(
              mod: symbol,
-             func: symbol,
+             func: func_id,
              store: symbol,
              key: symbol,
-             read: symbol,
-             write: symbol
+             read: instr_id,
+             write: instr_id
            )
 
   output shared_store_claim

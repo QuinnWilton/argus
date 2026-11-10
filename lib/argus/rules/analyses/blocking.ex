@@ -47,7 +47,7 @@ defmodule Argus.Rules.Analyses.Blocking do
              downstream_ms: int64,
              peer: symbol,
              permille: number,
-             site: symbol
+             site: instr_id
            )
 
   output call_chain
@@ -74,7 +74,7 @@ defmodule Argus.Rules.Analyses.Blocking do
              inferred: symbol,
              caller_ms: int64,
              downstream_ms: int64,
-             site: symbol
+             site: instr_id
            )
 
   relation wait_found(
@@ -216,7 +216,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Call chains containing a hop inferred from tag attribution. These inferred hops are
   weaker evidence than directly resolved calls.
   """
-  relation handler_inferred(h: symbol, site: symbol, to: symbol)
+  relation handler_inferred(h: func_id, site: instr_id, to: symbol)
 
   rule handler_inferred(h, id, to) do
     handle_call_function(func: h)
@@ -275,7 +275,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The first call in handle_call on a shortest chain to `to`. Anchor at the call site
   rather than the shared function head; the relation key selects the earliest site.
   """
-  relation chain_site(from: symbol, to: symbol, site: symbol)
+  relation chain_site(from: symbol, to: symbol, site: instr_id)
 
   rule chain_site(from, to, id) do
     nested_call_chain(from, to, d)
@@ -294,7 +294,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Anchor a chain at the call instruction that starts it. If the first edge has no
   instruction, such as a passed closure, anchor at the function.
   """
-  relation chain_at(from: symbol, to: symbol, site: symbol)
+  relation chain_at(from: symbol, to: symbol, site: instr_id)
 
   rule chain_at(from, to, id), do: chain_site(from, to, id)
 
@@ -341,7 +341,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   handle_cast/2 makes a synchronous call. Although the sender does not wait, the
   receiving server cannot process its mailbox until the call returns.
   """
-  relation blocking_cast_handler(mod: symbol, handler: symbol, to: symbol)
+  relation blocking_cast_handler(mod: symbol, handler: func_id, to: symbol)
 
   rule blocking_cast_handler(mod, handler, to) do
     handles_casts(mod, handler)
@@ -350,7 +350,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "`handler` is `mod`'s handle_cast/2."
-  relation handles_casts(mod: symbol, handler: symbol)
+  relation handles_casts(mod: symbol, handler: func_id)
 
   rule handles_casts(mod, h), do: handle_cast_function(mod, h)
 
@@ -358,7 +358,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The handler waits on another module's server, on its own stack or in
   a task it awaits (handler_dependency's "call" kind, clientlib/entries.dl).
   """
-  relation waits_on_server(handler: symbol, to: symbol)
+  relation waits_on_server(handler: func_id, to: symbol)
 
   rule waits_on_server(h, to) do
     handler_dependency(callback: "handle_cast", to_mod: to, kind: "call", witness: h)
@@ -378,7 +378,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The call in handle_cast that waits or enters a waiting helper. Report once per target
   at the earliest such site, rather than at the shared function head.
   """
-  relation cast_call_site(mod: symbol, to: symbol, site: symbol)
+  relation cast_call_site(mod: symbol, to: symbol, site: instr_id)
 
   rule cast_call_site(mod, to, id) do
     blocking_cast_handler(mod, h, to)
@@ -515,7 +515,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   occurs in a closure without a handler call anchor; findings fall back to the
   function.
   """
-  relation timed_wait_site(mod: symbol, target: symbol, ms: int64, site: symbol)
+  relation timed_wait_site(mod: symbol, target: symbol, ms: int64, site: instr_id)
 
   rule timed_wait_site(mod: mod, target: t, ms: ms, site: id) do
     handle_call_waits_on(mod, t, ms)
@@ -547,7 +547,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     reaches_sync_dependency_timeout(g, t, ms)
   end
 
-  relation timed_wait(mod: symbol, target: symbol, ms: int64, site: symbol)
+  relation timed_wait(mod: symbol, target: symbol, ms: int64, site: instr_id)
 
   rule timed_wait(mod: mod, target: t, ms: ms, site: id) do
     timed_wait_site(mod: mod, target: t, ms: ms, site: id)
@@ -640,8 +640,8 @@ defmodule Argus.Rules.Analyses.Blocking do
              witness_a: symbol,
              witness_b: symbol,
              phase: symbol,
-             site_a: symbol,
-             site_b: symbol
+             site_a: instr_id,
+             site_b: instr_id
            )
 
   output call_cycle
@@ -650,7 +650,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A cycle of waits made by the servers' own processes. `a` is the least module and `z`
   closes the cycle; for two servers, `z` is `b`.
   """
-  relation wait_cycle(a: symbol, b: symbol, first_wait: symbol, closing_wait: symbol)
+  relation wait_cycle(a: symbol, b: symbol, first_wait: func_id, closing_wait: func_id)
 
   rule wait_cycle(a: a, b: b, first_wait: first_wait, closing_wait: closing_wait) do
     process_waits_on(a, b, first_wait)
@@ -751,7 +751,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   """
   relation process_code(mod: symbol, func: symbol, phase: symbol)
 
-  relation start_code(mod: symbol, func: symbol)
+  relation start_code(mod: symbol, func: func_id)
 
   rule start_code(m, f), do: init_function(m, f)
 
@@ -767,7 +767,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "a's process waits on b's at `w`, a function of a's it runs."
-  relation process_dependency(a: symbol, b: symbol, w: symbol, phase: symbol)
+  relation process_dependency(a: symbol, b: symbol, w: func_id, phase: symbol)
 
   rule process_dependency(a: a, b: b, w: w, phase: phase) do
     cycle_candidate(a, b)
@@ -798,7 +798,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule nameable(m), do: async_cast(callee_mod: m)
 
   @doc "b's handler of the request a's start makes at `w` calls a back."
-  relation calls_back(b: symbol, a: symbol, w: symbol)
+  relation calls_back(b: symbol, a: symbol, w: func_id)
 
   rule calls_back(b, a, w) do
     process_dependency(a: a, b: b, w: w, phase: "start")
@@ -816,7 +816,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Process a waits on process b at w, either during normal operation or during startup
   when the start can participate in a cycle.
   """
-  relation process_waits_on(a: symbol, b: symbol, w: symbol)
+  relation process_waits_on(a: symbol, b: symbol, w: func_id)
 
   rule process_waits_on(a, b, w), do: process_dependency(a: a, b: b, w: w, phase: "run")
 
@@ -867,7 +867,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   this module's processes. The gen API exits with `:calling_self`. These one-process
   cycles are separate from multi-module rings.
   """
-  relation call_to_self(func: symbol, call: symbol)
+  relation call_to_self(func: func_id, call: instr_id)
 
   rule call_to_self(func, call), do: self_call(func, call)
 
@@ -888,7 +888,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The witness's own call or call into the target's client API. Empty when another
   callee makes the dependency and no site in the witness identifies it.
   """
-  relation sync_site_or_empty(func: symbol, mod: symbol, site: symbol)
+  relation sync_site_or_empty(func: symbol, mod: symbol, site: instr_id)
 
   rule sync_site_or_empty(f, m, id), do: sync_site(f, m, id)
 
@@ -906,7 +906,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "The witness calls a function of the other module."
-  relation calls_into(func: symbol, mod: symbol)
+  relation calls_into(func: func_id, mod: symbol)
 
   rule calls_into(f, m) do
     module_sync_dependency(to_mod: m, witness: f)
@@ -924,9 +924,9 @@ defmodule Argus.Rules.Analyses.Blocking do
              mod_b: symbol,
              from_mod: symbol,
              to_mod: symbol,
-             witness: symbol,
+             witness: func_id,
              how: symbol,
-             site: symbol
+             site: instr_id
            )
 
   output call_cycle_path
@@ -963,7 +963,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Edges in a call_cycle: a → b, then the path back to a through modules ordered after
   a.
   """
-  relation ring_edge(a: symbol, b: symbol, from_mod: symbol, to_mod: symbol, witness: symbol)
+  relation ring_edge(a: symbol, b: symbol, from_mod: symbol, to_mod: symbol, witness: func_id)
 
   rule ring_edge(a: a, b: b, from_mod: a, to_mod: b, witness: w) do
     wait_cycle(a: a, b: b)
@@ -1013,7 +1013,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Its own callers wait through it and are not counted again: callers that
   all go through one facade count once, as the facade's module.
   """
-  relation direct_caller(caller_mod: symbol, server: symbol, witness: symbol)
+  relation direct_caller(caller_mod: symbol, server: symbol, witness: func_id)
 
   rule direct_caller(caller_mod, server, f) do
     sync_dependency(f, server)
@@ -1050,7 +1050,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The start at `site` makes a process of `server` under no name its
   callers share.
   """
-  relation starts_an_instance(server: symbol, site: symbol)
+  relation starts_an_instance(server: symbol, site: instr_id)
 
   rule starts_an_instance(m, id) do
     process_start(id: id, func: f, kind: "server", runs: m)
@@ -1086,7 +1086,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A start through a supervisor runs the module's own start function,
   whose start decides the name.
   """
-  relation child_start(site: symbol)
+  relation child_start(site: instr_id)
 
   rule child_start(id) do
     remote_call(id: id, mod: "DynamicSupervisor", func: "start_child", arity: 2)
@@ -1133,7 +1133,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     process_start(func: f)
   end
 
-  relation may_answer_in_handler(handler: symbol)
+  relation may_answer_in_handler(handler: func_id)
 
   rule may_answer_in_handler(h) do
     handle_call_function(func: h)
@@ -1234,7 +1234,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Keep one row per witness; deduplicate displayed frames by (caller_mod,
   target_mod).
   """
-  relation bottleneck_caller(caller_mod: symbol, target_mod: symbol, witness: symbol)
+  relation bottleneck_caller(caller_mod: symbol, target_mod: symbol, witness: func_id)
   output bottleneck_caller
 
   rule bottleneck_caller(caller_mod, target_mod, witness) do
@@ -1246,7 +1246,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Receives on an OTP callback's own stack. Exclude edges into detached or deferred
   functions (runs_elsewhere).
   """
-  relation same_process_edge(caller: symbol, callee: symbol)
+  relation same_process_edge(caller: func_id, callee: symbol)
 
   rule same_process_edge(caller, callee) do
     call_edge(caller, callee)
@@ -1399,8 +1399,8 @@ defmodule Argus.Rules.Analyses.Blocking do
   reported as that one, once.
   """
   relation timed_receive_in_callback(
-             receive: symbol,
-             func: symbol,
+             receive: instr_id,
+             func: func_id,
              callback: symbol,
              proximity: symbol
            )
@@ -1484,7 +1484,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "The receive in `func` has an `after`: it can end without its message."
-  relation waits_with_timeout(receive: symbol, func: symbol)
+  relation waits_with_timeout(receive: instr_id, func: func_id)
 
   rule waits_with_timeout(receive, func) do
     receive_start(id: receive, caller: func, blocking: 0)
@@ -1511,7 +1511,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A receive pinned to a linked process or port's EXIT while trapping exits. The linked
   peer's exit ends the wait; see exit_pinned and clientlib/trapping.dl.
   """
-  relation trapped_exit_ends(id: symbol, func: symbol)
+  relation trapped_exit_ends(id: symbol, func: func_id)
 
   rule trapped_exit_ends(id, f) do
     exit_pinned(id, f)
@@ -1525,7 +1525,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   had already fired, and takes its message, is no hang (flush_receive,
   clientlib/timer_flush.dl).
   """
-  relation takes_fired_timer_message(receive: symbol)
+  relation takes_fired_timer_message(receive: instr_id)
 
   rule takes_fired_timer_message(receive), do: flush_receive(receive)
 
@@ -1534,7 +1534,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   timeout because facts distinguish bounded from unbounded receives but do not retain
   the timeout value.
   """
-  relation polls_cancelled_timer(receive: symbol)
+  relation polls_cancelled_timer(receive: instr_id)
 
   rule polls_cancelled_timer(receive), do: flush_poll(receive)
 
@@ -1821,7 +1821,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   peer's installed code; only the vetted runtime APIs above establish their wait
   behavior.
   """
-  relation rpc_closure(call: symbol, closure: symbol)
+  relation rpc_closure(call: instr_id, closure: func_id)
 
   rule rpc_closure(call, g) do
     rpc_target(call, "fun")
@@ -1884,7 +1884,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule asked_about(f), do: rpc_fun.reaches(func: f)
   rule asked_about(f), do: answer_reach.reaches(func: f)
 
-  relation out_call(func: symbol, id: symbol, mod: symbol, fun: symbol, arity: number)
+  relation out_call(func: func_id, id: instr_id, mod: symbol, fun: symbol, arity: number)
 
   rule out_call(func: f, id: id, mod: mod, fun: fun, arity: arity) do
     asked_about(f)
@@ -1893,7 +1893,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     mod != own
   end
 
-  relation answers_in_time(id: symbol)
+  relation answers_in_time(id: instr_id)
 
   rule answers_in_time(id) do
     out_call(id: id, mod: mod, fun: fun)
@@ -2022,7 +2022,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A server's message handler makes a remote call itself: its process
   waits on another node, and every caller waits behind it.
   """
-  relation rpc_in_callback(func: symbol, call: symbol, variant: symbol)
+  relation rpc_in_callback(func: func_id, call: symbol, variant: symbol)
 
   rule rpc_in_callback(func, call, variant) do
     makes_rpc(func, call, variant)
@@ -2033,7 +2033,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A handle_call, handle_cast, handle_info or handle_continue of a
   server (handler_function, clientlib/callbacks.dl).
   """
-  relation handles_messages(func: symbol)
+  relation handles_messages(func: func_id)
 
   rule handles_messages(func), do: handler_function(func: func)
 
@@ -2122,8 +2122,8 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation partial_noproc_catch(
              func: symbol,
              site: symbol,
-             callee: symbol,
-             call: symbol,
+             callee: func_id,
+             call: instr_id,
              guard_end: symbol
            )
 
@@ -2133,7 +2133,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The handler catches :noproc but not a peer stopping during the call. That stop can
   crash the caller.
   """
-  relation uncaught_peer_stop(try: symbol, func: symbol, callee: symbol)
+  relation uncaught_peer_stop(try: symbol, func: symbol, callee: func_id)
 
   rule uncaught_peer_stop(try, func, callee) do
     calls_peer_in_try(try, func, callee)
@@ -2157,7 +2157,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   (peer_call, clientlib/calls.dl): GenServer.call, :gen_server.call,
   :gen_statem.call.
   """
-  relation calls_peer_in_try(try: symbol, func: symbol, callee: symbol)
+  relation calls_peer_in_try(try: symbol, func: symbol, callee: func_id)
 
   rule calls_peer_in_try(try, func, callee) do
     try_call(id: try, func: func, callee: callee)

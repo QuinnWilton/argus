@@ -7,7 +7,7 @@ defmodule Argus.Rules.Clientlib.Closures do
 
   use Herbrand.Rules
 
-  relation enclosing_function(func: symbol, owner: symbol)
+  relation enclosing_function(func: func_id, owner: func_id)
 
   rule enclosing_function(f, f), do: function_def(func: f)
   rule enclosing_function(f, owner), do: closure_def(owner, f)
@@ -22,7 +22,7 @@ defmodule Argus.Rules.Clientlib.Closures do
   The one closure a function builds: with exactly one there is nothing
   to confuse it with.
   """
-  relation sole_closure(func: symbol, closure: symbol)
+  relation sole_closure(func: func_id, closure: func_id)
 
   rule sole_closure(func, closure) do
     closure_def(func, closure)

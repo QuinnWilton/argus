@@ -104,7 +104,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   A literal a caller passes the parameter, directly or through a chain of
   callers forwarding their own (the values stage's param_value).
   """
-  relation name_at_param(func: symbol, pos: symbol, name: symbol)
+  relation name_at_param(func: func_id, pos: symbol, name: symbol)
 
   rule name_at_param(f, p, name) do
     table_param_needed(f, p)
@@ -163,7 +163,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   `way_in_pos`, then wrappers forward it to `func`. Runtime callback state is excluded;
   see ways_in.dl.
   """
-  relation param_from_outside(func: symbol, pos: symbol, way_in: symbol, way_in_pos: symbol)
+  relation param_from_outside(func: symbol, pos: symbol, way_in: func_id, way_in_pos: symbol)
 
   rule param_from_outside(func: f, pos: p, way_in: f, way_in_pos: p) do
     table_param_needed(f, p)
@@ -353,7 +353,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   away, has a separate instance per process. No other process holds its reference,
   regardless of table access options.
   """
-  relation kept_by_its_process(kind: symbol, ident: symbol)
+  relation kept_by_its_process(kind: symbol, ident: instr_id)
 
   rule kept_by_its_process("new", n) do
     site_table(n, "new", n)

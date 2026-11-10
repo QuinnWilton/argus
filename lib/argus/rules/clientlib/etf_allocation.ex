@@ -30,7 +30,7 @@ defmodule Argus.Rules.Clientlib.EtfAllocation do
   A parameter of the program's API that caller-derived bytes reach, with its position
   spelled as Dependence spells it.
   """
-  relation etf_outside_param(func: symbol, pos: number, param: symbol)
+  relation etf_outside_param(func: func_id, pos: number, param: symbol)
 
   rule etf_outside_param(f, q, to_string(q)) do
     etf_source.reaches(func: f, pos: q)

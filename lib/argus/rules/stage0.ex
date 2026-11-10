@@ -28,7 +28,7 @@ defmodule Argus.Rules.Stage0 do
   `call_reachable` in clientlib/imports.dl is left to clients, which
   FlowLog prunes from any program that does not read it.
   """
-  relation call_edge(caller: symbol, callee: symbol)
+  relation call_edge(caller: func_id, callee: symbol)
   include Argus.Rules.Clientlib.CallgraphRules
   output call_edge, file: "call_edge.facts"
 
@@ -43,8 +43,8 @@ defmodule Argus.Rules.Stage0 do
   instruction.
   """
   relation call_site(
-             id: symbol,
-             caller: symbol,
+             id: instr_id,
+             caller: func_id,
              callee_mod: symbol,
              callee_func: symbol,
              arity: number
@@ -105,7 +105,7 @@ defmodule Argus.Rules.Stage0 do
   on body edits; this pair set is as stable as call_edge, which is why
   the "is the path from init conditional?" question is answered here.
   """
-  relation unconditional_call_edge(caller: symbol, callee: symbol)
+  relation unconditional_call_edge(caller: func_id, callee: symbol)
 
   rule unconditional_call_edge(caller, callee) do
     remote_call(id: id, caller: caller, mod: mod, func: func, arity: arity)
@@ -135,7 +135,7 @@ defmodule Argus.Rules.Stage0 do
   that the analyses attributing dynamic-target calls by tag never read
   the positional value-flow relations themselves.
   """
-  relation call_tag(id: symbol, caller: symbol, kind: symbol, tag: symbol)
+  relation call_tag(id: instr_id, caller: func_id, kind: symbol, tag: symbol)
 
   rule call_tag(id: id, caller: caller, kind: "call", tag: tag) do
     remote_call(id: id, caller: caller, mod: gs, func: "call")
@@ -176,7 +176,7 @@ defmodule Argus.Rules.Stage0 do
   shape only: `cmd when is_atom(cmd)` takes `:version`, not
   `{:version, n}`.
   """
-  relation call_tag_arity(id: symbol, arity: number)
+  relation call_tag_arity(id: instr_id, arity: number)
 
   rule call_tag_arity(id, n) do
     call_tag(id: id)
@@ -200,7 +200,7 @@ defmodule Argus.Rules.Stage0 do
   on the caller's stack, starts a process on it or keeps it for later.
   Staged, so the analyses read neither remote_call nor local_call for it.
   """
-  relation fun_handed_to(caller: symbol, fun: symbol, callee: symbol)
+  relation fun_handed_to(caller: func_id, fun: func_id, callee: symbol)
 
   rule fun_handed_to(f, g, callee) do
     fun_handed(id: id, caller: f, callee: g)
@@ -222,7 +222,7 @@ defmodule Argus.Rules.Stage0 do
   so runs_elsewhere can tell a fun func builds from a call it makes
   without reading closure_def, and as stable as call_edge.
   """
-  relation fun_built(caller: symbol, fun: symbol)
+  relation fun_built(caller: func_id, fun: func_id)
 
   rule fun_built(f, g), do: closure_def(f, g)
 

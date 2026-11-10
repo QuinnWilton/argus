@@ -413,7 +413,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   rule turns_off_verification(setting, func), do: tls_verification(setting, func, "none")
 
   @doc "`func`'s module offers a verified connection (module_can_verify)."
-  relation module_offers_verification(func: symbol)
+  relation module_offers_verification(func: func_id)
 
   rule module_offers_verification(func) do
     in_module(func, mod)

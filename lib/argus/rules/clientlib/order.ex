@@ -17,11 +17,11 @@ defmodule Argus.Rules.Clientlib.Order do
 
   component RunsAfter do
     relation asked(before: symbol)
-    relation runs_after(before: symbol, after: symbol)
+    relation runs_after(before: instr_id, after: instr_id)
 
     @doc "The blocks holding an asked instruction, and what their flow reaches."
-    relation asked_block(block: symbol)
-    relation flows_to(from: symbol, to: symbol)
+    relation asked_block(block: instr_id)
+    relation flows_to(from: instr_id, to: instr_id)
 
     rule asked_block(b) do
       asked(a)

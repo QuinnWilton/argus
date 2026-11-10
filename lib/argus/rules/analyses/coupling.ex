@@ -185,7 +185,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   rule once_path.cut(f, g), do: side_call(f, g)
   rule once_path.seed(g, g), do: holds_in(func: g)
 
-  relation step_site(caller: symbol, keeper: symbol, site: symbol, how: symbol, store: symbol)
+  relation step_site(caller: symbol, keeper: symbol, site: instr_id, how: symbol, store: symbol)
 
   rule step_site(caller: caller, keeper: keeper, site: site, how: how, store: store) do
     lost_registration(caller: caller, keeper: keeper)
@@ -212,7 +212,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   The instruction of func that makes the request to mod's process, a
   call's or a cast's, with the tag it carries.
   """
-  relation request_site(func: symbol, site: symbol, mod: symbol, tag: symbol)
+  relation request_site(func: symbol, site: instr_id, mod: symbol, tag: symbol)
 
   rule request_site(func: func, site: site, mod: mod, tag: tag) do
     sync_request_at(func: func, site: site, mod: mod, tag: tag)
@@ -375,7 +375,7 @@ defmodule Argus.Rules.Analyses.Coupling do
              child: symbol,
              sibling: symbol,
              restart: symbol,
-             witness: symbol
+             witness: func_id
            )
 
   rule dependency_on_unrestarted_sibling(
@@ -398,14 +398,14 @@ defmodule Argus.Rules.Analyses.Coupling do
   root disqualifies it. Known limit: an unreachable intra-module cycle may also be
   classified as teardown-only.
   """
-  relation teardown_only(witness: symbol)
+  relation teardown_only(witness: func_id)
 
   rule teardown_only(w) do
     sibling_witness(w)
     not runs_outside_teardown(w)
   end
 
-  relation sibling_witness(witness: symbol)
+  relation sibling_witness(witness: func_id)
 
   rule sibling_witness(w) do
     restart_policy(sup, child, "permanent")
@@ -477,7 +477,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   Init caches a sibling's pid and handlers reuse it. Under one_for_one, the sibling can
   restart alone, leaving calls to the cached pid failing and sends undelivered.
   """
-  relation cached_sibling_pid(supervisor: symbol, mod: symbol, name: symbol, init: symbol)
+  relation cached_sibling_pid(supervisor: symbol, mod: symbol, name: symbol, init: func_id)
 
   rule cached_sibling_pid(supervisor: sup, mod: mod, name: name, init: init) do
     caches_pid(mod, init, name)
@@ -489,7 +489,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   mod's init/1 looks up the process registered under a literal `name`
   (whereis).
   """
-  relation caches_pid(mod: symbol, init: symbol, name: symbol)
+  relation caches_pid(mod: symbol, init: func_id, name: symbol)
 
   rule caches_pid(mod, init, name) do
     init_function(mod, init)
@@ -544,9 +544,9 @@ defmodule Argus.Rules.Analyses.Coupling do
   """
   relation targets_cached_field(
              mod: symbol,
-             handler: symbol,
-             anchor: symbol,
-             site: symbol,
+             handler: func_id,
+             anchor: instr_id,
+             site: instr_id,
              name: symbol
            )
 
@@ -838,8 +838,8 @@ defmodule Argus.Rules.Analyses.Coupling do
              mod: symbol,
              supervisor: symbol,
              child: symbol,
-             via: symbol,
-             handler: symbol
+             via: func_id,
+             handler: func_id
            )
 
   rule two_restart_authorities(
@@ -858,7 +858,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   `via` reaches both a named child start under sup and a monitor of a supervised child.
   Exclude task children and unresolved children.
   """
-  relation starts_and_monitors(mod: symbol, supervisor: symbol, child: symbol, via: symbol)
+  relation starts_and_monitors(mod: symbol, supervisor: symbol, child: symbol, via: func_id)
 
   rule starts_and_monitors(mod: mod, supervisor: sup, child: child, via: via) do
     function_def(func: via, mod: mod)
@@ -908,7 +908,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   @doc "A supervisor's start_child, which answers the child it started."
-  relation supervisor_start_child(site: symbol)
+  relation supervisor_start_child(site: instr_id)
 
   rule supervisor_start_child(o) do
     call_site(id: o, callee_mod: "DynamicSupervisor", callee_func: "start_child")
@@ -926,7 +926,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   @doc "A function of mod that handles a :DOWN message (matches_down)."
-  relation down_handler(mod: symbol, handler: symbol)
+  relation down_handler(mod: symbol, handler: func_id)
 
   rule down_handler(mod, handler) do
     function_def(func: handler, mod: mod)
@@ -950,10 +950,10 @@ defmodule Argus.Rules.Analyses.Coupling do
              mod: symbol,
              supervisor: symbol,
              child: symbol,
-             via: symbol,
-             start_site: symbol,
+             via: func_id,
+             start_site: instr_id,
              monitor_site: symbol,
-             handler: symbol
+             handler: func_id
            )
 
   output dual_restart_authority
@@ -976,7 +976,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   The start_child call `via` reaches for this child, and the monitor it
   reaches; empty when the function is known but not the instruction.
   """
-  relation start_site_of(via: symbol, supervisor: symbol, child: symbol, site: symbol)
+  relation start_site_of(via: func_id, supervisor: symbol, child: symbol, site: instr_id)
 
   rule start_site_of(via: via, supervisor: sup, child: child, site: id) do
     starts_and_monitors(supervisor: sup, child: child, via: via)
@@ -990,7 +990,7 @@ defmodule Argus.Rules.Analyses.Coupling do
     not start_site_of_known(via, sup, child)
   end
 
-  relation start_site_of_known(via: symbol, supervisor: symbol, child: symbol)
+  relation start_site_of_known(via: func_id, supervisor: symbol, child: symbol)
 
   rule start_site_of_known(via, sup, child) do
     starts_and_monitors(supervisor: sup, child: child, via: via)
@@ -999,7 +999,7 @@ defmodule Argus.Rules.Analyses.Coupling do
     call_site(caller: s, callee_mod: "DynamicSupervisor", callee_func: "start_child")
   end
 
-  relation monitor_site_of(via: symbol, site: symbol)
+  relation monitor_site_of(via: func_id, site: symbol)
 
   rule monitor_site_of(via, id) do
     starts_and_monitors(via: via)

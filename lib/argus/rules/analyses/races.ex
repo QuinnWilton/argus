@@ -48,7 +48,12 @@ defmodule Argus.Rules.Analyses.Races do
   A lookup observes a free name and controls a claim, but another process can claim it
   first. The losing outcome is unhandled. `func` is their meeting point.
   """
-  relation lookup_then_claim_race(func: symbol, lookup: symbol, claim: symbol, name: ProcessName)
+  relation lookup_then_claim_race(
+             func: symbol,
+             lookup: instr_id,
+             claim: instr_id,
+             name: ProcessName
+           )
 
   rule lookup_then_claim_race(func: func, lookup: lookup, claim: claim, name: name) do
     decides_claim(func: func, lookup: lookup, claim: claim, name: name)
@@ -65,7 +70,7 @@ defmodule Argus.Rules.Analyses.Races do
   The lookup's absence result controls the claim, possibly across helpers. For
   start_child's hidden name, require an explicit nil check.
   """
-  relation decides_claim(func: symbol, lookup: symbol, claim: symbol, name: ProcessName)
+  relation decides_claim(func: symbol, lookup: instr_id, claim: instr_id, name: ProcessName)
 
   rule decides_claim(func: f, lookup: c, claim: a, name: {ks, k}) do
     names.meets(f: f, c: c, a: a, ks: ks, k: k)
@@ -107,7 +112,7 @@ defmodule Argus.Rules.Analyses.Races do
     name_release(id: a, func: f, source: ks, key: k)
   end
 
-  relation name_act(act: symbol, func: symbol, api: symbol)
+  relation name_act(act: instr_id, func: func_id, api: symbol)
 
   rule name_act(a, f, api), do: creating_operation(id: a, func: f, api: api)
   rule name_act(a, f, api), do: name_release(id: a, func: f, api: api)
@@ -133,7 +138,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   @doc "The loser's outcome is taken where the pair meets or where the act is."
-  relation loser_taken(meet: symbol, act: symbol)
+  relation loser_taken(meet: symbol, act: instr_id)
 
   rule loser_taken(f, a) do
     names.meets(f: f, a: a)
@@ -167,14 +172,14 @@ defmodule Argus.Rules.Analyses.Races do
   Require unused results along every forwarding step. Exclude start_child,
   Registry.register, and raising APIs, whose losing outcomes have different effects.
   """
-  relation act_callee(act: symbol, callee: symbol)
+  relation act_callee(act: instr_id, callee: symbol)
 
   rule act_callee(a, m <> ":" <> n <> "/" <> to_string(ar)) do
     name_act(act: a)
     remote_call(id: a, mod: m, func: n, arity: ar)
   end
 
-  relation act_result_read(act: symbol)
+  relation act_result_read(act: instr_id)
 
   rule act_result_read(a) do
     name_act(act: a)
@@ -191,7 +196,7 @@ defmodule Argus.Rules.Analyses.Races do
     call_arg_depends(kind: "site", source: a)
   end
 
-  relation act_returned_by(act: symbol, func: symbol)
+  relation act_returned_by(act: instr_id, func: func_id)
 
   rule act_returned_by(a, g) do
     name_act(act: a)
@@ -203,7 +208,7 @@ defmodule Argus.Rules.Analyses.Races do
     returns_depends(h, "call", g)
   end
 
-  relation result_used(func: symbol)
+  relation result_used(func: func_id)
 
   rule result_used(g) do
     act_returned_by(func: g)
@@ -224,7 +229,7 @@ defmodule Argus.Rules.Analyses.Races do
   A named start's loser answer is dropped on its way back to the
   meeting function, and the program goes on by the name (above).
   """
-  relation loser_dropped(meet: symbol, act: symbol)
+  relation loser_dropped(meet: symbol, act: instr_id)
 
   rule loser_dropped(f, a) do
     names.meets(f: f, a: a)
@@ -237,7 +242,7 @@ defmodule Argus.Rules.Analyses.Races do
     not returned_and_used(a)
   end
 
-  relation returned_and_used(act: symbol)
+  relation returned_and_used(act: instr_id)
 
   rule returned_and_used(a) do
     act_returned_by(a, g)
@@ -253,7 +258,7 @@ defmodule Argus.Rules.Analyses.Races do
   literal name in the same registry. Resolve names at the operation or at callers
   handing literals to helpers.
   """
-  relation claims_name(act: symbol, func: symbol, scope: symbol, key: symbol)
+  relation claims_name(act: instr_id, func: func_id, scope: symbol, key: symbol)
 
   rule claims_name(act: a, func: g, scope: scope, key: k) do
     creating_operation(id: a, func: g, api: api, scope: scope, source: "literal", key: k)
@@ -275,7 +280,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule runs.seed(g), do: claims_name(func: g)
 
-  relation pair_scope(func: symbol, act: symbol, scope: symbol)
+  relation pair_scope(func: symbol, act: instr_id, scope: symbol)
 
   rule pair_scope(f, a, scope), do: names.meets(f: f, a: a, rs: "literal", r: scope)
 
@@ -283,7 +288,7 @@ defmodule Argus.Rules.Analyses.Races do
   Another process claims the pair's name while the pair's own process is
   between its lookup and its act.
   """
-  relation other_claimant(func: symbol, act: symbol)
+  relation other_claimant(func: symbol, act: instr_id)
 
   rule other_claimant(f, a) do
     names.meets(f: f, a: a, ks: "literal", k: k)
@@ -297,7 +302,7 @@ defmodule Argus.Rules.Analyses.Races do
   A rival can claim the name: another execution of this multi-process function, or a
   separate process claiming the same literal name.
   """
-  relation claimed_by_another_process(claim: symbol, func: symbol)
+  relation claimed_by_another_process(claim: instr_id, func: symbol)
 
   rule claimed_by_another_process(a, f) do
     names.meets(f: f, a: a)
@@ -308,13 +313,13 @@ defmodule Argus.Rules.Analyses.Races do
 
   relation registry_race(
              mod: symbol,
-             func: symbol,
+             func: func_id,
              lookup_api: symbol,
              create_api: symbol,
              key_source: symbol,
              key: symbol,
-             check: symbol,
-             act: symbol
+             check: instr_id,
+             act: instr_id
            )
 
   output registry_race
@@ -469,7 +474,7 @@ defmodule Argus.Rules.Analyses.Races do
   The fields an operation's table is read from: its own path's, or, for a table that is
   a parameter itself, the fields its callers read it from.
   """
-  relation operation_field(id: symbol, field: symbol)
+  relation operation_field(id: instr_id, field: symbol)
 
   rule operation_field(id, s), do: ets_table_field(id, s)
 
@@ -499,7 +504,7 @@ defmodule Argus.Rules.Analyses.Races do
     param_open(g, p)
   end
 
-  relation has_table_path(id: symbol)
+  relation has_table_path(id: instr_id)
 
   rule has_table_path(id), do: ets_table_path(id: id)
 
@@ -631,7 +636,7 @@ defmodule Argus.Rules.Analyses.Races do
   (ets_table_ident) or as clientlib/tables.dl knows it (ets_table).
   """
   relation local_table_and_key(
-             operation: symbol,
+             operation: instr_id,
              table_kind: symbol,
              table: symbol,
              key_kind: symbol,
@@ -639,7 +644,7 @@ defmodule Argus.Rules.Analyses.Races do
            )
 
   relation table_and_key(
-             operation: symbol,
+             operation: instr_id,
              table_kind: symbol,
              table: symbol,
              key_kind: symbol,
@@ -660,7 +665,7 @@ defmodule Argus.Rules.Analyses.Races do
   Use the inserted object's first element as key unless a known custom keypos selects
   element N - 1, supplied by ets_value.
   """
-  relation operation_key(operation: symbol, key_kind: symbol, key: symbol)
+  relation operation_key(operation: instr_id, key_kind: symbol, key: symbol)
 
   rule operation_key(op, ks, k) do
     ets_key(op, ks, k)
@@ -692,7 +697,7 @@ defmodule Argus.Rules.Analyses.Races do
   otherwise at the operation. Accessors retain normal key and harm checks; writing a
   constant without a conflicting rival is not a race.
   """
-  relation ets_accessor(func: symbol, operation: symbol, key_kind: symbol)
+  relation ets_accessor(func: symbol, operation: instr_id, key_kind: symbol)
 
   rule ets_accessor(g, w, "param") do
     lone_ets_operation(g, w)
@@ -715,7 +720,7 @@ defmodule Argus.Rules.Analyses.Races do
     not other_shared_operation(g)
   end
 
-  relation other_shared_operation(func: symbol)
+  relation other_shared_operation(func: func_id)
 
   rule other_shared_operation(g), do: mnesia_operation(func: g)
   rule other_shared_operation(g), do: name_lookup(func: g)
@@ -726,7 +731,7 @@ defmodule Argus.Rules.Analyses.Races do
   Where `func` calls the accessor holding `op`: the site a lifted
   operation is reported at.
   """
-  relation accessor_call(func: symbol, operation: symbol, site: symbol)
+  relation accessor_call(func: func_id, operation: instr_id, site: instr_id)
 
   rule accessor_call(f, w, c) do
     rows.meets(f: f, a: w)
@@ -748,7 +753,7 @@ defmodule Argus.Rules.Analyses.Races do
   The site a pair's operation is reported at in the function where it
   meets: the operation, or the call to the accessor holding it.
   """
-  relation reported_at(func: symbol, operation: symbol, site: symbol)
+  relation reported_at(func: symbol, operation: instr_id, site: instr_id)
 
   rule reported_at(f, op, c), do: accessor_call(f, op, c)
 
@@ -767,7 +772,7 @@ defmodule Argus.Rules.Analyses.Races do
   identity or the table supplied through func's parameter. Exclude dictionary fallback
   tables when func has already set the dictionary key (`skips_default`).
   """
-  relation decides_write(func: symbol, read: symbol, write: symbol, row: EtsRow)
+  relation decides_write(func: symbol, read: instr_id, write: instr_id, row: EtsRow)
 
   rule decides_write(func: f, read: r, write: w, row: {table, ks, k}) do
     rows.meets(f: f, c: r, a: w, rs: ts, r: t, ks: ks, k: k)
@@ -807,8 +812,8 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation reads_then_writes(
              func: symbol,
-             read: symbol,
-             write: symbol,
+             read: instr_id,
+             write: instr_id,
              table: EtsTable,
              key: symbol
            )
@@ -1166,7 +1171,13 @@ defmodule Argus.Rules.Analyses.Races do
     row = {table, ks, k}
   end
 
-  relation pair_key_of(func: symbol, read: symbol, write: symbol, key_kind: symbol, key: symbol)
+  relation pair_key_of(
+             func: symbol,
+             read: instr_id,
+             write: instr_id,
+             key_kind: symbol,
+             key: symbol
+           )
 
   rule pair_key_of(func: f, read: r, write: w, key_kind: ks, key: k) do
     reads_then_writes(func: f, read: r, write: w)
@@ -1242,8 +1253,8 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation rival(
              func: symbol,
-             read: symbol,
-             write: symbol,
+             read: instr_id,
+             write: instr_id,
              rival_write: symbol,
              rival_func: symbol
            )
@@ -1377,7 +1388,7 @@ defmodule Argus.Rules.Analyses.Races do
   Translate a rival's stored value into the function naming its key, through the same
   lifted caller chain used for the key.
   """
-  relation rival_value(write: symbol, func: symbol, kind: symbol, source: symbol)
+  relation rival_value(write: symbol, func: func_id, kind: symbol, source: symbol)
 
   rule rival_value(write: w, func: g, kind: k, source: s) do
     table_write(write: w, func: g)
@@ -1408,7 +1419,7 @@ defmodule Argus.Rules.Analyses.Races do
     rival_write(write: w, func: h)
   end
 
-  relation stores_counters(write: symbol)
+  relation stores_counters(write: instr_id)
 
   rule stores_counters(w) do
     ets_operation(id: w, operation: op, kind: "write")
@@ -1441,7 +1452,7 @@ defmodule Argus.Rules.Analyses.Races do
   A refill row is a cached value computed on a miss or stale read. Other writes
   establish independent state, such as a pid, caller value, or count.
   """
-  relation refill_row(write: symbol)
+  relation refill_row(write: instr_id)
 
   rule refill_row(w), do: ets_carried.fills(write: w)
 
@@ -1478,9 +1489,9 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation decides_too(
              func: symbol,
-             read: symbol,
-             write: symbol,
-             rival_write: symbol,
+             read: instr_id,
+             write: instr_id,
+             rival_write: instr_id,
              rival_func: symbol
            )
 
@@ -1537,7 +1548,7 @@ defmodule Argus.Rules.Analyses.Races do
   The write's value is minted by a call the writing function also
   returns, to a caller that uses it or one outside the program.
   """
-  relation mint_handed_out(w: symbol)
+  relation mint_handed_out(w: instr_id)
 
   rule mint_handed_out(w) do
     rows.act(site: w, func: h)
@@ -1578,7 +1589,7 @@ defmodule Argus.Rules.Analyses.Races do
   The pair's decision escapes through a returned result to a branching caller or an
   external export. A constant-return spec rules out a returned decision.
   """
-  relation decision_returned(meet: symbol, func: symbol, check: symbol)
+  relation decision_returned(meet: func_id, func: func_id, check: instr_id)
 
   rule decision_returned(f, f, c) do
     reads_then_writes(func: f, read: c)
@@ -1592,7 +1603,7 @@ defmodule Argus.Rules.Analyses.Races do
     returns_depends(g, "call", h)
   end
 
-  relation decision_escapes(meet: symbol, check: symbol)
+  relation decision_escapes(meet: func_id, check: instr_id)
 
   rule decision_escapes(f, c) do
     decision_returned(f, g, c)
@@ -1609,7 +1620,7 @@ defmodule Argus.Rules.Analyses.Races do
   A verdict escapes when the function returns a control-selected result without
   read-derived data. Returning a row or cached value alone is not a claim.
   """
-  relation verdict_escapes(func: symbol, check: symbol)
+  relation verdict_escapes(func: func_id, check: instr_id)
 
   rule verdict_escapes(f, c) do
     decision_escapes(f, c)
@@ -1621,7 +1632,7 @@ defmodule Argus.Rules.Analyses.Races do
   its meeting function. Shared accessors can belong to separate pairs with different
   decisions.
   """
-  relation pair_path(meet: symbol, check: symbol, func: symbol)
+  relation pair_path(meet: symbol, check: instr_id, func: symbol)
 
   rule pair_path(f, c, f), do: reads_then_writes(func: f, read: c)
 
@@ -1635,7 +1646,7 @@ defmodule Argus.Rules.Analyses.Races do
   Presence checks and key comparisons alone do not establish a content-dependent
   decision.
   """
-  relation tests_row_fields(meet: symbol, read: symbol)
+  relation tests_row_fields(meet: symbol, read: instr_id)
 
   rule tests_row_fields(f, r) do
     pair_path(f, r, g)
@@ -1657,7 +1668,7 @@ defmodule Argus.Rules.Analyses.Races do
   A guard compares a non-key row field with the value later stored, along this pair's
   data path or in a receiving helper.
   """
-  relation guards_row(meet: symbol, read: symbol, write: symbol)
+  relation guards_row(meet: symbol, read: instr_id, write: instr_id)
 
   rule guards_row(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
@@ -1697,7 +1708,7 @@ defmodule Argus.Rules.Analyses.Races do
   The read controls additional effects beyond the paired write: sends, external
   effects, other shared-state writes, or messages passed through one helper.
   """
-  relation decides_more(meet: symbol, read: symbol, write: symbol)
+  relation decides_more(meet: symbol, read: instr_id, write: instr_id)
 
   rule decides_more(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
@@ -1741,7 +1752,7 @@ defmodule Argus.Rules.Analyses.Races do
   The helpers a pair's decision hands a value that carries the read, on
   the pair's path, by data (call_arg_reads).
   """
-  relation decision_hands(meet: symbol, read: symbol, write: symbol, helper: symbol)
+  relation decision_hands(meet: symbol, read: instr_id, write: instr_id, helper: func_id)
 
   rule decision_hands(meet: f, read: r, write: w, helper: h) do
     reads_then_writes(func: f, read: r, write: w)
@@ -1768,7 +1779,7 @@ defmodule Argus.Rules.Analyses.Races do
   Other state changes include shared stores, registration, sends, peer calls/casts, and
   external runtime writes to processes, ports, files, networks, or nodes.
   """
-  relation changes_other_state(func: symbol)
+  relation changes_other_state(func: func_id)
 
   rule changes_other_state(k) do
     shared_write(s)
@@ -1826,7 +1837,7 @@ defmodule Argus.Rules.Analyses.Races do
   A rival is a different write or a separate invocation of the paired write, possibly
   with a caller-supplied key.
   """
-  relation other_site(func: symbol, write: symbol, rival_write: symbol, rival_func: symbol)
+  relation other_site(func: symbol, write: instr_id, rival_write: symbol, rival_func: symbol)
 
   rule other_site(func: f, write: w, rival_write: w2, rival_func: h) do
     rival(func: f, write: w, rival_write: w2, rival_func: h)
@@ -1843,7 +1854,7 @@ defmodule Argus.Rules.Analyses.Races do
   Pure key-derived values cannot become stale between computation and insertion;
   unknown effects remain potentially changing sources.
   """
-  relation fills_from_source(func: symbol, read: symbol, write: symbol)
+  relation fills_from_source(func: symbol, read: instr_id, write: instr_id)
 
   rule fills_from_source(f, r, w) do
     ets_carried.fresh_used(func: f, read: r, write: w, kind: kind, source: src)
@@ -1928,8 +1939,8 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation ets_harm_by(
              func: symbol,
-             read: symbol,
-             write: symbol,
+             read: instr_id,
+             write: instr_id,
              kind: symbol,
              rival_write: symbol,
              rival_func: symbol
@@ -2037,7 +2048,7 @@ defmodule Argus.Rules.Analyses.Races do
   decided by its presence alone, overwrites the row, whatever the caller is told: an
   upsert refused while the table is full and the key is new.
   """
-  relation overwrites_found_row(meet: symbol, read: symbol, write: symbol)
+  relation overwrites_found_row(meet: symbol, read: instr_id, write: instr_id)
 
   rule overwrites_found_row(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
@@ -2098,7 +2109,7 @@ defmodule Argus.Rules.Analyses.Races do
           {"System", "unique_integer", 1}
         ]
 
-  relation minted_key(write: symbol)
+  relation minted_key(write: instr_id)
 
   rule minted_key(w) do
     makes_row(w)
@@ -2140,7 +2151,7 @@ defmodule Argus.Rules.Analyses.Races do
   The table may contain rows keyed by supplied or computed values. held_row tests the
   opposite case.
   """
-  relation on_table_not_all_minted(write: symbol)
+  relation on_table_not_all_minted(write: instr_id)
 
   rule on_table_not_all_minted(w) do
     reads_then_writes(write: w)
@@ -2148,7 +2159,7 @@ defmodule Argus.Rules.Analyses.Races do
     not mints_every_row(k, t)
   end
 
-  relation held_row(write: symbol)
+  relation held_row(write: instr_id)
 
   rule held_row(w) do
     reads_then_writes(write: w)
@@ -2185,7 +2196,7 @@ defmodule Argus.Rules.Analyses.Races do
   A competing process can write the same row between the paired read and write, either
   by running the pair again or executing another write.
   """
-  relation lands_between(rival: RivalWrite, read: symbol, write: symbol, func: symbol)
+  relation lands_between(rival: RivalWrite, read: instr_id, write: instr_id, func: symbol)
 
   rule lands_between(rival: {w2, h}, read: r, write: w, func: f) do
     rival(func: f, read: r, write: w, rival_write: w2, rival_func: h)
@@ -2195,7 +2206,7 @@ defmodule Argus.Rules.Analyses.Races do
   The rival's interleaving causes harm that neither serial ordering produces.
   ets_harm_by supplies the witness.
   """
-  relation harms(rival: RivalWrite, read: symbol, write: symbol, func: symbol, harm: symbol)
+  relation harms(rival: RivalWrite, read: instr_id, write: instr_id, func: symbol, harm: symbol)
 
   rule harms(rival: {w2, h}, read: r, write: w, func: f, harm: k) do
     ets_harm_by(func: f, read: r, write: w, kind: k, rival_write: w2, rival_func: h)
@@ -2207,8 +2218,8 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation read_then_write_race(
              func: symbol,
-             read: symbol,
-             write: symbol,
+             read: instr_id,
+             write: instr_id,
              row: EtsRow,
              harm: symbol
            )
@@ -2226,11 +2237,11 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation ets_race(
              mod: symbol,
-             func: symbol,
+             func: func_id,
              name: symbol,
              key: symbol,
-             read: symbol,
-             write: symbol,
+             read: instr_id,
+             write: instr_id,
              kind: symbol
            )
 
@@ -2314,7 +2325,7 @@ defmodule Argus.Rules.Analyses.Races do
   function (`OnePerWrite`). Group writes decided by the same read in one function as
   branches of one race; keep the strongest finding and attach other sites as evidence.
   """
-  relation ets_best_rank(func: symbol, read: symbol, write: symbol, rank: min(number))
+  relation ets_best_rank(func: func_id, read: instr_id, write: instr_id, rank: min(number))
 
   rule ets_best_rank(func: f, read: r, write: w, rank: m) do
     ets_race(func: f, read: r, write: w, kind: k)
@@ -2339,11 +2350,11 @@ defmodule Argus.Rules.Analyses.Races do
 
   relation ets_check_then_act(
              mod: symbol,
-             func: symbol,
+             func: func_id,
              name: symbol,
              key: symbol,
-             read: symbol,
-             write: symbol,
+             read: instr_id,
+             write: instr_id,
              kind: symbol
            )
 
@@ -2361,14 +2372,14 @@ defmodule Argus.Rules.Analyses.Races do
   Group later writes with the reported write. Anchor at the first write and report the
   strongest harm across the group.
   """
-  relation same_race(func: symbol, write: symbol, other: symbol)
+  relation same_race(func: symbol, write: instr_id, other: instr_id)
 
   rule same_race(f, w, w), do: ets_writes.reported(func: f, write: w)
   rule same_race(f, w, w2), do: ets_writes.also_writes(w, w2, f)
 
-  relation race_rank(func: symbol, read: symbol, write: symbol, rank: number)
+  relation race_rank(func: func_id, read: instr_id, write: instr_id, rank: number)
 
-  relation same_race_rank(func: symbol, read: symbol, write: symbol, rank: min(number))
+  relation same_race_rank(func: func_id, read: instr_id, write: instr_id, rank: min(number))
 
   rule same_race_rank(func: f, read: r, write: w, rank: m) do
     same_race(f, w, w2)
@@ -2384,7 +2395,7 @@ defmodule Argus.Rules.Analyses.Races do
   Related race sites: additional writes, other deciding/feeding reads, and conflicting
   rival writes, each with its reporting function.
   """
-  relation ets_race_frame(write: symbol, role: symbol, site: symbol, func: symbol)
+  relation ets_race_frame(write: instr_id, role: symbol, site: symbol, func: symbol)
   output ets_race_frame
 
   rule ets_race_frame(write: w1, role: "also_writes", site: w2, func: f) do
@@ -2416,7 +2427,7 @@ defmodule Argus.Rules.Analyses.Races do
   # while the rows read are there.
 
   @doc "A delete by key, as opposed to deleting the table or one object."
-  relation key_delete(delete: symbol, func: symbol)
+  relation key_delete(delete: instr_id, func: symbol)
 
   rule key_delete(d, f) do
     ets_operation(id: d, func: f, operation: "delete", kind: "write")
@@ -2424,7 +2435,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   @doc "An exit signal that may stop another process (stopping_exit: not `:normal`)."
-  relation kills(site: symbol, func: symbol)
+  relation kills(site: instr_id, func: func_id)
 
   rule kills(e, f) do
     stopping_exit(id: e, func: f)
@@ -2455,8 +2466,8 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation broad_delete(
              func: symbol,
-             before: symbol,
-             delete: symbol,
+             before: instr_id,
+             delete: instr_id,
              table: EtsTable,
              key_kind: symbol,
              key: symbol,
@@ -2500,7 +2511,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   @doc "An insert of a row holding the process making it: its own entry under the key."
-  relation own_row_write(write: symbol, operation: symbol)
+  relation own_row_write(write: instr_id, operation: symbol)
 
   rule own_row_write(w, op) do
     ets_operation(id: w, operation: op, kind: "write")
@@ -2511,9 +2522,9 @@ defmodule Argus.Rules.Analyses.Races do
   @doc "Another process can make its own row under the deleted key, through `rival_func`."
   relation takes_own_row(
              func: symbol,
-             before: symbol,
-             delete: symbol,
-             rival_write: symbol,
+             before: instr_id,
+             delete: instr_id,
+             rival_write: instr_id,
              rival_func: symbol
            )
 
@@ -2546,7 +2557,7 @@ defmodule Argus.Rules.Analyses.Races do
   the function never read or which came after the kill. A delete ets_check_then_act reports
   is left to it.
   """
-  relation broad_delete_race(func: symbol, before: symbol, delete: symbol, kind: symbol)
+  relation broad_delete_race(func: symbol, before: instr_id, delete: instr_id, kind: symbol)
 
   rule broad_delete_race(func: f, before: b, delete: d, kind: kind) do
     broad_delete(func: f, before: b, delete: d, table: table, kind: kind)
@@ -2566,11 +2577,11 @@ defmodule Argus.Rules.Analyses.Races do
 
   relation ets_broad_delete(
              mod: symbol,
-             func: symbol,
+             func: func_id,
              name: symbol,
              key: symbol,
-             before: symbol,
-             delete: symbol,
+             before: instr_id,
+             delete: instr_id,
              kind: symbol
            )
 
@@ -2613,7 +2624,7 @@ defmodule Argus.Rules.Analyses.Races do
     tk = "handed_in"
   end
 
-  relation ets_broad_delete_frame(delete: symbol, role: symbol, site: symbol, func: symbol)
+  relation ets_broad_delete_frame(delete: instr_id, role: symbol, site: instr_id, func: symbol)
   output ets_broad_delete_frame
 
   rule ets_broad_delete_frame(delete: d1, role: "also_deletes", site: d2, func: f) do
@@ -2639,10 +2650,10 @@ defmodule Argus.Rules.Analyses.Races do
   fail in that gap. reader_func supplies the reader's process context.
   """
   relation publish_order_race(
-             writer: symbol,
+             writer: func_id,
              publish: symbol,
              complete: symbol,
-             reader: symbol,
+             reader: instr_id,
              reader_func: symbol
            )
 
@@ -2675,7 +2686,7 @@ defmodule Argus.Rules.Analyses.Races do
   A read of the published table hands its values out, and the reader's
   key may be one of them (key_may_come_from, below).
   """
-  relation finds_published_value(reader: symbol, publish: symbol)
+  relation finds_published_value(reader: instr_id, publish: symbol)
 
   rule finds_published_value(r, w1) do
     ets_table(w1, ak, a)
@@ -2696,7 +2707,7 @@ defmodule Argus.Rules.Analyses.Races do
   An explicit call instruction runs the callee on its caller's stack. runs_elsewhere
   applies only to execution edges lacking that direct call.
   """
-  relation same_stack_site(site: symbol, caller: symbol, callee: symbol)
+  relation same_stack_site(site: instr_id, caller: func_id, callee: symbol)
 
   rule same_stack_site(c, f, g), do: local_call(id: c, caller: f, target: g)
 
@@ -2752,7 +2763,7 @@ defmodule Argus.Rules.Analyses.Races do
   The insert's key and the values past it, in `func`'s terms. A literal
   means the same everywhere; a parameter is what the call passes.
   """
-  relation key_in(func: symbol, at: symbol, w: symbol, source: symbol, key: symbol)
+  relation key_in(func: symbol, at: instr_id, w: symbol, source: symbol, key: symbol)
 
   rule key_in(func: f, at: w, w: w, source: s, key: k) do
     insert_at(f, w, w)
@@ -2776,7 +2787,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   relation value_in(
              func: symbol,
-             at: symbol,
+             at: instr_id,
              w: symbol,
              pos: number,
              source: symbol,
@@ -2807,7 +2818,7 @@ defmodule Argus.Rules.Analyses.Races do
   W1 stores V in table A; W2 stores a row keyed by V in table B. Literal V needs no
   read from A.
   """
-  relation publish_candidate(func: symbol, publish: symbol, complete: symbol)
+  relation publish_candidate(func: func_id, publish: symbol, complete: symbol)
 
   rule publish_candidate(f, w1, w2) do
     ets_effect_order(f, a1, a2)
@@ -2824,7 +2835,7 @@ defmodule Argus.Rules.Analyses.Races do
   completing row's key. The tables may be the same. Rewriting one key twice is not
   publication.
   """
-  relation publishes_early(func: symbol, publish: symbol, complete: symbol)
+  relation publishes_early(func: func_id, publish: symbol, complete: symbol)
 
   rule publishes_early(f, w1, w2) do
     publish_candidate(f, w1, w2)
@@ -2852,7 +2863,7 @@ defmodule Argus.Rules.Analyses.Races do
   Reads that raise on a missing row. Exclude default-taking lookup_element/4 and
   update_counter/4, and update_element, which returns false.
   """
-  relation raises_if_row_missing(r: symbol, func: symbol)
+  relation raises_if_row_missing(r: instr_id, func: symbol)
 
   rule raises_if_row_missing(r, g) do
     ets_operation(id: r, func: g, operation: op)
@@ -2901,7 +2912,7 @@ defmodule Argus.Rules.Analyses.Races do
   which cannot have been obtained from the published value.
   """
   relation gap_reader(
-             reader: symbol,
+             reader: instr_id,
              reader_func: symbol,
              published_kind: symbol,
              published: symbol
@@ -3005,7 +3016,7 @@ defmodule Argus.Rules.Analyses.Races do
   both mappings share one table, require evidence that the reader extracted V there;
   otherwise it might be reading the already-published row itself.
   """
-  relation key_may_come_from(r: symbol, tk: symbol, t: symbol)
+  relation key_may_come_from(r: instr_id, tk: symbol, t: symbol)
 
   rule key_may_come_from(r, tk, t) do
     gap_reader(reader: r, reader_func: g, published_kind: tk, published: t)
@@ -3041,7 +3052,7 @@ defmodule Argus.Rules.Analyses.Races do
   The writers and readers whose processes are asked about: the race
   but for the processes.
   """
-  relation gap_read(writer: symbol, reader_func: symbol)
+  relation gap_read(writer: func_id, reader_func: symbol)
 
   rule gap_read(writer, reader_func) do
     publishes_early(writer, publish, complete)
@@ -3057,7 +3068,7 @@ defmodule Argus.Rules.Analyses.Races do
   The reader can run between the writes, either through concurrent instances or in a
   process distinct from the writer.
   """
-  relation can_read_in_the_gap(writer: symbol, reader_func: symbol)
+  relation can_read_in_the_gap(writer: func_id, reader_func: symbol)
 
   rule can_read_in_the_gap(f, g) do
     gap_read(f, g)
@@ -3080,14 +3091,14 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation ets_publish_order(
              mod: symbol,
-             func: symbol,
+             func: func_id,
              published_kind: symbol,
              published_in: symbol,
              completed_kind: symbol,
              completed_in: symbol,
              publish: symbol,
              complete: symbol,
-             reader: symbol
+             reader: instr_id
            )
 
   output ets_publish_order
@@ -3163,7 +3174,7 @@ defmodule Argus.Rules.Analyses.Races do
   A missing-row exception can escape through the act and its call path (`Escape`).
   Check from the pair's meeting function, or the publication reader itself.
   """
-  relation fails_if_row_missing(act: symbol, func: symbol)
+  relation fails_if_row_missing(act: instr_id, func: symbol)
 
   rule fails_if_row_missing(act, func) do
     missing.meets(f: func, a: act)
@@ -3192,7 +3203,7 @@ defmodule Argus.Rules.Analyses.Races do
   A publication-order race reader: a read that raises on a missing row in a table
   completed after early publication.
   """
-  relation reads_completed_row(reader: symbol, reader_func: symbol)
+  relation reads_completed_row(reader: instr_id, reader_func: symbol)
 
   rule reads_completed_row(r, g) do
     publishes_early(complete: complete)
@@ -3258,7 +3269,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule runs.seed(h), do: remover_in(func: h)
 
   @doc "The remover's key can never be the pair's key (ks, k)."
-  relation keyed_apart(remover: symbol, key_kind: symbol, key: symbol)
+  relation keyed_apart(remover: instr_id, key_kind: symbol, key: symbol)
 
   rule keyed_apart(d, "self", "") do
     remover_in(remover: d)
@@ -3299,7 +3310,7 @@ defmodule Argus.Rules.Analyses.Races do
   In `func`, the check's result decides whether the use runs, on one row
   (CheckThenAct's meets, followed across calls).
   """
-  relation decides(func: symbol, check: symbol, use: symbol, row: EtsRow)
+  relation decides(func: symbol, check: instr_id, use: instr_id, row: EtsRow)
 
   rule decides(func: func, check: check, use: use, row: {{tk, t}, ks, k}) do
     missing.meets(f: func, c: check, a: use, rs: source, r: t, ks: ks, k: k)
@@ -3358,7 +3369,13 @@ defmodule Argus.Rules.Analyses.Races do
   A presence check guards an operation requiring the row, but another process can
   remove it between check and use.
   """
-  relation missing_row_race(func: symbol, check: symbol, use: symbol, remove: symbol, row: EtsRow)
+  relation missing_row_race(
+             func: symbol,
+             check: instr_id,
+             use: instr_id,
+             remove: symbol,
+             row: EtsRow
+           )
 
   rule missing_row_race(func: func, check: check, use: use, remove: remove, row: row) do
     checks_row_exists(check)
@@ -3371,11 +3388,11 @@ defmodule Argus.Rules.Analyses.Races do
 
   relation ets_missing_row(
              mod: symbol,
-             func: symbol,
+             func: func_id,
              table_kind: symbol,
              table: symbol,
-             check: symbol,
-             act: symbol,
+             check: instr_id,
+             act: instr_id,
              remover: symbol
            )
 
@@ -3411,8 +3428,8 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation dirty_read_then_write_race(
              func: symbol,
-             read: symbol,
-             write: symbol,
+             read: instr_id,
+             write: instr_id,
              record: MnesiaRecord,
              harm: symbol
            )
@@ -3440,7 +3457,12 @@ defmodule Argus.Rules.Analyses.Races do
   runs, or feeds what it stores, on one record (reads_then_writes_record,
   below).
   """
-  relation decides_dirty_write(func: symbol, read: symbol, write: symbol, record: MnesiaRecord)
+  relation decides_dirty_write(
+             func: symbol,
+             read: instr_id,
+             write: instr_id,
+             record: MnesiaRecord
+           )
 
   rule decides_dirty_write(func: f, read: r, write: w, record: {t, k}) do
     reads_then_writes_record(func: f, read: r, write: w, table: t, key: k)
@@ -3485,8 +3507,8 @@ defmodule Argus.Rules.Analyses.Races do
 
   relation reads_then_writes_record(
              func: symbol,
-             read: symbol,
-             write: symbol,
+             read: instr_id,
+             write: instr_id,
              table: symbol,
              key: symbol
            )
@@ -3514,7 +3536,7 @@ defmodule Argus.Rules.Analyses.Races do
   The tables such a parameter may name: the literals its callers hand it through any
   chain of forwarding callers (the values stage's param_value).
   """
-  relation record_table_at_param(func: symbol, pos: symbol, name: symbol)
+  relation record_table_at_param(func: func_id, pos: symbol, name: symbol)
 
   rule record_table_at_param(f, p, name) do
     record_table_needed(f, p)
@@ -3579,14 +3601,14 @@ defmodule Argus.Rules.Analyses.Races do
   calling global.trans may be its body, and different lock identities are not
   distinguished. Both can suppress real races.
   """
-  relation locked_closure(func: symbol)
+  relation locked_closure(func: func_id)
 
   rule locked_closure(c) do
     global_operation(func: f, operation: "trans")
     closure_def(f, c)
   end
 
-  relation called_unlocked(func: symbol)
+  relation called_unlocked(func: func_id)
 
   rule called_unlocked(g) do
     mnesia_write_table(func: g)
@@ -3594,7 +3616,7 @@ defmodule Argus.Rules.Analyses.Races do
     not locked_closure(h)
   end
 
-  relation under_lock(func: symbol)
+  relation under_lock(func: func_id)
 
   rule under_lock(g), do: locked_closure(g)
 
@@ -3612,7 +3634,7 @@ defmodule Argus.Rules.Analyses.Races do
     not under_lock(g)
   end
 
-  relation serialized_by_lock(func: symbol, table: symbol)
+  relation serialized_by_lock(func: func_id, table: symbol)
 
   rule serialized_by_lock(f, t) do
     reads_then_writes_record(func: f, table: t)
@@ -3624,7 +3646,7 @@ defmodule Argus.Rules.Analyses.Races do
   Resolve Mnesia write tables from literals, caller parameters, or record element 0.
   Transactional writes and atomic counters are also rivals to unlocked dirty pairs.
   """
-  relation mnesia_write_table(write: symbol, func: symbol, table: symbol)
+  relation mnesia_write_table(write: instr_id, func: func_id, table: symbol)
 
   rule mnesia_write_table(w, f, t) do
     mnesia_operation(id: w, func: f, kind: "write", table_source: "literal", table: t)
@@ -3664,7 +3686,7 @@ defmodule Argus.Rules.Analyses.Races do
   A pair another process can interleave: the race but for its harm,
   what the harms below are asked of.
   """
-  relation racing_record_pair(func: symbol, read: symbol, write: symbol)
+  relation racing_record_pair(func: symbol, read: instr_id, write: instr_id)
 
   rule racing_record_pair(f, r, w) do
     reads_then_writes_record(func: f, read: r, write: w, table: t)
@@ -3673,7 +3695,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   @doc "Which dirty operation a Mnesia call is."
-  relation dirty_operation(site: symbol, operation: symbol)
+  relation dirty_operation(site: instr_id, operation: symbol)
 
   rule dirty_operation(site, op), do: mnesia_operation(id: site, operation: op)
 
@@ -3686,10 +3708,10 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation record_rival(
              func: symbol,
-             read: symbol,
-             write: symbol,
-             rival_write: symbol,
-             rival_func: symbol
+             read: instr_id,
+             write: instr_id,
+             rival_write: instr_id,
+             rival_func: func_id
            )
 
   rule record_rival(func: f, read: r, write: w, rival_write: w2, rival_func: g) do
@@ -3719,7 +3741,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule writer_walk.seed(g, g), do: mnesia_write_table(func: g)
 
-  relation records_apart(write: symbol, rival_write: symbol)
+  relation records_apart(write: instr_id, rival_write: instr_id)
 
   rule records_apart(w, w2) do
     racing_record_pair(write: w)
@@ -3740,7 +3762,7 @@ defmodule Argus.Rules.Analyses.Races do
   A freshly generated reference, monitor, unique integer or random value, including one
   returned through a project wrapper.
   """
-  relation minted_value(site: symbol)
+  relation minted_value(site: instr_id)
 
   rule minted_value(made) do
     remote_call(id: made, mod: m, func: n, arity: a)
@@ -3759,13 +3781,13 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   @doc "A writer that writes the record back from a read, or counts in it."
-  relation record_counts_in(write: symbol)
+  relation record_counts_in(write: instr_id)
 
   rule record_counts_in(w), do: record_made.stores(w)
   rule record_counts_in(w), do: mnesia_operation(id: w, operation: "dirty_update_counter")
 
   @doc "A writer that removes the record."
-  relation record_removes(write: symbol)
+  relation record_removes(write: instr_id)
 
   rule record_removes(w) do
     mnesia_operation(id: w, operation: op, kind: "write")
@@ -3778,7 +3800,7 @@ defmodule Argus.Rules.Analyses.Races do
   A writer creates independent record state rather than a cached refill computed from a
   call or another store after a miss.
   """
-  relation record_makes_own(write: symbol)
+  relation record_makes_own(write: instr_id)
 
   rule record_makes_own(w) do
     mnesia_operation(id: w, operation: op, kind: "write")
@@ -3803,7 +3825,7 @@ defmodule Argus.Rules.Analyses.Races do
   # evidence.
 
   @doc "A read that finds records by something other than their key."
-  relation searches(read: symbol)
+  relation searches(read: instr_id)
 
   rule searches(r), do: mnesia_operation(id: r, kind: "read", key_source: "any")
 
@@ -3819,7 +3841,7 @@ defmodule Argus.Rules.Analyses.Races do
   The decision a pair makes leaves the function, as decision_escapes
   asks of ETS.
   """
-  relation record_decision_returned(meet: symbol, func: symbol, check: symbol)
+  relation record_decision_returned(meet: func_id, func: func_id, check: instr_id)
 
   rule record_decision_returned(f, f, c) do
     reads_then_writes_record(func: f, read: c)
@@ -3833,7 +3855,7 @@ defmodule Argus.Rules.Analyses.Races do
     returns_depends(g, "call", h)
   end
 
-  relation record_decision_escapes(meet: symbol, check: symbol)
+  relation record_decision_escapes(meet: func_id, check: instr_id)
 
   rule record_decision_escapes(f, c) do
     record_decision_returned(f, g, c)
@@ -3847,7 +3869,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   @doc "The pair's own path, as pair_path is for ETS."
-  relation record_path(meet: symbol, check: symbol, func: symbol)
+  relation record_path(meet: symbol, check: instr_id, func: symbol)
 
   rule record_path(f, c, f), do: reads_then_writes_record(func: f, read: c)
 
@@ -3864,7 +3886,7 @@ defmodule Argus.Rules.Analyses.Races do
     records.carries(f: g, kind: kind, source: src, c: r)
   end
 
-  relation record_decision_sends(meet: symbol, read: symbol)
+  relation record_decision_sends(meet: symbol, read: instr_id)
 
   rule record_decision_sends(f, r), do: record_sends.sends(f, r)
 
@@ -3872,7 +3894,7 @@ defmodule Argus.Rules.Analyses.Races do
   A guard compares record data, starting at element 2 after the table and key, against
   a value stored by the write.
   """
-  relation guards_record(meet: symbol, read: symbol, write: symbol)
+  relation guards_record(meet: symbol, read: instr_id, write: instr_id)
 
   rule guards_record(f, r, w) do
     reads_then_writes_record(func: f, read: r, write: w)
@@ -3900,7 +3922,7 @@ defmodule Argus.Rules.Analyses.Races do
   Mutually exclusive dirty writes are alternative branches, not additional effects.
   Another write on the same path, such as a charge after a marker, does count.
   """
-  relation other_branch(site: symbol, write: symbol)
+  relation other_branch(site: instr_id, write: instr_id)
 
   rule other_branch(s, w) do
     reads_then_writes_record(write: w)
@@ -3911,7 +3933,7 @@ defmodule Argus.Rules.Analyses.Races do
   Two dirty writes of one function that no trip through the function
   makes both of (mnesia_write_order orders neither).
   """
-  relation exclusive_writes(first: symbol, second: symbol)
+  relation exclusive_writes(first: instr_id, second: instr_id)
 
   rule exclusive_writes(w1, w2) do
     mnesia_operation(id: w1, func: h, operation: "dirty_write")
@@ -3925,7 +3947,7 @@ defmodule Argus.Rules.Analyses.Races do
   The pair's decision also sends, performs an external effect, or makes another
   same-path write. Evaluate at the meeting function to identify duplicated work.
   """
-  relation decides_more_here(func: symbol, read: symbol, write: symbol)
+  relation decides_more_here(func: func_id, read: instr_id, write: instr_id)
 
   rule decides_more_here(f, r, w) do
     racing_record_pair(f, r, w)
@@ -3942,7 +3964,7 @@ defmodule Argus.Rules.Analyses.Races do
     not other_branch(s, w)
   end
 
-  relation record_race_kind(func: symbol, read: symbol, write: symbol, kind: symbol)
+  relation record_race_kind(func: symbol, read: instr_id, write: instr_id, kind: symbol)
 
   # A search whose write carries what it read is a lost update, not a
   # unique claim.
@@ -3977,7 +3999,7 @@ defmodule Argus.Rules.Analyses.Races do
   A write reached only where the read found the record, decided by its presence alone,
   overwrites it: not a claim (overwrites_found_row).
   """
-  relation overwrites_found_record(meet: symbol, read: symbol, write: symbol)
+  relation overwrites_found_record(meet: symbol, read: instr_id, write: instr_id)
 
   rule overwrites_found_record(f, r, w) do
     racing_record_pair(f, r, w)
@@ -4029,7 +4051,7 @@ defmodule Argus.Rules.Analyses.Races do
   The decision looks at what the record holds, past the table and the
   key (element 2 on).
   """
-  relation tests_record_fields(meet: symbol, read: symbol)
+  relation tests_record_fields(meet: symbol, read: instr_id)
 
   rule tests_record_fields(f, r) do
     racing_record_pair(func: f, read: r)
@@ -4065,7 +4087,7 @@ defmodule Argus.Rules.Analyses.Races do
   Group weaker branches under the strongest race for each read and meeting function.
   Shared reads used by different meeting functions remain separate races.
   """
-  relation read_rank(func: symbol, read: symbol, rank: min(number))
+  relation read_rank(func: symbol, read: instr_id, rank: min(number))
 
   rule read_rank(f, r, m) do
     dirty_read_then_write_race(func: f, read: r, harm: k)
@@ -4076,14 +4098,14 @@ defmodule Argus.Rules.Analyses.Races do
   Prefer the read local to the write over a farther caller's read. Retain the outer
   read as evidence if its data is also written back.
   """
-  relation read_in_own_function(write: symbol)
+  relation read_in_own_function(write: instr_id)
 
   rule read_in_own_function(w) do
     reads_then_writes_record(func: h, write: w)
     records.act(site: w, func: h)
   end
 
-  relation ranked_race(func: symbol, read: symbol, write: symbol, kind: symbol, rank: number)
+  relation ranked_race(func: symbol, read: instr_id, write: instr_id, kind: symbol, rank: number)
 
   rule ranked_race(func: f, read: r, write: w, kind: k, rank: n) do
     dirty_read_then_write_race(func: f, read: r, write: w, harm: k)
@@ -4116,11 +4138,11 @@ defmodule Argus.Rules.Analyses.Races do
 
   relation mnesia_check_then_act(
              mod: symbol,
-             func: symbol,
+             func: func_id,
              table: symbol,
              key: symbol,
-             read: symbol,
-             write: symbol,
+             read: instr_id,
+             write: instr_id,
              operation: symbol,
              kind: symbol
            )
@@ -4148,7 +4170,7 @@ defmodule Argus.Rules.Analyses.Races do
   Related Mnesia evidence: later writes (`also_writes`), external rivals to
   single-process pairs (`other_writer`), and other deciding or feeding reads (`read`).
   """
-  relation mnesia_race_frame(write: symbol, role: symbol, site: symbol, func: symbol)
+  relation mnesia_race_frame(write: instr_id, role: symbol, site: instr_id, func: symbol)
   output mnesia_race_frame
 
   rule mnesia_race_frame(write: w1, role: "also_writes", site: w2, func: f) do

@@ -43,7 +43,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
   The cancel_timer call at `cancel` (Process.cancel_timer/1,2 inline to
   it).
   """
-  relation cancels_timer(cancel: symbol)
+  relation cancels_timer(cancel: instr_id)
 
   rule cancels_timer(cancel), do: remote_call(id: cancel, mod: ":erlang", func: "cancel_timer")
 
@@ -90,7 +90,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
     not takes_timer_message(id)
   end
 
-  relation flush_receive(receive: symbol)
+  relation flush_receive(receive: instr_id)
 
   rule flush_receive(id) do
     receive_start(id: id, blocking: 1)
@@ -98,7 +98,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
     not waits_for_other(id)
   end
 
-  relation flush_poll(receive: symbol)
+  relation flush_poll(receive: instr_id)
 
   rule flush_poll(id) do
     receive_start(id: id, blocking: 0)
@@ -118,7 +118,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
   caller's stack reads field key and cancels its timer at cancel. Shared by mailbox
   flush-scope and timer-loop rules.
   """
-  relation helper_cancels_field(caller: symbol, site: symbol, cancel: symbol, key: symbol)
+  relation helper_cancels_field(caller: func_id, site: instr_id, cancel: symbol, key: symbol)
 
   rule helper_cancels_field(caller: g, site: s, cancel: cancel, key: key) do
     timer_cancel(id: cancel, func: c, source: "field", key: key)

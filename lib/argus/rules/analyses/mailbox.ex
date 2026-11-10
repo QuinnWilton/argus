@@ -37,7 +37,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # `from`, or an unreplied statem call. Self-directed here means the module's server,
   # not necessarily the calling process.
 
-  relation task_result_defect(func: symbol, site: symbol, kind: symbol)
+  relation task_result_defect(func: func_id, site: instr_id, kind: symbol)
   output task_result_defect
 
   relation reply_defect(mod: symbol, func: symbol, site: symbol, kind: symbol, tag: symbol)
@@ -115,7 +115,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   through any of its callers). Callers' literals are kept apart: each stores a
   reference of its own.
   """
-  relation literal_toward(from: symbol, callee: symbol, to: symbol, pos: symbol, literal: symbol)
+  relation literal_toward(from: symbol, callee: symbol, to: func_id, pos: symbol, literal: symbol)
 
   rule literal_toward(from: f, callee: a, to: a, pos: p, literal: lit) do
     timer_store(func: f, callee: a)
@@ -137,7 +137,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A wrapper returning what arming function `to` returns hands its own parameter `pos`
   on unchanged to `to`'s parameter `to_pos`.
   """
-  relation handed_toward(func: symbol, pos: symbol, to: symbol, to_pos: symbol)
+  relation handed_toward(func: func_id, pos: symbol, to: func_id, to_pos: symbol)
 
   rule handed_toward(func: w, pos: wp, to: a, to_pos: p) do
     timer_arm(func: a, target: "self", message: "param")
@@ -155,7 +155,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A literal a wrapper returning what arming function `to` returns spells, itself or
   in a wrapper it returns, that reaches `to`'s parameter `pos`.
   """
-  relation spelled_toward(func: symbol, to: symbol, pos: symbol, literal: symbol)
+  relation spelled_toward(func: symbol, to: func_id, pos: symbol, literal: symbol)
 
   rule spelled_toward(func: w, to: a, pos: p, literal: lit) do
     timer_arm(func: a, target: "self", message: "param")
@@ -178,8 +178,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   relation timer_cancel_without_flush(
              mod: symbol,
-             cancel: symbol,
-             arm: symbol,
+             cancel: func_id,
+             arm: func_id,
              key: symbol,
              message: symbol,
              cancel_site: symbol,
@@ -418,8 +418,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
   @doc "Every cancel and arm that pair up under a key."
   relation timer_pair(
              mod: symbol,
-             cancel: symbol,
-             arm: symbol,
+             cancel: func_id,
+             arm: func_id,
              key: symbol,
              message: symbol,
              cancel_site: symbol,
@@ -450,8 +450,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation timer_ranked(
              mod: symbol,
-             cancel: symbol,
-             arm: symbol,
+             cancel: func_id,
+             arm: func_id,
              key: symbol,
              message: symbol,
              cancel_site: symbol,
@@ -549,8 +549,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
   Over-approximated callback tags mean any production request matching a compared atom
   disqualifies it.
   """
-  relation requested_only_under_test(callback: symbol)
-  relation requested_outside_tests(callback: symbol)
+  relation requested_only_under_test(callback: func_id)
+  relation requested_outside_tests(callback: func_id)
 
   rule requested_outside_tests(h) do
     kind_callback(kind, cb)
@@ -570,7 +570,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "── Evidence: a cancel only the tests reach ──"
-  relation timer_cancel_under_test(mod: symbol, key: symbol, site: symbol, func: symbol)
+  relation timer_cancel_under_test(mod: symbol, key: symbol, site: symbol, func: func_id)
   output timer_cancel_under_test
 
   rule timer_cancel_under_test(mod: mod, key: key, site: cancel_site, func: cancel) do
@@ -602,7 +602,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The send_after at `arm_site` in `arm` keeps its ref under `key`, and
   the timer carries `message`; an arm in init/1 does not re-arm.
   """
-  relation rearm_site(arm_site: symbol, arm: symbol, key: symbol, message: symbol)
+  relation rearm_site(arm_site: symbol, arm: func_id, key: symbol, message: symbol)
 
   rule rearm_site(arm_site: arm_site, arm: a, key: key, message: msg) do
     timer_key(a, key)
@@ -675,7 +675,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A matching receive follows site, locally or in a helper called later on the same
   process stack.
   """
-  relation flushes_after(site: symbol, message: symbol)
+  relation flushes_after(site: instr_id, message: symbol)
 
   rule flushes_after(site, msg) do
     after_cancel.runs_after(site, recv)
@@ -710,7 +710,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The call executes h on the caller's stack, directly or through a passed closure.
   Exclude detached work and side_call paths.
   """
-  relation calls_in_process(call: symbol, callee: symbol)
+  relation calls_in_process(call: instr_id, callee: func_id)
 
   rule calls_in_process(call, h) do
     call_instr(f, h, call)
@@ -749,7 +749,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A helper cancellation reached at site: the caller supplies the reference or invokes a
   same-module helper that reads and cancels the state field.
   """
-  relation helper_cancel(cancel: symbol, func: symbol, site: symbol)
+  relation helper_cancel(cancel: symbol, func: func_id, site: instr_id)
 
   rule helper_cancel(cancel, g, site), do: hands_down_ref(cancel, g, site)
 
@@ -761,7 +761,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A caller passes the cancellation reference from its state or parameter. Argument
   facts are function-level, so associate every call to the receiving helper.
   """
-  relation hands_down_ref(cancel: symbol, func: symbol, site: symbol)
+  relation hands_down_ref(cancel: symbol, func: func_id, site: instr_id)
   relation ref_param(cancel: symbol, func: symbol, pos: number)
 
   rule ref_param(cancel, c, pos) do
@@ -799,7 +799,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   caller outside the program, is not reported. Partial handlers can crash; logging
   catch-alls discard the result.
   """
-  relation unawaited_task(func: symbol, start: symbol)
+  relation unawaited_task(func: func_id, start: instr_id)
 
   rule unawaited_task(func, start) do
     starts_linked_task(func, start)
@@ -815,7 +815,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The call at `start` in `func` starts a task linked to the calling
   process (task_start_api "linked", clientlib/runs_elsewhere.dl).
   """
-  relation starts_linked_task(func: symbol, start: symbol)
+  relation starts_linked_task(func: func_id, start: instr_id)
 
   rule starts_linked_task(func, id) do
     remote_call(id: id, caller: func, mod: m, func: a)
@@ -843,7 +843,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   running the task start. Server handlers may also accept tuples of any tag, including
   gen_statem :info clauses.
   """
-  relation reply_taken(func: symbol)
+  relation reply_taken(func: func_id)
 
   rule reply_taken(f) do
     starts_linked_task(func: f)
@@ -872,7 +872,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     statem_info_open(mod: m, shape: "tuple")
   end
 
-  relation task_runs_in(mod: symbol, func: symbol)
+  relation task_runs_in(mod: symbol, func: func_id)
 
   rule task_runs_in(m, f) do
     starts_linked_task(func: f)
@@ -906,7 +906,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   crash kills it before yield can report the failure, and the code that expects that
   report is dead.
   """
-  relation yield_on_linked_task(owner: symbol, start: symbol)
+  relation yield_on_linked_task(owner: func_id, start: instr_id)
 
   rule yield_on_linked_task(owner, start) do
     starts_linked_task_in(owner, start)
@@ -925,7 +925,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   task as Task.await would, and nothing is dead. The comparison is function-level, so
   one made for another value counts too.
   """
-  relation expects_yield_exit(owner: symbol)
+  relation expects_yield_exit(owner: func_id)
 
   rule expects_yield_exit(owner) do
     yields_on_task(owner: owner)
@@ -958,7 +958,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   (ash_hooks' :inet.gethostbyname/2) cannot. A start whose body is not
   known can.
   """
-  relation task_can_fail(start: symbol)
+  relation task_can_fail(start: instr_id)
 
   rule task_can_fail(start) do
     starts_linked_task(start: start)
@@ -982,7 +982,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   task starts on, and the callees of its calls no catch-all covers
   (raise_source).
   """
-  relation task_body(func: symbol)
+  relation task_body(func: func_id)
 
   rule task_body(f) do
     starts_linked_task(start: start)
@@ -1001,7 +1001,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   own, a call through a fun, a library call that may raise, or a call to
   a function of the program that does.
   """
-  relation task_body_fails(func: symbol)
+  relation task_body_fails(func: func_id)
 
   rule task_body_fails(f) do
     task_body(f)
@@ -1034,7 +1034,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The linked task's owner is its starting function or the enclosing function of its
   starting closure, allowing collection outside an Enum callback to match the start.
   """
-  relation starts_linked_task_in(owner: symbol, start: symbol)
+  relation starts_linked_task_in(owner: func_id, start: instr_id)
 
   rule starts_linked_task_in(owner, start) do
     starts_linked_task(f, start)
@@ -1046,7 +1046,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `owner`, or a closure it defines, calls Task.yield or Task.yield_many
   at `site`.
   """
-  relation yields_on_task(owner: symbol, site: symbol)
+  relation yields_on_task(owner: func_id, site: instr_id)
 
   rule yields_on_task(owner, id) do
     remote_call(id: id, caller: g, mod: "Task", func: "yield")
@@ -1062,7 +1062,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The caller traps exits at the task start, through a preceding flag set or server
   callback context. A trapping module's client API does not imply its callers trap.
   """
-  relation starts_trapping(start: symbol)
+  relation starts_trapping(start: instr_id)
 
   rule starts_trapping(start) do
     starts_linked_task(f, start)
@@ -1070,7 +1070,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "── Evidence: where a task is yielded ─────────────────────────────────"
-  relation task_yield_site(func: symbol, kind: symbol, site: symbol)
+  relation task_yield_site(func: func_id, kind: symbol, site: instr_id)
   output task_yield_site
 
   rule task_yield_site(owner, "yield_linked", id) do
@@ -1090,7 +1090,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   collects it, exposing that caller to exits. Answering the task to the caller instead
   (an escape: task_escapes) makes the link part of the explicit API result.
   """
-  relation linked_task_in_library(owner: symbol, start: symbol)
+  relation linked_task_in_library(owner: func_id, start: instr_id)
 
   rule linked_task_in_library(owner, start) do
     starts_linked_task_in(owner, start)
@@ -1109,7 +1109,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The task starts in the caller's process: its function is library code or a process
   module's client API, outside that module's server stack.
   """
-  relation runs_in_callers(func: symbol)
+  relation runs_in_callers(func: func_id)
 
   rule runs_in_callers(func) do
     task_owner(func, mod)
@@ -1122,7 +1122,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     not server_side(mod, func)
   end
 
-  relation task_owner(func: symbol, mod: symbol)
+  relation task_owner(func: func_id, mod: symbol)
 
   rule task_owner(owner, mod) do
     starts_linked_task(func: f)
@@ -1142,7 +1142,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `how = dropped`: the reference is discarded and no state check prevents
   reacquisition.
   """
-  relation monitor_leak(mod: symbol, func: symbol, site: symbol, how: symbol)
+  relation monitor_leak(mod: symbol, func: func_id, site: symbol, how: symbol)
   output monitor_leak
 
   @doc """
@@ -1195,7 +1195,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "The monitor call `monitor` is in `func`, of `mod`."
-  relation monitor_in(monitor: symbol, mod: symbol, func: symbol)
+  relation monitor_in(monitor: symbol, mod: symbol, func: func_id)
 
   rule monitor_in(s, m, f) do
     monitor_call(id: s, func: f)
@@ -1267,7 +1267,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "The call at `site` starts a process and answers it."
-  relation starts_process(site: symbol)
+  relation starts_process(site: instr_id)
 
   rule starts_process(o), do: process_start(id: o)
 
@@ -1319,7 +1319,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     answers_call(g, s, 0)
   end
 
-  relation run_unreleased(func: symbol)
+  relation run_unreleased(func: func_id)
 
   rule run_unreleased(g) do
     element_fun(id: c, caller: f, fun: g)
@@ -1484,7 +1484,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A call returns callee's result directly or through a higher-order consumer whose
   result contains the passed fun's return, such as a fold.
   """
-  relation answered_at(func: symbol, callee: symbol, site: symbol)
+  relation answered_at(func: func_id, callee: func_id, site: instr_id)
 
   rule answered_at(h, g, c), do: call_instr(h, g, c)
   rule answered_at(h, g, c), do: fun_handed(id: c, caller: h, callee: g)
@@ -1495,7 +1495,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   store; dropping another record is insufficient. Without such a check, removing any
   relationship record may allow repeated acquisition.
   """
-  relation monitor_asks(site: symbol, mod: symbol, store: symbol)
+  relation monitor_asks(site: instr_id, mod: symbol, store: symbol)
 
   rule monitor_asks(s, m, k) do
     monitored_arg(s, f, j)
@@ -1508,7 +1508,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `:erlang.monitor/2,3`'s second (Process.monitor/1 compiles to it),
   `Process.monitor/1,2`'s first.
   """
-  relation monitored_arg(site: symbol, func: symbol, arg: number)
+  relation monitored_arg(site: instr_id, func: func_id, arg: number)
 
   rule monitored_arg(s, f, 1) do
     monitor_call(id: s, func: f)
@@ -1520,7 +1520,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     remote_call(id: s, caller: f, mod: "Process", func: "monitor")
   end
 
-  relation asks_before_monitoring(site: symbol)
+  relation asks_before_monitoring(site: instr_id)
 
   rule asks_before_monitoring(s), do: monitor_asks(site: s)
 
@@ -1544,7 +1544,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   removals, but include whole-store clearing even on :DOWN. Resets to nil, undefined,
   or false are handled separately.
   """
-  relation record_drop(mod: symbol, record: symbol, func: symbol, callback: symbol, tag: symbol)
+  relation record_drop(mod: symbol, record: symbol, func: func_id, callback: func_id, tag: symbol)
 
   rule record_drop(mod: m, record: k, func: h, callback: h, tag: tag) do
     consulted_store(mod: m, store: k)
@@ -1638,7 +1638,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A callback clause or returned helper resets the last monitor record. Exclude resets
   in the monitor's own :DOWN clause because that target has already exited.
   """
-  relation reset_forgets(site: symbol, func: symbol, callback: symbol, tag: symbol)
+  relation reset_forgets(site: symbol, func: func_id, callback: func_id, tag: symbol)
 
   rule reset_forgets(site: s, func: h, callback: h, tag: tag) do
     forgotten_at_reset(s, m, k)
@@ -1717,7 +1717,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A callback or helper drops the consulted store or last monitor record while the
   target may live, without releasing the monitor in that function or clause.
   """
-  relation drops_record_of(func: symbol, monitor: symbol)
+  relation drops_record_of(func: func_id, monitor: symbol)
 
   rule drops_record_of(g, s) do
     ends_record_of(site: s, func: g, callback: h, tag: tag)
@@ -1736,7 +1736,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `site` consults (record_drop), or resets a field that forgets it
   (reset_forgets).
   """
-  relation ends_record_of(site: symbol, func: symbol, callback: symbol, tag: symbol)
+  relation ends_record_of(site: symbol, func: func_id, callback: func_id, tag: symbol)
 
   rule ends_record_of(site: s, func: g, callback: h, tag: tag) do
     consulted_store(s, m, k)
@@ -1792,7 +1792,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The module calls or casts its own server with a tag no handler clause accepts, and no
   catch-all exists. The request crashes the server.
   """
-  relation unhandled_own_request(request: symbol, kind: symbol, tag: symbol)
+  relation unhandled_own_request(request: instr_id, kind: symbol, tag: symbol)
 
   rule unhandled_own_request(request, kind, tag) do
     sends_own_server(request, kind, tag)
@@ -1812,7 +1812,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The call or cast at `request` sends `tag` to its module's own server
   (to_own_server, below).
   """
-  relation sends_own_server(request: symbol, kind: symbol, tag: symbol)
+  relation sends_own_server(request: instr_id, kind: symbol, tag: symbol)
 
   rule sends_own_server(request, kind, tag) do
     call_tag(id: request, kind: kind, tag: tag)
@@ -1823,7 +1823,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A request of `kind` from `request` enters `handler`: the sender's
   module's handle_call/3 for a call, its handle_cast/2 for a cast.
   """
-  relation request_enters(request: symbol, kind: symbol, handler: symbol)
+  relation request_enters(request: instr_id, kind: symbol, handler: func_id)
 
   rule request_enters(request, kind, h) do
     call_tag(id: request, caller: sender, kind: kind)
@@ -1857,7 +1857,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   also a clause testing is_binary, which takes no atom, errs quiet. A
   tuple open clause takes a tuple of the arity it tests, or of any.
   """
-  relation open_to_request(handler: symbol, kind: symbol, request: symbol)
+  relation open_to_request(handler: symbol, kind: symbol, request: instr_id)
 
   rule open_to_request(h, kind, request) do
     call_tag(id: request, kind: kind)
@@ -1886,7 +1886,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   facts kind_callback: [{"call", "handle_call"}, {"cast", "handle_cast"}]
 
-  relation handler(mod: symbol, callback: symbol, func: symbol)
+  relation handler(mod: symbol, callback: symbol, func: func_id)
 
   rule handler(mod, "handle_call", func), do: handle_call_function(mod, func)
   rule handler(mod, "handle_cast", func), do: handle_cast_function(mod, func)
@@ -1898,7 +1898,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   tag identifies another server. Classify each site independently; unrelated calls in the same function do not
   change its target.
   """
-  relation to_own_server(mod: symbol, id: symbol)
+  relation to_own_server(mod: symbol, id: instr_id)
 
   rule to_own_server(mod, id) do
     call_tag(id: id, caller: f, kind: kind)
@@ -1921,7 +1921,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The call or cast at `id` may reach a process that is not one of `mod`'s
   servers.
   """
-  relation targets_elsewhere(id: symbol, mod: symbol)
+  relation targets_elsewhere(id: instr_id, mod: symbol)
 
   rule targets_elsewhere(id, mod) do
     call_tag(id: id, caller: f, kind: kind)
@@ -1942,7 +1942,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The literal target names another server, rather than a name registered by the
   caller's own module.
   """
-  relation names_other_server(id: symbol)
+  relation names_other_server(id: instr_id)
 
   rule names_other_server(id) do
     call_tag(id: id, caller: f, kind: "call")
@@ -1962,7 +1962,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     not named_process(mod, n)
   end
 
-  relation tag_elsewhere(id: symbol)
+  relation tag_elsewhere(id: instr_id)
 
   rule tag_elsewhere(id) do
     call_tag(id: id, caller: f, kind: kind, tag: tag)
@@ -1984,7 +1984,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   without ever reading `from`: nothing can send that reply, and the
   caller waits.
   """
-  relation unsendable_reply(func: symbol, return: symbol)
+  relation unsendable_reply(func: func_id, return: symbol)
 
   rule unsendable_reply(func, return) do
     defers_reply(func: func, id: return)
@@ -2072,12 +2072,12 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation unreceived_message(
              mod: symbol,
-             func: symbol,
-             site: symbol,
+             func: func_id,
+             site: instr_id,
              message: symbol,
              runs: symbol,
-             starter: symbol,
-             spawn: symbol,
+             starter: func_id,
+             spawn: instr_id,
              receive: symbol
            )
 
@@ -2087,7 +2087,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A send targets a spawned function with receives, none accepting the message. Check
   each possible root separately when a spawn has multiple targets.
   """
-  relation message_never_received(send: symbol, spawn: symbol, runs: symbol, message: symbol)
+  relation message_never_received(send: instr_id, spawn: instr_id, runs: symbol, message: symbol)
 
   rule message_never_received(send: send, spawn: spawn, runs: runs, message: message) do
     sends_to_spawned(send: send, spawn: spawn, runs: runs, message: message)
@@ -2118,7 +2118,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The send at `send` sends a literal `message` that points-to
   (sends.dl) follows to the process started at `spawn`, running `runs`.
   """
-  relation sends_to_spawned(send: symbol, spawn: symbol, runs: symbol, message: symbol)
+  relation sends_to_spawned(send: instr_id, spawn: instr_id, runs: symbol, message: symbol)
 
   rule sends_to_spawned(send: send, spawn: spawn, runs: runs, message: message) do
     send_target(id: send, message: message, process: p)
@@ -2144,7 +2144,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The send at `send`, one of whose approximated targets is an instance of `base`, may
   reach a process that is not one.
   """
-  relation sends_beyond(send: symbol, base: symbol)
+  relation sends_beyond(send: instr_id, base: symbol)
 
   rule sends_beyond(send, b) do
     send_target(id: send, process: p)
@@ -2217,7 +2217,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation unhandled_info(
              mod: symbol,
-             func: symbol,
+             func: func_id,
              site: symbol,
              message: symbol,
              source: symbol,
@@ -2237,7 +2237,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
              site: symbol,
              message: symbol,
              source: symbol,
-             handler: symbol,
+             handler: func_id,
              fallback: symbol
            )
 
@@ -2261,7 +2261,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A trapping server handles some EXIT messages but lacks a clause accepting every exit
   reason from a linked process.
   """
-  relation unhandled_exit(server: symbol, link: symbol, message: symbol, handler: symbol)
+  relation unhandled_exit(server: symbol, link: symbol, message: symbol, handler: func_id)
 
   rule unhandled_exit(server: server, link: link, message: message, handler: handler) do
     trapped_exit(server: server, link: link, message: message)
@@ -2279,7 +2279,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
              server: symbol,
              receive: symbol,
              message: symbol,
-             handler: symbol
+             handler: func_id
            )
 
   rule late_message_unhandled(server: server, receive: recv, message: message, handler: handler) do
@@ -2297,7 +2297,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
              server: symbol,
              arm: symbol,
              message: symbol,
-             handler: symbol,
+             handler: func_id,
              fallback: symbol
            )
 
@@ -2551,7 +2551,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "The send at `id` may reach a process that is not one of `mod`'s servers."
-  relation sends_elsewhere(id: symbol, mod: symbol)
+  relation sends_elsewhere(id: instr_id, mod: symbol)
 
   rule sends_elsewhere(id, m) do
     send_target(id: id, func: f, process: p)
@@ -2695,7 +2695,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   handle goes where value flow cannot follow (clientlib/task_handles.dl): its reply
   and :DOWN are not known to reach handle_info/2.
   """
-  relation nolink_settled(id: symbol)
+  relation nolink_settled(id: instr_id)
 
   rule nolink_settled(id) do
     process_start(id: id, process: p)
@@ -2718,7 +2718,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule subscribe_reach.cut(f, g), do: side_call(f, g)
   rule subscribe_reach.seed(f), do: mailbox_writer(func: f, kind: "pubsub")
 
-  relation late_wait(receive: symbol, func: symbol, message: symbol)
+  relation late_wait(receive: instr_id, func: func_id, message: symbol)
 
   rule late_wait(r, g, "{ref, …}") do
     receive_start(id: r, caller: g, blocking: 0)
@@ -2758,7 +2758,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   flags do not establish a source. Open ports deliver `{port, {:data, data}}`. Exclude
   functions transferring the port or receiving its output locally.
   """
-  relation node_events(id: symbol, func: symbol, message: symbol)
+  relation node_events(id: instr_id, func: func_id, message: symbol)
 
   rule node_events(id, f, "{:nodeup, …}") do
     remote_call(id: id, caller: f, mod: ":net_kernel", func: "monitor_nodes")
@@ -2793,7 +2793,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     runs_in_server(m, f)
   end
 
-  relation port_opened(id: symbol, func: symbol)
+  relation port_opened(id: instr_id, func: func_id)
 
   rule port_opened(id, f) do
     remote_call(id: id, caller: f, mod: ":erlang", func: "open_port", arity: 2)
@@ -2962,7 +2962,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "Where the message goes instead of a clause of its own."
-  relation info_fallback(mod: symbol, message: symbol, handler: symbol, fallback: symbol)
+  relation info_fallback(mod: symbol, message: symbol, handler: func_id, fallback: symbol)
 
   rule info_fallback(mod: m, message: msg, handler: h, fallback: "crash") do
     info_message(server: m, message: msg)
@@ -2989,7 +2989,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A clause may accept the message by comparing its tag or matching a compatible shape
   without a tag restriction.
   """
-  relation info_taken(handler: symbol, message: symbol)
+  relation info_taken(handler: func_id, message: symbol)
 
   rule info_taken(h, msg) do
     info_fallback(message: msg, handler: h)
@@ -3061,7 +3061,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The handler accepts the source's message: all-reason :DOWN handling or open tuples,
   matching tags/shapes for program messages, or reference-headed task replies.
   """
-  relation taken_at(handler: symbol, id: symbol, message: symbol)
+  relation taken_at(handler: func_id, id: symbol, message: symbol)
 
   rule taken_at(h, id, msg) do
     taken_by(id, msg, "reason")
@@ -3221,7 +3221,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation timer_loop_rearmed(
              mod: symbol,
              message: symbol,
-             entry: symbol,
+             entry: func_id,
              site: symbol,
              arm_site: symbol,
              loop_site: symbol,
@@ -3238,7 +3238,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation unstoppable_loop_armed_again(
              mod: symbol,
              message: symbol,
-             entry: symbol,
+             entry: func_id,
              site: symbol,
              arm: symbol,
              loop_arm: symbol
@@ -3263,7 +3263,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation kept_loop_armed_again(
              mod: symbol,
              message: symbol,
-             entry: symbol,
+             entry: func_id,
              site: symbol,
              arm: symbol,
              loop_arm: symbol,
@@ -3330,7 +3330,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   Loop behaviours that handle info in handle_info/2, including GenServer, GenStage,
   Channel, LiveView and gen_server2. Exclude gen_statem's state-function handlers.
   """
-  relation looping_server(mod: symbol, handler: symbol)
+  relation looping_server(mod: symbol, handler: func_id)
 
   rule looping_server(mod, h) do
     otp_callback(func: h, mod: mod, callback: "handle_info", behaviour: b)
@@ -3390,7 +3390,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "`func` calls `callee` somewhere off an error branch (error_branch_call)."
-  relation working_call(func: symbol, callee: symbol)
+  relation working_call(func: func_id, callee: func_id)
 
   rule working_call(g, h) do
     call_instr(g, h, c)
@@ -3419,7 +3419,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "The clause the loop runs in: of the handler, for the loop's tag."
-  relation tick_clause(id: symbol, handler: symbol, literal: symbol)
+  relation tick_clause(id: symbol, handler: func_id, literal: symbol)
 
   rule tick_clause(id, h, lit) do
     loop_arm(mod: mod, literal: lit, site: a)
@@ -3432,7 +3432,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   Callbacks that may run repeatedly, including handle_continue/2. Exclude startup
   callbacks and individual sites classified once_site.
   """
-  relation rearm_entry(mod: symbol, entry: symbol)
+  relation rearm_entry(mod: symbol, entry: func_id)
 
   rule rearm_entry(mod, e) do
     looping_server(mod: mod)
@@ -3473,7 +3473,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation second_arm(
              mod: symbol,
              literal: symbol,
-             entry: symbol,
+             entry: func_id,
              site: symbol,
              func: symbol,
              arm_site: symbol
@@ -3502,7 +3502,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   several messages arms, on one path, the one that path hands it (nebulex's
   start_timer/3, armed with :heartbeat by a reset and with :cleanup by the cleanup).
   """
-  relation path_arm(entry: symbol, call: symbol, func: symbol, arm: symbol, literal: symbol)
+  relation path_arm(entry: func_id, call: instr_id, func: symbol, arm: symbol, literal: symbol)
 
   rule path_arm(entry: e, call: c, func: g, arm: b, literal: lit) do
     rearm_entry(entry: e)
@@ -3653,7 +3653,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The second path cancels the loop's kept timer before it arms: in the
   callback's clause that arms, or in the function holding the arm.
   """
-  relation cancels_before(entry: symbol, site: symbol, key: symbol)
+  relation cancels_before(entry: func_id, site: symbol, key: symbol)
 
   rule cancels_before(e, c, key) do
     second_arm(entry: e, site: c, func: g)
@@ -3666,7 +3666,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The called function both cancels and arms timers. Those operations may be on separate
   branches, so evaluate the call as an arming path.
   """
-  relation cancels_in_arming(func: symbol, site: symbol, arm: symbol)
+  relation cancels_in_arming(func: func_id, site: instr_id, arm: symbol)
 
   rule cancels_in_arming(e, s, g) do
     helper_cancels_field(caller: e, site: s, cancel: cancel)
@@ -3688,7 +3688,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   reference, doing nothing while one is held (field_nil_test). The branch containing
   the arm is not checked, so this may over-suppress.
   """
-  relation arms_when_empty(entry: symbol, site: symbol, key: symbol)
+  relation arms_when_empty(entry: func_id, site: symbol, key: symbol)
 
   rule arms_when_empty(e, c, key) do
     second_arm(entry: e, site: c, func: g)
@@ -3720,7 +3720,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation static_render_registration(
              mod: symbol,
-             entry: symbol,
+             entry: func_id,
              func: symbol,
              site: symbol,
              kind: symbol
@@ -3732,7 +3732,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A callback reachable during static rendering registers for messages without a
   successful connected?/1 check, registering the HTTP connection's process.
   """
-  relation registered_on_static_render(entry: symbol, registration: symbol)
+  relation registered_on_static_render(entry: func_id, registration: symbol)
 
   rule registered_on_static_render(entry, registration) do
     runs_on_static_render(entry)
@@ -3750,7 +3750,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The callback runs on the static render as well as the connected one
   (static_render_callback, clientlib/live_view.dl).
   """
-  relation runs_on_static_render(entry: symbol)
+  relation runs_on_static_render(entry: func_id)
 
   rule runs_on_static_render(e), do: static_render_callback(func: e)
 
@@ -3797,7 +3797,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   unsubscribe on the same callback's path is treated as a swap; one in another callback
   does not qualify. Exclude sites reachable only through once-per-incarnation clauses.
   """
-  relation repeated_subscription(mod: symbol, entry: symbol, func: symbol, site: symbol)
+  relation repeated_subscription(mod: symbol, entry: func_id, func: symbol, site: symbol)
   output repeated_subscription
 
   @doc """

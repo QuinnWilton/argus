@@ -78,7 +78,7 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   application env. As the function that performs one, and as the
   callee string a post_start_call carries.
   """
-  relation config_writer(func: symbol)
+  relation config_writer(func: func_id)
 
   rule config_writer(f) do
     remote_call(caller: f, mod: ":persistent_term", func: "put", arity: 2)
@@ -89,7 +89,7 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   rule config_writer(f), do: remote_call(caller: f, mod: "Application", func: "put_env")
   rule config_writer(f), do: remote_call(caller: f, mod: "Application", func: "put_all_env")
 
-  relation config_write_api(callee: symbol)
+  relation config_write_api(callee: func_id)
 
   facts config_write_api: [{":persistent_term:put/2"}, {":ets:insert/2"}, {":ets:insert_new/2"}]
 
@@ -191,7 +191,7 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   Message sends from a BEAM send instruction or :erlang.send/2,3 and Process.send/3
   calls.
   """
-  relation sends_message(site: symbol, func: symbol)
+  relation sends_message(site: instr_id, func: func_id)
 
   rule sends_message(id, f), do: send_message(id, f)
   rule sends_message(id, f), do: remote_call(id: id, caller: f, mod: ":erlang", func: "send")
@@ -205,7 +205,7 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   calls on the error it takes, builds an exception for any reason.
   Callees as raise_source spells them (Mod:fun/arity).
   """
-  relation raises_nothing(callee: symbol)
+  relation raises_nothing(callee: func_id)
 
   facts raises_nothing: [
           {":inet:gethostbyname/1"},

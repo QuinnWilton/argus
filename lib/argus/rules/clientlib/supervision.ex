@@ -253,7 +253,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
     erlang_start_child(g, pool)
   end
 
-  relation erlang_start_child(func: symbol, pool: symbol)
+  relation erlang_start_child(func: func_id, pool: symbol)
 
   rule erlang_start_child(f, pool) do
     remote_call(caller: f, mod: ":supervisor", func: "start_child", arity: 2)
