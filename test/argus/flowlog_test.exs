@@ -602,9 +602,21 @@ defmodule Argus.FlowLogTest do
     same(a, b, c, d, e, f, g, h, x, y) :- n(a, b, c, d, e, f, g, h, x, y).
     .output same
 
-    .decl wrapped(a: int8, e: uint8, d: int64, h: uint64)
-    wrapped(a + 1, e + 1, d * 2, h + 1) :- n(a, _, _, d, e, _, _, h, _, _).
-    .output wrapped
+    .decl up8(a: int8, next: int8)
+    up8(a, a + 1) :- n(a, _, _, _, _, _, _, _, _, _).
+    .output up8
+
+    .decl upu8(e: uint8, next: uint8)
+    upu8(e, e + 1) :- n(_, _, _, _, e, _, _, _, _, _).
+    .output upu8
+
+    .decl twice64(d: int64, twice: int64)
+    twice64(d, d * 2) :- n(_, _, _, d, _, _, _, _, _, _).
+    .output twice64
+
+    .decl upu64(h: uint64, next: uint64)
+    upu64(h, h + 1) :- n(_, _, _, _, _, _, _, h, _, _).
+    .output upu64
 
     .decl above(h: uint64)
     above(h) :- n(_, _, _, _, _, _, _, h, _, _), h > 9223372036854775807.
@@ -703,12 +715,13 @@ defmodule Argus.FlowLogTest do
                    ~w(127 -32768 2147483647 #{min64} 255 65535 4294967295
                       18446744073709551615 1.5 0.25)
                  ],
-                 # Each wraps in its own width.
-                 "wrapped" => [
-                   ~w(-128 0 0 0),
-                   ~w(0 1 #{min64} 9223372036854775809),
-                   ~w(1 2 20 6)
-                 ],
+                 # Each has no value past its own width: 127 + 1 at `int8`,
+                 # 255 + 1 at `uint8`, twice 2^62 or the least `int64`, and
+                 # the greatest `uint64` plus one.
+                 "up8" => [~w(-1 0), ~w(0 1)],
+                 "upu8" => [~w(0 1), ~w(1 2)],
+                 "twice64" => [~w(10 20)],
+                 "upu64" => [~w(5 6), ~w(9223372036854775808 9223372036854775809)],
                  "above" => [~w(18446744073709551615), ~w(9223372036854775808)],
                  "below" => [[min64]],
                  # `-0` is `0`, as a compiled engine's `OrderedFloat` holds it.

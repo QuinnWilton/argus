@@ -186,7 +186,8 @@ enum Num {
 
 /// Evaluates `$body` with `$t` the Rust type a compiled engine holds a
 /// `$num` in: each numeric type is computed with as its own Rust type, by
-/// FlowLog's own operators, so that it wraps and rounds as it does there.
+/// FlowLog's own operators, so that it has a value, and rounds, exactly
+/// where it does there.
 macro_rules! native {
     ($num:expr, $t:ident => $body:expr) => {
         match $num {
@@ -333,15 +334,17 @@ trait Native: Copy + Ord + std::fmt::Display + std::str::FromStr + Field {
     fn of(bits: u64) -> Self;
     /// The value's one bit pattern.
     fn bits(self) -> u64;
-    /// `a op b`, or `None` for an integer `/` or `%` by zero, which has no
-    /// value.
+    /// `a op b`, or `None` where it has no value: an integer result that
+    /// leaves its type, or an integer `/` or `%` by zero
+    /// (`flowlog_runtime::arith`'s `Checked`).
     fn arith(op: Arith, a: Self, b: Self) -> Option<Self>;
     fn write(self, line: &mut String);
-    /// The answer of `op` over `values`, or `None` for a `min` or `max`
-    /// over none. A `count` is the number of values in this type, wrapped,
-    /// as a compiled engine's sum of ones wraps; a `sum` adds them as `+`
-    /// does, a float's in order of value, so that every partition of the
-    /// rows among workers sums them alike.
+    /// The answer of `op` over `values`, or `None` where it has none: a
+    /// `min` or `max` over no value, or an integer `count` or `sum` that
+    /// leaves this type. A `count` is the number of values; a `sum` is
+    /// their exact sum, held to the type once, as a compiled engine's is,
+    /// and a float's adds them in order of value, so that every partition
+    /// of the rows among workers sums them alike.
     fn aggregate(op: Agg, values: impl Iterator<Item = Self>) -> Option<Self>;
     fn mean(values: impl Iterator<Item = Self>) -> Option<f64>;
 }
@@ -361,21 +364,20 @@ macro_rules! integer_native {
 
             fn arith(op: Arith, a: Self, b: Self) -> Option<Self> {
                 use flowlog_runtime::arith;
-                Some(match op {
-                    Arith::Plus => arith::add(a, b),
-                    Arith::Minus => arith::sub(a, b),
-                    Arith::Multiply => arith::mul(a, b),
-                    Arith::Divide | Arith::Modulo if b == 0 => return None,
-                    Arith::Divide => arith::div(a, b),
-                    Arith::Modulo => arith::rem(a, b),
-                    Arith::BitAnd => a & b,
-                    Arith::BitOr => a | b,
-                    Arith::BitXor => a ^ b,
-                    Arith::Power => arith::pow(a, b),
-                    Arith::ShiftLeft => arith::bshl(a, b),
-                    Arith::ShiftRight => arith::bshr(a, b),
-                    Arith::ShiftRightUnsigned => arith::bshru(a, b),
-                })
+                match op {
+                    Arith::Plus => arith::checked_add(a, b),
+                    Arith::Minus => arith::checked_sub(a, b),
+                    Arith::Multiply => arith::checked_mul(a, b),
+                    Arith::Divide => arith::checked_div(a, b),
+                    Arith::Modulo => arith::checked_rem(a, b),
+                    Arith::Power => arith::checked_pow(a, b),
+                    Arith::ShiftLeft => arith::checked_bshl(a, b),
+                    Arith::BitAnd => Some(a & b),
+                    Arith::BitOr => Some(a | b),
+                    Arith::BitXor => Some(a ^ b),
+                    Arith::ShiftRight => Some(arith::bshr(a, b)),
+                    Arith::ShiftRightUnsigned => Some(arith::bshru(a, b)),
+                }
             }
 
             fn write(self, line: &mut String) {
@@ -384,8 +386,10 @@ macro_rules! integer_native {
 
             fn aggregate(op: Agg, values: impl Iterator<Item = Self>) -> Option<Self> {
                 match op {
-                    Agg::Count => Some(values.count() as $ty),
-                    Agg::Sum => Some(values.fold(0, flowlog_runtime::arith::add)),
+                    Agg::Count => <$ty>::try_from(values.count()).ok(),
+                    // No group holds the rows it would take to pass an
+                    // `i128` with 64-bit values.
+                    Agg::Sum => <$ty>::try_from(values.map(i128::from).sum::<i128>()).ok(),
                     Agg::Min => values.min(),
                     Agg::Max => values.max(),
                     Agg::Mean => unreachable!("a mean answers a float"),

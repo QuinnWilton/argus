@@ -19,13 +19,6 @@ defmodule Herbrand.Reference.Value do
   @typedoc "An integer type."
   @type int_type :: :int8 | :int16 | :int32 | :int64 | :uint8 | :uint16 | :uint32 | :uint64
 
-  @typedoc """
-  What becomes of integer arithmetic that leaves its type's width:
-  `:no_row` (the semantics: it has no value) or `:wrap` (it wraps, as
-  FlowLog computes today).
-  """
-  @type overflow :: :no_row | :wrap
-
   @bits %{
     int8: {8, true},
     int16: {16, true},
@@ -60,31 +53,33 @@ defmodule Herbrand.Reference.Value do
   @doc """
   `a op b` at `type`. Division and remainder truncate toward zero and
   have no value for a zero divisor. A result outside the type's width
-  has no value, or wraps (`t:overflow/0`).
+  has no value.
   """
-  @spec arith(Herbrand.IR.arith_op(), int_type(), integer(), integer(), overflow()) ::
-          integer() | :none
-  def arith(:add, type, a, b, overflow), do: settle(a + b, type, overflow)
-  def arith(:sub, type, a, b, overflow), do: settle(a - b, type, overflow)
-  def arith(:mul, type, a, b, overflow), do: settle(a * b, type, overflow)
-  def arith(:div, _type, _a, 0, _overflow), do: :none
-  def arith(:div, type, a, b, overflow), do: settle(div(a, b), type, overflow)
-  def arith(:mod, _type, _a, 0, _overflow), do: :none
-  def arith(:mod, _type, a, b, _overflow), do: rem(a, b)
-  def arith(:band, _type, a, b, _overflow), do: band(a, b)
-  def arith(:bor, _type, a, b, _overflow), do: bor(a, b)
-  def arith(:bxor, _type, a, b, _overflow), do: bxor(a, b)
-  def arith(:pow, type, a, b, overflow), do: power(type, a, b, overflow)
+  @spec arith(Herbrand.IR.arith_op(), int_type(), integer(), integer()) :: integer() | :none
+  def arith(:add, type, a, b), do: settle(a + b, type)
+  def arith(:sub, type, a, b), do: settle(a - b, type)
+  def arith(:mul, type, a, b), do: settle(a * b, type)
+  def arith(:div, _type, _a, 0), do: :none
+  def arith(:div, type, a, b), do: settle(div(a, b), type)
+  def arith(:mod, _type, _a, 0), do: :none
+  def arith(:mod, _type, a, b), do: rem(a, b)
+  def arith(:band, _type, a, b), do: band(a, b)
+  def arith(:bor, _type, a, b), do: bor(a, b)
+  def arith(:bxor, _type, a, b), do: bxor(a, b)
+  def arith(:pow, type, a, b), do: power(type, a, b)
 
   # A shift's count is read modulo the type's width.
-  def arith(:bshl, type, a, b, overflow),
-    do: settle(a <<< count(type, b), type, overflow)
+  def arith(:bshl, type, a, b), do: settle(a <<< count(type, b), type)
 
-  def arith(:bshr, type, a, b, _overflow), do: a >>> count(type, b)
+  def arith(:bshr, type, a, b), do: a >>> count(type, b)
 
-  def arith(:bshru, type, a, b, _overflow) do
-    {bits, _signed} = Map.fetch!(@bits, type)
-    wrap(band(a, (1 <<< bits) - 1) >>> count(type, b), type)
+  # The value's two's complement bits, shifted with zeros coming in, read
+  # as the type again: only a count of 0 leaves a signed value's sign bit
+  # set.
+  def arith(:bshru, type, a, b) do
+    {bits, signed} = Map.fetch!(@bits, type)
+    shifted = band(a, (1 <<< bits) - 1) >>> count(type, b)
+    if signed and shifted >= 1 <<< (bits - 1), do: shifted - (1 <<< bits), else: shifted
   end
 
   defp count(type, b) do
@@ -94,24 +89,15 @@ defmodule Herbrand.Reference.Value do
 
   # A power of a signed integer to a negative exponent is 0, but for the
   # bases whose every power is 1 or -1.
-  defp power(type, base, exponent, overflow) do
-    {bits, signed} = Map.fetch!(@bits, type)
+  defp power(type, base, exponent) do
+    {_bits, signed} = Map.fetch!(@bits, type)
 
     cond do
       signed and base == 1 -> 1
       signed and base == -1 -> if rem(exponent, 2) == 0, do: 1, else: -1
       exponent < 0 -> 0
-      overflow == :wrap -> wrap(power_mod(base, exponent, 1 <<< bits), type)
       true -> power_within(base, exponent, type)
     end
-  end
-
-  defp power_mod(_base, 0, _modulus), do: 1
-
-  defp power_mod(base, exponent, modulus) do
-    half = power_mod(base, exponent >>> 1, modulus)
-    square = Integer.mod(half * half, modulus)
-    if band(exponent, 1) == 1, do: Integer.mod(square * base, modulus), else: square
   end
 
   # Every base here but 0 grows in magnitude with each multiplication,
@@ -126,28 +112,14 @@ defmodule Herbrand.Reference.Value do
     end)
   end
 
-  defp settle(value, type, overflow) do
-    cond do
-      fits?(value, type) -> value
-      overflow == :wrap -> wrap(value, type)
-      true -> :none
-    end
-  end
-
-  @doc "`value` wrapped into `type`'s width, as two's complement arithmetic wraps."
-  @spec wrap(integer(), int_type()) :: integer()
-  def wrap(value, type) do
-    {bits, signed} = Map.fetch!(@bits, type)
-    low = band(value, (1 <<< bits) - 1)
-    if signed and low >= 1 <<< (bits - 1), do: low - (1 <<< bits), else: low
-  end
+  defp settle(value, type), do: if(fits?(value, type), do: value, else: :none)
 
   @doc """
   The sum of `values` at `type`: taken in the integers, then held to the
   type's width as any arithmetic is.
   """
-  @spec sum([integer()], int_type(), overflow()) :: integer() | :none
-  def sum(values, type, overflow), do: settle(Enum.sum(values), type, overflow)
+  @spec sum([integer()], int_type()) :: integer() | :none
+  def sum(values, type), do: settle(Enum.sum(values), type)
 
   @doc "A string's length: its characters (Unicode scalar values), not its bytes."
   @spec strlen(String.t()) :: non_neg_integer()

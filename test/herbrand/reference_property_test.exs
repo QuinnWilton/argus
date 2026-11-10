@@ -91,9 +91,7 @@ defmodule Herbrand.ReferencePropertyTest do
   property "the reference engine equals FlowLog's generic engine", %{tmp_dir: dir} do
     check all(%{program: program, inputs: inputs} <- Generate.program(), max_runs: runs(60)) do
       run = Path.join(dir, Integer.to_string(System.unique_integer([:positive])))
-      # FlowLog wraps arithmetic that leaves its width, which the
-      # semantics do not: the reference is asked to compute as FlowLog.
-      reference = Engines.reference(program, inputs, check: false, overflow: :wrap)
+      reference = Engines.reference(program, inputs, check: false)
       flowlog = Engines.flowlog(program, inputs, run, timeout: 30_000)
       File.rm_rf!(run)
 

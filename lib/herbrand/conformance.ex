@@ -130,7 +130,7 @@ defmodule Herbrand.Conformance do
             :ok
 
           true ->
-            pinned(kase, engine, pin, program, solve.(program, kase.inputs, kase))
+            pinned(kase, engine, pin, solve.(program, kase.inputs, kase))
         end
 
       {_expect, [_ | _]} ->
@@ -140,14 +140,14 @@ defmodule Herbrand.Conformance do
         answer = solve.(program, kase.inputs, kase)
 
         cond do
-          pin != nil -> pinned(kase, engine, pin, program, answer)
+          pin != nil -> pinned(kase, engine, pin, answer)
           conforms?(expect, answer) -> :ok
           true -> {:error, "expected #{show(expect)}\nthe engine answers #{show(answer)}"}
         end
     end
   end
 
-  defp pinned(kase, engine, pin, program, answer) do
+  defp pinned(kase, engine, pin, answer) do
     cond do
       conforms?(kase.expect, answer) ->
         {:error,
@@ -159,11 +159,6 @@ defmodule Herbrand.Conformance do
          "#{engine} is pinned to #{show(pin.answer)} (#{pin.why})\n" <>
            "and answers #{show(answer)}, which is not the semantics' " <>
            "#{show(kase.expect)} either"}
-
-      pin.reference != [] and reference(program, kase.inputs, pin.reference) != answer ->
-        {:error,
-         "the reference engine asked with #{inspect(pin.reference)} does not give " <>
-           "#{engine}'s pinned answer, #{show(answer)}"}
 
       true ->
         :ok

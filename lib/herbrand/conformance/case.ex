@@ -56,16 +56,8 @@ defmodule Herbrand.Conformance.Case do
   (`:refuses` for any refusal), which is not what the semantics say, for
   the reason `why`. A pin is held as strictly as an expectation, so an
   engine that is fixed fails its pin until the pin is removed.
-
-  `reference`, when not empty, are options with which the reference
-  engine gives the pinned answer: the defect is then one the reference
-  can be asked to imitate (`overflow: :wrap`).
   """
-  @type pin :: %{
-          answer: answer() | :refuses,
-          why: String.t(),
-          reference: [Reference.option()]
-        }
+  @type pin :: %{answer: answer() | :refuses, why: String.t()}
 
   @type t :: %__MODULE__{
           name: String.t(),

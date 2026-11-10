@@ -145,8 +145,6 @@ defmodule Herbrand.Reference do
   Options of `solve/3`:
 
     * `:mode` — `:semi_naive` (the default) or `:naive`;
-    * `:overflow` — `:no_row` (the default, and the semantics) or
-      `:wrap`, which computes as FlowLog does today;
     * `:relations` — `:outputs` (the default) to answer the program's
       outputs, or `:all` for every relation an output depends on;
     * `:check` — whether to refuse a program `Herbrand.Check` finds an
@@ -154,7 +152,6 @@ defmodule Herbrand.Reference do
   """
   @type option ::
           {:mode, :semi_naive | :naive}
-          | {:overflow, Value.overflow()}
           | {:relations, :outputs | :all}
           | {:check, boolean()}
 
@@ -170,10 +167,7 @@ defmodule Herbrand.Reference do
   @spec solve(IR.Program.t(), rows(), [option()]) ::
           {:ok, rows()} | {:limit, exceeded()} | {:error, Error.t()}
   def solve(%IR.Program{} = program, inputs, opts \\ []) when is_map(inputs) do
-    ctx = %{
-      naive: Keyword.get(opts, :mode, :semi_naive) == :naive,
-      overflow: Keyword.get(opts, :overflow, :no_row)
-    }
+    ctx = %{naive: Keyword.get(opts, :mode, :semi_naive) == :naive}
 
     if Keyword.get(opts, :check, true), do: check!(program)
     plan = Plan.build(program)
@@ -345,7 +339,7 @@ defmodule Herbrand.Reference do
 
     # Rules that read nothing of the stratum are evaluated once. Their
     # rows and the stratum's seeds are what every round starts from.
-    derived = Enum.reduce(once, %{}, &derive(&1.full, &1, db, %{}, ctx, &2))
+    derived = Enum.reduce(once, %{}, &derive(&1.full, &1, db, %{}, &2))
     {db, _added} = merge(db, derived)
     base = Map.take(db, stratum.relations)
 
@@ -359,17 +353,17 @@ defmodule Herbrand.Reference do
             {:ok, db}
 
           ctx.naive ->
-            whole_rounds(db, %{}, round, ctx)
+            whole_rounds(db, %{}, round)
 
           # Adding alone is the answer where no row can be replaced. A
           # recursion through a lattice is finished by whole rounds, which
           # drop what only a replaced value derived.
           lattice ->
-            with {:ok, db} <- adding_rounds(db, rows(db, stratum.relations), round, ctx),
-                 do: whole_rounds(db, %{}, round, ctx)
+            with {:ok, db} <- adding_rounds(db, rows(db, stratum.relations), round),
+                 do: whole_rounds(db, %{}, round)
 
           true ->
-            adding_rounds(db, rows(db, stratum.relations), round, ctx)
+            adding_rounds(db, rows(db, stratum.relations), round)
         end
       end
 
@@ -383,23 +377,23 @@ defmodule Herbrand.Reference do
 
   # One round of the stratum's recursive rules: each rule once for each
   # of its atoms that reads the stratum, that atom reading `delta`.
-  defp round(db, delta, round, ctx) do
+  defp round(db, delta, round) do
     for rule <- round.rules, steps <- rule.deltas, reduce: %{} do
-      derived -> derive(steps, rule, db, delta, ctx, derived)
+      derived -> derive(steps, rule, db, delta, derived)
     end
   end
 
   # The semi-naive rounds: `delta` is what the last round added, and a
   # round's rows are added to the relations. Done when a round adds
   # nothing.
-  defp adding_rounds(db, delta, round, ctx) do
+  defp adding_rounds(db, delta, round) do
     if Enum.all?(delta, fn {_key, rows} -> rows == [] end) do
       {:ok, db}
     else
-      {db, added} = merge(db, round(db, delta, round, ctx))
+      {db, added} = merge(db, round(db, delta, round))
 
       with {:ok, db} <- within_limits(db, round.stratum, round.plan),
-           do: adding_rounds(db, added, round, ctx)
+           do: adding_rounds(db, added, round)
     end
   end
 
@@ -410,9 +404,9 @@ defmodule Herbrand.Reference do
   # instead will never be done. `seen` holds the rounds so far, a plain
   # map as a set: dialyzer reads a `MapSet` threaded through this
   # recursion as a broken opaque term.
-  defp whole_rounds(db, seen, round, ctx) do
+  defp whole_rounds(db, seen, round) do
     relations = round.stratum.relations
-    derived = round(db, rows(db, relations), round, ctx)
+    derived = round(db, rows(db, relations), round)
     {next, _added} = merge(Map.merge(db, round.base), derived)
 
     with {:ok, next} <- within_limits(next, round.stratum, round.plan) do
@@ -422,7 +416,7 @@ defmodule Herbrand.Reference do
 
         # Without a lattice a round only adds rows, and cannot come back.
         not round.lattice ->
-          whole_rounds(next, seen, round, ctx)
+          whole_rounds(next, seen, round)
 
         true ->
           digest = digest(next, relations)
@@ -435,7 +429,7 @@ defmodule Herbrand.Reference do
                   "rows it has held before, and never settles"
           end
 
-          whole_rounds(next, Map.put(seen, digest, true), round, ctx)
+          whole_rounds(next, Map.put(seen, digest, true), round)
       end
     end
   end
@@ -475,8 +469,8 @@ defmodule Herbrand.Reference do
 
   # Every row the rule's head has over the bindings its steps give, added
   # to `derived`.
-  defp derive(steps, rule, db, delta, ctx, derived) do
-    env = %{db: db, delta: delta, overflow: ctx.overflow}
+  defp derive(steps, rule, db, delta, derived) do
+    env = %{db: db, delta: delta}
 
     rows =
       run(steps, %{}, env, [], fn binding, rows ->
@@ -551,19 +545,19 @@ defmodule Herbrand.Reference do
         end
       end)
 
-    case aggregate(op, Map.values(matches), type, env) do
+    case aggregate(op, Map.values(matches), type) do
       :none -> acc
       value -> run(rest, Map.put(binding, var, value), env, acc, found)
     end
   end
 
-  defp aggregate(:count, values, type, env),
-    do: Value.sum(Enum.map(values, fn _ -> 1 end), type, env.overflow)
+  defp aggregate(:count, values, type),
+    do: Value.sum(Enum.map(values, fn _ -> 1 end), type)
 
-  defp aggregate(:sum, values, type, env), do: Value.sum(values, type, env.overflow)
-  defp aggregate(_least_or_greatest, [], _type, _env), do: :none
-  defp aggregate(:min, values, _type, _env), do: Enum.min(values)
-  defp aggregate(:max, values, _type, _env), do: Enum.max(values)
+  defp aggregate(:sum, values, type), do: Value.sum(values, type)
+  defp aggregate(_least_or_greatest, [], _type), do: :none
+  defp aggregate(:min, values, _type), do: Enum.min(values)
+  defp aggregate(:max, values, _type), do: Enum.max(values)
 
   defp lookup(relation, _columns, [], _binding), do: Map.keys(relation.rows)
 
@@ -664,7 +658,7 @@ defmodule Herbrand.Reference do
   defp value({:arith, op, type, left, right}, binding, env) do
     with left when left != :none <- value(left, binding, env),
          right when right != :none <- value(right, binding, env) do
-      Value.arith(op, type, left, right, env.overflow)
+      Value.arith(op, type, left, right)
     end
   end
 

@@ -105,7 +105,7 @@ defmodule Herbrand.ConformanceTest do
 
     test "a pinned engine conforms by giving its pinned answer, and nothing else" do
       pinned =
-        kase(pins: %{engine: %{answer: wrong(nil, nil, nil), why: "a defect", reference: []}})
+        kase(pins: %{engine: %{answer: wrong(nil, nil, nil), why: "a defect"}})
 
       assert Conformance.judge(pinned, :engine, &wrong/3) == :ok
       # Another engine is not pinned, and is held to the semantics.
@@ -123,32 +123,6 @@ defmodule Herbrand.ConformanceTest do
       assert why =~ "is pinned to"
     end
 
-    test "a pin the reference engine can imitate is held to it" do
-      overflow =
-        kase(
-          program: """
-          .decl n(x: number) mutable
-          .input n
-          .decl up(x: number, y: number)
-          .output up
-          up(x, x + 1) :- n(x).
-          """,
-          inputs: %{"n" => [[2_147_483_647]]},
-          expect: {:ok, %{"up" => []}}
-        )
-
-      wraps = {:ok, %{"up" => [[2_147_483_647, -2_147_483_648]]}}
-      pin = %{answer: wraps, why: "wraps", reference: [overflow: :wrap]}
-      pinned = %{overflow | pins: %{engine: pin}}
-
-      assert Conformance.judge(pinned, :engine, fn _, _, _ -> wraps end) == :ok
-
-      unlike = {:ok, %{"up" => [[2_147_483_647, 0]]}}
-      pinned = %{overflow | pins: %{engine: %{pin | answer: unlike}}}
-      assert {:error, why} = Conformance.judge(pinned, :engine, fn _, _, _ -> unlike end)
-      assert why =~ "the reference engine asked with"
-    end
-
     test "a refusal conforms to a refusal, whatever the engine says" do
       refused = kase(inputs: %{"edge" => [["a"]]}, expect: {:refused, :bad_input})
 
@@ -157,7 +131,7 @@ defmodule Herbrand.ConformanceTest do
       assert {:error, _why} = Conformance.judge(refused, :engine, &wrong/3)
 
       pinned = %{refused | expect: kase([]).expect, inputs: kase([]).inputs}
-      pinned = %{pinned | pins: %{engine: %{answer: :refuses, why: "fails", reference: []}}}
+      pinned = %{pinned | pins: %{engine: %{answer: :refuses, why: "fails"}}}
       assert Conformance.judge(pinned, :engine, fn _, _, _ -> {:refused, "internal"} end) == :ok
     end
 
@@ -180,7 +154,7 @@ defmodule Herbrand.ConformanceTest do
       assert why =~ "the checker refuses the program"
 
       # A pinned engine is run, to hold the pin.
-      pinned = %{rejected | pins: %{engine: %{answer: :diverges, why: "loops", reference: []}}}
+      pinned = %{rejected | pins: %{engine: %{answer: :diverges, why: "loops"}}}
       assert Conformance.judge(pinned, :engine, fn _, _, _ -> :diverges end) == :ok
       assert {:error, _why} = Conformance.judge(pinned, :engine, &wrong/3)
     end

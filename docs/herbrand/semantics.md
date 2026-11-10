@@ -226,14 +226,12 @@ column it is written into.
 
 <a id="integer.overflow"></a>Arithmetic whose result leaves the type's width has no value, so the rule
 derives no row from that binding. This holds for `+`, `-`, `*`, `^`, a left
-shift, the least integer divided by -1, and a `sum`. A constant that does not
-fit its column is refused by the checker, and an input row whose number does
-not fit its column is refused by the solve.
-
-**FlowLog today: not yet enforced by FlowLog.** FlowLog wraps: `2147483647 +
-1` is `-2147483648` at `int32`, the least `int32` divided by -1 is itself, and
-a `sum` wraps as it adds. `Herbrand.Reference` computes this way when asked
-(`overflow: :wrap`).
+shift, the least integer divided by -1, a `sum`, and a `count` written into a
+type too narrow for it. A left shift leaves the width when the value times
+two to the count does. A `sum` is held to the width once, as a whole: one
+that passes a bound on the way and comes back has its value. A constant that
+does not fit its column is refused by the checker (`H014`), and an input row
+whose number does not fit its column is refused by the solve.
 
 The operators:
 
@@ -336,7 +334,6 @@ error, which says the program or its inputs could not be solved.
 
 | Point | The rule | FlowLog today |
 | --- | --- | --- |
-| Integer overflow | No value, so no row | Wraps |
 | A lattice read that is not monotone | Refused by the checker | Accepted; may not terminate |
 
 ## What the reference engine leaves out

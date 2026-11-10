@@ -263,67 +263,64 @@ defmodule Herbrand.ReferenceTest do
     end
   end
 
-  describe "Value.arith/5" do
+  describe "Value.arith/4" do
     @max 2_147_483_647
     @min -2_147_483_648
 
-    test "a result inside the width is itself either way" do
-      for overflow <- [:no_row, :wrap] do
-        assert Value.arith(:add, :int32, @max - 1, 1, overflow) == @max
-        assert Value.arith(:sub, :int32, @min + 1, 1, overflow) == @min
-        assert Value.arith(:mul, :int64, @max, 2, overflow) == 2 * @max
-        assert Value.arith(:div, :int32, -7, 2, overflow) == -3
-        assert Value.arith(:mod, :int32, -7, 2, overflow) == -1
-        assert Value.arith(:mod, :int32, @min, -1, overflow) == 0
-        assert Value.arith(:div, :int32, 1, 0, overflow) == :none
-        assert Value.arith(:mod, :int32, 1, 0, overflow) == :none
-      end
+    test "a result inside the width is itself" do
+      assert Value.arith(:add, :int32, @max - 1, 1) == @max
+      assert Value.arith(:sub, :int32, @min + 1, 1) == @min
+      assert Value.arith(:mul, :int64, @max, 2) == 2 * @max
+      assert Value.arith(:div, :int32, -7, 2) == -3
+      assert Value.arith(:mod, :int32, -7, 2) == -1
+      assert Value.arith(:mod, :int32, @min, -1) == 0
+      assert Value.arith(:div, :int32, 1, 0) == :none
+      assert Value.arith(:mod, :int32, 1, 0) == :none
     end
 
-    test "a result outside the width has no value, or wraps as FlowLog computes it" do
-      # Each wrapped value is what FlowLog's generic engine answers.
-      for {op, type, a, b, wrapped} <- [
-            {:add, :int32, @max, 1, @min},
-            {:sub, :int32, @min, 1, @max},
-            {:mul, :int32, @max, 2, -2},
-            {:mul, :int32, @min, 2, 0},
-            {:div, :int32, @min, -1, @min},
-            {:pow, :int32, 2, 31, @min},
-            {:pow, :int32, 3, 31, 1_264_544_299},
-            {:pow, :int32, 31, 31, -2_010_103_841},
-            {:bshl, :int32, 1_073_741_824, 1, @min},
-            {:add, :uint8, 255, 1, 0},
-            {:sub, :uint8, 0, 1, 255},
-            {:add, :int64, 9_223_372_036_854_775_807, 1, -9_223_372_036_854_775_808}
+    test "a result outside the width has no value" do
+      for {op, type, a, b} <- [
+            {:add, :int32, @max, 1},
+            {:sub, :int32, @min, 1},
+            {:mul, :int32, @max, 2},
+            {:mul, :int32, @min, 2},
+            {:div, :int32, @min, -1},
+            {:pow, :int32, 2, 31},
+            {:pow, :int32, 3, 31},
+            {:pow, :int32, 31, 31},
+            {:bshl, :int32, 1_073_741_824, 1},
+            {:add, :uint8, 255, 1},
+            {:sub, :uint8, 0, 1},
+            {:add, :int64, 9_223_372_036_854_775_807, 1}
           ] do
-        assert Value.arith(op, type, a, b, :no_row) == :none, inspect({op, type, a, b})
-        assert Value.arith(op, type, a, b, :wrap) == wrapped, inspect({op, type, a, b})
+        assert Value.arith(op, type, a, b) == :none, inspect({op, type, a, b})
       end
     end
 
     test "powers, shifts and bits" do
-      assert Value.arith(:pow, :int32, -2, 31, :no_row) == @min
-      assert Value.arith(:pow, :int32, 0, 0, :no_row) == 1
-      assert Value.arith(:pow, :int32, 3, -2, :no_row) == 0
-      assert Value.arith(:pow, :int32, -1, -3, :no_row) == -1
-      assert Value.arith(:pow, :int32, -1, @min, :no_row) == 1
-      assert Value.arith(:pow, :int32, 1, @min, :no_row) == 1
+      assert Value.arith(:pow, :int32, -2, 31) == @min
+      assert Value.arith(:pow, :int32, 0, 0) == 1
+      assert Value.arith(:pow, :int32, 3, -2) == 0
+      assert Value.arith(:pow, :int32, -1, -3) == -1
+      assert Value.arith(:pow, :int32, -1, @min) == 1
+      assert Value.arith(:pow, :int32, 1, @min) == 1
 
       # As FlowLog's generic engine answers for -8, 5 and a count of 33.
-      assert Value.arith(:bshl, :int32, -8, 1, :no_row) == -16
-      assert Value.arith(:bshr, :int32, -8, 1, :no_row) == -4
-      assert Value.arith(:bshru, :int32, -8, 1, :no_row) == 2_147_483_644
-      assert Value.arith(:bshl, :int32, 5, 33, :no_row) == 10
-      assert Value.arith(:band, :int32, -8, 6, :no_row) == 0
-      assert Value.arith(:bor, :int32, -8, 6, :no_row) == -2
-      assert Value.arith(:bxor, :int32, 5, 6, :no_row) == 3
+      assert Value.arith(:bshl, :int32, -8, 1) == -16
+      assert Value.arith(:bshr, :int32, -8, 1) == -4
+      assert Value.arith(:bshru, :int32, -8, 1) == 2_147_483_644
+      assert Value.arith(:bshru, :int32, -8, 32) == -8
+      assert Value.arith(:bshru, :uint8, 255, 1) == 127
+      assert Value.arith(:bshl, :int32, 5, 33) == 10
+      assert Value.arith(:band, :int32, -8, 6) == 0
+      assert Value.arith(:bor, :int32, -8, 6) == -2
+      assert Value.arith(:bxor, :int32, 5, 6) == 3
     end
 
     test "a sum is taken in the integers before it is held to its width" do
-      assert Value.sum([@max, 1, -1], :int32, :no_row) == @max
-      assert Value.sum([@max, 1], :int32, :no_row) == :none
-      assert Value.sum([@max, 1], :int32, :wrap) == @min
-      assert Value.sum([], :int32, :no_row) == 0
+      assert Value.sum([@max, 1, -1], :int32) == @max
+      assert Value.sum([@max, 1], :int32) == :none
+      assert Value.sum([], :int32) == 0
     end
   end
 

@@ -30,11 +30,12 @@ defmodule Herbrand.Test.Generate do
   disjunction; several heads; head expressions; equalities that bind;
   comparisons of numbers and strings; `count`, `sum`, `min` and `max`
   with and without groups and filters; arithmetic with partial
-  operators (`/`, `%`); `cat`, `to_string`, `strlen`, `to_number`,
-  `substr`, `match` and `contains`; tuples built and taken apart; a
-  nominal subtype with casts; `number` and `int64` columns; `min` and
-  `max` lattice columns over numbers and strings, in and out of
-  recursion; one `.limitsize`, on a plain or a lattice relation;
+  operators (`/`, `%`) and at the edges of a type's width, where `+`,
+  `-`, `*` and a `sum` have no value; `cat`, `to_string`, `strlen`,
+  `to_number`, `substr`, `match` and `contains`; tuples built and taken
+  apart; a nominal subtype with casts; `number` and `int64` columns;
+  `min` and `max` lattice columns over numbers and strings, in and out
+  of recursion; one `.limitsize`, on a plain or a lattice relation;
   bindings nothing reads, that one head of two reads, or that one
   alternative of a disjunction reads; components, inheritance and
   instances.
@@ -42,17 +43,20 @@ defmodule Herbrand.Test.Generate do
   ## What it does not
 
   Nested instances and shadowed names (hand-written cases have them);
-  arithmetic near a type's width (a recursion here never computes a new
-  value, so that it ends); unsigned and narrow integers, booleans,
-  floats, `^` and the bitwise operators; a greatest value that grows on
-  its way round a recursion (it may never end); a pattern that is not a
+  a recursion that computes a new value other than a least one growing
+  (so that it ends); unsigned and narrow integers, booleans, floats,
+  `^` and the bitwise operators; a greatest value that grows on its way
+  round a recursion (it may never end); a pattern that is not a
   constant.
   """
 
   alias Herbrand.IR
 
   @symbols ~w[a b c ab]
-  @numbers [0, 1, 2, 3, -1, 5]
+  # The last two of each are the type's edges: arithmetic that reads one
+  # leaves the width as often as not.
+  @numbers [0, 1, 2, 3, -1, 5, 2_147_483_647, -2_147_483_648]
+  @wide_numbers [0, 1, 2, 3, -1, 5, 9_223_372_036_854_775_807, -9_223_372_036_854_775_808]
   @patterns ["a.*", "[ab]+", ".", "b|c", ".*b"]
 
   @type generated :: %{program: IR.Program.t(), inputs: Herbrand.Reference.rows()}
@@ -160,7 +164,8 @@ defmodule Herbrand.Test.Generate do
   end
 
   defp constant(st, type) when type in [:symbol, :tag], do: choose(st, @symbols)
-  defp constant(st, type) when type in [:int32, :int64], do: choose(st, @numbers)
+  defp constant(st, :int32), do: choose(st, @numbers)
+  defp constant(st, :int64), do: choose(st, @wide_numbers)
 
   defp declaration(relation, mode \\ nil) do
     fields =

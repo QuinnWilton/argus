@@ -9,9 +9,6 @@ defmodule Argus.ReferenceAgreementTest do
   separated by `:`) to hold the same over larger ones: each program is
   given `HERBRAND_FACTS_TIMEOUT` seconds (default 300) of the reference
   engine, which is not built for size.
-
-  The reference engine is asked to wrap arithmetic that leaves its
-  width, as FlowLog does today (`docs/herbrand/semantics.md`).
   """
 
   use ExUnit.Case, async: true
@@ -58,8 +55,7 @@ defmodule Argus.ReferenceAgreementTest do
         flowlog = Engines.flowlog_facts(program, facts, Path.join(dir, name))
         inputs = Engines.inputs(program, facts)
 
-        reference =
-          Task.async(fn -> Engines.reference(program, inputs, check: false, overflow: :wrap) end)
+        reference = Task.async(fn -> Engines.reference(program, inputs, check: false) end)
 
         case Task.yield(reference, timeout) || Task.shutdown(reference, :brutal_kill) do
           {:ok, ^flowlog} -> []

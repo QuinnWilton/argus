@@ -38,17 +38,12 @@ defmodule Herbrand.Conformance.Cases do
   """
 
   # A case. `flowlog: {answer, why}` pins FlowLog's generic engine to an
-  # answer that is not the semantics', and `wrap: true` says the
-  # reference engine gives that answer when it wraps arithmetic.
+  # answer that is not the semantics'.
   defp c(name, rules, features, program, inputs, expect, opts \\ []) do
     pins =
       case Keyword.get(opts, :flowlog) do
-        nil ->
-          %{}
-
-        {answer, why} ->
-          reference = if Keyword.get(opts, :wrap, false), do: [overflow: :wrap], else: []
-          %{flowlog_generic: %{answer: answer, why: why, reference: reference}}
+        nil -> %{}
+        {answer, why} -> %{flowlog_generic: %{answer: answer, why: why}}
       end
 
     %Case{
@@ -903,7 +898,6 @@ defmodule Herbrand.Conformance.Cases do
   defp width do
     max = 2_147_483_647
     min = -2_147_483_648
-    why = "FlowLog wraps: checked arithmetic is not in the fork yet"
 
     [
       c(
@@ -928,15 +922,7 @@ defmodule Herbrand.Conformance.Cases do
            "add" => [[min, min + 1], [0, 1]],
            "sub" => [[0, -1], [max, max - 1]],
            "mul" => [[0, 0]]
-         }},
-        flowlog:
-          {{:ok,
-            %{
-              "add" => [[min, min + 1], [0, 1], [max, min]],
-              "sub" => [[min, max], [0, -1], [max, max - 1]],
-              "mul" => [[min, 0], [0, 0], [max, -2]]
-            }}, why},
-        wrap: true
+         }}
       ),
       c(
         "the least number divided by -1 leaves the width, and its remainder does not",
@@ -952,9 +938,7 @@ defmodule Herbrand.Conformance.Cases do
           r(x, x % (0 - 1)) :- n(x).
           """,
         %{"n" => [[3], [min]]},
-        {:ok, %{"d" => [[3, -3]], "r" => [[min, 0], [3, 0]]}},
-        flowlog: {{:ok, %{"d" => [[min, min], [3, -3]], "r" => [[min, 0], [3, 0]]}}, why},
-        wrap: true
+        {:ok, %{"d" => [[3, -3]], "r" => [[min, 0], [3, 0]]}}
       ),
       c(
         "every integer type has its own width",
@@ -981,15 +965,7 @@ defmodule Herbrand.Conformance.Cases do
            "up" => [[max, max + 1]],
            "byte_up" => [[0, 1]],
            "byte_down" => [[255, 254]]
-         }},
-        flowlog:
-          {{:ok,
-            %{
-              "up" => [[max, max + 1], [9_223_372_036_854_775_807, -9_223_372_036_854_775_808]],
-              "byte_up" => [[0, 1], [255, 0]],
-              "byte_down" => [[0, 255], [255, 254]]
-            }}, why},
-        wrap: true
+         }}
       ),
       c(
         "a constant and a count take the type of the column they are written into",
@@ -1008,15 +984,7 @@ defmodule Herbrand.Conformance.Cases do
           counted(n + 4294967296) :- n = count : w(_, _).
           """,
         %{"w" => [["a", 1]]},
-        {:ok, %{"narrow" => [], "wide" => [["a", max + 1]], "counted" => [[4_294_967_297]]}},
-        flowlog:
-          {{:ok,
-            %{
-              "narrow" => [["a", min]],
-              "wide" => [["a", max + 1]],
-              "counted" => [[4_294_967_297]]
-            }}, why},
-        wrap: true
+        {:ok, %{"narrow" => [], "wide" => [["a", max + 1]], "counted" => [[4_294_967_297]]}}
       ),
       c(
         "bits are two's complement, and a shift reads its count modulo the width",
@@ -1053,9 +1021,7 @@ defmodule Herbrand.Conformance.Cases do
           shifted(x, x bshl 1) :- n(x).
           """,
         %{"n" => [[5], [1_073_741_824]]},
-        {:ok, %{"shifted" => [[5, 10]]}},
-        flowlog: {{:ok, %{"shifted" => [[5, 10], [1_073_741_824, min]]}}, why},
-        wrap: true
+        {:ok, %{"shifted" => [[5, 10]]}}
       ),
       c(
         "a sum that leaves its width derives no row",
@@ -1068,9 +1034,55 @@ defmodule Herbrand.Conformance.Cases do
           total(n) :- n = sum v : { w(x, v) }.
           """,
         %{"w" => [["a", max], ["b", 1]]},
-        {:ok, %{"total" => []}},
-        flowlog: {{:ok, %{"total" => [[min]]}}, why},
-        wrap: true
+        {:ok, %{"total" => []}}
+      ),
+      c(
+        "a sum is held to its width once, as a whole",
+        ~w[integer.overflow aggregate.ops],
+        [:aggregate, :sum, :overflow],
+        @weights <>
+          """
+          .decl total(n: number)
+          .output total
+          total(n) :- n = sum v : { w(x, v) }.
+          .decl each(x: symbol, n: number)
+          .output each
+          each(x, n) :- w(x, _), n = sum v : { w(x, v) }.
+          """,
+        %{"w" => [["a", max], ["b", 1], ["c", -1], ["d", max], ["d", 1], ["e", min], ["e", -1]]},
+        {:ok, %{"total" => [[max - 1]], "each" => [["a", max], ["b", 1], ["c", -1]]}}
+      ),
+      c(
+        "a count written into a type too narrow for it derives no row",
+        ~w[integer.overflow aggregate.ops],
+        [:aggregate, :count, :overflow, :integer_types],
+        @numbers <>
+          """
+          .decl narrow(c: int8)
+          .output narrow
+          narrow(c) :- c = count : n(x).
+          .decl wide(c: int16)
+          .output wide
+          wide(c) :- c = count : n(x).
+          .decl below(c: int8)
+          .output below
+          below(c) :- c = count : { n(x), x < 127 }.
+          """,
+        %{"n" => for(x <- 0..127, do: [x])},
+        {:ok, %{"narrow" => [], "wide" => [[128]], "below" => [[127]]}}
+      ),
+      c(
+        "a constant that does not fit its column is refused by the checker",
+        ~w[integer.overflow],
+        [:arithmetic, :overflow],
+        @numbers <>
+          """
+          .decl out(x: number)
+          .output out
+          out(2147483648) :- n(_).
+          """,
+        %{"n" => [[1]]},
+        {:rejected, "H014"}
       ),
       c(
         "a power to a negative exponent is 0, but of 1 and -1; anything to the power 0 is 1",
@@ -1116,9 +1128,7 @@ defmodule Herbrand.Conformance.Cases do
           pw(x, x ^ 31) :- n(x).
           """,
         %{"n" => [[-2], [1], [2], [3]]},
-        {:ok, %{"pw" => [[-2, min], [1, 1]]}},
-        flowlog: {{:ok, %{"pw" => [[-2, min], [1, 1], [2, min], [3, 1_264_544_299]]}}, why},
-        wrap: true
+        {:ok, %{"pw" => [[-2, min], [1, 1]]}}
       ),
       c(
         "an input row whose number does not fit its column is refused",
