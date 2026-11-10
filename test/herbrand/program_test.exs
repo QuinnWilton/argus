@@ -463,4 +463,100 @@ defmodule Herbrand.ProgramTest do
       end
     end
   end
+
+  describe "declarations" do
+    defp declarations(source) do
+      declarations = Program.declarations(Parser.parse_string!(source).program)
+
+      for {id, names} <- declarations, into: %{} do
+        {id,
+         Map.new(names, fn
+           {name, {:ok, fields}} -> {name, Enum.map(fields, & &1.name)}
+           {name, other} -> {name, other}
+         end)}
+      end
+    end
+
+    test "every statement's references resolve to their relations' fields" do
+      assert declarations("""
+             .decl edge(from: symbol, to: symbol)
+             .decl out(n: number)
+             out(n) :- edge(f, _), !edge(_, f), (edge(f, f) ; missing(f)), n = count : edge(f, _).
+             edge("a", "b").
+             .output out
+             .limitsize out(n=3)
+             .input nowhere
+             """) == %{
+               [2] => %{"out" => ["n"], "edge" => ["from", "to"], "missing" => :undeclared},
+               [3] => %{"edge" => ["from", "to"]},
+               [4] => %{"out" => ["n"]},
+               [5] => %{"out" => ["n"]},
+               [6] => %{"nowhere" => :undeclared}
+             }
+    end
+
+    test "a component's statement resolves in its instances, shadowing a global" do
+      assert declarations("""
+             .decl decides(func: symbol, site: symbol)
+             .decl edge(from: symbol, to: symbol)
+             .comp Backward {
+               .decl decides(func: symbol)
+               .decl seed(func: symbol)
+               decides(f) :- seed(f), edge(f, _).
+             }
+             .comp Walk : Backward {
+               .init inner = Backward
+               seed(f) :- inner.decides(f).
+             }
+             .init walk = Walk
+             decides(f, f) :- walk.inner.seed(f), walk.decides(f).
+             """) == %{
+               [2, 2] => %{"decides" => ["func"], "seed" => ["func"], "edge" => ["from", "to"]},
+               [3, 1] => %{"seed" => ["func"], "inner.decides" => ["func"]},
+               [5] => %{
+                 "decides" => ["func", "site"],
+                 "walk.inner.seed" => ["func"],
+                 "walk.decides" => ["func"]
+               }
+             }
+    end
+
+    test "a statement that means different relations in different instances is ambiguous" do
+      assert %{[1, 0] => %{"found" => ["x"], "seed" => :ambiguous}} =
+               declarations("""
+               .decl seed(a: symbol, b: symbol)
+               .comp Reads {
+                 found(x) :- seed(x, _).
+               }
+               .comp One { .decl found(x: symbol) .decl seed(x: symbol, y: symbol) .init r = Reads }
+               .comp Two { .decl found(x: symbol) .init r = Reads }
+               .init one = One
+               .init two = Two
+               """)
+    end
+
+    test "a component nothing instantiates resolves as one instance of its own" do
+      assert declarations("""
+             .decl edge(from: symbol, to: symbol)
+             .comp Unused {
+               .decl reaches(f: symbol, t: symbol, depth: number)
+               reaches(f, t, 0) :- edge(f, t), elsewhere(t).
+             }
+             """) == %{
+               [1, 1] => %{
+                 "reaches" => ["f", "t", "depth"],
+                 "edge" => ["from", "to"],
+                 "elsewhere" => :undeclared
+               }
+             }
+    end
+
+    test "a unit that still includes another has no whole program to resolve in" do
+      parsed = Parser.parse_string!(~s(.include "other.dl"\n), includes: :keep)
+
+      assert_raise ArgumentError, ~r/still includes "other.dl"/, fn ->
+        Program.declarations(parsed.program)
+      end
+    end
+  end
 end

@@ -85,6 +85,64 @@ defmodule Herbrand.Program do
   alias Herbrand.Program.Error
   alias Herbrand.Program.Manifest
 
+  @typedoc """
+  What a relation reference resolves to: the fields of the one declaration
+  it names, `:undeclared` when it names none, or `:ambiguous` when a
+  component's statement names declarations of different fields in
+  different instances.
+  """
+  @type declaration :: {:ok, [IR.Field.t()]} | :undeclared | :ambiguous
+
+  @doc """
+  The declaration behind every relation reference: by the id of the
+  statement that holds it (a rule, a fact, a directive, at the top level
+  or in a component), then by the reference as spelled.
+
+  A component's statement is resolved in every instance made of the
+  component and of those that inherit it. A component nothing
+  instantiates is resolved as though instantiated once at the top level,
+  so that a unit of components alone can still be read.
+
+  Raises `Herbrand.Program.Error` when the program's components or
+  declarations do not hold together (an unknown or circular component, a
+  relation declared twice, an instance path that leads nowhere).
+  """
+  @spec declarations(IR.Program.t()) :: %{IR.id() => %{String.t() => declaration()}}
+  def declarations(%IR.Program{statements: statements}) do
+    state = flatten(statements)
+
+    instantiated =
+      for {[index | _], _spelled, _resolved} <- state.refs, into: %{}, do: {index, true}
+
+    # What no instance reached: each such component, as its own instance
+    # under a name no program can spell.
+    state =
+      statements
+      |> Enum.with_index()
+      |> Enum.reduce(state, fn
+        {%IR.Component{name: name}, index}, state when not is_map_key(instantiated, index) ->
+          init = %IR.Init{name: "?" <> name, component: name}
+          instantiate(state, "", top_instances(statements), %{}, init, [])
+
+        _other, state ->
+          state
+      end)
+
+    declared = declared(Enum.reverse(state.top) ++ Enum.reverse(state.instantiated))
+
+    Enum.reduce(state.refs, %{}, fn {id, spelled, resolved}, acc ->
+      found =
+        case declared do
+          %{^resolved => %{fields: fields}} -> {:ok, fields}
+          _ -> :undeclared
+        end
+
+      Map.update(acc, id, %{spelled => found}, fn names ->
+        Map.update(names, spelled, found, &if(&1 == found, do: found, else: :ambiguous))
+      end)
+    end)
+  end
+
   @doc "The program's manifest, or why its names do not resolve."
   @spec manifest(IR.Program.t()) :: {:ok, Manifest.t()} | {:error, Error.t()}
   def manifest(%IR.Program{} = program) do
@@ -141,41 +199,7 @@ defmodule Herbrand.Program do
   # A relation here is `%{key, name, fields}`: its name as written, and the
   # same in lower case, which is what references are matched on.
   defp link(%IR.Program{statements: statements}) do
-    components =
-      for %IR.Component{} = component <- statements, into: %{}, do: {component.name, component}
-
-    instances = for %IR.Init{name: name} <- statements, into: %{}, do: {key(name), name}
-
-    state = %{
-      components: components,
-      top: [],
-      instantiated: [],
-      rules: [],
-      facts: [],
-      inputs: [],
-      outputs: [],
-      limits: [],
-      types: for(%IR.TypeDecl{name: name, type: type} <- statements, into: %{}, do: {name, type})
-    }
-
-    state =
-      Enum.reduce(statements, state, fn
-        %IR.Relation{name: name, fields: fields}, state ->
-          %{state | top: [%{key: key(name), name: name, fields: fields} | state.top]}
-
-        %IR.Init{} = init, state ->
-          instantiate(state, "", instances, %{}, init, [])
-
-        %IR.Component{}, state ->
-          state
-
-        %IR.TypeDecl{}, state ->
-          state
-
-        statement, state ->
-          reference(state, statement, & &1)
-      end)
-
+    state = flatten(statements)
     relations = Enum.reverse(state.top) ++ Enum.reverse(state.instantiated)
     declared = declared(relations)
 
@@ -194,34 +218,100 @@ defmodule Herbrand.Program do
     linked
   end
 
-  # A rule, fact or directive, its relation references rewritten by
-  # `resolve` to the names they have in the flat program.
-  defp reference(state, %IR.Rule{heads: heads, body: body}, resolve) do
-    rule = %{
-      heads: Enum.map(heads, &resolve.(&1.relation)),
-      body: for({_how, relation} <- IR.body_references(body), do: resolve.(relation))
+  # The program's statements gathered as FlowLog's assembler gathers them:
+  # top-level relations, each instance's, and every rule, fact and
+  # directive with its references renamed to the flat program's names.
+  defp flatten(statements) do
+    indexed = Enum.with_index(statements)
+
+    state = %{
+      components:
+        for({%IR.Component{} = component, index} <- indexed, into: %{}) do
+          {component.name, {component, index}}
+        end,
+      top: [],
+      instantiated: [],
+      rules: [],
+      facts: [],
+      inputs: [],
+      outputs: [],
+      limits: [],
+      refs: [],
+      types: for(%IR.TypeDecl{name: name, type: type} <- statements, into: %{}, do: {name, type})
     }
 
-    %{state | rules: [rule | state.rules]}
+    instances = top_instances(statements)
+
+    Enum.reduce(indexed, state, fn
+      {%IR.Relation{name: name, fields: fields}, _index}, state ->
+        %{state | top: [%{key: key(name), name: name, fields: fields} | state.top]}
+
+      {%IR.Init{} = init, _index}, state ->
+        instantiate(state, "", instances, %{}, init, [])
+
+      {%IR.Component{}, _index}, state ->
+        state
+
+      {%IR.TypeDecl{}, _index}, state ->
+        state
+
+      {%IR.Include{unit: unit}, _index}, _state ->
+        raise ArgumentError,
+              "the program still includes #{inspect(unit)}; names resolve over a whole program"
+
+      {statement, index}, state ->
+        reference(state, statement, [index], & &1)
+    end)
   end
 
-  defp reference(state, %IR.Fact{relation: relation}, resolve),
-    do: %{state | facts: [resolve.(relation) | state.facts]}
+  defp top_instances(statements),
+    do: for(%IR.Init{name: name} <- statements, into: %{}, do: {key(name), name})
 
-  defp reference(state, %IR.Input{relation: relation, params: params}, resolve),
-    do: %{state | inputs: [{resolve.(relation), params} | state.inputs]}
+  # A rule, fact or directive, its relation references rewritten by
+  # `resolve` to the names they have in the flat program. Each reference
+  # is also kept under the statement's id, as spelled and as resolved.
+  defp reference(state, %IR.Rule{heads: heads, body: body}, id, resolve) do
+    heads = Enum.map(heads, &{&1.relation, resolve.(&1.relation)})
+    body = for {_how, relation} <- IR.body_references(body), do: {relation, resolve.(relation)}
+    rule = %{heads: Enum.map(heads, &elem(&1, 1)), body: Enum.map(body, &elem(&1, 1))}
+    refer(%{state | rules: [rule | state.rules]}, id, heads ++ body)
+  end
 
-  defp reference(state, %IR.Output{relation: relation, params: params}, resolve),
-    do: %{state | outputs: [{resolve.(relation), params} | state.outputs]}
+  defp reference(state, %IR.Fact{relation: relation}, id, resolve) do
+    resolved = resolve.(relation)
+    refer(%{state | facts: [resolved | state.facts]}, id, [{relation, resolved}])
+  end
 
-  defp reference(state, %IR.Limit{relation: relation, rows: rows}, resolve),
-    do: %{state | limits: [{resolve.(relation), rows} | state.limits]}
+  defp reference(state, %IR.Input{relation: relation, params: params}, id, resolve) do
+    resolved = resolve.(relation)
+    refer(%{state | inputs: [{resolved, params} | state.inputs]}, id, [{relation, resolved}])
+  end
+
+  defp reference(state, %IR.Output{relation: relation, params: params}, id, resolve) do
+    resolved = resolve.(relation)
+    refer(%{state | outputs: [{resolved, params} | state.outputs]}, id, [{relation, resolved}])
+  end
+
+  defp reference(state, %IR.Limit{relation: relation, rows: rows}, id, resolve) do
+    resolved = resolve.(relation)
+    refer(%{state | limits: [{resolved, rows} | state.limits]}, id, [{relation, resolved}])
+  end
+
+  defp refer(state, id, references) do
+    refs =
+      Enum.reduce(references, state.refs, fn {spelled, resolved}, refs ->
+        [{id, spelled, key(resolved)} | refs]
+      end)
+
+    %{state | refs: refs}
+  end
 
   # One instance: the instances its component makes first, then its own
   # relations, then its rules, facts and directives.
   defp instantiate(state, parent_prefix, enclosing_instances, enclosing_relations, init, making) do
     prefix = qualify(parent_prefix, init.name)
-    body = body(state.components, init.component, [])
+    members = body(state.components, init.component, [])
+    body = Enum.map(members, &elem(&1, 0))
 
     if init.component in making do
       raise Error,
@@ -274,16 +364,16 @@ defmodule Herbrand.Program do
           }
       end
 
-    Enum.reduce(body, state, fn
-      %IR.Relation{}, state -> state
-      %IR.TypeDecl{}, state -> state
-      %IR.Init{}, state -> state
-      %IR.Component{}, state -> state
-      statement, state -> reference(state, statement, &scoped_relation(&1, scope))
+    Enum.reduce(members, state, fn
+      {%IR.Relation{}, _id}, state -> state
+      {%IR.TypeDecl{}, _id}, state -> state
+      {%IR.Init{}, _id}, state -> state
+      {%IR.Component{}, _id}, state -> state
+      {statement, id}, state -> reference(state, statement, id, &scoped_relation(&1, scope))
     end)
   end
 
-  # A component's statements: its parent's, then its own.
+  # A component's statements, each with its id: its parent's, then its own.
   defp body(components, name, chain) do
     if name in chain do
       raise Error,
@@ -294,11 +384,11 @@ defmodule Herbrand.Program do
     end
 
     case components do
-      %{^name => %IR.Component{parent: nil, body: body}} ->
-        body
+      %{^name => {%IR.Component{parent: nil, body: body}, index}} ->
+        members(body, index)
 
-      %{^name => %IR.Component{parent: parent, body: body}} ->
-        body(components, parent, [name | chain]) ++ body
+      %{^name => {%IR.Component{parent: parent, body: body}, index}} ->
+        body(components, parent, [name | chain]) ++ members(body, index)
 
       _ ->
         raise Error,
@@ -306,6 +396,10 @@ defmodule Herbrand.Program do
           name: name,
           message: "no component is named `#{name}`"
     end
+  end
+
+  defp members(body, index) do
+    for {statement, member} <- Enum.with_index(body), do: {statement, [index, member]}
   end
 
   defp scoped_relation(name, scope) do
