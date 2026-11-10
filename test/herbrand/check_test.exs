@@ -134,6 +134,131 @@ defmodule Herbrand.CheckTest do
      d(y, n + 1) :- d(x, n), e(x, y).
      out(x, n) :- d(x, n).
      """},
+    {"names: an output named with a Rust keyword", ~w[H061], ~w[],
+     ~S"""
+     .decl loop(x: number)
+     .output loop
+     loop(x) :- e(x, _).
+     """},
+    {"names: an output named with a Rust keyword in capitals", ~w[H061], ~w[],
+     ~S"""
+     .decl Yield(x: number)
+     .output Yield
+     Yield(x) :- e(x, _).
+     """},
+    {"names: a Rust keyword that is no output", ~w[], ~w[],
+     ~S"""
+     .decl loop(x: number)
+     loop(x) :- e(x, _).
+     out(x, x) :- loop(x).
+     """},
+    {"names: a Rust keyword on an output nothing derives", ~w[], ~w[],
+     ~S"""
+     .decl loop(x: number)
+     .output loop
+     """},
+    {"names: Rust keywords for a variable, a column and a type", ~w[], ~w[],
+     ~S"""
+     .type match <: number
+     .decl t(type: number, self: match)
+     .output t
+     t(loop, as(loop, match)) :- e(loop, _).
+     """},
+    {"names: an output of an instance named with a Rust keyword", ~w[], ~w[],
+     ~S"""
+     .comp C {
+       .decl loop(x: number)
+     }
+     .init use = C
+     use.loop(x) :- e(x, _).
+     .output use.loop
+     """},
+    {"names: an input whose type would be Self", ~w[H061], ~w[],
+     ~S"""
+     .decl self_(x: number) mutable
+     .input self_
+     out(x, x) :- self_(x).
+     """},
+    {"names: an input whose type would be Self, unread", ~w[], ~w[],
+     ~S"""
+     .decl self_(x: number) mutable
+     .input self_
+     """},
+    {"names: facts of a relation whose type would be Self", ~w[H061], ~w[],
+     ~S"""
+     .decl self(x: number)
+     self(1).
+     out(x, x) :- self(x).
+     """},
+    {"names: a derived relation named self", ~w[], ~w[],
+     ~S"""
+     .decl self(x: number)
+     self(x) :- e(x, _).
+     out(x, x) :- self(x).
+     """},
+    {"names: an input named type", ~w[], ~w[],
+     ~S"""
+     .decl type(x: number) mutable
+     .input type
+     out(x, x) :- type(x).
+     """},
+    {"names: two inputs of one Rust type", ~w[H061], ~w[],
+     ~S"""
+     .decl a_b(x: number) mutable
+     .input a_b
+     .decl a__b(x: number) mutable
+     .input a__b
+     out(x, x) :- a_b(x), a__b(x).
+     """},
+    {"names: two inputs of one Rust type, one unread", ~w[], ~w[],
+     ~S"""
+     .decl a_b(x: number) mutable
+     .input a_b
+     .decl a__b(x: number) mutable
+     .input a__b
+     out(x, x) :- a_b(x).
+     """},
+    {"names: an input and an output of one Rust type", ~w[H061], ~w[],
+     ~S"""
+     .decl a_b(x: number) mutable
+     .input a_b
+     .decl a__b(x: number)
+     .output a__b
+     a__b(x) :- a_b(x).
+     """},
+    {"names: two outputs of one Rust type, by a digit", ~w[H061], ~w[],
+     ~S"""
+     .decl x1(x: number)
+     .output x1
+     x1(x) :- e(x, _).
+     .decl x_1(x: number)
+     .output x_1
+     x_1(x) :- e(x, _).
+     """},
+    {"names: facts of two relations of one Rust type", ~w[H061], ~w[],
+     ~S"""
+     .decl a_b(x: number)
+     a_b(1).
+     .decl a__b(x: number)
+     a__b(2).
+     out(x, x) :- a_b(x), a__b(x).
+     """},
+    {"names: a rule that folds to a fact counts as one", ~w[H061], ~w[],
+     ~S"""
+     .decl a_b(x: number)
+     a_b(1) :- 1 = 1.
+     .decl a__b(x: number)
+     a__b(2).
+     out(x, x) :- a_b(x), a__b(x).
+     """},
+    {"names: two derived relations that would share a Rust type", ~w[], ~w[],
+     ~S"""
+     .decl a_b(x: number)
+     a_b(x) :- e(x, _).
+     .decl a__b(x: number)
+     a__b(x) :- e(_, x).
+     out(x, x) :- a_b(x), a__b(x).
+     """},
     {"lattice read: not read at all", ~w[], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
@@ -1324,6 +1449,74 @@ defmodule Herbrand.CheckTest do
   end
 
   describe "what no file can hold" do
+    test "a name that is a word of FlowLog's" do
+      relation = %IR.Relation{
+        name: "count",
+        fields: [%IR.Field{name: "sum", type: {:named, "mean"}}]
+      }
+
+      diagnostics =
+        with_statements([
+          %IR.TypeDecl{name: "mean", kind: :subtype, type: :int32},
+          relation,
+          rule(atom("count", [%IR.Cast{expr: var("max"), type: {:named, "mean"}}]), [
+            atom("e", [var("max"), %IR.Wildcard{}])
+          ]),
+          rule(atom("out", [var("x"), var("x")]), [
+            atom("count", [var("y")]),
+            %IR.Compare{op: :eq, left: var("x"), right: %IR.Cast{expr: var("y"), type: :int32}}
+          ])
+        ])
+
+      messages =
+        for %Diagnostic{severity: :error} = found <- found(diagnostics, "H060"), do: found.message
+
+      assert Enum.sort(messages) == [
+               "FlowLog's program text cannot name a column `sum`",
+               "FlowLog's program text cannot name a relation `count`",
+               "FlowLog's program text cannot name a type `mean`",
+               "FlowLog's program text cannot name a variable `max`"
+             ]
+
+      assert [] =
+               for(
+                 %Diagnostic{severity: :error, code: code} <- diagnostics,
+                 code != "H060",
+                 do: code
+               )
+    end
+
+    test "a name that is no identifier" do
+      diagnostics =
+        with_statements([
+          rule(atom("out", [var("x?"), var("?y")]), [atom("e", [var("x?"), var("?y")])])
+        ])
+
+      assert [%Diagnostic{message: message, notes: [note | _]}] = found(diagnostics, "H060")
+      assert message == "FlowLog's program text cannot name a variable `x?`"
+      assert note =~ "letters"
+    end
+
+    test "is no fault of a program no engine hosts" do
+      %IR.Program{statements: base} = Parser.parse_string!(@base).program
+
+      program = %IR.Program{
+        statements:
+          base ++
+            [
+              rule(atom("out", [var("count"), var("count")]), [
+                atom("e", [var("count"), %IR.Wildcard{}])
+              ]),
+              %IR.Relation{name: "loop", fields: [%IR.Field{name: "x", type: :int32}]},
+              %IR.Output{relation: "loop"},
+              rule(atom("loop", [var("x")]), [atom("e", [var("x"), %IR.Wildcard{}])])
+            ]
+      }
+
+      assert Enum.filter(Check.check(program, interface: false), &Diagnostic.error?/1) == []
+      assert ["H060", "H061"] = program |> Check.check() |> codes(:error) |> Enum.sort()
+    end
+
     test "a `_` in a head is a column nothing derives" do
       diagnostics =
         with_statements([

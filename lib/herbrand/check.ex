@@ -48,6 +48,14 @@ defmodule Herbrand.Check do
       never finish solving it; the semantics give it no meaning
       (`docs/herbrand/semantics.md`).
 
+    * **Names the engine cannot take** (`Herbrand.FlowLog.Names`), asked
+      of a program an engine is to host (`interface: true`) — `H060` a
+      relation, a column, a type or a variable that FlowLog's text
+      cannot spell; `H061` an output named with a Rust keyword, or
+      inputs and outputs whose names FlowLog's generated engine cannot
+      tell apart. The language reserves no name, and the reference
+      engine solves such a program.
+
   FlowLog checks safety and stratification only for rules an output
   depends on. A fault of those kinds in a rule no output reaches is
   reported as a warning, with the same code. A lattice read in a rule
@@ -93,6 +101,7 @@ defmodule Herbrand.Check do
   alias Herbrand.Diagnostic
   alias Herbrand.Diagnostic.Label
   alias Herbrand.Diagnostic.Span
+  alias Herbrand.FlowLog.Names
   alias Herbrand.IR
   alias Herbrand.Link
   alias Herbrand.Link.Linked
@@ -105,7 +114,8 @@ defmodule Herbrand.Check do
     * `:interface` — whether the program must be one an incremental
       engine can host, as argus's is: at least one input and one output,
       every input declared `mutable`, input and output columns of strings
-      and numbers, no two outputs written to one file (default `true`).
+      and numbers, no two outputs written to one file, and no name the
+      engine cannot take (`H060`, `H061`; default `true`).
     * `:closed` — whether every relation the program reads must be
       derived in it or given to it (`H008`; default `false`, since
       FlowLog accepts a program that is not).
@@ -316,7 +326,7 @@ defmodule Herbrand.Check do
       monotone(recursions, state, ctx) ++
       inputs(state, ctx) ++
       underived(state, ctx) ++
-      interface(state, ctx) ++
+      interface(state, flat, ctx) ++
       singletons(flat.rules, ctx) ++
       unreached(state, flat.relations, ctx) ++
       derived_inputs(state, ctx)
@@ -992,9 +1002,9 @@ defmodule Herbrand.Check do
     end
   end
 
-  defp interface(%{} = _state, %{interface?: false}), do: []
+  defp interface(%{} = _state, _flat, %{interface?: false}), do: []
 
-  defp interface(state, ctx) do
+  defp interface(state, flat, ctx) do
     kept = fn io ->
       for {key, {statement, origin}} <- io, is_map_key(state.live.relations, key) do
         {Map.fetch!(state.relations, key), statement, origin}
@@ -1044,7 +1054,150 @@ defmodule Herbrand.Check do
       exchanged ++
       files ++
       none(inputs, "input", "reads no input relation") ++
-      none(outputs, "output", "derives no output relation")
+      none(outputs, "output", "derives no output relation") ++
+      unspellable(flat, ctx) ++
+      unnameable(state, inputs, outputs, ctx)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Names the engine cannot take (`Herbrand.FlowLog.Names`)
+  # ---------------------------------------------------------------------------
+
+  # A name FlowLog's program text cannot hold, wherever it stands.
+  defp unspellable(flat, ctx) do
+    relations =
+      for relation <- flat.relations,
+          origin = %{id: relation.id, via: relation.via},
+          local = relation.name |> String.split(".") |> List.last(),
+          {what, name, spelled?} <-
+            [{"relation", local, Names.spellable?(local)}] ++
+              for(
+                %IR.Field{name: field} <- relation.fields,
+                do: {"column", field, Names.variable?(field)}
+              ),
+          not spelled?,
+          do: diagnostic(:error, unspelled(what, name, []), origin, ctx)
+
+    types =
+      for {%IR.TypeDecl{name: name}, origin} <- flat.types,
+          not Names.spellable?(name),
+          do: diagnostic(:error, unspelled("type", name, []), origin, ctx)
+
+    variables =
+      for {%IR.Rule{heads: heads, body: body}, origin} <-
+            Enum.uniq_by(flat.rules, &elem(&1, 1).id),
+          head = Enum.flat_map(heads, fn atom -> Enum.flat_map(atom.args, &outer_vars/1) end),
+          {outer, counted} = body_vars(body),
+          name <- Enum.uniq(head ++ outer ++ counted),
+          not Names.variable?(name) do
+        fault = unspelled("variable", name, occurrence(name, heads, body))
+        diagnostic(:error, fault, %{origin | via: []}, ctx)
+      end
+
+    relations ++ types ++ variables
+  end
+
+  defp unspelled(what, name, path) do
+    {why, help} =
+      if Names.keyword?(name) do
+        {"`#{name}` is a word of FlowLog's own", "name it otherwise: `#{name}_`, say"}
+      else
+        {"a name there is letters, digits and `_`, and starts with a letter",
+         "name it with those alone"}
+      end
+
+    %{
+      code: "H060",
+      message: "FlowLog's program text cannot name a #{what} `#{name}`",
+      at: {path, name},
+      notes: [why, "the language reserves no name: this is the engine's limit"],
+      help: help
+    }
+  end
+
+  # A relation FlowLog's generated engine cannot name: FlowLog names a
+  # Rust field for each output it keeps, and a Rust type for each input,
+  # each relation with facts and each output that has a column.
+  defp unnameable(state, inputs, outputs, ctx) do
+    keywords =
+      for {%{name: name}, _output, origin} <- outputs,
+          keyword = Names.output_keyword(name) do
+        fault = %{
+          code: "H061",
+          message: "FlowLog cannot host an output relation named `#{name}`",
+          at: {[], name},
+          notes: [
+            "FlowLog makes each output a field of a Rust structure, and `#{keyword}` is a " <>
+              "Rust keyword",
+            "the language reserves no name: this is the engine's limit"
+          ],
+          help: "rename the relation; `output #{name}_, filename: ...` keeps its file's name"
+        }
+
+        diagnostic(:error, fault, origin, ctx)
+      end
+
+    with_facts =
+      for {key, true} <- state.facts,
+          is_map_key(state.live.relations, key),
+          not is_map_key(state.io.inputs, key),
+          relation = Map.fetch!(state.relations, key),
+          do: {relation, relation.origin}
+
+    typed =
+      (for({relation, _input, _origin} <- inputs, do: {relation, relation.origin}) ++
+         with_facts ++
+         for({relation, _output, _origin} <- outputs, do: {relation, relation.origin}))
+      |> Enum.uniq_by(fn {relation, _origin} -> relation.name end)
+      |> Enum.reject(fn {relation, _origin} -> relation.columns == [] end)
+      |> Enum.map(fn {relation, origin} ->
+        {Names.type_alias(relation.name), relation, origin}
+      end)
+
+    selves =
+      for {"Self", %{name: name}, origin} <- typed do
+        fault = %{
+          code: "H061",
+          message: "FlowLog cannot host a relation named `#{name}` as an input or an output",
+          at: {[], name},
+          notes: [
+            "FlowLog names a Rust type for each input, each relation with facts and each " <>
+              "output: this one's is `Self`, a Rust keyword",
+            "the language reserves no name: this is the engine's limit"
+          ],
+          help: "rename the relation"
+        }
+
+        diagnostic(:error, fault, origin, ctx)
+      end
+
+    shared =
+      typed
+      |> Enum.group_by(&elem(&1, 0))
+      |> Enum.sort()
+      |> Enum.flat_map(fn
+        {type_alias, [{_alias, first, first_origin}, {_same, second, origin} | _]} ->
+          fault = %{
+            code: "H061",
+            message:
+              "FlowLog cannot host both `#{first.name}` and `#{second.name}` as inputs or outputs",
+            at: {[], second.name},
+            labels: [{{first_origin, [], first.name}, "`#{first.name}` is declared here"}],
+            notes: [
+              "FlowLog names a Rust type for each input, each relation with facts and each " <>
+                "output: both of these come to `#{type_alias}`",
+              "the language reserves no name: this is the engine's limit"
+            ],
+            help: "rename one of them"
+          }
+
+          [diagnostic(:error, fault, origin, ctx)]
+
+        {_alias, [_one]} ->
+          []
+      end)
+
+    keywords ++ selves ++ shared
   end
 
   defp output_file(relation, %IR.Output{params: params}) do

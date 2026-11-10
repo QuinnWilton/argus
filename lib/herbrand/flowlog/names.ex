@@ -1,0 +1,101 @@
+defmodule Herbrand.FlowLog.Names do
+  @moduledoc """
+  The names FlowLog cannot take, and why: knowledge of the engine, kept
+  on the engine's side.
+
+  The language has no reserved name. A program whose output relation is
+  named `loop` means what any other does, and the reference engine
+  solves it. FlowLog refuses it, in two places, and `Herbrand.Check`
+  asks here when a program is to be hosted by an engine
+  (`interface: true`):
+
+    * **Its text.** FlowLog's grammar reserves some words in every
+      naming position (a relation, a column, a type, a component, an
+      instance, a variable), and reads a name as a letter, or one `_`
+      and a letter, followed by letters, digits and `_`
+      (`flowlog-parser/src/grammar.pest`). A variable may also be
+      written with a leading `?`, which makes any such word a name.
+    * **Its generated engine.** FlowLog makes a Rust interface for
+      every program before it plans it
+      (`flowlog-build/src/bindings.rs`), for the relations it keeps (an
+      output something feeds, and every relation an output depends on).
+      Each output relation becomes a field named as the relation,
+      lower-cased, so an output named with a Rust keyword is refused.
+      Each input, each relation with facts and each output, if it has a
+      column, becomes a type named as the relation in Pascal case: one
+      that comes to `Self` is refused, and so are two that come to one
+      name (`call_edge` and `call__edge`, `x1` and `x_1`).
+
+  An instance's relation is named with its instance (`walk.reach`), and
+  FlowLog writes the dot as `·`, which no keyword holds: `walk.loop` is
+  a name it takes.
+  """
+
+  # `flowlog-parser/src/grammar.pest`, `keyword`.
+  @keywords Map.from_keys(
+              ~w[as fn overridable static append mutable True False count sum min max mean],
+              true
+            )
+
+  # What `syn` does not read as an identifier (`syn::Ident`'s parser),
+  # which is how FlowLog decides. A relation's field is its name in
+  # lower case, so `Self` is not among them.
+  @rust Map.from_keys(
+          ~w[abstract as async await become box break const continue crate do dyn else enum
+             extern false final fn for if impl in let loop macro match mod move mut override
+             priv pub ref return self static struct super trait true try type typeof unsafe
+             unsized use virtual where while yield],
+          true
+        )
+
+  @doc "Whether FlowLog's grammar reserves the word."
+  @spec keyword?(String.t()) :: boolean()
+  def keyword?(name) when is_binary(name), do: is_map_key(@keywords, name)
+
+  @doc """
+  Whether FlowLog's text can spell the name of a relation, a column, a
+  type, a component or an instance: an identifier that is no keyword.
+  A relation of an instance is spelled when each of its parts is.
+  """
+  @spec spellable?(String.t()) :: boolean()
+  def spellable?(name) when is_binary(name) do
+    name
+    |> String.split(".")
+    |> Enum.all?(&(identifier?(&1) and not is_map_key(@keywords, &1)))
+  end
+
+  @doc "Whether FlowLog's text can spell the variable: a name, or `?` and an identifier."
+  @spec variable?(String.t()) :: boolean()
+  def variable?("?" <> name), do: identifier?(name)
+  def variable?(name) when is_binary(name), do: identifier?(name) and not keyword?(name)
+
+  defp identifier?(name), do: name =~ ~r/\A_?[A-Za-z]+[A-Za-z0-9_]*\z/
+
+  @doc """
+  The Rust keyword an output relation of this name would be a field
+  named with, or `nil`: FlowLog refuses such an output.
+  """
+  @spec output_keyword(String.t()) :: String.t() | nil
+  def output_keyword(relation) when is_binary(relation) do
+    field = String.downcase(relation)
+    if is_map_key(@rust, field), do: field
+  end
+
+  @doc """
+  The Rust type FlowLog names for an input, a relation with facts or an
+  output: the relation's name in lower case, each `_` and `-` dropped
+  and the letter after it (and the first) in upper case. A relation
+  whose type is `Self`, and two relations of one type, are refused.
+  """
+  @spec type_alias(String.t()) :: String.t()
+  def type_alias(relation) when is_binary(relation) do
+    relation
+    |> String.downcase()
+    |> String.replace(".", "·")
+    |> String.split(["_", "-"])
+    |> Enum.map_join(fn
+      "" -> ""
+      <<first::utf8, rest::binary>> -> String.upcase(<<first::utf8>>) <> rest
+    end)
+  end
+end

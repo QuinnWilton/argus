@@ -24,7 +24,8 @@ defmodule Herbrand.Test.Mutate do
     :change_arity,
     :swap_subtypes,
     :retype_column,
-    :add_cast
+    :add_cast,
+    :rename_relation
   ]
 
   # The kinds that are about nominal subtypes. `:drop_cast` applies only
@@ -59,6 +60,7 @@ defmodule Herbrand.Test.Mutate do
 
         case change(kind, site, program, pick) do
           :none -> :none
+          {:program, what, program} -> {:ok, "#{kind}: #{what}", program}
           {what, statement} -> {:ok, "#{kind}: #{what}", put(program, elem(site, 0), statement)}
           {:add, what, statement} -> {:ok, "#{kind}: #{what}", add(program, statement)}
         end
@@ -109,6 +111,20 @@ defmodule Herbrand.Test.Mutate do
 
   defp add(%IR.Program{statements: statements} = program, statement),
     do: %{program | statements: statements ++ [statement]}
+
+  # A relation of the top level that is an input or an output: the
+  # relations an engine names.
+  defp sites(:rename_relation, program) do
+    exchanged =
+      for %struct{relation: name} <- program.statements,
+          struct in [IR.Input, IR.Output],
+          into: MapSet.new(),
+          do: String.downcase(name)
+
+    for {[_], %IR.Relation{name: name}} = site <- statements(program),
+        String.downcase(name) in exchanged,
+        do: site
+  end
 
   defp sites(:second_lattice, program) do
     for {_id, %IR.Relation{fields: [_, _ | _]}} = site <- statements(program), do: site
@@ -198,6 +214,32 @@ defmodule Herbrand.Test.Mutate do
 
     {:add, "`#{name}` is derived from its own absence",
      %IR.Rule{heads: [atom], body: [atom, %IR.Not{literal: atom}]}}
+  end
+
+  # The relation renamed wherever the program names it: to a word an
+  # engine may not take, to a name that differs from another exchanged
+  # relation's by an underscore, or to a name nothing else has.
+  defp change(:rename_relation, {_id, %IR.Relation{name: old}}, program, pick) do
+    others =
+      for {[_], %IR.Relation{name: name}} <- sites(:rename_relation, program),
+          name != old,
+          String.contains?(name, "_"),
+          do: String.replace(name, "_", "__", global: false)
+
+    new =
+      case {rem(pick, 3), others} do
+        {0, _others} ->
+          choose(~w[loop self type match yield self_ use ref gen union], pick, :name)
+
+        {1, [_ | _]} ->
+          choose(others, pick, :name)
+
+        _fresh ->
+          "zz_fresh"
+      end
+
+    {:program, "relation `#{old}` becomes `#{new}`",
+     %{program | statements: renamed(program.statements, String.downcase(old), new)}}
   end
 
   defp change(:constant_kind, {_id, statement}, _program, pick) do
@@ -471,6 +513,44 @@ defmodule Herbrand.Test.Mutate do
 
   defp rewrap(%IR.Atom{}, atom), do: atom
   defp rewrap(%IR.Not{} = negation, atom), do: %{negation | literal: atom}
+
+  # Every place a term names the relation, a component's included. A
+  # name with a dot is an instance's relation, and is left.
+  defp renamed(terms, old, new) when is_list(terms), do: Enum.map(terms, &renamed(&1, old, new))
+
+  defp renamed(%IR.Relation{name: name} = relation, old, new),
+    do: %{relation | name: swap(name, old, new)}
+
+  defp renamed(%struct{relation: name} = statement, old, new)
+       when struct in [IR.Input, IR.Output, IR.Limit],
+       do: %{statement | relation: swap(name, old, new)}
+
+  defp renamed(%struct{relation: name, args: args} = atom, old, new)
+       when struct in [IR.Atom, IR.Fact],
+       do: %{atom | relation: swap(name, old, new), args: renamed(args, old, new)}
+
+  defp renamed(%IR.Rule{heads: heads, body: body} = rule, old, new),
+    do: %{rule | heads: renamed(heads, old, new), body: renamed(body, old, new)}
+
+  defp renamed(%IR.Component{body: body} = component, old, new),
+    do: %{component | body: renamed(body, old, new)}
+
+  defp renamed(%IR.Not{literal: literal} = negation, old, new),
+    do: %{negation | literal: renamed(literal, old, new)}
+
+  defp renamed(%IR.Or{alternatives: alternatives} = disjunction, old, new),
+    do: %{disjunction | alternatives: Enum.map(alternatives, &renamed(&1, old, new))}
+
+  defp renamed(%struct{left: left, right: right} = literal, old, new)
+       when struct in [IR.Compare, IR.StringConstraint, IR.BinOp],
+       do: %{literal | left: renamed(left, old, new), right: renamed(right, old, new)}
+
+  defp renamed(%IR.Aggregate{body: body} = aggregate, old, new),
+    do: %{aggregate | body: renamed(body, old, new)}
+
+  defp renamed(other, _old, _new), do: other
+
+  defp swap(name, old, new), do: if(String.downcase(name) == old, do: new, else: name)
 
   defp describe(%IR.Rule{heads: [head | _]}), do: "a rule of `#{head.relation}`"
   defp describe(%IR.Fact{relation: relation}), do: "a fact of `#{relation}`"
