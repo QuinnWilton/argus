@@ -224,11 +224,8 @@ defmodule Argus.Rules.Analyses.Coupling do
     site != ""
   end
 
-  relation stepped(caller: symbol, keeper: symbol, how: symbol)
-
-  rule stepped(caller, keeper, how), do: step_site(caller: caller, keeper: keeper, how: how)
-
-  relation holds_site(caller: symbol, keeper: symbol, site: symbol, how: symbol, store: symbol)
+  relation holds_site(caller: symbol, keeper: symbol, site: symbol, how: symbol, store: symbol),
+    prefer: [by: [:caller, :keeper, :how]]
 
   rule holds_site(caller: caller, keeper: keeper, site: site, how: how, store: store) do
     step_site(caller: caller, keeper: keeper, site: site, how: how, store: store)
@@ -237,12 +234,11 @@ defmodule Argus.Rules.Analyses.Coupling do
   # If no once-phase call instruction anchors the request, use the reaching start
   # callback. Every holds_in result retains an anchor; anchor selection does not choose
   # the stored relationship.
-  rule holds_site(caller: caller, keeper: keeper, site: start, how: how, store: store) do
+  rule holds_site(caller: caller, keeper: keeper, site: start, how: how, store: store), tier: 1 do
     lost_registration(caller: caller, keeper: keeper)
     holds_in(a: caller, b: keeper, func: func, how: how, store: store)
     start_callback(caller, start)
     once_path.reaches(start, func)
-    not stepped(caller, keeper, how)
   end
 
   @doc """
