@@ -65,10 +65,16 @@ defmodule Mix.Tasks.Argus.Corpus do
   none did. `accept` and `diff --base` do not move each other's
   baselines: `--base` records nothing.
 
-  ## Narrowing
+  ## Narrowing and widening
 
   `ARGUS_CORPUS_ONLY` narrows `fetch`, `tally`, `diff` and `accept` to
   some pairs' checkouts (substrings of an issue's name, comma-separated).
+  `ARGUS_CORPUS_SETS=/path/to/sets.exs` adds beam sets no pair pins to
+  `tally`, `diff` and `accept`: the file evaluates to
+  `[{name, [beam path]}]`, and each set is a checkout with baselines of
+  its own (`Argus.Corpus.sets/0`); `ARGUS_CORPUS_ONLY` narrows them by
+  name. A set's baseline remembers the beams it was recorded from, and
+  is not verified against others.
 
   Every checkout's graph is kept in its manifest, over the shared blob
   store (`Argus.Corpus.manifest/1`); `argus gc` collects the store (the
@@ -108,7 +114,7 @@ defmodule Mix.Tasks.Argus.Corpus do
         Mix.raise(@usage)
     end
   rescue
-    error in BaselineError -> Mix.raise("argus: " <> Exception.message(error))
+    error in [BaselineError, Corpus.SetsError] -> Mix.raise("argus: " <> Exception.message(error))
   end
 
   defp fetch do
@@ -147,7 +153,7 @@ defmodule Mix.Tasks.Argus.Corpus do
       for {co, result} <- analyzed() do
         case result do
           {:ok, records, degraded} ->
-            options = [degraded: degraded] ++ source
+            options = [degraded: degraded, inputs: Corpus.inputs(co)] ++ source
             {co, {Baseline.compare(co, records, options), degraded}}
 
           {:error, why} ->
@@ -188,7 +194,7 @@ defmodule Mix.Tasks.Argus.Corpus do
 
     accepted =
       for {co, {:ok, records, []}} <- analyzed() do
-        Baseline.write!(co, records, commit: commit)
+        Baseline.write!(co, records, commit: commit, inputs: Corpus.inputs(co))
       end
 
     Mix.shell().info("argus: took #{length(accepted)} checkout(s)' findings as the baseline")
@@ -217,12 +223,11 @@ defmodule Mix.Tasks.Argus.Corpus do
     end
   end
 
-  # Each checkout's records and the analyses that degraded in its run, or
+  # Each target's records and the analyses that degraded in its run, or
   # why it could not be analyzed; one this machine cannot build is said
   # and left out, its baseline untouched.
   defp analyzed do
-    Corpus.selected()
-    |> Corpus.checkouts()
+    Corpus.targets()
     |> Corpus.analyze_all(fn
       co, {:ok, results} -> {:ok, Baseline.records(co, results), Baseline.degraded(results)}
       _co, other -> other
@@ -252,8 +257,7 @@ defmodule Mix.Tasks.Argus.Corpus do
     filter = Keyword.get(opts, :title)
 
     rows =
-      Corpus.selected()
-      |> Corpus.checkouts()
+      Corpus.targets()
       |> Corpus.analyze_all(&rows(&1, filter))
       |> Enum.flat_map(fn
         {co, {:ok, rows}} ->

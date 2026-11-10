@@ -1,3 +1,21 @@
+defmodule Argus.Corpus.SetsError do
+  @moduledoc """
+  An `ARGUS_CORPUS_SETS` file that cannot be used: it is missing, does
+  not evaluate, or is not a list of `{name, [beam path]}` with distinct
+  names that no checkout shares.
+  """
+
+  defexception [:path, :reason]
+
+  @type t :: %__MODULE__{path: Path.t(), reason: String.t()}
+
+  @impl Exception
+  def message(%__MODULE__{path: path, reason: reason}) do
+    "ARGUS_CORPUS_SETS=#{path}: #{reason}; " <>
+      ~s(the file evaluates to [{"name", ["/path/to/Elixir.Mod.beam", ...]}, ...])
+  end
+end
+
 defmodule Argus.Corpus do
   @moduledoc """
   Real-world checkouts as a regression corpus: a repository at the commit
@@ -64,8 +82,21 @@ defmodule Argus.Corpus do
   A tree that vendors a dependency as a git submodule names
   `submodules: true`: the checkout initializes them at the commits the
   tree records before it compiles.
+
+  ## Extra sets
+
+  `ARGUS_CORPUS_SETS` names a file of beam sets to analyze beside the
+  pairs' checkouts: an Elixir script evaluating to `[{name, [beam
+  path]}]`, a project built on this machine that no pair pins (an OTP
+  application, a local clone). Each set is treated as a checkout
+  (`sets/0`, `targets/0`): it is tallied, and it has a manifest and
+  baselines of its own under `<corpus root>/.sets/<name>`. Its beams are
+  not pinned by a commit as a pair's are, so a baseline remembers which
+  beams it was recorded from (`inputs/1`). The list is a machine's own:
+  none is kept in this repository.
   """
 
+  alias Argus.Corpus.SetsError
   alias Argus.Graph.Environment
 
   @typedoc """
@@ -93,14 +124,25 @@ defmodule Argus.Corpus do
   `subdir:` (a repository whose `mix.exs` lives under `elixir/`, one app
   of an umbrella under `apps/`) — and `app` the app analyzed when the
   pair names one, else the project's own.
+
+  An extra set's checkout (`sets/0`) has no clone: `dir` is where its
+  manifest and baselines are kept, `sha` is nil, and `beams` are the
+  files it names.
   """
   @type checkout :: %{
-          name: String.t(),
-          dir: String.t(),
-          project: String.t(),
-          sha: String.t(),
-          app: String.t() | nil
+          required(:name) => String.t(),
+          required(:dir) => String.t(),
+          required(:project) => String.t(),
+          required(:sha) => String.t() | nil,
+          required(:app) => String.t() | nil,
+          optional(:beams) => [Path.t()]
         }
+
+  @typedoc """
+  What `analyze_all/2` analyzes: one side of a pair, or an extra set
+  (`pair` is then nil and the side `:set`).
+  """
+  @type target :: {checkout(), pair() | nil, :pre | :fix | :set}
 
   @pairs_file Path.join([__DIR__, "..", "..", "test", "corpus", "pairs.exs"]) |> Path.expand()
 
@@ -143,6 +185,85 @@ defmodule Argus.Corpus do
         Enum.filter(pairs(), fn pair -> Enum.any?(only, &String.contains?(pair.issue, &1)) end)
     end
   end
+
+  @doc """
+  The extra sets `ARGUS_CORPUS_SETS` names, as checkouts, in the file's
+  order; none when it is unset. `only/0` narrows them by name as it
+  narrows pairs by issue. Raises `Argus.Corpus.SetsError` for a file
+  that is not a list of named beam lists.
+  """
+  @spec sets() :: [checkout()]
+  def sets do
+    case System.get_env("ARGUS_CORPUS_SETS") do
+      nil -> []
+      "" -> []
+      path -> path |> Path.expand() |> load_sets!() |> narrow_sets(only())
+    end
+  end
+
+  defp narrow_sets(sets, nil), do: sets
+
+  defp narrow_sets(sets, only),
+    do: Enum.filter(sets, fn set -> Enum.any?(only, &String.contains?(set.name, &1)) end)
+
+  defp load_sets!(path) do
+    unless File.regular?(path), do: raise(SetsError, path: path, reason: "no such file")
+
+    sets =
+      try do
+        {sets, _bindings} = Code.eval_file(path)
+        sets
+      rescue
+        error ->
+          raise SetsError,
+            path: path,
+            reason: "it does not evaluate (#{Exception.message(error)})"
+      end
+
+    unless is_list(sets) and Enum.all?(sets, &set?/1) do
+      raise SetsError, path: path, reason: "it is not a list of {name, [beam path]}"
+    end
+
+    names = Enum.map(sets, &elem(&1, 0))
+
+    case names -- Enum.uniq(names) do
+      [] -> :ok
+      [name | _] -> raise SetsError, path: path, reason: "the set #{name} is named twice"
+    end
+
+    Enum.map(sets, fn {name, beams} ->
+      dir = Path.join([root(), ".sets", name])
+      beams = beams |> Enum.map(&Path.expand/1) |> Enum.uniq() |> Enum.sort()
+      %{name: name, dir: dir, project: dir, sha: nil, app: nil, beams: beams}
+    end)
+  end
+
+  # A name is a directory's, under the corpus root.
+  defp set?({name, beams}) when is_binary(name) and is_list(beams),
+    do: name =~ ~r/^[\w.+@-]+$/ and name not in [".", ".."] and Enum.all?(beams, &is_binary/1)
+
+  defp set?(_other), do: false
+
+  @doc """
+  What a baseline of `checkout` must have been recorded from to speak
+  for this run, when its name does not say: for an extra set, a digest
+  of its beams' paths, sizes and modification times; nil for a pair's
+  checkout, whose name is its commit.
+  """
+  @spec inputs(checkout()) :: binary() | nil
+  def inputs(%{beams: beams}) do
+    stats =
+      for beam <- beams do
+        case File.stat(beam, time: :posix) do
+          {:ok, %File.Stat{size: size, mtime: mtime}} -> {beam, size, mtime}
+          {:error, reason} -> {beam, reason}
+        end
+      end
+
+    :crypto.hash(:sha256, :erlang.term_to_binary(stats))
+  end
+
+  def inputs(_checkout), do: nil
 
   @doc "The checkout for one side of a pair: `:pre` or `:fix`."
   @spec checkout(pair(), :pre | :fix) :: checkout() | nil
@@ -327,6 +448,27 @@ defmodule Argus.Corpus do
     end
   end
 
+  @doc """
+  Runs every analysis over an extra set's beams (`sets/0`), on the query
+  graph with the set's own manifest, as `analyze/3` does a checkout's.
+  A set that names no beam, or one that is not there, is an error: its
+  findings would be another project's.
+  """
+  @spec analyze_set(checkout(), keyword()) :: {:ok, Argus.Findings.t()} | {:error, term()}
+  def analyze_set(%{name: name, beams: beams} = co, opts \\ []) do
+    case {beams, Enum.reject(beams, &File.regular?/1)} do
+      {[], _} ->
+        {:error, "the set #{name} names no beams"}
+
+      {_, [missing | _] = all} ->
+        {:error,
+         "the set #{name} names #{length(all)} beam(s) that are not there, #{missing} first"}
+
+      {_, []} ->
+        Argus.run_analyses(beams, [analyses: :all] ++ graph_opts(co, opts))
+    end
+  end
+
   # The graph's options for a checkout: its manifest, and the code
   # directories' stamps when the caller read them for many checkouts.
   # Under `ARGUS_NO_CACHE` nothing is kept.
@@ -436,22 +578,44 @@ defmodule Argus.Corpus do
     |> Enum.uniq_by(fn {co, _pair, _side} -> co.name end)
   end
 
-  @typedoc "What analyzing one checkout came to."
+  @doc """
+  Everything a corpus run covers: the selected pairs' checkouts
+  (`selected/0`, `checkouts/1`), then the extra sets (`sets/0`). Raises
+  `Argus.Corpus.SetsError` when a set has a checkout's name: the two
+  would share a commit's baseline.
+  """
+  @spec targets() :: [target()]
+  def targets do
+    checkouts = checkouts(selected())
+    names = MapSet.new(checkouts, fn {co, _pair, _side} -> co.name end)
+    sets = sets()
+
+    case Enum.find(sets, &(&1.name in names)) do
+      nil ->
+        checkouts ++ Enum.map(sets, &{&1, nil, :set})
+
+      %{name: name} ->
+        raise SetsError,
+          path: System.get_env("ARGUS_CORPUS_SETS"),
+          reason: "the set #{name} has the name of a corpus checkout"
+    end
+  end
+
+  @typedoc "What analyzing one target came to."
   @type result :: {:ok, Argus.Findings.t()} | {:skip, String.t()} | {:error, term()}
 
   @doc """
-  `analyze/2` over each of `checkouts` (as `checkouts/1` returns them),
-  `jobs/0` at a time; `{checkout, reduce.(result)}` in input order. A
-  `reduce` of two arguments is given the checkout first.
+  `analyze/2` over each of `targets` (as `checkouts/1` or `targets/0`
+  returns them; an extra set through `analyze_set/2`), `jobs/0` at a
+  time; `{checkout, reduce.(result)}` in input order. A `reduce` of two
+  arguments is given the checkout first.
 
   `reduce` runs in the task that analyzed the checkout, so only what it
   keeps crosses back: the findings of a large tree are megabytes of
   prose a caller rarely wants whole.
   """
-  @spec analyze_all(
-          [{checkout(), pair(), :pre | :fix}],
-          (result() -> reduced) | (checkout(), result() -> reduced)
-        ) :: [{checkout(), reduced}]
+  @spec analyze_all([target()], (result() -> reduced) | (checkout(), result() -> reduced)) ::
+          [{checkout(), reduced}]
         when reduced: term()
   def analyze_all(checkouts, reduce \\ & &1) do
     # Every checkout reads its callees' specs from this VM's code path:
@@ -464,7 +628,7 @@ defmodule Argus.Corpus do
     |> Enum.with_index()
     |> Task.async_stream(
       fn {{co, pair, side}, index} ->
-        result = analyze(pair, side, opts)
+        result = if side == :set, do: analyze_set(co, opts), else: analyze(pair, side, opts)
         reduced = if is_function(reduce, 2), do: reduce.(co, result), else: reduce.(result)
         {index, co, reduced}
       end,
