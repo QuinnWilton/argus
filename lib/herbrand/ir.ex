@@ -8,6 +8,15 @@ defmodule Herbrand.IR do
   relation references stay as spelled (`runs.walk.reaches`); nothing is
   instantiated or resolved here. `Herbrand.Program` does that.
 
+  ## Units and whole programs
+
+  One file or one rule module is a unit: its statements may hold
+  `Herbrand.IR.Include`, and its atoms may name their arguments by field
+  (`t:arguments/0`). A whole program holds neither: `Herbrand.Link` (for
+  modules) and `Herbrand.Dl.Parser` (for files) splice each included unit
+  in place, and the linker puts every named argument at its field's
+  position. `Herbrand.FlowLog.Emit` writes whole programs only.
+
   ## Layout does not reach the IR
 
   The IR holds no source position and no comment, so two programs that
@@ -97,6 +106,13 @@ defmodule Herbrand.IR do
           | __MODULE__.Cast.t()
           | __MODULE__.Aggregate.t()
 
+  @typedoc """
+  The arguments of an atom or a fact: one per column, in the relation's
+  order, or named by field. Among named arguments a field left out is a
+  wildcard, so `{:named, []}` reads no column at all.
+  """
+  @type arguments :: [expr()] | {:named, [{String.t(), expr()}]}
+
   @typedoc "One literal of a rule body."
   @type literal ::
           __MODULE__.Atom.t()
@@ -116,9 +132,14 @@ defmodule Herbrand.IR do
           | __MODULE__.Limit.t()
           | __MODULE__.Component.t()
           | __MODULE__.Init.t()
+          | __MODULE__.Include.t()
 
   defmodule Program do
-    @moduledoc "A whole program: its statements in source order, includes spliced in."
+    @moduledoc """
+    Statements in source order: a whole program, every include spliced in,
+    or one unit (a file or a rule module), which may hold
+    `Herbrand.IR.Include`.
+    """
     @enforce_keys [:statements]
     defstruct [:statements]
     @type t :: %__MODULE__{statements: [Herbrand.IR.statement()]}
@@ -187,7 +208,19 @@ defmodule Herbrand.IR do
     @moduledoc "A ground fact: a relation and the constants of one row."
     @enforce_keys [:relation, :args]
     defstruct [:relation, :args]
-    @type t :: %__MODULE__{relation: String.t(), args: [Herbrand.IR.expr()]}
+    @type t :: %__MODULE__{relation: String.t(), args: Herbrand.IR.arguments()}
+  end
+
+  defmodule Include do
+    @moduledoc """
+    Another unit's statements, to be spliced in here: a rule module by
+    name (in a module's IR), or a file by its path as spelled, relative to
+    the including file (in a file's IR). A unit reached a second time is
+    not spliced again.
+    """
+    @enforce_keys [:unit]
+    defstruct [:unit]
+    @type t :: %__MODULE__{unit: module() | Path.t()}
   end
 
   defmodule Input do
@@ -243,7 +276,7 @@ defmodule Herbrand.IR do
     """
     @enforce_keys [:relation, :args]
     defstruct [:relation, :args]
-    @type t :: %__MODULE__{relation: String.t(), args: [Herbrand.IR.expr()]}
+    @type t :: %__MODULE__{relation: String.t(), args: Herbrand.IR.arguments()}
   end
 
   defmodule Not do
@@ -418,7 +451,7 @@ defmodule Herbrand.IR do
   end
 
   defp literal_references(%Atom{relation: relation, args: args}, how, acc) do
-    Enum.reduce(args, [{how, relation} | acc], &expr_references/2)
+    args |> values() |> Enum.reduce([{how, relation} | acc], &expr_references/2)
   end
 
   defp literal_references(%Not{literal: %Atom{} = atom}, :positive, acc),
@@ -438,6 +471,11 @@ defmodule Herbrand.IR do
       Enum.reduce(literals, acc, &literal_references(&1, how, &2))
     end)
   end
+
+  @doc "The argument expressions of an atom or a fact, named or not, in the order written."
+  @spec values(arguments()) :: [expr()]
+  def values({:named, named}), do: Enum.map(named, &elem(&1, 1))
+  def values(args) when is_list(args), do: args
 
   defp expr_references(%Aggregate{target: target, body: body}, acc) do
     acc = if target, do: expr_references(target, acc), else: acc

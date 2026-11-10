@@ -6,6 +6,11 @@ defmodule Herbrand.FlowLog.Emit do
   statements of every included file, so nothing is included. Components
   are written as components and instantiated by FlowLog, not here.
 
+  Only a whole program can be written. FlowLog's atoms are positional and
+  its includes are files, so a unit that still holds a
+  `Herbrand.IR.Include` or an atom with named arguments raises
+  `ArgumentError`: link it first (`Herbrand.Link`).
+
   The layout is fixed: a statement starts at column 0, a component's
   statements are indented under it, and each literal of a rule's body
   has a line of its own. Reading the text back (`Herbrand.Dl.Parser`)
@@ -119,6 +124,11 @@ defmodule Herbrand.FlowLog.Emit do
     [indent, heads, " :-\n", body, ".\n"]
   end
 
+  defp statement(%IR.Include{unit: unit}, _id, _indent, _docs) do
+    raise ArgumentError,
+          "the program still includes #{inspect(unit)}; only a linked program can be written"
+  end
+
   defp mode(nil), do: []
   defp mode(:mutable), do: " mutable"
   defp mode(:static), do: " static"
@@ -165,6 +175,13 @@ defmodule Herbrand.FlowLog.Emit do
     do: ["(", Enum.map_intersperse(alternatives, " ; ", &conjunction/1), ")"]
 
   defp conjunction(literals), do: Enum.map_intersperse(literals, ", ", &literal/1)
+
+  defp exprs({:named, named}) do
+    fields = Enum.map_join(named, ", ", &elem(&1, 0))
+
+    raise ArgumentError,
+          "an atom names its arguments (#{fields}); only a linked program can be written"
+  end
 
   defp exprs(exprs), do: Enum.map_intersperse(exprs, ", ", &expr/1)
 
