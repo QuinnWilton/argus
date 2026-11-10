@@ -269,12 +269,8 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   A start with no DynamicSupervisor.start_child instruction (a
   Task.Supervisor start) anchors at its function, the site empty.
   """
-  relation dynamic_start_site_or_empty(func: func_id, site: instr_id)
+  relation dynamic_start_site_or_empty(func: func_id, site: instr_id), prefer: [by: [:func]]
 
   rule dynamic_start_site_or_empty(f, id), do: dynamic_start_site(f, id)
-
-  rule dynamic_start_site_or_empty(f, "") do
-    dynamic_child(caller_func: f)
-    not dynamic_start_site(func: f)
-  end
+  rule dynamic_start_site_or_empty(f, ""), tier: 1, do: dynamic_child(caller_func: f)
 end
