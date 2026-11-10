@@ -146,6 +146,10 @@ defmodule Herbrand.Lint do
   defp expr_reads(%IR.Call{args: args}), do: Enum.flat_map(args, &expr_reads/1)
   defp expr_reads(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &expr_reads/1)
   defp expr_reads(%IR.Cast{expr: inner}), do: expr_reads(inner)
+
+  defp expr_reads(%struct{} = term) when struct in [IR.Construct, IR.Cons],
+    do: term |> IR.parts() |> Enum.flat_map(&expr_reads/1)
+
   defp expr_reads(_other), do: []
 
   @doc """
@@ -180,6 +184,10 @@ defmodule Herbrand.Lint do
   defp expr_calls(%IR.BinOp{left: left, right: right}), do: expr_calls(left) ++ expr_calls(right)
   defp expr_calls(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &expr_calls/1)
   defp expr_calls(%IR.Cast{expr: inner}), do: expr_calls(inner)
+
+  defp expr_calls(%struct{} = term) when struct in [IR.Construct, IR.Cons],
+    do: term |> IR.parts() |> Enum.flat_map(&expr_calls/1)
+
   defp expr_calls(_other), do: []
 
   @doc """

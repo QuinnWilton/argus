@@ -133,6 +133,14 @@ defmodule Herbrand.Pass.Instantiate do
   defp type({:tuple, fields}, rename),
     do: {:tuple, for({name, type} <- fields, do: {name, type(type, rename)})}
 
+  defp type({:union, constructors}, rename) do
+    {:union,
+     for {name, fields} <- constructors do
+       {name, for({field, type} <- fields, do: {field, type(type, rename)})}
+     end}
+  end
+
+  defp type({:list, element, max}, rename), do: {:list, type(element, rename), max}
   defp type(primitive, _rename) when is_atom(primitive), do: primitive
 
   # A renamed input or output still reads or writes the file its dotted
@@ -209,6 +217,10 @@ defmodule Herbrand.Pass.Instantiate do
   defp expr(%IR.Cast{expr: inner, type: type} = cast, rename),
     do: %{cast | expr: expr(inner, rename), type: type(type, rename)}
 
+  defp expr(%struct{} = term, rename) when struct in [IR.Construct, IR.Cons],
+    do: IR.map_parts(term, &expr(&1, rename))
+
+  defp expr(%IR.Nil{} = empty, _rename), do: empty
   defp expr(%IR.Var{} = var, _rename), do: var
   defp expr(%IR.Wildcard{} = wildcard, _rename), do: wildcard
   defp expr(%IR.Int{} = int, _rename), do: int

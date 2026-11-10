@@ -1,0 +1,386 @@
+defmodule Herbrand.Values.Type do
+  @moduledoc """
+  A type of a program made ready to compute ids of its values
+  (`Herbrand.Values.type/3`): the type, the program's schema, and how
+  ids are computed (`t:Herbrand.Values.id_option/0`).
+  """
+
+  @enforce_keys [:type, :schema]
+  defstruct [:type, :schema, salt: 0, bits: 64]
+
+  @type t :: %__MODULE__{
+          type: Herbrand.IR.type(),
+          schema: Herbrand.Values.Schema.t(),
+          salt: non_neg_integer(),
+          bits: 1..64
+        }
+end
+
+defmodule Herbrand.Values.Boundary do
+  @moduledoc """
+  What stands between a program with union and list values and an
+  engine that holds each value as an id
+  (`Herbrand.Pass.Constructors.boundary/2`): which relations of the
+  lowered program hold the constructors' rows, and what each output's
+  columns hold, so that an answer of ids can be read back as values
+  (`Herbrand.Values.decode/2`).
+
+    * `outputs` — for each output of the program as written, by its
+      relation's name, the lowered relation that holds its rows and the
+      type of each column;
+    * `constructors` — for each union or list type some output holds,
+      by name, its constructors, each with the lowered relation that
+      holds every row of it (`nil` for one that no rule and no fact
+      builds);
+    * `collision` — the lowered output that holds the name of a type in
+      which two values were given one id;
+    * `schema` — the program's types.
+  """
+
+  @enforce_keys [:schema, :outputs, :constructors, :collision]
+  defstruct [:schema, :outputs, :constructors, :collision]
+
+  @type t :: %__MODULE__{
+          schema: Herbrand.Values.Schema.t(),
+          outputs: %{String.t() => {String.t(), [Herbrand.IR.type()]}},
+          constructors: %{
+            String.t() => [
+              %{constructor: Herbrand.Values.Schema.constructor(), relation: String.t() | nil}
+            ]
+          },
+          collision: String.t() | nil
+        }
+end
+
+defmodule Herbrand.Values do
+  @moduledoc """
+  Union values and lists at an engine's boundary.
+
+  A value of a union type is, in Elixir, a tuple of the constructor's
+  name as an atom and then its fields: `{:called, "site", caller}`,
+  `{:nothing}`. A list is a list, a record is a tuple of its fields, a
+  string is a binary and a number an integer. That is how a rule module
+  spells a value (`Herbrand.Rules`), how the reference engine holds one,
+  and what `decode/2` answers.
+
+  ## Ids
+
+  FlowLog holds a value as a 64-bit id computed from its contents
+  (`Herbrand.Pass.Constructors`). `id/2` computes the same id here:
+
+      id = hash(salt?, tag, columns...)
+
+  where `hash/1` is FlowLog's `hash`; `tag` is `"Type.constructor"` for
+  a union value and `"Type"` for a list cell, the type named as it is
+  declared; the columns are the constructor's fields in order, a field
+  that is itself a union value or a list by its id, and a record by its
+  fields in order (`Herbrand.Values.Schema.columns/2`). The empty list
+  of every list type is the id 0. The salt is left out when it is 0.
+
+  Two different values of one type may share an id. A solve that builds
+  both answers so (`decode/2` answers `{:collision, type}`), and the
+  program is lowered again with another salt, which gives every value
+  another id.
+  """
+
+  alias Herbrand.IR
+  alias Herbrand.Values.Boundary
+  alias Herbrand.Values.Schema
+  alias Herbrand.Values.Type
+
+  @typedoc "A value as Elixir holds it (see the module's documentation)."
+  @type value :: integer() | String.t() | boolean() | tuple() | [value()]
+
+  @typedoc """
+  How ids are computed:
+
+    * `:salt` — a number hashed before each value's own contents
+      (default 0, which is left out);
+    * `:bits` — how many of an id's low bits are kept (default 64, all
+      of them). Fewer make two values share an id often, which is what
+      a test of collisions needs and nothing else does.
+  """
+  @type id_option :: {:salt, non_neg_integer()} | {:bits, 1..64}
+
+  # ---------------------------------------------------------------------------
+  # FlowLog's hash
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  FlowLog's `hash(v1, ..., vn)`: the first eight bytes, read big-endian,
+  of the SHA-256 digest of the values' encodings laid end to end. An
+  integer encodes as `i` and its 128-bit big-endian two's complement, a
+  string as `s`, its length in bytes as 64 bits big-endian and its
+  bytes, a boolean as `b` and a byte of 1 or 0.
+  """
+  @spec hash([integer() | String.t() | boolean(), ...]) :: non_neg_integer()
+  def hash([_ | _] = values) do
+    <<id::unsigned-big-64, _rest::binary>> = :crypto.hash(:sha256, Enum.map(values, &encode/1))
+    id
+  end
+
+  defp encode(value) when is_boolean(value), do: [?b, if(value, do: 1, else: 0)]
+  defp encode(value) when is_integer(value), do: [?i, <<value::signed-big-128>>]
+  defp encode(value) when is_binary(value), do: [?s, <<byte_size(value)::unsigned-big-64>>, value]
+
+  @doc """
+  The words an id is computed from before its columns: the salt, unless
+  it is 0, and the tag of the constructor.
+  """
+  @spec prefix(Schema.constructor(), non_neg_integer()) :: [integer() | String.t(), ...]
+  def prefix(constructor, salt) do
+    tag = tag(constructor)
+    if salt == 0, do: [tag], else: [salt, tag]
+  end
+
+  @doc "A constructor's tag: `Type.constructor`, or `Type` for a list's cell."
+  @spec tag(Schema.constructor()) :: String.t()
+  def tag(%{type: type, name: name}),
+    do: if(name == Schema.cell(), do: type, else: type <> "." <> name)
+
+  # ---------------------------------------------------------------------------
+  # Ids
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  A type of `program` (whose components are instantiated), by name or
+  as a declaration spells it, ready for `id/2`.
+  """
+  @spec type(IR.Program.t() | Schema.t(), String.t() | IR.type(), [id_option()]) :: Type.t()
+  def type(program, type, opts \\ [])
+  def type(%IR.Program{} = program, type, opts), do: type(Schema.new(program), type, opts)
+
+  def type(%Schema{} = schema, name, opts) when is_binary(name),
+    do: type(schema, {:named, name}, opts)
+
+  def type(%Schema{} = schema, type, opts) do
+    if Schema.kind(schema, type) == :unknown do
+      raise ArgumentError, "the program declares no type #{inspect(type)}"
+    end
+
+    %Type{
+      type: type,
+      schema: schema,
+      salt: Keyword.get(opts, :salt, 0),
+      bits: Keyword.get(opts, :bits, 64)
+    }
+  end
+
+  @doc """
+  The id of a value of a union or list type, as FlowLog computes it (see
+  the module's documentation). Raises `ArgumentError` for a term that is
+  no value of the type.
+  """
+  @spec id(value(), Type.t()) :: non_neg_integer()
+  def id(term, %Type{type: type} = context) do
+    case Schema.kind(context.schema, type) do
+      {kind, _name, _} when kind in [:union, :list] -> column(term, type, context)
+      _other -> raise ArgumentError, "#{inspect(type)} is neither a union nor a list type"
+    end
+  end
+
+  # What a value is held as in one column: itself, or its id.
+  defp column(term, type, context) do
+    case {Schema.kind(context.schema, type), term} do
+      {{:scalar, :symbol}, text} when is_binary(text) ->
+        text
+
+      {{:scalar, :bool}, flag} when is_boolean(flag) ->
+        flag
+
+      {{:scalar, primitive}, number}
+      when is_integer(number) and primitive not in [:symbol, :bool, :f32, :f64] ->
+        number
+
+      {{:list, _name, _element}, []} ->
+        0
+
+      {{:list, name, _element}, [head | tail]} ->
+        [cell] = Schema.constructors(context.schema, name)
+        built(cell, [head, tail], context)
+
+      {{:union, name, constructors}, tuple} when is_tuple(tuple) and tuple_size(tuple) > 0 ->
+        [tag | fields] = Tuple.to_list(tuple)
+
+        case Enum.find(constructors, &(is_atom(tag) and &1.name == Atom.to_string(tag))) do
+          %{fields: declared} = constructor when length(declared) == length(fields) ->
+            built(constructor, fields, context)
+
+          _none ->
+            raise ArgumentError, "#{inspect(term)} is no value of `#{name}`"
+        end
+
+      {_kind, _term} ->
+        raise ArgumentError, "#{inspect(term)} is no value of #{inspect(type)}"
+    end
+  end
+
+  defp built(constructor, fields, context) do
+    columns =
+      for %{type: type, path: path} <- Schema.columns(context.schema, constructor) do
+        column(at(fields, path, constructor, context), type, context)
+      end
+
+    truncate(hash(prefix(constructor, context.salt) ++ columns), context.bits)
+  end
+
+  # The part of a constructor's fields a column holds: a field, or a
+  # component of the records on the way into it.
+  defp at(fields, [index | rest], constructor, context) do
+    Enum.reduce(rest, Enum.at(fields, index), fn index, record ->
+      if is_tuple(record) and index < tuple_size(record) do
+        elem(record, index)
+      else
+        raise ArgumentError,
+              "#{inspect(record)} is no record of a field of `#{tag(constructor)}` " <>
+                "(#{inspect(Schema.declared(context.schema))})"
+      end
+    end)
+  end
+
+  @doc "An id held to its low `bits` bits (`t:id_option/0`)."
+  @spec truncate(non_neg_integer(), 1..64) :: non_neg_integer()
+  def truncate(id, 64), do: id
+  def truncate(id, bits) when bits in 1..63, do: Bitwise.band(id, Bitwise.bsl(1, bits) - 1)
+
+  # ---------------------------------------------------------------------------
+  # Decoding
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  The outputs of the program as written, from the rows a solve of the
+  lowered program answered: `rows` holds every output of the lowered
+  program by its relation's name, typed, and each id in a column of a
+  union or list type is replaced by the value it stands for.
+
+  Answers `{:collision, type}` when the solve found two values of
+  `type` under one id: no row of such a solve means anything.
+  """
+  @spec decode(%{String.t() => [[value()]]}, Boundary.t()) ::
+          {:ok, %{String.t() => [[value()]]}} | {:collision, String.t()}
+  def decode(rows, %Boundary{} = boundary) when is_map(rows) do
+    case boundary.collision && Map.get(rows, boundary.collision, []) do
+      [[type | _] | _] ->
+        {:collision, type}
+
+      _none ->
+        tables = tables(rows, boundary)
+
+        {:ok,
+         Map.new(boundary.outputs, fn {name, {relation, types}} ->
+           # An output nothing derives is one an engine may not write.
+           decoded =
+             for row <- Map.get(rows, relation, []) do
+               for {value, type} <- Enum.zip(row, types),
+                   do: decoded(value, type, tables, boundary)
+             end
+
+           {name, Enum.sort(decoded)}
+         end)}
+    end
+  end
+
+  # Each type's rows by id: the constructor and the row's columns.
+  defp tables(rows, boundary) do
+    Map.new(boundary.constructors, fn {type, constructors} ->
+      {type,
+       for %{constructor: constructor, relation: relation} <- constructors,
+           relation != nil,
+           [id | columns] <- Map.get(rows, relation, []),
+           into: %{} do
+         {id, {constructor, columns}}
+       end}
+    end)
+  end
+
+  defp decoded(value, type, tables, boundary) do
+    case Schema.kind(boundary.schema, type) do
+      {:list, _name, _element} when value == 0 ->
+        []
+
+      {kind, name, _} when kind in [:union, :list] ->
+        case tables[name] do
+          %{^value => {constructor, held}} ->
+            columns = Schema.columns(boundary.schema, constructor)
+
+            leaves =
+              for {%{type: type, path: path}, value} <- Enum.zip(columns, held), into: %{} do
+                {path, decoded(value, type, tables, boundary)}
+              end
+
+            fields =
+              for {{_field, type}, index} <- Enum.with_index(constructor.fields) do
+                rebuilt(type, [index], leaves, boundary)
+              end
+
+            if kind == :list do
+              [head, tail] = fields
+              [head | tail]
+            else
+              List.to_tuple([String.to_atom(constructor.name) | fields])
+            end
+
+          _missing ->
+            raise ArgumentError,
+                  "the id #{value} of type `#{name}` has no constructor row: the lowered " <>
+                    "program's outputs do not hold the value it stands for"
+        end
+
+      _plain ->
+        value
+    end
+  end
+
+  # A field from its columns: a record from its components'.
+  defp rebuilt(type, path, leaves, boundary) do
+    case Schema.kind(boundary.schema, type) do
+      {:tuple, fields} ->
+        fields
+        |> Enum.with_index()
+        |> Enum.map(fn {{_name, type}, index} ->
+          rebuilt(type, path ++ [index], leaves, boundary)
+        end)
+        |> List.to_tuple()
+
+      _leaf ->
+        Map.fetch!(leaves, path)
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Soufflé's spelling
+  # ---------------------------------------------------------------------------
+
+  @doc ~S"""
+  A value as Soufflé prints it in an output: `$Called(s, $Canonical(f))`
+  for a union value, the constructor named in camel case; `nil` for the
+  empty list and `[head, tail]` for a cell, a record element's fields
+  laid in the cell (`[size, name, tail]`); `[a, b]` for a record; a
+  string bare and a number in decimal.
+  """
+  @spec souffle(value()) :: String.t()
+  def souffle([]), do: "nil"
+
+  def souffle([head | tail]) when is_tuple(head) and not is_atom(elem(head, 0)),
+    do: "[" <> Enum.map_join(Tuple.to_list(head) ++ [tail], ", ", &souffle/1) <> "]"
+
+  def souffle([head | tail]), do: "[" <> souffle(head) <> ", " <> souffle(tail) <> "]"
+  def souffle(value) when is_binary(value), do: value
+  def souffle(value) when is_integer(value), do: Integer.to_string(value)
+  def souffle(value) when is_boolean(value), do: Atom.to_string(value)
+
+  def souffle(value) when is_tuple(value) do
+    case Tuple.to_list(value) do
+      [tag] when is_atom(tag) and not is_boolean(tag) ->
+        "$" <> Macro.camelize(Atom.to_string(tag))
+
+      [tag | fields] when is_atom(tag) and not is_boolean(tag) ->
+        "$" <>
+          Macro.camelize(Atom.to_string(tag)) <>
+          "(" <> Enum.map_join(fields, ", ", &souffle/1) <> ")"
+
+      fields ->
+        "[" <> Enum.map_join(fields, ", ", &souffle/1) <> "]"
+    end
+  end
+end

@@ -73,8 +73,20 @@ defmodule Herbrand.IR do
   A type as a declaration names it: a primitive, a declared type by name
   (possibly dotted, for a component instance's), or a tuple of named fields
   written in place.
+
+  Two more forms stand only as the whole type of a top-level
+  `Herbrand.IR.TypeDecl`, and are named everywhere else: a union of
+  constructors, each with named, typed fields (`{:union, constructors}`),
+  and a list of elements of one type (`{:list, element, max}`, where
+  `max` bounds the list's length or is `nil` for no bound). Either may
+  name itself, directly or through other types.
   """
-  @type type :: primitive() | {:named, String.t()} | {:tuple, [{String.t(), type()}]}
+  @type type ::
+          primitive()
+          | {:named, String.t()}
+          | {:tuple, [{String.t(), type()}]}
+          | {:union, [{String.t(), [{String.t(), type()}]}]}
+          | {:list, type(), max :: pos_integer() | nil}
 
   @typedoc """
   A column's type: a plain type, a lattice keeping the least or greatest
@@ -107,6 +119,9 @@ defmodule Herbrand.IR do
           | __MODULE__.BinOp.t()
           | __MODULE__.Call.t()
           | __MODULE__.Tuple.t()
+          | __MODULE__.Construct.t()
+          | __MODULE__.Cons.t()
+          | __MODULE__.Nil.t()
           | __MODULE__.Cast.t()
           | __MODULE__.Aggregate.t()
 
@@ -197,7 +212,10 @@ defmodule Herbrand.IR do
     @moduledoc """
     A type declaration (`.type`): an alias (`=`), which names a tuple type
     or stands for another type, or a subtype (`<:`), which is distinct to a
-    type checker and the same at run time.
+    type checker and the same at run time. An alias of a union or of a
+    list declares that type: its name is the type's own, and two such
+    declarations are two types whatever they hold. FlowLog's text spells
+    neither (`Herbrand.Pass.Constructors`).
     """
     @enforce_keys [:name, :kind, :type]
     defstruct [:name, :kind, :type]
@@ -425,6 +443,32 @@ defmodule Herbrand.IR do
     @type t :: %__MODULE__{elements: [Herbrand.IR.expr(), ...]}
   end
 
+  defmodule Construct do
+    @moduledoc """
+    A value of a union type: one of the type's constructors, by name, and
+    a value for each of its fields in the order they are declared. In a
+    head it is built from values; on one side of `=`, as an atom's
+    argument or inside another term it may be a pattern, where `_` skips
+    a field.
+    """
+    @enforce_keys [:constructor, :args]
+    defstruct [:constructor, :args]
+    @type t :: %__MODULE__{constructor: String.t(), args: [Herbrand.IR.expr()]}
+  end
+
+  defmodule Cons do
+    @moduledoc "A list that is not empty: its first element and the list of the rest."
+    @enforce_keys [:head, :tail]
+    defstruct [:head, :tail]
+    @type t :: %__MODULE__{head: Herbrand.IR.expr(), tail: Herbrand.IR.expr()}
+  end
+
+  defmodule Nil do
+    @moduledoc "The empty list, of whichever list type its place asks."
+    defstruct []
+    @type t :: %__MODULE__{}
+  end
+
   defmodule Cast do
     @moduledoc "An explicit cast (`as(value, Type)`), which a type checker reads and a solve does not."
     @enforce_keys [:expr, :type]
@@ -498,6 +542,56 @@ defmodule Herbrand.IR do
     end)
   end
 
+  @doc """
+  Whether an expression is a value term: a union value, a list cell or
+  the empty list, at its top.
+  """
+  @spec term?(expr()) :: boolean()
+  def term?(%Construct{}), do: true
+  def term?(%Cons{}), do: true
+  def term?(%Nil{}), do: true
+  def term?(_other), do: false
+
+  @doc """
+  An expression's immediate parts that are expressions themselves, in
+  the order written: an operator's operands, a call's arguments, a
+  tuple's or a term's components. An aggregate has none here: its body
+  is literals.
+  """
+  @spec parts(expr()) :: [expr()]
+  def parts(%BinOp{left: left, right: right}), do: [left, right]
+  def parts(%Call{args: args}), do: args
+  def parts(%Tuple{elements: elements}), do: elements
+  def parts(%Construct{args: args}), do: args
+  def parts(%Cons{head: head, tail: tail}), do: [head, tail]
+  def parts(%Cast{expr: inner}), do: [inner]
+  def parts(_leaf), do: []
+
+  @doc """
+  The expression with each of its immediate parts (`parts/1`) replaced
+  by what `fun` makes of it.
+  """
+  @spec map_parts(expr(), (expr() -> expr())) :: expr()
+  def map_parts(%BinOp{left: left, right: right} = op, fun),
+    do: %{op | left: fun.(left), right: fun.(right)}
+
+  def map_parts(%Call{args: args} = call, fun), do: %{call | args: Enum.map(args, fun)}
+
+  def map_parts(%Tuple{elements: elements} = tuple, fun),
+    do: %{tuple | elements: Enum.map(elements, fun)}
+
+  def map_parts(%Construct{args: args} = term, fun), do: %{term | args: Enum.map(args, fun)}
+
+  def map_parts(%Cons{head: head, tail: tail} = cell, fun),
+    do: %{cell | head: fun.(head), tail: fun.(tail)}
+
+  def map_parts(%Cast{expr: inner} = cast, fun), do: %{cast | expr: fun.(inner)}
+  def map_parts(leaf, _fun), do: leaf
+
+  @doc "Whether a value term stands anywhere in an expression, aggregates' bodies apart."
+  @spec holds_term?(expr()) :: boolean()
+  def holds_term?(expr), do: term?(expr) or Enum.any?(parts(expr), &holds_term?/1)
+
   @doc "The argument expressions of an atom or a fact, named or not, in the order written."
   @spec values(arguments()) :: [expr()]
   def values({:named, named}), do: Enum.map(named, &elem(&1, 1))
@@ -516,6 +610,13 @@ defmodule Herbrand.IR do
   defp expr_references(%Tuple{elements: elements}, acc),
     do: Enum.reduce(elements, acc, &expr_references/2)
 
+  defp expr_references(%Construct{args: args}, acc),
+    do: Enum.reduce(args, acc, &expr_references/2)
+
+  defp expr_references(%Cons{head: head, tail: tail}, acc),
+    do: expr_references(tail, expr_references(head, acc))
+
+  defp expr_references(%Nil{}, acc), do: acc
   defp expr_references(%Cast{expr: expr}, acc), do: expr_references(expr, acc)
   defp expr_references(%Var{}, acc), do: acc
   defp expr_references(%Wildcard{}, acc), do: acc

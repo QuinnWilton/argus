@@ -555,6 +555,10 @@ defmodule Herbrand.Link do
     do: %{tuple | elements: Enum.map(elements, &expr(&1, at, ctx))}
 
   defp expr(%IR.Cast{expr: inner} = cast, at, ctx), do: %{cast | expr: expr(inner, at, ctx)}
+
+  defp expr(%struct{} = term, at, ctx) when struct in [IR.Construct, IR.Cons],
+    do: IR.map_parts(term, &expr(&1, at, ctx))
+
   defp expr(other, _at, _ctx), do: other
 
   defp atom(%IR.Atom{relation: relation, args: args} = atom, role, at, ctx) do

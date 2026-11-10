@@ -1,0 +1,272 @@
+defmodule Herbrand.Values.Schema do
+  @moduledoc """
+  The union and list types of a program, as everything that works with
+  values reads them: the checker, the reference engine, the lowering
+  pass (`Herbrand.Pass.Constructors`) and the boundary
+  (`Herbrand.Values`).
+
+  A union or list type is declared at the top level and is known by its
+  name: two list types of one element type are two types. An alias of
+  one (`type ctx :: context`) is the same type, and resolves to it here.
+
+  ## How a value is laid out
+
+  An engine that holds a value as an id holds each constructor as a
+  relation: the id, then the constructor's fields. A field that is a
+  record is laid flat, its own fields in order, and so on inwards, so
+  the relation's columns are numbers, strings, booleans and ids alone
+  (`columns/2`). A list's one constructor is the cell, `cons`: the
+  element (a record element's fields laid flat) and the tail. The order
+  of those columns is the order an id is computed over.
+  """
+
+  alias Herbrand.IR
+
+  @typedoc "A constructor: its type's name, its own name, and its fields in order."
+  @type constructor :: %{
+          type: String.t(),
+          name: String.t(),
+          fields: [{String.t(), IR.type()}]
+        }
+
+  @typedoc """
+  What a type is, with every alias followed: a union or a list by its
+  declared name, a record by its fields, or a primitive (a subtype of a
+  primitive is that primitive here).
+  """
+  @type kind ::
+          {:union, String.t(), [constructor()]}
+          | {:list, String.t(), IR.type()}
+          | {:tuple, [{String.t(), IR.type()}]}
+          | {:scalar, IR.primitive()}
+          | :unknown
+
+  @typedoc """
+  One column of a constructor's relation: its name, the type of what it
+  holds (never a record), and where in the constructor's fields it is
+  found: the field's index, then the index into each record on the way
+  down.
+  """
+  @type column :: %{name: String.t(), type: IR.type(), path: [non_neg_integer(), ...]}
+
+  @enforce_keys [:types, :constructors]
+  defstruct [:types, :constructors]
+
+  @type t :: %__MODULE__{
+          types: %{String.t() => IR.TypeDecl.t()},
+          constructors: %{String.t() => constructor()}
+        }
+
+  @cell "cons"
+
+  @doc "The name of a list type's one constructor, the cell."
+  @spec cell() :: String.t()
+  def cell, do: @cell
+
+  @doc """
+  The schema of a program whose components are instantiated, or of its
+  type declarations. Names are matched without regard to case; of two
+  declarations of one name, or two constructors of one name, the first
+  stands (`Herbrand.Check` refuses the program).
+  """
+  @spec new(IR.Program.t() | [IR.TypeDecl.t()]) :: t()
+  def new(%IR.Program{statements: statements}),
+    do: new(for(%IR.TypeDecl{} = decl <- statements, do: decl))
+
+  def new(decls) when is_list(decls) do
+    types =
+      Enum.reduce(decls, %{}, fn %IR.TypeDecl{name: name} = decl, types ->
+        Map.put_new(types, key(name), decl)
+      end)
+
+    constructors =
+      for %IR.TypeDecl{name: type, kind: :alias, type: {:union, constructors}} <- decls,
+          {name, fields} <- constructors,
+          reduce: %{} do
+        acc -> Map.put_new(acc, key(name), %{type: type, name: name, fields: fields})
+      end
+
+    %__MODULE__{types: types, constructors: constructors}
+  end
+
+  defp key(name), do: String.downcase(name)
+
+  @doc "Whether the program declares a union or a list type."
+  @spec any?(t()) :: boolean()
+  def any?(%__MODULE__{types: types}),
+    do: Enum.any?(types, fn {_key, decl} -> declares?(decl) end)
+
+  @doc "Whether a declaration is of a union or a list type."
+  @spec declares?(IR.TypeDecl.t()) :: boolean()
+  def declares?(%IR.TypeDecl{kind: :alias, type: {:union, _}}), do: true
+  def declares?(%IR.TypeDecl{kind: :alias, type: {:list, _, _}}), do: true
+  def declares?(%IR.TypeDecl{}), do: false
+
+  @doc "The union and list types declared, by their names as declared, in order of name."
+  @spec declared(t()) :: [String.t()]
+  def declared(%__MODULE__{types: types}) do
+    for {_key, %IR.TypeDecl{name: name} = decl} <- Enum.sort(types), declares?(decl), do: name
+  end
+
+  @doc "What a type is (`t:kind/0`)."
+  @spec kind(t(), IR.column_type()) :: kind()
+  def kind(schema, type), do: kind(schema, type, [])
+
+  defp kind(schema, {lattice, type}, seen) when lattice in [:min, :max, :witness],
+    do: kind(schema, type, seen)
+
+  defp kind(_schema, {:tuple, fields}, _seen), do: {:tuple, fields}
+
+  defp kind(schema, {:named, name}, seen) do
+    key = key(name)
+
+    case schema.types do
+      %{^key => %IR.TypeDecl{name: declared, kind: :alias, type: {:union, constructors}}} ->
+        {:union, declared,
+         for({name, fields} <- constructors, do: %{type: declared, name: name, fields: fields})}
+
+      %{^key => %IR.TypeDecl{name: declared, kind: :alias, type: {:list, element, _max}}} ->
+        {:list, declared, element}
+
+      %{^key => %IR.TypeDecl{type: type}} ->
+        if key in seen, do: :unknown, else: kind(schema, type, [key | seen])
+
+      _undeclared ->
+        :unknown
+    end
+  end
+
+  # A union or a list written in place has no name to be known by.
+  defp kind(_schema, {:union, _constructors}, _seen), do: :unknown
+  defp kind(_schema, {:list, _element, _max}, _seen), do: :unknown
+  defp kind(_schema, primitive, _seen) when is_atom(primitive), do: {:scalar, primitive}
+
+  @doc "The declared name of the union or list type a type is, or `nil` for any other."
+  @spec value(t(), IR.column_type()) :: String.t() | nil
+  def value(schema, type) do
+    case kind(schema, type) do
+      {:union, name, _constructors} -> name
+      {:list, name, _element} -> name
+      _other -> nil
+    end
+  end
+
+  @doc "Whether a type is a union or a list, or a record that holds one at any depth."
+  @spec holds?(t(), IR.column_type()) :: boolean()
+  def holds?(schema, type) do
+    case kind(schema, type) do
+      {:union, _name, _constructors} -> true
+      {:list, _name, _element} -> true
+      {:tuple, fields} -> Enum.any?(fields, fn {_name, type} -> holds?(schema, type) end)
+      _other -> false
+    end
+  end
+
+  @doc "The constructor of this name, of whichever union declares it."
+  @spec constructor(t(), String.t()) :: {:ok, constructor()} | :error
+  def constructor(%__MODULE__{constructors: constructors}, name),
+    do: Map.fetch(constructors, key(name))
+
+  @doc """
+  The constructors of a union or list type, by its name: a union's as
+  declared, a list's one cell (`head`, then `tail`). None for any other
+  type.
+  """
+  @spec constructors(t(), String.t()) :: [constructor()]
+  def constructors(schema, name) do
+    case kind(schema, {:named, name}) do
+      {:union, _name, constructors} ->
+        constructors
+
+      {:list, declared, element} ->
+        [
+          %{
+            type: declared,
+            name: @cell,
+            fields: [{"head", element}, {"tail", {:named, declared}}]
+          }
+        ]
+
+      _other ->
+        []
+    end
+  end
+
+  @doc """
+  The columns of a constructor's relation after its id: its fields in
+  order, each record laid flat (see the module's documentation). A
+  cell's element that is a record gives its fields their own names; any
+  other record's are named for the field and theirs. A name met twice
+  is numbered.
+  """
+  @spec columns(t(), constructor()) :: [column()]
+  def columns(schema, %{name: name, fields: fields}) do
+    fields
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {{field, type}, index} ->
+      prefix = if name == @cell and field == "head", do: nil, else: field
+      leaves(schema, type, prefix, [index])
+    end)
+    |> distinct()
+  end
+
+  defp leaves(schema, type, prefix, path) do
+    case kind(schema, type) do
+      {:tuple, fields} ->
+        fields
+        |> Enum.with_index()
+        |> Enum.flat_map(fn {{field, type}, index} ->
+          name = if prefix, do: prefix <> "__" <> field, else: field
+          leaves(schema, type, name, path ++ [index])
+        end)
+
+      _leaf ->
+        [%{name: prefix || "head", type: type, path: path}]
+    end
+  end
+
+  defp distinct(columns) do
+    {columns, _taken} =
+      Enum.map_reduce(columns, %{"id" => true}, fn column, taken ->
+        name =
+          Stream.iterate(1, &(&1 + 1))
+          |> Stream.map(fn
+            1 -> column.name
+            n -> "#{column.name}_#{n}"
+          end)
+          |> Enum.find(&(not is_map_key(taken, String.downcase(&1))))
+
+        {%{column | name: name}, Map.put(taken, String.downcase(name), true)}
+      end)
+
+    columns
+  end
+
+  @doc """
+  The union and list types a type holds, itself included, through
+  fields, elements and records, each once, by name, in the order they
+  are first met.
+  """
+  @spec reached(t(), IR.column_type()) :: [String.t()]
+  def reached(schema, type), do: schema |> reach([type], []) |> Enum.reverse()
+
+  defp reach(_schema, [], found), do: found
+
+  defp reach(schema, [type | rest], found) do
+    case kind(schema, type) do
+      {:tuple, fields} ->
+        reach(schema, Enum.map(fields, &elem(&1, 1)) ++ rest, found)
+
+      {kind, name, _} when kind in [:union, :list] ->
+        if name in found do
+          reach(schema, rest, found)
+        else
+          inner = for %{fields: fields} <- constructors(schema, name), {_f, t} <- fields, do: t
+          reach(schema, inner ++ rest, [name | found])
+        end
+
+      _scalar ->
+        reach(schema, rest, found)
+    end
+  end
+end

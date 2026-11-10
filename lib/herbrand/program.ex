@@ -548,6 +548,9 @@ defmodule Herbrand.Program do
   defp rename_expr(%IR.Tuple{elements: elements} = tuple, resolve),
     do: %{tuple | elements: Enum.map(elements, &rename_expr(&1, resolve))}
 
+  defp rename_expr(%struct{} = term, resolve) when struct in [IR.Construct, IR.Cons],
+    do: IR.map_parts(term, &rename_expr(&1, resolve))
+
   defp rename_expr(%IR.Cast{expr: inner} = cast, resolve),
     do: %{cast | expr: rename_expr(inner, resolve)}
 
@@ -931,6 +934,14 @@ defmodule Herbrand.Program do
     end
   end
 
+  defp scoped_type({:union, constructors}, scope) do
+    {:union,
+     for {name, fields} <- constructors do
+       {name, for({field, type} <- fields, do: {field, scoped_type(type, scope)})}
+     end}
+  end
+
+  defp scoped_type({:list, element, max}, scope), do: {:list, scoped_type(element, scope), max}
   defp scoped_type(primitive, _scope) when is_atom(primitive), do: primitive
 
   defp qualify("", name), do: name
@@ -1015,6 +1026,10 @@ defmodule Herbrand.Program do
     end
   end
 
+  # An engine holds a union value or a list as an id
+  # (`Herbrand.Pass.Constructors`).
+  defp data_type({:union, _constructors}, _types, _seen), do: :uint64
+  defp data_type({:list, _element, _max}, _types, _seen), do: :uint64
   defp data_type(primitive, _types, _seen) when is_atom(primitive), do: primitive
 
   # A type as FlowLog prints it.
