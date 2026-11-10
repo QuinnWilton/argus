@@ -82,6 +82,19 @@ defmodule Herbrand.RulesTest do
     rule
   end
 
+  defp declared(source) do
+    [{module, _beam}] =
+      Code.compile_string("""
+      defmodule Herbrand.RulesTest.Declared#{System.unique_integer([:positive])} do
+        use Herbrand.Rules
+        #{source}
+      end
+      """)
+
+    [%IR.Relation{} = relation] = statements(module)
+    relation
+  end
+
   defp var(name), do: %IR.Var{name: name}
   defp atom(relation, args), do: %IR.Atom{relation: relation, args: args}
 
@@ -546,6 +559,73 @@ defmodule Herbrand.RulesTest do
                %IR.Atom{relation: "runs_after", args: {:named, [{"before", _}, {"after", _}]}},
                %IR.Atom{relation: "input"}
              ] = rule.body
+    end
+  end
+
+  describe "preference and witnesses" do
+    test "a relation's preference names the columns it is grouped by" do
+      assert %IR.Relation{prefer: ["from", "to"], fields: [_, _, _]} =
+               declared(
+                 "relation at(from: symbol, to: symbol, site: symbol), prefer: [by: [:from, :to]]"
+               )
+
+      assert %IR.Relation{prefer: []} = declared("relation at(site: symbol), prefer: [by: []]")
+      assert %IR.Relation{prefer: nil} = declared("relation at(site: symbol)")
+
+      assert %IR.Relation{prefer: ["site"], library: true} =
+               declared("relation at(site: symbol), library: true, prefer: [by: [:site]]")
+    end
+
+    test "a rule's tier, alone and beside its other option, in a block and in one line" do
+      assert %IR.Rule{tier: 0, extends_input: false} = body("rule a(x), do: b(x)")
+      assert %IR.Rule{tier: 2} = body("rule a(x), tier: 2, do: b(x)")
+
+      assert %IR.Rule{tier: 1, body: [_, _]} =
+               body("""
+               rule a(x), tier: 1 do
+                 b(x)
+                 c(x)
+               end
+               """)
+
+      assert %IR.Rule{tier: 3, extends_input: true} =
+               body("rule a(x), extends_input: true, tier: 3, do: b(x)")
+
+      assert %IR.Rule{tier: 0, extends_input: true} =
+               body("""
+               rule a(x), extends_input: true do
+                 b(x)
+               end
+               """)
+    end
+
+    test "a witness column is typed beside a lattice column" do
+      assert %IR.Relation{fields: fields} =
+               declared("relation near(func: symbol, depth: min(number), via: witness(func_id))")
+
+      assert Enum.map(fields, & &1.type) == [
+               :symbol,
+               {:min, :int32},
+               {:witness, {:named, "func_id"}}
+             ]
+    end
+
+    test "what is not a preference, a tier or a witness says how each is written" do
+      assert compile_error("relation a(f: symbol), prefer: [:f]") =~
+               "a preference is written `prefer: [by: [:column, ...]]`"
+
+      assert compile_error("relation a(f: symbol), prefer: [by: :f]") =~ "a preference is written"
+
+      assert compile_error(~S|relation a(f: symbol), prefer: [by: ["f"]]|) =~
+               "`by:` names columns"
+
+      assert compile_error("rule a(x), tier: -1, do: b(x)") =~ "a rule's options are"
+      assert compile_error("rule a(x), tier: :last, do: b(x)") =~ "a rule's options are"
+      assert compile_error("rule a(x), tier: 1, tier: 2, do: b(x)") =~ "a rule's options are"
+      assert compile_error("rule a(x), later: true, do: b(x)") =~ "a rule's options are"
+      assert compile_error("rule a(x), [1, 2] do\n b(x)\n end") =~ "a rule is written"
+      assert compile_error("type W :: witness(symbol)") =~ "a column beside a lattice column"
+      assert compile_error("relation a(f: record(w: witness(symbol)))") =~ "a column beside"
     end
   end
 

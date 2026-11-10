@@ -9,6 +9,8 @@ defmodule Herbrand.Conformance.Case do
       by the ids the document gives them (`<a id="...">`);
     * `features` — what an engine must hold to run it;
     * `program` — FlowLog text;
+    * `marks` — what the program says that FlowLog's text does not
+      spell (`t:marks/0`), put on the parsed program;
     * `inputs` — every input's rows, typed, by the relation's name;
     * `expect` — what the semantics say (`t:expect/0`);
     * `pins` — by engine, an answer the engine is known to give today
@@ -18,7 +20,22 @@ defmodule Herbrand.Conformance.Case do
   alias Herbrand.Reference
 
   @enforce_keys [:name, :rules, :features, :program, :inputs, :expect]
-  defstruct [:name, :rules, :features, :program, :inputs, :expect, pins: %{}]
+  defstruct [:name, :rules, :features, :program, :inputs, :expect, pins: %{}, marks: []]
+
+  @typedoc """
+  The features of a program that its text cannot say, by relation as
+  the text declares it:
+
+    * `prefer:` — the columns each relation's preference groups by;
+    * `tiers:` — the tier of each of a relation's rules, in the order
+      the rules are written (rules of the relation alone);
+    * `witness:` — the columns of each relation that are witnesses.
+  """
+  @type marks :: [
+          prefer: %{String.t() => [String.t()]},
+          tiers: %{String.t() => [non_neg_integer()]},
+          witness: %{String.t() => [String.t()]}
+        ]
 
   @typedoc """
   What the semantics say of the case:
@@ -66,6 +83,7 @@ defmodule Herbrand.Conformance.Case do
           program: String.t(),
           inputs: Reference.rows(),
           expect: expect(),
-          pins: %{optional(atom()) => pin()}
+          pins: %{optional(atom()) => pin()},
+          marks: marks()
         }
 end

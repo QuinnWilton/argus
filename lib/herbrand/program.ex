@@ -343,26 +343,7 @@ defmodule Herbrand.Program do
   """
   @spec declarations(IR.Program.t()) :: %{IR.id() => %{String.t() => resolved()}}
   def declarations(%IR.Program{statements: statements}) do
-    state = flatten(statements)
-
-    instantiated =
-      for {[index | _], _spelled, _resolved} <- state.refs, into: %{}, do: {index, true}
-
-    # What no instance reached: each such component, as its own instance
-    # under a name no program can spell.
-    state =
-      statements
-      |> Enum.with_index()
-      |> Enum.reduce(state, fn
-        {%IR.Component{name: name}, index}, state when not is_map_key(instantiated, index) ->
-          init = %IR.Init{name: "?" <> name, component: name}
-          instantiate(state, "", top_instances(statements), %{}, {init, [index]}, [])
-
-        _other, state ->
-          state
-      end)
-
-    declared = declared(Enum.reverse(state.top) ++ Enum.reverse(state.instantiated))
+    {state, declared} = everywhere(statements)
 
     Enum.reduce(state.refs, %{}, fn {id, spelled, resolved}, acc ->
       found =
@@ -377,6 +358,60 @@ defmodule Herbrand.Program do
     end)
   end
 
+  @doc """
+  The relations behind every relation reference: by the id of the
+  statement that holds it, then by the reference as spelled, each
+  relation it resolves to as `instantiate/1` gives relations. A
+  top-level statement's reference resolves to one. A component's
+  resolves to one in each instance made of the component, which are
+  instances of one declaration unless the name is the component's own
+  in one and an enclosing scope's in another. A reference to no
+  declaration has no entry.
+
+  A component nothing instantiates is resolved as `declarations/1`
+  resolves it, and the same errors are raised.
+  """
+  @spec resolutions(IR.Program.t()) :: %{IR.id() => %{String.t() => [declared(), ...]}}
+  def resolutions(%IR.Program{statements: statements}) do
+    {state, declared} = everywhere(statements)
+
+    Enum.reduce(state.refs, %{}, fn {id, spelled, resolved}, acc ->
+      case declared do
+        %{^resolved => relation} ->
+          Map.update(acc, id, %{spelled => [relation]}, fn names ->
+            Map.update(names, spelled, [relation], &Enum.uniq(&1 ++ [relation]))
+          end)
+
+        _undeclared ->
+          acc
+      end
+    end)
+  end
+
+  # The flat program with what no instance reached resolved too: each
+  # such component as its own instance, under a name no program can
+  # spell. With it, every relation by its key.
+  defp everywhere(statements) do
+    state = flatten(statements)
+
+    instantiated =
+      for {[index | _], _spelled, _resolved} <- state.refs, into: %{}, do: {index, true}
+
+    state =
+      statements
+      |> Enum.with_index()
+      |> Enum.reduce(state, fn
+        {%IR.Component{name: name}, index}, state when not is_map_key(instantiated, index) ->
+          init = %IR.Init{name: "?" <> name, component: name}
+          instantiate(state, "", top_instances(statements), %{}, {init, [index]}, [])
+
+        _other, state ->
+          state
+      end)
+
+    {state, declared(Enum.reverse(state.top) ++ Enum.reverse(state.instantiated))}
+  end
+
   @typedoc """
   Where an instantiated statement came from: its statement's id in the
   program, and the instances it was made through, as the ids of their
@@ -385,24 +420,30 @@ defmodule Herbrand.Program do
   @type origin :: %{id: IR.id(), via: [IR.id()]}
 
   @typedoc """
+  A relation of the flat program: its declaration under the name it has
+  there (`key` is the name in lower case), with the id of the statement
+  that declares it and the instances it was made through.
+  """
+  @type declared :: %{
+          key: String.t(),
+          name: String.t(),
+          fields: [IR.Field.t()],
+          mode: IR.mode() | nil,
+          library: boolean(),
+          shared: boolean(),
+          prefer: [String.t()] | nil,
+          id: IR.id(),
+          via: [IR.id()]
+        }
+
+  @typedoc """
   A program with its components instantiated: every relation and type
   under the name it has in the flat program (`instance.relation`), and
   every rule, fact and directive of the top level and of each instance
   with its relation references rewritten to those names.
   """
   @type instantiated :: %{
-          relations: [
-            %{
-              key: String.t(),
-              name: String.t(),
-              fields: [IR.Field.t()],
-              mode: IR.mode() | nil,
-              library: boolean(),
-              shared: boolean(),
-              id: IR.id(),
-              via: [IR.id()]
-            }
-          ],
+          relations: [declared()],
           types: [{IR.TypeDecl.t(), origin()}],
           rules: [{IR.Rule.t(), origin()}],
           facts: [{IR.Fact.t(), origin()}],
@@ -606,6 +647,7 @@ defmodule Herbrand.Program do
           mode: mode,
           library: library,
           shared: declared.shared,
+          prefer: declared.prefer,
           id: [index],
           via: []
         }
@@ -738,7 +780,8 @@ defmodule Herbrand.Program do
       end
 
     state =
-      for {%IR.Relation{name: name, fields: fields, mode: mode, library: library}, id} <- members,
+      for {%IR.Relation{name: name, fields: fields, mode: mode, library: library} = declared, id} <-
+            members,
           reduce: state do
         state ->
           name = qualify(prefix, name)
@@ -752,6 +795,7 @@ defmodule Herbrand.Program do
             library: library,
             # Only a top-level relation is shared between programs.
             shared: false,
+            prefer: declared.prefer,
             id: id,
             via: via
           }
@@ -844,7 +888,7 @@ defmodule Herbrand.Program do
     end
   end
 
-  defp scoped_column({lattice, type}, scope) when lattice in [:min, :max],
+  defp scoped_column({lattice, type}, scope) when lattice in [:min, :max, :witness],
     do: {lattice, scoped_type(type, scope)}
 
   defp scoped_column(type, scope), do: scoped_type(type, scope)
@@ -929,7 +973,9 @@ defmodule Herbrand.Program do
 
   # A column's type with every name resolved: a primitive or a tuple of
   # them. A lattice column holds values of the type it merges.
-  defp data_type({lattice, type}, types) when lattice in [:min, :max], do: data_type(type, types)
+  defp data_type({lattice, type}, types) when lattice in [:min, :max, :witness],
+    do: data_type(type, types)
+
   defp data_type(type, types), do: data_type(type, types, [])
 
   defp data_type({:tuple, fields}, types, seen),

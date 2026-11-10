@@ -9,7 +9,9 @@ defmodule Herbrand.FlowLog.Emit do
   Only a whole program can be written. FlowLog's atoms are positional and
   its includes are files, so a unit that still holds a
   `Herbrand.IR.Include` or an atom with named arguments raises
-  `ArgumentError`: link it first (`Herbrand.Link`).
+  `ArgumentError`: link it first (`Herbrand.Link`). So does a program
+  that holds a preference or a witness column, which FlowLog's text has
+  no words for: lower it first (`Herbrand.Pass`).
 
   `files/2` writes linked programs as the tree of files their rule
   modules are: one file for each module, each `include` an `.include` of
@@ -334,6 +336,9 @@ defmodule Herbrand.FlowLog.Emit do
     end
   end
 
+  defp statement(%IR.Relation{name: name, prefer: by}, _id, _indent, _docs) when by != nil,
+    do: unlowered!("the relation `#{name}` has a preference")
+
   defp statement(%IR.Relation{name: name, fields: fields, mode: mode}, _id, indent, _docs) do
     fields = Enum.map_intersperse(fields, ", ", &[&1.name, ": ", column_type(&1.type)])
     [indent, ".decl ", name, "(", fields, ")", mode(mode), "\n"]
@@ -365,6 +370,9 @@ defmodule Herbrand.FlowLog.Emit do
   defp statement(%IR.Fact{relation: relation, args: args}, _id, indent, _docs),
     do: [indent, relation, "(", exprs(args), ").\n"]
 
+  defp statement(%IR.Rule{heads: [head | _], tier: tier}, _id, _indent, _docs) when tier != 0,
+    do: unlowered!("a rule of `#{head.relation}` is in tier #{tier} of a preference")
+
   defp statement(%IR.Rule{heads: heads, body: body}, _id, indent, _docs) do
     heads = Enum.map_intersperse(heads, ", ", &atom/1)
     body = Enum.map_intersperse(body, ",\n", &[indent, "  ", literal(&1)])
@@ -378,6 +386,14 @@ defmodule Herbrand.FlowLog.Emit do
   defp statement(%IR.Include{unit: unit}, _id, _indent, _docs) do
     raise ArgumentError,
           "the program still includes #{inspect(unit)}; only a linked program can be written"
+  end
+
+  # FlowLog's text spells no preference and no witness.
+  @spec unlowered!(String.t()) :: no_return()
+  defp unlowered!(what) do
+    raise ArgumentError,
+          "#{what}, which FlowLog's text does not spell; lower the program first " <>
+            "(`Herbrand.Pass.lower/2`)"
   end
 
   defp mode(nil), do: []
@@ -396,6 +412,7 @@ defmodule Herbrand.FlowLog.Emit do
 
   defp column_type({:min, type}), do: ["min<", type(type), ">"]
   defp column_type({:max, type}), do: ["max<", type(type), ">"]
+  defp column_type({:witness, _type}), do: unlowered!("a relation has a witness column")
   defp column_type(type), do: type(type)
 
   # argus's rules say `number` and `symbol`, FlowLog's aliases of `int32`

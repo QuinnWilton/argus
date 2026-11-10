@@ -278,6 +278,55 @@ defmodule Herbrand.Dl.PrinterTest do
     end
   end
 
+  describe "what FlowLog's text does not spell" do
+    test "a preference, a rule's tier and a witness column are written, and read back" do
+      source = """
+      .decl call(func: symbol, site: symbol) mutable
+      .input call
+      .decl site(func: symbol, at: symbol)
+      .decl first(func: symbol, len: min<number>, at: symbol)
+      .decl all(at: symbol)
+      site(f, s) :- call(f, s).
+      site(f, "") :- call(f, _), call(_, f).
+      all(s) :- site(_, s).
+      all("") :- call(_, _).
+      first(f, strlen(s), s) :- site(f, s).
+      """
+
+      marks = [
+        prefer: %{"site" => ["func"], "all" => []},
+        tiers: %{"site" => [0, 1], "all" => [0, 2]},
+        witness: %{"first" => ["at"]}
+      ]
+
+      parsed = Parser.parse_string!(source, includes: :keep)
+      marked = %{parsed | program: Herbrand.Conformance.mark(parsed.program, marks)}
+      module = Module.concat(__MODULE__, "M#{System.unique_integer([:positive])}")
+      printed = Printer.print(marked, module: module)
+
+      assert printed.source =~ "relation site(func: symbol, at: symbol), prefer: [by: [:func]]\n"
+      assert printed.source =~ "relation all(at: symbol), prefer: [by: []]\n"
+
+      assert printed.source =~
+               "relation first(func: symbol, len: min(number), at: witness(symbol))\n"
+
+      assert printed.source =~ ~s|rule all(""), tier: 2, do: call(_, _)\n|
+
+      assert printed.source =~ """
+               rule site(f, ""), tier: 1 do
+                 call(f, _)
+                 call(_, f)
+               end
+             """
+
+      [{^module, _beam}] = Code.compile_string(printed.source)
+      assert module.__herbrand__(:ir) == printed.unit
+
+      assert Link.link!(module) ==
+               Herbrand.Conformance.mark(Parser.parse_string!(source).program, marks)
+    end
+  end
+
   describe "values" do
     test "arithmetic keeps its tree" do
       assert rules("""

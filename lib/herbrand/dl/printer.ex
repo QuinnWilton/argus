@@ -608,7 +608,14 @@ defmodule Herbrand.Dl.Printer do
     mode = if mode, do: [", mode: ", inspect(mode)], else: []
     library = if relation.library, do: ", library: true", else: []
     shared = if relation.shared, do: ", shared: true", else: []
-    {relation, ["relation ", name, "(", columns, ")", mode, library, shared, "\n"], []}
+
+    prefer =
+      case relation.prefer do
+        nil -> []
+        by -> [", prefer: [by: [", Enum.map_intersperse(by, ", ", &[":", &1]), "]]"]
+      end
+
+    {relation, ["relation ", name, "(", columns, ")", mode, library, shared, prefer, "\n"], []}
   end
 
   defp statement(%IR.TypeDecl{name: name, kind: kind, type: type} = decl, entry, ctx) do
@@ -714,6 +721,9 @@ defmodule Herbrand.Dl.Printer do
 
     comments = literal_comments(entry, length(body), ctx)
     lines = Enum.map(body, &literal(&1, :line, ctx, entry.start))
+    extends = if rule.extends_input, do: ", extends_input: true", else: []
+    tier = if rule.tier == 0, do: [], else: [", tier: ", Integer.to_string(rule.tier)]
+    head_text = [head_text, extends, tier]
     oneline = IO.iodata_to_binary(["rule ", head_text, ", do: ", lines])
 
     text =
@@ -1070,6 +1080,7 @@ defmodule Herbrand.Dl.Printer do
   defp column_type({lattice, type}, ctx, line) when lattice in [:min, :max],
     do: [Atom.to_string(lattice), "(", type(type, ctx, line), ")"]
 
+  defp column_type({:witness, type}, ctx, line), do: ["witness(", type(type, ctx, line), ")"]
   defp column_type(type, ctx, line), do: type(type, ctx, line)
 
   defp type({:named, name}, ctx, line), do: type_name(name, ctx, line)

@@ -74,6 +74,65 @@ defmodule Herbrand.Rules do
   `Herbrand.Program` (`H008`): it would be empty in every solve, which
   is what a declaration left out of step looks like.
 
+  ## Preference
+
+  A relation often has a good way to find a row and a fallback for
+  where the good way finds none: the call site a wait happens at, and
+  an empty site where no call is in hand. `prefer:` says so once, on
+  the relation, where a negation in each fallback rule would say it
+  again:
+
+      relation wait_site(func: symbol, mod: symbol, site: symbol),
+        prefer: [by: [:func, :mod]]
+
+      rule wait_site(f, m, id), do: sync_site(f, m, id)
+
+      rule wait_site(f, m, ""), tier: 1 do
+        waits_on(f, m)
+      end
+
+  `by:` names the columns that say which rows compete: the rows that
+  agree on them are one group (`by: []` makes one group of every row).
+  Each rule is in a tier, 0 unless it says `tier: n`, and facts are in
+  tier 0. Of the rows the rules derive for a group, the relation holds
+  those of the earliest tier that derives any: every site `sync_site`
+  knows, and the empty one only for a pair it knows none for. Tiers
+  are not a lattice and rows of one tier never compete, so a group may
+  hold several rows.
+
+  A relation with a preference is not derived inside a recursion, has
+  no lattice column and is no input (`Herbrand.Check`, `H070` to
+  `H074`). `Herbrand.Pass.Prefer` lowers it to negations for an engine
+  that does not hold preferences.
+
+  ## Witnesses
+
+  A lattice column keeps the least or greatest value of a group and
+  forgets which row gave it. A column typed `witness(type)` remembers:
+
+      relation nearest(root: symbol, func: symbol, depth: min(number), via: witness(symbol))
+
+      rule nearest(r, r, 0, r), do: root(r)
+
+      rule nearest(r, h, d + 1, g) do
+        nearest(root: r, func: g, depth: d)
+        call_edge(g, h)
+      end
+
+  The relation holds one row for each value of its other columns
+  (`root` and `func` here), as any lattice relation does: of the rows
+  derived for them, the one with the best lattice value, and among
+  those with that value, the one whose witnesses are least, compared
+  in the order the columns are declared. Which row is found first
+  never matters. Witnesses are of numbers or strings.
+
+  Inside the recursion that derives the relation a witness is not
+  final, so a rule there may only carry it: every witness of an atom
+  into the same witness of the head, with the head's lattice value the
+  atom's, or that plus or minus a constant (`H082`). A rule after the
+  recursion reads witnesses as any column. `Herbrand.Pass.Witness`
+  lowers them for an engine whose lattices are of one column.
+
   ## Statements
 
     * `include Some.Module` — that module's statements, in this place. The
@@ -89,8 +148,11 @@ defmodule Herbrand.Rules do
       declared with (`Herbrand.Nominal`), since those programs are
       written against them. `shared: true` says the relation is declared
       once for the program whose rules derive it and for the programs
-      that read what that one wrote (see "A shared relation" below). An
-      `@doc` just before it is the relation's, not a function's.
+      that read what that one wrote (see "A shared relation" below).
+      `prefer: [by: [:field, ...]]` gives the relation a preference, and
+      a column typed `witness(type)` is carried with the relation's
+      lattice value (see "Preference" and "Witnesses" below). An `@doc`
+      just before it is the relation's, not a function's.
     * `type Name :: record(field: type, ...)` — a named type. A name is
       written as the program declares it: `EtsTable`, or `ets_table`.
       `type func_id :: subtype(symbol)` declares a nominal subtype: the
@@ -103,7 +165,9 @@ defmodule Herbrand.Rules do
       literal` for a one-line body, `rule [head, head] do ... end` for
       several heads. `rule head, extends_input: true do ... end` says the
       rule adds rows to an input relation on purpose, which is otherwise
-      a warning; say why in a comment above it.
+      a warning; say why in a comment above it. `rule head, tier: 1 do
+      ... end` puts the rule in a later tier of its relation's
+      preference.
     * `fact name(args)`, and `facts name: [{...}, {...}]` for consecutive
       rows of one relation. Both are the same facts in the same order.
     * `component Name do ... end` and `component Name, extends: Parent do
@@ -328,7 +392,7 @@ defmodule Herbrand.Rules do
 
     {mode, library?, shared?} =
       with true <- Keyword.keyword?(opts),
-           [] <- Keyword.keys(opts) -- [:mode, :library, :shared],
+           [] <- Keyword.keys(opts) -- [:mode, :library, :shared, :prefer],
            true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
            mode when mode in [nil, :mutable, :static, :append] <- Keyword.get(opts, :mode),
            library? when is_boolean(library?) <- Keyword.get(opts, :library, false),
@@ -339,7 +403,28 @@ defmodule Herbrand.Rules do
           fail(
             env,
             "a relation's options are `mode: :mutable` (or `:static`, `:append`), " <>
-              "`library: true` and `shared: true`, not `#{Macro.to_string(opts)}`"
+              "`library: true`, `shared: true` and `prefer: [by: [...]]`, not " <>
+              "`#{Macro.to_string(opts)}`"
+          )
+      end
+
+    prefer =
+      case Keyword.fetch(opts, :prefer) do
+        :error ->
+          nil
+
+        {:ok, [by: by]} when is_list(by) ->
+          if not Enum.all?(by, &is_atom/1) do
+            fail(env, "`by:` names columns, as `by: [:from, :to]`, not `#{Macro.to_string(by)}`")
+          end
+
+          Enum.map(by, &field_name(&1, env))
+
+        {:ok, other} ->
+          fail(
+            env,
+            "a preference is written `prefer: [by: [:column, ...]]`, not " <>
+              "`prefer: #{Macro.to_string(other)}`"
           )
       end
 
@@ -376,7 +461,8 @@ defmodule Herbrand.Rules do
             fields: fields,
             mode: mode,
             library: library?,
-            shared: shared?
+            shared: shared?,
+            prefer: prefer
           },
           env,
           doc: true
@@ -528,37 +614,48 @@ defmodule Herbrand.Rules do
   States a rule: `rule head do ... end` with one body literal per line,
   `rule head, do: literal`, or `rule [head, head] do ... end`.
   """
-  defmacro rule(heads, do: body), do: rule(heads, false, body, __CALLER__)
-
-  defmacro rule(heads, extends_input: extends?, do: body) when is_boolean(extends?),
-    do: rule(heads, extends?, body, __CALLER__)
-
-  defmacro rule(_heads, other) do
-    fail(
-      __CALLER__,
-      "a rule is written `rule head do ... end`, not with `#{Macro.to_string(other)}`"
-    )
+  defmacro rule(heads, opts) do
+    case Keyword.keyword?(opts) && Keyword.pop_first(opts, :do, :none) do
+      {body, opts} when body != :none -> rule(heads, opts, body, __CALLER__)
+      _other -> not_a_rule(opts, __CALLER__)
+    end
   end
 
   @doc """
-  States a rule that derives rows of an input relation on purpose:
-  `rule head, extends_input: true do ... end`, or in one line `rule head,
-  extends_input: true, do: literal`.
+  States a rule with options: `rule head, extends_input: true do ... end`
+  for one that derives rows of an input relation on purpose, `rule head,
+  tier: 1 do ... end` for one in a later tier of its relation's
+  preference. In one line: `rule head, tier: 1, do: literal`.
   """
   defmacro rule(heads, opts, do: body) do
-    case opts do
-      [extends_input: extends?] when is_boolean(extends?) ->
-        rule(heads, extends?, body, __CALLER__)
+    if Keyword.keyword?(opts),
+      do: rule(heads, opts, body, __CALLER__),
+      else: not_a_rule(opts, __CALLER__)
+  end
 
-      other ->
+  @spec not_a_rule(term(), Macro.Env.t()) :: no_return()
+  defp not_a_rule(other, env) do
+    fail(env, "a rule is written `rule head do ... end`, not with `#{Macro.to_string(other)}`")
+  end
+
+  defp rule_options(opts, env) do
+    with [] <- Keyword.keys(opts) -- [:extends_input, :tier],
+         true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
+         extends? when is_boolean(extends?) <- Keyword.get(opts, :extends_input, false),
+         tier when is_integer(tier) and tier >= 0 <- Keyword.get(opts, :tier, 0) do
+      {extends?, tier}
+    else
+      _other ->
         fail(
-          __CALLER__,
-          "a rule's only option is `extends_input: true`, not `#{Macro.to_string(other)}`"
+          env,
+          "a rule's options are `extends_input: true` and `tier: n` (a whole number, 0 " <>
+            "the earliest), not `#{Macro.to_string(opts)}`"
         )
     end
   end
 
-  defp rule(heads, extends_input?, body, env) do
+  defp rule(heads, opts, body, env) do
+    {extends_input?, tier} = rule_options(opts, env)
     line = env.line
     heads = if is_list(heads), do: heads, else: [heads]
     if heads == [], do: fail(env, "a rule has at least one head")
@@ -582,7 +679,7 @@ defmodule Herbrand.Rules do
       end
 
     {body, trees} = Enum.unzip(literals)
-    rule = %IR.Rule{heads: heads, body: body, extends_input: extends_input?}
+    rule = %IR.Rule{heads: heads, body: body, extends_input: extends_input?, tier: tier}
     check_rule(rule, env)
     push(rule, env, lines: [{[], line} | head_lines] ++ literal_lines(trees, []))
   end
@@ -762,6 +859,8 @@ defmodule Herbrand.Rules do
   defp column_type({lattice, _meta, [type]}, env) when lattice in [:min, :max],
     do: {lattice, type(type, env)}
 
+  defp column_type({:witness, _meta, [type]}, env), do: {:witness, type(type, env)}
+
   defp column_type(type, env), do: type(type, env)
 
   defp type({name, _meta, context}, _env)
@@ -775,6 +874,9 @@ defmodule Herbrand.Rules do
 
   defp type({lattice, _meta, [_type]}, env) when lattice in [:min, :max],
     do: fail(env, "`#{lattice}(...)` is a column's lattice, not a type")
+
+  defp type({:witness, _meta, [_type]}, env),
+    do: fail(env, "`witness(...)` is a column beside a lattice column, not a type")
 
   defp type(name, env), do: {:named, type_name(name, env)}
 

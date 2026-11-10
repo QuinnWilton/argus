@@ -84,9 +84,58 @@ defmodule Herbrand.Conformance do
   @spec rules() :: [String.t()]
   def rules, do: cases() |> Enum.flat_map(& &1.rules) |> Enum.uniq() |> Enum.sort()
 
-  @doc "The program a case spells."
+  @doc "The program a case spells: its text, parsed, with its marks (`mark/2`)."
   @spec program(Case.t()) :: IR.Program.t()
-  def program(%Case{program: text}), do: Parser.parse_string!(text).program
+  def program(%Case{program: text, marks: marks}),
+    do: mark(Parser.parse_string!(text).program, marks)
+
+  @doc """
+  A program with the features put on it that FlowLog's text does not
+  spell (`t:Herbrand.Conformance.Case.marks/0`): a relation's preference,
+  its rules' tiers, and which of its columns are witnesses. A relation is
+  named as its declaration names it, in a component or out of one, and a
+  rule is a relation's when its first head, as spelled, is that name.
+  """
+  @spec mark(IR.Program.t(), Case.marks()) :: IR.Program.t()
+  def mark(%IR.Program{} = program, []), do: program
+
+  def mark(%IR.Program{statements: statements}, marks) do
+    prefer = Keyword.get(marks, :prefer, %{})
+    witness = Keyword.get(marks, :witness, %{})
+    {statements, left} = mark(statements, prefer, witness, Keyword.get(marks, :tiers, %{}))
+
+    case for({name, [_ | _]} <- left, do: name) do
+      [] -> %IR.Program{statements: statements}
+      names -> raise ArgumentError, "more tiers than rules are given for #{inspect(names)}"
+    end
+  end
+
+  defp mark(statements, prefer, witness, tiers) do
+    Enum.map_reduce(statements, tiers, fn
+      %IR.Component{body: body} = component, tiers ->
+        {body, tiers} = mark(body, prefer, witness, tiers)
+        {%{component | body: body}, tiers}
+
+      %IR.Relation{name: name, fields: fields} = relation, tiers ->
+        columns = Map.get(witness, name, [])
+
+        fields =
+          Enum.map(fields, fn field ->
+            if field.name in columns, do: %{field | type: {:witness, field.type}}, else: field
+          end)
+
+        {%{relation | fields: fields, prefer: Map.get(prefer, name)}, tiers}
+
+      %IR.Rule{heads: [%IR.Atom{relation: name} | _]} = rule, tiers ->
+        case tiers do
+          %{^name => [tier | rest]} -> {%{rule | tier: tier}, Map.put(tiers, name, rest)}
+          _none -> {rule, tiers}
+        end
+
+      other, tiers ->
+        {other, tiers}
+    end)
+  end
 
   @doc """
   The reference engine's answer (`Herbrand.Reference.solve/3`) as a

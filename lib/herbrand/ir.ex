@@ -76,8 +76,12 @@ defmodule Herbrand.IR do
   """
   @type type :: primitive() | {:named, String.t()} | {:tuple, [{String.t(), type()}]}
 
-  @typedoc "A column's type: a plain type, or a lattice keeping the least or greatest value."
-  @type column_type :: type() | {:min, type()} | {:max, type()}
+  @typedoc """
+  A column's type: a plain type, a lattice keeping the least or greatest
+  value, or a witness: a value carried with the relation's lattice
+  value, from the row that gave it.
+  """
+  @type column_type :: type() | {:min, type()} | {:max, type()} | {:witness, type()}
 
   @typedoc "How an input relation may change between solves."
   @type mode :: :mutable | :static | :append
@@ -170,17 +174,22 @@ defmodule Herbrand.IR do
     the program that derives it and for the programs that read what
     that one wrote: in a program that derives it, it is as any derived
     relation, and in one that does not, the linker makes it an input
-    (`Herbrand.Link`).
+    (`Herbrand.Link`). `prefer` names the columns a preference groups
+    the relation's rows by (`[]` for one group of them all), or is `nil`
+    for a relation that keeps every row: among the rows of one group,
+    the relation holds those of the earliest tier that derives any
+    (`Herbrand.IR.Rule`); FlowLog's text has no word for it.
     """
     @enforce_keys [:name, :fields]
-    defstruct [:name, :fields, mode: nil, library: false, shared: false]
+    defstruct [:name, :fields, mode: nil, library: false, shared: false, prefer: nil]
 
     @type t :: %__MODULE__{
             name: String.t(),
             fields: [Herbrand.IR.Field.t()],
             mode: Herbrand.IR.mode() | nil,
             library: boolean(),
-            shared: boolean()
+            shared: boolean(),
+            prefer: [String.t()] | nil
           }
   end
 
@@ -204,15 +213,20 @@ defmodule Herbrand.IR do
     @moduledoc """
     A rule: one or more heads, each derived from the body, a conjunction of
     literals. `extends_input` says the rule derives rows of an input
-    relation on purpose; FlowLog's text has no word for it.
+    relation on purpose; FlowLog's text has no word for it. `tier` is
+    the rule's place in the preference of the relations it derives
+    (`Herbrand.IR.Relation`): a row of a later tier stands only where no
+    earlier tier derives a row of its group. It is 0, the earliest,
+    unless the rule says.
     """
     @enforce_keys [:heads, :body]
-    defstruct [:heads, :body, extends_input: false]
+    defstruct [:heads, :body, extends_input: false, tier: 0]
 
     @type t :: %__MODULE__{
             heads: [Herbrand.IR.Atom.t(), ...],
             body: [Herbrand.IR.literal(), ...],
-            extends_input: boolean()
+            extends_input: boolean(),
+            tier: non_neg_integer()
           }
   end
 

@@ -101,11 +101,12 @@ defmodule Herbrand.Pass.Instantiate do
       fields: Enum.map(fields, &%{&1 | type: column(&1.type, rename)}),
       mode: relation.mode,
       library: relation.library,
-      shared: relation.shared
+      shared: relation.shared,
+      prefer: relation.prefer
     }
   end
 
-  defp column({lattice, type}, rename) when lattice in [:min, :max],
+  defp column({lattice, type}, rename) when lattice in [:min, :max, :witness],
     do: {lattice, type(type, rename)}
 
   defp column(type, rename), do: type(type, rename)

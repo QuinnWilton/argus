@@ -496,6 +496,35 @@ defmodule Herbrand.ProgramTest do
              }
     end
 
+    test "a reference resolves to each relation it names, in every instance" do
+      resolutions =
+        Program.resolutions(
+          Parser.parse_string!("""
+          .decl edge(from: symbol, to: symbol)
+          .comp Walk {
+            .decl seen(func: symbol)
+            seen(f) :- edge(f, _), missing(f).
+          }
+          .init near = Walk
+          .init far = Walk
+          far.seen(f) :- near.seen(f).
+          """).program
+        )
+
+      named = fn id, spelled ->
+        Enum.sort(for relation <- resolutions[id][spelled], do: relation.name)
+      end
+
+      # A component's reference names one relation in each instance, each
+      # an instance of the one declaration.
+      assert named.([1, 1], "seen") == ["far.seen", "near.seen"]
+      assert [[1, 0]] = Enum.uniq(for relation <- resolutions[[1, 1]]["seen"], do: relation.id)
+      assert named.([1, 1], "edge") == ["edge"]
+      refute is_map_key(resolutions[[1, 1]], "missing")
+      assert named.([4], "far.seen") == ["far.seen"]
+      assert [%{prefer: nil, fields: [%{name: "func"}]}] = resolutions[[4]]["near.seen"]
+    end
+
     test "a component's statement resolves in its instances, shadowing a global" do
       assert declarations("""
              .decl decides(func: symbol, site: symbol)
