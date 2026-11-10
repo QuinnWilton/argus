@@ -50,18 +50,17 @@ defmodule Argus.Graph.Programs do
           | atom()
           | {:custom, Path.t()}
 
+  # The stages' programs by name, each with its file under the rules'
+  # root (`Argus.Staged.programs/0`).
+  @stage_programs Map.new(Argus.Staged.programs())
+
   @doc "The file a program's solve runs, or an error for an unknown analysis."
   @spec rules_path(program()) :: {:ok, Path.t()} | {:error, term()}
-  def rules_path(:stage0), do: {:ok, Argus.Analysis.stage0_rules_path()}
-  def rules_path(:points_to), do: {:ok, Argus.Analysis.points_to_rules_path()}
-  def rules_path(:points_to_selective), do: {:ok, Argus.Analysis.points_to_selective_rules_path()}
-
-  def rules_path(:points_to_field_insensitive),
-    do: {:ok, Argus.Analysis.points_to_field_insensitive_rules_path()}
-
-  def rules_path(:values), do: {:ok, Argus.Analysis.values_rules_path()}
-  def rules_path(:values_unknown), do: {:ok, Argus.Analysis.values_unknown_rules_path()}
   def rules_path({:custom, path}), do: {:ok, Path.expand(path)}
+
+  def rules_path(program) when is_map_key(@stage_programs, program),
+    do: {:ok, Argus.Dl.path(Map.fetch!(@stage_programs, program))}
+
   def rules_path(analysis) when is_atom(analysis), do: Catalog.rules_path(analysis)
 
   @typedoc """
@@ -137,9 +136,8 @@ defmodule Argus.Graph.Programs do
 
   defquery :program_files, key: program do
     # Which file an analysis's program is: its module's to say.
-    if is_atom(program) and
-         program not in [:stage0, :points_to, :points_to_selective, :points_to_field_insensitive],
-       do: _ = Runtime.query(db, :analysis_code, program)
+    if is_atom(program) and not is_map_key(@stage_programs, program),
+      do: _ = Runtime.query(db, :analysis_code, program)
 
     with {:ok, path} <- rules_path(program) do
       tree = tree(program)

@@ -20,8 +20,10 @@ defmodule Argus.Graph.Solve do
     * `analysis_inputs({program, analysis})` — the digest of each file
       the analysis's program reads: a stage's output from the stage (and
       only the stages it reads are demanded: an analysis that reads
-      neither never waits for one, nor degrades with it), any other
-      relation from `relation` (`Argus.Graph.Relations`).
+      neither never waits for one, nor degrades with it), a relation
+      of the schema from `relation` (`Argus.Graph.Relations`). An input
+      that is neither is an `Argus.MissingRelationError`, as its missing
+      file is to a solve over a facts directory, never an empty relation.
     * `solve({program, analysis})` — the analysis's outputs, each file
       by its digest in the blob store: one `Argus.FlowLog.Solve`, keyed
       by the program's digest and its inputs', and committed (on a
@@ -46,13 +48,10 @@ defmodule Argus.Graph.Solve do
 
   alias Argus.FlowLog.Solve
   alias Argus.Graph.{Programs, Relations}
+  alias Argus.Staged
   alias Argus.Stages
   alias Roux.Blob
   alias Roux.Runtime
-
-  @stage0_files MapSet.new(Argus.Analysis.stage0_relations(), &(&1 <> ".facts"))
-  @points_to_files MapSet.new(Argus.Analysis.points_to_relations(), &(&1 <> ".facts"))
-  @values_files MapSet.new(Argus.Analysis.values_relations(), &(&1 <> ".facts"))
 
   defquery :stage, key: {program, stage}, store: :blob, transient: &match?({:error, _}, &1) do
     case stage do
@@ -131,49 +130,57 @@ defmodule Argus.Graph.Solve do
     end
   end
 
-  # Where one input file of an analysis comes from, by its digest.
+  # Where one input file of a program comes from, by its digest: the
+  # stage that publishes it (`Argus.Staged`, read off the stages'
+  # programs), or the program's facts.
   defp input(db, program, relation, file) do
-    cond do
-      MapSet.member?(@stage0_files, file) ->
-        case Runtime.query(db, :stage_output, {program, :stage0, file}) do
-          {:ok, digest} -> {:ok, {:cas, digest}}
-          # Every analysis degrades with the call graph's own reason.
-          {:error, reason} -> {:error, reason}
-        end
-
-      MapSet.member?(@points_to_files, file) ->
-        case Runtime.query(db, :stage_output, {program, :points_to, file}) do
-          {:ok, digest} -> {:ok, {:cas, digest}}
-          {:error, {:points_to, _}} = error -> error
-          {:error, reason} -> {:error, {:points_to, reason}}
-        end
-
-      MapSet.member?(@values_files, file) ->
-        case Runtime.query(db, :stage_output, {program, :values, file}) do
-          {:ok, digest} -> {:ok, {:cas, digest}}
-          {:error, {:values, _}} = error -> error
-          {:error, reason} -> {:error, {:values, reason}}
-        end
-
-      true ->
-        relation_input(db, program, relation)
+    case Staged.stage_of_file(file) do
+      {:ok, stage} -> stage_input(db, program, stage, file)
+      :error -> relation_input(db, program, relation, file)
     end
   end
 
-  # A relation of the program's facts. One no argus module names holds
-  # no fact, and is empty; an in-process one is extracted for the
-  # program that reads it (`Argus.Graph.Relations`).
-  defp relation_input(db, program, name) do
-    case existing_atom(name) do
-      nil -> {:ok, {:relation, name, "empty"}}
-      relation -> {:ok, {:relation, relation, Runtime.query(db, :relation, {program, relation})}}
+  defp stage_input(db, program, stage, file) do
+    case {stage, Runtime.query(db, :stage_output, {program, stage, file})} do
+      {_stage, {:ok, digest}} -> {:ok, {:cas, digest}}
+      # Every analysis degrades with the call graph's own reason.
+      {:stage0, {:error, reason}} -> {:error, reason}
+      {stage, {:error, {stage, _}} = error} -> error
+      {stage, {:error, reason}} -> {:error, {stage, reason}}
     end
   end
 
-  defp existing_atom(name) do
-    String.to_existing_atom(name)
+  # A relation of the program's facts: one the schema declares, which
+  # holds the rows the program's modules have for it, none when they
+  # have none; an in-process one is extracted for the program that reads
+  # it (`Argus.Graph.Relations`).
+  #
+  # An input that is neither a stage's nor the schema's is nobody's to
+  # write: a staged relation its stage does not publish, or a name
+  # misspelled. A facts directory has no file for it and its solve says
+  # so (`Argus.FlowLog.run/3`); here it would have been an empty
+  # relation, and the rules reading it silently without rows. So it is
+  # the same error.
+  defp relation_input(db, program, name, file) do
+    case schema_relation(name) do
+      {:ok, relation} ->
+        {:ok, {:relation, relation, Runtime.query(db, :relation, {program, relation})}}
+
+      :error ->
+        {:error, %Argus.MissingRelationError{relation: name, path: file, reason: :unwritten}}
+    end
+  end
+
+  defp schema_relation(name) do
+    relation = String.to_existing_atom(name)
+
+    # Its columns alone: whether the schema has it reads none of its prose.
+    case Argus.Schema.columns(relation) do
+      {:ok, _columns} -> {:ok, relation}
+      :error -> :error
+    end
   rescue
-    ArgumentError -> nil
+    ArgumentError -> :error
   end
 
   defquery :solve, key: {program, analysis}, store: :blob, transient: &match?({:error, _}, &1) do
@@ -259,9 +266,7 @@ defmodule Argus.Graph.Solve do
   # one pass.
   defp placed(db, program, inputs) do
     relations =
-      for {_name, _file, {:relation, relation, digest}} <- inputs,
-          is_atom(relation),
-          do: {relation, digest}
+      for {_name, _file, {:relation, relation, digest}} <- inputs, do: {relation, digest}
 
     with {:ok, files} <- Relations.files(db, program, relations) do
       {:ok,
@@ -270,11 +275,8 @@ defmodule Argus.Graph.Solve do
            :ok = present!(db, program, file, digest)
            {name, source, identity(source)}
 
-         {name, _file, {:relation, relation, _digest} = source} when is_atom(relation) ->
+         {name, _file, {:relation, relation, _digest} = source} ->
            {name, {:cas, Map.fetch!(files, relation)}, identity(source)}
-
-         {name, _file, {:relation, _unknown, _digest} = source} ->
-           {name, {:fill, &File.write(&1, "")}, identity(source)}
        end)}
     end
   end
@@ -288,13 +290,7 @@ defmodule Argus.Graph.Solve do
     store = db.blob
 
     unless Blob.member?(store, digest) do
-      stage =
-        cond do
-          MapSet.member?(@stage0_files, file) -> :stage0
-          MapSet.member?(@values_files, file) -> :values
-          true -> :points_to
-        end
-
+      {:ok, stage} = Staged.stage_of_file(file)
       _ = Runtime.untracked(fn -> Runtime.query(db, :stage, {program, stage}) end)
 
       unless Blob.member?(store, digest) do

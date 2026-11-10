@@ -18,7 +18,11 @@ defmodule Argus.Graph.Relations do
       comes out equal here, and nothing that reads it runs. A layer-3
       relation (a prior, `Argus.Priors`) is the `priors` input's text,
       a layer-4 one (`Argus.Schema.Project`) the `project` input's; one
-      no module has rows for is the empty relation.
+      no module has rows for is the empty relation. Only a relation the
+      schema declares has a digest: any other name is an `ArgumentError`,
+      never an empty relation, since nothing would ever write its rows
+      (`Argus.Graph.Solve` answers a program that reads one with an
+      `Argus.MissingRelationError`).
 
   A relation's file is the concatenation of its modules' chunks, in the
   program's order, and never exists until a solve that is not kept
@@ -93,9 +97,19 @@ defmodule Argus.Graph.Relations do
   # its relations' prose.
   defp layer(relation) do
     case Argus.Schema.fetch(relation) do
-      {:ok, %{layer: 3}} -> {:input, :priors}
-      {:ok, %{layer: 4}} -> {:input, :project}
-      _ -> :facts
+      {:ok, %{layer: 3}} ->
+        {:input, :priors}
+
+      {:ok, %{layer: 4}} ->
+        {:input, :project}
+
+      {:ok, %{layer: layer}} when layer in [1, 2] ->
+        :facts
+
+      :error ->
+        raise ArgumentError,
+              "#{inspect(relation)} is not a relation of Argus.Schema: it has no rows to " <>
+                "read, and is not an empty relation either"
     end
   end
 

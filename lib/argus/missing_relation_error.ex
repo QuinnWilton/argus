@@ -12,6 +12,12 @@ defmodule Argus.MissingRelationError do
   findings without a word. This error names the file and the relation
   instead.
 
+  The query graph has no directory to find a file missing from, and
+  the same hole: a program that reads an input which is neither a
+  relation of `Argus.Schema` nor one a stage publishes (`Argus.Staged`)
+  reads what nothing writes. That is this error too, with the reason
+  `:unwritten` and the file the program would read (`Argus.Graph.Solve`).
+
   Returned as `{:error, %Argus.MissingRelationError{}}` where a reader
   answers with tagged tuples, raised where it answers with a value.
   """
@@ -20,15 +26,23 @@ defmodule Argus.MissingRelationError do
 
   @typedoc """
   The relation (its name, as its file is named), the file, and why it
-  could not be read (`:enoent` when it is not there).
+  could not be read (`:enoent` when it is not there, `:unwritten` when
+  nothing would ever write it).
   """
   @type t :: %__MODULE__{
           relation: String.t(),
           path: Path.t(),
-          reason: File.posix() | :badarg | :terminated | :system_limit
+          reason: File.posix() | :badarg | :terminated | :system_limit | :unwritten
         }
 
   @impl true
+  def message(%__MODULE__{relation: relation, path: path, reason: :unwritten}) do
+    "the #{relation} relation (#{path}) is an input nothing writes: it is not a relation " <>
+      "of Argus.Schema, and no stage publishes it. It is not read as an empty relation: a " <>
+      "program that reads it would find no rows and say nothing. Check the name, or " <>
+      "output it from the stage that derives it"
+  end
+
   def message(%__MODULE__{relation: relation, path: path, reason: reason}) do
     "the #{relation} relation's file could not be read (#{:file.format_error(reason)}): " <>
       "#{path}. Every writer of a facts or output directory leaves a file for each of its " <>
