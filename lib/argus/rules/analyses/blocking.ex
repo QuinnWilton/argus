@@ -294,14 +294,10 @@ defmodule Argus.Rules.Analyses.Blocking do
   Anchor a chain at the call instruction that starts it. If the first edge has no
   instruction, such as a passed closure, anchor at the function.
   """
-  relation chain_at(from: symbol, to: symbol, site: instr_id)
+  relation chain_at(from: symbol, to: symbol, site: instr_id), prefer: [by: [:from, :to]]
 
   rule chain_at(from, to, id), do: chain_site(from, to, id)
-
-  rule chain_at(from, to, "") do
-    nested_call_chain(from: from, to: to)
-    not chain_site(from: from, to: to)
-  end
+  rule chain_at(from, to, ""), tier: 1, do: nested_call_chain(from: from, to: to)
 
   # Each chain at its first call, "tag" when a hop on it exists only by
   # tag attribution, "static" otherwise.
