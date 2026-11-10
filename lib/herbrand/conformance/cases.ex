@@ -218,6 +218,24 @@ defmodule Herbrand.Conformance.Cases do
         {:ok, %{"root" => [["d"]], "not_to_b" => [["b"], ["d"]]}}
       ),
       c(
+        "two strata that join a relation with itself each read it whole",
+        ~w[negation.absent rule.atom],
+        [:negation],
+        """
+        .decl a(x: number) mutable
+        .input a
+        .decl b(x: number, y: symbol) mutable
+        .input b
+        .decl n(x: number, y: number, z: symbol)
+        n(-1, y, z) :- b(_, z), b(y, z).
+        .decl out(x: number)
+        .output out
+        out(x) :- a(x), b(y, z), b(_, z), !n(x, y, z).
+        """,
+        %{"a" => [[-1], [0], [7]], "b" => [[2, "b"], [3, "c"]]},
+        {:ok, %{"out" => [[0], [7]]}}
+      ),
+      c(
         "a negation reads the whole of a relation solved in an earlier stratum",
         ~w[negation.stratified],
         [:negation, :recursion],
