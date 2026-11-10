@@ -479,25 +479,26 @@ defmodule Herbrand.Program do
             Map.has_key?(linked.inputs, output),
           do: output
 
-    reach(
-      Enum.flat_map(seeds, &Map.get(deriving, &1, [])),
-      rules,
-      deriving,
-      MapSet.new(),
-      MapSet.new(seeds)
-    )
+    # Plain maps as sets: dialyzer reads a `MapSet` threaded through this
+    # recursion as a broken opaque term.
+    seeds
+    |> Enum.flat_map(&Map.get(deriving, &1, []))
+    |> reach(rules, deriving, %{}, Map.from_keys(seeds, true))
+    |> Map.keys()
+    |> MapSet.new()
   end
 
+  @spec reach([non_neg_integer()], tuple(), map(), map(), map()) :: map()
   defp reach([], _rules, _deriving, _done, needed), do: needed
 
   defp reach([index | rest], rules, deriving, done, needed) do
-    if MapSet.member?(done, index) do
+    if is_map_key(done, index) do
       reach(rest, rules, deriving, done, needed)
     else
       body = elem(rules, index).body
-      needed = Enum.reduce(body, needed, &MapSet.put(&2, &1))
+      needed = Enum.reduce(body, needed, &Map.put(&2, &1, true))
       next = Enum.flat_map(body, &Map.get(deriving, &1, []))
-      reach(next ++ rest, rules, deriving, MapSet.put(done, index), needed)
+      reach(next ++ rest, rules, deriving, Map.put(done, index, true), needed)
     end
   end
 end
