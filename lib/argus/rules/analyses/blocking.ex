@@ -382,21 +382,16 @@ defmodule Argus.Rules.Analyses.Blocking do
     id != ""
   end
 
-  rule chain_found(
-         from: mod,
-         to: to,
-         kind: "cast",
-         depth: 1,
-         inferred: "",
-         caller_ms: 0,
-         downstream_ms: 0,
-         site: id
-       ) do
-    cast_call_site(mod, to, id)
-  end
+  @doc """
+  Anchor a blocking cast handler at each such call. A wait only a closure or a fun
+  handed on makes has no site of its own, and is anchored at the handler, the site
+  empty.
+  """
+  relation cast_at(mod: symbol, to: symbol, site: instr_id), prefer: [by: [:mod, :to]]
 
-  # A wait only a closure or a fun handed on makes has no site of its own,
-  # and is anchored at the handler.
+  rule cast_at(mod, to, id), do: cast_call_site(mod, to, id)
+  rule cast_at(mod, to, ""), tier: 1, do: blocking_cast_handler(mod: mod, to: to)
+
   rule chain_found(
          from: mod,
          to: to,
@@ -405,10 +400,9 @@ defmodule Argus.Rules.Analyses.Blocking do
          inferred: "",
          caller_ms: 0,
          downstream_ms: 0,
-         site: ""
+         site: site
        ) do
-    blocking_cast_handler(mod: mod, to: to)
-    not cast_call_site(mod: mod, to: to)
+    cast_at(mod, to, site)
   end
 
   # ── Timeout-aware sync dependency ──────────────────────────────────
