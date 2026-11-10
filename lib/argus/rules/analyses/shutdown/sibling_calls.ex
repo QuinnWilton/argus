@@ -547,7 +547,9 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   instruction, use terminate itself unless the anonymous helper's location already
   supplies the anchor.
   """
-  relation terminate_path(handler: func_id, via: func_id, call: instr_id)
+  relation terminate_path(handler: func_id, via: func_id, call: instr_id),
+    prefer: [by: [:handler, :via]]
+
   output terminate_path
 
   relation terminate_step(handler: func_id, via: func_id, call: instr_id)
@@ -558,17 +560,12 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
     call != ""
   end
 
-  relation terminate_stepped(handler: func_id, via: func_id)
-
-  rule terminate_stepped(t, via), do: terminate_step(handler: t, via: via)
-
   rule terminate_path(t, via, call), do: terminate_step(t, via, call)
 
-  rule terminate_path(t, via, "") do
+  rule terminate_path(t, via, ""), tier: 1 do
     teardown_touches_sibling(phase: "terminate", via: via, handler: t)
     via != t
     not closure_in_terminate(t, via)
-    not terminate_stepped(t, via)
   end
 
   @doc """

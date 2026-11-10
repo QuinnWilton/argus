@@ -14,7 +14,7 @@
   "analyses/failure.dl" => "6e191a33d8e2114a054964d4a547893eea39f90a499692ac565977095c4a368c",
   "analyses/mailbox.dl" => "018f3286e13ad3eb46fc983988ba798a291771949919a440b55b23f1a5f2bf10",
   "analyses/races.dl" => "394a49f4e0277e8994fde923c9d3a892ec63a29cddb808c92a0fb3b900acb0f6",
-  "analyses/shutdown.dl" => "0cc571257542752a5c63e71631c2561020d19e9db623d2f8fa65403bea17a613",
+  "analyses/shutdown.dl" => "312cbc0307aeabe259d3e8cd9bf097ff530a45ba8d2c88270963b2ee3533bb96",
   "analyses/startup.dl" => "3a240c5e3d8f3f5836e306d17f5ef5738d8d24005958c4222be0ca8355434049",
   "analyses/state_machine.dl" =>
     "aa48ca09d23aef2265ec226f0da3c5c50817a6fec5c094d50a3ecb12625d13e2",
