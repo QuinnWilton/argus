@@ -298,16 +298,16 @@ defmodule Argus.Rules.Analyses.Failure do
   resource and does nothing else that can raise ("release"), where the failure taken
   is mostly the resource already gone; or its handler returns an error value for what
   only pure runtime functions raise ("error_value"), so its caller learns that its
-  input was bad, though not how.
+  input was bad, though not how. One that does both is a "release".
   """
-  relation narrowed_rescue(try: instr_id, func: func_id, how: symbol)
+  relation narrowed_rescue(try: instr_id, func: func_id, how: symbol),
+    prefer: [by: [:try, :func]]
 
   rule narrowed_rescue(try, func, "release"), do: released_rescue(try, func)
 
-  rule narrowed_rescue(try, func, "error_value") do
+  rule narrowed_rescue(try, func, "error_value"), tier: 1 do
     rescue_returns_error(try, func)
     try_pure_runtime(try, func)
-    not released_rescue(try, func)
   end
 
   @doc """
