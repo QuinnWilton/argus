@@ -11,6 +11,8 @@ defmodule Argus.Rules.Project do
 
   use Herbrand.Rules
 
+  include Argus.Rules.Types
+
   @doc """
   A module of a dependency the build fetched, analyzed with the program (`include_deps`). An application of the project's own is never one, though its build analyzes it apart: an umbrella's other children are the program's code, dependencies of the child analyzed only by the build's reckoning.
 

@@ -4,7 +4,8 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
   @moduledoc """
   Writes the rule modules that declare argus's fact relations
   (`Argus.Rules.Base`, `Argus.Rules.Layer2`, `Argus.Rules.Priors` and
-  `Argus.Rules.Project`, under `lib/argus/rules/`) from `Argus.Schema`.
+  `Argus.Rules.Project`, under `lib/argus/rules/`) and the types of
+  their columns (`Argus.Rules.Types`) from `Argus.Schema`.
 
   A fact relation's declaration has to agree with the column order
   `Argus.Pipeline.Emit` writes. FlowLog cannot check that: a field
@@ -13,7 +14,10 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
   layer's are rendered from the schema as FlowLog text
   (`Argus.Schema.datalog_decls/1`), read into Herbrand's IR, and printed
   as a rule module (`Herbrand.Dl.Printer`), the schema's prose as each
-  relation's `@doc`.
+  relation's `@doc`. A column the schema says holds a function's ID, an
+  instruction's or a label is declared with that type
+  (`Argus.Schema.datalog_types/0`, printed as `Argus.Rules.Types`, which
+  every layer includes), so the rules cannot join one against another.
 
       mix argus.gen.rules           # rewrite the generated modules
       mix argus.gen.rules --check   # verify they match; exit 1 if not
@@ -29,16 +33,17 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
   alias Herbrand.Dl.Printer
 
   @targets [
+    types: Argus.Rules.Types,
     layer_1: Argus.Rules.Base,
     layer_2: Argus.Rules.Layer2,
     layer_3: Argus.Rules.Priors,
     layer_4: Argus.Rules.Project
   ]
 
-  @typedoc "A layer of the schema that has a generated rule module."
-  @type layer :: :layer_1 | :layer_2 | :layer_3 | :layer_4
+  @typedoc "A part of the schema that has a generated rule module: a layer, or the types."
+  @type layer :: :types | :layer_1 | :layer_2 | :layer_3 | :layer_4
 
-  @doc "The generated rule module of each layer of the schema."
+  @doc "The generated rule module of the schema's types and of each of its layers."
   @spec targets() :: [{layer(), module()}]
   def targets, do: @targets
 
@@ -52,7 +57,13 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
   @spec render(layer()) :: String.t()
   def render(layer) do
     module = Keyword.fetch!(@targets, layer)
-    Printer.print_string(Schema.datalog_decls(layer), module: module, file: file(module)).source
+    types = Schema.types_file()
+
+    text = if layer == :types, do: Schema.datalog_types(), else: Schema.datalog_decls(layer)
+
+    # A layer includes the types by their file, which is this module's.
+    include = fn ^types, _line -> Keyword.fetch!(@targets, :types) end
+    Printer.print_string(text, module: module, file: file(module), include: include).source
   end
 
   @impl Mix.Task

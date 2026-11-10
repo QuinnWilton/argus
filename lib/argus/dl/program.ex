@@ -174,12 +174,18 @@ defmodule Argus.Dl.Program do
   `{:ok, [{relation, lines}]}`, each relation's `.decl` and `.input`
   lines in order, or `:error` for any other file.
 
-  A line is blank, a line comment, `.decl name(field: type, ...)` or
-  `.input name` right after its own `.decl` — and nothing else, not an
-  attribute or another comment: anything this does not read is text a
-  key holds whole. The `mutable` qualifier every generated fact
-  relation has is part of its declaration's line. A comment ending in a
-  backslash (or the trigraph for one) is not read as a comment either.
+  A line is blank, a line comment, `.decl name(field: type, ...)`,
+  `.input name` right after its own `.decl`, or an `.include "file"` —
+  and nothing else, not an attribute or another comment: anything this
+  does not read is text a key holds whole. The `mutable` qualifier
+  every generated fact relation has is part of its declaration's line.
+  A comment ending in a backslash (or the trigraph for one) is not read
+  as a comment either.
+
+  An include adds nothing of its own to a key. The file it names is one
+  of the program's files, keyed as any other: the generated modules
+  include the file of their columns' types, which every program that
+  loads a relation reads whole.
   """
   @spec declarations(String.t()) :: {:ok, [{String.t(), String.t()}]} | :error
   def declarations(content) do
@@ -222,6 +228,9 @@ defmodule Argus.Dl.Program do
 
       match = Regex.run(~r/^\.input ([A-Za-z_][A-Za-z0-9_]*)$/, line) ->
         {:input, Enum.at(match, 1)}
+
+      line =~ ~r/^\.include "[^"\\]+"$/ ->
+        :blank
 
       true ->
         :other

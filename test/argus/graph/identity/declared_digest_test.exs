@@ -216,7 +216,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
 
       File.write!(
         path,
-        "// Perturbed header.\n\n#{body}\n// A relation no program reads.\n" <>
+        "// Perturbed header.\n\n.include \"types.dl\"\n#{body}\n// A relation no program reads.\n" <>
           ".decl #{probe}(x: symbol) mutable\n.input #{probe}\n"
       )
     end
@@ -248,8 +248,8 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
       |> String.split(", ", trim: true)
       |> Enum.map(fn field ->
         case String.split(field, ": ") do
-          [f, "symbol"] -> "#{f}: number"
-          [f, "number"] -> "#{f}: symbol"
+          [f, symbol] when symbol in ~w(symbol func_id instr_id) -> "#{f}: number"
+          [f, number] when number in ~w(number label) -> "#{f}: symbol"
           [f, "int64"] -> "#{f}: symbol"
         end
       end)

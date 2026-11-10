@@ -11,6 +11,8 @@ defmodule Argus.Rules.Priors do
 
   use Herbrand.Rules
 
+  include Argus.Rules.Types
+
   @doc """
   A classifier's estimate of whether a wait can be answered within the node or depends on external activity. Asked for servers with `handle_call/3` and functions with unbounded receives (`Argus.Priors.Questions.PeerAnswers`).
 
@@ -30,7 +32,7 @@ defmodule Argus.Rules.Priors do
   A classifier's estimate of the external source a sink-containing function reads directly, based on calls and literals. Parameter data is excluded (`Argus.Priors.Questions.Reads`).
 
   """
-  relation prior_reads(func: symbol, source: symbol, permille: number), mode: :mutable
+  relation prior_reads(func: func_id, source: symbol, permille: number), mode: :mutable
   input prior_reads
 
   @doc """
@@ -71,7 +73,7 @@ defmodule Argus.Rules.Priors do
 
   """
   relation prior_value_source(
-             func: symbol,
+             func: func_id,
              sink: symbol,
              source: symbol,
              source_permille: number,

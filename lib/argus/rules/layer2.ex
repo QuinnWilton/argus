@@ -11,6 +11,8 @@ defmodule Argus.Rules.Layer2 do
 
   use Herbrand.Rules
 
+  include Argus.Rules.Types
+
   @doc """
   A call reached only when a membership test or lookup finds its argument `arg` absent from `store`. The absent path reaches the site; the present path does not (`Argus.Extractors.StateGate.Absent`). Repeating the acquisition requires removing its key from the store.
 
@@ -56,7 +58,7 @@ defmodule Argus.Rules.Layer2 do
   A cast's target at one site. Joins `call_tag` to associate the target and message of the same cast.
 
   """
-  relation async_cast_site(id: symbol, caller_func: symbol, callee_mod: symbol), mode: :mutable
+  relation async_cast_site(id: instr_id, caller_func: symbol, callee_mod: symbol), mode: :mutable
   input async_cast_site
 
   @doc """
@@ -90,7 +92,7 @@ defmodule Argus.Rules.Layer2 do
   Every call from caller to callee passes a literal list at this position. Compiled module attributes count as literals. Any nonliteral argument at that position removes the function-level row.
 
   """
-  relation call_arg_allowlist(caller: symbol, callee: symbol, arg_pos: number), mode: :mutable
+  relation call_arg_allowlist(caller: func_id, callee: func_id, arg_pos: number), mode: :mutable
   input call_arg_allowlist
 
   @doc """
@@ -112,8 +114,8 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation call_arg_depends(
-             caller: symbol,
-             callee: symbol,
+             caller: func_id,
+             callee: func_id,
              arg_pos: number,
              kind: symbol,
              source: symbol
@@ -178,8 +180,8 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation call_arg_reads(
-             caller: symbol,
-             callee: symbol,
+             caller: func_id,
+             callee: func_id,
              arg_pos: number,
              kind: symbol,
              source: symbol
@@ -223,7 +225,7 @@ defmodule Argus.Rules.Layer2 do
   The argument at `arg_pos` of a project call, or a server start's init argument, may hold a value no `call_arg_var` row names: a write reaching it made nothing term-flow follows (a call it does not model, a literal it does not spell such as nil, a boolean or a float).
 
   """
-  relation call_arg_untracked(id: symbol, caller: symbol, callee: symbol, arg_pos: symbol),
+  relation call_arg_untracked(id: instr_id, caller: func_id, callee: func_id, arg_pos: symbol),
     mode: :mutable
 
   input call_arg_untracked
@@ -233,9 +235,9 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation call_arg_var(
-             id: symbol,
-             caller: symbol,
-             callee: symbol,
+             id: instr_id,
+             caller: func_id,
+             callee: func_id,
              arg_pos: symbol,
              via: symbol,
              var_kind: symbol,
@@ -249,7 +251,7 @@ defmodule Argus.Rules.Layer2 do
   A call controlled by a test on the source. Closure construction counts as a call. Function-level.
 
   """
-  relation call_decided(caller: symbol, callee: symbol, kind: symbol, source: symbol),
+  relation call_decided(caller: func_id, callee: func_id, kind: symbol, source: symbol),
     mode: :mutable
 
   input call_decided
@@ -259,9 +261,9 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation call_result(
-             id: symbol,
-             func: symbol,
-             callee: symbol,
+             id: instr_id,
+             func: func_id,
+             callee: func_id,
              fate: symbol,
              raises: symbol,
              target: symbol
@@ -271,7 +273,7 @@ defmodule Argus.Rules.Layer2 do
   input call_result
 
   @doc "The project call at `id`, whose result is a `result` source (src = `id`)."
-  relation call_result_var(id: symbol, func: symbol, callee: symbol), mode: :mutable
+  relation call_result_var(id: instr_id, func: func_id, callee: func_id), mode: :mutable
   input call_result_var
 
   @doc """
@@ -481,14 +483,14 @@ defmodule Argus.Rules.Layer2 do
   A `System.cmd` call to a literal POSIX shell handed `-c` and a literal script, on every path through the module's local helpers and a private function's callers, that uses the positional parameters after it only as quoted arguments of programs that do not run their arguments (`Argus.Extractor.ShellScript`): the rest of the argument list is data, not code.
 
   """
-  relation command_data_args(id: symbol, func: symbol), mode: :mutable
+  relation command_data_args(id: instr_id, func: func_id), mode: :mutable
   input command_data_args
 
   @doc """
   A `System.cmd` call to a literal shell or interpreter whose arguments are literal on every path, or to `mix` with a literal task that runs no code its arguments name, through the module's local helpers' returns and a private function's callers (`Argus.Extractor.Argv`). Covers only calls the function's own body could not show fixed, which `code_execution` keeps.
 
   """
-  relation command_fixed(id: symbol, func: symbol), mode: :mutable
+  relation command_fixed(id: instr_id, func: func_id), mode: :mutable
   input command_fixed
 
   @doc """
@@ -517,8 +519,8 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation creating_operation(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              api: symbol,
              scope: symbol,
              source: symbol,
@@ -548,7 +550,9 @@ defmodule Argus.Rules.Layer2 do
   The bytes a `binary_to_term/1,2` call decodes come, on every path the module shows, from a BEAM file's chunks or object code (`:beam_lib`, `:code.get_object_code/1`), from a file whose path is made of the project's own build directories and literals alone, or from a file whose path is made of literals alone (`Argus.Extractors.DecodedOrigin`). A parameter of a function callers outside the module can run, and a value whose making the walk does not see, is none of them.
 
   """
-  relation decoded_origin(id: symbol, func: symbol, origin: symbol, path: symbol), mode: :mutable
+  relation decoded_origin(id: instr_id, func: func_id, origin: symbol, path: symbol),
+    mode: :mutable
+
   input decoded_origin
 
   @doc """
@@ -569,7 +573,7 @@ defmodule Argus.Rules.Layer2 do
   A process-dictionary put, get, or erase, including Elixir wrappers. `erase/0` uses an unknown key.
 
   """
-  relation dictionary_operation(id: symbol, func: symbol, operation: symbol, key: symbol),
+  relation dictionary_operation(id: instr_id, func: func_id, operation: symbol, key: symbol),
     mode: :mutable
 
   input dictionary_operation
@@ -578,8 +582,14 @@ defmodule Argus.Rules.Layer2 do
   A source stored under `key` in the running process's dictionary. Reads of the same `dict` source in that process may resolve to it (`clientlib/processes.dl`).
 
   """
-  relation dictionary_put(id: symbol, func: symbol, key: symbol, var_kind: symbol, var: symbol),
-    mode: :mutable
+  relation dictionary_put(
+             id: instr_id,
+             func: func_id,
+             key: symbol,
+             var_kind: symbol,
+             var: symbol
+           ),
+           mode: :mutable
 
   input dictionary_put
 
@@ -598,7 +608,7 @@ defmodule Argus.Rules.Layer2 do
   An exported function the Docs chunk hides from the module's users: `@doc false`, `@impl true` without a `@doc`, or any function of a `@moduledoc false` module (`Argus.Extractors.Docs`). `unsafe_input.dl` does not count it as a way in for a caller's data. A beam without a Docs chunk hides nothing.
 
   """
-  relation doc_hidden(func: symbol), mode: :mutable
+  relation doc_hidden(func: func_id), mode: :mutable
   input doc_hidden
 
   @doc """
@@ -628,21 +638,23 @@ defmodule Argus.Rules.Layer2 do
   A send or external runtime effect controlled by a test on the source. Includes process, port, file, network, and node effects classified by `Argus.EffectModel`; excludes logging. Project calls use `call_decided`. Function-level.
 
   """
-  relation effect_decided(func: symbol, kind: symbol, source: symbol), mode: :mutable
+  relation effect_decided(func: func_id, kind: symbol, source: symbol), mode: :mutable
   input effect_decided
 
   @doc """
   A library call (`Enum.map/2`, `Enum.reduce/3`, `Map.new/2`, `:lists.foldl/3`, ...) running `fun` on each element in the calling process (`Argus.Extractors.TermFlow.Library`). `fun` is handed the elements (a map's `{key, value}` pairs, a fold's accumulator) as `element` value_args; when the call's answer holds what `fun` answers, a `call_result_var` row names `fun` as its callee. Otherwise (`Enum.each/2`, `Enum.filter/2`, ...) what `fun` answers is dropped.
 
   """
-  relation element_fun(id: symbol, caller: symbol, fun: symbol, answers: symbol), mode: :mutable
+  relation element_fun(id: instr_id, caller: func_id, fun: func_id, answers: symbol),
+    mode: :mutable
+
   input element_fun
 
   @doc """
   A call the function makes only once a value matched an error: on the branch a test of `:error` or `{:error, _}` takes, and what that branch dominates (`Argus.Extractors.ErrorHandling.ErrorBranch`). A timer armed there is a retry.
 
   """
-  relation error_branch_call(id: symbol, func: symbol), mode: :mutable
+  relation error_branch_call(id: instr_id, func: func_id), mode: :mutable
   input error_branch_call
 
   @doc """
@@ -663,8 +675,14 @@ defmodule Argus.Rules.Layer2 do
   A call argument's identity in `ets_key` vocabulary. Translates a callee's parameter-based insert key into the caller's terms.
 
   """
-  relation ets_call_arg(id: symbol, callee: symbol, pos: symbol, source: symbol, value: symbol),
-    mode: :mutable
+  relation ets_call_arg(
+             id: instr_id,
+             callee: func_id,
+             pos: symbol,
+             source: symbol,
+             value: symbol
+           ),
+           mode: :mutable
 
   input ets_call_arg
 
@@ -672,21 +690,23 @@ defmodule Argus.Rules.Layer2 do
   Two ordered effects within one function iteration. At least one is an insert or a same-module call that inserts. Excludes loop back edges so writes in a loop are ordered within an iteration, not in both directions.
 
   """
-  relation ets_effect_order(func: symbol, first: symbol, then: symbol), mode: :mutable
+  relation ets_effect_order(func: func_id, first: instr_id, then: instr_id), mode: :mutable
   input ets_effect_order
 
   @doc """
   The identity of an ETS key operand; for `insert` and `insert_new`, the object's first element. Matching `source` and `key` values identify the same row.
 
   """
-  relation ets_key(id: symbol, source: symbol, key: symbol), mode: :mutable
+  relation ets_key(id: instr_id, source: symbol, key: symbol), mode: :mutable
   input ets_key
 
   @doc """
   An element of a tuple key `ets_key` names `tuple`, in `ets_key` vocabulary (`Identity.key_elements/4`). Every element has a row: a key of n elements has rows at positions 0 to n - 1. Not emitted for match patterns.
 
   """
-  relation ets_key_element(id: symbol, pos: number, source: symbol, value: symbol), mode: :mutable
+  relation ets_key_element(id: instr_id, pos: number, source: symbol, value: symbol),
+    mode: :mutable
+
   input ets_key_element
 
   @doc """
@@ -738,28 +758,30 @@ defmodule Argus.Rules.Layer2 do
   An ETS table operand that defaults to literal `name` when the call at `site` returns `undefined`, `nil`, or `false`; otherwise it uses that call's result. The literal also appears in `ets_table_path`.
 
   """
-  relation ets_table_default(id: symbol, name: symbol, site: symbol), mode: :mutable
+  relation ets_table_default(id: instr_id, name: symbol, site: instr_id), mode: :mutable
   input ets_table_default
 
   @doc """
   The struct or map field an ETS table operand was read from: the last key of each of its `ets_table_path` paths that has one (`db.dedup_table` and `state.db.dedup_table` both read `:dedup_table`). Tells apart the tables one `:ets.new/2` site makes, one per element, when they are kept under different fields.
 
   """
-  relation ets_table_field(id: symbol, field: symbol), mode: :mutable
+  relation ets_table_field(id: instr_id, field: symbol), mode: :mutable
   input ets_table_field
 
   @doc """
   An ETS table operand's root and map access path (`Resolve.access_path/4`). Distinguishes tables stored under different keys of one map. Conflicting writers have no row; a fallback expression such as `cfg.table || @default` has a path for each arm.
 
   """
-  relation ets_table_path(id: symbol, source: symbol, root: symbol, path: symbol), mode: :mutable
+  relation ets_table_path(id: instr_id, source: symbol, root: symbol, path: symbol),
+    mode: :mutable
+
   input ets_table_path
 
   @doc """
   A call or closure capture receiving a table reference returned by `:ets.new/2` in the caller. Unnamed tables use their creation name so parameter-based operations can join `ets_new`. Function-level, like `call_arg`.
 
   """
-  relation ets_tid_arg(caller: symbol, callee: symbol, arg_pos: number, name: symbol),
+  relation ets_tid_arg(caller: func_id, callee: func_id, arg_pos: number, name: symbol),
     mode: :mutable
 
   input ets_tid_arg
@@ -768,14 +790,14 @@ defmodule Argus.Rules.Layer2 do
   An identifiable non-key element written by ETS `insert` or `insert_new`, using `ets_key` vocabulary. Supports joins where one table stores another table's key. Unresolved elements are omitted.
 
   """
-  relation ets_value(id: symbol, pos: number, source: symbol, value: symbol), mode: :mutable
+  relation ets_value(id: instr_id, pos: number, source: symbol, value: symbol), mode: :mutable
   input ets_value
 
   @doc """
   No path from the side of a test of the read's answer that found no row reaches the write: the write follows the read only where it found the row (`Argus.Extractor.AnswerSides`). An upsert refused only while the table is full and the key is new writes there; a claim writes where the read found none. A read whose answer is not tested first has no rows.
 
   """
-  relation ets_written_when_found(read: symbol, write: symbol), mode: :mutable
+  relation ets_written_when_found(read: instr_id, write: instr_id), mode: :mutable
   input ets_written_when_found
 
   @doc "Explicit Process.exit/2 or :erlang.exit/1,2 call."
@@ -791,7 +813,7 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation field_compared(
-             func: symbol,
+             func: func_id,
              kind: symbol,
              source: symbol,
              pos: number,
@@ -806,14 +828,14 @@ defmodule Argus.Rules.Layer2 do
   A test on tuple element `pos` of the source, or data derived from that element. Shape-only tests do not count. Key comparisons use the key position; `:ets.lookup_element/3` results use position 1. Function-level.
 
   """
-  relation field_decides(func: symbol, kind: symbol, source: symbol, pos: number), mode: :mutable
+  relation field_decides(func: func_id, kind: symbol, source: symbol, pos: number), mode: :mutable
   input field_decides
 
   @doc """
   A load reading selector `sel` from a source, including field access, tuple extraction, pattern matching, and `Map.get/2`.
 
   """
-  relation field_load(func: symbol, load: symbol, field: symbol, var_kind: symbol, var: symbol),
+  relation field_load(func: func_id, load: symbol, field: symbol, var_kind: symbol, var: symbol),
     mode: :mutable
 
   input field_load
@@ -833,7 +855,7 @@ defmodule Argus.Rules.Layer2 do
   input field_nil_test
 
   @doc "The field `sel` of `obj` may hold the source."
-  relation field_store(func: symbol, term: symbol, field: symbol, var_kind: symbol, var: symbol),
+  relation field_store(func: func_id, term: symbol, field: symbol, var_kind: symbol, var: symbol),
     mode: :mutable
 
   input field_store
@@ -935,8 +957,14 @@ defmodule Argus.Rules.Layer2 do
   A known observable call effect (`Argus.EffectModel`). Category identifies the effect; mode distinguishes reads from writes. Transaction checks report only writes, since a read leaves a rollback nothing to undo.
 
   """
-  relation impure_call(id: symbol, caller: symbol, api: symbol, category: symbol, mode: symbol),
-    mode: :mutable
+  relation impure_call(
+             id: instr_id,
+             caller: func_id,
+             api: symbol,
+             category: symbol,
+             mode: symbol
+           ),
+           mode: :mutable
 
   input impure_call
 
@@ -993,14 +1021,14 @@ defmodule Argus.Rules.Layer2 do
   A function generated by a macro, a `generated: true` marker, or an OTP header. Elixir uses definition metadata; Erlang uses abstract-code file attributes, falling back to `yecc*` names for parsers without abstract code. The origin identifies library-generated call sites.
 
   """
-  relation macro_generated(func: symbol, by: symbol), mode: :mutable
+  relation macro_generated(func: func_id, by: symbol), mode: :mutable
   input macro_generated
 
   @doc """
   A function whose every clause is generated by a macro, generation marker, OTP header, or yecc (`Argus.Extractors.Generated`). Unlike `macro_generated`, checks all clauses rather than the first clause's metadata.
 
   """
-  relation macro_written(func: symbol), mode: :mutable
+  relation macro_written(func: func_id), mode: :mutable
   input macro_written
 
   @doc """
@@ -1038,8 +1066,8 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation mnesia_operation(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              operation: symbol,
              kind: symbol,
              table_source: symbol,
@@ -1055,14 +1083,14 @@ defmodule Argus.Rules.Layer2 do
   Two Mnesia writes ordered within one function iteration, excluding loop back edges (`Argus.Extractors.Mnesia`). Writes ordered in neither direction lie on mutually exclusive paths.
 
   """
-  relation mnesia_write_order(func: symbol, first: symbol, then: symbol), mode: :mutable
+  relation mnesia_write_order(func: func_id, first: instr_id, then: instr_id), mode: :mutable
   input mnesia_write_order
 
   @doc """
   No path from the side of a test of the read's answer that found no record reaches the write: the write follows the read only where it found the record (`Argus.Extractor.AnswerSides`). A read whose answer is not tested first has no rows.
 
   """
-  relation mnesia_written_when_found(read: symbol, write: symbol), mode: :mutable
+  relation mnesia_written_when_found(read: instr_id, write: instr_id), mode: :mutable
   input mnesia_written_when_found
 
   @doc """
@@ -1114,8 +1142,8 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation name_lookup(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              api: symbol,
              scope: symbol,
              source: symbol,
@@ -1130,7 +1158,7 @@ defmodule Argus.Rules.Layer2 do
   A `Process.unregister/1` or `:erlang.unregister/1` call. Raises if the name is already unregistered, including when a preceding lookup becomes stale.
 
   """
-  relation name_release(id: symbol, func: symbol, api: symbol, source: symbol, key: symbol),
+  relation name_release(id: instr_id, func: func_id, api: symbol, source: symbol, key: symbol),
     mode: :mutable
 
   input name_release
@@ -1143,7 +1171,7 @@ defmodule Argus.Rules.Layer2 do
   The failure class of a first use of an unchecked `whereis` result: `error` for sends or BIFs, `exit` for calls, `none` for casts, and `any` when unknown. A handler must catch this class to cover an unregistered name. A result its private function returns is used in the module's callers, each of which says (none when it tests the result against nil); one an exported function returns is used where it is returned (`any`).
 
   """
-  relation nil_use(id: symbol, func: symbol, use: symbol, fails: symbol), mode: :mutable
+  relation nil_use(id: instr_id, func: func_id, use: instr_id, fails: symbol), mode: :mutable
   input nil_use
 
   @doc "Node or :net_kernel operation."
@@ -1154,7 +1182,7 @@ defmodule Argus.Rules.Layer2 do
   The string an atom is made of at `id` is, on every reaching path, an option's value: the second element of a list's pair whose first element the function compares to literal atoms, or what a lookup in an option list (proplists, Keyword) answers under a literal atom key (`Argus.Extractors.OptionValues`).
 
   """
-  relation option_value(id: symbol, func: symbol), mode: :mutable
+  relation option_value(id: instr_id, func: func_id), mode: :mutable
   input option_value
 
   @doc """
@@ -1165,7 +1193,7 @@ defmodule Argus.Rules.Layer2 do
   input param_decided
 
   @doc "A call made after Supervisor.start_link returned, in the same function."
-  relation post_start_call(func: symbol, site: symbol, callee: symbol), mode: :mutable
+  relation post_start_call(func: symbol, site: instr_id, callee: func_id), mode: :mutable
   input post_start_call
 
   @doc """
@@ -1173,8 +1201,8 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation process_call_var(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              api_kind: symbol,
              var_kind: symbol,
              var: symbol
@@ -1192,8 +1220,8 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation process_message_var(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              api_kind: symbol,
              var_kind: symbol,
              var: symbol
@@ -1207,8 +1235,8 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation process_probe_var(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              bif: symbol,
              var_kind: symbol,
              var: symbol
@@ -1225,8 +1253,8 @@ defmodule Argus.Rules.Layer2 do
 
   @doc "The call at `id` registers the source under `name` (Process.register/2, :erlang.register/2)."
   relation process_register_var(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              name: symbol,
              var_kind: symbol,
              var: symbol
@@ -1239,7 +1267,7 @@ defmodule Argus.Rules.Layer2 do
   A call producing potentially remote pids or passing them to a fun. Covers distributed registries and groups, `$callers`, process links, and global conflict resolvers. Reverse, sort, and uniq preserve remote-pid lists. The source is `remote`, named by call site; it represents no allocation and has no points-to target.
 
   """
-  relation process_remote_var(id: symbol, func: symbol, api: symbol), mode: :mutable
+  relation process_remote_var(id: instr_id, func: func_id, api: symbol), mode: :mutable
   input process_remote_var
 
   @doc """
@@ -1247,8 +1275,8 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation process_send_var(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              message: symbol,
              var_kind: symbol,
              var: symbol
@@ -1262,8 +1290,8 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation process_signal_var(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              signal: symbol,
              var_kind: symbol,
              var: symbol
@@ -1276,8 +1304,14 @@ defmodule Argus.Rules.Layer2 do
   A process allocation at start site `id`. Spawns use the resolved entry function; server and child-spec starts use the literal callback module.
 
   """
-  relation process_start(id: symbol, func: symbol, process: symbol, kind: symbol, runs: symbol),
-    mode: :mutable
+  relation process_start(
+             id: instr_id,
+             func: func_id,
+             process: symbol,
+             kind: symbol,
+             runs: symbol
+           ),
+           mode: :mutable
 
   input process_start
 
@@ -1285,7 +1319,7 @@ defmodule Argus.Rules.Layer2 do
   A protocol-dispatched call whose target depends on the argument type. Unlike a missing effect-model entry, this has no single target: implementations may contain arbitrary effects.
 
   """
-  relation protocol_dispatch(id: symbol, caller: symbol, api: symbol), mode: :mutable
+  relation protocol_dispatch(id: instr_id, caller: func_id, api: symbol), mode: :mutable
   input protocol_dispatch
 
   @doc """
@@ -1299,7 +1333,7 @@ defmodule Argus.Rules.Layer2 do
   A remote call in a quote's literal or a macro's rebuilt return value (`Argus.Extractors.Quoted`). It runs where the quote expands, not where the beams call: `unsafe_input.dl` keeps a hidden helper a generated function calls as a way in, and does not count a `__name__` hook only expansions call as one.
 
   """
-  relation quoted_call(func: symbol, mod: symbol, name: symbol, arity: number, context: symbol),
+  relation quoted_call(func: func_id, mod: symbol, name: symbol, arity: number, context: symbol),
     mode: :mutable
 
   input quoted_call
@@ -1308,7 +1342,7 @@ defmodule Argus.Rules.Layer2 do
   A way `func` can raise that no try taking every class covers: an instruction of its own, a failing clause head included (`self`), a call through a fun or an apply (`dynamic`), or a call to `via`, which raises out of `func` when it raises. A function with no row raises nothing; whether its callees do is the rules' question (`Argus.Extractors.ErrorHandling.RaiseSources`).
 
   """
-  relation raise_source(func: symbol, via: symbol), mode: :mutable
+  relation raise_source(func: func_id, via: symbol), mode: :mutable
   input raise_source
 
   @doc """
@@ -1399,11 +1433,13 @@ defmodule Argus.Rules.Layer2 do
   How a non-runtime call's result is used when the function never compares with `:badrpc`: shape-matched with a possible clause-less exit, boolean-tested, or returned. Extends `rpc_result` to wrappers. Excludes compiler-generated callees and predicates ending in `?`, whose RPC sites are reported directly.
 
   """
-  relation result_tested(id: symbol, func: symbol, callee: symbol, how: symbol), mode: :mutable
+  relation result_tested(id: instr_id, func: func_id, callee: func_id, how: symbol),
+    mode: :mutable
+
   input result_tested
 
   @doc "`func` may return the source, directly or by a tail call."
-  relation return_var(func: symbol, var_kind: symbol, var: symbol), mode: :mutable
+  relation return_var(func: func_id, var_kind: symbol, var: symbol), mode: :mutable
   input return_var
 
   @doc """
@@ -1433,7 +1469,7 @@ defmodule Argus.Rules.Layer2 do
   A return value dependent on the source, such as a parameter or call result.
 
   """
-  relation returns_depends(func: symbol, kind: symbol, source: symbol), mode: :mutable
+  relation returns_depends(func: func_id, kind: symbol, source: symbol), mode: :mutable
   input returns_depends
 
   @doc """
@@ -1447,7 +1483,7 @@ defmodule Argus.Rules.Layer2 do
   The data-only subset of `returns_depends`: the return contains data from the source. Returning a status selected by a test on the source does not qualify.
 
   """
-  relation returns_reads(func: symbol, kind: symbol, source: symbol), mode: :mutable
+  relation returns_reads(func: func_id, kind: symbol, source: symbol), mode: :mutable
   input returns_reads
 
   @doc """
@@ -1612,14 +1648,14 @@ defmodule Argus.Rules.Layer2 do
   A send of a behaviour envelope identified by tag and size: `$gen_call`, `$gen_cast`, or `system`. Adds shape information beyond `process_send_var`'s tuple tag.
 
   """
-  relation send_envelope(id: symbol), mode: :mutable
+  relation send_envelope(id: instr_id), mode: :mutable
   input send_envelope
 
   @doc "Call arguments retain local origins and stable unary normalization for shared row identity."
   relation shared_store_argument(
-             site: symbol,
-             caller: symbol,
-             callee: symbol,
+             site: instr_id,
+             caller: func_id,
+             callee: func_id,
              position: number,
              transform: symbol,
              source: symbol,
@@ -1630,13 +1666,13 @@ defmodule Argus.Rules.Layer2 do
   input shared_store_argument
 
   @doc "A synchronous isolation callback returns its verdict to this caller."
-  relation shared_store_callback(caller: symbol, callback: symbol), mode: :mutable
+  relation shared_store_callback(caller: func_id, callback: func_id), mode: :mutable
   input shared_store_callback
 
   @doc "This call is reached only through an equality branch of this exact call result."
   relation shared_store_gate(
-             site: symbol,
-             func: symbol,
+             site: instr_id,
+             func: func_id,
              kind: symbol,
              source: symbol,
              value: symbol
@@ -1647,7 +1683,7 @@ defmodule Argus.Rules.Layer2 do
 
   @doc "The cache/key pair ConCache.isolated serializes, translated to the closure's parameters."
   relation shared_store_lock(
-             func: symbol,
+             func: func_id,
              store_source: symbol,
              store: symbol,
              key_source: symbol,
@@ -1659,8 +1695,8 @@ defmodule Argus.Rules.Layer2 do
 
   @doc "An individual shared-cache read or non-atomic write, identified by store and key."
   relation shared_store_operation(
-             site: symbol,
-             func: symbol,
+             site: instr_id,
+             func: func_id,
              operation: symbol,
              store_source: symbol,
              store: symbol,
@@ -1673,7 +1709,7 @@ defmodule Argus.Rules.Layer2 do
 
   @doc "A wrapper maps a required result to a literal return; used to retain absence polarity."
   relation shared_store_return_choice(
-             func: symbol,
+             func: func_id,
              kind: symbol,
              source: symbol,
              tested: symbol,
@@ -1684,11 +1720,11 @@ defmodule Argus.Rules.Layer2 do
   input shared_store_return_choice
 
   @doc "Transparent call-result returns; copied fields or control-selected data do not qualify."
-  relation shared_store_returned_call(func: symbol, kind: symbol, source: symbol), mode: :mutable
+  relation shared_store_returned_call(func: func_id, kind: symbol, source: symbol), mode: :mutable
   input shared_store_returned_call
 
   @doc "A deterministic key expression whose equal input identities produce the same key."
-  relation shared_store_transform(func: symbol), mode: :mutable
+  relation shared_store_transform(func: func_id), mode: :mutable
   input shared_store_transform
 
   @doc """
@@ -1737,7 +1773,7 @@ defmodule Argus.Rules.Layer2 do
   A sink argument restricted on every path to at most 1,024 values, through literal tests, allowlists, bounded integers, or combinations of bounded values (`Argus.Extractors.ParamFlow.Bounded`). Combined bounds multiply. A list parameter is a bound only when callers pass literal lists (`call_arg_allowlist`). At atom sinks, `list_param` value `atoms` means existing-atom input; this is bounded only if outsiders cannot choose the atoms and newly created atoms cannot feed back. Value `atom` means the argument is exactly an existing atom's name on every path (`Atom.to_string/1` of one, read back in the same encoding): the conversion returns that atom and makes none.
 
   """
-  relation sink_arg_bounded(id: symbol, func: symbol, arg_pos: number, list_param: symbol),
+  relation sink_arg_bounded(id: instr_id, func: func_id, arg_pos: number, list_param: symbol),
     mode: :mutable
 
   input sink_arg_bounded
@@ -1746,21 +1782,21 @@ defmodule Argus.Rules.Layer2 do
   A sink argument derived from an existing-atom lookup in the same function. Caller-selected existing atoms can produce new atoms that later lookups select, so this does not establish a bound on atom creation.
 
   """
-  relation sink_arg_chosen(id: symbol, func: symbol, arg_pos: number), mode: :mutable
+  relation sink_arg_chosen(id: instr_id, func: func_id, arg_pos: number), mode: :mutable
   input sink_arg_chosen
 
   @doc """
   A sink argument derived from a read of the application environment in the same function (`Application.get_env/2,3` and kin): the host's configuration. It may hold other data as well; this names one origin, not the only one.
 
   """
-  relation sink_arg_config(id: symbol, func: symbol, arg_pos: number), mode: :mutable
+  relation sink_arg_config(id: instr_id, func: func_id, arg_pos: number), mode: :mutable
   input sink_arg_config
 
   @doc """
   Parameter-derived data at an atom-creation, deserialization, or code-execution sink, keyed by site. Chains with `call_arg_derived` to establish data flow from request parameters.
 
   """
-  relation sink_arg_derived(id: symbol, func: symbol, arg_pos: number, param_pos: number),
+  relation sink_arg_derived(id: instr_id, func: func_id, arg_pos: number, param_pos: number),
     mode: :mutable
 
   input sink_arg_derived
@@ -1769,15 +1805,21 @@ defmodule Argus.Rules.Layer2 do
   A sink call with an earlier call to the same API on the same source line in the same function. Identifies compiler duplication of a body shared by clause heads.
 
   """
-  relation sink_copy(id: symbol, func: symbol, first: symbol), mode: :mutable
+  relation sink_copy(id: instr_id, func: func_id, first: instr_id), mode: :mutable
   input sink_copy
 
   @doc """
   A sink argument's data sources (`Argus.Extractors.Dependence`). Follows data through runtime calls beyond the propagators recognized by `sink_arg_derived`, such as `Macro.underscore/1` before atom creation.
 
   """
-  relation sink_reads(site: symbol, func: symbol, arg_pos: number, kind: symbol, source: symbol),
-    mode: :mutable
+  relation sink_reads(
+             site: instr_id,
+             func: func_id,
+             arg_pos: number,
+             kind: symbol,
+             source: symbol
+           ),
+           mode: :mutable
 
   input sink_reads
 
@@ -1785,14 +1827,16 @@ defmodule Argus.Rules.Layer2 do
   An operation controlled by a test on the source or receiving data derived from it. A site source is another shared-state operation's result, such as the check in a check-then-act sequence.
 
   """
-  relation site_depends(site: symbol, func: symbol, kind: symbol, source: symbol), mode: :mutable
+  relation site_depends(site: instr_id, func: func_id, kind: symbol, source: symbol),
+    mode: :mutable
+
   input site_depends
 
   @doc """
   The data-only subset of `site_depends`: operation arguments contain data from the source. Running an operation because of a test on the source does not qualify.
 
   """
-  relation site_reads(site: symbol, func: symbol, kind: symbol, source: symbol), mode: :mutable
+  relation site_reads(site: instr_id, func: func_id, kind: symbol, source: symbol), mode: :mutable
   input site_reads
 
   @doc """
@@ -1845,7 +1889,7 @@ defmodule Argus.Rules.Layer2 do
   Normalized return claims from `@spec` (`Argus.Specs`): `can_fail`, `total`, `constant`, `no_return`, or `returns_pid`. Failure values include `{:error, _}`, `:error`, `nil`, `false`, `:undefined`, and `{:EXIT, _}`. A function may have several shapes; no row means unknown. Specs come from analyzed BEAMs or the code path, with `clientlib/specs.dl` preferring analyzed definitions. Rules use these unverified claims only to confirm or suppress findings.
 
   """
-  relation spec_return(func: symbol, shape: symbol, origin: symbol), mode: :mutable
+  relation spec_return(func: func_id, shape: symbol, origin: symbol), mode: :mutable
   input spec_return
 
   @doc """
@@ -1905,7 +1949,7 @@ defmodule Argus.Rules.Layer2 do
   An atom compared anywhere in the function, used to recognize handling of a lost start race. Unrelated comparisons can also suppress the race finding.
 
   """
-  relation start_error_compared(func: symbol, atom: symbol), mode: :mutable
+  relation start_error_compared(func: func_id, atom: symbol), mode: :mutable
   input start_error_compared
 
   @doc """
@@ -1944,7 +1988,7 @@ defmodule Argus.Rules.Layer2 do
   input state_return
 
   @doc "A {:call, from} clause returns without a reply action, without postponing, and without keeping `from`: the caller stays blocked. Pattern tests carry the previous clause's line, so `tag` is what a consumer with the source finds the clause head by; a clause taking the call by `_` has no line of its own."
-  relation statem_call_unreplied(mod: symbol, func: symbol, site: symbol, tag: symbol),
+  relation statem_call_unreplied(mod: symbol, func: symbol, site: instr_id, tag: symbol),
     mode: :mutable
 
   input statem_call_unreplied
@@ -2118,8 +2162,13 @@ defmodule Argus.Rules.Layer2 do
   A synchronous call's target and timeout at one site. Unlike function-level `sync_call_timeout`, preserves which dependency has that timeout.
 
   """
-  relation sync_call_site(id: symbol, caller_func: symbol, callee_mod: symbol, timeout_ms: int64),
-    mode: :mutable
+  relation sync_call_site(
+             id: instr_id,
+             caller_func: symbol,
+             callee_mod: symbol,
+             timeout_ms: int64
+           ),
+           mode: :mutable
 
   input sync_call_site
 
@@ -2133,14 +2182,14 @@ defmodule Argus.Rules.Layer2 do
   An ETS allocation represented as a `table` points-to source. Its reference or registered name flows through parameters, returns, fields, and server state.
 
   """
-  relation table_allocation(id: symbol, func: symbol, table: symbol), mode: :mutable
+  relation table_allocation(id: instr_id, func: func_id, table: symbol), mode: :mutable
   input table_allocation
 
   @doc """
   An ETS operation's table source, resolved to possible allocations by `clientlib/tables.dl`.
 
   """
-  relation table_use(id: symbol, func: symbol, var_kind: symbol, var: symbol), mode: :mutable
+  relation table_use(id: instr_id, func: func_id, var_kind: symbol, var: symbol), mode: :mutable
   input table_use
 
   @doc """
@@ -2148,8 +2197,8 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation task_operation_var(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              operation: symbol,
              var_kind: symbol,
              var: symbol
@@ -2169,8 +2218,13 @@ defmodule Argus.Rules.Layer2 do
   A Task.Supervisor task start and its API, supplementing `dynamic_child`. Stream APIs run up to `max_concurrency` tasks per enumerating process; other APIs start one task per call. Supervisor names join `task_supervisor_cap`.
 
   """
-  relation task_supervisor_start(id: symbol, func: symbol, operation: symbol, supervisor: symbol),
-    mode: :mutable
+  relation task_supervisor_start(
+             id: instr_id,
+             func: func_id,
+             operation: symbol,
+             supervisor: symbol
+           ),
+           mode: :mutable
 
   input task_supervisor_start
 
@@ -2178,8 +2232,14 @@ defmodule Argus.Rules.Layer2 do
   A term containing a source, identified by its construction instruction. Includes maps, tuples, lists, records, and calls with known result shapes such as process starts or `Map.put/3`.
 
   """
-  relation term_allocation(func: symbol, term: symbol, shape: symbol, tag: symbol, arity: symbol),
-    mode: :mutable
+  relation term_allocation(
+             func: func_id,
+             term: symbol,
+             shape: symbol,
+             tag: symbol,
+             arity: symbol
+           ),
+           mode: :mutable
 
   input term_allocation
 
@@ -2187,7 +2247,7 @@ defmodule Argus.Rules.Layer2 do
   An object's base source. Fields absent from `term_update_overwrites` retain the source's values; a cons cell's base is its tail.
 
   """
-  relation term_update_base(func: symbol, term: symbol, var_kind: symbol, var: symbol),
+  relation term_update_base(func: func_id, term: symbol, var_kind: symbol, var: symbol),
     mode: :mutable
 
   input term_update_base
@@ -2288,14 +2348,14 @@ defmodule Argus.Rules.Layer2 do
   A literal `trap_exit: true` process-flag call. Later sites can be ordered with `site_block` and `clientlib/trapping.dl`. Computed flag values have no row.
 
   """
-  relation trap_exit(id: symbol, func: symbol, mod: symbol), mode: :mutable
+  relation trap_exit(id: instr_id, func: symbol, mod: symbol), mode: :mutable
   input trap_exit
 
   @doc """
   A process-flag call with unresolved `trap_exit` value. Establishes `may_trap` but does not prove trapping is enabled, so unknown values cannot be treated as defaults.
 
   """
-  relation trap_flag_unread(id: symbol, func: symbol, mod: symbol), mode: :mutable
+  relation trap_flag_unread(id: instr_id, func: symbol, mod: symbol), mode: :mutable
   input trap_flag_unread
 
   @doc """
@@ -2309,7 +2369,7 @@ defmodule Argus.Rules.Layer2 do
   A peer call protected by the try, whose failure the handler classifies. The finding anchors at `call` because the try instruction may carry an earlier source line.
 
   """
-  relation try_call(id: symbol, func: symbol, callee: symbol, call: symbol, guard_end: symbol),
+  relation try_call(id: symbol, func: symbol, callee: func_id, call: instr_id, guard_end: symbol),
     mode: :mutable
 
   input try_call
@@ -2318,14 +2378,14 @@ defmodule Argus.Rules.Layer2 do
   A call reachable from the try at `id` before its `try_end`. Nested protected calls belong to both tries; calls in a nested handler belong only to the outer try. `catch_total` and `catch_tag` describe the handler at the same `id`.
 
   """
-  relation try_covers(id: symbol, func: symbol, call: symbol, kind: symbol), mode: :mutable
+  relation try_covers(id: symbol, func: symbol, call: instr_id, kind: symbol), mode: :mutable
   input try_covers
 
   @doc """
   Every use of a closure value invokes or passes it to a call within the try's protected region. The closure may be constructed outside the try, but cannot escape through a return, store, or send. Rules separately check whether execution moves to another process; `fun_handed` alone cannot prove exclusive use here.
 
   """
-  relation try_covers_closure(id: symbol, func: symbol, closure: symbol), mode: :mutable
+  relation try_covers_closure(id: symbol, func: symbol, closure: func_id), mode: :mutable
   input try_covers_closure
 
   @doc """
@@ -2360,14 +2420,18 @@ defmodule Argus.Rules.Layer2 do
   A call classified as neither pure nor impure by the effect model. Each rule decides what an unknown effect means for it.
 
   """
-  relation unknown_call(id: symbol, caller: symbol, api: symbol, callee: symbol), mode: :mutable
+  relation unknown_call(id: instr_id, caller: func_id, api: symbol, callee: func_id),
+    mode: :mutable
+
   input unknown_call
 
   @doc """
   A source handed where value flow does not follow it: an argument of a library call `Argus.Extractors.TermFlow.Library` does not model (a send, `:ets.insert/2`, `Agent.update/2`, `Enum.chunk_while/4`, a call running a fun the table does not know), or of a dynamic `fun.(...)` or `apply`. What holds it may be kept, sent or dropped where no summary says.
 
   """
-  relation unmodeled_use(id: symbol, func: symbol, var_kind: symbol, var: symbol), mode: :mutable
+  relation unmodeled_use(id: instr_id, func: func_id, var_kind: symbol, var: symbol),
+    mode: :mutable
+
   input unmodeled_use
 
   @doc "Unsafe atom creation from dynamic input."
@@ -2393,7 +2457,7 @@ defmodule Argus.Rules.Layer2 do
   A literal `trap_exit: false` process-flag call. Computed values, including restoration of an earlier flag value, use `trap_flag_unread` instead.
 
   """
-  relation untrap_exit(id: symbol, func: symbol, mod: symbol), mode: :mutable
+  relation untrap_exit(id: instr_id, func: symbol, mod: symbol), mode: :mutable
   input untrap_exit
 
   @doc """

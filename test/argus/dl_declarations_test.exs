@@ -38,11 +38,46 @@ defmodule Argus.DlDeclarationsTest do
     # declares the schema's relations, each with the schema's columns in
     # the schema's order, and nothing else.
     test "each shipped declaration file holds the schema's declarations" do
-      for {layer, module} <- Rules.targets() do
+      for {layer, module} <- Rules.targets(), layer != :types do
         shipped = File.read!(Argus.Dl.path(Argus.Rules.path(module)))
 
         assert {:ok, [_ | _] = declarations} = Program.declarations(shipped)
         assert {:ok, ^declarations} = Program.declarations(Schema.datalog_decls(layer))
+      end
+    end
+
+    # The types are declared once, in the file every layer includes.
+    test "the shipped types file holds the schema's types, and every layer includes it" do
+      types = fn text -> Regex.scan(~r/^\.type .*$/m, text) end
+      shipped = File.read!(Argus.Dl.path(Argus.Rules.path(Rules.targets()[:types])))
+
+      assert [_ | _] = types.(shipped)
+      assert types.(shipped) == types.(Schema.datalog_types())
+      assert Argus.Rules.path(Rules.targets()[:types]) == Schema.types_file()
+
+      for {layer, module} <- Rules.targets(), layer != :types do
+        shipped = File.read!(Argus.Dl.path(Argus.Rules.path(module)))
+        assert shipped =~ ~s(.include "#{Schema.types_file()}"\n)
+        assert types.(shipped) == []
+      end
+    end
+
+    test "a column's type is its kind in the schema" do
+      declared =
+        for layer <- [:layer_1, :layer_2, :layer_3, :layer_4],
+            [_, relation, fields] <-
+              Regex.scan(~r/^\.decl (\w+)\((.*)\) mutable$/m, Schema.datalog_decls(layer)),
+            into: %{} do
+          {relation, for(field <- String.split(fields, ", "), do: String.split(field, ": "))}
+        end
+
+      for relation <- Schema.all() do
+        expected =
+          for {name, kind, _doc} <- relation.fields do
+            [Atom.to_string(name), Atom.to_string(kind)]
+          end
+
+        assert declared[Atom.to_string(relation.name)] == expected
       end
     end
 
