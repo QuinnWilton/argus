@@ -90,7 +90,8 @@ defmodule Herbrand.Conformance.Cases do
       components() ++
       inputs() ++
       hashes() ++
-      Herbrand.Conformance.Values.all()
+      Herbrand.Conformance.Values.all() ++
+      Herbrand.Conformance.Bounds.all()
   end
 
   # ---------------------------------------------------------------------------

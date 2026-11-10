@@ -92,6 +92,30 @@ defmodule Herbrand.Pass.ConstructorsTest.Never do
   output kept
 end
 
+defmodule Herbrand.Pass.ConstructorsTest.Short do
+  @moduledoc false
+  use Herbrand.Rules
+
+  type names :: list(symbol, max: 3)
+
+  relation edge(x: symbol, y: symbol), mode: :mutable
+  input edge
+  relation path(at: symbol, seen: names)
+  relation hit(at: symbol)
+  output hit
+
+  rule path(a, []), do: edge(a, _)
+
+  rule path(b, [a | seen]) do
+    path(a, seen)
+    edge(a, b)
+  end
+
+  # The list is spelled here as constants and built there from
+  # variables: the row is found only if the two ids are one.
+  rule hit(x), do: path(x, ["n2", "n1"])
+end
+
 defmodule Herbrand.Pass.ConstructorsTest do
   @moduledoc """
   `Herbrand.Pass.Constructors`: what union values and lists are
@@ -107,6 +131,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
 
   alias Argus.FlowLog.Engine
   alias Herbrand.Check
+  alias Herbrand.Conformance.Bounds
   alias Herbrand.Conformance.Values, as: Cases
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
@@ -115,6 +140,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
   alias Herbrand.Pass.Constructors
   alias Herbrand.Pass.ConstructorsTest.Chain
   alias Herbrand.Pass.ConstructorsTest.Pairs
+  alias Herbrand.Pass.ConstructorsTest.Short
   alias Herbrand.Test.Engines
   alias Herbrand.Values
 
@@ -525,6 +551,145 @@ defmodule Herbrand.Pass.ConstructorsTest do
     end
   end
 
+  describe "a bound" do
+    @describetag :tmp_dir
+
+    test "on a list's length is its length in its id, tested where the list is built" do
+      text = lowered(Bounds.Walk)
+
+      assert rule(text, "path(b, list), names__cons(list, a, seen)") == """
+             path(b, list), names__cons(list, a, seen) :-
+               path(a, seen),
+               edge(a, b),
+               length = (as(seen, uint64) band 255) + 1,
+               length <= 3,
+               list = as((hash("names", a, as(seen, names)) band #{Values.length_mask()} bor length), names).\
+             """
+
+      assert rule(text, ~s|herbrand__bound("names")|) == """
+             herbrand__bound("names") :-
+               path(a, seen),
+               edge(a, b),
+               length = (as(seen, uint64) band 255) + 1,
+               length > 3.\
+             """
+
+      assert text =~ ".output herbrand__bound"
+      assert Constructors.boundary(Link.link!(Bounds.Walk)).bound == Constructors.bound()
+      assert Constructors.boundary(Link.link!(Chain)).bound == nil
+    end
+
+    test "on a list whose length the rule knows is tested here, and no engine asks" do
+      text = lowered(Bounds.Tagged)
+
+      # Two elements are within the bound of two, and three are not.
+      assert rule(text, "tagged(item), tags__cons(list, b, 0)") =~ "bor 2), tags)"
+      refute text =~ "length"
+
+      assert rule(text, ~s|herbrand__bound("tags")|) == """
+             herbrand__bound("tags") :-
+               edge(name, a),
+               edge(name, b),
+               edge(name, c),
+               a < b,
+               b < c.\
+             """
+
+      refute text =~ "tags__cons(list2"
+    end
+
+    test "on a type's values is a limit on the relation that counts them" do
+      program = Link.link!(Bounds.Trail)
+      text = lowered(Bounds.Trail)
+
+      assert text =~ ".limitsize trail__ids(n=4)"
+      assert rule(text, ~s|trail__ids(id, "step")|) =~ "trail__step(id, _, _)"
+      assert Pass.refusal(program, "trail__ids") == {:bound, "trail"}
+      assert Pass.refusal(program, "went") == {:limit, "went"}
+    end
+
+    test "on values a recursion builds is counted inside the recursion" do
+      program = Link.link!(Bounds.Trail)
+      text = lowered(Bounds.Trail)
+
+      # The value is built by a rule of its own, and the rule that holds
+      # it reads it back: its relation is in the recursion.
+      assert rule(text, "trail__step(step, b, how)") == """
+             trail__step(step, b, how) :-
+               went(a, how),
+               edge(a, b),
+               step = as(hash("trail.step", b, as(how, trail)), trail).\
+             """
+
+      assert rule(text, "went(b, step)") =~ "  trail__step(step, b, how)."
+      assert text =~ ".limitsize trail__step(n=4)"
+      assert Pass.refusal(program, "trail__step") == {:bound, "trail"}
+
+      # A rule outside the recursion builds its value beside its row.
+      assert rule(text, ~s|went("n1", |) =~ ~r/went\("n1", \d+\), trail__start\(\d+, "n1"\) :-/
+      refute text =~ ".limitsize trail__start"
+    end
+
+    test "makes a term of constants of a limited type a head, built where the rule's body holds" do
+      text = lowered(Bounds.Said)
+      assert rule(text, "said(x, ") =~ ~r/said\(x, (\d+)\), flag__yes\(\1\) :-\n  n\(x\)\./
+    end
+
+    test "computes a head's values in the body of a rule that builds a bounded value" do
+      text = lowered(Bounds.Boxed)
+
+      assert rule(text, "boxed(box, value)") =~ "value = to_number(text)"
+    end
+
+    test "leaves a program with no bound as it was lowered before" do
+      text = lowered(Chain)
+      refute text =~ "limitsize"
+      refute text =~ "herbrand__bound"
+      refute text =~ "length"
+    end
+
+    @tag :flowlog
+    test "has FlowLog compute the id a list of constants is given here", %{tmp_dir: dir} do
+      program = Link.link!(Short)
+      inputs = %{"edge" => [["n1", "n2"], ["n2", "n3"]]}
+      id = Values.id(["n2", "n1"], Values.type(program, "names"))
+
+      assert Values.length_of(id) == 2
+      assert lowered(Short) =~ "path(x, #{id})"
+      assert Engines.reference(program, inputs) == {:ok, %{"hit" => [["n3"]]}}
+      assert Engines.flowlog(program, inputs, dir) == {:ok, %{"hit" => [["n3"]]}}
+    end
+
+    @tag :flowlog
+    test "leaves two lists of one length to collide, and none of two lengths", %{tmp_dir: dir} do
+      # Nine bits are the length's eight and one of the hash's: of three
+      # lists of one element, two share an id.
+      inputs = %{"n" => [], "edge" => [["n1", "n2"], ["n2", "n3"], ["n3", "n4"]]}
+
+      assert %{reference: refused, flowlog: refused} =
+               answers(Bounds.Walk, inputs, [bits: 9], dir)
+
+      assert refused == {:error, {:collision, "names"}}
+
+      # With every bit the length's, a list's id is its length.
+      one = %{"n" => [], "edge" => [["n1", "n2"]]}
+      rows = {:ok, %{"path" => [["n1", []], ["n2", ["n1"]]]}}
+
+      assert %{written: ^rows, reference: ^rows, flowlog: ^rows} =
+               answers(Bounds.Walk, one, [bits: 8], Path.join(dir, "one"))
+    end
+
+    @tag :flowlog
+    test "keeps a relation held to its limit when its only rule matches no value", %{tmp_dir: dir} do
+      text = lowered(Bounds.Kept)
+      assert text =~ "sized(x) :-\n  sized(x)."
+
+      inputs = %{"n" => [[1]], "edge" => []}
+      assert Engines.reference(Link.link!(Bounds.Kept), inputs) == {:limit, "sized", 1}
+      assert Engines.flowlog(Link.link!(Bounds.Kept), inputs, dir) == {:limit, "sized", 1}
+    end
+  end
+
   describe "an incremental solve" do
     @describetag :flowlog
     @describetag :parity
@@ -615,6 +780,128 @@ defmodule Herbrand.Pass.ConstructorsTest do
         Engine.stop(kept)
         File.rm_rf!(run)
       end
+    end
+
+    # A list past its bound is a row of an output, and a row is
+    # retracted as any other: the engine that answered the bound answers
+    # rows again once its input no longer builds the list.
+    test "answers rows again after a commit that takes a list back under its bound",
+         %{tmp_dir: tmp} do
+      program = Link.link!(Bounds.Walk)
+      {:ok, lowered, boundary} = Engines.lowered(program)
+      path = Path.join(tmp, "walk.dl")
+      File.write!(path, Emit.emit(lowered))
+      {:ok, built} = Argus.FlowLog.engine(path, engine: :generic, progress: false)
+      manifest = Herbrand.Program.manifest!(lowered)
+
+      {:ok, engine} =
+        Engine.start_link(
+          executable: built.executable,
+          args: built.args,
+          digest: built.digest,
+          workers: 1
+        )
+
+      chain = fn count -> for i <- 1..count//1, do: ["n#{i}", "n#{i + 1}"] end
+
+      steps = [
+        chain.(3),
+        chain.(4),
+        chain.(3),
+        chain.(5),
+        [["a", "b"], ["b", "a"]],
+        chain.(1),
+        []
+      ]
+
+      answers =
+        steps
+        |> Enum.with_index()
+        |> Enum.map_reduce(%{}, fn {edges, i}, held ->
+          facts = Path.join(tmp, "facts-#{i}")
+          out = Path.join(tmp, "out-#{i}")
+          File.mkdir_p!(facts)
+          File.mkdir_p!(out)
+          file = Path.join(facts, "edge.facts")
+          File.write!(file, Argus.Tsv.encode(edges))
+          {:ok, _commit} = Engine.commit(engine, out, %{"edge" => file}, %{}, 60_000)
+
+          held =
+            for %{name: name, file: file, columns: columns} <- manifest.outputs,
+                File.exists?(Path.join(out, file)),
+                into: held do
+              rows = out |> Path.join(file) |> File.read!() |> Argus.Tsv.decode()
+              {name, rows |> Enum.map(&Engines.typed(&1, columns)) |> Enum.sort()}
+            end
+
+          {Engines.decoded({:ok, held}, boundary), held}
+        end)
+        |> elem(0)
+
+      Engine.stop(engine)
+
+      expected = Enum.map(steps, &Engines.reference(program, %{"n" => [], "edge" => &1}))
+      assert answers == expected
+
+      assert Enum.map(answers, &elem(&1, 0)) == [:ok, :bound, :ok, :bound, :bound, :ok, :ok]
+    end
+
+    # A type's limit is a limit of the engine's, and an engine a limit
+    # stopped is done: its host starts another for the inputs that
+    # follow.
+    test "is stopped at a type's limit as at any limit, and a new engine answers rows",
+         %{tmp_dir: tmp} do
+      program = Link.link!(Bounds.Trail)
+      {:ok, lowered, boundary} = Engines.lowered(program)
+      path = Path.join(tmp, "trail.dl")
+      File.write!(path, Emit.emit(lowered))
+      {:ok, built} = Argus.FlowLog.engine(path, engine: :generic, progress: false)
+
+      start = fn ->
+        {:ok, engine} =
+          Engine.start_link(
+            executable: built.executable,
+            args: built.args,
+            digest: built.digest,
+            workers: 1
+          )
+
+        engine
+      end
+
+      commit = fn engine, edges, name ->
+        facts = Path.join(tmp, "facts-#{name}")
+        out = Path.join(tmp, "out-#{name}")
+        File.mkdir_p!(facts)
+        File.mkdir_p!(out)
+        file = Path.join(facts, "edge.facts")
+        File.write!(file, Argus.Tsv.encode(edges))
+        {Engine.commit(engine, out, %{"edge" => file}, %{}, 60_000), out}
+      end
+
+      chain = fn count -> for i <- 1..count//1, do: ["n#{i}", "n#{i + 1}"] end
+      kept = start.()
+
+      assert {{:error, {:limitsize, relation, _rows, 4}}, _out} = commit.(kept, chain.(4), "over")
+      assert Pass.refusal(program, relation) == {:bound, "trail"}
+      assert {{:error, _stopped}, _out} = commit.(kept, chain.(3), "after")
+      Engine.stop(kept)
+
+      fresh = start.()
+      assert {{:ok, _commit}, out} = commit.(fresh, chain.(3), "fresh")
+      Engine.stop(fresh)
+
+      rows =
+        for %{name: name, file: file, columns: columns} <-
+              Herbrand.Program.manifest!(lowered).outputs,
+            File.exists?(Path.join(out, file)),
+            into: %{} do
+          rows = out |> Path.join(file) |> File.read!() |> Argus.Tsv.decode()
+          {name, rows |> Enum.map(&Engines.typed(&1, columns)) |> Enum.sort()}
+        end
+
+      assert Engines.decoded({:ok, rows}, boundary) ==
+               Engines.reference(program, %{"n" => [], "edge" => chain.(3)})
     end
   end
 end

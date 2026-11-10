@@ -34,11 +34,14 @@ defmodule Herbrand.Values.Boundary do
       builds);
     * `collision` — the lowered output that holds the name of a type in
       which two values were given one id;
+    * `bound` — the lowered output that holds the name of a list type a
+      rule would have built a list of past its `max:`, or `nil` when the
+      program builds no list of a bounded type;
     * `schema` — the program's types.
   """
 
   @enforce_keys [:schema, :outputs, :constructors, :collision]
-  defstruct [:schema, :outputs, :constructors, :collision]
+  defstruct [:schema, :outputs, :constructors, :collision, bound: nil]
 
   @type t :: %__MODULE__{
           schema: Herbrand.Values.Schema.t(),
@@ -48,7 +51,8 @@ defmodule Herbrand.Values.Boundary do
               %{constructor: Herbrand.Values.Schema.constructor(), relation: String.t() | nil}
             ]
           },
-          collision: String.t() | nil
+          collision: String.t() | nil,
+          bound: String.t() | nil
         }
 end
 
@@ -77,10 +81,31 @@ defmodule Herbrand.Values do
   fields in order (`Herbrand.Values.Schema.columns/2`). The empty list
   of every list type is the id 0. The salt is left out when it is 0.
 
+  A list of a type that bounds its length (`max:`) carries its length in
+  its id's low byte, so that a rule can tell how long a list it is about
+  to build would be from its tail's id alone, with no relation read:
+
+      id = (hash(salt?, tag, columns...) band 0xFFFFFFFFFFFFFF00) bor length
+
+  The length of a list is at most its bound, which is at most 254, and
+  the empty list's id, 0, says its length too. Lists of two lengths
+  never share an id, and two of one length share one as two values of
+  56-bit ids do.
+
   Two different values of one type may share an id. A solve that builds
   both answers so (`decode/2` answers `{:collision, type}`), and the
   program is lowered again with another salt, which gives every value
   another id.
+
+  ## Bounds
+
+  A solve that would build a list past its type's `max:`, or more
+  values of a type than its `limit:`, answers `{:bound, type}` and no
+  rows (`docs/herbrand/semantics.md`, "Bounds"). The lowered program
+  says the first in an output of its own, which `decode/2` reads, and
+  the second by stopping at a limit on a relation that counts the
+  type's values, which `Herbrand.Pass.refusal/4` reads back as the
+  type.
   """
 
   alias Herbrand.IR
@@ -221,8 +246,44 @@ defmodule Herbrand.Values do
         column(at(fields, path, constructor, context), type, context)
       end
 
-    truncate(hash(prefix(constructor, context.salt) ++ columns), context.bits)
+    hashed = hash(prefix(constructor, context.salt) ++ columns)
+
+    case Schema.max(context.schema, constructor.type) do
+      nil ->
+        identify(hashed, context.bits, nil)
+
+      max ->
+        length = length_of(List.last(columns)) + 1
+
+        if length > max do
+          raise ArgumentError,
+                "a list of `#{constructor.type}` holds at most #{max} elements, and this one " <>
+                  "holds more: it is no value a solve builds"
+        end
+
+        identify(hashed, context.bits, length)
+    end
   end
+
+  @doc """
+  The id a hash of a value's contents makes: the hash held to its low
+  `bits` bits, and, for a list of a type that bounds its length, its
+  low byte given to the list's `length` (255 for any length past 254,
+  which no list a solve builds has).
+  """
+  @spec identify(non_neg_integer(), 1..64, non_neg_integer() | nil) :: non_neg_integer()
+  def identify(hash, bits, nil), do: truncate(hash, bits)
+
+  def identify(hash, bits, length) when is_integer(length) and length >= 0,
+    do: Bitwise.bor(Bitwise.band(truncate(hash, bits), length_mask()), min(length, 255))
+
+  @doc "The length a list's id carries, for a list of a type that bounds its length."
+  @spec length_of(non_neg_integer()) :: 0..255
+  def length_of(id) when is_integer(id), do: Bitwise.band(id, 255)
+
+  @doc "The bits of a bounded list's id that are its hash's: all but the low byte."
+  @spec length_mask() :: non_neg_integer()
+  def length_mask, do: 0xFFFFFFFFFFFFFF00
 
   # The part of a constructor's fields a column holds: a field, or a
   # component of the records on the way into it.
@@ -254,16 +315,27 @@ defmodule Herbrand.Values do
   union or list type is replaced by the value it stands for.
 
   Answers `{:collision, type}` when the solve found two values of
-  `type` under one id: no row of such a solve means anything.
+  `type` under one id: no row of such a solve means anything. Answers
+  `{:bound, type}` when a rule of the solve would have built a list of
+  `type` longer than the type's `max:`: the solve has no rows, as one
+  that reaches a type's `limit:` has none (`Herbrand.Pass.refusal/4`).
   """
   @spec decode(%{String.t() => [[value()]]}, Boundary.t()) ::
-          {:ok, %{String.t() => [[value()]]}} | {:collision, String.t()}
+          {:ok, %{String.t() => [[value()]]}}
+          | {:collision, String.t()}
+          | {:bound, String.t()}
   def decode(rows, %Boundary{} = boundary) when is_map(rows) do
-    case boundary.collision && Map.get(rows, boundary.collision, []) do
-      [[type | _] | _] ->
+    collided = boundary.collision && Map.get(rows, boundary.collision, [])
+    reached = boundary.bound && Map.get(rows, boundary.bound, [])
+
+    case {collided, reached} do
+      {[[type | _] | _], _reached} ->
         {:collision, type}
 
-      _none ->
+      {_none, [[type | _] | _]} ->
+        {:bound, type}
+
+      _neither ->
         tables = tables(rows, boundary)
 
         {:ok,

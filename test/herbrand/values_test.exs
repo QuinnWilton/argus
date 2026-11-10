@@ -117,6 +117,33 @@ defmodule Herbrand.ValuesTest do
       assert Values.id(["a", "b"], factors) == Values.hash(["factors", "a", tail])
     end
 
+    test "of a list of a type that bounds its length carries the length in its low byte" do
+      bounded = %IR.Program{
+        statements: [%IR.TypeDecl{name: "few", kind: :alias, type: {:list, :symbol, 3}}]
+      }
+
+      few = Values.type(bounded, "few")
+      mask = Values.length_mask()
+      one = Bitwise.bor(Bitwise.band(Values.hash(["few", "b", 0]), mask), 1)
+      two = Bitwise.bor(Bitwise.band(Values.hash(["few", "a", one]), mask), 2)
+
+      assert Values.id([], few) == 0
+      assert Values.id(["b"], few) == one
+      assert Values.id(["a", "b"], few) == two
+      assert Values.length_of(Values.id(["a", "b", "c"], few)) == 3
+
+      # A list past the bound is no value a solve builds.
+      assert_raise ArgumentError, ~r/at most 3/, fn -> Values.id(~w[a b c d], few) end
+
+      # The low bits kept are the hash's: the length's byte is whole.
+      short = Values.type(bounded, "few", bits: 12)
+      assert Values.id(["a", "b"], short) |> Values.length_of() == 2
+      assert Values.id(["a", "b"], short) < 4096
+      assert Values.identify(0xFFFF, 4, 2) == 2
+      assert Values.identify(0xFFFF, 64, 300) == 0xFFFF
+      assert Values.identify(0xFFFF, 64, nil) == 0xFFFF
+    end
+
     test "lays a record element's fields in the cell" do
       axes = Values.type(@program, "axes")
       factors = Values.hash(["factors", "n", 0])
@@ -183,6 +210,15 @@ defmodule Herbrand.ValuesTest do
     test "answers a collision and no rows", %{boundary: boundary} do
       rows = %{"shaped" => [["m", 10]], "herbrand__collision" => [["axes"]]}
       assert Values.decode(rows, boundary) == {:collision, "axes"}
+    end
+
+    test "answers a bound reached and no rows, and a collision before it", %{boundary: boundary} do
+      boundary = %{boundary | bound: "herbrand__bound"}
+      rows = %{"shaped" => [["m", 10]], "herbrand__bound" => [["axes"]]}
+      assert Values.decode(rows, boundary) == {:bound, "axes"}
+
+      rows = Map.put(rows, "herbrand__collision", [["factors"]])
+      assert Values.decode(rows, boundary) == {:collision, "factors"}
     end
 
     test "refuses an id no constructor row holds", %{boundary: boundary} do

@@ -72,7 +72,7 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
     solve: &__MODULE__.solve/3
 
   @doc false
-  def solve(_program, inputs, %{tmp_dir: dir, programs: programs, case: kase}) do
+  def solve(program, inputs, %{tmp_dir: dir, programs: programs, case: kase}) do
     answer =
       case Map.fetch!(programs, kase.name) do
         {:error, reason} ->
@@ -82,6 +82,7 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
           path
           |> Engines.flowlog_file(lowered, inputs, dir, engine: :compiled)
           |> Engines.decoded(boundary)
+          |> Engines.written(program, [])
       end
 
     case answer do

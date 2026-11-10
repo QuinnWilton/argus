@@ -432,6 +432,53 @@ output.
 
 A FlowLog engine that a limit stopped refuses every later commit.
 
+## Bounds
+
+A type that holds itself has values without end, and a recursion that builds a
+value around one it reads may build them for ever. A program bounds its values
+where it declares their types.
+
+<a id="bound.built"></a>**What a solve builds.** A solve builds the union values and lists that stand,
+at any depth, in a row that a rule derives, a fact states or an input gives,
+of a relation the solve computes. A rule derives a row for each binding its
+body holds for and its head has a value under ("Expressions with no value"),
+whether or not the relation keeps the row: a row that a better lattice value
+replaces was derived, and so was a row of a later tier that an earlier tier's
+row displaces. A list that is not empty is its head and a list, and each is a
+value. The empty list is built by nothing, and neither is a term that is only
+compared.
+
+- <a id="bound.max"></a>A list type may bound its length (`max:`, from 1 to 254). A solve that
+  builds a list of the type longer than its bound answers that the bound was
+  reached, and names the type. A list at its bound is built as any other.
+- <a id="bound.limit"></a>A union or list type may limit its values (`limit:`). A solve that builds
+  more distinct values of the type than its limit answers that the bound was
+  reached, and names the type. A type at its limit is solved as any other.
+- <a id="bound.answer"></a>A solve in which a bound was reached answers no output. No row is ever
+  dropped at a bound: the solve has every row, or none.
+- <a id="bound.recursion"></a>A recursion that would build values of a bounded type for ever is a solve
+  that passes the bound, and it ends there with that answer.
+- When several bounds are reached, or a bound and a limit, which one the
+  answer names is not specified.
+
+A bound is a matter of the type whose values are built. A `limit:` on one type
+does not count the values of another that holds it, and a `max:` bounds a
+list's length, not how deep the values it holds may nest. `Herbrand.Check`
+warns of a recursion that builds a value around one it reads where no type of
+the cycle bounds anything (`H110`), and refuses a bound that bounds nothing
+(`H105`).
+
+FlowLog holds a value as an id (see "Identity"), and
+`Herbrand.Pass.Constructors` lowers both bounds onto it. A list of a type with
+a `max:` carries its length in its id, so the rule that would build one too
+long derives an output of its own instead of the list, and the recursion ends
+because nothing is built. A type's `limit:` is a limit ("Limits") on a
+relation that counts the type's values, and, where a rule of a recursion
+builds them, on the relation they are built into, which the engine counts
+while the recursion still runs. The first is an output: a later commit that
+takes the too-long list away answers rows again. The second stops the engine
+as any limit does.
+
 ## Identity
 
 An engine may hold a union value or a list as an id computed from its
@@ -444,7 +491,10 @@ for anything, as a fact's is. The reference engine
 holds values as they are, and never answers `collision`. A term that is
 only compared is built by nothing, and FlowLog compares it by its id
 unchecked: at 64 bits, two given values share an id with a probability of
-2⁻⁶⁴.
+2⁻⁶⁴. A list of a type that bounds its length gives eight of its id's bits to
+its length: two given lists of one length share an id with a probability of
+2⁻⁵⁶, and lists of two lengths never do. A term of constants of a type that
+limits its values is built with its rule's row, as "Bounds" counts it.
 
 <a id="hash.id"></a>`hash(v1, ..., vn)` is the 64-bit id that such an engine computes: the first
 eight bytes, read as one big-endian number, of the SHA-256 digest of the
@@ -469,8 +519,9 @@ An output's rows are a set. Their order is not specified. FlowLog writes each
 output file sorted, and the reference engine returns each relation's rows
 sorted.
 
-A solve has one of three answers: every output's rows; a limit reached; or an
-error, which says the program or its inputs could not be solved.
+A solve has one of four answers: every output's rows; a limit reached, with
+the relation; a bound reached, with the type; or an error, which says the
+program or its inputs could not be solved.
 
 ## Where FlowLog differs
 

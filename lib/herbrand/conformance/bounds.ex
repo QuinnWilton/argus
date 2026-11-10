@@ -1,0 +1,452 @@
+defmodule Herbrand.Conformance.Bounds do
+  @moduledoc """
+  The conformance cases of bounds: a list type's `max:` and a union or
+  list type's `limit:` (`docs/herbrand/semantics.md`, "Bounds").
+
+  Each case's program is a rule module defined here, as the cases of
+  values are (`Herbrand.Conformance.Values`).
+  """
+
+  alias Herbrand.Conformance.Case
+
+  defmodule Base do
+    @moduledoc false
+    use Herbrand.Rules, library: true
+
+    relation n(x: number), mode: :mutable
+    input n
+    relation edge(x: symbol, y: symbol), mode: :mutable
+    input edge
+  end
+
+  defmodule Walk do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type names :: list(symbol, max: 3)
+
+    relation path(at: symbol, seen: names)
+    output path
+
+    rule path(a, []), do: edge(a, _)
+
+    rule path(b, [a | seen]) do
+      path(a, seen)
+      edge(a, b)
+    end
+  end
+
+  defmodule Trail do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type trail :: start(at: symbol) | step(at: symbol, before: trail), limit: 4
+
+    relation went(at: symbol, how: trail)
+    output went
+
+    rule went("n1", {:start, "n1"}), do: edge("n1", _)
+
+    rule went(b, {:step, b, how}) do
+      went(a, how)
+      edge(a, b)
+    end
+  end
+
+  defmodule Said do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type flag :: yes() | no(), limit: 1
+
+    relation said(x: number, flag: flag)
+    output said
+
+    rule said(x, {:yes}), do: n(x)
+
+    rule said(x, {:no}) do
+      n(x)
+      x > 100
+    end
+  end
+
+  defmodule Boxed do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type box :: box(text: symbol), limit: 1
+
+    relation boxed(box: box, number: number)
+    output boxed
+
+    rule boxed({:box, text}, to_number(text)), do: edge(text, _)
+  end
+
+  defmodule Tagged do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type tags :: list(symbol, max: 2)
+    type item :: item(name: symbol, tags: tags)
+
+    relation tagged(item: item)
+    output tagged
+
+    rule tagged({:item, name, [a, b]}) do
+      edge(name, a)
+      edge(name, b)
+      a < b
+    end
+
+    rule tagged({:item, name, [a, b, c]}) do
+      edge(name, a)
+      edge(name, b)
+      edge(name, c)
+      a < b
+      b < c
+    end
+  end
+
+  defmodule Stated do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type duo :: list(symbol, max: 2)
+
+    relation held(names: duo)
+    output held
+    relation seen(x: number)
+    output seen
+
+    fact held(["a", "b", "c"])
+    rule seen(x), do: n(x)
+  end
+
+  defmodule Counted do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type letters :: list(symbol), limit: 2
+
+    relation spelled(x: number, letters: letters)
+    output spelled
+
+    fact spelled(0, ["a"])
+    rule spelled(x, []), do: n(x)
+
+    rule spelled(x, ["b", "a"]) do
+      n(x)
+      x > 1
+    end
+  end
+
+  defmodule Preferred do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type pick :: pick(x: number), limit: 2
+
+    relation chosen(key: symbol, pick: pick), prefer: [by: [:key]]
+    output chosen
+
+    rule chosen("k", {:pick, x}), do: n(x)
+    rule chosen("k", {:pick, x + 100}), tier: 1, do: n(x)
+  end
+
+  defmodule Witnessed do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type key :: key(x: symbol), limit: 2
+
+    relation best(key: key, cost: min(number), via: witness(symbol))
+    output best
+
+    rule best({:key, a}, 1, b), do: edge(a, b)
+  end
+
+  defmodule Levels do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type token :: token(x: number), limit: 2
+
+    relation first(token: token)
+    output first
+    relation skipped(x: number)
+    relation second(token: token)
+    output second
+
+    rule first({:token, x}) do
+      n(x)
+      x < 10
+    end
+
+    rule skipped(x) do
+      n(x)
+      not first({:token, x})
+    end
+
+    rule second({:token, x + 1000}), do: skipped(x)
+  end
+
+  defmodule Kept do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type shape :: circle(r: number) | square(side: number)
+
+    relation drawn(shape: shape)
+    relation sized(x: number)
+    relation out(x: number)
+    output out
+
+    limit sized, 1
+
+    fact sized(1)
+    fact sized(2)
+
+    rule drawn({:circle, x}), do: n(x)
+    rule sized(x), do: drawn({:square, x})
+    rule out(x), do: sized(x)
+  end
+
+  defp c(name, rules, features, module, inputs, expect) do
+    %Case{
+      name: name,
+      rules: rules,
+      features: [:values | features],
+      program: module,
+      inputs: inputs,
+      expect: expect
+    }
+  end
+
+  defp chain(count), do: for(i <- 1..count//1, do: ["n#{i}", "n#{i + 1}"])
+
+  @doc "Every case of bounds."
+  @spec all() :: [Case.t()]
+  def all do
+    [
+      c(
+        "a list at its bound is built as any other",
+        ~w[bound.max],
+        [:lists, :recursion],
+        Walk,
+        %{"n" => [], "edge" => chain(3)},
+        {:ok,
+         %{
+           "path" => [
+             ["n1", []],
+             ["n2", []],
+             ["n2", ["n1"]],
+             ["n3", []],
+             ["n3", ["n2"]],
+             ["n3", ["n2", "n1"]],
+             ["n4", ["n3"]],
+             ["n4", ["n3", "n2"]],
+             ["n4", ["n3", "n2", "n1"]]
+           ]
+         }}
+      ),
+      c(
+        "a list one past its bound ends the solve, which names the type and answers no output",
+        ~w[bound.max bound.answer],
+        [:lists, :recursion],
+        Walk,
+        %{"n" => [], "edge" => chain(4)},
+        {:bound, "names"}
+      ),
+      c(
+        "a recursion that would lengthen a list for ever ends at the list's bound",
+        ~w[bound.recursion],
+        [:lists, :recursion],
+        Walk,
+        %{"n" => [], "edge" => [["a", "b"], ["b", "a"]]},
+        {:bound, "names"}
+      ),
+      c(
+        "a type at its limit is solved as any other",
+        ~w[bound.limit],
+        [:recursion],
+        Trail,
+        %{"n" => [], "edge" => chain(3)},
+        {:ok,
+         %{
+           "went" => [
+             ["n1", {:start, "n1"}],
+             ["n2", {:step, "n2", {:start, "n1"}}],
+             ["n3", {:step, "n3", {:step, "n2", {:start, "n1"}}}],
+             ["n4", {:step, "n4", {:step, "n3", {:step, "n2", {:start, "n1"}}}}]
+           ]
+         }}
+      ),
+      c(
+        "one value past a type's limit ends the solve, which names the type",
+        ~w[bound.limit bound.answer],
+        [:recursion],
+        Trail,
+        %{"n" => [], "edge" => chain(4)},
+        {:bound, "trail"}
+      ),
+      c(
+        "a recursion that would build values for ever ends at their type's limit",
+        ~w[bound.recursion],
+        [:recursion],
+        Trail,
+        %{"n" => [], "edge" => [["n1", "n2"], ["n2", "n1"]]},
+        {:bound, "trail"}
+      ),
+      c(
+        "a term of constants is built where its rule derives a row, and nowhere else",
+        ~w[bound.built],
+        [],
+        Said,
+        %{"n" => [[1]], "edge" => []},
+        {:ok, %{"said" => [[1, {:yes}]]}}
+      ),
+      c(
+        "two terms of constants that two rules derive are two values",
+        ~w[bound.built bound.limit],
+        [],
+        Said,
+        %{"n" => [[1], [200]], "edge" => []},
+        {:bound, "flag"}
+      ),
+      c(
+        "a head with no value for a binding builds no value from it",
+        ~w[bound.built partial.no-row],
+        [:partial],
+        Boxed,
+        %{"n" => [], "edge" => [["five", "-"], ["5", "-"]]},
+        {:ok, %{"boxed" => [[{:box, "5"}, 5]]}}
+      ),
+      c(
+        "every row a rule derives builds its values",
+        ~w[bound.built],
+        [:partial],
+        Boxed,
+        %{"n" => [], "edge" => [["five", "-"], ["5", "-"], ["2", "-"]]},
+        {:bound, "box"}
+      ),
+      c(
+        "a list inside a value is held to its own type's bound",
+        ~w[bound.max],
+        [:lists],
+        Tagged,
+        %{"n" => [], "edge" => [["x", "p"], ["x", "q"], ["y", "p"]]},
+        {:ok, %{"tagged" => [[{:item, "x", ["p", "q"]}]]}}
+      ),
+      c(
+        "a list past its bound inside a value of a type with no bound ends the solve",
+        ~w[bound.max],
+        [:lists],
+        Tagged,
+        %{"n" => [], "edge" => [["x", "p"], ["x", "q"], ["x", "r"]]},
+        {:bound, "tags"}
+      ),
+      c(
+        "a fact that states a list past its bound ends every solve",
+        ~w[bound.built bound.max],
+        [:lists, :facts],
+        Stated,
+        %{"n" => [[1]], "edge" => []},
+        {:bound, "duo"}
+      ),
+      c(
+        "the empty list is no value built, and a fact's list is one",
+        ~w[bound.built bound.limit],
+        [:lists, :facts],
+        Counted,
+        %{"n" => [[1]], "edge" => []},
+        {:ok, %{"spelled" => [[0, ["a"]], [1, []]]}}
+      ),
+      c(
+        "a list is its head and a list, and each list is a value of the type",
+        ~w[bound.built],
+        [:lists, :facts],
+        Counted,
+        %{"n" => [[2]], "edge" => []},
+        {:ok, %{"spelled" => [[0, ["a"]], [2, []], [2, ["b", "a"]]]}}
+      ),
+      c(
+        "a row that an earlier tier's row displaces built its values",
+        ~w[bound.built prefer.keeps],
+        [:prefer],
+        Preferred,
+        %{"n" => [[1]], "edge" => []},
+        {:ok, %{"chosen" => [["k", {:pick, 1}]]}}
+      ),
+      c(
+        "values of displaced rows count toward their type's limit",
+        ~w[bound.built bound.limit],
+        [:prefer],
+        Preferred,
+        %{"n" => [[1], [2]], "edge" => []},
+        {:bound, "pick"}
+      ),
+      c(
+        "a witness relation's keys are values built once each",
+        ~w[bound.limit witness.keeps],
+        [:witness, :lattice],
+        Witnessed,
+        %{"n" => [], "edge" => [["p", "y"], ["p", "x"], ["q", "z"]]},
+        {:ok, %{"best" => [[{:key, "p"}, 1, "x"], [{:key, "q"}, 1, "z"]]}}
+      ),
+      c(
+        "a witness relation's keys count toward their type's limit",
+        ~w[bound.limit],
+        [:witness, :lattice],
+        Witnessed,
+        %{"n" => [], "edge" => [["p", "x"], ["q", "z"], ["r", "z"]]},
+        {:bound, "key"}
+      ),
+      c(
+        "values built before a negation and after it are counted together",
+        ~w[bound.limit],
+        [:negation],
+        Levels,
+        %{"n" => [[1], [20]], "edge" => []},
+        {:ok, %{"first" => [[{:token, 1}]], "second" => [[{:token, 1020}]]}}
+      ),
+      c(
+        "a type's limit is reached by the values of every stratum",
+        ~w[bound.limit],
+        [:negation],
+        Levels,
+        %{"n" => [[1], [20], [30]], "edge" => []},
+        {:bound, "token"}
+      ),
+      c(
+        "a relation with a rule that can match no value is still held to its limit",
+        ~w[limit.derived],
+        [:limit, :facts],
+        Kept,
+        %{"n" => [[1]], "edge" => []},
+        {:limit, "sized", 1}
+      )
+    ]
+  end
+end

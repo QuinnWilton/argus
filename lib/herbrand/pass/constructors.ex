@@ -119,6 +119,60 @@ defmodule Herbrand.Pass.Constructors do
   another salt. A term that is only compared is never built, and is not
   checked.
 
+  ## Bounds
+
+  A list type's `max:` and a type's `limit:` make a solve answer that a
+  bound was reached where it would build a list too long or a value too
+  many (`docs/herbrand/semantics.md`, "Bounds").
+
+  A list of a type with a `max:` carries its length in the low byte of
+  its id (`Herbrand.Values`), so the length of the list a rule is about
+  to build is its tail's id's low byte and one more, with no relation
+  read. The rule builds the list where that is within the bound, and a
+  second rule of the same body derives `herbrand__bound(type)`, an
+  output, where it is past it:
+
+      rule [path(b, list), names__cons(list, a, seen)] do
+        path(a, seen)
+        edge(a, b)
+        length = (as(seen, uint64) band 255) + 1
+        length <= 3
+        list = as((hash("names", a, seen) band 0xFFFFFFFFFFFFFF00) bor length, names)
+      end
+
+      rule herbrand__bound("names") do
+        path(a, seen)
+        edge(a, b)
+        length = (as(seen, uint64) band 255) + 1
+        length > 3
+      end
+
+  Nothing longer is ever built, so a recursion that would lengthen a
+  list for ever ends. A length the pass can tell (the tail is a list of
+  constants, or one the rule builds) is tested here, and an engine is
+  asked nothing.
+
+  A type's `limit:` is a limit on `type__ids`, which holds every value
+  of every constructor of the type. That relation is complete only
+  after the rules that build the values are, so it stops no recursion.
+  A value of such a type that a rule builds while reading its own
+  recursion is therefore built by a rule of its own and read back by
+  the rule that holds it, which puts the constructor's relation inside
+  the recursion, and that relation is held to the limit too: an engine
+  counts it as it grows, and stops. Either stop is read back as the
+  type (`bounded/3`, `Herbrand.Pass.refusal/4`).
+
+  The values counted are those of rows a rule derives. So in a rule
+  that builds a value of a type with a bound, a head's computed value
+  is computed in the body, where having none holds back the value's
+  row with the head's; and a term of constants of a type with a limit
+  is a head of its rule, built where the body holds, and no fact.
+
+  A rule the pass leaves out (it matches a constructor nothing builds)
+  was a rule of its head's relation, and a relation is held to its
+  limit only when a rule derives it. Where the relation has a limit it
+  keeps a rule that derives nothing: its rows, from its rows.
+
   ## Outputs
 
   An output with a column of a union or list type holds ids. The pass
@@ -144,6 +198,7 @@ defmodule Herbrand.Pass.Constructors do
   alias Herbrand.Values.Schema
 
   @collision "herbrand__collision"
+  @bound "herbrand__bound"
 
   @typedoc "Options: how ids are computed (`t:Herbrand.Values.id_option/0`)."
   @type option :: Values.id_option()
@@ -161,6 +216,20 @@ defmodule Herbrand.Pass.Constructors do
   @doc "The name of the output that holds the types in which two values share an id."
   @spec collision() :: String.t()
   def collision, do: @collision
+
+  @doc """
+  The type whose values `relation` counts in the lowered program, for
+  a relation the pass holds to a type's `limit:`, or `nil` for any
+  other relation. The options are `lower/2`'s.
+  """
+  @spec bounded(IR.Program.t(), String.t(), [option()]) :: String.t() | nil
+  def bounded(%IR.Program{} = program, relation, opts \\ []) when is_binary(relation) do
+    if used?(program), do: Map.get(plan(program, opts).counted, key(relation))
+  end
+
+  @doc "The name of the output that holds the list types a rule would have built past their bound."
+  @spec bound() :: String.t()
+  def bound, do: @bound
 
   @impl true
   def lower(%IR.Program{} = program), do: lower(program, [])
@@ -212,7 +281,8 @@ defmodule Herbrand.Pass.Constructors do
              %{constructor: constructor, relation: final(plan, constructor)}
            end}
         end),
-      collision: if(plan.builders == %{}, do: nil, else: @collision)
+      collision: if(plan.builders == %{}, do: nil, else: @collision),
+      bound: if(reached?(plan), do: @bound)
     }
   end
 
@@ -238,12 +308,14 @@ defmodule Herbrand.Pass.Constructors do
               "engine that holds a value as an id is given no value from outside"
     end
 
-    {live, level} = levels(flat, relations)
+    {live, level, recursive} = levels(flat, relations)
 
     ctx = %{
       schema: schema,
       relations: relations,
       level: level,
+      recursive: recursive,
+      limits: for(%IR.Limit{relation: name} <- flat.statements, into: %{}, do: {key(name), true}),
       salt: Keyword.get(opts, :salt, 0),
       bits: Keyword.get(opts, :bits, 64)
     }
@@ -280,16 +352,49 @@ defmodule Herbrand.Pass.Constructors do
         acc -> Map.update(acc, constructor, [0], &[0 | &1])
       end
 
+    builders = Map.new(builders, fn {constructor, levels} -> {constructor, usort(levels)} end)
+
+    # The relations a rule in a recursion reads its own values back
+    # from, each counted against its type's limit.
+    joined =
+      for {_index, made} <- lowered,
+          {:rule, at, %IR.Rule{body: body}} <- made,
+          %IR.Atom{relation: {:built, constructor}} <- body,
+          uniq: true,
+          do: {built(builders, constructor, at), constructor.type}
+
+    counted =
+      for type <- builders |> Map.keys() |> Enum.map(& &1.type) |> usort(),
+          Schema.limit(schema, type) != nil,
+          into: Map.new(joined, fn {relation, type} -> {key(relation), type} end),
+          do: {key(ids(type)), type}
+
     %{
       flat: flat,
       moved?: moved?,
       written: written,
       schema: schema,
       relations: relations,
+      limits: ctx.limits,
       lowered: lowered,
-      builders: Map.new(builders, fn {constructor, levels} -> {constructor, usort(levels)} end)
+      joined: joined,
+      counted: counted,
+      builders: builders
     }
   end
+
+  # Whether anything derives the output of bounds reached.
+  defp reached?(plan) do
+    Enum.any?(plan.lowered, fn {_index, made} ->
+      Enum.any?(made, fn
+        {:reached, _type} -> true
+        {:rule, _at, %IR.Rule{heads: [%IR.Atom{relation: @bound}]}} -> true
+        _other -> false
+      end)
+    end)
+  end
+
+  defp ids(type), do: "#{key(type)}__ids"
 
   defp usort(levels), do: levels |> Enum.uniq() |> Enum.sort()
 
@@ -382,7 +487,18 @@ defmodule Herbrand.Pass.Constructors do
         Enum.reduce(members, level, &Map.put(&2, &1, at))
       end)
 
-    {live, level}
+    {live, level, recursions(components, edges, of)}
+  end
+
+  # The relations in a recursion, each with its component: one that
+  # reads itself, at once or through others.
+  defp recursions(components, edges, of) do
+    for members <- components,
+        match?([_, _ | _], members) or
+          Enum.any?(Map.get(edges, hd(members), []), fn {_how, read} -> read == hd(members) end),
+        member <- members,
+        into: %{},
+        do: {member, of[member]}
   end
 
   defp reach([], _edges, seen), do: seen
@@ -534,6 +650,12 @@ defmodule Herbrand.Pass.Constructors do
       extra: [],
       pending: [],
       heads: [],
+      joined: [],
+      bounds: [],
+      strict?: false,
+      over?: false,
+      lengths: %{},
+      fact?: rule.body == [],
       facts: [],
       made: [],
       helpers: helpers,
@@ -547,7 +669,7 @@ defmodule Herbrand.Pass.Constructors do
   defp conjunction(%IR.Rule{} = rule, at, helpers, ctx) do
     case settle(rule) do
       :never ->
-        {[], helpers}
+        {held(hd(rule.heads).relation, ctx), helpers}
 
       %IR.Rule{heads: [head], body: body} = rule ->
         state = types(body, state(rule, helpers, ctx))
@@ -566,15 +688,122 @@ defmodule Herbrand.Pass.Constructors do
             value(arg, plain(field.type), :build, state)
           end)
 
+        # A value of a type with a bound is built when the rule derives
+        # its row, and no sooner: a head's computed value that has none
+        # for a binding must hold back the value's row as it holds back
+        # the head's, so it is computed in the body.
+        {args, state} =
+          if state.strict?, do: Enum.map_reduce(args, state, &computed/2), else: {args, state}
+
+        body = Enum.concat(second) ++ Enum.reverse(state.extra)
+
+        # A value of a type with a limit, built in a recursion, is
+        # built by a rule of its own and read back by the rule that
+        # holds it: its constructor's relation is then inside the
+        # recursion, where an engine counts it as it grows.
+        {building, joined} =
+          case Enum.reverse(state.joined) do
+            [] ->
+              {[], []}
+
+            heads ->
+              {[{:rule, at, unnamed(%IR.Rule{heads: heads, body: body})}],
+               Enum.map(heads, fn %IR.Atom{relation: {:build, constructor}} = built ->
+                 %{built | relation: {:built, constructor}}
+               end)}
+          end
+
         lowered = %{
           rule
           | heads: [%{head | args: args} | Enum.reverse(state.heads)],
-            body: Enum.concat(second) ++ Enum.reverse(state.extra)
+            body: body ++ joined
         }
 
+        # A rule that would build a list its type has no room for
+        # builds nothing: what is left of it says the bound is reached.
+        rules =
+          if state.over?,
+            do: held(head.relation, ctx),
+            else: building ++ [{:rule, at, unnamed(lowered)}]
+
         {Enum.reverse(state.made) ++
-           Enum.reverse(state.facts) ++ [{:rule, at, unnamed(lowered)}], state.helpers}
+           Enum.reverse(state.facts) ++
+           past(body, Enum.reverse(state.bounds), at, state) ++ rules, state.helpers}
     end
+  end
+
+  # A head's argument with each value it computes computed in the body.
+  defp computed(%struct{} = simple, state)
+       when struct in [IR.Var, IR.Int, IR.Str, IR.Bool, IR.Float, IR.Wildcard],
+       do: {simple, state}
+
+  defp computed(%IR.Cast{expr: inner} = cast, state) do
+    {inner, state} = computed(inner, state)
+    {%{cast | expr: inner}, state}
+  end
+
+  defp computed(%IR.Tuple{elements: elements} = tuple, state) do
+    {elements, state} = Enum.map_reduce(elements, state, &computed/2)
+    {%{tuple | elements: elements}, state}
+  end
+
+  defp computed(value, state) do
+    {name, state} = fresh(state, "value")
+    var = %IR.Var{name: name}
+    {var, %{state | extra: [%IR.Compare{op: :eq, left: var, right: value} | state.extra]}}
+  end
+
+  # A rule the pass leaves out was still a rule of its head's relation,
+  # and a relation is held to its limit when a rule derives it: the
+  # relation keeps one, which derives nothing.
+  defp held(relation, ctx) when is_binary(relation),
+    do: if(is_map_key(ctx.limits, key(relation)), do: [{:held, relation}], else: [])
+
+  defp held(_constructor, _ctx), do: []
+
+  # For each list the rule builds of a type that bounds its length, the
+  # rule that says the bound was reached: the rule's body, with the
+  # list's length past its bound. No other list's bound is asked there,
+  # so that a list inside one too long is still measured.
+  defp past(_body, [], _at, _state), do: []
+
+  defp past(body, bounds, at, state) do
+    guards = for {length, max, _type} <- bounds, length != :always, do: guard(length, max)
+    open = body -- guards
+
+    for {length, max, type} <- bounds do
+      # A list of constants past its bound is past it wherever the
+      # rule's body holds.
+      over =
+        if length == :always,
+          do: [],
+          else: [%IR.Compare{op: :gt, left: %IR.Var{name: length}, right: %IR.Int{value: max}}]
+
+      reached = %IR.Rule{
+        heads: [%IR.Atom{relation: @bound, args: [%IR.Str{value: type}]}],
+        body: open ++ over
+      }
+
+      {:rule, at, unnamed(unread(reached, state.taken))}
+    end
+  end
+
+  defp guard(length, max),
+    do: %IR.Compare{op: :le, left: %IR.Var{name: length}, right: %IR.Int{value: max}}
+
+  # The rule without the equalities that give a value to a variable of
+  # the pass's own that nothing else in the rule names: an id nothing
+  # reads is not computed.
+  defp unread(%IR.Rule{body: body} = rule, taken) do
+    counts = Enum.frequencies(Pass.variables(rule))
+
+    kept =
+      Enum.reject(body, fn
+        %IR.Compare{op: :eq, left: %IR.Var{name: name}} -> name in taken and counts[name] == 1
+        _other -> false
+      end)
+
+    if kept == body, do: rule, else: unread(%{rule | body: kept}, taken)
   end
 
   # A field the rule named in a term and nowhere else is named once in
@@ -1307,57 +1536,15 @@ defmodule Herbrand.Pass.Constructors do
         {columns, state} = columns(term, constructor, how, state)
         {before, state} = Map.get_and_update!(state, :pending, &{&1, []})
         state = %{state | extra: before ++ state.extra}
-        prefix = Values.prefix(constructor, state.ctx.salt)
 
         {id, state} =
-          if Enum.all?(columns, &constant?/1) do
-            hashed = Values.hash(prefix ++ Enum.map(columns, & &1.value))
-            {%IR.Int{value: Values.truncate(hashed, state.ctx.bits)}, state}
-          else
-            # A hash's argument says its type, as a column's variable
-            # does: a bare number there is read as a `number`, and a
-            # count would take the hash's own width.
-            typed =
-              for {column, %{type: type}} <-
-                    Enum.zip(columns, Schema.columns(state.ctx.schema, constructor)) do
-                case Schema.kind(state.ctx.schema, type) do
-                  {:scalar, primitive} when primitive in [:symbol, :bool] ->
-                    column
+          if Enum.all?(columns, &constant?/1),
+            do: constant_id(constructor, columns, how, state),
+            else: computed_id(term, constructor, columns, how, state)
 
-                  {:scalar, :int32} when is_struct(column, IR.Int) ->
-                    column
-
-                  _number_or_id ->
-                    %IR.Cast{expr: column, type: type}
-                end
-              end
-
-            hash = hash(prefix, typed, constructor.type, state.ctx.bits)
-
-            if how == :build do
-              {name, state} = fresh(state, stem(term))
-              var = %IR.Var{name: name}
-              bind = %IR.Compare{op: :eq, left: var, right: hash}
-              {var, %{state | extra: [bind | state.extra]}}
-            else
-              {hash, state}
-            end
-          end
-
-        cond do
-          how != :build ->
-            {id, state}
-
-          # A term of constants is the same value whatever the rule
-          # binds: its row is a fact, and no head of the rule.
-          is_struct(id, IR.Int) ->
-            fact = {:built, constructor, [id | columns]}
-            {id, %{state | facts: [fact | state.facts], memo: Map.put(state.memo, term, id)}}
-
-          true ->
-            head = %IR.Atom{relation: {:build, constructor}, args: [id | columns]}
-            {id, %{state | heads: [head | state.heads], memo: Map.put(state.memo, term, id)}}
-        end
+        if how == :build,
+          do: built(term, id, constructor, columns, state),
+          else: {id, state}
     end
   end
 
@@ -1381,6 +1568,166 @@ defmodule Herbrand.Pass.Constructors do
 
   defp value(other, _type, _how, state), do: {other, state}
 
+  # The id of a term whose columns are all constants, computed here.
+  defp constant_id(constructor, columns, how, state) do
+    prefix = Values.prefix(constructor, state.ctx.salt)
+    max = Schema.max(state.ctx.schema, constructor.type)
+    hashed = Values.hash(prefix ++ Enum.map(columns, & &1.value))
+    length = max && Values.length_of(List.last(columns).value) + 1
+    id = %IR.Int{value: Values.identify(hashed, state.ctx.bits, length)}
+
+    # A list of constants past its bound: a fact states it in every
+    # solve, and a rule builds it where its body holds.
+    cond do
+      not (how == :build and max != nil and length > max) ->
+        {id, state}
+
+      state.fact? ->
+        {id, %{state | facts: [{:reached, constructor.type} | state.facts], over?: true}}
+
+      true ->
+        bounds = [{:always, max, constructor.type} | state.bounds]
+        {id, %{state | bounds: bounds, strict?: true, over?: true}}
+    end
+  end
+
+  # The id of a term with a column the rule binds: its hash, as an
+  # expression, or (built) the variable an equality gives it.
+  defp computed_id(term, constructor, columns, how, state) do
+    prefix = Values.prefix(constructor, state.ctx.salt)
+    max = Schema.max(state.ctx.schema, constructor.type)
+
+    # A hash's argument says its type, as a column's variable does: a
+    # bare number there is read as a `number`, and a count would take
+    # the hash's own width.
+    typed =
+      for {column, %{type: type}} <-
+            Enum.zip(columns, Schema.columns(state.ctx.schema, constructor)) do
+        case Schema.kind(state.ctx.schema, type) do
+          {:scalar, primitive} when primitive in [:symbol, :bool] -> column
+          {:scalar, :int32} when is_struct(column, IR.Int) -> column
+          _number_or_id -> %IR.Cast{expr: column, type: type}
+        end
+      end
+
+    length = max && measured(List.last(columns), state)
+    hash = &hash(prefix, typed, constructor.type, state.ctx.bits, &1)
+
+    cond do
+      how != :build ->
+        {hash.(length), state}
+
+      max == nil ->
+        bind(term, hash.(nil), state)
+
+      # The list's length is known here: its tail is a list of
+      # constants, or one this rule builds. Within the bound it is
+      # built with no test, and past it the rule builds nothing and
+      # says so wherever its body holds.
+      is_struct(length, IR.Int) ->
+        {var, state} = bind(term, hash.(%IR.Int{value: min(length.value, 255)}), state)
+        state = %{state | lengths: Map.put(state.lengths, var.name, length.value), strict?: true}
+
+        if length.value > max do
+          bounds = [{:always, max, constructor.type} | state.bounds]
+          {var, %{state | bounds: bounds, over?: true}}
+        else
+          {var, state}
+        end
+
+      # A list of a bounded type is built where its length is within
+      # the bound, and the length is in its id.
+      true ->
+        {measure, state} = fresh(state, "length")
+        held = %IR.Var{name: measure}
+
+        measured = [
+          guard(measure, max),
+          %IR.Compare{op: :eq, left: held, right: length}
+        ]
+
+        {var, state} = bind(term, hash.(held), %{state | extra: measured ++ state.extra})
+        bounds = [{measure, max, constructor.type} | state.bounds]
+        {var, %{state | bounds: bounds, strict?: true}}
+    end
+  end
+
+  # A new variable of the rule, given a term's id by an equality.
+  defp bind(term, id, state) do
+    {name, state} = fresh(state, stem(term))
+    var = %IR.Var{name: name}
+    {var, %{state | extra: [%IR.Compare{op: :eq, left: var, right: id} | state.extra]}}
+  end
+
+  # A term built in a head: its id, and the row of its constructor's
+  # relation.
+  defp built(term, id, constructor, columns, state) do
+    cond do
+      # A list past its bound is no value, and has no row.
+      state.over? ->
+        {id, state}
+
+      # A term of constants is the same value whatever the rule binds:
+      # its row is a fact, and no head of the rule. A type that limits
+      # its values counts the ones a solve builds, so a rule's term of
+      # constants of such a type is built with the rule's row, as any
+      # other term is.
+      is_struct(id, IR.Int) and (state.fact? or not limited?(constructor, state)) ->
+        fact = {:built, constructor, [id | columns]}
+        {id, %{state | facts: [fact | state.facts], memo: Map.put(state.memo, term, id)}}
+
+      true ->
+        head = %IR.Atom{relation: {:build, constructor}, args: [id | columns]}
+
+        state = %{
+          state
+          | memo: Map.put(state.memo, term, id),
+            strict?: state.strict? or limited?(constructor, state)
+        }
+
+        if is_struct(id, IR.Var) and counted_inside?(constructor, state),
+          do: {id, %{state | joined: [head | state.joined]}},
+          else: {id, %{state | heads: [head | state.heads]}}
+    end
+  end
+
+  # Whether a value the rule builds is counted where it is built: its
+  # type limits its values, and the rule reads the recursion its head is
+  # in, which may build them without end.
+  defp counted_inside?(constructor, state) do
+    %IR.Rule{heads: [%IR.Atom{relation: relation} | _], body: body} = state.rule
+
+    recursion = is_binary(relation) && state.ctx.recursive[key(relation)]
+
+    limited?(constructor, state) and recursion != nil and
+      Enum.any?(IR.body_references(body), fn {_how, read} ->
+        state.ctx.recursive[key(read)] == recursion
+      end)
+  end
+
+  defp limited?(constructor, state),
+    do: Schema.limit(state.ctx.schema, constructor.type) != nil
+
+  # The length of a list from its tail's column: one more than a
+  # constant's, than that of a list the rule has just built, or than the
+  # low byte of the tail's id.
+  defp measured(%IR.Int{value: tail}, _state), do: %IR.Int{value: Values.length_of(tail) + 1}
+
+  defp measured(%IR.Var{name: name}, %{lengths: lengths}) when is_map_key(lengths, name),
+    do: %IR.Int{value: Map.fetch!(lengths, name) + 1}
+
+  defp measured(tail, _state) do
+    %IR.BinOp{
+      op: :add,
+      left: %IR.BinOp{
+        op: :band,
+        left: %IR.Cast{expr: tail, type: :uint64},
+        right: %IR.Int{value: 255}
+      },
+      right: %IR.Int{value: 1}
+    }
+  end
+
   # An id written as a number inside a tuple says its type: a tuple of
   # numbers alone is read as one of plain numbers.
   defp typed_id(%IR.Int{} = id, element, type) do
@@ -1391,7 +1738,10 @@ defmodule Herbrand.Pass.Constructors do
 
   defp constant?(%struct{}), do: struct in [IR.Int, IR.Str, IR.Bool]
 
-  defp hash(prefix, columns, type, bits) do
+  # The id of a value as an expression: the hash of its contents, held
+  # to `bits` bits, and for a list of a bounded type its length in the
+  # low byte (`Herbrand.Values.identify/3`).
+  defp hash(prefix, columns, type, bits, length) do
     words =
       Enum.map(prefix, fn
         word when is_binary(word) -> %IR.Str{value: word}
@@ -1399,15 +1749,16 @@ defmodule Herbrand.Pass.Constructors do
       end)
 
     call = %IR.Call{name: "hash", args: words ++ columns}
+    mask = Bitwise.bsl(1, bits) - 1
+    mask = if length, do: Bitwise.band(mask, Values.length_mask()), else: mask
 
     kept =
-      if bits == 64 do
-        call
-      else
-        %IR.BinOp{op: :band, left: call, right: %IR.Int{value: Bitwise.bsl(1, bits) - 1}}
-      end
+      if bits == 64 and length == nil,
+        do: call,
+        else: %IR.BinOp{op: :band, left: call, right: %IR.Int{value: mask}}
 
-    %IR.Cast{expr: kept, type: {:named, type}}
+    sized = if length, do: %IR.BinOp{op: :bor, left: kept, right: length}, else: kept
+    %IR.Cast{expr: sized, type: {:named, type}}
   end
 
   defp constructor!(%IR.Construct{constructor: name, args: args}, _type, state) do
@@ -1615,11 +1966,18 @@ defmodule Herbrand.Pass.Constructors do
           {:built, constructor, args} ->
             [{{:built, %IR.Fact{relation: built(builders, constructor, 0), args: args}}, index}]
 
+          {:reached, type} ->
+            [{{:built, %IR.Fact{relation: @bound, args: [%IR.Str{value: type}]}}, index}]
+
+          {:held, relation} ->
+            [{{:built, keeper(relation, plan)}, index}]
+
           {:rule, at, %IR.Rule{heads: heads, body: body} = rule} ->
             body = Enum.map(body, &named(&1, builders, at))
 
             if nil in body do
-              []
+              for {:held, relation} <- held(hd(heads).relation, plan),
+                  do: {{:built, keeper(relation, plan)}, index}
             else
               heads =
                 Enum.map(heads, fn
@@ -1673,7 +2031,54 @@ defmodule Herbrand.Pass.Constructors do
           {[entry], built}
       end)
 
-    ids ++ main ++ outputs ++ collisions(plan, declared)
+    ids ++ main ++ outputs ++ collisions(plan, declared) ++ bounds(plan, declared)
+  end
+
+  # The rule that keeps a relation derived by a rule: its rows, from
+  # its rows.
+  defp keeper(relation, plan) do
+    %IR.Relation{name: name, fields: fields} = Map.fetch!(plan.relations, key(relation))
+    row = Enum.map(fields, &%IR.Var{name: variable(&1.name)})
+
+    %IR.Rule{
+      heads: [%IR.Atom{relation: name, args: row}],
+      body: [%IR.Atom{relation: name, args: row}]
+    }
+  end
+
+  # What says a bound was reached: the output of list types built past
+  # their `max:`, and a limit on each relation that counts the values of
+  # a type with a `limit:`. A type's values are counted whole in its
+  # `__ids` relation, which holds every value of every constructor once
+  # the rules that build them are done, and, where a recursion builds
+  # them, in the relation it builds them into: an engine stops there
+  # while the recursion still grows, and a recursion that would never
+  # end is stopped.
+  defp bounds(plan, declared) do
+    last = declared |> Map.values() |> Enum.max(fn -> 0 end)
+
+    reached =
+      if reached?(plan) do
+        [
+          %IR.Relation{name: @bound, fields: [%IR.Field{name: "type", type: :symbol}]},
+          %IR.Output{relation: @bound}
+        ]
+      else
+        []
+      end
+
+    limits =
+      for {relation, type} <- plan.joined ++ counted_types(plan), uniq: true do
+        %IR.Limit{relation: relation, rows: Schema.limit(plan.schema, type)}
+      end
+
+    Enum.map(reached ++ limits, &{&1, last})
+  end
+
+  defp counted_types(plan) do
+    for type <- plan.builders |> Map.keys() |> Enum.map(& &1.type) |> usort(),
+        Schema.limit(plan.schema, type) != nil,
+        do: {ids(type), type}
   end
 
   # A constructor's atom under the name of the relation a rule at `at`
@@ -1685,6 +2090,9 @@ defmodule Herbrand.Pass.Constructors do
       relation -> %{atom | relation: relation}
     end
   end
+
+  defp named(%IR.Atom{relation: {:built, constructor}} = atom, builders, at),
+    do: %{atom | relation: built(builders, constructor, at)}
 
   defp named(literal, _builders, _at), do: literal
 
@@ -1751,7 +2159,8 @@ defmodule Herbrand.Pass.Constructors do
       for type <- types,
           index = Map.fetch!(declared, type),
           built = Enum.filter(Schema.constructors(schema, type), &is_map_key(plan.builders, &1)),
-          statement <- collisions(type, built, found.(type), schema) do
+          statement <-
+            collisions(type, built, found.(type), schema, Schema.limit(schema, type) != nil) do
         {statement, index}
       end
 
@@ -1764,7 +2173,7 @@ defmodule Herbrand.Pass.Constructors do
     ]
   end
 
-  defp collisions(type, built, found, schema) do
+  defp collisions(type, built, found, schema, counted?) do
     within =
       for constructor <- built,
           columns = Schema.columns(schema, constructor),
@@ -1799,8 +2208,8 @@ defmodule Herbrand.Pass.Constructors do
 
     across =
       case built do
-        [_first, _second | _] ->
-          ids = "#{key(type)}__ids"
+        [_first | more] when more != [] or counted? ->
+          ids = ids(type)
 
           declared = %IR.Relation{
             name: ids,
@@ -1836,6 +2245,8 @@ defmodule Herbrand.Pass.Constructors do
             ]
           }
 
+          # The rule also keeps a relation that only counts in the
+          # solve: an engine computes what an output depends on.
           [declared | held] ++ [shared]
 
         _one ->

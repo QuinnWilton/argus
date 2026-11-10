@@ -396,4 +396,62 @@ defmodule Herbrand.ReferenceTest do
       refute Value.contains?("abc", "b")
     end
   end
+
+  describe "bounds" do
+    alias Herbrand.Conformance.Bounds
+
+    test "a list past its type's bound, or a value past its type's limit, is the answer" do
+      walk = Herbrand.Link.link!(Bounds.Walk)
+      chain = fn count -> for i <- 1..count//1, do: ["n#{i}", "n#{i + 1}"] end
+
+      assert {:ok, %{"path" => [_ | _]}} =
+               Reference.solve(walk, %{"n" => [], "edge" => chain.(3)})
+
+      assert Reference.solve(walk, %{"n" => [], "edge" => chain.(4)}) == {:bound, "names"}
+
+      trail = Herbrand.Link.link!(Bounds.Trail)
+      assert Reference.solve(trail, %{"n" => [], "edge" => chain.(4)}) == {:bound, "trail"}
+    end
+
+    test "both modes end a recursion that builds for ever at its bound" do
+      round = %{"n" => [], "edge" => [["n1", "n2"], ["n2", "n1"]]}
+
+      for module <- [Bounds.Walk, Bounds.Trail], mode <- [:semi_naive, :naive] do
+        assert {:bound, _type} = Reference.solve(Herbrand.Link.link!(module), round, mode: mode)
+      end
+    end
+
+    test "an input's values are built by the solve that reads them" do
+      program = %IR.Program{
+        statements: [
+          %IR.TypeDecl{name: "names", kind: :alias, type: {:list, :symbol, 2}, limit: 3},
+          %IR.Relation{
+            name: "given",
+            fields: [%IR.Field{name: "names", type: {:named, "names"}}],
+            mode: :mutable
+          },
+          %IR.Input{relation: "given"},
+          %IR.Relation{name: "out", fields: [%IR.Field{name: "names", type: {:named, "names"}}]},
+          %IR.Output{relation: "out"},
+          %IR.Rule{
+            heads: [%IR.Atom{relation: "out", args: [%IR.Var{name: "x"}]}],
+            body: [%IR.Atom{relation: "given", args: [%IR.Var{name: "x"}]}]
+          }
+        ]
+      }
+
+      solve = &Reference.solve(program, %{"given" => &1})
+
+      assert solve.([[["a", "b"]], [["b"]], [[]]]) ==
+               {:ok, %{"out" => [[[]], [["a", "b"]], [["b"]]]}}
+
+      # Three elements are past the bound of two.
+      assert solve.([[["a", "b", "c"]]]) == {:bound, "names"}
+
+      # `["a", "b"]`, `["b"]`, `["c", "b"]` are three lists, and `["d"]`
+      # is a fourth.
+      assert {:ok, _rows} = solve.([[["a", "b"]], [["c", "b"]]])
+      assert solve.([[["a", "b"]], [["c", "b"]], [["d"]]]) == {:bound, "names"}
+    end
+  end
 end

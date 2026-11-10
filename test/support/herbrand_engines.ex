@@ -94,6 +94,7 @@ defmodule Herbrand.Test.Engines do
     case Herbrand.Values.decode(rows, boundary) do
       {:ok, rows} -> {:ok, rows}
       {:collision, type} -> {:error, {:collision, type}}
+      {:bound, type} -> {:bound, type}
     end
   end
 
@@ -102,12 +103,14 @@ defmodule Herbrand.Test.Engines do
   @doc """
   An answer of the lowered program as the written program's, where it
   is a limit reached: the limit is of the relation the written program
-  limits (`Herbrand.Pass.refusal/4`).
+  limits, or is the bound of a type (`Herbrand.Pass.refusal/4`).
   """
   @spec written(answer(), IR.Program.t(), keyword()) :: answer()
   def written({:limit, relation, limit}, %IR.Program{} = program, values) do
-    {:limit, name} = Herbrand.Pass.refusal(program, relation, :flowlog, values)
-    {:limit, name, limit}
+    case Herbrand.Pass.refusal(program, relation, :flowlog, values) do
+      {:limit, name} -> {:limit, name, limit}
+      {:bound, type} -> {:bound, type}
+    end
   end
 
   def written(answer, _program, _values), do: answer
