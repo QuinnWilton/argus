@@ -57,6 +57,7 @@ defmodule Herbrand.Pass.ConstructorsTest.Never do
   relation same(x: number)
   relation other(x: number)
   relation apart(x: number)
+  relation matched(x: number)
   relation kept(x: number)
 
   rule same(x) do
@@ -76,11 +77,18 @@ defmodule Herbrand.Pass.ConstructorsTest.Never do
     v != {:circle, 1}
   end
 
+  rule matched(x) do
+    n(x)
+    v = {:circle, 1}
+    {:circle, _} = v
+  end
+
   rule kept(x), do: n(x)
 
   output same
   output other
   output apart
+  output matched
   output kept
 end
 
@@ -144,11 +152,16 @@ defmodule Herbrand.Pass.ConstructorsTest do
     test "of constants has its id computed here, the id `Herbrand.Values.id/2` gives" do
       program = Link.link!(Cases.Equal)
       dot = Values.id({:dot}, Values.type(program, "shape"))
+      text = lowered(Cases.Equal)
 
-      assert rule(lowered(Cases.Equal), "made(\"d\"") == """
-             made("d", #{dot}), shape__dot(#{dot}) :-
+      # Its row is a fact: it is the one value whatever the rule binds,
+      # and no head of constants rides on the rule's body.
+      assert rule(text, "made(\"d\"") == """
+             made("d", #{dot}) :-
                n(_).\
              """
+
+      assert text =~ "\nshape__dot(#{dot}).\n"
     end
 
     test "taken apart is an atom of its constructor's relation, inner terms and all" do
@@ -385,14 +398,18 @@ defmodule Herbrand.Pass.ConstructorsTest do
       refute text =~ "\nsame("
       refute text =~ "\nother("
       assert rule(text, "apart(") == "apart(x) :-\n  n(x)."
+      # `_` beside a constant asks nothing of it.
+      assert rule(text, "matched(") == "matched(x) :-\n  n(x)."
 
       # An output nothing derives is one an engine may not write, and is
       # read back with no rows.
       program = Link.link!(Herbrand.Pass.ConstructorsTest.Never)
       inputs = %{"n" => [[1], [2]]}
 
+      rows = [[1], [2]]
+
       expected =
-        {:ok, %{"same" => [], "other" => [], "apart" => [[1], [2]], "kept" => [[1], [2]]}}
+        {:ok, %{"same" => [], "other" => [], "apart" => rows, "matched" => rows, "kept" => rows}}
 
       assert Engines.reference(program, inputs) == expected
       assert Engines.flowlog(program, inputs, dir) == expected

@@ -434,7 +434,9 @@ An engine may hold a union value or a list as an id computed from its
 contents, and FlowLog does (`Herbrand.Pass.Constructors`,
 `Herbrand.Values`). Two different values of one type may then come to one
 id. A solve in which two values that a rule or a fact builds do so answers
-`collision` and names the type; it answers no rows. The reference engine
+`collision` and names the type; it answers no rows. To such an engine a term
+of constants in a rule's head is built whether or not the rule's body holds
+for anything, as a fact's is. The reference engine
 holds values as they are, and never answers `collision`. A term that is
 only compared is built by nothing, and FlowLog compares it by its id
 unchecked: at 64 bits, two given values share an id with a probability of

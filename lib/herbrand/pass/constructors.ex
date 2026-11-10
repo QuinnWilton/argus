@@ -43,8 +43,10 @@ defmodule Herbrand.Pass.Constructors do
       the hash of its constructor's tag and fields, and the rule derives
       the constructor's row beside its own, for the term and for every
       term inside it. A term of constants has its id computed here, and
-      still derives its rows. A fact's terms are facts of the
-      constructors' relations.
+      its row is a fact of the constructor's relation: it is the same
+      value whatever the rule binds, and a head of constants over the
+      rule's body is a shape FlowLog's planner fails on beside a count.
+      A fact's terms are facts of the constructors' relations too.
     * **Taken apart**: a term as a positive atom's argument, or equal to
       a value the rule holds. It is an atom of the constructor's
       relation: a join. Every value a relation holds was built by a rule
@@ -459,13 +461,7 @@ defmodule Herbrand.Pass.Constructors do
           value(arg, plain(field.type), :build, state)
         end)
 
-      built =
-        if is_map_key(live, key(relation)) do
-          for %IR.Atom{relation: {:build, constructor}, args: args} <- Enum.reverse(state.heads),
-              do: {:built, constructor, args}
-        else
-          []
-        end
+      built = if is_map_key(live, key(relation)), do: Enum.reverse(state.facts), else: []
 
       [{:keep, %{fact | args: args}} | built]
     else
@@ -538,6 +534,7 @@ defmodule Herbrand.Pass.Constructors do
       extra: [],
       pending: [],
       heads: [],
+      facts: [],
       made: [],
       helpers: helpers,
       ctx: ctx
@@ -575,7 +572,8 @@ defmodule Herbrand.Pass.Constructors do
             body: Enum.concat(second) ++ Enum.reverse(state.extra)
         }
 
-        {Enum.reverse(state.made) ++ [{:rule, at, unnamed(lowered)}], state.helpers}
+        {Enum.reverse(state.made) ++
+           Enum.reverse(state.facts) ++ [{:rule, at, unnamed(lowered)}], state.helpers}
     end
   end
 
@@ -635,6 +633,11 @@ defmodule Herbrand.Pass.Constructors do
         end
     end
   end
+
+  # `_` beside a field is no comparison: it matches whatever the field
+  # holds.
+  defp split(%IR.Compare{op: :eq, left: %IR.Wildcard{}}, acc), do: {:cont, acc}
+  defp split(%IR.Compare{op: :eq, right: %IR.Wildcard{}}, acc), do: {:cont, acc}
 
   defp split(%IR.Compare{op: :eq, left: left, right: right} = compare, acc) do
     if structured?(left) and structured?(right) and
@@ -1345,11 +1348,19 @@ defmodule Herbrand.Pass.Constructors do
             end
           end
 
-        if how == :build do
-          head = %IR.Atom{relation: {:build, constructor}, args: [id | columns]}
-          {id, %{state | heads: [head | state.heads], memo: Map.put(state.memo, term, id)}}
-        else
-          {id, state}
+        cond do
+          how != :build ->
+            {id, state}
+
+          # A term of constants is the same value whatever the rule
+          # binds: its row is a fact, and no head of the rule.
+          is_struct(id, IR.Int) ->
+            fact = {:built, constructor, [id | columns]}
+            {id, %{state | facts: [fact | state.facts], memo: Map.put(state.memo, term, id)}}
+
+          true ->
+            head = %IR.Atom{relation: {:build, constructor}, args: [id | columns]}
+            {id, %{state | heads: [head | state.heads], memo: Map.put(state.memo, term, id)}}
         end
     end
   end
