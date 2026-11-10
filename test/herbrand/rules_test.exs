@@ -191,6 +191,39 @@ defmodule Herbrand.RulesTest do
       refute Code.ensure_loaded?(Herbrand.RulesTest.Missing)
     end
 
+    test "a module says what it includes, and has a digest of what it states and where" do
+      assert Reach.__herbrand__(:includes) == [
+               Herbrand.RulesTest.Graph,
+               Herbrand.RulesTest.Missing
+             ]
+
+      assert Graph.__herbrand__(:includes) == []
+
+      compile = fn source ->
+        [{module, _}] = Code.compile_string(source, "digest_rules.ex")
+        digest = module.__herbrand__(:digest)
+        :code.purge(module)
+        :code.delete(module)
+        digest
+      end
+
+      source = """
+      defmodule Herbrand.RulesTest.Digest do
+        use Herbrand.Rules
+        # A comment.
+        relation edge(from: symbol, to: symbol)
+        fact edge("a", "b")
+      end
+      """
+
+      digest = compile.(source)
+      assert byte_size(digest) == 32
+      assert compile.(source) == digest
+      assert compile.(String.replace(source, "A comment.", "Another.")) == digest
+      refute compile.(String.replace(source, ~s("b"), ~s("c"))) == digest
+      refute compile.(String.replace(source, "  # A comment.\n", "")) == digest
+    end
+
     test "components hold their statements, their parent and their instances" do
       assert [
                %IR.Component{name: "Backward", parent: nil, body: [_, _, %IR.Rule{}]},

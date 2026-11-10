@@ -29,7 +29,10 @@ defmodule Herbrand.Rules do
       literal starts on, by node id (`t:Herbrand.IR.id/0`);
     * `__herbrand__(:docs)` — each relation's `@doc`, by statement id;
     * `__herbrand__(:file)` — the module's source file, relative to the
-      directory it was compiled from.
+      directory it was compiled from;
+    * `__herbrand__(:includes)` — the modules it includes, in order;
+    * `__herbrand__(:digest)` — a digest of all of the above, which
+      changes when a statement or the line of one does.
 
   A module stands alone. The macros read nothing but their own arguments,
   so `include Other.Module` records a name and creates no compile-time
@@ -169,6 +172,9 @@ defmodule Herbrand.Rules do
     Module.delete_attribute(env.module, :herbrand_frames)
     {spans, docs} = tables(statements, [], {%{}, %{}})
     program = %IR.Program{statements: Enum.map(statements, & &1.statement)}
+    file = Path.relative_to_cwd(env.file)
+    includes = for %IR.Include{unit: unit} <- program.statements, do: unit
+    digest = :crypto.hash(:sha256, :erlang.term_to_binary({program, spans, docs, file}))
 
     quote do
       @doc false
@@ -176,10 +182,14 @@ defmodule Herbrand.Rules do
       @spec __herbrand__(:spans) :: %{Herbrand.IR.id() => pos_integer()}
       @spec __herbrand__(:docs) :: %{Herbrand.IR.id() => String.t()}
       @spec __herbrand__(:file) :: Path.t()
+      @spec __herbrand__(:includes) :: [module()]
+      @spec __herbrand__(:digest) :: binary()
       def __herbrand__(:ir), do: :erlang.binary_to_term(unquote(pack(program)))
       def __herbrand__(:spans), do: :erlang.binary_to_term(unquote(pack(spans)))
       def __herbrand__(:docs), do: :erlang.binary_to_term(unquote(pack(docs)))
-      def __herbrand__(:file), do: unquote(Path.relative_to_cwd(env.file))
+      def __herbrand__(:file), do: unquote(file)
+      def __herbrand__(:includes), do: unquote(includes)
+      def __herbrand__(:digest), do: unquote(digest)
     end
   end
 

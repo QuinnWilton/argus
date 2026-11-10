@@ -179,6 +179,61 @@ defmodule Herbrand.LinkTest do
     end
   end
 
+  describe "a traced program" do
+    alias Herbrand.Link.Linked
+    alias Herbrand.Link.Origins
+
+    test "is the linked program, with its entry and every module's digest" do
+      assert {:ok, %Linked{} = linked} = Link.trace(Main)
+      assert linked.program == Link.link!(Main)
+      assert linked.entry == Main
+      assert Enum.sort(Map.keys(linked.modules)) == [Edges, Main, Reach]
+      assert linked.modules[Edges] == Edges.__herbrand__(:digest)
+      assert {:ok, digests} = Link.digests(Main)
+      assert digests == linked.modules
+    end
+
+    test "says where each statement was written, through an include" do
+      %Linked{program: program, origins: origins} = Link.trace!(Main)
+      file = Main.__herbrand__(:file)
+
+      # The first statement is the one `Edges` starts with.
+      assert %{module: Edges, file: ^file, line: 12} = Origins.place(origins, [0])
+
+      out =
+        Enum.find_index(program.statements, &match?(%IR.Rule{heads: [%{relation: "out"}]}, &1))
+
+      assert %{module: Main, line: 66, until: 66} = Origins.place(origins, [out])
+      assert %{module: Main, line: 68} = Origins.place(origins, [out, {:body, 1}])
+
+      assert %{module: Main, line: 69} =
+               Origins.place(origins, [out, {:body, 2}, {:alt, 1}, {:body, 0}])
+    end
+
+    test "says where a component's rule and the instance it is made in were written" do
+      %Linked{program: program, origins: origins} = Link.trace!(Main)
+
+      walk = Enum.find_index(program.statements, &match?(%IR.Component{name: "Walk"}, &1))
+      assert %{module: Reach, line: 31} = Origins.place(origins, [walk, 0])
+      assert %{module: Reach, line: 33} = Origins.place(origins, [walk, 0, {:body, 1}])
+
+      init = Enum.find_index(program.statements, &match?(%IR.Init{name: "walk"}, &1))
+      assert %{module: Main, line: 59} = Origins.place(origins, [init])
+    end
+
+    test "has no place for what is not in the program" do
+      %Linked{program: program, origins: origins} = Link.trace!(Main)
+      assert Origins.place(origins, [length(program.statements)]) == nil
+      assert Origins.place(origins, []) == nil
+      assert %Linked{origins: nil, entry: nil} = Linked.new(program)
+    end
+
+    test "is not made of modules that do not link" do
+      assert {:error, %Link.Error{kind: :not_rules}} = Link.trace(Enum)
+      assert {:error, %Link.Error{kind: :not_rules, module: Enum}} = Link.digests(Enum)
+    end
+  end
+
   describe "errors name the module and line" do
     test "a module that is no rule module" do
       assert {:error, %Link.Error{kind: :not_rules, module: Enum}} = Link.link(Enum)
@@ -222,6 +277,8 @@ defmodule Herbrand.LinkTest do
     test "an unknown relation" do
       error = link_error("rule pair(a, b), do: nowhere(a, b)")
       assert %{kind: :unknown_relation, relation: "nowhere", line: 5} = error
+      assert %{name: "nowhere", candidates: ["wide", "pair"]} = error
+      assert error.detail == "no relation `nowhere` is declared where this is read"
       assert link_error("output nowhere").kind == :unknown_relation
       assert link_error("fact walk.seed(1)").kind == :unknown_relation
     end
@@ -237,6 +294,7 @@ defmodule Herbrand.LinkTest do
 
       assert %{kind: :unknown_field, relation: "wide", line: 7} = error
       assert error.message =~ "has no field `e`; its fields are `a`, `b`, `c`, `d`"
+      assert %{name: "e", candidates: ["a", "b", "c", "d"]} = error
     end
 
     test "the wrong number of positional arguments" do

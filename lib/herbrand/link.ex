@@ -3,9 +3,24 @@ defmodule Herbrand.Link.Error do
   Rule modules that do not link into a program: what kind of fault, where
   (the module, and its file and line when the fault has a place), the
   relation at fault as spelled, and a message that says all of it.
+
+  For a name that was not found (a relation, or a field of one), `name`
+  is the name as spelled and `candidates` the names it could have been,
+  from which a report can suggest the nearest. `detail` is the message
+  without its place.
   """
 
-  defexception [:kind, :module, :file, :line, :relation, :message]
+  defexception [
+    :kind,
+    :module,
+    :file,
+    :line,
+    :relation,
+    :message,
+    :name,
+    :detail,
+    candidates: []
+  ]
 
   @type kind ::
           :not_rules
@@ -24,8 +39,106 @@ defmodule Herbrand.Link.Error do
           file: Path.t() | nil,
           line: pos_integer() | nil,
           relation: String.t() | nil,
-          message: String.t()
+          message: String.t(),
+          name: String.t() | nil,
+          detail: String.t() | nil,
+          candidates: [String.t()]
         }
+end
+
+defmodule Herbrand.Link.Origins do
+  @moduledoc """
+  Where each statement of a linked program was written: the side table
+  that keeps `Herbrand.IR` free of positions.
+
+  A linked program's top-level statement `[index]` came from one
+  statement of one rule module. A node below it (a component's member, a
+  rule's head or body literal) is at the same path below that statement,
+  so the module's own span table answers for it. The table here holds
+  plain data, copied from the modules as the program was linked.
+  """
+
+  alias Herbrand.IR
+
+  @enforce_keys [:statements, :modules]
+  defstruct [:statements, :modules]
+
+  @typedoc "A node's place: its module, the module's file, and the line the node starts on."
+  @type place :: %{
+          module: module(),
+          file: Path.t(),
+          line: pos_integer(),
+          until: pos_integer() | nil
+        }
+
+  @type t :: %__MODULE__{
+          statements: tuple(),
+          modules: %{module() => %{file: Path.t(), spans: %{IR.id() => pos_integer()}}}
+        }
+
+  @doc """
+  The place of the node at `id` in the linked program: the node's own
+  line when its module kept one, else the nearest enclosing node's.
+  `until` is the last line before the module's next recorded node, which
+  bounds where the node's text can be, or `nil` when it is the last.
+  """
+  @spec place(t(), IR.id()) :: place() | nil
+  def place(%__MODULE__{statements: statements, modules: modules}, [index | rest])
+      when is_integer(index) and index >= 0 and index < tuple_size(statements) do
+    {module, [local]} = elem(statements, index)
+    %{file: file, spans: spans} = Map.fetch!(modules, module)
+
+    case nearest(spans, [local | rest]) do
+      nil -> nil
+      line -> %{module: module, file: file, line: line, until: until(spans, line)}
+    end
+  end
+
+  def place(%__MODULE__{}, _id), do: nil
+
+  defp nearest(spans, id) do
+    case spans do
+      %{^id => line} -> line
+      _ when length(id) > 1 -> nearest(spans, Enum.drop(id, -1))
+      _ -> nil
+    end
+  end
+
+  defp until(spans, line) do
+    case for({_id, other} <- spans, other > line, do: other) do
+      [] -> nil
+      later -> Enum.min(later) - 1
+    end
+  end
+end
+
+defmodule Herbrand.Link.Linked do
+  @moduledoc """
+  A linked program with what a checker and a build need beside it: the
+  entry module, where each statement was written
+  (`Herbrand.Link.Origins`), and the digest of every rule module that
+  went into it, by module.
+
+  `Herbrand.Link.Linked.new/1` wraps a program that came from elsewhere
+  (a file read by `Herbrand.Dl.Parser`), which has no origins.
+  """
+
+  alias Herbrand.IR
+  alias Herbrand.Link.Origins
+
+  @enforce_keys [:program]
+  defstruct [:program, entry: nil, origins: nil, modules: %{}]
+
+  @type t :: %__MODULE__{
+          program: IR.Program.t(),
+          entry: module() | nil,
+          origins: Origins.t() | nil,
+          modules: %{module() => binary()}
+        }
+
+  @doc "A whole program with no record of where it was written."
+  @spec new(IR.Program.t()) :: t()
+  def new(%IR.Program{} = program), do: %__MODULE__{program: program}
 end
 
 defmodule Herbrand.Link do
@@ -61,6 +174,8 @@ defmodule Herbrand.Link do
 
   alias Herbrand.IR
   alias Herbrand.Link.Error
+  alias Herbrand.Link.Linked
+  alias Herbrand.Link.Origins
   alias Herbrand.Program
 
   # The widest relation an atom may read by position.
@@ -76,8 +191,24 @@ defmodule Herbrand.Link do
 
   @doc "The linked program (`link/1`), raising `Herbrand.Link.Error`."
   @spec link!(module()) :: IR.Program.t()
-  def link!(entry) when is_atom(entry) do
-    {entries, _done} = splice(entry, [], %{})
+  def link!(entry) when is_atom(entry), do: trace!(entry).program
+
+  @doc """
+  The program `entry` and the modules it includes make, with where each
+  of its statements was written and each module's digest, or why they
+  make none.
+  """
+  @spec trace(module()) :: {:ok, Linked.t()} | {:error, Error.t()}
+  def trace(entry) when is_atom(entry) do
+    {:ok, trace!(entry)}
+  rescue
+    error in Error -> {:error, error}
+  end
+
+  @doc "The linked program and its origins (`trace/1`), raising `Herbrand.Link.Error`."
+  @spec trace!(module()) :: Linked.t()
+  def trace!(entry) when is_atom(entry) do
+    {entries, done} = splice(entry, [], %{})
     entries = instantiated(entries)
     statements = Enum.map(entries, &elem(&1, 0))
     origins = entries |> Enum.map(&elem(&1, 1)) |> List.to_tuple()
@@ -97,14 +228,54 @@ defmodule Herbrand.Link do
                   __STACKTRACE__
       end
 
-    statements =
+    ctx = %{declarations: declarations, origins: origins, statements: statements}
+
+    lowered =
       statements
       |> Enum.with_index()
-      |> Enum.map(fn {statement, index} ->
-        lower(statement, [index], %{declarations: declarations, origins: origins})
-      end)
+      |> Enum.map(fn {statement, index} -> lower(statement, [index], ctx) end)
 
-    %IR.Program{statements: statements}
+    modules = Map.keys(done)
+
+    %Linked{
+      program: %IR.Program{statements: lowered},
+      entry: entry,
+      origins: %Origins{
+        statements: origins,
+        modules:
+          for module <- modules, into: %{} do
+            {module, %{file: module.__herbrand__(:file), spans: module.__herbrand__(:spans)}}
+          end
+      },
+      modules: for(module <- modules, into: %{}, do: {module, module.__herbrand__(:digest)})
+    }
+  end
+
+  @doc """
+  The rule modules `entry` reaches through its includes, itself first,
+  each with its digest, or why they do not link. Nothing is spliced or
+  resolved: this is what a build compares to know a program is unchanged.
+  """
+  @spec digests(module()) :: {:ok, %{module() => binary()}} | {:error, Error.t()}
+  def digests(entry) when is_atom(entry) do
+    {:ok, reach([entry], %{})}
+  rescue
+    error in Error -> {:error, error}
+  end
+
+  defp reach([], seen), do: seen
+  defp reach([module | rest], seen) when is_map_key(seen, module), do: reach(rest, seen)
+
+  defp reach([module | rest], seen) do
+    if not Herbrand.Rules.rules?(module) do
+      raise Error,
+        kind: :not_rules,
+        module: module,
+        message: "#{inspect(module)} is not a rule module (it does not `use Herbrand.Rules`)"
+    end
+
+    seen = Map.put(seen, module, module.__herbrand__(:digest))
+    reach(module.__herbrand__(:includes) ++ rest, seen)
   end
 
   # ---------------------------------------------------------------------------
@@ -305,7 +476,7 @@ defmodule Herbrand.Link do
 
       {field, _value} ->
         fail(
-          :unknown_field,
+          {:unknown_field, field, names},
           relation,
           at,
           ctx,
@@ -375,7 +546,7 @@ defmodule Herbrand.Link do
 
       _undeclared ->
         fail(
-          :unknown_relation,
+          {:unknown_relation, relation, declared_names(ctx.statements)},
           relation,
           at,
           ctx,
@@ -393,12 +564,38 @@ defmodule Herbrand.Link do
   # Errors
   # ---------------------------------------------------------------------------
 
-  @spec fail(Error.kind(), String.t(), {IR.id(), list()}, map(), String.t()) :: no_return()
-  defp fail(kind, relation, {[index | members], path}, ctx, message) do
+  @spec fail(
+          Error.kind() | {Error.kind(), String.t(), [String.t()]},
+          String.t(),
+          {IR.id(), list()},
+          map(),
+          String.t()
+        ) :: no_return()
+  defp fail({kind, name, candidates}, relation, at, ctx, message) do
+    raise %{error(kind, relation, at, ctx, message) | name: name, candidates: candidates}
+  end
+
+  defp fail(kind, relation, at, ctx, message), do: raise(error(kind, relation, at, ctx, message))
+
+  defp error(kind, relation, {[index | members], path}, ctx, detail) do
     {module, [local]} = elem(ctx.origins, index)
     place = place(module, [local | members], path)
-    message = "#{place[:file]}:#{place[:line]}: #{message} (in #{inspect(module)})"
-    raise Error, [kind: kind, relation: relation, message: message] ++ place
+    message = "#{place[:file]}:#{place[:line]}: #{detail} (in #{inspect(module)})"
+
+    struct!(
+      Error,
+      [kind: kind, relation: relation, name: relation, detail: detail, message: message] ++ place
+    )
+  end
+
+  # Every relation a program declares, as declared: at the top level, and
+  # by a component for its instances.
+  defp declared_names(statements) do
+    Enum.flat_map(statements, fn
+      %IR.Relation{name: name} -> [name]
+      %IR.Component{body: body} -> for %IR.Relation{name: name} <- body, do: name
+      _other -> []
+    end)
   end
 
   # The module, file and line of a node: the literal's own line when the
