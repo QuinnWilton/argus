@@ -1,0 +1,321 @@
+# The meaning of a Herbrand program
+
+This document says what a program means: which rows each of its relations
+holds, given the rows of its inputs. An engine is correct when it gives those
+rows. `Herbrand.Reference` implements this document, and every rule below has
+hand-written cases in `Herbrand.Test.Cases`, which run against the reference
+engine and against FlowLog.
+
+A rule here is normative. Where FlowLog's generic engine does something else
+today, the rule carries a line that starts **FlowLog today**, and the section
+"Where FlowLog differs" lists them all. Every statement about FlowLog was
+established by reading the fork and by running a program against it.
+
+The program meant is one `Herbrand.Check` accepts. A program it refuses has no
+meaning.
+
+## Programs
+
+A program declares relations and types, and holds rules, facts, and the
+directives `input`, `output` and `limit`.
+
+A component is a set of statements, and an instance is those statements under
+the instance's name: the relation `reach` of the instance `walk` is the
+relation `walk.reach`. A component's statements follow those of the component
+it inherits. Inside a component a name is the component's own relation if it
+declares one, else a relation of an enclosing instance, else a global one. A
+program means what it means with every instance written out
+(`Herbrand.Pass.Instantiate`). Names match without regard to case.
+
+A solve computes the relations some output depends on, through any atom of a
+rule's body. A relation no output depends on is not computed, its inputs are
+not read, and its limit is never reached.
+
+## Values
+
+A value is an integer, a string, a boolean, a float, or a tuple of values.
+Every column has one type, and a row holds a value of each column's type.
+
+- The integer types are `int8`, `int16`, `int32`, `int64` and their unsigned
+  forms. `number` is `int32`.
+- A string (`symbol`) is a sequence of Unicode characters.
+- A tuple type has a fixed number of typed fields. Two tuples are equal when
+  their fields are.
+- A subtype (`.type Id <: symbol`) has its parent's values. A cast changes no
+  value.
+
+A relation is a set of rows: a row is in it or not, however many ways it is
+derived.
+
+## The model
+
+The relations are put in strata. A relation depends on every relation its
+rules read. Relations that depend on each other in a circle form one stratum,
+and a stratum comes after every stratum it reads.
+
+Strata are solved in order, each in rounds. A stratum's seeds are its
+relations' input rows and facts. Each round holds the seeds and every row the
+stratum's rules derive from the round before, with the earlier strata read as
+solved. The stratum's relations are those of the first round that equals the
+round before it.
+
+In a stratum with no lattice column a round only adds rows, and the result is
+the least model of the stratum's rules: the smallest relations that hold the
+seeds and are closed under the rules.
+
+A relation holds its input rows, its facts, and what its rules derive. A rule
+may derive rows of an input relation.
+
+## Rules
+
+A rule has one or more heads and a body. The body is a conjunction of
+literals: atoms, negated atoms, comparisons, string tests and disjunctions.
+
+A binding gives each variable of the rule a value. The body holds for a
+binding when every literal does:
+
+- An atom holds when its relation has the row its arguments spell. `_` in an
+  atom matches any value. A variable written twice has one value.
+- A comparison holds when both sides have a value and the values compare as
+  the operator says.
+- `x = e` is a comparison. When nothing else gives `x` a value, it is the
+  equality that does. A tuple on one side of `=` is matched field by field,
+  and `_` there matches any value.
+- A disjunction holds when one of its alternatives does. A rule with a
+  disjunction means the same as one rule for each alternative.
+
+For every binding the body holds for, each head derives the row its arguments
+evaluate to. A rule with several heads means the same as one rule for each
+head, each with the whole body. A head's arguments are expressions.
+
+**FlowLog today.** FlowLog first makes one rule for each head and each
+alternative, and in each writes a bound value in place of its variable. A
+value that such a rule's head and other literals do not read is never
+computed there. So in `out(x) :- w(x, v), n = 10 / v.` the division by zero
+drops no row; with the heads `first(x), second(n)` it drops none for `first`;
+and with `(n > 100 ; v >= 0)` after it, it drops none for the second
+alternative.
+
+### Negation
+
+A negated atom holds when its relation has no row its arguments spell. Every
+variable in it has a value from elsewhere in the body.
+
+No rule negates a relation of its own stratum. A negation therefore reads a
+relation that is already solved, lattice relations included.
+
+### Expressions with no value
+
+Some functions are partial. Where an expression has no value for a binding,
+the literal or head that holds it does not hold for that binding, so the rule
+derives no row from it. This is so wherever the expression sits: in a head, in
+a comparison, in a negated string test, or in an equality whose variable
+nothing reads.
+
+The partial functions:
+
+- `a / b` and `a % b` have no value when `b` is 0.
+- `to_number(s)` has a value when `s` is an optional `+` or `-` and then ASCII
+  digits, with nothing around them, and the number fits `int32`.
+- `substr(s, start, len)` has a value when `start` is from 0 to the length of
+  `s`, both included, and `len` is not negative. A `len` past the end takes
+  the rest.
+- Integer arithmetic has no value when its result leaves the type's width
+  (see "Integers").
+
+A negated test of a value that does not exist does not hold either: `!match(p,
+s)` drops the binding when `s` has no value.
+
+## Aggregates
+
+An aggregate is a value computed over the matches of its own body: `count :
+body`, or `sum`, `min` or `max` of a target expression. Its body is atoms and
+comparisons.
+
+- A variable the aggregate shares with the rest of its rule selects a group.
+  It has its value from outside the aggregate.
+- The aggregate ranges over the distinct bindings of the other variables its
+  body names. `_` is no variable: two matches that differ only where the body
+  says `_` are one.
+- `count` is the number of those bindings. `sum` adds the target once for each
+  binding, in the integers, and the sum is then held to its type's width.
+  `min` and `max` are the least and greatest target.
+- A binding whose target has no value, or for which a comparison in the body
+  has none, is no match.
+- `count` and `sum` of no match are 0. `min` and `max` of no match have no
+  value, so the rule derives no row for that group.
+- An aggregate with no group answers once. One with a group answers for each
+  binding of the rest of the body, and so not at all when the rest of the
+  body holds for nothing.
+
+No aggregate reads a relation of its own stratum.
+
+`mean` exists in FlowLog and answers a float. The reference engine does not
+hold it.
+
+## Lattice columns
+
+A relation may have one column typed `min<t>` or `max<t>`, over integers or
+strings. Its other columns are its key. The relation holds one row for each
+key: of all the rows its inputs, facts and rules give for that key, the one
+whose lattice value is least (`min`) or greatest (`max`). Every reader of the
+relation, a negation or an aggregate included, reads those rows alone.
+
+### Lattice reads in recursion
+
+Inside the stratum that defines it, a lattice relation is read as each round
+left it, and a round's rows come from the round before alone ("The model"). A
+row derived from a lattice value that a later round replaces therefore stands
+only if the final values derive it too. In the end the stratum's relations are
+exactly what its rules derive from themselves.
+
+Where every read is monotone, rounds reach the least such relations whatever
+order rows are found in. The monotone reads are these: the value flows into a
+lattice column of the same direction through a function that keeps its order
+(`d`, `d + 1` for a `min`), or is tested by a test that stays true as the
+value improves (`d < 5` on a `min` column), or is not read at all (`_`).
+
+A recursion in which no round ever equals the one before it has no meaning. A
+read that a better value can undo causes this: a test that a better value
+fails (`d < 5` on a `max` column), or a copy into a plain column that feeds
+the lattice back. The reference engine answers `:no_fixpoint`.
+
+`Herbrand.Reference` computes rounds as written in its naive mode. Its
+semi-naive mode adds rows first and finishes with rounds as written, which is
+the same answer where every read is monotone.
+
+**FlowLog today.** FlowLog computes rounds as written, and does not terminate
+on a recursion that has no meaning. No checker holds a program to monotone
+reads yet.
+
+## Integers
+
+Arithmetic is exact, and is done at the type of its operands. An integer
+constant takes the type of what it is compared or combined with, or of the
+column it is written into.
+
+Arithmetic whose result leaves the type's width has no value, so the rule
+derives no row from that binding. This holds for `+`, `-`, `*`, `^`, a left
+shift, the least integer divided by -1, and a `sum`. A constant that does not
+fit its column is refused by the checker, and an input row whose number does
+not fit its column is refused by the solve.
+
+**FlowLog today: not yet enforced by FlowLog.** FlowLog wraps: `2147483647 +
+1` is `-2147483648` at `int32`, the least `int32` divided by -1 is itself, and
+a `sum` wraps as it adds. `Herbrand.Reference` computes this way when asked
+(`overflow: :wrap`).
+
+The operators:
+
+- `/` truncates toward zero and `%` takes the sign of its dividend: `-7 / 2`
+  is `-3` and `-7 % 2` is `-1`.
+- `a ^ b` is `a` to the power `b`. A negative power of 1 is 1, of -1 is 1 or
+  -1 by the power's parity, and of any other integer is 0. Anything to the
+  power 0 is 1.
+- `band`, `bor` and `bxor` work on the two's complement bits.
+- A shift's count is read modulo the type's width. `bshr` keeps the sign and
+  `bshru` shifts in zeros.
+- `*`, `/` and `%` bind tighter than `+` and `-`, and each groups from the
+  left.
+
+Integers order by value.
+
+## Strings
+
+- Strings order by their bytes in UTF-8, which is the order of their
+  characters' code points: upper case before lower, and a prefix before any
+  string that extends it. `<`, `<=`, `>` and `>=` compare strings so.
+- `strlen(s)` is the number of characters in `s` (Unicode scalar values), not
+  of its bytes. A combining mark is a character.
+- `cat(a, b)` is `a` followed by `b`.
+- `to_string(v)` is an integer in decimal with a `-` when negative, a boolean
+  as `true` or `false`, and a string as it is.
+- `contains(needle, haystack)` holds when `needle` occurs in `haystack`. The
+  empty string occurs in every string.
+- `substr` counts characters, from 0.
+
+### Patterns
+
+`match(pattern, s)` holds when the whole of `s` matches the regular expression
+`pattern`. A pattern that matches part of `s` does not hold.
+
+- `.` matches any character but a newline.
+- `\d`, `\w` and `\s` match by Unicode: `\d` matches a digit of any script.
+- A pattern that is not a regular expression matches nothing, so its negation
+  holds for every string.
+- A pattern may be a constant or a value of the rule.
+
+The pattern language is the part that Rust's `regex` and PCRE read alike:
+literals, `.`, classes, the escapes above, `*`, `+`, `?`, counted repeats,
+groups and `|`. Outside that part (backreferences, lookaround, named classes)
+a pattern's meaning is the engine's own. FlowLog reads patterns with Rust's
+`regex` and the reference engine with `:re`. Every pattern in argus's rules is
+inside the shared part.
+
+## Tuples and booleans
+
+A tuple is built by writing it, in a head or on one side of `=`, and is taken
+apart by `=` against a tuple of variables. Tuples compare with `=` and `!=`
+only. An atom's argument is never a tuple: a rule reads the column into a
+variable and takes that apart.
+
+Booleans are `True` and `False`. They compare with `=` and `!=` only.
+
+## Floats
+
+`f32` and `f64` are IEEE floats with one bit pattern for each value: `-0` is
+`0`, and every NaN is one NaN, which is equal to itself and orders after every
+other float. Float division by zero has a value (an infinity or NaN). A float
+sum depends on the order of addition in its last bits, and no order is
+specified.
+
+The reference engine does not hold floats, and argus's rules use none. This
+section records what FlowLog's generic engine does.
+
+## Limits
+
+A limit (`.limitsize R(n=N)` in FlowLog's text) says the program does not want
+a solve in which `R` holds more than `N` rows. When a relation holds more rows than its limit, the solve stops
+and answers that the limit was reached, naming the relation. It answers no
+output.
+
+- A relation at its limit is solved as any other. One row more reaches it.
+- Only a relation that a rule derives is held to its limit. Its input rows
+  and facts count among its rows, but a relation with no rule is never held.
+- A lattice relation's rows are its keys: a value replacing another adds no
+  row.
+- When several relations pass their limits, which one the answer names is not
+  specified, and neither is the number of rows it reports.
+
+**FlowLog today.** FlowLog counts a relation's changes as they flow, and a
+lattice value that replaces another is counted beside it until the other is
+taken away. A lattice relation that is exactly at its limit therefore reaches
+it when a value improves. A FlowLog engine that a limit stopped refuses every
+later commit.
+
+## Inputs and outputs
+
+An input's rows are given to the solve. Rows for a relation that is not an
+input are refused, and so is a row that is not of its relation's columns. An
+input an output depends on must be given.
+
+An output's rows are a set. Their order is not specified. FlowLog writes each
+output file sorted, and the reference engine returns each relation's rows
+sorted.
+
+A solve has one of three answers: every output's rows; a limit reached; or an
+error, which says the program or its inputs could not be solved.
+
+## Where FlowLog differs
+
+| Point | The rule | FlowLog today |
+| --- | --- | --- |
+| Integer overflow | No value, so no row | Wraps |
+| A partial function in a binding nothing reads | No value, so no row | Never computed, so the row is derived |
+| A lattice relation at its limit | Counted by key | Reaches its limit when a value improves |
+| A recursion with no fixpoint | No meaning, reported | Does not terminate |
+
+## What the reference engine leaves out
+
+Floats, `mean`, `hash`, `ord` and external functions. It answers
+`:unsupported` for a program that uses one.
