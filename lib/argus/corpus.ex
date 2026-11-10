@@ -437,7 +437,7 @@ defmodule Argus.Corpus do
   shared blob store: only what an edit reached since the last run runs
   again. Under `ARGUS_NO_CACHE` nothing is kept, and everything runs.
   `opts` may carry the code directories' `stamps:`, read once for many
-  checkouts (`analyze_all/2`).
+  checkouts, and the `workers:` each engine runs (`analyze_all/2`).
   """
   @spec analyze(pair(), :pre | :fix, keyword()) ::
           {:ok, Argus.Findings.t()} | {:skip, String.t()} | {:error, term()}
@@ -471,11 +471,15 @@ defmodule Argus.Corpus do
 
   # The graph's options for a checkout: its manifest, and the code
   # directories' stamps when the caller read them for many checkouts.
-  # Under `ARGUS_NO_CACHE` nothing is kept.
+  # Under `ARGUS_NO_CACHE` nothing is kept. The engines' workers are the
+  # caller's to name (`analyze_all/2`).
   defp graph_opts(co, opts) do
-    if Argus.Dirs.keep?(),
-      do: [manifest: seed_manifest(manifest(co))] ++ Keyword.take(opts, [:stamps]),
-      else: []
+    kept =
+      if Argus.Dirs.keep?(),
+        do: [manifest: seed_manifest(manifest(co))] ++ Keyword.take(opts, [:stamps]),
+        else: []
+
+    kept ++ Keyword.take(opts, [:workers])
   end
 
   @doc """
@@ -542,6 +546,12 @@ defmodule Argus.Corpus do
   or 4 (at most the scheduler count). Each is extraction at scheduler
   width on a cold cache and up to four solves on a warm one, so more
   than a few only contend.
+
+  When only solves run (extraction kept, a rule edited), a few more do
+  help: on eight fast cores, eight at a time finished a tenth sooner
+  than four, and ten no sooner than eight. The run is then bound by the
+  work, not by how much of it is side by side: every solve starts an
+  engine that reads and parses its inputs afresh.
   """
   @spec jobs() :: pos_integer()
   def jobs do
@@ -613,6 +623,9 @@ defmodule Argus.Corpus do
   `reduce` runs in the task that analyzed the checkout, so only what it
   keeps crosses back: the findings of a large tree are megabytes of
   prose a caller rarely wants whole.
+
+  Checkouts analyzed side by side solve on engines of one worker each
+  (`engine_workers/1`).
   """
   @spec analyze_all([target()], (result() -> reduced) | (checkout(), result() -> reduced)) ::
           [{checkout(), reduced}]
@@ -620,7 +633,10 @@ defmodule Argus.Corpus do
   def analyze_all(checkouts, reduce \\ & &1) do
     # Every checkout reads its callees' specs from this VM's code path:
     # its directories are stamped once for them all.
-    opts = [stamps: Environment.stamps(Environment.code_index())]
+    side_by_side = min(jobs(), length(checkouts))
+
+    opts =
+      [stamps: Environment.stamps(Environment.code_index())] ++ engine_workers(side_by_side)
 
     # Unordered, then sorted back: a large tree finishing late holds up
     # no other checkout's slot.
@@ -639,6 +655,29 @@ defmodule Argus.Corpus do
     |> Enum.map(fn {:ok, entry} -> entry end)
     |> Enum.sort_by(fn {index, _co, _result} -> index end)
     |> Enum.map(fn {_index, co, result} -> {co, result} end)
+  end
+
+  @doc """
+  The `workers:` option of the engines of checkouts analyzed
+  `side_by_side` at a time: one worker each when more than one checkout
+  runs at once, and none named otherwise (a solve then takes workers by
+  the size of its inputs, `Argus.FlowLog.workers/2`), or when
+  `ARGUS_FLOWLOG_WORKERS` names a count for every solve.
+
+  A large solve alone takes about half as long on four workers as on
+  one. Side by side the cores are already taken, by the other checkouts'
+  solves and by this VM: with every analysis of the corpus solving
+  again, four checkouts at a time finished about a sixth sooner on
+  one-worker engines, and more checkouts at a time were then faster
+  still where before they were slower. How many workers an engine has
+  decides none of its outputs, and is part of no solve's key.
+  """
+  @spec engine_workers(non_neg_integer()) :: [workers: pos_integer()]
+  def engine_workers(side_by_side) when is_integer(side_by_side) and side_by_side >= 0 do
+    case System.get_env("ARGUS_FLOWLOG_WORKERS") do
+      unset when unset in [nil, ""] and side_by_side > 1 -> [workers: 1]
+      _ -> []
+    end
   end
 
   @doc """

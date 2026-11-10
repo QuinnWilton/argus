@@ -69,6 +69,39 @@ defmodule Argus.CorpusStoreTest do
     assert again.findings == first.findings
   end
 
+  test "checkouts side by side solve on one-worker engines, and find the same" do
+    other = %{@pair | issue: "fake#2", pre: "1234abcdef"}
+    for pair <- [@pair, other], do: fake_checkout!(root(), pair)
+
+    assert {:ok, alone} = Corpus.analyze(@pair, :pre)
+
+    assert [{%{name: "fake-abcdef1"}, {:ok, first}}, {%{name: "fake-1234abc"}, {:ok, second}}] =
+             Corpus.analyze_all(Corpus.checkouts([@pair, other]))
+
+    assert first.findings == alone.findings
+    assert Enum.map(second.findings, & &1.title) == Enum.map(alone.findings, & &1.title)
+    assert first.degraded == [] and second.degraded == []
+  end
+
+  test "an engine takes one worker only beside another checkout's, and never against the environment" do
+    before = System.get_env("ARGUS_FLOWLOG_WORKERS")
+    System.delete_env("ARGUS_FLOWLOG_WORKERS")
+
+    on_exit(fn ->
+      if before,
+        do: System.put_env("ARGUS_FLOWLOG_WORKERS", before),
+        else: System.delete_env("ARGUS_FLOWLOG_WORKERS")
+    end)
+
+    assert Corpus.engine_workers(0) == []
+    assert Corpus.engine_workers(1) == []
+    assert Corpus.engine_workers(2) == [workers: 1]
+    assert Corpus.engine_workers(4) == [workers: 1]
+
+    System.put_env("ARGUS_FLOWLOG_WORKERS", "3")
+    assert Corpus.engine_workers(4) == []
+  end
+
   test "a worktree without a manifest starts from the newest another kept" do
     _dir = fake_checkout!(root(), @pair)
     manifest = Corpus.manifest(Corpus.checkout(@pair, :pre))
