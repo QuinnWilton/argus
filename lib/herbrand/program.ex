@@ -145,6 +145,11 @@ defmodule Herbrand.Program do
       (`Herbrand.Lint`), as modules named in full (default none).
 
   The module answers `__herbrand_program__/0` with these as a map.
+
+  A program is checked as written. An engine that does not hold every
+  feature the program uses (a preference, witness columns) is given it
+  lowered: `lower/2`, which runs the passes of `Herbrand.Pass` the
+  engine needs.
   """
 
   alias Herbrand.Check
@@ -250,6 +255,19 @@ defmodule Herbrand.Program do
   """
   @spec link(module()) :: {:ok, Link.Linked.t()} | {:error, Link.Error.t()}
   def link(module) when is_atom(module), do: Link.trace(declared!(module).entry)
+
+  @doc """
+  The program a program module declares, linked and lowered for an
+  engine (`Herbrand.Pass.lower/2`): what `Herbrand.FlowLog.Emit` writes
+  for FlowLog, each statement still with the module it was written in.
+  The program is lowered as linked, so check it first (`check/1`): a
+  pass is given a program the checker accepts.
+  """
+  @spec lower(module(), Herbrand.Pass.engine()) ::
+          {:ok, Link.Linked.t()} | {:error, Link.Error.t()}
+  def lower(module, engine) when is_atom(module) and is_atom(engine) do
+    with {:ok, linked} <- link(module), do: {:ok, Herbrand.Pass.lower(linked, engine)}
+  end
 
   @doc """
   Every fault of the program a program module declares: the fault that

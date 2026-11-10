@@ -1,0 +1,233 @@
+defmodule Herbrand.Pass do
+  @moduledoc """
+  The lowering passes, and which of them an engine needs.
+
+  The language has features an engine may not hold. Each such feature
+  has one pass, which rewrites a program that uses the feature into a
+  program that means the same and does not. The passes run in one fixed
+  order, and an engine names the features it holds itself, so `lower/2`
+  runs the passes of the others:
+
+  | Feature | Pass | What is left |
+  | --- | --- | --- |
+  | `:components` | `Herbrand.Pass.Instantiate` | every instance's statements, at the top level |
+  | `:witness` | `Herbrand.Pass.Witness` | lattice relations of one column, joined after their fixpoint |
+  | `:prefer` | `Herbrand.Pass.Prefer` | a negation in the next stratum |
+
+  The reference engine (`Herbrand.Reference`) holds every feature: it
+  evaluates each from its definition in `docs/herbrand/semantics.md`,
+  not through a pass, so that a pass is held to the definition by
+  running a program both ways. FlowLog holds components.
+
+  A pass is given a program `Herbrand.Check` accepts, and the program it
+  gives back is one too. The checker reads the program as written, so
+  what it reports is at the construct the author wrote, never at a rule
+  a pass made.
+
+  ## Where a lowered statement came from
+
+  The witness and preference passes work a statement at a time: what
+  replaces a top-level statement stands where it stood. Lowering a
+  linked program (`Herbrand.Link.Linked`) therefore keeps each
+  statement's module, and the lowered program can still be written as
+  its modules' files (`Herbrand.FlowLog.Emit.files/2`). Instantiation
+  moves statements, and a linked program lowered through it has no
+  origins.
+
+  ## Generated names
+
+  A relation a pass makes is named for the relation it serves, with a
+  suffix after two underscores: `chain_at__tier0`, `nearest__value`.
+  `Herbrand.Check` refuses a program that declares a relation under a
+  name a pass will make (`H090`), so no generated name meets a written
+  one.
+  """
+
+  alias Herbrand.IR
+  alias Herbrand.Link.Linked
+  alias Herbrand.Link.Origins
+  alias Herbrand.Pass.Instantiate
+  alias Herbrand.Pass.Prefer
+  alias Herbrand.Pass.Witness
+
+  @typedoc "A feature of the language that a pass lowers."
+  @type feature :: :components | :witness | :prefer
+
+  @typedoc "An engine whose features are known here."
+  @type engine :: :reference | :flowlog
+
+  @typedoc """
+  For each top-level statement of a lowered program, the index of the
+  statement of the program before that it was made from.
+  """
+  @type sources :: [non_neg_integer()]
+
+  @doc "The feature the pass lowers."
+  @callback feature() :: feature()
+
+  @doc "Whether the program uses the feature."
+  @callback used?(IR.Program.t()) :: boolean()
+
+  @doc """
+  The program without the feature, and where each of its top-level
+  statements came from, or `nil` when the pass moves statements.
+  """
+  @callback lower(IR.Program.t()) :: {IR.Program.t(), sources() | nil}
+
+  # In the order they run.
+  @passes [Instantiate, Witness, Prefer]
+
+  @engines %{
+    reference: [:components, :witness, :prefer],
+    flowlog: [:components]
+  }
+
+  @doc "The passes, in the order they run."
+  @spec passes() :: [module(), ...]
+  def passes, do: @passes
+
+  @doc "The features an engine holds, and so needs no pass for."
+  @spec features(engine()) :: [feature()]
+  def features(engine) when is_map_key(@engines, engine), do: Map.fetch!(@engines, engine)
+
+  @doc "The features a program uses, in the order of their passes."
+  @spec used(IR.Program.t()) :: [feature()]
+  def used(%IR.Program{} = program),
+    do: for(pass <- @passes, pass.used?(program), do: pass.feature())
+
+  @doc """
+  The program lowered for an engine, or for whatever holds the given
+  features: every feature it uses and the engine does not hold is
+  rewritten away, each by its pass, in the passes' order. A program that
+  uses none of them is returned as it is.
+
+  A linked program comes back linked, each statement with the origin of
+  the statement it was made from.
+  """
+  @spec lower(IR.Program.t(), engine() | [feature()]) :: IR.Program.t()
+  @spec lower(Linked.t(), engine() | [feature()]) :: Linked.t()
+  def lower(program, engine) when is_atom(engine), do: lower(program, features(engine))
+
+  def lower(%IR.Program{} = program, held) when is_list(held) do
+    Enum.reduce(needed(program, held), program, fn pass, program ->
+      {lowered, _sources} = pass.lower(program)
+      lowered
+    end)
+  end
+
+  def lower(%Linked{} = linked, held) when is_list(held) do
+    Enum.reduce(needed(linked.program, held), linked, fn pass, linked ->
+      {lowered, sources} = pass.lower(linked.program)
+      %{linked | program: lowered, origins: origins(linked.origins, sources)}
+    end)
+  end
+
+  # Each pass leaves the features of the passes after it as they are,
+  # so what is needed can be told before any has run.
+  defp needed(program, held) do
+    for pass <- @passes, pass.feature() not in held, pass.used?(program), do: pass
+  end
+
+  defp origins(%Origins{statements: statements} = origins, sources) when is_list(sources),
+    do: %{origins | statements: sources |> Enum.map(&elem(statements, &1)) |> List.to_tuple()}
+
+  defp origins(_origins, _sources), do: nil
+
+  @doc """
+  Rewrites a program a statement at a time: `fun` is given each
+  statement that is not a component, with its id, and answers the
+  statements that take its place. A component keeps its place and its
+  members are rewritten inside it. Answers the program and its sources.
+  """
+  @spec rewrite(IR.Program.t(), (IR.statement(), IR.id() -> [IR.statement()])) ::
+          {IR.Program.t(), sources()}
+  def rewrite(%IR.Program{statements: statements}, fun) when is_function(fun, 2) do
+    {statements, sources} =
+      statements
+      |> Enum.with_index()
+      |> Enum.flat_map(fn
+        {%IR.Component{body: body} = component, index} ->
+          members =
+            body
+            |> Enum.with_index()
+            |> Enum.flat_map(fn {member, at} -> fun.(member, [index, at]) end)
+
+          [{%{component | body: members}, index}]
+
+        {statement, index} ->
+          Enum.map(fun.(statement, [index]), &{&1, index})
+      end)
+      |> Enum.unzip()
+
+    {%IR.Program{statements: statements}, sources}
+  end
+
+  @doc """
+  A rule as the rules it stands for, one for each head and each
+  alternative of its body, none holding a disjunction. A rule of one
+  head and one conjunction is itself.
+  """
+  @spec conjunctive(IR.Rule.t()) :: [IR.Rule.t(), ...]
+  def conjunctive(%IR.Rule{heads: heads, body: body} = rule) do
+    for head <- heads, literals <- alternatives(body), do: %{rule | heads: [head], body: literals}
+  end
+
+  defp alternatives(literals) do
+    Enum.reduce(literals, [[]], fn
+      %IR.Or{alternatives: nested}, bodies ->
+        for body <- bodies, alternative <- nested, more <- alternatives(alternative) do
+          body ++ more
+        end
+
+      literal, bodies ->
+        Enum.map(bodies, &(&1 ++ [literal]))
+    end)
+  end
+
+  @doc """
+  A variable name no expression of the rule holds, made from `stem`:
+  the stem itself, or the stem and the least number that makes it new.
+  `taken` holds names already given out for the rule.
+  """
+  @spec fresh(String.t(), IR.Rule.t(), [String.t()]) :: String.t()
+  def fresh(stem, %IR.Rule{heads: heads, body: body}, taken \\ []) do
+    used =
+      Enum.flat_map(heads, &atom_vars/1) ++ Enum.flat_map(body, &literal_vars/1) ++ taken
+
+    used = Map.from_keys(used, true)
+
+    0
+    |> Stream.iterate(&(&1 + 1))
+    |> Stream.map(fn
+      0 -> stem
+      n -> "#{stem}#{n}"
+    end)
+    |> Enum.find(&(not is_map_key(used, &1)))
+  end
+
+  @doc "Every variable a rule names, each as often as it is named, aggregates' included."
+  @spec variables(IR.Rule.t()) :: [String.t()]
+  def variables(%IR.Rule{heads: heads, body: body}),
+    do: Enum.flat_map(heads, &atom_vars/1) ++ Enum.flat_map(body, &literal_vars/1)
+
+  defp atom_vars(%IR.Atom{args: args}), do: args |> IR.values() |> Enum.flat_map(&expr_vars/1)
+
+  defp literal_vars(%IR.Atom{} = atom), do: atom_vars(atom)
+  defp literal_vars(%IR.Not{literal: literal}), do: literal_vars(literal)
+
+  defp literal_vars(%IR.Or{alternatives: alternatives}),
+    do: alternatives |> Enum.concat() |> Enum.flat_map(&literal_vars/1)
+
+  defp literal_vars(%{left: left, right: right}), do: expr_vars(left) ++ expr_vars(right)
+
+  defp expr_vars(%IR.Var{name: name}), do: [name]
+  defp expr_vars(%IR.BinOp{left: left, right: right}), do: expr_vars(left) ++ expr_vars(right)
+  defp expr_vars(%IR.Call{args: args}), do: Enum.flat_map(args, &expr_vars/1)
+  defp expr_vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &expr_vars/1)
+  defp expr_vars(%IR.Cast{expr: inner}), do: expr_vars(inner)
+
+  defp expr_vars(%IR.Aggregate{target: target, body: body}),
+    do: if(target, do: expr_vars(target), else: []) ++ Enum.flat_map(body, &literal_vars/1)
+
+  defp expr_vars(_constant), do: []
+end

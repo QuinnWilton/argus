@@ -37,8 +37,25 @@ defmodule Herbrand.Pass.Instantiate do
   stood: its rules, then its facts, then its directives.
   """
 
+  @behaviour Herbrand.Pass
+
   alias Herbrand.IR
   alias Herbrand.Program
+
+  @impl true
+  def feature, do: :components
+
+  @impl true
+  def used?(%IR.Program{statements: statements}),
+    do: Enum.any?(statements, &(is_struct(&1, IR.Component) or is_struct(&1, IR.Init)))
+
+  @doc """
+  The program with its components instantiated under dotted names
+  (`run!/2`), as a pass of `Herbrand.Pass`. Instantiation moves
+  statements, so it answers no sources.
+  """
+  @impl true
+  def lower(%IR.Program{} = program), do: {run!(program), nil}
 
   @typedoc """
   Options of `run/2`:
@@ -58,10 +75,10 @@ defmodule Herbrand.Pass.Instantiate do
 
   @doc "The program with its components instantiated (`run/2`), raising `Herbrand.Program.Error`."
   @spec run!(IR.Program.t(), [option()]) :: IR.Program.t()
-  def run!(%IR.Program{statements: statements} = program, opts \\ []) do
+  def run!(%IR.Program{} = program, opts \\ []) do
     separator = Keyword.get(opts, :separator, ".")
 
-    if Enum.any?(statements, &(is_struct(&1, IR.Component) or is_struct(&1, IR.Init))) do
+    if used?(program) do
       flat = Program.instantiate(program)
       rename = &String.replace(&1, ".", separator)
 
