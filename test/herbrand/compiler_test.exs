@@ -107,6 +107,18 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
     {status, Enum.filter(diagnostics, &(&1.compiler_name == "herbrand")), stderr}
   end
 
+  # The Elixir compiler alone, so that the `:herbrand` compiler can be
+  # run after it with options of its own.
+  defp elixir! do
+    Mix.Task.clear()
+
+    assert {{:ok, []}, _printed} =
+             ExUnit.CaptureIO.with_io(fn -> Mix.Task.run("compile.elixir") end)
+  end
+
+  # The `:herbrand` compiler alone, with what it printed.
+  defp run(args), do: ExUnit.CaptureIO.with_io(:stderr, fn -> Compiler.run(args) end)
+
   # Every edit here changes the file's size, which the Elixir compiler
   # reads as a change whatever the file's time says.
   defp edit!(path, content), do: File.write!(path, content)
@@ -157,9 +169,9 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
       assert printed =~ "`m` is a `symbol` here (`reaches.to`)"
       assert checks(program) == 2
 
-      # The error stands until the rule changes: the build fails again,
-      # and nothing is checked or printed again.
-      assert {:error, [^diagnostic], ""} = compile!()
+      # The error stands until the rule changes: the build fails again
+      # and says why again, and nothing is checked again.
+      assert {:error, [^diagnostic], ^printed} = compile!()
       assert checks(program) == 2
 
       edit!(reach, rename.(@reach))
@@ -215,8 +227,89 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
       assert warning.message =~ "[H052] this rule derives `edge`, which is an input"
       assert printed =~ "warning[H052]"
 
-      assert {:noop, [^warning], ""} = compile!()
+      # A warning that stands is printed again, as Mix prints a
+      # module's while the module stands.
+      assert {:noop, [^warning], ^printed} = compile!()
       assert checks(program) == 1
+    end)
+  end
+
+  test "--warnings-as-errors fails on a warning, found now or standing", ctx do
+    %{peer: peer, project: project, program: program, reach: reach, rename: rename} = ctx
+
+    derived = fn rule ->
+      String.replace(
+        rename.(@reach),
+        "  rule reaches(f, t), do: edge(f, t)\n",
+        "  rule reaches(f, t), do: edge(f, t)\n  #{rule}\n"
+      )
+    end
+
+    in_project(peer, project, fn ->
+      edit!(reach, derived.("rule edge(t, f), do: reaches(f, t)"))
+      assert {:ok, [warning], _printed} = compile!()
+
+      assert {{:error, [^warning]}, printed} = run(["--warnings-as-errors"])
+      assert printed =~ "warning[H052]"
+      assert printed =~ "--warnings-as-errors"
+      assert checks(program) == 1
+
+      assert {{:error, [^warning]}, printed} = run(["--force", "--warnings-as-errors"])
+      assert printed =~ "warning[H052]"
+      assert checks(program) == 2
+
+      # Without the flag a standing warning fails nothing, and
+      # `--no-all-warnings` returns it without printing it again.
+      assert {{:noop, [^warning]}, ""} = run(["--no-all-warnings"])
+
+      # A rule that says it extends the input is no warning.
+      edit!(reach, derived.("rule edge(t, f), extends_input: true, do: reaches(f, t)"))
+      assert {:ok, [], ""} = compile!()
+      assert {{:noop, []}, ""} = run(["--warnings-as-errors"])
+    end)
+  end
+
+  test "--no-all-warnings reports only the programs a run checks", ctx do
+    %{peer: peer, project: project, rename: rename, tmp_dir: dir} = ctx
+
+    # A second program, of a module of its own, with a warning.
+    File.write!(
+      Path.join(dir, "lib/echo.ex"),
+      rename.("""
+      defmodule HerbrandFixture.Echo do
+        use Herbrand.Rules
+
+        relation said(word: symbol), mode: :mutable
+        input said
+        relation heard(word: symbol)
+        output heard
+        rule heard(w), do: said(w)
+        rule said(w), do: heard(w)
+      end
+
+      defmodule HerbrandFixture.Echoing do
+        use Herbrand.Program, entry: HerbrandFixture.Echo
+      end
+      """)
+    )
+
+    in_project(peer, project, fn ->
+      assert {:ok, [warning], _printed} = compile!()
+      assert warning.message =~ "[H052] this rule derives `said`"
+
+      # The first program's rule changes: it is checked again, and the
+      # second's warning stands.
+      reach = Path.join(dir, "lib/reach.ex")
+      edited = String.replace(rename.(@reach), "edge(m, t)", "edge(m, t)\n    edge(t, m)")
+
+      edit!(reach, edited)
+      elixir!()
+      assert {{:ok, []}, ""} = run(["--no-all-warnings", "--warnings-as-errors"])
+
+      edit!(reach, rename.(@reach))
+      elixir!()
+      assert {{:error, [^warning]}, printed} = run(["--warnings-as-errors"])
+      assert printed =~ "warning[H052]"
     end)
   end
 

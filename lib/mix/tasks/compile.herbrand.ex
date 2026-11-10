@@ -13,7 +13,8 @@ defmodule Mix.Tasks.Compile.Herbrand do
   Each is linked from its entry module (`Herbrand.Link`) and checked
   (`Herbrand.Check`). What is found comes back as compiler diagnostics,
   each at the file and line of the rule module it is in, and is printed
-  as source frames. An error fails the build; a warning does not.
+  as source frames. An error fails the build; a warning does not, unless
+  the build is run with `--warnings-as-errors`.
 
   The programs are read as one project (`Herbrand.Check.project/1`): a
   relation of a module several programs include is reported as one no
@@ -34,6 +35,13 @@ defmodule Mix.Tasks.Compile.Herbrand do
   ## Options
 
     * `--force` — check every program, whatever the manifest says.
+    * `--warnings-as-errors` — fail the build when a program has a
+      warning, as Mix's own compilers do: one found in this run, or one
+      an earlier run found that still stands.
+    * `--all-warnings` (`--no-all-warnings`) — print, and return, the
+      warnings of programs this run did not check again as well as
+      those it did (the default). Without it a run that checks some
+      programs reports those alone, and so fails on those alone.
   """
 
   use Mix.Task.Compiler
@@ -45,6 +53,8 @@ defmodule Mix.Tasks.Compile.Herbrand do
 
   # Each child of an umbrella checks its own programs.
   @recursive true
+
+  @switches [force: :boolean, warnings_as_errors: :boolean, all_warnings: :boolean]
 
   @manifest "compile.herbrand"
   @manifest_vsn 1
@@ -61,13 +71,16 @@ defmodule Mix.Tasks.Compile.Herbrand do
 
   @impl Mix.Task.Compiler
   def run(args) do
-    {opts, _rest, _invalid} = OptionParser.parse(args, switches: [force: :boolean])
+    {opts, _rest, _invalid} = OptionParser.parse(args, switches: @switches)
     force? = Keyword.get(opts, :force, false)
     stamp = stamp()
 
     case read_manifest() do
       {^stamp, kept} when not force? ->
-        status(diagnostics(kept, [], false), [])
+        # Nothing was compiled, so nothing is checked: what stands is
+        # returned, and printed again as Mix prints a standing warning.
+        print = if Keyword.get(opts, :all_warnings, true), do: Map.keys(kept), else: []
+        status(diagnostics(kept, Map.keys(kept), print), [], opts)
 
       read ->
         kept = if read, do: elem(read, 1), else: %{}
@@ -79,17 +92,32 @@ defmodule Mix.Tasks.Compile.Herbrand do
 
         checked = for {module, entry} <- entries, entry != kept[module], do: module
         write_manifest(stamp, entries)
-        status(diagnostics(entries, checked, true), checked)
+
+        reported = if Keyword.get(opts, :all_warnings, true), do: Map.keys(entries), else: checked
+        status(diagnostics(entries, reported, reported), checked, opts)
     end
   end
 
   # An error fails the build on every run, as a module that does not
-  # compile does, and a run that checked nothing did nothing.
-  defp status(diagnostics, checked) do
+  # compile does; a warning fails it when the build was asked to treat
+  # warnings as errors; and a run that checked nothing did nothing.
+  defp status(diagnostics, checked, opts) do
     cond do
-      Enum.any?(diagnostics, &(&1.severity == :error)) -> {:error, diagnostics}
-      checked == [] -> {:noop, diagnostics}
-      true -> {:ok, diagnostics}
+      Enum.any?(diagnostics, &(&1.severity == :error)) ->
+        {:error, diagnostics}
+
+      diagnostics != [] and Keyword.get(opts, :warnings_as_errors, false) ->
+        Mix.shell().error(
+          "Herbrand's check failed due to warnings while using the --warnings-as-errors option"
+        )
+
+        {:error, diagnostics}
+
+      checked == [] ->
+        {:noop, diagnostics}
+
+      true ->
+        {:ok, diagnostics}
     end
   end
 
@@ -208,9 +236,10 @@ defmodule Mix.Tasks.Compile.Herbrand do
   # Diagnostics
   # ---------------------------------------------------------------------------
 
-  # Every program's diagnostics as Mix's, each once; those of the
-  # programs checked in this run are printed.
-  defp diagnostics(entries, checked, print?) do
+  # The diagnostics of the programs in `reported` as Mix's, each once,
+  # with every program read as one of the project's; those of the
+  # programs in `printed` are printed.
+  defp diagnostics(entries, reported, printed) do
     cwd = File.cwd!()
 
     found =
@@ -220,16 +249,16 @@ defmodule Mix.Tasks.Compile.Herbrand do
       end)
       |> Check.project()
 
-    if print? do
-      printed =
-        for module <- Enum.sort(checked), diagnostic <- found[module], uniq: true, do: diagnostic
-
-      print(printed, sources(printed, cwd))
+    of = fn modules ->
+      for module <- Enum.sort(modules), diagnostic <- found[module], uniq: true, do: diagnostic
     end
 
-    all =
-      for {_module, found} <- Enum.sort(found), diagnostic <- found, uniq: true, do: diagnostic
+    case of.(printed) do
+      [] -> :ok
+      printed -> print(printed, sources(printed, cwd))
+    end
 
+    all = of.(reported)
     sources = sources(all, cwd)
     all |> Enum.map(&mix_diagnostic(&1, sources, cwd)) |> Enum.uniq()
   end
