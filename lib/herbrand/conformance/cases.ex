@@ -1,43 +1,21 @@
-defmodule Herbrand.Test.Cases do
+defmodule Herbrand.Conformance.Cases do
   @moduledoc """
-  Programs with the answers `docs/herbrand/semantics.md` gives them,
-  written by hand against its sentences: the seed of the conformance
-  suite.
+  The hand-written cases of the conformance suite
+  (`Herbrand.Conformance`): programs with the answers
+  `docs/herbrand/semantics.md` gives them, each written against the
+  sentences of the semantics it names.
 
-  A case is data:
+  The cases are data, grouped here as the document is. A program is
+  FlowLog text, which is the one written form every engine's tooling
+  reads, and `Herbrand.Conformance.program/1` parses it.
 
-    * `name` — what it shows;
-    * `section` — the section of the semantics it is written against;
-    * `features` — what an engine must accept to run it;
-    * `program` — FlowLog text;
-    * `inputs` — every input's rows, typed;
-    * `expect` — the answer the semantics give: `{:ok, rows}` for every
-      output, `{:limit, relation, limit}`, or `{:error, kind}`
-      (`t:Herbrand.Reference.Error.kind/0`);
-    * `flowlog` — how FlowLog's generic engine answers today: `:agrees`;
-      `{:differs, answer, why}` where it is known to answer otherwise
-      (`answer` is what it says, held too, so that a change in FlowLog
-      is seen); `:rejects` where it refuses the program or its inputs;
-      or `:diverges` where it does not terminate;
-    * `wrap` — for a case FlowLog differs on only by wrapping its
-      arithmetic, `true`: the reference asked to wrap
-      (`overflow: :wrap`) gives FlowLog's answer.
+  Where FlowLog's generic engine is known to answer otherwise than the
+  semantics, the case says so (`flowlog:`): what it answers, and why.
+  That is a pin on the engine (`t:Herbrand.Conformance.Case.pin/0`), not
+  a case left out.
   """
 
-  @type t :: %{
-          name: String.t(),
-          section: atom(),
-          features: [atom()],
-          program: String.t(),
-          inputs: Herbrand.Reference.rows(),
-          expect: Herbrand.Test.Engines.answer(),
-          flowlog:
-            :agrees
-            | :rejects
-            | :diverges
-            | {:differs, Herbrand.Test.Engines.answer(), String.t()},
-          wrap: boolean()
-        }
+  alias Herbrand.Conformance.Case
 
   @graph """
   .decl edge(x: symbol, y: symbol) mutable
@@ -59,21 +37,33 @@ defmodule Herbrand.Test.Cases do
   .input s
   """
 
-  defp c(name, section, features, program, inputs, expect, opts \\ []) do
-    %{
+  # A case. `flowlog: {answer, why}` pins FlowLog's generic engine to an
+  # answer that is not the semantics', and `wrap: true` says the
+  # reference engine gives that answer when it wraps arithmetic.
+  defp c(name, rules, features, program, inputs, expect, opts \\ []) do
+    pins =
+      case Keyword.get(opts, :flowlog) do
+        nil ->
+          %{}
+
+        {answer, why} ->
+          reference = if Keyword.get(opts, :wrap, false), do: [overflow: :wrap], else: []
+          %{flowlog_generic: %{answer: answer, why: why, reference: reference}}
+      end
+
+    %Case{
       name: name,
-      section: section,
+      rules: rules,
       features: features,
       program: program,
       inputs: inputs,
       expect: expect,
-      flowlog: Keyword.get(opts, :flowlog, :agrees),
-      wrap: Keyword.get(opts, :wrap, false)
+      pins: pins
     }
   end
 
-  @doc "Every case."
-  @spec all() :: [t()]
+  @doc "Every case, in the order of the semantics."
+  @spec all() :: [Case.t()]
   def all do
     model() ++
       negation() ++
@@ -85,7 +75,8 @@ defmodule Herbrand.Test.Cases do
       strings() ++
       lattices() ++
       limits() ++
-      components()
+      components() ++
+      inputs()
   end
 
   # ---------------------------------------------------------------------------
@@ -96,7 +87,7 @@ defmodule Herbrand.Test.Cases do
     [
       c(
         "a recursive rule derives to its fixpoint, round a cycle",
-        :model,
+        ~w[model.rounds model.least],
         [:recursion],
         @graph <>
           """
@@ -113,7 +104,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "relations that derive each other are solved together",
-        :model,
+        ~w[model.strata],
         [:recursion],
         """
         .decl succ(x: number, y: number) mutable
@@ -131,7 +122,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a relation holds its inputs, its facts and what its rules derive, each row once",
-        :model,
+        ~w[model.holds value.set],
         [:facts, :extends_input],
         @graph <>
           """
@@ -148,7 +139,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a relation nothing derives is empty, and so is what reads it",
-        :model,
+        ~w[model.least],
         [],
         @graph <>
           """
@@ -162,7 +153,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a constant in an atom selects, and a variable written twice must agree",
-        :model,
+        ~w[rule.atom],
         [],
         @graph <>
           """
@@ -177,8 +168,23 @@ defmodule Herbrand.Test.Cases do
         {:ok, %{"to_b" => [["a"]], "looped" => [["c"]]}}
       ),
       c(
+        "names match without regard to case",
+        ~w[names.case],
+        [:recursion],
+        """
+        .decl Edge(x: symbol, y: symbol) mutable
+        .input edge
+        .decl reach(x: symbol, y: symbol)
+        .output REACH
+        Reach(x, y) :- EDGE(x, y).
+        reach(x, z) :- reach(x, y), edge(y, z).
+        """,
+        %{"edge" => [["a", "b"], ["b", "c"]]},
+        {:ok, %{"reach" => [["a", "b"], ["a", "c"], ["b", "c"]]}}
+      ),
+      c(
         "a fact holds negative numbers and any text",
-        :model,
+        ~w[model.holds],
         [:facts],
         @graph <>
           """
@@ -202,7 +208,7 @@ defmodule Herbrand.Test.Cases do
     [
       c(
         "a negated atom holds where the relation has no such row",
-        :negation,
+        ~w[negation.absent],
         [:negation],
         @graph <>
           """
@@ -218,7 +224,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a negation reads the whole of a relation solved in an earlier stratum",
-        :negation,
+        ~w[negation.stratified],
         [:negation, :recursion],
         @graph <>
           """
@@ -237,7 +243,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a negated lattice relation is read as merged",
-        :negation,
+        ~w[negation.stratified lattice.readers],
         [:negation, :lattice],
         @weights <>
           """
@@ -252,7 +258,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a negation inside its own recursion has no meaning",
-        :negation,
+        ~w[negation.stratified],
         [:negation, :recursion],
         @graph <>
           """
@@ -261,12 +267,11 @@ defmodule Herbrand.Test.Cases do
           p(x) :- edge(x, _), !p(x).
           """,
         %{"edge" => [["a", "b"]]},
-        {:error, :unchecked},
-        flowlog: :rejects
+        {:rejected, "H040"}
       ),
       c(
         "an aggregate inside its own recursion has no meaning",
-        :negation,
+        ~w[aggregate.stratified],
         [:aggregate, :recursion],
         @graph <>
           """
@@ -275,8 +280,7 @@ defmodule Herbrand.Test.Cases do
           p(x, n) :- edge(x, _), n = count : p(x, _).
           """,
         %{"edge" => [["a", "b"]]},
-        {:error, :unchecked},
-        flowlog: :rejects
+        {:rejected, "H041"}
       )
     ]
   end
@@ -289,7 +293,7 @@ defmodule Herbrand.Test.Cases do
     [
       c(
         "a disjunction is one rule for each alternative",
-        :disjunction,
+        ~w[rule.disjunction],
         [:disjunction, :negation],
         @graph <>
           @weights <>
@@ -306,7 +310,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "disjunctions nest, and two in one body multiply",
-        :disjunction,
+        ~w[rule.disjunction],
         [:disjunction],
         @graph <>
           """
@@ -319,7 +323,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a rule of several heads derives each from every binding of its body",
-        :heads,
+        ~w[rule.heads],
         [:multiple_heads, :head_expression],
         @graph <>
           """
@@ -334,7 +338,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a head computes its columns, with the usual precedence",
-        :heads,
+        ~w[rule.heads integer.precedence],
         [:head_expression],
         @numbers <>
           """
@@ -354,7 +358,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a tuple is built in a head, compared whole, and taken apart by an equality",
-        :tuples,
+        ~w[tuple.build value.tuple rule.equality],
         [:tuple, :head_expression],
         """
         .type Pair = (a: symbol, n: number)
@@ -391,7 +395,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a boolean is True or False, and is written true or false",
-        :types,
+        ~w[boolean.values string.to-string],
         [:boolean],
         @weights <>
           """
@@ -418,7 +422,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a subtype is its parent's values, and a cast changes no value",
-        :types,
+        ~w[value.subtype],
         [:nominal_type],
         """
         .type Node <: symbol
@@ -445,7 +449,7 @@ defmodule Herbrand.Test.Cases do
     [
       c(
         "an equality gives an unbound variable its value, from either side, and tests a bound one",
-        :comparisons,
+        ~w[rule.equality],
         [:binding],
         @weights <>
           """
@@ -469,7 +473,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "numbers order by value",
-        :comparisons,
+        ~w[rule.comparison integer.order],
         [],
         @numbers <>
           """
@@ -489,7 +493,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "strings order by their bytes: upper case before lower, a prefix before what extends it",
-        :strings,
+        ~w[string.order rule.comparison],
         [],
         @strings <>
           """
@@ -543,7 +547,7 @@ defmodule Herbrand.Test.Cases do
     [
       c(
         "a count is of the distinct bindings of the variables its body names",
-        :aggregates,
+        ~w[aggregate.distinct],
         [:aggregate, :count],
         keyed <>
           """
@@ -562,7 +566,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a variable bound outside an aggregate selects a group, and a count of nothing is 0",
-        :aggregates,
+        ~w[aggregate.group aggregate.empty],
         [:aggregate, :count],
         keyed <>
           """
@@ -590,7 +594,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a sum adds its target once for each distinct binding, and a sum of nothing is 0",
-        :aggregates,
+        ~w[aggregate.ops aggregate.empty],
         [:aggregate, :sum],
         keyed_weights <>
           """
@@ -618,7 +622,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a min or max of nothing derives no row",
-        :aggregates,
+        ~w[aggregate.ops aggregate.empty],
         [:aggregate, :min, :max],
         keyed_weights <>
           """
@@ -637,7 +641,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "an aggregate's body joins and filters before it counts",
-        :aggregates,
+        ~w[aggregate.body],
         [:aggregate, :count, :sum],
         keyed <>
           @weights <>
@@ -662,7 +666,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "over no rows at all, an aggregate with no group still answers, and one with a group has none",
-        :aggregates,
+        ~w[aggregate.once],
         [:aggregate, :count, :sum, :max],
         keyed_weights <>
           """
@@ -684,7 +688,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a match whose target or filter has no value is no match",
-        :aggregates,
+        ~w[aggregate.no-value],
         [:aggregate, :count, :sum, :partial],
         keyed_weights <>
           """
@@ -699,8 +703,25 @@ defmodule Herbrand.Test.Cases do
         {:ok, %{"inverse" => [["a", -7], ["b", 0]], "dividing" => [["a", 1], ["b", 0]]}}
       ),
       c(
+        "a rule joins one relation three times beside a count of it",
+        ~w[aggregate.group rule.atom],
+        [:aggregate, :count],
+        @weights <>
+          """
+          .decl out(x: symbol, n: number)
+          .output out
+          out(x, n) :- w("a", _), w(x, _), w(_, v), n = count : w(x, v).
+          """,
+        %{"w" => [["a", 3], ["b", 3], ["c", 5]]},
+        {:ok, %{"out" => [["a", 0], ["a", 1], ["b", 0], ["b", 1], ["c", 0], ["c", 1]]}},
+        flowlog:
+          {:refuses,
+           "FlowLog's planner fails on this rule with an internal error " <>
+             "(\"dedup: transformations form a cycle\")"}
+      ),
+      c(
         "a variable an aggregate shares with its rule must be bound outside it",
-        :aggregates,
+        ~w[aggregate.group],
         [:aggregate, :count],
         @graph <>
           """
@@ -709,8 +730,7 @@ defmodule Herbrand.Test.Cases do
           fan(x, n) :- n = count : edge(x, y).
           """,
         %{"edge" => [["a", "b"]]},
-        {:error, :unchecked},
-        flowlog: :rejects
+        {:rejected, "H034"}
       )
     ]
   end
@@ -723,7 +743,7 @@ defmodule Herbrand.Test.Cases do
     [
       c(
         "division truncates toward zero, a remainder takes its dividend's sign, and neither has a value by zero",
-        :partial,
+        ~w[partial.division integer.division],
         [:arithmetic, :partial],
         @numbers <>
           """
@@ -746,7 +766,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a rule derives no row from a binding one of its values is undefined for, wherever the value sits",
-        :partial,
+        ~w[partial.no-row partial.negated-test],
         [:arithmetic, :partial, :negation],
         @weights <>
           """
@@ -774,7 +794,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a binding nothing reads still has to have a value",
-        :partial,
+        ~w[partial.no-row],
         [:arithmetic, :partial, :binding],
         @weights <>
           """
@@ -793,8 +813,7 @@ defmodule Herbrand.Test.Cases do
         %{"w" => [["a", 0], ["b", 5]]},
         {:ok, %{"out" => [["b"]], "first" => [["b"]], "second" => [[2]], "either" => [["b"]]}},
         flowlog:
-          {:differs,
-           {:ok,
+          {{:ok,
             %{
               "out" => [["a"], ["b"]],
               "first" => [["a"], ["b"]],
@@ -805,8 +824,28 @@ defmodule Herbrand.Test.Cases do
              "alternative at a time, and never computes one that those do not read"}
       ),
       c(
+        "a partial function in one rule drops no row of another",
+        ~w[partial.no-row],
+        [:strings, :partial],
+        @strings <>
+          @numbers <>
+          """
+          .decl out(n: number, x: symbol)
+          .output out
+          out(5, "any") :- s(_), n(_).
+          out(v, x) :- s(x), n(_), v = to_number(x).
+          """,
+        %{"s" => [["a"]], "n" => [[1]]},
+        {:ok, %{"out" => [[5, "any"]]}},
+        flowlog:
+          {{:ok, %{"out" => []}},
+           "FlowLog's planner shares the join of `s` and `n` between the two rules, and " <>
+             "the rule that only tests it for a row reads it after the other's " <>
+             "`to_number`, which has a value for no row here"}
+      ),
+      c(
         "to_number has a value for an optional sign and digits that fit a number, and for nothing else",
-        :partial,
+        ~w[partial.to-number],
         [:strings, :partial],
         @strings <>
           """
@@ -847,7 +886,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "substr counts characters from 0, takes what there is, and has no value from outside the string",
-        :partial,
+        ~w[partial.substr string.substr],
         [:strings, :partial],
         @strings <>
           """
@@ -888,7 +927,7 @@ defmodule Herbrand.Test.Cases do
     [
       c(
         "arithmetic that leaves a number's width derives no row",
-        :width,
+        ~w[integer.overflow],
         [:arithmetic, :overflow],
         @numbers <>
           """
@@ -910,8 +949,7 @@ defmodule Herbrand.Test.Cases do
            "mul" => [[0, 0]]
          }},
         flowlog:
-          {:differs,
-           {:ok,
+          {{:ok,
             %{
               "add" => [[min, min + 1], [0, 1], [max, min]],
               "sub" => [[min, max], [0, -1], [max, max - 1]],
@@ -921,7 +959,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "the least number divided by -1 leaves the width, and its remainder does not",
-        :width,
+        ~w[integer.overflow],
         [:arithmetic, :overflow, :partial],
         @numbers <>
           """
@@ -934,13 +972,12 @@ defmodule Herbrand.Test.Cases do
           """,
         %{"n" => [[3], [min]]},
         {:ok, %{"d" => [[3, -3]], "r" => [[min, 0], [3, 0]]}},
-        flowlog:
-          {:differs, {:ok, %{"d" => [[min, min], [3, -3]], "r" => [[min, 0], [3, 0]]}}, why},
+        flowlog: {{:ok, %{"d" => [[min, min], [3, -3]], "r" => [[min, 0], [3, 0]]}}, why},
         wrap: true
       ),
       c(
         "every integer type has its own width",
-        :width,
+        ~w[integer.overflow value.integer-types],
         [:arithmetic, :overflow, :integer_types],
         """
         .decl l(x: int64) mutable
@@ -965,8 +1002,7 @@ defmodule Herbrand.Test.Cases do
            "byte_down" => [[255, 254]]
          }},
         flowlog:
-          {:differs,
-           {:ok,
+          {{:ok,
             %{
               "up" => [[max, max + 1], [9_223_372_036_854_775_807, -9_223_372_036_854_775_808]],
               "byte_up" => [[0, 1], [255, 0]],
@@ -976,7 +1012,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a constant and a count take the type of the column they are written into",
-        :width,
+        ~w[integer.exact],
         [:arithmetic, :overflow, :integer_types, :aggregate, :count],
         @weights <>
           """
@@ -993,8 +1029,7 @@ defmodule Herbrand.Test.Cases do
         %{"w" => [["a", 1]]},
         {:ok, %{"narrow" => [], "wide" => [["a", max + 1]], "counted" => [[4_294_967_297]]}},
         flowlog:
-          {:differs,
-           {:ok,
+          {{:ok,
             %{
               "narrow" => [["a", min]],
               "wide" => [["a", max + 1]],
@@ -1004,7 +1039,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "bits are two's complement, and a shift reads its count modulo the width",
-        :width,
+        ~w[integer.bits integer.shift],
         [:arithmetic, :bitwise],
         @numbers <>
           """
@@ -1028,7 +1063,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a left shift that leaves the width derives no row",
-        :width,
+        ~w[integer.overflow integer.shift],
         [:arithmetic, :bitwise, :overflow],
         @numbers <>
           """
@@ -1038,12 +1073,12 @@ defmodule Herbrand.Test.Cases do
           """,
         %{"n" => [[5], [1_073_741_824]]},
         {:ok, %{"shifted" => [[5, 10]]}},
-        flowlog: {:differs, {:ok, %{"shifted" => [[5, 10], [1_073_741_824, min]]}}, why},
+        flowlog: {{:ok, %{"shifted" => [[5, 10], [1_073_741_824, min]]}}, why},
         wrap: true
       ),
       c(
         "a sum that leaves its width derives no row",
-        :width,
+        ~w[integer.overflow aggregate.ops],
         [:aggregate, :sum, :overflow],
         @weights <>
           """
@@ -1053,12 +1088,12 @@ defmodule Herbrand.Test.Cases do
           """,
         %{"w" => [["a", max], ["b", 1]]},
         {:ok, %{"total" => []}},
-        flowlog: {:differs, {:ok, %{"total" => [[min]]}}, why},
+        flowlog: {{:ok, %{"total" => [[min]]}}, why},
         wrap: true
       ),
       c(
         "a power to a negative exponent is 0, but of 1 and -1; anything to the power 0 is 1",
-        :width,
+        ~w[integer.power],
         [:arithmetic],
         @numbers <>
           """
@@ -1091,7 +1126,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a power that leaves the width derives no row",
-        :width,
+        ~w[integer.overflow integer.power],
         [:arithmetic, :overflow],
         @numbers <>
           """
@@ -1101,13 +1136,12 @@ defmodule Herbrand.Test.Cases do
           """,
         %{"n" => [[-2], [1], [2], [3]]},
         {:ok, %{"pw" => [[-2, min], [1, 1]]}},
-        flowlog:
-          {:differs, {:ok, %{"pw" => [[-2, min], [1, 1], [2, min], [3, 1_264_544_299]]}}, why},
+        flowlog: {{:ok, %{"pw" => [[-2, min], [1, 1], [2, min], [3, 1_264_544_299]]}}, why},
         wrap: true
       ),
       c(
         "an input row whose number does not fit its column is refused",
-        :width,
+        ~w[integer.overflow input.refused],
         [:inputs],
         @numbers <>
           """
@@ -1116,8 +1150,7 @@ defmodule Herbrand.Test.Cases do
           out(x) :- n(x).
           """,
         %{"n" => [[max + 1]]},
-        {:error, :bad_input},
-        flowlog: :rejects
+        {:refused, :bad_input}
       )
     ]
   end
@@ -1130,7 +1163,7 @@ defmodule Herbrand.Test.Cases do
     [
       c(
         "a string's length is its characters, not its bytes",
-        :strings,
+        ~w[string.strlen],
         [:strings],
         @strings <>
           """
@@ -1154,7 +1187,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a pattern matches a whole string or not at all",
-        :regex,
+        ~w[pattern.whole pattern.dot],
         [:strings, :match],
         @strings <>
           """
@@ -1186,7 +1219,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a class matches by Unicode, and a pattern that does not compile matches nothing",
-        :regex,
+        ~w[pattern.unicode pattern.invalid],
         [:strings, :match, :negation],
         @strings <>
           """
@@ -1218,7 +1251,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a pattern can be a value of the rule",
-        :regex,
+        ~w[pattern.value],
         [:strings, :match],
         @strings <>
           """
@@ -1233,7 +1266,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "contains finds a substring, and every string holds the empty one",
-        :strings,
+        ~w[string.contains],
         [:strings, :contains, :negation],
         @strings <>
           """
@@ -1261,7 +1294,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "cat joins strings, and to_string writes a number in decimal",
-        :strings,
+        ~w[string.cat string.to-string],
         [:strings, :head_expression],
         @graph <>
           @numbers <>
@@ -1287,7 +1320,7 @@ defmodule Herbrand.Test.Cases do
     [
       c(
         "a lattice relation holds, for each value of its other columns, the least or greatest",
-        :lattices,
+        ~w[lattice.keeps],
         [:lattice],
         @weights <>
           @graph <>
@@ -1323,7 +1356,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a recursion through a min lattice ends round a cycle, at the least value",
-        :lattices,
+        ~w[lattice.rounds lattice.read.flow],
         [:lattice, :recursion],
         @graph <>
           """
@@ -1353,7 +1386,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a longer way found first gives way to a shorter one found later",
-        :lattices,
+        ~w[lattice.rounds lattice.read.flow],
         [:lattice, :recursion],
         """
         .decl road(x: symbol, y: symbol, w: number) mutable
@@ -1373,7 +1406,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a recursion through a max lattice keeps the greatest value, found late or early",
-        :lattices,
+        ~w[lattice.rounds lattice.read.flow],
         [:lattice, :recursion],
         @graph <>
           """
@@ -1387,7 +1420,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a test that a better lattice value fails is refused in its own recursion",
-        :lattices,
+        ~w[lattice.read.monotone lattice.read.refused],
         [:lattice, :recursion, :lattice_read],
         @graph <>
           """
@@ -1397,12 +1430,15 @@ defmodule Herbrand.Test.Cases do
           depth(y, d + 1) :- depth(x, d), edge(x, y), d < 5.
           """,
         %{"edge" => [["a", "b"], ["b", "a"]]},
-        {:error, :unchecked},
-        flowlog: :diverges
+        {:rejected, "H042"},
+        flowlog:
+          {:diverges,
+           "FlowLog does not hold a program to monotone lattice reads, and no round of " <>
+             "this one equals the one before it"}
       ),
       c(
         "a lattice value copied into a plain column is refused in its own recursion",
-        :lattices,
+        ~w[lattice.read.monotone lattice.read.refused],
         [:lattice, :recursion, :lattice_read],
         @graph <>
           """
@@ -1418,10 +1454,9 @@ defmodule Herbrand.Test.Cases do
           seen(x, d) :- dist(x, d).
           """,
         %{"edge" => [["a", "b"], ["b", "c"], ["c", "d"]], "start" => [["a", 0], ["d", 10]]},
-        {:error, :unchecked},
+        {:rejected, "H042"},
         flowlog:
-          {:differs,
-           {:ok,
+          {{:ok,
             %{
               "dist" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]],
               "seen" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]]
@@ -1431,7 +1466,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a test that stays true as a lattice value improves may gate its own recursion",
-        :lattices,
+        ~w[lattice.read.test],
         [:lattice, :recursion, :lattice_read],
         @graph <>
           """
@@ -1457,7 +1492,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a lattice relation matched on one exact value is refused in its own recursion",
-        :lattices,
+        ~w[lattice.read.constant],
         [:lattice, :recursion, :lattice_read],
         @graph <>
           """
@@ -1470,12 +1505,15 @@ defmodule Herbrand.Test.Cases do
           seen(x, y, d) :- hops(x, y, d).
           """,
         %{"edge" => [["a", "b"]]},
-        {:error, :unchecked},
-        flowlog: :diverges
+        {:rejected, "H042"},
+        flowlog:
+          {:diverges,
+           "FlowLog does not hold a program to monotone lattice reads, and no round of " <>
+             "this one equals the one before it"}
       ),
       c(
         "a later stratum reads a lattice relation's final rows alone",
-        :lattices,
+        ~w[lattice.readers],
         [:lattice, :recursion],
         @graph <>
           """
@@ -1516,7 +1554,7 @@ defmodule Herbrand.Test.Cases do
     [
       c(
         "a relation at its limit is solved as any other",
-        :limits,
+        ~w[limit.at],
         [:limit, :recursion],
         reach.(6),
         %{"edge" => chain.(4)},
@@ -1524,7 +1562,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a relation one row past its limit stops the solve, which answers no output",
-        :limits,
+        ~w[limit.reached],
         [:limit, :recursion],
         reach.(5),
         %{"edge" => chain.(4)},
@@ -1532,7 +1570,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a limit of no rows holds over no rows",
-        :limits,
+        ~w[limit.at],
         [:limit],
         reach.(0),
         %{"edge" => []},
@@ -1540,7 +1578,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a limit stops a solve in a stratum before the outputs'",
-        :limits,
+        ~w[limit.reached],
         [:limit],
         @graph <>
           """
@@ -1556,7 +1594,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "only a relation rules derive is held to its limit, and only when an output depends on it",
-        :limits,
+        ~w[limit.derived solve.reached],
         [:limit],
         @graph <>
           """
@@ -1580,7 +1618,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "an input that rules extend is held to its limit, its input rows counted",
-        :limits,
+        ~w[limit.derived],
         [:limit, :extends_input],
         """
         .decl seen(x: symbol) mutable
@@ -1596,7 +1634,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a lattice relation's rows are counted once each, whatever values they held on the way",
-        :limits,
+        ~w[limit.lattice],
         [:limit, :lattice, :recursion],
         """
         .decl road(x: symbol, y: symbol, w: number) mutable
@@ -1612,7 +1650,7 @@ defmodule Herbrand.Test.Cases do
         },
         {:ok, %{"dist" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]]}},
         flowlog:
-          {:differs, {:limit, "dist", 4},
+          {{:limit, "dist", 4},
            "FlowLog counts a replaced row's successor before it uncounts the row, " <>
              "so a lattice relation at its limit trips as a value improves"}
       )
@@ -1627,7 +1665,7 @@ defmodule Herbrand.Test.Cases do
     [
       c(
         "an instance is its component's statements under the instance's name",
-        :components,
+        ~w[component.instance],
         [:component],
         @graph <>
           """
@@ -1658,7 +1696,7 @@ defmodule Herbrand.Test.Cases do
       ),
       c(
         "a component inherits its parent's statements, makes instances of its own, and shadows a global",
-        :components,
+        ~w[component.scope lattice.read.test],
         [:component, :lattice],
         @graph <>
           """
@@ -1697,6 +1735,28 @@ defmodule Herbrand.Test.Cases do
            "out" => [["d"], ["e"]],
            "far" => [["a", 0], ["b", 1], ["c", 2], ["d", 3], ["e", 4]]
          }}
+      )
+    ]
+  end
+
+  # ---------------------------------------------------------------------------
+  # Inputs
+  # ---------------------------------------------------------------------------
+
+  defp inputs do
+    [
+      c(
+        "a row that is not of its relation's columns is refused",
+        ~w[input.refused],
+        [:inputs],
+        @graph <>
+          """
+          .decl out(x: symbol)
+          .output out
+          out(x) :- edge(x, _).
+          """,
+        %{"edge" => [["a", "b"], ["c"]]},
+        {:refused, :bad_input}
       )
     ]
   end

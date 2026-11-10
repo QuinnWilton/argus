@@ -2,9 +2,13 @@
 
 This document says what a program means: which rows each of its relations
 holds, given the rows of its inputs. An engine is correct when it gives those
-rows. `Herbrand.Reference` implements this document, and every rule below has
-hand-written cases in `Herbrand.Test.Cases`, which run against the reference
-engine and against FlowLog.
+rows. `Herbrand.Reference` implements this document.
+
+The sentences an engine is held to carry an id (an `<a id="...">` in this
+file's source, which a reader does not see). Every one of them has hand-written
+cases in `Herbrand.Conformance`, which name the ids they test, and a test
+holds the two lists to each other. The cases run against the reference engine
+and against FlowLog.
 
 A rule here is normative. Where FlowLog's generic engine does something else
 today, the rule carries a line that starts **FlowLog today**, and the section
@@ -19,15 +23,15 @@ meaning.
 A program declares relations and types, and holds rules, facts, and the
 directives `input`, `output` and `limit`.
 
-A component is a set of statements, and an instance is those statements under
+<a id="component.instance"></a>A component is a set of statements, and an instance is those statements under
 the instance's name: the relation `reach` of the instance `walk` is the
-relation `walk.reach`. A component's statements follow those of the component
+relation `walk.reach`. <a id="component.scope"></a>A component's statements follow those of the component
 it inherits. Inside a component a name is the component's own relation if it
 declares one, else a relation of an enclosing instance, else a global one. A
 program means what it means with every instance written out
-(`Herbrand.Pass.Instantiate`). Names match without regard to case.
+(`Herbrand.Pass.Instantiate`). <a id="names.case"></a>Names match without regard to case.
 
-A solve computes the relations some output depends on, through any atom of a
+<a id="solve.reached"></a>A solve computes the relations some output depends on, through any atom of a
 rule's body. A relation no output depends on is not computed, its inputs are
 not read, and its limit is never reached.
 
@@ -36,34 +40,34 @@ not read, and its limit is never reached.
 A value is an integer, a string, a boolean, a float, or a tuple of values.
 Every column has one type, and a row holds a value of each column's type.
 
-- The integer types are `int8`, `int16`, `int32`, `int64` and their unsigned
+- <a id="value.integer-types"></a>The integer types are `int8`, `int16`, `int32`, `int64` and their unsigned
   forms. `number` is `int32`.
 - A string (`symbol`) is a sequence of Unicode characters.
-- A tuple type has a fixed number of typed fields. Two tuples are equal when
+- <a id="value.tuple"></a>A tuple type has a fixed number of typed fields. Two tuples are equal when
   their fields are.
-- A subtype (`.type Id <: symbol`) has its parent's values. A cast changes no
+- <a id="value.subtype"></a>A subtype (`.type Id <: symbol`) has its parent's values. A cast changes no
   value.
 
-A relation is a set of rows: a row is in it or not, however many ways it is
+<a id="value.set"></a>A relation is a set of rows: a row is in it or not, however many ways it is
 derived.
 
 ## The model
 
-The relations are put in strata. A relation depends on every relation its
+<a id="model.strata"></a>The relations are put in strata. A relation depends on every relation its
 rules read. Relations that depend on each other in a circle form one stratum,
 and a stratum comes after every stratum it reads.
 
-Strata are solved in order, each in rounds. A stratum's seeds are its
+<a id="model.rounds"></a>Strata are solved in order, each in rounds. A stratum's seeds are its
 relations' input rows and facts. Each round holds the seeds and every row the
 stratum's rules derive from the round before, with the earlier strata read as
 solved. The stratum's relations are those of the first round that equals the
 round before it.
 
-In a stratum with no lattice column a round only adds rows, and the result is
+<a id="model.least"></a>In a stratum with no lattice column a round only adds rows, and the result is
 the least model of the stratum's rules: the smallest relations that hold the
 seeds and are closed under the rules.
 
-A relation holds its input rows, its facts, and what its rules derive. A rule
+<a id="model.holds"></a>A relation holds its input rows, its facts, and what its rules derive. A rule
 may derive rows of an input relation.
 
 ## Rules
@@ -74,17 +78,17 @@ literals: atoms, negated atoms, comparisons, string tests and disjunctions.
 A binding gives each variable of the rule a value. The body holds for a
 binding when every literal does:
 
-- An atom holds when its relation has the row its arguments spell. `_` in an
+- <a id="rule.atom"></a>An atom holds when its relation has the row its arguments spell. `_` in an
   atom matches any value. A variable written twice has one value.
-- A comparison holds when both sides have a value and the values compare as
+- <a id="rule.comparison"></a>A comparison holds when both sides have a value and the values compare as
   the operator says.
-- `x = e` is a comparison. When nothing else gives `x` a value, it is the
+- <a id="rule.equality"></a>`x = e` is a comparison. When nothing else gives `x` a value, it is the
   equality that does. A tuple on one side of `=` is matched field by field,
   and `_` there matches any value.
-- A disjunction holds when one of its alternatives does. A rule with a
+- <a id="rule.disjunction"></a>A disjunction holds when one of its alternatives does. A rule with a
   disjunction means the same as one rule for each alternative.
 
-For every binding the body holds for, each head derives the row its arguments
+<a id="rule.heads"></a>For every binding the body holds for, each head derives the row its arguments
 evaluate to. A rule with several heads means the same as one rule for each
 head, each with the whole body. A head's arguments are expressions.
 
@@ -98,15 +102,15 @@ alternative.
 
 ### Negation
 
-A negated atom holds when its relation has no row its arguments spell. Every
+<a id="negation.absent"></a>A negated atom holds when its relation has no row its arguments spell. Every
 variable in it has a value from elsewhere in the body.
 
-No rule negates a relation of its own stratum. A negation therefore reads a
+<a id="negation.stratified"></a>No rule negates a relation of its own stratum. A negation therefore reads a
 relation that is already solved, lattice relations included.
 
 ### Expressions with no value
 
-Some functions are partial. Where an expression has no value for a binding,
+<a id="partial.no-row"></a>Some functions are partial. Where an expression has no value for a binding,
 the literal or head that holds it does not hold for that binding, so the rule
 derives no row from it. This is so wherever the expression sits: in a head, in
 a comparison, in a negated string test, or in an equality whose variable
@@ -114,61 +118,61 @@ nothing reads.
 
 The partial functions:
 
-- `a / b` and `a % b` have no value when `b` is 0.
-- `to_number(s)` has a value when `s` is an optional `+` or `-` and then ASCII
+- <a id="partial.division"></a>`a / b` and `a % b` have no value when `b` is 0.
+- <a id="partial.to-number"></a>`to_number(s)` has a value when `s` is an optional `+` or `-` and then ASCII
   digits, with nothing around them, and the number fits `int32`.
-- `substr(s, start, len)` has a value when `start` is from 0 to the length of
+- <a id="partial.substr"></a>`substr(s, start, len)` has a value when `start` is from 0 to the length of
   `s`, both included, and `len` is not negative. A `len` past the end takes
   the rest.
 - Integer arithmetic has no value when its result leaves the type's width
   (see "Integers").
 
-A negated test of a value that does not exist does not hold either: `!match(p,
+<a id="partial.negated-test"></a>A negated test of a value that does not exist does not hold either: `!match(p,
 s)` drops the binding when `s` has no value.
 
 ## Aggregates
 
-An aggregate is a value computed over the matches of its own body: `count :
+<a id="aggregate.body"></a>An aggregate is a value computed over the matches of its own body: `count :
 body`, or `sum`, `min` or `max` of a target expression. Its body is atoms and
 comparisons.
 
-- A variable the aggregate shares with the rest of its rule selects a group.
+- <a id="aggregate.group"></a>A variable the aggregate shares with the rest of its rule selects a group.
   It has its value from outside the aggregate.
-- The aggregate ranges over the distinct bindings of the other variables its
+- <a id="aggregate.distinct"></a>The aggregate ranges over the distinct bindings of the other variables its
   body names. `_` is no variable: two matches that differ only where the body
   says `_` are one.
-- `count` is the number of those bindings. `sum` adds the target once for each
+- <a id="aggregate.ops"></a>`count` is the number of those bindings. `sum` adds the target once for each
   binding, in the integers, and the sum is then held to its type's width.
   `min` and `max` are the least and greatest target.
-- A binding whose target has no value, or for which a comparison in the body
+- <a id="aggregate.no-value"></a>A binding whose target has no value, or for which a comparison in the body
   has none, is no match.
-- `count` and `sum` of no match are 0. `min` and `max` of no match have no
+- <a id="aggregate.empty"></a>`count` and `sum` of no match are 0. `min` and `max` of no match have no
   value, so the rule derives no row for that group.
-- An aggregate with no group answers once. One with a group answers for each
+- <a id="aggregate.once"></a>An aggregate with no group answers once. One with a group answers for each
   binding of the rest of the body, and so not at all when the rest of the
   body holds for nothing.
 
-No aggregate reads a relation of its own stratum.
+<a id="aggregate.stratified"></a>No aggregate reads a relation of its own stratum.
 
 `mean` exists in FlowLog and answers a float. The reference engine does not
-hold it.
+hold it, and no rule argus ships uses it.
 
 ## Lattice columns
 
-A relation may have one column typed `min<t>` or `max<t>`, over integers or
+<a id="lattice.keeps"></a>A relation may have one column typed `min<t>` or `max<t>`, over integers or
 strings. Its other columns are its key. The relation holds one row for each
 key: of all the rows its inputs, facts and rules give for that key, the one
-whose lattice value is least (`min`) or greatest (`max`). Every reader of the
+whose lattice value is least (`min`) or greatest (`max`). <a id="lattice.readers"></a>Every reader of the
 relation, a negation or an aggregate included, reads those rows alone.
 
 ### Lattice reads in recursion
 
-Inside the stratum that defines it, a lattice relation is read as each round
+<a id="lattice.rounds"></a>Inside the stratum that defines it, a lattice relation is read as each round
 left it, and a round's rows come from the round before alone ("The model"). A
 value read there is not final: a later round may replace it with a better one,
 a lesser one for `min` and a greater one for `max`.
 
-Every such read is monotone: what the rule derives from a value, it derives
+<a id="lattice.read.monotone"></a>Every such read is monotone: what the rule derives from a value, it derives
 from every better value too, or derives a row at least as good. `Herbrand.Check`
 refuses a program with a read that is not (`H042`), so a stratum's rounds only
 ever add rows and improve values, and they reach the least relations that hold
@@ -181,7 +185,7 @@ the value, wherever the variable stands. An atom of `L` in a rule of a later
 stratum reads final values, and is no lattice read.
 
 - A read of `_` reads nothing.
-- A read that is a constant is refused: a better value does not match it.
+- <a id="lattice.read.constant"></a>A read that is a constant is refused: a better value does not match it.
 - A read that is a variable makes the variable *falling* when `L` keeps the
   least value and *rising* when it keeps the greatest.
 
@@ -199,12 +203,12 @@ it greater, and rising when none makes it less:
 
 Beside its read, a falling or rising variable stands only:
 
-- in the head, in a `min` column inside a falling expression or in a `max`
+- <a id="lattice.read.flow"></a>in the head, in a `min` column inside a falling expression or in a `max`
   column inside a rising one (`d`, `d + 1`, `d + w`);
-- in a comparison `a < b` or `a <= b` whose `a` is falling and whose `b` is
+- <a id="lattice.read.test"></a>in a comparison `a < b` or `a <= b` whose `a` is falling and whose `b` is
   rising (`d < 5` of a `min`; `b > a` and `b >= a` are the same comparisons).
 
-Anywhere else it is refused: in another atom or a second time in its own, in
+<a id="lattice.read.refused"></a>Anywhere else it is refused: in another atom or a second time in its own, in
 a negated atom, in an aggregate, in a plain column of the head, in a lattice
 column of the other direction, in `=` or `!=`, in `match` or `contains`.
 
@@ -224,11 +228,11 @@ round equals the one before it.
 
 ## Integers
 
-Arithmetic is exact, and is done at the type of its operands. An integer
+<a id="integer.exact"></a>Arithmetic is exact, and is done at the type of its operands. An integer
 constant takes the type of what it is compared or combined with, or of the
 column it is written into.
 
-Arithmetic whose result leaves the type's width has no value, so the rule
+<a id="integer.overflow"></a>Arithmetic whose result leaves the type's width has no value, so the rule
 derives no row from that binding. This holds for `+`, `-`, `*`, `^`, a left
 shift, the least integer divided by -1, and a `sum`. A constant that does not
 fit its column is refused by the checker, and an input row whose number does
@@ -241,43 +245,43 @@ a `sum` wraps as it adds. `Herbrand.Reference` computes this way when asked
 
 The operators:
 
-- `/` truncates toward zero and `%` takes the sign of its dividend: `-7 / 2`
+- <a id="integer.division"></a>`/` truncates toward zero and `%` takes the sign of its dividend: `-7 / 2`
   is `-3` and `-7 % 2` is `-1`.
-- `a ^ b` is `a` to the power `b`. A negative power of 1 is 1, of -1 is 1 or
+- <a id="integer.power"></a>`a ^ b` is `a` to the power `b`. A negative power of 1 is 1, of -1 is 1 or
   -1 by the power's parity, and of any other integer is 0. Anything to the
   power 0 is 1.
-- `band`, `bor` and `bxor` work on the two's complement bits.
-- A shift's count is read modulo the type's width. `bshr` keeps the sign and
+- <a id="integer.bits"></a>`band`, `bor` and `bxor` work on the two's complement bits.
+- <a id="integer.shift"></a>A shift's count is read modulo the type's width. `bshr` keeps the sign and
   `bshru` shifts in zeros.
-- `*`, `/` and `%` bind tighter than `+` and `-`, and each groups from the
+- <a id="integer.precedence"></a>`*`, `/` and `%` bind tighter than `+` and `-`, and each groups from the
   left.
 
-Integers order by value.
+<a id="integer.order"></a>Integers order by value.
 
 ## Strings
 
-- Strings order by their bytes in UTF-8, which is the order of their
+- <a id="string.order"></a>Strings order by their bytes in UTF-8, which is the order of their
   characters' code points: upper case before lower, and a prefix before any
   string that extends it. `<`, `<=`, `>` and `>=` compare strings so.
-- `strlen(s)` is the number of characters in `s` (Unicode scalar values), not
+- <a id="string.strlen"></a>`strlen(s)` is the number of characters in `s` (Unicode scalar values), not
   of its bytes. A combining mark is a character.
-- `cat(a, b)` is `a` followed by `b`.
-- `to_string(v)` is an integer in decimal with a `-` when negative, a boolean
+- <a id="string.cat"></a>`cat(a, b)` is `a` followed by `b`.
+- <a id="string.to-string"></a>`to_string(v)` is an integer in decimal with a `-` when negative, a boolean
   as `true` or `false`, and a string as it is.
-- `contains(needle, haystack)` holds when `needle` occurs in `haystack`. The
+- <a id="string.contains"></a>`contains(needle, haystack)` holds when `needle` occurs in `haystack`. The
   empty string occurs in every string.
-- `substr` counts characters, from 0.
+- <a id="string.substr"></a>`substr` counts characters, from 0.
 
 ### Patterns
 
-`match(pattern, s)` holds when the whole of `s` matches the regular expression
+<a id="pattern.whole"></a>`match(pattern, s)` holds when the whole of `s` matches the regular expression
 `pattern`. A pattern that matches part of `s` does not hold.
 
-- `.` matches any character but a newline.
-- `\d`, `\w` and `\s` match by Unicode: `\d` matches a digit of any script.
-- A pattern that is not a regular expression matches nothing, so its negation
+- <a id="pattern.dot"></a>`.` matches any character but a newline.
+- <a id="pattern.unicode"></a>`\d`, `\w` and `\s` match by Unicode: `\d` matches a digit of any script.
+- <a id="pattern.invalid"></a>A pattern that is not a regular expression matches nothing, so its negation
   holds for every string.
-- A pattern may be a constant or a value of the rule.
+- <a id="pattern.value"></a>A pattern may be a constant or a value of the rule.
 
 The pattern language is the part that Rust's `regex` and PCRE read alike:
 literals, `.`, classes, the escapes above, `*`, `+`, `?`, counted repeats,
@@ -288,12 +292,12 @@ inside the shared part.
 
 ## Tuples and booleans
 
-A tuple is built by writing it, in a head or on one side of `=`, and is taken
+<a id="tuple.build"></a>A tuple is built by writing it, in a head or on one side of `=`, and is taken
 apart by `=` against a tuple of variables. Tuples compare with `=` and `!=`
 only. An atom's argument is never a tuple: a rule reads the column into a
 variable and takes that apart.
 
-Booleans are `True` and `False`. They compare with `=` and `!=` only.
+<a id="boolean.values"></a>Booleans are `True` and `False`. They compare with `=` and `!=` only.
 
 ## Floats
 
@@ -308,15 +312,15 @@ section records what FlowLog's generic engine does.
 
 ## Limits
 
-A limit (`.limitsize R(n=N)` in FlowLog's text) says the program does not want
+<a id="limit.reached"></a>A limit (`.limitsize R(n=N)` in FlowLog's text) says the program does not want
 a solve in which `R` holds more than `N` rows. When a relation holds more rows than its limit, the solve stops
 and answers that the limit was reached, naming the relation. It answers no
 output.
 
-- A relation at its limit is solved as any other. One row more reaches it.
-- Only a relation that a rule derives is held to its limit. Its input rows
+- <a id="limit.at"></a>A relation at its limit is solved as any other. One row more reaches it.
+- <a id="limit.derived"></a>Only a relation that a rule derives is held to its limit. Its input rows
   and facts count among its rows, but a relation with no rule is never held.
-- A lattice relation's rows are its keys: a value replacing another adds no
+- <a id="limit.lattice"></a>A lattice relation's rows are its keys: a value replacing another adds no
   row.
 - When several relations pass their limits, which one the answer names is not
   specified, and neither is the number of rows it reports.
@@ -329,7 +333,7 @@ later commit.
 
 ## Inputs and outputs
 
-An input's rows are given to the solve. Rows for a relation that is not an
+<a id="input.refused"></a>An input's rows are given to the solve. Rows for a relation that is not an
 input are refused, and so is a row that is not of its relation's columns. An
 input an output depends on must be given.
 
@@ -352,4 +356,9 @@ error, which says the program or its inputs could not be solved.
 ## What the reference engine leaves out
 
 Floats, `mean`, `hash`, `ord` and external functions. It answers
-`:unsupported` for a program that uses one.
+`:unsupported` for a program that uses one. No rule argus ships uses any of
+them, so nothing is held to the reference engine on them, and they stay out
+until a program needs one: `hash` must then agree with FlowLog's (the first
+eight bytes of a SHA-256 over tagged encodings), `ord` has no meaning apart
+from an engine's interning order, and a float sum's last bits are not
+specified.
