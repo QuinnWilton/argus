@@ -199,14 +199,10 @@ defmodule Argus.Rules.Analyses.Exposure do
   The schema's fix goes into its own derive's list ("derive") or its
   fields' `redact: true` ("redact").
   """
-  relation hides_via(mod: symbol, via: symbol)
+  relation hides_via(mod: symbol, via: symbol), prefer: [by: [:mod]]
 
   rule hides_via(mod, "derive"), do: own_derive(mod)
-
-  rule hides_via(mod, "redact") do
-    schema_field(mod: mod)
-    not own_derive(mod)
-  end
+  rule hides_via(mod, "redact"), tier: 1, do: schema_field(mod: mod)
 
   @doc """
   Existing redaction indicates a deliberate distinction: the schema hides some fields
