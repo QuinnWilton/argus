@@ -1,0 +1,466 @@
+defmodule Herbrand.ProgramTest do
+  use ExUnit.Case, async: true
+
+  alias Herbrand.Dl.Parser
+  alias Herbrand.Program
+  alias Herbrand.Program.Error
+  alias Herbrand.Program.Manifest
+
+  defp manifest(source), do: Program.manifest!(Parser.parse_string!(source).program)
+
+  defp error(source) do
+    assert {:error, %Error{} = error} = Program.manifest(Parser.parse_string!(source).program)
+    error
+  end
+
+  defp names(relations), do: Enum.map(relations, & &1.name)
+
+  describe "inputs and outputs" do
+    test "an input and an output have a file and typed columns" do
+      assert manifest("""
+             .decl edge(from: symbol, to: symbol, weight: number, at: int64) mutable
+             .input edge
+             .decl path(from: symbol, to: symbol)
+             .output path
+             path(f, t) :- edge(f, t, _, _).
+             """) == %Manifest{
+               inputs: [
+                 %{name: "edge", file: "edge.facts", columns: ~w[symbol symbol number int64]}
+               ],
+               outputs: [%{name: "path", file: "path.csv", columns: ~w[symbol symbol]}],
+               limits: [],
+               relations: [
+                 %{
+                   name: "edge",
+                   columns: [
+                     %{name: "from", type: "string"},
+                     %{name: "to", type: "string"},
+                     %{name: "weight", type: "int32"},
+                     %{name: "at", type: "int64"}
+                   ]
+                 },
+                 %{
+                   name: "path",
+                   columns: [%{name: "from", type: "string"}, %{name: "to", type: "string"}]
+                 }
+               ]
+             }
+    end
+
+    test "a directive may name its file" do
+      manifest =
+        manifest("""
+        .decl call(f: symbol) mutable
+        .input call(filename="process_call.facts")
+        .decl staged_call(f: symbol)
+        .output staged_call(filename="call.facts")
+        staged_call(f) :- call(f).
+        """)
+
+      assert [%{name: "call", file: "process_call.facts"}] = manifest.inputs
+      assert [%{name: "staged_call", file: "call.facts"}] = manifest.outputs
+    end
+
+    test "relations are listed in declaration order, not in the order they are used" do
+      manifest =
+        manifest("""
+        .decl b(x: symbol) mutable
+        .decl out2(x: symbol)
+        .decl a(x: symbol) mutable
+        .decl out1(x: symbol)
+        .input a
+        .input b
+        .output out1
+        .output out2
+        out1(x) :- a(x).
+        out2(x) :- b(x).
+        """)
+
+      assert names(manifest.inputs) == ~w[b a]
+      assert names(manifest.outputs) == ~w[out2 out1]
+    end
+  end
+
+  describe "pruning" do
+    test "an input no output reaches is not read" do
+      manifest =
+        manifest("""
+        .decl used(x: symbol) mutable
+        .input used
+        .decl unused(x: symbol) mutable
+        .input unused
+        .decl dead(x: symbol)
+        dead(x) :- unused(x).
+        .decl out(x: symbol)
+        .output out
+        out(x) :- used(x).
+        """)
+
+      assert names(manifest.inputs) == ~w[used]
+      assert names(manifest.relations) == ~w[used out]
+    end
+
+    test "an input is reached through negation, aggregates, disjunction and recursion" do
+      manifest =
+        manifest("""
+        .decl a(x: symbol) mutable
+        .decl b(x: symbol) mutable
+        .decl c(x: symbol) mutable
+        .decl d(x: symbol) mutable
+        .decl e(x: symbol) mutable
+        .decl f(x: symbol) mutable
+        .input a
+        .input b
+        .input c
+        .input d
+        .input e
+        .input f
+        .decl mid(x: symbol)
+        .decl out(x: symbol, n: number)
+        .output out
+        mid(x) :- a(x), !b(x).
+        mid(x) :- mid(x), (c(x) ; x = "k", d(x)).
+        out(x, n) :- mid(x), n = count : e(x).
+        """)
+
+      assert names(manifest.inputs) == ~w[a b c d e]
+    end
+
+    test "every head of a rule with several depends on its body" do
+      manifest =
+        manifest("""
+        .decl a(x: symbol) mutable
+        .input a
+        .decl one(x: symbol)
+        .decl two(x: symbol)
+        .output two
+        one(x), two(x) :- a(x).
+        """)
+
+      assert names(manifest.inputs) == ~w[a]
+      assert names(manifest.relations) == ~w[a two]
+    end
+
+    test "a fact is not a demand, and an output of facts alone is kept" do
+      manifest =
+        manifest("""
+        .decl a(x: symbol) mutable
+        .input a
+        .decl seeded(x: symbol)
+        seeded("k").
+        seeded(x) :- a(x), seeded(x).
+        .decl table(x: symbol)
+        .output table
+        table("row").
+        """)
+
+      assert manifest.inputs == []
+      assert names(manifest.outputs) == ~w[table]
+      assert names(manifest.relations) == ~w[table]
+    end
+
+    test "an output nothing derives is dropped unless a kept rule reads it" do
+      source = """
+      .decl a(x: symbol) mutable
+      .input a
+      .decl empty(x: symbol)
+      .output empty
+      .decl out(x: symbol)
+      .output out
+      """
+
+      assert names(manifest(source <> "out(x) :- a(x).").outputs) == ~w[out]
+      assert names(manifest(source <> "out(x) :- a(x), !empty(x).").outputs) == ~w[empty out]
+    end
+
+    test "an input that is itself an output is kept" do
+      manifest = manifest(".decl a(x: symbol) mutable\n.input a\n.output a")
+      assert names(manifest.inputs) == ~w[a]
+      assert names(manifest.outputs) == ~w[a]
+    end
+  end
+
+  describe "limits" do
+    test "a kept relation's limit is listed, in declaration order" do
+      manifest =
+        manifest("""
+        .decl a(x: symbol) mutable
+        .input a
+        .decl first(x: symbol)
+        .decl second(x: symbol)
+        .decl dead(x: symbol)
+        .output second
+        .limitsize second(n=20)
+        .limitsize dead(n=30)
+        .limitsize first(n=10)
+        first(x) :- a(x).
+        second(x) :- first(x).
+        dead(x) :- a(x).
+        """)
+
+      assert manifest.limits == [{"first", 10}, {"second", 20}]
+    end
+  end
+
+  describe "types" do
+    test "a column's type resolves through aliases, subtypes, tuples and lattices" do
+      manifest =
+        manifest("""
+        .decl out(id: FuncId, at: Reach, depth: min<Depth>, pair: (a: symbol, b: uint8))
+        .type Reach = (tag: symbol, at: Shaped)
+        .type Shaped = (field: FuncId, n: number)
+        .type FuncId <: Name
+        .type Name = symbol
+        .type Depth = int64
+        .output out
+        out("f", ("t", ("g", 1)), 2, ("a", 3)).
+        """)
+
+      assert [%{columns: columns}] = manifest.relations
+
+      assert Enum.map(columns, & &1.type) ==
+               ["string", "(string, (string, int32))", "int64", "(string, uint8)"]
+
+      assert [%{columns: ["symbol", "(string, (string, int32))", "int64", "(string, uint8)"]}] =
+               manifest.outputs
+    end
+
+    test "a type that is unknown or defined by itself is an error" do
+      assert %Error{kind: :unknown_type, name: "Missing"} =
+               error(".decl r(x: Missing)\n.output r")
+
+      assert %Error{kind: :recursive_type, name: "A"} =
+               error(".type A = (x: B)\n.type B = A\n.decl r(x: A)\n.output r")
+    end
+  end
+
+  describe "components" do
+    @reach """
+    .decl edge(f: symbol, g: symbol) mutable
+    .input edge
+    .decl other(f: symbol) mutable
+    .input other
+    .comp Reach {
+      .decl seed(f: symbol)
+      .decl reaches(f: symbol, g: symbol)
+      reaches(f, f) :- seed(f).
+      reaches(f, h) :- reaches(f, g), edge(g, h).
+    }
+    """
+
+    test "an instance's relations are named under it, after the top-level ones" do
+      manifest =
+        manifest(
+          @reach <>
+            """
+            .init walk = Reach
+            .decl out(f: symbol)
+            .output out
+            walk.seed(f) :- other(f).
+            out(g) :- walk.reaches(_, g).
+            """
+        )
+
+      assert names(manifest.relations) == ~w[edge other out walk.seed walk.reaches]
+      assert names(manifest.inputs) == ~w[edge other]
+    end
+
+    test "an instance nothing reads keeps none of its inputs" do
+      manifest =
+        manifest(
+          @reach <>
+            """
+            .init walk = Reach
+            .init idle = Reach
+            .decl out(f: symbol)
+            .output out
+            idle.seed(f) :- other(f).
+            walk.seed("root").
+            out(g) :- walk.reaches(_, g).
+            """
+        )
+
+      assert names(manifest.inputs) == ~w[edge]
+      assert names(manifest.relations) == ~w[edge out walk.seed walk.reaches]
+    end
+
+    test "a child adds to its parent's relations, and its statements follow the parent's" do
+      manifest =
+        manifest(
+          @reach <>
+            """
+            .comp Bounded : Reach {
+              .decl limit(n: number)
+              .decl far(f: symbol)
+              far(f) :- reaches(_, f), other(f), limit(_).
+            }
+            .init walk = Bounded
+            walk.limit(3).
+            .output walk.far(filename="far.facts")
+            .limitsize walk.reaches(n=7)
+            walk.seed("root").
+            """
+        )
+
+      assert names(manifest.relations) ==
+               ~w[edge other walk.seed walk.reaches walk.limit walk.far]
+
+      assert manifest.outputs == [%{name: "walk.far", file: "far.facts", columns: ["symbol"]}]
+      assert manifest.limits == [{"walk.reaches", 7}]
+    end
+
+    test "nested instances are named by their path, innermost first in order" do
+      manifest =
+        manifest(
+          @reach <>
+            """
+            .comp Runs {
+              .decl seed(f: symbol)
+              .decl runs(f: symbol)
+              .init walk = Reach
+              walk.seed(f) :- seed(f).
+              runs(g) :- walk.reaches(_, g).
+              .output runs
+              .limitsize walk.reaches(n=9)
+            }
+            .init server = Runs
+            server.seed(f) :- other(f).
+            .decl deep(f: symbol)
+            .output deep
+            deep(f) :- server.walk.reaches(f, _).
+            """
+        )
+
+      assert names(manifest.relations) ==
+               ~w[edge other deep server.walk.seed server.walk.reaches server.seed server.runs]
+
+      assert names(manifest.outputs) == ~w[deep server.runs]
+      assert [%{name: "server.runs", file: "server.runs.csv"}] = tl(manifest.outputs)
+      assert manifest.limits == [{"server.walk.reaches", 9}]
+    end
+
+    test "a component's relation shadows a global of the same name" do
+      manifest =
+        manifest("""
+        .decl sends(a: symbol, b: symbol) mutable
+        .input sends
+        .decl plain(a: symbol) mutable
+        .input plain
+        .comp C {
+          .decl sends(a: symbol)
+          .decl out(a: symbol)
+          sends(a) :- plain(a).
+          out(a) :- sends(a).
+          .output out
+        }
+        .init c = C
+        """)
+
+      assert names(manifest.inputs) == ~w[plain]
+      assert names(manifest.relations) == ~w[plain c.sends c.out]
+    end
+
+    test "a nested instance reads its enclosing instance's relations and its siblings'" do
+      manifest =
+        manifest("""
+        .decl a(x: symbol) mutable
+        .input a
+        .decl b(x: symbol) mutable
+        .input b
+        .comp Source {
+          .decl rows(x: symbol)
+          rows(x) :- b(x).
+        }
+        .comp Inner {
+          .decl got(x: symbol)
+          got(x) :- config(x), source.rows(x).
+        }
+        .comp Outer {
+          .decl config(x: symbol)
+          config(x) :- a(x).
+          .init inner = Inner
+          .decl out(x: symbol)
+          out(x) :- inner.got(x).
+          .output out
+        }
+        .init source = Source
+        .init outer = Outer
+        """)
+
+      assert names(manifest.inputs) == ~w[a b]
+
+      assert names(manifest.relations) ==
+               ~w[a b source.rows outer.inner.got outer.config outer.out]
+    end
+
+    test "names match without regard to case, and keep their spelling" do
+      manifest =
+        manifest("""
+        .decl Edge(x: symbol) mutable
+        .input edge
+        .comp C {
+          .decl Seen(x: symbol)
+          seen(x) :- EDGE(x).
+        }
+        .init Walk = C
+        .output walk.seen
+        """)
+
+      assert names(manifest.inputs) == ~w[Edge]
+
+      assert manifest.outputs == [
+               %{name: "Walk.Seen", file: "Walk.Seen.csv", columns: ["symbol"]}
+             ]
+    end
+
+    test "a component's own type is found under its instance" do
+      manifest =
+        manifest("""
+        .comp C {
+          .type Pair = (a: symbol, b: Global)
+          .decl out(p: Pair)
+          out(("x", 1)).
+          .output out
+        }
+        .type Global = number
+        .init c = C
+        """)
+
+      assert [%{name: "c.out", columns: [%{name: "p", type: "(string, int32)"}]}] =
+               manifest.relations
+    end
+  end
+
+  describe "names that do not resolve" do
+    test "each is an error that names what is wrong" do
+      base = ".decl a(x: symbol) mutable\n.input a\n.decl out(x: symbol)\n.output out\n"
+
+      for {kind, name, source} <- [
+            {:undeclared_relation, "missing", base <> "out(x) :- missing(x)."},
+            {:undeclared_relation, "missing", base <> "missing(x) :- a(x)."},
+            {:undeclared_relation, "missing", base <> "missing(1)."},
+            {:undeclared_relation, "missing", base <> ".output missing"},
+            {:undeclared_relation, "missing", base <> ".input missing"},
+            {:undeclared_relation, "missing", base <> ".limitsize missing(n=1)"},
+            {:undeclared_relation, "walk.missing",
+             base <> ".comp C { }\n.init walk = C\nout(x) :- walk.missing(x)."},
+            {:undeclared_relation, "c.walk.r",
+             base <> ".comp C { .decl r(x: symbol) }\n.init c = C\nout(x) :- c.walk.r(x)."},
+            {:unresolved_instance, "nowhere.r",
+             base <> ".comp C { .decl r(x: symbol) r(x) :- nowhere.r(x). }\n.init c = C"},
+            {:duplicate_relation, "A", base <> ".decl A(y: number)"},
+            {:duplicate_relation, "c.r",
+             base <> ".comp C { .decl r(x: symbol) }\n.init c = C\n.init c = C"},
+            {:duplicate_directive, "out", base <> ".output out"},
+            {:duplicate_directive, "a", base <> ".limitsize a(n=1)\n.limitsize a(n=2)"},
+            {:unknown_component, "Missing", base <> ".init c = Missing"},
+            {:unknown_component, "Missing", base <> ".comp C : Missing { }\n.init c = C"},
+            {:circular_inheritance, "A", base <> ".comp A : B { }\n.comp B : A { }\n.init c = A"},
+            {:circular_instantiation, "A", base <> ".comp A { .init again = A }\n.init c = A"}
+          ] do
+        assert %Error{kind: ^kind, name: ^name, message: message} = error(source)
+        assert message =~ name
+      end
+    end
+  end
+end
