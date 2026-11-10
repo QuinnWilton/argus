@@ -463,11 +463,7 @@ defmodule Herbrand.Conformance.Cases do
           turned(x) :- edge(x, _), edge(_, y), x = y, y = x.
           """,
         %{"edge" => [["a", "b"], ["b", "c"]]},
-        {:ok, %{"out" => [["a"], ["b"]], "turned" => [["b"]]}},
-        planner:
-          "FlowLog's planner fails on a rule that holds two columns of two atoms equal " <>
-            "twice: an internal error in its canonical form (\"input layout names column " <>
-            "1.0 twice\")"
+        {:ok, %{"out" => [["a"], ["b"]], "turned" => [["b"]]}}
       ),
       c(
         "a head of constants is derived once its body holds, a count nothing reads beside it",
@@ -480,11 +476,7 @@ defmodule Herbrand.Conformance.Cases do
           flag("k") :- edge("b", v), edge(_, v), n = count : edge("b", "a").
           """,
         %{"edge" => [["b", "a"], ["c", "a"]]},
-        {:ok, %{"flag" => [["k"]]}},
-        planner:
-          "FlowLog's planner fails on a rule whose head is constants and whose body joins " <>
-            "two atoms beside a count of an atom of constants that nothing reads: an " <>
-            "internal error in its deduplication (\"dedup: map ... reads keyed ...\")"
+        {:ok, %{"flag" => [["k"]]}}
       ),
       c(
         "two tuples taken apart into the same variables are joined on them",
@@ -508,12 +500,7 @@ defmodule Herbrand.Conformance.Cases do
         flat(s, y) :- out(s, _, y).
         """,
         %{"i" => [["a", 1], ["b", 2]]},
-        {:ok, %{"flat" => [["a", 10]]}},
-        planner:
-          "FlowLog's planner fails on a rule that takes two tuple columns apart into the " <>
-            "same variables and joins a third atom on one of them: an internal error at " <>
-            "its `catalog` stage (\"core rule still has filters\"), or in its planner's " <>
-            "canonical form (\"input layout names column 1.0 twice\") where a component is `_`"
+        {:ok, %{"flat" => [["a", 10]]}}
       ),
       c(
         "a tuple taken apart twice gives the parts both ways agree on",
@@ -529,11 +516,7 @@ defmodule Herbrand.Conformance.Cases do
           out(x, y) :- ends(e), edge(_, x), e = (x, y), e = (x, _).
           """,
         %{"edge" => [["a", "b"], ["b", "c"]]},
-        {:ok, %{"out" => [["b", "c"]]}},
-        planner:
-          "FlowLog's planner fails on a rule that takes one tuple column apart twice into " <>
-            "a variable another atom binds: an internal error in its canonical form " <>
-            "(\"input layout names column 1.0 twice\")"
+        {:ok, %{"out" => [["b", "c"]]}}
       ),
       c(
         "a tuple is built in a head, compared whole, and taken apart by an equality",
