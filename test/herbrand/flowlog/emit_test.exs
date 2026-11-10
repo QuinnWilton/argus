@@ -4,6 +4,103 @@ defmodule Herbrand.FlowLog.EmitTest do
   alias Herbrand.Dl.Parser
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
+  alias Herbrand.Link
+
+  defmodule Edges do
+    use Herbrand.Rules
+
+    relation edge(from: symbol, to: symbol, kind: symbol, weight: number), mode: :mutable
+    input edge
+  end
+
+  defmodule Lib do
+    use Herbrand.Rules
+
+    include Herbrand.FlowLog.EmitTest.Edges
+
+    component Walk do
+      relation seed(node: symbol)
+      relation reaches(node: symbol)
+      rule reaches(n), do: seed(n)
+
+      rule reaches(t) do
+        reaches(f)
+        edge(from: f, to: t)
+      end
+    end
+
+    # No program makes an instance of this one, and it reads what none declares.
+    component Unused do
+      relation found(node: symbol)
+      rule found(n), do: nowhere(node: n, kind: "k")
+    end
+
+    relation heavy(from: symbol, to: symbol)
+
+    rule heavy(f, t) do
+      edge(from: f, to: t, weight: w)
+      w > 10
+    end
+  end
+
+  defmodule Walks do
+    use Herbrand.Rules
+
+    include Herbrand.FlowLog.EmitTest.Lib
+
+    instance walk = Walk
+    fact walk.seed("a")
+    relation out(node: symbol)
+    rule out(n), do: walk.reaches(n)
+    output out
+  end
+
+  defmodule Weights do
+    use Herbrand.Rules
+
+    include Herbrand.FlowLog.EmitTest.Edges
+    include Herbrand.FlowLog.EmitTest.Lib
+
+    relation out(from: symbol)
+    rule out(f), do: heavy(from: f)
+    output out, file: "heavy.csv"
+  end
+
+  # A module that reads `edge` as its includer declares it.
+  defmodule Reads do
+    use Herbrand.Rules
+
+    relation read(from: symbol)
+    rule read(f), do: edge(from: f)
+    output read
+  end
+
+  defmodule Narrow do
+    use Herbrand.Rules
+
+    relation edge(from: symbol), mode: :mutable
+    input edge
+    include Herbrand.FlowLog.EmitTest.Reads
+  end
+
+  defmodule Wide do
+    use Herbrand.Rules
+
+    include Herbrand.FlowLog.EmitTest.Edges
+    include Herbrand.FlowLog.EmitTest.Reads
+  end
+
+  @paths %{
+    Edges => "edges.dl",
+    Lib => "lib/walk.dl",
+    Walks => "programs/walks.dl",
+    Weights => "programs/deep/weights.dl",
+    Reads => "reads.dl",
+    Narrow => "narrow.dl",
+    Wide => "wide.dl"
+  }
+
+  defp path(module), do: Map.fetch!(@paths, module)
 
   defp emit(source) do
     parsed = Parser.parse_string!(source)
@@ -142,5 +239,111 @@ defmodule Herbrand.FlowLog.EmitTest do
       sum y : { r(_, pair, k, _), (_, y) = pair, k > -3.5 } >= 1.0,
       ( strlen(b) < 3 ; (a,) = t, t != (b,) ; ( p(a) ; q(a), !p(b) ) ).
     """)
+  end
+
+  describe "files/2" do
+    test "writes each module as one file, its includes as includes of files" do
+      files = Emit.files([Link.trace!(Walks), Link.trace!(Weights)], path: &path/1)
+
+      assert Enum.map(files, &elem(&1, 0)) ==
+               ["edges.dl", "lib/walk.dl", "programs/deep/weights.dl", "programs/walks.dl"]
+
+      files = Map.new(files)
+
+      assert files["edges.dl"] == """
+             .decl edge(from: symbol, to: symbol, kind: symbol, weight: number) mutable
+             .input edge
+             """
+
+      # The component one program instantiates is written, for both; the
+      # one neither instantiates is not.
+      assert files["lib/walk.dl"] == """
+             .include "../edges.dl"
+
+             .comp Walk {
+               .decl seed(node: symbol)
+               .decl reaches(node: symbol)
+
+               reaches(n) :-
+                 seed(n).
+
+               reaches(t) :-
+                 reaches(f),
+                 edge(f, t, _, _).
+             }
+             .decl heavy(from: symbol, to: symbol)
+
+             heavy(f, t) :-
+               edge(f, t, _, w),
+               w > 10.
+             """
+
+      assert files["programs/deep/weights.dl"] == """
+             .include "../../edges.dl"
+             .include "../../lib/walk.dl"
+             .decl out(from: symbol)
+
+             out(f) :-
+               heavy(f, _).
+             .output out(filename="heavy.csv")
+             """
+
+      assert files["programs/walks.dl"] =~ ~s(.include "../lib/walk.dl"\n.init walk = Walk\n)
+    end
+
+    @tag :tmp_dir
+    test "a program's entry file reads back as the linked program", %{tmp_dir: dir} do
+      linked = [Link.trace!(Walks), Link.trace!(Weights)]
+
+      for {relative, text} <- Emit.files(linked, path: &path/1) do
+        file = Path.join(dir, relative)
+        File.mkdir_p!(Path.dirname(file))
+        File.write!(file, text)
+      end
+
+      assert Parser.parse_file!(Path.join(dir, path(Walks))).program == Link.link!(Walks)
+
+      # A file is the same file for every program: this one reads the
+      # component it makes no instance of, which the linker left out.
+      read = Parser.parse_file!(Path.join(dir, path(Weights))).program
+
+      assert Enum.reject(read.statements, &is_struct(&1, IR.Component)) ==
+               Link.link!(Weights).statements
+
+      assert [%IR.Component{name: "Walk"}] =
+               Enum.filter(read.statements, &is_struct(&1, IR.Component))
+    end
+
+    test "a header opens each file as a comment, set off from the first statement" do
+      files =
+        Emit.files([Link.trace!(Weights)],
+          path: &path/1,
+          header: fn
+            Edges -> "Written from Edges.\nDo not edit."
+            _other -> nil
+          end
+        )
+
+      assert {"edges.dl", "// Written from Edges.\n// Do not edit.\n\n.decl edge(" <> _} =
+               List.keyfind(files, "edges.dl", 0)
+
+      assert {"lib/walk.dl", ".include " <> _} = List.keyfind(files, "lib/walk.dl", 0)
+    end
+
+    test "refuses a module two programs link differently" do
+      assert_raise ArgumentError, ~r/Reads links differently in two programs/, fn ->
+        Emit.files([Link.trace!(Narrow), Link.trace!(Wide)], path: &path/1)
+      end
+    end
+
+    test "refuses two modules at one path, and a program with no record of its modules" do
+      assert_raise ArgumentError, ~r/more than one rule module is written to same.dl/, fn ->
+        Emit.files([Link.trace!(Weights)], path: fn _module -> "same.dl" end)
+      end
+
+      assert_raise ArgumentError, ~r/no record of its modules/, fn ->
+        Emit.files([Link.Linked.new(Link.link!(Weights))], path: &path/1)
+      end
+    end
   end
 end
