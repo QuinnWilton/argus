@@ -1,0 +1,624 @@
+defmodule Herbrand.RulesTest do
+  use ExUnit.Case, async: true
+
+  import ExUnit.CaptureIO
+
+  alias Herbrand.IR
+
+  defmodule Graph do
+    use Herbrand.Rules
+
+    type EtsTable :: record(kind: symbol, ident: symbol)
+    type shaped :: record(table: EtsTable, depth: number)
+    type UserId :: subtype(number)
+
+    @doc "An edge of the call graph."
+    relation edge(from: symbol, to: symbol), mode: :mutable
+
+    @doc """
+    Every table.
+
+    With its owner.
+    """
+    relation table(owner: symbol, table: EtsTable, rows: int64, user: UserId)
+
+    relation ready()
+    relation undocumented(depth: min(number), permille: max(number))
+
+    input edge
+    output table
+    output edge, file: "edges.facts"
+    limit table, 1000
+  end
+
+  defmodule Reach do
+    use Herbrand.Rules
+
+    include Herbrand.RulesTest.Graph
+    include :"Elixir.Herbrand.RulesTest.Missing"
+
+    component Backward do
+      relation seed(func: symbol, target: symbol)
+      relation reaches(func: symbol, target: symbol)
+      rule reaches(f, t), do: seed(f, t)
+    end
+
+    component Walk, extends: Backward do
+      instance inner = Backward
+
+      rule reaches(f, t) do
+        edge(f, g)
+        not inner.reaches(g, t)
+        reaches(g, t)
+      end
+
+      fact inner.seed("a", "b")
+    end
+
+    instance walk = Walk
+    instance runs = Walk
+
+    rule [walk.seed(f, t), runs.inner.seed(f, t)] do
+      edge(from: f, to: t)
+    end
+
+    limit runs.inner.reaches, 5
+    output walk.reaches
+    fact walk.seed("main", "exit")
+    fact table(owner: "o", table: {"set", "t"}, rows: -1, user: 7)
+    facts edge: [{"a", "b"}, {"b", "c"}], ready: [{}]
+  end
+
+  defp statements(module), do: module.__herbrand__(:ir).statements
+
+  defp body(source) do
+    [{module, _beam}] =
+      Code.compile_string("""
+      defmodule Herbrand.RulesTest.Body#{System.unique_integer([:positive])} do
+        use Herbrand.Rules
+        #{source}
+      end
+      """)
+
+    [%IR.Rule{} = rule] = statements(module)
+    rule
+  end
+
+  defp var(name), do: %IR.Var{name: name}
+  defp atom(relation, args), do: %IR.Atom{relation: relation, args: args}
+
+  defp compile_error(source) do
+    error =
+      assert_raise CompileError, fn ->
+        Code.compile_string(
+          """
+          defmodule Herbrand.RulesTest.Bad#{System.unique_integer([:positive])} do
+            use Herbrand.Rules
+            #{source}
+          end
+          """,
+          "bad.ex"
+        )
+      end
+
+    assert error.file =~ "bad.ex"
+    assert error.line >= 3
+    error.description
+  end
+
+  describe "declarations and directives" do
+    test "types keep the names they are declared by" do
+      assert [
+               %IR.TypeDecl{
+                 name: "EtsTable",
+                 kind: :alias,
+                 type: {:tuple, [{"kind", :symbol}, {"ident", :symbol}]}
+               },
+               %IR.TypeDecl{
+                 name: "shaped",
+                 kind: :alias,
+                 type: {:tuple, [{"table", {:named, "EtsTable"}}, {"depth", :int32}]}
+               },
+               %IR.TypeDecl{name: "UserId", kind: :subtype, type: :int32}
+               | _
+             ] = statements(Graph)
+    end
+
+    test "relations hold their fields, modes and lattice columns" do
+      relations = for %IR.Relation{} = relation <- statements(Graph), do: relation
+
+      assert relations == [
+               %IR.Relation{
+                 name: "edge",
+                 mode: :mutable,
+                 fields: [
+                   %IR.Field{name: "from", type: :symbol},
+                   %IR.Field{name: "to", type: :symbol}
+                 ]
+               },
+               %IR.Relation{
+                 name: "table",
+                 fields: [
+                   %IR.Field{name: "owner", type: :symbol},
+                   %IR.Field{name: "table", type: {:named, "EtsTable"}},
+                   %IR.Field{name: "rows", type: :int64},
+                   %IR.Field{name: "user", type: {:named, "UserId"}}
+                 ]
+               },
+               %IR.Relation{name: "ready", fields: []},
+               %IR.Relation{
+                 name: "undocumented",
+                 fields: [
+                   %IR.Field{name: "depth", type: {:min, :int32}},
+                   %IR.Field{name: "permille", type: {:max, :int32}}
+                 ]
+               }
+             ]
+    end
+
+    test "a relation takes the @doc before it" do
+      assert Graph.__herbrand__(:docs) == %{
+               [3] => "An edge of the call graph.",
+               [4] => "Every table.\n\nWith its owner."
+             }
+    end
+
+    test "inputs, outputs with files and limits" do
+      assert [
+               %IR.Input{relation: "edge", params: []},
+               %IR.Output{relation: "table", params: []},
+               %IR.Output{relation: "edge", params: [{"filename", "edges.facts"}]},
+               %IR.Limit{relation: "table", rows: 1000}
+             ] = Enum.drop(statements(Graph), 7)
+    end
+
+    test "spans give each statement's line, and the file is given once" do
+      spans = Graph.__herbrand__(:spans)
+      assert Graph.__herbrand__(:file) == "test/herbrand/rules_test.exs"
+      assert map_size(spans) == length(statements(Graph))
+      assert spans[[0]] + 1 == spans[[1]]
+      assert Enum.all?(Map.values(spans), &is_integer/1)
+    end
+  end
+
+  describe "includes, components and facts" do
+    test "an include records the module's name and needs no such module" do
+      assert [
+               %IR.Include{unit: Herbrand.RulesTest.Graph},
+               %IR.Include{unit: Herbrand.RulesTest.Missing} | _
+             ] = statements(Reach)
+
+      refute Code.ensure_loaded?(Herbrand.RulesTest.Missing)
+    end
+
+    test "components hold their statements, their parent and their instances" do
+      assert [
+               %IR.Component{name: "Backward", parent: nil, body: [_, _, %IR.Rule{}]},
+               %IR.Component{
+                 name: "Walk",
+                 parent: "Backward",
+                 body: [
+                   %IR.Init{name: "inner", component: "Backward"},
+                   %IR.Rule{body: [_, %IR.Not{literal: negated}, _]},
+                   %IR.Fact{relation: "inner.seed"}
+                 ]
+               },
+               %IR.Init{name: "walk", component: "Walk"},
+               %IR.Init{name: "runs", component: "Walk"} | _
+             ] = Enum.drop(statements(Reach), 2)
+
+      assert negated == atom("inner.reaches", [var("g"), var("t")])
+    end
+
+    test "a component's statements have spans under it" do
+      spans = Reach.__herbrand__(:spans)
+      assert spans[[2]] < spans[[2, 0]]
+      assert spans[[3, 1]] < spans[[3, 1, {:body, 1}]]
+    end
+
+    test "instance relations are named by their path, in heads and directives" do
+      assert [
+               %IR.Rule{
+                 heads: [
+                   %IR.Atom{relation: "walk.seed"},
+                   %IR.Atom{relation: "runs.inner.seed"}
+                 ],
+                 body: [%IR.Atom{relation: "edge", args: {:named, [{"from", _}, {"to", _}]}}]
+               },
+               %IR.Limit{relation: "runs.inner.reaches", rows: 5},
+               %IR.Output{relation: "walk.reaches"} | _
+             ] = Enum.drop(statements(Reach), 6)
+    end
+
+    test "facts, by position, by field and as a table" do
+      assert Enum.drop(statements(Reach), 9) == [
+               %IR.Fact{
+                 relation: "walk.seed",
+                 args: [%IR.Str{value: "main"}, %IR.Str{value: "exit"}]
+               },
+               %IR.Fact{
+                 relation: "table",
+                 args:
+                   {:named,
+                    [
+                      {"owner", %IR.Str{value: "o"}},
+                      {"table",
+                       %IR.Tuple{elements: [%IR.Str{value: "set"}, %IR.Str{value: "t"}]}},
+                      {"rows", %IR.Int{value: -1}},
+                      {"user", %IR.Int{value: 7}}
+                    ]}
+               },
+               %IR.Fact{relation: "edge", args: [%IR.Str{value: "a"}, %IR.Str{value: "b"}]},
+               %IR.Fact{relation: "edge", args: [%IR.Str{value: "b"}, %IR.Str{value: "c"}]},
+               %IR.Fact{relation: "ready", args: []}
+             ]
+    end
+  end
+
+  describe "rules" do
+    test "named fields, positions, and an atom that reads nothing" do
+      rule =
+        body("""
+        rule out(caller: f, kind: "spawn_link") do
+          spawn_call(caller: f, kind: "spawn_link")
+          reaches(f, _)
+          ready()
+        end
+        """)
+
+      assert rule.heads == [
+               atom(
+                 "out",
+                 {:named, [{"caller", var("f")}, {"kind", %IR.Str{value: "spawn_link"}}]}
+               )
+             ]
+
+      assert rule.body == [
+               atom(
+                 "spawn_call",
+                 {:named, [{"caller", var("f")}, {"kind", %IR.Str{value: "spawn_link"}}]}
+               ),
+               atom("reaches", [var("f"), %IR.Wildcard{}]),
+               atom("ready", {:named, []})
+             ]
+    end
+
+    test "a one-line body and a block are the same rule" do
+      assert body("rule a(x), do: b(x)") ==
+               body("""
+               rule a(x) do
+                 b(x)
+               end
+               """)
+    end
+
+    test "negation of atoms and of string constraints" do
+      rule =
+        body("""
+        rule a(x) do
+          b(x)
+          not c(x)
+          not walk.reaches(x, x)
+          match("a.*", x)
+          not contains("b", x)
+        end
+        """)
+
+      assert [
+               %IR.Atom{},
+               %IR.Not{literal: %IR.Atom{relation: "c"}},
+               %IR.Not{literal: %IR.Atom{relation: "walk.reaches"}},
+               %IR.StringConstraint{
+                 op: :match,
+                 left: %IR.Str{value: "a.*"},
+                 right: %IR.Var{name: "x"}
+               },
+               %IR.Not{literal: %IR.StringConstraint{op: :contains}}
+             ] = rule.body
+    end
+
+    test "both spellings of equality are the one comparison, beside the others" do
+      rule =
+        body("""
+        rule a(x, y) do
+          b(x, y)
+          x = y
+          x == y
+          x != y
+          x < y
+          x <= y
+          x > y
+          x >= y
+        end
+        """)
+
+      assert [%IR.Atom{} | compares] = rule.body
+      assert Enum.map(compares, & &1.op) == [:eq, :eq, :ne, :lt, :le, :gt, :ge]
+      assert Enum.uniq(for(c <- compares, do: {c.left, c.right})) == [{var("x"), var("y")}]
+    end
+
+    test "arithmetic, concatenation and functions" do
+      rule =
+        body("""
+        rule a(x + 1 - y * 2, "p" <> x <> "s", (x <> y) <> "z") do
+          b(x, y)
+          to_string(x) == y
+          strlen(x) < 3
+        end
+        """)
+
+      cat = fn left, right -> %IR.Call{name: "cat", args: [left, right]} end
+
+      assert [%IR.Atom{args: [sum, right_nested, left_nested]}] = rule.heads
+
+      assert sum == %IR.BinOp{
+               op: :sub,
+               left: %IR.BinOp{op: :add, left: var("x"), right: %IR.Int{value: 1}},
+               right: %IR.BinOp{op: :mul, left: var("y"), right: %IR.Int{value: 2}}
+             }
+
+      assert right_nested == cat.(%IR.Str{value: "p"}, cat.(var("x"), %IR.Str{value: "s"}))
+      assert left_nested == cat.(cat.(var("x"), var("y")), %IR.Str{value: "z"})
+
+      assert [
+               _,
+               %IR.Compare{left: %IR.Call{name: "to_string"}},
+               %IR.Compare{left: %IR.Call{name: "strlen"}}
+             ] =
+               rule.body
+    end
+
+    test "tuples as values and as patterns" do
+      rule =
+        body("""
+        rule a({x, {y, 1}}) do
+          b(t)
+          {x, _, y} = t
+          t != {x, y, x}
+        end
+        """)
+
+      assert [
+               %IR.Atom{
+                 args: [%IR.Tuple{elements: [_, %IR.Tuple{elements: [_, %IR.Int{value: 1}]}]}]
+               }
+             ] =
+               rule.heads
+
+      assert [
+               _,
+               %IR.Compare{op: :eq, left: %IR.Tuple{elements: [_, %IR.Wildcard{}, _]}},
+               %IR.Compare{op: :ne}
+             ] =
+               rule.body
+    end
+
+    test "both forms of count" do
+      rule =
+        body("""
+        rule a(x, n) do
+          b(x)
+          n = count(edge(from: x))
+          count(walk.reaches(x, t)) == 1
+        end
+        """)
+
+      counted = %IR.Aggregate{op: :count, body: [atom("edge", {:named, [{"from", var("x")}]})]}
+
+      assert [
+               _,
+               %IR.Compare{op: :eq, left: %IR.Var{name: "n"}, right: ^counted},
+               %IR.Compare{
+                 op: :eq,
+                 left: %IR.Aggregate{op: :count, body: [%IR.Atom{relation: "walk.reaches"}]},
+                 right: %IR.Int{value: 1}
+               }
+             ] = rule.body
+    end
+
+    test "disjunctions, with conjunctions inside and a disjunction as an alternative" do
+      rule =
+        body("""
+        rule a(x) do
+          b(x)
+          c(x) or (d(x) and not e(x)) or (x = "k")
+          f(x) or (g(x) or h(x))
+          i(x) and (j(x) or k(x))
+        end
+        """)
+
+      a = fn name -> atom(name, [var("x")]) end
+
+      assert rule.body == [
+               a.("b"),
+               %IR.Or{
+                 alternatives: [
+                   [a.("c")],
+                   [a.("d"), %IR.Not{literal: a.("e")}],
+                   [%IR.Compare{op: :eq, left: var("x"), right: %IR.Str{value: "k"}}]
+                 ]
+               },
+               %IR.Or{alternatives: [[a.("f")], [%IR.Or{alternatives: [[a.("g")], [a.("h")]]}]]},
+               a.("i"),
+               %IR.Or{alternatives: [[a.("j")], [a.("k")]]}
+             ]
+    end
+
+    test "heads, literals and alternatives have their own lines" do
+      [{module, _}] =
+        Code.compile_string("""
+        defmodule Herbrand.RulesTest.Lines do
+          use Herbrand.Rules
+          rule [a(x),
+                b(x)] do
+            c(x)
+            d(x) or
+              e(x)
+          end
+        end
+        """)
+
+      assert module.__herbrand__(:spans) == %{
+               [0] => 3,
+               [0, {:head, 0}] => 3,
+               [0, {:head, 1}] => 4,
+               [0, {:body, 0}] => 5,
+               [0, {:body, 1}] => 6,
+               [0, {:body, 1}, {:alt, 0}, {:body, 0}] => 6,
+               [0, {:body, 1}, {:alt, 1}, {:body, 0}] => 7
+             }
+    end
+
+    test "names that are words elsewhere are relations and fields here" do
+      rule =
+        body("""
+        rule limit(n) do
+          rule(n)
+          runs_after(before: n, after: n)
+          input(n)
+        end
+        """)
+
+      assert [%IR.Atom{relation: "limit"}] = rule.heads
+
+      assert [
+               %IR.Atom{relation: "rule"},
+               %IR.Atom{relation: "runs_after", args: {:named, [{"before", _}, {"after", _}]}},
+               %IR.Atom{relation: "input"}
+             ] = rule.body
+    end
+  end
+
+  describe "what one rule shows" do
+    test "an atom mixing positions and fields" do
+      assert compile_error("rule a(x), do: b(x, kind: x)") =~
+               "mixes arguments by position and by field"
+
+      assert compile_error("rule a(x, kind: x), do: b(x)") =~ "mixes"
+    end
+
+    test "a field named twice" do
+      assert compile_error("rule a(x), do: b(kind: x, kind: x)") =~ "name `kind` twice"
+      assert compile_error("relation a(f: symbol, f: symbol)") =~ "name `f` twice"
+    end
+
+    test "a head variable no literal binds" do
+      assert compile_error("rule a(x, y), do: b(x)") =~ "`y` is bound by no literal"
+      assert compile_error("rule a(x, y), do: b(x) and not c(y)") =~ "`y` is bound by no literal"
+    end
+
+    test "a head variable an equality binds is bound" do
+      assert %IR.Rule{} =
+               body("""
+               rule a(x, y) do
+                 b(x)
+                 y = x + 1
+               end
+               """)
+    end
+
+    test "a variable used once is a warning, not inside a count" do
+      warning = capture_io(:stderr, fn -> body("rule a(x), do: b(x, lonely)") end)
+      assert warning =~ "the variable `lonely` is used once"
+
+      assert capture_io(:stderr, fn ->
+               body("""
+               rule a(x, n) do
+                 b(x)
+                 n = count(c(x, each))
+               end
+               """)
+             end) == ""
+    end
+
+    test "a wildcard in a head, an expression in a body atom" do
+      assert compile_error("rule a(_), do: b(x)") =~ "cannot hold `_`"
+      assert compile_error("rule a(x), do: b(x + 1)") =~ "bind the expression first"
+      assert compile_error("rule a(x), do: x = _") =~ "not a value"
+    end
+
+    test "literals and statements of the wrong shape" do
+      assert compile_error("rule a(x), do: x") =~ "a body literal is a relation applied"
+      assert compile_error("rule a(x), do: not (b(x) or c(x))") =~ "`not` negates one atom"
+      assert compile_error("rule a(x), do: not (x == 1)") =~ "`not` negates one atom"
+      assert compile_error("rule a(x), else: b(x)") =~ "a rule is written"
+      assert compile_error(~S|rule a(x), do: b("#{x}")|) =~ "interpolates"
+      assert compile_error("rule a(X), do: b(X)") =~ "not a value"
+      assert compile_error("fact a(x)") =~ "holds constants only"
+      assert compile_error("facts a: [1]") =~ "a row of `a` is a tuple"
+      assert compile_error("relation a(symbol)") =~ "written `field: type`"
+      assert compile_error("relation a(f: symbol), mode: :sometimes") =~ "only option"
+      assert compile_error("relation a(f: min(Pair, 2))") =~ "expected a type's name"
+      assert compile_error("type number :: record(a: symbol)") =~ "primitive"
+      assert compile_error("output a, to: 1") =~ "only option"
+      assert compile_error("limit a, -1") =~ "not negative"
+      assert compile_error("instance walk = reach") =~ "named like a module"
+      assert compile_error("include \"other.dl\"") =~ "module's name"
+    end
+
+    test "a component inside a component, and an include inside one" do
+      assert compile_error("""
+             component A do
+               component B do
+               end
+             end
+             """) =~ "inside a component"
+
+      assert compile_error("""
+             component A do
+               include Some.Module
+             end
+             """) =~ "included inside a component"
+    end
+  end
+
+  test "the formatter is told of every statement macro" do
+    {opts, _binding} = Code.eval_file(".formatter.exs")
+
+    assert Enum.sort(opts[:locals_without_parens]) ==
+             Enum.sort(Herbrand.Rules.locals_without_parens())
+
+    assert Enum.sort(Herbrand.Rules.locals_without_parens()) ==
+             Enum.sort(Herbrand.Rules.__info__(:macros) -- [__using__: 1, __before_compile__: 1])
+  end
+
+  test "the IR is kept as one compressed binary, not as a literal" do
+    [{_module, beam}] =
+      Code.compile_string("""
+      defmodule Herbrand.RulesTest.Packed do
+        use Herbrand.Rules
+        relation a(x: symbol)
+        rule a(x), do: a(x)
+      end
+      """)
+
+    {:ok, {_module, [literals: literals]}} = :beam_lib.chunks(beam, [:literals])
+    literals = Enum.map(literals, fn {_index, literal} -> literal end)
+
+    refute Enum.any?(literals, &match?(%IR.Program{}, &1))
+    assert Enum.any?(literals, &(is_binary(&1) and match?(%IR.Program{}, unpacked(&1))))
+  end
+
+  test "a @doc left pending does not reach the next function" do
+    source = """
+    defmodule Herbrand.RulesTest.Pending do
+      use Herbrand.Rules
+      @doc "Documented."
+      relation a(x: symbol)
+      def helper, do: :ok
+    end
+    """
+
+    {[{module, _beam}], warnings} =
+      with_io(:stderr, fn -> Code.compile_string(source) end)
+
+    assert warnings == ""
+    assert module.__herbrand__(:docs) == %{[0] => "Documented."}
+  end
+
+  defp unpacked(binary) do
+    :erlang.binary_to_term(binary)
+  rescue
+    ArgumentError -> nil
+  end
+end

@@ -1,0 +1,944 @@
+defmodule Herbrand.Rules do
+  @moduledoc """
+  Datalog rules written as an Elixir module.
+
+      defmodule Reach do
+        use Herbrand.Rules
+
+        include Graph.Edges
+
+        @doc "Every node `to` that `from` reaches."
+        relation reaches(from: symbol, to: symbol)
+
+        rule reaches(f, t), do: edge(f, t)
+
+        rule reaches(f, t) do
+          reaches(f, m)
+          edge(from: m, to: t)
+        end
+
+        output reaches, file: "reaches.csv"
+      end
+
+  The module's statements, in source order, become `Herbrand.IR`, which the
+  module answers as data:
+
+    * `__herbrand__(:ir)` — a `Herbrand.IR.Program` holding the statements,
+      includes unresolved and atoms as written (by position or by field);
+    * `__herbrand__(:spans)` — the line each statement, rule head and body
+      literal starts on, by node id (`t:Herbrand.IR.id/0`);
+    * `__herbrand__(:docs)` — each relation's `@doc`, by statement id;
+    * `__herbrand__(:file)` — the module's source file, relative to the
+      directory it was compiled from.
+
+  A module stands alone. The macros read nothing but their own arguments,
+  so `include Other.Module` records a name and creates no compile-time
+  dependency, and an atom is not checked against its relation's
+  declaration here. `Herbrand.Link` joins modules into a whole program and
+  does that.
+
+  ## Statements
+
+    * `include Some.Module` — that module's statements, in this place. The
+      name is taken as written: aliases are not expanded.
+    * `relation name(field: type, ...)` — a relation. Types are `symbol`,
+      `number`, `int64` and FlowLog's other primitives, a declared type's
+      name, or `record(field: type, ...)`; a lattice column is
+      `min(type)` or `max(type)`. `mode: :mutable` (or `:static`,
+      `:append`) says how an input changes. An `@doc` just before it is
+      the relation's, not a function's.
+    * `type Name :: record(field: type, ...)` — a named type. A name is
+      written as the program declares it: `EtsTable`, or `ets_table`.
+      `type Name :: subtype(number)` declares a nominal subtype.
+    * `input name`, `output name`, `output name, file: "rows.csv"`,
+      `limit name, rows`.
+    * `rule head do ... end` — one body literal per line. `rule head, do:
+      literal` for a one-line body, `rule [head, head] do ... end` for
+      several heads.
+    * `fact name(args)`, and `facts name: [{...}, {...}]` for consecutive
+      rows of one relation. Both are the same facts in the same order.
+    * `component Name do ... end` and `component Name, extends: Parent do
+      ... end` hold relations, types, rules, facts and instances.
+      `instance walk = Name` instantiates one, and its relations are
+      `walk.reaches(f, t)`, nested `runs.walk.reaches(e, h)`.
+
+  ## Atoms
+
+  `spawn_call(caller: f, kind: "spawn_link")` names its fields; a field
+  left out is a wildcard, and `ready()` reads no field at all.
+  `reaches(f, t)` gives every field by position, which the linker allows
+  for relations of at most three columns. An atom never mixes the two.
+
+  ## Literals
+
+    * an atom, or `not atom`;
+    * `a or b`, and `a and b` inside a group, with parentheses as needed
+      (Elixir's `=` binds more loosely than `or`, so an equality in a
+      group is written `(x = y) or ...`);
+    * comparisons `!= < <= > >=`, and equality as `=` or `==`: both are
+      the one equality, which binds as well as tests;
+    * `match("regex", s)` (the whole string matches) and
+      `contains(needle, haystack)`, and `not` of either.
+
+  ## Expressions
+
+  Variables, integers, strings, `true` and `false`; `+ - *`; `a <> b`
+  concatenates; `to_string(x)`, `strlen(x)` (a count of characters) and
+  any other function by name; `{a, b}` builds a tuple or takes one apart,
+  where `_` skips a component; `count(atom(...))` counts an atom's
+  matches, as in `n = count(edge(from: f))`.
+
+  ## What is checked here
+
+  Only what one rule shows: the shape of every statement and literal, an
+  atom mixing positions and names, a head variable no body literal binds,
+  and a variable used once (a warning: write `_`, or leave the field out).
+  A failure is a `CompileError` at the statement's line.
+  """
+
+  alias Herbrand.IR
+
+  @locals_without_parens [
+    include: 1,
+    type: 1,
+    relation: 1,
+    relation: 2,
+    input: 1,
+    output: 1,
+    output: 2,
+    limit: 2,
+    rule: 2,
+    fact: 1,
+    facts: 1,
+    component: 2,
+    component: 3,
+    instance: 1
+  ]
+
+  @primitives %{
+    symbol: :symbol,
+    string: :symbol,
+    number: :int32,
+    int8: :int8,
+    int16: :int16,
+    int32: :int32,
+    int64: :int64,
+    uint8: :uint8,
+    uint16: :uint16,
+    uint32: :uint32,
+    unsigned: :uint32,
+    uint64: :uint64,
+    float: :f32,
+    f32: :f32,
+    f64: :f64,
+    bool: :bool
+  }
+
+  @compare_ops %{:= => :eq, :== => :eq, :!= => :ne, :< => :lt, :<= => :le, :> => :gt, :>= => :ge}
+  @arith_ops %{:+ => :add, :- => :sub, :* => :mul}
+  @string_constraints %{match: :match, contains: :contains}
+
+  @doc """
+  The statement macros, as the `locals_without_parens` a formatter needs
+  to leave them without parentheses.
+  """
+  @spec locals_without_parens() :: keyword(arity())
+  def locals_without_parens, do: @locals_without_parens
+
+  @doc "Whether `module` is a loaded rule module."
+  @spec rules?(module()) :: boolean()
+  def rules?(module) when is_atom(module) do
+    Code.ensure_loaded?(module) and function_exported?(module, :__herbrand__, 1)
+  end
+
+  defmacro __using__(_opts) do
+    quote do
+      import Herbrand.Rules, only: unquote(@locals_without_parens)
+      Module.put_attribute(__MODULE__, :herbrand_frames, [[]])
+      @before_compile Herbrand.Rules
+    end
+  end
+
+  defmacro __before_compile__(env) do
+    statements =
+      case Module.get_attribute(env.module, :herbrand_frames) do
+        [top] -> Enum.reverse(top)
+        _open -> fail(env, "a component is never closed")
+      end
+
+    Module.delete_attribute(env.module, :herbrand_frames)
+    {spans, docs} = tables(statements, [], {%{}, %{}})
+    program = %IR.Program{statements: Enum.map(statements, & &1.statement)}
+
+    quote do
+      @doc false
+      @spec __herbrand__(:ir) :: Herbrand.IR.Program.t()
+      @spec __herbrand__(:spans) :: %{Herbrand.IR.id() => pos_integer()}
+      @spec __herbrand__(:docs) :: %{Herbrand.IR.id() => String.t()}
+      @spec __herbrand__(:file) :: Path.t()
+      def __herbrand__(:ir), do: :erlang.binary_to_term(unquote(pack(program)))
+      def __herbrand__(:spans), do: :erlang.binary_to_term(unquote(pack(spans)))
+      def __herbrand__(:docs), do: :erlang.binary_to_term(unquote(pack(docs)))
+      def __herbrand__(:file), do: unquote(Path.relative_to_cwd(env.file))
+    end
+  end
+
+  # One binary per table: as a literal term the IR of a large module is a
+  # BEAM file several times the size, and slower to load.
+  defp pack(term), do: :erlang.term_to_binary(term, [:compressed])
+
+  defp tables(entries, prefix, tables) do
+    entries
+    |> Enum.with_index()
+    |> Enum.reduce(tables, fn {entry, index}, {spans, docs} ->
+      id = prefix ++ [index]
+
+      spans =
+        Enum.reduce(entry.lines, spans, fn {path, line}, spans ->
+          Map.put(spans, id ++ path, line)
+        end)
+
+      docs = if entry.doc, do: Map.put(docs, id, entry.doc), else: docs
+      tables(entry.members, id, {spans, docs})
+    end)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Statements
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  Splices another rule module's statements in at this place. The module is
+  named in full: an alias is not expanded, so nothing here depends on it.
+  """
+  defmacro include(module) do
+    case module do
+      {:__aliases__, _meta, [first | _] = parts} when is_atom(first) ->
+        push(%IR.Include{unit: Module.concat(parts)}, __CALLER__)
+
+      atom when is_atom(atom) and atom not in [nil, true, false] ->
+        push(%IR.Include{unit: atom}, __CALLER__)
+
+      other ->
+        fail(__CALLER__, "`include` takes a module's name, not `#{Macro.to_string(other)}`")
+    end
+  end
+
+  @doc "Declares a named type: `type Name :: record(field: type, ...)`."
+  defmacro type(declaration) do
+    env = __CALLER__
+
+    case declaration do
+      {:"::", _meta, [name, {:subtype, _, [type]}]} ->
+        push(%IR.TypeDecl{name: type_name(name, env), kind: :subtype, type: type(type, env)}, env)
+
+      {:"::", _meta, [name, type]} ->
+        push(%IR.TypeDecl{name: type_name(name, env), kind: :alias, type: type(type, env)}, env)
+
+      other ->
+        fail(env, "a type is declared `type Name :: type`, not `#{Macro.to_string(other)}`")
+    end
+  end
+
+  @doc """
+  Declares a relation: `relation name(field: type, ...)`, with `mode:
+  :mutable` for an input that changes between solves.
+  """
+  defmacro relation(declaration, opts \\ []) do
+    env = __CALLER__
+
+    mode =
+      case opts do
+        [] ->
+          nil
+
+        [mode: mode] when mode in [:mutable, :static, :append] ->
+          mode
+
+        other ->
+          fail(
+            env,
+            "a relation's only option is `mode: :mutable`, `:static` or `:append`, not `#{Macro.to_string(other)}`"
+          )
+      end
+
+    case declaration do
+      {name, _meta, args} when is_atom(name) and is_list(args) ->
+        name = relation_name(name, env)
+
+        fields =
+          case args do
+            [] ->
+              []
+
+            [fields] when is_list(fields) ->
+              named!(fields, env, "the columns of `#{name}`")
+
+              for {field, type} <- fields,
+                  do: %IR.Field{name: field_name(field, env), type: column_type(type, env)}
+
+            _other ->
+              fail(env, "the columns of `#{name}` are written `field: type`")
+          end
+
+        push(%IR.Relation{name: name, fields: fields, mode: mode}, env, doc: true)
+
+      other ->
+        fail(
+          env,
+          "a relation is declared `relation name(field: type, ...)`, not `#{Macro.to_string(other)}`"
+        )
+    end
+  end
+
+  @doc "Marks a relation as read from outside the program."
+  defmacro input(relation) do
+    push(%IR.Input{relation: reference(relation, __CALLER__)}, __CALLER__)
+  end
+
+  @doc "Marks a relation as written by a solve, to `file:` when given."
+  defmacro output(relation, opts \\ []) do
+    env = __CALLER__
+
+    params =
+      case opts do
+        [] ->
+          []
+
+        [file: file] when is_binary(file) ->
+          [{"filename", file}]
+
+        other ->
+          fail(
+            env,
+            "an output's only option is `file: \"name\"`, not `#{Macro.to_string(other)}`"
+          )
+      end
+
+    push(%IR.Output{relation: reference(relation, env), params: params}, env)
+  end
+
+  @doc "Stops a solve as the relation outgrows `rows`."
+  defmacro limit(relation, rows) do
+    env = __CALLER__
+
+    if not (is_integer(rows) and rows >= 0),
+      do:
+        fail(
+          env,
+          "a limit is a number of rows that is not negative, not `#{Macro.to_string(rows)}`"
+        )
+
+    push(%IR.Limit{relation: reference(relation, env), rows: rows}, env)
+  end
+
+  @doc "Instantiates a component: `instance walk = Reach`."
+  defmacro instance(binding) do
+    env = __CALLER__
+
+    case binding do
+      {:=, _meta, [{name, _, context}, component]} when is_atom(name) and is_atom(context) ->
+        push(
+          %IR.Init{
+            name: identifier(name, env, "an instance"),
+            component: component_name(component, env)
+          },
+          env
+        )
+
+      other ->
+        fail(
+          env,
+          "an instance is made `instance name = Component`, not `#{Macro.to_string(other)}`"
+        )
+    end
+  end
+
+  @doc "Defines a component: `component Name do ... end`."
+  defmacro component(name, do: block), do: component(name, nil, block, __CALLER__)
+
+  @doc "Defines a component that inherits another: `component Name, extends: Parent do ... end`."
+  defmacro component(name, opts, do: block) do
+    env = __CALLER__
+
+    case opts do
+      [extends: parent] ->
+        component(name, component_name(parent, env), block, env)
+
+      other ->
+        fail(
+          env,
+          "a component's only option is `extends: Parent`, not `#{Macro.to_string(other)}`"
+        )
+    end
+  end
+
+  defp component(name, parent, block, env) do
+    component = %IR.Component{name: component_name(name, env), parent: parent, body: []}
+    packed = :erlang.term_to_binary({component, env.file, env.line})
+
+    quote do
+      Herbrand.Rules.__open__(__MODULE__, unquote(packed))
+      unquote(block)
+      Herbrand.Rules.__close__(__MODULE__)
+    end
+  end
+
+  @doc ~S|States one ground fact: `fact edge("a", "b")`.|
+  defmacro fact(atom) do
+    env = __CALLER__
+    {relation, args} = call(atom, env, "a fact")
+    args = arguments(args, relation, env, &constant(&1, relation, env))
+    push(%IR.Fact{relation: relation, args: args}, env)
+  end
+
+  @doc ~S|States consecutive facts of one relation: `facts edge: [{"a", "b"}, {"b", "c"}]`.|
+  defmacro facts(rows) do
+    env = __CALLER__
+
+    if not (is_list(rows) and rows != [] and
+              Enum.all?(rows, &match?({name, _} when is_atom(name), &1))),
+       do: fail(env, "facts are written `facts relation: [{...}, {...}]`")
+
+    statements =
+      for {name, rows} <- rows, row <- rows(rows, name, env) do
+        relation = relation_name(name, env)
+        %IR.Fact{relation: relation, args: Enum.map(row, &constant(&1, relation, env))}
+      end
+
+    pushes = Enum.map(statements, &push(&1, env))
+    {:__block__, [], pushes}
+  end
+
+  defp rows(rows, name, env) do
+    if not is_list(rows), do: fail(env, "the rows of `#{name}` are a list of tuples")
+
+    Enum.map(rows, fn
+      {:{}, _meta, elements} ->
+        elements
+
+      {left, right} ->
+        [left, right]
+
+      other ->
+        fail(env, "a row of `#{name}` is a tuple of constants, not `#{Macro.to_string(other)}`")
+    end)
+  end
+
+  @doc """
+  States a rule: `rule head do ... end` with one body literal per line,
+  `rule head, do: literal`, or `rule [head, head] do ... end`.
+  """
+  defmacro rule(heads, do: body) do
+    env = __CALLER__
+    line = env.line
+    heads = if is_list(heads), do: heads, else: [heads]
+    if heads == [], do: fail(env, "a rule has at least one head")
+
+    {heads, head_lines} =
+      heads
+      |> Enum.with_index()
+      |> Enum.map(fn {ast, index} ->
+        {relation, args} = call(ast, env, "a rule's head")
+        args = arguments(args, relation, env, &head_value(&1, relation, env))
+        {%IR.Atom{relation: relation, args: args}, {[{:head, index}], line_of(ast, line)}}
+      end)
+      |> Enum.unzip()
+
+    literals =
+      case body do
+        {:__block__, _meta, []} -> fail(env, "a rule has at least one body literal")
+        {:__block__, _meta, lines} -> Enum.flat_map(lines, &literals(&1, env, line))
+        nil -> fail(env, "a rule has at least one body literal")
+        literal -> literals(literal, env, line)
+      end
+
+    {body, trees} = Enum.unzip(literals)
+    rule = %IR.Rule{heads: heads, body: body}
+    check_rule(rule, env)
+    push(rule, env, lines: [{[], line} | head_lines] ++ literal_lines(trees, []))
+  end
+
+  defmacro rule(_heads, other) do
+    fail(
+      __CALLER__,
+      "a rule is written `rule head do ... end`, not with `#{Macro.to_string(other)}`"
+    )
+  end
+
+  # The lines of a body's literals by their path under the rule, as the
+  # parser keeps spans: `{line, alternatives}` trees, one per literal.
+  defp literal_lines(trees, prefix) do
+    trees
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {{line, alternatives}, index} ->
+      path = prefix ++ [{:body, index}]
+
+      nested =
+        alternatives
+        |> Enum.with_index()
+        |> Enum.flat_map(fn {trees, alt} -> literal_lines(trees, path ++ [{:alt, alt}]) end)
+
+      [{path, line} | nested]
+    end)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Gathering statements as the module's body runs
+  #
+  # A macro expands before the module's body runs, and `@doc` is set as it
+  # runs, so a relation can only take its doc then. Every statement is
+  # therefore gathered at that point, in one order.
+  # ---------------------------------------------------------------------------
+
+  defp push(statement, env, extra \\ []) do
+    lines = Keyword.get(extra, :lines, [{[], env.line}])
+    packed = :erlang.term_to_binary({statement, lines, env.file, env.line})
+    doc? = Keyword.get(extra, :doc, false)
+    quote do: Herbrand.Rules.__statement__(__MODULE__, unquote(packed), unquote(doc?))
+  end
+
+  @doc false
+  @spec __statement__(module(), binary(), boolean()) :: :ok
+  def __statement__(module, packed, doc?) do
+    {statement, lines, file, line} = :erlang.binary_to_term(packed)
+    [frame | frames] = frames(module, file, line)
+
+    case {statement, frames} do
+      {%IR.Include{}, [_ | _]} ->
+        fail_at(file, line, "a module cannot be included inside a component")
+
+      _ ->
+        :ok
+    end
+
+    entry = %{statement: statement, lines: lines, doc: doc? && take_doc(module), members: []}
+    Module.put_attribute(module, :herbrand_frames, [[entry | frame] | frames])
+  end
+
+  @doc false
+  @spec __open__(module(), binary()) :: :ok
+  def __open__(module, packed) do
+    {component, file, line} = :erlang.binary_to_term(packed)
+
+    case frames(module, file, line) do
+      [top] ->
+        entry = %{statement: component, lines: [{[], line}], doc: nil, members: []}
+        Module.put_attribute(module, :herbrand_frames, [[], [entry | top]])
+
+      _nested ->
+        fail_at(file, line, "a component cannot be defined inside a component")
+    end
+  end
+
+  @doc false
+  @spec __close__(module()) :: :ok
+  def __close__(module) do
+    [members, [entry | top]] = Module.get_attribute(module, :herbrand_frames)
+    members = Enum.reverse(members)
+    component = %{entry.statement | body: Enum.map(members, & &1.statement)}
+    entry = %{entry | statement: component, members: members}
+    Module.put_attribute(module, :herbrand_frames, [[entry | top]])
+  end
+
+  defp frames(module, file, line) do
+    case Module.get_attribute(module, :herbrand_frames) do
+      [_ | _] = frames ->
+        frames
+
+      _missing ->
+        fail_at(file, line, "`use Herbrand.Rules` comes before a module's first statement")
+    end
+  end
+
+  # The pending `@doc`, which would otherwise wait for a function. A
+  # heredoc ends in a newline that is not the doc's.
+  defp take_doc(module) do
+    doc = Module.get_attribute(module, :doc)
+    Module.delete_attribute(module, :doc)
+
+    case doc do
+      {_line, text} when is_binary(text) -> String.replace_suffix(text, "\n", "")
+      text when is_binary(text) -> String.replace_suffix(text, "\n", "")
+      _none -> nil
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Names and types
+  # ---------------------------------------------------------------------------
+
+  # A relation reference outside an atom: `name`, or `instance.name`.
+  defp reference({name, _meta, context}, env) when is_atom(name) and is_atom(context),
+    do: relation_name(name, env)
+
+  defp reference({{:., _, [left, name]}, _meta, []}, env) when is_atom(name),
+    do: reference(left, env) <> "." <> relation_name(name, env)
+
+  defp reference(other, env),
+    do: fail(env, "expected a relation's name, not `#{Macro.to_string(other)}`")
+
+  # An applied relation: its reference and the arguments as written.
+  defp call({{:., _, [left, name]}, _meta, args}, env, _what)
+       when is_atom(name) and is_list(args),
+       do: {reference(left, env) <> "." <> relation_name(name, env), args}
+
+  defp call({name, _meta, args}, env, _what) when is_atom(name) and is_list(args),
+    do: {relation_name(name, env), args}
+
+  defp call(other, env, what),
+    do: fail(env, "#{what} is a relation applied to arguments, not `#{Macro.to_string(other)}`")
+
+  defp relation_name(name, env), do: identifier(name, env, "a relation")
+  defp field_name(name, env), do: identifier(name, env, "a field")
+
+  defp identifier(name, env, what) do
+    text = Atom.to_string(name)
+
+    if text =~ ~r/^[a-z][A-Za-z0-9_]*$/,
+      do: text,
+      else: fail(env, "`#{text}` is not a name #{what} can have")
+  end
+
+  defp component_name({:__aliases__, _meta, [name]}, _env) when is_atom(name),
+    do: Atom.to_string(name)
+
+  defp component_name(other, env),
+    do:
+      fail(
+        env,
+        "a component is named like a module, with one part, not `#{Macro.to_string(other)}`"
+      )
+
+  defp type_name({:__aliases__, _meta, [name]}, _env) when is_atom(name), do: Atom.to_string(name)
+
+  defp type_name({name, _meta, context}, env) when is_atom(name) and is_atom(context) do
+    if is_map_key(@primitives, name), do: fail(env, "`#{name}` is a primitive type's name")
+    identifier(name, env, "a type")
+  end
+
+  defp type_name(other, env),
+    do: fail(env, "expected a type's name, not `#{Macro.to_string(other)}`")
+
+  defp column_type({lattice, _meta, [type]}, env) when lattice in [:min, :max],
+    do: {lattice, type(type, env)}
+
+  defp column_type(type, env), do: type(type, env)
+
+  defp type({name, _meta, context}, _env)
+       when is_atom(name) and is_atom(context) and is_map_key(@primitives, name),
+       do: Map.fetch!(@primitives, name)
+
+  defp type({:record, _meta, [fields]}, env) when is_list(fields) and fields != [] do
+    named!(fields, env, "a record's fields")
+    {:tuple, for({field, type} <- fields, do: {field_name(field, env), type(type, env)})}
+  end
+
+  defp type({lattice, _meta, [_type]}, env) when lattice in [:min, :max],
+    do: fail(env, "`#{lattice}(...)` is a column's lattice, not a type")
+
+  defp type(name, env), do: {:named, type_name(name, env)}
+
+  # Named things are a keyword list, each name once.
+  defp named!(fields, env, what) do
+    if not Enum.all?(fields, &match?({name, _} when is_atom(name), &1)),
+      do: fail(env, "#{what} are written `name: value`")
+
+    names = Enum.map(fields, &elem(&1, 0))
+
+    case names -- Enum.uniq(names) do
+      [] -> :ok
+      [twice | _] -> fail(env, "#{what} name `#{twice}` twice")
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Atoms and literals
+  # ---------------------------------------------------------------------------
+
+  # An atom's arguments, by position or by field, each read by `value`.
+  defp arguments([], _relation, _env, _value), do: {:named, []}
+
+  defp arguments([[{name, _} | _] = fields], relation, env, value) when is_atom(name) do
+    named!(fields, env, "the arguments of `#{relation}`")
+    {:named, for({field, ast} <- fields, do: {field_name(field, env), value.(ast)})}
+  end
+
+  defp arguments(args, relation, env, value) do
+    if Enum.any?(args, &match?([{name, _} | _] when is_atom(name), &1)) do
+      fail(
+        env,
+        "`#{relation}` mixes arguments by position and by field; name every field, or none"
+      )
+    end
+
+    Enum.map(args, value)
+  end
+
+  defp constant(ast, relation, env) do
+    value = expr(ast, env)
+
+    if ground?(value),
+      do: value,
+      else:
+        fail(env, "a fact of `#{relation}` holds constants only, not `#{Macro.to_string(ast)}`")
+  end
+
+  defp ground?(%IR.Tuple{elements: elements}), do: Enum.all?(elements, &ground?/1)
+  defp ground?(%struct{}), do: struct in [IR.Int, IR.Str, IR.Bool]
+
+  defp head_value({:_, _meta, context}, relation, env) when is_atom(context),
+    do: fail(env, "the head `#{relation}` cannot hold `_`: a rule derives every column")
+
+  defp head_value(ast, _relation, env), do: expr(ast, env)
+
+  defp atom_value({:_, _meta, context}, _relation, _env) when is_atom(context), do: %IR.Wildcard{}
+
+  defp atom_value(ast, relation, env) do
+    case expr(ast, env) do
+      %struct{} = value when struct in [IR.Var, IR.Int, IR.Str, IR.Bool] ->
+        value
+
+      _other ->
+        fail(
+          env,
+          "an argument of `#{relation}` is a variable, a constant or `_`, not " <>
+            "`#{Macro.to_string(ast)}`; bind the expression first (`v = ...`)"
+        )
+    end
+  end
+
+  defp atom(ast, env) do
+    {relation, args} = call(ast, env, "a body literal")
+
+    %IR.Atom{
+      relation: relation,
+      args: arguments(args, relation, env, &atom_value(&1, relation, env))
+    }
+  end
+
+  # The literals one line of a body stands for, each with its lines as a
+  # `{line, alternatives}` tree. A conjunction is spliced into the body
+  # around it.
+  defp literals({:and, _meta, [left, right]}, env, line),
+    do: literals(left, env, line) ++ literals(right, env, line)
+
+  defp literals({:__block__, _meta, [_ | _] = lines}, env, line),
+    do: Enum.flat_map(lines, &literals(&1, env, line))
+
+  defp literals({:or, _meta, [_left, _right]} = ast, env, line) do
+    {alternatives, trees} =
+      ast |> alternatives(env, line) |> Enum.map(&Enum.unzip/1) |> Enum.unzip()
+
+    [{%IR.Or{alternatives: alternatives}, {line_of(ast, line), trees}}]
+  end
+
+  defp literals({op, _meta, [operand]} = ast, env, line) when op in [:not, :!] do
+    negated =
+      case operand do
+        {name, _, [left, right]} when is_map_key(@string_constraints, name) ->
+          string_constraint(name, left, right, env)
+
+        {call, _, args} when (is_atom(call) or is_tuple(call)) and is_list(args) ->
+          if is_atom(call) and (is_map_key(@compare_ops, call) or call in [:and, :or, :not, :!]) do
+            fail(
+              env,
+              "`not` negates one atom or one string constraint, not `#{Macro.to_string(operand)}`"
+            )
+          end
+
+          atom(operand, env)
+
+        other ->
+          fail(
+            env,
+            "`not` negates one atom or one string constraint, not `#{Macro.to_string(other)}`"
+          )
+      end
+
+    [{%IR.Not{literal: negated}, {line_of(ast, line), []}}]
+  end
+
+  defp literals({op, _meta, [left, right]} = ast, env, line) when is_map_key(@compare_ops, op) do
+    compare = %IR.Compare{
+      op: Map.fetch!(@compare_ops, op),
+      left: expr(left, env),
+      right: expr(right, env)
+    }
+
+    [{compare, {line_of(ast, line), []}}]
+  end
+
+  defp literals({name, _meta, [left, right]} = ast, env, line)
+       when is_map_key(@string_constraints, name),
+       do: [{string_constraint(name, left, right, env), {line_of(ast, line), []}}]
+
+  defp literals(ast, env, line), do: [{atom(ast, env), {line_of(ast, line), []}}]
+
+  # `a or b or c` is one disjunction of three; `a or (b or c)` holds a
+  # disjunction as its second alternative, as the dialect's `(a ; (b ; c))`.
+  defp alternatives({:or, _meta, [left, right]}, env, line),
+    do: alternatives(left, env, line) ++ [literals(right, env, line)]
+
+  defp alternatives(ast, env, line), do: [literals(ast, env, line)]
+
+  defp string_constraint(name, left, right, env) do
+    %IR.StringConstraint{
+      op: Map.fetch!(@string_constraints, name),
+      left: expr(left, env),
+      right: expr(right, env)
+    }
+  end
+
+  defp line_of({_, meta, _}, default) when is_list(meta), do: Keyword.get(meta, :line, default)
+  defp line_of(_ast, default), do: default
+
+  # ---------------------------------------------------------------------------
+  # Expressions
+  # ---------------------------------------------------------------------------
+
+  defp expr(value, _env) when is_integer(value), do: %IR.Int{value: value}
+  defp expr(value, _env) when is_binary(value), do: %IR.Str{value: value}
+  defp expr(value, _env) when is_boolean(value), do: %IR.Bool{value: value}
+
+  defp expr({:-, _meta, [value]}, _env) when is_integer(value), do: %IR.Int{value: -value}
+  defp expr({:+, _meta, [value]}, _env) when is_integer(value), do: %IR.Int{value: value}
+
+  defp expr({:_, _meta, context}, env) when is_atom(context),
+    do: fail(env, "`_` stands for an atom's argument or a tuple's component, not a value")
+
+  defp expr({name, _meta, context}, env) when is_atom(name) and is_atom(context) do
+    text = Atom.to_string(name)
+
+    if text =~ ~r/^[a-z][A-Za-z0-9_]*$/,
+      do: %IR.Var{name: text},
+      else: fail(env, "`#{text}` is not a name a variable can have")
+  end
+
+  defp expr({op, _meta, [left, right]}, env) when is_map_key(@arith_ops, op),
+    do: %IR.BinOp{op: Map.fetch!(@arith_ops, op), left: expr(left, env), right: expr(right, env)}
+
+  defp expr({:<>, _meta, [left, right]}, env),
+    do: %IR.Call{name: "cat", args: [expr(left, env), expr(right, env)]}
+
+  defp expr({:{}, _meta, [_ | _] = elements}, env),
+    do: %IR.Tuple{elements: Enum.map(elements, &element(&1, env))}
+
+  defp expr({left, right}, env),
+    do: %IR.Tuple{elements: [element(left, env), element(right, env)]}
+
+  defp expr({:count, _meta, [counted]}, env),
+    do: %IR.Aggregate{op: :count, body: [atom(counted, env)]}
+
+  defp expr({:<<>>, _meta, _parts} = ast, env),
+    do: fail(env, "a string is a constant; `#{Macro.to_string(ast)}` interpolates (use `<>`)")
+
+  defp expr({name, _meta, args} = ast, env) when is_atom(name) and is_list(args) do
+    text = Atom.to_string(name)
+
+    cond do
+      is_map_key(@string_constraints, name) ->
+        fail(env, "`#{text}(...)` is a condition, not a value")
+
+      text =~ ~r/^[a-z][A-Za-z0-9_]*$/ ->
+        %IR.Call{name: text, args: Enum.map(args, &expr(&1, env))}
+
+      true ->
+        fail(env, "`#{Macro.to_string(ast)}` is not a value a rule can compute")
+    end
+  end
+
+  defp expr(other, env),
+    do: fail(env, "`#{Macro.to_string(other)}` is not a value a rule can hold")
+
+  defp element({:_, _meta, context}, _env) when is_atom(context), do: %IR.Wildcard{}
+  defp element(ast, env), do: expr(ast, env)
+
+  # ---------------------------------------------------------------------------
+  # What one rule shows
+  # ---------------------------------------------------------------------------
+
+  defp check_rule(%IR.Rule{heads: heads, body: body}, env) do
+    head = Enum.flat_map(heads, fn atom -> atom.args |> IR.values() |> Enum.flat_map(&vars/1) end)
+    {outer, counted} = body_vars(body)
+    bound = Map.from_keys(bindable(body), true)
+
+    for name <- Enum.uniq(head), not is_map_key(bound, name) do
+      fail(env, "the head's variable `#{name}` is bound by no literal of the body")
+    end
+
+    # A variable inside a `count` is one of the bindings it counts, so
+    # naming it once there means something; anywhere else it reads nothing.
+    uses = Enum.frequencies(head ++ outer)
+    inside = Map.from_keys(counted, true)
+
+    for {name, 1} <- Enum.sort(uses), not is_map_key(inside, name) do
+      IO.warn(
+        "the variable `#{name}` is used once in this rule; write `_`, or leave the field out",
+        Macro.Env.stacktrace(env)
+      )
+    end
+
+    :ok
+  end
+
+  # The variables a body can bind: those of its positive atoms and of
+  # either side of an equality. An alternative of a disjunction counts as
+  # the whole body would, so a variable only some alternatives bind is
+  # not reported: that takes more than one rule's shape to decide.
+  defp bindable(literals) do
+    Enum.flat_map(literals, fn
+      %IR.Atom{args: args} -> args |> IR.values() |> Enum.flat_map(&vars/1)
+      %IR.Compare{op: :eq, left: left, right: right} -> vars(left) ++ vars(right)
+      %IR.Or{alternatives: alternatives} -> Enum.flat_map(alternatives, &bindable/1)
+      _other -> []
+    end)
+  end
+
+  # Every variable occurrence of a body, split into those outside any
+  # aggregate and those inside one.
+  defp body_vars(literals) do
+    Enum.reduce(literals, {[], []}, fn literal, {outer, counted} ->
+      {more_outer, more_counted} = literal_vars(literal)
+      {outer ++ more_outer, counted ++ more_counted}
+    end)
+  end
+
+  defp literal_vars(%IR.Atom{args: args}), do: split(IR.values(args))
+  defp literal_vars(%IR.Not{literal: literal}), do: literal_vars(literal)
+  defp literal_vars(%IR.StringConstraint{left: left, right: right}), do: split([left, right])
+  defp literal_vars(%IR.Compare{left: left, right: right}), do: split([left, right])
+
+  defp literal_vars(%IR.Or{alternatives: alternatives}),
+    do: alternatives |> Enum.concat() |> body_vars()
+
+  defp split(exprs) do
+    {Enum.flat_map(exprs, &vars/1), Enum.flat_map(exprs, &counted_vars/1)}
+  end
+
+  # The variables of an expression outside any aggregate.
+  defp vars(%IR.Var{name: name}), do: [name]
+  defp vars(%IR.BinOp{left: left, right: right}), do: vars(left) ++ vars(right)
+  defp vars(%IR.Call{args: args}), do: Enum.flat_map(args, &vars/1)
+  defp vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &vars/1)
+  defp vars(_constant_or_aggregate), do: []
+
+  defp counted_vars(%IR.Aggregate{body: body}) do
+    {outer, counted} = body_vars(body)
+    outer ++ counted
+  end
+
+  defp counted_vars(%IR.BinOp{left: left, right: right}),
+    do: counted_vars(left) ++ counted_vars(right)
+
+  defp counted_vars(%IR.Call{args: args}), do: Enum.flat_map(args, &counted_vars/1)
+  defp counted_vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &counted_vars/1)
+  defp counted_vars(_other), do: []
+
+  @spec fail(Macro.Env.t(), String.t()) :: no_return()
+  defp fail(%Macro.Env{file: file, line: line}, message), do: fail_at(file, line, message)
+
+  @spec fail_at(Path.t(), pos_integer(), String.t()) :: no_return()
+  defp fail_at(file, line, message),
+    do: raise(CompileError, file: file, line: line, description: message)
+end
