@@ -1,0 +1,462 @@
+defmodule Herbrand.IR do
+  @moduledoc """
+  A Datalog program as written, as plain data.
+
+  A `Herbrand.IR.Program` holds the program's statements in source order:
+  relation declarations, type declarations, rules, facts, directives,
+  components and their instantiations. Components stay components and
+  relation references stay as spelled (`runs.walk.reaches`); nothing is
+  instantiated or resolved here. `Herbrand.Program` does that.
+
+  ## Layout does not reach the IR
+
+  The IR holds no source position and no comment, so two programs that
+  differ only in layout or comments are equal terms. Positions and doc
+  comments live beside the program, in tables keyed by a node's `t:id/0`:
+  its path from the program's root. A path is a property of the tree's
+  shape, so it is as stable as the program itself.
+
+    * `[3]` is the fourth top-level statement;
+    * `[3, 0]` is the first statement of the component at `[3]`;
+    * `[3, {:head, 1}]` is the second head of the rule at `[3]`;
+    * `[3, {:body, 2}]` is its third body literal, and
+      `[3, {:body, 2}, {:alt, 0}, {:body, 1}]` the second literal of the
+      first alternative of the disjunction there.
+
+  ## Normal forms
+
+  A few spellings that mean the same are one term:
+
+    * a rule body is a conjunction, and a disjunction is one literal of it
+      (`Herbrand.IR.Or`), so `h :- a ; b.` and `h :- (a ; b).` are equal;
+    * a parenthesized conjunction inside a body is spliced into the
+      conjunction around it;
+    * `number` and `int32`, `symbol` and `string`, `float` and `f32`,
+      `unsigned` and `uint32` are one type each;
+    * an integer is its value whether written in decimal or hexadecimal,
+      and a string is its value whether quoted or raw;
+    * arithmetic is a tree, so parentheses that repeat the operators'
+      precedence are not kept.
+  """
+
+  @typedoc """
+  A node's path from the program's root: statement indexes (through
+  components), then steps into a rule's heads and body.
+  """
+  @type id :: [non_neg_integer() | {:head | :body | :alt, non_neg_integer()}]
+
+  @typedoc "A primitive column type, by FlowLog's canonical name."
+  @type primitive ::
+          :symbol
+          | :int8
+          | :int16
+          | :int32
+          | :int64
+          | :uint8
+          | :uint16
+          | :uint32
+          | :uint64
+          | :f32
+          | :f64
+          | :bool
+
+  @typedoc """
+  A type as a declaration names it: a primitive, a declared type by name
+  (possibly dotted, for a component instance's), or a tuple of named fields
+  written in place.
+  """
+  @type type :: primitive() | {:named, String.t()} | {:tuple, [{String.t(), type()}]}
+
+  @typedoc "A column's type: a plain type, or a lattice keeping the least or greatest value."
+  @type column_type :: type() | {:min, type()} | {:max, type()}
+
+  @typedoc "How an input relation may change between solves."
+  @type mode :: :mutable | :static | :append
+
+  @typedoc "An arithmetic operator."
+  @type arith_op ::
+          :add | :sub | :mul | :div | :mod | :pow | :band | :bor | :bxor | :bshl | :bshr | :bshru
+
+  @typedoc "A comparison operator. `:eq` binds as well as tests."
+  @type compare_op :: :eq | :ne | :lt | :le | :gt | :ge
+
+  @typedoc "An aggregate operator."
+  @type aggregate_op :: :count | :sum | :min | :max | :mean
+
+  @typedoc "A value expression."
+  @type expr ::
+          __MODULE__.Var.t()
+          | __MODULE__.Wildcard.t()
+          | __MODULE__.Int.t()
+          | __MODULE__.Str.t()
+          | __MODULE__.Float.t()
+          | __MODULE__.Bool.t()
+          | __MODULE__.BinOp.t()
+          | __MODULE__.Call.t()
+          | __MODULE__.Tuple.t()
+          | __MODULE__.Cast.t()
+          | __MODULE__.Aggregate.t()
+
+  @typedoc "One literal of a rule body."
+  @type literal ::
+          __MODULE__.Atom.t()
+          | __MODULE__.Not.t()
+          | __MODULE__.StringConstraint.t()
+          | __MODULE__.Compare.t()
+          | __MODULE__.Or.t()
+
+  @typedoc "A statement of a program or of a component's body."
+  @type statement ::
+          __MODULE__.Relation.t()
+          | __MODULE__.TypeDecl.t()
+          | __MODULE__.Rule.t()
+          | __MODULE__.Fact.t()
+          | __MODULE__.Input.t()
+          | __MODULE__.Output.t()
+          | __MODULE__.Limit.t()
+          | __MODULE__.Component.t()
+          | __MODULE__.Init.t()
+
+  defmodule Program do
+    @moduledoc "A whole program: its statements in source order, includes spliced in."
+    @enforce_keys [:statements]
+    defstruct [:statements]
+    @type t :: %__MODULE__{statements: [Herbrand.IR.statement()]}
+  end
+
+  defmodule Span do
+    @moduledoc "Where a node starts in the source: a file, and a one-based line and column."
+    @enforce_keys [:file, :line, :column]
+    defstruct [:file, :line, :column]
+    @type t :: %__MODULE__{file: Path.t(), line: pos_integer(), column: pos_integer()}
+  end
+
+  defmodule Field do
+    @moduledoc "One named, typed column of a relation."
+    @enforce_keys [:name, :type]
+    defstruct [:name, :type]
+    @type t :: %__MODULE__{name: String.t(), type: Herbrand.IR.column_type()}
+  end
+
+  defmodule Relation do
+    @moduledoc """
+    A relation declaration (`.decl`). `mode` is how an input relation may
+    change, or `nil` when the declaration does not say.
+    """
+    @enforce_keys [:name, :fields]
+    defstruct [:name, :fields, mode: nil]
+
+    @type t :: %__MODULE__{
+            name: String.t(),
+            fields: [Herbrand.IR.Field.t()],
+            mode: Herbrand.IR.mode() | nil
+          }
+  end
+
+  defmodule TypeDecl do
+    @moduledoc """
+    A type declaration (`.type`): an alias (`=`), which names a tuple type
+    or stands for another type, or a subtype (`<:`), which is distinct to a
+    type checker and the same at run time.
+    """
+    @enforce_keys [:name, :kind, :type]
+    defstruct [:name, :kind, :type]
+
+    @type t :: %__MODULE__{
+            name: String.t(),
+            kind: :alias | :subtype,
+            type: Herbrand.IR.type()
+          }
+  end
+
+  defmodule Rule do
+    @moduledoc """
+    A rule: one or more heads, each derived from the body, a conjunction of
+    literals.
+    """
+    @enforce_keys [:heads, :body]
+    defstruct [:heads, :body]
+
+    @type t :: %__MODULE__{
+            heads: [Herbrand.IR.Atom.t(), ...],
+            body: [Herbrand.IR.literal(), ...]
+          }
+  end
+
+  defmodule Fact do
+    @moduledoc "A ground fact: a relation and the constants of one row."
+    @enforce_keys [:relation, :args]
+    defstruct [:relation, :args]
+    @type t :: %__MODULE__{relation: String.t(), args: [Herbrand.IR.expr()]}
+  end
+
+  defmodule Input do
+    @moduledoc "An `.input` directive, with its parameters in the order written."
+    @enforce_keys [:relation]
+    defstruct [:relation, params: []]
+    @type t :: %__MODULE__{relation: String.t(), params: [{String.t(), String.t()}]}
+  end
+
+  defmodule Output do
+    @moduledoc "An `.output` directive, with its parameters (`filename`) in the order written."
+    @enforce_keys [:relation]
+    defstruct [:relation, params: []]
+    @type t :: %__MODULE__{relation: String.t(), params: [{String.t(), String.t()}]}
+  end
+
+  defmodule Limit do
+    @moduledoc "A `.limitsize` directive: a solve stops as the relation outgrows `rows`."
+    @enforce_keys [:relation, :rows]
+    defstruct [:relation, :rows]
+    @type t :: %__MODULE__{relation: String.t(), rows: non_neg_integer()}
+  end
+
+  defmodule Component do
+    @moduledoc """
+    A component (`.comp`): statements instantiated under a name by an
+    `Herbrand.IR.Init`. `parent` names the one component it inherits, whose
+    statements come before its own.
+    """
+    @enforce_keys [:name, :body]
+    defstruct [:name, :body, parent: nil]
+
+    @type t :: %__MODULE__{
+            name: String.t(),
+            parent: String.t() | nil,
+            body: [Herbrand.IR.statement()]
+          }
+  end
+
+  defmodule Init do
+    @moduledoc "An instantiation (`.init name = Component`), at the top level or in a component."
+    @enforce_keys [:name, :component]
+    defstruct [:name, :component]
+    @type t :: %__MODULE__{name: String.t(), component: String.t()}
+  end
+
+  defmodule Atom do
+    @moduledoc """
+    A relation applied to arguments: a rule's head, or a positive literal of
+    its body. `relation` is the reference as spelled, dotted for a member of
+    a component instance. A head's arguments are any expressions; a body
+    atom's are variables, constants and wildcards.
+    """
+    @enforce_keys [:relation, :args]
+    defstruct [:relation, :args]
+    @type t :: %__MODULE__{relation: String.t(), args: [Herbrand.IR.expr()]}
+  end
+
+  defmodule Not do
+    @moduledoc "A negated atom or a negated string constraint."
+    @enforce_keys [:literal]
+    defstruct [:literal]
+
+    @type t :: %__MODULE__{
+            literal: Herbrand.IR.Atom.t() | Herbrand.IR.StringConstraint.t()
+          }
+  end
+
+  defmodule StringConstraint do
+    @moduledoc """
+    A string test: `match(pattern, string)` (the whole string matches the
+    regular expression) or `contains(needle, haystack)`.
+    """
+    @enforce_keys [:op, :left, :right]
+    defstruct [:op, :left, :right]
+
+    @type t :: %__MODULE__{
+            op: :match | :contains,
+            left: Herbrand.IR.expr(),
+            right: Herbrand.IR.expr()
+          }
+  end
+
+  defmodule Compare do
+    @moduledoc """
+    A comparison of two expressions. With `:eq` it also binds: a variable or
+    tuple pattern on one side takes the other side's value.
+    """
+    @enforce_keys [:op, :left, :right]
+    defstruct [:op, :left, :right]
+
+    @type t :: %__MODULE__{
+            op: Herbrand.IR.compare_op(),
+            left: Herbrand.IR.expr(),
+            right: Herbrand.IR.expr()
+          }
+  end
+
+  defmodule Or do
+    @moduledoc "A disjunction: two or more alternatives, each a conjunction of literals."
+    @enforce_keys [:alternatives]
+    defstruct [:alternatives]
+    @type t :: %__MODULE__{alternatives: [[Herbrand.IR.literal(), ...], ...]}
+  end
+
+  defmodule Var do
+    @moduledoc "A variable, by name (a Doop-style `?` prefix is part of the name)."
+    @enforce_keys [:name]
+    defstruct [:name]
+    @type t :: %__MODULE__{name: String.t()}
+  end
+
+  defmodule Wildcard do
+    @moduledoc "The placeholder `_`: an atom argument or tuple component nothing reads."
+    defstruct []
+    @type t :: %__MODULE__{}
+  end
+
+  defmodule Int do
+    @moduledoc "An integer constant."
+    @enforce_keys [:value]
+    defstruct [:value]
+    @type t :: %__MODULE__{value: integer()}
+  end
+
+  defmodule Str do
+    @moduledoc "A string constant, by its value (escapes decoded)."
+    @enforce_keys [:value]
+    defstruct [:value]
+    @type t :: %__MODULE__{value: String.t()}
+  end
+
+  defmodule Float do
+    @moduledoc """
+    A floating-point constant, kept as its decimal spelling so that no
+    digit is lost between the source and the engine.
+    """
+    @enforce_keys [:text]
+    defstruct [:text]
+    @type t :: %__MODULE__{text: String.t()}
+  end
+
+  defmodule Bool do
+    @moduledoc "A boolean constant (`True` or `False`)."
+    @enforce_keys [:value]
+    defstruct [:value]
+    @type t :: %__MODULE__{value: boolean()}
+  end
+
+  defmodule BinOp do
+    @moduledoc "Arithmetic on two expressions."
+    @enforce_keys [:op, :left, :right]
+    defstruct [:op, :left, :right]
+
+    @type t :: %__MODULE__{
+            op: Herbrand.IR.arith_op(),
+            left: Herbrand.IR.expr(),
+            right: Herbrand.IR.expr()
+          }
+  end
+
+  defmodule Call do
+    @moduledoc "A function applied to values (`cat`, `to_string`, `strlen`, an external function)."
+    @enforce_keys [:name, :args]
+    defstruct [:name, :args]
+    @type t :: %__MODULE__{name: String.t(), args: [Herbrand.IR.expr()]}
+  end
+
+  defmodule Tuple do
+    @moduledoc """
+    A tuple: built from values in a head or an expression, or a pattern
+    taking a tuple apart on one side of `=` (where `_` skips a component).
+    """
+    @enforce_keys [:elements]
+    defstruct [:elements]
+    @type t :: %__MODULE__{elements: [Herbrand.IR.expr(), ...]}
+  end
+
+  defmodule Cast do
+    @moduledoc "An explicit cast (`as(value, Type)`), which a type checker reads and a solve does not."
+    @enforce_keys [:expr, :type]
+    defstruct [:expr, :type]
+    @type t :: %__MODULE__{expr: Herbrand.IR.expr(), type: Herbrand.IR.type()}
+  end
+
+  defmodule Aggregate do
+    @moduledoc """
+    A value computed over the matches of a body: `count`, which takes no
+    target, or `sum`, `min`, `max`, `mean` of a target expression.
+    """
+    @enforce_keys [:op, :body]
+    defstruct [:op, :body, target: nil]
+
+    @type t :: %__MODULE__{
+            op: Herbrand.IR.aggregate_op(),
+            target: Herbrand.IR.expr() | nil,
+            body: [Herbrand.IR.literal(), ...]
+          }
+  end
+
+  @primitives [
+    :symbol,
+    :int8,
+    :int16,
+    :int32,
+    :int64,
+    :uint8,
+    :uint16,
+    :uint32,
+    :uint64,
+    :f32,
+    :f64,
+    :bool
+  ]
+
+  @doc "Every primitive type."
+  @spec primitives() :: [primitive(), ...]
+  def primitives, do: @primitives
+
+  @doc """
+  The relation references of a body's literals, in order, with how each is
+  read: every atom, negated or not, including those inside disjunctions and
+  aggregates.
+  """
+  @spec body_references([literal()]) :: [{:positive | :negative | :aggregate, String.t()}]
+  def body_references(literals) do
+    literals |> Enum.reduce([], &literal_references(&1, :positive, &2)) |> Enum.reverse()
+  end
+
+  defp literal_references(%Atom{relation: relation, args: args}, how, acc) do
+    Enum.reduce(args, [{how, relation} | acc], &expr_references/2)
+  end
+
+  defp literal_references(%Not{literal: %Atom{} = atom}, :positive, acc),
+    do: literal_references(atom, :negative, acc)
+
+  defp literal_references(%Not{literal: literal}, how, acc),
+    do: literal_references(literal, how, acc)
+
+  defp literal_references(%StringConstraint{left: left, right: right}, _how, acc),
+    do: expr_references(right, expr_references(left, acc))
+
+  defp literal_references(%Compare{left: left, right: right}, _how, acc),
+    do: expr_references(right, expr_references(left, acc))
+
+  defp literal_references(%Or{alternatives: alternatives}, how, acc) do
+    Enum.reduce(alternatives, acc, fn literals, acc ->
+      Enum.reduce(literals, acc, &literal_references(&1, how, &2))
+    end)
+  end
+
+  defp expr_references(%Aggregate{target: target, body: body}, acc) do
+    acc = if target, do: expr_references(target, acc), else: acc
+    Enum.reduce(body, acc, &literal_references(&1, :aggregate, &2))
+  end
+
+  defp expr_references(%BinOp{left: left, right: right}, acc),
+    do: expr_references(right, expr_references(left, acc))
+
+  defp expr_references(%Call{args: args}, acc), do: Enum.reduce(args, acc, &expr_references/2)
+
+  defp expr_references(%Tuple{elements: elements}, acc),
+    do: Enum.reduce(elements, acc, &expr_references/2)
+
+  defp expr_references(%Cast{expr: expr}, acc), do: expr_references(expr, acc)
+  defp expr_references(%Var{}, acc), do: acc
+  defp expr_references(%Wildcard{}, acc), do: acc
+  defp expr_references(%Int{}, acc), do: acc
+  defp expr_references(%Str{}, acc), do: acc
+  defp expr_references(%Float{}, acc), do: acc
+  defp expr_references(%Bool{}, acc), do: acc
+end
