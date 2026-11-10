@@ -211,6 +211,32 @@ defmodule Herbrand.Dl.PrinterTest do
              """
     end
 
+    test "a subtype and a cast" do
+      source = """
+      .type func_id <: symbol
+      .decl function(id: func_id)
+      .decl named(name: symbol)
+      function(as(n, func_id)) :- named(n), as((n), symbol) != "x".
+      """
+
+      printed = printed(source)
+
+      assert printed.source =~ """
+               type func_id :: subtype(symbol)
+               relation function(id: func_id)
+               relation named(name: symbol)
+             """
+
+      assert printed.source =~ """
+               rule function(as(n, func_id)) do
+                 named(n)
+                 as(n, symbol) != "x"
+               end
+             """
+
+      assert_faithful(printed, source)
+    end
+
     test "both forms of count" do
       assert rules("""
              out(a, b) :- edge(a, b), n = count : call(_, a, _, _), count : edge(a, m) = 1, n > 0.
@@ -320,7 +346,6 @@ defmodule Herbrand.Dl.PrinterTest do
             {"n = sum x : edge(x, _)", "no spelling for this Aggregate"},
             {"n = count : { edge(x, _), one(x) }", "no spelling for this Aggregate"},
             {"n = 4 / 2", "no spelling for this BinOp"},
-            {"n = as(a, number)", "no spelling for this Cast"},
             {"n = 1.5", "no spelling for this Float"}
           ] do
         error =

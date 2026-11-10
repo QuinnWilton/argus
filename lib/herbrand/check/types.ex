@@ -15,6 +15,23 @@ defmodule Herbrand.Check.Types do
     * by name, where two named tuple types of one structure are two
       types, and a subtype is its parent's but not the reverse.
 
+  ## Nominal subtypes
+
+  `type func_id :: subtype(symbol)` is a `symbol` to the first pass and a
+  type of its own to the second, which holds FlowLog's rules:
+
+    * a variable's type is the most specific of the columns its positive
+      atoms put it in, so a `func_id` column joins a `symbol` column and
+      the variable is a `func_id`; two subtypes neither of which is the
+      other's ancestor do not meet (`H026`), in a positive atom, a
+      negated one, or a comparison of two variables (`H027`);
+    * a head column takes its own type or a subtype of it, never its
+      parent's (`H028`);
+    * a constant, arithmetic and a function's value have no nominal
+      type, and fill any column of their representation;
+    * `as(value, type)` gives a value the type named, between types of
+      one representation only (`H029`).
+
   A rule's first fault ends its check, and is returned as a
   `t:fault/0`, a diagnostic still in the rule's own terms: places are
   paths below the rule, and the caller knows where the rule is.
@@ -39,9 +56,10 @@ defmodule Herbrand.Check.Types do
   each named tuple type's component types, and each subtype's parent.
   """
   @type env :: %{
-          relations: %{String.t() => %{name: String.t(), columns: [column()]}},
-          tuples: %{tid() => [tid()]},
-          parents: %{tid() => tid()}
+          required(:relations) => %{String.t() => %{name: String.t(), columns: [column()]}},
+          required(:tuples) => %{tid() => [tid()]},
+          required(:parents) => %{tid() => tid()},
+          optional(:names) => %{String.t() => %{name: String.t(), data: data(), tid: tid()}}
         }
 
   @typedoc "A place in a rule: a path below it, and the text at fault there."
@@ -154,7 +172,7 @@ defmodule Herbrand.Check.Types do
     catch_fault(fn ->
       %{name: name, columns: columns} = columns!(rule.relation, env)
       arity!(name, columns, rule.args, rule.head, "the head")
-      rule = Map.merge(rule, %{name: name, columns: columns})
+      rule = resolve_casts(Map.merge(rule, %{name: name, columns: columns}), env)
 
       bindings = bind_atoms(rule.body, env, %{})
       bindings = bind_aggregates(rule.body, rule, env, bindings)
@@ -163,6 +181,93 @@ defmodule Herbrand.Check.Types do
       by_name(rule, env)
     end)
   end
+
+  # ---------------------------------------------------------------------------
+  # Casts name their types
+  # ---------------------------------------------------------------------------
+
+  # Every cast of a rule with its type looked up, so that a value's type
+  # can be read without the declarations: `{:resolved, type}` in place of
+  # the type as written.
+  defp resolve_casts(%{args: args, body: body, head: head} = rule, env) do
+    %{rule | args: Enum.map(args, &resolve_cast(&1, env, head)), body: resolve_body(body, env)}
+  end
+
+  defp resolve_body(body, env) do
+    Enum.map(body, fn
+      {:compare, op, left, right, path} ->
+        {:compare, op, resolve_cast(left, env, path), resolve_cast(right, env, path), path}
+
+      {:aggregate, var, op, target, inner, path} ->
+        target = target && resolve_cast(target, env, path)
+        {:aggregate, var, op, target, resolve_body(inner, env), path}
+
+      atom ->
+        atom
+    end)
+  end
+
+  defp resolve_cast(%IR.Cast{expr: inner, type: type}, env, path) do
+    case named(type, env) do
+      {:ok, resolved} ->
+        %IR.Cast{expr: resolve_cast(inner, env, path), type: {:resolved, resolved}}
+
+      {:error, unknown} ->
+        fault(%{
+          code: "H011",
+          message: "no type is named `#{unknown}`",
+          at: {path, "as"},
+          label: "the type this cast gives",
+          help: nearest(unknown, declared_types(env))
+        })
+    end
+  end
+
+  defp resolve_cast(%IR.BinOp{left: left, right: right} = op, env, path),
+    do: %{op | left: resolve_cast(left, env, path), right: resolve_cast(right, env, path)}
+
+  defp resolve_cast(%IR.Call{args: args} = call, env, path),
+    do: %{call | args: Enum.map(args, &resolve_cast(&1, env, path))}
+
+  defp resolve_cast(%IR.Tuple{elements: elements} = tuple, env, path),
+    do: %{tuple | elements: Enum.map(elements, &resolve_cast(&1, env, path))}
+
+  defp resolve_cast({:proj, tuple, index}, env, path),
+    do: {:proj, resolve_cast(tuple, env, path), index}
+
+  defp resolve_cast(other, _env, _path), do: other
+
+  defp declared_types(env),
+    do: for({_key, %{name: name}} <- Map.get(env, :names, %{}), do: name)
+
+  # A type as a cast names it, by structure and by name.
+  defp named({:named, name}, env) do
+    with :error <- Map.fetch(Map.get(env, :names, %{}), String.downcase(name)),
+         do: {:error, name}
+  end
+
+  defp named({:tuple, fields}, env) do
+    fields
+    |> Enum.reduce_while({:ok, []}, fn {_field, type}, {:ok, acc} ->
+      case named(type, env) do
+        {:ok, resolved} -> {:cont, {:ok, [resolved | acc]}}
+        {:error, _unknown} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, resolved} ->
+        resolved = Enum.reverse(resolved)
+        data = {:tuple, Enum.map(resolved, & &1.data)}
+        tid = {:inline, Enum.map(resolved, & &1.tid)}
+        {:ok, %{name: name(tid), data: data, tid: tid}}
+
+      error ->
+        error
+    end
+  end
+
+  defp named(primitive, _env) when is_atom(primitive),
+    do: {:ok, %{name: name(primitive), data: primitive, tid: primitive}}
 
   defp catch_fault(check) do
     check.()
@@ -284,6 +389,7 @@ defmodule Herbrand.Check.Types do
   def spelled(%IR.Var{name: name}), do: if(Normal.made?(name), do: nil, else: name)
   def spelled(%IR.Call{name: "cat"}), do: "<>"
   def spelled(%IR.Call{name: name}), do: name
+  def spelled(%IR.Cast{}), do: "as"
   def spelled(_other), do: nil
 
   # ---------------------------------------------------------------------------
@@ -732,10 +838,60 @@ defmodule Herbrand.Check.Types do
     end
   end
 
-  # A cast changes a value's name, never its structure.
+  # A cast names a value's type and converts nothing, so its operand is
+  # of the type's representation already. A constant takes the width the
+  # cast names.
+  defp infer(%IR.Cast{expr: inner, type: {:resolved, target}} = cast, bindings, path) do
+    case infer(inner, bindings, path) do
+      nil ->
+        nil
+
+      {:tuple, _components} = kind ->
+        # FlowLog compares a tuple's representation only when the operand
+        # is a variable or a cast: a tuple written in place is checked
+        # where it is used.
+        given =
+          case inner do
+            %IR.Var{} -> kind
+            %IR.Cast{type: {:resolved, %{data: data}}} -> data
+            _built -> target.data
+          end
+
+        if given != target.data, do: cast_fault(cast, given, target, path)
+        kind
+
+      kind ->
+        if not fits?(kind, target.data), do: cast_fault(cast, defaulted(kind), target, path)
+        target.data
+    end
+  end
+
+  # A cast whose type was never looked up is a value outside a rule.
   defp infer(%IR.Cast{expr: inner}, bindings, path), do: infer(inner, bindings, path)
   defp infer(%IR.Wildcard{}, _bindings, _path), do: nil
   defp infer(constant, _bindings, _path), do: literal_kind(constant)
+
+  @spec cast_fault(IR.Cast.t(), kind(), map(), Normal.path()) :: no_return()
+  defp cast_fault(%IR.Cast{expr: inner}, given, target, path) do
+    held =
+      if name(target.data) == target.name,
+        do: "`#{target.name}`",
+        else: "`#{target.name}`, which is a `#{name(target.data)}`"
+
+    fault(%{
+      code: "H029",
+      message: "`as` reads a `#{name(given)}` as #{held}",
+      at: {path, spelled(inner) || "as"},
+      label: "this is a `#{name(given)}`",
+      notes: [
+        "a cast names a value's type and converts nothing: it is between types of one representation"
+      ],
+      help:
+        if(target.data == :symbol and numeric?(given),
+          do: "`to_string(n)` makes a string of a number"
+        )
+    })
+  end
 
   defp argument!(arg, allowed, function, bindings, path) do
     kind = infer(arg, bindings, path)
@@ -828,6 +984,7 @@ defmodule Herbrand.Check.Types do
   # structure meeting at a variable, a comparison or a head column.
   defp by_name(rule, env) do
     bindings = name_atoms(rule.body, env, %{})
+    bindings = name_extremes(rule.body, env, bindings)
     name_body(rule.body, env, bindings)
 
     for {arg, column} <- Enum.zip(rule.args, rule.columns) do
@@ -836,6 +993,9 @@ defmodule Herbrand.Check.Types do
           :ok
 
         {found, expected} ->
+          if nominal?(found, env) or nominal?(expected, env),
+            do: narrowing!(arg, found, expected, rule, column, env)
+
           fault(%{
             code: "H019",
             message:
@@ -870,9 +1030,16 @@ defmodule Herbrand.Check.Types do
     case bindings do
       %{^var => first} ->
         case meet(first.type, column.tid, env) do
-          nil -> disagree!(var, first, use)
-          type when bind? -> Map.put(bindings, var, %{first | type: type})
-          _type -> bindings
+          nil ->
+            if nominal?(first.type, env) or nominal?(column.tid, env),
+              do: siblings!(var, first, use, env),
+              else: disagree!(var, first, use)
+
+          type when bind? ->
+            Map.put(bindings, var, %{first | type: type})
+
+          _type ->
+            bindings
         end
 
       _unbound when bind? ->
@@ -899,6 +1066,8 @@ defmodule Herbrand.Check.Types do
         r = single(right, env, bindings)
 
         if l != nil and r != nil and meet(l, r, env) == nil do
+          if nominal?(l, env) or nominal?(r, env), do: compared!(left, right, l, r, path, env)
+
           fault(%{
             code: "H015",
             message: "a `#{name(l)}` is compared with a `#{name(r)}`",
@@ -915,7 +1084,151 @@ defmodule Herbrand.Check.Types do
     end)
   end
 
+  # The least or greatest of one value is one of the values, and has its
+  # type; a count or a sum is a new number, of no nominal type. An
+  # aggregate inside another is named first, since a target may read it.
+  defp name_extremes(body, env, bindings) do
+    Enum.reduce(body, bindings, fn
+      {:aggregate, var, op, target, inner, path}, bindings ->
+        bindings = name_extremes(inner, env, bindings)
+
+        with true <- op in [:min, :max] and target != nil,
+             type when type != nil <- single(target, env, bindings) do
+          Map.put(bindings, var, %{type: type, path: path, relation: "#{op}", column: "value"})
+        else
+          _no_identity -> bindings
+        end
+
+      _other, bindings ->
+        bindings
+    end)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Nominal subtypes
+  # ---------------------------------------------------------------------------
+
+  defp nominal?(tid, env), do: is_map_key(env.parents, tid)
+
+  defp root(tid, env) do
+    case env.parents do
+      %{^tid => parent} -> root(parent, env)
+      _root -> tid
+    end
+  end
+
+  @spec siblings!(String.t(), map(), map(), env()) :: no_return()
+  defp siblings!(var, first, later, env) do
+    fault(%{
+      code: "H026",
+      message:
+        "two nominal types meet in `#{var}`: `#{name(first.type)}` and `#{name(later.type)}`",
+      at: {later.path, var},
+      label: "`#{var}` is `#{name(later.type)}` here (`#{later.relation}.#{later.column}`)",
+      labels: [
+        {{first.path, var},
+         "`#{var}` is `#{name(first.type)}` here (`#{first.relation}.#{first.column}`)"}
+      ],
+      notes: [same_representation(first.type, later.type, env)],
+      help: relate(first.type, later.type, var, env)
+    })
+  end
+
+  @spec compared!(Normal.value(), Normal.value(), tid(), tid(), Normal.path(), env()) ::
+          no_return()
+  defp compared!(left, right, l, r, path, env) do
+    fault(%{
+      code: "H027",
+      message: "`#{name(l)}` is compared with `#{name(r)}`",
+      at: {path, spelled(left) || spelled(right)},
+      label: "this is `#{name(l)}`",
+      labels:
+        if(spelled(left) && spelled(right),
+          do: [{{path, spelled(right)}, "and this `#{name(r)}`"}],
+          else: []
+        ),
+      notes: [same_representation(l, r, env)],
+      help: relate(l, r, spelled(left) || "x", env)
+    })
+  end
+
+  @spec narrowing!(Normal.value(), tid(), tid(), map(), column(), env()) :: no_return()
+  defp narrowing!(arg, found, expected, rule, column, env) do
+    token = spelled(arg)
+    value = if is_struct(arg, IR.Var), do: token, else: "x"
+
+    {notes, help} =
+      if widens?(expected, found, env) do
+        {[
+           "every `#{name(expected)}` is a `#{name(found)}`, and not every `#{name(found)}` is a `#{name(expected)}`"
+         ],
+         "read `#{value}` from a column that is `#{name(expected)}`, or write " <>
+           "`as(#{value}, #{name(expected)})` if it is one"}
+      else
+        {[same_representation(found, expected, env)], relate(found, expected, value, env)}
+      end
+
+    fault(%{
+      code: "H028",
+      message:
+        "`#{name(found)}` is derived where `#{rule.name}.#{column.name}` holds `#{name(expected)}`",
+      at: {rule.head, token},
+      label: "this is `#{name(found)}`",
+      notes: notes,
+      help: help
+    })
+  end
+
+  defp same_representation(a, b, env) do
+    case {root(a, env), root(b, env)} do
+      {same, same} ->
+        "`#{name(a)}` and `#{name(b)}` are both `#{name(same)}` values and are different " <>
+          "types: a column of one never joins a column of the other"
+
+      {_one, _other} ->
+        "`#{name(a)}` and `#{name(b)}` are different types"
+    end
+  end
+
+  # How to go from one nominal type to the other: through a relation the
+  # program declares with a column of each, when there is one (which of
+  # them is meant is the author's to say), or by a cast.
+  defp relate(a, b, value, env) do
+    cast = "or, if the one value is meant as both, write `as(#{value}, #{name(b)})`"
+    both = "a column of `#{name(a)}` and a column of `#{name(b)}`"
+
+    case relating(a, b, env) do
+      [] ->
+        "join through a relation that has #{both} to go from one to the other; #{cast}"
+
+      [relation] ->
+        "`#{relation}` has #{both}: join through it to go from one to the other; #{cast}"
+
+      relations ->
+        "#{listed(relations)} each have #{both}: join through the one that relates them " <>
+          "as you mean; #{cast}"
+    end
+  end
+
+  defp listed(relations) do
+    {last, first} = List.pop_at(Enum.map(relations, &"`#{&1}`"), -1)
+    Enum.join(first, ", ") <> " and " <> last
+  end
+
+  # A few relations holding both types, the narrowest first: a small
+  # relation is the likelier to say how the two relate.
+  defp relating(a, b, env) do
+    candidates =
+      for {_key, %{name: relation, columns: columns}} <- env.relations,
+          Enum.any?(columns, &(&1.tid == a)) and Enum.any?(columns, &(&1.tid == b)),
+          do: {length(columns), relation}
+
+    candidates |> Enum.sort() |> Enum.take(3) |> Enum.map(&elem(&1, 1))
+  end
+
   # The named type of a value that is one variable, cast or component.
+  defp single(%IR.Cast{type: {:resolved, %{tid: tid}}}, _env, _bindings), do: tid
+
   defp single(%IR.Var{name: name}, _env, bindings) do
     case bindings do
       %{^name => %{type: type}} -> type

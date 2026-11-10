@@ -52,7 +52,10 @@ defmodule Herbrand.Rules do
       the relation's, not a function's.
     * `type Name :: record(field: type, ...)` — a named type. A name is
       written as the program declares it: `EtsTable`, or `ets_table`.
-      `type Name :: subtype(number)` declares a nominal subtype.
+      `type func_id :: subtype(symbol)` declares a nominal subtype: the
+      same values as its parent's, and a type of its own. A column of
+      one subtype never joins a column of another, and takes a value of
+      its parent only through `as/2`.
     * `input name`, `output name`, `output name, file: "rows.csv"`,
       `limit name, rows`.
     * `rule head do ... end` — one body literal per line. `rule head, do:
@@ -89,7 +92,9 @@ defmodule Herbrand.Rules do
   concatenates; `to_string(x)`, `strlen(x)` (a count of characters) and
   any other function by name; `{a, b}` builds a tuple or takes one apart,
   where `_` skips a component; `count(atom(...))` counts an atom's
-  matches, as in `n = count(edge(from: f))`.
+  matches, as in `n = count(edge(from: f))`; `as(x, type)` is `x` read
+  as another type of the same representation, which a nominal subtype
+  needs where two of them meet on purpose (`v = as(f, instr_id)`).
 
   ## What is checked here
 
@@ -840,6 +845,9 @@ defmodule Herbrand.Rules do
   defp expr({:count, _meta, [counted]}, env),
     do: %IR.Aggregate{op: :count, body: [atom(counted, env)]}
 
+  defp expr({:as, _meta, [value, type]}, env),
+    do: %IR.Cast{expr: expr(value, env), type: type(type, env)}
+
   defp expr({:<<>>, _meta, _parts} = ast, env),
     do: fail(env, "a string is a constant; `#{Macro.to_string(ast)}` interpolates (use `<>`)")
 
@@ -931,6 +939,7 @@ defmodule Herbrand.Rules do
   defp vars(%IR.BinOp{left: left, right: right}), do: vars(left) ++ vars(right)
   defp vars(%IR.Call{args: args}), do: Enum.flat_map(args, &vars/1)
   defp vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &vars/1)
+  defp vars(%IR.Cast{expr: inner}), do: vars(inner)
   defp vars(_constant_or_aggregate), do: []
 
   defp counted_vars(%IR.Aggregate{body: body}) do
@@ -943,6 +952,7 @@ defmodule Herbrand.Rules do
 
   defp counted_vars(%IR.Call{args: args}), do: Enum.flat_map(args, &counted_vars/1)
   defp counted_vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &counted_vars/1)
+  defp counted_vars(%IR.Cast{expr: inner}), do: counted_vars(inner)
   defp counted_vars(_other), do: []
 
   @spec fail(Macro.Env.t(), String.t()) :: no_return()

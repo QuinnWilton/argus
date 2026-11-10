@@ -447,6 +447,35 @@ defmodule Herbrand.RulesTest do
              ] = rule.body
     end
 
+    test "a cast names a declared type or a primitive, in a head and in a body" do
+      rule =
+        body("""
+        rule a(as(x, func_id), n) do
+          b(x, m)
+          n = as(m + 1, int64)
+          as(x, Site) != x
+        end
+        """)
+
+      assert [%IR.Atom{args: [%IR.Cast{expr: %IR.Var{name: "x"}, type: {:named, "func_id"}}, _]}] =
+               rule.heads
+
+      assert [
+               _,
+               %IR.Compare{right: %IR.Cast{expr: %IR.BinOp{op: :add}, type: :int64}},
+               %IR.Compare{left: %IR.Cast{type: {:named, "Site"}}}
+             ] = rule.body
+    end
+
+    test "a cast binds nothing, and reads what it holds" do
+      assert compile_error("""
+             rule a(as(x, func_id)) do
+               b(y)
+               y = as(y, func_id)
+             end
+             """) =~ "the head's variable `x` is bound by no literal"
+    end
+
     test "disjunctions, with conjunctions inside and a disjunction as an alternative" do
       rule =
         body("""

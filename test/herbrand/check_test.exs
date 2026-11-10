@@ -602,6 +602,394 @@ defmodule Herbrand.CheckTest do
      .decl unit()
      unit().
      .output unit
+     """},
+    {"subtype joins its parent, and the variable is the subtype", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl ofn(f: func_id)
+     ofn(f) :- s(f, _), func(f).
+     outs(f) :- ofn(f).
+     """},
+    {"subtype widens into its parent's column", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(f) :- func(f).
+     """},
+    {"parent into a subtype's column", ~w[H028], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl ofn(f: func_id)
+     ofn(a) :- s(a, _).
+     outs(f) :- ofn(f).
+     """},
+    {"parent into a subtype's column in a dead rule", ~w[H028], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl ofn(f: func_id)
+     ofn(a) :- s(a, _).
+     """},
+    {"parent cast into a subtype's column", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl ofn(f: func_id)
+     ofn(as(a, func_id)) :- s(a, _).
+     outs(f) :- ofn(f).
+     """},
+    {"sibling subtypes join", ~w[H026], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(x) :- func(x), ins(x, _, _).
+     """},
+    {"sibling subtypes join in a negated atom", ~w[H026], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(x) :- func(x), !ins(x, _, _).
+     """},
+    {"sibling subtypes set equal", ~w[H027], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(x) :- func(x), y = x, ins(y, _, _).
+     """},
+    {"sibling subtypes in one head", ~w[H028], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl oi(i: instr_id)
+     oi(f) :- func(f).
+     outs(i) :- oi(i).
+     """},
+    {"sibling subtype cast into a head", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl oi(i: instr_id)
+     oi(as(f, instr_id)) :- func(f).
+     outs(i) :- oi(i).
+     """},
+    {"sibling subtypes compared", ~w[H027], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(f) :- func(f), ins(i, _, _), f = i.
+     """},
+    {"sibling subtypes ordered", ~w[H027], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(f) :- func(f), ins(i, _, _), f < i.
+     """},
+    {"subtype compared with its parent", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(f) :- func(f), s(a, _), f != a.
+     """},
+    {"sibling compared through a cast", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(f) :- func(f), ins(i, _, _), f = as(i, func_id).
+     """},
+    {"cast to a sibling compared with the first", ~w[H027], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(f) :- func(f), ins(i, _, _), i = as(i, func_id).
+     """},
+    {"string constant in a subtype's column", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(i) :- ins(i, "main/0", _).
+     """},
+    {"string constant in a subtype's head", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl ofn(f: func_id)
+     ofn("main/0") :- s(_, _).
+     outs(f) :- ofn(f).
+     """},
+    {"fact of a subtype's relation", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl ofn(f: func_id)
+     ofn("main/0").
+     outs(f) :- ofn(f).
+     """},
+    {"built string into a subtype's column", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl ofn(f: func_id)
+     ofn(cat(a, "/0")) :- s(a, _).
+     outs(f) :- ofn(f).
+     """},
+    {"integer constant against a number subtype", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(i) :- ins(i, _, 3).
+     """},
+    {"string constant against a number subtype", ~w[H013], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(i) :- ins(i, _, "three").
+     """},
+    {"number subtype compared with a constant and added to", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     out(l, n) :- ins(_, _, l), l > 2, n = l + 1.
+     """},
+    {"arithmetic on a subtype has no nominal type", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl ol(l: label)
+     ol(l + 1) :- ins(_, _, l).
+     out(l, l) :- ol(l).
+     """},
+    {"number into a number subtype's column", ~w[H028], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl ol(l: label)
+     ol(x) :- e(x, _).
+     out(l, l) :- ol(l).
+     """},
+    {"cast across representations", ~w[H029], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(f) :- func(f), ins(_, _, l), f = as(l, func_id).
+     """},
+    {"cast of a constant across representations", ~w[H029], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(f) :- func(f), f = as(1, func_id).
+     """},
+    {"cast to an undeclared type", ~w[H011], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     outs(f) :- func(f), f = as(f, nowhere).
+     """},
+    {"the least of a subtype keeps it", ~w[H028], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .type slot <: number
+     .decl os(s: slot)
+     os(m) :- func(_), m = min l : ins(_, _, l).
+     out(s, s) :- os(s).
+     """},
+    {"the least of a subtype into its own column", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl ol(l: label)
+     ol(m) :- func(_), m = min l : ins(_, _, l).
+     out(l, l) :- ol(l).
+     """},
+    {"a count into a number subtype's column", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .decl ol(l: label)
+     ol(n) :- func(_), n = count : ins(_, _, _).
+     out(l, l) :- ol(l).
+     """},
+    {"subtype of a subtype widens to both", ~w[], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .type entry_id <: func_id
+     .decl en(f: entry_id) mutable
+     .input en
+     .decl ofn(f: func_id)
+     ofn(f) :- en(f).
+     outs(f) :- ofn(f), en(f).
+     """},
+    {"subtype of a subtype against its uncle", ~w[H026], ~w[],
+     ~S"""
+     .type func_id <: symbol
+     .type instr_id <: symbol
+     .type label <: number
+     .decl func(f: func_id) mutable
+     .input func
+     .decl ins(i: instr_id, f: func_id, l: label) mutable
+     .input ins
+     .type entry_id <: func_id
+     .decl en(f: entry_id) mutable
+     .input en
+     outs(f) :- en(f), ins(f, _, _).
      """}
   ]
 

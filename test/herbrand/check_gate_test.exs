@@ -8,6 +8,11 @@ defmodule Herbrand.CheckGateTest do
     * **FlowLog is the oracle.** One mutation of a real program at a
       time (`Herbrand.Test.Mutate`), the checker reports an error if and
       only if FlowLog refuses the mutated program.
+    * **Nominal subtypes are judged as FlowLog judges them.** The
+      mutations that change how subtypes meet (two arguments of
+      different types swapped, a column declared as another type, a cast
+      added or dropped) are made to the real programs and, every place
+      they apply, to a small program of subtypes and casts.
     * **It is quick.** Linking and checking every program takes a
       fraction of the time one solve does.
   """
@@ -16,6 +21,7 @@ defmodule Herbrand.CheckGateTest do
   use ExUnitProperties
 
   alias Herbrand.Check
+  alias Herbrand.Dl.Parser
   alias Herbrand.Link
   alias Herbrand.Test.Mutate
   alias Herbrand.Test.Oracle
@@ -26,6 +32,66 @@ defmodule Herbrand.CheckGateTest do
   # components, lattices, tuples, counts and limits.
   @drawn ~w[stage0.dl values.dl points_to.dl analyses/effects.dl analyses/exposure.dl
             analyses/state_machine.dl analyses/ets.dl]
+
+  # Subtypes of both roots, a tuple type over them, and every place a
+  # cast can stand: a head, a comparison, an aggregate's value, around
+  # another cast.
+  @nominal """
+  .type func_id <: symbol
+  .type instr_id <: symbol
+  .type label <: number
+  .type Site = (func: func_id, instr: instr_id)
+
+  .decl function(id: func_id, name: symbol) mutable
+  .decl instruction(id: instr_id, func: func_id, idx: number) mutable
+  .decl jump(from: instr_id, target: label) mutable
+  .decl label_at(func: func_id, label: label, instr: instr_id) mutable
+  .decl named(name: symbol) mutable
+  .input function
+  .input instruction
+  .input jump
+  .input label_at
+  .input named
+
+  .decl entry(func: func_id, instr: instr_id)
+  .decl any_id(id: symbol)
+  .decl as_function(id: func_id)
+  .decl site(s: Site)
+  .decl site_func(func: func_id)
+  .decl first_label(func: func_id, label: label)
+  .decl last_index(func: func_id, idx: number)
+  .decl far(instr: instr_id, n: number)
+  .decl labelled(instr: instr_id, label: label)
+  .decl same(a: instr_id, b: instr_id)
+  .decl crossed(instr: instr_id)
+  .decl unnamed(func: func_id)
+  .decl out(id: symbol, n: number)
+  .output out
+  .output site_func
+  .output same
+  .output labelled
+
+  entry(f, i) :- instruction(i, f, 0).
+  any_id(f) :- function(f, _).
+  any_id(i) :- instruction(i, _, _).
+  as_function(as(n, func_id)) :- named(n).
+  as_function(f) :- function(f, _), named(m), f = as(m, func_id).
+  site((f, i)) :- entry(f, i).
+  site_func(f) :- site(s), s = (f, _), as_function(f).
+  first_label(f, l) :- function(f, _), l = min x : label_at(f, x, _).
+  last_index(f, n) :- function(f, _), n = max x : instruction(_, f, x).
+  far(i, n) :- jump(i, l), n = l + 1.
+  far(i, as(l, number)) :- jump(i, l).
+  labelled(i, as(n, label)) :- far(i, n).
+  labelled(i, l) :- label_at(f, l, i), first_label(f, l).
+  same(a, b) :- instruction(a, f, _), instruction(b, f, _), a != b.
+  crossed(i) :- instruction(i, _, _), function(f, _), as(i, func_id) = f.
+  crossed(i) :- instruction(i, _, _), as(as(i, symbol), func_id) = "main".
+  unnamed(f) :- function(f, n), !named(n), crossed(i), i = as(f, instr_id).
+  out(i, n) :- far(i, n), crossed(i).
+  out(f, n) :- last_index(f, n), unnamed(f).
+  out(x, 0) :- any_id(x).
+  """
 
   setup_all do
     linked =
@@ -143,6 +209,50 @@ defmodule Herbrand.CheckGateTest do
 
       assert Enum.any?(verdicts, fn {_agree, accepted?, _what} -> accepted? end)
       assert Enum.any?(verdicts, fn {_agree, accepted?, _what} -> not accepted? end)
+    end
+
+    test "a program of subtypes and casts is accepted by both", %{tool: tool, tmp_dir: dir} do
+      program = Parser.parse_string!(@nominal).program
+      assert Oracle.compare(tool, program, Path.join(dir, "nominal.dl")) == :agree
+      assert Oracle.herbrand(program) == :accept
+    end
+
+    test "every nominal mutation of it is judged as FlowLog judges it", %{
+      tool: tool,
+      tmp_dir: dir
+    } do
+      program = Parser.parse_string!(@nominal).program
+
+      cases =
+        for kind <- Mutate.nominal_kinds(),
+            pick <- 0..79,
+            {:ok, what, mutated} <- [Mutate.mutate(program, kind, pick)],
+            uniq: true,
+            do: {kind, what, mutated}
+
+      verdicts =
+        cases
+        |> Enum.with_index()
+        |> Task.async_stream(
+          fn {{kind, what, mutated}, index} ->
+            path = Path.join(dir, "nominal-#{kind}-#{index}.dl")
+            {kind, what, Oracle.compare(tool, mutated, path), Oracle.herbrand(mutated) == :accept}
+          end,
+          timeout: 120_000,
+          max_concurrency: System.schedulers_online()
+        )
+        |> Enum.map(fn {:ok, verdict} -> verdict end)
+
+      assert for(
+               {_kind, what, disagreement, _accepted?} when disagreement != :agree <- verdicts,
+               do: {what, disagreement}
+             ) == []
+
+      # Each kind makes programs FlowLog accepts and programs it refuses.
+      for kind <- Mutate.nominal_kinds() do
+        of_kind = for {^kind, _what, _agree, accepted?} <- verdicts, do: accepted?
+        assert true in of_kind and false in of_kind, "#{kind} gives one verdict only"
+      end
     end
 
     property "a random mutation is an error if and only if FlowLog refuses it",

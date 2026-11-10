@@ -24,9 +24,21 @@ defmodule Herbrand.Test.Mutate do
     :change_arity
   ]
 
-  @doc "Every kind of mutation."
+  # The kinds that are about nominal subtypes. `:drop_cast` applies only
+  # to a program that holds a cast.
+  @nominal [:swap_subtypes, :retype_column, :add_cast, :drop_cast]
+
+  @doc "Every kind of mutation that any program takes."
   @spec kinds() :: [atom(), ...]
   def kinds, do: @kinds
+
+  @doc """
+  The kinds that change how nominal subtypes meet: two arguments of
+  different types swapped, a column declared as another type, a cast
+  added, a cast dropped.
+  """
+  @spec nominal_kinds() :: [atom(), ...]
+  def nominal_kinds, do: @nominal
 
   @doc """
   The program with one mutation of `kind` made, and what was changed, or
@@ -34,7 +46,7 @@ defmodule Herbrand.Test.Mutate do
   """
   @spec mutate(IR.Program.t(), atom(), non_neg_integer()) ::
           {:ok, String.t(), IR.Program.t()} | :none
-  def mutate(%IR.Program{} = program, kind, pick) when kind in @kinds do
+  def mutate(%IR.Program{} = program, kind, pick) when kind in @kinds or kind in @nominal do
     case sites(kind, program) do
       [] ->
         :none
@@ -123,6 +135,30 @@ defmodule Herbrand.Test.Mutate do
 
   defp sites(kind, program) when kind in [:swap_arguments, :negate_atom] do
     for {_id, %IR.Rule{} = rule} = site <- statements(program), atoms(rule, kind) != [], do: site
+  end
+
+  defp sites(:swap_subtypes, program) do
+    declared = declared(program)
+
+    for {[_], %IR.Rule{} = rule} = site <- statements(program),
+        typed_swaps(rule, declared) != [],
+        do: site
+  end
+
+  defp sites(:retype_column, program) do
+    for {[_], %IR.Relation{fields: fields}} = site <- statements(program),
+        Enum.any?(fields, &scalar?/1),
+        do: site
+  end
+
+  defp sites(:add_cast, program) do
+    for {[_], %IR.Rule{} = rule} = site <- statements(program), castable(rule) != [], do: site
+  end
+
+  defp sites(:drop_cast, program) do
+    for {_id, %IR.Rule{} = rule} = site <- statements(program),
+        leaves(rule, &cast?/1) != [],
+        do: site
   end
 
   defp sites(kind, program) when kind in [:undeclared_relation, :change_arity] do
@@ -233,6 +269,73 @@ defmodule Herbrand.Test.Mutate do
      %{rule | body: body}}
   end
 
+  defp change(:swap_subtypes, {_id, %IR.Rule{} = rule}, program, pick) do
+    {place, one, other} = choose(typed_swaps(rule, declared(program)), pick, :swap)
+    atom = atom_at(rule, place)
+
+    args =
+      atom.args
+      |> List.replace_at(one, Enum.at(atom.args, other))
+      |> List.replace_at(other, Enum.at(atom.args, one))
+
+    {"arguments #{one} and #{other} of `#{atom.relation}`, of different types, in " <>
+       "#{describe(rule)} are swapped", put_atom(rule, place, %{atom | args: args})}
+  end
+
+  defp change(:retype_column, {_id, %IR.Relation{fields: fields} = relation}, program, pick) do
+    scalar = for {field, index} <- Enum.with_index(fields), scalar?(field), do: index
+    index = choose(scalar, pick, :column)
+    field = Enum.at(fields, index)
+
+    case type_names(program) -- [field.type] do
+      [] ->
+        :none
+
+      others ->
+        type = choose(others, pick, :type)
+        fields = List.replace_at(fields, index, %{field | type: type})
+
+        {"`#{relation.name}.#{field.name}` is declared #{inspect(type)}, not " <>
+           "#{inspect(field.type)}", %{relation | fields: fields}}
+    end
+  end
+
+  defp change(:add_cast, {_id, %IR.Rule{} = rule}, program, pick) do
+    place = choose(castable(rule), pick, :value)
+    type = choose(type_names(program) ++ [:int64], pick, :type)
+    cast = fn value -> %IR.Cast{expr: value, type: type} end
+
+    rule =
+      case place do
+        {:head, head, arg} ->
+          atom = Enum.at(rule.heads, head)
+          atom = %{atom | args: List.update_at(atom.args, arg, cast)}
+          %{rule | heads: List.replace_at(rule.heads, head, atom)}
+
+        {:body, literal, side} ->
+          compare = Enum.at(rule.body, literal)
+          compare = Map.update!(compare, side, cast)
+          %{rule | body: List.replace_at(rule.body, literal, compare)}
+      end
+
+    {"a value of #{describe(rule)} at #{inspect(place)} is cast to #{inspect(type)}", rule}
+  end
+
+  defp change(:drop_cast, {_id, %IR.Rule{} = rule}, _program, pick) do
+    target = :erlang.phash2({pick, :leaf}, length(leaves(rule, &cast?/1)))
+
+    {rule, _seen} =
+      map_leaves(rule, 0, fn leaf, seen ->
+        cond do
+          not cast?(leaf) -> {leaf, seen}
+          seen == target -> {leaf.expr, seen + 1}
+          true -> {leaf, seen + 1}
+        end
+      end)
+
+    {"cast #{target} of #{describe(rule)} is dropped", rule}
+  end
+
   defp change(:undeclared_relation, {_id, statement}, _program, pick) do
     retarget(statement, pick, "is read as `nowhere_declared`", fn atom ->
       %{atom | relation: "nowhere_declared"}
@@ -289,6 +392,74 @@ defmodule Herbrand.Test.Mutate do
         %IR.Atom{args: [_, _ | _] = args} <- [unwrap(literal)],
         length(Enum.uniq(args)) > 1,
         do: index
+  end
+
+  # Each top-level relation's column types, by its name.
+  defp declared(%IR.Program{statements: statements}) do
+    for %IR.Relation{name: name, fields: fields} <- statements,
+        into: %{},
+        do: {name, Enum.map(fields, & &1.type)}
+  end
+
+  # Every type a column may be declared: the program's own types and the
+  # primitives its subtypes are of.
+  defp type_names(%IR.Program{statements: statements}) do
+    for(%IR.TypeDecl{name: name} <- statements, do: {:named, name}) ++ [:symbol, :int32]
+  end
+
+  defp scalar?(%IR.Field{type: type}), do: is_atom(type) or match?({:named, _}, type)
+
+  defp cast?(%struct{}), do: struct == IR.Cast
+
+  # Every pair of arguments of one atom whose columns are declared with
+  # different types, one of them a named type: `{place, one, other}`.
+  defp typed_swaps(%IR.Rule{heads: heads, body: body}, declared) do
+    in_head = for {atom, index} <- Enum.with_index(heads), do: {{:head, index}, atom}
+
+    in_body =
+      for {literal, index} <- Enum.with_index(body),
+          atom = unwrap(literal),
+          atom != nil,
+          do: {{:body, index}, atom}
+
+    for {place, %IR.Atom{relation: relation, args: args}} <- in_head ++ in_body,
+        types = Map.get(declared, relation, []),
+        length(types) == length(args),
+        {one_type, one} <- Enum.with_index(types),
+        {other_type, other} <- Enum.with_index(types),
+        one < other and one_type != other_type,
+        match?({:named, _}, one_type) or match?({:named, _}, other_type),
+        Enum.at(args, one) != Enum.at(args, other),
+        do: {place, one, other}
+  end
+
+  defp atom_at(%IR.Rule{heads: heads}, {:head, index}), do: Enum.at(heads, index)
+  defp atom_at(%IR.Rule{body: body}, {:body, index}), do: unwrap(Enum.at(body, index))
+
+  defp put_atom(%IR.Rule{heads: heads} = rule, {:head, index}, atom),
+    do: %{rule | heads: List.replace_at(heads, index, atom)}
+
+  defp put_atom(%IR.Rule{body: body} = rule, {:body, index}, atom) do
+    literal = rewrap(Enum.at(body, index), atom)
+    %{rule | body: List.replace_at(body, index, literal)}
+  end
+
+  # The values of a rule a cast can wrap: a head's variable, and a
+  # variable that is one side of a comparison. An atom's argument is a
+  # variable or a constant, never a cast.
+  defp castable(%IR.Rule{heads: heads, body: body}) do
+    in_head =
+      for {%IR.Atom{args: args}, head} <- Enum.with_index(heads),
+          {%IR.Var{}, arg} <- Enum.with_index(args),
+          do: {:head, head, arg}
+
+    in_body =
+      for {%IR.Compare{} = compare, literal} <- Enum.with_index(body),
+          side <- [:left, :right],
+          is_struct(Map.fetch!(compare, side), IR.Var),
+          do: {:body, literal, side}
+
+    in_head ++ in_body
   end
 
   defp unwrap(%IR.Atom{} = atom), do: atom

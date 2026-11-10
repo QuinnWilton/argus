@@ -304,6 +304,91 @@ defmodule Herbrand.CheckDiagnosticsTest do
         │
         ╰─────
           help: an `int64` column holds it
+     """},
+    {"two nominal types meeting in one variable, with the relation that relates them", Swapped,
+     [
+       {"lib/rules/code/swapped.ex",
+        ~S"""
+        defmodule Herbrand.CheckDiagnosticsTest.Swapped do
+          use Herbrand.Rules
+
+          type func_id :: subtype(symbol)
+          type instr_id :: subtype(symbol)
+
+          relation function(id: func_id, name: symbol), mode: :mutable
+          input function
+
+          relation instruction(id: instr_id, func: func_id, op: symbol), mode: :mutable
+          input instruction
+
+          relation call_site(site: instr_id, callee: func_id), mode: :mutable
+          input call_site
+
+          relation named_callee(name: symbol)
+          output named_callee
+
+          rule named_callee(n) do
+            call_site(site: f)
+            function(id: f, name: n)
+          end
+        end
+        """}
+     ],
+     ~S"""
+     error[H026]: two nominal types meet in `f`: `instr_id` and `func_id`
+        ╭─[lib/rules/code/swapped.ex:21:18]
+        │
+     18 │
+     19 │   rule named_callee(n) do
+     20 │     call_site(site: f)
+        •                     ┬
+        •                     ╰── `f` is `instr_id` here (`call_site.site`)
+     21 │     function(id: f, name: n)
+        •                  ┬
+        •                  ╰── `f` is `func_id` here (`function.id`)
+     22 │   end
+     23 │ end
+        │
+        ╰─────
+          note: `instr_id` and `func_id` are both `symbol` values and are different types: a column of one never joins a column of the other
+          help: `call_site` and `instruction` each have a column of `instr_id` and a column of `func_id`: join through the one that relates them as you mean; or, if the one value is meant as both, write `as(f, func_id)`
+     """},
+    {"a parent's value derived into a subtype's column", Narrowed,
+     [
+       {"lib/rules/code/narrowed.ex",
+        ~S"""
+        defmodule Herbrand.CheckDiagnosticsTest.Narrowed do
+          use Herbrand.Rules
+
+          type func_id :: subtype(symbol)
+
+          relation export(module: symbol, name: symbol), mode: :mutable
+          input export
+
+          relation entry(func: func_id)
+          output entry
+
+          rule entry(n) do
+            export(name: n)
+          end
+        end
+        """}
+     ],
+     ~S"""
+     error[H028]: `symbol` is derived where `entry.func` holds `func_id`
+        ╭─[lib/rules/code/narrowed.ex:12:14]
+        │
+     10 │   output entry
+     11 │
+     12 │   rule entry(n) do
+        •              ┬
+        •              ╰── this is `symbol`
+     13 │     export(name: n)
+     14 │   end
+        │
+        ╰─────
+          note: every `func_id` is a `symbol`, and not every `symbol` is a `func_id`
+          help: read `n` from a column that is `func_id`, or write `as(n, func_id)` if it is one
      """}
   ]
 

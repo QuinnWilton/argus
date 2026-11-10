@@ -83,7 +83,7 @@ defmodule Herbrand.Dl.Printer do
   A name that is not an Elixir identifier in its place, a disjunction
   whose first alternative is itself a lone disjunction (Elixir reads
   `(a or b) or c` as `a or b or c`), and the parts of FlowLog's grammar
-  the surface has no spelling for yet (casts, floats, aggregates other
+  the surface has no spelling for yet (floats, aggregates other
   than a count of one atom, arithmetic beyond `+ - *`, directive
   parameters other than an output's file). Each raises
   `Herbrand.Dl.Printer.Error`. A variable named by a word Elixir reserves
@@ -999,6 +999,9 @@ defmodule Herbrand.Dl.Printer do
 
   defp expr(%IR.Aggregate{op: :count, target: nil, body: [%IR.Atom{} = atom]}, _floor, ctx, line),
     do: ["count(", atom(atom, ctx, line), ")"]
+
+  defp expr(%IR.Cast{expr: inner, type: type}, _floor, ctx, line),
+    do: ["as(", expr(inner, 0, ctx, line), ", ", type(type, ctx, line), ")"]
 
   defp expr(%struct{}, _floor, ctx, line) do
     what = struct |> Module.split() |> List.last()

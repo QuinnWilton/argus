@@ -30,7 +30,10 @@ defmodule Herbrand.Check do
       wide for its column; `H015` a comparison, `H016` arithmetic and
       `H017` a function call over the wrong types; `H018` a tuple of the
       wrong shape; `H019` a head value of the wrong type; `H025` an
-      aggregate of what is not a number.
+      aggregate of what is not a number. Of nominal subtypes: `H026` two
+      of them meeting in one variable; `H027` two of them compared;
+      `H028` a head column given its parent type or another subtype;
+      `H029` a cast between types of different representations.
     * **Safety** (`Herbrand.Check.Safety`) — `H030` a head variable and
       `H031` a negated or compared variable that nothing binds; `H032` a
       rule with no positive atom; `H033` a `_` where a value is needed;
@@ -201,7 +204,13 @@ defmodule Herbrand.Check do
   defp flat(flat, ctx) do
     {types, type_faults} = types(flat.types, ctx)
     {relations, broken, relation_faults} = relations(flat.relations, types, ctx)
-    env = %{relations: relations, tuples: types.tuples, parents: types.parents}
+
+    env = %{
+      relations: relations,
+      tuples: types.tuples,
+      parents: types.parents,
+      names: types.names
+    }
 
     {io, directive_faults} = directives(flat, relations, ctx)
     {entries, rule_faults} = rules(flat.rules, env, broken, ctx)
