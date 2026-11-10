@@ -76,7 +76,26 @@ defmodule Herbrand.Dl.Lexer do
   """
   @spec tokenize(String.t()) :: {[token()], comments()}
   def tokenize(source) when is_binary(source) do
-    lex(source, %{source: source, line: 1, line_start: 0, offset: 0, blank: true}, [], %{})
+    {tokens, comments, _trailing} = scan(source)
+    {tokens, comments}
+  end
+
+  @doc """
+  The tokens and stand-alone comments of `source` (`tokenize/1`), and the
+  comments that follow a token on its line, by line number too. A printer
+  that keeps every comment needs both.
+  """
+  @spec scan(String.t()) :: {[token()], comments(), comments()}
+  def scan(source) when is_binary(source) do
+    {tokens, {own, trailing}} =
+      lex(
+        source,
+        %{source: source, line: 1, line_start: 0, offset: 0, blank: true},
+        [],
+        {%{}, %{}}
+      )
+
+    {tokens, own, trailing}
   end
 
   @doc "The one-based column, in characters, of a position in `source`."
@@ -197,7 +216,14 @@ defmodule Herbrand.Dl.Lexer do
 
   defp comment(rest, marker, st, acc, comments) do
     {text, rest} = take(rest, &(&1 != ?\n))
-    comments = if st.blank, do: Map.put(comments, st.line, comment_text(text)), else: comments
+    {own, trailing} = comments
+    said = comment_text(text)
+
+    comments =
+      if st.blank,
+        do: {Map.put(own, st.line, said), trailing},
+        else: {own, Map.put(trailing, st.line, said)}
+
     lex(rest, advance(st, marker + byte_size(text)), acc, comments)
   end
 

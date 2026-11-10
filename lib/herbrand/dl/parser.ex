@@ -7,19 +7,27 @@ defmodule Herbrand.Dl.Parsed do
     * `docs` — the comment lines that stand directly above a statement, by
       the statement's id, joined by newlines and without their markers;
     * `files` — the files read, as absolute paths in the order first met:
-      the program itself, then each included file, depth first.
+      the program itself, then each included file, depth first;
+    * `ends` — the line each statement's last token is on, by the
+      statement's id;
+    * `comments` — when one file is read alone (`includes: :keep`), every
+      comment of it by line, without its marker: `{:own, text}` for one
+      that stands alone on its line and `{:trailing, text}` for one that
+      follows a token. Empty for a whole program.
   """
 
   alias Herbrand.IR
 
   @enforce_keys [:program, :spans, :docs, :files]
-  defstruct [:program, :spans, :docs, :files]
+  defstruct [:program, :spans, :docs, :files, ends: %{}, comments: %{}]
 
   @type t :: %__MODULE__{
           program: IR.Program.t(),
           spans: %{IR.id() => IR.Span.t()},
           docs: %{IR.id() => String.t()},
-          files: [Path.t()]
+          files: [Path.t()],
+          ends: %{IR.id() => pos_integer()},
+          comments: %{pos_integer() => {:own | :trailing, String.t()}}
         }
 end
 
@@ -41,6 +49,11 @@ defmodule Herbrand.Dl.Parser do
   second time, by any spelling of its path, is skipped; a file that
   includes itself, directly or not, is an error. The result is one
   program, so a name may be used in one file and declared in another.
+
+  With `includes: :keep` one file is read alone: each directive stays in
+  place as a `Herbrand.IR.Include` holding the path as spelled, no other
+  file is opened, and the file's comments are returned with it. That is
+  the form a printer works from, one file to one unit.
 
   ## Parentheses
 
@@ -109,27 +122,40 @@ defmodule Herbrand.Dl.Parser do
     "extern" => "an `.extern` function declaration"
   }
 
-  @doc """
-  Parses the program at `path` and every file it includes.
+  @typedoc """
+  Options of the parsing functions:
+
+    * `:includes` — `:splice` (the default) reads every included file into
+      the one program; `:keep` reads this file alone and leaves each
+      directive as a `Herbrand.IR.Include`;
+    * `:file` — for text, the name it goes by in spans and errors, and the
+      file its includes are relative to (default `"nofile"`, which resolves
+      includes against the current directory).
   """
-  @spec parse_file(Path.t()) :: {:ok, Parsed.t()} | {:error, ParseError.t()}
-  def parse_file(path) do
-    {:ok, parse_file!(path)}
+  @type option :: {:includes, :splice | :keep} | {:file, Path.t()}
+
+  @doc """
+  Parses the program at `path` and every file it includes, or with
+  `includes: :keep` that file alone.
+  """
+  @spec parse_file(Path.t(), [option()]) :: {:ok, Parsed.t()} | {:error, ParseError.t()}
+  def parse_file(path, opts \\ []) do
+    {:ok, parse_file!(path, opts)}
   rescue
     error in ParseError -> {:error, error}
   end
 
   @doc """
-  Parses the program at `path` and every file it includes, raising
-  `Herbrand.Dl.ParseError` when one does not parse or cannot be read.
+  Parses the file at `path` (`parse_file/2`), raising
+  `Herbrand.Dl.ParseError` when it does not parse or cannot be read.
   """
-  @spec parse_file!(Path.t()) :: Parsed.t()
-  def parse_file!(path) do
+  @spec parse_file!(Path.t(), [option()]) :: Parsed.t()
+  def parse_file!(path, opts \\ []) do
     path = Path.expand(path)
 
     case File.read(path) do
       {:ok, source} ->
-        parse_root(source, path)
+        parse_root(source, path, includes(opts))
 
       {:error, reason} ->
         raise ParseError,
@@ -140,16 +166,8 @@ defmodule Herbrand.Dl.Parser do
     end
   end
 
-  @doc """
-  Parses program text.
-
-  ## Options
-
-    * `:file` — the name the text goes by in spans and errors, and the
-      file its includes are relative to (default `"nofile"`, which resolves
-      includes against the current directory).
-  """
-  @spec parse_string(String.t(), keyword()) :: {:ok, Parsed.t()} | {:error, ParseError.t()}
+  @doc "Parses program text, with the options of `t:option/0`."
+  @spec parse_string(String.t(), [option()]) :: {:ok, Parsed.t()} | {:error, ParseError.t()}
   def parse_string(source, opts \\ []) do
     {:ok, parse_string!(source, opts)}
   rescue
@@ -157,32 +175,53 @@ defmodule Herbrand.Dl.Parser do
   end
 
   @doc "Parses program text (`parse_string/2`), raising `Herbrand.Dl.ParseError`."
-  @spec parse_string!(String.t(), keyword()) :: Parsed.t()
+  @spec parse_string!(String.t(), [option()]) :: Parsed.t()
   def parse_string!(source, opts \\ []) when is_binary(source) do
-    parse_root(source, Path.expand(Keyword.get(opts, :file, "nofile")))
+    parse_root(source, Path.expand(Keyword.get(opts, :file, "nofile")), includes(opts))
   end
 
-  defp parse_root(source, path) do
-    walk = %{done: MapSet.new(), stack: [path], files: [path]}
+  defp includes(opts) do
+    case Keyword.get(opts, :includes, :splice) do
+      mode when mode in [:splice, :keep] -> mode
+      other -> raise ArgumentError, "`:includes` is `:splice` or `:keep`, not #{inspect(other)}"
+    end
+  end
+
+  defp parse_root(source, path, includes) do
+    walk = %{done: MapSet.new(), stack: [path], files: [path], includes: includes, comments: %{}}
     {entries, walk} = parse_source(source, path, walk)
-    {spans, docs} = tables(entries, [], {%{}, %{}})
+    {spans, docs, ends} = tables(entries, [], {%{}, %{}, %{}})
 
     %Parsed{
       program: %IR.Program{statements: Enum.map(entries, &elem(&1, 0))},
       spans: spans,
       docs: docs,
-      files: Enum.reverse(walk.files)
+      files: Enum.reverse(walk.files),
+      ends: ends,
+      comments: walk.comments
     }
   end
 
   # One file's statements, each with what the IR leaves out (`entry/4`),
   # the statements of the files it includes in place of their directives.
   defp parse_source(source, file, walk) do
-    {tokens, comments} = Lexer.tokenize(source)
-    statements(tokens, %{file: file, source: source, comments: comments}, walk, [])
+    {tokens, own, trailing} = Lexer.scan(source)
+
+    walk =
+      if walk.includes == :keep,
+        do: %{walk | comments: comments(own, trailing)},
+        else: walk
+
+    statements(tokens, %{file: file, source: source, comments: own}, walk, [])
   rescue
     error in ParseError ->
       reraise %{error | file: error.file || file}, __STACKTRACE__
+  end
+
+  # A line holds one comment: it runs to the line's end.
+  defp comments(own, trailing) do
+    own = Map.new(own, fn {line, text} -> {line, {:own, text}} end)
+    Enum.reduce(trailing, own, fn {line, text}, acc -> Map.put(acc, line, {:trailing, text}) end)
   end
 
   # ---------------------------------------------------------------------------
@@ -193,14 +232,29 @@ defmodule Herbrand.Dl.Parser do
 
   defp statements(ts, ctx, walk, acc) do
     case statement(ts, ctx, :program) do
+      {:include, path, pos, rest} when walk.includes == :keep ->
+        entry = ended(entry(%IR.Include{unit: path}, ctx, pos), ts, rest)
+        statements(rest, ctx, walk, [entry | acc])
+
       {:include, path, pos, ts} ->
         {entries, walk} = include(path, pos, ctx, walk)
         statements(ts, ctx, walk, Enum.reverse(entries, acc))
 
-      {entry, ts} ->
-        statements(ts, ctx, walk, [entry | acc])
+      {entry, rest} ->
+        statements(rest, ctx, walk, [ended(entry, ts, rest) | acc])
     end
   end
+
+  # The entry with the line of its statement's last token: the token of
+  # `ts` just before `rest` begins.
+  defp ended({statement, meta}, ts, [{_, _, {_, _, stop, _}} | _]),
+    do: {statement, Map.put(meta, :stop, last_line(ts, stop))}
+
+  defp last_line([{_, _, {line, _, _, _}}, {_, _, {_, _, start, _}} | _], stop)
+       when start >= stop,
+       do: line
+
+  defp last_line([_ | ts], stop), do: last_line(ts, stop)
 
   defp include(spelled, pos, ctx, walk) do
     path = Path.expand(spelled, Path.dirname(ctx.file))
@@ -232,8 +286,8 @@ defmodule Herbrand.Dl.Parser do
     do: fail(ctx, pos, "the component's `{` is never closed")
 
   defp members(ts, ctx, acc) do
-    {entry, ts} = statement(ts, ctx, :component)
-    members(ts, ctx, [entry | acc])
+    {entry, rest} = statement(ts, ctx, :component)
+    members(rest, ctx, [ended(entry, ts, rest) | acc])
   end
 
   # A `.` with a word right after it opens a directive.
@@ -929,16 +983,17 @@ defmodule Herbrand.Dl.Parser do
   defp tables(entries, prefix, tables) do
     entries
     |> Enum.with_index()
-    |> Enum.reduce(tables, fn {{_statement, meta}, index}, {spans, docs} ->
+    |> Enum.reduce(tables, fn {{_statement, meta}, index}, {spans, docs, ends} ->
       id = prefix ++ [index]
       docs = if meta.doc, do: Map.put(docs, id, meta.doc), else: docs
-      child_tables(meta.children, id, {Map.put(spans, id, meta.span), docs})
+      ends = Map.put(ends, id, meta.stop)
+      child_tables(meta.children, id, {Map.put(spans, id, meta.span), docs, ends})
     end)
   end
 
   defp child_tables(nil, _id, tables), do: tables
 
-  defp child_tables(%{heads: heads, body: body}, id, {spans, docs}) do
+  defp child_tables(%{heads: heads, body: body}, id, {spans, docs, ends}) do
     spans =
       heads
       |> Enum.with_index()
@@ -946,7 +1001,7 @@ defmodule Herbrand.Dl.Parser do
         Map.put(spans, id ++ [{:head, index}], span)
       end)
 
-    {literal_spans(body, id, spans), docs}
+    {literal_spans(body, id, spans), docs, ends}
   end
 
   defp child_tables(members, id, tables) when is_list(members), do: tables(members, id, tables)
