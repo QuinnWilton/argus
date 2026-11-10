@@ -428,17 +428,14 @@ defmodule Argus.Rules.Clientlib.Calls do
   # `reaches_sync_dependency`.
 
   @doc "The tag of the sync call at `id`, \"any\" when its message has none."
-  relation sent_tag(id: instr_id, func: func_id, tag: symbol)
+  relation sent_tag(id: instr_id, func: func_id, tag: symbol), prefer: [by: [:id, :func]]
 
   rule sent_tag(id, f, tag) do
     sync_call_site(id: id, caller_func: f)
     call_tag(id: id, caller: f, kind: "call", tag: tag)
   end
 
-  rule sent_tag(id, f, "any") do
-    sync_call_site(id: id, caller_func: f)
-    not call_tag(id: id, caller: f, kind: "call")
-  end
+  rule sent_tag(id, f, "any"), tier: 1, do: sync_call_site(id: id, caller_func: f)
 
   @doc """
   A direct wait with its request tag and site. Use an empty site for site-less wrapper
@@ -495,17 +492,14 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   @doc "The tag of the cast at `id`, \"any\" when its message has none."
-  relation cast_sent_tag(id: instr_id, func: func_id, tag: symbol)
+  relation cast_sent_tag(id: instr_id, func: func_id, tag: symbol), prefer: [by: [:id, :func]]
 
   rule cast_sent_tag(id, f, tag) do
     async_cast_site(id: id, caller_func: f)
     call_tag(id: id, caller: f, kind: "cast", tag: tag)
   end
 
-  rule cast_sent_tag(id, f, "any") do
-    async_cast_site(id: id, caller_func: f)
-    not call_tag(id: id, caller: f, kind: "cast")
-  end
+  rule cast_sent_tag(id, f, "any"), tier: 1, do: async_cast_site(id: id, caller_func: f)
 
   @doc """
   A cast's target and message tag at its own site. Use an empty site when func has no
