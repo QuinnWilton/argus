@@ -55,7 +55,13 @@ defmodule Herbrand.BoundaryTest do
           Herbrand.Rules,
           Herbrand.Link,
           Herbrand.Link.Origins,
-          Herbrand.Diagnostic
+          Herbrand.Check,
+          Herbrand.Check.Normal,
+          Herbrand.Check.Types,
+          Herbrand.Check.Safety,
+          Herbrand.Check.Stratify,
+          Herbrand.Diagnostic,
+          Mix.Tasks.Compile.Herbrand
         ],
         do: assert(module in modules)
   end

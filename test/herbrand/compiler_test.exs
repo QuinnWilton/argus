@@ -1,0 +1,253 @@
+defmodule Mix.Tasks.Compile.HerbrandTest do
+  @moduledoc """
+  The `:herbrand` compiler through the real chain: `mix compile` in a
+  project written to a temporary directory, `:elixir` building its rule
+  modules and `:herbrand` checking the program they make.
+
+  The Mix project stack and the working directory are VM-wide, so the
+  project is compiled in this module's peer (`Argus.Test.Peer`), which
+  finds the compiler on the code path it was started with, as a project
+  depending on Herbrand would.
+  """
+
+  use ExUnit.Case, async: true
+  use Argus.Test.Peer
+
+  alias Argus.Test.Fixture
+  alias Argus.Test.Peer
+  alias Mix.Tasks.Compile.Herbrand, as: Compiler
+
+  @moduletag :project
+  @moduletag :tmp_dir
+  @moduletag timeout: 300_000
+
+  @edges """
+  defmodule HerbrandFixture.Edges do
+    use Herbrand.Rules
+
+    relation edge(from: symbol, to: symbol), mode: :mutable
+    input edge
+    relation weight(from: symbol, rows: number), mode: :mutable
+    input weight
+  end
+  """
+
+  @reach """
+  defmodule HerbrandFixture.Reach do
+    use Herbrand.Rules
+
+    include HerbrandFixture.Edges
+
+    relation reaches(from: symbol, to: symbol)
+    output reaches
+
+    rule reaches(f, t), do: edge(f, t)
+
+    rule reaches(f, t) do
+      reaches(f, m)
+      edge(m, t)
+    end
+  end
+  """
+
+  @program """
+  defmodule HerbrandFixture.Reachability do
+    use Herbrand.Program, entry: HerbrandFixture.Reach
+  end
+  """
+
+  setup_all do
+    %{peer: Peer.start!()}
+  end
+
+  # A project of its own for each test: `Mix.Project.in_project/3` keeps
+  # a project by its app, and a peer keeps the modules it compiled.
+  setup %{tmp_dir: dir, test: test} do
+    tag = :erlang.phash2(test)
+    app = :"herbrand_fixture_#{tag}"
+    rename = &String.replace(&1, "HerbrandFixture", "HerbrandFixture#{tag}")
+
+    File.mkdir_p!(Path.join(dir, "lib"))
+
+    File.write!(Path.join(dir, "mix.exs"), """
+    defmodule HerbrandFixture#{tag}.MixProject do
+      use Mix.Project
+
+      def project do
+        [
+          app: #{inspect(app)},
+          version: "0.1.0",
+          elixir: "~> 1.18",
+          compilers: Mix.compilers() ++ [:herbrand],
+          deps: []
+        ]
+      end
+    end
+    """)
+
+    File.write!(Path.join(dir, "lib/edges.ex"), rename.(@edges))
+    File.write!(Path.join(dir, "lib/reach.ex"), rename.(@reach))
+    File.write!(Path.join(dir, "lib/program.ex"), rename.(@program))
+
+    %{
+      project: {app, dir},
+      rename: rename,
+      program: Module.concat(["HerbrandFixture#{tag}", "Reachability"]),
+      reach: Path.join(dir, "lib/reach.ex")
+    }
+  end
+
+  defp in_project(peer, {app, dir}, fun) do
+    Peer.run(peer, fn -> Mix.Project.in_project(app, dir, fn _module -> fun.() end) end)
+  end
+
+  # `mix compile`, with what the `:herbrand` compiler said and printed.
+  defp compile! do
+    {{status, diagnostics}, stderr} = Fixture.compile_io!()
+    {status, Enum.filter(diagnostics, &(&1.compiler_name == "herbrand")), stderr}
+  end
+
+  # Every edit here changes the file's size, which the Elixir compiler
+  # reads as a change whatever the file's time says.
+  defp edit!(path, content), do: File.write!(path, content)
+
+  defp checks(program), do: Compiler.entries()[program].checks
+
+  test "a clean compile reports nothing, and a second does no checking", ctx do
+    %{peer: peer, project: project, program: program} = ctx
+
+    in_project(peer, project, fn ->
+      assert {:ok, [], ""} = compile!()
+      assert %{^program => %{checks: 1, diagnostics: [], digests: digests}} = Compiler.entries()
+      assert map_size(digests) == 2
+
+      assert [manifest] = Compiler.manifests()
+      assert File.regular?(manifest)
+      written = File.stat!(manifest).mtime
+
+      assert {:noop, [], ""} = compile!()
+      assert checks(program) == 1
+      assert File.stat!(manifest).mtime == written
+    end)
+  end
+
+  test "a rule's error is a compiler diagnostic at its file and line, and fails the build", ctx do
+    %{peer: peer, project: project, program: program, reach: reach, rename: rename} = ctx
+
+    in_project(peer, project, fn ->
+      assert {:ok, [], ""} = compile!()
+
+      broken = String.replace(rename.(@reach), "edge(m, t)", "edge(m, t)\n    weight(t, m)")
+      edit!(reach, broken)
+
+      assert {:error, [diagnostic], printed} = compile!()
+
+      assert %Mix.Task.Compiler.Diagnostic{
+               severity: :error,
+               compiler_name: "herbrand",
+               position: {14, 15},
+               span: {14, 16}
+             } = diagnostic
+
+      assert diagnostic.file == Path.join(File.cwd!(), "lib/reach.ex")
+      assert diagnostic.message =~ "[H012] field types disagree: `m` is a `number` here"
+
+      assert printed =~ "error[H012]: field types disagree"
+      assert printed =~ "lib/reach.ex:14:15"
+      assert printed =~ "`m` is a `symbol` here (`reaches.to`)"
+      assert checks(program) == 2
+
+      # The error stands until the rule changes: the build fails again,
+      # and nothing is checked or printed again.
+      assert {:error, [^diagnostic], ""} = compile!()
+      assert checks(program) == 2
+
+      edit!(reach, rename.(@reach))
+      assert {:ok, [], ""} = compile!()
+      assert checks(program) == 3
+    end)
+  end
+
+  test "editing a rule module rechecks, and an edit that changes no statement does not", ctx do
+    %{peer: peer, project: project, program: program, reach: reach, rename: rename} = ctx
+
+    in_project(peer, project, fn ->
+      assert {:ok, [], ""} = compile!()
+      before = Compiler.entries()[program].digests
+
+      # A comment where a blank line was: the module is compiled again
+      # and is the same statements on the same lines.
+      edit!(
+        reach,
+        String.replace(
+          rename.(@reach),
+          "\n\n  rule reaches(f, t), do",
+          "\n  # Base.\n  rule reaches(f, t), do"
+        )
+      )
+
+      assert {_compiled, [], ""} = compile!()
+      assert checks(program) == 1
+      assert Compiler.entries()[program].digests == before
+
+      edit!(reach, String.replace(rename.(@reach), "edge(m, t)", "edge(m, t)\n    edge(t, m)"))
+      assert {:ok, [], ""} = compile!()
+      assert checks(program) == 2
+      refute Compiler.entries()[program].digests == before
+    end)
+  end
+
+  test "a warning is reported on every run and fails nothing", ctx do
+    %{peer: peer, project: project, program: program, reach: reach, rename: rename} = ctx
+
+    in_project(peer, project, fn ->
+      edit!(
+        reach,
+        String.replace(
+          rename.(@reach),
+          "  rule reaches(f, t), do: edge(f, t)\n",
+          "  rule reaches(f, t), do: edge(f, t)\n  rule edge(t, f), do: reaches(f, t)\n"
+        )
+      )
+
+      assert {:ok, [warning], printed} = compile!()
+      assert %{severity: :warning, position: {10, 8}} = warning
+      assert warning.message =~ "[H052] this rule derives `edge`, which is an input"
+      assert printed =~ "warning[H052]"
+
+      assert {:noop, [^warning], ""} = compile!()
+      assert checks(program) == 1
+    end)
+  end
+
+  test "--force checks again, and clean forgets", ctx do
+    %{peer: peer, project: project, program: program} = ctx
+
+    in_project(peer, project, fn ->
+      assert {:ok, [], ""} = compile!()
+      assert {:ok, []} = Compiler.run(["--force"])
+      assert checks(program) == 2
+
+      assert :ok = Compiler.clean()
+      assert Compiler.entries() == %{}
+      refute File.exists?(hd(Compiler.manifests()))
+
+      assert {:ok, []} = Compiler.run([])
+      assert checks(program) == 1
+    end)
+  end
+
+  test "modules that do not link are an error at the include", ctx do
+    %{peer: peer, project: project, program: program, reach: reach, rename: rename} = ctx
+
+    in_project(peer, project, fn ->
+      edit!(reach, String.replace(rename.(@reach), "Edges", "Nowhere"))
+
+      assert {:error, [diagnostic], printed} = compile!()
+      assert diagnostic.message =~ "[H006]"
+      assert diagnostic.message =~ "which is not a rule module"
+      assert printed =~ "error[H006]"
+      assert %{digests: nil, checks: 1} = Compiler.entries()[program]
+    end)
+  end
+end
