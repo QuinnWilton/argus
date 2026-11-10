@@ -115,6 +115,11 @@ exclude =
       [{:flowlog, true} | exclude]
   end
 
+# A test that runs Soufflé itself (`@tag :souffle`) holds a fixture's
+# saved rows to the Soufflé installed here. Where there is none the
+# fixture's rows are still what the engines are held to.
+exclude = if System.find_executable("souffle"), do: exclude, else: [:souffle | exclude]
+
 # `ARGUS_TEST_TIMINGS=N` prints the N slowest tests as they ran beside the
 # others (`Argus.Test.Timings`), as CI's log does: `mix test --slowest`
 # measures another run, one test at a time with no timeout.

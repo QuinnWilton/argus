@@ -1,0 +1,164 @@
+// Spike 1, the direct evaluation: three groups of rules in the shape the Nx package
+// writes them (records, ADTs, nil), over inputs of symbols and numbers only.
+.type Factors = [factor: symbol, rest: Factors]
+.type Context = Canonical {function: symbol} | Called {site: symbol, caller: Context}
+.type Value = Tensor {factors: Factors} | Integer {n: number} | Opaque {path: symbol}
+
+.decl factor_at(list: symbol, index: number, factor: symbol)
+.input factor_at
+.decl list_length(list: symbol, length: number)
+.input list_length
+.decl product_in(left: symbol, right: symbol)
+.input product_in
+.decl chain_call(caller: symbol, site: symbol, callee: symbol)
+.input chain_call
+.decl forwarding_site(site: symbol)
+.input forwarding_site
+.decl entry(function: symbol)
+.input entry
+.decl int_in(name: symbol, n: number)
+.input int_in
+.decl tensor_in(name: symbol, list: symbol)
+.input tensor_in
+.decl opaque_in(name: symbol, path: symbol)
+.input opaque_in
+
+// ── A. A cons list built from indexed facts, then merged in order (the package's
+//       `factors_merged`, tensor_shapes.dl:2233, with its demand and its bound of 6).
+.decl suffix(list: symbol, index: number, factors: Factors)
+suffix(list, length, nil) :- list_length(list, length).
+suffix(list, index, [factor, rest]) :- suffix(list, index + 1, rest), factor_at(list, index, factor).
+.decl named(list: symbol, factors: Factors)
+named(list, factors) :- suffix(list, 0, factors).
+
+.decl factors_merge_demand(left: Factors, right: Factors)
+factors_merge_demand(left, right) :- product_in(a, b), named(a, left), named(b, right).
+factors_merge_demand(rest, [other, others]) :-
+  factors_merge_demand([one, rest], [other, others]),
+  one <= other.
+factors_merge_demand([one, rest], others) :-
+  factors_merge_demand([one, rest], [other, others]),
+  one > other.
+
+.decl factors_length_demand(factors: Factors)
+factors_length_demand(right) :- factors_merge_demand(nil, right).
+factors_length_demand(left) :- factors_merge_demand(left, nil).
+factors_length_demand(rest) :- factors_length_demand([_, rest]).
+factors_length_demand(factors) :- value_of(_, $Tensor(factors)).
+
+.decl factors_length(factors: Factors, length: number)
+factors_length(nil, 0) :- factors_length_demand(nil).
+factors_length([factor, rest], length + 1) :-
+  factors_length_demand([factor, rest]),
+  factors_length(rest, length).
+
+.decl factors_merged(left: Factors, right: Factors, merged: Factors, length: number)
+factors_merged(nil, right, right, length) :- factors_merge_demand(nil, right), factors_length(right, length).
+factors_merged([one, rest], nil, [one, rest], length) :- factors_merge_demand([one, rest], nil), factors_length([one, rest], length).
+factors_merged([one, rest], [other, others], [one, merged], length + 1) :-
+  factors_merge_demand([one, rest], [other, others]),
+  one <= other,
+  factors_merged(rest, [other, others], merged, length),
+  length < 6.
+factors_merged([one, rest], [other, others], [other, merged], length + 1) :-
+  factors_merge_demand([one, rest], [other, others]),
+  one > other,
+  factors_merged([one, rest], others, merged, length),
+  length < 6.
+
+// Spelling, so that the answer is symbols and numbers.
+.decl spell_demand(factors: Factors)
+spell_demand(merged) :- product_in(a, b), named(a, left), named(b, right), factors_merged(left, right, merged, _).
+spell_demand(rest) :- spell_demand([_, rest]).
+.decl spelled(factors: Factors, text: symbol)
+spelled(nil, "") :- spell_demand(nil).
+spelled([factor, rest], cat(factor, cat("*", text))) :- spell_demand([factor, rest]), spelled(rest, text).
+
+.decl product_out(left: symbol, right: symbol, text: symbol, length: number)
+.output product_out
+product_out(a, b, text, length) :-
+  product_in(a, b), named(a, left), named(b, right),
+  factors_merged(left, right, merged, length), spelled(merged, text).
+
+// ── B. A context pushed at each call, bounded by depth (the package's `invocation`
+//       and `context_depth`, tensor_shapes.dl:1333 and :1480).
+.decl deepest_context(depth: number)
+deepest_context(5).
+
+.decl active(context: Context, function: symbol)
+active($Canonical(function), function) :- entry(function).
+active(context, function) :- invocation(_, _, function, context).
+
+.decl context_depth(context: Context, depth: number)
+context_depth($Canonical(function), 0) :- active($Canonical(function), function).
+context_depth($Called(site, context), depth + 1) :-
+  invocation(context, site, _, $Called(site, context)),
+  !forwarding_site(site),
+  context_depth(context, depth).
+context_depth($Called(site, context), depth) :-
+  invocation(context, site, _, $Called(site, context)),
+  forwarding_site(site),
+  context_depth(context, depth).
+
+.decl invocation(context: Context, site: symbol, callee: symbol, callee_context: Context)
+invocation(context, site, callee, $Called(site, context)) :-
+  active(context, function),
+  chain_call(function, site, callee),
+  context_depth(context, depth),
+  deepest_context(limit),
+  depth < limit.
+invocation(context, site, callee, $Called(site, context)) :-
+  active(context, function),
+  chain_call(function, site, callee),
+  forwarding_site(site),
+  context_depth(context, _).
+
+.decl cut_off(context: Context, site: symbol)
+cut_off(context, site) :-
+  active(context, function),
+  chain_call(function, site, _),
+  !forwarding_site(site),
+  context_depth(context, limit),
+  deepest_context(limit).
+
+.decl context_spelled(context: Context, text: symbol)
+context_spelled($Canonical(function), function) :- active($Canonical(function), function).
+context_spelled($Called(site, caller), cat(site, cat("<", text))) :-
+  active($Called(site, caller), _),
+  context_spelled(caller, text).
+
+.decl active_out(context: symbol, function: symbol, depth: number)
+.output active_out
+active_out(text, function, depth) :- active(context, function), context_spelled(context, text), context_depth(context, depth).
+.decl cut_off_out(context: symbol, site: symbol)
+.output cut_off_out
+cut_off_out(text, site) :- cut_off(context, site), context_spelled(context, text).
+
+// ── C. A value of several shapes, matched (the package's `value_of` and its readers).
+.decl value_of(name: symbol, value: Value)
+value_of(name, $Integer(n)) :- int_in(name, n).
+value_of(name, $Tensor(factors)) :- tensor_in(name, list), named(list, factors).
+value_of(name, $Opaque(path)) :- opaque_in(name, path).
+value_of(name, $Opaque("")) :- tensor_in(name, list), !list_length(list, _).
+
+.decl rank_out(name: symbol, rank: number)
+.output rank_out
+rank_out(name, rank) :- value_of(name, $Tensor(factors)), factors_length(factors, rank).
+.decl known_out(name: symbol)
+.output known_out
+known_out(name) :- value_of(name, value), value != $Opaque("").
+.decl scalar_out(name: symbol, n: number)
+.output scalar_out
+scalar_out(name, n) :- value_of(name, $Integer(n)).
+.decl first_two_out(name: symbol, first: symbol, second: symbol)
+.output first_two_out
+first_two_out(name, first, second) :- value_of(name, value), value = $Tensor([first, [second, _]]).
+.decl never_anonymous_out(name: symbol)
+.output never_anonymous_out
+never_anonymous_out(name) :- value_of(name, _), !value_of(name, $Opaque("")).
+.decl same_value_out(left: symbol, right: symbol)
+.output same_value_out
+same_value_out(left, right) :- value_of(left, value), value_of(right, value), left < right.
+.decl unit_out(name: symbol)
+.output unit_out
+unit_out(name) :- value_of(name, $Tensor(nil)).
