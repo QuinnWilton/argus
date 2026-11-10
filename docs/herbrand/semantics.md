@@ -10,10 +10,10 @@ cases in `Herbrand.Conformance`, which name the ids they test, and a test
 holds the two lists to each other. The cases run against the reference engine
 and against FlowLog.
 
-A rule here is normative. Where FlowLog's generic engine does something else
-today, the rule carries a line that starts **FlowLog today**, and the section
-"Where FlowLog differs" lists them all. Every statement about FlowLog was
-established by reading the fork and by running a program against it.
+A rule here is normative. Where FlowLog does something else today, the rule
+carries a line that starts **FlowLog today**, and the section "Where FlowLog
+differs" lists them all. Every statement about FlowLog was established by
+reading the fork and by running a program against it.
 
 The program meant is one `Herbrand.Check` accepts. A program it refuses has no
 meaning.
@@ -91,14 +91,6 @@ binding when every literal does:
 <a id="rule.heads"></a>For every binding the body holds for, each head derives the row its arguments
 evaluate to. A rule with several heads means the same as one rule for each
 head, each with the whole body. A head's arguments are expressions.
-
-**FlowLog today.** FlowLog first makes one rule for each head and each
-alternative, and in each writes a bound value in place of its variable. A
-value that such a rule's head and other literals do not read is never
-computed there. So in `out(x) :- w(x, v), n = 10 / v.` the division by zero
-drops no row; with the heads `first(x), second(n)` it drops none for `first`;
-and with `(n > 100 ; v >= 0)` after it, it drops none for the second
-alternative.
 
 ### Negation
 
@@ -325,11 +317,7 @@ output.
 - When several relations pass their limits, which one the answer names is not
   specified, and neither is the number of rows it reports.
 
-**FlowLog today.** FlowLog counts a relation's changes as they flow, and a
-lattice value that replaces another is counted beside it until the other is
-taken away. A lattice relation that is exactly at its limit therefore reaches
-it when a value improves. A FlowLog engine that a limit stopped refuses every
-later commit.
+A FlowLog engine that a limit stopped refuses every later commit.
 
 ## Inputs and outputs
 
@@ -349,8 +337,6 @@ error, which says the program or its inputs could not be solved.
 | Point | The rule | FlowLog today |
 | --- | --- | --- |
 | Integer overflow | No value, so no row | Wraps |
-| A partial function in a binding nothing reads | No value, so no row | Never computed, so the row is derived |
-| A lattice relation at its limit | Counted by key | Reaches its limit when a value improves |
 | A lattice read that is not monotone | Refused by the checker | Accepted; may not terminate |
 
 ## What the reference engine leaves out

@@ -2809,24 +2809,58 @@ fn build_head<'scope, T>(
     // loop, every iteration's changes, which sum to its rows so far.
     let bound = match watch.limit(head.relation, stratum) {
         None => bound,
-        Some((index, rows)) => {
-            let monitor = Arc::clone(&watch.monitor);
-            bound.inspect(move |(_, _, diff)| {
-                let held = monitor.rows[index]
-                    .fetch_add(i64::from(*diff), std::sync::atomic::Ordering::Relaxed)
-                    + i64::from(*diff);
+        Some((index, rows)) => counted(bound, Arc::clone(&watch.monitor), index, rows),
+    };
+    env.bind(head.relation, bound);
+}
+
+/// `collection`, its changes added to the rows `monitor` holds at
+/// `index`, which passes its limit once they are more than `rows`.
+///
+/// Everything one activation delivers is added at once, as a compiled
+/// engine adds it (`flowlog_runtime::limit`). A row that replaces another,
+/// a lattice relation's better value, is an insertion and a retraction
+/// that the merge hands over together: added one at a time, a relation
+/// holding exactly its limit would be counted past it between the two.
+fn counted<'scope, T: Time>(
+    collection: Coll<'scope, T>,
+    monitor: Arc<Monitor>,
+    index: usize,
+    rows: i64,
+) -> Coll<'scope, T> {
+    use flowlog_runtime::timely::dataflow::channels::pact::Pipeline;
+    use flowlog_runtime::timely::dataflow::operators::Operator;
+    use std::sync::atomic::Ordering;
+    collection
+        .inner
+        .unary(Pipeline, "Limit", move |_, _| {
+            move |input, output| {
+                let mut added = 0;
+                input.for_each_time(|time, data| {
+                    let mut session = output.session(&time);
+                    for batch in data {
+                        added += batch
+                            .iter()
+                            .map(|(_, _, diff)| i64::from(*diff))
+                            .sum::<i64>();
+                        session.give_container(batch);
+                    }
+                });
+                if added == 0 {
+                    return;
+                }
+                let held = monitor.rows[index].fetch_add(added, Ordering::Relaxed) + added;
                 if held > rows {
                     let _ = monitor.exceeded.compare_exchange(
                         Monitor::NONE,
                         index,
-                        std::sync::atomic::Ordering::Relaxed,
-                        std::sync::atomic::Ordering::Relaxed,
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
                     );
                 }
-            })
-        }
-    };
-    env.bind(head.relation, bound);
+            }
+        })
+        .as_collection()
 }
 
 /// `union`'s rows, each once.

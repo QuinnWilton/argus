@@ -64,30 +64,6 @@ defmodule Herbrand.ReferencePropertyTest do
     assert tests > 10
   end
 
-  # FlowLog's planner fails on some rules that join one relation three
-  # times beside an aggregate over it ("dedup: transformations form a
-  # cycle"). It says so and answers nothing, so no answer is there to
-  # hold to the reference's. The conformance case "a rule joins one
-  # relation three times beside a count of it" pins the defect: when
-  # that pin goes, this goes.
-  defp planner_defect?({:error, {:flowlog_program, _path, message}}),
-    do: message =~ "dedup: transformations form a cycle"
-
-  defp planner_defect?(_answer), do: false
-
-  # FlowLog loses a rule's rows when another rule joins the same
-  # relations and computes a partial function that has no value for any
-  # row (the conformance case "a partial function in one rule drops no
-  # row of another" pins it). Until that pin goes, a program that calls
-  # a partial function is held only to this: FlowLog derives no row the
-  # reference does not.
-  defp shared_plan_defect?(program, {:ok, reference}, {:ok, flowlog}) do
-    Emit.emit(program) =~ ~r{to_number\(|substr\(| / | % } and
-      Enum.all?(flowlog, fn {relation, rows} -> rows -- Map.get(reference, relation, []) == [] end)
-  end
-
-  defp shared_plan_defect?(_program, _reference, _flowlog), do: false
-
   defp rules(%Herbrand.IR.Rule{} = rule), do: [rule]
   defp rules(%Herbrand.IR.Component{body: body}), do: Enum.flat_map(body, &rules/1)
   defp rules(_other), do: []
@@ -121,8 +97,7 @@ defmodule Herbrand.ReferencePropertyTest do
       flowlog = Engines.flowlog(program, inputs, run, timeout: 30_000)
       File.rm_rf!(run)
 
-      assert planner_defect?(flowlog) or shared_plan_defect?(program, reference, flowlog) or
-               reference == flowlog,
+      assert reference == flowlog,
              """
              #{Emit.emit(program)}
              inputs: #{inspect(inputs, limit: :infinity)}

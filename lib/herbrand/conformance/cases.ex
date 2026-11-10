@@ -713,11 +713,7 @@ defmodule Herbrand.Conformance.Cases do
           out(x, n) :- w("a", _), w(x, _), w(_, v), n = count : w(x, v).
           """,
         %{"w" => [["a", 3], ["b", 3], ["c", 5]]},
-        {:ok, %{"out" => [["a", 0], ["a", 1], ["b", 0], ["b", 1], ["c", 0], ["c", 1]]}},
-        flowlog:
-          {:refuses,
-           "FlowLog's planner fails on this rule with an internal error " <>
-             "(\"dedup: transformations form a cycle\")"}
+        {:ok, %{"out" => [["a", 0], ["a", 1], ["b", 0], ["b", 1], ["c", 0], ["c", 1]]}}
       ),
       c(
         "a variable an aggregate shares with its rule must be bound outside it",
@@ -811,17 +807,7 @@ defmodule Herbrand.Conformance.Cases do
           either(x) :- w(x, v), n = 10 / v, (n > 100 ; v >= 0).
           """,
         %{"w" => [["a", 0], ["b", 5]]},
-        {:ok, %{"out" => [["b"]], "first" => [["b"]], "second" => [[2]], "either" => [["b"]]}},
-        flowlog:
-          {{:ok,
-            %{
-              "out" => [["a"], ["b"]],
-              "first" => [["a"], ["b"]],
-              "second" => [[2]],
-              "either" => [["a"], ["b"]]
-            }},
-           "FlowLog writes a bound value in place of its variable, for one head and one " <>
-             "alternative at a time, and never computes one that those do not read"}
+        {:ok, %{"out" => [["b"]], "first" => [["b"]], "second" => [[2]], "either" => [["b"]]}}
       ),
       c(
         "a partial function in one rule drops no row of another",
@@ -836,12 +822,7 @@ defmodule Herbrand.Conformance.Cases do
           out(v, x) :- s(x), n(_), v = to_number(x).
           """,
         %{"s" => [["a"]], "n" => [[1]]},
-        {:ok, %{"out" => [[5, "any"]]}},
-        flowlog:
-          {{:ok, %{"out" => []}},
-           "FlowLog's planner shares the join of `s` and `n` between the two rules, and " <>
-             "the rule that only tests it for a row reads it after the other's " <>
-             "`to_number`, which has a value for no row here"}
+        {:ok, %{"out" => [[5, "any"]]}}
       ),
       c(
         "to_number has a value for an optional sign and digits that fit a number, and for nothing else",
@@ -1648,11 +1629,7 @@ defmodule Herbrand.Conformance.Cases do
         %{
           "road" => [["a", "b", 1], ["b", "c", 1], ["a", "c", 10], ["c", "d", 1], ["a", "d", 50]]
         },
-        {:ok, %{"dist" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]]}},
-        flowlog:
-          {{:limit, "dist", 4},
-           "FlowLog counts a replaced row's successor before it uncounts the row, " <>
-             "so a lattice relation at its limit trips as a value improves"}
+        {:ok, %{"dist" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]]}}
       )
     ]
   end

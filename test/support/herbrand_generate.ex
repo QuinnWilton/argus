@@ -34,17 +34,19 @@ defmodule Herbrand.Test.Generate do
   `substr`, `match` and `contains`; tuples built and taken apart; a
   nominal subtype with casts; `number` and `int64` columns; `min` and
   `max` lattice columns over numbers and strings, in and out of
-  recursion; one `.limitsize`; components, inheritance and instances.
+  recursion; one `.limitsize`, on a plain or a lattice relation;
+  bindings nothing reads, that one head of two reads, or that one
+  alternative of a disjunction reads; components, inheritance and
+  instances.
 
   ## What it does not
 
   Nested instances and shadowed names (hand-written cases have them);
   arithmetic near a type's width (a recursion here never computes a new
   value, so that it ends); unsigned and narrow integers, booleans,
-  floats, `^` and the bitwise operators; a limit on a lattice relation
-  (FlowLog miscounts it); a greatest value that grows on its way round
-  a recursion (it may never end); a binding nothing reads (FlowLog
-  never computes it); a pattern that is not a constant.
+  floats, `^` and the bitwise operators; a greatest value that grows on
+  its way round a recursion (it may never end); a pattern that is not a
+  constant.
   """
 
   alias Herbrand.IR
@@ -308,7 +310,7 @@ defmodule Herbrand.Test.Generate do
 
       # One limit a program at most: which of two relations past their
       # limits a solve names is not specified.
-      if limit and not st.limited and relation.lattice == nil do
+      if limit and not st.limited do
         limits = [%IR.Limit{relation: relation.name, rows: rows}]
         {directives ++ outputs ++ limits, %{st | limited: true}}
       else
@@ -402,53 +404,7 @@ defmodule Herbrand.Test.Generate do
         {[head], st}
       end
 
-    # FlowLog reads a rule of two heads as two rules, so a binding only
-    # one head reads is computed for that head alone: such a rule keeps
-    # its first head.
-    case Enum.uniq(Enum.map(heads, &live(literals, [&1]))) do
-      [body] -> {%IR.Rule{heads: heads, body: body}, st}
-      [body | _differing] -> {%IR.Rule{heads: [hd(heads)], body: body}, st}
-    end
-  end
-
-  # The body without the bindings nothing reads. FlowLog writes a bound
-  # value in place of its variable, so one that is read nowhere is never
-  # computed, and a partial function in it drops no row, where the
-  # semantics say it does (a hand-written case holds that difference).
-  defp live(literals, heads) do
-    kept =
-      Enum.reject(literals, fn
-        %IR.Compare{op: :eq, left: %IR.Var{name: name}, right: %struct{}} = literal
-        when struct in [IR.BinOp, IR.Call] ->
-          rest = List.delete(literals, literal)
-          name not in reads(rest) and name not in Enum.flat_map(heads, &names(&1.args))
-
-        _other ->
-          false
-      end)
-
-    if kept == literals, do: literals, else: live(kept, heads)
-  end
-
-  defp reads(literals) do
-    Enum.flat_map(literals, fn
-      %IR.Atom{args: args} -> names(args)
-      %IR.Not{literal: literal} -> reads([literal])
-      %IR.Or{alternatives: alternatives} -> Enum.flat_map(alternatives, &reads/1)
-      %{left: left, right: right} -> names([left, right])
-    end)
-  end
-
-  defp names(exprs) do
-    Enum.flat_map(exprs, fn
-      %IR.Var{name: name} -> [name]
-      %IR.BinOp{left: left, right: right} -> names([left, right])
-      %IR.Call{args: args} -> names(args)
-      %IR.Tuple{elements: elements} -> names(elements)
-      %IR.Cast{expr: inner} -> names([inner])
-      %IR.Aggregate{target: target, body: body} -> names(List.wrap(target)) ++ reads(body)
-      _constant -> []
-    end)
+    {%IR.Rule{heads: heads, body: literals}, st}
   end
 
   # A positive atom: each column a new variable, a variable in scope, a
@@ -562,13 +518,9 @@ defmodule Herbrand.Test.Generate do
         aggregate(source, vars, st)
 
       :disjunction ->
-        # FlowLog reads a disjunction as one rule for each alternative,
-        # and computes a binding only for the alternatives that read it:
-        # an alternative here reads no computed value.
-        held = Enum.reject(vars, &match?({_name, _type, :computed}, &1))
         {source, st} = choose(st, lower)
-        {left, st} = filter(source, held, st)
-        {right, st} = filter(source, held, st)
+        {left, st} = filter(source, vars, st)
+        {right, st} = filter(source, vars, st)
 
         if left == [] or right == [],
           do: {[], vars, st},
