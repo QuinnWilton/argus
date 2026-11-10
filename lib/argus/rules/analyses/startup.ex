@@ -1534,16 +1534,13 @@ defmodule Argus.Rules.Analyses.Startup do
   The Supervisor.start_link the write comes after; a start spelled
   another way leaves the frame out (its site empty).
   """
-  relation start_link_site_or_empty(func: func_id, site: instr_id)
+  relation start_link_site_or_empty(func: func_id, site: instr_id), prefer: [by: [:func]]
 
   rule start_link_site_or_empty(f, id) do
     call_site(id: id, caller: f, callee_mod: "Supervisor", callee_func: "start_link")
   end
 
-  rule start_link_site_or_empty(f, "") do
-    post_start_call(func: f)
-    not call_site(caller: f, callee_mod: "Supervisor", callee_func: "start_link")
-  end
+  rule start_link_site_or_empty(f, ""), tier: 1, do: post_start_call(func: f)
 
   # ── Ignored start results ────────────────────────────────────────
 
