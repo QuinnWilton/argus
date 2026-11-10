@@ -629,6 +629,177 @@ defmodule Herbrand.RulesTest do
     end
   end
 
+  describe "union values and lists" do
+    defp types(source) do
+      [{module, _beam}] =
+        Code.compile_string("""
+        defmodule Herbrand.RulesTest.Types#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+          #{source}
+        end
+        """)
+
+      for %IR.TypeDecl{} = decl <- statements(module), do: decl
+    end
+
+    test "a union names its constructors and their fields, one that has none included" do
+      assert [
+               %IR.TypeDecl{
+                 name: "context",
+                 kind: :alias,
+                 type:
+                   {:union,
+                    [
+                      {"canonical", [{"function", :symbol}]},
+                      {"called", [{"site", :symbol}, {"caller", {:named, "context"}}]},
+                      {"nowhere", []}
+                    ]}
+               },
+               %IR.TypeDecl{name: "wrapped", type: {:union, [{"wrap", [{"inner", :int32}]}]}}
+             ] =
+               types("""
+               type context ::
+                      canonical(function: symbol)
+                      | called(site: symbol, caller: context)
+                      | nowhere()
+
+               type wrapped :: wrap(inner: number)
+               """)
+    end
+
+    test "a list names its element, a record written in place among them" do
+      assert [
+               %IR.TypeDecl{name: "names", kind: :alias, type: {:list, :symbol, nil}},
+               %IR.TypeDecl{
+                 name: "axes",
+                 type: {:list, {:tuple, [{"size", :int32}, {"name", :symbol}]}, nil}
+               },
+               %IR.TypeDecl{name: "nested", type: {:list, {:named, "names"}, nil}}
+             ] =
+               types("""
+               type names :: list(symbol)
+               type axes :: list(record(size: number, name: symbol))
+               type nested :: list(names)
+               """)
+    end
+
+    test "a tuple that opens with an atom is a union value, in a head and in a body" do
+      rule =
+        body("""
+        rule a({:called, s, {:canonical, "main"}}, {:nowhere}) do
+          b({:called, s, _})
+          v = {:wrap, 1}
+          not c({:nowhere}, v)
+        end
+        """)
+
+      assert [
+               %IR.Atom{
+                 args: [
+                   %IR.Construct{
+                     constructor: "called",
+                     args: [
+                       %IR.Var{name: "s"},
+                       %IR.Construct{constructor: "canonical", args: [%IR.Str{value: "main"}]}
+                     ]
+                   },
+                   %IR.Construct{constructor: "nowhere", args: []}
+                 ]
+               }
+             ] = rule.heads
+
+      assert [
+               %IR.Atom{
+                 args: [%IR.Construct{constructor: "called", args: [_, %IR.Wildcard{}]}]
+               },
+               %IR.Compare{
+                 op: :eq,
+                 right: %IR.Construct{constructor: "wrap", args: [%IR.Int{value: 1}]}
+               },
+               %IR.Not{literal: %IR.Atom{args: [%IR.Construct{constructor: "nowhere"}, _]}}
+             ] = rule.body
+    end
+
+    test "a list is its cells, its tail the empty list unless one is written" do
+      rule =
+        body("""
+        rule a([x, y], [{n, x} | rest]) do
+          b([x | _], [], y, n)
+          rest = [_, {:wrap, y} | _]
+        end
+        """)
+
+      x = var("x")
+      y = var("y")
+
+      assert [
+               %IR.Atom{
+                 args: [
+                   %IR.Cons{head: ^x, tail: %IR.Cons{head: ^y, tail: %IR.Nil{}}},
+                   %IR.Cons{head: %IR.Tuple{elements: [_, ^x]}, tail: %IR.Var{name: "rest"}}
+                 ]
+               }
+             ] = rule.heads
+
+      assert [
+               %IR.Atom{args: [%IR.Cons{head: ^x, tail: %IR.Wildcard{}}, %IR.Nil{}, ^y, _]},
+               %IR.Compare{
+                 right: %IR.Cons{
+                   head: %IR.Wildcard{},
+                   tail: %IR.Cons{head: %IR.Construct{constructor: "wrap"}, tail: %IR.Wildcard{}}
+                 }
+               }
+             ] = rule.body
+    end
+
+    test "a fact holds values of constants, and named fields hold lists" do
+      [{module, _beam}] =
+        Code.compile_string("""
+        defmodule Herbrand.RulesTest.ValueFacts do
+          use Herbrand.Rules
+          fact seen("a", {:called, "s", {:nowhere}}, ["x", "y"])
+          fact held(tag: "t", values: [{:wrap, 1}])
+          facts seen: [{"b", {:nowhere}, []}]
+        end
+        """)
+
+      assert [
+               %IR.Fact{
+                 relation: "seen",
+                 args: [_, %IR.Construct{constructor: "called"}, %IR.Cons{}]
+               },
+               %IR.Fact{
+                 relation: "held",
+                 args:
+                   {:named,
+                    [
+                      {"tag", _},
+                      {"values",
+                       %IR.Cons{head: %IR.Construct{constructor: "wrap"}, tail: %IR.Nil{}}}
+                    ]}
+               },
+               %IR.Fact{relation: "seen", args: [_, %IR.Construct{args: []}, %IR.Nil{}]}
+             ] = statements(module)
+    end
+
+    test "what is no union, no list and no term says how each is written" do
+      assert compile_error("type t :: list(symbol, max: 3)") =~ "written `list(type)`"
+      assert compile_error("type t :: a(symbol)") =~ "a constructor is written"
+      assert compile_error("type t :: a(x: symbol) | 3") =~ "a constructor is written"
+      assert compile_error("type t :: a(x: symbol, x: number)") =~ "name `x` twice"
+      assert compile_error("type t :: symbol(x: symbol)") =~ "not a name a constructor can have"
+      assert compile_error("relation r(x: list(symbol))") =~ "declared by name"
+      assert compile_error("relation r(x: a(y: symbol) | b())") =~ "declared by name"
+      assert compile_error("rule a(x), do: b(x, {:Wrap, x})") =~ "not a name a constructor"
+      assert compile_error("rule a(x), do: b(x, {nil, x})") =~ "the empty list is `[]`"
+      assert compile_error("rule a(x), do: b(x, :wrap)") =~ "not a value"
+      assert compile_error("fact a([x])") =~ "holds constants only"
+
+      # A list of tagged pairs is a keyword list to Elixir, and fields here.
+      assert compile_error("rule a(x), do: b(x, [{:wrap, x}])") =~ "write its tail"
+    end
+  end
+
   describe "what one rule shows" do
     test "an atom mixing positions and fields" do
       assert compile_error("rule a(x), do: b(x, kind: x)") =~

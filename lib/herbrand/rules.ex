@@ -133,6 +133,62 @@ defmodule Herbrand.Rules do
   recursion reads witnesses as any column. `Herbrand.Pass.Witness`
   lowers them for an engine whose lattices are of one column.
 
+  ## Union values and lists
+
+  A union type names its constructors, each with named, typed fields,
+  and a list type its element's type. Either may hold values of its own
+  type:
+
+      type context ::
+             canonical(function: symbol)
+             | called(site: symbol, caller: context)
+
+      type factors :: list(symbol)
+      type size :: record(coefficient: number, factors: factors)
+
+  A constructor with no field is written `nothing()`. Both are declared
+  at the top level, by name, and a constructor's name is one
+  constructor's in the whole program. A type is known by its name: two
+  list types of one element are two types.
+
+  In a rule a union value is a tuple that opens with its constructor's
+  name, and a list is a list:
+
+      {:called, site, caller}       # the constructor, then its fields in order
+      {:canonical, "main"}
+      []                            # the empty list
+      [head | tail]                 # a cell
+      [a, b]                        # two cells and the empty list
+      [{size, name} | rest]         # a cell of a list of records
+
+  Such a term stands in a head, where it is the value it spells; on
+  either side of `=` or `!=`; and as an atom's argument, in a body too,
+  where it matches the rows whose column holds a value of that spelling
+  and gives its variables their values. `_` skips a field:
+
+      rule depth({:called, site, caller}, d + 1) do
+        active({:called, site, caller})
+        depth(caller, d)
+      end
+
+      rule second(list, x), do: named(list, [_, x | _])
+
+  Values compare with `=` and `!=` only, and the term of a negated atom
+  names no variable of its own. A negated atom and a counted one take
+  what a positive atom gives: no computed field in their terms, and no
+  record that a term holds whole (take it apart where the term holds
+  it, `[{size, name} | _]`). Decoded rows hold the same terms
+  (`Herbrand.Values`), so a rule reads as its rows read in Elixir.
+
+  Elixir reads a list of two-element tuples that each open with an atom
+  as a keyword list, and a lone keyword list in an atom names fields.
+  So `seen([{:opaque, ""}])` reads as `seen(opaque: "")`: name the
+  field (`seen(values: [{:opaque, ""}])`) or write the tail
+  (`seen([{:opaque, ""} | []])`).
+
+  `Herbrand.Pass.Constructors` lowers both for an engine that holds a
+  value as an id.
+
   ## Statements
 
     * `include Some.Module` — that module's statements, in this place. The
@@ -158,7 +214,9 @@ defmodule Herbrand.Rules do
       `type func_id :: subtype(symbol)` declares a nominal subtype: the
       same values as its parent's, and a type of its own. A column of
       one subtype never joins a column of another, and takes a value of
-      its parent only through `as/2`.
+      its parent only through `as/2`. `type shape :: circle(r: number) |
+      square(side: number)` declares a union and `type names ::
+      list(symbol)` a list (see "Union values and lists" above).
     * `input name`, `output name`, `output name, file: "rows.csv"`,
       `limit name, rows`.
     * `rule head do ... end` — one body literal per line. `rule head, do:
@@ -198,7 +256,8 @@ defmodule Herbrand.Rules do
   Variables, integers, strings, `true` and `false`; `+ - *`; `a <> b`
   concatenates; `to_string(x)`, `strlen(x)` (a count of characters) and
   any other function by name; `{a, b}` builds a tuple or takes one apart,
-  where `_` skips a component; `count(atom(...))` counts an atom's
+  where `_` skips a component; `{:name, a, b}` is a union value and
+  `[a | rest]` a list (see "Union values and lists" above); `count(atom(...))` counts an atom's
   matches, as in `n = count(edge(from: f))`; `as(x, type)` is `x` read
   as another type of the same representation, which a nominal subtype
   needs where two of them meet on purpose (`v = as(f, instr_id)`).
@@ -364,7 +423,12 @@ defmodule Herbrand.Rules do
     end
   end
 
-  @doc "Declares a named type: `type Name :: record(field: type, ...)`."
+  @doc """
+  Declares a named type: `type Name :: record(field: type, ...)`, a
+  nominal subtype (`type id :: subtype(symbol)`), a union of
+  constructors (`type shape :: circle(r: number) | square(side: number)`)
+  or a list (`type names :: list(symbol)`).
+  """
   defmacro type(declaration) do
     env = __CALLER__
 
@@ -373,7 +437,10 @@ defmodule Herbrand.Rules do
         push(%IR.TypeDecl{name: type_name(name, env), kind: :subtype, type: type(type, env)}, env)
 
       {:"::", _meta, [name, type]} ->
-        push(%IR.TypeDecl{name: type_name(name, env), kind: :alias, type: type(type, env)}, env)
+        push(
+          %IR.TypeDecl{name: type_name(name, env), kind: :alias, type: declared_type(type, env)},
+          env
+        )
 
       other ->
         fail(env, "a type is declared `type Name :: type`, not `#{Macro.to_string(other)}`")
@@ -872,6 +939,12 @@ defmodule Herbrand.Rules do
     {:tuple, for({field, type} <- fields, do: {field_name(field, env), type(type, env)})}
   end
 
+  defp type({:list, _meta, _args}, env),
+    do: fail(env, "a list type is declared by name: `type names :: list(symbol)`")
+
+  defp type({:|, _meta, _args}, env),
+    do: fail(env, "a union type is declared by name: `type shape :: circle(...) | square(...)`")
+
   defp type({lattice, _meta, [_type]}, env) when lattice in [:min, :max],
     do: fail(env, "`#{lattice}(...)` is a column's lattice, not a type")
 
@@ -879,6 +952,50 @@ defmodule Herbrand.Rules do
     do: fail(env, "`witness(...)` is a column beside a lattice column, not a type")
 
   defp type(name, env), do: {:named, type_name(name, env)}
+
+  # What a declaration may say and a column may not: a union of
+  # constructors, or a list.
+  defp declared_type({:|, _meta, [_left, _right]} = union, env),
+    do: {:union, constructors(union, env)}
+
+  defp declared_type({:list, _meta, [element]}, env), do: {:list, type(element, env), nil}
+
+  defp declared_type({:list, _meta, _other} = ast, env),
+    do: fail(env, "a list type is written `list(type)`, not `#{Macro.to_string(ast)}`")
+
+  defp declared_type({name, _meta, args} = ast, env)
+       when is_atom(name) and is_list(args) and
+              name not in [:record, :subtype, :min, :max, :witness, :__aliases__],
+       do: {:union, constructors(ast, env)}
+
+  defp declared_type(type, env), do: type(type, env)
+
+  defp constructors({:|, _meta, [left, right]}, env),
+    do: constructors(left, env) ++ constructors(right, env)
+
+  defp constructors({name, _meta, []}, env) when is_atom(name),
+    do: [{constructor_name(name, env), []}]
+
+  defp constructors({name, _meta, [fields]}, env) when is_atom(name) and is_list(fields) do
+    name = constructor_name(name, env)
+    named!(fields, env, "the fields of `#{name}`")
+    [{name, for({field, type} <- fields, do: {field_name(field, env), type(type, env)})}]
+  end
+
+  defp constructors(other, env) do
+    fail(
+      env,
+      "a constructor is written `name(field: type, ...)`, or `name()` with no field, not " <>
+        "`#{Macro.to_string(other)}`"
+    )
+  end
+
+  defp constructor_name(name, env) do
+    if is_map_key(@primitives, name) or name in [true, false, nil, :list, :record, :subtype],
+      do: fail(env, "`#{name}` is not a name a constructor can have")
+
+    identifier(name, env, "a constructor")
+  end
 
   # Named things are a keyword list, each name once.
   defp named!(fields, env, what) do
@@ -906,10 +1023,14 @@ defmodule Herbrand.Rules do
   end
 
   defp arguments(args, relation, env, value) do
-    if Enum.any?(args, &match?([{name, _} | _] when is_atom(name), &1)) do
+    # Only a last argument can be fields written without brackets, and
+    # Elixir reads a list of tagged pairs there the same way.
+    if match?([{name, _} | _] when is_atom(name), List.last(args)) do
       fail(
         env,
-        "`#{relation}` mixes arguments by position and by field; name every field, or none"
+        "`#{relation}` mixes arguments by position and by field; name every field, or none " <>
+          "(a list of union values of one field each reads as fields here: write its tail, " <>
+          "`[{:name, x} | []]`)"
       )
     end
 
@@ -925,8 +1046,12 @@ defmodule Herbrand.Rules do
         fail(env, "a fact of `#{relation}` holds constants only, not `#{Macro.to_string(ast)}`")
   end
 
-  defp ground?(%IR.Tuple{elements: elements}), do: Enum.all?(elements, &ground?/1)
-  defp ground?(%struct{}), do: struct in [IR.Int, IR.Str, IR.Bool]
+  defp ground?(%struct{}) when struct in [IR.Int, IR.Str, IR.Bool, IR.Nil], do: true
+
+  defp ground?(%struct{} = value) when struct in [IR.Tuple, IR.Construct, IR.Cons],
+    do: Enum.all?(IR.parts(value), &ground?/1)
+
+  defp ground?(_other), do: false
 
   defp head_value({:_, _meta, context}, relation, env) when is_atom(context),
     do: fail(env, "the head `#{relation}` cannot hold `_`: a rule derives every column")
@@ -937,14 +1062,15 @@ defmodule Herbrand.Rules do
 
   defp atom_value(ast, relation, env) do
     case expr(ast, env) do
-      %struct{} = value when struct in [IR.Var, IR.Int, IR.Str, IR.Bool] ->
+      %struct{} = value
+      when struct in [IR.Var, IR.Int, IR.Str, IR.Bool, IR.Construct, IR.Cons, IR.Nil] ->
         value
 
       _other ->
         fail(
           env,
-          "an argument of `#{relation}` is a variable, a constant or `_`, not " <>
-            "`#{Macro.to_string(ast)}`; bind the expression first (`v = ...`)"
+          "an argument of `#{relation}` is a variable, a constant, a union value, a list " <>
+            "or `_`, not `#{Macro.to_string(ast)}`; bind the expression first (`v = ...`)"
         )
     end
   end
@@ -1062,11 +1188,21 @@ defmodule Herbrand.Rules do
   defp expr({:<>, _meta, [left, right]}, env),
     do: %IR.Call{name: "cat", args: [expr(left, env), expr(right, env)]}
 
+  # A tuple that opens with an atom is a union value: the constructor,
+  # then its fields. No other value is an atom, so no record opens so.
+  defp expr({:{}, _meta, [tag | fields]}, env) when is_atom(tag) and not is_boolean(tag),
+    do: construct(tag, fields, env)
+
+  defp expr({tag, field}, env) when is_atom(tag) and not is_boolean(tag),
+    do: construct(tag, [field], env)
+
   defp expr({:{}, _meta, [_ | _] = elements}, env),
     do: %IR.Tuple{elements: Enum.map(elements, &element(&1, env))}
 
   defp expr({left, right}, env),
     do: %IR.Tuple{elements: [element(left, env), element(right, env)]}
+
+  defp expr(list, env) when is_list(list), do: list(list, env)
 
   defp expr({:count, _meta, [counted]}, env),
     do: %IR.Aggregate{op: :count, body: [atom(counted, env)]}
@@ -1097,6 +1233,24 @@ defmodule Herbrand.Rules do
 
   defp element({:_, _meta, context}, _env) when is_atom(context), do: %IR.Wildcard{}
   defp element(ast, env), do: expr(ast, env)
+
+  defp construct(tag, fields, env) do
+    if tag == nil, do: fail(env, "`nil` is not a constructor; the empty list is `[]`")
+
+    %IR.Construct{
+      constructor: identifier(tag, env, "a constructor"),
+      args: Enum.map(fields, &element(&1, env))
+    }
+  end
+
+  # `[a, b | rest]`: a cell for each element, then the tail, `[]` when
+  # none is written.
+  defp list([], _env), do: %IR.Nil{}
+
+  defp list([{:|, _meta, [head, tail]}], env),
+    do: %IR.Cons{head: element(head, env), tail: element(tail, env)}
+
+  defp list([head | rest], env), do: %IR.Cons{head: element(head, env), tail: list(rest, env)}
 
   # ---------------------------------------------------------------------------
   # What one rule shows
@@ -1162,24 +1316,15 @@ defmodule Herbrand.Rules do
 
   # The variables of an expression outside any aggregate.
   defp vars(%IR.Var{name: name}), do: [name]
-  defp vars(%IR.BinOp{left: left, right: right}), do: vars(left) ++ vars(right)
-  defp vars(%IR.Call{args: args}), do: Enum.flat_map(args, &vars/1)
-  defp vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &vars/1)
-  defp vars(%IR.Cast{expr: inner}), do: vars(inner)
-  defp vars(_constant_or_aggregate), do: []
+  defp vars(%IR.Aggregate{}), do: []
+  defp vars(other), do: other |> IR.parts() |> Enum.flat_map(&vars/1)
 
   defp counted_vars(%IR.Aggregate{body: body}) do
     {outer, counted} = body_vars(body)
     outer ++ counted
   end
 
-  defp counted_vars(%IR.BinOp{left: left, right: right}),
-    do: counted_vars(left) ++ counted_vars(right)
-
-  defp counted_vars(%IR.Call{args: args}), do: Enum.flat_map(args, &counted_vars/1)
-  defp counted_vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &counted_vars/1)
-  defp counted_vars(%IR.Cast{expr: inner}), do: counted_vars(inner)
-  defp counted_vars(_other), do: []
+  defp counted_vars(other), do: other |> IR.parts() |> Enum.flat_map(&counted_vars/1)
 
   @spec fail(Macro.Env.t(), String.t()) :: no_return()
   defp fail(%Macro.Env{file: file, line: line}, message), do: fail_at(file, line, message)
