@@ -1381,7 +1381,9 @@ defmodule Argus.Rules.Analyses.Startup do
   the path has no call instruction, use an empty call and anchor at init, unless the
   lock's anonymous-function location already identifies it.
   """
-  relation init_lock_path(init: func_id, lock: instr_id, call: instr_id)
+  relation init_lock_path(init: func_id, lock: instr_id, call: instr_id),
+    prefer: [by: [:init, :lock]]
+
   output init_lock_path
 
   relation init_lock_step(init: func_id, lock: instr_id, call: instr_id)
@@ -1393,18 +1395,13 @@ defmodule Argus.Rules.Analyses.Startup do
     call != lock
   end
 
-  relation init_lock_stepped(init: func_id, lock: instr_id)
-
-  rule init_lock_stepped(init, lock), do: init_lock_step(init: init, lock: lock)
-
   rule init_lock_path(init, lock, call), do: init_lock_step(init, lock, call)
 
-  rule init_lock_path(init, lock, "") do
+  rule init_lock_path(init, lock, ""), tier: 1 do
     init_lock(init, lock)
     global_operation(id: lock, func: holder)
     holder != init
     not lock_in_init_closure(init, lock)
-    not init_lock_stepped(init, lock)
   end
 
   @doc """
