@@ -543,15 +543,16 @@ defmodule Argus.Rules.Analyses.Blocking do
     reaches_sync_dependency_timeout(g, t, ms)
   end
 
-  relation timed_wait(mod: symbol, target: symbol, ms: int64, site: instr_id)
+  @doc "A handler's timed wait at each of its sites, or once with an empty site when it has none."
+  relation timed_wait(mod: symbol, target: symbol, ms: int64, site: instr_id),
+    prefer: [by: [:mod, :target, :ms]]
 
   rule timed_wait(mod: mod, target: t, ms: ms, site: id) do
     timed_wait_site(mod: mod, target: t, ms: ms, site: id)
   end
 
-  rule timed_wait(mod: mod, target: t, ms: ms, site: "") do
+  rule timed_wait(mod: mod, target: t, ms: ms, site: ""), tier: 1 do
     handle_call_waits_on(mod, t, ms)
-    not timed_wait_site(mod: mod, target: t, ms: ms)
   end
 
   @doc """
