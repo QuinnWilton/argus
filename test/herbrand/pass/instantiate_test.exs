@@ -11,12 +11,14 @@ defmodule Herbrand.Pass.InstantiateTest do
   """
 
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Herbrand.Dl.Parser
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Pass.Instantiate
   alias Herbrand.Program
+  alias Herbrand.Test.Generate
   alias Herbrand.Test.Plan
 
   @program """
@@ -208,7 +210,8 @@ defmodule Herbrand.Pass.InstantiateTest do
       %{tool: Argus.FlowLog.Toolchain.tool(toolchain)}
     end
 
-    # A separator no relation of argus's rules holds in its name.
+    # A separator no relation of argus's rules, or of a generated
+    # program, holds in its name.
     @separator "_0_"
 
     defp shape(tool, dir, name, text, rename) do
@@ -292,6 +295,14 @@ defmodule Herbrand.Pass.InstantiateTest do
     # that has an output.
     defp program?(path),
       do: Enum.any?(Parser.parse_file!(path).program.statements, &is_struct(&1, IR.Output))
+
+    property "a generated program's plan keeps its shape", %{tool: tool, tmp_dir: dir} do
+      check all(%{program: program} <- Generate.program(), max_runs: 25) do
+        name = Integer.to_string(System.unique_integer([:positive]))
+        {original, flat} = shapes(tool, dir, name, program)
+        assert original == flat, Emit.emit(program)
+      end
+    end
 
     test "every program argus ships keeps its plan's shape", %{tool: tool, tmp_dir: dir} do
       root = Path.expand(Argus.Dl.shipped())
