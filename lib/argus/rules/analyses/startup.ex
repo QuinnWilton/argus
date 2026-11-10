@@ -711,7 +711,9 @@ defmodule Argus.Rules.Analyses.Startup do
   Report once per receiving function with reaching inits as evidence. Use init's
   earliest call toward it, or an empty call for direct/site-less paths.
   """
-  relation init_reaches_receive(mod: symbol, api: symbol, call: instr_id)
+  relation init_reaches_receive(mod: symbol, api: symbol, call: instr_id),
+    prefer: [by: [:mod, :api]]
+
   output init_reaches_receive
 
   @doc """
@@ -738,16 +740,8 @@ defmodule Argus.Rules.Analyses.Startup do
     own_stack.reaches(g, r)
   end
 
-  relation init_receive_stepped(mod: symbol, api: symbol)
-
-  rule init_receive_stepped(mod, r), do: init_receive_step(mod: mod, api: r)
-
   rule init_reaches_receive(mod, r, call), do: init_receive_step(mod, r, call)
-
-  rule init_reaches_receive(mod, r, "") do
-    reported_wait(mod, r)
-    not init_receive_stepped(mod, r)
-  end
+  rule init_reaches_receive(mod, r, ""), tier: 1, do: reported_wait(mod, r)
 
   # Connections without a retry path
   #
