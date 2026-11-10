@@ -118,7 +118,11 @@ defmodule Herbrand.Check do
       reads: `project/1`), unless it is declared `library: true`: a
       relation kept for programs outside the project to read;
     * `H052` — a rule that derives an input relation, which FlowLog
-      accepts, unless the rule says it means to (`extends_input: true`).
+      accepts, unless the rule says it means to (`extends_input: true`);
+    * `H110` — a rule of a recursion that builds a union value or a
+      list around one the recursion gave it, of types that bound
+      neither a list's length (`max:`) nor their values (`limit:`): a
+      solve of it may never be done (`Herbrand.Check.Growth`).
 
   ## Codes that only linking gives
 
@@ -129,6 +133,7 @@ defmodule Herbrand.Check do
   """
 
   alias Herbrand.Check.Features
+  alias Herbrand.Check.Growth
   alias Herbrand.Check.Monotone
   alias Herbrand.Check.Normal
   alias Herbrand.Check.Safety
@@ -380,6 +385,7 @@ defmodule Herbrand.Check do
       underived(state, ctx) ++
       interface(state, flat, variables, ctx) ++
       singletons(variables, ctx) ++
+      growth(recursions, state, flat.types, ctx) ++
       unreached(state, flat.relations, ctx) ++
       derived_inputs(state, ctx)
   end
@@ -1287,6 +1293,26 @@ defmodule Herbrand.Check do
       for {index, fault} <- Monotone.check(sound, graph, lattices, names) do
         diagnostic(:error, fault, Map.fetch!(entries, index).origin, ctx)
       end
+    end
+  end
+
+  # A recursion that builds a value around one it reads, of types that
+  # bound nothing (`Herbrand.Check.Growth`): a warning, since a counter
+  # the lint does not read may well stop it.
+  defp growth(_recursions, %{values: %{own: own}}, _decls, _ctx) when map_size(own) == 0, do: []
+
+  defp growth({live, graph}, state, decls, ctx) do
+    entries = Map.new(state.entries)
+    sound = for {index, _rule} = entry <- live, Map.fetch!(entries, index).ok?, do: entry
+
+    bounded =
+      for {%IR.TypeDecl{name: name, type: type, limit: limit} = decl, _origin} <- decls,
+          Schema.declares?(decl),
+          limit != nil or match?({:list, _element, max} when max != nil, type),
+          do: name
+
+    for {index, fault} <- Growth.check(sound, graph, state.relations, state.values, bounded) do
+      diagnostic(:warning, fault, Map.fetch!(entries, index).origin, ctx)
     end
   end
 
