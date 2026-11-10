@@ -7,7 +7,11 @@ defmodule Herbrand.CheckGateTest do
       kinds that say what FlowLog drops or allows.
     * **FlowLog is the oracle.** One mutation of a real program at a
       time (`Herbrand.Test.Mutate`), the checker reports an error if and
-      only if FlowLog refuses the mutated program.
+      only if FlowLog refuses the mutated program. The program mutated
+      is the one FlowLog reads, lowered for it (`Herbrand.Pass`): what
+      a rule says with a preference or a witness is no language of
+      FlowLog's, and the checks of those have tests of their own
+      (`Herbrand.CheckFeaturesTest`).
     * **Nominal subtypes are judged as FlowLog judges them.** The
       mutations that change how subtypes meet (two arguments of
       different types swapped, a column declared as another type, a cast
@@ -23,6 +27,7 @@ defmodule Herbrand.CheckGateTest do
   alias Herbrand.Check
   alias Herbrand.Dl.Parser
   alias Herbrand.Link
+  alias Herbrand.Pass
   alias Herbrand.Test.Mutate
   alias Herbrand.Test.Oracle
   alias Herbrand.Test.Surface
@@ -99,7 +104,10 @@ defmodule Herbrand.CheckGateTest do
         {name, Link.trace!(Surface.entry_module(name))}
       end
 
-    %{linked: linked}
+    # Each as FlowLog reads it.
+    lowered = Map.new(linked, fn {name, program} -> {name, Pass.lower(program, :flowlog)} end)
+
+    %{linked: linked, lowered: lowered}
   end
 
   defp mutated(linked, kind, pick) do
@@ -168,7 +176,7 @@ defmodule Herbrand.CheckGateTest do
     end
 
     test "the programs as they are are accepted by both", %{
-      linked: linked,
+      lowered: linked,
       tool: tool,
       tmp_dir: dir
     } do
@@ -186,7 +194,7 @@ defmodule Herbrand.CheckGateTest do
     end
 
     test "every kind of mutation, on every program, is judged as FlowLog judges it",
-         %{linked: linked, tool: tool, tmp_dir: dir} do
+         %{lowered: linked, tool: tool, tmp_dir: dir} do
       cases =
         for {name, program} <- linked,
             kind <- Mutate.kinds(),
@@ -265,7 +273,7 @@ defmodule Herbrand.CheckGateTest do
     end
 
     property "a random mutation is an error if and only if FlowLog refuses it",
-             %{linked: linked, tool: tool, tmp_dir: dir} do
+             %{lowered: linked, tool: tool, tmp_dir: dir} do
       check all(
               name <- member_of(@drawn),
               kind <- member_of(Mutate.kinds()),

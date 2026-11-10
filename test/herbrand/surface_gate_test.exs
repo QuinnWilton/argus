@@ -4,17 +4,20 @@ defmodule Herbrand.SurfaceGateTest do
   commits under `Argus.Rules`, the tree of FlowLog files they are written
   as, and that tree printed back as rule modules are one set of programs.
 
-    * **Linked.** Each program's committed entry module links to the IR
-      its file of the tree parses to, less the components nothing in the
-      program instantiates (the linker leaves those out), and FlowLog
-      plans the linked program, written as one file, as pinned.
+    * **Linked.** Each program's committed entry module links, and is
+      lowered for FlowLog (`Herbrand.Pass`), to the IR its file of the
+      tree parses to, less the components nothing in the program
+      instantiates (the linker leaves those out), and FlowLog plans the
+      program so linked and lowered, written as one file, as pinned.
     * **Printed.** Every file of the tree prints as a rule module, and
       the formatter leaves each as printed.
     * **Compiled.** Every printed module compiles before any module it
       includes exists, so none depends on another at compile time.
     * **Printed back.** Each printed entry module links to the program
-      its committed entry module links to: writing the modules as files
-      and printing the files as modules loses nothing a program holds.
+      its committed entry module links and is lowered to: writing the
+      modules as files and printing the files as modules loses nothing
+      a program holds once it is lowered. A preference or a witness is
+      a rule module's to say and no file's.
     * **Stable.** A module printed again from its own IR is the same text.
 
   Nothing printed is kept: those modules live in a temporary directory
@@ -28,6 +31,7 @@ defmodule Herbrand.SurfaceGateTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Link
+  alias Herbrand.Pass
   alias Herbrand.Test.Oracle
   alias Herbrand.Test.Plan
   alias Herbrand.Test.Surface
@@ -37,8 +41,11 @@ defmodule Herbrand.SurfaceGateTest do
   defp printed_module(relative), do: Surface.printed_module(relative)
   defp without_unused_components(program), do: Surface.without_unused_components(program)
 
+  # A committed module's program as its file holds it: lowered for
+  # FlowLog, and without what only a rule module says.
   defp unmarked(module) do
-    with {:ok, linked} <- Link.link(module), do: {:ok, Surface.unmarked(linked)}
+    with {:ok, linked} <- Link.link(module),
+         do: {:ok, Surface.unmarked(Pass.lower(linked, :flowlog))}
   end
 
   setup_all do
@@ -159,7 +166,7 @@ defmodule Herbrand.SurfaceGateTest do
     for {name, _path} <- programs() do
       file = Path.join(root, name)
       File.mkdir_p!(Path.dirname(file))
-      File.write!(file, Emit.emit(Link.link!(entry_module(name))))
+      File.write!(file, Emit.emit(Pass.lower(Link.link!(entry_module(name)), :flowlog)))
     end
 
     names = Enum.map(programs(), &elem(&1, 0))
