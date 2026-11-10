@@ -12,6 +12,7 @@ defmodule Herbrand.Program.Error do
           | :circular_inheritance
           | :circular_instantiation
           | :duplicate_relation
+          | :duplicate_type
           | :duplicate_directive
           | :undeclared_relation
           | :unresolved_instance
