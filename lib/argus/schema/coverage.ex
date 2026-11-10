@@ -14,7 +14,7 @@ defmodule Argus.Schema.Coverage do
         fields: [
           {:category, :symbol,
            "what we were trying to resolve (e.g. genserver_callee, ets_table_name)"},
-          {:func, :symbol, "function ID where the fallback occurred"},
+          {:func, :func_id, "function ID where the fallback occurred"},
           {:relation, :symbol, "the fact relation that received the dynamic placeholder"},
           {:reason, :symbol, "why imprecision: dynamic | unresolvable | skipped | missing"}
         ],

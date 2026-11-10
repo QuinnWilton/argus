@@ -55,7 +55,7 @@ defmodule Argus.Schema.Otp do
         name: :sync_call,
         layer: 2,
         fields: [
-          {:caller_func, :symbol, "calling function ID"},
+          {:caller_func, :func_id, "calling function ID"},
           {:callee_mod, :symbol, "target GenServer module"}
         ],
         doc: "GenServer.call target detected in code."
@@ -64,7 +64,7 @@ defmodule Argus.Schema.Otp do
         name: :async_cast,
         layer: 2,
         fields: [
-          {:caller_func, :symbol, "calling function ID"},
+          {:caller_func, :func_id, "calling function ID"},
           {:callee_mod, :symbol, "target GenServer module"}
         ],
         doc: "GenServer.cast target detected in code."
@@ -73,7 +73,7 @@ defmodule Argus.Schema.Otp do
         name: :sync_call_timeout,
         layer: 2,
         fields: [
-          {:caller_func, :symbol, "calling function ID"},
+          {:caller_func, :func_id, "calling function ID"},
           {:callee_mod, :symbol, "target GenServer module"},
           {:timeout_ms, :int64, "timeout in ms (-1=infinity, 0=dynamic)"}
         ],
@@ -84,7 +84,7 @@ defmodule Argus.Schema.Otp do
         layer: 2,
         fields: [
           {:id, :instr_id, "instruction ID of the call"},
-          {:caller_func, :symbol, "calling function ID"},
+          {:caller_func, :func_id, "calling function ID"},
           {:callee_mod, :symbol, "target GenServer module, or dynamic"},
           {:timeout_ms, :int64, "timeout in ms (-1=infinity, 0=dynamic)"}
         ],
@@ -98,7 +98,7 @@ defmodule Argus.Schema.Otp do
         layer: 2,
         fields: [
           {:id, :instr_id, "instruction ID of the cast"},
-          {:caller_func, :symbol, "casting function ID"},
+          {:caller_func, :func_id, "casting function ID"},
           {:callee_mod, :symbol, "target GenServer module, or dynamic"}
         ],
         doc: """
@@ -110,8 +110,8 @@ defmodule Argus.Schema.Otp do
         name: :supervisor_call,
         layer: 2,
         fields: [
-          {:id, :symbol, "the call site"},
-          {:func, :symbol, "calling function ID"},
+          {:id, :instr_id, "the call site"},
+          {:func, :func_id, "calling function ID"},
           {:api, :symbol,
            "the module: Supervisor, DynamicSupervisor, Task.Supervisor, " <>
              "PartitionSupervisor, or GenServer for stop"},
@@ -130,8 +130,8 @@ defmodule Argus.Schema.Otp do
         name: :callback_return,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of the tuple construction"},
-          {:func, :symbol, "the callback function"},
+          {:id, :instr_id, "instruction ID of the tuple construction"},
+          {:func, :func_id, "the callback function"},
           {:callback, :symbol, "callback name: 'handle_call' | 'init' | ..."},
           {:tag, :symbol, "the literal return tag, e.g. ':reply' | ':noreply' | ':stop'"}
         ],
@@ -145,8 +145,8 @@ defmodule Argus.Schema.Otp do
         name: :callback_drops_from,
         layer: 2,
         fields: [
-          {:id, :symbol, "the {:noreply, _} return site"},
-          {:func, :symbol, "the handle_call/3 function"}
+          {:id, :instr_id, "the {:noreply, _} return site"},
+          {:func, :func_id, "the handle_call/3 function"}
         ],
         doc: """
         A `handle_call/3` `{:noreply, _}` return reachable without reading `from`. \
@@ -159,8 +159,8 @@ defmodule Argus.Schema.Otp do
         name: :callback_stop_reason,
         layer: 2,
         fields: [
-          {:id, :symbol, "the {:stop, ...} return site"},
-          {:func, :symbol, "the callback function"},
+          {:id, :instr_id, "the {:stop, ...} return site"},
+          {:func, :func_id, "the callback function"},
           {:reason, :symbol, "the literal reason: ':normal', ':shutdown', or another atom"}
         ],
         doc: """
@@ -173,8 +173,8 @@ defmodule Argus.Schema.Otp do
         name: :callback_timeout,
         layer: 2,
         fields: [
-          {:id, :symbol, "the return site"},
-          {:func, :symbol, "the callback function"},
+          {:id, :instr_id, "the return site"},
+          {:func, :func_id, "the callback function"},
           {:callback, :symbol, "callback name: 'init' | 'handle_call' | ..."},
           {:timeout_ms, :int64, "the literal timeout in milliseconds"}
         ],

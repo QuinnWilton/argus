@@ -12,8 +12,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :bare_rescue,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of try_start"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID of try_start"},
+          {:func, :func_id, "containing function ID"},
           {:guard_end, :symbol, "the handler's own last line marker, else empty"}
         ],
         doc: "Try/catch handler that catches all exceptions without filtering or reraising."
@@ -22,8 +22,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :catch_class,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try (or catch) instruction"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the try (or catch) instruction"},
+          {:func, :func_id, "the function"},
           {:class, :symbol, "a class the handler takes: 'error' | 'exit' | 'throw' | '*'"},
           {:span_end, :symbol, "the handler's own last line marker; empty for a catch or none"}
         ],
@@ -38,8 +38,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :catch_total,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try instruction"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the try instruction"},
+          {:func, :func_id, "the function"},
           {:class, :symbol, "the class caught without a pattern on the reason"}
         ],
         doc: """
@@ -51,8 +51,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :catch_tag,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try instruction"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the try instruction"},
+          {:func, :func_id, "the function"},
           {:class, :symbol, "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
           {:tag, :symbol, "an atom the clause compares against; the struct name for `rescue X`"}
         ],
@@ -66,8 +66,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :catch_tuple_tag,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try instruction"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the try instruction"},
+          {:func, :func_id, "the function"},
           {:class, :symbol, "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
           {:tag, :symbol,
            "an atom the clause compares as a tuple's first element; * for any tuple"}
@@ -82,8 +82,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :catch_inner_tag,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try instruction"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the try instruction"},
+          {:func, :func_id, "the function"},
           {:class, :symbol, "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
           {:tag, :symbol,
            "an atom the clause compares as the first element of the reason's first element"}
@@ -98,8 +98,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :catch_falls_through,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try instruction"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the try instruction"},
+          {:func, :func_id, "the function"},
           {:tag, :symbol, "an atom compared on the path to the case"}
         ],
         doc: """
@@ -112,8 +112,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :try_call,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try instruction"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the try instruction"},
+          {:func, :func_id, "the function"},
           {:callee, :func_id, "the guarded call (Mod:fun/arity)"},
           {:call, :instr_id, "the guarded call's own instruction"},
           {:guard_end, :symbol,
@@ -129,9 +129,9 @@ defmodule Argus.Schema.ErrorHandling do
         name: :try_wrapper_call,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try (or catch) instruction"},
-          {:func, :symbol, "the function"},
-          {:call, :symbol, "a call the try protects that is no boundary operation itself"}
+          {:id, :instr_id, "the try (or catch) instruction"},
+          {:func, :func_id, "the function"},
+          {:call, :instr_id, "a call the try protects that is no boundary operation itself"}
         ],
         doc: """
         A try containing only boundary operations, non-raising instructions, and named \
@@ -142,7 +142,7 @@ defmodule Argus.Schema.ErrorHandling do
       %{
         name: :boundary_function,
         layer: 2,
-        fields: [{:func, :symbol, "the function"}],
+        fields: [{:func, :func_id, "the function"}],
         doc: """
         A function containing only process-boundary operations and non-raising \
         instructions. Boundary operations include calls, casts, stops, sends, and \
@@ -153,8 +153,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :try_boundary,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try (or catch) instruction"},
-          {:func, :symbol, "the function"}
+          {:id, :instr_id, "the try (or catch) instruction"},
+          {:func, :func_id, "the function"}
         ],
         doc: """
         A try protecting only external-state operations and non-raising instructions, or \
@@ -167,8 +167,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :try_releases,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try (or catch) instruction"},
-          {:func, :symbol, "the function"}
+          {:id, :instr_id, "the try (or catch) instruction"},
+          {:func, :func_id, "the function"}
         ],
         doc: """
         A try protecting nothing but the runtime's releases of a resource (a close, a \
@@ -180,9 +180,9 @@ defmodule Argus.Schema.ErrorHandling do
         name: :try_release_call,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try (or catch) instruction"},
-          {:func, :symbol, "the function"},
-          {:call, :symbol, "a call it protects to a function named for a release"}
+          {:id, :instr_id, "the try (or catch) instruction"},
+          {:func, :func_id, "the function"},
+          {:call, :instr_id, "a call it protects to a function named for a release"}
         ],
         doc: """
         A try protecting only releases, boundary operations and non-raising \
@@ -194,7 +194,7 @@ defmodule Argus.Schema.ErrorHandling do
       %{
         name: :release_function,
         layer: 2,
-        fields: [{:func, :symbol, "the function"}],
+        fields: [{:func, :func_id, "the function"}],
         doc: """
         A function named for a release (`close`, `stop`, `delete`, ...) whose clause \
         heads cannot fail to match: no FunctionClauseError for its caller's bug.
@@ -204,8 +204,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :try_pure_runtime,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try (or catch) instruction"},
-          {:func, :symbol, "the function"}
+          {:id, :instr_id, "the try (or catch) instruction"},
+          {:func, :func_id, "the function"}
         ],
         doc: """
         Every call a try protects is a pure runtime function (`Argus.EffectModel`): \
@@ -216,8 +216,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :rescue_returns_error,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try instruction"},
-          {:func, :symbol, "the function"}
+          {:id, :instr_id, "the try instruction"},
+          {:func, :func_id, "the function"}
         ],
         doc: """
         A bare rescue whose handler returns `error` or an `{:error, _}` tuple: the \
@@ -229,8 +229,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :try_covers,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try (or catch) instruction"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the try (or catch) instruction"},
+          {:func, :func_id, "the function"},
           {:call, :instr_id, "a call inside its protected region"},
           {:kind, :symbol, "'try' | 'catch' (Erlang's `catch Expr`, which takes every class)"}
         ],
@@ -244,8 +244,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :try_covers_closure,
         layer: 2,
         fields: [
-          {:id, :symbol, "the try (or catch) instruction"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the try (or catch) instruction"},
+          {:func, :func_id, "the function"},
           {:closure, :func_id, "a closure whose value only calls inside the region read"}
         ],
         doc: """
@@ -275,8 +275,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :rpc_result,
         layer: 2,
         fields: [
-          {:id, :symbol, "the rpc call site"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the rpc call site"},
+          {:func, :func_id, "the function"},
           {:handling, :symbol, "'badrpc' | 'boolean' | 'case' | 'matched' | 'returned' | 'other'"}
         ],
         doc: """
@@ -306,8 +306,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :timer_arm,
         layer: 2,
         fields: [
-          {:id, :symbol, "the send_after / send_interval site"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the send_after / send_interval site"},
+          {:func, :func_id, "the function"},
           {:target, :symbol, "'self' | 'other'"},
           {:message, :symbol, "'bare' | 'param' | 'dynamic'"},
           {:param, :number, "the parameter position when message is 'param', else -1"},
@@ -323,8 +323,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :receive_shape,
         layer: 2,
         fields: [
-          {:id, :symbol, "the receive (its loop_rec)"},
-          {:func, :symbol, "the function it is in"},
+          {:id, :instr_id, "the receive (its loop_rec)"},
+          {:func, :func_id, "the function it is in"},
           {:shape, :symbol,
            "':atom' | '{:tag, …}' | '{ref, …}' | 'map' | 'tuple' | 'any': what a clause takes"}
         ],
@@ -339,8 +339,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :start_timer_arm,
         layer: 2,
         fields: [
-          {:id, :symbol, "the :erlang.start_timer/3,4 site"},
-          {:func, :symbol, "the function arming it"},
+          {:id, :instr_id, "the :erlang.start_timer/3,4 site"},
+          {:func, :func_id, "the function arming it"},
           {:target, :symbol, "'self' when it arms the calling process, else 'other'"}
         ],
         doc: """
@@ -353,7 +353,7 @@ defmodule Argus.Schema.ErrorHandling do
         name: :timer_tag,
         layer: 2,
         fields: [
-          {:id, :symbol, "the send_after / send_interval / start_timer site"},
+          {:id, :instr_id, "the send_after / send_interval / start_timer site"},
           {:tag, :symbol, "the inspected atom"},
           {:arity, :number, "0 when the message is the atom, else the tuple's size"}
         ],
@@ -368,8 +368,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :timer_ref,
         layer: 2,
         fields: [
-          {:id, :symbol, "the send_after / send_interval site"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the send_after / send_interval site"},
+          {:func, :func_id, "the function"},
           {:flow, :symbol, "'returned' | 'stored' | 'discarded' | 'dynamic'"},
           {:key, :symbol, "the inspected map key the ref is stored under, else ''"}
         ],
@@ -383,8 +383,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :timer_cancel,
         layer: 2,
         fields: [
-          {:id, :symbol, "the cancel_timer site"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the cancel_timer site"},
+          {:func, :func_id, "the function"},
           {:source, :symbol, "'field' | 'param' | 'local' | 'dynamic'"},
           {:key, :symbol,
            "the inspected map key the ref was read from; for 'local', the arming site; else ''"},
@@ -399,9 +399,9 @@ defmodule Argus.Schema.ErrorHandling do
         name: :timer_store,
         layer: 2,
         fields: [
-          {:func, :symbol, "the function"},
+          {:func, :func_id, "the function"},
           {:key, :symbol, "the inspected map key"},
-          {:callee, :symbol, "the function whose result is stored"}
+          {:callee, :func_id, "the function whose result is stored"}
         ],
         doc: """
         A map update storing a call result under `key`. Combined with `returns_call`, \
@@ -412,9 +412,9 @@ defmodule Argus.Schema.ErrorHandling do
         name: :timer_dropped,
         layer: 2,
         fields: [
-          {:site, :symbol, "the call"},
-          {:func, :symbol, "the function making it"},
-          {:callee, :symbol, "the arming helper of the module it calls"}
+          {:site, :instr_id, "the call"},
+          {:func, :func_id, "the function making it"},
+          {:callee, :func_id, "the arming helper of the module it calls"}
         ],
         doc: """
         A call to a same-module timer helper whose result is discarded before any read. \
@@ -426,7 +426,7 @@ defmodule Argus.Schema.ErrorHandling do
         name: :compares_exit,
         layer: 2,
         fields: [
-          {:func, :symbol, "the function"}
+          {:func, :func_id, "the function"}
         ],
         doc: """
         A function comparing a term, or a tuple's first element, with the atom `:exit`: \
@@ -438,7 +438,7 @@ defmodule Argus.Schema.ErrorHandling do
         name: :field_nil_test,
         layer: 2,
         fields: [
-          {:func, :symbol, "the function"},
+          {:func, :func_id, "the function"},
           {:key, :symbol, "the inspected map key"}
         ],
         doc: """
@@ -464,7 +464,7 @@ defmodule Argus.Schema.ErrorHandling do
         name: :field_value_test,
         layer: 2,
         fields: [
-          {:func, :symbol, "the function"},
+          {:func, :func_id, "the function"},
           {:key, :symbol, "the inspected map key"},
           {:value, :symbol, "the literal atom or integer it is compared with, inspected"}
         ],
@@ -477,7 +477,7 @@ defmodule Argus.Schema.ErrorHandling do
         name: :returned_update,
         layer: 2,
         fields: [
-          {:func, :symbol, "the function"},
+          {:func, :func_id, "the function"},
           {:key, :symbol,
            "the inspected map key, an Erlang record's field as its 0-based tuple position ({2}), " <>
              "or * for a whole state the fields do not spell"},
@@ -496,9 +496,9 @@ defmodule Argus.Schema.ErrorHandling do
         name: :returned_field_from,
         layer: 2,
         fields: [
-          {:func, :symbol, "the function"},
+          {:func, :func_id, "the function"},
           {:key, :symbol, "a field a return sets, as returned_update spells it"},
-          {:site, :symbol, "a call whose answer the field's value is made of"},
+          {:site, :instr_id, "a call whose answer the field's value is made of"},
           {:how, :symbol,
            "'whole': the answer, or a term that holds it; '{i}': its element i; " <>
              "'part': another piece of it; 'argument': only through another call's arguments"}
@@ -514,8 +514,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :returns_from,
         layer: 2,
         fields: [
-          {:func, :symbol, "the function"},
-          {:site, :symbol, "a call in it whose answer what it returns is made of"}
+          {:func, :func_id, "the function"},
+          {:site, :instr_id, "a call in it whose answer what it returns is made of"}
         ],
         doc: """
         A return containing all or part of call `site`'s result. Includes tail calls \
@@ -527,8 +527,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :returns_call,
         layer: 2,
         fields: [
-          {:func, :symbol, "the function"},
-          {:callee, :symbol, "the function whose result it returns"}
+          {:func, :func_id, "the function"},
+          {:callee, :func_id, "the function whose result it returns"}
         ],
         doc: """
         A function returning a callee's result, by tail call or a subsequent return. \
@@ -539,8 +539,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :answers_call,
         layer: 2,
         fields: [
-          {:func, :symbol, "the function"},
-          {:site, :symbol, "a call in it whose answer a return hands back"},
+          {:func, :func_id, "the function"},
+          {:site, :instr_id, "a call in it whose answer a return hands back"},
           {:depth, :number,
            "0: the answer itself, or its payload re-wrapped under a literal tag; " <>
              "1: the answer's payload (the pid of an `{:ok, pid}`)"}
@@ -556,8 +556,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :receive_pattern,
         layer: 2,
         fields: [
-          {:id, :symbol, "the receive's loop_rec"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the receive's loop_rec"},
+          {:func, :func_id, "the function"},
           {:message, :symbol, "an inspected atom a clause matches, or 'any'"}
         ],
         doc: """
@@ -569,8 +569,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :cancel_clause,
         layer: 2,
         fields: [
-          {:id, :symbol, "the cancel_timer site"},
-          {:func, :symbol, "the handle_info/2 holding it"},
+          {:id, :instr_id, "the cancel_timer site"},
+          {:func, :func_id, "the handle_info/2 holding it"},
           {:message, :symbol, "the inspected atom the clause's head matches"}
         ],
         doc: """
@@ -583,7 +583,7 @@ defmodule Argus.Schema.ErrorHandling do
         name: :callback_ref_head,
         layer: 2,
         fields: [
-          {:func, :symbol, "the callback"},
+          {:func, :func_id, "the callback"},
           {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"}
         ],
         doc: """
@@ -595,8 +595,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :mailbox_writer,
         layer: 2,
         fields: [
-          {:id, :symbol, "the call site"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the call site"},
+          {:func, :func_id, "the function"},
           {:kind, :symbol,
            "'task' | 'task_nolink' | 'timer' | 'timer_bare' | 'cancel' | 'pubsub' | 'self'"}
         ],
@@ -611,7 +611,7 @@ defmodule Argus.Schema.ErrorHandling do
         layer: 2,
         fields: [
           {:id, :instr_id, "the call"},
-          {:func, :symbol, "containing function ID"},
+          {:func, :func_id, "containing function ID"},
           {:mod, :symbol, "module name"}
         ],
         doc: """
@@ -624,7 +624,7 @@ defmodule Argus.Schema.ErrorHandling do
         layer: 2,
         fields: [
           {:id, :instr_id, "the call"},
-          {:func, :symbol, "containing function ID"},
+          {:func, :func_id, "containing function ID"},
           {:mod, :symbol, "module name"}
         ],
         doc: """
@@ -637,7 +637,7 @@ defmodule Argus.Schema.ErrorHandling do
         layer: 2,
         fields: [
           {:id, :instr_id, "the call"},
-          {:func, :symbol, "containing function ID"},
+          {:func, :func_id, "containing function ID"},
           {:mod, :symbol, "module name"}
         ],
         doc: """
@@ -650,8 +650,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :exit_call,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:target, :symbol, "exit target (pid or dynamic)"}
         ],
         doc: "Explicit Process.exit/2 or :erlang.exit/1,2 call."
@@ -660,7 +660,7 @@ defmodule Argus.Schema.ErrorHandling do
         name: :exit_reason,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of the exit_call"},
+          {:id, :instr_id, "instruction ID of the exit_call"},
           {:reason, :symbol, "the reason sent: an inspected atom (`:normal`, `:kill`) or dynamic"}
         ],
         doc:
@@ -671,8 +671,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :ignored_error_result,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:callee, :symbol, "called function returning {:ok,_}|{:error,_}"}
         ],
         doc: "Call to function returning tagged tuple where result is not pattern matched."
@@ -681,8 +681,8 @@ defmodule Argus.Schema.ErrorHandling do
         name: :result_lost,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:callee, :symbol, "called function returning {:ok,_}|{:error,_}"}
         ],
         doc: """

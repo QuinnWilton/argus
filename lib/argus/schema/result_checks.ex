@@ -9,9 +9,9 @@ defmodule Argus.Schema.ResultChecks do
         name: :security_result,
         layer: 2,
         fields: [
-          {:id, :symbol, "producing call instruction ID"},
-          {:func, :symbol, "owning function ID"},
-          {:callee, :symbol, "called function ID"}
+          {:id, :instr_id, "producing call instruction ID"},
+          {:func, :func_id, "owning function ID"},
+          {:callee, :func_id, "called function ID"}
         ],
         doc: "A call with a statically known target, retaining its invocation identity."
       },
@@ -19,9 +19,9 @@ defmodule Argus.Schema.ResultChecks do
         name: :security_result_use,
         layer: 2,
         fields: [
-          {:id, :symbol, "producing call instruction ID"},
-          {:func, :symbol, "owning function ID"},
-          {:use, :symbol, "consuming instruction ID"},
+          {:id, :instr_id, "producing call instruction ID"},
+          {:func, :func_id, "owning function ID"},
+          {:use, :instr_id, "consuming instruction ID"},
           {:path, :symbol, "self, tuple:N, map:key, or slash-separated nested fields"},
           {:kind, :symbol, "value, forward, test, or raise"}
         ],
@@ -38,9 +38,9 @@ defmodule Argus.Schema.ResultChecks do
         name: :security_result_precondition,
         layer: 2,
         fields: [
-          {:id, :symbol, "producing call instruction ID"},
-          {:func, :symbol, "owning function ID"},
-          {:use, :symbol, "consuming instruction ID"},
+          {:id, :instr_id, "producing call instruction ID"},
+          {:func, :func_id, "owning function ID"},
+          {:use, :instr_id, "consuming instruction ID"},
           {:path, :symbol, "checked field path in this same result"},
           {:value, :symbol, "exact required literal, spelled by Terms.spell/1"}
         ],
@@ -56,9 +56,9 @@ defmodule Argus.Schema.ResultChecks do
         name: :security_result_exclusion,
         layer: 2,
         fields: [
-          {:id, :symbol, "producing call instruction ID"},
-          {:func, :symbol, "owning function ID"},
-          {:use, :symbol, "consuming instruction ID"},
+          {:id, :instr_id, "producing call instruction ID"},
+          {:func, :func_id, "owning function ID"},
+          {:use, :instr_id, "consuming instruction ID"},
           {:path, :symbol, "checked field path in this same result"},
           {:value, :symbol, "excluded literal, spelled by Terms.spell/1"}
         ],
@@ -73,9 +73,9 @@ defmodule Argus.Schema.ResultChecks do
         name: :security_result_discarded,
         layer: 2,
         fields: [
-          {:id, :symbol, "producing call instruction ID"},
-          {:func, :symbol, "owning function ID"},
-          {:at, :symbol, "instruction discarding its last copy or returning without it"}
+          {:id, :instr_id, "producing call instruction ID"},
+          {:func, :func_id, "owning function ID"},
+          {:at, :instr_id, "instruction discarding its last copy or returning without it"}
         ],
         doc: """
         The result and its copies are discarded without being read on the linear \

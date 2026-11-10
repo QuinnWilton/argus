@@ -8,8 +8,8 @@ defmodule Argus.Schema.TermValidation do
         name: :decoded_term_validated,
         layer: 2,
         fields: [
-          {:id, :symbol, "decoder instruction ID"},
-          {:func, :symbol, "calling function ID"}
+          {:id, :instr_id, "decoder instruction ID"},
+          {:func, :func_id, "calling function ID"}
         ],
         doc: """
         Every accepted payload from this decoded term follows a successful local recursive \
@@ -26,8 +26,8 @@ defmodule Argus.Schema.TermValidation do
         name: :decoded_bytes_value,
         layer: 2,
         fields: [
-          {:id, :symbol, "decoding call, or a local call of a decoding function"},
-          {:func, :symbol, "calling function ID"},
+          {:id, :instr_id, "decoding call, or a local call of a decoding function"},
+          {:func, :func_id, "calling function ID"},
           {:pos, :number, "argument position: 0 at a decoder, the parameter's at a local call"},
           {:param, :number, "the caller's parameter the argument is, else -1"},
           {:callee, :symbol, "the remote callee whose result it is projected from, else empty"},

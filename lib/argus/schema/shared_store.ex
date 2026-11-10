@@ -58,7 +58,7 @@ defmodule Argus.Schema.SharedStore do
           {:site, :instr_id, "a call protected by the equality branch"},
           {:func, :func_id, "the containing function"},
           {:kind, :symbol, "site | call"},
-          {:source, :symbol, "the exact tested call site's ID"},
+          {:source, :instr_id, "the exact tested call site's ID"},
           {:value, :symbol, "the literal result required on every path to this call"}
         ],
         doc: "This call is reached only through an equality branch of this exact call result."
@@ -69,7 +69,7 @@ defmodule Argus.Schema.SharedStore do
         fields: [
           {:func, :func_id, "the returning function"},
           {:kind, :symbol, "site | call"},
-          {:source, :symbol, "the exact call site whose unchanged result is returned"}
+          {:source, :instr_id, "the exact call site whose unchanged result is returned"}
         ],
         doc:
           "Transparent call-result returns; copied fields or control-selected data do not qualify."
@@ -80,7 +80,7 @@ defmodule Argus.Schema.SharedStore do
         fields: [
           {:func, :func_id, "the containing function"},
           {:kind, :symbol, "site | call"},
-          {:source, :symbol, "the exact tested call site's ID"},
+          {:source, :instr_id, "the exact tested call site's ID"},
           {:tested, :symbol, "the required literal call result"},
           {:returned, :symbol, "the literal atom returned on this branch"}
         ],

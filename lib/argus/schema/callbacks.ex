@@ -12,7 +12,7 @@ defmodule Argus.Schema.Callbacks do
         name: :callback_tag,
         layer: 2,
         fields: [
-          {:func, :symbol, "the callback"},
+          {:func, :func_id, "the callback"},
           {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"},
           {:tag, :symbol, "an atom the callback discriminates on"}
         ],
@@ -26,7 +26,7 @@ defmodule Argus.Schema.Callbacks do
         name: :callback_tag_shape,
         layer: 2,
         fields: [
-          {:func, :symbol, "the callback"},
+          {:func, :func_id, "the callback"},
           {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"},
           {:tag, :symbol, "an atom a clause head compares the message, or its tag, with"},
           {:arity, :number,
@@ -42,7 +42,7 @@ defmodule Argus.Schema.Callbacks do
         name: :callback_takes_down,
         layer: 2,
         fields: [
-          {:func, :symbol, "the callback"},
+          {:func, :func_id, "the callback"},
           {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"},
           {:type, :symbol, "'process' | 'port' | 'any': the monitor type the clause takes"}
         ],
@@ -57,7 +57,7 @@ defmodule Argus.Schema.Callbacks do
         name: :callback_takes_exit,
         layer: 2,
         fields: [
-          {:func, :symbol, "the callback"},
+          {:func, :func_id, "the callback"},
           {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"}
         ],
         doc: """
@@ -70,7 +70,7 @@ defmodule Argus.Schema.Callbacks do
         name: :callback_drops,
         layer: 2,
         fields: [
-          {:func, :symbol, "the callback"},
+          {:func, :func_id, "the callback"},
           {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"}
         ],
         doc: """
@@ -83,7 +83,7 @@ defmodule Argus.Schema.Callbacks do
         name: :callback_open,
         layer: 2,
         fields: [
-          {:func, :symbol, "the callback"},
+          {:func, :func_id, "the callback"},
           {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"},
           {:shape, :symbol, "'any' | 'tuple'"},
           {:arity, :number, "a tuple's arity where the head tests it, else -1"}
@@ -99,7 +99,7 @@ defmodule Argus.Schema.Callbacks do
         name: :callback_total,
         layer: 2,
         fields: [
-          {:func, :symbol, "the callback"},
+          {:func, :func_id, "the callback"},
           {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"}
         ],
         doc: """
@@ -112,8 +112,8 @@ defmodule Argus.Schema.Callbacks do
         name: :param_decided,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of the call"},
-          {:func, :symbol, "the function containing it"},
+          {:id, :instr_id, "instruction ID of the call"},
+          {:func, :func_id, "the function containing it"},
           {:pos, :number, "0-based position of the parameter the deciding test reads"}
         ],
         doc: """
@@ -127,8 +127,8 @@ defmodule Argus.Schema.Callbacks do
         name: :clause_call,
         layer: 2,
         fields: [
-          {:id, :symbol, "a call"},
-          {:func, :symbol, "the function holding it"},
+          {:id, :instr_id, "a call"},
+          {:func, :func_id, "the function holding it"},
           {:tag, :symbol, "the inspected tag its first argument is established to be"}
         ],
         doc: """
@@ -143,7 +143,7 @@ defmodule Argus.Schema.Callbacks do
         name: :clause_event,
         layer: 2,
         fields: [
-          {:func, :symbol, "a gen_statem event function"},
+          {:func, :func_id, "a gen_statem event function"},
           {:tag, :symbol, "one of its two-part clause tags"},
           {:type, :symbol, "the tag's event type, inspected (`:internal`, `:info`, `:call`)"},
           {:content, :symbol, "the tag's content, inspected (`:connect`, `:DOWN`)"}
@@ -158,8 +158,8 @@ defmodule Argus.Schema.Callbacks do
         name: :info_clause_always,
         layer: 2,
         fields: [
-          {:id, :symbol, "a call, or an Erlang send"},
-          {:func, :symbol, "the handle_info/2 holding it"},
+          {:id, :instr_id, "a call, or an Erlang send"},
+          {:func, :func_id, "the handle_info/2 holding it"},
           {:tag, :symbol, "the inspected atom the clause takes"}
         ],
         doc: """
@@ -173,7 +173,7 @@ defmodule Argus.Schema.Callbacks do
         name: :shutdown_chooses,
         layer: 2,
         fields: [
-          {:func, :symbol, "a function"},
+          {:func, :func_id, "a function"},
           {:pos, :number, "0-based position of the parameter it chooses by"}
         ],
         doc: """
@@ -187,8 +187,8 @@ defmodule Argus.Schema.Callbacks do
         name: :shutdown_runs,
         layer: 2,
         fields: [
-          {:id, :symbol, "a call, or Erlang's `!`"},
-          {:func, :symbol, "the function holding it"},
+          {:id, :instr_id, "a call, or Erlang's `!`"},
+          {:func, :func_id, "the function holding it"},
           {:pos, :number, "0-based position of a parameter `func` chooses by"}
         ],
         doc: """
@@ -200,8 +200,8 @@ defmodule Argus.Schema.Callbacks do
         name: :shutdown_handed,
         layer: 2,
         fields: [
-          {:id, :symbol, "a call"},
-          {:func, :symbol, "the function holding it"},
+          {:id, :instr_id, "a call"},
+          {:func, :func_id, "the function holding it"},
           {:pos, :number, "0-based position of `func`'s parameter holding `:shutdown`"},
           {:arg, :number, "0-based position of the callee's argument it lands in"}
         ],
@@ -228,7 +228,7 @@ defmodule Argus.Schema.Callbacks do
         fields: [
           {:mod, :symbol, "module containing the handle_continue clause"},
           {:tag, :symbol, "the matched continue tag (inspected atom or 'dynamic')"},
-          {:func_id, :symbol, "function ID of the clause"}
+          {:func_id, :func_id, "function ID of the clause"}
         ],
         doc: """
         A module's `handle_continue(tag, _)` clause. Paired with `init_continues_to` to \
@@ -239,8 +239,8 @@ defmodule Argus.Schema.Callbacks do
         name: :continue_return,
         layer: 2,
         fields: [
-          {:id, :symbol, "the return"},
-          {:func, :symbol, "the function holding it"},
+          {:id, :instr_id, "the return"},
+          {:func, :func_id, "the function holding it"},
           {:clause, :symbol,
            "the tag of func's first argument on the paths to the return, `*` for none"},
           {:tag, :symbol, "the continue term's atom or tuple tag, `*` when not spelled"}
@@ -256,8 +256,8 @@ defmodule Argus.Schema.Callbacks do
         name: :timeout_return,
         layer: 2,
         fields: [
-          {:id, :symbol, "the return"},
-          {:func, :symbol, "the function holding it"},
+          {:id, :instr_id, "the return"},
+          {:func, :func_id, "the function holding it"},
           {:clause, :symbol,
            "the tag of func's first argument on the paths to the return, `*` for none"}
         ],
@@ -273,8 +273,8 @@ defmodule Argus.Schema.Callbacks do
         name: :start_acked,
         layer: 2,
         fields: [
-          {:id, :symbol, "a call or a receive's loop_rec"},
-          {:func, :symbol, "the function holding it"}
+          {:id, :instr_id, "a call or a receive's loop_rec"},
+          {:func, :func_id, "the function holding it"}
         ],
         doc: """
         A call or receive dominated by `:proc_lib.init_ack/1,2` in the same function. \
@@ -286,8 +286,8 @@ defmodule Argus.Schema.Callbacks do
         name: :state_gate,
         layer: 2,
         fields: [
-          {:site, :symbol, "a call or send"},
-          {:func, :symbol, "the handler holding it"},
+          {:site, :instr_id, "a call or send"},
+          {:func, :func_id, "the handler holding it"},
           {:key, :symbol,
            "the inspected map key, or an Erlang record's field as its 0-based tuple position ({2})"},
           {:value, :symbol, "an atom the field holds when the site runs, inspected"}
@@ -303,8 +303,8 @@ defmodule Argus.Schema.Callbacks do
         name: :gate_closed,
         layer: 2,
         fields: [
-          {:site, :symbol, "a gated call or send (state_gate)"},
-          {:func, :symbol, "the handler holding it"},
+          {:site, :instr_id, "a gated call or send (state_gate)"},
+          {:func, :func_id, "the handler holding it"},
           {:key, :symbol, "the gated field, as state_gate spells it"}
         ],
         doc: """
@@ -319,8 +319,8 @@ defmodule Argus.Schema.Callbacks do
         name: :state_excluded,
         layer: 2,
         fields: [
-          {:site, :symbol, "a call or send"},
-          {:func, :symbol, "the handler holding it"},
+          {:site, :instr_id, "a call or send"},
+          {:func, :func_id, "the handler holding it"},
           {:key, :symbol, "the field, as state_gate spells it"},
           {:value, :symbol, "an atom the field holds when the site does not run, inspected"}
         ],
@@ -333,8 +333,8 @@ defmodule Argus.Schema.Callbacks do
         name: :acquired_if_absent,
         layer: 2,
         fields: [
-          {:site, :symbol, "a call (or send)"},
-          {:func, :symbol, "the function holding it"},
+          {:site, :instr_id, "a call (or send)"},
+          {:func, :func_id, "the function holding it"},
           {:pos, :number, "the parameter whose field the store is, -1 for a named table"},
           {:store, :symbol, "the field, as returned_update spells it, or `table :name`"},
           {:arg, :number, "which of the site's arguments is the key the test asked about"}
@@ -350,7 +350,7 @@ defmodule Argus.Schema.Callbacks do
         name: :state_return,
         layer: 2,
         fields: [
-          {:func, :symbol, "a GenServer handler, code_change/3 or init/1"},
+          {:func, :func_id, "a GenServer handler, code_change/3 or init/1"},
           {:clause, :symbol,
            "the tag of func's first argument on the paths to the return, `*` for none"},
           {:key, :symbol, "a field some state_gate or state_excluded row of the module names"},
@@ -369,8 +369,8 @@ defmodule Argus.Schema.Callbacks do
         name: :last_send,
         layer: 2,
         fields: [
-          {:id, :symbol, "a send: `!`, erlang:send/2,3 or Process.send/3"},
-          {:func, :symbol, "the function holding it"}
+          {:id, :instr_id, "a send: `!`, erlang:send/2,3 or Process.send/3"},
+          {:func, :func_id, "the function holding it"}
         ],
         doc: """
         A send that is a tail call or is followed only by returns, with no intervening \

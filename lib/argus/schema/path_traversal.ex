@@ -8,8 +8,8 @@ defmodule Argus.Schema.PathTraversal do
         name: :upload_path_use,
         layer: 2,
         fields: [
-          {:id, :symbol, "filesystem operation instruction"},
-          {:func, :symbol, "owning function"},
+          {:id, :instr_id, "filesystem operation instruction"},
+          {:func, :func_id, "owning function"},
           {:api, :symbol, "filesystem API"},
           {:source, :symbol, "specific upload callback filename field"},
           {:shape, :symbol, "joined or filename"}
@@ -25,8 +25,8 @@ defmodule Argus.Schema.PathTraversal do
         name: :upload_path_leaf_safe,
         layer: 2,
         fields: [
-          {:id, :symbol, "filesystem operation instruction"},
-          {:func, :symbol, "owning function"},
+          {:id, :instr_id, "filesystem operation instruction"},
+          {:func, :func_id, "owning function"},
           {:source, :symbol, "same upload callback filename field"}
         ],
         doc: """

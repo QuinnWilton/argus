@@ -63,7 +63,7 @@ defmodule Argus.Rules.Base do
   A write that can supply a read, accounting for register reuse and control flow. Both columns are positional instruction IDs, so body edits invalidate these rows. Use this relation only when value flow is needed.
 
   """
-  relation def_use(def_id: symbol, use_id: symbol), mode: :mutable
+  relation def_use(def_id: instr_id, use_id: instr_id), mode: :mutable
   input def_use
 
   @doc """
@@ -212,7 +212,7 @@ defmodule Argus.Rules.Base do
   A tuple constructed with a literal atom as its first element, with the destination register. Complements `literal_value` for messages such as `{:get, key}`. The register identifies the operand; `def_use` alone does not.
 
   """
-  relation tuple_literal(id: symbol, reg: symbol, tag: symbol, size: number), mode: :mutable
+  relation tuple_literal(id: instr_id, reg: symbol, tag: symbol, size: number), mode: :mutable
   input tuple_literal
 
   @doc """

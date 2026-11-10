@@ -142,7 +142,7 @@ defmodule Argus.Schema.Supervision do
         name: :post_start_call,
         layer: 2,
         fields: [
-          {:func, :symbol, "function that started a supervisor"},
+          {:func, :func_id, "function that started a supervisor"},
           {:site, :instr_id, "a call made after the Supervisor.start_link"},
           {:callee, :func_id, "what it calls (Mod:fun/arity)"}
         ],
@@ -154,7 +154,7 @@ defmodule Argus.Schema.Supervision do
         fields: [
           {:supervisor, :symbol, "supervisor module (or 'dynamic' if not statically resolvable)"},
           {:child_mod, :symbol, "child module being started"},
-          {:caller_func, :symbol, "function that calls start_child"}
+          {:caller_func, :func_id, "function that calls start_child"}
         ],
         doc: """
         A runtime child added by `DynamicSupervisor.start_child/2`. Makes dynamic \
@@ -197,7 +197,7 @@ defmodule Argus.Schema.Supervision do
         fields: [
           {:supervisor, :symbol, "supervisor module (or 'dynamic'), as dynamic_child's"},
           {:child_mod, :symbol, "child module, as dynamic_child's"},
-          {:caller_func, :symbol, "function that calls start_child, as dynamic_child's"},
+          {:caller_func, :func_id, "function that calls start_child, as dynamic_child's"},
           {:restart, :symbol,
            "restart the start_child's own spec states (permanent/transient/temporary, " <>
              "permanent for a map with none), 'dynamic' when the spec's restart could not be read"}
@@ -221,7 +221,7 @@ defmodule Argus.Schema.Supervision do
              "'own' for a shorthand, whose module's child_spec/1 gives it, " <>
              "'dynamic' when the reader cannot tell"},
           {:type, :symbol, "child type the spec states or defaults to (worker/supervisor)"},
-          {:caller_func, :symbol, "function that calls start_child"}
+          {:caller_func, :func_id, "function that calls start_child"}
         ],
         doc: """
         A child added by `Supervisor.start_child/2` or `:supervisor.start_child/2`, with \

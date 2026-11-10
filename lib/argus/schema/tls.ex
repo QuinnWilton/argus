@@ -11,8 +11,8 @@ defmodule Argus.Schema.Tls do
         name: :tls_verification,
         layer: 2,
         fields: [
-          {:id, :symbol, "the instruction"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the instruction"},
+          {:func, :func_id, "the function"},
           {:setting, :symbol, "'none' | 'peer' | 'absent'"}
         ],
         doc: """
@@ -25,8 +25,8 @@ defmodule Argus.Schema.Tls do
         name: :tls_connect,
         layer: 2,
         fields: [
-          {:id, :symbol, "the instruction"},
-          {:func, :symbol, "the calling function"},
+          {:id, :instr_id, "the instruction"},
+          {:func, :func_id, "the calling function"},
           {:api, :symbol, "the connect API"},
           {:options, :symbol, "how options were supplied: 'literal' | 'dynamic'"}
         ],
@@ -39,8 +39,8 @@ defmodule Argus.Schema.Tls do
         name: :tls_server_side,
         layer: 2,
         fields: [
-          {:id, :symbol, "the instruction"},
-          {:func, :symbol, "the function"}
+          {:id, :instr_id, "the instruction"},
+          {:func, :func_id, "the function"}
         ],
         doc: """
         A verification setting used only for a TLS server, including listener or \

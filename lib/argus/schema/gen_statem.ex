@@ -33,8 +33,8 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_insert,
         layer: 2,
         fields: [
-          {:id, :symbol, "where the action tuple is built or held"},
-          {:func, :symbol, "the function holding it"},
+          {:id, :instr_id, "where the action tuple is built or held"},
+          {:func, :func_id, "the function holding it"},
           {:clause, :symbol,
            "the tag of func's clause on the paths to it (clause_call's spelling), `*` for none"},
           {:type, :symbol, "the inserted event's type as a clause head tells it, `*` unspelled"},
@@ -79,7 +79,7 @@ defmodule Argus.Schema.GenStatem do
         layer: 2,
         fields: [
           {:mod, :symbol, "module name"},
-          {:func, :symbol, "the function that returns it, not a state function"},
+          {:func, :func_id, "the function that returns it, not a state function"},
           {:to_state, :symbol, "target state, `stop`, or `dynamic` when computed"}
         ],
         doc: """
@@ -92,7 +92,7 @@ defmodule Argus.Schema.GenStatem do
         layer: 2,
         fields: [
           {:mod, :symbol, "module name"},
-          {:func, :symbol, "a function that is not a state function"},
+          {:func, :func_id, "a function that is not a state function"},
           {:pos, :symbol, "0-based position of the parameter its target is"}
         ],
         doc: """
@@ -107,7 +107,7 @@ defmodule Argus.Schema.GenStatem do
         layer: 2,
         fields: [
           {:mod, :symbol, "module name"},
-          {:func, :symbol, "a function of a state_functions machine"},
+          {:func, :func_id, "a function of a state_functions machine"},
           {:callee, :symbol, "the local function whose result it returns, or `dynamic`"}
         ],
         doc: """
@@ -132,7 +132,7 @@ defmodule Argus.Schema.GenStatem do
         layer: 2,
         fields: [
           {:mod, :symbol, "module name"},
-          {:func, :symbol, "the state function or handle_event/4"},
+          {:func, :func_id, "the state function or handle_event/4"},
           {:event_type, :symbol,
            "a literal event type a clause head compares the first argument to: " <>
              "'info', 'cast', 'timeout', 'state_timeout', ..., or '{call}' / '{timeout}' for tagged tuples"}
@@ -147,7 +147,7 @@ defmodule Argus.Schema.GenStatem do
         layer: 2,
         fields: [
           {:mod, :symbol, "module name"},
-          {:func, :symbol, "the state function or handle_event/4"},
+          {:func, :func_id, "the state function or handle_event/4"},
           {:site, :instr_id,
            "the clause's last pattern test, or the first return of a clause that tests nothing of the call"},
           {:tag, :symbol,
@@ -166,7 +166,7 @@ defmodule Argus.Schema.GenStatem do
         layer: 2,
         fields: [
           {:mod, :symbol, "module name"},
-          {:func, :symbol, "the state function"}
+          {:func, :func_id, "the state function"}
         ],
         doc:
           "The machine runs state enter calls (`state_enter` in its callback " <>
@@ -178,7 +178,7 @@ defmodule Argus.Schema.GenStatem do
         layer: 2,
         fields: [
           {:mod, :symbol, "module name"},
-          {:func, :symbol, "the state function or handle_event/4"},
+          {:func, :func_id, "the state function or handle_event/4"},
           {:shape, :symbol, "'any' | 'tuple'"}
         ],
         doc: """
@@ -192,7 +192,7 @@ defmodule Argus.Schema.GenStatem do
         layer: 2,
         fields: [
           {:mod, :symbol, "module name"},
-          {:func, :symbol, "the state function or handle_event/4"},
+          {:func, :func_id, "the state function or handle_event/4"},
           {:tag, :symbol, "an atom the callback compares anything to"}
         ],
         doc: """
@@ -205,7 +205,7 @@ defmodule Argus.Schema.GenStatem do
         layer: 2,
         fields: [
           {:mod, :symbol, "module name"},
-          {:func, :symbol, "the state function or handle_event/4"}
+          {:func, :func_id, "the state function or handle_event/4"}
         ],
         doc: """
         A gen_statem clause accepting any content for `:info`. After establishing that \
@@ -217,7 +217,7 @@ defmodule Argus.Schema.GenStatem do
         layer: 2,
         fields: [
           {:mod, :symbol, "module name"},
-          {:func, :symbol, "the state function or handle_event/4"}
+          {:func, :func_id, "the state function or handle_event/4"}
         ],
         doc:
           "Some clause of the callback accepts any event: a body is reachable from the entry by failure branches alone."

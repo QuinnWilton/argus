@@ -12,8 +12,8 @@ defmodule Argus.Schema.Distribution do
         name: :process_register,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:name, :symbol, "registered name atom"},
           {:method, :symbol, "registration method (register, start_link, start)"}
         ],
@@ -23,8 +23,8 @@ defmodule Argus.Schema.Distribution do
         name: :rpc_call,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:variant, :symbol,
            "RPC variant: rpc, block_call, multicall, yield, nb_yield (the :rpc functions), " <>
              "erpc, erpc_multicall, erpc_receive (:erpc.call, multicall, receive_response)"},
@@ -41,7 +41,7 @@ defmodule Argus.Schema.Distribution do
         name: :rpc_target,
         layer: 2,
         fields: [
-          {:id, :symbol, "the rpc_call instruction ID"},
+          {:id, :instr_id, "the rpc_call instruction ID"},
           {:target, :symbol,
            "the remote function as `Mod.fun` (`Process.alive?`, `:ets.lookup`), " <>
              "'fun' for the forms that take a fun, 'dynamic' when the site does not name it"}
@@ -56,7 +56,7 @@ defmodule Argus.Schema.Distribution do
         name: :rpc_timeout_param,
         layer: 2,
         fields: [
-          {:id, :symbol, "the rpc_call instruction ID"},
+          {:id, :instr_id, "the rpc_call instruction ID"},
           {:param, :number, "0-based position of the function's parameter the timeout is"}
         ],
         doc: """
@@ -68,7 +68,7 @@ defmodule Argus.Schema.Distribution do
         name: :rpc_arity,
         layer: 2,
         fields: [
-          {:id, :symbol, "the rpc_call instruction ID"},
+          {:id, :instr_id, "the rpc_call instruction ID"},
           {:arity, :number, "how many arguments the remote function is called with"}
         ],
         doc: """
@@ -81,10 +81,10 @@ defmodule Argus.Schema.Distribution do
         name: :rpc_callee,
         layer: 2,
         fields: [
-          {:id, :symbol, "the rpc_call instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "the rpc_call instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:mod, :symbol, "the remote module, inspected as function_def spells it"},
-          {:callee, :symbol, "the remote function's ID, `Mod:fun/arity`"}
+          {:callee, :func_id, "the remote function's ID, `Mod:fun/arity`"}
         ],
         doc: """
         An RPC target in `function_def` MFA format, when module and function are literal \
@@ -96,8 +96,8 @@ defmodule Argus.Schema.Distribution do
         name: :rpc_mfa_param,
         layer: 2,
         fields: [
-          {:id, :symbol, "the rpc_call instruction ID"},
-          {:func, :symbol,
+          {:id, :instr_id, "the rpc_call instruction ID"},
+          {:func, :func_id,
            "the function whose parameters the three are: the rpc's own, or the " <>
              "one that built the closure the rpc is in"},
           {:pos, :number,
@@ -114,8 +114,8 @@ defmodule Argus.Schema.Distribution do
         name: :global_register,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:name, :symbol, "global name"},
           {:arity, :symbol,
            "call arity: '2' (default conflict resolution) or '3' (explicit resolver)"}
@@ -129,8 +129,8 @@ defmodule Argus.Schema.Distribution do
         name: :global_operation,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:operation, :symbol, "operation: set_lock | trans | del_lock | whereis_name | send"},
           {:retries, :symbol, "retry count: \"infinity\" | \"0\" | integer | \"dynamic\""},
           {:nodes, :symbol,
@@ -147,8 +147,8 @@ defmodule Argus.Schema.Distribution do
         name: :node_operation,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:operation, :symbol, "operation (connect, disconnect, spawn, ping, etc.)"}
         ],
         doc: "Node or :net_kernel operation."
@@ -157,8 +157,8 @@ defmodule Argus.Schema.Distribution do
         name: :distributed_store_operation,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:store, :symbol, "store type (mnesia)"},
           {:operation, :symbol, "operation name"}
         ],

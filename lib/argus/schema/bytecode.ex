@@ -81,8 +81,8 @@ defmodule Argus.Schema.Bytecode do
         name: :def_use,
         layer: 1,
         fields: [
-          {:def_id, :symbol, "the instruction whose register write produces the value"},
-          {:use_id, :symbol, "the instruction that reads it"}
+          {:def_id, :instr_id, "the instruction whose register write produces the value"},
+          {:use_id, :instr_id, "the instruction that reads it"}
         ],
         doc: """
         A write that can supply a read, accounting for register reuse and control flow. \
@@ -104,7 +104,7 @@ defmodule Argus.Schema.Bytecode do
         name: :tuple_literal,
         layer: 1,
         fields: [
-          {:id, :symbol, "the constructing instruction"},
+          {:id, :instr_id, "the constructing instruction"},
           {:reg, :symbol, "the destination x-register, e.g. 'x1'"},
           {:tag, :symbol, "the tuple's leading atom"},
           {:size, :number, "the tuple's arity"}

@@ -26,8 +26,8 @@ defmodule Argus.InstrId do
   the fact schema: an instruction's index is a raw offset into its
   function's instruction list, so it renumbers whenever the function's body
   changes, and most of the schema's relations carry one (every
-  `:instr_id` column, and the `id`/`site` symbol columns the extractors
-  fill with one). Any future change to how
+  `:instr_id` column, and the symbol columns that hold one beside a
+  sentinel or inside a longer spelling). Any future change to how
   instructions are named — content-derived keys, block-relative addressing —
   has to be able to move one definition rather than nineteen interpolations
   scattered across the extractors.

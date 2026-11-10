@@ -12,8 +12,8 @@ defmodule Argus.Schema.UnsafeInput do
         name: :unsafe_atom_creation,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:api, :symbol, "API name (e.g. String.to_atom/1)"}
         ],
         doc: "Unsafe atom creation from dynamic input."
@@ -22,8 +22,8 @@ defmodule Argus.Schema.UnsafeInput do
         name: :unsafe_deserialization,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:api, :symbol, "API name"},
           {:safety, :symbol, "safe or unsafe"}
         ],
@@ -70,8 +70,8 @@ defmodule Argus.Schema.UnsafeInput do
         name: :unsafe_decompression,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:api, :symbol, "API name (e.g. :zlib.gunzip/1)"},
           {:data_pos, :number, "the argument position of the compressed data"}
         ],
@@ -85,8 +85,8 @@ defmodule Argus.Schema.UnsafeInput do
         name: :code_execution,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:api, :symbol, "API name (e.g. Code.eval_string/1)"}
         ],
         doc: "Dynamic code execution or OS command call."
@@ -126,8 +126,8 @@ defmodule Argus.Schema.UnsafeInput do
         name: :verification_gated,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of the binary_to_term call"},
-          {:func, :symbol, "containing function ID"}
+          {:id, :instr_id, "instruction ID of the binary_to_term call"},
+          {:func, :func_id, "containing function ID"}
         ],
         doc: """
         The `binary_to_term` call is reached only when a cryptographic verification \

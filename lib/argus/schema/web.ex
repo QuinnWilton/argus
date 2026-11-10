@@ -27,8 +27,8 @@ defmodule Argus.Schema.Web do
         name: :connected_guarded,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of the call"},
-          {:func, :symbol, "containing function ID"}
+          {:id, :instr_id, "instruction ID of the call"},
+          {:func, :func_id, "containing function ID"}
         ],
         doc: """
         A call restricted to the connected branch of `Phoenix.LiveView.connected?/1` or \
@@ -41,8 +41,8 @@ defmodule Argus.Schema.Web do
         name: :pubsub_call,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of the call"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID of the call"},
+          {:func, :func_id, "containing function ID"},
           {:operation, :symbol, "subscribe | unsubscribe"},
           {:via, :symbol,
            "pubsub (Phoenix.PubSub, :pg), the module whose subscribe/1,2 or " <>

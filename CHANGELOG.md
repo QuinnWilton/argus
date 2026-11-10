@@ -18,6 +18,15 @@ which a change appeared; older names and APIs may have changed since then.
   kind against another no longer compiles. A custom program's own `symbol`
   columns still join them; `mix compile --warnings-as-errors` now fails on a
   rule checker warning.
+- Every fact column that always holds a function's ID or an instruction's ID
+  is typed so in `Argus.Schema` (`:func_id`, `:instr_id`), where many were
+  `:symbol`, and the derived columns those reach follow: the same rows on
+  disk and the same findings. `Argus.Facts.decode/1` (and
+  `Argus.Pipeline.extract/2` with `format: :typed`) now gives an
+  `Argus.InstrId` struct, not a string, for a column that became `:instr_id`;
+  a column that can also hold a sentinel (`dynamic`, an empty string, a
+  label) stays `:symbol`. The programs' declarations change, so a kept solve
+  is made again once; kept extractions are not.
 - A relation a stage hands to later programs is declared once
   (`shared: true`, under `Argus.Rules.Staged`) and what each stage publishes
   is computed from its program (`Argus.Staged`): no finding changes. A

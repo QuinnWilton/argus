@@ -8,8 +8,8 @@ defmodule Argus.Schema.HtmlInjection do
         name: :html_output_site,
         layer: 2,
         fields: [
-          {:id, :symbol, "HTML output call instruction ID"},
-          {:func, :symbol, "calling function ID"},
+          {:id, :instr_id, "HTML output call instruction ID"},
+          {:func, :func_id, "calling function ID"},
           {:api, :symbol, "raw HTML API"},
           {:pos, :number, "zero-based argument containing HTML"}
         ],
@@ -23,8 +23,8 @@ defmodule Argus.Schema.HtmlInjection do
         name: :html_input_escaped,
         layer: 2,
         fields: [
-          {:id, :symbol, "HTML output call instruction ID"},
-          {:func, :symbol, "calling function ID"},
+          {:id, :instr_id, "HTML output call instruction ID"},
+          {:func, :func_id, "calling function ID"},
           {:pos, :number, "zero-based HTML argument position"}
         ],
         doc: """

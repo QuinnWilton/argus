@@ -14,8 +14,8 @@ defmodule Argus.Schema.CallValues do
         # Keyed by caller rather than instruction ID: consumers need argument values per
         # function, and body edits can renumber call sites.
         fields: [
-          {:caller, :symbol, "calling function ID"},
-          {:callee, :symbol, "callee function ID (mod:func/arity)"},
+          {:caller, :func_id, "calling function ID"},
+          {:callee, :func_id, "callee function ID (mod:func/arity)"},
           {:arg_pos, :number, "0-based argument position"},
           {:value, :symbol,
            "resolved value: a literal atom, binary or integer as key identities spell it, or 'dynamic'"}
@@ -29,8 +29,8 @@ defmodule Argus.Schema.CallValues do
         name: :call_arg_derived,
         layer: 2,
         fields: [
-          {:caller, :symbol, "calling function ID"},
-          {:callee, :symbol, "callee function ID (mod:func/arity)"},
+          {:caller, :func_id, "calling function ID"},
+          {:callee, :func_id, "callee function ID (mod:func/arity)"},
           {:arg_pos, :number, "0-based argument position at the call site"},
           {:param_pos, :number,
            "0-based position of the caller's parameter the argument is derived from"}
@@ -46,8 +46,8 @@ defmodule Argus.Schema.CallValues do
         name: :call_arg_param,
         layer: 2,
         fields: [
-          {:id, :symbol, "call instruction ID"},
-          {:func, :symbol, "calling function ID"},
+          {:id, :instr_id, "call instruction ID"},
+          {:func, :func_id, "calling function ID"},
           {:arg_pos, :number, "zero-based call argument position"},
           {:param_pos, :number, "caller parameter from which this argument is derived"}
         ],
@@ -62,8 +62,8 @@ defmodule Argus.Schema.CallValues do
         name: :send_arg_param,
         layer: 2,
         fields: [
-          {:id, :symbol, "send instruction ID"},
-          {:func, :symbol, "sending function ID"},
+          {:id, :instr_id, "send instruction ID"},
+          {:func, :func_id, "sending function ID"},
           {:param_pos, :number, "parameter from which the message is derived"}
         ],
         doc: """
@@ -77,8 +77,8 @@ defmodule Argus.Schema.CallValues do
         name: :call_arg_field,
         layer: 2,
         fields: [
-          {:caller, :symbol, "calling function ID"},
-          {:callee, :symbol, "called function ID"},
+          {:caller, :func_id, "calling function ID"},
+          {:callee, :func_id, "called function ID"},
           {:arg_pos, :number, "argument position (0-based)"},
           {:key, :symbol, "the inspected map key the argument was read from"}
         ],
@@ -91,8 +91,8 @@ defmodule Argus.Schema.CallValues do
         name: :call_arg_element,
         layer: 2,
         fields: [
-          {:caller, :symbol, "calling function ID"},
-          {:callee, :symbol, "called function ID"},
+          {:caller, :func_id, "calling function ID"},
+          {:callee, :func_id, "called function ID"},
           {:arg_pos, :number, "argument position (0-based)"},
           {:param_pos, :number, "the caller's parameter the element is taken from (0-based)"},
           {:index, :number, "the element's position in that tuple (0-based)"}
@@ -107,8 +107,8 @@ defmodule Argus.Schema.CallValues do
         name: :call_arg_tuple,
         layer: 2,
         fields: [
-          {:caller, :symbol, "calling function ID"},
-          {:callee, :symbol, "called function ID"},
+          {:caller, :func_id, "calling function ID"},
+          {:callee, :func_id, "called function ID"},
           {:arg_pos, :number, "argument position (0-based)"},
           {:index, :number, "the element's position in the tuple (0 or 1)"},
           {:source, :symbol, "literal | param | field | element N"},
@@ -124,12 +124,12 @@ defmodule Argus.Schema.CallValues do
         name: :mfa_arg,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of the call"},
-          {:caller, :symbol, "calling function ID"},
-          {:callee, :symbol, "called function ID"},
+          {:id, :instr_id, "instruction ID of the call"},
+          {:caller, :func_id, "calling function ID"},
+          {:callee, :func_id, "called function ID"},
           {:pos, :number, "0-based position of the module argument"},
           {:mod, :symbol, "the module, inspected as function_def spells it"},
-          {:target, :symbol, "the function the three name, `Mod:fun/arity`"}
+          {:target, :func_id, "the function the three name, `Mod:fun/arity`"}
         ],
         doc: """
         A literal module and function plus a list of known length, passed at consecutive \
@@ -141,8 +141,8 @@ defmodule Argus.Schema.CallValues do
         name: :infinity_arg,
         layer: 2,
         fields: [
-          {:caller, :symbol, "calling function ID"},
-          {:callee, :symbol, "callee function ID (mod:func/arity)"},
+          {:caller, :func_id, "calling function ID"},
+          {:callee, :func_id, "callee function ID (mod:func/arity)"},
           {:arg_pos, :number, "0-based argument position"}
         ],
         doc: """
@@ -154,8 +154,8 @@ defmodule Argus.Schema.CallValues do
         name: :call_arg_forward,
         layer: 2,
         fields: [
-          {:caller, :symbol, "calling function ID"},
-          {:callee, :symbol, "callee function ID (mod:func/arity)"},
+          {:caller, :func_id, "calling function ID"},
+          {:callee, :func_id, "callee function ID (mod:func/arity)"},
           {:arg_pos, :number, "0-based argument position at the call site"},
           {:forward_pos, :number,
            "0-based position of the caller's own parameter being forwarded"}
@@ -593,8 +593,8 @@ defmodule Argus.Schema.CallValues do
         name: :call_arg_chosen,
         layer: 2,
         fields: [
-          {:caller, :symbol, "calling function ID"},
-          {:callee, :symbol, "callee function ID (mod:func/arity)"},
+          {:caller, :func_id, "calling function ID"},
+          {:callee, :func_id, "callee function ID (mod:func/arity)"},
           {:arg_pos, :number, "0-based argument position at the call site"}
         ],
         doc: """
@@ -620,8 +620,8 @@ defmodule Argus.Schema.CallValues do
         name: :call_arg_config,
         layer: 2,
         fields: [
-          {:caller, :symbol, "calling function ID"},
-          {:callee, :symbol, "callee function ID (mod:func/arity)"},
+          {:caller, :func_id, "calling function ID"},
+          {:callee, :func_id, "callee function ID (mod:func/arity)"},
           {:arg_pos, :number, "0-based argument position at the call site"}
         ],
         doc: """

@@ -9,8 +9,8 @@ defmodule Argus.Schema.EtfAllocation do
         name: :etf_decode_site,
         layer: 2,
         fields: [
-          {:id, :symbol, "decoder call instruction ID"},
-          {:func, :symbol, "calling function ID"},
+          {:id, :instr_id, "decoder call instruction ID"},
+          {:func, :func_id, "calling function ID"},
           {:api, :symbol, "ETF decoding API, through a transparent local delegate when present"}
         ],
         doc: """
@@ -25,8 +25,8 @@ defmodule Argus.Schema.EtfAllocation do
         name: :etf_compression_rejected,
         layer: 2,
         fields: [
-          {:id, :symbol, "decoder call instruction ID"},
-          {:func, :symbol, "calling function ID"}
+          {:id, :instr_id, "decoder call instruction ID"},
+          {:func, :func_id, "calling function ID"}
         ],
         doc: """
         Every path reaching this call excludes ETF's 131,80 compressed prefix for \

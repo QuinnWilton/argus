@@ -9,8 +9,8 @@ defmodule Argus.Schema.SecurityValues do
         name: :security_arg_value,
         layer: 2,
         fields: [
-          {:id, :symbol, "call instruction ID"},
-          {:func, :symbol, "calling function ID"},
+          {:id, :instr_id, "call instruction ID"},
+          {:func, :func_id, "calling function ID"},
           {:pos, :number, "zero-based argument position"},
           {:value, :symbol, "exact value identity within this function"}
         ],
@@ -25,7 +25,7 @@ defmodule Argus.Schema.SecurityValues do
         layer: 2,
         fields: [
           {:value, :symbol, "exact value identity"},
-          {:func, :symbol, "owning function ID"},
+          {:func, :func_id, "owning function ID"},
           {:kind, :symbol, "param, call, literal, or local"},
           {:source, :symbol,
            "parameter index, call site, spelled literal, or write site/register"}
@@ -55,8 +55,8 @@ defmodule Argus.Schema.SecurityValues do
         name: :security_arg_safe,
         layer: 2,
         fields: [
-          {:id, :symbol, "call instruction ID"},
-          {:func, :symbol, "calling function ID"},
+          {:id, :instr_id, "call instruction ID"},
+          {:func, :func_id, "calling function ID"},
           {:pos, :number, "zero-based argument position"},
           {:property, :symbol, "operation-specific property"}
         ],
@@ -74,8 +74,8 @@ defmodule Argus.Schema.SecurityValues do
         name: :security_arg_limit,
         layer: 2,
         fields: [
-          {:id, :symbol, "call instruction ID"},
-          {:func, :symbol, "calling function ID"},
+          {:id, :instr_id, "call instruction ID"},
+          {:func, :func_id, "calling function ID"},
           {:pos, :number, "zero-based argument position"},
           {:kind, :symbol, "byte_size"},
           {:limit, :int64, "inclusive upper bound"}

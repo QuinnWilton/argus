@@ -12,8 +12,8 @@ defmodule Argus.Schema.Monitors do
         name: :monitor_call,
         layer: 2,
         fields: [
-          {:id, :symbol, "the call site"},
-          {:func, :symbol, "the monitoring function"},
+          {:id, :instr_id, "the call site"},
+          {:func, :func_id, "the monitoring function"},
           {:target, :symbol, "the monitored name when literal, or 'dynamic'"}
         ],
         doc: """
@@ -25,7 +25,7 @@ defmodule Argus.Schema.Monitors do
         name: :monitor_type,
         layer: 2,
         fields: [
-          {:id, :symbol, "the monitor_call site"},
+          {:id, :instr_id, "the monitor_call site"},
           {:type, :symbol, "'process' | 'port' | 'time_offset', or 'dynamic'"}
         ],
         doc: """
@@ -38,8 +38,8 @@ defmodule Argus.Schema.Monitors do
         name: :monitor_ref_dropped,
         layer: 2,
         fields: [
-          {:id, :symbol, "the monitor call site"},
-          {:func, :symbol, "the monitoring function"}
+          {:id, :instr_id, "the monitor call site"},
+          {:func, :func_id, "the monitoring function"}
         ],
         doc: """
         A monitor reference overwritten before its first read. The program cannot \
@@ -50,9 +50,9 @@ defmodule Argus.Schema.Monitors do
         name: :monitor_answer,
         layer: 2,
         fields: [
-          {:id, :symbol, "the monitor call site"},
-          {:func, :symbol, "the monitoring function"},
-          {:call, :symbol, "a call whose answer the pid may be"},
+          {:id, :instr_id, "the monitor call site"},
+          {:func, :func_id, "the monitoring function"},
+          {:call, :instr_id, "a call whose answer the pid may be"},
           {:depth, :number, "0: the pid is the answer itself; 1: the pid of its `{:ok, pid}`"}
         ],
         doc: """
@@ -67,8 +67,8 @@ defmodule Argus.Schema.Monitors do
         name: :monitor_kept,
         layer: 2,
         fields: [
-          {:id, :symbol, "the monitor call site"},
-          {:func, :symbol, "the monitoring function"},
+          {:id, :instr_id, "the monitor call site"},
+          {:func, :func_id, "the monitoring function"},
           {:kind, :symbol, "'field' | 'table' | 'returned'"},
           {:where, :symbol,
            "the field's key, the table write's site, or for returned the element " <>
@@ -86,7 +86,7 @@ defmodule Argus.Schema.Monitors do
       %{
         name: :awaits_child_exit,
         layer: 2,
-        fields: [{:func, :symbol, "the function"}],
+        fields: [{:func, :func_id, "the function"}],
         doc: """
         Every start or spawn is followed on every returning path by a receive clause \
         accepting its monitor's `:DOWN`, or any monitor's `:DOWN`. Other receive clauses \
@@ -97,7 +97,7 @@ defmodule Argus.Schema.Monitors do
       %{
         name: :matches_down,
         layer: 2,
-        fields: [{:func, :symbol, "a function whose clause heads compare an argument to :DOWN"}],
+        fields: [{:func, :func_id, "a function whose clause heads compare an argument to :DOWN"}],
         doc: """
         A function matching `:DOWN` in an argument or projected value. Includes private \
         helpers as well as callbacks.
@@ -107,9 +107,9 @@ defmodule Argus.Schema.Monitors do
         name: :receive_down,
         layer: 2,
         fields: [
-          {:id, :symbol, "the receive's loop_rec"},
-          {:func, :symbol, "the function"},
-          {:monitor, :symbol, "the monitor call whose :DOWN a clause takes"}
+          {:id, :instr_id, "the receive's loop_rec"},
+          {:func, :func_id, "the function"},
+          {:monitor, :instr_id, "the monitor call whose :DOWN a clause takes"}
         ],
         doc: """
         A receive clause accepting every reason for `:DOWN` from a monitor created in \
@@ -122,8 +122,8 @@ defmodule Argus.Schema.Monitors do
         name: :receive_signal,
         layer: 2,
         fields: [
-          {:id, :symbol, "the receive's loop_rec"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the receive's loop_rec"},
+          {:func, :func_id, "the function"},
           {:signal, :symbol, "'down' | 'exit'"}
         ],
         doc: """
@@ -138,8 +138,8 @@ defmodule Argus.Schema.Monitors do
         name: :receive_takes_exit,
         layer: 2,
         fields: [
-          {:id, :symbol, "the receive's loop_rec"},
-          {:func, :symbol, "the function"}
+          {:id, :instr_id, "the receive's loop_rec"},
+          {:func, :func_id, "the function"}
         ],
         doc: """
         A receive clause that may accept a trapped exit: its head fixes tag `:EXIT` or \
@@ -151,9 +151,9 @@ defmodule Argus.Schema.Monitors do
         name: :receive_flush,
         layer: 2,
         fields: [
-          {:id, :symbol, "the receive's loop_rec"},
-          {:func, :symbol, "the function"},
-          {:cancel, :symbol, "the cancel_timer call whose false result it runs under"}
+          {:id, :instr_id, "the receive's loop_rec"},
+          {:func, :func_id, "the function"},
+          {:cancel, :instr_id, "the cancel_timer call whose false result it runs under"}
         ],
         doc: """
         A receive reached only after the earlier `cancel_timer` at `cancel` returns \
@@ -166,8 +166,8 @@ defmodule Argus.Schema.Monitors do
         name: :demonitor_call,
         layer: 2,
         fields: [
-          {:id, :symbol, "the call site"},
-          {:func, :symbol, "the cancelling function"},
+          {:id, :instr_id, "the call site"},
+          {:func, :func_id, "the cancelling function"},
           {:flush, :symbol, "'flush' | 'no_flush'"}
         ],
         doc: """
@@ -180,8 +180,8 @@ defmodule Argus.Schema.Monitors do
         name: :monitor_released_after,
         layer: 2,
         fields: [
-          {:func, :symbol, "the calling function"},
-          {:call, :symbol, "a call in it that returns"}
+          {:func, :func_id, "the calling function"},
+          {:call, :instr_id, "a call in it that returns"}
         ],
         doc: """
         Every returning path after `call` releases its monitor by consuming the matching \
@@ -195,8 +195,8 @@ defmodule Argus.Schema.Monitors do
         name: :receive_takes_down,
         layer: 2,
         fields: [
-          {:id, :symbol, "the receive's loop_rec"},
-          {:func, :symbol, "the function"}
+          {:id, :instr_id, "the receive's loop_rec"},
+          {:func, :func_id, "the function"}
         ],
         doc: """
         A receive clause with fixed tag `:DOWN`, regardless of restrictions on \
@@ -207,8 +207,8 @@ defmodule Argus.Schema.Monitors do
         name: :receive_timeout_param,
         layer: 2,
         fields: [
-          {:id, :symbol, "the receive's loop_rec"},
-          {:func, :symbol, "the function"},
+          {:id, :instr_id, "the receive's loop_rec"},
+          {:func, :func_id, "the function"},
           {:param, :number, "0-based position of the function's parameter the timeout is"}
         ],
         doc: """

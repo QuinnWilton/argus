@@ -58,8 +58,8 @@ defmodule Argus.Schema.SqlInjection do
 
   defp fields do
     [
-      {:id, :symbol, "SQL construction or query call instruction ID"},
-      {:func, :symbol, "containing function ID"},
+      {:id, :instr_id, "SQL construction or query call instruction ID"},
+      {:func, :func_id, "containing function ID"},
       {:context, :symbol, "statement, identifier, string, comment, or dollar_quote"},
       {:param, :number, "zero-based contributing parameter"}
     ]
@@ -67,6 +67,6 @@ defmodule Argus.Schema.SqlInjection do
 
   defp call_fields do
     [id, func | rest] = fields()
-    [id, func, {:callee, :symbol, "candidate query function ID"} | rest]
+    [id, func, {:callee, :func_id, "candidate query function ID"} | rest]
   end
 end

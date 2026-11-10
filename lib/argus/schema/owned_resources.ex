@@ -12,8 +12,8 @@ defmodule Argus.Schema.OwnedResources do
         name: :ets_new,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of the :ets.new/2 call"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID of the :ets.new/2 call"},
+          {:func, :func_id, "containing function ID"},
           {:name, :symbol, "table name atom (or \"dynamic\")"}
         ],
         doc: "ETS table creation point."
@@ -22,7 +22,7 @@ defmodule Argus.Schema.OwnedResources do
         name: :ets_option,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID (same as ets_new)"},
+          {:id, :instr_id, "instruction ID (same as ets_new)"},
           {:key, :symbol, "option category"},
           {:value, :symbol, "option value as string"}
         ],
@@ -32,7 +32,7 @@ defmodule Argus.Schema.OwnedResources do
         name: :ets_options_known,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID (same as ets_new)"}
+          {:id, :instr_id, "instruction ID (same as ets_new)"}
         ],
         doc: """
         An `:ets.new/2` whose complete options list is known. Only then does a missing \
@@ -44,7 +44,7 @@ defmodule Argus.Schema.OwnedResources do
         name: :ets_operation_param,
         layer: 2,
         fields: [
-          {:id, :symbol, "the ETS operation"},
+          {:id, :instr_id, "the ETS operation"},
           {:pos, :number, "0-based parameter of the enclosing function that is the table"}
         ],
         doc: "The table operand of an ETS operation is the function's own parameter."
@@ -53,8 +53,8 @@ defmodule Argus.Schema.OwnedResources do
         name: :ets_operation,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
           {:table_ref, :symbol, "table name atom (or \"dynamic\")"},
           {:operation, :symbol, "ETS function name"},
           {:kind, :symbol, "read, write, or delete"}
@@ -65,8 +65,8 @@ defmodule Argus.Schema.OwnedResources do
         name: :ets_read_when_present,
         layer: 2,
         fields: [
-          {:read, :symbol, "the read (an ets_operation of kind read)"},
-          {:witness, :symbol,
+          {:read, :instr_id, "the read (an ets_operation of kind read)"},
+          {:witness, :instr_id,
            "the first :ets.whereis/1 of the same named table in the function, or else the first instruction that makes it"}
         ],
         doc: """
@@ -79,9 +79,9 @@ defmodule Argus.Schema.OwnedResources do
         name: :ets_made_when_absent,
         layer: 2,
         fields: [
-          {:func, :symbol, "the function that makes the table"},
+          {:func, :func_id, "the function that makes the table"},
           {:name, :symbol, "the named table's atom"},
-          {:witness, :symbol,
+          {:witness, :instr_id,
            "the first :ets.whereis/1 or :ets.info/1,2 of the table in the function"}
         ],
         doc: """
@@ -110,10 +110,10 @@ defmodule Argus.Schema.OwnedResources do
         name: :handle_dropped,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of the call that opens the handle"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID of the call that opens the handle"},
+          {:func, :func_id, "containing function ID"},
           {:api, :symbol, "the opening call, as `:file.open/2` spells it"},
-          {:drop, :symbol, "the first instruction at which some path drops the handle"}
+          {:drop, :instr_id, "the first instruction at which some path drops the handle"}
         ],
         doc: """
         A file, socket, or port handle dropped on some non-raising path without being \
@@ -127,8 +127,8 @@ defmodule Argus.Schema.OwnedResources do
         name: :socket_active,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of the connect or setopts call"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID of the connect or setopts call"},
+          {:func, :func_id, "containing function ID"},
           {:transport, :symbol,
            ~s(the socket's messages: "tcp", "ssl", "inet" (:inet.setopts/2, a TCP or UDP socket\) or "any" (a setopts/2 through a module in a variable\))},
           {:mode, :symbol,
@@ -145,9 +145,9 @@ defmodule Argus.Schema.OwnedResources do
         name: :socket_options_arg,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of the call"},
-          {:caller, :symbol, "calling function ID"},
-          {:callee, :symbol, "callee function ID (mod:func/arity)"},
+          {:id, :instr_id, "instruction ID of the call"},
+          {:caller, :func_id, "calling function ID"},
+          {:callee, :func_id, "callee function ID (mod:func/arity)"},
           {:pos, :number, "0-based argument position"},
           {:mode, :symbol, "the :active value: true | once | n | false"}
         ],
@@ -160,8 +160,8 @@ defmodule Argus.Schema.OwnedResources do
         name: :socket_wait,
         layer: 2,
         fields: [
-          {:id, :symbol, "instruction ID of the call"},
-          {:func, :symbol, "containing function ID"},
+          {:id, :instr_id, "instruction ID of the call"},
+          {:func, :func_id, "containing function ID"},
           {:api, :symbol, "the call, spelled :gen_tcp.recv/2"},
           {:timeout, :symbol,
            ~s("infinity" (the arity leaves it out, or :infinity is passed\), "bounded", "param" or "dynamic")},
