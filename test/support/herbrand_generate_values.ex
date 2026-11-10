@@ -1,0 +1,826 @@
+defmodule Herbrand.Test.GenerateValues do
+  @moduledoc """
+  A generator of whole programs that build and take apart union values
+  and lists, with their inputs, for properties that hold the lowering
+  of values (`Herbrand.Pass.Constructors`) to the reference engine.
+
+  Every program it makes passes `Herbrand.Check`, is one FlowLog's
+  generic engine hosts once lowered, and ends: a recursive rule copies
+  the values it reads or builds from values of earlier layers, and the
+  rules that build a value around one of their own recursion count
+  their depth.
+
+  ## How a program is made
+
+  As `Herbrand.Test.Generate` makes one: from a list of small integers,
+  each read as one choice, where zero is the plainest. A program is
+  three inputs of numbers and strings and then layers of relations. A
+  layer's rules read the inputs and the layers before it in any way and
+  their own layer only positively. Every relation that an engine can
+  write is an output, so engines are held to each other on all of them.
+
+  ## What it covers
+
+  The types are fixed: a union `item` of five constructors, one with no
+  field, one that holds an `item` and one that holds an `item` and a
+  list of them; lists of items, of strings, and of records; and a record
+  that holds a list.
+
+    * terms built in heads from variables, constants and other terms,
+      and a body's own pattern spelled again in the head;
+    * terms as arguments of positive atoms, with variables that bind,
+      variables that are bound, constants, `_` and terms inside;
+    * a value matched by `=`, a variable given a term by `=`, values and
+      terms compared by `=` and `!=`;
+    * terms of constants in atoms, comparisons, heads and facts;
+    * negated atoms and counts over relations of earlier layers, their
+      arguments terms of bound variables, constants and `_`;
+    * a layer after a negation building the constructors a layer before
+      it reads, and reading what that one built: values go up and down
+      the strata;
+    * `min` lattice relations with values in their keys, read in their
+      own recursion and after it, where their final value is built into
+      a value;
+    * relations with a preference, in two tiers;
+    * values that only facts build;
+    * recursion that copies values, that builds from earlier layers,
+      and that grows a value or a list to a counted depth.
+
+  ## What it does not
+
+  Components (a hand-written case has them); witnesses; values in
+  inputs, which no engine that holds ids reads; a field computed by a
+  partial function; nominal subtypes in fields; a limit.
+  """
+
+  alias Herbrand.IR
+
+  @symbols ~w[a b c]
+  @numbers [0, 1, 2, 3]
+
+  # Each type as the generator reads it: a union's constructors with
+  # their fields' types, a list's element, a record's components.
+  @types %{
+    item:
+      {:union,
+       [
+         {"leaf", [:int32]},
+         {"tag", [:symbol]},
+         {"wrap", [:item]},
+         {"pair", [:item, :items]},
+         {"unit", []}
+       ]},
+    items: {:list, :item},
+    names: {:list, :symbol},
+    rec: {:tuple, [:int32, :names]},
+    recs: {:list, :rec}
+  }
+
+  @column_types [:symbol, :int32, :item, :item, :items, :names, :item, :rec, :recs, :int32]
+
+  @type generated :: %{program: IR.Program.t(), inputs: Herbrand.Reference.rows()}
+
+  @doc "A generator of programs with their inputs."
+  @spec program() :: StreamData.t(generated())
+  def program do
+    StreamData.integer(0..255)
+    |> StreamData.list_of(length: 500)
+    |> StreamData.map(&build/1)
+  end
+
+  @doc "The program a list of choices makes."
+  @spec build([non_neg_integer()]) :: generated()
+  def build(choices) do
+    st = %{choices: choices, fresh: 0}
+    {inputs, st} = inputs(st)
+
+    base = [
+      %{name: "in_n", types: [:int32], layer: 0, kind: :input},
+      %{name: "in_s", types: [:symbol], layer: 0, kind: :input},
+      %{name: "in_e", types: [:symbol, :symbol], layer: 0, kind: :input}
+    ]
+
+    {count, st} = pick(st, 5)
+
+    {layers, _readable, _st} =
+      Enum.reduce(1..(count + 2), {[], base, st}, fn index, {layers, readable, st} ->
+        {layer, st} = layer(index, readable, st)
+        {layers ++ [layer], readable ++ layer.relations, st}
+      end)
+
+    # One relation an engine can always write, which reads an input.
+    last = %{name: "z", types: [:symbol], layer: count + 3, kind: :plain}
+
+    reads = %IR.Rule{
+      heads: [%IR.Atom{relation: "z", args: [%IR.Var{name: "x"}]}],
+      body: [%IR.Atom{relation: "in_s", args: [%IR.Var{name: "x"}]}]
+    }
+
+    layers = layers ++ [%{relations: [last], statements: [reads]}]
+    relations = Enum.flat_map(layers, & &1.relations)
+
+    statements =
+      types() ++
+        Enum.flat_map(base, fn relation ->
+          [declaration(relation), %IR.Input{relation: relation.name}]
+        end) ++
+        Enum.map(relations, &declaration/1) ++
+        Enum.flat_map(layers, & &1.statements) ++
+        for(relation <- relations, written?(relation), do: %IR.Output{relation: relation.name})
+
+    %{program: %IR.Program{statements: statements}, inputs: inputs}
+  end
+
+  defp types do
+    for {name, type} <- Enum.sort(@types) do
+      declared =
+        case type do
+          {:union, constructors} ->
+            {:union,
+             for {constructor, fields} <- constructors do
+               {constructor,
+                for({field, at} <- Enum.with_index(fields), do: {"f#{at}", ir_type(field)})}
+             end}
+
+          {:list, element} ->
+            {:list, ir_type(element), nil}
+
+          {:tuple, fields} ->
+            {:tuple, for({field, at} <- Enum.with_index(fields), do: {"c#{at}", ir_type(field)})}
+        end
+
+      %IR.TypeDecl{name: Atom.to_string(name), kind: :alias, type: declared}
+    end
+  end
+
+  defp ir_type(type) when is_map_key(@types, type), do: {:named, Atom.to_string(type)}
+  defp ir_type(primitive), do: primitive
+
+  defp declaration(relation) do
+    fields =
+      for {type, at} <- Enum.with_index(relation.types) do
+        type = if relation[:lattice] == at, do: {:min, ir_type(type)}, else: ir_type(type)
+        %IR.Field{name: "c#{at}", type: type}
+      end
+
+    %IR.Relation{
+      name: relation.name,
+      fields: fields,
+      mode: if(relation.kind == :input, do: :mutable),
+      prefer: relation[:prefer]
+    }
+  end
+
+  # An engine writes numbers, strings and ids, and no record.
+  defp written?(relation), do: :rec not in relation.types
+
+  # ---------------------------------------------------------------------------
+  # Choices
+  # ---------------------------------------------------------------------------
+
+  defp pick(%{choices: [choice | rest]} = st, n), do: {rem(choice, n), %{st | choices: rest}}
+  defp pick(%{choices: []} = st, _n), do: {0, st}
+
+  defp choose(st, options) do
+    {at, st} = pick(st, length(options))
+    {Enum.at(options, at), st}
+  end
+
+  defp flip(st, percent) do
+    {roll, st} = pick(st, 100)
+    {roll >= 100 - percent, st}
+  end
+
+  defp fresh(st, prefix), do: {"#{prefix}#{st.fresh}", %{st | fresh: st.fresh + 1}}
+
+  defp times(st, count, fun) do
+    Enum.map_reduce(List.duplicate(nil, count), st, fn _, st -> fun.(st) end)
+  end
+
+  defp inputs(st) do
+    {numbers, st} = pick(st, 4)
+    {strings, st} = pick(st, 3)
+    {edges, st} = pick(st, 5)
+
+    {edge_rows, st} =
+      times(st, edges + 1, fn st ->
+        {from, st} = choose(st, @symbols)
+        {to, st} = choose(st, @symbols)
+        {[from, to], st}
+      end)
+
+    {%{
+       "in_n" => for(n <- Enum.take(@numbers, numbers + 1), do: [n]),
+       "in_s" => for(s <- Enum.take(@symbols, strings + 1), do: [s]),
+       "in_e" => Enum.uniq(edge_rows)
+     }, st}
+  end
+
+  # ---------------------------------------------------------------------------
+  # Layers
+  # ---------------------------------------------------------------------------
+
+  defp layer(index, readable, st) do
+    {kind, st} = choose(st, [:plain, :plain, :grow, :lattice, :plain, :prefer, :list])
+
+    case kind do
+      :plain -> plain(index, readable, st)
+      :grow -> grow(index, readable, st)
+      :list -> grow_list(index, st)
+      :lattice -> lattice(index, readable, st)
+      :prefer -> preferred(index, readable, st)
+    end
+  end
+
+  defp columns(st) do
+    {count, st} = pick(st, 3)
+    times(st, count + 1, &choose(&1, @column_types))
+  end
+
+  # One or two relations whose rules read each other.
+  defp plain(index, readable, st) do
+    {two?, st} = flip(st, 30)
+
+    {relations, st} =
+      Enum.map_reduce(if(two?, do: [0, 1], else: [0]), st, fn at, st ->
+        {types, st} = columns(st)
+        {%{name: "r#{index}_#{at}", types: types, layer: index, kind: :plain}, st}
+      end)
+
+    {rules, st} =
+      Enum.flat_map_reduce(relations, st, fn relation, st ->
+        {count, st} = pick(st, 3)
+
+        {rules, st} =
+          Enum.map_reduce(0..count, st, fn at, st ->
+            # A relation's first rule reads no relation of its own
+            # layer, so the layer has rows to start from.
+            {recursive?, st} = if at == 0, do: {false, st}, else: flip(st, 40)
+            rule(relation, readable, if(recursive?, do: relations, else: []), 0, st)
+          end)
+
+        {facts, st} = facts(relation, st)
+        {rules ++ facts, st}
+      end)
+
+    {%{relations: relations, statements: rules}, st}
+  end
+
+  # A relation with a preference by its first column, in two tiers.
+  defp preferred(index, readable, st) do
+    {types, st} = columns(st)
+    relation = %{name: "p#{index}", types: types, layer: index, kind: :plain, prefer: ["c0"]}
+    {first, st} = rule(relation, readable, [], 0, st)
+    {second, st} = rule(relation, readable, [], 1, st)
+    {%{relations: [relation], statements: [first, second]}, st}
+  end
+
+  # A lattice relation: a key that may hold values, and the least of a
+  # number. Its recursive rule reads its own value to step from it and
+  # to test it, which the checker allows.
+  defp lattice(index, readable, st) do
+    {key, st} = choose(st, [[:symbol], [:item], [:symbol, :items], [:names]])
+    relation = %{name: "l#{index}", types: key ++ [:int32], layer: index, kind: :plain}
+    relation = Map.put(relation, :lattice, length(key))
+    {base, st} = rule(relation, readable, [], 0, st)
+
+    keys = for {type, at} <- Enum.with_index(key), do: {%IR.Var{name: "k#{at}"}, type}
+    row = Enum.map(keys, &elem(&1, 0))
+
+    step = %IR.Rule{
+      heads: [
+        %IR.Atom{
+          relation: relation.name,
+          args: row ++ [%IR.BinOp{op: :add, left: %IR.Var{name: "d"}, right: %IR.Int{value: 1}}]
+        }
+      ],
+      body: [
+        %IR.Atom{relation: relation.name, args: row ++ [%IR.Var{name: "d"}]},
+        %IR.Compare{op: :lt, left: %IR.Var{name: "d"}, right: %IR.Int{value: 2}},
+        %IR.Atom{relation: "in_n", args: [%IR.Wildcard{}]}
+      ]
+    }
+
+    {step?, st} = flip(st, 50)
+    {%{relations: [relation], statements: [base] ++ if(step?, do: [step], else: [])}, st}
+  end
+
+  # A relation that grows an item around its own values, to a counted
+  # depth.
+  defp grow(index, readable, st) do
+    relation = %{name: "g#{index}", types: [:item, :int32], layer: index, kind: :plain}
+    sources = Enum.filter(readable, &(:item in &1.types))
+
+    {base, st} =
+      case sources do
+        [] ->
+          {%IR.Rule{
+             heads: [
+               %IR.Atom{
+                 relation: relation.name,
+                 args: [
+                   %IR.Construct{constructor: "leaf", args: [%IR.Var{name: "x"}]},
+                   %IR.Int{value: 0}
+                 ]
+               }
+             ],
+             body: [%IR.Atom{relation: "in_n", args: [%IR.Var{name: "x"}]}]
+           }, st}
+
+        sources ->
+          {source, st} = choose(st, sources)
+          at = Enum.find_index(source.types, &(&1 == :item))
+
+          args =
+            for {_type, column} <- Enum.with_index(source.types) do
+              if column == at, do: %IR.Var{name: "v"}, else: %IR.Wildcard{}
+            end
+
+          {%IR.Rule{
+             heads: [
+               %IR.Atom{relation: relation.name, args: [%IR.Var{name: "v"}, %IR.Int{value: 0}]}
+             ],
+             body: [
+               %IR.Atom{relation: source.name, args: args},
+               %IR.Atom{relation: "in_n", args: [%IR.Wildcard{}]}
+             ]
+           }, st}
+      end
+
+    v = %IR.Var{name: "v"}
+
+    {grown, st} =
+      choose(st, [
+        %IR.Construct{constructor: "wrap", args: [v]},
+        %IR.Construct{constructor: "pair", args: [v, %IR.Cons{head: v, tail: %IR.Nil{}}]},
+        %IR.Construct{
+          constructor: "pair",
+          args: [%IR.Construct{constructor: "unit", args: []}, %IR.Cons{head: v, tail: %IR.Nil{}}]
+        }
+      ])
+
+    step = %IR.Rule{
+      heads: [
+        %IR.Atom{
+          relation: relation.name,
+          args: [grown, %IR.BinOp{op: :add, left: %IR.Var{name: "d"}, right: %IR.Int{value: 1}}]
+        }
+      ],
+      body: [
+        %IR.Atom{relation: relation.name, args: [v, %IR.Var{name: "d"}]},
+        %IR.Compare{op: :lt, left: %IR.Var{name: "d"}, right: %IR.Int{value: 2}}
+      ]
+    }
+
+    {%{relations: [relation], statements: [base, step]}, st}
+  end
+
+  # A relation that grows a list of strings a cell at a time, and takes
+  # it apart again by its tail.
+  defp grow_list(index, st) do
+    relation = %{name: "s#{index}", types: [:names, :int32], layer: index, kind: :plain}
+    tails = %{name: "t#{index}", types: [:names], layer: index, kind: :plain}
+    l = %IR.Var{name: "l"}
+    d = %IR.Var{name: "d"}
+    {bound, st} = choose(st, [2, 1, 3])
+
+    statements = [
+      %IR.Rule{
+        heads: [%IR.Atom{relation: relation.name, args: [%IR.Nil{}, %IR.Int{value: 0}]}],
+        body: [%IR.Atom{relation: "in_n", args: [%IR.Wildcard{}]}]
+      },
+      %IR.Rule{
+        heads: [
+          %IR.Atom{
+            relation: relation.name,
+            args: [
+              %IR.Cons{head: %IR.Var{name: "x"}, tail: l},
+              %IR.BinOp{op: :add, left: d, right: %IR.Int{value: 1}}
+            ]
+          }
+        ],
+        body: [
+          %IR.Atom{relation: relation.name, args: [l, d]},
+          %IR.Atom{relation: "in_s", args: [%IR.Var{name: "x"}]},
+          %IR.Compare{op: :lt, left: d, right: %IR.Int{value: bound}}
+        ]
+      },
+      %IR.Rule{
+        heads: [%IR.Atom{relation: tails.name, args: [l]}],
+        body: [%IR.Atom{relation: relation.name, args: [l, %IR.Wildcard{}]}]
+      },
+      %IR.Rule{
+        heads: [%IR.Atom{relation: tails.name, args: [l]}],
+        body: [
+          %IR.Atom{relation: tails.name, args: [%IR.Cons{head: %IR.Wildcard{}, tail: l}]}
+        ]
+      }
+    ]
+
+    {%{relations: [relation, tails], statements: statements}, st}
+  end
+
+  # Values that no rule builds: a fact's.
+  defp facts(relation, st) do
+    {some?, st} = flip(st, 30)
+
+    if some? and :rec not in relation.types do
+      {count, st} = pick(st, 2)
+
+      times(st, count + 1, fn st ->
+        {args, st} =
+          Enum.map_reduce(relation.types, st, fn type, st ->
+            {arg, _vars, st} = term(type, 2, :ground, [], st)
+            {arg, st}
+          end)
+
+        {%IR.Fact{relation: relation.name, args: args}, st}
+      end)
+    else
+      {[], st}
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Rules
+  # ---------------------------------------------------------------------------
+
+  # A variable the rule has bound: its type, whether a relation of the
+  # rule's own layer gave it (a value built around it could grow for
+  # ever), and whether an atom may hold it where atoms only test.
+  defp var(name, type, own?, tested?), do: %{name: name, type: type, own: own?, tested: tested?}
+
+  defp rule(relation, readable, own, tier, st) do
+    {first, st} = choose(st, Enum.filter(readable, &(&1.kind == :input)))
+    {more, st} = pick(st, 3)
+
+    {others, st} =
+      times(st, more, fn st ->
+        {mine?, st} = if own == [], do: {false, st}, else: flip(st, 60)
+        choose(st, if(mine?, do: own, else: readable))
+      end)
+
+    # A rule that reads its own layer reads it at least once.
+    others =
+      if own != [] and not Enum.any?(others, &(&1 in own)), do: [hd(own) | others], else: others
+
+    recursive? = own != []
+
+    {atoms, {vars, st}} =
+      Enum.map_reduce([first | others], {[], st}, fn read, {vars, st} ->
+        {atom, vars, st} = atom(read, vars, read in own, st)
+        {atom, {vars, st}}
+      end)
+
+    {matches, {vars, st}} = extras(vars, recursive?, st)
+    {tests, st} = tests(Enum.filter(readable, &(&1.layer < relation.layer)), vars, st)
+    {counts, {vars, st}} = counts(Enum.filter(readable, &(&1.layer < relation.layer)), vars, st)
+
+    patterns =
+      for %IR.Atom{args: args} <- atoms, arg <- args, IR.term?(arg), not wild?(arg), do: arg
+
+    {args, st} =
+      relation.types
+      |> Enum.with_index()
+      |> Enum.map_reduce(st, fn {type, at}, st ->
+        head(type, relation[:lattice] == at, vars, patterns, recursive?, st)
+      end)
+
+    {%IR.Rule{
+       heads: [%IR.Atom{relation: relation.name, args: args}],
+       body: atoms ++ matches ++ tests ++ counts,
+       tier: tier
+     }, st}
+  end
+
+  defp wild?(%IR.Wildcard{}), do: true
+  defp wild?(value), do: value |> IR.parts() |> Enum.any?(&wild?/1)
+
+  # A positive atom: each column a variable, a constant, `_` or a term.
+  defp atom(relation, vars, own?, st) do
+    {args, {vars, st}} =
+      relation.types
+      |> Enum.with_index()
+      |> Enum.map_reduce({vars, st}, fn {type, at}, {vars, st} ->
+        # A lattice value read in its own recursion is read by a
+        # variable alone, which the step rules do themselves.
+        if relation[:lattice] == at do
+          {name, st} = fresh(st, "v")
+          {%IR.Var{name: name}, {vars ++ [var(name, type, own?, true)], st}}
+        else
+          {arg, vars, st} = argument(type, {:pattern, own?}, vars, st)
+          {arg, {vars, st}}
+        end
+      end)
+
+    {%IR.Atom{relation: relation.name, args: args}, vars, st}
+  end
+
+  # Equalities and inequalities over values: a value matched by `=`, a
+  # variable given a term, two values compared.
+  defp extras(vars, recursive?, st) do
+    {count, st} = pick(st, 3)
+
+    Enum.flat_map_reduce(List.duplicate(nil, count), {vars, st}, fn _, {vars, st} ->
+      valued = Enum.filter(vars, &is_map_key(@types, &1.type))
+      {kind, st} = choose(st, [:match, :give, :differ, :same, :match])
+      # A variable given a list says nothing of which list type it is,
+      # so only a union value is given: its constructor names its type.
+      items = Enum.filter(valued, &(&1.type == :item))
+      kind = if kind == :give and items == [], do: :match, else: kind
+
+      case {kind, valued} do
+        {_kind, []} ->
+          {[], {vars, st}}
+
+        {:match, valued} ->
+          {subject, st} = choose(st, valued)
+          before = vars
+          {pattern, vars, st} = term(subject.type, 2, {:pattern, subject.own}, vars, st)
+
+          # What a record gives its components is computed, and no atom
+          # that only tests may hold it.
+          vars =
+            if subject.type == :rec do
+              Enum.map(vars, &if(&1 in before, do: &1, else: %{&1 | tested: false}))
+            else
+              vars
+            end
+
+          {flipped?, st} = flip(st, 30)
+          left = %IR.Var{name: subject.name}
+
+          compare =
+            if flipped?,
+              do: %IR.Compare{op: :eq, left: pattern, right: left},
+              else: %IR.Compare{op: :eq, left: left, right: pattern}
+
+          # A pattern that is one variable would be an equality of two
+          # variables, which is the `:same` case's.
+          if is_struct(pattern, IR.Var) or is_struct(pattern, IR.Wildcard),
+            do: {[], {before, st}},
+            else: {[compare], {vars, st}}
+
+        {:give, _valued} ->
+          {like, st} = choose(st, items)
+          {value, _vars, st} = term(like.type, 2, {:build, recursive?}, vars, st)
+          {name, st} = fresh(st, "v")
+
+          if is_struct(value, IR.Var) do
+            {[], {vars, st}}
+          else
+            given = var(name, like.type, recursive?, true)
+
+            {[%IR.Compare{op: :eq, left: %IR.Var{name: name}, right: value}],
+             {vars ++ [given], st}}
+          end
+
+        {:differ, valued} ->
+          {subject, st} = choose(st, valued)
+          {value, _vars, st} = term(subject.type, 2, {:build, false}, vars, st)
+          {[%IR.Compare{op: :ne, left: %IR.Var{name: subject.name}, right: value}], {vars, st}}
+
+        {:same, valued} ->
+          {subject, st} = choose(st, valued)
+
+          case Enum.filter(valued, &(&1.type == subject.type and &1.name != subject.name)) do
+            [] ->
+              {[], {vars, st}}
+
+            others ->
+              {other, st} = choose(st, others)
+              {op, st} = choose(st, [:eq, :ne])
+
+              {[
+                 %IR.Compare{
+                   op: op,
+                   left: %IR.Var{name: subject.name},
+                   right: %IR.Var{name: other.name}
+                 }
+               ], {vars, st}}
+          end
+      end
+    end)
+  end
+
+  # Negated atoms over the layers before.
+  defp tests(_earlier = [], _vars, st), do: {[], st}
+
+  defp tests(earlier, vars, st) do
+    {some?, st} = flip(st, 45)
+
+    if some? do
+      {relation, st} = choose(st, earlier)
+      {args, st} = test_args(relation, vars, false, st)
+      {[%IR.Not{literal: %IR.Atom{relation: relation.name, args: args}}], st}
+    else
+      {[], st}
+    end
+  end
+
+  defp test_args(relation, vars, counting?, st) do
+    relation.types
+    |> Enum.with_index()
+    |> Enum.map_reduce(st, fn {type, at}, st ->
+      if relation[:lattice] == at do
+        {%IR.Wildcard{}, st}
+      else
+        {arg, _vars, st} = argument(type, {:test, counting?}, vars, st)
+        {arg, st}
+      end
+    end)
+  end
+
+  # A count over a relation of the layers before, its value a number
+  # the head may hold.
+  defp counts(_earlier = [], vars, st), do: {[], {vars, st}}
+
+  defp counts(earlier, vars, st) do
+    {some?, st} = flip(st, 30)
+
+    if some? do
+      {relation, st} = choose(st, earlier)
+      {args, st} = test_args(relation, vars, true, st)
+      {name, st} = fresh(st, "v")
+
+      counted = %IR.Compare{
+        op: :eq,
+        left: %IR.Var{name: name},
+        right: %IR.Aggregate{op: :count, body: [%IR.Atom{relation: relation.name, args: args}]}
+      }
+
+      {[counted], {vars ++ [var(name, :int32, false, false)], st}}
+    else
+      {[], {vars, st}}
+    end
+  end
+
+  # A head's column: a variable of the type, a term built from the
+  # rule's variables, or a pattern of the body spelled again.
+  defp head(type, lattice?, vars, patterns, recursive?, st) do
+    again = if is_map_key(@types, type), do: Enum.filter(patterns, &(shape(&1) == type)), else: []
+    {again?, st} = if again == [], do: {false, st}, else: flip(st, 30)
+
+    cond do
+      again? ->
+        choose(st, again)
+
+      lattice? ->
+        {value, _vars, st} = term(type, 0, {:build, false}, vars, st)
+        {value, st}
+
+      true ->
+        {value, _vars, st} = term(type, 2, {:build, recursive?}, vars, st)
+        {value, st}
+    end
+  end
+
+  # The type a body's term is of, where its shape says.
+  defp shape(%IR.Construct{}), do: :item
+  defp shape(_list), do: nil
+
+  # ---------------------------------------------------------------------------
+  # Terms
+  # ---------------------------------------------------------------------------
+
+  # An atom's argument. A record is read into a variable there and
+  # taken apart by `=`: an atom's argument is never a tuple.
+  defp argument(:rec, mode, vars, st) do
+    {roll, st} = pick(st, 4)
+    known = usable(vars, :rec, mode, 2)
+
+    cond do
+      match?({:pattern, _}, mode) and (roll < 2 or known == []) ->
+        {name, st} = fresh(st, "v")
+        {:pattern, own?} = mode
+        {%IR.Var{name: name}, vars ++ [var(name, :rec, own?, true)], st}
+
+      known != [] and roll < 3 ->
+        {found, st} = choose(st, known)
+        {%IR.Var{name: found.name}, vars, st}
+
+      true ->
+        {%IR.Wildcard{}, vars, st}
+    end
+  end
+
+  defp argument(type, mode, vars, st), do: term(type, 2, mode, vars, st)
+
+  # A value of `type` in one of four places:
+  #
+  #   * `{:pattern, own?}` — a positive atom's argument or the term of a
+  #     match: a new variable, a bound one, a constant, `_` or a term
+  #     of those;
+  #   * `{:build, recursive?}` — a head's value or a compared one: a
+  #     bound variable, a constant or a term of those. In a recursive
+  #     rule no variable of the rule's own layer stands inside a term;
+  #   * `{:test, counting?}` — a negated or counted atom's argument: a
+  #     bound variable an atom may hold, a constant, `_` or a term of
+  #     those, and in a count a variable of its own;
+  #   * `:ground` — constants.
+  defp term(type, depth, mode, vars, st) do
+    {roll, st} = pick(st, 10)
+    known = usable(vars, type, mode, depth)
+
+    cond do
+      # A constant, where the plainest choice of a place is one.
+      mode == :ground ->
+        made(type, depth, mode, vars, st)
+
+      match?({:pattern, _}, mode) and roll in [0, 1, 2, 3] ->
+        {name, st} = fresh(st, "v")
+        {:pattern, own?} = mode
+        # A record a term holds is computed from the term's columns, and
+        # no atom that only tests may hold it.
+        {%IR.Var{name: name}, vars ++ [var(name, type, own?, type != :rec)], st}
+
+      match?({:pattern, _}, mode) and roll == 4 ->
+        {%IR.Wildcard{}, vars, st}
+
+      match?({:test, _}, mode) and roll in [0, 1] ->
+        {%IR.Wildcard{}, vars, st}
+
+      mode == {:test, true} and roll == 2 ->
+        # A variable of the count's own: named here and nowhere else.
+        {name, st} = fresh(st, "c")
+        {%IR.Var{name: name}, vars, st}
+
+      known != [] and roll in [3, 4, 5, 6] ->
+        {found, st} = choose(st, known)
+        {%IR.Var{name: found.name}, vars, st}
+
+      true ->
+        made(type, depth, mode, vars, st)
+    end
+  end
+
+  # The variables a place may hold.
+  defp usable(vars, type, mode, depth) do
+    Enum.filter(vars, fn var ->
+      var.type == type and
+        case mode do
+          {:pattern, _own?} -> true
+          # A head's own column may copy any value; inside a term a
+          # recursive rule holds none of its own layer's.
+          {:build, true} -> not var.own or depth == 2
+          {:build, false} -> true
+          {:test, _counting?} -> var.tested
+          :ground -> false
+        end
+    end)
+  end
+
+  defp made(type, _depth, _mode, vars, st) when type == :symbol do
+    {value, st} = choose(st, @symbols)
+    {%IR.Str{value: value}, vars, st}
+  end
+
+  defp made(:int32, _depth, _mode, vars, st) do
+    {value, st} = choose(st, @numbers)
+    {%IR.Int{value: value}, vars, st}
+  end
+
+  defp made(type, depth, mode, vars, st) do
+    inner = if match?({:build, true}, mode), do: 1, else: depth
+
+    case Map.fetch!(@types, type) do
+      {:union, constructors} ->
+        # At the bottom, the constructors that hold no value of a type
+        # that may hold itself.
+        allowed =
+          if depth > 0,
+            do: constructors,
+            else: Enum.take(constructors, 2) ++ [List.last(constructors)]
+
+        {{name, fields}, st} = choose(st, [List.last(allowed) | allowed])
+
+        {args, {vars, st}} =
+          Enum.map_reduce(fields, {vars, st}, fn field, {vars, st} ->
+            {arg, vars, st} = term(field, min(inner, depth) - 1, mode, vars, st)
+            {arg, {vars, st}}
+          end)
+
+        {%IR.Construct{constructor: name, args: args}, vars, st}
+
+      {:list, element} ->
+        {cell?, st} = if depth > 0, do: flip(st, 60), else: {false, st}
+
+        if cell? do
+          {head, vars, st} = term(element, min(inner, depth) - 1, mode, vars, st)
+          {tail, vars, st} = term(type, min(inner, depth) - 1, mode, vars, st)
+          {%IR.Cons{head: head, tail: tail}, vars, st}
+        else
+          {%IR.Nil{}, vars, st}
+        end
+
+      {:tuple, fields} ->
+        {elements, {vars, st}} =
+          Enum.map_reduce(fields, {vars, st}, fn field, {vars, st} ->
+            {element, vars, st} = term(field, max(depth - 1, 0), mode, vars, st)
+            {element, {vars, st}}
+          end)
+
+        {%IR.Tuple{elements: elements}, vars, st}
+    end
+  end
+end
