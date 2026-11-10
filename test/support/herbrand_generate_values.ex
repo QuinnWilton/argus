@@ -46,11 +46,16 @@ defmodule Herbrand.Test.GenerateValues do
     * recursion that copies values, that builds from earlier layers,
       and that grows a value or a list to a counted depth.
 
+    * in half of the programs one bound: a list type's `max:` or a
+      type's `limit:`, small enough that some solves reach it and
+      answer the bound.
+
   ## What it does not
 
   Components (a hand-written case has them); witnesses; values in
   inputs, which no engine that holds ids reads; a field computed by a
-  partial function; nominal subtypes in fields; a limit. And two
+  partial function; nominal subtypes in fields; a relation's limit.
+  And two
   shapes FlowLog's planner fails on with or without values, each pinned
   by a conformance case: one equality of two variables said twice in a
   rule, and a count of an atom of constants.
@@ -123,7 +128,7 @@ defmodule Herbrand.Test.GenerateValues do
     relations = Enum.flat_map(layers, & &1.relations)
 
     statements =
-      types() ++
+      types(bound(choices)) ++
         Enum.flat_map(base, fn relation ->
           [declaration(relation), %IR.Input{relation: relation.name}]
         end) ++
@@ -134,8 +139,30 @@ defmodule Herbrand.Test.GenerateValues do
     %{program: %IR.Program{statements: statements}, inputs: inputs}
   end
 
-  defp types do
+  # The one bound a program declares, if it declares one: a list type's
+  # greatest length or a type's limit, small enough that some solves
+  # reach it. One a program at most: which of two bounds reached a
+  # solve names is not specified. The choice is read from the end of the
+  # choices, so the rest of the program is the one the same choices made
+  # before bounds were.
+  defp bound(choices) do
+    case Enum.take(choices, -3) do
+      [kind, which, size] when rem(kind, 4) == 2 ->
+        {:max, Enum.at([:items, :names, :recs], rem(which, 3)), rem(size, 2) + 1}
+
+      [kind, which, size] when rem(kind, 4) == 3 ->
+        {:limit, Enum.at([:item, :items, :names, :recs], rem(which, 4)), rem(size, 6) + 1}
+
+      _none ->
+        nil
+    end
+  end
+
+  defp types(bound) do
     for {name, type} <- Enum.sort(@types) do
+      max = if match?({:max, ^name, _}, bound), do: elem(bound, 2)
+      limit = if match?({:limit, ^name, _}, bound), do: elem(bound, 2)
+
       declared =
         case type do
           {:union, constructors} ->
@@ -146,13 +173,13 @@ defmodule Herbrand.Test.GenerateValues do
              end}
 
           {:list, element} ->
-            {:list, ir_type(element), nil}
+            {:list, ir_type(element), max}
 
           {:tuple, fields} ->
             {:tuple, for({field, at} <- Enum.with_index(fields), do: {"c#{at}", ir_type(field)})}
         end
 
-      %IR.TypeDecl{name: Atom.to_string(name), kind: :alias, type: declared}
+      %IR.TypeDecl{name: Atom.to_string(name), kind: :alias, type: declared, limit: limit}
     end
   end
 

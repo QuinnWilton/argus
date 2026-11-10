@@ -56,6 +56,7 @@ defmodule Herbrand.ValuesPropertyTest do
     lowered
     |> Engines.reference(inputs, [check: false] ++ opts)
     |> Engines.decoded(boundary)
+    |> Engines.written(program, [])
   end
 
   test "generated programs build, match, negate and count values, across strata" do
@@ -134,6 +135,30 @@ defmodule Herbrand.ValuesPropertyTest do
       end)
 
     assert lattices > 60
+
+    # Bounds of both kinds, reached and not: a solve past one answers
+    # the bound, and one within it answers rows.
+    bounded? = fn program, kind ->
+      Enum.any?(program.statements, fn
+        %IR.TypeDecl{type: {:list, _element, max}} when kind == :max -> max != nil
+        %IR.TypeDecl{limit: limit} when kind == :limit -> limit != nil
+        _other -> false
+      end)
+    end
+
+    :rand.seed(:exsss, {7, 8, 9})
+    solved = for _ <- 1..300, do: GenerateValues.build(choices.())
+
+    for kind <- [:max, :limit] do
+      answers =
+        for made <- solved, bounded?.(made.program, kind) do
+          Engines.reference(made.program, made.inputs, check: false)
+        end
+
+      assert length(answers) > 50
+      assert Enum.count(answers, &match?({:bound, _}, &1)) > 10
+      assert Enum.count(answers, &match?({:ok, _}, &1)) > 10
+    end
   end
 
   property "a generated program checks, and lowered it checks and holds no value" do
@@ -153,7 +178,9 @@ defmodule Herbrand.ValuesPropertyTest do
             max_runs: runs(100)
           ) do
       direct = Engines.reference(program, inputs, check: false)
-      assert match?({:ok, _}, direct), "#{inspect(direct)}\n#{show(program)}"
+
+      assert match?({:ok, _}, direct) or match?({:bound, _}, direct),
+             "#{inspect(direct)}\n#{show(program)}"
 
       assert direct == lowered_answer(program, inputs),
              "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
