@@ -8,8 +8,8 @@ defmodule Argus.Rules.Clientlib.PathTraversal do
   use Herbrand.Rules
 
   relation upload_filename_path_traversal(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              api: symbol,
              source: symbol,
              shape: symbol

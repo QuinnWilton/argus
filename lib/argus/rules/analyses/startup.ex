@@ -67,7 +67,7 @@ defmodule Argus.Rules.Analyses.Startup do
   @doc "What the rules below find, before a prior says whether the peer answers."
   relation init_effect(mod: symbol, kind: symbol, api: symbol, site: instr_id)
 
-  relation deferral_defect(mod: symbol, kind: symbol, site: symbol, detail: symbol)
+  relation deferral_defect(mod: symbol, kind: symbol, site: instr_id, detail: symbol)
   output deferral_defect
 
   # Work holding startup
@@ -362,7 +362,7 @@ defmodule Argus.Rules.Analyses.Startup do
   Before acknowledging startup, init/1 calls a supervisor. Startup waits for that call
   and for any child initialization it triggers.
   """
-  relation supervisor_call_during_init(mod: symbol, call: symbol)
+  relation supervisor_call_during_init(mod: symbol, call: instr_id)
 
   rule supervisor_call_during_init(mod, call) do
     init_function(mod, init)
@@ -380,7 +380,7 @@ defmodule Argus.Rules.Analyses.Startup do
   mod itself (a named dynamic_child) is mid-start of mod and does not
   answer.
   """
-  relation answers_without_init(mod: symbol, call: symbol)
+  relation answers_without_init(mod: symbol, call: instr_id)
 
   rule answers_without_init(mod, call) do
     init_function(mod: mod)
@@ -402,7 +402,7 @@ defmodule Argus.Rules.Analyses.Startup do
   GenServer.call into a supervisor (supervisor_management_call,
   clientlib/supervision.dl).
   """
-  relation manages_supervisor(call: symbol)
+  relation manages_supervisor(call: instr_id)
 
   rule manages_supervisor(call), do: supervisor_management_call(id: call)
 
@@ -500,7 +500,7 @@ defmodule Argus.Rules.Analyses.Startup do
   Before acknowledging startup, init/1 reads a socket without a timeout. A silent peer
   can hold up the supervisor indefinitely.
   """
-  relation socket_read_during_init(mod: symbol, reader: symbol)
+  relation socket_read_during_init(mod: symbol, reader: func_id)
 
   rule socket_read_during_init(mod, reader) do
     init_function(mod, init)
@@ -512,7 +512,7 @@ defmodule Argus.Rules.Analyses.Startup do
   An infinite socket read timeout, omitted by arity, given literally, or forwarded
   through a wrapper parameter (infinity_into_receive).
   """
-  relation reads_socket_without_timeout(func: symbol)
+  relation reads_socket_without_timeout(func: func_id)
 
   rule reads_socket_without_timeout(f) do
     call_arg(caller: f, callee: ":gen_tcp:recv/3", arg_pos: 2, value: ":infinity")
@@ -544,7 +544,7 @@ defmodule Argus.Rules.Analyses.Startup do
   end
 
   @doc "The wrapper's parameter at `pos` is the timeout of a socket recv it makes."
-  relation recv_timeout_param(func: symbol, pos: symbol)
+  relation recv_timeout_param(func: func_id, pos: symbol)
 
   rule recv_timeout_param(g, p) do
     call_arg_forward(caller: g, callee: ":gen_tcp:recv/3", arg_pos: 2, forward_pos: n)
@@ -611,7 +611,7 @@ defmodule Argus.Rules.Analyses.Startup do
   The receive accepts its monitored peer's DOWN or, while trapping exits, its linked
   peer's EXIT.
   """
-  relation ends_with_peer(receive: symbol)
+  relation ends_with_peer(receive: instr_id)
 
   rule ends_with_peer(recv), do: down_bounded(recv)
   rule ends_with_peer(recv), do: ends_with_linked_exit(recv)
@@ -620,7 +620,7 @@ defmodule Argus.Rules.Analyses.Startup do
   A pinned linked-peer :EXIT bounds the receive only when exit trapping is active at
   the wait, accounting for preceding sets and clears.
   """
-  relation ends_with_linked_exit(receive: symbol)
+  relation ends_with_linked_exit(receive: instr_id)
 
   rule ends_with_linked_exit(recv) do
     exit_pinned(recv, f)
@@ -702,7 +702,7 @@ defmodule Argus.Rules.Analyses.Startup do
   A receiving function with no such site of its own is anchored at the
   function, its site empty.
   """
-  relation receive_site_or_empty(func: symbol, site: instr_id)
+  relation receive_site_or_empty(func: func_id, site: instr_id)
 
   rule receive_site_or_empty(f, id), do: receive_site(f, id)
 
@@ -965,7 +965,7 @@ defmodule Argus.Rules.Analyses.Startup do
   After Supervisor.start_link returns, the function calls, at `site`,
   the start_link of `dep` (post_start_call).
   """
-  relation starts_after_tree(start: symbol, site: instr_id, dependency: symbol)
+  relation starts_after_tree(start: func_id, site: instr_id, dependency: symbol)
 
   rule starts_after_tree(start, site, dep) do
     post_start_call(start, site, callee)
@@ -1062,7 +1062,7 @@ defmodule Argus.Rules.Analyses.Startup do
   A handle_continue/2 calls its own supervisor while the supervisor is
   still starting the children after it.
   """
-  relation parent_call_during_continue(worker: symbol, supervisor: symbol, call: symbol)
+  relation parent_call_during_continue(worker: symbol, supervisor: symbol, call: instr_id)
 
   rule parent_call_during_continue(worker, sup, call) do
     calls_supervisor_during_continue(worker, sup, call)
@@ -1074,7 +1074,7 @@ defmodule Argus.Rules.Analyses.Startup do
   handle_continue/2 calls its supervisor through a management API or a plain
   synchronous call to the same supervisor mailbox.
   """
-  relation calls_supervisor_during_continue(worker: symbol, supervisor: symbol, call: symbol)
+  relation calls_supervisor_during_continue(worker: symbol, supervisor: symbol, call: instr_id)
 
   rule calls_supervisor_during_continue(worker, sup, call) do
     manages_supervisor_during_continue(worker: worker, supervisor: sup, call: call)
@@ -1092,7 +1092,7 @@ defmodule Argus.Rules.Analyses.Startup do
   relation manages_supervisor_during_continue(
              worker: symbol,
              supervisor: symbol,
-             call: symbol,
+             call: instr_id,
              detail: symbol
            )
 
@@ -1181,7 +1181,7 @@ defmodule Argus.Rules.Analyses.Startup do
   A post-ack init call to its parent can wait while later siblings start, like
   handle_continue. It no longer holds its own start directly.
   """
-  relation parent_call_after_ack(worker: symbol, supervisor: symbol, call: symbol)
+  relation parent_call_after_ack(worker: symbol, supervisor: symbol, call: instr_id)
 
   rule parent_call_after_ack(worker, sup, call) do
     manages_supervisor_after_ack(worker: worker, supervisor: sup, call: call)
@@ -1196,7 +1196,7 @@ defmodule Argus.Rules.Analyses.Startup do
   relation manages_supervisor_after_ack(
              worker: symbol,
              supervisor: symbol,
-             call: symbol,
+             call: instr_id,
              detail: symbol
            )
 
@@ -1284,7 +1284,7 @@ defmodule Argus.Rules.Analyses.Startup do
   init/1 defers work using an idle timeout. Any earlier message cancels that timeout
   and the deferred work.
   """
-  relation init_timeout_deferral(mod: symbol, site: symbol)
+  relation init_timeout_deferral(mod: symbol, site: instr_id)
 
   rule init_timeout_deferral(mod, site) do
     init_function(mod, init)
@@ -1292,7 +1292,7 @@ defmodule Argus.Rules.Analyses.Startup do
   end
 
   @doc "The callback returns a timeout at `site` (callback_timeout \"init\")."
-  relation returns_timeout(init: symbol, site: symbol)
+  relation returns_timeout(init: func_id, site: instr_id)
 
   rule returns_timeout(init, site), do: callback_timeout(id: site, func: init, callback: "init")
 
@@ -1313,7 +1313,7 @@ defmodule Argus.Rules.Analyses.Startup do
   init/1 waits for a :global lock with unlimited retries, holding up its supervisor
   while the lock remains taken.
   """
-  relation lock_during_init(init: func_id, lock: symbol)
+  relation lock_during_init(init: func_id, lock: instr_id)
 
   rule lock_during_init(init, lock) do
     global_call_during_init(init, lock)
@@ -1358,7 +1358,7 @@ defmodule Argus.Rules.Analyses.Startup do
   An init/1 waits for a :global lock that gives up only after its
   retries, and each retry waits on other nodes.
   """
-  relation bounded_lock_during_init(init: func_id, lock: symbol)
+  relation bounded_lock_during_init(init: func_id, lock: instr_id)
 
   rule bounded_lock_during_init(init, lock) do
     global_call_during_init(init, lock)
@@ -1381,7 +1381,7 @@ defmodule Argus.Rules.Analyses.Startup do
   end
 
   @doc "A lock during init, of any kind reported above."
-  relation init_lock(init: func_id, lock: symbol)
+  relation init_lock(init: func_id, lock: instr_id)
 
   rule init_lock(init, lock), do: lock_during_init(init, lock)
   rule init_lock(init, lock), do: bounded_lock_during_init(init, lock)
@@ -1391,10 +1391,10 @@ defmodule Argus.Rules.Analyses.Startup do
   the path has no call instruction, use an empty call and anchor at init, unless the
   lock's anonymous-function location already identifies it.
   """
-  relation init_lock_path(init: func_id, lock: symbol, call: symbol)
+  relation init_lock_path(init: func_id, lock: instr_id, call: instr_id)
   output init_lock_path
 
-  relation init_lock_step(init: func_id, lock: symbol, call: symbol)
+  relation init_lock_step(init: func_id, lock: instr_id, call: instr_id)
 
   rule init_lock_step(init, lock, call) do
     init_lock(init, lock)
@@ -1403,7 +1403,7 @@ defmodule Argus.Rules.Analyses.Startup do
     call != lock
   end
 
-  relation init_lock_stepped(init: func_id, lock: symbol)
+  relation init_lock_stepped(init: func_id, lock: instr_id)
 
   rule init_lock_stepped(init, lock), do: init_lock_step(init: init, lock: lock)
 
@@ -1421,7 +1421,7 @@ defmodule Argus.Rules.Analyses.Startup do
   The lock is in an anonymous function written inside init/1
   (`M:-init/1-fun-0-/1`): its line is inside init/1's own source.
   """
-  relation lock_in_init_closure(init: func_id, lock: symbol)
+  relation lock_in_init_closure(init: func_id, lock: instr_id)
 
   rule lock_in_init_closure(init, lock) do
     init_lock(init, lock)
@@ -1436,7 +1436,7 @@ defmodule Argus.Rules.Analyses.Startup do
   A distributed operation before startup acknowledgement makes the supervisor wait for
   the remote node or store.
   """
-  relation distributed_operation_during_init(init: func_id, operation: symbol)
+  relation distributed_operation_during_init(init: func_id, operation: instr_id)
 
   rule distributed_operation_during_init(init, op) do
     is_init(init)
@@ -1449,7 +1449,7 @@ defmodule Argus.Rules.Analyses.Startup do
   node operations and Mnesia (not DETS, a file on this node). Exclude immediate node-list and monitoring
   subscriptions.
   """
-  relation distributed_operation(operation: symbol, func: symbol, name: symbol)
+  relation distributed_operation(operation: instr_id, func: func_id, name: symbol)
 
   rule distributed_operation(id, f, name), do: rpc_call(id: id, func: f, variant: name)
   rule distributed_operation(id, f, "global_register"), do: global_register(id: id, func: f)
@@ -1492,7 +1492,7 @@ defmodule Argus.Rules.Analyses.Startup do
   other processes read, so the children are already serving when the
   write lands.
   """
-  relation write_after_tree_starts(func: symbol, call: instr_id, callee: func_id)
+  relation write_after_tree_starts(func: func_id, call: instr_id, callee: func_id)
 
   rule write_after_tree_starts(func, call, callee) do
     calls_after_tree_starts(func, call, callee)
@@ -1503,7 +1503,7 @@ defmodule Argus.Rules.Analyses.Startup do
   After Supervisor.start_link returns, `func` calls `callee` at `call`
   (post_start_call).
   """
-  relation calls_after_tree_starts(func: symbol, call: instr_id, callee: func_id)
+  relation calls_after_tree_starts(func: func_id, call: instr_id, callee: func_id)
 
   rule calls_after_tree_starts(func, call, callee), do: post_start_call(func, call, callee)
 
@@ -1521,7 +1521,7 @@ defmodule Argus.Rules.Analyses.Startup do
   rule config_reach.seed(f), do: config_writer(f)
 
   relation post_start_initialization(
-             func: symbol,
+             func: func_id,
              site: instr_id,
              callee: func_id,
              start: instr_id
@@ -1538,7 +1538,7 @@ defmodule Argus.Rules.Analyses.Startup do
   The Supervisor.start_link the write comes after; a start spelled
   another way leaves the frame out (its site empty).
   """
-  relation start_link_site_or_empty(func: symbol, site: instr_id)
+  relation start_link_site_or_empty(func: func_id, site: instr_id)
 
   rule start_link_site_or_empty(f, id) do
     call_site(id: id, caller: f, callee_mod: "Supervisor", callee_func: "start_link")
@@ -1555,7 +1555,7 @@ defmodule Argus.Rules.Analyses.Startup do
   A function starts a process and never looks at whether the start
   succeeded.
   """
-  relation ignored_start(func: symbol, callee: symbol)
+  relation ignored_start(func: func_id, callee: symbol)
 
   rule ignored_start(func, callee) do
     ignores_result(func, callee)
@@ -1568,7 +1568,7 @@ defmodule Argus.Rules.Analyses.Startup do
   The function calls `callee`, which returns a tagged tuple, and does not
   match the result (ignored_error_result).
   """
-  relation ignores_result(func: symbol, callee: symbol)
+  relation ignores_result(func: func_id, callee: symbol)
 
   rule ignores_result(func, callee), do: ignored_error_result(func: func, callee: callee)
 
@@ -1577,7 +1577,7 @@ defmodule Argus.Rules.Analyses.Startup do
   # list is dropped.
   rule ignores_result(func, callee), do: result_lost(func: func, callee: callee)
 
-  relation ignored_start_result(func: symbol, callee: symbol)
+  relation ignored_start_result(func: func_id, callee: symbol)
   output ignored_start_result
 
   rule ignored_start_result(func, callee), do: ignored_start(func, callee)

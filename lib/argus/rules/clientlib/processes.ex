@@ -165,7 +165,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   A parameter, a callee's result, a term's field: each may point to a
   process or to a term.
   """
-  relation param_points_to(func: symbol, pos: symbol, object: symbol)
+  relation param_points_to(func: func_id, pos: symbol, object: symbol)
   relation return_points_to(func: func_id, object: symbol)
   relation field_points_to(term: symbol, field: symbol, object: symbol)
 
@@ -874,7 +874,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   Resolve callback and spawned-body uses against entry arguments rather than lifting
   them to runtime machinery.
   """
-  relation entry_points_to(func: symbol, pos: symbol, object: symbol)
+  relation entry_points_to(func: func_id, pos: symbol, object: symbol)
 
   rule entry_points_to(g, k, x) do
     entry_arg(caller: f, func: g, pos: k, var_kind: sk, var: s)
@@ -1406,7 +1406,7 @@ defmodule Argus.Rules.Clientlib.Processes do
           {":stop_and_reply", "4", "{3}"}
         ]
 
-  relation statem_data_out(mod: symbol, func: symbol)
+  relation statem_data_out(mod: symbol, func: func_id)
 
   rule statem_data_out(m, f) do
     statem_process(m)

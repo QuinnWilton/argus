@@ -18,7 +18,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   # called_by_other_module is clientlib/ways_in.dl's.
 
   component RunsConcurrently do
-    relation seed(func: symbol)
+    relation seed(func: func_id)
 
     instance walk = SameProcessReach
     rule walk.seed(t, t), do: seed(t)
@@ -131,7 +131,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     An external caller can run the seed on its own stack through a library_face export.
     See ways_in.dl.
     """
-    relation outside_reaches(func: symbol)
+    relation outside_reaches(func: func_id)
 
     rule outside_reaches(t) do
       seed(t)
@@ -213,7 +213,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     the report is received. Reporting before work finishes or serving early invalidates
     the ordering.
     """
-    relation handed_off(process: symbol, entry: symbol, func: symbol)
+    relation handed_off(process: symbol, entry: symbol, func: func_id)
 
     rule handed_off(p, m, x) do
       sole_report(p, m, t)
@@ -307,7 +307,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     call site. Only actual server callbacks count. When x is itself a callback, its own
     operations are handled separately.
     """
-    relation early_call(entry: symbol, func: symbol, tag: symbol)
+    relation early_call(entry: symbol, func: func_id, tag: symbol)
 
     rule early_call(m, x, t) do
       sole_report(entry: m, tag: t)
@@ -350,7 +350,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     A site belongs exclusively to m's handle_info/2 clause for tag t, so it runs only
     after that message arrives.
     """
-    relation serves_after(site: symbol, callback: func_id, entry: symbol, tag: symbol)
+    relation serves_after(site: instr_id, callback: func_id, entry: symbol, tag: symbol)
 
     rule serves_after(site: s, callback: c, entry: m, tag: t) do
       sole_report(entry: m, tag: t)
@@ -360,7 +360,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       not other_clause(s, c, t)
     end
 
-    relation other_clause(site: symbol, callback: func_id, tag: symbol)
+    relation other_clause(site: instr_id, callback: func_id, tag: symbol)
 
     rule other_clause(s, c, t) do
       sole_report(entry: m, tag: t)
@@ -435,7 +435,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     Resolve request tags at the sending function or callers that supply its message
     parameter.
     """
-    relation request_tag(func: symbol, site: instr_id, kind: symbol, tag: symbol)
+    relation request_tag(func: func_id, site: instr_id, kind: symbol, tag: symbol)
 
     rule request_tag(func: f, site: id, kind: kind, tag: tag) do
       request(id, f, kind)
@@ -543,7 +543,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       not spelled_arg(c, f, q)
     end
 
-    relation spelled_arg(caller: symbol, func: symbol, pos: symbol)
+    relation spelled_arg(caller: func_id, func: func_id, pos: symbol)
 
     rule spelled_arg(c, f, to_string(n)) do
       call_arg_tuple(caller: c, callee: f, arg_pos: n, index: 0, source: "literal")
@@ -591,7 +591,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     A site of mod's handle_call/3 or handle_cast/2 every clause of which
     it is in takes a tag no request carries.
     """
-    relation unrequested(site: symbol, callback: func_id)
+    relation unrequested(site: instr_id, callback: func_id)
 
     rule unrequested(s, c) do
       request_clause(c, m, kind)
@@ -612,7 +612,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       function_def(func: c, mod: m, name: "handle_cast", arity: 2)
     end
 
-    relation requested_at(site: symbol, callback: func_id, mod: symbol, kind: symbol)
+    relation requested_at(site: instr_id, callback: func_id, mod: symbol, kind: symbol)
 
     rule requested_at(site: s, callback: c, mod: m, kind: kind) do
       request_clause(c, m, kind)

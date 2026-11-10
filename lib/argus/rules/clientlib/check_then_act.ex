@@ -62,13 +62,13 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   fact module_identity("module field")
 
   component CheckThenAct do
-    relation check(site: instr_id, func: symbol, rs: symbol, r: symbol, ks: symbol, k: symbol)
-    relation act(site: instr_id, func: symbol, rs: symbol, r: symbol, ks: symbol, k: symbol)
+    relation check(site: instr_id, func: func_id, rs: symbol, r: symbol, ks: symbol, k: symbol)
+    relation act(site: instr_id, func: func_id, rs: symbol, r: symbol, ks: symbol, k: symbol)
 
     # lift(f, g, s, v, s2, v2) translates callee identity (s, v) into caller identity
     # (s2, v2). Translate only identities used by g's summaries.
 
-    relation needs(g: symbol, s: symbol, v: symbol)
+    relation needs(g: func_id, s: symbol, v: symbol)
 
     rule [needs(g, rs, r), needs(g, ks, k)], do: returns_check(g: g, rs: rs, r: r, ks: ks, k: k)
     rule [needs(g, rs, r), needs(g, ks, k)], do: acts_if(h: g, rs: rs, r: r, ks: ks, k: k)
@@ -77,7 +77,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       deferred(f: g, rs: rs, r: r, ks: ks, k: k, rs2: rs2, r2: r2, ks2: ks2, k2: k2)
     end
 
-    relation lift(f: symbol, g: symbol, s: symbol, v: symbol, s2: symbol, v2: symbol)
+    relation lift(f: func_id, g: func_id, s: symbol, v: symbol, s2: symbol, v2: symbol)
 
     rule lift(f: f, g: g, s: s, v: v, s2: s, v2: v) do
       needs(g, s, v)
@@ -144,7 +144,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     # meeting point.
 
     relation carries(
-               f: symbol,
+               f: func_id,
                kind: symbol,
                source: symbol,
                c: instr_id,
@@ -203,7 +203,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     relation acts_if(
-               h: symbol,
+               h: func_id,
                a: instr_id,
                cond: symbol,
                q: symbol,
@@ -332,7 +332,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     Compute which value sources decide each act once, then join to the checks those
     values carry. This avoids repeating the act traversal per check.
     """
-    relation carrier(f: symbol, kind: symbol, source: symbol)
+    relation carrier(f: func_id, kind: symbol, source: symbol)
 
     rule carrier(f, kind, src), do: carries(f: f, kind: kind, source: src)
 
@@ -374,7 +374,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     relation met(
-               f: symbol,
+               f: func_id,
                c: instr_id,
                a: instr_id,
                rs: symbol,
@@ -396,7 +396,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     substituted from parameters.
     """
     relation deferred(
-               f: symbol,
+               f: func_id,
                c: instr_id,
                a: instr_id,
                rs: symbol,
@@ -429,7 +429,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     relation lifted(
-               f: symbol,
+               f: func_id,
                c: instr_id,
                a: instr_id,
                rs: symbol,
@@ -482,7 +482,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     Prefer the meeting closest to the check. Walk one returned-call edge at a time from
     actual meetings; self-recursion remains a local meeting.
     """
-    relation carried_through(f: symbol, c: instr_id, g: symbol)
+    relation carried_through(f: func_id, c: instr_id, g: symbol)
 
     rule carried_through(f, c, g) do
       met(f: f, c: c)
@@ -494,7 +494,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       carries(f: g, kind: "call", source: h, c: c)
     end
 
-    relation met_below(f: symbol, c: instr_id, a: instr_id)
+    relation met_below(f: func_id, c: instr_id, a: instr_id)
 
     rule met_below(f, c, a) do
       met(f: f, c: c, a: a)
@@ -504,7 +504,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     relation meets(
-               f: symbol,
+               f: func_id,
                c: instr_id,
                a: instr_id,
                rs: symbol,
@@ -528,23 +528,23 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     In `func`, `read` decides or feeds `write`, a race of `kind` ranked
     `rank` (0 is the strongest).
     """
-    relation race(func: symbol, read: instr_id, write: instr_id, kind: symbol, rank: number)
+    relation race(func: func_id, read: instr_id, write: instr_id, kind: symbol, rank: number)
 
     @doc "The function holding the write site."
-    relation write_in(write: instr_id, func: symbol)
+    relation write_in(write: instr_id, func: func_id)
 
     relation best_rank(write: instr_id, rank: min(number))
 
     rule best_rank(w, m), do: race(write: w, rank: m)
 
-    relation best(func: symbol, read: instr_id, write: instr_id, kind: symbol)
+    relation best(func: func_id, read: instr_id, write: instr_id, kind: symbol)
 
     rule best(func: f, read: r, write: w, kind: k) do
       race(func: f, read: r, write: w, kind: k, rank: n)
       best_rank(w, n)
     end
 
-    relation outranked(func: symbol, read: instr_id, write: instr_id)
+    relation outranked(func: func_id, read: instr_id, write: instr_id)
 
     rule outranked(f, r, w) do
       best(func: f, read: r, write: w)
@@ -559,7 +559,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     @doc "The pair a write is reported at."
-    relation chosen(func: symbol, read: instr_id, write: instr_id, kind: symbol)
+    relation chosen(func: func_id, read: instr_id, write: instr_id, kind: symbol)
 
     rule chosen(func: f, read: r, write: w, kind: k) do
       best(func: f, read: r, write: w, kind: k)
@@ -579,7 +579,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     @doc "The pairs that are findings."
-    relation reported(func: symbol, read: instr_id, write: instr_id, kind: symbol)
+    relation reported(func: func_id, read: instr_id, write: instr_id, kind: symbol)
 
     rule reported(func: f, read: r, write: w, kind: k) do
       chosen(func: f, read: r, write: w, kind: k)
@@ -590,7 +590,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     The later writes of a reported race, with the function it is
     reported from: the finding's "also_writes" frames.
     """
-    relation also_writes(first: instr_id, write: instr_id, func: symbol)
+    relation also_writes(first: instr_id, write: instr_id, func: func_id)
 
     rule also_writes(w1, w2, f) do
       later_branch(w2, w1)
@@ -622,9 +622,9 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     A value in `func`, on the path of the pair meeting in `meet`, that
     carries `read`.
     """
-    relation carried(meet: symbol, func: symbol, kind: symbol, source: symbol, read: instr_id)
+    relation carried(meet: func_id, func: func_id, kind: symbol, source: symbol, read: instr_id)
 
-    relation sends(meet: symbol, read: instr_id)
+    relation sends(meet: func_id, read: instr_id)
 
     rule sends(m, r) do
       carried(meet: m, func: f, kind: kind, source: src, read: r)
@@ -646,8 +646,8 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   # computed under a test in the write's own function does not. This component accepts
   # any read and caller path; consumers use PairCarries for pair-specific provenance.
   component MadeOfRead do
-    relation read(site: symbol)
-    relation write(site: symbol, func: symbol)
+    relation read(site: instr_id)
+    relation write(site: instr_id, func: func_id)
 
     @doc "The helper returns a value made of a read."
     relation returns_read(func: func_id)
@@ -780,10 +780,10 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   # insufficient.
   component PairCarries do
     @doc "In `func`, `read` decides or feeds `write` (a pair meets there)."
-    relation pair(func: symbol, read: instr_id, write: instr_id)
+    relation pair(func: func_id, read: instr_id, write: instr_id)
     @doc "The function each read and each write sits in."
-    relation read_in(read: symbol, func: symbol)
-    relation write_in(write: symbol, func: symbol)
+    relation read_in(read: instr_id, func: func_id)
+    relation write_in(write: instr_id, func: func_id)
 
     @doc "A helper returns what the read found, or a value made of it."
     relation returns_read(func: func_id, read: instr_id)
@@ -800,7 +800,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     @doc "In the meeting function, the value (kind, src) is made of the read."
-    relation value(func: symbol, kind: symbol, source: symbol, read: instr_id)
+    relation value(func: func_id, kind: symbol, source: symbol, read: instr_id)
 
     rule value(func: f, kind: "site", source: r, read: r) do
       pair(func: f, read: r)
@@ -955,7 +955,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     the write stores, on the path of the pair meeting in `func`.
     """
     relation fresh_used(
-               func: symbol,
+               func: func_id,
                read: instr_id,
                write: instr_id,
                kind: symbol,
@@ -977,7 +977,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       fresh_param(meet: f, func: h, pos: p, kind: kind, source: src)
     end
 
-    relation fills(func: symbol, read: instr_id, write: instr_id)
+    relation fills(func: func_id, read: instr_id, write: instr_id)
 
     rule fills(f, r, w), do: fresh_used(func: f, read: r, write: w)
   end

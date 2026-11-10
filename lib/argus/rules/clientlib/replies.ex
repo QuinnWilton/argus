@@ -12,7 +12,7 @@ defmodule Argus.Rules.Clientlib.Replies do
 
   rule answers_calls(mod, func), do: handle_call_function(mod, func)
 
-  relation defers_reply(mod: symbol, func: func_id, id: symbol)
+  relation defers_reply(mod: symbol, func: func_id, id: instr_id)
 
   rule defers_reply(mod, func, id) do
     answers_calls(mod, func)

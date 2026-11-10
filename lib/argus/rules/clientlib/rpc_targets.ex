@@ -13,7 +13,7 @@ defmodule Argus.Rules.Clientlib.RpcTargets do
   list. The wrapper either calls the RPC directly or forwards them at the same
   positions to another wrapper.
   """
-  relation forwards_to_rpc(wrapper: symbol, pos: number, rpc: symbol)
+  relation forwards_to_rpc(wrapper: func_id, pos: number, rpc: instr_id)
 
   rule forwards_to_rpc(wrapper, pos, rpc), do: rpc_mfa_param(rpc, wrapper, pos)
 
@@ -32,7 +32,13 @@ defmodule Argus.Rules.Clientlib.RpcTargets do
   Resolve literal RPC module/function targets at the RPC or a forwarding wrapper call.
   `anchor` identifies that local call.
   """
-  relation rpc_runs(rpc: symbol, callee: symbol, module: symbol, func: symbol, anchor: symbol)
+  relation rpc_runs(
+             rpc: instr_id,
+             callee: func_id,
+             module: symbol,
+             func: func_id,
+             anchor: instr_id
+           )
 
   rule rpc_runs(rpc: rpc, callee: callee, module: module, func: func, anchor: rpc) do
     rpc_callee(id: rpc, func: func, mod: module, callee: callee)

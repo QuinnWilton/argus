@@ -11,13 +11,13 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
 
   use Herbrand.Rules
 
-  relation global_path(func: symbol, call: symbol, site: symbol)
+  relation global_path(func: func_id, call: instr_id, site: instr_id)
 
   @doc """
   A :global call on init/1's stack holds up supervisor startup. This complements RPC
   tracking in init_phase.dl.
   """
-  relation global_call_during_init(init: func_id, site: symbol)
+  relation global_call_during_init(init: func_id, site: instr_id)
 
   rule global_call_during_init(init, site) do
     init_function(func: init)
@@ -69,7 +69,7 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
   The first-argument tag the clause holding `call` serves, or "any" for
   a call every clause shares, or a hop with no call.
   """
-  relation clause_of(func: symbol, call: symbol, tag: symbol)
+  relation clause_of(func: func_id, call: instr_id, tag: symbol)
 
   rule clause_of(g, s, tag) do
     global_path(func: g, call: s)

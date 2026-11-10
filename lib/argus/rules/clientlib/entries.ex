@@ -99,7 +99,7 @@ defmodule Argus.Rules.Clientlib.Entries do
   end
 
   @doc "A handle_continue reached from init/1 waits on another process."
-  relation continue_dependency(mod: symbol, to_mod: symbol, witness: symbol)
+  relation continue_dependency(mod: symbol, to_mod: symbol, witness: func_id)
 
   rule continue_dependency(mod, to, f) do
     init_continues_to(mod: mod)
@@ -113,7 +113,7 @@ defmodule Argus.Rules.Clientlib.Entries do
   # instruction represents the path.
   rule site_demand(f), do: continue_dependency(witness: f)
 
-  relation continue_site(func: symbol, to: symbol, site: instr_id)
+  relation continue_site(func: func_id, to: symbol, site: instr_id)
 
   rule continue_site(f, to, id) do
     continue_dependency(to_mod: to, witness: f)

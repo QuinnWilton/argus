@@ -51,7 +51,7 @@ defmodule Argus.Rules.Clientlib.LiveView do
   The call at `site` in `func` subscribes (`op` "subscribe") or undoes a
   subscription ("unsubscribe").
   """
-  relation subscription_call(site: symbol, func: symbol, operation: symbol)
+  relation subscription_call(site: instr_id, func: func_id, operation: symbol)
 
   rule subscription_call(id, f, op) do
     pubsub_call(id: id, func: f, operation: op, via: "pubsub")

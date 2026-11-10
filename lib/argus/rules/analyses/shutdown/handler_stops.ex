@@ -15,7 +15,7 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
   relation stop_of_owned_sibling(
              mod: symbol,
              handler: func_id,
-             via: symbol,
+             via: func_id,
              sibling: symbol,
              supervisor: symbol
            )
@@ -36,7 +36,7 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
   `handler` reaches a stop of mod's process through GenServer.stop or mod's API.
   Exclude calls whose targets are all privately owned (private_stop).
   """
-  relation stops_process_of(handler: func_id, via: symbol, mod: symbol)
+  relation stops_process_of(handler: func_id, via: func_id, mod: symbol)
 
   rule stops_process_of(h, via, m) do
     handler_function(func: h)
@@ -55,7 +55,7 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
   `func` stops a process with GenServer.stop, `target` the module it
   names.
   """
-  relation stops_process(func: symbol, target: symbol)
+  relation stops_process(func: func_id, target: symbol)
 
   rule stops_process(f, target) do
     supervisor_call(func: f, api: "GenServer", operation: "stop", target: target)

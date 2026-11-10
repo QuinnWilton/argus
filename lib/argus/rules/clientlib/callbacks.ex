@@ -144,7 +144,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   Process callbacks root execution on the server's own stack. Client-only APIs run in
   callers. Consumers of statem_event_clause add gen_statem state entries separately.
   """
-  relation process_entry(mod: symbol, func: symbol)
+  relation process_entry(mod: symbol, func: func_id)
 
   rule process_entry(mod, func), do: otp_callback(func: func, mod: mod)
   rule process_entry(mod, func), do: init_function(mod, func)

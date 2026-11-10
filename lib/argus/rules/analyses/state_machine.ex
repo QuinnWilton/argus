@@ -290,7 +290,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   Possible transitions returned on a state's behalf, following helper results. Remote
   calls, apply and throw yield unknown (dynamic) transitions.
   """
-  relation may_return_transition(mod: symbol, func: symbol, to: symbol)
+  relation may_return_transition(mod: symbol, func: func_id, to: symbol)
 
   rule may_return_transition(mod, func, to), do: statem_helper_transition(mod, func, to)
 

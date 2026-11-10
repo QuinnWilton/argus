@@ -45,7 +45,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              object: symbol
            )
 
-  relation field_insensitive_entry(func: symbol, pos: symbol, reach: Reach, object: symbol)
+  relation field_insensitive_entry(func: func_id, pos: symbol, reach: Reach, object: symbol)
   relation field_insensitive_return(func: func_id, reach: Reach, object: symbol)
   relation field_insensitive_return_all(func: func_id, reach: Reach, object: symbol)
   relation field_insensitive_named_pid(name: symbol, process: symbol)
@@ -474,7 +474,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   call's reply. The rest of the program's returns are half a million rows on Ash's
   deps that nothing reads.
   """
-  relation field_insensitive_returns_read(func: symbol)
+  relation field_insensitive_returns_read(func: func_id)
 
   rule field_insensitive_returns_read(g) do
     stage_mode("selective")

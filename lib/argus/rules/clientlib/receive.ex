@@ -61,12 +61,12 @@ defmodule Argus.Rules.Clientlib.Receive do
   These waits have no time bound: a live silent peer can hold them indefinitely.
   `monitor_released` separately checks collection on every return path.
   """
-  relation down_bounded(receive: symbol)
+  relation down_bounded(receive: instr_id)
 
   rule down_bounded(id), do: receive_down(id: id)
   rule down_bounded(id), do: receive_signal(id: id, signal: "down")
 
-  relation exit_pinned(receive: symbol, func: func_id)
+  relation exit_pinned(receive: instr_id, func: func_id)
 
   rule exit_pinned(id, f) do
     receive_signal(id, f, "exit")
@@ -107,7 +107,7 @@ defmodule Argus.Rules.Clientlib.Receive do
   not qualify. Flush is not required to release the monitor. Unlike `down_bounded`,
   this proves release on every exit, not eventual completion of one wait.
   """
-  relation monitor_released(monitor: symbol)
+  relation monitor_released(monitor: instr_id)
 
   rule monitor_released(m) do
     monitor_call(id: m, func: f)

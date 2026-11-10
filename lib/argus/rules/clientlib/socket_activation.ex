@@ -17,7 +17,7 @@ defmodule Argus.Rules.Clientlib.SocketActivation do
   The literal a caller hands a wrapper's options parameter, directly or
   forwarded through its own parameters.
   """
-  relation socket_options_needed(func: symbol, pos: number)
+  relation socket_options_needed(func: func_id, pos: number)
 
   rule socket_options_needed(g, p), do: socket_active(func: g, mode: "param", param: p)
 
@@ -27,10 +27,10 @@ defmodule Argus.Rules.Clientlib.SocketActivation do
   end
 
   relation socket_options_at(
-             func: symbol,
+             func: func_id,
              pos: number,
-             site: symbol,
-             caller: symbol,
+             site: instr_id,
+             caller: func_id,
              mode: symbol
            )
 
@@ -49,7 +49,7 @@ defmodule Argus.Rules.Clientlib.SocketActivation do
   `func` makes a socket of `transport` active at `site`: the call itself,
   or the call handing a wrapper the literal it sets.
   """
-  relation socket_activation(func: symbol, site: symbol, transport: symbol)
+  relation socket_activation(func: func_id, site: instr_id, transport: symbol)
 
   rule socket_activation(f, id, t) do
     socket_active(id: id, func: f, transport: t, mode: mode)

@@ -387,7 +387,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   A TLS setting tells a client to verify nothing, and its module offers no
   verified connection that a choice could put in its place.
   """
-  relation unverified_tls(func: symbol, setting: symbol)
+  relation unverified_tls(func: func_id, setting: instr_id)
 
   rule unverified_tls(func, setting) do
     turns_off_verification(setting, func)
@@ -402,13 +402,13 @@ defmodule Argus.Rules.Analyses.Exposure do
     literal_client_connect(connect, func)
   end
 
-  relation disables_verification(func: symbol, id: symbol)
+  relation disables_verification(func: func_id, id: instr_id)
   output disables_verification
 
   rule disables_verification(func, id), do: unverified_tls(func, id)
 
   @doc "The setting at `setting` in `func` gives `verify: :verify_none`."
-  relation turns_off_verification(setting: symbol, func: symbol)
+  relation turns_off_verification(setting: instr_id, func: func_id)
 
   rule turns_off_verification(setting, func), do: tls_verification(setting, func, "none")
 
@@ -432,7 +432,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   Server-only verify_none settings disable client-certificate requests and are exempt.
   Settings also used by client connects, returned, or stored remain reportable.
   """
-  relation server_setting(setting: symbol, func: symbol)
+  relation server_setting(setting: instr_id, func: func_id)
 
   rule server_setting(setting, func), do: tls_server_side(setting, func)
 
@@ -440,7 +440,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   A client :ssl.connect/3,4 with literal options. Its verify_none is checked
   independently of other verified connections in the module.
   """
-  relation literal_client_connect(connect: symbol, func: symbol)
+  relation literal_client_connect(connect: instr_id, func: func_id)
 
   rule literal_client_connect(connect, func) do
     literal_connect(connect, func, api)
@@ -452,7 +452,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   facts client_connect_api: [{":ssl.connect/3"}, {":ssl.connect/4"}]
 
   @doc "A TLS connect through `api` whose options are a literal list in the call."
-  relation literal_connect(connect: symbol, func: symbol, api: symbol)
+  relation literal_connect(connect: instr_id, func: func_id, api: symbol)
 
   rule literal_connect(connect, func, api) do
     tls_connect(id: connect, func: func, api: api, options: "literal")
@@ -468,7 +468,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   A fully specified TLS option list omits verify. Peer verification then depends on the
   library default; :ssl did not verify by default before OTP 26.
   """
-  relation unstated_verification(func: symbol, connect: symbol, api: symbol)
+  relation unstated_verification(func: func_id, connect: instr_id, api: symbol)
 
   rule unstated_verification(func, connect, api) do
     literal_connect(connect, func, api)
@@ -476,13 +476,13 @@ defmodule Argus.Rules.Analyses.Exposure do
     not server_setting(connect, func)
   end
 
-  relation relies_on_default_verification(func: symbol, id: symbol, api: symbol)
+  relation relies_on_default_verification(func: func_id, id: instr_id, api: symbol)
   output relies_on_default_verification
 
   rule relies_on_default_verification(func, id, api), do: unstated_verification(func, id, api)
 
   @doc "The options at `connect` in `func` never mention `verify`."
-  relation leaves_out_verify(connect: symbol, func: symbol)
+  relation leaves_out_verify(connect: instr_id, func: func_id)
 
   rule leaves_out_verify(connect, func), do: tls_verification(connect, func, "absent")
 end

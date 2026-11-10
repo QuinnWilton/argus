@@ -10,14 +10,14 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   crash-recovery logic and undo the deliberate stop. Require no release of that monitor
   on the path to the kill.
   """
-  relation kills_monitored_child(mod: symbol, site: symbol, kill_site: symbol)
+  relation kills_monitored_child(mod: symbol, site: instr_id, kill_site: instr_id)
   output kills_monitored_child
 
   @doc """
   The server stops a monitored process without releasing its monitor. The resulting
   DOWN reaches the handler intended for unexpected crashes.
   """
-  relation kill_of_monitored_child(mod: symbol, monitor: symbol, kill: symbol)
+  relation kill_of_monitored_child(mod: symbol, monitor: instr_id, kill: instr_id)
 
   rule kill_of_monitored_child(mod, monitor, kill) do
     server_monitors(mod, monitor)
@@ -30,7 +30,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   The monitor belongs to the server's stack. Monitors created in detached tasks or
   spawns belong to those processes instead.
   """
-  relation server_monitors(mod: symbol, monitor: symbol)
+  relation server_monitors(mod: symbol, monitor: instr_id)
 
   rule server_monitors(mod, monitor) do
     server_side(mod, f)
@@ -43,7 +43,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   terminate/2 alone makes is no such stop: the server exits once terminate/2 returns, so
   no callback ever sees the DOWN it causes.
   """
-  relation server_kills(mod: symbol, kill: symbol)
+  relation server_kills(mod: symbol, kill: instr_id)
 
   rule server_kills(mod, kill) do
     live_server_reach.reaches(mod, g)
@@ -60,7 +60,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   end
 
   @doc "A stop of a process: a supervisor's terminate_child, GenServer.stop."
-  relation kill_call(site: symbol, func: symbol)
+  relation kill_call(site: instr_id, func: func_id)
 
   rule kill_call(x, g), do: supervisor_call(id: x, func: g, operation: "terminate_child")
   rule kill_call(x, g), do: remote_call(id: x, caller: g, mod: "GenServer", func: "stop")
@@ -70,7 +70,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   Distinct resolved processes do not qualify, nor a stop of processes born after the
   pid the monitor watches (born_apart).
   """
-  relation kills_what_it_monitors(monitor: symbol, kill: symbol)
+  relation kills_what_it_monitors(monitor: instr_id, kill: instr_id)
 
   rule kills_what_it_monitors(m, k) do
     signal_target(id: m, signal: "monitor", process: p)
@@ -159,7 +159,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   A demonitor in the kill's function, a caller, or a callee can release the monitor on
   that path. Unrelated callbacks do not qualify.
   """
-  relation released_with_kill(kill: symbol)
+  relation released_with_kill(kill: instr_id)
 
   rule released_with_kill(k) do
     kill_call(k, g)

@@ -16,7 +16,7 @@ defmodule Argus.Rules.Clientlib.Answers do
   Follow only return wrappers needed by a requested call. Keep every return path,
   including paths deeper than the payload bound: they can make an answer opaque.
   """
-  relation answer_demand(site: symbol, func: symbol)
+  relation answer_demand(site: instr_id, func: func_id)
   relation wrapper_demand(func: func_id)
 
   rule wrapper_demand(g) do
@@ -35,7 +35,7 @@ defmodule Argus.Rules.Clientlib.Answers do
   answer `func` may hand back, `depth` payloads down, through the
   program's wrappers.
   """
-  relation wrapper_answer(func: func_id, origin: symbol, depth: number)
+  relation wrapper_answer(func: func_id, origin: instr_id, depth: number)
 
   rule wrapper_answer(g, d, k) do
     wrapper_demand(g)
@@ -83,7 +83,7 @@ defmodule Argus.Rules.Clientlib.Answers do
   The call at site may return origin's result at payload depth depth. External calls
   are their own origins; project calls inherit callee origins.
   """
-  relation call_origin(site: symbol, origin: symbol, depth: number)
+  relation call_origin(site: instr_id, origin: instr_id, depth: number)
 
   rule call_origin(c, c, 0) do
     answer_demand(c, f)

@@ -156,7 +156,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   reachable waits. Dynamic and via-name strings do not identify server modules. Resolve
   them through points-to or message tags instead.
   """
-  relation sync_dependency(func: symbol, mod: symbol)
+  relation sync_dependency(func: func_id, mod: symbol)
 
   rule sync_dependency(f, m) do
     sync_call(f, m)
@@ -184,7 +184,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   The instruction creating a synchronous dependency on mod: GenServer.call or a call to
   mod's client API. Literal-target matching excludes dynamic and via targets.
   """
-  relation sync_site(func: symbol, mod: symbol, id: instr_id)
+  relation sync_site(func: func_id, mod: symbol, id: instr_id)
 
   rule sync_site(f, m, id) do
     sync_call_site(id: id, caller_func: f, callee_mod: m)
@@ -216,7 +216,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   f casts to m's process, as sync_dependency calls it (the same spelled
   targets, side paths and client APIs).
   """
-  relation async_dependency(func: symbol, mod: symbol)
+  relation async_dependency(func: func_id, mod: symbol)
 
   rule async_dependency(f, m) do
     async_cast(f, m)
@@ -401,7 +401,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     unresolved_target(t)
   end
 
-  relation reaches_sync_dependency(func: symbol, mod: symbol)
+  relation reaches_sync_dependency(func: func_id, mod: symbol)
 
   # Propagate waits only across same-process calls, plus tasks the caller awaits.
   # Detached work retains its own dependency but does not block its starter. Traverse
@@ -428,7 +428,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   # `reaches_sync_dependency`.
 
   @doc "The tag of the sync call at `id`, \"any\" when its message has none."
-  relation sent_tag(id: instr_id, func: symbol, tag: symbol)
+  relation sent_tag(id: instr_id, func: func_id, tag: symbol)
 
   rule sent_tag(id, f, tag) do
     sync_call_site(id: id, caller_func: f)
@@ -445,7 +445,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   edges. Dynamic/via targets require resolution; resolved_calls.dl adds self-directed
   cases.
   """
-  relation sync_request_at(func: symbol, site: instr_id, mod: symbol, tag: symbol)
+  relation sync_request_at(func: func_id, site: instr_id, mod: symbol, tag: symbol)
 
   rule sync_request_at(func: f, site: id, mod: m, tag: tag) do
     sync_call_site(id: id, caller_func: f, callee_mod: m)
@@ -495,7 +495,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   @doc "The tag of the cast at `id`, \"any\" when its message has none."
-  relation cast_sent_tag(id: instr_id, func: symbol, tag: symbol)
+  relation cast_sent_tag(id: instr_id, func: func_id, tag: symbol)
 
   rule cast_sent_tag(id, f, tag) do
     async_cast_site(id: id, caller_func: f)
@@ -512,7 +512,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   corresponding instruction. Client-API casts belong to the API function; dynamic and
   via-name targets need resolution.
   """
-  relation async_request_at(func: symbol, site: instr_id, mod: symbol, tag: symbol)
+  relation async_request_at(func: func_id, site: instr_id, mod: symbol, tag: symbol)
 
   rule async_request_at(func: f, site: id, mod: m, tag: tag) do
     async_cast_site(id, f, m)
@@ -583,7 +583,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     not call_tag(caller: g, kind: "call")
   end
 
-  relation sync_request_known(func: symbol, mod: symbol, tag: symbol)
+  relation sync_request_known(func: func_id, mod: symbol, tag: symbol)
 
   rule sync_request_known(f, m, tag), do: sync_request_at(func: f, mod: m, tag: tag)
 
@@ -596,7 +596,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     api_request_tag(g, tag)
   end
 
-  relation sync_request_seen(func: symbol, mod: symbol)
+  relation sync_request_seen(func: func_id, mod: symbol)
 
   rule sync_request_seen(f, m), do: sync_request_known(func: f, mod: m)
 
@@ -604,7 +604,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   Give every sync_dependency a request classification. Unclassified dependencies default to
   "any".
   """
-  relation sync_request(func: symbol, mod: symbol, tag: symbol)
+  relation sync_request(func: func_id, mod: symbol, tag: symbol)
 
   rule sync_request(f, m, tag), do: sync_request_known(f, m, tag)
 
@@ -613,7 +613,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     not sync_request_seen(f, m)
   end
 
-  relation reaches_sync_request(func: symbol, mod: symbol, tag: symbol)
+  relation reaches_sync_request(func: func_id, mod: symbol, tag: symbol)
 
   rule reaches_sync_request(f, m, tag), do: sync_request(f, m, tag)
 
@@ -637,14 +637,14 @@ defmodule Argus.Rules.Clientlib.Calls do
   full function reach. Empty sites represent edges without a call instruction,
   including some fun or wrapper-target edges.
   """
-  relation site_demand(func: symbol)
+  relation site_demand(func: func_id)
 
   @doc """
   Every call from f to g passes a known literal atom first; emit each possible atom.
   Forwarded, computed, or tuple arguments normally prevent narrowing. Shared by request
   and global-lock walks. Compute independently of demand because those walks negate it.
   """
-  relation literal_first(func: symbol, callee: symbol, value: symbol)
+  relation literal_first(func: func_id, callee: func_id, value: symbol)
 
   rule literal_first(f, g, a) do
     call_arg(caller: f, callee: g, arg_pos: 0, value: a)
@@ -692,7 +692,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   f's first argument at position 0 of a call to g is not f's first
   parameter.
   """
-  relation call_arg_forward_other(func: symbol, callee: symbol)
+  relation call_arg_forward_other(func: func_id, callee: func_id)
 
   rule call_arg_forward_other(f, g) do
     call_arg_forward(caller: f, callee: g, arg_pos: 0, forward_pos: k)
@@ -719,7 +719,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   @doc "literal_first, for the functions site_request is asked of."
-  relation literal_entry(func: symbol, callee: symbol, value: symbol)
+  relation literal_entry(func: func_id, callee: func_id, value: symbol)
 
   rule literal_entry(f, g, a) do
     site_demand(f)
@@ -732,7 +732,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     literal_entry(func: f, callee: g)
   end
 
-  relation site_request(func: symbol, site: instr_id, mod: symbol, tag: symbol)
+  relation site_request(func: func_id, site: instr_id, mod: symbol, tag: symbol)
 
   rule site_request(func: f, site: id, mod: m, tag: tag) do
     site_demand(f)
@@ -816,7 +816,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   The first-argument tag the clause holding `site` serves: clause_call's,
   or "any" for a call every clause shares, or a hop with no site.
   """
-  relation site_clause(func: symbol, site: instr_id, tag: symbol)
+  relation site_clause(func: func_id, site: instr_id, tag: symbol)
 
   rule site_clause(f, id, tag) do
     site_request(func: f, site: id)
@@ -832,7 +832,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   Propagate async dependencies over the same process boundaries as sync dependencies,
   excluding detached work and side APIs. A detached task's cast is its own, not init's.
   """
-  relation reaches_async_dependency(func: symbol, mod: symbol)
+  relation reaches_async_dependency(func: func_id, mod: symbol)
 
   rule reaches_async_dependency(f, m), do: async_dependency(f, m)
 
@@ -847,7 +847,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   Dependency timeout: -1 means infinity and 0 unknown. Preserve the waiting wrapper's
   timeout and pair points-to targets with that same call site.
   """
-  relation sync_dependency_timeout(func: symbol, mod: symbol, timeout_ms: int64)
+  relation sync_dependency_timeout(func: func_id, mod: symbol, timeout_ms: int64)
 
   # A spelled target, as sync_dependency's (a via or dynamic one names no module).
   rule sync_dependency_timeout(f, m, ms) do
@@ -883,7 +883,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     fm != m
   end
 
-  relation reaches_sync_dependency_timeout(func: symbol, mod: symbol, timeout_ms: int64)
+  relation reaches_sync_dependency_timeout(func: func_id, mod: symbol, timeout_ms: int64)
 
   rule reaches_sync_dependency_timeout(f, m, ms), do: sync_dependency_timeout(f, m, ms)
 
@@ -914,7 +914,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     not shared_dependency(f, m)
   end
 
-  relation shared_dependency(func: symbol, mod: symbol)
+  relation shared_dependency(func: func_id, mod: symbol)
 
   rule shared_dependency(f, m) do
     call_target(f, kind, p)

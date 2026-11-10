@@ -11,12 +11,12 @@ defmodule Argus.Rules.Clientlib.CodeInjection do
   use Herbrand.Rules
 
   relation template_source_need(
-             func: symbol,
+             func: func_id,
              param: number,
              guard_param: number,
              guard_value: symbol,
-             sink: symbol,
-             sink_func: symbol
+             sink: instr_id,
+             sink_func: func_id
            )
 
   rule template_source_need(
@@ -37,15 +37,15 @@ defmodule Argus.Rules.Clientlib.CodeInjection do
   literal satisfies it, the caller's own necessary condition may take its place.
   """
   relation template_gate_at(
-             id: symbol,
-             caller: symbol,
+             id: instr_id,
+             caller: func_id,
              param: number,
              value: symbol,
              outer_param: number,
              outer_value: symbol
            )
 
-  relation template_gate_conflict(id: symbol, caller: symbol, param: number, value: symbol)
+  relation template_gate_conflict(id: instr_id, caller: func_id, param: number, value: symbol)
 
   rule template_gate_conflict(id: id, caller: caller, param: param, value: value) do
     code_site_gate(id: id, func: caller, param: param, value: required)
@@ -142,10 +142,10 @@ defmodule Argus.Rules.Clientlib.CodeInjection do
   end
 
   relation runtime_template_path(
-             source: symbol,
-             source_func: symbol,
-             sink: symbol,
-             sink_func: symbol
+             source: instr_id,
+             source_func: func_id,
+             sink: instr_id,
+             sink_func: func_id
            )
 
   rule runtime_template_path(
@@ -187,10 +187,10 @@ defmodule Argus.Rules.Clientlib.CodeInjection do
   end
 
   relation runtime_template_evaluation(
-             source: symbol,
-             source_func: symbol,
-             sink: symbol,
-             sink_func: symbol,
+             source: instr_id,
+             source_func: func_id,
+             sink: instr_id,
+             sink_func: func_id,
              api: symbol
            )
 

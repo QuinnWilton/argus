@@ -37,7 +37,7 @@ defmodule Argus.Rules.Analyses.Structure do
   A supervisor's own child_spec/1 leaves its type to the worker default,
   and a supervisor starts it by that spec.
   """
-  relation own_spec_registered_as_worker(child: symbol, supervisor: symbol, via: symbol)
+  relation own_spec_registered_as_worker(child: symbol, supervisor: symbol, via: func_id)
   output own_spec_registered_as_worker
 
   rule own_spec_registered_as_worker(child, sup, via) do
@@ -85,7 +85,7 @@ defmodule Argus.Rules.Analyses.Structure do
   position or dynamic start identity; via is the dynamic caller, empty for static
   lists. Exclude the parent's own module spec.
   """
-  relation started_by_own_spec(child: symbol, supervisor: symbol, via: symbol, at: symbol)
+  relation started_by_own_spec(child: symbol, supervisor: symbol, via: func_id, at: symbol)
 
   rule started_by_own_spec(child: child, supervisor: sup, via: "", at: to_string(position)) do
     supervisor_child(supervisor: sup, position: position, child_mod: child)
@@ -145,8 +145,8 @@ defmodule Argus.Rules.Analyses.Structure do
              name: symbol,
              mod1: symbol,
              mod2: symbol,
-             site1: symbol,
-             site2: symbol
+             site1: instr_id,
+             site2: instr_id
            )
 
   output duplicate_process_name
@@ -163,7 +163,7 @@ defmodule Argus.Rules.Analyses.Structure do
   A literal registration name with instruction-level evidence at site. Exclude dynamic
   and :dynamic placeholders.
   """
-  relation registers_name(mod: symbol, name: symbol, site: symbol)
+  relation registers_name(mod: symbol, name: symbol, site: instr_id)
 
   rule registers_name(mod, name, site) do
     process_register(id: site, func: func, name: name)
@@ -174,14 +174,14 @@ defmodule Argus.Rules.Analyses.Structure do
 
   # ── Global register without conflict resolution ──────────────────
 
-  relation global_register_risk(func: symbol, name: symbol, site: symbol)
+  relation global_register_risk(func: func_id, name: symbol, site: instr_id)
   output global_register_risk
 
   @doc """
   A :global registration names no conflict resolver, so after a
   partition heals :global kills one of the name's two holders at random.
   """
-  relation global_name_without_resolver(func: symbol, name: symbol, register: symbol)
+  relation global_name_without_resolver(func: func_id, name: symbol, register: instr_id)
 
   rule global_name_without_resolver(func, name, register) do
     registers_globally(register, func, name)
@@ -192,7 +192,7 @@ defmodule Argus.Rules.Analyses.Structure do
   :global.register_name/2 or /3 at `register`, the registration
   instruction, in `func`.
   """
-  relation registers_globally(register: symbol, func: symbol, name: symbol)
+  relation registers_globally(register: instr_id, func: func_id, name: symbol)
 
   rule registers_globally(register, func, name) do
     global_register(id: register, func: func, name: name)
@@ -203,7 +203,7 @@ defmodule Argus.Rules.Analyses.Structure do
   conflict-resolution function: the fixed form, taken as deliberate even
   when it passes :global's own random_exit_name/3.
   """
-  relation names_resolver(register: symbol)
+  relation names_resolver(register: instr_id)
 
   rule names_resolver(register), do: global_register(id: register, arity: "3")
 

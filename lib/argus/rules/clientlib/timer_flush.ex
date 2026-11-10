@@ -16,7 +16,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
 
   use Herbrand.Rules
 
-  relation armed_literal(site: symbol, func: symbol, target: symbol, message: symbol)
+  relation armed_literal(site: instr_id, func: func_id, target: symbol, message: symbol)
 
   rule armed_literal(site: id, func: a, target: t, message: lit) do
     timer_arm(id: id, func: a, target: t, message: "bare", literal: lit)
@@ -32,7 +32,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
   The timer at `id` in `func` sends the message its parameter `pos` holds,
   the position spelled as the values stage spells it.
   """
-  relation arms_from_param(id: symbol, func: symbol, pos: symbol)
+  relation arms_from_param(id: instr_id, func: func_id, pos: symbol)
 
   rule arms_from_param(id, a, p) do
     timer_arm(id: id, func: a, message: "param", param: n)
@@ -69,7 +69,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
     function_def(func: a, mod: mod)
   end
 
-  relation takes_timer_message(receive: symbol)
+  relation takes_timer_message(receive: instr_id)
 
   rule takes_timer_message(id), do: receive_pattern(id: id, message: "any")
   rule takes_timer_message(id), do: receive_pattern(id: id, message: ":timeout")
@@ -80,7 +80,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
     timer_message(mod, lit)
   end
 
-  relation waits_for_other(receive: symbol)
+  relation waits_for_other(receive: instr_id)
 
   rule waits_for_other(id) do
     receive_pattern(id: id, func: f)
@@ -118,7 +118,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
   caller's stack reads field key and cancels its timer at cancel. Shared by mailbox
   flush-scope and timer-loop rules.
   """
-  relation helper_cancels_field(caller: func_id, site: instr_id, cancel: symbol, key: symbol)
+  relation helper_cancels_field(caller: func_id, site: instr_id, cancel: instr_id, key: symbol)
 
   rule helper_cancels_field(caller: g, site: s, cancel: cancel, key: key) do
     timer_cancel(id: cancel, func: c, source: "field", key: key)

@@ -16,7 +16,7 @@ defmodule Argus.Rules.Clientlib.Order do
   use Herbrand.Rules
 
   component RunsAfter do
-    relation asked(before: symbol)
+    relation asked(before: instr_id)
     relation runs_after(before: instr_id, after: instr_id)
 
     @doc "The blocks holding an asked instruction, and what their flow reaches."

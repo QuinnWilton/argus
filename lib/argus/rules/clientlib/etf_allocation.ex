@@ -37,7 +37,7 @@ defmodule Argus.Rules.Clientlib.EtfAllocation do
     outside_api(f)
   end
 
-  relation compressed_etf_from_input(id: symbol, func: symbol, api: symbol)
+  relation compressed_etf_from_input(id: instr_id, func: func_id, api: symbol)
   output compressed_etf_from_input
 
   rule compressed_etf_from_input(id, func, api) do

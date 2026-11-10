@@ -54,7 +54,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   relation unbounded_wait(
              func: symbol,
-             site: symbol,
+             site: instr_id,
              kind: symbol,
              api: symbol,
              detail: symbol,
@@ -79,7 +79,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   relation wait_found(
              func: symbol,
-             site: symbol,
+             site: instr_id,
              kind: symbol,
              api: symbol,
              detail: symbol,
@@ -87,9 +87,9 @@ defmodule Argus.Rules.Analyses.Blocking do
            )
 
   relation receive_in_callback(
-             id: symbol,
-             func: symbol,
-             callback: symbol,
+             id: instr_id,
+             func: func_id,
+             callback: func_id,
              behaviour: symbol,
              proximity: symbol,
              bounded: symbol,
@@ -368,7 +368,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The handler can reach this wait through clauses selected by its literal arguments.
   Uses `site_request`; `reaches_sync_dependency` does not distinguish dispatcher clauses.
   """
-  relation requests_through_a_clause_it_enters(handler: symbol, to: symbol)
+  relation requests_through_a_clause_it_enters(handler: func_id, to: symbol)
 
   rule requests_through_a_clause_it_enters(h, to), do: site_request(func: h, mod: to)
 
@@ -637,8 +637,8 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation call_cycle(
              mod_a: symbol,
              mod_b: symbol,
-             witness_a: symbol,
-             witness_b: symbol,
+             witness_a: func_id,
+             witness_b: func_id,
              phase: symbol,
              site_a: instr_id,
              site_b: instr_id
@@ -749,7 +749,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Classify process entries as startup ("start": init/1 or a channel's join/3) or normal
   operation ("run": other callbacks).
   """
-  relation process_code(mod: symbol, func: symbol, phase: symbol)
+  relation process_code(mod: symbol, func: func_id, phase: symbol)
 
   relation start_code(mod: symbol, func: func_id)
 
@@ -831,7 +831,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Two servers wait on each other from handle_continue/2 after both have initialized.
   Neither processes its mailbox. Report once, ordered by module.
   """
-  relation continue_cycle(a: symbol, b: symbol, a_wait: symbol, b_wait: symbol)
+  relation continue_cycle(a: symbol, b: symbol, a_wait: func_id, b_wait: func_id)
 
   rule continue_cycle(a: a, b: b, a_wait: a_wait, b_wait: b_wait) do
     continues_into_wait_on(a, b, a_wait)
@@ -844,7 +844,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A handle_continue/2 that init/1 continues to waits on another module's
   server at `w` (continue_dependency, clientlib/entries.dl).
   """
-  relation continues_into_wait_on(mod: symbol, to: symbol, w: symbol)
+  relation continues_into_wait_on(mod: symbol, to: symbol, w: func_id)
 
   rule continues_into_wait_on(mod, to, w), do: continue_dependency(mod, to, w)
 
@@ -888,7 +888,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The witness's own call or call into the target's client API. Empty when another
   callee makes the dependency and no site in the witness identifies it.
   """
-  relation sync_site_or_empty(func: symbol, mod: symbol, site: instr_id)
+  relation sync_site_or_empty(func: func_id, mod: symbol, site: instr_id)
 
   rule sync_site_or_empty(f, m, id), do: sync_site(f, m, id)
 
@@ -1258,7 +1258,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A process entry and its loop behaviour, including callbacks, init, terminate, statem
   states, and inferred unlisted servers.
   """
-  relation loop_entry(entry: symbol, mod: symbol, behaviour: symbol)
+  relation loop_entry(entry: func_id, mod: symbol, behaviour: symbol)
 
   rule loop_entry(e, m, b) do
     process_entry(m, e)
@@ -1277,7 +1277,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   (`helper`). The one-hop limit avoids reporting OTP's internal receives behind peer
   calls, which synchronous-call rules already cover.
   """
-  relation callback_reaches(entry: symbol, func: symbol, proximity: symbol)
+  relation callback_reaches(entry: func_id, func: symbol, proximity: symbol)
 
   rule callback_reaches(entry, entry, "direct"), do: loop_entry(entry: entry)
 
@@ -1293,9 +1293,9 @@ defmodule Argus.Rules.Analyses.Blocking do
   message. Init receives are reported by startup's `unbounded_effect_in_init` instead.
   """
   relation hanging_receive(
-             receive: symbol,
-             func: symbol,
-             callback: symbol,
+             receive: instr_id,
+             func: func_id,
+             callback: func_id,
              proximity: symbol,
              how: symbol
            )
@@ -1346,9 +1346,9 @@ defmodule Argus.Rules.Analyses.Blocking do
   reported by startup.
   """
   relation receive_until_peer_exits(
-             receive: symbol,
-             func: symbol,
-             callback: symbol,
+             receive: instr_id,
+             func: func_id,
+             callback: func_id,
              proximity: symbol,
              how: symbol
            )
@@ -1401,7 +1401,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation timed_receive_in_callback(
              receive: instr_id,
              func: func_id,
-             callback: symbol,
+             callback: func_id,
              proximity: symbol
            )
 
@@ -1445,9 +1445,9 @@ defmodule Argus.Rules.Analyses.Blocking do
   timed.
   """
   relation waits_without_timeout(
-             receive: symbol,
-             func: symbol,
-             callback: symbol,
+             receive: instr_id,
+             func: func_id,
+             callback: func_id,
              proximity: symbol,
              how: symbol
            )
@@ -1476,7 +1476,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "Some callback other than init/1 runs the receive with no timeout."
-  relation untimed_in_a_callback(receive: symbol)
+  relation untimed_in_a_callback(receive: instr_id)
 
   rule untimed_in_a_callback(receive) do
     waits_without_timeout(receive: receive, callback: callback)
@@ -1495,7 +1495,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   traps exits. Its wait ends no later than that peer's lifetime; other clauses may end
   it sooner.
   """
-  relation ends_when_peer_exits(receive: symbol, callback: symbol)
+  relation ends_when_peer_exits(receive: instr_id, callback: func_id)
 
   rule ends_when_peer_exits(receive, callback) do
     down_bounded(receive)
@@ -1511,7 +1511,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A receive pinned to a linked process or port's EXIT while trapping exits. The linked
   peer's exit ends the wait; see exit_pinned and clientlib/trapping.dl.
   """
-  relation trapped_exit_ends(id: symbol, func: func_id)
+  relation trapped_exit_ends(id: instr_id, func: func_id)
 
   rule trapped_exit_ends(id, f) do
     exit_pinned(id, f)
@@ -1549,7 +1549,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   An unbounded socket call on a server callback's stack, excluding init/1. An
   unresponsive peer can block the server indefinitely.
   """
-  relation socket_wait_in_callback(site: symbol, func: symbol, api: symbol, server: symbol)
+  relation socket_wait_in_callback(site: instr_id, func: func_id, api: symbol, server: symbol)
 
   rule socket_wait_in_callback(site: site, func: func, api: api, server: server) do
     waits_on_socket_forever(site: site, func: func, api: api, holder: holder)
@@ -1565,7 +1565,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   An infinite socket timeout: omitted, explicitly :infinity, or supplied as :infinity
   by a forwarding caller (`holder`).
   """
-  relation waits_on_socket_forever(site: symbol, func: symbol, api: symbol, holder: symbol)
+  relation waits_on_socket_forever(site: instr_id, func: func_id, api: symbol, holder: func_id)
 
   rule waits_on_socket_forever(site: id, func: f, api: api, holder: f) do
     socket_wait(id: id, func: f, api: api, timeout: "infinity")
@@ -1610,7 +1610,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A recv init/1 runs: startup's finding (unbounded_effect_in_init,
   "recv"), reported there once.
   """
-  relation receive_during_init(site: symbol)
+  relation receive_during_init(site: instr_id)
 
   rule receive_during_init(id) do
     waits_on_socket_forever(site: id, api: api, holder: h)
@@ -1628,7 +1628,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   block it indefinitely; disconnection is detected through node monitoring. Init RPCs
   are reported by startup's `blocks_on_peer` instead.
   """
-  relation rpc_without_timeout(func: symbol, call: symbol, variant: symbol)
+  relation rpc_without_timeout(func: func_id, call: instr_id, variant: symbol)
 
   rule rpc_without_timeout(func, call, variant) do
     makes_rpc(func, call, variant)
@@ -1651,7 +1651,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "An :rpc call a function makes, and which of the rpc functions it is."
-  relation makes_rpc(func: symbol, call: symbol, variant: symbol)
+  relation makes_rpc(func: func_id, call: instr_id, variant: symbol)
 
   rule makes_rpc(f, call, variant), do: rpc_call(id: call, func: f, variant: variant)
 
@@ -1659,7 +1659,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   An RPC waits indefinitely when its timeout is omitted, explicitly :infinity, or
   passed as :infinity through a parameter.
   """
-  relation no_timeout(call: symbol)
+  relation no_timeout(call: instr_id)
 
   rule no_timeout(call), do: rpc_call(id: call, timeout: -1)
   rule no_timeout(call), do: rpc_infinity_caller(call: call)
@@ -1669,7 +1669,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   names the supplying function. Further parameter forwarding is not followed because
   `call_arg_forward` stops at the fourth argument, often before the timeout.
   """
-  relation rpc_infinity_caller(func: symbol, call: symbol, caller: symbol)
+  relation rpc_infinity_caller(func: func_id, call: instr_id, caller: func_id)
   output rpc_infinity_caller
 
   rule rpc_infinity_caller(func, call, caller) do
@@ -1684,7 +1684,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   work can still take time. Select, match, and folds are excluded; unlisted targets
   remain reportable. Node monitoring bounds waits caused by disconnection.
   """
-  relation answers_at_once(call: symbol)
+  relation answers_at_once(call: instr_id)
 
   rule answers_at_once(call) do
     rpc_target(call, target)
@@ -1775,7 +1775,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   `:application.which_applications/0` uses the default GenServer timeout; `/1` uses its
   argument. `rpc_arity` distinguishes them.
   """
-  relation bounds_its_wait(call: symbol)
+  relation bounds_its_wait(call: instr_id)
 
   rule bounds_its_wait(call) do
     rpc_target(call, target)
@@ -2022,7 +2022,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A server's message handler makes a remote call itself: its process
   waits on another node, and every caller waits behind it.
   """
-  relation rpc_in_callback(func: func_id, call: symbol, variant: symbol)
+  relation rpc_in_callback(func: func_id, call: instr_id, variant: symbol)
 
   rule rpc_in_callback(func, call, variant) do
     makes_rpc(func, call, variant)
@@ -2058,7 +2058,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   # local-only :global.trans, whatever its retries.
 
   @doc "A :global lock outside init/1 retries indefinitely while another process holds it."
-  relation unbounded_lock_wait(func: symbol, lock: symbol)
+  relation unbounded_lock_wait(func: func_id, lock: instr_id)
 
   rule unbounded_lock_wait(func, lock) do
     takes_global_lock(func, lock)
@@ -2076,7 +2076,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   that is visible. set_lock is not exempt: its lock is held until a del_lock the
   holder may never reach.
   """
-  relation takes_turns(lock: symbol)
+  relation takes_turns(lock: instr_id)
 
   rule takes_turns(lock), do: global_operation(id: lock, operation: "trans", nodes: "local")
 
@@ -2084,7 +2084,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A :global lock outside init/1 uses finite retries, but each attempt may wait for a
   partitioned node to be declared down.
   """
-  relation bounded_lock_wait(func: symbol, lock: symbol)
+  relation bounded_lock_wait(func: func_id, lock: instr_id)
 
   rule bounded_lock_wait(func, lock) do
     takes_global_lock(func, lock)
@@ -2094,7 +2094,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "A :global.set_lock or :global.trans call `func` makes."
-  relation takes_global_lock(func: symbol, lock: symbol)
+  relation takes_global_lock(func: func_id, lock: instr_id)
 
   rule takes_global_lock(func, lock), do: global_operation(id: lock, func: func)
 
@@ -2120,8 +2120,8 @@ defmodule Argus.Rules.Analyses.Blocking do
   Unrestricted tuple or exit catches cover both.
   """
   relation partial_noproc_catch(
-             func: symbol,
-             site: symbol,
+             func: func_id,
+             site: instr_id,
              callee: func_id,
              call: instr_id,
              guard_end: symbol
@@ -2133,7 +2133,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The handler catches :noproc but not a peer stopping during the call. That stop can
   crash the caller.
   """
-  relation uncaught_peer_stop(try: symbol, func: symbol, callee: func_id)
+  relation uncaught_peer_stop(try: instr_id, func: func_id, callee: func_id)
 
   rule uncaught_peer_stop(try, func, callee) do
     calls_peer_in_try(try, func, callee)
@@ -2157,7 +2157,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   (peer_call, clientlib/calls.dl): GenServer.call, :gen_server.call,
   :gen_statem.call.
   """
-  relation calls_peer_in_try(try: symbol, func: symbol, callee: func_id)
+  relation calls_peer_in_try(try: instr_id, func: func_id, callee: func_id)
 
   rule calls_peer_in_try(try, func, callee) do
     try_call(id: try, func: func, callee: callee)
@@ -2165,7 +2165,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "A handler of the try takes the exit :noproc: the peer may not exist."
-  relation catches_noproc(try: symbol, func: symbol)
+  relation catches_noproc(try: instr_id, func: func_id)
 
   rule catches_noproc(try, func) do
     catch_tag(id: try, func: func, class: "exit", tag: ":noproc")
@@ -2175,7 +2175,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The handler of the try at `id` takes an exit of a call whose peer
   stopped itself: `{:normal, _}` or `{{:shutdown, _}, _}`.
   """
-  relation takes_peer_stop(id: symbol, func: symbol)
+  relation takes_peer_stop(id: instr_id, func: func_id)
 
   rule takes_peer_stop(id, f) do
     catch_tuple_tag(id: id, func: f, class: c, tag: ":normal")
@@ -2198,7 +2198,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A catch matching every tuple exit reason also handles a peer stopping mid-call,
   including {:shutdown, {GenServer, :call, _}}.
   """
-  relation catches_any_tuple_exit(id: symbol, func: symbol)
+  relation catches_any_tuple_exit(id: instr_id, func: func_id)
 
   rule catches_any_tuple_exit(id, f) do
     catch_tuple_tag(id: id, func: f, class: "exit", tag: "*")

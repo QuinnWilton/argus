@@ -23,7 +23,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   A call or cast from a's once code to b, with the site's request tag or `any`. Pair
   target and tag through calls.dl. Exclude requests to a's own process.
   """
-  relation once_request(a: symbol, b: symbol, kind: symbol, tag: symbol, func: symbol)
+  relation once_request(a: symbol, b: symbol, kind: symbol, tag: symbol, func: func_id)
 
   rule once_request(a: a, b: b, kind: "call", tag: tag, func: g) do
     once_code(a, g)
@@ -95,7 +95,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   end
 
   @doc "An instruction of f that keeps something in f's process."
-  relation keeps_site(site: symbol, func: symbol, how: symbol)
+  relation keeps_site(site: instr_id, func: func_id, how: symbol)
 
   rule keeps_site(x, f, "table"), do: ets_operation(id: x, func: f, kind: "write")
   rule keeps_site(x, f, "monitor"), do: process_signal_var(id: x, func: f, signal: "monitor")
@@ -197,7 +197,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   end
 
   @doc "── A holds something in b ──────────────────────────────────────────"
-  relation holds_in(a: symbol, b: symbol, func: symbol, tag: symbol, how: symbol, store: symbol)
+  relation holds_in(a: symbol, b: symbol, func: func_id, tag: symbol, how: symbol, store: symbol)
 
   rule holds_in(a: a, b: b, func: g, tag: tag, how: how, store: x) do
     once_request(a: a, b: b, kind: kind, tag: tag, func: g)

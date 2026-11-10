@@ -17,12 +17,12 @@ defmodule Argus.Rules.Clientlib.Escape do
   use Herbrand.Rules
 
   component Escape do
-    relation asked(site: symbol, site_func: symbol, func: symbol, raise: symbol)
-    relation escapes_through(site: symbol, func: symbol, raise: symbol, first: symbol)
-    relation escapes(site: symbol, func: symbol, raise: symbol)
-    relation rescued(site: symbol, func: symbol, raise: symbol)
+    relation asked(site: instr_id, site_func: func_id, func: func_id, raise: symbol)
+    relation escapes_through(site: instr_id, func: func_id, raise: symbol, first: instr_id)
+    relation escapes(site: instr_id, func: func_id, raise: symbol)
+    relation rescued(site: instr_id, func: func_id, raise: symbol)
 
-    relation root(func: symbol, raise: symbol)
+    relation root(func: func_id, raise: symbol)
 
     rule root(f, r), do: asked(func: f, raise: r)
 
@@ -128,7 +128,7 @@ defmodule Argus.Rules.Clientlib.Escape do
     `func` has an incoming path without a matching handler, or an externally accessible
     path through an export or function reference.
     """
-    relation called_unguarded(func: symbol, raise: symbol)
+    relation called_unguarded(func: func_id, raise: symbol)
 
     rule called_unguarded(f, r) do
       root(f, r)
@@ -171,7 +171,7 @@ defmodule Argus.Rules.Clientlib.Escape do
       not handed(func: h, callee: f)
     end
 
-    relation callers_take(func: symbol, raise: symbol)
+    relation callers_take(func: func_id, raise: symbol)
 
     rule callers_take(f, r) do
       root(f, r)

@@ -37,7 +37,7 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
   end
 
   @doc "Some clause of the handle_info/2 compares :EXIT: it takes some exits."
-  relation takes_some_exits(handler: symbol)
+  relation takes_some_exits(handler: func_id)
 
   rule takes_some_exits(h), do: callback_tag(h, "handle_info", ":EXIT")
 
@@ -59,7 +59,7 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
   # and telemetry paths (side_call). Requires staged points-to facts via
   # staged_processes.dl or otp.dl.
   component RunsInServer do
-    relation seed(func: symbol)
+    relation seed(func: func_id)
     relation runs(mod: symbol, func: symbol)
 
     instance walk = SameProcessReachCut

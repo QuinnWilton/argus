@@ -11,14 +11,14 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
 
   use Herbrand.Rules
 
-  relation drain_keeps_fetching(mod: symbol, drain: func_id, gate: symbol, key: symbol)
+  relation drain_keeps_fetching(mod: symbol, drain: func_id, gate: func_id, key: symbol)
   output drain_keeps_fetching
 
   @doc """
   Broadway drain clears the field used by fetch, but fetch checks no drain flag.
   Subsequent demand can restart fetching.
   """
-  relation fetch_during_drain(mod: symbol, drain: func_id, gate: symbol, key: symbol)
+  relation fetch_during_drain(mod: symbol, drain: func_id, gate: func_id, key: symbol)
 
   rule fetch_during_drain(mod: mod, drain: drain, gate: gate, key: key) do
     prepares_for_draining(mod, drain)
@@ -39,7 +39,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   The drain returns a state with `key` reset to nil (field_reset,
   vocabulary.dl): the value the fetch's clause asks for.
   """
-  relation clears_field(drain: symbol, key: symbol)
+  relation clears_field(drain: func_id, key: symbol)
 
   rule clears_field(drain, key), do: field_reset(func: drain, key: key, value: "nil")
 
@@ -47,7 +47,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   `gate`, which handle_demand/2 reaches in the module, tests `key`
   against nil (field_nil_test): the fetch runs while the field is nil.
   """
-  relation fetches_while_nil(mod: symbol, gate: symbol, key: symbol)
+  relation fetches_while_nil(mod: symbol, gate: func_id, key: symbol)
 
   rule fetches_while_nil(mod, gate, key) do
     demand_reaches(mod, gate)
@@ -68,7 +68,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   end
 
   @doc "The drain returns a state with `key` set to a literal other than nil."
-  relation sets_to_literal(drain: symbol, key: symbol)
+  relation sets_to_literal(drain: func_id, key: symbol)
 
   rule sets_to_literal(drain, key) do
     returned_update(func: drain, key: key, value: v)

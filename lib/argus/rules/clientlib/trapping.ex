@@ -39,7 +39,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   `func` sets trap_exit at site, directly or through a helper that returns trapping.
   `witness` identifies the actual flag-setting call.
   """
-  relation sets_trap_at(func: symbol, site: instr_id, witness: symbol)
+  relation sets_trap_at(func: func_id, site: instr_id, witness: func_id)
 
   rule sets_trap_at(f, id, f), do: trap_exit(id: id, func: f)
 
@@ -53,7 +53,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   `func` returns trapping if it sets the flag without a later clear, or runs a
   same-process function that leaves it set.
   """
-  relation leaves_trapping(func: symbol, witness: symbol)
+  relation leaves_trapping(func: func_id, witness: func_id)
 
   rule leaves_trapping(f, w) do
     sets_trap_at(f, id, w)
@@ -100,7 +100,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   # themselves: the site is one they bind, and no relation ranges over every site.
 
   @doc "`func` sets the flag before `site`, and nothing clears it between."
-  relation flag_set_before(func: symbol, site: instr_id)
+  relation flag_set_before(func: func_id, site: instr_id)
 
   rule flag_set_before(f, s) do
     sets_trap_at(func: f, site: t)
@@ -160,7 +160,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   even in another module's helper. Detached closures trap only their own process's
   exits. If no process entry reaches the set, fall back to its defining module.
   """
-  relation module_traps(func: symbol, mod: symbol)
+  relation module_traps(func: func_id, mod: symbol)
 
   rule module_traps(func, mod) do
     process_entry(mod, entry)
@@ -225,7 +225,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   that the module never calls itself (runs_elsewhere), and that process
   does not become the module's own server.
   """
-  relation traps_elsewhere(func: symbol)
+  relation traps_elsewhere(func: func_id)
 
   rule traps_elsewhere(func) do
     trap_exit(func: func)
@@ -261,7 +261,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   identifies the function setting trap_exit. Exclude gen_statem, which delivers these
   messages to state functions.
   """
-  relation trap_exit_without_exit_clause(mod: symbol, witness: symbol)
+  relation trap_exit_without_exit_clause(mod: symbol, witness: func_id)
 
   rule trap_exit_without_exit_clause(mod, func) do
     module_traps(func, mod)

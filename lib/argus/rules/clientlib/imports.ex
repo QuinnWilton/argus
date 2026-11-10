@@ -58,7 +58,7 @@ defmodule Argus.Rules.Clientlib.Imports do
   other than itself, unless its reason is `:normal`, which stops no process that does
   not trap exits (exit_reason) and reaches one that does as a message.
   """
-  relation stopping_exit(id: symbol, func: symbol, target: symbol)
+  relation stopping_exit(id: instr_id, func: func_id, target: symbol)
 
   rule stopping_exit(id, f, t) do
     exit_call(id, f, t)
@@ -71,7 +71,7 @@ defmodule Argus.Rules.Clientlib.Imports do
   key `field` (`start_timer(ms, state.ref)`), handed down through any chain of callers
   forwarding it: which piece of a caller's state a helper is handed.
   """
-  relation param_field(func: symbol, pos: symbol, field: symbol)
+  relation param_field(func: func_id, pos: symbol, field: symbol)
 
   rule param_field(g, p, s) do
     call_arg_field(callee: g, arg_pos: n, key: s)

@@ -40,7 +40,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation task_result_defect(func: func_id, site: instr_id, kind: symbol)
   output task_result_defect
 
-  relation reply_defect(mod: symbol, func: symbol, site: symbol, kind: symbol, tag: symbol)
+  relation reply_defect(mod: symbol, func: func_id, site: instr_id, kind: symbol, tag: symbol)
   output reply_defect
 
   # Cancelled timers with stale messages
@@ -54,7 +54,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # any message and run after cancellation on the relevant same-process path.
 
   @doc "The map key the ref armed in `a` ends up under."
-  relation timer_key(arm: symbol, key: symbol)
+  relation timer_key(arm: func_id, key: symbol)
 
   rule timer_key(a, key), do: timer_ref(func: a, flow: "stored", key: key)
 
@@ -63,7 +63,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     returns_to_key(a, key)
   end
 
-  relation returns_to_key(func: symbol, key: symbol)
+  relation returns_to_key(func: func_id, key: symbol)
 
   rule returns_to_key(f, key), do: timer_store(key: key, callee: f)
 
@@ -76,7 +76,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A literal message in a timer targeting self, supplied directly or through a caller's
   argument.
   """
-  relation armed_message(arm: symbol, message: symbol)
+  relation armed_message(arm: func_id, message: symbol)
 
   rule armed_message(a, lit), do: armed_literal(func: a, target: "self", message: lit)
 
@@ -86,7 +86,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   even when they share an arming helper. If the arming function stores the reference
   itself, use literals from its callers.
   """
-  relation stored_message(key: symbol, arm: symbol, message: symbol)
+  relation stored_message(key: symbol, arm: func_id, message: symbol)
 
   rule stored_message(key, a, lit) do
     timer_key(a, key)
@@ -115,7 +115,13 @@ defmodule Argus.Rules.Analyses.Mailbox do
   through any of its callers). Callers' literals are kept apart: each stores a
   reference of its own.
   """
-  relation literal_toward(from: symbol, callee: symbol, to: func_id, pos: symbol, literal: symbol)
+  relation literal_toward(
+             from: func_id,
+             callee: func_id,
+             to: func_id,
+             pos: symbol,
+             literal: symbol
+           )
 
   rule literal_toward(from: f, callee: a, to: a, pos: p, literal: lit) do
     timer_store(func: f, callee: a)
@@ -155,7 +161,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A literal a wrapper returning what arming function `to` returns spells, itself or
   in a wrapper it returns, that reaches `to`'s parameter `pos`.
   """
-  relation spelled_toward(func: symbol, to: func_id, pos: symbol, literal: symbol)
+  relation spelled_toward(func: func_id, to: func_id, pos: symbol, literal: symbol)
 
   rule spelled_toward(func: w, to: a, pos: p, literal: lit) do
     timer_arm(func: a, target: "self", message: "param")
@@ -182,8 +188,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
              arm: func_id,
              key: symbol,
              message: symbol,
-             cancel_site: symbol,
-             arm_site: symbol
+             cancel_site: instr_id,
+             arm_site: instr_id
            )
 
   output timer_cancel_without_flush
@@ -192,7 +198,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The cancel_timer instruction reads its reference from key, directly or through a
   caller that passes the field value.
   """
-  relation cancel_site(cancel: symbol, key: symbol, id: symbol)
+  relation cancel_site(cancel: func_id, key: symbol, id: instr_id)
 
   rule cancel_site(c, key, id), do: timer_cancel(id: id, func: c, source: "field", key: key)
 
@@ -248,7 +254,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The cancel is in the handle_info/2 clause of the timer's own message:
   the message is the one being handled, not one left behind.
   """
-  relation handles_that_message(cancel: symbol, message: symbol)
+  relation handles_that_message(cancel: instr_id, message: symbol)
 
   rule handles_that_message(cancel, msg), do: cancel_clause(id: cancel, message: msg)
 
@@ -259,7 +265,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   message. `cancel` and `arm` identify the operations; output function columns identify
   their common owner.
   """
-  relation local_cancel_without_flush(cancel: symbol, arm: symbol, message: symbol)
+  relation local_cancel_without_flush(cancel: instr_id, arm: instr_id, message: symbol)
 
   rule local_cancel_without_flush(cancel, arm, message) do
     cancels_timer_kept_in_local(cancel, arm)
@@ -273,7 +279,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   Init cancels its local watchdog without flushing, and handle_info accepts its
   message. A previously delivered message can trigger the handler after init returns.
   """
-  relation init_cancel_without_flush(cancel: symbol, arm: symbol, message: symbol)
+  relation init_cancel_without_flush(cancel: instr_id, arm: instr_id, message: symbol)
 
   rule init_cancel_without_flush(cancel, arm, message) do
     cancels_timer_kept_in_local(cancel, arm)
@@ -316,7 +322,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   Handling the same message is not an exemption: this timer was armed after the current
   message arrived.
   """
-  relation cancels_timer_kept_in_local(cancel: symbol, arm: symbol)
+  relation cancels_timer_kept_in_local(cancel: instr_id, arm: instr_id)
 
   rule cancels_timer_kept_in_local(cancel, arm) do
     timer_cancel(id: cancel, func: c, source: "local", key: arm)
@@ -327,7 +333,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The timer armed at `arm` carries the literal `message` (armed_literal,
   clientlib/timer_flush.dl).
   """
-  relation carries_message(arm: symbol, message: symbol)
+  relation carries_message(arm: instr_id, message: symbol)
 
   rule carries_message(arm, lit), do: armed_literal(site: arm, target: "self", message: lit)
 
@@ -335,7 +341,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   init/1 runs once, so its cancelled watchdog cannot affect another init run. Its
   message is handled or dropped normally after initialization.
   """
-  relation cancelled_in_init(cancel: symbol)
+  relation cancelled_in_init(cancel: instr_id)
 
   rule cancelled_in_init(cancel) do
     timer_cancel(id: cancel, func: c)
@@ -346,7 +352,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The module of the cancel has a handle_info/2 whose clauses compare the
   message (callback_tag).
   """
-  relation server_has_clause_for(cancel: symbol, message: symbol)
+  relation server_has_clause_for(cancel: instr_id, message: symbol)
 
   rule server_has_clause_for(cancel, message) do
     timer_cancel(id: cancel, func: c)
@@ -361,7 +367,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A timer reference stored under one key is cancelled and rearmed without a matching
   flush. The key pairs sites; the message identifies what must be removed.
   """
-  relation cancel_without_flush(cancel: symbol, rearm: symbol, key: symbol, message: symbol)
+  relation cancel_without_flush(cancel: instr_id, rearm: instr_id, key: symbol, message: symbol)
 
   rule cancel_without_flush(cancel: cancel, rearm: rearm, key: key, message: message) do
     cancels_timer_kept_under(cancel, key)
@@ -422,8 +428,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
              arm: func_id,
              key: symbol,
              message: symbol,
-             cancel_site: symbol,
-             arm_site: symbol
+             cancel_site: instr_id,
+             arm_site: instr_id
            )
 
   rule timer_pair(
@@ -454,8 +460,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
              arm: func_id,
              key: symbol,
              message: symbol,
-             cancel_site: symbol,
-             arm_site: symbol
+             cancel_site: instr_id,
+             arm_site: instr_id
            )
 
   rule timer_ranked(
@@ -522,7 +528,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A cancel or arm site whose function runs only under test, or is a
   callback every request for which comes from code that does.
   """
-  relation site_under_test(site: symbol)
+  relation site_under_test(site: instr_id)
 
   rule site_under_test(id) do
     cancel_site(cancel: c, id: id)
@@ -570,7 +576,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "── Evidence: a cancel only the tests reach ──"
-  relation timer_cancel_under_test(mod: symbol, key: symbol, site: symbol, func: func_id)
+  relation timer_cancel_under_test(mod: symbol, key: symbol, site: instr_id, func: func_id)
   output timer_cancel_under_test
 
   rule timer_cancel_under_test(mod: mod, key: key, site: cancel_site, func: cancel) do
@@ -583,7 +589,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The cancel_timer `cancel` takes the ref kept under `key` (cancel_site
   above).
   """
-  relation cancels_timer_kept_under(cancel: symbol, key: symbol)
+  relation cancels_timer_kept_under(cancel: instr_id, key: symbol)
 
   rule cancels_timer_kept_under(cancel, key), do: cancel_site(key: key, id: cancel)
 
@@ -592,7 +598,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   follow cancellation; an init-only arm followed by a later cancellation merely stops
   the timer.
   """
-  relation rearms_timer_kept_under(rearm: symbol, key: symbol, message: symbol)
+  relation rearms_timer_kept_under(rearm: instr_id, key: symbol, message: symbol)
 
   rule rearms_timer_kept_under(rearm, key, msg) do
     rearm_site(arm_site: rearm, key: key, message: msg)
@@ -602,7 +608,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The send_after at `arm_site` in `arm` keeps its ref under `key`, and
   the timer carries `message`; an arm in init/1 does not re-arm.
   """
-  relation rearm_site(arm_site: symbol, arm: func_id, key: symbol, message: symbol)
+  relation rearm_site(arm_site: instr_id, arm: func_id, key: symbol, message: symbol)
 
   rule rearm_site(arm_site: arm_site, arm: a, key: key, message: msg) do
     timer_key(a, key)
@@ -613,7 +619,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "The functions holding the cancel and the arm are in one module."
-  relation in_same_module(cancel: symbol, arm: symbol)
+  relation in_same_module(cancel: instr_id, arm: instr_id)
 
   rule in_same_module(cancel, arm) do
     cancel_site(cancel: c, id: cancel)
@@ -623,7 +629,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "The cancel is in terminate/2, or a helper only it runs."
-  relation cancelled_on_the_way_out(cancel: symbol)
+  relation cancelled_on_the_way_out(cancel: instr_id)
 
   rule cancelled_on_the_way_out(cancel) do
     timer_cancel(id: cancel, func: c)
@@ -634,7 +640,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The old message is consumed by a post-cancel flush or is the message currently
   handled by the cancelling handle_info clause.
   """
-  relation takes_old_message(cancel: symbol, message: symbol)
+  relation takes_old_message(cancel: instr_id, message: symbol)
 
   rule takes_old_message(cancel, msg), do: flushes_after_cancel(cancel, msg)
   rule takes_old_message(cancel, msg), do: handles_that_message(cancel, msg)
@@ -645,7 +651,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   must connect the sites; an earlier receive or unrelated clause does not flush this
   cancellation.
   """
-  relation flushes_after_cancel(cancel: symbol, message: symbol)
+  relation flushes_after_cancel(cancel: instr_id, message: symbol)
 
   # The cancel's own function flushes after it: every caller's path
   # passes it.
@@ -662,7 +668,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     not unflushed_caller(cancel, msg)
   end
 
-  relation unflushed_caller(cancel: symbol, message: symbol)
+  relation unflushed_caller(cancel: instr_id, message: symbol)
 
   rule unflushed_caller(cancel, msg) do
     helper_cancel(cancel, g, site)
@@ -697,7 +703,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The receive `recv` takes the message: a clause names it, or matches
   anything.
   """
-  relation takes_message(receive: symbol, message: symbol)
+  relation takes_message(receive: instr_id, message: symbol)
 
   rule takes_message(recv, msg), do: receive_pattern(id: recv, message: msg)
 
@@ -749,7 +755,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A helper cancellation reached at site: the caller supplies the reference or invokes a
   same-module helper that reads and cancels the state field.
   """
-  relation helper_cancel(cancel: symbol, func: func_id, site: instr_id)
+  relation helper_cancel(cancel: instr_id, func: func_id, site: instr_id)
 
   rule helper_cancel(cancel, g, site), do: hands_down_ref(cancel, g, site)
 
@@ -761,8 +767,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A caller passes the cancellation reference from its state or parameter. Argument
   facts are function-level, so associate every call to the receiving helper.
   """
-  relation hands_down_ref(cancel: symbol, func: func_id, site: instr_id)
-  relation ref_param(cancel: symbol, func: symbol, pos: number)
+  relation hands_down_ref(cancel: instr_id, func: func_id, site: instr_id)
+  relation ref_param(cancel: instr_id, func: func_id, pos: number)
 
   rule ref_param(cancel, c, pos) do
     timer_cancel(id: cancel, func: c, source: "param", param: pos)
@@ -884,7 +890,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     runs_in_server(m, f)
   end
 
-  relation takes_task_reply(handler: symbol)
+  relation takes_task_reply(handler: func_id)
 
   rule takes_task_reply(h), do: callback_ref_head(h, "handle_info")
 
@@ -1142,14 +1148,14 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `how = dropped`: the reference is discarded and no state check prevents
   reacquisition.
   """
-  relation monitor_leak(mod: symbol, func: func_id, site: symbol, how: symbol)
+  relation monitor_leak(mod: symbol, func: func_id, site: instr_id, how: symbol)
   output monitor_leak
 
   @doc """
   A monitor wait returns without releasing the monitor, so a later run may monitor the
   same process again.
   """
-  relation monitor_kept_by_wait(monitor: symbol)
+  relation monitor_kept_by_wait(monitor: instr_id)
 
   rule monitor_kept_by_wait(monitor) do
     monitor_taken_again(monitor)
@@ -1160,7 +1166,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The server removes a live process from its records without releasing its monitor.
   Registering it again adds another monitor.
   """
-  relation monitor_kept_past_record(monitor: symbol)
+  relation monitor_kept_past_record(monitor: instr_id)
 
   rule monitor_kept_past_record(monitor) do
     monitor_taken_again(monitor)
@@ -1171,7 +1177,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The monitor reference is discarded without checking for an existing monitor. Repeated
   registrations add monitors for the same process.
   """
-  relation monitor_taken_unasked(monitor: symbol)
+  relation monitor_taken_unasked(monitor: instr_id)
 
   rule monitor_taken_unasked(monitor) do
     monitor_taken_again(monitor)
@@ -1195,7 +1201,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "The monitor call `monitor` is in `func`, of `mod`."
-  relation monitor_in(monitor: symbol, mod: symbol, func: func_id)
+  relation monitor_in(monitor: instr_id, mod: symbol, func: func_id)
 
   rule monitor_in(s, m, f) do
     monitor_call(id: s, func: f)
@@ -1216,7 +1222,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   Require handwritten repeatable code, a site not proven once-only, a target not newly
   started by this run, and no guaranteed release.
   """
-  relation monitor_taken_again(monitor: symbol)
+  relation monitor_taken_again(monitor: instr_id)
 
   rule monitor_taken_again(s) do
     monitor_call(id: s, func: f)
@@ -1234,7 +1240,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   already_started payloads. A fresh target on each run cannot accumulate repeated
   monitors on the same process.
   """
-  relation starts_its_target(site: symbol)
+  relation starts_its_target(site: instr_id)
 
   rule starts_its_target(s) do
     monitor_answer(id: s)
@@ -1247,7 +1253,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The monitored PID may refer to a process this run did not start, including unresolved
   origins, deeply nested payloads or incompletely known call results.
   """
-  relation target_maybe_old(site: symbol)
+  relation target_maybe_old(site: instr_id)
 
   rule target_maybe_old(s) do
     monitor_answer(id: s, call: c)
@@ -1283,7 +1289,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   Every return path consumes DOWN or demonitors the reference, or every incoming path
   passes a caller that releases it after the call.
   """
-  relation released_by_run(site: symbol, func: symbol)
+  relation released_by_run(site: instr_id, func: func_id)
 
   rule released_by_run(s, f) do
     monitor_call(id: s, func: f)
@@ -1307,7 +1313,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     not run_unreleased(g)
   end
 
-  relation hands_back_monitor(site: symbol, func: symbol)
+  relation hands_back_monitor(site: instr_id, func: func_id)
 
   rule hands_back_monitor(s, g) do
     monitor_call(id: s, func: g)
@@ -1381,7 +1387,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule down_wait.cut(f, g), do: side_call(f, g)
   rule down_wait.seed(f), do: receive_takes_down(func: f)
 
-  relation waits_for_down(monitor: symbol)
+  relation waits_for_down(monitor: instr_id)
 
   rule waits_for_down(s) do
     monitor_call(id: s, func: f)
@@ -1422,7 +1428,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "The monitor's ref is thrown away (monitor_ref_dropped)."
-  relation throws_ref_away(monitor: symbol)
+  relation throws_ref_away(monitor: instr_id)
 
   rule throws_ref_away(s), do: monitor_ref_dropped(id: s)
 
@@ -1434,7 +1440,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   field or table, not record key. `holds` distinguishes references needed for
   demonitoring from pid-only records; unrelated updated fields do not count.
   """
-  relation monitor_record_holding(site: symbol, mod: symbol, record: symbol, holds: symbol)
+  relation monitor_record_holding(site: instr_id, mod: symbol, record: symbol, holds: symbol)
 
   rule monitor_record_holding(site: s, mod: m, record: k, holds: held) do
     monitor_kept(id: s, func: f, kind: "field", where: k, holds: held)
@@ -1459,7 +1465,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     function_def(func: h, mod: m)
   end
 
-  relation monitor_record(site: symbol, mod: symbol, record: symbol)
+  relation monitor_record(site: instr_id, mod: symbol, record: symbol)
 
   rule monitor_record(s, m, k), do: monitor_record_holding(site: s, mod: m, record: k)
 
@@ -1468,7 +1474,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   element. Follow helpers returning that result; otherwise preserve unknown element
   location.
   """
-  relation kept_through(site: symbol, func: symbol, piece: symbol, holds: symbol)
+  relation kept_through(site: instr_id, func: func_id, piece: symbol, holds: symbol)
 
   rule kept_through(site: s, func: f, piece: p, holds: held) do
     monitor_kept(id: s, func: f, kind: "returned", where: p, holds: held)
@@ -1528,7 +1534,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   Stores whose removal permits another monitor: the store checked by registration, or
   every record when registration checks none.
   """
-  relation consulted_store(site: symbol, mod: symbol, store: symbol)
+  relation consulted_store(site: instr_id, mod: symbol, store: symbol)
 
   rule consulted_store(s, m, k), do: monitor_asks(s, m, k)
 
@@ -1611,7 +1617,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   the pid and the reference was discarded. Other retained reference records prevent
   this conclusion.
   """
-  relation forgotten_at_reset(site: symbol, mod: symbol, record: symbol)
+  relation forgotten_at_reset(site: instr_id, mod: symbol, record: symbol)
 
   rule forgotten_at_reset(s, m, k) do
     consulted_store(s, m, k)
@@ -1626,7 +1632,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "A record of the monitor at `site` other than `record` holds its ref."
-  relation ref_kept_elsewhere(site: symbol, record: symbol)
+  relation ref_kept_elsewhere(site: instr_id, record: symbol)
 
   rule ref_kept_elsewhere(s, k) do
     monitor_record_holding(site: s, record: k, holds: "ref")
@@ -1638,7 +1644,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A callback clause or returned helper resets the last monitor record. Exclude resets
   in the monitor's own :DOWN clause because that target has already exited.
   """
-  relation reset_forgets(site: symbol, func: func_id, callback: func_id, tag: symbol)
+  relation reset_forgets(site: instr_id, func: func_id, callback: func_id, tag: symbol)
 
   rule reset_forgets(site: s, func: h, callback: h, tag: tag) do
     forgotten_at_reset(s, m, k)
@@ -1664,7 +1670,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A DOWN handler clause, identified by its calls or returned state. For gen_statem, use
   :info/:DOWN clause_event facts.
   """
-  relation down_clause(func: symbol, tag: symbol)
+  relation down_clause(func: func_id, tag: symbol)
 
   rule down_clause(h, ":DOWN"), do: clause_call(func: h, tag: ":DOWN")
   rule down_clause(h, ":DOWN"), do: returned_update(func: h, tag: ":DOWN")
@@ -1683,7 +1689,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule release_reach.seed(g), do: demonitor_call(func: g)
   rule release_reach.seed(g), do: stop_site(func: g)
 
-  relation stop_site(site: symbol, func: symbol)
+  relation stop_site(site: instr_id, func: func_id)
 
   rule stop_site(x, g), do: supervisor_call(id: x, func: g, operation: "terminate_child")
   rule stop_site(x, g), do: process_signal_var(id: x, func: g, signal: "exit")
@@ -1695,7 +1701,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
       (gm = "Supervisor") or (gm = ":supervisor") or (gm = "DynamicSupervisor") or (gm = "Agent")
   end
 
-  relation clause_releases(callback: symbol, tag: symbol)
+  relation clause_releases(callback: func_id, tag: symbol)
 
   rule clause_releases(h, tag) do
     demonitor_call(id: x, func: h)
@@ -1717,7 +1723,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A callback or helper drops the consulted store or last monitor record while the
   target may live, without releasing the monitor in that function or clause.
   """
-  relation drops_record_of(func: func_id, monitor: symbol)
+  relation drops_record_of(func: func_id, monitor: instr_id)
 
   rule drops_record_of(g, s) do
     ends_record_of(site: s, func: g, callback: h, tag: tag)
@@ -1736,7 +1742,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `site` consults (record_drop), or resets a field that forgets it
   (reset_forgets).
   """
-  relation ends_record_of(site: symbol, func: func_id, callback: func_id, tag: symbol)
+  relation ends_record_of(site: instr_id, func: func_id, callback: func_id, tag: symbol)
 
   rule ends_record_of(site: s, func: g, callback: h, tag: tag) do
     consulted_store(s, m, k)
@@ -1752,7 +1758,14 @@ defmodule Argus.Rules.Analyses.Mailbox do
   acquisition (`runs`). Repetition paths exclude once-only sites; dropped-reference
   paths also exclude state-guarded calls.
   """
-  relation monitor_leak_frame(mod: symbol, site: symbol, how: symbol, role: symbol, func: symbol)
+  relation monitor_leak_frame(
+             mod: symbol,
+             site: instr_id,
+             how: symbol,
+             role: symbol,
+             func: func_id
+           )
+
   output monitor_leak_frame
 
   rule monitor_leak_frame(mod: m, site: s, how: "ended", role: "drop", func: g) do
@@ -1833,7 +1846,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "Some clause of the handler compares the tag (callback_tag)."
-  relation has_clause_for(handler: symbol, kind: symbol, tag: symbol)
+  relation has_clause_for(handler: func_id, kind: symbol, tag: symbol)
 
   rule has_clause_for(h, kind, tag) do
     kind_callback(kind, callback)
@@ -1841,7 +1854,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "The handler has a catch-all (callback_total)."
-  relation takes_any(handler: symbol, kind: symbol)
+  relation takes_any(handler: func_id, kind: symbol)
 
   rule takes_any(h, kind) do
     kind_callback(kind, callback)
@@ -1857,7 +1870,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   also a clause testing is_binary, which takes no atom, errs quiet. A
   tuple open clause takes a tuple of the arity it tests, or of any.
   """
-  relation open_to_request(handler: symbol, kind: symbol, request: instr_id)
+  relation open_to_request(handler: func_id, kind: symbol, request: instr_id)
 
   rule open_to_request(h, kind, request) do
     call_tag(id: request, kind: kind)
@@ -1984,7 +1997,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   without ever reading `from`: nothing can send that reply, and the
   caller waits.
   """
-  relation unsendable_reply(func: func_id, return: symbol)
+  relation unsendable_reply(func: func_id, return: instr_id)
 
   rule unsendable_reply(func, return) do
     defers_reply(func: func, id: return)
@@ -2078,7 +2091,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
              runs: symbol,
              starter: func_id,
              spawn: instr_id,
-             receive: symbol
+             receive: instr_id
            )
 
   output unreceived_message
@@ -2163,7 +2176,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule spawned_reach.root(r, r), do: sends_to_spawned(runs: r)
 
   @doc "A receive the process runs."
-  relation process_receive(runs: symbol, receive: symbol)
+  relation process_receive(runs: symbol, receive: instr_id)
 
   rule process_receive(r, id) do
     spawned_reach.reaches(r, g)
@@ -2218,11 +2231,11 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation unhandled_info(
              mod: symbol,
              func: func_id,
-             site: symbol,
+             site: instr_id,
              message: symbol,
              source: symbol,
              server: symbol,
-             handler: symbol,
+             handler: func_id,
              fallback: symbol
            )
 
@@ -2234,7 +2247,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation unhandled_message(
              server: symbol,
-             site: symbol,
+             site: instr_id,
              message: symbol,
              source: symbol,
              handler: func_id,
@@ -2261,7 +2274,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A trapping server handles some EXIT messages but lacks a clause accepting every exit
   reason from a linked process.
   """
-  relation unhandled_exit(server: symbol, link: symbol, message: symbol, handler: func_id)
+  relation unhandled_exit(server: symbol, link: instr_id, message: symbol, handler: func_id)
 
   rule unhandled_exit(server: server, link: link, message: message, handler: handler) do
     trapped_exit(server: server, link: link, message: message)
@@ -2277,7 +2290,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation late_message_unhandled(
              server: symbol,
-             receive: symbol,
+             receive: instr_id,
              message: symbol,
              handler: func_id
            )
@@ -2295,7 +2308,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation timer_shape_unhandled(
              server: symbol,
-             arm: symbol,
+             arm: instr_id,
              message: symbol,
              handler: func_id,
              fallback: symbol
@@ -2322,9 +2335,9 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation statem_message_unhandled(
              machine: symbol,
-             site: symbol,
+             site: instr_id,
              message: symbol,
-             callback: symbol
+             callback: func_id
            )
 
   rule statem_message_unhandled(
@@ -2345,9 +2358,9 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation statem_late_message_unhandled(
              machine: symbol,
-             receive: symbol,
+             receive: instr_id,
              message: symbol,
-             callback: symbol
+             callback: func_id
            )
 
   rule statem_late_message_unhandled(
@@ -2465,8 +2478,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation sent_to_server(
              server: symbol,
-             func: symbol,
-             site: symbol,
+             func: func_id,
+             site: instr_id,
              message: symbol,
              source: symbol
            )
@@ -2480,7 +2493,12 @@ defmodule Argus.Rules.Analyses.Mailbox do
   What a timed receive at `recv` in `func` leaves behind for `server`
   (info_message's source "late").
   """
-  relation left_by_timed_receive(server: symbol, func: symbol, receive: symbol, message: symbol)
+  relation left_by_timed_receive(
+             server: symbol,
+             func: func_id,
+             receive: instr_id,
+             message: symbol
+           )
 
   rule left_by_timed_receive(server: m, func: g, receive: r, message: msg) do
     info_message(server: m, func: g, site: r, message: msg, source: "late")
@@ -2490,7 +2508,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The exit of a process `func` links to at `link`, in a server that
   traps exits (info_message's source "exit").
   """
-  relation trapped_exit(server: symbol, func: symbol, link: symbol, message: symbol)
+  relation trapped_exit(server: symbol, func: func_id, link: instr_id, message: symbol)
 
   rule trapped_exit(server: m, func: f, link: id, message: msg) do
     info_message(server: m, func: f, site: id, message: msg, source: "exit")
@@ -2500,7 +2518,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A timer `func` arms at `arm` for the server it runs in (info_message's
   source "timer").
   """
-  relation timer_to_itself(server: symbol, func: symbol, arm: symbol, message: symbol)
+  relation timer_to_itself(server: symbol, func: func_id, arm: instr_id, message: symbol)
 
   rule timer_to_itself(server: m, func: f, arm: id, message: msg) do
     info_message(server: m, func: f, site: id, message: msg, source: "timer")
@@ -2523,8 +2541,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation info_message(
              server: symbol,
-             func: symbol,
-             site: symbol,
+             func: func_id,
+             site: instr_id,
              message: symbol,
              source: symbol
            )
@@ -2636,7 +2654,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The :DOWN the runtime sends for the monitor at `id`, and the monitor's
   type: a monitor's own, or, for an async_nolink task, a process's.
   """
-  relation down_type_at(id: symbol, type: symbol)
+  relation down_type_at(id: instr_id, type: symbol)
 
   rule down_type_at(id, t) do
     info_message(site: id, message: "{:DOWN, …}", source: "monitor")
@@ -2652,7 +2670,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   Reference, object, and state restrictions are allowed; reason restrictions leave
   messages unhandled. Unknown monitor types are treated as process monitors.
   """
-  relation down_taken(handler: symbol, id: symbol)
+  relation down_taken(handler: func_id, id: instr_id)
 
   rule down_taken(h, id) do
     down_type_at(id, t)
@@ -2843,7 +2861,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   catch-all can leave stale socket state.
   A function that connects, or sets options on, a socket of a known kind.
   """
-  relation socket_opened(func: symbol, transport: symbol)
+  relation socket_opened(func: func_id, transport: symbol)
 
   rule socket_opened(f, t) do
     socket_active(func: f, transport: t)
@@ -2889,7 +2907,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   facts socket_close: [{"tcp", "{:tcp_closed, …}"}, {"ssl", "{:ssl_closed, …}"}]
 
-  relation activation_close(func: symbol, site: symbol, server: symbol, message: symbol)
+  relation activation_close(func: func_id, site: instr_id, server: symbol, message: symbol)
 
   rule activation_close(func: f, site: id, server: m, message: msg) do
     socket_activation(f, id, t)
@@ -3034,7 +3052,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   Match monitor and task DOWN messages by a handler accepting every reason ("reason");
   match other messages by tag or shape ("tag").
   """
-  relation taken_by(id: symbol, message: symbol, how: symbol)
+  relation taken_by(id: instr_id, message: symbol, how: symbol)
 
   rule taken_by(id, msg, "reason") do
     down_type_at(id: id)
@@ -3061,7 +3079,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The handler accepts the source's message: all-reason :DOWN handling or open tuples,
   matching tags/shapes for program messages, or reference-headed task replies.
   """
-  relation taken_at(handler: func_id, id: symbol, message: symbol)
+  relation taken_at(handler: func_id, id: instr_id, message: symbol)
 
   rule taken_at(h, id, msg) do
     taken_by(id, msg, "reason")
@@ -3144,7 +3162,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The handler recognizes a timer tag only at incompatible shapes or arities. Exclude
   body-only tag comparisons and compatible shape-only clauses.
   """
-  relation timer_refused(handler: symbol, id: symbol)
+  relation timer_refused(handler: func_id, id: instr_id)
 
   rule timer_refused(h, id) do
     timer_tag(id, tag, ar)
@@ -3195,7 +3213,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A callback of the machine's that crashes on an :info it has no clause
   for: a state function, or handle_event/4.
   """
-  relation statem_info_partial(mod: symbol, func: symbol)
+  relation statem_info_partial(mod: symbol, func: func_id)
 
   rule statem_info_partial(m, h) do
     statem_process(m)
@@ -3222,9 +3240,9 @@ defmodule Argus.Rules.Analyses.Mailbox do
              mod: symbol,
              message: symbol,
              entry: func_id,
-             site: symbol,
-             arm_site: symbol,
-             loop_site: symbol,
+             site: instr_id,
+             arm_site: instr_id,
+             loop_site: instr_id,
              keeps: symbol
            )
 
@@ -3239,9 +3257,9 @@ defmodule Argus.Rules.Analyses.Mailbox do
              mod: symbol,
              message: symbol,
              entry: func_id,
-             site: symbol,
-             arm: symbol,
-             loop_arm: symbol
+             site: instr_id,
+             arm: instr_id,
+             loop_arm: instr_id
            )
 
   rule unstoppable_loop_armed_again(
@@ -3264,9 +3282,9 @@ defmodule Argus.Rules.Analyses.Mailbox do
              mod: symbol,
              message: symbol,
              entry: func_id,
-             site: symbol,
-             arm: symbol,
-             loop_arm: symbol,
+             site: instr_id,
+             arm: instr_id,
+             loop_arm: instr_id,
              key: symbol
            )
 
@@ -3343,7 +3361,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A self-timer's literal message and callback tag, resolved at the site or from caller
   arguments. Caller-supplied atom messages use the atom as tag.
   """
-  relation self_arm_tag(site: symbol, func: symbol, literal: symbol, tag: symbol)
+  relation self_arm_tag(site: instr_id, func: func_id, literal: symbol, tag: symbol)
 
   rule self_arm_tag(site: a, func: f, literal: lit, tag: tag) do
     armed_literal(site: a, func: f, target: "self", message: lit)
@@ -3402,7 +3420,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   clause itself, or in a helper the clause's calls reach, where the arm is unconditional.
   `via` identifies the clause's call.
   """
-  relation loop_arm(mod: symbol, literal: symbol, site: symbol, func: symbol, via: symbol)
+  relation loop_arm(mod: symbol, literal: symbol, site: instr_id, func: func_id, via: instr_id)
 
   rule loop_arm(mod: mod, literal: lit, site: a, func: h, via: a) do
     looping_server(mod, h)
@@ -3419,7 +3437,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "The clause the loop runs in: of the handler, for the loop's tag."
-  relation tick_clause(id: symbol, handler: func_id, literal: symbol)
+  relation tick_clause(id: instr_id, handler: func_id, literal: symbol)
 
   rule tick_clause(id, h, lit) do
     loop_arm(mod: mod, literal: lit, site: a)
@@ -3444,7 +3462,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `site` sends literal lit to self by timer or send. Constructed tuple messages use
   {:tag, …}, which does not equal a full literal.
   """
-  relation self_arm(site: symbol, func: symbol, literal: symbol)
+  relation self_arm(site: instr_id, func: func_id, literal: symbol)
 
   rule self_arm(b, g, lit), do: armed_literal(site: b, func: g, target: "self", message: lit)
   rule self_arm(b, g, lit), do: process_send_var(id: b, func: g, message: lit, var_kind: "self")
@@ -3474,9 +3492,9 @@ defmodule Argus.Rules.Analyses.Mailbox do
              mod: symbol,
              literal: symbol,
              entry: func_id,
-             site: symbol,
-             func: symbol,
-             arm_site: symbol
+             site: instr_id,
+             func: func_id,
+             arm_site: instr_id
            )
 
   rule second_arm(mod: mod, literal: lit, entry: e, site: b, func: e, arm_site: b) do
@@ -3502,7 +3520,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   several messages arms, on one path, the one that path hands it (nebulex's
   start_timer/3, armed with :heartbeat by a reset and with :cleanup by the cleanup).
   """
-  relation path_arm(entry: func_id, call: instr_id, func: symbol, arm: symbol, literal: symbol)
+  relation path_arm(entry: func_id, call: instr_id, func: func_id, arm: instr_id, literal: symbol)
 
   rule path_arm(entry: e, call: c, func: g, arm: b, literal: lit) do
     rearm_entry(entry: e)
@@ -3537,7 +3555,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The loop either discards its timer reference or retains it under a state key,
   directly or through a caller (timer_key).
   """
-  relation loop_drops_ref(mod: symbol, literal: symbol, site: symbol)
+  relation loop_drops_ref(mod: symbol, literal: symbol, site: instr_id)
 
   rule loop_drops_ref(mod, lit, a) do
     loop_arm(mod: mod, literal: lit, site: a, func: f)
@@ -3564,7 +3582,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The re-arm stores its reference under key. If any arm discards the reference,
   unstoppable_loop_armed_again reports it instead to avoid duplicates.
   """
-  relation loop_keeps_ref_under(mod: symbol, literal: symbol, site: symbol, key: symbol)
+  relation loop_keeps_ref_under(mod: symbol, literal: symbol, site: instr_id, key: symbol)
 
   rule loop_keeps_ref_under(mod: mod, literal: lit, site: a, key: key) do
     loop_arm(mod: mod, literal: lit, site: a, func: f)
@@ -3581,7 +3599,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `site` cancels the timer stored under key, directly or through a helper receiving
   that field.
   """
-  relation cancels_param(func: symbol, pos: number)
+  relation cancels_param(func: func_id, pos: number)
 
   rule cancels_param(g, pos), do: timer_cancel(func: g, source: "param", param: pos)
 
@@ -3590,7 +3608,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     cancels_param(h, hpos)
   end
 
-  relation cancel_call(func: symbol, site: symbol, key: symbol)
+  relation cancel_call(func: func_id, site: instr_id, key: symbol)
 
   rule cancel_call(f, s, key), do: timer_cancel(id: s, func: f, source: "field", key: key)
 
@@ -3609,12 +3627,12 @@ defmodule Argus.Rules.Analyses.Mailbox do
   merged, so cancellation in one can suppress an arm in another. Periodic loop clauses
   have known tags.
   """
-  relation has_clause(site: symbol)
+  relation has_clause(site: instr_id)
 
   rule has_clause(s), do: clause_call(id: s)
 
   @doc "Inline so consumers restrict the pair to a cancellation and an arming site."
-  relation same_clause(func: symbol, first: symbol, then: symbol)
+  relation same_clause(func: func_id, first: instr_id, then: instr_id)
 
   rule same_clause(f, s, t) do
     clause_call(s, f, tag)
@@ -3653,7 +3671,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The second path cancels the loop's kept timer before it arms: in the
   callback's clause that arms, or in the function holding the arm.
   """
-  relation cancels_before(entry: func_id, site: symbol, key: symbol)
+  relation cancels_before(entry: func_id, site: instr_id, key: symbol)
 
   rule cancels_before(e, c, key) do
     second_arm(entry: e, site: c, func: g)
@@ -3666,7 +3684,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The called function both cancels and arms timers. Those operations may be on separate
   branches, so evaluate the call as an arming path.
   """
-  relation cancels_in_arming(func: func_id, site: instr_id, arm: symbol)
+  relation cancels_in_arming(func: func_id, site: instr_id, arm: func_id)
 
   rule cancels_in_arming(e, s, g) do
     helper_cancels_field(caller: e, site: s, cancel: cancel)
@@ -3688,7 +3706,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   reference, doing nothing while one is held (field_nil_test). The branch containing
   the arm is not checked, so this may over-suppress.
   """
-  relation arms_when_empty(entry: func_id, site: symbol, key: symbol)
+  relation arms_when_empty(entry: func_id, site: instr_id, key: symbol)
 
   rule arms_when_empty(e, c, key) do
     second_arm(entry: e, site: c, func: g)
@@ -3721,8 +3739,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation static_render_registration(
              mod: symbol,
              entry: func_id,
-             func: symbol,
-             site: symbol,
+             func: func_id,
+             site: instr_id,
              kind: symbol
            )
 
@@ -3732,7 +3750,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A callback reachable during static rendering registers for messages without a
   successful connected?/1 check, registering the HTTP connection's process.
   """
-  relation registered_on_static_render(entry: func_id, registration: symbol)
+  relation registered_on_static_render(entry: func_id, registration: instr_id)
 
   rule registered_on_static_render(entry, registration) do
     runs_on_static_render(entry)
@@ -3758,7 +3776,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The call at `registration` registers the process for later messages
   (process_registration).
   """
-  relation registers_process(registration: symbol)
+  relation registers_process(registration: instr_id)
 
   rule registers_process(id), do: process_registration(site: id)
 
@@ -3770,7 +3788,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule reaches_unconnected(e, id), do: render_reach.reaches(e, id)
 
-  relation process_registration(site: symbol, func: symbol, kind: symbol)
+  relation process_registration(site: instr_id, func: func_id, kind: symbol)
 
   rule process_registration(id, f, "subscribe"), do: mailbox_writer(id, f, "pubsub")
   rule process_registration(id, f, "subscribe"), do: subscription_call(id, f, "subscribe")
@@ -3797,14 +3815,14 @@ defmodule Argus.Rules.Analyses.Mailbox do
   unsubscribe on the same callback's path is treated as a swap; one in another callback
   does not qualify. Exclude sites reachable only through once-per-incarnation clauses.
   """
-  relation repeated_subscription(mod: symbol, entry: func_id, func: symbol, site: symbol)
+  relation repeated_subscription(mod: symbol, entry: func_id, func: func_id, site: instr_id)
   output repeated_subscription
 
   @doc """
   A repeated callback subscribes on every run without unsubscribing, accumulating
   subscriptions.
   """
-  relation subscribes_again(entry: symbol, subscription: symbol)
+  relation subscribes_again(entry: func_id, subscription: instr_id)
 
   rule subscribes_again(entry, subscription) do
     callback_runs_again(entry)
@@ -3823,12 +3841,12 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A callback that runs again and again, whenever its request or message
   comes (again_root, runs.dl).
   """
-  relation callback_runs_again(entry: symbol)
+  relation callback_runs_again(entry: func_id)
 
   rule callback_runs_again(e), do: again_root(e, "callback")
 
   @doc "The call at `subscription` subscribes (subscription_call)."
-  relation subscribes(subscription: symbol)
+  relation subscribes(subscription: instr_id)
 
   rule subscribes(id), do: subscription_call(site: id, operation: "subscribe")
 
@@ -3869,7 +3887,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # patterns.
   rule repeat_reach.guarded(s), do: state_decided(s)
 
-  relation state_param(func: symbol, pos: number)
+  relation state_param(func: func_id, pos: number)
 
   rule state_param(e, a - 1) do
     again_root(e, "callback")
@@ -3881,7 +3899,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     call_arg_forward(caller: f, callee: g, arg_pos: k, forward_pos: j)
   end
 
-  relation state_decided(site: symbol)
+  relation state_decided(site: instr_id)
 
   rule state_decided(s) do
     param_decided(s, f, k)

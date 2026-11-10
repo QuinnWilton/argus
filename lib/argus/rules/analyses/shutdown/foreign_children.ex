@@ -86,7 +86,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   Of the children `start` puts under `sup`, one terminate/2 does not stop through its
   own stop API (terminate_stops_child): stopping one kind of child excuses no other.
   """
-  relation leaves_child(mod: symbol, supervisor: symbol, start: symbol)
+  relation leaves_child(mod: symbol, supervisor: symbol, start: func_id)
 
   rule leaves_child(mod, sup, start) do
     starts_children_under(mod, sup, start)
@@ -99,7 +99,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   helpers. Dynamic supervisor pids have no known tree because these arguments are not
   resolved by points-to.
   """
-  relation starts_children_under(mod: symbol, supervisor: symbol, start: symbol)
+  relation starts_children_under(mod: symbol, supervisor: symbol, start: func_id)
 
   rule starts_children_under(mod, sup, start) do
     outlives_starter(supervisor: sup, start: start)
@@ -114,7 +114,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   only start_child and async_nolink start a task with a lifetime of its own. A
   function making both kinds counts as making the second.
   """
-  relation outlives_starter(supervisor: symbol, child: symbol, start: symbol)
+  relation outlives_starter(supervisor: symbol, child: symbol, start: func_id)
 
   rule outlives_starter(sup, child, start) do
     dynamic_child(sup, child, start)
@@ -249,7 +249,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   Each process whose callback `entry` reaches a reported start: one finding per start,
   every process that makes it named beside it.
   """
-  relation foreign_children_starter(via: func_id, site: instr_id, mod: symbol, entry: symbol)
+  relation foreign_children_starter(via: func_id, site: instr_id, mod: symbol, entry: func_id)
   output foreign_children_starter
 
   rule foreign_children_starter(via: start, site: site, mod: mod, entry: c) do
@@ -269,7 +269,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   A start with no DynamicSupervisor.start_child instruction (a
   Task.Supervisor start) anchors at its function, the site empty.
   """
-  relation dynamic_start_site_or_empty(func: symbol, site: instr_id)
+  relation dynamic_start_site_or_empty(func: func_id, site: instr_id)
 
   rule dynamic_start_site_or_empty(f, id), do: dynamic_start_site(f, id)
 

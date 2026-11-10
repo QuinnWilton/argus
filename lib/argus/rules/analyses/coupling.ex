@@ -84,7 +84,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   :DOWN of a monitor on the keeper's process, or the call or cast the
   keeper's start code makes to the caller.
   """
-  relation remakes_on_restart(caller: symbol, keeper: symbol, func: symbol)
+  relation remakes_on_restart(caller: symbol, keeper: symbol, func: func_id)
 
   rule remakes_on_restart(a, b, g) do
     holds_in(a: a, b: b, func: g)
@@ -123,7 +123,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   clause; a call the clause makes reaches g on a's stack; or the clause
   sends a's process a message whose clause runs g.
   """
-  relation clause_remakes(caller: symbol, handler: symbol, tag: symbol, func: symbol)
+  relation clause_remakes(caller: symbol, handler: func_id, tag: symbol, func: func_id)
 
   rule clause_remakes(caller: a, handler: g, tag: tag, func: g) do
     holds_in(a: a, b: b, func: g)
@@ -212,7 +212,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   The instruction of func that makes the request to mod's process, a
   call's or a cast's, with the tag it carries.
   """
-  relation request_site(func: symbol, site: instr_id, mod: symbol, tag: symbol)
+  relation request_site(func: func_id, site: instr_id, mod: symbol, tag: symbol)
 
   rule request_site(func: func, site: site, mod: mod, tag: tag) do
     sync_request_at(func: func, site: site, mod: mod, tag: tag)
@@ -573,7 +573,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   @doc "func calls or casts to a pid the extractor could not name."
-  relation calls_unknown_pid(func: symbol)
+  relation calls_unknown_pid(func: func_id)
 
   rule calls_unknown_pid(func), do: sync_call(func, "dynamic")
   rule calls_unknown_pid(func), do: async_cast(func, "dynamic")
@@ -611,7 +611,7 @@ defmodule Argus.Rules.Analyses.Coupling do
              owner_pos: number,
              holder: symbol,
              holder_pos: number,
-             start: symbol,
+             start: instr_id,
              basis: symbol
            )
 
@@ -664,7 +664,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   A function of `owner` starts a process under a supervisor at `start`:
   a start_child, a Task.Supervisor async or async_nolink.
   """
-  relation starts_child(owner: symbol, start: symbol)
+  relation starts_child(owner: symbol, start: instr_id)
 
   rule starts_child(owner, start) do
     function_def(func: func, mod: owner)
@@ -681,7 +681,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   An anonymous child (a task, a worker without a name) is never
   already started, so its start is not one of these.
   """
-  relation adopts_running_child(start: symbol)
+  relation adopts_running_child(start: instr_id)
 
   rule adopts_running_child(start) do
     supervisor_management_call(id: start, func: f)
@@ -700,7 +700,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   target.
   """
   relation starts_under_earlier_child(
-             start: symbol,
+             start: instr_id,
              supervisor: symbol,
              owner_pos: number,
              holder_pos: number,
@@ -790,7 +790,7 @@ defmodule Argus.Rules.Analyses.Coupling do
              holder: symbol,
              owner_pos: number,
              holder_pos: number,
-             site: symbol,
+             site: instr_id,
              basis: symbol
            )
 
@@ -875,7 +875,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   origins through wrappers or by points-to reaching a possible DynamicSupervisor
   allocation.
   """
-  relation monitors_started_child(id: symbol, func: symbol)
+  relation monitors_started_child(id: instr_id, func: func_id)
 
   rule monitors_started_child(id, func) do
     monitor_answer(id: id, func: func)
@@ -888,7 +888,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   The pid monitored at `id` may be something other than a child a
   supervisor's start_child started.
   """
-  relation monitors_other(id: symbol)
+  relation monitors_other(id: instr_id)
 
   rule monitors_other(id) do
     monitor_answer(id: id, call: c)
@@ -952,7 +952,7 @@ defmodule Argus.Rules.Analyses.Coupling do
              child: symbol,
              via: func_id,
              start_site: instr_id,
-             monitor_site: symbol,
+             monitor_site: instr_id,
              handler: func_id
            )
 
@@ -999,7 +999,7 @@ defmodule Argus.Rules.Analyses.Coupling do
     call_site(caller: s, callee_mod: "DynamicSupervisor", callee_func: "start_child")
   end
 
-  relation monitor_site_of(via: func_id, site: symbol)
+  relation monitor_site_of(via: func_id, site: instr_id)
 
   rule monitor_site_of(via, id) do
     starts_and_monitors(via: via)

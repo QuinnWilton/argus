@@ -31,7 +31,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   The names a site gives its table: spelled there, or arriving in the
   parameter the name operand is read from.
   """
-  relation site_name(site: symbol, name: symbol)
+  relation site_name(site: instr_id, name: symbol)
 
   rule site_name(n, name) do
     ets_new(id: n, name: name)
@@ -53,7 +53,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   An allocation may create a named table or a site-specific unnamed table. Unknown
   runtime options permit both possibilities.
   """
-  relation site_table(site: symbol, kind: symbol, ident: symbol)
+  relation site_table(site: instr_id, kind: symbol, ident: symbol)
 
   rule site_table(n, "named", name) do
     named_site(n)
@@ -77,7 +77,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   Track table parameters used by operations or creation sites and parameters forwarding
   into them. Analyses can add further seeds.
   """
-  relation table_param_needed(func: symbol, pos: symbol)
+  relation table_param_needed(func: func_id, pos: symbol)
 
   rule table_param_needed(f, p) do
     ets_table_path(id: id, source: "param", root: p, path: "")
@@ -115,7 +115,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   Resolve the allocation whose reference reaches a parameter, directly from a caller's
   matching ets_tid_arg or through forwarding.
   """
-  relation tid_at_param(func: symbol, pos: symbol, site: symbol)
+  relation tid_at_param(func: func_id, pos: symbol, site: instr_id)
 
   rule tid_at_param(f, p, n) do
     table_param_needed(f, p)
@@ -136,7 +136,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   A visible caller supplies its own value to this parameter, directly or through a
   forwarding chain.
   """
-  relation table_filled_in_view(func: symbol, pos: symbol)
+  relation table_filled_in_view(func: func_id, pos: symbol)
 
   rule table_filled_in_view(f, p) do
     table_param_needed(f, p)
@@ -163,7 +163,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   `way_in_pos`, then wrappers forward it to `func`. Runtime callback state is excluded;
   see ways_in.dl.
   """
-  relation param_from_outside(func: symbol, pos: symbol, way_in: func_id, way_in_pos: symbol)
+  relation param_from_outside(func: func_id, pos: symbol, way_in: func_id, way_in_pos: symbol)
 
   rule param_from_outside(func: f, pos: p, way_in: f, way_in_pos: p) do
     table_param_needed(f, p)
@@ -184,7 +184,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   references, or an external handed-in table with no visible caller supplying it.
   Handed-in allocation options are unknown.
   """
-  relation param_table(func: symbol, pos: symbol, kind: symbol, ident: symbol)
+  relation param_table(func: func_id, pos: symbol, kind: symbol, ident: symbol)
 
   rule param_table(func: f, pos: p, kind: "named", ident: name), do: name_at_param(f, p, name)
 
@@ -200,7 +200,7 @@ defmodule Argus.Rules.Clientlib.Tables do
 
   # ── Operations ──────────────────────────────────────────────────────
 
-  relation known_table(id: symbol, kind: symbol, ident: symbol)
+  relation known_table(id: instr_id, kind: symbol, ident: symbol)
 
   # A name spelled at the operation, alone or as one arm.
   rule known_table(id, "named", name) do
@@ -236,11 +236,11 @@ defmodule Argus.Rules.Clientlib.Tables do
   rule known_table(n, k, t), do: site_table(n, k, t)
 
   @doc "The tables operation (or creation site) `id` may touch."
-  relation ets_table(id: symbol, kind: symbol, ident: symbol)
+  relation ets_table(id: instr_id, kind: symbol, ident: symbol)
 
   rule ets_table(id, k, t), do: known_table(id, k, t)
 
-  relation has_known_table(id: symbol)
+  relation has_known_table(id: instr_id)
 
   rule has_known_table(id), do: known_table(id: id)
 
@@ -260,7 +260,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   sites. Field tables use ets_operation's extracted table name as a fallback. Handed-in tables
   have no visible allocation.
   """
-  relation table_made_at(kind: symbol, ident: symbol, site: symbol)
+  relation table_made_at(kind: symbol, ident: symbol, site: instr_id)
 
   rule table_made_at(k, t, n), do: site_table(n, k, t)
 
@@ -290,7 +290,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   when proving absence of interference, or none when requiring a definite shared
   identity.
   """
-  relation may_touch_any_table(id: symbol)
+  relation may_touch_any_table(id: instr_id)
 
   rule may_touch_any_table(id) do
     ets_operation(id: id)
@@ -301,7 +301,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   The operation names a table: a named one, which is its name whoever
   makes it, or one a site in view makes.
   """
-  relation names_a_table(id: symbol)
+  relation names_a_table(id: instr_id)
 
   rule names_a_table(id), do: ets_table(id: id, kind: "named")
 

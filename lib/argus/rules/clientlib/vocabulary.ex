@@ -24,8 +24,8 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   `[node()]`, or unknown. Positive retries back off before returning false.
   """
   relation retrying_lock(
-             site: symbol,
-             func: symbol,
+             site: instr_id,
+             func: func_id,
              operation: symbol,
              retries: symbol,
              nodes: symbol
@@ -43,8 +43,8 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   list as the cluster.
   """
   relation lock_until_granted(
-             site: symbol,
-             func: symbol,
+             site: instr_id,
+             func: func_id,
              operation: symbol,
              retries: symbol,
              nodes: symbol
@@ -60,8 +60,8 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   seconds; exhaustion returns false.
   """
   relation bounded_lock(
-             site: symbol,
-             func: symbol,
+             site: instr_id,
+             func: func_id,
              operation: symbol,
              retries: symbol,
              nodes: symbol
@@ -76,7 +76,7 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   A :global call with infinite or unknown retries, treated as waiting until the lock is
   granted. See lock_until_granted.
   """
-  relation retries_until_locked(lock: symbol)
+  relation retries_until_locked(lock: instr_id)
 
   rule retries_until_locked(lock), do: lock_until_granted(site: lock)
 
@@ -84,7 +84,7 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   A :global call that retries a bounded number of times, then gives up
   (bounded_lock).
   """
-  relation gives_up_after_retries(lock: symbol)
+  relation gives_up_after_retries(lock: instr_id)
 
   rule gives_up_after_retries(lock), do: bounded_lock(site: lock)
 
@@ -92,7 +92,7 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   A :global call whose node list holds other nodes, or may (not
   "local"): each try waits on them.
   """
-  relation waits_on_other_nodes(lock: symbol)
+  relation waits_on_other_nodes(lock: instr_id)
 
   rule waits_on_other_nodes(lock) do
     global_operation(id: lock, nodes: nodes)
@@ -103,7 +103,7 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   An :ets.new/2 site whose options include named_table. Its name, rather than the
   returned reference, identifies the table.
   """
-  relation named_site(site: symbol)
+  relation named_site(site: instr_id)
 
   rule named_site(site), do: ets_option(site, "named_table", "true")
 
@@ -111,7 +111,7 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   The table made at `site` names a heir, which takes it over when its
   owner exits.
   """
-  relation has_heir(site: symbol)
+  relation has_heir(site: instr_id)
 
   rule has_heir(site), do: ets_option(site, "heir", "true")
 
@@ -119,7 +119,7 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   A callback return resetting field `key` to nil, undefined, or false in clause `tag`.
   Used to detect forgotten monitor records and drain logic re-enabling a fetch guard.
   """
-  relation field_reset(func: symbol, key: symbol, value: symbol, tag: symbol)
+  relation field_reset(func: func_id, key: symbol, value: symbol, tag: symbol)
 
   rule field_reset(func: f, key: k, value: v, tag: tag) do
     returned_update(func: f, key: k, value: v, tag: tag)

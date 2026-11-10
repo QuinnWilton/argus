@@ -90,7 +90,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   shorthand module's child_spec. A known map lacking restart uses permanent.
   Task.Supervisor task starts use API options instead and have no row here.
   """
-  relation dynamic_restart(supervisor: symbol, child: symbol, caller: symbol, restart: symbol)
+  relation dynamic_restart(supervisor: symbol, child: symbol, caller: func_id, restart: symbol)
 
   rule dynamic_restart(supervisor: sup, child: child, caller: f, restart: restart) do
     dynamic_child_restart(supervisor: sup, child_mod: child, caller_func: f, restart: restart)
@@ -107,7 +107,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   A Supervisor.start_child's child runs under the restart its spec
   states; a shorthand's (`own`) is its module's own.
   """
-  relation added_restart(supervisor: symbol, child: symbol, caller: symbol, restart: symbol)
+  relation added_restart(supervisor: symbol, child: symbol, caller: func_id, restart: symbol)
 
   rule added_restart(supervisor: sup, child: child, caller: f, restart: restart) do
     added_child(supervisor: sup, child_mod: child, restart: restart, caller_func: f)
@@ -233,7 +233,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   rule on_demand_child(pool, child), do: dynamic_child(supervisor: pool, child_mod: child)
   rule on_demand_child(pool, child), do: added_child(supervisor: pool, child_mod: child)
 
-  relation boot_start(func: symbol, pool: symbol)
+  relation boot_start(func: func_id, pool: symbol)
 
   rule boot_start(f, pool) do
     supervisor_management_call(func: f, operation: "start_child", target: pool)
@@ -353,8 +353,8 @@ defmodule Argus.Rules.Clientlib.Supervision do
   recorded there under "GenServer".
   """
   relation supervisor_management_call(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              api: symbol,
              operation: symbol,
              target: symbol

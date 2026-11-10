@@ -181,7 +181,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   `func` reaches `op` through the call at `site`, or holds it (`site` is
   op itself).
   """
-  relation reaches_default_at(func: symbol, operation: symbol, site: instr_id)
+  relation reaches_default_at(func: func_id, operation: symbol, site: instr_id)
 
   rule reaches_default_at(f, op, c) do
     call_instr(f, g, c)
@@ -198,7 +198,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   `op` is reachable with key unset: no preceding put is established, or the call has no
   known instruction position.
   """
-  relation unset_on_the_way(func: symbol, operation: instr_id, key: symbol)
+  relation unset_on_the_way(func: func_id, operation: instr_id, key: symbol)
 
   rule unset_on_the_way(f, op, k) do
     default_of_key(operation: op, key: k)
@@ -218,7 +218,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   `func` sets key on every path to op, so op cannot use table as the dictionary-read
   fallback.
   """
-  relation skips_default(func: symbol, operation: instr_id, table: EtsTable)
+  relation skips_default(func: func_id, operation: instr_id, table: EtsTable)
 
   rule skips_default(f, op, {"named", name}) do
     default_of_key(op, name, k)

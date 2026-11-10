@@ -36,8 +36,8 @@ defmodule Argus.Rules.Analyses.Failure do
   (`exit`).
   """
   relation unhandled_failure(
-             func: symbol,
-             site: symbol,
+             func: func_id,
+             site: instr_id,
              kind: symbol,
              shape: symbol,
              span_end: symbol
@@ -49,8 +49,8 @@ defmodule Argus.Rules.Analyses.Failure do
   output unchecked_result
 
   relation orphan_process(
-             func: symbol,
-             site: symbol,
+             func: func_id,
+             site: instr_id,
              kind: symbol,
              target: symbol,
              callback: func_id
@@ -140,7 +140,7 @@ defmodule Argus.Rules.Analyses.Failure do
   blocks every path to the probe or every caller of `func`. Reachability is not
   pid-flow-specific: an unguarded alternate path also counts.
   """
-  relation probe_raise_escapes(probe: symbol, func: symbol, anchor: symbol)
+  relation probe_raise_escapes(probe: instr_id, func: func_id, anchor: instr_id)
 
   rule probe_raise_escapes(probe, func, anchor) do
     probe_raise.escapes_through(site: probe, func: func, raise: "badarg", first: anchor)
@@ -157,14 +157,26 @@ defmodule Argus.Rules.Analyses.Failure do
   An RPC target is `missing` at that arity or `private`. `site` identifies the RPC;
   `anchor` identifies it or the caller's wrapper call.
   """
-  relation rpc_undefined(func: symbol, anchor: symbol, site: symbol, callee: symbol, why: symbol)
+  relation rpc_undefined(
+             func: func_id,
+             anchor: instr_id,
+             site: instr_id,
+             callee: func_id,
+             why: symbol
+           )
+
   output rpc_undefined
 
   @doc """
   An rpc runs a function of a module whose code Argus has, and the module
   does not define it.
   """
-  relation rpc_to_missing_function(func: symbol, anchor: symbol, rpc: symbol, callee: symbol)
+  relation rpc_to_missing_function(
+             func: func_id,
+             anchor: instr_id,
+             rpc: instr_id,
+             callee: func_id
+           )
 
   rule rpc_to_missing_function(func: func, anchor: anchor, rpc: rpc, callee: callee) do
     rpc_runs(rpc: rpc, callee: callee, module: module, func: func, anchor: anchor)
@@ -173,7 +185,12 @@ defmodule Argus.Rules.Analyses.Failure do
   end
 
   @doc "An rpc runs a function the module defines but does not export."
-  relation rpc_to_private_function(func: symbol, anchor: symbol, rpc: symbol, callee: func_id)
+  relation rpc_to_private_function(
+             func: func_id,
+             anchor: instr_id,
+             rpc: instr_id,
+             callee: func_id
+           )
 
   rule rpc_to_private_function(func: func, anchor: anchor, rpc: rpc, callee: callee) do
     rpc_runs(rpc: rpc, callee: callee, module: module, func: func, anchor: anchor)
@@ -215,14 +232,14 @@ defmodule Argus.Rules.Analyses.Failure do
   transfer. Reads, writes, and tests do not transfer ownership; the process retains the
   resource until exit.
   """
-  relation resource_dropped(func: symbol, site: symbol, api: symbol, drop: symbol)
+  relation resource_dropped(func: func_id, site: instr_id, api: symbol, drop: instr_id)
   output resource_dropped
 
   @doc """
   A function opens a file, socket or port, and a path that returns loses
   the handle without closing it.
   """
-  relation lost_handle(func: symbol, open: symbol, drop: symbol)
+  relation lost_handle(func: func_id, open: instr_id, drop: instr_id)
 
   rule lost_handle(func, open, drop) do
     opens_handle(open, func)
@@ -238,7 +255,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The call at `open`, in `func`, opens a file, socket or port that some
   path from it drops (handle_dropped).
   """
-  relation opens_handle(open: symbol, func: symbol)
+  relation opens_handle(open: instr_id, func: func_id)
 
   rule opens_handle(open, func), do: handle_dropped(id: open, func: func)
 
@@ -246,7 +263,7 @@ defmodule Argus.Rules.Analyses.Failure do
   A returning path drops the opened handle without closing, returning, storing or
   transferring it. Reads, writes, sends and tests alone do not release it.
   """
-  relation loses_handle(open: symbol, drop: symbol)
+  relation loses_handle(open: instr_id, drop: instr_id)
 
   rule loses_handle(open, drop), do: handle_dropped(id: open, drop: drop)
 
@@ -256,7 +273,7 @@ defmodule Argus.Rules.Analyses.Failure do
   A catch-all rescue discards every exception around the program's own
   logic, where it turns a bug into silence.
   """
-  relation swallowed_exception(func: symbol, try: symbol)
+  relation swallowed_exception(func: func_id, try: instr_id)
 
   rule swallowed_exception(func, try) do
     discards_every_exception(try, func)
@@ -283,7 +300,7 @@ defmodule Argus.Rules.Analyses.Failure do
   only pure runtime functions raise ("error_value"), so its caller learns that its
   input was bad, though not how.
   """
-  relation narrowed_rescue(try: symbol, func: symbol, how: symbol)
+  relation narrowed_rescue(try: instr_id, func: func_id, how: symbol)
 
   rule narrowed_rescue(try, func, "release"), do: released_rescue(try, func)
 
@@ -297,7 +314,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The try releases a resource: the runtime's releases, or calls to functions named
   for one that cannot fail to match their arguments.
   """
-  relation released_rescue(try: symbol, func: symbol)
+  relation released_rescue(try: instr_id, func: func_id)
 
   rule released_rescue(try, func), do: try_releases(try, func)
 
@@ -307,7 +324,7 @@ defmodule Argus.Rules.Analyses.Failure do
   end
 
   @doc "A call named for a release whose callee is no release_function, or is unresolved."
-  relation releases_other(try: symbol, func: symbol)
+  relation releases_other(try: instr_id, func: func_id)
 
   rule releases_other(try, func) do
     try_release_call(try, func, call)
@@ -320,7 +337,7 @@ defmodule Argus.Rules.Analyses.Failure do
     not call_instr(func: func, id: call)
   end
 
-  relation narrows_rescue(try: symbol, func: symbol)
+  relation narrows_rescue(try: instr_id, func: func_id)
 
   rule narrows_rescue(try, func), do: narrowed_rescue(try: try, func: func)
 
@@ -328,7 +345,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The try at `try` catches every exception without filtering or
   re-raising (bare_rescue).
   """
-  relation discards_every_exception(try: symbol, func: symbol)
+  relation discards_every_exception(try: instr_id, func: func_id)
 
   rule discards_every_exception(try, func), do: bare_rescue(id: try, func: func)
 
@@ -337,7 +354,7 @@ defmodule Argus.Rules.Analyses.Failure do
   handles expected external failures. Library-generated catch-alls are also excluded
   through `library_written`.
   """
-  relation protects_only_boundaries(try: symbol, func: symbol)
+  relation protects_only_boundaries(try: instr_id, func: func_id)
 
   rule protects_only_boundaries(try, func), do: try_boundary(try, func)
   rule protects_only_boundaries(try, func), do: boundary_through_api(try, func)
@@ -346,7 +363,7 @@ defmodule Argus.Rules.Analyses.Failure do
   Recognize boundary operations through one client API wrapper, such as a helper
   forwarding to gen_statem:stop.
   """
-  relation boundary_through_api(try: symbol, func: symbol)
+  relation boundary_through_api(try: instr_id, func: func_id)
 
   rule boundary_through_api(try, func) do
     try_wrapper_call(id: try, func: func)
@@ -357,7 +374,7 @@ defmodule Argus.Rules.Analyses.Failure do
   Keep the broad-try finding if any protected call is unresolved or is not a recognized
   boundary operation.
   """
-  relation protects_other_call(try: symbol, func: symbol)
+  relation protects_other_call(try: instr_id, func: func_id)
 
   rule protects_other_call(try, func) do
     try_wrapper_call(try, func, call)
@@ -376,7 +393,7 @@ defmodule Argus.Rules.Analyses.Failure do
   A server callback kills a process it neither started nor knows to be supervised,
   potentially bypassing its actual lifecycle owner.
   """
-  relation exit_past_supervisor(func: symbol, exit: symbol, target: symbol, callback: func_id)
+  relation exit_past_supervisor(func: func_id, exit: instr_id, target: symbol, callback: func_id)
 
   rule exit_past_supervisor(func: func, exit: exit, target: target, callback: callback) do
     sends_exit_signal(exit, func, target)
@@ -390,7 +407,7 @@ defmodule Argus.Rules.Analyses.Failure do
   the supervisor will restart: a stop that fights the supervisor.
   """
   relation exit_to_supervised_child(
-             func: symbol,
+             func: func_id,
              exit: instr_id,
              child: symbol,
              callback: func_id
@@ -421,7 +438,7 @@ defmodule Argus.Rules.Analyses.Failure do
 
   @doc "The supervisor that owns an exit's target: evidence on its finding."
   relation exit_target_owner(
-             func: symbol,
+             func: func_id,
              target: symbol,
              supervisor: symbol,
              supervisor_site: symbol
@@ -440,7 +457,7 @@ defmodule Argus.Rules.Analyses.Failure do
   exit/1, represented by target self: it raises locally and remains visible to
   supervision; and a `:normal` reason, which stops no process that does not trap exits.
   """
-  relation sends_exit_signal(exit: symbol, func: symbol, target: symbol)
+  relation sends_exit_signal(exit: instr_id, func: func_id, target: symbol)
 
   rule sends_exit_signal(exit, func, target), do: stopping_exit(exit, func, target)
 
@@ -475,7 +492,7 @@ defmodule Argus.Rules.Analyses.Failure do
   A rescue around :erpc.call unwraps only its :exception errors, so a
   transport failure ({:erpc, :noconnection}) falls through the handler.
   """
-  relation transport_failure_unhandled(func: symbol, try: symbol, call: instr_id)
+  relation transport_failure_unhandled(func: func_id, try: instr_id, call: instr_id)
 
   rule transport_failure_unhandled(func, try, call) do
     guards_erpc_call(try, func, call)
@@ -497,7 +514,7 @@ defmodule Argus.Rules.Analyses.Failure do
   end
 
   @doc "The try guards an :erpc.call at `call` (try_call)."
-  relation guards_erpc_call(try: symbol, func: symbol, call: instr_id)
+  relation guards_erpc_call(try: instr_id, func: func_id, call: instr_id)
 
   rule guards_erpc_call(try, func, call) do
     try_call(id: try, func: func, callee: callee, call: call)
@@ -512,14 +529,14 @@ defmodule Argus.Rules.Analyses.Failure do
   A clause of the handler takes an error tagged :exception: the remote
   function raised, and :erpc re-raises it here.
   """
-  relation unwraps_remote_exception(try: symbol, func: symbol)
+  relation unwraps_remote_exception(try: instr_id, func: func_id)
 
   rule unwraps_remote_exception(try, func) do
     catch_tag(id: try, func: func, class: "error", tag: ":exception")
   end
 
   @doc "A clause names :erpc: it takes the transport failure."
-  relation takes_transport_failure(try: symbol, func: symbol)
+  relation takes_transport_failure(try: instr_id, func: func_id)
 
   rule takes_transport_failure(try, func) do
     catch_tag(id: try, func: func, class: "error", tag: ":erpc")
@@ -529,7 +546,7 @@ defmodule Argus.Rules.Analyses.Failure do
   After comparing :exception the handler reaches a case with no clause
   for some reason: the one it did not name raises there.
   """
-  relation falls_through_after_exception(try: symbol, func: symbol)
+  relation falls_through_after_exception(try: instr_id, func: func_id)
 
   rule falls_through_after_exception(try, func), do: catch_falls_through(try, func, ":exception")
 
@@ -543,7 +560,7 @@ defmodule Argus.Rules.Analyses.Failure do
   An rpc answers a gone node with {:badrpc, _}, and the code matches the
   answer by shape with no clause for it.
   """
-  relation badrpc_unmatched(func: symbol, rpc: symbol, variant: symbol)
+  relation badrpc_unmatched(func: func_id, rpc: instr_id, variant: symbol)
 
   rule badrpc_unmatched(func, rpc, variant) do
     may_answer_badrpc(rpc, func, variant)
@@ -558,7 +575,7 @@ defmodule Argus.Rules.Analyses.Failure do
   An rpc answers a gone node with {:badrpc, _}, and the code tests the
   answer as a boolean, where the tuple is true.
   """
-  relation badrpc_as_true(func: symbol, rpc: symbol, variant: symbol)
+  relation badrpc_as_true(func: func_id, rpc: instr_id, variant: symbol)
 
   rule badrpc_as_true(func, rpc, variant) do
     may_answer_badrpc(rpc, func, variant)
@@ -573,7 +590,7 @@ defmodule Argus.Rules.Analyses.Failure do
   An :erpc call raises when the node is gone, the code tests its answer as
   a boolean, and the raise escapes.
   """
-  relation erpc_raise_in_boolean(func: symbol, rpc: symbol)
+  relation erpc_raise_in_boolean(func: func_id, rpc: instr_id)
 
   rule erpc_raise_in_boolean(func, rpc) do
     erpc_call(rpc, func)
@@ -589,7 +606,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The rpc at `rpc` (`variant`) answers {:badrpc, _} itself when the
   node is gone (badrpc_variant).
   """
-  relation may_answer_badrpc(rpc: symbol, func: symbol, variant: symbol)
+  relation may_answer_badrpc(rpc: instr_id, func: func_id, variant: symbol)
 
   rule may_answer_badrpc(rpc, func, variant) do
     rpc_call(id: rpc, func: func, variant: variant)
@@ -609,7 +626,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The answer is matched by shape in a function that compares nothing to
   :badrpc and has a clause-less exit (rpc_result "case").
   """
-  relation matched_by_shape(rpc: symbol, func: symbol)
+  relation matched_by_shape(rpc: instr_id, func: func_id)
 
   rule matched_by_shape(rpc, func), do: rpc_result(rpc, func, "case")
 
@@ -617,7 +634,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The result is used as a boolean: compared with true/false/nil or returned by a
   predicate named ...?.
   """
-  relation used_as_boolean(rpc: symbol, func: symbol)
+  relation used_as_boolean(rpc: instr_id, func: func_id)
 
   rule used_as_boolean(rpc, func), do: rpc_result(rpc, func, "boolean")
 
@@ -635,7 +652,7 @@ defmodule Argus.Rules.Analyses.Failure do
   end
 
   @doc "An :erpc call that waits for its answer."
-  relation erpc_call(rpc: symbol, func: symbol)
+  relation erpc_call(rpc: instr_id, func: func_id)
 
   rule erpc_call(rpc, func), do: rpc_call(id: rpc, func: func, variant: "erpc")
 
@@ -643,7 +660,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The erpc exception can escape its function and callers under `Escape`. Only covering
   error/erpc handlers count; unrelated tries do not.
   """
-  relation erpc_raise_escapes(rpc: symbol, func: symbol)
+  relation erpc_raise_escapes(rpc: instr_id, func: func_id)
 
   rule erpc_raise_escapes(rpc, func), do: erpc_raise.escapes(rpc, func, "erpc")
 
@@ -716,7 +733,7 @@ defmodule Argus.Rules.Analyses.Failure do
   `wrapper` returns an RPC result without handling failure, directly or through another
   wrapper. Report predicate results at the predicate itself.
   """
-  relation rpc_wrapper(wrapper: symbol, variant: symbol, rpc: symbol)
+  relation rpc_wrapper(wrapper: func_id, variant: symbol, rpc: instr_id)
 
   rule rpc_wrapper(wrapper, variant, rpc) do
     rpc_call(id: rpc, func: wrapper, variant: variant)
@@ -781,7 +798,7 @@ defmodule Argus.Rules.Analyses.Failure do
   end
 
   @doc "The rpc a wrapper's finding names in its frame."
-  relation rpc_wrapped(func: func_id, site: instr_id, rpc: symbol, wrapper: func_id)
+  relation rpc_wrapped(func: func_id, site: instr_id, rpc: instr_id, wrapper: func_id)
   output rpc_wrapped
 
   rule rpc_wrapped(func: caller, site: call, rpc: rpc, wrapper: wrapper) do
@@ -1192,7 +1209,7 @@ defmodule Argus.Rules.Analyses.Failure do
   rule returns_no_failure(c), do: callee_returns(c, "no_return")
 
   @doc "A site unchecked_result or startup already owns is not reported twice."
-  relation reported_elsewhere(site: symbol)
+  relation reported_elsewhere(site: instr_id)
 
   rule reported_elsewhere(site), do: unchecked_result(site: site)
   rule reported_elsewhere(site), do: start_result_owned(site)
@@ -1208,7 +1225,7 @@ defmodule Argus.Rules.Analyses.Failure do
   startup.ignored_start_result already reports discarded start results. Suppress
   duplicate convention findings for the same site.
   """
-  relation start_result_owned(site: symbol)
+  relation start_result_owned(site: instr_id)
 
   rule start_result_owned(site) do
     ignored_error_result(id: site, callee: callee)
@@ -1399,7 +1416,7 @@ defmodule Argus.Rules.Analyses.Failure do
     own.reaches(c, f)
   end
 
-  relation in_owner(func: symbol, table: symbol)
+  relation in_owner(func: func_id, table: symbol)
 
   rule in_owner(f, t) do
     always_holds_table(t, m)

@@ -8,14 +8,14 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
 
   use Herbrand.Rules
 
-  relation unhandled_exit_signal(mod: symbol, kind: symbol, witness: symbol)
+  relation unhandled_exit_signal(mod: symbol, kind: symbol, witness: func_id)
   output unhandled_exit_signal
 
   @doc """
   A trapping server defines no handle_info for EXIT messages. This heuristic counts any
   handle_info arity as a handler.
   """
-  relation exit_without_handler(mod: symbol, trap: symbol)
+  relation exit_without_handler(mod: symbol, trap: func_id)
 
   rule exit_without_handler(mod, trap) do
     module_traps(trap, mod)
@@ -160,7 +160,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   A trap outside behaviour-managed process stacks, including manual spawn/proc_lib
   loops. Exclude gen_statem; its mailbox is handled through state callbacks.
   """
-  relation trap_loop_candidate(func: symbol)
+  relation trap_loop_candidate(func: func_id)
 
   rule trap_loop_candidate(func) do
     trap_exit(func: func, mod: mod)

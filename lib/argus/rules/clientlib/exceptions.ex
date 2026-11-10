@@ -7,11 +7,11 @@ defmodule Argus.Rules.Clientlib.Exceptions do
 
   use Herbrand.Rules
 
-  relation catches_class(func: symbol, class: symbol)
+  relation catches_class(func: func_id, class: symbol)
 
   rule catches_class(func, class), do: site_catches_class(func: func, class: class)
 
-  relation site_catches_class(id: symbol, func: symbol, class: symbol)
+  relation site_catches_class(id: instr_id, func: func_id, class: symbol)
 
   rule site_catches_class(id, func, class) do
     catch_total(id, func, class)
@@ -27,7 +27,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   `try_covers` excludes code after try_end. Erlang catch expressions accept every
   class.
   """
-  relation covered_by_catch(call: instr_id, func: symbol, try_site: symbol, class: symbol)
+  relation covered_by_catch(call: instr_id, func: func_id, try_site: instr_id, class: symbol)
 
   rule covered_by_catch(call: call, func: f, try_site: t, class: class) do
     try_covers(id: t, func: f, call: call, kind: "try")
@@ -44,7 +44,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   restrictions are allowed. An untested class accepts all classes, and query `*` asks
   whether anything is handled. After-only and re-raise-only handlers do not qualify.
   """
-  relation try_takes(id: symbol, class: symbol)
+  relation try_takes(id: instr_id, class: symbol)
 
   rule try_takes(id, class) do
     catch_class(id: id, class: class)
@@ -62,7 +62,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   Handlers accepting badarg/ArgumentError: general error handlers, matching reason
   tags, or Erlang catch expressions. A rescue for another error type does not qualify.
   """
-  relation rescues_argument_error(func: symbol)
+  relation rescues_argument_error(func: func_id)
 
   rule rescues_argument_error(f), do: catches_class(f, "error")
   rule rescues_argument_error(f), do: catch_tag(func: f, class: "error", tag: "ArgumentError")
@@ -93,7 +93,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   class. Erlang catch expressions cover every raise. `catch_tag` over-approximates
   tags, so unrelated comparisons may suppress escape findings.
   """
-  relation handler_takes(id: symbol, func: symbol, raise: symbol)
+  relation handler_takes(id: instr_id, func: func_id, raise: symbol)
 
   rule handler_takes(t, f, r) do
     raise_class(r, c)
@@ -117,7 +117,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   The call is covered by a try that catches raise. Require try_covers for this site; an
   unrelated try in the same function does not count.
   """
-  relation site_takes(call: instr_id, func: symbol, raise: symbol)
+  relation site_takes(call: instr_id, func: func_id, raise: symbol)
 
   rule site_takes(c, f, r) do
     try_covers(id: t, func: f, call: c)
@@ -129,7 +129,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   function-wide answer, for an edge that has no call to hold a try
   against.
   """
-  relation takes_somewhere(func: symbol, raise: symbol)
+  relation takes_somewhere(func: func_id, raise: symbol)
 
   rule takes_somewhere(f, r), do: handler_takes(func: f, raise: r)
 end

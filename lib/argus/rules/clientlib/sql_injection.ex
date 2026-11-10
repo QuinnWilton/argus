@@ -7,7 +7,7 @@ defmodule Argus.Rules.Clientlib.SqlInjection do
 
   use Herbrand.Rules
 
-  relation unsafe_sql_input(id: symbol, func: symbol, context: symbol)
+  relation unsafe_sql_input(id: instr_id, func: func_id, context: symbol)
 
   rule unsafe_sql_input(id, func, context) do
     sql_input(id: id, func: func, context: context, param: param)
@@ -20,7 +20,7 @@ defmodule Argus.Rules.Clientlib.SqlInjection do
     not sql_call_input_safe(id: id, func: func, callee: callee, context: context, param: param)
   end
 
-  relation sql_injection(id: symbol, func: symbol, context: symbol)
+  relation sql_injection(id: instr_id, func: func_id, context: symbol)
   output sql_injection
 
   rule sql_injection(id, func, context) do

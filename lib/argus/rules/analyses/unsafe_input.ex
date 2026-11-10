@@ -43,8 +43,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   request-handler call path.
   """
   relation request_reached_sink(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              entry: func_id,
              kind: symbol,
              evidence: symbol
@@ -73,7 +73,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     not other_source(id)
   end
 
-  relation config_candidate(id: symbol, evidence: symbol)
+  relation config_candidate(id: instr_id, evidence: symbol)
 
   rule config_candidate(id, evidence) do
     sink(id: id, func: func, kind: kind)
@@ -87,7 +87,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   call_arg_derived (closures' captures and handed elements included). Unlike
   sink_flow_reaches, no template is skipped: a wider chain asks more sources.
   """
-  relation config_chain(func: symbol, pos: number, id: instr_id)
+  relation config_chain(func: func_id, pos: number, id: instr_id)
 
   rule config_chain(f, p, id) do
     config_candidate(id: id)
@@ -122,7 +122,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   its arguments in Dependence, so a fresh value (`make_ref/0`) beside the config is not
   seen either.
   """
-  relation other_source(id: symbol)
+  relation other_source(id: instr_id)
 
   rule other_source(id) do
     config_candidate(id: id)
@@ -182,7 +182,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     sink_arg_derived(id: id, func: f, arg_pos: 0, param_pos: p)
   end
 
-  relation call_param_followed(caller: symbol, callee: symbol, pos: number, param: symbol)
+  relation call_param_followed(caller: func_id, callee: func_id, pos: number, param: symbol)
 
   rule call_param_followed(caller: c, callee: g, pos: k, param: to_string(q)) do
     config_chain(func: g, pos: k)
@@ -194,7 +194,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   ([:safe], preventing new atoms but not unsafe use of decoded terms), or dynamic.
   Other sink kinds leave it empty.
   """
-  relation sink(id: symbol, func: symbol, api: symbol, kind: symbol, safety: symbol)
+  relation sink(id: instr_id, func: func_id, api: symbol, kind: symbol, safety: symbol)
 
   rule sink(id: id, func: func, api: api, kind: kind, safety: safety) do
     sink_call(id: id, func: func, api: api, kind: kind, safety: safety)
@@ -207,7 +207,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   can invalidate an existing-atom bound. Include only deserialization classes capable
   of creating atoms or funs.
   """
-  relation sink_call(id: symbol, func: symbol, api: symbol, kind: symbol, safety: symbol)
+  relation sink_call(id: instr_id, func: func_id, api: symbol, kind: symbol, safety: symbol)
 
   rule sink_call(id: id, func: func, api: api, kind: "atom", safety: "") do
     unsafe_atom_creation(id, func, api)
@@ -248,7 +248,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   lower tier (artifact_decode). A gate the server's own key makes
   (server_authored_bytes) is already no sink.
   """
-  relation secret_gated_decode(id: symbol, func: symbol, api: symbol, safety: symbol)
+  relation secret_gated_decode(id: instr_id, func: func_id, api: symbol, safety: symbol)
   output secret_gated_decode
 
   rule secret_gated_decode(id: id, func: func, api: api, safety: safety) do
@@ -265,7 +265,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   whose every caller hands it one at that parameter (one hop; a capture or a fun
   reference is a caller that hands nothing known).
   """
-  relation server_authored_bytes(id: symbol, func: symbol)
+  relation server_authored_bytes(id: instr_id, func: func_id)
 
   rule server_authored_bytes(id, func) do
     unsafe_deserialization(id: id, func: func)
@@ -283,7 +283,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Argument `pos` of the call `id` is exactly an authenticated payload its own function
   received (decoded_bytes_value: a join with any other value has no row).
   """
-  relation authenticated_arg(id: symbol, func: symbol, pos: number)
+  relation authenticated_arg(id: instr_id, func: func_id, pos: number)
 
   rule authenticated_arg(id, func, pos) do
     decoded_bytes_value(id: id, func: func, pos: pos, param: -1, callee: api, path: path)
@@ -302,7 +302,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   @doc "A deserialization's bytes are exactly parameter `pos` of its function."
-  relation decoded_param(func: symbol, pos: number)
+  relation decoded_param(func: func_id, pos: number)
 
   rule decoded_param(f, q) do
     unsafe_deserialization(id: id, func: f)
@@ -310,7 +310,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     q >= 0
   end
 
-  relation unauthenticated_caller(func: symbol, pos: number)
+  relation unauthenticated_caller(func: func_id, pos: number)
 
   rule unauthenticated_caller(f, q) do
     decoded_param(f, q)
@@ -330,7 +330,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   envelopes can be returned unchanged, but their payload cannot be reused unchecked.
   Validation does not undo atom creation, and compressed ETF is reported independently.
   """
-  relation inert_decoded_term(id: symbol, func: symbol)
+  relation inert_decoded_term(id: instr_id, func: func_id)
 
   rule inert_decoded_term(id, func) do
     unsafe_deserialization(id: id, func: func, safety: "atoms_only")
@@ -345,7 +345,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   helpers and callers hand its shell or interpreter literal arguments, or `mix` a
   task that runs no code (`command_fixed`).
   """
-  relation bounded_sink_input(id: instr_id, func: symbol, kind: symbol)
+  relation bounded_sink_input(id: instr_id, func: func_id, kind: symbol)
 
   rule bounded_sink_input(id, func, "command") do
     sink_call(id: id, func: func, kind: "command")
@@ -388,13 +388,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   @doc "The argument a decoding sink reads its bytes from."
-  relation decoded_input(id: symbol, func: symbol, pos: number)
+  relation decoded_input(id: instr_id, func: func_id, pos: number)
 
   rule decoded_input(id, func, 0), do: unsafe_deserialization(id: id, func: func)
   rule decoded_input(id, func, pos), do: unsafe_decompression(id: id, func: func, data_pos: pos)
 
   @doc "Something other than a literal-fed parameter reaches the decoded argument."
-  relation varying_input(id: symbol)
+  relation varying_input(id: instr_id)
 
   rule varying_input(id) do
     decoded_input(id, func, pos)
@@ -458,7 +458,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   @doc "Every call from `caller` to `callee` hands it a literal at `param`."
-  relation literal_call(caller: symbol, callee: func_id, param: symbol)
+  relation literal_call(caller: func_id, callee: func_id, param: symbol)
 
   rule literal_call(c, f, p) do
     literal_fed_candidate(f, p)
@@ -473,7 +473,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   The argument a decompression reads: the compressed data, not the
   zstream `inflate/2` takes first (which lives in the handler's state).
   """
-  relation sink_data_arg(id: symbol, func: symbol, pos: number)
+  relation sink_data_arg(id: instr_id, func: func_id, pos: number)
 
   rule sink_data_arg(id, func, pos), do: unsafe_decompression(id: id, func: func, data_pos: pos)
 
@@ -670,8 +670,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   deduplication, where adjacent would otherwise sort before flow.
   """
   relation reached_by_request(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              entry: func_id,
              kind: symbol,
              evidence: symbol
@@ -736,7 +736,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   is classified as `rendered`.
   """
   relation sink_flow_seed(func: func_id, pos: number, target: instr_id)
-  relation sink_flow_reaches(func: symbol, pos: number, target: instr_id)
+  relation sink_flow_reaches(func: func_id, pos: number, target: instr_id)
 
   rule sink_flow_reaches(f, p, t), do: sink_flow_seed(f, p, t)
 
@@ -768,7 +768,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Template name and assigns travel together through parameters np and ap. Follow
   functions that forward both to the template dispatcher.
   """
-  relation named_flow(func: symbol, ap: number, np: number, target: instr_id, name: symbol)
+  relation named_flow(func: func_id, ap: number, np: number, target: instr_id, name: symbol)
 
   rule named_flow(func: f, ap: ap, np: 1 - ap, target: t, name: name) do
     call_arg_derived(caller: f, callee: g, arg_pos: 0, param_pos: ap)
@@ -856,8 +856,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   evidence is a path (graded_by_reads).
   """
   relation sink_reachable(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              api: symbol,
              sink: symbol,
              entry: func_id,
@@ -893,7 +893,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   classified as reading stored data at confidence at least 0.7. Proven flow and
   rendered-assigns evidence are not regraded.
   """
-  relation graded_by_reads(func: symbol, evidence: symbol, source: symbol, permille: number)
+  relation graded_by_reads(func: func_id, evidence: symbol, source: symbol, permille: number)
 
   rule graded_by_reads(func: func, evidence: evidence, source: "", permille: 0) do
     request_reached_sink(func: func, evidence: evidence)
@@ -934,7 +934,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Function-level priors cannot distinguish multiple sink sites in one function. Do not
   re-tier those sites.
   """
-  relation several_sinks(func: symbol)
+  relation several_sinks(func: func_id)
 
   rule several_sinks(func) do
     sink(id: a, func: func)
@@ -948,7 +948,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Report caller-controlled sinks here only when no request reaches them, avoiding
   duplicates. Include external parameter flow and deserialization without :safe.
   """
-  relation exposed_sink(id: symbol, func: symbol, api: symbol, sink: symbol, safety: symbol)
+  relation exposed_sink(id: instr_id, func: func_id, api: symbol, sink: symbol, safety: symbol)
 
   rule exposed_sink(id: id, func: func, api: api, sink: s, safety: safety) do
     sink(id: id, func: func, api: api, kind: s, safety: safety)
@@ -961,7 +961,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   findings also require caller-derived arguments. Deserialization remains eligible
   independently.
   """
-  relation exposed_to_callers(id: symbol, func: symbol)
+  relation exposed_to_callers(id: instr_id, func: func_id)
 
   rule exposed_to_callers(id, func) do
     sink_call(id: id, func: func, kind: "code")
@@ -993,8 +993,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   relation sink_without_request_path(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              api: symbol,
              sink: symbol,
              source: symbol,
@@ -1067,7 +1067,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   subprocess and decompression sinks name "a caller's input". Export reach keeps the
   weaker finding for every other code sink.
   """
-  relation code_fed(id: symbol)
+  relation code_fed(id: instr_id)
 
   rule code_fed(id) do
     exposed_sink(id: id, sink: "code")
@@ -1075,8 +1075,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   relation code_caller_fed(
-             id: symbol,
-             func: symbol,
+             id: instr_id,
+             func: func_id,
              api: symbol,
              sink: symbol,
              source: symbol,
@@ -1221,7 +1221,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   the message of one call goes to that call's server, not to every server the client
   calls.
   """
-  relation message_param(client: symbol, pos: symbol, callback: func_id)
+  relation message_param(client: func_id, pos: symbol, callback: func_id)
 
   rule message_param(f, to_string(p), h) do
     call_arg_param(id: id, func: f, arg_pos: 1, param_pos: p)
@@ -1244,7 +1244,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     function_def(func: h, mod: m, name: "handle_info", arity: 2)
   end
 
-  relation sent_param(id: symbol, func: symbol, param: number)
+  relation sent_param(id: instr_id, func: func_id, param: number)
 
   rule sent_param(id, f, p), do: send_arg_param(id, f, p)
 
@@ -1258,7 +1258,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   callback module of a points-to resolves its target to (a pid the client
   was handed or started).
   """
-  relation site_server(id: instr_id, func: symbol, kind: symbol, mod: symbol)
+  relation site_server(id: instr_id, func: func_id, kind: symbol, mod: symbol)
 
   rule site_server(id: id, func: f, kind: "call", mod: m) do
     sync_call_site(id: id, caller_func: f, callee_mod: m)
@@ -1579,7 +1579,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   say. Known limits: an option that makes a program run another (option injection),
   and an `env:` entry such as `LD_PRELOAD`, are not arguments that say what runs here.
   """
-  relation command_arg(id: symbol, pos: number)
+  relation command_arg(id: instr_id, pos: number)
 
   rule command_arg(id, 0) do
     code_execution(id: id, api: api)
@@ -1597,7 +1597,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   literals, and what the environment and the configuration answer (Dependence reads a
   lookup as made of nothing). No request data, and no other source, reaches what runs.
   """
-  relation fixed_command_path(id: symbol, evidence: symbol)
+  relation fixed_command_path(id: instr_id, evidence: symbol)
 
   rule fixed_command_path(id, evidence) do
     sink(id: id, func: func, kind: "command")
@@ -1610,7 +1610,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Something reaches what the subprocess runs: a parameter, a call's or a shared-state
   operation's result (Dependence's sources), or an unresolved fun's result.
   """
-  relation command_varies(id: symbol)
+  relation command_varies(id: instr_id)
 
   rule command_varies(id) do
     command_arg(id, pos)
@@ -1684,7 +1684,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   no allocation. A value prior that re-tiers the deserialization re-tiers what it says
   of the compressed form with it: priors move findings, and never add one.
   """
-  relation unsafe_decode_reported(id: symbol)
+  relation unsafe_decode_reported(id: instr_id)
 
   rule unsafe_decode_reported(id) do
     sink(id: id, kind: "deserialization", safety: safety)
@@ -1719,7 +1719,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   where no export's does, it calls into the sink's function within six calls (`calls`),
   a path that says nothing of the data.
   """
-  relation sink_export(sink: symbol, export: func_id, via: symbol)
+  relation sink_export(sink: instr_id, export: func_id, via: symbol)
   output sink_export
 
   rule sink_export(id, e, via) do
@@ -1728,7 +1728,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   @doc "The candidate frames. An exported sink function already serves as its own anchor."
-  relation export_frame(sink: symbol, export: func_id, via: symbol)
+  relation export_frame(sink: instr_id, export: func_id, via: symbol)
 
   rule export_frame(id, e, "input") do
     exposed_sink(id: id, func: func)
@@ -1771,7 +1771,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   The exports listed with a code sink a caller's input reaches (code_caller_fed), whose
   finding stands in for the sink_without_request_path one.
   """
-  relation code_caller_export(sink: symbol, export: func_id, via: symbol)
+  relation code_caller_export(sink: instr_id, export: func_id, via: symbol)
   output code_caller_export
 
   rule code_caller_export(id, e, via) do
@@ -1783,7 +1783,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   An export at least one call above the exposed sink's function, within
   the walk's six calls.
   """
-  relation sink_export_reach(sink: symbol, export: func_id)
+  relation sink_export_reach(sink: instr_id, export: func_id)
 
   rule sink_export_reach(id, e) do
     exposed_sink(id: id, func: func)
@@ -1795,7 +1795,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Suppress redundant evidence frames for exports forwarding to a higher arity of
   themselves, such as default-argument wrappers, when that arity is already listed.
   """
-  relation forwards_to_listed_arity(sink: symbol, export: func_id, via: symbol)
+  relation forwards_to_listed_arity(sink: instr_id, export: func_id, via: symbol)
 
   rule forwards_to_listed_arity(id, e, via) do
     export_frame(id, e, via)
@@ -1840,7 +1840,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Each request starts a child under an uncapped dynamic supervisor without waiting for
   completion, allowing processes to accumulate.
   """
-  relation unbounded_request_child(supervisor: symbol, child: symbol, via: symbol, kind: symbol)
+  relation unbounded_request_child(supervisor: symbol, child: symbol, via: func_id, kind: symbol)
 
   rule unbounded_request_child(supervisor: sup, child: child, via: via, kind: kind) do
     starts_child(via, sup, child)
@@ -1853,7 +1853,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation unbounded_children_from_request(
              supervisor: symbol,
              child: symbol,
-             via: symbol,
+             via: func_id,
              kind: symbol
            )
 
@@ -1864,7 +1864,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   @doc "`via` starts a `child` under the dynamic supervisor `sup`."
-  relation starts_child(via: symbol, supervisor: symbol, child: symbol)
+  relation starts_child(via: func_id, supervisor: symbol, child: symbol)
 
   rule starts_child(via, sup, child), do: dynamic_child(sup, child, via)
 
@@ -1907,7 +1907,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   The request bounds child lifetime by enumerating a task stream itself or waiting for
   the child's :DOWN. Live children are then bounded by active callers.
   """
-  relation waits_for_child(via: symbol, child: symbol)
+  relation waits_for_child(via: func_id, child: symbol)
 
   rule waits_for_child(via, child), do: stream_only(via, child)
 

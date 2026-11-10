@@ -14,7 +14,7 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
              supervisor: symbol,
              child: symbol,
              reason: symbol,
-             site: symbol,
+             site: instr_id,
              supervisor_site: symbol
            )
 
@@ -28,7 +28,7 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
              supervisor: symbol,
              child: symbol,
              reason: symbol,
-             stop: symbol
+             stop: instr_id
            )
 
   rule normal_stop_of_permanent_child(supervisor: sup, child: child, reason: reason, stop: stop) do
@@ -52,7 +52,7 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
   A runtime callback returns a literal stop reason. Exclude terminate returns and init
   failures: the latter never create a child for supervision to restart.
   """
-  relation stops_itself(child: symbol, stop: symbol, reason: symbol)
+  relation stops_itself(child: symbol, stop: instr_id, reason: symbol)
 
   rule stops_itself(child, stop, reason) do
     function_def(func: func, mod: child, name: name)
