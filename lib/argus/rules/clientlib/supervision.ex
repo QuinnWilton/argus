@@ -90,16 +90,16 @@ defmodule Argus.Rules.Clientlib.Supervision do
   shorthand module's child_spec. A known map lacking restart uses permanent.
   Task.Supervisor task starts use API options instead and have no row here.
   """
-  relation dynamic_restart(supervisor: symbol, child: symbol, caller: func_id, restart: symbol)
+  relation dynamic_restart(supervisor: symbol, child: symbol, caller: func_id, restart: symbol),
+    prefer: [by: [:supervisor, :child, :caller]]
 
   rule dynamic_restart(supervisor: sup, child: child, caller: f, restart: restart) do
     dynamic_child_restart(supervisor: sup, child_mod: child, caller_func: f, restart: restart)
   end
 
-  rule dynamic_restart(supervisor: sup, child: child, caller: f, restart: restart) do
+  rule dynamic_restart(supervisor: sup, child: child, caller: f, restart: restart), tier: 1 do
     dynamic_child(sup, child, f)
     child != "Task"
-    not dynamic_child_restart(supervisor: sup, child_mod: child, caller_func: f)
     own_restart(supervisor: sup, child: child, at: f, restart: restart)
   end
 
