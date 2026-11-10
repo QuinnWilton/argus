@@ -8,7 +8,8 @@ defmodule Mix.Tasks.Argus.Corpus do
       mix argus.corpus fetch          # clone and compile every pair, ahead of a test run
       mix argus.corpus tally          # every finding title, counted across all checkouts
       mix argus.corpus tally --title "owner may be restarting"   # the rows behind one title
-      mix argus.corpus diff           # every finding moved since the baseline, by title
+      mix argus.corpus diff           # every finding moved since this worktree's baseline
+      mix argus.corpus diff --base main   # ... since the baseline recorded for a commit
       mix argus.corpus accept         # take the findings as they are now as the baseline
 
   `fetch` is what `Argus.CorpusTest` does lazily; running it first keeps
@@ -20,14 +21,54 @@ defmodule Mix.Tasks.Argus.Corpus do
   checkout once, `ARGUS_CORPUS_JOBS` at a time (`Argus.Corpus.jobs/0`),
   and its output does not depend on which finishes first.
 
-  `diff` is the same check made exact: every finding added or removed
-  since each checkout's baseline (`Argus.Corpus.Baseline`), the one the
-  first run recorded or `accept` last took. The corpus test says the
-  same in brief after each run. Take a baseline before changing a rule,
-  and `diff` after says what the change did to every tree, not only to
-  the pairs it was written for; `accept` once those moves are the
-  intended ones. `ARGUS_CORPUS_ONLY` narrows all three to some pairs'
-  checkouts.
+  ## diff
+
+  `diff` is the same check made exact, against each checkout's baseline
+  (`Argus.Corpus.Baseline`). It prints, by analysis and title:
+
+  - `+` every finding added and `-` every finding removed, with its
+    checkout, function and line;
+  - `~` every finding that is the same one (analysis, title, severity,
+    function and line) with another detail, label, help or related
+    frames, and under it the lines that went (`-`) and came (`+`);
+  - a `not verified` section naming each checkout the diff cannot speak
+    for, and why: an analysis degraded in the run (its findings are
+    compared on neither side), the checkout could not be analyzed, or it
+    has no baseline to compare with.
+
+  The task fails when anything is not verified. `--allow-degraded` lets
+  degraded analyses pass (they are still listed); nothing lets the
+  others pass. The line saying no finding moved is printed only when
+  none did and everything was verified. A baseline recorded before
+  details were kept still loads: its findings are reported added or
+  removed, never changed, and the diff says so once.
+
+  ## Baselines
+
+  Take a baseline before changing a rule, and `diff` after says what the
+  change did to every tree, not only to the pairs it was written for;
+  `accept` once those moves are the intended ones. A baseline is kept
+  in two places:
+
+  - per argus worktree, beside each checkout
+    (`<checkout>/.argus/baseline-<worktree>`): what a plain `diff`
+    compares with, recorded by a checkout's first run and by `accept`;
+  - per argus commit, when the tree is clean (nothing uncommitted or
+    untracked, no `ARGUS_ROUX_PATH`), under
+    `<corpus root>/.baselines/<commit>/<environment>/`, shared by every
+    worktree: what `diff --base REV` compares with. `<environment>` is
+    the Elixir and OTP release and the Mix environment.
+
+  So a new worktree needs no `accept` of its own to see what its change
+  moved: `mix argus.corpus diff --base main` compares with what a clean
+  checkout of `main` recorded, and fails, saying how to record it, when
+  none did. `accept` and `diff --base` do not move each other's
+  baselines: `--base` records nothing.
+
+  ## Narrowing
+
+  `ARGUS_CORPUS_ONLY` narrows `fetch`, `tally`, `diff` and `accept` to
+  some pairs' checkouts (substrings of an issue's name, comma-separated).
 
   Every checkout's graph is kept in its manifest, over the shared blob
   store (`Argus.Corpus.manifest/1`); `argus gc` collects the store (the
@@ -36,10 +77,12 @@ defmodule Mix.Tasks.Argus.Corpus do
 
   use Mix.Task
 
-  @usage "usage: mix argus.corpus fetch | tally [--title SUBSTRING] | diff | accept"
+  @usage "usage: mix argus.corpus fetch | tally [--title SUBSTRING] | " <>
+           "diff [--base REV] [--allow-degraded] | accept"
 
   alias Argus.Corpus
   alias Argus.Corpus.Baseline
+  alias Argus.Corpus.BaselineError
 
   @impl Mix.Task
   def run(args) do
@@ -52,8 +95,8 @@ defmodule Mix.Tasks.Argus.Corpus do
       ["tally" | rest] ->
         tally(rest)
 
-      ["diff"] ->
-        diff()
+      ["diff" | rest] ->
+        diff(rest)
 
       ["accept"] ->
         accept()
@@ -64,6 +107,8 @@ defmodule Mix.Tasks.Argus.Corpus do
       _ ->
         Mix.raise(@usage)
     end
+  rescue
+    error in BaselineError -> Mix.raise("argus: " <> Exception.message(error))
   end
 
   defp fetch do
@@ -80,60 +125,117 @@ defmodule Mix.Tasks.Argus.Corpus do
     :ok
   end
 
-  defp diff do
-    changed =
-      for {co, entries, degraded} <- analyzed_entries(),
-          changes = Baseline.compare(co, entries, degraded),
-          moved?(co, changes),
-          do: {co, changes}
+  defp diff(args) do
+    {opts, rest, invalid} =
+      OptionParser.parse(args, strict: [base: :string, allow_degraded: :boolean])
 
-    case Baseline.report(changed, rows: true) do
-      [] -> Mix.shell().info("argus: no finding moved since the baseline")
-      lines -> Enum.each(lines, &Mix.shell().info(&1))
+    if rest != [] or invalid != [], do: Mix.raise(@usage)
+
+    # Resolved before anything is analyzed: a base with no baseline fails
+    # in a second, not after the run.
+    {source, against} =
+      case Keyword.get(opts, :base) do
+        nil ->
+          {[commit: commit_dir(:quiet)], "the baseline"}
+
+        rev ->
+          dir = Baseline.base_dir!(rev, environment())
+          {[base: dir], "the baseline of #{rev} (#{Path.basename(Path.dirname(dir))})"}
+      end
+
+    outcomes =
+      for {co, result} <- analyzed() do
+        case result do
+          {:ok, records, degraded} ->
+            options = [degraded: degraded] ++ source
+            {co, {Baseline.compare(co, records, options), degraded}}
+
+          {:error, why} ->
+            {co, {:error, why}}
+        end
+      end
+
+    conclude(Baseline.summary(outcomes, against: against), opts)
+  end
+
+  @doc false
+  # Prints a diff's summary, and fails when something in it was not
+  # verified: a degraded analysis unless `allow_degraded`, anything else
+  # always. A diff that could not look is not one that found nothing.
+  @spec conclude(Baseline.summary(), keyword()) :: :ok
+  def conclude(%{lines: lines, unverified: unverified}, opts) do
+    Enum.each(lines, &Mix.shell().info(&1))
+    allow? = Keyword.get(opts, :allow_degraded, false)
+
+    case Enum.reject(unverified, fn {_name, _reason, degraded?} -> degraded? and allow? end) do
+      [] ->
+        :ok
+
+      failing ->
+        hint =
+          if Enum.all?(failing, &elem(&1, 2)),
+            do: " (--allow-degraded passes degraded analyses)",
+            else: ""
+
+        Mix.raise("argus: #{length(failing)} corpus comparison(s) not verified" <> hint)
     end
   end
-
-  defp moved?(co, {:recorded, count}) do
-    Mix.shell().info("#{co.name}: no baseline; recorded its #{count} finding(s) as one")
-    false
-  end
-
-  defp moved?(co, {:unrecorded, degraded}) do
-    Mix.shell().error("#{co.name}: no baseline, and #{inspect(degraded)} degraded; none recorded")
-    false
-  end
-
-  defp moved?(_co, %{added: added, removed: removed}), do: added != [] or removed != []
 
   # A run in which an analysis degraded reported nothing for it: taking
   # it would record its findings as gone.
   defp accept do
-    accepted = for {co, entries, []} <- analyzed_entries(), do: {co, entries}
-    Enum.each(accepted, fn {co, entries} -> Baseline.write!(co, entries) end)
+    commit = commit_dir(:say)
+
+    accepted =
+      for {co, {:ok, records, []}} <- analyzed() do
+        Baseline.write!(co, records, commit: commit)
+      end
+
     Mix.shell().info("argus: took #{length(accepted)} checkout(s)' findings as the baseline")
+
+    case commit do
+      nil -> :ok
+      dir -> Mix.shell().info("argus: and as this commit's, in #{dir}")
+    end
   end
 
-  # Each selected checkout's entries, and the analyses that degraded in
-  # its run, said here (`Baseline.compare/3` leaves them out); one that
-  # cannot be analyzed is said and left out, its baseline untouched.
-  defp analyzed_entries do
+  defp environment, do: Baseline.environment(Mix.env())
+
+  # Where this tree's baselines are also kept, for every worktree at its
+  # commit; nil when the tree is not a commit's, which `accept` says.
+  defp commit_dir(say) do
+    case Baseline.commit() do
+      {:ok, sha} ->
+        Baseline.commit_dir(sha, environment())
+
+      {:dirty, why} ->
+        if say == :say do
+          Mix.shell().info("argus: #{why}: the baseline is recorded for this worktree alone")
+        end
+
+        nil
+    end
+  end
+
+  # Each checkout's records and the analyses that degraded in its run, or
+  # why it could not be analyzed; one this machine cannot build is said
+  # and left out, its baseline untouched.
+  defp analyzed do
     Corpus.selected()
     |> Corpus.checkouts()
     |> Corpus.analyze_all(fn
-      {:ok, results} -> {:ok, Map.take(results, [:findings, :degraded])}
-      other -> other
+      co, {:ok, results} -> {:ok, Baseline.records(co, results), Baseline.degraded(results)}
+      _co, other -> other
     end)
     |> Enum.flat_map(fn
-      {co, {:ok, results}} ->
-        degraded = Baseline.degraded(results)
-
+      {co, {:ok, _records, degraded} = result} ->
         if degraded != [] do
           Mix.shell().error(
             "#{co.name}: #{inspect(degraded)} degraded; their findings are not compared"
           )
         end
 
-        [{co, Baseline.entries(co, results), degraded}]
+        [{co, result}]
 
       {co, {:skip, why}} ->
         Mix.shell().info("#{co.name}: skipped, #{why}")
@@ -141,7 +243,7 @@ defmodule Mix.Tasks.Argus.Corpus do
 
       {co, {:error, why}} ->
         Mix.shell().error("#{co.name}: #{format_error(why)}")
-        []
+        [{co, {:error, format_error(why)}}]
     end)
   end
 

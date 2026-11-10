@@ -343,14 +343,17 @@ defmodule Argus.Corpus do
   @spec manifest(checkout()) :: Path.t()
   def manifest(%{dir: dir}), do: Path.join([dir, ".argus", "manifest-" <> worktree()])
 
+  @doc "The argus checkout this code was built from: the directory holding its `mix.exs`."
+  @spec source_root() :: Path.t()
+  def source_root, do: Path.expand("../..", __DIR__)
+
   @doc """
   This argus worktree, as a manifest's name says it: the first 16 hex
   digits of the SHA-256 of the directory it was built from.
   """
   @spec worktree() :: String.t()
   def worktree do
-    root = Path.expand("../..", __DIR__)
-    :sha256 |> :crypto.hash(root) |> Base.encode16(case: :lower) |> binary_part(0, 16)
+    :sha256 |> :crypto.hash(source_root()) |> Base.encode16(case: :lower) |> binary_part(0, 16)
   end
 
   @doc """
@@ -433,9 +436,13 @@ defmodule Argus.Corpus do
     |> Enum.uniq_by(fn {co, _pair, _side} -> co.name end)
   end
 
+  @typedoc "What analyzing one checkout came to."
+  @type result :: {:ok, Argus.Findings.t()} | {:skip, String.t()} | {:error, term()}
+
   @doc """
   `analyze/2` over each of `checkouts` (as `checkouts/1` returns them),
-  `jobs/0` at a time; `{checkout, reduce.(result)}` in input order.
+  `jobs/0` at a time; `{checkout, reduce.(result)}` in input order. A
+  `reduce` of two arguments is given the checkout first.
 
   `reduce` runs in the task that analyzed the checkout, so only what it
   keeps crosses back: the findings of a large tree are megabytes of
@@ -443,9 +450,9 @@ defmodule Argus.Corpus do
   """
   @spec analyze_all(
           [{checkout(), pair(), :pre | :fix}],
-          ({:ok, Argus.Findings.t()} | {:skip, String.t()} | {:error, term()} -> result)
-        ) :: [{checkout(), result}]
-        when result: term()
+          (result() -> reduced) | (checkout(), result() -> reduced)
+        ) :: [{checkout(), reduced}]
+        when reduced: term()
   def analyze_all(checkouts, reduce \\ & &1) do
     # Every checkout reads its callees' specs from this VM's code path:
     # its directories are stamped once for them all.
@@ -456,7 +463,11 @@ defmodule Argus.Corpus do
     checkouts
     |> Enum.with_index()
     |> Task.async_stream(
-      fn {{co, pair, side}, index} -> {index, co, reduce.(analyze(pair, side, opts))} end,
+      fn {{co, pair, side}, index} ->
+        result = analyze(pair, side, opts)
+        reduced = if is_function(reduce, 2), do: reduce.(co, result), else: reduce.(result)
+        {index, co, reduced}
+      end,
       max_concurrency: jobs(),
       ordered: false,
       timeout: :infinity

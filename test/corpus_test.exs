@@ -90,23 +90,39 @@ defmodule Argus.CorpusTest do
     analyzed =
       @selected
       |> Corpus.checkouts()
-      |> Corpus.analyze_all(&slim/1)
+      |> Corpus.analyze_all(&slim/2)
 
     say_changes(analyzed)
-    %{results: Map.new(analyzed, fn {co, result} -> {co.name, result} end)}
+    %{results: Map.new(analyzed, fn {co, result} -> {co.name, forget_records(result)} end)}
   end
+
+  # A baseline's records hold every finding's prose: compared once
+  # (`say_changes/1`), they are not copied into every test's context.
+  defp forget_records({:ok, results}), do: {:ok, Map.delete(results, :records)}
+  defp forget_records(other), do: other
 
   # What a rule's own pairs cannot say: every other finding the run moved
   # since the checkouts' baselines (`Argus.Corpus.Baseline`). Said, not
   # asserted: a change is meant to move findings, and its author decides
   # which moves are right.
   defp say_changes(analyzed) do
+    # A first run from a clean tree records its commit's baseline too.
+    commit =
+      case Baseline.commit() do
+        {:ok, sha} -> Baseline.commit_dir(sha, Baseline.environment(Mix.env()))
+        {:dirty, _why} -> nil
+      end
+
     changed =
       for {co, {:ok, results}} <- analyzed,
-          entries = Baseline.entries(co, results),
-          %{added: added, removed: removed} = changes <-
-            [Baseline.compare(co, entries, Baseline.degraded(results))],
-          added != [] or removed != [],
+          %{added: _} = changes <-
+            [
+              Baseline.compare(co, results.records,
+                degraded: Baseline.degraded(results),
+                commit: commit
+              )
+            ],
+          Baseline.moved?(changes),
           do: {co, changes}
 
     if changed != [] do
@@ -119,18 +135,20 @@ defmodule Argus.CorpusTest do
     end
   end
 
-  # What a baseline compares is kept too (`Argus.Corpus.Baseline.entries/2`).
-  defp slim({:ok, %{findings: findings, degraded: degraded, extraction_errors: errors}}) do
+  # What a baseline compares is kept too, as its records
+  # (`Argus.Corpus.Baseline.records/2`).
+  defp slim(co, {:ok, %{findings: findings, degraded: degraded, extraction_errors: errors}}) do
     {:ok,
      %{
        degraded: degraded,
        extraction_errors: errors,
-       findings: Enum.map(findings, &Map.take(&1, Baseline.fields()))
+       findings: Enum.map(findings, &Map.take(&1, [:analysis, :title, :module, :mfa])),
+       records: Baseline.records(co, %{findings: findings})
      }}
   end
 
-  defp slim({:error, _} = error), do: error
-  defp slim({:skip, _} = skip), do: skip
+  defp slim(_co, {:error, _} = error), do: error
+  defp slim(_co, {:skip, _} = skip), do: skip
 
   # The error names the step (clone, deps.get, compile) and carries the
   # tail of its output; a pattern-match failure would truncate it.
