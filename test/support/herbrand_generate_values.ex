@@ -50,7 +50,9 @@ defmodule Herbrand.Test.GenerateValues do
 
   Components (a hand-written case has them); witnesses; values in
   inputs, which no engine that holds ids reads; a field computed by a
-  partial function; nominal subtypes in fields; a limit.
+  partial function; nominal subtypes in fields; a limit; one equality
+  of two variables said twice in a rule, which FlowLog's planner fails
+  on with or without values (a conformance case pins it).
   """
 
   alias Herbrand.IR
@@ -473,6 +475,7 @@ defmodule Herbrand.Test.GenerateValues do
       end)
 
     {matches, {vars, st}} = extras(vars, recursive?, st)
+    matches = once(matches)
     {tests, st} = tests(Enum.filter(readable, &(&1.layer < relation.layer)), vars, st)
     {counts, {vars, st}} = counts(Enum.filter(readable, &(&1.layer < relation.layer)), vars, st)
 
@@ -514,6 +517,19 @@ defmodule Herbrand.Test.GenerateValues do
       end)
 
     {%IR.Atom{relation: relation.name, args: args}, vars, st}
+  end
+
+  # A comparison of two variables said once: FlowLog's planner fails on
+  # the same equality of two atoms' columns said twice, which a
+  # conformance case pins (`Herbrand.Conformance.Cases`).
+  defp once(literals) do
+    Enum.uniq_by(literals, fn
+      %IR.Compare{op: op, left: %IR.Var{name: left}, right: %IR.Var{name: right}} ->
+        {op, Enum.sort([left, right])}
+
+      literal ->
+        literal
+    end)
   end
 
   # Equalities and inequalities over values: a value matched by `=`, a

@@ -449,6 +449,26 @@ defmodule Herbrand.Conformance.Cases do
          }}
       ),
       c(
+        "an equality said twice holds as it does said once",
+        ~w[rule.equality rule.comparison],
+        [],
+        @graph <>
+          """
+          .decl out(x: symbol)
+          .output out
+          out(x) :- edge(x, _), edge(y, _), x = y, x = y.
+          .decl turned(x: symbol)
+          .output turned
+          turned(x) :- edge(x, _), edge(_, y), x = y, y = x.
+          """,
+        %{"edge" => [["a", "b"], ["b", "c"]]},
+        {:ok, %{"out" => [["a"], ["b"]], "turned" => [["b"]]}},
+        planner:
+          "FlowLog's planner fails on a rule that holds two columns of two atoms equal " <>
+            "twice: an internal error in its canonical form (\"input layout names column " <>
+            "1.0 twice\")"
+      ),
+      c(
         "two tuples taken apart into the same variables are joined on them",
         ~w[tuple.build rule.equality],
         [:tuple, :head_expression],
