@@ -40,6 +40,19 @@ defmodule Herbrand.Test.Generate do
   alternative of a disjunction reads; components, inheritance and
   instances.
 
+  ## Programs with witnesses and preferences
+
+  `featured/0` makes a program as above and then, from choices of its
+  own, relations that use what FlowLog does not hold: a relation with a
+  preference, whose rules are in up to three tiers and read anything
+  before them; and a lattice relation with one or two witness columns,
+  before or after its lattice column, whose rules give witnesses that
+  are read, constant, or computed by a partial function, and whose
+  recursive rules carry their witnesses or read none. Either may be
+  written as a component instantiated twice, and each reads the other
+  when it comes second. The plainest choices still make one relation
+  with a preference.
+
   ## What it does not
 
   Nested instances and shadowed names (hand-written cases have them);
@@ -69,9 +82,64 @@ defmodule Herbrand.Test.Generate do
     |> StreamData.map(&build/1)
   end
 
+  @doc """
+  A generator of programs that use witness columns and preferences, with
+  their inputs: a program of `program/0` and relations that read it.
+  """
+  @spec featured() :: StreamData.t(generated())
+  def featured do
+    choices = StreamData.integer(0..255)
+
+    {StreamData.list_of(choices, length: 400), StreamData.list_of(choices, length: 160)}
+    |> StreamData.map(fn {base, features} -> build_featured(base, features) end)
+  end
+
+  @doc "The featured program two lists of choices make: the program's, and its features'."
+  @spec build_featured([non_neg_integer()], [non_neg_integer()]) :: generated()
+  def build_featured(base, features) do
+    {made, st} = assemble(base)
+    st = %{st | choices: features}
+    {kind, st} = pick(st, 4)
+
+    order =
+      case kind do
+        0 -> [:prefer]
+        1 -> [:witness]
+        2 -> [:witness, :prefer]
+        3 -> [:prefer, :witness]
+      end
+
+    {groups, _readable, _st} =
+      order
+      |> Enum.with_index()
+      |> Enum.reduce({[], made.readable, st}, fn {kind, at}, {groups, readable, st} ->
+        {group, st} =
+          case kind do
+            :prefer -> preferred_group(at, readable, st)
+            :witness -> witness_group(at, readable, st)
+          end
+
+        {groups ++ [group], readable ++ group.exported, st}
+      end)
+
+    %{
+      program: %IR.Program{
+        statements: made.statements ++ Enum.flat_map(groups, & &1.statements)
+      },
+      inputs: made.inputs
+    }
+  end
+
   @doc "The program a list of choices makes."
   @spec build([non_neg_integer()]) :: generated()
   def build(choices) do
+    {made, _st} = assemble(choices)
+    %{program: %IR.Program{statements: made.statements}, inputs: made.inputs}
+  end
+
+  # A program's statements and inputs, with the relations a later
+  # statement may read.
+  defp assemble(choices) do
     st = %{choices: choices, fresh: 0, limited: false}
 
     {inputs, st} = inputs(st)
@@ -95,10 +163,15 @@ defmodule Herbrand.Test.Generate do
         end) ++
         Enum.flat_map(groups, & &1.statements) ++ ensure_output(groups, inputs)
 
-    %{
-      program: %IR.Program{statements: statements},
-      inputs: Map.new(inputs, &{&1.name, &1.rows})
-    }
+    # A limit is reached or not by a whole solve, so the choices that
+    # follow add none to a program that has one.
+    limited = Enum.any?(statements, &is_struct(&1, IR.Limit))
+
+    {%{
+       statements: statements,
+       inputs: Map.new(inputs, &{&1.name, &1.rows}),
+       readable: inputs ++ Enum.flat_map(groups, & &1.exported)
+     }, %{st | limited: limited}}
   end
 
   # ---------------------------------------------------------------------------
@@ -168,18 +241,27 @@ defmodule Herbrand.Test.Generate do
   defp constant(st, :int64), do: choose(st, @wide_numbers)
 
   defp declaration(relation, mode \\ nil) do
+    witnesses = Map.get(relation, :witnesses, [])
+
     fields =
       for {type, index} <- Enum.with_index(relation.types) do
         column =
           case relation.lattice do
             {^index, direction} -> {direction, ir_type(type)}
-            _other -> ir_type(type)
+            _other -> if(index in witnesses, do: {:witness, ir_type(type)}, else: ir_type(type))
           end
 
         %IR.Field{name: "c#{index}", type: column}
       end
 
-    %IR.Relation{name: relation.local, fields: fields, mode: mode}
+    by = for index <- Map.get(relation, :by) || [], do: "c#{index}"
+
+    %IR.Relation{
+      name: relation.local,
+      fields: fields,
+      mode: mode,
+      prefer: if(Map.get(relation, :by), do: by)
+    }
   end
 
   defp ir_type(:tag), do: {:named, "Tag"}
@@ -350,6 +432,203 @@ defmodule Herbrand.Test.Generate do
         }
       ]
     end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Relations with a preference, and with witnesses
+  # ---------------------------------------------------------------------------
+
+  # A group's place among the components and instances of the program:
+  # past every group `assemble/1` makes.
+  @featured 100
+
+  # A relation with a preference: rules of any shape that read what is
+  # before them, each in one of three tiers.
+  defp preferred_group(at, readable, st) do
+    {types, st} = columns(st, [:symbol, :int32, :symbol, :int32, :tag, :int64])
+
+    {by, st} =
+      Enum.reduce(Enum.with_index(types), {[], st}, fn {_type, index}, {by, st} ->
+        {grouped, st} = pick(st, 2)
+        {if(grouped == 0, do: by ++ [index], else: by), st}
+      end)
+
+    name = "p#{at}"
+    relation = %{name: name, local: name, types: types, lattice: nil, by: by}
+    {more, st} = pick(st, 3)
+
+    {rules, st} =
+      Enum.reduce(0..(more + 1), {[], st}, fn index, {rules, st} ->
+        {rule, st} = rule(relation, [relation], readable, false, st)
+        # The first rule is of the earliest tier and the second of a
+        # later one, so the plainest choices still make two tiers.
+        {tier, st} = if index == 0, do: {0, st}, else: pick(st, 3)
+        tier = if index == 1, do: tier + 1, else: tier
+        {rules ++ [%{rule | tier: tier}], st}
+      end)
+
+    {facts, st} = facts([relation], st)
+    {wrapped, st} = flip(st, 30)
+
+    if wrapped,
+      do: component(@featured + at, [relation], rules, facts, st),
+      else: plain([relation], rules, facts, st)
+  end
+
+  # A lattice relation with witnesses. Its columns are its key, its
+  # lattice column and its witnesses, the witnesses first or last.
+  defp witness_group(at, readable, st) do
+    {keys, st} = pick(st, 3)
+    {keys, st} = times(st, keys, &choose(&1, [:symbol, :int32]))
+    {second, st} = flip(st, 40)
+    {witnesses, st} = times(st, if(second, do: 2, else: 1), &choose(&1, [:symbol, :int32, :tag]))
+    {direction, st} = choose(st, [:min, :min, :max])
+    {front, st} = flip(st, 30)
+
+    types =
+      if front, do: witnesses ++ keys ++ [:int32], else: keys ++ [:int32] ++ witnesses
+
+    {lattice, positions} =
+      if front,
+        do: {length(types) - 1, Enum.to_list(0..(length(witnesses) - 1))},
+        else: {length(keys), Enum.to_list((length(keys) + 1)..(length(types) - 1))}
+
+    name = "w#{at}"
+
+    relation = %{
+      name: name,
+      local: name,
+      types: types,
+      lattice: {lattice, direction},
+      witnesses: positions
+    }
+
+    {more, st} = pick(st, 2)
+    {bases, st} = times(st, more + 1, &witness_base(relation, readable, &1))
+    # A greatest value that grows round a recursion may never end.
+    {steps, st} = if direction == :min, do: pick(st, 3), else: {0, st}
+    {steps, st} = times(st, steps, &witness_step(relation, readable, &1))
+    {facts, st} = facts([relation], st)
+    {wrapped, st} = flip(st, 30)
+
+    if wrapped,
+      do: component(@featured + at, [relation], bases ++ steps, facts, st),
+      else: plain([relation], bases ++ steps, facts, st)
+  end
+
+  # A rule that reads nothing of the relation: one atom or two, and a
+  # head of what they bind. A witness may be computed, by a function
+  # that has no value for some rows.
+  defp witness_base(relation, readable, st) do
+    {source, st} = choose(st, readable)
+    {first, vars, st} = atom(source, [], false, st)
+    {second, st} = flip(st, 30)
+
+    {literals, vars, st} =
+      if second do
+        {source, st} = choose(st, readable)
+        {another, vars, st} = atom(source, vars, false, st)
+        {[first, another], vars, st}
+      else
+        {[first], vars, st}
+      end
+
+    {args, st} =
+      relation.types
+      |> Enum.with_index()
+      |> Enum.reduce({[], st}, fn {type, index}, {args, st} ->
+        {arg, st} =
+          if index in relation.witnesses,
+            do: witness_value(type, vars, st),
+            else: head_value(type, nil, vars, true, st)
+
+        {args ++ [arg], st}
+      end)
+
+    {%IR.Rule{heads: [%IR.Atom{relation: relation.local, args: args}], body: literals}, st}
+  end
+
+  defp witness_value(type, vars, st) do
+    {partial, st} = flip(st, 20)
+    symbols = bound(vars, :symbol)
+
+    if partial and type == :int32 and symbols != [] do
+      {name, st} = choose(st, symbols)
+      {%IR.Call{name: "to_number", args: [%IR.Var{name: name}]}, st}
+    else
+      head_value(type, nil, vars, false, st)
+    end
+  end
+
+  # A rule that reads the relation: its key and its lattice value into
+  # new variables, and its witnesses carried into the head's or not read
+  # at all. The head's lattice value is the atom's, or that and a step.
+  defp witness_step(relation, readable, st) do
+    {carried, st} = flip(st, 55)
+    {lattice, _direction} = relation.lattice
+    {value, st} = fresh(st, "l")
+
+    {own, vars, carry, st} =
+      relation.types
+      |> Enum.with_index()
+      |> Enum.reduce({[], [], %{}, st}, fn {type, index}, {args, vars, carry, st} ->
+        cond do
+          index == lattice ->
+            {args ++ [%IR.Var{name: value}], vars, carry, st}
+
+          index in relation.witnesses and carried ->
+            {name, st} = fresh(st, "w")
+            {args ++ [%IR.Var{name: name}], vars, Map.put(carry, index, name), st}
+
+          index in relation.witnesses ->
+            {args ++ [%IR.Wildcard{}], vars, carry, st}
+
+          true ->
+            {name, st} = fresh(st, "v")
+            {args ++ [%IR.Var{name: name}], vars ++ [{name, type, :atom}], carry, st}
+        end
+      end)
+
+    {source, st} = choose(st, readable)
+    {other, vars, st} = atom(source, vars, false, st)
+    {bounded, st} = flip(st, 40)
+    {limit, st} = choose(st, [3, 1, 5])
+    {step, st} = choose(st, [1, 0, 2])
+
+    tests =
+      if bounded,
+        do: [%IR.Compare{op: :lt, left: %IR.Var{name: value}, right: %IR.Int{value: limit}}],
+        else: []
+
+    {args, st} =
+      relation.types
+      |> Enum.with_index()
+      |> Enum.reduce({[], st}, fn {type, index}, {args, st} ->
+        {arg, st} =
+          cond do
+            index == lattice and step == 0 ->
+              {%IR.Var{name: value}, st}
+
+            index == lattice ->
+              {%IR.BinOp{op: :add, left: %IR.Var{name: value}, right: %IR.Int{value: step}}, st}
+
+            is_map_key(carry, index) ->
+              {%IR.Var{name: Map.fetch!(carry, index)}, st}
+
+            index in relation.witnesses ->
+              witness_value(type, vars, st)
+
+            true ->
+              head_value(type, nil, vars, true, st)
+          end
+
+        {args ++ [arg], st}
+      end)
+
+    {%IR.Rule{
+       heads: [%IR.Atom{relation: relation.local, args: args}],
+       body: [%IR.Atom{relation: relation.local, args: own}, other | tests]
+     }, st}
   end
 
   # ---------------------------------------------------------------------------
