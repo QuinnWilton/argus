@@ -55,10 +55,6 @@ defmodule Herbrand.Test.GenerateValues do
   Components (a hand-written case has them); witnesses; values in
   inputs, which no engine that holds ids reads; a field computed by a
   partial function; nominal subtypes in fields; a relation's limit.
-  And two
-  shapes FlowLog's planner fails on with or without values, each pinned
-  by a conformance case: one equality of two variables said twice in a
-  rule, and a count of an atom of constants.
   """
 
   alias Herbrand.IR
@@ -503,7 +499,6 @@ defmodule Herbrand.Test.GenerateValues do
       end)
 
     {matches, {vars, st}} = extras(vars, recursive?, st)
-    matches = once(matches)
     {tests, st} = tests(Enum.filter(readable, &(&1.layer < relation.layer)), vars, st)
     {counts, {vars, st}} = counts(Enum.filter(readable, &(&1.layer < relation.layer)), vars, st)
 
@@ -547,19 +542,6 @@ defmodule Herbrand.Test.GenerateValues do
     {%IR.Atom{relation: relation.name, args: args}, vars, st}
   end
 
-  # A comparison of two variables said once: FlowLog's planner fails on
-  # the same equality of two atoms' columns said twice, which a
-  # conformance case pins (`Herbrand.Conformance.Cases`).
-  defp once(literals) do
-    Enum.uniq_by(literals, fn
-      %IR.Compare{op: op, left: %IR.Var{name: left}, right: %IR.Var{name: right}} ->
-        {op, Enum.sort([left, right])}
-
-      literal ->
-        literal
-    end)
-  end
-
   # Equalities and inequalities over values: a value matched by `=`, a
   # variable given a term, two values compared.
   defp extras(vars, recursive?, st) do
@@ -580,20 +562,13 @@ defmodule Herbrand.Test.GenerateValues do
         {:match, valued} ->
           {subject, st} = choose(st, valued)
           before = vars
-          apart? = subject.type == :rec and is_map_key(subject, :apart)
           {pattern, vars, st} = term(subject.type, 2, {:pattern, subject.own}, vars, st)
 
           # What a record gives its components is computed, and no atom
           # that only tests may hold it.
           vars =
             if subject.type == :rec do
-              Enum.map(vars, fn var ->
-                cond do
-                  var.name == subject.name -> Map.put(var, :apart, true)
-                  var in before -> var
-                  true -> %{var | tested: false}
-                end
-              end)
+              Enum.map(vars, &if(&1 in before, do: &1, else: %{&1 | tested: false}))
             else
               vars
             end
@@ -608,10 +583,7 @@ defmodule Herbrand.Test.GenerateValues do
 
           # A pattern that is one variable would be an equality of two
           # variables, which is the `:same` case's.
-          # A record is taken apart once in a rule: FlowLog's planner
-          # fails on one taken apart twice into a variable an atom
-          # binds, which a conformance case pins.
-          if apart? or is_struct(pattern, IR.Var) or is_struct(pattern, IR.Wildcard),
+          if is_struct(pattern, IR.Var) or is_struct(pattern, IR.Wildcard),
             do: {[], {before, st}},
             else: {[compare], {vars, st}}
 
@@ -695,13 +667,6 @@ defmodule Herbrand.Test.GenerateValues do
     if some? do
       {relation, st} = choose(st, earlier)
       {args, st} = test_args(relation, vars, true, st)
-
-      # A count of an atom of constants beside a head of constants is a
-      # rule FlowLog's planner fails on, with or without values, which a
-      # conformance case pins: a counted atom here reads something.
-      args =
-        if Enum.all?(args, &constant?/1), do: [%IR.Wildcard{} | tl(args)], else: args
-
       {name, st} = fresh(st, "v")
 
       counted = %IR.Compare{
@@ -715,10 +680,6 @@ defmodule Herbrand.Test.GenerateValues do
       {[], {vars, st}}
     end
   end
-
-  defp constant?(%IR.Var{}), do: false
-  defp constant?(%IR.Wildcard{}), do: false
-  defp constant?(value), do: value |> IR.parts() |> Enum.all?(&constant?/1)
 
   # A head's column: a variable of the type, a term built from the
   # rule's variables, or a pattern of the body spelled again.
