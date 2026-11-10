@@ -95,4 +95,4 @@ unknown child identities and task children can be missed.
 
 ## Implementation
 
-[Rules](https://github.com/QuinnWilton/argus/blob/main/priv/dl/analyses/coupling.dl) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/coupling.ex).
+[Rules](https://github.com/QuinnWilton/argus/blob/main/lib/argus/rules/analyses/coupling.ex) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/coupling.ex).

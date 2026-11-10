@@ -46,8 +46,8 @@ typed columns. Datalog columns are positional, so a column's name documents it.
 A relation's schema (`lib/argus/schema/`) gives its name, columns and meaning.
 
 **Layer 1, layer 2.** Layer 1 relations describe bytecode as it is
-(`instruction`, `call_site`, def/use and control flow, `priv/dl/base.dl`).
-Layer 2 relations are what extractors derive from it (`priv/dl/layer2.dl`).
+(`instruction`, `call_site`, def/use and control flow, `lib/argus/rules/base.ex`).
+Layer 2 relations are what extractors derive from it (`lib/argus/rules/layer2.ex`).
 
 **Extractor.** An Elixir module that reads a module's disassembly and emits
 layer 2 facts about it (`Argus.Extractor`). Extractors are intraprocedural or
@@ -57,10 +57,10 @@ module-local; whole-program questions are answered in Datalog.
 facts, derived once per run: stage 0 (the call graph), the points-to stage and
 the values stage.
 
-**Analysis.** A Datalog program (`priv/dl/analyses/`) and the Elixir module that
+**Analysis.** A Datalog program (`lib/argus/rules/analyses/`) and the Elixir module that
 turns its output rows into findings (`lib/argus/analyses/`).
 
-**Clientlib.** Shared Datalog components analyses include (`priv/dl/clientlib/`):
+**Clientlib.** Shared Datalog components analyses include (`lib/argus/rules/clientlib/`):
 reachability, process identity, callbacks, value flow. The name follows
 Gigahorse's client libraries.
 
@@ -132,7 +132,7 @@ call is a sink. `Argus.Extractors.TermFlow.Library` holds the collection models.
 
 ## Points-to
 
-**Points-to analysis** (`priv/dl/points_to.dl`, `clientlib/processes.dl`). Which
+**Points-to analysis** (`lib/argus/rules/points_to.ex`, `clientlib/processes.ex`). Which
 objects a variable may hold, across functions. Argus's is *inclusion-based*
 (Andersen-style), *field-sensitive* (a term's fields are kept apart) and
 *flow-insensitive* across functions.
@@ -177,7 +177,7 @@ passes). Rules keep the two apart: a may fact never proves safety.
 
 ## Values
 
-**Values stage** (`priv/dl/values.dl`). Which literals each of the program's
+**Values stage** (`lib/argus/rules/values.ex`). Which literals each of the program's
 parameters may hold: *interprocedural constant propagation* over sets of
 constants, on value flow's variables. Each variable kind a call hands a parameter
 is a *jump function*: a `literal` is itself, a caller's `param` passes its own

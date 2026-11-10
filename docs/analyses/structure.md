@@ -48,4 +48,4 @@ or prove that conflicts will occur.
 
 ## Implementation
 
-[Rules](https://github.com/QuinnWilton/argus/blob/main/priv/dl/analyses/structure.dl) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/structure.ex).
+[Rules](https://github.com/QuinnWilton/argus/blob/main/lib/argus/rules/analyses/structure.ex) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/structure.ex).

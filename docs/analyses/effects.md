@@ -32,4 +32,4 @@ handed the function by name (`Enum.each(urls, &:httpc.request/1)`), is the body'
 
 ## Implementation
 
-[Rules](https://github.com/QuinnWilton/argus/blob/main/priv/dl/analyses/effects.dl) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/effects.ex).
+[Rules](https://github.com/QuinnWilton/argus/blob/main/lib/argus/rules/analyses/effects.ex) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/effects.ex).

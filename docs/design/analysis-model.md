@@ -10,15 +10,15 @@ are part of the model: a finding explains evidence, not every possible execution
 ## Facts, rules and findings
 
 - `lib/argus/schema/` defines relation names, columns, types and documentation.
-- `priv/dl/base.dl`, `layer2.dl`, `priors.dl` and `project.dl` are generated schema
-  declarations. `project.dl` holds what the build tool says about the modules
+- `lib/argus/rules/base.ex`, `layer2.ex`, `priors.ex` and `project.ex` are generated
+  schema declarations. `project.ex` holds what the build tool says about the modules
   (`dependency_module`), set by the frontend rather than extracted.
-- `priv/dl/stage0.dl` derives shared call information.
-- `priv/dl/points_to.dl` resolves process and table flow for later analyses.
-- `priv/dl/values.dl` resolves which literals each parameter may hold, which
+- `lib/argus/rules/stage0.ex` derives shared call information.
+- `lib/argus/rules/points_to.ex` resolves process and table flow for later analyses.
+- `lib/argus/rules/values.ex` resolves which literals each parameter may hold, which
   call spells each, and whether that set is complete.
-- `priv/dl/clientlib/` supplies shared concepts and reachability components.
-- `priv/dl/analyses/` detects defects and emits report/evidence relations.
+- `lib/argus/rules/clientlib/` supplies shared concepts and reachability components.
+- `lib/argus/rules/analyses/` detects defects and emits report/evidence relations.
 - `lib/argus/analyses/` declares outputs and turns their rows into findings.
 
 Schema layers distinguish bytecode facts, higher-level extracted facts and optional
@@ -52,14 +52,14 @@ the application; custom handlers can violate that assumption.
 
 Behaviours and explicit starts identify process modules. Callback tables define
 `process_entry`; analyses needing gen_statem state functions also include
-`process_statem.dl`. Unsupported behaviours and computed callback modules can leave
+`Argus.Rules.Clientlib.ProcessStatem`. Unsupported behaviours and computed callback modules can leave
 entries unknown.
 
 A server callback runs in the server; its public client API normally runs in the
 caller. `server_side` and `RunsInServer` answer different questions: work in the
 server's own module, and work anywhere on its stack. A rule about work the server
 causes, detached execution included, walks its own forward reach from the entries it
-needs (`live_server_reach` in `monitored_children.dl` leaves out terminate/2).
+needs (`live_server_reach` in `Argus.Rules.Analyses.Shutdown.MonitoredChildren` leaves out terminate/2).
 
 Points-to relations track starts, names, parameters, returns, fields, callback
 state and messages. A `start_link` of code outside the analyzed program (a dependency
@@ -81,7 +81,7 @@ Runtime message shapes, such as DOWN and timer tuples, have dedicated helpers.
 
 ## Startup and repeated execution
 
-`priv/dl/clientlib/runs.dl` distinguishes startup-caused work from repeated work.
+`lib/argus/rules/clientlib/runs.ex` distinguishes startup-caused work from repeated work.
 Coupling uses startup work to find registrations that a peer's restart loses;
 mailbox analyses use repeated work to find accumulating monitors and subscriptions.
 

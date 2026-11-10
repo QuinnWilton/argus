@@ -62,10 +62,10 @@ exhausted instead of exposing an incomplete result as a solved function.
 Emission occurs after convergence. Objects are emitted only if they transitively
 contain a non-closure, non-literal source; source-free cycles emit no objects. Rows
 are sorted and deduplicated. Two shared stages resolve these function summaries
-across functions: points-to (`priv/dl/points_to.dl`) follows the processes and
+across functions: points-to (`lib/argus/rules/points_to.ex`) follows the processes and
 tables a variable holds through calls, callback state, messages, registries,
 replies and dictionary contents, a literal name as the process it names; the
-values stage (`priv/dl/values.dl`) follows the literals a parameter holds through
+values stage (`lib/argus/rules/values.ex`) follows the literals a parameter holds through
 calls, returns and starts, and where each was spelled.
 
 ## Variable kinds and relation families
@@ -90,7 +90,7 @@ and that is not the `{:ok, pid}` the same register held on the other path.
 `process_start` and `process_{call,message,send,signal,register}_var`
 describe process operations. Table, dictionary and remote-PID
 relations expose their respective operations. Exact columns and consumers are
-specified in `lib/argus/schema/` and `priv/dl/clientlib/`.
+specified in `lib/argus/schema/` and `lib/argus/rules/clientlib/`.
 
 ## Library calls
 
@@ -108,7 +108,7 @@ key is what was put there. A lookup in a keyword list under a literal key
 (`Keyword.get/2`, `opts[:key]`) reads the pairs tagged with that key alone,
 as a match of `{^key, value}` would. A pair is allocated at the call for a map built in
 the function, and for a map from elsewhere points-to stands one for it
-(`pair <map>`, `clientlib/processes.dl`). `**` reads any field
+(`pair <map>`, `Argus.Rules.Clientlib.Processes`). `**` reads any field
 (`Tuple.to_list/1`). A stream is the list it would enumerate.
 
 A call running a fun on each element (`Enum.map/2`, `Enum.reduce/3`,
@@ -123,7 +123,7 @@ model. `task_operation_var` records what each Task operation is handed.
 Any other call outside the program — an unmodeled library call, a send, a
 dynamic `fun.(...)` or `apply`, a call running a fun the table does not know —
 records what it is handed in `unmodeled_use`. A rule needing to know a value's
-every use treats an escape as a use it cannot see (`clientlib/task_handles.dl`).
+every use treats an escape as a use it cannot see (`Argus.Rules.Clientlib.TaskHandles`).
 `test/analyses/task_library_flow_test.exs` carries a task through every modeled
 call, both collected and dropped, and fails for a modeled call without an
 entry.

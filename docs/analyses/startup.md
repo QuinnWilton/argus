@@ -168,4 +168,4 @@ for call resolution and phase boundaries.
 
 ## Implementation
 
-[Rules](https://github.com/QuinnWilton/argus/blob/main/priv/dl/analyses/startup.dl) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/startup.ex).
+[Rules](https://github.com/QuinnWilton/argus/blob/main/lib/argus/rules/analyses/startup.ex) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/startup.ex).

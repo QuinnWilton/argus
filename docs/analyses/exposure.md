@@ -74,4 +74,4 @@ The finding does not by itself prove that the runtime default is insecure.
 
 ## Implementation
 
-[Rules](https://github.com/QuinnWilton/argus/blob/main/priv/dl/analyses/exposure.dl) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/exposure.ex).
+[Rules](https://github.com/QuinnWilton/argus/blob/main/lib/argus/rules/analyses/exposure.ex) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/exposure.ex).

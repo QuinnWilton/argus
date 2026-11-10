@@ -1,0 +1,96 @@
+# Reachability components over hand-written facts:
+#
+#     mix run examples/contributor/reachability.exs
+#
+# The rules are an Elixir module (`Herbrand.Rules`), as argus's own are
+# under `lib/argus/rules/`. The script links the module with what it
+# includes, writes the program as the FlowLog text an engine reads, and
+# solves it over the facts in `reachability/`.
+
+defmodule Argus.Examples.Reachability do
+  @moduledoc """
+  An inline helper, a detached spawn and a task the caller waits for: the
+  illustrative execution facts in reachability/, not BEAM extraction.
+  """
+
+  use Herbrand.Rules
+
+  # An input is `mutable`: the engine keeps its results as the facts change.
+  # The fields are named as argus names them, because the components
+  # read them by name (`awaits_task(func: f, runs: g)`).
+  relation call_edge(caller: symbol, callee: symbol), mode: :mutable
+  input call_edge
+  relation runs_elsewhere(func: symbol, callee: symbol), mode: :mutable
+  input runs_elsewhere
+  relation awaits_task(func: symbol, start: symbol, runs: symbol), mode: :mutable
+  input awaits_task
+
+  # The components read the relations above, which this module declares:
+  # names resolve over the whole linked program, not module by module.
+  include Argus.Rules.Clientlib.Reach
+
+  relation asked(func: symbol, target: symbol)
+
+  facts asked: [
+          {"inline_helper", "inline"},
+          {"spawned_helper", "spawned"},
+          {"awaited_helper", "awaited"}
+        ]
+
+  # `component` defines reusable relations and rules; `instance` creates
+  # an instance. Backward seed(func, target) finds callers of that
+  # function. Each instance has its own seed and reaches relations.
+  instance calls = CallReach
+  instance own = SameProcessReach
+  instance held = HoldingReach
+  rule calls.seed(f, t), do: asked(f, t)
+  rule own.seed(f, t), do: asked(f, t)
+  rule held.seed(f, t), do: asked(f, t)
+
+  relation reachable(kind: symbol, target: symbol)
+  output reachable
+  rule reachable("call", t), do: calls.reaches("entry", t)
+  rule reachable("same_process", t), do: own.reaches("entry", t)
+  rule reachable("held", t), do: held.reaches("entry", t)
+
+  # Forward root(root_identity, first_function) enumerates reached functions.
+  # The root reaches itself.
+  instance forward = ForwardCallReach
+  fact forward.root("entry", "entry")
+
+  # An instance's relation is read through a relation of the program's own.
+  relation forward_reaches(root: symbol, func: symbol)
+  output forward_reaches
+  rule forward_reaches(r, f), do: forward.reaches(r, f)
+end
+
+out = System.get_env("ARGUS_TUTORIAL_OUT", "tmp/reach")
+File.mkdir_p!(out)
+
+# Linking splices the included modules in and puts every named argument
+# at its field's position; a rule that does not resolve fails here, at
+# its own line.
+program = Herbrand.Link.link!(Argus.Examples.Reachability)
+path = Path.join(out, "reachability.dl")
+File.write!(path, Herbrand.FlowLog.Emit.emit(program))
+
+facts = Path.expand("reachability", __DIR__)
+
+case Argus.FlowLog.run(facts, path, output_dir: out) do
+  {:ok, results} ->
+    for {relation, rows} <- Enum.sort(results) do
+      IO.puts("#{relation}: #{length(rows)} row(s)")
+      for row <- rows, do: IO.puts("  " <> Enum.join(row, "\t"))
+    end
+
+    expected = [["call", "awaited"], ["call", "inline"], ["call", "spawned"]]
+
+    unless Enum.filter(results["reachable"], &(hd(&1) == "call")) == expected do
+      raise "expected call reach to include all three, got: #{inspect(results["reachable"])}"
+    end
+
+    IO.puts("Wrote the program and its outputs to #{out}")
+
+  {:error, reason} ->
+    raise "the example did not solve: " <> Argus.FlowLog.describe_error(reason)
+end

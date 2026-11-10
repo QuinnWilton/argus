@@ -101,8 +101,9 @@ To find the rule that produced the report:
 mix argus.debug source tmp/tls-tour disables_verification
 ```
 
-This points into the bundle's copy of `analyses/exposure.dl`. The report comes
-from `unverified_tls`, whose rule reads:
+This points into the bundle's copy of `analyses/exposure.dl`: the FlowLog text
+the rule module `Argus.Rules.Analyses.Exposure` is written as, which is what an
+engine reads. The report comes from `unverified_tls`, whose rule reads there:
 
 ```prolog
 unverified_tls(func, setting) :-
@@ -177,8 +178,23 @@ check its facts for sensitive literals.
 
 ## Turn an experiment into a fix
 
-Once you understand the cause, change the corresponding file under
-`priv/dl/analyses/` and add a test. Keep both a module that should be reported and
+Once you understand the cause, change the corresponding rule module under
+`lib/argus/rules/analyses/` and add a test. The bundle's `.dl` files are written
+from those modules, one file each (`analyses/exposure.dl` from
+`lib/argus/rules/analyses/exposure.ex`), so the rule you edited in the bundle
+is there in Elixir:
+
+```elixir
+rule unverified_tls(func, setting) do
+  turns_off_verification(setting, func)
+  not module_offers_verification(func)
+  not server_setting(setting, func)
+end
+```
+
+[Writing and changing rules](docs/design/rule-style.md) describes the language.
+The next compile checks the rule and ships it; a fault is reported at its line.
+Keep both a module that should be reported and
 a closely related module that should stay quiet. The TLS tests demonstrate why:
 a rule that catches `ForcesNone` but also catches `OffersChoice` is too broad.
 
@@ -247,23 +263,24 @@ writing a rule, choose the reachability component that answers your question:
 | Work on the same process's stack | `SameProcessReach` |
 | Same-process work and tasks the caller awaits | `HoldingReach` |
 
-A **component** is a reusable collection of Datalog relations and rules. `.init`
-creates an instance; its `seed` or `root` rows tell it where to start. There is a
-small executable example in `examples/contributor/reachability.dl`:
+A **component** is a reusable collection of Datalog relations and rules.
+`instance` creates an instance; its `seed` or `root` rows tell it where to start.
+There is a small executable example in `examples/contributor/reachability.exs`:
 
 ```sh
-mix argus.flowlog solve examples/contributor/reachability.dl \
-  examples/contributor/reachability tmp/reach
+mix run examples/contributor/reachability.exs
 ```
 
-The second argument is the directory of input facts, one tab-separated
-`<relation>.facts` file per input; the command prints each output relation and
-writes it to `tmp/reach/<relation>.csv`.
+The script holds a rule module that includes the components, links it, and
+solves it over `examples/contributor/reachability/`, a directory of input
+facts with one tab-separated `<relation>.facts` file per input. It prints each
+output relation and writes it to `tmp/reach/<relation>.csv`, beside the
+program as the FlowLog text an engine reads (`tmp/reach/reachability.dl`).
 
 The example compares an ordinary helper call, a detached spawn and an awaited
 task. Call reach includes all three; same-process reach includes only the helper;
 holding reach includes the helper and the awaited task. Read the example beside
-`priv/dl/clientlib/reach.dl` to see how its instances get their starting rows.
+`lib/argus/rules/clientlib/reach.ex` to see how its instances get their starting rows.
 The [shared model](docs/design/analysis-model.md) explains the edge semantics.
 
 For the trap-exit case from [PR #8](https://github.com/QuinnWilton/argus/pull/8),
@@ -318,16 +335,20 @@ The extra wiring depends on what you add:
 | --- | --- |
 | An extracted fact | Declare its columns in `lib/argus/schema/`, list it in the extractor's `relations/0`, and include the extractor in the analysis's `extractors/0`. A new schema concern also goes in `Argus.Schema`. |
 | An extractor that reads decoded facts | Add it to `Pipeline.typed_readers/0` and its input relations to `typed_relations/0`, so it receives the facts it needs. |
-| A built-in analysis | Add an `Argus.Analysis` module in `lib/argus/analyses/` and its rules under `priv/dl/analyses/`. Its `output_relations/0` describes columns and finding identity; `finding/2` builds the message and anchors. |
+| A built-in analysis | Add an `Argus.Analysis` module in `lib/argus/analyses/`, its rule module under `lib/argus/rules/analyses/`, and that module to `Argus.Rules`'s entries. Its `output_relations/0` describes columns and finding identity; `finding/2` builds the message and anchors. |
 | A shared stage output | Expose it in `Analysis.Extraction`, declare it as an input in its consumers, and route it through `Graph.Solve`. |
 
-After changing built-in relations or inputs, run `mix argus.gen.dl` and
+After changing built-in relations or inputs, run `mix argus.gen.rules` and
 `mix argus.pins`, then review the generated diff. The schema owns the declarations;
-edit it rather than the generated `base.dl`, `layer2.dl`, `priors.dl` or `project.dl`.
+edit it rather than the generated `Argus.Rules.Base`, `Layer2`, `Priors` or
+`Project`. A rule change that means to change what a program computes also
+moves that program's plan pin: record the pins again with
+`HERBRAND_RECORD_PLANS=1 mix test test/herbrand/plan_pins_test.exs` and review
+which programs moved.
 
 Most finding changes involve a fixture and a rules file. Work that changes
 extraction, caching or integrations needs additional checks. The repository's
 [development notes](https://github.com/QuinnWilton/argus/blob/HEAD/AGENTS.md) list
 those checks and the dependency-tracking requirements. The code for extraction
 is under `lib/argus/pipeline/` and `lib/argus/extractors/`; shared rule concepts are
-under `priv/dl/clientlib/`; finding messages live in `lib/argus/analyses/`.
+under `lib/argus/rules/clientlib/`; finding messages live in `lib/argus/analyses/`.

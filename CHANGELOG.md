@@ -3,6 +3,15 @@
 Notable changes and upgrade notes for Argus. Entries describe the release in
 which a change appeared; older names and APIs may have changed since then.
 
+## Unreleased
+
+- The Datalog rules are Elixir modules (`Argus.Rules`, under
+  `lib/argus/rules/`), linked and checked on every compile, and the `.dl`
+  files an engine reads are written from them: no finding changes. The
+  package no longer holds `priv/dl`; a custom program that includes one of
+  argus's files names it with `Argus.Dl.path/1`. `mix argus.gen.dl` is
+  `mix argus.gen.rules`.
+
 ## 0.25.0 — 2026-10-22
 
 ### Upgrading

@@ -18,85 +18,183 @@ mechanics separate.
 
 For example, a missing-row race can read:
 
-```prolog
-// Another process can remove the row between the presence check and a use
-// that raises when the row is absent.
-missing_row_race(func, check, use, remove, row) :-
-  checks_row_exists(check),
-  decides(func, check, use, row),
-  fails_if_row_missing(use, func),
-  on_shared_table(use),
-  removes_row(remove, row),
-  runs_in_another_process(remove, func).
+```elixir
+# Another process can remove the row between the presence check and a use
+# that raises when the row is absent.
+rule missing_row_race(func, check, use, remove, row) do
+  checks_row_exists(check)
+  decides(func, check, use, row)
+  fails_if_row_missing(use, func)
+  on_shared_table(use)
+  removes_row(remove, row)
+  runs_in_another_process(remove, func)
+end
 ```
 
 Each line contributes one part of the argument. If a detection rule needs many
 extractor details or unrelated conditions, give those concepts supporting relations.
 Do not add an abstraction solely to meet a line-count target.
 
-## The dialect
+## Where rules live
 
-The rules are written in [FlowLog](https://github.com/flowlog-rs/flowlog)'s
-dialect of Soufflé's language: declarations, components, `.include` and the
-usual operators and functors, with these differences.
+The rules are Elixir modules under `lib/argus/rules/`, written with
+`Herbrand.Rules`: one module holds relations, rules, facts and components, and
+`include`s the modules whose relations it reads. `Argus.Rules` lists the entry
+module of each program (one per built-in analysis under
+`Argus.Rules.Analyses`, one per stage), and everything else is a library an
+entry includes: the shared concepts under `Argus.Rules.Clientlib`, and the
+fact declarations `mix argus.gen.rules` writes from `Argus.Schema`
+(`Argus.Rules.Base`, `Layer2`, `Priors`, `Project`; edit the schema, not
+those).
 
-- An input's declaration ends in `mutable` (`.decl edge(a: symbol, b: symbol)
-  mutable`), so that an engine kept between solves can retract its rows as well
-  as add them. `mix argus.gen.dl` writes the
-  schema's declarations this way.
-- A file is included only by `.include "path"`, relative to the including
-  file. There is no C preprocessor: `#` opens a line comment, as `//` does, so
-  a `#include` includes nothing.
-- There are no ADTs, records, `inline` relations or subsumption. A tagged value
-  is a tuple whose first field is the tag, such as `("top", field)`.
+```elixir
+defmodule Argus.Rules.Analyses.Example do
+  @moduledoc "Reads of the wall clock outside the functions reviewed for them."
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+
+  relation reviewed(func: symbol)
+  fact reviewed("Clock:now/0")
+
+  @doc "A function that reads the wall clock."
+  relation clock_use(func: symbol, site: symbol)
+  output clock_use
+
+  rule clock_use(func, site) do
+    remote_call(id: site, caller: func, mod: ":erlang", func: "system_time")
+    not reviewed(func)
+  end
+end
+```
+
+Every compile links each program from its entry module and checks it (the
+`:herbrand` compiler): an undeclared relation, an unknown field, a variable
+used at two types, an unbound variable or a negation inside its own recursion
+is an error at the rule's own line, with a code (`Herbrand.Check` lists them).
+It warns of a relation no program reads and of a rule that derives an input.
+
+FlowLog, the engine, reads program text from files. A build writes each module
+as one `.dl` file (`Argus.Rules.Clientlib.Calls` is `clientlib/calls.dl`,
+`include` an `.include`) and ships that tree; `Argus.Dl.root/0` is where it is
+unpacked. Tests, debug bundles and `mix argus.flowlog` name programs by their
+path in it (`analyses/blocking.dl`). Nothing there is edited: change the
+module, and the next compile ships another tree.
+
+## The language
+
+A module's statements, in the order written:
+
+- `include Some.Module` puts that module's statements in this place. A module
+  included twice in one program counts once. The name is written in full, and
+  the including module does not depend on the included one at compile time.
+- `relation name(field: type, ...)` declares a relation. A type is `symbol`,
+  `number`, `int64` or a declared type's name. An `@doc` just before it is the
+  relation's. An input also says `mode: :mutable` and is followed by `input
+  name`, so that an engine kept between solves can retract its rows as well as
+  add them; `mix argus.gen.rules` writes the schema's declarations this way.
+- `type Name :: record(field: type, ...)` names a tuple type. There are no
+  ADTs, `inline` relations or subsumption. A tagged value is a tuple whose
+  first field is the tag, such as `{"top", field}`.
+- `rule head do ... end` holds one body literal per line, all of which must
+  hold; `rule head, do: literal` is a one-line body, and `rule [head, head]
+  do ... end` derives several heads.
+- `fact name(args)` is one row, and `facts name: [{...}, {...}]` a table of
+  them.
+- `output name` writes a relation's rows from a solve, `output name, file:
+  "rows.facts"` to a named file. `limit name, rows` holds a relation to a row
+  budget.
+- `component Name do ... end` (and `component Name, extends: Parent do ... end`)
+  holds relations and rules to be instantiated; `instance walk = Name` makes
+  an instance, whose relations are `walk.reaches(f, t)`. An includer gives an
+  instance its starting rows with rules of its own (`rule walk.seed(f, t), do:
+  ...`).
+
+An atom names its fields, `spawn_call(caller: f, kind: "spawn_link")`, and a
+field left out matches anything. A relation of at most three columns may be
+read by position, `reaches(f, t)`, giving every column; a wider one must name
+its fields, so a column added to it later breaks no rule. A rule's head and a
+fact give every column. Names resolve over the whole linked program, not
+module by module: a library may read a relation its includer declares.
+
+Body literals:
+
+- an atom, or `not atom`;
+- `a or b`, and `a and b` inside a group, with parentheses as needed. Elixir's
+  `=` binds more loosely than `or`, so an equality in a group is written
+  `(x = y) or ...`;
+- comparisons `!=`, `<`, `<=`, `>`, `>=`, and equality as `=` or `==`: both are
+  the one equality, which binds a variable as well as tests it;
+- `match("regex", s)`, which holds when the whole string matches, and
+  `contains(needle, haystack)`, and `not` of either.
+
+Values are variables, integers and strings; `+`, `-` and `*`; `a <> b`
+concatenates; `to_string(n)`, and `strlen(s)`, which counts characters;
+`{a, b}` builds a tuple or, on the left of `=`, takes one apart, where `_`
+skips a component.
+
+What the engine does with them:
+
 - A relation that keeps only its best row per group declares that column a
-  lattice: `.decl calls(root: symbol, func: symbol, depth: min<number>)` holds
-  the least `depth` for each `root` and `func` (`max<number>` the greatest),
-  and its rules derive candidates, `calls(r, h, d + 1) :- calls(r, g, d), ...`.
-  A lattice may be recursive. A relation has at most one lattice column, a
-  number or a `symbol`; a `symbol` lattice keeps the least (or greatest)
-  string by its text.
-- An aggregate is an expression in a rule's body: `n = count : { a(x, y), b(y) }`,
-  `s = sum w : e(x, w)`, or `min`, `max` and `mean` over a target. A lone atom
-  drops the braces, and the braces hold positive atoms and comparisons only.
-  A variable bound outside the braces groups the aggregate; the others range
-  inside it. It counts the distinct bindings of the variables the braces name,
-  not their rows: `count : r(x, _)` is one for each `x`, unlike Soufflé.
-  `count` and `sum` answer 0 for a group with no match, so
-  `hub_spread(x, n) :- object(x), n = count : holder(f, x).` gives every object
-  a row. An aggregate cannot read a relation of its own recursion.
-- `count`, `sum`, `min`, `max` and `mean` are keywords: no relation, column or
-  variable takes those names.
-- An atom's arguments are variables, constants or `_`. Bind an expression first,
-  as in `next = n + 1, reaches(next)`.
-- Integer `/` and `%`, `to_number` and `substr` are partial: a binding that
-  applies one outside its domain derives no row, wherever the expression sits
-  in the rule, where Soufflé would abort, answer 0 or warn. A divisor is not 0;
-  `to_number(s)` reads `s` only as Rust parses an `i32` (an optional sign and
-  digits, nothing around them); `substr(s, start, len)` takes a `start` from 0
-  to the length of `s` and a `len` that is not negative, and a `len` past the
-  end takes the rest. A negated comparison is no exception: `a % b != 0` holds
-  for no row whose `b` is 0.
+  lattice: `relation calls(root: symbol, func: symbol, depth: min(number))`
+  holds the least `depth` for each `root` and `func` (`max(number)` the
+  greatest), and its rules derive candidates, `rule calls(r, h, d + 1) do
+  calls(r, g, d) ... end`. A lattice may be recursive. A relation has at most
+  one lattice column, a number or a `symbol`; a `symbol` lattice keeps the
+  least (or greatest) string by its text.
+- An aggregate is a value in a rule's body: `n = count(holder(object: x))`. A
+  variable bound outside the count groups it; the others range inside it. It
+  counts the distinct bindings of the variables the atom names, not rows:
+  `count(r(x, _))` is one for each `x`. A count answers 0 for a group with no
+  match, so a rule whose body is `object(x)` and `n = count(holder(object:
+  x))` gives every object a row. An aggregate cannot read a relation of its
+  own recursion.
+- `count`, `sum`, `min`, `max` and `mean` are the engine's keywords: no
+  relation, column or variable takes those names.
+- An atom's arguments are variables, constants or `_`. Bind an expression
+  first, as in `next = n + 1` and then `reaches(next)`.
+- A function that is partial derives no row for a binding outside its domain,
+  wherever the expression sits in the rule; the solve neither aborts nor
+  answers a default. `to_number(s)` reads `s` only as Rust parses an `i32` (an
+  optional sign and digits, nothing around them), and `substr(s, start, len)`
+  takes a `start` from 0 to the length of `s` and a `len` that is not
+  negative. A negated comparison is no exception. Argus's rules use neither
+  function (a test holds that): encode the structure as a column instead of
+  parsing it back out of a string.
+- Integer `+`, `-` and `*` wrap. There is no division: a quotient is a
+  partial function too, and no rule needs one.
 - A negated atom's variables are bound by the rule's positive atoms, not taken
   apart from a tuple. When a negation needs part of a value, give that part a
   relation of its own and negate that.
 - A rule needs at least one positive atom; restate a body made only of
   negations or constraints with the atom that ranges over its variables.
-- There is no `.plan`: an engine plans its own joins. `.limitsize R(n=N)`
-  stops a solve as `R` grows past `N` rows, and the solve fails as
+- An engine plans its own joins: there is no join-order hint. `limit r, n`
+  stops a solve as `r` grows past `n` rows, and the solve fails as
   `{:limitsize, relation, rows, limit}`. Every engine, generic or compiled,
-  counts `R`'s rows as it derives them, so a fixpoint past the budget stops
+  counts `r`'s rows as it derives them, so a fixpoint past the budget stops
   as it grows rather than once it is done.
 
+A program of a caller's own (`{:custom, path}`) is FlowLog text, a `.dl` file:
+`examples/contributor/clock.dl` is one, and the shipped tree shows how any
+statement above is written in it.
+
 `mix argus.flowlog solve PROGRAM FACTS_DIR` runs a program over a directory of
-`<relation>.facts` files and reports a compile error with the rule it is in. With
+`<relation>.facts` files; `PROGRAM` is a `.dl` file, or one of argus's own by
+its path in the shipped tree (`analyses/blocking.dl`). With
 `--profile` it also prints the arrangements holding the most updates, each
 named by its rule expression: a join holding millions of updates is the rule
 to restate, for instance by negating before a join that brings in columns the
 negation does not read.
 
-A restatement must find the same rows. `mix argus.flowlog facts tmp/ash --checkout
-ash-09f4259` extracts a corpus project's facts once, with every stage's outputs;
+A restatement must find the same rows, and the cheapest proof is that it is
+the same dataflow: `test/herbrand/plan_pins.exs` pins FlowLog's plan of every
+program, and a rule respelled without changing its meaning leaves the pins
+alone. A change that means to move a plan records them again
+(`HERBRAND_RECORD_PLANS=1 mix test test/herbrand/plan_pins_test.exs`), and the
+diff of that file names the programs whose rows may have moved. For those,
+`mix argus.flowlog facts tmp/ash --checkout ash-09f4259` extracts a corpus
+project's facts once, with every stage's outputs;
 `mix argus.flowlog bench tmp/ash --save tmp/before.json` measures each program
 over them, and after the change `--against tmp/before.json` prints the change in
 time from scratch, in one-row edits and in the engine's peak and kept memory,
@@ -105,7 +203,7 @@ and names each output whose rows moved.
 ## Values across functions
 
 A rule asking which literal a parameter holds reads the values stage
-(`clientlib/staged_values.dl`): `param_value` for what it may hold from any
+(`Argus.Rules.Clientlib.StagedValues`): `param_value` for what it may hold from any
 caller, `param_complete` before claiming that is all of it, `arg_value` for
 what one caller hands a callee, and `param_origin` for the call spelling a
 literal, to credit the value to that caller (a call's target is that caller's
@@ -117,7 +215,7 @@ term-flow spells a parameter (`"0"`).
 
 A closure of a rule's own is still right for what no literal is: the field of a
 caller's state a parameter holds (`param_field`), a tuple's tag, a key's
-identity as `check_then_act.dl`'s `lift` renames it call by call inside a
+identity as `Argus.Rules.Clientlib.CheckThenAct`'s `lift` renames it call by call inside a
 summary, where one caller's values must not meet another's.
 
 ## Names and comments
@@ -187,4 +285,5 @@ mechanical restructuring. Update the affected catalog entry and shared model, an
 keep a counterexample for any new suppression.
 
 Documentation-only edits need no rule changes. When schema documentation changes,
-refresh its generated declarations so the source and generated comments agree.
+refresh its generated modules (`mix argus.gen.rules`) so the schema and the
+generated `@doc`s agree.
