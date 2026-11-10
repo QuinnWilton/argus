@@ -469,6 +469,23 @@ defmodule Herbrand.Conformance.Cases do
             "1.0 twice\")"
       ),
       c(
+        "a head of constants is derived once its body holds, a count nothing reads beside it",
+        ~w[rule.heads aggregate.once],
+        [:aggregate, :count],
+        @graph <>
+          """
+          .decl flag(x: symbol)
+          .output flag
+          flag("k") :- edge("b", v), edge(_, v), n = count : edge("b", "a").
+          """,
+        %{"edge" => [["b", "a"], ["c", "a"]]},
+        {:ok, %{"flag" => [["k"]]}},
+        planner:
+          "FlowLog's planner fails on a rule whose head is constants and whose body joins " <>
+            "two atoms beside a count of an atom of constants that nothing reads: an " <>
+            "internal error in its deduplication (\"dedup: map ... reads keyed ...\")"
+      ),
+      c(
         "two tuples taken apart into the same variables are joined on them",
         ~w[tuple.build rule.equality],
         [:tuple, :head_expression],

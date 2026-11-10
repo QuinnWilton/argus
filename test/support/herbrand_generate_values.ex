@@ -50,9 +50,10 @@ defmodule Herbrand.Test.GenerateValues do
 
   Components (a hand-written case has them); witnesses; values in
   inputs, which no engine that holds ids reads; a field computed by a
-  partial function; nominal subtypes in fields; a limit; one equality
-  of two variables said twice in a rule, which FlowLog's planner fails
-  on with or without values (a conformance case pins it).
+  partial function; nominal subtypes in fields; a limit. And two
+  shapes FlowLog's planner fails on with or without values, each pinned
+  by a conformance case: one equality of two variables said twice in a
+  rule, and a count of an atom of constants.
   """
 
   alias Herbrand.IR
@@ -657,6 +658,13 @@ defmodule Herbrand.Test.GenerateValues do
     if some? do
       {relation, st} = choose(st, earlier)
       {args, st} = test_args(relation, vars, true, st)
+
+      # A count of an atom of constants beside a head of constants is a
+      # rule FlowLog's planner fails on, with or without values, which a
+      # conformance case pins: a counted atom here reads something.
+      args =
+        if Enum.all?(args, &constant?/1), do: [%IR.Wildcard{} | tl(args)], else: args
+
       {name, st} = fresh(st, "v")
 
       counted = %IR.Compare{
@@ -670,6 +678,10 @@ defmodule Herbrand.Test.GenerateValues do
       {[], {vars, st}}
     end
   end
+
+  defp constant?(%IR.Var{}), do: false
+  defp constant?(%IR.Wildcard{}), do: false
+  defp constant?(value), do: value |> IR.parts() |> Enum.all?(&constant?/1)
 
   # A head's column: a variable of the type, a term built from the
   # rule's variables, or a pattern of the body spelled again.
