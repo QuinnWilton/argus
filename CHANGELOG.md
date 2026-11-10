@@ -5,6 +5,22 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- Integer arithmetic in a rule is exact. `+`, `-`, `*`, `^`, a left shift,
+  the least integer divided by -1, a `sum`, and a `count` written into a type
+  too narrow for it have no value where the result leaves the column's type,
+  and the rule derives no row from that binding, where the number used to
+  wrap (`2147483647 + 1` was `-2147483648`). A `sum` is held to its type
+  once, as a whole. Five more things a custom program could meet are fixed in
+  the engine: a binding nothing in its rule reads must still have a value
+  (`n = 10 / v` derives no row for a zero `v`, as it does when `n` is read); a
+  rule no longer loses rows because another rule over the same atoms computes
+  a `to_number`, a `substr` or a quotient that has no value; a rule that
+  joins one relation three times beside a count of it plans, and so do two
+  rules that each join a relation with itself, one reading the other's
+  relation; and a `min` or `max` relation holding exactly its `.limitsize` is
+  within it. No rule argus ships divides, overflows, or leaves a binding
+  unread, and no finding changes. The engines are built from new sources, so
+  the first run after upgrading solves everything again.
 - The rule checker refuses two more things a custom program could hold, both
   of which failed later or never ended before. A `min` or `max` value read
   inside the recursion that derives it must be read monotonically (`H042`): it
