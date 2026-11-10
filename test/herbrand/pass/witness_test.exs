@@ -255,6 +255,37 @@ defmodule Herbrand.Pass.WitnessTest do
     assert text =~ "out(x, why) :-\n  a.lo(x, _, why).\n"
   end
 
+  test "a limit on the relation is a limit on its values, which every reader depends on" do
+    source = """
+    .decl offer(item: symbol, seller: symbol, price: number) mutable
+    .input offer
+    .decl cheapest(item: symbol, price: min<number>, seller: symbol)
+    cheapest(i, p, s) :- offer(i, s, p).
+    .limitsize cheapest(n=1)
+    .decl offer_limit(item: symbol) mutable
+    .limitsize offer(n=5)
+    .decl priced(item: symbol, price: number)
+    .output priced
+    priced(i, p) :- cheapest(i, p, _).
+    """
+
+    marks = [witness: %{"cheapest" => ["seller"]}]
+    text = lowered(source, marks)
+
+    assert text =~ ".limitsize cheapest__value(n=1)"
+    refute text =~ ".limitsize cheapest("
+    assert text =~ ".limitsize offer(n=5)"
+
+    # An engine that stops there names the relation it counted, which is
+    # read back as the relation the program limits.
+    written = program(source, marks)
+    assert Witness.limited(written, "cheapest__value") == "cheapest"
+    assert Witness.limited(written, "offer") == "offer"
+    assert Witness.limited(written, "priced__value") == "priced__value"
+    assert Herbrand.Pass.refusal(written, "cheapest__value") == {:limit, "cheapest"}
+    assert Herbrand.Pass.refusal(written, "offer") == {:limit, "offer"}
+  end
+
   test "names what it will make" do
     assert Witness.generated("far", ["n", "id"]) ==
              ["far__value", "far__found", "far__least_n", "far__least_id"]

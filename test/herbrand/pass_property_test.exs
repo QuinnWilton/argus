@@ -110,6 +110,19 @@ defmodule Herbrand.PassPropertyTest do
       end)
 
     assert in_component > 30
+
+    # A limit on a relation with witnesses and on one with a preference:
+    # each is counted where the lowered program holds its rows.
+    limited = fn pick ->
+      Enum.count(programs, fn program ->
+        all = statements(program)
+        limits = for %IR.Limit{relation: name} <- all, do: name
+        Enum.any?(all, &(is_struct(&1, IR.Relation) and &1.name in limits and pick.(&1)))
+      end)
+    end
+
+    assert limited.(&Enum.any?(&1.fields, witness?)) > 10
+    assert limited.(&(&1.prefer != nil)) > 10
   end
 
   property "a generated program checks, and lowered it checks and uses neither feature" do
@@ -130,7 +143,10 @@ defmodule Herbrand.PassPropertyTest do
 
       assert not match?({:error, _}, direct), show(program)
 
-      assert direct == Engines.reference(lowered, inputs, check: false),
+      after_pass =
+        lowered |> Engines.reference(inputs, check: false) |> Engines.written(program, [])
+
+      assert direct == after_pass,
              "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
     end
   end

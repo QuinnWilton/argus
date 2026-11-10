@@ -53,7 +53,11 @@ defmodule Herbrand.Test.Engines do
         File.mkdir_p!(dir)
         path = Path.join(dir, "program.dl")
         File.write!(path, Emit.emit(lowered))
-        path |> flowlog_file(lowered, inputs, dir, opts) |> decoded(boundary)
+
+        path
+        |> flowlog_file(lowered, inputs, dir, opts)
+        |> decoded(boundary)
+        |> written(program, values)
 
       {:error, reason} ->
         {:error, reason}
@@ -92,6 +96,19 @@ defmodule Herbrand.Test.Engines do
   end
 
   def decoded(answer, _boundary), do: answer
+
+  @doc """
+  An answer of the lowered program as the written program's, where it
+  is a limit reached: the limit is of the relation the written program
+  limits (`Herbrand.Pass.refusal/4`).
+  """
+  @spec written(answer(), IR.Program.t(), keyword()) :: answer()
+  def written({:limit, relation, limit}, %IR.Program{} = program, values) do
+    {:limit, name} = Herbrand.Pass.refusal(program, relation, :flowlog, values)
+    {:limit, name, limit}
+  end
+
+  def written(answer, _program, _values), do: answer
 
   @doc "As `flowlog/4`, for a program already written at `path`."
   @spec flowlog_file(Path.t(), IR.Program.t(), Reference.rows(), Path.t(), keyword()) :: answer()

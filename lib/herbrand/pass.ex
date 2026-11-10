@@ -31,6 +31,14 @@ defmodule Herbrand.Pass do
   what it reports is at the construct the author wrote, never at a rule
   a pass made.
 
+  ## A limit reached in a lowered program
+
+  A lowered program's limits are on relations a pass may have made: a
+  witness relation's rows are counted where its values are solved
+  (`Herbrand.Pass.Witness`). An engine that stops at one names the
+  relation it counted. `refusal/4` reads that name back as the written
+  program's answer: the relation the program limits.
+
   ## Where a lowered statement came from
 
   The witness and preference passes work a statement at a time: what
@@ -137,6 +145,28 @@ defmodule Herbrand.Pass do
       {lowered, sources} = run(pass, linked.program, opts)
       %{linked | program: lowered, origins: origins(linked.origins, sources)}
     end)
+  end
+
+  @doc """
+  What a limit reached in the lowered program is of the program as
+  written: `relation` is the relation an engine names as it stops, and
+  the answer is `{:limit, name}`, the relation of the written program
+  whose limit that is.
+
+  `engine` and `opts` are those the program was lowered with (`lower/3`).
+  """
+  @spec refusal(IR.Program.t(), String.t(), engine() | [feature()], [Constructors.option()]) ::
+          {:limit, String.t()}
+  def refusal(program, relation, engine \\ :flowlog, opts \\ [])
+
+  def refusal(program, relation, engine, opts) when is_atom(engine),
+    do: refusal(program, relation, features(engine), opts)
+
+  def refusal(%IR.Program{} = program, relation, held, _opts)
+      when is_binary(relation) and is_list(held) do
+    if Witness in needed(program, held),
+      do: {:limit, Witness.limited(program, relation)},
+      else: {:limit, relation}
   end
 
   defp run(Constructors, program, opts), do: Constructors.lower(program, opts)

@@ -106,6 +106,29 @@ defmodule Herbrand.Pass.Witness do
   def generated(name, witnesses),
     do: [value(name), found(name) | Enum.map(witnesses, &least(name, &1))]
 
+  @doc """
+  The relation of `program`, as it is written, that a limit on
+  `relation` in the lowered program is the limit of: the witness
+  relation whose values `relation` holds, or `relation` itself.
+  """
+  @spec limited(IR.Program.t(), String.t()) :: String.t()
+  def limited(%IR.Program{statements: statements}, relation) when is_binary(relation) do
+    with true <- String.ends_with?(relation, "__value"),
+         written = String.replace_suffix(relation, "__value", ""),
+         local = written |> String.split(".") |> List.last() |> String.downcase(),
+         true <- Enum.any?(statements, &declares?(&1, local)) do
+      written
+    else
+      _other -> relation
+    end
+  end
+
+  defp declares?(%IR.Relation{name: name, fields: fields}, local),
+    do: String.downcase(name) == local and shape(fields) != nil
+
+  defp declares?(%IR.Component{body: body}, local), do: Enum.any?(body, &declares?(&1, local))
+  defp declares?(_other, _local), do: false
+
   defp value(name), do: name <> "__value"
   defp found(name), do: name <> "__found"
   defp least(name, column), do: "#{name}__least_#{column}"
@@ -169,6 +192,16 @@ defmodule Herbrand.Pass.Witness do
         case shape.(id, spelled) do
           nil -> [fact]
           shape -> fact(spelled, positional!(spelled, args), shape)
+        end
+
+      # The relation's rows are its keys, one row each, and `r__value`
+      # holds a row for each key as it is found. A rule that reads no
+      # witness reads `r__value` alone, so a limit left on `r` would
+      # hold a relation that nothing need compute.
+      %IR.Limit{relation: spelled} = limit, id ->
+        case shape.(id, spelled) do
+          nil -> [limit]
+          _shape -> [%{limit | relation: value(spelled)}]
         end
 
       other, _id ->

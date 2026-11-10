@@ -2156,6 +2156,33 @@ defmodule Herbrand.Conformance.Cases do
         """
     end
 
+    cheapest = fn limit ->
+      """
+      .decl offer(item: symbol, seller: symbol, price: number) mutable
+      .input offer
+      .decl cheapest(item: symbol, price: min<number>, seller: symbol)
+      cheapest(i, p, s) :- offer(i, s, p).
+      .limitsize cheapest(n=#{limit})
+      .decl priced(item: symbol, price: number)
+      .output priced
+      priced(i, p) :- cheapest(i, p, _).
+      """
+    end
+
+    site = fn limit ->
+      """
+      .decl call(f: symbol, at: symbol) mutable
+      .input call
+      .decl func(f: symbol) mutable
+      .input func
+      .decl site(f: symbol, at: symbol)
+      .output site
+      site(f, s) :- call(f, s).
+      site(f, "") :- func(f).
+      .limitsize site(n=#{limit})
+      """
+    end
+
     [
       c(
         "a relation at its limit is solved as any other",
@@ -2254,6 +2281,42 @@ defmodule Herbrand.Conformance.Cases do
           "road" => [["a", "b", 1], ["b", "c", 1], ["a", "c", 10], ["c", "d", 1], ["a", "d", 50]]
         },
         {:ok, %{"dist" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]]}}
+      ),
+      c(
+        "a witness relation's rows are its keys, whoever reads its witnesses",
+        ~w[limit.witness],
+        [:limit, :lattice, :witness],
+        cheapest.(2),
+        %{"offer" => [["tea", "ann", 3], ["tea", "bob", 2], ["rice", "ann", 5]]},
+        {:ok, %{"priced" => [["rice", 5], ["tea", 2]]}},
+        marks: [witness: %{"cheapest" => ["seller"]}]
+      ),
+      c(
+        "a witness relation past its limit stops a solve that reads none of its witnesses",
+        ~w[limit.witness limit.reached],
+        [:limit, :lattice, :witness],
+        cheapest.(1),
+        %{"offer" => [["tea", "ann", 3], ["tea", "bob", 2], ["rice", "ann", 5]]},
+        {:limit, "cheapest", 1},
+        marks: [witness: %{"cheapest" => ["seller"]}]
+      ),
+      c(
+        "a relation with a preference is held to the rows it holds, not to every tier's",
+        ~w[limit.prefer],
+        [:limit, :prefer],
+        site.(2),
+        %{"call" => [["f1", "s1"]], "func" => [["f1"], ["f2"]]},
+        {:ok, %{"site" => [["f1", "s1"], ["f2", ""]]}},
+        marks: [prefer: %{"site" => ["f"]}, tiers: %{"site" => [0, 1]}]
+      ),
+      c(
+        "a relation with a preference past its limit stops the solve",
+        ~w[limit.prefer limit.reached],
+        [:limit, :prefer],
+        site.(1),
+        %{"call" => [["f1", "s1"]], "func" => [["f1"], ["f2"]]},
+        {:limit, "site", 1},
+        marks: [prefer: %{"site" => ["f"]}, tiers: %{"site" => [0, 1]}]
       )
     ]
   end

@@ -423,6 +423,10 @@ output.
   and facts count among its rows, but a relation with no rule is never held.
 - <a id="limit.lattice"></a>A lattice relation's rows are its keys: a value replacing another adds no
   row.
+- <a id="limit.witness"></a>A witness relation's rows are its keys too, whether or not any rule reads
+  its witnesses.
+- <a id="limit.prefer"></a>A relation with a preference is held to the rows it holds: a row that an
+  earlier tier's row displaces is no row of it.
 - When several relations pass their limits, which one the answer names is not
   specified, and neither is the number of rows it reports.
 

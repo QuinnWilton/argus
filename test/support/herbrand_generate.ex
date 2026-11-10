@@ -35,7 +35,8 @@ defmodule Herbrand.Test.Generate do
   `to_number`, `substr`, `match` and `contains`; tuples built and taken
   apart; a nominal subtype with casts; `number` and `int64` columns;
   `min` and `max` lattice columns over numbers and strings, in and out
-  of recursion; one `.limitsize`, on a plain or a lattice relation;
+  of recursion; one `.limitsize`, on a plain or a lattice relation
+  (and, in a featured program, on one with witnesses or a preference);
   bindings nothing reads, that one head of two reads, or that one
   alternative of a disjunction reads; components, inheritance and
   instances.
@@ -122,10 +123,10 @@ defmodule Herbrand.Test.Generate do
         {groups ++ [group], readable ++ group.exported, st}
       end)
 
+    statements = made.statements ++ Enum.flat_map(groups, & &1.statements)
+
     %{
-      program: %IR.Program{
-        statements: made.statements ++ Enum.flat_map(groups, & &1.statements)
-      },
+      program: %IR.Program{statements: statements ++ featured_limit(statements, features)},
       inputs: made.inputs
     }
   end
@@ -135,6 +136,35 @@ defmodule Herbrand.Test.Generate do
   def build(choices) do
     {made, _st} = assemble(choices)
     %{program: %IR.Program{statements: made.statements}, inputs: made.inputs}
+  end
+
+  # A limit on a relation with witnesses or with a preference, for a
+  # program that has no limit yet: small, so that some solves reach it.
+  # The lowered program holds such a relation's rows in relations the
+  # passes make, and its limit must hold where they are. The choice is
+  # read from the end of the features' choices, so the program is
+  # otherwise the one those choices made before.
+  defp featured_limit(statements, features) do
+    featured =
+      case Enum.take(features, -2) do
+        [kind, _rows] when rem(kind, 3) == 1 ->
+          &Enum.any?(&1.fields, fn field -> match?({:witness, _type}, field.type) end)
+
+        [kind, _rows] when rem(kind, 3) == 2 ->
+          &(&1.prefer != nil)
+
+        _none ->
+          nil
+      end
+
+    with true <- featured != nil,
+         false <- Enum.any?(statements, &is_struct(&1, IR.Limit)),
+         %IR.Relation{name: name} <-
+           Enum.find(statements, &(is_struct(&1, IR.Relation) and featured.(&1))) do
+      [%IR.Limit{relation: name, rows: rem(List.last(features), 6)}]
+    else
+      _none -> []
+    end
   end
 
   # A program's statements and inputs, with the relations a later
