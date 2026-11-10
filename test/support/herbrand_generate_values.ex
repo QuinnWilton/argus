@@ -553,13 +553,20 @@ defmodule Herbrand.Test.GenerateValues do
         {:match, valued} ->
           {subject, st} = choose(st, valued)
           before = vars
+          apart? = subject.type == :rec and is_map_key(subject, :apart)
           {pattern, vars, st} = term(subject.type, 2, {:pattern, subject.own}, vars, st)
 
           # What a record gives its components is computed, and no atom
           # that only tests may hold it.
           vars =
             if subject.type == :rec do
-              Enum.map(vars, &if(&1 in before, do: &1, else: %{&1 | tested: false}))
+              Enum.map(vars, fn var ->
+                cond do
+                  var.name == subject.name -> Map.put(var, :apart, true)
+                  var in before -> var
+                  true -> %{var | tested: false}
+                end
+              end)
             else
               vars
             end
@@ -574,7 +581,10 @@ defmodule Herbrand.Test.GenerateValues do
 
           # A pattern that is one variable would be an equality of two
           # variables, which is the `:same` case's.
-          if is_struct(pattern, IR.Var) or is_struct(pattern, IR.Wildcard),
+          # A record is taken apart once in a rule: FlowLog's planner
+          # fails on one taken apart twice into a variable an atom
+          # binds, which a conformance case pins.
+          if apart? or is_struct(pattern, IR.Var) or is_struct(pattern, IR.Wildcard),
             do: {[], {before, st}},
             else: {[compare], {vars, st}}
 

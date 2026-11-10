@@ -515,6 +515,26 @@ defmodule Herbrand.Conformance.Cases do
             "canonical form (\"input layout names column 1.0 twice\") where a component is `_`"
       ),
       c(
+        "a tuple taken apart twice gives the parts both ways agree on",
+        ~w[tuple.build rule.equality],
+        [:tuple, :head_expression],
+        @graph <>
+          """
+          .type Ends = (a: symbol, b: symbol)
+          .decl ends(e: Ends)
+          ends((x, y)) :- edge(x, y).
+          .decl out(x: symbol, y: symbol)
+          .output out
+          out(x, y) :- ends(e), edge(_, x), e = (x, y), e = (x, _).
+          """,
+        %{"edge" => [["a", "b"], ["b", "c"]]},
+        {:ok, %{"out" => [["b", "c"]]}},
+        planner:
+          "FlowLog's planner fails on a rule that takes one tuple column apart twice into " <>
+            "a variable another atom binds: an internal error in its canonical form " <>
+            "(\"input layout names column 1.0 twice\")"
+      ),
+      c(
         "a tuple is built in a head, compared whole, and taken apart by an equality",
         ~w[tuple.build value.tuple rule.equality],
         [:tuple, :head_expression],
