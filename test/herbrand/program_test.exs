@@ -662,4 +662,136 @@ defmodule Herbrand.ProgramTest do
       assert %Error{kind: :unknown_component, name: "Nope", id: [1]} = error
     end
   end
+
+  describe "a program module" do
+    defmodule Rules do
+      use Herbrand.Rules
+
+      relation edge(from: symbol, to: symbol), mode: :mutable
+      input edge
+      relation reaches(from: symbol, to: symbol)
+      output reaches
+
+      rule reaches(f, t), do: edge(f, t)
+
+      rule reaches(f, t) do
+        reaches(f, m)
+        edge(m, t)
+      end
+    end
+
+    defmodule Reachability do
+      use Herbrand.Program, entry: Herbrand.ProgramTest.Rules
+    end
+
+    defmodule Unhosted do
+      use Herbrand.Program,
+        entry: Herbrand.ProgramTest.Static,
+        name: "static edges",
+        interface: false
+    end
+
+    defmodule Static do
+      use Herbrand.Rules
+
+      relation edge(from: symbol, to: symbol)
+      input edge
+      relation out(from: symbol)
+      output out
+
+      rule out(f), do: edge(from: f, too: "end")
+    end
+
+    test "says what it declares, and is found as one" do
+      assert Reachability.__herbrand_program__() == %{
+               entry: Rules,
+               name: "reachability",
+               interface: true
+             }
+
+      assert Unhosted.__herbrand_program__() == %{
+               entry: Static,
+               name: "static edges",
+               interface: false
+             }
+
+      assert Reachability.__info__(:attributes)[:herbrand_program] == [true]
+
+      assert Program.program?(Reachability)
+      refute Program.program?(Rules)
+      refute Program.program?(Herbrand.ProgramTest.Nowhere)
+    end
+
+    test "links to its entry module's program, with its origins" do
+      assert {:ok, %Herbrand.Link.Linked{entry: Rules} = linked} = Program.link(Reachability)
+      assert linked.program == Herbrand.Link.link!(Rules)
+      assert %{line: line} = Herbrand.Link.Origins.place(linked.origins, [0])
+      assert is_integer(line)
+    end
+
+    test "checks clean, or says what is wrong and where" do
+      assert Program.check(Reachability) == []
+
+      assert [%Herbrand.Diagnostic{severity: :error, code: "H002"} = diagnostic] =
+               Program.check(Unhosted)
+
+      assert diagnostic.message == "relation `edge` has no field `too`"
+      assert diagnostic.help == "did you mean `to`?"
+      assert %{module: Static, token: "too:", line: line} = diagnostic.span
+      assert is_integer(line)
+    end
+
+    test "passes on whether an engine must be able to host it" do
+      [{module, _}] =
+        Code.compile_string("""
+        defmodule Herbrand.ProgramTest.StaticFixed do
+          use Herbrand.Rules
+          relation edge(from: symbol, to: symbol)
+          input edge
+          relation out(from: symbol)
+          output out
+          rule out(f), do: edge(from: f, to: "end")
+        end
+        """)
+
+      [{hosted, _}, {unhosted, _}] =
+        Code.compile_string("""
+        defmodule Herbrand.ProgramTest.Hosted do
+          use Herbrand.Program, entry: #{inspect(module)}
+        end
+
+        defmodule Herbrand.ProgramTest.NotHosted do
+          use Herbrand.Program, entry: #{inspect(module)}, interface: false
+        end
+        """)
+
+      assert [%Herbrand.Diagnostic{code: "H021"}] = Program.check(hosted)
+      assert Program.check(unhosted) == []
+    end
+
+    test "is not any module" do
+      assert_raise ArgumentError, ~r/Enum declares no program/, fn -> Program.check(Enum) end
+      assert_raise ArgumentError, ~r/declares no program/, fn -> Program.link(Rules) end
+    end
+
+    test "names an entry module, and takes a string and a boolean" do
+      compile = fn opts ->
+        Code.compile_string("""
+        defmodule Herbrand.ProgramTest.Bad#{System.unique_integer([:positive])} do
+          use Herbrand.Program#{opts}
+        end
+        """)
+      end
+
+      assert_raise CompileError, ~r/a program names its entry module/, fn -> compile.("") end
+
+      assert_raise CompileError, ~r/`entry:` takes a module's name, not `"rules"`/, fn ->
+        compile.(~s(, entry: "rules"))
+      end
+
+      assert_raise CompileError, ~r/`name:` takes a string/, fn ->
+        compile.(", entry: Some.Rules, name: :atom")
+      end
+    end
+  end
 end

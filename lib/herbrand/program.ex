@@ -85,11 +85,127 @@ defmodule Herbrand.Program do
   constants, and a rule with one that is false derives nothing and demands
   nothing. Such a rule counts here as any other, so an input reached only
   through it is listed where FlowLog would prune it.
+
+  ## Declaring a program
+
+  A program is rule modules linked from an entry module. A module names
+  one:
+
+      defmodule MyApp.Reachability do
+        use Herbrand.Program, entry: MyApp.Rules.Reach
+      end
+
+  `link/1` and `check/1` take such a module, and the `:herbrand` Mix
+  compiler (`Mix.Tasks.Compile.Herbrand`) checks every one a project
+  defines. The options:
+
+    * `:entry` — the rule module (`Herbrand.Rules`) the program is
+      linked from, named in full: an alias is not expanded, so the
+      program module does not depend on its rules at compile time;
+    * `:name` — what to call the program in reports (default: the
+      module's last part, in snake case);
+    * `:interface` — whether the program must be one an incremental
+      engine can host (default `true`; see `Herbrand.Check`).
+
+  The module answers `__herbrand_program__/0` with these as a map.
   """
 
+  alias Herbrand.Check
+  alias Herbrand.Diagnostic
   alias Herbrand.IR
+  alias Herbrand.Link
   alias Herbrand.Program.Error
   alias Herbrand.Program.Manifest
+
+  @typedoc "What a program module declares."
+  @type declaration :: %{entry: module(), name: String.t(), interface: boolean()}
+
+  defmacro __using__(opts) do
+    env = __CALLER__
+
+    if not Keyword.keyword?(opts) or not Keyword.has_key?(opts, :entry) do
+      raise CompileError,
+        file: env.file,
+        line: env.line,
+        description: "a program names its entry module: `use Herbrand.Program, entry: Some.Rules`"
+    end
+
+    entry =
+      case Keyword.fetch!(opts, :entry) do
+        {:__aliases__, _meta, [first | _] = parts} when is_atom(first) ->
+          Module.concat(parts)
+
+        atom when is_atom(atom) and atom not in [nil, true, false] ->
+          atom
+
+        other ->
+          raise CompileError,
+            file: env.file,
+            line: env.line,
+            description: "`entry:` takes a module's name, not `#{Macro.to_string(other)}`"
+      end
+
+    default = env.module |> Module.split() |> List.last() |> Macro.underscore()
+    name = Keyword.get(opts, :name, default)
+    interface = Keyword.get(opts, :interface, true)
+
+    if not is_binary(name) or not is_boolean(interface) do
+      raise CompileError,
+        file: env.file,
+        line: env.line,
+        description: "`name:` takes a string and `interface:` a boolean"
+    end
+
+    declaration = Macro.escape(%{entry: entry, name: name, interface: interface})
+
+    quote do
+      # Kept in the compiled module, so that a build finds the programs
+      # of a project by reading its files, without loading them.
+      Module.register_attribute(__MODULE__, :herbrand_program, persist: true)
+      @herbrand_program true
+
+      @doc false
+      @spec __herbrand_program__() :: Herbrand.Program.declaration()
+      def __herbrand_program__, do: unquote(declaration)
+    end
+  end
+
+  @doc "Whether `module` is a loaded program module."
+  @spec program?(module()) :: boolean()
+  def program?(module) when is_atom(module) do
+    Code.ensure_loaded?(module) and function_exported?(module, :__herbrand_program__, 0)
+  end
+
+  @doc """
+  The program a program module declares, linked from its entry module,
+  with where each statement was written, or why it does not link.
+  """
+  @spec link(module()) :: {:ok, Link.Linked.t()} | {:error, Link.Error.t()}
+  def link(module) when is_atom(module), do: Link.trace(declared!(module).entry)
+
+  @doc """
+  Every fault of the program a program module declares: the fault that
+  kept it from linking, or what `Herbrand.Check.check/2` finds in the
+  linked program.
+  """
+  @spec check(module()) :: [Diagnostic.t()]
+  def check(module) when is_atom(module) do
+    %{interface: interface} = declared!(module)
+
+    case link(module) do
+      {:ok, linked} -> Check.check(linked, interface: interface)
+      {:error, error} -> [Check.link_error(error)]
+    end
+  end
+
+  defp declared!(module) do
+    if not program?(module) do
+      raise ArgumentError,
+            "#{inspect(module)} declares no program (it does not `use Herbrand.Program`)"
+    end
+
+    module.__herbrand_program__()
+  end
 
   @typedoc """
   What a relation reference resolves to: the fields of the one declaration
