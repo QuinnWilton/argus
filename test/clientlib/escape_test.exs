@@ -54,7 +54,7 @@ defmodule Argus.Clientlib.EscapeTest do
 
     .init escape = Escape
 
-    .decl raise_site(site: symbol, func: symbol, raise: symbol)
+    .decl raise_site(site: instr_id, func: func_id, raise: symbol)
     raise_site(s, g, "badarg") :- remote_call(s, g, ":ets", "update_counter", 3).
     raise_site(s, g, "erpc") :- remote_call(s, g, ":erpc", "call", 4).
 
