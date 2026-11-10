@@ -48,6 +48,19 @@ defmodule Herbrand.Check do
       never finish solving it; the semantics give it no meaning
       (`docs/herbrand/semantics.md`).
 
+    * **Preference and witnesses** (`Herbrand.Check.Features`) — what
+      the two features ask beyond FlowLog's rules for the program they
+      lower to. `H070` a preference grouped by what is no column;
+      `H071` a preference on a relation with a lattice or witness
+      column; `H072` a rule in a later tier that derives an input;
+      `H073` a rule in a later tier of a relation with no preference;
+      `H074` a relation with a preference derived inside a recursion;
+      `H080` a witness column with no lattice column beside it, or of
+      a type with no order; `H081` witness columns on an input; `H082`
+      a witness read inside its own recursion otherwise than by
+      carrying it; `H090` a relation named as lowering names another's
+      parts (`Herbrand.Pass`).
+
     * **Names the engine cannot take** (`Herbrand.FlowLog.Names`), asked
       of a program an engine is to host (`interface: true`) — `H060` a
       relation, a column, a type or a variable that FlowLog's text
@@ -93,6 +106,7 @@ defmodule Herbrand.Check do
   modules or include each other in a circle.
   """
 
+  alias Herbrand.Check.Features
   alias Herbrand.Check.Monotone
   alias Herbrand.Check.Normal
   alias Herbrand.Check.Safety
@@ -325,6 +339,7 @@ defmodule Herbrand.Check do
       safety(state, ctx) ++
       stratification(recursions, state, ctx) ++
       monotone(recursions, state, ctx) ++
+      features(recursions, state, ctx) ++
       inputs(state, ctx) ++
       underived(state, ctx) ++
       interface(state, flat, variables, ctx) ++
@@ -425,7 +440,7 @@ defmodule Herbrand.Check do
   end
 
   # A type as a declaration names it, by structure and by name.
-  defp resolve({lattice, type}, registry) when lattice in [:min, :max],
+  defp resolve({lattice, type}, registry) when lattice in [:min, :max, :witness],
     do: resolve(type, registry)
 
   defp resolve({:named, name}, registry) do
@@ -475,12 +490,20 @@ defmodule Herbrand.Check do
 
           _first ->
             {columns, column_faults} = columns(relation, types)
-            entry = %{name: relation.name, columns: columns, mode: relation.mode, origin: origin}
+
+            entry = %{
+              name: relation.name,
+              columns: columns,
+              mode: relation.mode,
+              prefer: relation.prefer,
+              origin: origin
+            }
+
             broken = if column_faults == [], do: broken, else: Map.put(broken, relation.key, true)
 
             found =
               Enum.map(
-                column_faults ++ lattice(relation, columns),
+                column_faults ++ lattice(relation, columns) ++ Features.declaration(entry),
                 &diagnostic(:error, &1, origin, ctx)
               )
 
@@ -495,10 +518,17 @@ defmodule Herbrand.Check do
     {columns, faults} =
       Enum.map_reduce(relation.fields, [], fn %IR.Field{name: name, type: type}, faults ->
         lattice = if match?({op, _} when op in [:min, :max], type), do: elem(type, 0)
+        witness = match?({:witness, _}, type)
 
         case resolve(type, types) do
           {:ok, resolved} ->
-            {%{name: name, data: resolved.data, tid: resolved.tid, lattice: lattice}, faults}
+            {%{
+               name: name,
+               data: resolved.data,
+               tid: resolved.tid,
+               lattice: lattice,
+               witness: witness
+             }, faults}
 
           {:error, unknown} ->
             fault = %{
@@ -509,7 +539,8 @@ defmodule Herbrand.Check do
               help: Types.nearest(unknown, type_names(types))
             }
 
-            {%{name: name, data: :symbol, tid: :symbol, lattice: lattice}, [fault | faults]}
+            {%{name: name, data: :symbol, tid: :symbol, lattice: lattice, witness: witness},
+             [fault | faults]}
         end
       end)
 
@@ -676,6 +707,7 @@ defmodule Herbrand.Check do
 
   defp rewritten(rule, origin, env, broken, ctx) do
     extends? = rule.extends_input
+    tier = rule.tier
 
     rule
     |> Normal.expand()
@@ -685,10 +717,10 @@ defmodule Herbrand.Check do
       with false <- touches?(normal, broken),
            {:ok, substituted} <- Normal.substitute(normal),
            :ok <- Types.check_rule(substituted, env) do
-        {%{rule: substituted, origin: origin, ok?: true, extends?: extends?}, faults}
+        {%{rule: substituted, origin: origin, ok?: true, extends?: extends?, tier: tier}, faults}
       else
         true ->
-          {%{rule: normal, origin: origin, ok?: false, extends?: extends?}, faults}
+          {%{rule: normal, origin: origin, ok?: false, extends?: extends?, tier: tier}, faults}
 
         {:error, {:computed_in_atom, var, path}} ->
           fault = %{
@@ -702,11 +734,11 @@ defmodule Herbrand.Check do
             help: "bind `#{var}` with a positive atom, or compare the column after reading it"
           }
 
-          {%{rule: normal, origin: origin, ok?: false, extends?: extends?},
+          {%{rule: normal, origin: origin, ok?: false, extends?: extends?, tier: tier},
            [diagnostic(:error, fault, origin, ctx) | faults]}
 
         {:error, fault} ->
-          {%{rule: normal, origin: origin, ok?: false, extends?: extends?},
+          {%{rule: normal, origin: origin, ok?: false, extends?: extends?, tier: tier},
            [diagnostic(:error, fault, origin, ctx) | faults]}
       end
     end)
@@ -886,6 +918,57 @@ defmodule Herbrand.Check do
         diagnostic(:error, fault, Map.fetch!(entries, index).origin, ctx)
       end
     end
+  end
+
+  # What preference and witnesses ask of the rules. A relation's tiers
+  # are read off every rule, and its recursions off the rules FlowLog
+  # keeps, as stratification is.
+  defp features({live, graph}, state, ctx) do
+    entries = Map.new(state.entries)
+    sound = for {index, _rule} = entry <- live, Map.fetch!(entries, index).ok?, do: entry
+
+    by_rule =
+      Features.tiers(state.entries, state.relations, state.io.inputs) ++
+        Features.recursive(live, graph, state.relations) ++
+        Features.carried(sound, graph, state.relations)
+
+    inputs =
+      for {key, %{name: name, columns: columns, origin: origin}} <- state.relations,
+          is_map_key(state.io.inputs, key),
+          column = Enum.find(columns, & &1.witness) do
+        fault = %{
+          code: "H081",
+          message: "relation `#{name}` has a witness column, `#{column.name}`, and is an input",
+          at: {[], column.name},
+          notes: [
+            "an input's rows are given, not chosen: a program that reads the relation " <>
+              "another solved takes its columns as they are"
+          ]
+        }
+
+        diagnostic(:error, fault, origin, ctx)
+      end
+
+    tiers =
+      for {_index, %{rule: rule, tier: tier}} <- state.entries, reduce: %{} do
+        acc -> Map.update(acc, rule.relation, [tier], &[tier | &1])
+      end
+
+    tiers =
+      for {key, _} <- state.facts,
+          reduce: tiers,
+          do: (acc -> Map.update(acc, key, [0], &[0 | &1]))
+
+    named =
+      for {key, fault} <- Features.generated(state.relations, tiers) do
+        diagnostic(:error, fault, Map.fetch!(state.relations, key).origin, ctx)
+      end
+
+    inputs ++
+      named ++
+      for {index, fault} <- by_rule do
+        diagnostic(:error, fault, Map.fetch!(entries, index).origin, ctx)
+      end
   end
 
   defp stratification({live, graph}, state, ctx) do

@@ -431,6 +431,190 @@ defmodule Herbrand.CheckDiagnosticsTest do
         ╰─────
           note: every `func_id` is a `symbol`, and not every `symbol` is a `func_id`
           help: read `n` from a column that is `func_id`, or write `as(n, func_id)` if it is one
+     """},
+    {"a relation with a preference derived inside a recursion", Heirs,
+     [
+       {"lib/rules/ets/heirs.ex",
+        ~S"""
+        defmodule Herbrand.CheckDiagnosticsTest.Heirs do
+          use Herbrand.Rules
+
+          include Herbrand.CheckDiagnosticsTest.Tables
+
+          relation heir(table: symbol, owner: symbol), prefer: [by: [:table]]
+          output heir
+
+          rule heir(tab, p), do: ets_new(tab, p)
+
+          rule heir(tab, p), tier: 1 do
+            heir(other, p)
+            ets_new(table: tab, owner: other)
+          end
+        end
+        """}
+     ],
+     ~S"""
+     error[H074]: `heir` has a preference and is derived inside a recursion
+        ╭─[lib/rules/ets/heirs.ex:11:8]
+        │
+      9 │   rule heir(tab, p), do: ets_new(tab, p)
+     10 │
+     11 │   rule heir(tab, p), tier: 1 do
+        •        ─┬──
+        •         ╰── this rule reads what is derived from `heir`
+     12 │     heir(other, p)
+     13 │     ets_new(table: tab, owner: other)
+        │
+        ╰─────
+          note: which rows of `heir` stand is decided from tiers that are complete, and a recursion through `heir` is not complete until `heir` is
+          note: a `min` or `max` column chooses among rows inside a recursion
+     """},
+    {"a witness joined on inside the recursion that derives it", Oldest,
+     [
+       {"lib/rules/ets/oldest.ex",
+        ~S"""
+        defmodule Herbrand.CheckDiagnosticsTest.Oldest do
+          use Herbrand.Rules
+
+          include Herbrand.CheckDiagnosticsTest.Tables
+
+          relation oldest(owner: symbol, at: min(int64), table: witness(symbol))
+          output oldest
+
+          rule oldest(p, at, tab) do
+            ets_new(tab, p)
+            process_exit(p, at)
+          end
+
+          rule oldest(heir, at, tab) do
+            oldest(p, at, tab)
+            ets_new(table: p, owner: heir)
+            ets_new(table: tab)
+          end
+        end
+        """}
+     ],
+     ~S"""
+     error[H082]: a witness of `oldest` is read inside the recursion that derives it
+        ╭─[lib/rules/ets/oldest.ex:15:5]
+        │
+     13 │
+     14 │   rule oldest(heir, at, tab) do
+     15 │     oldest(p, at, tab)
+        •     ──┬───
+        •       ╰── `tab` stands only here and as the same witness of `oldest`
+     16 │     ets_new(table: p, owner: heir)
+     17 │     ets_new(table: tab)
+        │
+        ╰─────
+          note: inside its recursion a witness is not final. A rule there may carry it: every witness of the atom into the same witness of the head, and nowhere else, with the head's lattice value the atom's, or that plus or minus a constant
+          note: a rule after the recursion reads a witness as any column
+     """},
+    {"a preference grouped by a misspelled column, with the nearest column as help", Sized,
+     [
+       {"lib/rules/ets/sized.ex",
+        ~S"""
+        defmodule Herbrand.CheckDiagnosticsTest.Sized do
+          use Herbrand.Rules
+
+          include Herbrand.CheckDiagnosticsTest.Tables
+
+          relation sized(table: symbol, rows: number), prefer: [by: [:tabel]]
+          output sized
+
+          rule sized(tab, 0), do: ets_new(table: tab)
+        end
+        """}
+     ],
+     ~S"""
+     error[H070]: `sized` is grouped by `tabel`, which is no column of it
+       ╭─[lib/rules/ets/sized.ex:6:63]
+       │
+     4 │   include Herbrand.CheckDiagnosticsTest.Tables
+     5 │
+     6 │   relation sized(table: symbol, rows: number), prefer: [by: [:tabel]]
+       •                                                               ──┬──
+       •                                                                 ╰── here
+     7 │   output sized
+     8 │
+       │
+       ╰─────
+         note: `by:` names the columns that say which rows of `sized` compete
+         help: did you mean `table`?
+     """},
+    {"a later tier of a relation with no preference", Late,
+     [
+       {"lib/rules/ets/late.ex",
+        ~S"""
+        defmodule Herbrand.CheckDiagnosticsTest.Late do
+          use Herbrand.Rules
+
+          include Herbrand.CheckDiagnosticsTest.Tables
+
+          relation owned(owner: symbol)
+          output owned
+
+          rule owned(p), do: ets_new(owner: p)
+          rule owned(p), tier: 1, do: process_exit(owner: p)
+        end
+        """}
+     ],
+     ~S"""
+     error[H073]: this rule is in tier 1, and `owned` has no preference
+        ╭─[lib/rules/ets/late.ex:10:8]
+        │
+      8 │
+      9 │   rule owned(p), do: ets_new(owner: p)
+     10 │   rule owned(p), tier: 1, do: process_exit(owner: p)
+        •        ──┬──
+        •          ╰── here
+     11 │ end
+     12 │
+        │
+        ╰─────
+          help: declare `relation owned(...), prefer: [by: [...]]`, or leave `tier:` out
+     """},
+    {"a relation named as lowering names a tier of another", Named,
+     [
+       {"lib/rules/ets/named.ex",
+        ~S"""
+        defmodule Herbrand.CheckDiagnosticsTest.Named do
+          use Herbrand.Rules
+
+          include Herbrand.CheckDiagnosticsTest.Tables
+
+          relation owned(table: symbol, owner: symbol), prefer: [by: [:table]]
+          output owned
+
+          relation owned__any0(table: symbol)
+          output owned__any0
+
+          rule owned(tab, p), do: ets_new(tab, p)
+          rule owned(tab, ""), tier: 1, do: ets_new(owner: tab)
+          rule owned__any0(tab), do: ets_new(table: tab)
+        end
+        """}
+     ],
+     ~S"""
+     error[H090]: relation `owned__any0` has a name that lowering `owned` makes
+        ╭─[lib/rules/ets/named.ex:9:12]
+        │
+      4 │   include Herbrand.CheckDiagnosticsTest.Tables
+      5 │
+      6 │   relation owned(table: symbol, owner: symbol), prefer: [by: [:table]]
+        •            ──┬──
+        •              ╰── `owned` is lowered to relations named for it
+      7 │   output owned
+      8 │
+      9 │   relation owned__any0(table: symbol)
+        •            ─────┬─────
+        •                 ╰── here
+     10 │   output owned__any0
+     11 │
+        │
+        ╰─────
+          note: a relation with a preference or a witness column is lowered to relations named `owned__...` for an engine that does not hold the feature
+          help: name `owned__any0` otherwise
      """}
   ]
 

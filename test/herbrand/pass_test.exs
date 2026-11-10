@@ -114,7 +114,9 @@ defmodule Herbrand.PassTest do
   end
 
   describe "a linked program" do
-    test "is lowered with every statement in its module", %{linked: linked} do
+    test "checks as written and is lowered with every statement in its module", %{linked: linked} do
+      assert Herbrand.Check.check(linked) == []
+
       lowered = Pass.lower(linked, :flowlog)
       assert Pass.used(lowered.program) == []
       assert tuple_size(lowered.origins.statements) == length(lowered.program.statements)
@@ -162,6 +164,7 @@ defmodule Herbrand.PassTest do
       end
       """)
 
+      assert Herbrand.Program.check(Herbrand.PassTest.Program) == []
       assert {:ok, lowered} = Herbrand.Program.lower(Herbrand.PassTest.Program, :flowlog)
       assert Pass.used(lowered.program) == []
       assert {:ok, as_written} = Herbrand.Program.lower(Herbrand.PassTest.Program, :reference)
