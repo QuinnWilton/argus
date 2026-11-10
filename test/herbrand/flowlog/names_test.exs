@@ -8,7 +8,10 @@ defmodule Herbrand.FlowLog.NamesTest do
   use ExUnit.Case, async: true
 
   alias Herbrand.Dl.Parser
+  alias Herbrand.FlowLog.Emit
   alias Herbrand.FlowLog.Names
+  alias Herbrand.IR
+  alias Herbrand.Test.Engines
   alias Herbrand.Test.Oracle
 
   # Every word Rust reserves or has reserved, in any edition, beside
@@ -53,6 +56,17 @@ defmodule Herbrand.FlowLog.NamesTest do
       refute Names.variable?("?1")
     end
 
+    test "a relation of two columns named as a string test is read as the test" do
+      assert Names.string_test("match", 2) == "match"
+      assert Names.string_test("contains", 2) == "contains"
+      assert Names.string_test("Match", 2) == "match"
+      assert Names.string_test("walk.contains", 2) == "contains"
+      assert Names.string_test("match", 1) == nil
+      assert Names.string_test("match", 3) == nil
+      assert Names.string_test("matches", 2) == nil
+      assert Names.string_test("cat", 2) == nil
+    end
+
     test "an output's field is its name in lower case" do
       assert Names.output_keyword("loop") == "loop"
       assert Names.output_keyword("Loop") == "loop"
@@ -73,6 +87,54 @@ defmodule Herbrand.FlowLog.NamesTest do
   describe "against FlowLog" do
     @describetag :flowlog
     @describetag :tmp_dir
+
+    # FlowLog accepts the text and solves another program: the reason
+    # the checker refuses the name and does not leave it to the engine.
+    test "FlowLog reads an atom of a relation named `match` as its string test", %{tmp_dir: dir} do
+      text = """
+      .decl s(a: symbol, b: symbol) mutable
+      .input s
+      .decl match(a: symbol, b: symbol)
+      .decl out(a: symbol, b: symbol)
+      .output out
+      match(a, b) :- s(a, b).
+      out(a, b) :- s(a, b), match(a, b).
+      """
+
+      # Herbrand's own parser reads the text as FlowLog does, so the
+      # program meant is made of the one it reads.
+      read = Parser.parse_string!(text).program
+
+      meant = %{
+        read
+        | statements:
+            Enum.map(read.statements, fn
+              %IR.Rule{body: [first, %IR.StringConstraint{} = test]} = rule ->
+                atom = %IR.Atom{relation: "match", args: [test.left, test.right]}
+                %{rule | body: [first, atom]}
+
+              other ->
+                other
+            end)
+      }
+
+      assert Emit.emit(meant) == Emit.emit(read)
+      inputs = %{"s" => [["a", "a"], ["a", "b"]]}
+
+      assert Engines.reference(meant, inputs, check: false) ==
+               {:ok, %{"out" => [["a", "a"], ["a", "b"]]}}
+
+      path = Path.join(dir, "match.dl")
+      File.write!(path, text)
+
+      assert Engines.flowlog_file(path, meant, inputs, dir, timeout: 30_000) ==
+               {:ok, %{"out" => [["a", "a"]]}}
+
+      assert "H062" in for(
+               %{severity: :error, code: code} <- Herbrand.Check.check(meant),
+               do: code
+             )
+    end
 
     test "an output of each word is refused by FlowLog if and only if it is here", %{tmp_dir: dir} do
       tool = Oracle.tool()

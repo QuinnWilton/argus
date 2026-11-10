@@ -15,6 +15,12 @@ defmodule Herbrand.FlowLog.Names do
       and a letter, followed by letters, digits and `_`
       (`flowlog-parser/src/grammar.pest`). A variable may also be
       written with a leading `?`, which makes any such word a name.
+      Two more words are no keywords and are read specially where an
+      atom stands: `match(a, b)` and `contains(a, b)` in a rule's body
+      are FlowLog's string tests, whatever relation the program
+      declares under the name. FlowLog accepts such a program wherever
+      the test has a meaning of its own, and solves another program
+      than the one written (`string_test/2`).
     * **Its generated engine.** FlowLog makes a Rust interface for
       every program before it plans it
       (`flowlog-build/src/bindings.rs`), for the relations it keeps (an
@@ -47,6 +53,27 @@ defmodule Herbrand.FlowLog.Names do
              unsized use virtual where while yield],
           true
         )
+
+  # `flowlog-parser/src/grammar.pest`, `string_constraint_op`: tried
+  # before an atom in a body, a negation and a group, and only with two
+  # arguments. The functions (`cat`, `strlen`, `substr`, `ord`,
+  # `to_string`, `to_number`, `hash`) are read as relations there.
+  @string_tests ~w[match contains]
+
+  @doc """
+  The string test FlowLog reads an atom of this relation as, or `nil`:
+  `match` or `contains`, for a relation of two columns so named. A
+  relation of an instance is named in its component by its last part
+  alone, which is what is asked. Relations are named without regard to
+  case, so a rule may spell `Match` as `match`: either is refused.
+  """
+  @spec string_test(String.t(), non_neg_integer()) :: String.t() | nil
+  def string_test(relation, 2) when is_binary(relation) do
+    local = relation |> String.split(".") |> List.last() |> String.downcase()
+    if local in @string_tests, do: local
+  end
+
+  def string_test(relation, arity) when is_binary(relation) and is_integer(arity), do: nil
 
   @doc "Whether FlowLog's grammar reserves the word."
   @spec keyword?(String.t()) :: boolean()

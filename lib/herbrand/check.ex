@@ -81,8 +81,10 @@ defmodule Herbrand.Check do
       relation, a column, a type or a variable that FlowLog's text
       cannot spell; `H061` an output named with a Rust keyword, or
       inputs and outputs whose names FlowLog's generated engine cannot
-      tell apart. The language reserves no name, and the reference
-      engine solves such a program. `H106` an input relation with a
+      tell apart; `H062` a relation of two columns named `match` or
+      `contains`, whose atoms FlowLog's text reads as its string tests.
+      The language reserves no name, and the reference engine solves
+      such a program. `H106` an input relation with a
       column of a union or list type: an engine that holds a value as
       an id reads no value from outside yet, and the reference engine
       does.
@@ -148,7 +150,7 @@ defmodule Herbrand.Check do
       engine can host, as argus's is: at least one input and one output,
       every input declared `mutable`, input and output columns of strings
       and numbers, no two outputs written to one file, and no name the
-      engine cannot take (`H060`, `H061`; default `true`).
+      engine cannot take (`H060`, `H061`, `H062`; default `true`).
     * `:closed` — whether every relation the program reads must be
       derived in it or given to it (`H008`; default `false`, since
       FlowLog accepts a program that is not).
@@ -1506,7 +1508,28 @@ defmodule Herbrand.Check do
           not Names.spellable?(name),
           do: diagnostic(:error, unspelled("type", name, []), origin, ctx)
 
-    relations ++ types ++ unspellable_variables(variables, ctx)
+    tests =
+      for relation <- flat.relations,
+          test = Names.string_test(relation.name, length(relation.fields)) do
+        local = relation.name |> String.split(".") |> List.last()
+
+        fault = %{
+          code: "H062",
+          message: "FlowLog's program text reads an atom of `#{local}` as its string test",
+          at: {[], local},
+          notes: [
+            "`#{test}(a, b)` in a rule's body is FlowLog's test of two strings, whatever " <>
+              "relation of two columns is declared under the name: FlowLog would solve " <>
+              "another program than this one, or refuse it for what that one lacks",
+            "the language reserves no name: this is the engine's limit"
+          ],
+          help: "name it otherwise: `#{local}_`, say"
+        }
+
+        diagnostic(:error, fault, %{id: relation.id, via: relation.via}, ctx)
+      end
+
+    relations ++ types ++ tests ++ unspellable_variables(variables, ctx)
   end
 
   defp unspellable_variables(rules, ctx) do

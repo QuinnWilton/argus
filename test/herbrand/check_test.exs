@@ -1497,6 +1497,69 @@ defmodule Herbrand.CheckTest do
       assert note =~ "letters"
     end
 
+    test "a relation of two columns that FlowLog reads as a string test" do
+      for name <- ~w[match contains Match] do
+        diagnostics =
+          with_statements([
+            %IR.Relation{
+              name: name,
+              fields: [
+                %IR.Field{name: "a", type: :int32},
+                %IR.Field{name: "b", type: :int32}
+              ]
+            },
+            rule(atom(name, [var("x"), var("y")]), [atom("e", [var("x"), var("y")])]),
+            rule(atom("out", [var("x"), var("y")]), [atom(name, [var("x"), var("y")])])
+          ])
+
+        assert [%Diagnostic{severity: :error, message: message, help: help}] =
+                 found(diagnostics, "H062")
+
+        assert message == "FlowLog's program text reads an atom of `#{name}` as its string test"
+        assert help == "name it otherwise: `#{name}_`, say"
+      end
+    end
+
+    test "a relation named as a string test with one column or three is a relation" do
+      for fields <- [["a"], ["a", "b", "c"]], name <- ~w[match contains] do
+        diagnostics =
+          with_statements([
+            %IR.Relation{
+              name: name,
+              fields: Enum.map(fields, &%IR.Field{name: &1, type: :int32})
+            },
+            rule(atom(name, Enum.map(fields, fn _ -> var("x") end)), [
+              atom("e", [var("x"), %IR.Wildcard{}])
+            ]),
+            rule(atom("out", [var("x"), var("x")]), [
+              atom(name, Enum.map(fields, fn _ -> var("x") end))
+            ])
+          ])
+
+        assert found(diagnostics, "H062") == []
+        assert codes(diagnostics, :error) == []
+      end
+    end
+
+    test "a function's name is a relation's too" do
+      for name <- ~w[cat strlen substr ord to_string to_number hash] do
+        diagnostics =
+          with_statements([
+            %IR.Relation{
+              name: name,
+              fields: [
+                %IR.Field{name: "a", type: :int32},
+                %IR.Field{name: "b", type: :int32}
+              ]
+            },
+            rule(atom(name, [var("x"), var("y")]), [atom("e", [var("x"), var("y")])]),
+            rule(atom("out", [var("x"), var("y")]), [atom(name, [var("x"), var("y")])])
+          ])
+
+        assert codes(diagnostics, :error) == []
+      end
+    end
+
     test "is no fault of a program no engine hosts" do
       %IR.Program{statements: base} = Parser.parse_string!(@base).program
 

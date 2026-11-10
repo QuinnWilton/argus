@@ -58,15 +58,28 @@ defmodule Herbrand.Test.Oracle do
     end
   end
 
+  # FlowLog reads `match(a, b)` as its string test whatever relation is
+  # so named, so its verdict on a program with one is a verdict on
+  # another program: it may accept it, or refuse it for what the test
+  # lacks.
+  @misread ~w[H062]
+
   @doc """
   `:agree`, or how the two verdicts on a program differ, in words a
-  failing test can show.
+  failing test can show. A program whose text FlowLog reads as another
+  program (`H062`) has no verdict of FlowLog's to differ from.
   """
   @spec compare(Path.t(), Linked.t() | IR.Program.t(), Path.t()) :: :agree | String.t()
   def compare(tool, program, path) do
     ir = if is_struct(program, Linked), do: program.program, else: program
 
+    misread? =
+      Enum.any?(Check.check(program), &(&1.severity == :error and &1.code in @misread))
+
     case {flowlog(tool, ir, path), herbrand(program)} do
+      _misread when misread? ->
+        :agree
+
       {:accept, :accept} ->
         :agree
 
