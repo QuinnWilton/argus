@@ -5,6 +5,20 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- The rule checker refuses two more things a custom program could hold, both
+  of which failed later or never ended before. A `min` or `max` value read
+  inside the recursion that derives it must be read monotonically (`H042`): it
+  may flow into a column of the same kind (`d`, `d + 1`), be tested by a
+  comparison that stays true as it improves (`d < 5` of a `min`), or be left
+  unread; a join on its exact value, a copy into a plain column of the
+  recursion and a test a better value fails are errors, where the engine
+  accepted them and could loop for ever. And a name the engine cannot take is
+  an error where it is written (`H060`, `H061`): a relation, column, type or
+  variable named with a word of FlowLog's (`count`, `min`, `max`, `sum`,
+  `mean`, `as`, `static`, `append`, `mutable`, `overridable`), an output
+  relation named with a Rust keyword (`loop`, `type`, `match`), and inputs or
+  outputs whose names differ only by underscores. No rule argus ships is
+  affected, and no finding changes.
 - `mix argus.corpus diff` compares whole findings: one whose detail, help
   or related frames changed is listed (`~`) with the lines that went and
   came; a degraded analysis or a missing baseline is listed as not verified
