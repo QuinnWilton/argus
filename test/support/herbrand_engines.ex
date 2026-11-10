@@ -35,12 +35,14 @@ defmodule Herbrand.Test.Engines do
   end
 
   @doc """
-  FlowLog's answer: the program written to `dir`, its inputs written as
-  the files FlowLog reads, solved once by the generic engine, and every
-  output file read back, `.facts` outputs included.
+  FlowLog's answer: the program lowered for FlowLog (`Herbrand.Pass`)
+  and written to `dir`, its inputs written as the files FlowLog reads,
+  solved once by the generic engine, and every output file read back,
+  `.facts` outputs included.
   """
   @spec flowlog(IR.Program.t(), Reference.rows(), Path.t(), keyword()) :: answer()
   def flowlog(%IR.Program{} = program, inputs, dir, opts \\ []) do
+    program = Herbrand.Pass.lower(program, :flowlog)
     File.mkdir_p!(dir)
     path = Path.join(dir, "program.dl")
     File.write!(path, Emit.emit(program))
@@ -71,6 +73,7 @@ defmodule Herbrand.Test.Engines do
   """
   @spec flowlog_facts(IR.Program.t(), Path.t(), Path.t(), keyword()) :: answer()
   def flowlog_facts(%IR.Program{} = program, facts, dir, opts \\ []) do
+    program = Herbrand.Pass.lower(program, :flowlog)
     File.mkdir_p!(dir)
     path = Path.join(dir, "program.dl")
     File.write!(path, Emit.emit(program))

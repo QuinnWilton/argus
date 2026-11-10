@@ -18,8 +18,8 @@ defmodule Herbrand.FlowLog.ConformanceTest do
   @features ~w[
     aggregate arithmetic binding bitwise boolean component contains count disjunction
     extends_input facts head_expression inputs integer_types lattice lattice_read limit
-    match max min multiple_heads negation nominal_type overflow partial recursion strings
-    sum tuple
+    match max min multiple_heads negation nominal_type overflow partial prefer recursion
+    strings sum tuple witness
   ]a
 
   use Herbrand.Conformance,

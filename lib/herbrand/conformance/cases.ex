@@ -7,7 +7,10 @@ defmodule Herbrand.Conformance.Cases do
 
   The cases are data, grouped here as the document is. A program is
   FlowLog text, which is the one written form every engine's tooling
-  reads, and `Herbrand.Conformance.program/1` parses it.
+  reads, and `Herbrand.Conformance.program/1` parses it. FlowLog's text
+  spells no witness column and no preference, so a case that uses one
+  says it beside its text (`marks:`), and the marks are put on the
+  parsed program.
 
   Where FlowLog's generic engine is known to answer otherwise than the
   semantics, the case says so (`flowlog:`): what it answers, and why.
@@ -38,7 +41,8 @@ defmodule Herbrand.Conformance.Cases do
   """
 
   # A case. `flowlog: {answer, why}` pins FlowLog's generic engine to an
-  # answer that is not the semantics'.
+  # answer that is not the semantics'. `marks:` is what the program says
+  # beyond its text.
   defp c(name, rules, features, program, inputs, expect, opts \\ []) do
     pins =
       case Keyword.get(opts, :flowlog) do
@@ -53,7 +57,8 @@ defmodule Herbrand.Conformance.Cases do
       program: program,
       inputs: inputs,
       expect: expect,
-      pins: pins
+      pins: pins,
+      marks: Keyword.get(opts, :marks, [])
     }
   end
 
@@ -69,6 +74,8 @@ defmodule Herbrand.Conformance.Cases do
       width() ++
       strings() ++
       lattices() ++
+      witnesses() ++
+      preference() ++
       limits() ++
       components() ++
       inputs()
@@ -1538,6 +1545,437 @@ defmodule Herbrand.Conformance.Cases do
           """,
         %{"edge" => [["a", "b"], ["b", "c"], ["a", "c"], ["c", "d"], ["b", "d"]]},
         {:ok, %{"at" => [["a", 0], ["b", 1], ["c", 1], ["d", 2]], "count_at" => [[3]]}}
+      )
+    ]
+  end
+
+  # ---------------------------------------------------------------------------
+  # Witnesses
+  # ---------------------------------------------------------------------------
+
+  @offers """
+  .decl offer(item: symbol, price: number, seller: symbol) mutable
+  .input offer
+  .decl cheapest(item: symbol, price: min<number>, seller: symbol)
+  .output cheapest
+  cheapest(i, p, s) :- offer(i, p, s).
+  """
+
+  @roots """
+  .decl root(x: symbol) mutable
+  .input root
+  """
+
+  defp witnesses do
+    offers = [["pen", 3, "zed"], ["pen", 2, "bob"], ["pen", 2, "amy"], ["ink", 5, "cat"]]
+
+    [
+      c(
+        "a witness is the row's that gave the least value, and the least of those that tie",
+        ~w[witness.keeps],
+        [:witness, :lattice],
+        @offers,
+        %{"offer" => offers},
+        {:ok, %{"cheapest" => [["ink", 5, "cat"], ["pen", 2, "amy"]]}},
+        marks: [witness: %{"cheapest" => ["seller"]}]
+      ),
+      c(
+        "witnesses are compared in their columns' order, and the least is kept of a greatest value",
+        ~w[witness.keeps witness.order],
+        [:witness, :lattice],
+        """
+        .decl score(team: symbol, points: number, round: number, player: symbol) mutable
+        .input score
+        .decl top(round: number, team: symbol, points: max<number>, player: symbol)
+        .output top
+        top(r, t, p, pl) :- score(t, p, r, pl).
+        """,
+        %{
+          "score" => [
+            ["red", 7, 2, "zoe"],
+            ["red", 9, 3, "yan"],
+            ["red", 9, 1, "zoe"],
+            ["red", 9, 1, "abe"],
+            ["blue", 4, 5, "kim"]
+          ]
+        },
+        {:ok, %{"top" => [[1, "red", 9, "abe"], [5, "blue", 4, "kim"]]}},
+        marks: [witness: %{"top" => ["round", "player"]}]
+      ),
+      c(
+        "facts give witnesses as rules do",
+        ~w[witness.keeps],
+        [:witness, :lattice, :facts],
+        @weights <>
+          """
+          .decl rank(kind: symbol, n: min<number>, why: symbol)
+          .output rank
+          rank("a", 2, "late").
+          rank("a", 1, "zeta").
+          rank("a", 1, "beta").
+          rank(k, n, "given") :- w(k, n).
+          """,
+        %{"w" => [["a", 1], ["b", 4]]},
+        {:ok, %{"rank" => [["a", 1, "beta"], ["b", 4, "given"]]}},
+        marks: [witness: %{"rank" => ["why"]}]
+      ),
+      c(
+        "a binding whose witness has no value gives its key no lattice value either",
+        ~w[witness.keeps partial.no-row],
+        [:witness, :lattice, :partial],
+        """
+        .decl t(x: symbol, v: number, s: symbol) mutable
+        .input t
+        .decl pick(x: symbol, v: min<number>, n: number)
+        .output pick
+        pick(x, v, to_number(s)) :- t(x, v, s).
+        """,
+        %{"t" => [["a", 1, "zz"], ["a", 2, "7"], ["b", 3, "zz"]]},
+        {:ok, %{"pick" => [["a", 2, 7]]}},
+        marks: [witness: %{"pick" => ["n"]}]
+      ),
+      c(
+        "a later stratum joins, negates and counts a witness as any column",
+        ~w[witness.readers],
+        [:witness, :lattice, :negation, :count],
+        @offers <>
+          """
+          .decl wins(seller: symbol, item: symbol)
+          .output wins
+          wins(s, i) :- cheapest(i, _, s).
+          .decl loses(seller: symbol)
+          .output loses
+          loses(s) :- offer(_, _, s), !cheapest(_, _, s).
+          .decl sold_by(seller: symbol, n: number)
+          .output sold_by
+          sold_by(s, n) :- offer(_, _, s), n = count : cheapest(_, _, s).
+          """,
+        %{"offer" => offers},
+        {:ok,
+         %{
+           "cheapest" => [["ink", 5, "cat"], ["pen", 2, "amy"]],
+           "wins" => [["amy", "pen"], ["cat", "ink"]],
+           "loses" => [["bob"], ["zed"]],
+           "sold_by" => [["amy", 1], ["bob", 0], ["cat", 1], ["zed", 0]]
+         }},
+        marks: [witness: %{"cheapest" => ["seller"]}]
+      ),
+      c(
+        "a recursion keeps the least witness of each least value, whichever is found first",
+        ~w[witness.rounds witness.keeps],
+        [:witness, :lattice, :recursion],
+        @graph <>
+          @roots <>
+          """
+          .decl near(x: symbol, d: min<number>, via: symbol)
+          .output near
+          near(x, 0, x) :- root(x).
+          near(y, d + 1, x) :- near(x, d, _), edge(x, y).
+          """,
+        %{
+          "root" => [["a"]],
+          "edge" => [["a", "c"], ["a", "b"], ["c", "d"], ["b", "d"], ["d", "a"], ["d", "e"]]
+        },
+        {:ok,
+         %{
+           "near" => [["a", 0, "a"], ["b", 1, "a"], ["c", 1, "a"], ["d", 2, "b"], ["e", 3, "d"]]
+         }},
+        marks: [witness: %{"near" => ["via"]}]
+      ),
+      c(
+        "a witness carried round a recursion is the least that reaches each least value",
+        ~w[witness.carried witness.rounds],
+        [:witness, :lattice, :recursion],
+        @graph <>
+          @roots <>
+          """
+          .decl first(x: symbol, d: min<number>, step: symbol)
+          .output first
+          first(y, 1, y) :- root(x), edge(x, y).
+          first(y, d + 1, s) :- first(x, d, s), edge(x, y).
+          """,
+        %{
+          "root" => [["a"]],
+          "edge" => [
+            ["a", "c"],
+            ["a", "b"],
+            ["c", "d"],
+            ["b", "m"],
+            ["m", "d"],
+            ["d", "e"],
+            ["m", "e"],
+            ["e", "a"]
+          ]
+        },
+        {:ok,
+         %{
+           "first" => [
+             ["a", 4, "b"],
+             ["b", 1, "b"],
+             ["c", 1, "c"],
+             ["d", 2, "c"],
+             ["e", 3, "b"],
+             ["m", 2, "b"]
+           ]
+         }},
+        marks: [witness: %{"first" => ["step"]}]
+      ),
+      c(
+        "a witness joined on inside its own recursion is refused",
+        ~w[witness.carried],
+        [:witness, :lattice, :recursion],
+        @graph <>
+          @roots <>
+          """
+          .decl first(x: symbol, d: min<number>, step: symbol)
+          .output first
+          first(y, 1, y) :- root(x), edge(x, y).
+          first(y, d + 1, s) :- first(x, d, s), edge(x, y), edge(s, _).
+          """,
+        %{"root" => [["a"]], "edge" => [["a", "b"]]},
+        {:rejected, "H082"},
+        marks: [witness: %{"first" => ["step"]}]
+      ),
+      c(
+        "a witness carried beside a lattice value that does not move with the atom's is refused",
+        ~w[witness.carried],
+        [:witness, :lattice, :recursion],
+        @graph <>
+          @roots <>
+          """
+          .decl first(x: symbol, d: min<number>, step: symbol)
+          .output first
+          first(y, 1, y) :- root(x), edge(x, y).
+          first(y, 7, s) :- first(x, _, s), edge(x, y).
+          """,
+        %{"root" => [["a"]], "edge" => [["a", "b"]]},
+        {:rejected, "H082"},
+        marks: [witness: %{"first" => ["step"]}]
+      ),
+      c(
+        "a witness with no lattice column beside it is refused, and so is one on an input",
+        ~w[witness.carried],
+        [:witness],
+        @graph <>
+          """
+          .decl out(x: symbol, y: symbol)
+          .output out
+          out(x, y) :- edge(x, y).
+          """,
+        %{"edge" => [["a", "b"]]},
+        {:rejected, "H080"},
+        marks: [witness: %{"out" => ["y"]}]
+      )
+    ]
+  end
+
+  # ---------------------------------------------------------------------------
+  # Preference
+  # ---------------------------------------------------------------------------
+
+  @sites """
+  .decl call(f: symbol, s: symbol) mutable
+  .input call
+  .decl func(f: symbol) mutable
+  .input func
+  .decl site(f: symbol, at: symbol)
+  .output site
+  site(f, s) :- call(f, s).
+  site(f, "") :- func(f).
+  """
+
+  defp preference do
+    sited = [prefer: %{"site" => ["f"]}, tiers: %{"site" => [0, 1]}]
+    calls = %{"call" => [["a", "s1"], ["a", "s2"]], "func" => [["a"], ["b"]]}
+
+    [
+      c(
+        "a later tier's rows stand only in the groups no earlier tier derives a row of",
+        ~w[prefer.tiers prefer.keeps],
+        [:prefer],
+        @sites,
+        calls,
+        {:ok, %{"site" => [["a", "s1"], ["a", "s2"], ["b", ""]]}},
+        marks: sited
+      ),
+      c(
+        "a group holds every row of its earliest tier, and tiers fall through in order",
+        ~w[prefer.keeps],
+        [:prefer],
+        """
+        .decl known(x: symbol, y: symbol, how: symbol) mutable
+        .input known
+        .decl guessed(x: symbol, y: symbol) mutable
+        .input guessed
+        .decl pair(x: symbol, y: symbol) mutable
+        .input pair
+        .decl basis(x: symbol, y: symbol, how: symbol)
+        .output basis
+        basis(x, y, how) :- known(x, y, how).
+        basis(x, y, "guessed") :- guessed(x, y).
+        basis(y, x, "mirrored") :- guessed(x, y).
+        basis(x, y, "none") :- pair(x, y).
+        """,
+        %{
+          "known" => [["a", "b", "seen"], ["a", "b", "told"]],
+          "guessed" => [["a", "b"], ["c", "d"]],
+          "pair" => [["a", "b"], ["c", "d"], ["d", "c"], ["e", "f"]]
+        },
+        {:ok,
+         %{
+           "basis" => [
+             ["a", "b", "seen"],
+             ["a", "b", "told"],
+             ["b", "a", "mirrored"],
+             ["c", "d", "guessed"],
+             ["d", "c", "mirrored"],
+             ["e", "f", "none"]
+           ]
+         }},
+        marks: [prefer: %{"basis" => ["x", "y"]}, tiers: %{"basis" => [0, 1, 1, 2]}]
+      ),
+      c(
+        "with no grouping column a relation's rows are one group",
+        ~w[prefer.tiers],
+        [:prefer],
+        """
+        .decl primary(x: symbol) mutable
+        .input primary
+        .decl backup(x: symbol) mutable
+        .input backup
+        .decl missing(x: symbol) mutable
+        .input missing
+        .decl chosen(x: symbol)
+        .output chosen
+        chosen(x) :- primary(x).
+        chosen(x) :- backup(x).
+        .decl spare(x: symbol)
+        .output spare
+        spare(x) :- missing(x).
+        spare(x) :- backup(x).
+        """,
+        %{"primary" => [["p1"], ["p2"]], "backup" => [["b1"]], "missing" => []},
+        {:ok, %{"chosen" => [["p1"], ["p2"]], "spare" => [["b1"]]}},
+        marks: [
+          prefer: %{"chosen" => [], "spare" => []},
+          tiers: %{"chosen" => [0, 1], "spare" => [0, 1]}
+        ]
+      ),
+      c(
+        "a fact is of tier 0, and a row two tiers derive is held as the earlier's",
+        ~w[prefer.tiers prefer.keeps],
+        [:prefer, :facts],
+        """
+        .decl extra(x: symbol, y: symbol) mutable
+        .input extra
+        .decl dflt(x: symbol, y: symbol)
+        .output dflt
+        dflt("a", "fixed").
+        dflt(x, y) :- extra(x, y).
+        """,
+        %{"extra" => [["a", "other"], ["a", "fixed"], ["b", "more"]]},
+        {:ok, %{"dflt" => [["a", "fixed"], ["b", "more"]]}},
+        marks: [prefer: %{"dflt" => ["x"]}, tiers: %{"dflt" => [1]}]
+      ),
+      c(
+        "a reader, a negation and a count read the rows that stand",
+        ~w[prefer.readers],
+        [:prefer, :negation, :count],
+        @sites <>
+          """
+          .decl unsited(f: symbol)
+          .output unsited
+          unsited(f) :- func(f), !site(f, "").
+          .decl sites(f: symbol, n: number)
+          .output sites
+          sites(f, n) :- func(f), n = count : site(f, at).
+          """,
+        calls,
+        {:ok,
+         %{
+           "site" => [["a", "s1"], ["a", "s2"], ["b", ""]],
+           "unsited" => [["a"]],
+           "sites" => [["a", 2], ["b", 1]]
+         }},
+        marks: sited
+      ),
+      c(
+        "a component's relation takes a later tier from the program that makes the instance",
+        ~w[prefer.keeps component.instance],
+        [:prefer, :component],
+        """
+        .decl call(f: symbol, s: symbol) mutable
+        .input call
+        .decl func(f: symbol) mutable
+        .input func
+        .comp Sited {
+          .decl found(f: symbol, at: symbol)
+          .decl site(f: symbol, at: symbol)
+          site(f, s) :- found(f, s).
+        }
+        .init here = Sited
+        .init there = Sited
+        here.found(f, s) :- call(f, s).
+        here.site(f, "") :- func(f).
+        there.found(f, "t") :- func(f).
+        .decl out(f: symbol, at: symbol)
+        .output out
+        out(f, s) :- here.site(f, s).
+        .decl plain(f: symbol, at: symbol)
+        .output plain
+        plain(f, s) :- there.site(f, s).
+        """,
+        calls,
+        {:ok,
+         %{
+           "out" => [["a", "s1"], ["a", "s2"], ["b", ""]],
+           "plain" => [["a", "t"], ["b", "t"]]
+         }},
+        marks: [prefer: %{"site" => ["f"]}, tiers: %{"here.site" => [1]}]
+      ),
+      c(
+        "a relation with a preference derived inside a recursion is refused",
+        ~w[prefer.refused],
+        [:prefer, :recursion],
+        @graph <>
+          """
+          .decl reach(x: symbol, y: symbol)
+          .output reach
+          reach(x, y) :- edge(x, y).
+          reach(x, z) :- reach(x, y), edge(y, z).
+          """,
+        %{"edge" => [["a", "b"]]},
+        {:rejected, "H074"},
+        marks: [prefer: %{"reach" => ["x"]}, tiers: %{"reach" => [0, 1]}]
+      ),
+      c(
+        "a preference on a lattice relation is refused",
+        ~w[prefer.refused],
+        [:prefer, :lattice],
+        @weights <>
+          """
+          .decl lo(x: symbol, v: min<number>)
+          .output lo
+          lo(x, v) :- w(x, v).
+          """,
+        %{"w" => [["a", 1]]},
+        {:rejected, "H071"},
+        marks: [prefer: %{"lo" => ["x"]}]
+      ),
+      c(
+        "a later tier that derives an input is refused",
+        ~w[prefer.refused],
+        [:prefer, :extends_input],
+        @graph <>
+          """
+          .decl out(x: symbol, y: symbol)
+          .output out
+          out(x, y) :- edge(x, y).
+          edge(x, x) :- edge(x, _).
+          """,
+        %{"edge" => [["a", "b"]]},
+        {:rejected, "H072"},
+        marks: [prefer: %{"edge" => ["x"]}, tiers: %{"edge" => [1]}]
       )
     ]
   end

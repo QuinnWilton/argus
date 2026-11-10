@@ -56,8 +56,17 @@ defmodule Herbrand.Reference do
   Everything `Herbrand.Check` accepts but floats, `mean`, `hash`, `ord`
   and external functions: components and instances
   (`Herbrand.Pass.Instantiate`), tuples, nominal types, `min` and `max`
-  lattice columns, aggregates, negation, disjunction, several heads,
-  head expressions, facts and limits.
+  lattice columns, witness columns, preference, aggregates, negation,
+  disjunction, several heads, head expressions, facts and limits.
+
+  Witnesses and preference are evaluated here from their definitions,
+  not through the passes that lower them for other engines
+  (`Herbrand.Pass`): a relation with witnesses keeps, for each key, the
+  row that is best by its lattice value and then least by its
+  witnesses, round by round as any lattice relation; a relation with a
+  preference is solved tier by tier, a tier's rows standing where no
+  earlier tier has a row of their group. A pass is held to the
+  definition by solving a program here before and after it.
 
   ## How it solves
 
@@ -215,6 +224,7 @@ defmodule Herbrand.Reference do
       rows: %{},
       indexes: Map.new(indexes, &{&1, %{}}),
       lattice: relation.lattice,
+      witnesses: relation.witnesses,
       best: %{}
     }
   end
@@ -288,11 +298,16 @@ defmodule Herbrand.Reference do
 
         true ->
           {at, direction} = relation.lattice
-          group = List.delete_at(row, at)
+          witnesses = relation.witnesses
+
+          group =
+            for {value, index} <- Enum.with_index(row),
+                index != at and index not in witnesses,
+                do: value
 
           case relation.best do
             %{^group => held} ->
-              if better?(Enum.at(row, at), Enum.at(held, at), direction) do
+              if better?(row, held, at, direction, witnesses) do
                 relation = relation |> delete(held) |> insert(row)
                 {%{relation | best: Map.put(relation.best, group, row)}, [row | added]}
               else
@@ -307,8 +322,16 @@ defmodule Herbrand.Reference do
     end)
   end
 
-  defp better?(value, held, :min), do: value < held
-  defp better?(value, held, :max), do: value > held
+  # A row is better than the one held for its key when its lattice
+  # value is, or when the two values are one and its witnesses are less,
+  # compared in the columns' order.
+  defp better?(row, held, at, direction, witnesses) do
+    case {Enum.at(row, at), Enum.at(held, at), direction} do
+      {same, same, _direction} -> at(row, witnesses) < at(held, witnesses)
+      {value, other, :min} -> value < other
+      {value, other, :max} -> value > other
+    end
+  end
 
   defp insert(relation, row) do
     indexes =
@@ -333,6 +356,43 @@ defmodule Herbrand.Reference do
   # ---------------------------------------------------------------------------
   # One stratum
   # ---------------------------------------------------------------------------
+
+  defp stratum(%{prefer: key} = stratum, db, plan, _ctx) when key != nil do
+    if stratum.recursive do
+      raise Error,
+        kind: :unstratified,
+        message: "`#{plan.relations[key].name}` has a preference and is derived in a recursion"
+    end
+
+    # The rows each tier derives, earliest first. The relation's input
+    # rows and facts are of tier 0.
+    by_tier =
+      stratum.rules
+      |> Enum.group_by(& &1.tier)
+      |> Map.put_new(0, [])
+      |> Enum.sort()
+      |> Enum.map(fn {tier, rules} ->
+        derived = Enum.reduce(rules, %{}, &derive(&1.full, &1, db, %{}, &2))
+        seeds = if tier == 0, do: Map.keys(db[key].rows), else: []
+        seeds ++ Map.get(derived, key, [])
+      end)
+
+    # A row stands where no earlier tier has a row of its group.
+    by = plan.relations[key].prefer
+
+    {kept, _groups} =
+      Enum.flat_map_reduce(by_tier, %{}, fn rows, earlier ->
+        kept = Enum.reject(rows, &is_map_key(earlier, at(&1, by)))
+        {kept, Enum.reduce(rows, earlier, &Map.put(&2, at(&1, by), true))}
+      end)
+
+    {db, _added} = merge(db, %{key => kept})
+
+    case within_limits(db, stratum, plan) do
+      {:ok, db} -> {:cont, db}
+      {:limit, exceeded} -> {:halt, {:limit, exceeded}}
+    end
+  end
 
   defp stratum(stratum, db, plan, ctx) do
     {once, recursive} = Enum.split_with(stratum.rules, &(&1.deltas == []))

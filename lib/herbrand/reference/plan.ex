@@ -51,6 +51,8 @@ defmodule Herbrand.Reference.Plan do
           name: String.t(),
           types: [type()],
           lattice: nil | {non_neg_integer(), :min | :max},
+          witnesses: [non_neg_integer()],
+          prefer: nil | [non_neg_integer()],
           limit: nil | non_neg_integer(),
           input: boolean()
         }
@@ -89,12 +91,23 @@ defmodule Herbrand.Reference.Plan do
           | {:aggregate, String.t(), IR.aggregate_op(), expr() | nil, [step()], [String.t()],
              Value.int_type()}
 
-  @type rule :: %{head: key(), args: [expr()], full: [step()], deltas: [[step()]]}
+  @type rule :: %{
+          head: key(),
+          args: [expr()],
+          full: [step()],
+          deltas: [[step()]],
+          tier: non_neg_integer()
+        }
 
+  @typedoc """
+  One stratum. `prefer` is the relation of the stratum that has a
+  preference, when one does.
+  """
   @type stratum :: %{
           relations: [key()],
           rules: [rule()],
-          recursive: boolean()
+          recursive: boolean(),
+          prefer: nil | key()
         }
 
   @type t :: %__MODULE__{
@@ -141,7 +154,13 @@ defmodule Herbrand.Reference.Plan do
         inside = Map.from_keys(members, true)
         own = Enum.filter(rules, &is_map_key(inside, &1.relation))
         planned = Enum.map(own, &rule(&1, relations, types, inside))
-        %{relations: members, rules: planned, recursive: Enum.any?(planned, &(&1.deltas != []))}
+
+        %{
+          relations: members,
+          rules: planned,
+          recursive: Enum.any?(planned, &(&1.deltas != [])),
+          prefer: Enum.find(members, &(relations[&1].prefer != nil))
+        }
       end
 
     %__MODULE__{
@@ -198,7 +217,9 @@ defmodule Herbrand.Reference.Plan do
 
   defp resolve(primitive, _declared, _seen) when is_atom(primitive), do: primitive
 
-  defp column_type({lattice, type}, types) when lattice in [:min, :max], do: named(type, types)
+  defp column_type({lattice, type}, types) when lattice in [:min, :max, :witness],
+    do: named(type, types)
+
   defp column_type(type, types), do: named(type, types)
 
   # A type as a column or a cast names it, resolved.
@@ -221,7 +242,7 @@ defmodule Herbrand.Reference.Plan do
       for %IR.Limit{relation: name, rows: rows} <- statements, into: %{}, do: {key(name), rows}
 
     relations =
-      for %IR.Relation{name: name, fields: fields} <- statements do
+      for %IR.Relation{name: name, fields: fields, prefer: by} <- statements do
         lattices =
           for {%IR.Field{type: {lattice, _type}}, index} <- Enum.with_index(fields),
               lattice in [:min, :max],
@@ -238,6 +259,13 @@ defmodule Herbrand.Reference.Plan do
           name: name,
           types: Enum.map(fields, &column_type(&1.type, types)),
           lattice: List.first(lattices),
+          witnesses:
+            for(
+              {%IR.Field{type: {:witness, _type}}, index} <- Enum.with_index(fields),
+              do: index
+            ),
+          prefer:
+            by && for({field, index} <- Enum.with_index(fields), field.name in by, do: index),
           limit: limits[key(name)],
           input: is_map_key(inputs, key(name))
         }
@@ -277,7 +305,12 @@ defmodule Herbrand.Reference.Plan do
     end
 
     for %{relation: relation, args: args, body: body} <- Normal.expand(rule) do
-      %{relation: arity!(relation, args, relations), args: args, body: keyed(body, relations)}
+      %{
+        relation: arity!(relation, args, relations),
+        args: args,
+        body: keyed(body, relations),
+        tier: rule.tier
+      }
     end
   end
 
@@ -460,7 +493,7 @@ defmodule Herbrand.Reference.Plan do
   # One rule: its variables' types, its body's order, its expressions
   # ---------------------------------------------------------------------------
 
-  defp rule(%{relation: head, args: args, body: body}, relations, declared, inside) do
+  defp rule(%{relation: head, args: args, body: body, tier: tier}, relations, declared, inside) do
     ctx = %{types: infer(head, args, body, relations), declared: declared, head: head}
 
     everywhere = Enum.flat_map(args, &Normal.vars/1) ++ body_vars(body)
@@ -491,7 +524,8 @@ defmodule Herbrand.Reference.Plan do
         |> Enum.zip(relations[head].types)
         |> Enum.map(fn {arg, type} -> expr(arg, ctx, type) end),
       full: full,
-      deltas: Enum.map(recursive, &order(body, %{}, &1, everywhere, ctx))
+      deltas: Enum.map(recursive, &order(body, %{}, &1, everywhere, ctx)),
+      tier: tier
     }
   end
 

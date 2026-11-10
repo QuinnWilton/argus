@@ -30,8 +30,8 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
   @features ~w[
     aggregate arithmetic binding bitwise boolean component contains count disjunction
     extends_input facts head_expression inputs integer_types lattice lattice_read limit
-    match max min multiple_heads negation nominal_type overflow partial recursion strings
-    sum tuple
+    match max min multiple_heads negation nominal_type overflow partial prefer recursion
+    strings sum tuple witness
   ]a
 
   # Every case's program is written and built before any case runs: one
@@ -47,7 +47,8 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
           into: %{} do
         path = Path.join([dir, Integer.to_string(index), "program.dl"])
         File.mkdir_p!(Path.dirname(path))
-        File.write!(path, Emit.emit(Conformance.program(kase)))
+        lowered = Herbrand.Pass.lower(Conformance.program(kase), :flowlog)
+        File.write!(path, Emit.emit(lowered))
         {kase.name, path}
       end
 

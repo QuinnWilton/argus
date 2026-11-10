@@ -10,6 +10,10 @@ cases in `Herbrand.Conformance`, which name the ids they test, and a test
 holds the two lists to each other. The cases run against the reference engine
 and against FlowLog.
 
+Two features are not FlowLog's own: witness columns and preference. FlowLog
+runs a program that uses one after a lowering pass (`Herbrand.Pass`) has
+rewritten it, and the cases hold the rewritten program to the same answers.
+
 A rule here is normative. Where FlowLog does something else today, the rule
 carries a line that starts **FlowLog today**, and the section "Where FlowLog
 differs" lists them all. Every statement about FlowLog was established by
@@ -217,6 +221,76 @@ value copied into a plain column and fed back unchanged.
 rounds as written, and may not terminate on one: with `depth(y, d + 1) :-
 depth(x, d), edge(x, y), d < 5.` over a `max` column and a cycle of edges, no
 round equals the one before it.
+
+### Witnesses
+
+<a id="witness.keeps"></a>A lattice relation may have witness columns (`witness(t)`), which remember the
+row a lattice value came from. Its key is then its columns that are neither
+the lattice column nor witnesses, and it holds one row for each key: of all
+the rows its facts and rules give for that key, those whose lattice value is
+least (`min`) or greatest (`max`), and of those the one row whose witnesses
+are least. <a id="witness.order"></a>Witnesses are integers or strings and order as those do. Two rows'
+witnesses are compared column by column, in the order the columns are
+declared, and the least is kept whichever way the lattice column faces. So the
+row held never depends on the order rows are found in.
+
+<a id="witness.readers"></a>A rule of a later stratum reads the rows the relation holds, and a witness
+there is a column as any other: it may be joined on, tested, negated and
+counted.
+
+<a id="witness.rounds"></a>Inside the stratum that defines it, the relation is read as each round left it,
+witnesses included. A later round may replace a row with one of a better
+lattice value, or with one of the same value and lesser witnesses.
+
+<a id="witness.carried"></a>A rule of that stratum therefore reads a witness in one way only, which is to
+carry it: every witness of the atom is a variable that stands nowhere else in
+the rule but as the same witness of the head, the head has as many witness
+columns as the atom's relation, and the head's lattice value is the atom's, or
+that plus or minus an integer constant. Such a rule derives from a better row
+a better row, as a monotone lattice read does, and the stratum's rounds reach
+the same rows whatever order they are found in. An atom that reads no witness
+(each is `_`) is held to the rules of lattice reads alone. `Herbrand.Check`
+refuses any other read of a witness in its own stratum (`H082`), a witness
+column in a relation with no lattice column or of a type with no order
+(`H080`), and one on an input relation (`H081`).
+
+A witness is no lattice value: a head's witness may be any expression that
+reads no lattice value of the stratum.
+
+FlowLog holds lattices of one column. `Herbrand.Pass.Witness` rewrites a
+program with witnesses into one that means the same and has none: the lattice
+value is solved alone, each rule is read once more against the final values
+for the witnesses it gives, and the least are chosen in the strata after.
+
+## Preference
+
+<a id="prefer.tiers"></a>A relation may have a preference: the columns its rows are grouped by. Rows
+that agree on those columns are one group, and with no grouping column every
+row is of the one group. Each rule is in a tier, a whole number, which is 0
+unless the rule says otherwise. A fact is in tier 0.
+
+<a id="prefer.keeps"></a>Of the rows its rules and facts derive, the relation holds each row that some
+tier derives with no earlier tier deriving a row of its group. A group's rows
+are therefore those of the earliest tier that derives any for it: all of
+them, however many, and none of any later tier's. Tiers order rules, not
+rows: two rows of one tier never compete, and a relation with a preference
+is no lattice relation.
+
+<a id="prefer.readers"></a>Every reader of the relation, a negation or an aggregate included, reads the
+rows it holds. A row a later tier derived for a group an earlier tier
+reaches is in no reader's sight.
+
+<a id="prefer.refused"></a>Which rows stand is decided from tiers that are complete. `Herbrand.Check`
+refuses a relation with a preference that is derived inside a recursion
+(`H074`), one that also has a lattice or witness column (`H071`), a preference
+grouped by what is no column of the relation (`H070`), and a rule in a later
+tier that derives an input relation (`H072`) or a relation with no preference
+(`H073`).
+
+FlowLog has no preference. `Herbrand.Pass.Prefer` rewrites a program with one
+into a program that means the same: each tier derives a relation of its own,
+and a tier's rows reach the relation where the earlier tiers have no row of
+the group, which is a negation in the next stratum.
 
 ## Integers
 
