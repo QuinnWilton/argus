@@ -21,16 +21,14 @@ defmodule Argus.Rules.Clientlib.Tooling do
   Tooling classification from structural evidence or a prior with confidence at least
   0.9.
   """
-  relation tooling_named(mod: symbol, basis: symbol, permille: number)
+  relation tooling_named(mod: symbol, basis: symbol, permille: number), prefer: [by: [:mod]]
 
   rule tooling_named(m, basis, 1000), do: tooling_module(m, basis)
   rule tooling_named(m, basis, 1000), do: tooling_helper(m, basis)
 
-  rule tooling_named(m, "prior", p) do
+  rule tooling_named(m, "prior", p), tier: 1 do
     prior_tooling(mod: m, permille: p)
     p >= 900
-    not tooling_module(mod: m)
-    not tooling_helper(mod: m)
   end
 
   relation named_tooling(mod: symbol)
