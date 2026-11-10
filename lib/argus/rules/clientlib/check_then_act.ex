@@ -533,37 +533,27 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     @doc "The function holding the write site."
     relation write_in(write: instr_id, func: func_id)
 
-    relation best_rank(write: instr_id, rank: min(number))
+    @doc """
+    A write's lowest rank, and of the races that have it the least read, and of
+    those the least meeting function.
+    """
+    relation strongest(
+               write: instr_id,
+               rank: min(number),
+               read: witness(instr_id),
+               func: witness(func_id)
+             )
 
-    rule best_rank(w, m), do: race(write: w, rank: m)
-
-    relation best(func: func_id, read: instr_id, write: instr_id, kind: symbol)
-
-    rule best(func: f, read: r, write: w, kind: k) do
-      race(func: f, read: r, write: w, kind: k, rank: n)
-      best_rank(w, n)
+    rule strongest(write: w, rank: n, read: r, func: f) do
+      race(func: f, read: r, write: w, rank: n)
     end
 
-    relation outranked(func: func_id, read: instr_id, write: instr_id)
-
-    rule outranked(f, r, w) do
-      best(func: f, read: r, write: w)
-      best(read: r2, write: w)
-      r2 < r
-    end
-
-    rule outranked(f, r, w) do
-      best(func: f, read: r, write: w)
-      best(func: f2, read: r, write: w)
-      f2 < f
-    end
-
-    @doc "The pair a write is reported at."
+    @doc "The pair a write is reported at, with each kind it has at that rank."
     relation chosen(func: func_id, read: instr_id, write: instr_id, kind: symbol)
 
     rule chosen(func: f, read: r, write: w, kind: k) do
-      best(func: f, read: r, write: w, kind: k)
-      not outranked(f, r, w)
+      strongest(write: w, rank: n, read: r, func: f)
+      race(func: f, read: r, write: w, kind: k, rank: n)
     end
 
     @doc "`write` is a later branch of the race `first` is reported for."
