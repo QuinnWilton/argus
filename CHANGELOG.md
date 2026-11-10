@@ -5,6 +5,24 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- A type can bound its values. `type factors :: list(symbol, max: 6)` bounds
+  a list's length and `limit: 1_000_000` after a union or list type limits
+  how many distinct values of it a solve builds. A solve that would pass
+  either answers that the bound was reached and names the type; it answers no
+  rows, and no row is ever dropped at a bound. A recursion that would build
+  values for ever ends there. The checker warns of a recursion that builds a
+  value around one it reads where no type of the cycle bounds anything
+  (`H110`), and refuses a bound that bounds nothing (`H105`). Defined in
+  `docs/herbrand/semantics.md` ("Bounds"); for the engine a bounded list
+  carries its length in its id (`Herbrand.Values`) and a type's limit is a
+  limit on a relation that counts its values, read back as the type by
+  `Herbrand.Pass.refusal/4`. No rule argus ships declares one.
+- Fixed: a limit on a relation with witness columns was lost for the engine
+  when every rule that read the relation ignored its witnesses, and a limit
+  on a relation was lost when its only rules matched a value nothing builds.
+  Both now hold as the semantics say.
+- The checker refuses a relation of two columns named `match` or `contains`
+  (`H062`): FlowLog's text reads an atom of one as its string test.
 - A rule module can hold values that hold values. `type context ::
   canonical(function: symbol) | called(site: symbol, caller: context)`
   declares a union of constructors and `type names :: list(symbol)` a list,
