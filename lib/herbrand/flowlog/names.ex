@@ -59,17 +59,34 @@ defmodule Herbrand.FlowLog.Names do
   """
   @spec spellable?(String.t()) :: boolean()
   def spellable?(name) when is_binary(name) do
-    name
-    |> String.split(".")
-    |> Enum.all?(&(identifier?(&1) and not is_map_key(@keywords, &1)))
+    case :binary.match(name, ".") do
+      :nomatch -> word?(name)
+      _dotted -> name |> String.split(".") |> Enum.all?(&word?/1)
+    end
   end
+
+  defp word?(name), do: identifier?(name) and not is_map_key(@keywords, name)
 
   @doc "Whether FlowLog's text can spell the variable: a name, or `?` and an identifier."
   @spec variable?(String.t()) :: boolean()
   def variable?("?" <> name), do: identifier?(name)
   def variable?(name) when is_binary(name), do: identifier?(name) and not keyword?(name)
 
-  defp identifier?(name), do: name =~ ~r/\A_?[A-Za-z]+[A-Za-z0-9_]*\z/
+  # `"_"? ~ ASCII_ALPHA+ ~ (ASCII_ALPHANUMERIC | "_")*`. The checker asks
+  # this of every name of a program on every compile, so it is a walk of
+  # the bytes and no regular expression.
+  defguardp is_letter(c) when c in ?a..?z or c in ?A..?Z
+
+  defp identifier?(<<c, rest::binary>>) when is_letter(c), do: continues?(rest)
+  defp identifier?(<<?_, c, rest::binary>>) when is_letter(c), do: continues?(rest)
+  defp identifier?(_other), do: false
+
+  defp continues?(<<>>), do: true
+
+  defp continues?(<<c, rest::binary>>) when is_letter(c) or c in ?0..?9 or c == ?_,
+    do: continues?(rest)
+
+  defp continues?(_other), do: false
 
   @doc """
   The Rust keyword an output relation of this name would be a field

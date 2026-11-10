@@ -314,6 +314,7 @@ defmodule Herbrand.Check do
     live = live(entries, facts, io)
     state = %{entries: entries, facts: facts, io: io, live: live, relations: relations}
     recursions = recursions(state)
+    variables = variables(flat.rules)
 
     type_faults ++
       relation_faults ++
@@ -326,8 +327,8 @@ defmodule Herbrand.Check do
       monotone(recursions, state, ctx) ++
       inputs(state, ctx) ++
       underived(state, ctx) ++
-      interface(state, flat, ctx) ++
-      singletons(flat.rules, ctx) ++
+      interface(state, flat, variables, ctx) ++
+      singletons(variables, ctx) ++
       unreached(state, flat.relations, ctx) ++
       derived_inputs(state, ctx)
   end
@@ -1002,9 +1003,9 @@ defmodule Herbrand.Check do
     end
   end
 
-  defp interface(%{} = _state, _flat, %{interface?: false}), do: []
+  defp interface(%{} = _state, _flat, _variables, %{interface?: false}), do: []
 
-  defp interface(state, flat, ctx) do
+  defp interface(state, flat, variables, ctx) do
     kept = fn io ->
       for {key, {statement, origin}} <- io, is_map_key(state.live.relations, key) do
         {Map.fetch!(state.relations, key), statement, origin}
@@ -1055,7 +1056,7 @@ defmodule Herbrand.Check do
       files ++
       none(inputs, "input", "reads no input relation") ++
       none(outputs, "output", "derives no output relation") ++
-      unspellable(flat, ctx) ++
+      unspellable(flat, variables, ctx) ++
       unnameable(state, inputs, outputs, ctx)
   end
 
@@ -1064,9 +1065,11 @@ defmodule Herbrand.Check do
   # ---------------------------------------------------------------------------
 
   # A name FlowLog's program text cannot hold, wherever it stands.
-  defp unspellable(flat, ctx) do
+  defp unspellable(flat, variables, ctx) do
     relations =
       for relation <- flat.relations,
+          not Names.spellable?(relation.name) or
+            Enum.any?(relation.fields, &(not Names.variable?(&1.name))),
           origin = %{id: relation.id, via: relation.via},
           local = relation.name |> String.split(".") |> List.last(),
           {what, name, spelled?} <-
@@ -1083,19 +1086,22 @@ defmodule Herbrand.Check do
           not Names.spellable?(name),
           do: diagnostic(:error, unspelled("type", name, []), origin, ctx)
 
-    variables =
-      for {%IR.Rule{heads: heads, body: body}, origin} <-
-            Enum.uniq_by(flat.rules, &elem(&1, 1).id),
-          head = Enum.flat_map(heads, fn atom -> Enum.flat_map(atom.args, &outer_vars/1) end),
-          {outer, counted} = body_vars(body),
-          name <- Enum.uniq(head ++ outer ++ counted),
-          not Names.variable?(name) do
-        fault = unspelled("variable", name, occurrence(name, heads, body))
-        diagnostic(:error, fault, %{origin | via: []}, ctx)
-      end
-
-    relations ++ types ++ variables
+    relations ++ types ++ unspellable_variables(variables, ctx)
   end
+
+  defp unspellable_variables(rules, ctx) do
+    for %{heads: heads, body: body, origin: origin} = rule <- rules,
+        unspelled?(rule.head) or unspelled?(rule.outer) or unspelled?(rule.counted),
+        name <- Enum.uniq(rule.head ++ rule.outer ++ rule.counted),
+        not Names.variable?(name) do
+      fault = unspelled("variable", name, occurrence(name, heads, body))
+      diagnostic(:error, fault, %{origin | via: []}, ctx)
+    end
+  end
+
+  # Asked of every variable of every rule on every compile: a plain loop.
+  defp unspelled?([name | rest]), do: not Names.variable?(name) or unspelled?(rest)
+  defp unspelled?([]), do: false
 
   defp unspelled(what, name, path) do
     {why, help} =
@@ -1255,9 +1261,8 @@ defmodule Herbrand.Check do
   # A variable named once reads nothing. Inside a `count` it is one of
   # the bindings counted, so naming it once there means something.
   defp singletons(rules, ctx) do
-    for {%IR.Rule{heads: heads, body: body}, origin} <- Enum.uniq_by(rules, &elem(&1, 1).id),
-        head = Enum.flat_map(heads, fn atom -> Enum.flat_map(atom.args, &outer_vars/1) end),
-        {outer, counted} = body_vars(body),
+    for %{heads: heads, body: body, origin: origin, head: head, outer: outer, counted: counted} <-
+          rules,
         inside = Map.from_keys(counted, true),
         {name, 1} <- Enum.sort(Enum.frequencies(head ++ outer)),
         not is_map_key(inside, name) do
@@ -1269,6 +1274,24 @@ defmodule Herbrand.Check do
       }
 
       diagnostic(:warning, fault, %{origin | via: []}, ctx)
+    end
+  end
+
+  # Each rule as written, once however many instances make it, with its
+  # variables: those of its heads, those of its body outside any
+  # aggregate, and those inside one. Two checks read them.
+  defp variables(rules) do
+    for {%IR.Rule{heads: heads, body: body}, origin} <- Enum.uniq_by(rules, &elem(&1, 1).id) do
+      {outer, counted} = body_vars(body)
+
+      %{
+        heads: heads,
+        body: body,
+        origin: origin,
+        head: Enum.flat_map(heads, fn atom -> Enum.flat_map(atom.args, &outer_vars/1) end),
+        outer: outer,
+        counted: counted
+      }
     end
   end
 
