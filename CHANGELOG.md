@@ -5,6 +5,17 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- A rule module can say two things that took a rule or more each before.
+  `prefer: [by: [...]]` on a relation, with `tier: n` on its fallback rules,
+  keeps a later tier's rows only in the groups no earlier tier derives a row
+  of, in place of a negation of the better relation in every fallback. A
+  column typed `witness(type)` beside a `min` or `max` column keeps the row a
+  least or greatest value came from: the one whose witnesses are least where
+  several rows tie, whichever is found first. Both are defined in
+  `docs/herbrand/semantics.md`, checked as written (`H070` to `H074`, `H080`
+  to `H082`, `H090`), and lowered for the engine by `Herbrand.Pass`, which the
+  tree of rules argus ships is now written through. No rule argus ships uses
+  either yet, the tree is the files it was, and no finding changes.
 - Integer arithmetic in a rule is exact. `+`, `-`, `*`, `^`, a left shift,
   the least integer divided by -1, a `sum`, and a `count` written into a type
   too narrow for it have no value where the result leaves the column's type,

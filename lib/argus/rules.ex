@@ -27,6 +27,7 @@ defmodule Argus.Rules do
 
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Link
+  alias Herbrand.Pass
 
   @analyses [
     Argus.Rules.Analyses.Blocking,
@@ -167,6 +168,9 @@ defmodule Argus.Rules do
   every rule module, and for each further way a module of shared
   relations links, sorted by path (`Herbrand.FlowLog.Emit.files/2`).
   Each file opens with a comment naming the module it was written from.
+  A program is written as lowered for FlowLog (`Herbrand.Pass`): what a
+  preference or a witness column becomes stands in the file of the
+  module that wrote it.
 
   Raises `Herbrand.Link.Error` when a program does not link; the
   `:herbrand` compiler reports the same fault at the rule's own line.
@@ -174,7 +178,7 @@ defmodule Argus.Rules do
   @spec tree() :: [{Path.t(), String.t()}]
   def tree do
     entries()
-    |> Enum.map(&Link.trace!/1)
+    |> Enum.map(&(&1 |> Link.trace!() |> Pass.lower(:flowlog)))
     |> Emit.files(path: &path/1, header: &header/1)
   end
 
