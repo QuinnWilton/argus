@@ -203,7 +203,6 @@ defmodule Herbrand.ReferenceTest do
     test "what the reference does not hold" do
       for {column, value} <- [
             {"f64", "1.5"},
-            {"uint64", "hash(x)"},
             {"number", "ord(x)"}
           ] do
         program =
@@ -218,6 +217,55 @@ defmodule Herbrand.ReferenceTest do
         assert {:error, %Error{kind: :unsupported}} =
                  Reference.solve(program, @edges, check: false),
                value
+      end
+    end
+
+    test "rows that are no values of an input's union or list type" do
+      shapes = fn rows ->
+        program = %IR.Program{
+          statements: [
+            %IR.TypeDecl{
+              name: "shape",
+              kind: :alias,
+              type: {:union, [{"circle", [{"r", :int32}]}, {"dot", []}]}
+            },
+            %IR.TypeDecl{name: "shapes", kind: :alias, type: {:list, {:named, "shape"}, nil}},
+            %IR.Relation{
+              name: "given",
+              fields: [%IR.Field{name: "shapes", type: {:named, "shapes"}}],
+              mode: :mutable
+            },
+            %IR.Input{relation: "given"},
+            %IR.Relation{name: "radius", fields: [%IR.Field{name: "r", type: :int32}]},
+            %IR.Output{relation: "radius"},
+            %IR.Rule{
+              heads: [%IR.Atom{relation: "radius", args: [%IR.Var{name: "r"}]}],
+              body: [
+                %IR.Atom{
+                  relation: "given",
+                  args: [
+                    %IR.Cons{
+                      head: %IR.Wildcard{},
+                      tail: %IR.Cons{
+                        head: %IR.Construct{constructor: "circle", args: [%IR.Var{name: "r"}]},
+                        tail: %IR.Wildcard{}
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+
+        Reference.solve(program, %{"given" => rows})
+      end
+
+      assert shapes.([[[{:dot}, {:circle, 3}]], [[{:circle, 1}]], [[]]]) ==
+               {:ok, %{"radius" => [[3]]}}
+
+      for row <- [[[{:circle, "3"}]], [[{:square, 1}]], [[{:circle}]], [{:dot}], [[1 | 2]]] do
+        assert {:error, %Error{kind: :bad_input}} = shapes.([row]), inspect(row)
       end
     end
 

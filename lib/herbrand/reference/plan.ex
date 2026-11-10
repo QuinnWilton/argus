@@ -39,12 +39,17 @@ defmodule Herbrand.Reference.Plan do
   alias Herbrand.Program
   alias Herbrand.Reference.Error
   alias Herbrand.Reference.Value
+  alias Herbrand.Values.Schema
 
   @typedoc "A relation's name in lower case, which is what references are matched on."
   @type key :: String.t()
 
-  @typedoc "A column's type with every name resolved."
-  @type type :: IR.primitive() | {:tuple, [type()]}
+  @typedoc """
+  A column's type with every name resolved. A union or a list type is
+  its declared name: it may hold itself, and the plan's schema says
+  what it holds.
+  """
+  @type type :: IR.primitive() | {:tuple, [type()]} | {:union, String.t()} | {:list, String.t()}
 
   @type relation :: %{
           key: key(),
@@ -64,11 +69,14 @@ defmodule Herbrand.Reference.Plan do
           | {:arith, IR.arith_op(), Value.int_type(), expr(), expr()}
           | {:call, String.t(), [expr()]}
           | {:tuple, [expr()]}
+          | {:construct, atom(), [expr()]}
+          | {:cons, expr(), expr()}
 
   @typedoc """
   One column of an atom, read against a row: skipped, held to a
   constant, bound to a variable, checked against a variable bound
-  before the atom, or against one the atom's own earlier column bound.
+  before the atom, or against one the atom's own earlier column bound,
+  or, in a negated atom, matched against a term that binds nothing.
   """
   @type column ::
           :skip
@@ -76,10 +84,19 @@ defmodule Herbrand.Reference.Plan do
           | {:bind, String.t()}
           | {:check, String.t()}
           | {:same, String.t()}
+          | {:match, pattern()}
 
-  @typedoc "What an equality's unbound side is matched as."
+  @typedoc """
+  What an equality's unbound side is matched as: a union value by its
+  constructor and fields, a list's cell by its head and tail.
+  """
   @type pattern ::
-          :skip | {:bind, String.t()} | {:value, expr()} | {:tuple, [pattern()]}
+          :skip
+          | {:bind, String.t()}
+          | {:value, expr()}
+          | {:tuple, [pattern()]}
+          | {:union, atom(), [pattern()]}
+          | {:cons, pattern(), pattern()}
 
   @type step ::
           {:scan, key(), :full | :delta, [column()], [non_neg_integer()]}
@@ -116,11 +133,13 @@ defmodule Herbrand.Reference.Plan do
           outputs: [{String.t(), key()}],
           inputs: [key()],
           facts: %{key() => [[Value.t()]]},
-          indexes: %{key() => [[non_neg_integer()]]}
+          indexes: %{key() => [[non_neg_integer()]]},
+          schema: Schema.t(),
+          types: %{String.t() => type()}
         }
 
-  @enforce_keys [:relations, :strata, :outputs, :inputs, :facts, :indexes]
-  defstruct [:relations, :strata, :outputs, :inputs, :facts, :indexes]
+  @enforce_keys [:relations, :strata, :outputs, :inputs, :facts, :indexes, :schema, :types]
+  defstruct [:relations, :strata, :outputs, :inputs, :facts, :indexes, :schema, :types]
 
   @doc """
   The plan of a whole program. Raises `Herbrand.Reference.Error` for a
@@ -134,8 +153,9 @@ defmodule Herbrand.Reference.Plan do
             "the program still includes #{inspect(unit)}; the reference evaluates a whole program"
     end
 
-    %IR.Program{statements: statements} = instantiate(program)
-    types = types(statements)
+    %IR.Program{statements: statements} = instantiated = instantiate(program)
+    schema = Schema.new(instantiated)
+    types = types(statements, schema)
     relations = relations(statements, types)
     rules = for %IR.Rule{} = rule <- statements, normal <- normal(rule, relations), do: normal
     # An output is named as its relation is declared, however the
@@ -153,7 +173,7 @@ defmodule Herbrand.Reference.Plan do
       for members <- strata(Map.keys(needed), rules) do
         inside = Map.from_keys(members, true)
         own = Enum.filter(rules, &is_map_key(inside, &1.relation))
-        planned = Enum.map(own, &rule(&1, relations, types, inside))
+        planned = Enum.map(own, &rule(&1, relations, {types, schema}, inside))
 
         %{
           relations: members,
@@ -169,7 +189,9 @@ defmodule Herbrand.Reference.Plan do
       outputs: outputs,
       inputs: for(%IR.Input{relation: name} <- statements, do: key(name)),
       facts: facts(statements, relations, needed),
-      indexes: indexes(strata)
+      indexes: indexes(strata),
+      schema: schema,
+      types: types
     }
   end
 
@@ -184,14 +206,41 @@ defmodule Herbrand.Reference.Plan do
   # Types and relations
   # ---------------------------------------------------------------------------
 
-  defp types(statements) do
+  defp types(statements, schema) do
     declared =
-      for %IR.TypeDecl{name: name, type: type} <- statements, into: %{} do
+      for %IR.TypeDecl{name: name, type: type} = decl <- statements, into: %{} do
+        # A union or a list type is its name, wherever it is held.
+        type =
+          case {Schema.declares?(decl), type} do
+            {true, {:union, _constructors}} -> {:union, name}
+            {true, {:list, _element, _max}} -> {:list, name}
+            {false, type} -> type
+          end
+
         {String.downcase(name), type}
       end
 
+    for %IR.TypeDecl{name: name} = decl <- statements,
+        Schema.declares?(decl),
+        %{fields: fields} <- Schema.constructors(schema, name),
+        {_field, type} <- fields,
+        do: resolve(type, declared, [])
+
     Map.new(declared, fn {name, type} -> {name, resolve(type, declared, [name])} end)
   end
+
+  @doc "A type as a declaration of the plan's program names it, resolved."
+  @spec type(t(), IR.type()) :: type()
+  def type(%__MODULE__{types: types}, type), do: named(type, types)
+
+  defp resolve({kind, name}, _declared, _seen) when kind in [:union, :list] and is_binary(name),
+    do: {kind, name}
+
+  defp resolve({kind, _}, _declared, _seen) when kind in [:union],
+    do: raise(Error, kind: :unknown_type, message: "a union type is written in place")
+
+  defp resolve({:list, _element, _max}, _declared, _seen),
+    do: raise(Error, kind: :unknown_type, message: "a list type is written in place")
 
   defp resolve({:tuple, fields}, declared, seen),
     do: {:tuple, for({_name, type} <- fields, do: resolve(type, declared, seen))}
@@ -373,6 +422,14 @@ defmodule Herbrand.Reference.Plan do
   defp constant!(%IR.Tuple{elements: elements}, name),
     do: elements |> Enum.map(&constant!(&1, name)) |> List.to_tuple()
 
+  defp constant!(%IR.Construct{constructor: constructor, args: args}, name),
+    do: List.to_tuple([String.to_atom(constructor) | Enum.map(args, &constant!(&1, name))])
+
+  defp constant!(%IR.Cons{head: head, tail: tail}, name),
+    do: [constant!(head, name) | constant!(tail, name)]
+
+  defp constant!(%IR.Nil{}, _name), do: []
+
   defp constant!(_other, name),
     do: raise(Error, kind: :unsupported, message: "a fact of `#{name}` is not constants")
 
@@ -493,8 +550,19 @@ defmodule Herbrand.Reference.Plan do
   # One rule: its variables' types, its body's order, its expressions
   # ---------------------------------------------------------------------------
 
-  defp rule(%{relation: head, args: args, body: body, tier: tier}, relations, declared, inside) do
-    ctx = %{types: infer(head, args, body, relations), declared: declared, head: head}
+  defp rule(
+         %{relation: head, args: args, body: body, tier: tier},
+         relations,
+         {declared, schema},
+         inside
+       ) do
+    ctx = %{
+      types: infer(head, args, body, relations, {declared, schema}),
+      declared: declared,
+      schema: schema,
+      head: head,
+      relations: relations
+    }
 
     everywhere = Enum.flat_map(args, &Normal.vars/1) ++ body_vars(body)
 
@@ -541,6 +609,8 @@ defmodule Herbrand.Reference.Plan do
 
   defp pattern_binds({:bind, name}), do: [name]
   defp pattern_binds({:tuple, patterns}), do: Enum.flat_map(patterns, &pattern_binds/1)
+  defp pattern_binds({:union, _tag, patterns}), do: Enum.flat_map(patterns, &pattern_binds/1)
+  defp pattern_binds({:cons, head, tail}), do: pattern_binds(head) ++ pattern_binds(tail)
   defp pattern_binds(_other), do: []
 
   defp body_vars(body) do
@@ -559,10 +629,30 @@ defmodule Herbrand.Reference.Plan do
   # Each variable's type: an atom's column gives its variable one, and
   # an equality carries a type from one side to the other. A variable
   # nothing types is an integer literal's, read at the default width.
-  defp infer(head, args, body, relations) do
-    types = atom_types(body, relations, %{})
+  defp infer(head, args, body, relations, declared) do
+    # The declarations ride with the variables' types, under a key no
+    # variable has, for the terms that are typed by them.
+    types = atom_types(body, relations, %{declared: declared})
     settle(types, head_pairs(head, args, relations) ++ pairs(body))
   end
+
+  # The types of a constructor's fields, resolved, or `nil` for a name
+  # that is no constructor.
+  defp fields(constructor, %{declared: {declared, schema}}) do
+    case Schema.constructor(schema, constructor) do
+      {:ok, %{fields: fields}} -> for {_name, type} <- fields, do: named(type, declared)
+      :error -> nil
+    end
+  end
+
+  defp element({:list, name}, %{declared: {declared, schema}}) do
+    case Schema.kind(schema, {:named, name}) do
+      {:list, _name, element} -> named(element, declared)
+      _other -> nil
+    end
+  end
+
+  defp element(_type, _types), do: nil
 
   defp atom_types(body, relations, types) do
     Enum.reduce(body, types, fn
@@ -623,6 +713,21 @@ defmodule Herbrand.Reference.Plan do
   defp give(%IR.BinOp{left: left, right: right}, type, types),
     do: give(right, type, give(left, type, types))
 
+  defp give(%IR.Construct{constructor: constructor, args: args}, _type, types) do
+    case fields(constructor, types) do
+      fields when is_list(fields) and length(fields) == length(args) ->
+        args |> Enum.zip(fields) |> Enum.reduce(types, fn {a, t}, types -> give(a, t, types) end)
+
+      _unknown ->
+        types
+    end
+  end
+
+  defp give(%IR.Cons{head: head, tail: tail}, {:list, _name} = type, types) do
+    types = give(tail, type, types)
+    give(head, element(type, types), types)
+  end
+
   defp give(_other, _type, types), do: types
 
   defp type_of({:type, type}, _types), do: type
@@ -637,8 +742,19 @@ defmodule Herbrand.Reference.Plan do
   defp type_of(%IR.Call{name: name}, _types) when name in ["strlen", "to_number", "ord"],
     do: :int32
 
+  defp type_of(%IR.Call{name: "hash"}, _types), do: :uint64
+
+  defp type_of(%IR.Construct{constructor: constructor}, %{declared: {_declared, schema}}) do
+    case Schema.constructor(schema, constructor) do
+      {:ok, %{type: type}} -> {:union, type}
+      :error -> nil
+    end
+  end
+
   defp type_of(%IR.Call{}, _types), do: :symbol
-  defp type_of(%IR.Cast{}, _types), do: nil
+
+  defp type_of(%IR.Cast{type: type}, %{declared: {declared, _schema}}),
+    do: cast_type(type, declared)
 
   defp type_of(%IR.Tuple{elements: elements}, types) do
     fields = Enum.map(elements, &type_of(&1, types))
@@ -646,6 +762,10 @@ defmodule Herbrand.Reference.Plan do
   end
 
   defp type_of(_other, _types), do: nil
+
+  defp cast_type({:named, name}, declared), do: Map.get(declared, String.downcase(name))
+  defp cast_type(type, _declared) when is_atom(type), do: type
+  defp cast_type(_tuple, _declared), do: nil
 
   # The body's steps in an order that binds before it reads. `first` is
   # the index of the atom that reads the last round's rows, if any.
@@ -659,7 +779,7 @@ defmodule Herbrand.Reference.Plan do
 
         at ->
           {{:atom, :positive, relation, args, _path}, ^at} = Enum.at(indexed, at)
-          {columns, bound} = columns(args, bound)
+          {columns, bound} = columns(args, relation, bound, ctx)
           {[{:scan, relation, :delta, columns, []}], bound, List.delete_at(indexed, at)}
       end
 
@@ -724,6 +844,9 @@ defmodule Herbrand.Reference.Plan do
   defp pattern?(%IR.Tuple{elements: elements}, bound),
     do: Enum.all?(elements, &pattern?(&1, bound))
 
+  defp pattern?(%struct{} = term, bound) when struct in [IR.Construct, IR.Cons],
+    do: term |> IR.parts() |> Enum.all?(&pattern?(&1, bound))
+
   defp pattern?(value, bound), do: bound?(value, bound)
 
   defp best_atom(rest, bound) do
@@ -765,13 +888,13 @@ defmodule Herbrand.Reference.Plan do
         do: name
   end
 
-  defp step({:atom, :positive, relation, args, _path}, bound, _everywhere, _ctx) do
-    {columns, after_atom} = columns(args, bound)
+  defp step({:atom, :positive, relation, args, _path}, bound, _everywhere, ctx) do
+    {columns, after_atom} = columns(args, relation, bound, ctx)
     {{:scan, relation, :full, columns, positions(columns)}, after_atom}
   end
 
-  defp step({:atom, :negative, relation, args, _path}, bound, _everywhere, _ctx) do
-    {columns, _bound} = columns(args, bound)
+  defp step({:atom, :negative, relation, args, _path}, bound, _everywhere, ctx) do
+    {columns, _bound} = columns(args, relation, bound, ctx)
     {{:absent, relation, columns, positions(columns)}, bound}
   end
 
@@ -830,34 +953,52 @@ defmodule Herbrand.Reference.Plan do
   # An atom's columns against the variables bound before it. A variable
   # the atom itself binds twice is bound at its first column and checked
   # at its second, which no index can know.
-  defp columns(args, bound) do
-    Enum.map_reduce(args, bound, fn
-      %IR.Wildcard{}, seen ->
+  defp columns(args, relation, bound, ctx) do
+    args
+    |> Enum.zip(ctx.relations[relation].types)
+    |> Enum.map_reduce(bound, fn {arg, type}, seen -> column(arg, type, bound, seen, ctx) end)
+  end
+
+  # A term in an atom: a constant when it names nothing, and otherwise
+  # (in a negated atom) a pattern over what is bound, where `_` skips.
+  defp column(%struct{} = term, type, _bound, seen, ctx)
+       when struct in [IR.Construct, IR.Cons, IR.Nil] do
+    if Normal.ground?(term) do
+      {{:const, constant!(term, ctx.head)}, seen}
+    else
+      {pattern, _bound} = pattern(term, seen, ctx, type)
+      {{:match, pattern}, seen}
+    end
+  end
+
+  defp column(arg, _type, bound, seen, _ctx) do
+    case {arg, seen} do
+      {%IR.Wildcard{}, seen} ->
         {:skip, seen}
 
-      %IR.Int{value: value}, seen ->
+      {%IR.Int{value: value}, seen} ->
         {{:const, value}, seen}
 
-      %IR.Str{value: value}, seen ->
+      {%IR.Str{value: value}, seen} ->
         {{:const, value}, seen}
 
-      %IR.Bool{value: value}, seen ->
+      {%IR.Bool{value: value}, seen} ->
         {{:const, value}, seen}
 
-      %IR.Var{name: name}, seen when is_map_key(bound, name) ->
+      {%IR.Var{name: name}, seen} when is_map_key(bound, name) ->
         {{:check, name}, seen}
 
-      %IR.Var{name: name}, seen when is_map_key(seen, name) ->
+      {%IR.Var{name: name}, seen} when is_map_key(seen, name) ->
         {{:same, name}, seen}
 
-      %IR.Var{name: name}, seen ->
+      {%IR.Var{name: name}, seen} ->
         {{:bind, name}, Map.put(seen, name, true)}
 
-      other, _seen ->
+      {other, _seen} ->
         raise Error,
           kind: :unsupported,
           message: "an atom's argument is computed: #{inspect(other)}"
-    end)
+    end
   end
 
   # The columns an index can find rows by: constants, and variables bound
@@ -877,7 +1018,7 @@ defmodule Herbrand.Reference.Plan do
   end
 
   defp pattern(%IR.Tuple{elements: elements} = tuple, bound, ctx, type) do
-    if bound?(tuple, bound) do
+    if whole?(tuple, bound) do
       {{:value, expr(tuple, ctx, type)}, bound}
     else
       fields =
@@ -897,7 +1038,40 @@ defmodule Herbrand.Reference.Plan do
     end
   end
 
+  defp pattern(%IR.Wildcard{}, bound, _ctx, _type), do: {:skip, bound}
+
+  defp pattern(%IR.Construct{constructor: constructor, args: args} = term, bound, ctx, type) do
+    fields = fields(constructor, ctx.types)
+
+    if whole?(term, bound) or not is_list(fields) or length(fields) != length(args) do
+      {{:value, expr(term, ctx, type)}, bound}
+    else
+      {patterns, bound} =
+        args
+        |> Enum.zip(fields)
+        |> Enum.map_reduce(bound, fn {arg, field}, bound -> pattern(arg, bound, ctx, field) end)
+
+      {{:union, String.to_atom(constructor), patterns}, bound}
+    end
+  end
+
+  defp pattern(%IR.Cons{head: head, tail: tail} = cell, bound, ctx, type) do
+    if whole?(cell, bound) do
+      {{:value, expr(cell, ctx, type)}, bound}
+    else
+      {head, bound} = pattern(head, bound, ctx, element(type, ctx.types))
+      {tail, bound} = pattern(tail, bound, ctx, type)
+      {{:cons, head, tail}, bound}
+    end
+  end
+
   defp pattern(value, bound, ctx, type), do: {{:value, expr(value, ctx, type)}, bound}
+
+  # A term every part of which has a value is a value to compare with.
+  defp whole?(term, bound), do: bound?(term, bound) and not wild?(term)
+
+  defp wild?(%IR.Wildcard{}), do: true
+  defp wild?(value), do: value |> IR.parts() |> Enum.any?(&wild?/1)
 
   # ---------------------------------------------------------------------------
   # Expressions
@@ -929,8 +1103,32 @@ defmodule Herbrand.Reference.Plan do
     {:call, name, args |> Enum.zip(types) |> Enum.map(fn {arg, type} -> expr(arg, ctx, type) end)}
   end
 
+  defp expr(%IR.Call{name: "hash", args: [_ | _] = args}, ctx, _type),
+    do: {:call, "hash", Enum.map(args, &expr(&1, ctx, type_of(&1, ctx.types)))}
+
   defp expr(%IR.Call{name: name}, _ctx, _type),
     do: raise(Error, kind: :unsupported, message: "the reference has no function `#{name}`")
+
+  defp expr(%IR.Construct{constructor: constructor, args: args}, ctx, _type) do
+    fields =
+      case fields(constructor, ctx.types) do
+        fields when is_list(fields) and length(fields) == length(args) ->
+          fields
+
+        _unknown ->
+          raise Error,
+            kind: :unresolved,
+            message: "`:#{constructor}` is no constructor of #{length(args)} fields"
+      end
+
+    {:construct, String.to_atom(constructor),
+     args |> Enum.zip(fields) |> Enum.map(fn {arg, field} -> expr(arg, ctx, field) end)}
+  end
+
+  defp expr(%IR.Cons{head: head, tail: tail}, ctx, type),
+    do: {:cons, expr(head, ctx, element(type, ctx.types)), expr(tail, ctx, type)}
+
+  defp expr(%IR.Nil{}, _ctx, _type), do: {:const, []}
 
   defp expr(%IR.Tuple{elements: elements}, ctx, type) do
     fields =

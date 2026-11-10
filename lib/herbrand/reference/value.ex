@@ -4,7 +4,9 @@ defmodule Herbrand.Reference.Value do
   defines them.
 
   A value is an integer (of any integer type), a string (a symbol), a
-  boolean, or a tuple of values. Every function here is total over
+  boolean, a tuple of values, a union value (a tuple of its
+  constructor's name, an atom, and its fields' values) or a list of
+  values (`Herbrand.Values`). Every function here is total over
   well-typed values: where the semantics give a function no value
   (a division by zero, an integer that leaves its type's width, a
   `to_number` of text that is no number), it answers `:none`, and the
@@ -14,7 +16,7 @@ defmodule Herbrand.Reference.Value do
   import Bitwise
 
   @typedoc "A value of a column or an expression."
-  @type t :: integer() | String.t() | boolean() | tuple()
+  @type t :: integer() | String.t() | boolean() | tuple() | [t()]
 
   @typedoc "An integer type."
   @type int_type :: :int8 | :int16 | :int32 | :int64 | :uint8 | :uint16 | :uint32 | :uint64

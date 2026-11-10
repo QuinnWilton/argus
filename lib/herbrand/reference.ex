@@ -11,7 +11,7 @@ defmodule Herbrand.Reference.Error do
       recursion;
     * `:unsafe` — a rule with a variable nothing binds;
     * `:unsupported` — a feature the reference does not hold (floats,
-      `mean`, `hash`, `ord`, external functions);
+      `mean`, `ord`, external functions);
     * `:bad_input` — rows for a relation that is no input of the
       program, or a row that is not of its relation's columns;
     * `:missing_input` — no rows given for an input an output depends
@@ -53,20 +53,30 @@ defmodule Herbrand.Reference do
 
   ## What it accepts
 
-  Everything `Herbrand.Check` accepts but floats, `mean`, `hash`, `ord`
-  and external functions: components and instances
-  (`Herbrand.Pass.Instantiate`), tuples, nominal types, `min` and `max`
-  lattice columns, witness columns, preference, aggregates, negation,
-  disjunction, several heads, head expressions, facts and limits.
+  Everything `Herbrand.Check` accepts but floats, `mean`, `ord` and
+  external functions: components and instances
+  (`Herbrand.Pass.Instantiate`), tuples, nominal types, union values and
+  lists, `min` and `max` lattice columns, witness columns, preference,
+  aggregates, negation, disjunction, several heads, head expressions,
+  `hash`, facts and limits.
 
-  Witnesses and preference are evaluated here from their definitions,
-  not through the passes that lower them for other engines
+  Witnesses, preference and values are evaluated here from their
+  definitions, not through the passes that lower them for other engines
   (`Herbrand.Pass`): a relation with witnesses keeps, for each key, the
   row that is best by its lattice value and then least by its
   witnesses, round by round as any lattice relation; a relation with a
   preference is solved tier by tier, a tier's rows standing where no
-  earlier tier has a row of their group. A pass is held to the
-  definition by solving a program here before and after it.
+  earlier tier has a row of their group; a union value is a tuple of
+  its constructor's name and its fields' values and a list is a list
+  (`Herbrand.Values`), a term in a head builds one, and a term matched
+  with one is taken apart field by field. No value has an id here, so
+  no solve answers a collision. A pass is held to the definition by
+  solving a program here before and after it, and `hash` is FlowLog's
+  (`Herbrand.Values.hash/1`), so a lowered program computes here the ids
+  it computes there.
+
+  An input's rows may hold values, written as `Herbrand.Values` writes
+  them. An engine that holds ids reads none yet (`H106`).
 
   ## How it solves
 
@@ -140,6 +150,8 @@ defmodule Herbrand.Reference do
   alias Herbrand.Reference.Error
   alias Herbrand.Reference.Plan
   alias Herbrand.Reference.Value
+  alias Herbrand.Values
+  alias Herbrand.Values.Schema
 
   @typedoc "One row: a value for each column."
   @type row :: [Value.t()]
@@ -242,7 +254,7 @@ defmodule Herbrand.Reference do
       given =
         case {relation.input, by_key} do
           {true, %{^key => {_name, rows}}} ->
-            Enum.map(rows, &row!(&1, relation))
+            Enum.map(rows, &row!(&1, relation, plan))
 
           {true, _missing} ->
             raise Error,
@@ -263,9 +275,11 @@ defmodule Herbrand.Reference do
     end)
   end
 
-  defp row!(row, relation) do
+  defp row!(row, relation, plan) do
     if is_list(row) and length(row) == length(relation.types) and
-         Enum.all?(Enum.zip(row, relation.types), fn {value, type} -> of_type?(value, type) end) do
+         Enum.all?(Enum.zip(row, relation.types), fn {value, type} ->
+           of_type?(value, type, plan)
+         end) do
       row
     else
       raise Error,
@@ -274,15 +288,37 @@ defmodule Herbrand.Reference do
     end
   end
 
-  defp of_type?(value, :symbol), do: is_binary(value)
-  defp of_type?(value, :bool), do: is_boolean(value)
+  defp of_type?(value, :symbol, _plan), do: is_binary(value)
+  defp of_type?(value, :bool, _plan), do: is_boolean(value)
 
-  defp of_type?(value, {:tuple, fields}) do
+  defp of_type?(value, {:tuple, fields}, plan) do
     is_tuple(value) and tuple_size(value) == length(fields) and
-      Enum.all?(Enum.zip(Tuple.to_list(value), fields), fn {v, t} -> of_type?(v, t) end)
+      Enum.all?(Enum.zip(Tuple.to_list(value), fields), fn {v, t} -> of_type?(v, t, plan) end)
   end
 
-  defp of_type?(value, type), do: is_integer(value) and Value.fits?(value, type)
+  # A union value is its constructor's name and a value for each field.
+  defp of_type?(value, {:union, name}, plan) do
+    with true <- is_tuple(value) and tuple_size(value) > 0,
+         [tag | given] when is_atom(tag) <- Tuple.to_list(value),
+         %{fields: fields} when length(fields) == length(given) <-
+           Enum.find(Schema.constructors(plan.schema, name), &(&1.name == Atom.to_string(tag))) do
+      Enum.all?(Enum.zip(given, fields), fn {v, {_field, type}} ->
+        of_type?(v, Plan.type(plan, type), plan)
+      end)
+    else
+      _no -> false
+    end
+  end
+
+  defp of_type?(value, {:list, name}, plan) do
+    [%{fields: [{_head, element}, _tail]}] = Schema.constructors(plan.schema, name)
+    element = Plan.type(plan, element)
+
+    is_list(value) and not List.improper?(value) and
+      Enum.all?(value, &of_type?(&1, element, plan))
+  end
+
+  defp of_type?(value, type, _plan), do: is_integer(value) and Value.fits?(value, type)
 
   # Adds rows to a relation: the relation, and the rows that are new to
   # it. A lattice relation takes a row whose lattice value is better
@@ -553,17 +589,33 @@ defmodule Herbrand.Reference do
       end
 
     Enum.reduce(rows, acc, fn row, acc ->
-      case read(columns, row, binding) do
+      case read(columns, row, binding, env) do
         :no -> acc
         binding -> run(rest, binding, env, acc, found)
       end
     end)
   end
 
+  # A negated atom holds when no row is one its arguments spell. A term
+  # among them that is no constant is matched against each row an index
+  # finds, and a term with no value makes the atom hold for nothing.
   defp run([{:absent, relation, columns, positions} | rest], binding, env, acc, found) do
-    if lookup(env.db[relation], columns, positions, binding) == [],
-      do: run(rest, binding, env, acc, found),
-      else: acc
+    rows = lookup(env.db[relation], columns, positions, binding)
+
+    absent =
+      if Enum.any?(columns, &match?({:match, _}, &1)) do
+        Enum.reduce_while(rows, true, fn row, true ->
+          case read(columns, row, binding, env) do
+            :no -> {:cont, true}
+            :none -> {:halt, false}
+            _matched -> {:halt, false}
+          end
+        end)
+      else
+        rows == []
+      end
+
+    if absent, do: run(rest, binding, env, acc, found), else: acc
   end
 
   defp run([{:test, op, left, right} | rest], binding, env, acc, found) do
@@ -588,7 +640,7 @@ defmodule Herbrand.Reference do
 
   defp run([{:unify, pattern, expr} | rest], binding, env, acc, found) do
     with value when value != :none <- value(expr, binding, env),
-         binding when binding != :no <- unify(pattern, value, binding, env) do
+         binding when binding not in [:no, :none] <- unify(pattern, value, binding, env) do
       run(rest, binding, env, acc, found)
     else
       _no -> acc
@@ -635,37 +687,70 @@ defmodule Herbrand.Reference do
 
   # A row read against an atom's columns: the binding with the atom's
   # variables, or `:no` when the row is not one the atom matches.
-  defp read([], [], binding), do: binding
-  defp read([:skip | columns], [_value | row], binding), do: read(columns, row, binding)
+  defp read([], [], binding, _env), do: binding
+  defp read([:skip | columns], [_value | row], binding, env), do: read(columns, row, binding, env)
 
-  defp read([{:const, constant} | columns], [value | row], binding),
-    do: if(value == constant, do: read(columns, row, binding), else: :no)
+  defp read([{:const, constant} | columns], [value | row], binding, env),
+    do: if(value == constant, do: read(columns, row, binding, env), else: :no)
 
-  defp read([{:bind, name} | columns], [value | row], binding),
-    do: read(columns, row, Map.put(binding, name, value))
+  defp read([{:bind, name} | columns], [value | row], binding, env),
+    do: read(columns, row, Map.put(binding, name, value), env)
 
-  defp read([{_check_or_same, name} | columns], [value | row], binding),
-    do: if(Map.fetch!(binding, name) == value, do: read(columns, row, binding), else: :no)
+  defp read([{:match, pattern} | columns], [value | row], binding, env) do
+    case unify(pattern, value, binding, env) do
+      :no -> :no
+      :none -> :none
+      binding -> read(columns, row, binding, env)
+    end
+  end
 
+  defp read([{_check_or_same, name} | columns], [value | row], binding, env),
+    do: if(Map.fetch!(binding, name) == value, do: read(columns, row, binding, env), else: :no)
+
+  # A pattern against a value: the binding with the pattern's variables,
+  # `:no` when the value is not one the pattern spells, or `:none` when a
+  # part of the pattern has no value to compare.
   defp unify(:skip, _value, binding, _env), do: binding
   defp unify({:bind, name}, value, binding, _env), do: Map.put(binding, name, value)
 
-  defp unify({:value, expr}, value, binding, env),
-    do: if(value(expr, binding, env) == value, do: binding, else: :no)
+  defp unify({:value, expr}, value, binding, env) do
+    case value(expr, binding, env) do
+      :none -> :none
+      ^value -> binding
+      _other -> :no
+    end
+  end
+
+  defp unify({:union, tag, patterns}, value, binding, env)
+       when is_tuple(value) and tuple_size(value) == length(patterns) + 1 and
+              elem(value, 0) == tag do
+    [_tag | fields] = Tuple.to_list(value)
+    unify_all(patterns, fields, binding, env)
+  end
+
+  defp unify({:union, _tag, _patterns}, _value, _binding, _env), do: :no
+
+  defp unify({:cons, head, tail}, [value | rest], binding, env),
+    do: unify_all([head, tail], [value, rest], binding, env)
+
+  defp unify({:cons, _head, _tail}, _value, _binding, _env), do: :no
 
   defp unify({:tuple, patterns}, value, binding, env)
-       when is_tuple(value) and tuple_size(value) == length(patterns) do
+       when is_tuple(value) and tuple_size(value) == length(patterns),
+       do: unify_all(patterns, Tuple.to_list(value), binding, env)
+
+  defp unify({:tuple, _patterns}, _value, _binding, _env), do: :no
+
+  defp unify_all(patterns, values, binding, env) do
     patterns
-    |> Enum.zip(Tuple.to_list(value))
+    |> Enum.zip(values)
     |> Enum.reduce_while(binding, fn {pattern, value}, binding ->
       case unify(pattern, value, binding, env) do
-        :no -> {:halt, :no}
+        failed when failed in [:no, :none] -> {:halt, failed}
         binding -> {:cont, binding}
       end
     end)
   end
-
-  defp unify({:tuple, _patterns}, _value, _binding, _env), do: :no
 
   defp compare(:eq, left, right), do: left == right
   defp compare(:ne, left, right), do: left != right
@@ -729,6 +814,20 @@ defmodule Herbrand.Reference do
     end
   end
 
+  defp value({:construct, tag, fields}, binding, env) do
+    case values(fields, binding, env) do
+      :none -> :none
+      values -> List.to_tuple([tag | values])
+    end
+  end
+
+  defp value({:cons, head, tail}, binding, env) do
+    with head when head != :none <- value(head, binding, env),
+         tail when tail != :none <- value(tail, binding, env) do
+      [head | tail]
+    end
+  end
+
   defp value({:call, name, args}, binding, env) do
     case values(args, binding, env) do
       :none -> :none
@@ -741,4 +840,5 @@ defmodule Herbrand.Reference do
   defp call("strlen", [text]), do: Value.strlen(text)
   defp call("to_number", [text]), do: Value.to_number(text)
   defp call("substr", [text, start, len]), do: Value.substr(text, start, len)
+  defp call("hash", values), do: Values.hash(values)
 end
