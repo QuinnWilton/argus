@@ -1,0 +1,543 @@
+defmodule Herbrand.Pass.ConstructorsTest.Chain do
+  @moduledoc false
+  use Herbrand.Rules
+
+  type path :: here() | via(step: symbol, rest: path)
+
+  relation edge(x: symbol, y: symbol), mode: :mutable
+  input edge
+  relation walk(to: symbol, path: path)
+  relation long(to: symbol)
+
+  rule walk(x, {:here}), do: edge(x, _)
+
+  rule walk(y, {:via, y, p}) do
+    walk(x, p)
+    edge(x, y)
+  end
+
+  rule long(x), do: walk(x, {:via, _, {:via, _, _}})
+
+  output walk
+  output long
+end
+
+defmodule Herbrand.Pass.ConstructorsTest.Pairs do
+  @moduledoc false
+  use Herbrand.Rules
+
+  type names :: list(symbol)
+  type shape :: circle(r: number) | square(side: number)
+
+  relation n(x: number), mode: :mutable
+  input n
+  relation s(x: symbol), mode: :mutable
+  input s
+  relation made(x: number, shape: shape)
+  relation one(x: symbol, names: names)
+  relation dead(x: number, shape: shape)
+
+  rule made(x, {:circle, x}), do: n(x)
+  rule made(x, {:square, x}), do: n(x)
+  rule one(x, [x]), do: s(x)
+  rule dead(x, {:square, x + 1}), do: n(x)
+
+  output made
+  output one
+end
+
+defmodule Herbrand.Pass.ConstructorsTest do
+  @moduledoc """
+  `Herbrand.Pass.Constructors`: what union values and lists are
+  rewritten to, as FlowLog text, and what a solve of the rewritten
+  program answers when two values share an id. That the rewritten
+  program means the same is held elsewhere (`Herbrand.ValuesPropertyTest`,
+  `Herbrand.ValuesSouffleTest`, and the conformance suite, which FlowLog
+  runs lowered).
+  """
+
+  use ExUnit.Case, async: true
+  use ExUnitProperties
+
+  alias Argus.FlowLog.Engine
+  alias Herbrand.Check
+  alias Herbrand.Conformance.Values, as: Cases
+  alias Herbrand.FlowLog.Emit
+  alias Herbrand.IR
+  alias Herbrand.Link
+  alias Herbrand.Pass
+  alias Herbrand.Pass.Constructors
+  alias Herbrand.Pass.ConstructorsTest.Chain
+  alias Herbrand.Pass.ConstructorsTest.Pairs
+  alias Herbrand.Test.Engines
+  alias Herbrand.Values
+
+  defp lowered(module, opts \\ []) do
+    {lowered, _sources} = Constructors.lower(Link.link!(module), opts)
+    Emit.emit(lowered)
+  end
+
+  # The rule of the text whose head begins `head`, to its closing dot.
+  defp rule(text, head) do
+    lines =
+      text
+      |> String.split("\n")
+      |> Enum.drop_while(&(not String.starts_with?(&1, head)))
+
+    if lines == [], do: flunk("no rule begins #{inspect(head)} in:\n#{text}")
+    {body, [last | _]} = Enum.split_while(lines, &(not String.ends_with?(&1, ".")))
+    Enum.join(body ++ [last], "\n")
+  end
+
+  describe "a term" do
+    test "built in a head is its hash, and the rule derives its constructor's row beside its own" do
+      text = lowered(Cases.Equal)
+
+      assert text =~ ".type shape <: uint64\n"
+      assert text =~ ".decl shape__circle(id: shape, r: number)\n"
+
+      assert rule(text, "made(\"a\"") == """
+             made("a", circle), shape__circle(circle, x) :-
+               n(x),
+               circle = as(hash("shape.circle", as(x, number)), shape).\
+             """
+    end
+
+    test "of constants has its id computed here, the id `Herbrand.Values.id/2` gives" do
+      program = Link.link!(Cases.Equal)
+      dot = Values.id({:dot}, Values.type(program, "shape"))
+
+      assert rule(lowered(Cases.Equal), "made(\"d\"") == """
+             made("d", #{dot}), shape__dot(#{dot}) :-
+               n(_).\
+             """
+    end
+
+    test "taken apart is an atom of its constructor's relation, inner terms and all" do
+      assert rule(lowered(Chain), "long(") == """
+             long(x) :-
+               walk(x, via),
+               path__via(via, _, via1),
+               path__via(via1, _, _).\
+             """
+    end
+
+    test "spelled in the body and again in the head is the one id, and builds nothing" do
+      text = lowered(Herbrand.Test.SpikeRules)
+
+      assert rule(text, "context_depth(called, depth + 1)") == """
+             context_depth(called, depth + 1) :-
+               invocation(context, site, _, called),
+               context__called(called, site, context),
+               !forwarding_site(site),
+               context_depth(context, depth).\
+             """
+    end
+
+    test "that is only compared is its hash or its id, and no relation is read" do
+      text = lowered(Cases.Total)
+      opaque = Values.hash(["value.opaque", ""])
+
+      assert rule(text, "unequal(") == """
+             unequal(x) :-
+               made(_, v),
+               n(x),
+               v != as(hash("shape.circle", as(x, number)), shape).\
+             """
+
+      assert rule(lowered(Herbrand.Test.SpikeRules), "known_out(") == """
+             known_out(name) :-
+               value_of(name, value),
+               value != #{opaque}.\
+             """
+    end
+
+    test "of a negated atom or a count is read through a relation of the atom's variables" do
+      text = lowered(Cases.Negated)
+
+      assert text =~ ".decl herbrand__where1(a0: number)\n"
+
+      assert rule(text, "herbrand__where1(") == """
+             herbrand__where1(y) :-
+               made(_, square),
+               shape__square(square, y).\
+             """
+
+      assert rule(text, "below(") =~ "!herbrand__where1(y)."
+
+      # A term of constants is its id, and needs no relation.
+      assert rule(text, "unseen(") =~ ~r/!made\("c", \d+\)\./
+
+      counted = lowered(Cases.Counted)
+      assert rule(counted, "circles(") =~ "k = count : herbrand__where0(t, r)."
+      assert rule(counted, "any_circle(") =~ "k = count : herbrand__where1(t)."
+    end
+
+    test "that is a variable's value by `=` is the term wherever the variable stands" do
+      assert rule(lowered(Cases.Built), "twice(") == """
+             twice(x, square, square), shape__square(square, x) :-
+               n(x),
+               square = as(hash("shape.square", as(x, number)), shape).\
+             """
+    end
+
+    test "of a list of records lays the record's fields in the cell's columns" do
+      text = lowered(Cases.Records)
+
+      assert text =~ ".decl axes__cons(id: axes, size: number, name: symbol, tail: axes)\n"
+
+      assert rule(text, "first_axis(") == """
+             first_axis(t, s, nm) :-
+               shaped(t, list),
+               axes__cons(list, s, nm, _).\
+             """
+    end
+  end
+
+  describe "a constructor's relations" do
+    test "are one where one level builds its rows" do
+      text = lowered(Cases.Equal)
+      assert text =~ ".decl shape__circle(id: shape, r: number)\n"
+      refute text =~ "__at"
+      refute text =~ "__upto"
+    end
+
+    test "are one for each level that builds, and a rule reads the union up to its own" do
+      text = lowered(Cases.Levels)
+
+      for name <-
+            ~w[shape__circle__at0 shape__circle__at1 shape__circle__at2 shape__circle__upto1 shape__circle] do
+        assert text =~ ".decl #{name}(id: shape, r: number)\n"
+      end
+
+      # Before the negation: only what the level itself built.
+      assert rule(text, "has_circle(") =~ "shape__circle__at0(circle, x)."
+      # After one negation: both levels, and it builds into its own.
+      assert rule(text, "late(") =~ "late(\"b\", circle), shape__circle__at1(circle, x) :-"
+      assert rule(text, "all_circles(") =~ "shape__circle__upto1(circle, x)."
+      # The relation read through a negation holds what its own level could.
+      assert rule(text, "herbrand__where0(") =~ "shape__circle__upto1(circle, x)."
+
+      assert rule(text, "shape__circle__upto1(") == """
+             shape__circle__upto1(id, r) :-
+               shape__circle__at0(id, r).\
+             """
+    end
+
+    test "count a read of a lattice from outside its recursion as a level" do
+      text = lowered(Cases.Settled)
+
+      # The lattice's own stratum reads what was built before it, and the
+      # rule that reads its final value builds a level later.
+      assert rule(text, "boosted(") =~ "shape__circle__at0(circle, _)."
+      assert rule(text, "tagged(x, circle)") =~ "shape__circle__at1(circle, d) :-"
+
+      assert Check.check(elem(Constructors.lower(Link.link!(Cases.Settled)), 0),
+               interface: false
+             ) == []
+    end
+
+    test "hold a fact's values as facts" do
+      text = lowered(Cases.Facts)
+      program = Link.link!(Cases.Facts)
+      path = Values.type(program, "path")
+      here = Values.id({:here}, path)
+      via = Values.id({:via, "s", {:here}}, path)
+
+      assert text =~ "known(\"x\", #{via}).\n"
+      assert text =~ "path__here(#{here}).\n"
+      # Two facts hold `{:here}`, and it is built once.
+      assert length(String.split(text, "path__here(#{here}).\n")) == 2
+      assert text =~ "path__via(#{via}, \"s\", #{here}).\n"
+    end
+
+    test "are not built by a rule no output depends on, which is left out" do
+      text = lowered(Pairs)
+      refute text =~ "\ndead("
+      assert text =~ ".decl dead(x: number, shape: shape)\n"
+      # Its square of `x + 1` is built by nothing.
+      refute text =~ "x + 1"
+    end
+  end
+
+  describe "the lowered program" do
+    test "declares every id's type first, whatever record names it" do
+      text = lowered(Cases.Forward)
+      [first, second | _] = String.split(text, "\n")
+      assert [first, second] == [".type labels <: uint64", ".type label <: uint64"]
+      assert text =~ ".type sized = (n: number, labels: labels)\n"
+    end
+
+    test "outputs the constructors an output's values reach, and the collisions" do
+      text = lowered(Chain)
+      assert text =~ ".output path__here\n"
+      assert text =~ ".output path__via\n"
+      assert text =~ ".output herbrand__collision\n"
+
+      # No output holds a value: only the collisions are added.
+      plain = lowered(Cases.Arguments)
+      refute plain =~ ".output shape__"
+      assert plain =~ ".output herbrand__collision\n"
+    end
+
+    test "names an instance's relations with `__`, and the boundary keeps their names" do
+      program = Link.link!(Cases.Instances)
+      text = lowered(Cases.Instances)
+
+      assert text =~ ".decl one__wrapped(shape: shape)\n"
+      assert text =~ ".output one__wrapped(filename=\"one.wrapped.csv\")\n"
+      refute text =~ ".comp"
+
+      boundary = Constructors.boundary(program)
+      assert {"one__wrapped", [{:named, "shape"}]} = boundary.outputs["one.wrapped"]
+      assert {"both", [:int32]} = boundary.outputs["both"]
+    end
+
+    test "says where each statement came from, unless instances were made" do
+      program = Link.link!(Chain)
+      {lowered, sources} = Constructors.lower(program)
+      assert length(sources) == length(lowered.statements)
+
+      for {statement, source} <- Enum.zip(lowered.statements, sources) do
+        written = Enum.at(program.statements, source)
+
+        case statement do
+          %IR.Rule{heads: [%IR.Atom{relation: "walk"} | _]} ->
+            assert match?(%IR.Rule{heads: [%IR.Atom{relation: "walk"}]}, written)
+
+          %IR.Relation{name: "path__" <> _} ->
+            assert match?(%IR.TypeDecl{name: "path"}, written)
+
+          %IR.TypeDecl{name: "path"} ->
+            assert match?(%IR.TypeDecl{name: "path"}, written)
+
+          _other ->
+            :ok
+        end
+      end
+
+      assert {_lowered, nil} = Constructors.lower(Link.link!(Cases.Instances))
+    end
+
+    test "is a program the checker accepts, with no value left in it" do
+      for module <- [Chain, Pairs, Cases.Records, Cases.Levels, Cases.Negated, Cases.Counted] do
+        lowered = Pass.lower(Link.link!(module), :flowlog)
+        assert Pass.used(lowered) == []
+        assert Check.errors?(Check.check(lowered)) == false, inspect(module)
+        assert Pass.lower(lowered, :flowlog) == lowered
+      end
+    end
+
+    test "is the written one for an engine that holds values, and for a program with none" do
+      program = Link.link!(Chain)
+      assert Pass.lower(program, :reference) == program
+      assert :constructors in Pass.used(program)
+      refute :constructors in Pass.features(:flowlog)
+
+      plain = Herbrand.Conformance.program(hd(Herbrand.Conformance.cases([:recursion])))
+      assert Pass.lower(plain, :flowlog) == plain
+    end
+
+    test "is refused for an input that holds a value" do
+      assert_raise ArgumentError, ~r/H106/, fn -> Constructors.lower(Link.link!(Cases.Given)) end
+    end
+  end
+
+  describe "ids" do
+    test "take a salt, and every id of the program changes with it" do
+      plain = lowered(Chain)
+      salted = lowered(Chain, salt: 1)
+
+      assert plain =~ ~s|hash("path.via", y, as(p, path))|
+      assert salted =~ ~s|hash(1, "path.via", y, as(p, path))|
+
+      program = Link.link!(Chain)
+      here = &Values.id({:here}, Values.type(program, "path", salt: &1))
+      assert plain =~ "walk(x, #{here.(0)})"
+      assert salted =~ "walk(x, #{here.(1)})"
+      assert here.(0) != here.(1)
+    end
+
+    test "kept to a few bits are the hash's low bits" do
+      assert lowered(Chain, bits: 3) =~ ~s|as((hash("path.via", y, as(p, path)) band 7), path)|
+    end
+  end
+
+  describe "a collision" do
+    @describetag :tmp_dir
+
+    # Each engine's answer for a program lowered with these options: the
+    # reference engine's on the lowered program, and FlowLog's.
+    defp answers(module, inputs, values, dir) do
+      program = Link.link!(module)
+      {:ok, lowered, boundary} = Engines.lowered(program, values)
+
+      %{
+        written: Engines.reference(program, inputs),
+        reference: lowered |> Engines.reference(inputs) |> Engines.decoded(boundary),
+        flowlog: Engines.flowlog(program, inputs, dir, values: values)
+      }
+    end
+
+    # The least salt at which no two of `values` share an id, or at which
+    # some two do.
+    defp salt(program, type, values, bits, collide?) do
+      Enum.find(0..10_000, fn salt ->
+        ids = Enum.map(values, &Values.id(&1, Values.type(program, type, salt: salt, bits: bits)))
+        (length(Enum.uniq(ids)) < length(ids) or 0 in ids) == collide?
+      end)
+    end
+
+    @tag :flowlog
+    test "of two values of one constructor is the solve's answer, and another salt's solve has none",
+         %{tmp_dir: dir} do
+      program = Link.link!(Pairs)
+      inputs = %{"n" => [[1], [2], [3]], "s" => []}
+      circles = for [x] <- inputs["n"], do: {:circle, x}
+      squares = for [x] <- inputs["n"], do: {:square, x}
+
+      # Ids of four bits: a salt at which two circles share one, and one
+      # at which no two shapes do.
+      colliding = salt(program, "shape", circles, 4, true)
+      clean = salt(program, "shape", circles ++ squares, 4, false)
+
+      assert %{written: {:ok, rows}, reference: refused, flowlog: refused} =
+               answers(Pairs, inputs, [bits: 4, salt: colliding], Path.join(dir, "a"))
+
+      assert refused == {:error, {:collision, "shape"}}
+
+      # The retry: the same program, lowered with another salt.
+      assert %{reference: {:ok, ^rows}, flowlog: {:ok, ^rows}} =
+               answers(Pairs, inputs, [bits: 4, salt: clean], Path.join(dir, "b"))
+
+      assert rows["made"] ==
+               Enum.sort(for(c <- circles ++ squares, do: [elem(c, 1), c]))
+    end
+
+    @tag :flowlog
+    test "of two constructors of one type is found too", %{tmp_dir: dir} do
+      program = Link.link!(Pairs)
+      inputs = %{"n" => [[1]], "s" => []}
+
+      across =
+        Enum.find(0..10_000, fn salt ->
+          type = Values.type(program, "shape", salt: salt, bits: 3)
+          Values.id({:circle, 1}, type) == Values.id({:square, 1}, type)
+        end)
+
+      assert %{reference: refused, flowlog: refused} =
+               answers(Pairs, inputs, [bits: 3, salt: across], dir)
+
+      assert refused == {:error, {:collision, "shape"}}
+    end
+
+    @tag :flowlog
+    test "of a list's cell with the empty list is found too", %{tmp_dir: dir} do
+      program = Link.link!(Pairs)
+      inputs = %{"n" => [], "s" => [["a"]]}
+
+      empty =
+        Enum.find(0..10_000, fn salt ->
+          Values.id(["a"], Values.type(program, "names", salt: salt, bits: 3)) == 0
+        end)
+
+      assert %{written: {:ok, %{"one" => [["a", ["a"]]]}}, reference: refused, flowlog: refused} =
+               answers(Pairs, inputs, [bits: 3, salt: empty], dir)
+
+      assert refused == {:error, {:collision, "names"}}
+    end
+  end
+
+  describe "an incremental solve" do
+    @describetag :flowlog
+    @describetag :parity
+    @describetag :tmp_dir
+
+    # Constructor rows are derived rows: an engine that keeps its
+    # dataflow retracts the rows of values an input's change unbuilds,
+    # as it retracts any row, and answers as a solve from scratch does.
+    property "agrees with a solve from scratch, and with the definition, after every commit",
+             %{tmp_dir: tmp} do
+      program = Link.link!(Chain)
+      {:ok, lowered, boundary} = Engines.lowered(program)
+      path = Path.join(tmp, "chain.dl")
+      File.write!(path, Emit.emit(lowered))
+      {:ok, built} = Argus.FlowLog.engine(path, engine: :generic, progress: false)
+      manifest = Herbrand.Program.manifest!(lowered)
+
+      # Edges only run forward, so that a walk ends.
+      nodes = ~w(a b c d e)
+
+      edge =
+        gen all(from <- integer(0..3), to <- integer((from + 1)..4)) do
+          [Enum.at(nodes, from), Enum.at(nodes, to)]
+        end
+
+      start = fn ->
+        {:ok, engine} =
+          Engine.start_link(
+            executable: built.executable,
+            args: built.args,
+            digest: built.digest,
+            workers: 1
+          )
+
+        engine
+      end
+
+      read = fn dir, held ->
+        for %{name: name, file: file, columns: columns} <- manifest.outputs,
+            File.exists?(Path.join(dir, file)),
+            into: held do
+          rows =
+            Path.join(dir, file)
+            |> File.read!()
+            |> Argus.Tsv.decode()
+            |> Enum.map(&Engines.typed(&1, columns))
+
+          {name, Enum.sort(rows)}
+        end
+      end
+
+      check all(
+              steps <- list_of(uniq_list_of(edge, max_length: 6), min_length: 2, max_length: 5),
+              max_runs: 15
+            ) do
+        run = Path.join(tmp, "run-#{System.unique_integer([:positive])}")
+        kept = start.()
+
+        Enum.reduce(Enum.with_index(steps), %{}, fn {edges, i}, held ->
+          facts = Path.join(run, "facts-#{i}")
+          File.mkdir_p!(facts)
+          file = Path.join(facts, "edge.facts")
+          File.write!(file, Argus.Tsv.encode(edges))
+
+          out = Path.join(run, "kept-#{i}")
+          File.mkdir_p!(out)
+          {:ok, _commit} = Engine.commit(kept, out, %{"edge" => file}, %{}, 60_000)
+          held = read.(out, held)
+
+          fresh = start.()
+          scratch = Path.join(run, "fresh-#{i}")
+          File.mkdir_p!(scratch)
+
+          {:ok, _solved} =
+            Engine.commit(fresh, scratch, %{"edge" => file}, %{}, 60_000)
+
+          Engine.stop(fresh)
+
+          assert held == read.(scratch, %{}), "commit #{i} of #{inspect(steps)}"
+
+          assert Engines.decoded({:ok, held}, boundary) ==
+                   Engines.reference(program, %{"edge" => edges}),
+                 "commit #{i} of #{inspect(steps)}"
+
+          held
+        end)
+
+        Engine.stop(kept)
+        File.rm_rf!(run)
+      end
+    end
+  end
+end
