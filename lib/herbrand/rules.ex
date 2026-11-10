@@ -40,6 +40,13 @@ defmodule Herbrand.Rules do
   declaration here. `Herbrand.Link` joins modules into a whole program and
   does that.
 
+  ## A library module
+
+  `use Herbrand.Rules, library: true` says the module is written for
+  programs outside the project too, such as components a user's own
+  program instantiates over its own relations. Every relation it
+  declares is a library relation, as though each said `library: true`.
+
   ## Statements
 
     * `include Some.Module` — that module's statements, in this place. The
@@ -51,7 +58,9 @@ defmodule Herbrand.Rules do
       `:append`) says how an input changes. `library: true` says the
       relation is vocabulary for programs outside the project (tests, a
       user's own program): the project's check does not report that no
-      output depends on it. An `@doc` just before it is the relation's,
+      output depends on it, and its columns keep the types they are
+      declared with (`Herbrand.Nominal`), since those programs are
+      written against them. An `@doc` just before it is the relation's,
       not a function's.
     * `type Name :: record(field: type, ...)` — a named type. A name is
       written as the program declares it: `EtsTable`, or `ets_table`.
@@ -165,10 +174,26 @@ defmodule Herbrand.Rules do
     Code.ensure_loaded?(module) and function_exported?(module, :__herbrand__, 1)
   end
 
-  defmacro __using__(_opts) do
+  defmacro __using__(opts) do
+    library? =
+      case opts do
+        [] ->
+          false
+
+        [library: library?] when is_boolean(library?) ->
+          library?
+
+        other ->
+          fail(
+            __CALLER__,
+            "`use Herbrand.Rules` takes `library: true` and nothing else, not `#{Macro.to_string(other)}`"
+          )
+      end
+
     quote do
       import Herbrand.Rules, only: unquote(@locals_without_parens)
       Module.put_attribute(__MODULE__, :herbrand_frames, [[]])
+      Module.put_attribute(__MODULE__, :herbrand_library, unquote(library?))
       @before_compile Herbrand.Rules
     end
   end
@@ -181,6 +206,7 @@ defmodule Herbrand.Rules do
       end
 
     Module.delete_attribute(env.module, :herbrand_frames)
+    Module.delete_attribute(env.module, :herbrand_library)
     {spans, docs} = tables(statements, [], {%{}, %{}})
     program = %IR.Program{statements: Enum.map(statements, & &1.statement)}
     file = Path.relative_to_cwd(env.file)
@@ -558,6 +584,17 @@ defmodule Herbrand.Rules do
       _ ->
         :ok
     end
+
+    # A library module's relations are library relations.
+    statement =
+      case statement do
+        %IR.Relation{} = relation ->
+          library? = relation.library or Module.get_attribute(module, :herbrand_library) == true
+          %{relation | library: library?}
+
+        other ->
+          other
+      end
 
     entry = %{statement: statement, lines: lines, doc: doc? && take_doc(module), members: []}
     Module.put_attribute(module, :herbrand_frames, [[entry | frame] | frames])

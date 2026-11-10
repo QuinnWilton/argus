@@ -643,6 +643,40 @@ defmodule Herbrand.RulesTest do
     end
   end
 
+  test "a library module's relations are library relations, in a component too" do
+    [{module, _beam}] =
+      Code.compile_string("""
+      defmodule Herbrand.RulesTest.Library#{System.unique_integer([:positive])} do
+        use Herbrand.Rules, library: true
+
+        relation edge(from: symbol, to: symbol), mode: :mutable
+
+        component Walk do
+          relation seed(from: symbol)
+        end
+      end
+      """)
+
+    assert [%IR.Relation{name: "edge", library: true, mode: :mutable}, component] =
+             statements(module)
+
+    assert [%IR.Relation{name: "seed", library: true}] = component.body
+
+    assert [%IR.Relation{library: false} | _] =
+             for(%IR.Relation{} = r <- statements(Graph), do: r)
+
+    error =
+      assert_raise CompileError, fn ->
+        Code.compile_string("""
+        defmodule Herbrand.RulesTest.NotALibrary do
+          use Herbrand.Rules, library: :yes
+        end
+        """)
+      end
+
+    assert error.description =~ "takes `library: true` and nothing else"
+  end
+
   test "the formatter is told of every statement macro" do
     {opts, _binding} = Code.eval_file(".formatter.exs")
 

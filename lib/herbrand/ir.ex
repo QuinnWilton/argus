@@ -163,9 +163,10 @@ defmodule Herbrand.IR do
     @moduledoc """
     A relation declaration (`.decl`). `mode` is how an input relation may
     change, or `nil` when the declaration does not say. `library` says
-    the relation is declared for programs other than the project's own to
-    read, so that no program of the project reading it is not a fault;
-    FlowLog's text has no word for it.
+    the relation is declared for programs other than the project's own,
+    so that no program of the project reading it is not a fault and its
+    columns' types are not the project's alone to change; FlowLog's text
+    has no word for it.
     """
     @enforce_keys [:name, :fields]
     defstruct [:name, :fields, mode: nil, library: false]
