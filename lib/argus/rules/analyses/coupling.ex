@@ -1,0 +1,1009 @@
+defmodule Argus.Rules.Analyses.Coupling do
+  @moduledoc """
+  Relationships that become stale across supervisor branches: registrations lost on
+  restart, cached pids, incompatible restart policies, and competing restart
+  authorities. one_for_one preserves siblings; rest_for_one preserves earlier children.
+  """
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Otp
+  include Argus.Rules.Clientlib.Signals
+  include Argus.Rules.Clientlib.ProcessStatem
+  include Argus.Rules.Clientlib.Tooling
+  include Argus.Rules.Clientlib.RestartState
+  include Argus.Rules.Clientlib.Answers
+
+  # A finding in code only developers' tools or tests run steps down a
+  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  output tooling
+
+  # ══ A registration a sibling's restart loses ═══════════════════════
+  #
+  # docs/analyses/coupling.md#restart-isolation is the model.
+
+  @doc """
+  A one_for_one sibling registers during startup. If the registration holder restarts
+  alone, it loses the registration and the surviving sibling does not register again.
+  """
+  relation lost_registration(supervisor: symbol, caller: symbol, keeper: symbol)
+
+  rule lost_registration(sup, caller, keeper) do
+    restarted_apart(sup, caller, keeper)
+    registers_with(caller, keeper)
+    not only_own_instances(caller, keeper)
+    not linked(caller, keeper)
+    not recovers_registrations(caller, keeper)
+  end
+
+  @doc """
+  sup is a one_for_one supervisor and the two modules sit in different
+  branches of it, so the restart of one leaves the other running.
+  """
+  relation restarted_apart(supervisor: symbol, a: symbol, b: symbol)
+
+  rule restarted_apart(sup, a, b) do
+    supervisor(sup, "one_for_one")
+    child_subtree(sup, a_branch, a)
+    child_subtree(sup, b_branch, b)
+    a_branch != b_branch
+  end
+
+  @doc """
+  A request made during the caller's once phase that the keeper stores in a table,
+  monitor, state, dictionary, or external code (`holds_in`). Per-use requests are
+  excluded. Restarting either side alone can lose the relationship or leave an old
+  registration.
+  """
+  relation registers_with(caller: symbol, keeper: symbol)
+
+  rule registers_with(caller, keeper), do: holds_in(a: caller, b: keeper)
+
+  @doc """
+  The caller makes every request the keeper's restart loses again when
+  it learns of the restart: the protocol the finding's help recommends.
+  """
+  relation recovers_registrations(caller: symbol, keeper: symbol)
+
+  rule recovers_registrations(a, b) do
+    registers_with(a, b)
+    not unrecovered_request(a, b)
+  end
+
+  relation unrecovered_request(caller: symbol, keeper: symbol)
+
+  rule unrecovered_request(a, b) do
+    holds_in(a: a, b: b, func: g)
+    not remakes_on_restart(a, b, g)
+  end
+
+  @doc """
+  The caller learns that the keeper restarted, and a clause of its own
+  for the news runs g, the function making the request, again: the
+  :DOWN of a monitor on the keeper's process, or the call or cast the
+  keeper's start code makes to the caller.
+  """
+  relation remakes_on_restart(caller: symbol, keeper: symbol, func: symbol)
+
+  rule remakes_on_restart(a, b, g) do
+    holds_in(a: a, b: b, func: g)
+    monitors_keeper(a, b)
+    clause_callback(a, h, "info")
+    clause_remakes(caller: a, handler: h, tag: ":DOWN", func: g)
+  end
+
+  rule remakes_on_restart(a, b, g) do
+    holds_in(a: a, b: b, func: g)
+    once_request(a: b, b: a, kind: "cast", tag: tag)
+    clause_callback(a, h, "cast")
+    clause_remakes(caller: a, handler: h, tag: tag, func: g)
+  end
+
+  rule remakes_on_restart(a, b, g) do
+    holds_in(a: a, b: b, func: g)
+    once_request(a: b, b: a, kind: "call", tag: tag)
+    handle_call_function(a, h)
+    clause_remakes(caller: a, handler: h, tag: tag, func: g)
+  end
+
+  @doc "A function of the caller's process monitors the keeper's process."
+  relation monitors_keeper(caller: symbol, keeper: symbol)
+
+  rule monitors_keeper(a, b) do
+    registers_with(a, b)
+    signal_target(func: f, signal: "monitor", process: p)
+    server_process(p, b)
+    function_def(func: f, mod: a) or once_code(a, f)
+  end
+
+  @doc """
+  The clause of a's handler h for `tag` runs g, a function making a
+  request a's keeper holds: g is the handler, with the request in that
+  clause; a call the clause makes reaches g on a's stack; or the clause
+  sends a's process a message whose clause runs g.
+  """
+  relation clause_remakes(caller: symbol, handler: symbol, tag: symbol, func: symbol)
+
+  rule clause_remakes(caller: a, handler: g, tag: tag, func: g) do
+    holds_in(a: a, b: b, func: g)
+    request_site(func: g, site: site, mod: b)
+    clause_call(site, g, tag)
+  end
+
+  rule clause_remakes(caller: a, handler: h, tag: tag, func: g) do
+    holds_in(a: a, func: g)
+    handler_function(a, h)
+    clause_call(c, h, tag)
+    call_instr(h, k, c)
+    not runs_elsewhere(h, k)
+    once_path.reaches(k, g)
+  end
+
+  rule clause_remakes(caller: a, handler: h, tag: tag, func: g) do
+    enters(from: h, part: tag, mod: a, func: h2, tag: tag2)
+    clause_remakes(caller: a, handler: h2, tag: tag2, func: g)
+  end
+
+  @doc """
+  All resolved calls from `from` to `to` use privately started instances
+  (private_module_dependency). Restarting the supervisor's instance does not affect them.
+  """
+  relation only_own_instances(from: symbol, to: symbol)
+
+  rule only_own_instances(from, to), do: private_module_dependency(from, to)
+
+  @doc """
+  The two modules' processes are linked, one way or the other: an exit
+  propagates through the link and both restart together.
+  """
+  relation linked(a: symbol, b: symbol)
+
+  rule linked(a, b), do: links_to(a, b)
+  rule linked(a, b), do: links_to(b, a)
+
+  @doc """
+  Links from `from` to `to`: explicit links, supervisor-child links, or dynamic PID
+  links resolved by points-to analysis.
+  """
+  relation links_to(from: symbol, to: symbol)
+
+  rule links_to(from, to), do: process_link(from, to)
+  rule links_to(sup, child), do: supervisor_child(supervisor: sup, child_mod: child)
+
+  rule links_to(from, to) do
+    signal_target(func: func, signal: "link", process: pid)
+    function_def(func: func, mod: from)
+    server_process(pid, to)
+  end
+
+  # The caller's once-phase step that registers with the keeper, directly or through
+  # helpers/client APIs. Anchor in the caller's startup or continuation code. The
+  # backward traversal uses the same edges as `once_code`.
+  instance once_path = SameProcessReachCut
+
+  rule once_path.cut(f, g), do: side_call(f, g)
+  rule once_path.seed(g, g), do: holds_in(func: g)
+
+  relation step_site(caller: symbol, keeper: symbol, site: symbol, how: symbol, store: symbol)
+
+  rule step_site(caller: caller, keeper: keeper, site: site, how: how, store: store) do
+    lost_registration(caller: caller, keeper: keeper)
+    holds_in(a: caller, b: keeper, func: func, tag: tag, how: how, store: store)
+    start_callback(caller, func)
+    request_site(func: func, site: site, mod: keeper, tag: tag)
+  end
+
+  rule step_site(caller: caller, keeper: keeper, site: site, how: how, store: store) do
+    lost_registration(caller: caller, keeper: keeper)
+    holds_in(a: caller, b: keeper, func: func, tag: tag, how: how, store: store)
+    once_phase_site(caller, func, site)
+    request_site(func: func, site: site, mod: keeper, tag: tag)
+  end
+
+  rule step_site(caller: caller, keeper: keeper, site: step, how: how, store: store) do
+    lost_registration(caller: caller, keeper: keeper)
+    holds_in(a: caller, b: keeper, func: func, how: how, store: store)
+    once_step(mod: caller, site: step, callee: callee)
+    once_path.reaches(callee, func)
+  end
+
+  @doc """
+  The instruction of func that makes the request to mod's process, a
+  call's or a cast's, with the tag it carries.
+  """
+  relation request_site(func: symbol, site: symbol, mod: symbol, tag: symbol)
+
+  rule request_site(func: func, site: site, mod: mod, tag: tag) do
+    sync_request_at(func: func, site: site, mod: mod, tag: tag)
+    site != ""
+  end
+
+  rule request_site(func: func, site: site, mod: mod, tag: tag) do
+    async_request_at(func: func, site: site, mod: mod, tag: tag)
+    site != ""
+  end
+
+  relation stepped(caller: symbol, keeper: symbol, how: symbol)
+
+  rule stepped(caller, keeper, how), do: step_site(caller: caller, keeper: keeper, how: how)
+
+  relation holds_site(caller: symbol, keeper: symbol, site: symbol, how: symbol, store: symbol)
+
+  rule holds_site(caller: caller, keeper: keeper, site: site, how: how, store: store) do
+    step_site(caller: caller, keeper: keeper, site: site, how: how, store: store)
+  end
+
+  # If no once-phase call instruction anchors the request, use the reaching start
+  # callback. Every holds_in result retains an anchor; anchor selection does not choose
+  # the stored relationship.
+  rule holds_site(caller: caller, keeper: keeper, site: start, how: how, store: store) do
+    lost_registration(caller: caller, keeper: keeper)
+    holds_in(a: caller, b: keeper, func: func, how: how, store: store)
+    start_callback(caller, start)
+    once_path.reaches(start, func)
+    not stepped(caller, keeper, how)
+  end
+
+  @doc """
+  Sibling dependency output
+  `restart_isolation`: one_for_one branches with a stored relationship. Detail
+  identifies storage kind; witness identifies the keeper's storage; site identifies the
+  caller's once-phase request.
+  `restart_policy`: a permanent child depends on a sibling that may not restart. Detail
+  is that sibling's policy.
+  `cached_pid`: init caches a named sibling's pid and handlers use it under
+  one_for_one. Detail is empty.
+  For the last two, witness and site identify the caller function. Findings deduplicate
+  by (sup, caller, callee, reason).
+  `basis` is `resolved` for known call/cast targets, `inferred` for module-level
+  dependencies, or `doubted` when only that inference exists and the process-role prior
+  is at most 0.3. Doubted findings have lower severity; `permille` retains confidence.
+  Restart-isolation rows are always resolved.
+  """
+  relation dependency_resolved(from: symbol, to: symbol)
+
+  rule dependency_resolved(f, t), do: module_sync_dependency(from_mod: f, to_mod: t)
+
+  rule dependency_resolved(f, t) do
+    function_def(func: w, mod: f)
+    reaches_async_dependency(w, t)
+    f != t
+  end
+
+  relation dependency_doubted(from: symbol, to: symbol, permille: number)
+
+  rule dependency_doubted(f, t, p) do
+    stateful_module_dependency(from_mod: f, to_mod: t)
+    not dependency_resolved(f, t)
+    prior_talks_to_process(t, p)
+    p <= 300
+  end
+
+  relation dependency_basis(from: symbol, to: symbol, basis: symbol, permille: number)
+
+  rule dependency_basis(from: f, to: t, basis: "resolved", permille: 0) do
+    dependency_resolved(f, t)
+  end
+
+  rule dependency_basis(from: f, to: t, basis: "doubted", permille: p) do
+    dependency_doubted(f, t, p)
+  end
+
+  rule dependency_basis(from: f, to: t, basis: "inferred", permille: 0) do
+    stateful_module_dependency(from_mod: f, to_mod: t)
+    not dependency_resolved(f, t)
+    not dependency_doubted(from: f, to: t)
+  end
+
+  relation sibling_dependency(
+             supervisor: symbol,
+             caller: symbol,
+             callee: symbol,
+             reason: symbol,
+             detail: symbol,
+             supervisor_site: symbol,
+             witness: symbol,
+             site: symbol,
+             basis: symbol,
+             permille: number
+           )
+
+  output sibling_dependency
+
+  # Require a source site for the supervisor. Mark retention inferred from external code,
+  # preferring direct program evidence when available.
+  rule sibling_dependency(
+         supervisor: sup,
+         caller: caller,
+         callee: keeper,
+         reason: "restart_isolation",
+         detail: how,
+         supervisor_site: sup_site,
+         witness: store,
+         site: site,
+         basis: basis,
+         permille: 0
+       ) do
+    lost_registration(sup, caller, keeper)
+    supervisor_site(sup, sup_site)
+    chosen_keeping(caller, keeper, how)
+    holds_site(caller: caller, keeper: keeper, site: site, how: how, store: store)
+    keeping_basis(how, basis)
+  end
+
+  relation chosen_keeping(caller: symbol, keeper: symbol, how: symbol)
+
+  rule chosen_keeping(caller, keeper, how) do
+    holds_site(caller: caller, keeper: keeper, how: how)
+    keeping_basis(how, "resolved")
+  end
+
+  rule chosen_keeping(caller, keeper, "handed") do
+    holds_site(caller: caller, keeper: keeper, how: "handed")
+    not shown_keeping(caller, keeper)
+  end
+
+  relation shown_keeping(caller: symbol, keeper: symbol)
+
+  rule shown_keeping(caller, keeper) do
+    holds_site(caller: caller, keeper: keeper, how: how)
+    keeping_basis(how, "resolved")
+  end
+
+  relation keeping_basis(how: symbol, basis: symbol)
+
+  facts keeping_basis: [
+          {"table", "resolved"},
+          {"monitor", "resolved"},
+          {"state", "resolved"},
+          {"dictionary", "resolved"},
+          {"handed", "inferred"}
+        ]
+
+  # Permanent children depending on non-restarting siblings
+  #
+  # Transient children do not restart after normal stops; temporary children never
+  # restart. Keep witnesses and deduplicate by supervisor, permanent child, and sibling.
+
+  @doc """
+  A permanent child depends on a sibling whose restart policy can leave
+  it down, and keeps running against a process that no longer exists.
+  """
+  relation dependency_on_unrestarted_sibling(
+             supervisor: symbol,
+             child: symbol,
+             sibling: symbol,
+             restart: symbol,
+             witness: symbol
+           )
+
+  rule dependency_on_unrestarted_sibling(
+         supervisor: sup,
+         child: child,
+         sibling: sibling,
+         restart: restart,
+         witness: witness
+       ) do
+    restart_policy(sup, child, "permanent")
+    may_stay_down(sup, sibling, restart)
+    stateful_module_dependency(child, sibling, witness)
+    not teardown_only(witness)
+    not only_own_instances(child, sibling)
+  end
+
+  @doc """
+  A witness reached only from terminate/2, including closures built there.
+  Teardown-only use does not create an ongoing sibling dependency. Any other visible
+  root disqualifies it. Known limit: an unreachable intra-module cycle may also be
+  classified as teardown-only.
+  """
+  relation teardown_only(witness: symbol)
+
+  rule teardown_only(w) do
+    sibling_witness(w)
+    not runs_outside_teardown(w)
+  end
+
+  relation sibling_witness(witness: symbol)
+
+  rule sibling_witness(w) do
+    restart_policy(sup, child, "permanent")
+    may_stay_down(supervisor: sup, sibling: sibling)
+    stateful_module_dependency(child, sibling, w)
+  end
+
+  instance teardown_reach = CallReach
+
+  rule teardown_reach.seed(w, w), do: sibling_witness(w)
+
+  relation runs_outside_teardown(witness: symbol)
+
+  rule runs_outside_teardown(w) do
+    teardown_reach.reaches(root, w)
+    function_def(func: root, name: name)
+    name != "terminate"
+    not call_edge(callee: root)
+  end
+
+  @doc """
+  A child whose restart policy may leave it stopped. Unresolved start_child targets do
+  not identify a sibling.
+  """
+  relation may_stay_down(supervisor: symbol, sibling: symbol, restart: symbol)
+
+  rule may_stay_down(sup, sibling, restart) do
+    restart_policy(sup, sibling, restart)
+    sup != "dynamic"
+    leaves_down(restart)
+  end
+
+  @doc "A restart policy under which a child can exit and stay gone."
+  relation leaves_down(restart: symbol)
+
+  facts leaves_down: [{"transient"}, {"temporary"}]
+
+  # A supervisor with no site of its own is not reported.
+  rule sibling_dependency(
+         supervisor: sup,
+         caller: child,
+         callee: sibling,
+         reason: "restart_policy",
+         detail: restart,
+         supervisor_site: sup_site,
+         witness: witness,
+         site: witness,
+         basis: basis,
+         permille: permille
+       ) do
+    dependency_on_unrestarted_sibling(
+      supervisor: sup,
+      child: child,
+      sibling: sibling,
+      restart: restart,
+      witness: witness
+    )
+
+    supervisor_site(sup, sup_site)
+    dependency_basis(from: child, to: sibling, basis: basis, permille: permille)
+  end
+
+  # Cached sibling pids under one_for_one
+  #
+  # A restarted sibling has a new pid. Name-based calls can resolve it again;
+  # rest_for_one or one_for_all may instead restart the holder with it.
+
+  @doc """
+  Init caches a sibling's pid and handlers reuse it. Under one_for_one, the sibling can
+  restart alone, leaving calls to the cached pid failing and sends undelivered.
+  """
+  relation cached_sibling_pid(supervisor: symbol, mod: symbol, name: symbol, init: symbol)
+
+  rule cached_sibling_pid(supervisor: sup, mod: mod, name: name, init: init) do
+    caches_pid(mod, init, name)
+    sibling_restarts_alone(sup, mod, name)
+    handler_calls_cached_pid(mod, name)
+  end
+
+  @doc """
+  mod's init/1 looks up the process registered under a literal `name`
+  (whereis).
+  """
+  relation caches_pid(mod: symbol, init: symbol, name: symbol)
+
+  rule caches_pid(mod, init, name) do
+    init_function(mod, init)
+    name_lookup(func: init, api: "whereis", source: "literal", key: name)
+  end
+
+  @doc """
+  `mod` and the process identified by `name` are one_for_one siblings. The named
+  sibling can restart independently of mod.
+  """
+  relation sibling_restarts_alone(supervisor: symbol, mod: symbol, name: symbol)
+
+  rule sibling_restarts_alone(sup, mod, name) do
+    supervisor_child(supervisor: sup, child_mod: mod)
+    supervisor(sup, "one_for_one")
+    child_named(sup, name)
+  end
+
+  @doc "`name` is a child of sup's module or registered name."
+  relation child_named(supervisor: symbol, name: symbol)
+
+  rule child_named(sup, name), do: supervisor_child(supervisor: sup, child_mod: name)
+  rule child_named(sup, name), do: supervisor_child_name(supervisor: sup, name: name)
+
+  @doc """
+  A handler calls the pid init cached for `name`: its target is the state field init
+  filled with the lookup's answer, directly or handed to the helper whose call it is.
+  The name itself kept in the state, or handed on, reaches the same process through
+  points-to but is looked up at each call, and is no evidence. If the name has no known
+  process, an unresolved pid call serves as the fallback.
+  """
+  relation handler_calls_cached_pid(mod: symbol, name: symbol)
+
+  rule handler_calls_cached_pid(mod, name) do
+    handler_function(mod, handler)
+    process_call(func: handler, anchor: anchor, site: site, process: pid)
+    named_pid(name, pid)
+    targets_cached_field(mod: mod, handler: handler, anchor: anchor, site: site, name: name)
+  end
+
+  @doc "init/1 of `mod` keeps what its lookup of `name` answered under `field`."
+  relation cached_field(mod: symbol, name: symbol, field: symbol)
+
+  rule cached_field(mod, name, field) do
+    caches_pid(mod, init, name)
+    field_store(func: init, field: field, var_kind: "name", var: name)
+  end
+
+  @doc """
+  The pid use at `site`, reached from `handler`'s call at `anchor`, is a load of a field
+  init cached `name`'s pid under: in the handler, or in the helper it hands the load.
+  """
+  relation targets_cached_field(
+             mod: symbol,
+             handler: symbol,
+             anchor: symbol,
+             site: symbol,
+             name: symbol
+           )
+
+  rule targets_cached_field(mod: mod, handler: h, anchor: a, site: site, name: name) do
+    process_call(func: h, anchor: a, site: site)
+    pid_use(id: site, func: h, var_kind: "load", var: ld)
+    field_load(func: h, load: ld, field: field)
+    cached_field(mod, name, field)
+  end
+
+  rule targets_cached_field(mod: mod, handler: h, anchor: a, site: site, name: name) do
+    process_call(func: h, anchor: a, site: site)
+    pid_use(id: site, func: g, var_kind: "param", var: k)
+    call_arg_var(id: a, caller: h, callee: g, arg_pos: k, via: "call", var_kind: "load", var: ld)
+    field_load(func: h, load: ld, field: field)
+    cached_field(mod, name, field)
+  end
+
+  rule handler_calls_cached_pid(mod, name) do
+    caches_pid(mod: mod, name: name)
+    handler_function(mod, handler)
+    not named_pid(name: name)
+    calls_unknown_pid(handler)
+  end
+
+  @doc "func calls or casts to a pid the extractor could not name."
+  relation calls_unknown_pid(func: symbol)
+
+  rule calls_unknown_pid(func), do: sync_call(func, "dynamic")
+  rule calls_unknown_pid(func), do: async_cast(func, "dynamic")
+
+  # A supervisor with no site of its own is not reported.
+  rule sibling_dependency(
+         supervisor: sup,
+         caller: mod,
+         callee: name,
+         reason: "cached_pid",
+         detail: "",
+         supervisor_site: sup_site,
+         witness: init,
+         site: init,
+         basis: "resolved",
+         permille: 0
+       ) do
+    cached_sibling_pid(supervisor: sup, mod: mod, name: name, init: init)
+    supervisor_site(sup, sup_site)
+  end
+
+  # rest_for_one ownership inversion
+  #
+  # A later child starts processes under an earlier sibling. Restarting the later child
+  # leaves its old workers alive and may create duplicates, because rest_for_one
+  # preserves earlier children.
+
+  @doc """
+  Under rest_for_one, a later child starts processes under an earlier sibling.
+  Restarting the later child leaves those processes alive and starts duplicates.
+  """
+  relation orphaned_children(
+             supervisor: symbol,
+             owner: symbol,
+             owner_pos: number,
+             holder: symbol,
+             holder_pos: number,
+             start: symbol,
+             basis: symbol
+           )
+
+  rule orphaned_children(
+         supervisor: sup,
+         owner: owner,
+         owner_pos: owner_pos,
+         holder: holder,
+         holder_pos: holder_pos,
+         start: start,
+         basis: basis
+       ) do
+    restarts_only_later_children(sup)
+    runs_in_child(sup, owner_pos, owner)
+    starts_child(owner, start)
+    not adopts_running_child(start)
+
+    starts_under_earlier_child(
+      start: start,
+      supervisor: sup,
+      owner_pos: owner_pos,
+      holder_pos: holder_pos,
+      basis: basis
+    )
+
+    child_at(sup, holder_pos, holder)
+  end
+
+  @doc """
+  sup's strategy is rest_for_one: a child's restart restarts the
+  children after it, not the ones before (shutdown's
+  restarts_later_siblings also holds of one_for_all).
+  """
+  relation restarts_only_later_children(supervisor: symbol)
+
+  rule restarts_only_later_children(sup), do: supervisor(sup, "rest_for_one")
+
+  @doc """
+  `mod` runs in the branch of sup's child at `pos`: the child or any
+  module below it.
+  """
+  relation runs_in_child(supervisor: symbol, pos: number, mod: symbol)
+
+  rule runs_in_child(sup, pos, mod) do
+    supervisor_child(supervisor: sup, position: pos, child_mod: branch)
+    child_subtree(sup, branch, mod)
+  end
+
+  @doc """
+  A function of `owner` starts a process under a supervisor at `start`:
+  a start_child, a Task.Supervisor async or async_nolink.
+  """
+  relation starts_child(owner: symbol, start: symbol)
+
+  rule starts_child(owner, start) do
+    function_def(func: func, mod: owner)
+    supervisor_management_call(id: start, func: func, operation: op)
+    child_creating_operation(op)
+  end
+
+  @doc """
+  The start takes `{:error, {:already_started, pid}}` for success: the
+  child is registered under a name, and a restarted owner adopts the one
+  its last incarnation started instead of starting a second. The function
+  making the start or its caller compares the error (start_error_compared,
+  anywhere in the function, as races.dl's start_error_handled reads it).
+  An anonymous child (a task, a worker without a name) is never
+  already started, so its start is not one of these.
+  """
+  relation adopts_running_child(start: symbol)
+
+  rule adopts_running_child(start) do
+    supervisor_management_call(id: start, func: f)
+    start_error_compared(f, ":already_started")
+  end
+
+  rule adopts_running_child(start) do
+    supervisor_management_call(id: start, func: f)
+    call_edge(g, f)
+    start_error_compared(g, ":already_started")
+  end
+
+  @doc """
+  The process is started under an earlier sibling at holder_pos. `basis` uses
+  sibling_dependency's evidence categories; "resolved" means a literal registered
+  target.
+  """
+  relation starts_under_earlier_child(
+             start: symbol,
+             supervisor: symbol,
+             owner_pos: number,
+             holder_pos: number,
+             basis: symbol
+           )
+
+  rule starts_under_earlier_child(
+         start: start,
+         supervisor: sup,
+         owner_pos: owner_pos,
+         holder_pos: holder_pos,
+         basis: "resolved"
+       ) do
+    supervisor_management_call(id: start, target: name)
+    supervisor_child_name(sup, holder_pos, name)
+    supervisor_child(supervisor: sup, position: owner_pos)
+    holder_pos < owner_pos
+  end
+
+  # Infer the holder when the management-call target is dynamic and exactly one earlier
+  # sibling matches the supervisor API. Supervisor management calls are not represented
+  # by `process_call_var`, so points-to cannot resolve this pid.
+  rule starts_under_earlier_child(
+         start: start,
+         supervisor: sup,
+         owner_pos: owner_pos,
+         holder_pos: holder_pos,
+         basis: "inferred"
+       ) do
+    supervisor_management_call(id: start, api: api, target: "dynamic")
+    sole_earlier_sibling_of_kind(supervisor: sup, pos: holder_pos, api: api, owner_pos: owner_pos)
+  end
+
+  @doc "sup's child at `pos` is `mod`."
+  relation child_at(supervisor: symbol, pos: number, mod: symbol)
+
+  rule child_at(sup, pos, mod) do
+    supervisor_child(supervisor: sup, position: pos, child_mod: mod)
+  end
+
+  @doc """
+  sup's child at `pos` runs `api`'s module and comes before the child at
+  `owner_pos`.
+  """
+  relation earlier_sibling_of_kind(
+             supervisor: symbol,
+             pos: number,
+             api: symbol,
+             owner_pos: number
+           )
+
+  rule earlier_sibling_of_kind(supervisor: sup, pos: pos, api: api, owner_pos: owner_pos) do
+    supervisor_child(supervisor: sup, position: pos, child_mod: api)
+    supervisor_child(supervisor: sup, position: owner_pos)
+    pos < owner_pos
+  end
+
+  @doc "... and is the only such child before `owner_pos`."
+  relation sole_earlier_sibling_of_kind(
+             supervisor: symbol,
+             pos: number,
+             api: symbol,
+             owner_pos: number
+           )
+
+  rule sole_earlier_sibling_of_kind(supervisor: sup, pos: pos, api: api, owner_pos: owner_pos) do
+    earlier_sibling_of_kind(supervisor: sup, pos: pos, api: api, owner_pos: owner_pos)
+    not other_earlier_sibling_of_kind(supervisor: sup, pos: pos, api: api, owner_pos: owner_pos)
+  end
+
+  relation other_earlier_sibling_of_kind(
+             supervisor: symbol,
+             pos: number,
+             api: symbol,
+             owner_pos: number
+           )
+
+  rule other_earlier_sibling_of_kind(supervisor: sup, pos: pos, api: api, owner_pos: owner_pos) do
+    earlier_sibling_of_kind(supervisor: sup, pos: pos, api: api, owner_pos: owner_pos)
+    earlier_sibling_of_kind(supervisor: sup, pos: other, api: api, owner_pos: owner_pos)
+    other != pos
+  end
+
+  relation rest_for_one_orphaned_children(
+             supervisor: symbol,
+             owner: symbol,
+             holder: symbol,
+             owner_pos: number,
+             holder_pos: number,
+             site: symbol,
+             basis: symbol
+           )
+
+  output rest_for_one_orphaned_children
+
+  rule rest_for_one_orphaned_children(
+         supervisor: sup,
+         owner: owner,
+         holder: holder,
+         owner_pos: owner_pos,
+         holder_pos: holder_pos,
+         site: start,
+         basis: basis
+       ) do
+    orphaned_children(
+      supervisor: sup,
+      owner: owner,
+      owner_pos: owner_pos,
+      holder: holder,
+      holder_pos: holder_pos,
+      start: start,
+      basis: basis
+    )
+  end
+
+  # Competing restart authorities
+  #
+  # A process starts and monitors a DynamicSupervisor child, then starts it again from a
+  # :DOWN handler while the supervisor also restarts it. Resolve the supplied spec's
+  # policy; temporary children are exempt. The monitor must target the started child's
+  # pid.
+  # Follow same-module helpers for starts, monitors, and :DOWN matching, including
+  # gen_statem helpers. Seed traversal only at relevant start and monitor functions to
+  # avoid materializing every intra-module path.
+  instance module_reach = IntraModuleReach
+
+  rule module_reach.seed(s, s), do: dynamic_child(caller_func: s)
+  rule module_reach.seed(m, m), do: monitors_started_child(func: m)
+
+  @doc """
+  A monitored child has two restart owners: its DynamicSupervisor and a process that
+  restarts it from a DOWN handler.
+  """
+  relation two_restart_authorities(
+             mod: symbol,
+             supervisor: symbol,
+             child: symbol,
+             via: symbol,
+             handler: symbol
+           )
+
+  rule two_restart_authorities(
+         mod: mod,
+         supervisor: sup,
+         child: child,
+         via: via,
+         handler: handler
+       ) do
+    starts_and_monitors(mod: mod, supervisor: sup, child: child, via: via)
+    down_handler(mod, handler)
+    starts_supervised_again(handler, sup, child)
+  end
+
+  @doc """
+  `via` reaches both a named child start under sup and a monitor of a supervised child.
+  Exclude task children and unresolved children.
+  """
+  relation starts_and_monitors(mod: symbol, supervisor: symbol, child: symbol, via: symbol)
+
+  rule starts_and_monitors(mod: mod, supervisor: sup, child: child, via: via) do
+    function_def(func: via, mod: mod)
+    module_reach.reaches(via, start)
+    dynamic_child(sup, child, start)
+    child != "dynamic"
+    child != "Task"
+    module_reach.reaches(via, monitor)
+    monitors_started_child(func: monitor)
+  end
+
+  @doc """
+  A monitor targeting a supervisor-started child, established by all-path answer
+  origins through wrappers or by points-to reaching a possible DynamicSupervisor
+  allocation.
+  """
+  relation monitors_started_child(id: symbol, func: symbol)
+
+  rule monitors_started_child(id, func) do
+    monitor_answer(id: id, func: func)
+    not monitors_other(id)
+  end
+
+  rule answer_demand(c, f), do: monitor_answer(func: f, call: c)
+
+  @doc """
+  The pid monitored at `id` may be something other than a child a
+  supervisor's start_child started.
+  """
+  relation monitors_other(id: symbol)
+
+  rule monitors_other(id) do
+    monitor_answer(id: id, call: c)
+    call_opaque(c)
+  end
+
+  rule monitors_other(id) do
+    monitor_answer(id: id, call: c, depth: k)
+    call_origin(site: c, depth: j)
+    k + j > 1
+  end
+
+  rule monitors_other(id) do
+    monitor_answer(id: id, call: c)
+    call_origin(site: c, origin: o)
+    not supervisor_start_child(o)
+  end
+
+  @doc "A supervisor's start_child, which answers the child it started."
+  relation supervisor_start_child(site: symbol)
+
+  rule supervisor_start_child(o) do
+    call_site(id: o, callee_mod: "DynamicSupervisor", callee_func: "start_child")
+  end
+
+  rule supervisor_start_child(o) do
+    call_site(id: o, callee_mod: "Supervisor", callee_func: "start_child")
+  end
+
+  rule monitors_started_child(id, func) do
+    signal_target(id: id, func: func, signal: "monitor", process: pid)
+    instance(pid, base)
+    process_start(id: start, process: base)
+    call_site(id: start, callee_mod: "DynamicSupervisor", callee_func: "start_child")
+  end
+
+  @doc "A function of mod that handles a :DOWN message (matches_down)."
+  relation down_handler(mod: symbol, handler: symbol)
+
+  rule down_handler(mod, handler) do
+    function_def(func: handler, mod: mod)
+    matches_down(handler)
+  end
+
+  @doc """
+  The handler starts `child` under sup with a non-temporary restart policy, so the
+  supervisor also restarts it.
+  """
+  relation starts_supervised_again(handler: symbol, supervisor: symbol, child: symbol)
+
+  rule starts_supervised_again(handler, sup, child) do
+    module_reach.reaches(handler, start)
+    dynamic_restart(supervisor: sup, child: child, caller: start, restart: restart)
+    known_restart(restart)
+    restart != "temporary"
+  end
+
+  relation dual_restart_authority(
+             mod: symbol,
+             supervisor: symbol,
+             child: symbol,
+             via: symbol,
+             start_site: symbol,
+             monitor_site: symbol,
+             handler: symbol
+           )
+
+  output dual_restart_authority
+
+  rule dual_restart_authority(
+         mod: mod,
+         supervisor: sup,
+         child: child,
+         via: via,
+         start_site: start_site,
+         monitor_site: monitor_site,
+         handler: handler
+       ) do
+    two_restart_authorities(mod: mod, supervisor: sup, child: child, via: via, handler: handler)
+    start_site_of(via: via, supervisor: sup, child: child, site: start_site)
+    monitor_site_of(via, monitor_site)
+  end
+
+  @doc """
+  The start_child call `via` reaches for this child, and the monitor it
+  reaches; empty when the function is known but not the instruction.
+  """
+  relation start_site_of(via: symbol, supervisor: symbol, child: symbol, site: symbol)
+
+  rule start_site_of(via: via, supervisor: sup, child: child, site: id) do
+    starts_and_monitors(supervisor: sup, child: child, via: via)
+    module_reach.reaches(via, s)
+    dynamic_child(sup, child, s)
+    call_site(id: id, caller: s, callee_mod: "DynamicSupervisor", callee_func: "start_child")
+  end
+
+  rule start_site_of(via: via, supervisor: sup, child: child, site: "") do
+    starts_and_monitors(supervisor: sup, child: child, via: via)
+    not start_site_of_known(via, sup, child)
+  end
+
+  relation start_site_of_known(via: symbol, supervisor: symbol, child: symbol)
+
+  rule start_site_of_known(via, sup, child) do
+    starts_and_monitors(supervisor: sup, child: child, via: via)
+    module_reach.reaches(via, s)
+    dynamic_child(sup, child, s)
+    call_site(caller: s, callee_mod: "DynamicSupervisor", callee_func: "start_child")
+  end
+
+  relation monitor_site_of(via: symbol, site: symbol)
+
+  rule monitor_site_of(via, id) do
+    starts_and_monitors(via: via)
+    module_reach.reaches(via, m)
+    monitors_started_child(id, m)
+  end
+end

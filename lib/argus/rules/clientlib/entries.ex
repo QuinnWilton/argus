@@ -1,0 +1,135 @@
+defmodule Argus.Rules.Clientlib.Entries do
+  @moduledoc """
+  Dependencies of init, request handlers, and continuations. Keep separate relations
+  per entry so FlowLog can prune unused phases and their input facts. Requires otp.dl,
+  especially callbacks, calls, and init_phase.
+  """
+
+  use Herbrand.Rules
+
+  @doc """
+  A synchronous pre-ack init dependency holds startup. Post-ack calls do not. Keep
+  same-module targets for consumers to classify rather than filtering them here.
+  """
+  relation init_dependency(mod: symbol, to_mod: symbol, kind: symbol, witness: symbol)
+
+  rule init_dependency(mod: mod, to_mod: to, kind: "call", witness: f) do
+    init_function(mod, f)
+    not acks_in_init(f)
+    reaches_sync_dependency(f, to)
+  end
+
+  # For an explicitly acknowledging init/1, include its pre-ack call sites and waits
+  # reached through pre-ack helpers.
+  rule init_dependency(mod: mod, to_mod: to, kind: "call", witness: f) do
+    init_function(mod, f)
+    acks_in_init(f)
+    sync_site(f, to, id)
+    not start_acked(id, f)
+  end
+
+  rule init_dependency(mod: mod, to_mod: to, kind: "call", witness: f) do
+    init_function(mod, f)
+    acks_in_init(f)
+    before_ack.reaches(f, g)
+    g != f
+    sync_dependency(g, to)
+  end
+
+  @doc """
+  Startup window
+
+  Acknowledgement releases the supervisor but does not guarantee later siblings are
+  ready. Follow init's full reach, including detached work and post-ack calls,
+  excluding logging/telemetry side paths.
+  `init_window_dependency` records casts and non-blocking-start calls (`window_call`) that can
+  race later siblings. Pre-ack synchronous waits belong to `init_dependency` as
+  startup-blocking calls.
+  """
+  relation init_window_dependency(mod: symbol, to_mod: symbol, kind: symbol, witness: symbol)
+
+  instance init_window = ForwardCallReachCut
+
+  rule init_window.cut(f, g), do: side_call(f, g)
+  rule init_window.root(i, i), do: init_function(func: i)
+
+  rule init_window_dependency(mod: mod, to_mod: to, kind: "cast", witness: i) do
+    init_function(mod, i)
+    init_window.reaches(i, g)
+    async_dependency(g, to)
+  end
+
+  # A synchronous init_dependency already reports this peer's startup dependency. Suppress
+  # weaker warnings for other calls to the same peer.
+  rule init_window_dependency(mod: mod, to_mod: to, kind: "window_call", witness: i) do
+    init_function(mod, i)
+    init_window.reaches(i, g)
+    sync_dependency(g, to)
+    not init_dependency(mod: mod, to_mod: to, kind: "call")
+  end
+
+  @doc """
+  A GenServer request handler waits on another process: through a
+  resolved call ("call"), or only through a tag-attributed one ("tag").
+  """
+  relation handler_dependency(
+             mod: symbol,
+             callback: symbol,
+             to_mod: symbol,
+             kind: symbol,
+             witness: symbol
+           )
+
+  rule handler_dependency(mod: mod, callback: "handle_call", to_mod: to, kind: "call", witness: f) do
+    handle_call_function(mod, f)
+    reaches_sync_dependency(f, to)
+    mod != to
+  end
+
+  rule handler_dependency(mod: mod, callback: "handle_call", to_mod: to, kind: "tag", witness: f) do
+    handle_call_function(mod, f)
+    reaches_tag_dependency(f, to)
+    mod != to
+  end
+
+  rule handler_dependency(mod: mod, callback: "handle_cast", to_mod: to, kind: "call", witness: f) do
+    handle_cast_function(mod, f)
+    reaches_sync_dependency(f, to)
+    mod != to
+  end
+
+  @doc "A handle_continue reached from init/1 waits on another process."
+  relation continue_dependency(mod: symbol, to_mod: symbol, witness: symbol)
+
+  rule continue_dependency(mod, to, f) do
+    init_continues_to(mod: mod)
+    handle_continue_clause(mod: mod, func_id: f)
+    reaches_sync_dependency(f, to)
+    mod != to
+  end
+
+  # The handle_continue call leading to a wait, directly or through a helper. Anchor at
+  # the call rather than the shared function head. Use an empty site if no call
+  # instruction represents the path.
+  rule site_demand(f), do: continue_dependency(witness: f)
+
+  relation continue_site(func: symbol, to: symbol, site: symbol)
+
+  rule continue_site(f, to, id) do
+    continue_dependency(to_mod: to, witness: f)
+    site_request(func: f, site: id, mod: to)
+    id != ""
+  end
+
+  relation continue_wait(mod: symbol, to: symbol, site: symbol)
+
+  rule continue_wait(mod, to, id) do
+    continue_dependency(mod, to, f)
+    continue_site(f, to, id)
+  end
+
+  rule continue_wait(mod, to, "") do
+    continue_dependency(mod, to, f)
+    not continue_site(func: f, to: to)
+  end
+end

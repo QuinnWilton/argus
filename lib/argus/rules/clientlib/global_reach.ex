@@ -1,0 +1,83 @@
+defmodule Argus.Rules.Clientlib.GlobalReach do
+  @moduledoc """
+  Global operations that hold a caller. `global_path(func, call, site)` identifies the
+  operation and func's first call toward it, or an empty call for a site-less edge.
+  Shared by startup and blocking to assign each finding once.
+  Traverse backward through same-process and awaited-task edges, excluding
+  logging/telemetry and post-ack work. Literal first arguments narrow dispatcher
+  clauses; other arguments use full function reach.
+  Requires imports.dl and otp.dl.
+  """
+
+  use Herbrand.Rules
+
+  relation global_path(func: symbol, call: symbol, site: symbol)
+
+  @doc """
+  A :global call on init/1's stack holds up supervisor startup. This complements RPC
+  tracking in init_phase.dl.
+  """
+  relation global_call_during_init(init: symbol, site: symbol)
+
+  rule global_call_during_init(init, site) do
+    init_function(func: init)
+    global_path(func: init, site: site)
+  end
+
+  rule global_path(f, site, site) do
+    global_operation(id: site, func: f)
+    not start_acked(site, f)
+  end
+
+  # Direct calls stay on f's stack. Site-less edges, such as closures, stay only when
+  # runs_elsewhere does not classify them as detached.
+
+  rule global_path(f, id, site) do
+    call_instr(f, g, id)
+    not side_call(f, g)
+    not acked_edge(f, g)
+    global_path(func: g, site: site)
+    not literal_first(func: f, callee: g)
+  end
+
+  rule global_path(f, id, site) do
+    call_instr(f, g, id)
+    not side_call(f, g)
+    not acked_edge(f, g)
+    literal_first(f, g, a)
+    global_path(g, s, site)
+    clause_of(g, s, c)
+    (c = a) or (c = "any") or clause_event(func: g, tag: c, type: a)
+  end
+
+  rule global_path(f, "", site) do
+    call_edge(f, g)
+    not call_instr(func: f, callee: g)
+    not runs_elsewhere(f, g)
+    not side_call(f, g)
+    not acked_edge(f, g)
+    global_path(func: g, site: site)
+  end
+
+  rule global_path(f, id, site) do
+    awaits_task(f, id, g)
+    not start_acked(id, f)
+    global_path(func: g, site: site)
+  end
+
+  @doc """
+  The first-argument tag the clause holding `call` serves, or "any" for
+  a call every clause shares, or a hop with no call.
+  """
+  relation clause_of(func: symbol, call: symbol, tag: symbol)
+
+  rule clause_of(g, s, tag) do
+    global_path(func: g, call: s)
+    clause_call(s, g, tag)
+  end
+
+  rule clause_of(g, s, "any") do
+    global_path(func: g, call: s)
+    not clause_call(id: s, func: g)
+  end
+end

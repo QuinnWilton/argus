@@ -1,0 +1,76 @@
+defmodule Argus.Rules.Clientlib.ProcessKind do
+  @moduledoc """
+  Process kinds and mailbox handlers. Requires imports.dl, behaviours.dl and
+  callbacks.dl, all included by otp.dl. Analyses that need gen_statem state-function
+  entries also include process_statem.dl, which reads statem_event_clause.
+  """
+
+  use Herbrand.Rules
+
+  @doc "A module that runs as a process (callbacks.dl)."
+  relation process_module(mod: symbol)
+
+  rule process_module(mod), do: process_behaviour_module(mod)
+
+  @doc """
+  Modules implementing any behaviour contract, including processes, plugs, types and
+  workers.
+  """
+  relation behaviour_module(mod: symbol)
+
+  rule behaviour_module(mod), do: behaves_as(mod: mod)
+
+  @doc "Defines handle_info at any arity."
+  relation has_handle_info(mod: symbol)
+
+  rule has_handle_info(mod), do: function_def(mod: mod, name: "handle_info")
+
+  @doc """
+  A handle_info/2 with no catch-all: a message no clause matches is a
+  FunctionClauseError, not the default log-and-continue.
+  """
+  relation partial_handle_info(mod: symbol, func: symbol)
+
+  rule partial_handle_info(mod, func) do
+    function_def(func: func, mod: mod, name: "handle_info", arity: 2)
+    not callback_total(func, "handle_info")
+  end
+
+  @doc "Some clause of the handle_info/2 compares :EXIT: it takes some exits."
+  relation takes_some_exits(handler: symbol)
+
+  rule takes_some_exits(h), do: callback_tag(h, "handle_info", ":EXIT")
+
+  # Server execution scopes
+  # `server_side`: same-module code on the server's own stack.
+  # `RunsInServer`: same-process code in any module, seeded by relevant functions.
+  # Both start from process_entry. Client APIs run in their callers and are not
+  # automatically server code; detached monitors belong to their new process even when
+  # detached effects are server-caused.
+  instance server_reach = ForwardIntraModuleSameProcessReach
+
+  rule server_reach.root(mod, func), do: process_entry(mod, func)
+
+  relation server_side(mod: symbol, func: symbol)
+
+  rule server_side(mod, func), do: server_reach.reaches(mod, func)
+
+  # The seeded function runs on a started server's stack, in any module. Exclude logging
+  # and telemetry paths (side_call). Requires staged points-to facts via
+  # staged_processes.dl or otp.dl.
+  component RunsInServer do
+    relation seed(func: symbol)
+    relation runs(mod: symbol, func: symbol)
+
+    instance walk = SameProcessReachCut
+
+    rule walk.cut(f, g), do: side_call(f, g)
+    rule walk.seed(f, f), do: seed(f)
+
+    rule runs(m, f) do
+      process_entry(m, c)
+      walk.reaches(c, f)
+      server_process(mod: m)
+    end
+  end
+end

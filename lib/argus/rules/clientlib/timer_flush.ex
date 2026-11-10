@@ -1,0 +1,129 @@
+defmodule Argus.Rules.Clientlib.TimerFlush do
+  @moduledoc """
+  Timer-flush recognition.
+  `flush_receive`: an unbounded receive reached only after cancel_timer returns false,
+  accepting the timer's message. An unchecked cancellation cannot establish this.
+  `flush_poll`: a bounded matching receive after cancellation; it cannot hang
+  regardless of the cancellation result.
+  Match a known timer literal, start_timer's timeout tuple, or a catch-all. If the
+  module's timer/message is unknown, allow a possible match; known incompatible
+  literals do not qualify.
+  `armed_literal` resolves literal messages at the arm site or from the literals the
+  arming function's parameter may hold (the values stage, through any chain of
+  callers), and records the destination. Runtime-built messages have no row. Used by
+  flush and stale-timer checks.
+  """
+
+  use Herbrand.Rules
+
+  relation armed_literal(site: symbol, func: symbol, target: symbol, message: symbol)
+
+  rule armed_literal(site: id, func: a, target: t, message: lit) do
+    timer_arm(id: id, func: a, target: t, message: "bare", literal: lit)
+  end
+
+  rule armed_literal(site: id, func: a, target: t, message: lit) do
+    timer_arm(id: id, func: a, target: t, message: "param")
+    arms_from_param(id, a, p)
+    param_value(a, p, lit)
+  end
+
+  @doc """
+  The timer at `id` in `func` sends the message its parameter `pos` holds,
+  the position spelled as the values stage spells it.
+  """
+  relation arms_from_param(id: symbol, func: symbol, pos: symbol)
+
+  rule arms_from_param(id, a, p) do
+    timer_arm(id: id, func: a, message: "param", param: n)
+    p = to_string(n)
+  end
+
+  @doc """
+  The cancel_timer call at `cancel` (Process.cancel_timer/1,2 inline to
+  it).
+  """
+  relation cancels_timer(cancel: symbol)
+
+  rule cancels_timer(cancel), do: remote_call(id: cancel, mod: ":erlang", func: "cancel_timer")
+
+  relation timer_message(mod: symbol, message: symbol)
+
+  rule timer_message(mod, lit) do
+    armed_literal(func: a, message: lit)
+    function_def(func: a, mod: mod)
+  end
+
+  relation timer_message_unknown(mod: symbol)
+
+  rule timer_message_unknown(mod) do
+    timer_arm(func: a, message: "dynamic")
+    function_def(func: a, mod: mod)
+  end
+
+  # A message from a parameter whose literals are not all known: some caller
+  # hands it a computed one, or a caller the program does not show may arm it.
+  rule timer_message_unknown(mod) do
+    arms_from_param(func: a, pos: p)
+    not param_complete(a, p)
+    function_def(func: a, mod: mod)
+  end
+
+  relation takes_timer_message(receive: symbol)
+
+  rule takes_timer_message(id), do: receive_pattern(id: id, message: "any")
+  rule takes_timer_message(id), do: receive_pattern(id: id, message: ":timeout")
+
+  rule takes_timer_message(id) do
+    receive_pattern(id, f, lit)
+    function_def(func: f, mod: mod)
+    timer_message(mod, lit)
+  end
+
+  relation waits_for_other(receive: symbol)
+
+  rule waits_for_other(id) do
+    receive_pattern(id: id, func: f)
+    function_def(func: f, mod: mod)
+    timer_message(mod: mod)
+    not timer_message_unknown(mod)
+    not takes_timer_message(id)
+  end
+
+  relation flush_receive(receive: symbol)
+
+  rule flush_receive(id) do
+    receive_start(id: id, blocking: 1)
+    receive_flush(id: id)
+    not waits_for_other(id)
+  end
+
+  relation flush_poll(receive: symbol)
+
+  rule flush_poll(id) do
+    receive_start(id: id, blocking: 0)
+    after_cancel_timer.runs_after(after: id)
+    not waits_for_other(id)
+  end
+
+  instance after_cancel_timer = RunsAfter
+
+  rule after_cancel_timer.asked(cancel), do: cancels_timer(cancel)
+
+  # Prerequisites: include clientlib/imports.dl (for the staged values), otp.dl and
+  # order.dl (RunsAfter) before this file.
+
+  @doc """
+  helper_cancels_field(caller, site, cancel, key): a same-module helper called on
+  caller's stack reads field key and cancels its timer at cancel. Shared by mailbox
+  flush-scope and timer-loop rules.
+  """
+  relation helper_cancels_field(caller: symbol, site: symbol, cancel: symbol, key: symbol)
+
+  rule helper_cancels_field(caller: g, site: s, cancel: cancel, key: key) do
+    timer_cancel(id: cancel, func: c, source: "field", key: key)
+    call_instr(g, c, s)
+    function_def(func: c, mod: mod)
+    function_def(func: g, mod: mod)
+  end
+end

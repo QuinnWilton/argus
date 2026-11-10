@@ -1,0 +1,133 @@
+defmodule Argus.Rules do
+  @moduledoc """
+  argus's Datalog rules: the rule modules under `Argus.Rules`
+  (`Herbrand.Rules`), the programs they link into, and the tree of
+  FlowLog files they are written as.
+
+  A program is linked from an entry module (`entries/0`): one for each
+  built-in analysis (`Argus.Rules.Analyses.Blocking`) and one for each
+  stage (`Argus.Rules.Stage0`). Every other rule module is a library an
+  entry includes, directly or through another (`Argus.Rules.Clientlib.*`,
+  the fact declarations `Argus.Rules.Base` and its siblings that
+  `mix argus.gen.rules` writes from `Argus.Schema`).
+
+  FlowLog reads a program from a file, and everything downstream of the
+  rules (digests, the manifest, the query graph, debug bundles) reads a
+  tree of `.dl` files. `tree/0` writes that tree from the modules: one
+  file for each module, at the path its name gives (`path/1`), each
+  `include` an `.include` of the included module's file. `Argus.Dl`
+  ships it.
+  """
+
+  alias Herbrand.FlowLog.Emit
+  alias Herbrand.Link
+
+  @analyses [
+    Argus.Rules.Analyses.Blocking,
+    Argus.Rules.Analyses.Coupling,
+    Argus.Rules.Analyses.Coverage,
+    Argus.Rules.Analyses.Effects,
+    Argus.Rules.Analyses.Ets,
+    Argus.Rules.Analyses.Exposure,
+    Argus.Rules.Analyses.Failure,
+    Argus.Rules.Analyses.Mailbox,
+    Argus.Rules.Analyses.Races,
+    Argus.Rules.Analyses.Shutdown,
+    Argus.Rules.Analyses.Startup,
+    Argus.Rules.Analyses.StateMachine,
+    Argus.Rules.Analyses.Structure,
+    Argus.Rules.Analyses.UnsafeInput
+  ]
+
+  @stages [
+    Argus.Rules.Stage0,
+    Argus.Rules.PointsTo,
+    Argus.Rules.PointsToSelective,
+    Argus.Rules.PointsToFieldInsensitive,
+    Argus.Rules.Values,
+    Argus.Rules.ValuesUnknown
+  ]
+
+  @doc """
+  The entry module of every program argus ships: the built-in analyses',
+  then the stages'.
+  """
+  @spec entries() :: [module()]
+  def entries, do: @analyses ++ @stages
+
+  @doc """
+  Every rule module: the entries and what they include, transitively,
+  sorted. Computed from the modules' own includes, so a module is here
+  exactly when some program is linked from it.
+  """
+  @spec modules() :: [module()]
+  def modules, do: closure(entries(), &Code.ensure_loaded/1)
+
+  @doc """
+  `modules/0` for a module that reads the rules as it compiles: each
+  rule module is waited for (`Code.ensure_compiled!/1`), so the caller
+  sees the modules of this build and not of the last.
+  """
+  @spec compiled!() :: [module()]
+  def compiled!, do: closure(entries(), &Code.ensure_compiled!/1)
+
+  defp closure(modules, ensure), do: modules |> reach(%{}, ensure) |> Map.keys() |> Enum.sort()
+
+  defp reach([], seen, _ensure), do: seen
+
+  defp reach([module | rest], seen, ensure) when is_map_key(seen, module),
+    do: reach(rest, seen, ensure)
+
+  defp reach([module | rest], seen, ensure) do
+    ensure.(module)
+    reach(module.__herbrand__(:includes) ++ rest, Map.put(seen, module, true), ensure)
+  end
+
+  @doc """
+  The file a rule module is written as, relative to the tree's root: the
+  parts of its name under `Argus.Rules`, in snake case.
+
+      iex> Argus.Rules.path(Argus.Rules.Clientlib.CallGraph)
+      "clientlib/call_graph.dl"
+
+      iex> Argus.Rules.path(Argus.Rules.PointsToFieldInsensitive)
+      "points_to_field_insensitive.dl"
+  """
+  @spec path(module()) :: Path.t()
+  def path(module) when is_atom(module) do
+    ["Argus", "Rules" | parts] = Module.split(module)
+    Path.join(Enum.map(parts, &Macro.underscore/1)) <> ".dl"
+  end
+
+  @doc """
+  The rule module a file of the tree is written from: `path/1`'s inverse.
+
+      iex> Argus.Rules.module("analyses/state_machine.dl")
+      Argus.Rules.Analyses.StateMachine
+  """
+  @spec module(Path.t()) :: module()
+  def module(relative) when is_binary(relative) do
+    parts = relative |> Path.rootname() |> Path.split() |> Enum.map(&Macro.camelize/1)
+    Module.concat([__MODULE__ | parts])
+  end
+
+  @doc """
+  The rules as the tree of FlowLog files argus ships: `{path, text}` for
+  every rule module, sorted by path (`Herbrand.FlowLog.Emit.files/2`).
+  Each file opens with a comment naming the module it was written from.
+
+  Raises `Herbrand.Link.Error` when a program does not link; the
+  `:herbrand` compiler reports the same fault at the rule's own line.
+  """
+  @spec tree() :: [{Path.t(), String.t()}]
+  def tree do
+    entries()
+    |> Enum.map(&Link.trace!/1)
+    |> Emit.files(path: &path/1, header: &header/1)
+  end
+
+  defp header(module) do
+    "Written from #{inspect(module)} (#{module.__herbrand__(:file)}). Do not edit:\n" <>
+      "this file is rewritten whenever the rules compile."
+  end
+end

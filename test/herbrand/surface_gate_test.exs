@@ -1,22 +1,20 @@
 defmodule Herbrand.SurfaceGateTest do
   @moduledoc """
-  The gate for writing argus's rules as rule modules: every `.dl` file
-  printed as an Elixir module, compiled, and linked back from each
-  program's entry module, is the program FlowLog was given.
+  The gate for writing argus's rules as rule modules: the modules argus
+  commits under `Argus.Rules` are its `.dl` files, and link back into the
+  programs FlowLog was given.
 
     * **Printed.** Every file prints, and the formatter leaves each module
       as printed.
-    * **Compiled.** Every module compiles before any module it includes
-      exists, so none depends on another at compile time.
+    * **Committed.** Each committed module is its file printed: the same
+      source, and so the same IR and docs.
     * **Linked.** Each program's entry module links to the IR its `.dl`
       file parses to, less the components nothing instantiates (the linker
       leaves those out), and FlowLog plans the linked program exactly as
       it plans the original.
+    * **Written.** The tree of files the modules are written as
+      (`Argus.Rules.tree/0`) plans, program by program, as pinned.
     * **Stable.** A module printed again from its own IR is the same text.
-
-  Nothing generated is kept: the modules live in a temporary directory
-  and in this VM (`Herbrand.Test.Surface`, which the checker's gate
-  shares).
   """
 
   use ExUnit.Case, async: true
@@ -28,6 +26,8 @@ defmodule Herbrand.SurfaceGateTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Link
+  alias Herbrand.Test.Oracle
+  alias Herbrand.Test.Plan
   alias Herbrand.Test.Surface
 
   @root Surface.root()
@@ -37,7 +37,7 @@ defmodule Herbrand.SurfaceGateTest do
   defp without_unused_components(program), do: Surface.without_unused_components(program)
 
   setup_all do
-    Surface.compiled()
+    %{printed: Surface.printed()}
   end
 
   defp failures(check) do
@@ -69,32 +69,13 @@ defmodule Herbrand.SurfaceGateTest do
     assert unclean == []
   end
 
-  test "every module compiles before any module it includes exists, without a warning",
-       %{printed: printed, compiled: compiled} do
-    assert Enum.sort(Enum.map(compiled, & &1.module)) == Enum.sort(Enum.map(printed, & &1.module))
+  test "each committed module is its file printed", %{printed: printed} do
+    assert Enum.sort(Enum.map(printed, & &1.module)) == Argus.Rules.modules()
 
-    assert for(%{module: module, defined: defined} <- compiled, defined != [module], do: module) ==
-             []
-
-    assert for(%{module: module, present: [_ | _] = present} <- compiled, do: {module, present}) ==
-             []
-
-    assert for(%{module: module, diagnostics: [_ | _] = said} <- compiled, do: {module, said}) ==
-             []
-
-    # The check has teeth: every module but a program's own is one that
-    # another includes.
-    included =
-      for unit <- printed, %IR.Include{unit: included} <- unit.unit.statements, do: included
-
-    entries = for {name, _path} <- programs(), do: entry_module(name)
-    assert (Enum.map(printed, & &1.module) -- entries) -- included == []
-  end
-
-  test "a compiled module holds the IR and the docs it was printed with", %{printed: printed} do
     differing =
       for unit <- printed,
-          unit.module.__herbrand__(:ir) != unit.unit or
+          File.read!(unit.module.__herbrand__(:file)) != unit.source or
+            unit.module.__herbrand__(:ir) != unit.unit or
             unit.module.__herbrand__(:docs) != unit.docs,
           do: unit.module
 
@@ -132,8 +113,7 @@ defmodule Herbrand.SurfaceGateTest do
   @tag :flowlog
   @tag :tmp_dir
   test "FlowLog plans each linked program as it plans the original", %{tmp_dir: dir} do
-    {:ok, toolchain} = Argus.FlowLog.toolchain()
-    tool = Argus.FlowLog.Toolchain.tool(toolchain)
+    tool = Oracle.tool()
 
     assert failures(fn name, path ->
              base = Path.join(dir, Path.basename(path, ".dl"))
@@ -147,6 +127,23 @@ defmodule Herbrand.SurfaceGateTest do
                do: :ok,
                else: {:plans_differ, differing_keys(original, linked)}
            end) == []
+  end
+
+  @tag :flowlog
+  @tag :tmp_dir
+  test "FlowLog plans each program of the written tree as pinned", %{tmp_dir: dir} do
+    tool = Oracle.tool()
+    root = Path.join(dir, "dl")
+
+    for {relative, text} <- Argus.Rules.tree() do
+      file = Path.join(root, relative)
+      File.mkdir_p!(Path.dirname(file))
+      File.write!(file, text)
+    end
+
+    programs = Enum.map(programs(), &elem(&1, 0))
+    assert Enum.sort(programs) == Enum.sort(Enum.map(Argus.Rules.entries(), &Argus.Rules.path/1))
+    assert Plan.digests(tool, root, programs, Path.join(dir, "plans")) == Plan.pins()
   end
 
   test "a module printed again from its own IR is the same text", %{printed: printed} do

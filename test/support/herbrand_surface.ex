@@ -1,14 +1,10 @@
 defmodule Herbrand.Test.Surface do
   @moduledoc """
-  argus's rules as rule modules, for the tests that need them: every
-  `.dl` file printed as an Elixir module (`Herbrand.Dl.Printer`) and
-  compiled into this VM, once for the whole run.
-
-  Nothing generated is kept: the modules' sources live in a temporary
-  directory until the suite ends.
+  argus's rules as rule files and as rule modules, for the tests that
+  hold the two to each other: every `.dl` file printed as an Elixir
+  module (`Herbrand.Dl.Printer`), once for the whole run, beside the
+  modules argus commits under `Argus.Rules`.
   """
-
-  import ExUnit.Assertions
 
   alias Herbrand.Dl.Printer
   alias Herbrand.IR
@@ -34,73 +30,22 @@ defmodule Herbrand.Test.Surface do
   def entry_module(relative), do: Printer.module_name(@prefix, relative)
 
   @doc """
-  The printed units and what compiling each said: per module, the
-  modules it defined, which of its includes existed as it compiled, and
-  the compiler's diagnostics. The first caller prints and compiles; the
-  others wait for it and take what it made.
+  Every rule file printed as a rule module, once for the whole run: the
+  first caller prints, and the others wait for it and take what it made.
   """
-  @spec compiled() :: %{printed: [map()], compiled: [map()]}
-  def compiled do
-    key = {__MODULE__, :compiled}
+  @spec printed() :: [Herbrand.Dl.Printed.t()]
+  def printed do
+    key = {__MODULE__, :printed}
 
     :global.trans({key, self()}, fn ->
       with nil <- :persistent_term.get(key, nil) do
-        made = compile_all()
-        :persistent_term.put(key, made)
-        made
+        printed =
+          Printer.print_tree(@root, prefix: @prefix, programs: Enum.map(programs(), &elem(&1, 0)))
+
+        :persistent_term.put(key, printed)
+        printed
       end
     end)
-  end
-
-  defp compile_all do
-    dir = Path.join(System.tmp_dir!(), "herbrand-surface-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    ExUnit.after_suite(fn _result -> File.rm_rf!(dir) end)
-
-    printed =
-      Printer.print_tree(@root, prefix: @prefix, programs: Enum.map(programs(), &elem(&1, 0)))
-
-    files =
-      for unit <- printed, into: %{} do
-        path = Path.join(dir, Path.rootname(Path.relative_to(unit.file, @root)) <> ".ex")
-        File.mkdir_p!(Path.dirname(path))
-        File.write!(path, unit.source)
-        {unit.module, path}
-      end
-
-    %{printed: printed, compiled: compile(printed, files)}
-  end
-
-  # Each module compiled alone, an includer before what it includes: a
-  # module that needed one it names would find it missing.
-  defp compile(printed, files) do
-    includes =
-      for unit <- printed, into: %{} do
-        {unit.module, for(%IR.Include{unit: included} <- unit.unit.statements, do: included)}
-      end
-
-    for module <- includers_first(includes) do
-      present = Enum.filter(Map.fetch!(includes, module), &Code.ensure_loaded?/1)
-
-      {compiled, diagnostics} =
-        Code.with_diagnostics(fn -> Code.compile_file(Map.fetch!(files, module)) end)
-
-      %{
-        module: module,
-        defined: Enum.map(compiled, &elem(&1, 0)),
-        present: present,
-        diagnostics: diagnostics
-      }
-    end
-  end
-
-  defp includers_first(includes) when includes == %{}, do: []
-
-  defp includers_first(includes) do
-    included = includes |> Map.values() |> Enum.concat() |> MapSet.new()
-    free = includes |> Map.keys() |> Enum.reject(&MapSet.member?(included, &1)) |> Enum.sort()
-    assert free != [], "the files include one another in a circle"
-    free ++ includers_first(Map.drop(includes, free))
   end
 
   @doc """

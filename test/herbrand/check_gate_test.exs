@@ -28,8 +28,6 @@ defmodule Herbrand.CheckGateTest do
             analyses/state_machine.dl analyses/ets.dl]
 
   setup_all do
-    Surface.compiled()
-
     linked =
       for {name, _path} <- Surface.programs(), into: %{} do
         {name, Link.trace!(Surface.entry_module(name))}

@@ -1,0 +1,597 @@
+defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
+  @moduledoc """
+  Synchronous sibling calls during terminate
+
+  Reverse shutdown order can leave a sibling unavailable, causing :noproc and aborting
+  remaining cleanup. A matching try may cover the peer call or a helper on its path.
+  Accept a general exit catch or tuple `{:noproc, _}`; bare :noproc matches stop
+  failures, not GenServer.call's wrapped reason.
+  """
+
+  use Herbrand.Rules
+
+  relation exit_guarded(call: symbol)
+
+  rule exit_guarded(call), do: covered_by_catch(call: call, class: "exit")
+
+  rule exit_guarded(call) do
+    try_covers(id: t, func: f, call: call, kind: "try")
+    catch_tuple_tag(id: t, func: f, class: "exit", tag: ":noproc")
+  end
+
+  @doc """
+  For dependencies or fun edges without a call site, any matching exit handler in the
+  function suppresses the finding. This fallback may over-suppress.
+  """
+  relation catches_exit(func: symbol)
+
+  rule catches_exit(f), do: catches_class(f, "exit")
+  rule catches_exit(f), do: catch_tuple_tag(func: f, class: "exit", tag: ":noproc")
+
+  @doc """
+  A synchronous dependency on another module's server. Exclude private connections the
+  module started for itself (private_dependency).
+  """
+  relation waits_on(func: symbol, mod: symbol)
+
+  rule waits_on(f, m) do
+    sync_dependency(f, m)
+    not private_dependency(f, m)
+  end
+
+  @doc """
+  The call that invokes a function value, either through a receiving API such as
+  Enum.each or a resolved apply.
+  """
+  relation fun_site(func: symbol, callee: symbol, id: symbol)
+
+  rule fun_site(f, g, id), do: fun_handed(id: id, caller: f, callee: g)
+  rule fun_site(f, g, id), do: resolved_apply(id, f, g)
+
+  @doc """
+  The call waiting on mod, resolved directly, by message tag, or through a passed
+  synchronous-API fun. For a fun, use its receiving call for try coverage.
+  """
+  relation wait_site(func: symbol, mod: symbol, id: symbol)
+
+  rule wait_site(f, m, id), do: sync_site(f, m, id)
+
+  rule wait_site(f, m, id) do
+    genserver_sync_api(g, m)
+    fun_site(f, g, id)
+    not call_instr(func: f, callee: g)
+    function_def(func: f, mod: fm)
+    fm != m
+  end
+
+  rule wait_site(f, m, id) do
+    tag_resolved_site(id: id, func: f, kind: "call", mod: m)
+    sync_call_site(id: id, caller_func: f, callee_mod: t)
+    unresolved_target(t)
+  end
+
+  @doc """
+  Shutdown call paths
+
+  Follow at most three same-process calls reachable for :shutdown, stopping at
+  exit-catching handlers. `pos` tracks the reason parameter; `first` records
+  terminate's first call site. For fun edges, test the receiving call's coverage
+  (`fun_site`); use function-wide catches only when no such site exists. Spawned funs
+  are outside terminate's exception scope. Funs enter without a tracked reason.
+  """
+  relation stop_path(terminate: symbol, func: symbol, pos: number, first: symbol)
+
+  rule stop_path(terminate: t, func: t, pos: 0, first: ""), do: is_terminate(func: t)
+
+  rule stop_path(terminate: t, func: f, pos: pos, first: first) do
+    stop_step(terminate: t, func: f, pos: pos, first: first)
+  end
+
+  @doc "Calls one or more from terminate, at the fewest calls."
+  relation stop_step(
+             terminate: symbol,
+             func: symbol,
+             pos: number,
+             first: symbol,
+             depth: min(number)
+           )
+
+  rule stop_step(terminate: t, func: g, pos: arg, first: call, depth: 1) do
+    is_terminate(func: t)
+    stop_call_edge(func: t, pos: 0, callee: g, arg: arg, call: call)
+  end
+
+  rule stop_step(terminate: t, func: g, pos: -1, first: "", depth: 1) do
+    is_terminate(func: t)
+    stop_fun_edge(t, 0, g)
+  end
+
+  rule stop_step(terminate: t, func: h, pos: arg, first: first, depth: d + 1) do
+    stop_step(terminate: t, func: g, pos: pos, first: first, depth: d)
+    d < 3
+    stop_call_edge(func: g, pos: pos, callee: h, arg: arg)
+  end
+
+  rule stop_step(terminate: t, func: h, pos: -1, first: first, depth: d + 1) do
+    stop_step(terminate: t, func: g, pos: pos, first: first, depth: d)
+    d < 3
+    stop_fun_edge(g, pos, h)
+  end
+
+  @doc """
+  An unguarded shutdown-path call from func to callee, forwarding the shutdown reason
+  from pos to arg when applicable.
+  """
+  relation stop_call_edge(func: symbol, pos: number, callee: symbol, arg: number, call: symbol)
+
+  rule stop_call_edge(func: f, pos: pos, callee: g, arg: arg, call: call) do
+    stop_path(func: f, pos: pos)
+    call_instr(f, g, call)
+    shutdown_runs(call, f, pos) or not shutdown_chooses(f, pos)
+    not exit_guarded(call)
+
+    shutdown_handed(id: call, func: f, pos: pos, arg: arg) or
+      ((arg = -1) and not shutdown_handed(id: call, func: f, pos: pos))
+  end
+
+  @doc """
+  A site-less fun edge runs during shutdown if its receiving call is reached,
+  unguarded, and same-process. Without such a call, require no function-wide exit
+  handler.
+  """
+  relation stop_fun_edge(func: symbol, pos: number, callee: symbol)
+
+  rule stop_fun_edge(f, pos, g) do
+    stop_path(func: f, pos: pos)
+    fun_site(f, g, call)
+    not call_instr(func: f, callee: g)
+    shutdown_runs(call, f, pos) or not shutdown_chooses(f, pos)
+    not exit_guarded(call)
+    not starts_a_process(call)
+    not runs_elsewhere(f, g)
+  end
+
+  rule stop_fun_edge(f, pos, g) do
+    stop_path(func: f, pos: pos)
+    call_edge(f, g)
+    not call_instr(func: f, callee: g)
+    not fun_site(func: f, callee: g)
+    not catches_exit(f)
+    not runs_elsewhere(f, g)
+  end
+
+  @doc """
+  An unguarded synchronous wait reached on the shutdown path. Use an empty site when
+  only a function-level dependency is available and no exit catch exists there.
+  Reason-aware client APIs count only if their :shutdown path waits.
+  """
+  relation stop_wait(terminate: symbol, func: symbol, mod: symbol, site: symbol)
+
+  rule stop_wait(terminate: t, func: f, mod: m, site: id) do
+    stop_path(terminate: t, func: f, pos: pos)
+    waits_on(f, m)
+    wait_site(f, m, id)
+    shutdown_runs(id, f, pos) or not shutdown_chooses(f, pos)
+    not exit_guarded(id)
+    not api_handed(func: f, pos: pos, id: id, mod: m)
+  end
+
+  rule stop_wait(terminate: t, func: f, mod: m, site: id) do
+    stop_path(terminate: t, func: f, pos: pos)
+    waits_on(f, m)
+    wait_site(f, m, id)
+    shutdown_runs(id, f, pos) or not shutdown_chooses(f, pos)
+    not exit_guarded(id)
+    api_handed(func: f, pos: pos, id: id, mod: m, api: g, arg: arg)
+    api_waits_holding(g, arg, m)
+  end
+
+  rule stop_wait(terminate: t, func: f, mod: m, site: "") do
+    stop_path(terminate: t, func: f)
+    waits_on(f, m)
+    not wait_site(func: f, mod: m)
+    not catches_exit(f)
+  end
+
+  @doc """
+  The call at `id`, where `func` holds the reason in `pos`, hands it to
+  mod's client API `api` (genserver_sync_api) as argument `arg`.
+  """
+  relation api_handed(
+             func: symbol,
+             pos: number,
+             id: symbol,
+             mod: symbol,
+             api: symbol,
+             arg: number
+           )
+
+  rule api_handed(func: f, pos: pos, id: id, mod: m, api: g, arg: arg) do
+    stop_path(func: f, pos: pos)
+    shutdown_handed(id: id, func: f, pos: pos, arg: arg)
+    call_instr(f, g, id)
+    genserver_sync_api(g, m)
+  end
+
+  @doc """
+  Follow mod's client API with :shutdown in parameter pos. Retain only selected calls
+  while forwarding the reason; calls losing it enter with all clauses possible.
+  """
+  relation api_waits_holding(func: symbol, pos: number, mod: symbol)
+
+  @doc """
+  What api_waits_holding is asked of: the APIs a stop's call hands the
+  reason to, and what they hand it on to.
+  """
+  relation holding_asked(func: symbol, pos: number, mod: symbol)
+
+  rule holding_asked(g, arg, m), do: api_handed(mod: m, api: g, arg: arg)
+
+  rule holding_asked(h, arg, m) do
+    holding_asked(g, pos, m)
+    call_instr(g, h, id)
+    shutdown_runs(id, g, pos) or not shutdown_chooses(g, pos)
+    shutdown_handed(id: id, func: g, pos: pos, arg: arg)
+  end
+
+  rule api_waits_holding(g, pos, m) do
+    holding_asked(g, pos, m)
+    function_def(func: g, mod: m)
+    sync_call_site(id: id, caller_func: g)
+    shutdown_runs(id, g, pos) or not shutdown_chooses(g, pos)
+    not calls_other_server(g, m)
+  end
+
+  rule api_waits_holding(g, pos, m) do
+    holding_asked(g, pos, m)
+    call_instr(g, h, id)
+    shutdown_runs(id, g, pos) or not shutdown_chooses(g, pos)
+
+    shutdown_handed(id: id, func: g, pos: pos, arg: -1) or
+      (-1 == -1 and not shutdown_handed(id: id, func: g, pos: pos))
+
+    sync_caller_in(h, m)
+  end
+
+  rule api_waits_holding(g, pos, m) do
+    holding_asked(g, pos, m)
+    call_instr(g, h, id)
+    shutdown_runs(id, g, pos) or not shutdown_chooses(g, pos)
+    shutdown_handed(id: id, func: g, pos: pos, arg: arg)
+    api_waits_holding(h, arg, m)
+  end
+
+  rule api_waits_holding(g, pos, m) do
+    holding_asked(g, pos, m)
+    call_edge(g, h)
+    not call_instr(func: g, callee: h)
+    sync_caller_in(h, m)
+  end
+
+  @doc """
+  `func` is a function of mod's that makes a synchronous call, or reaches
+  one (reaches_sync_caller_in, calls.dl), whatever it holds.
+  """
+  relation sync_caller_in(func: symbol, mod: symbol)
+
+  rule sync_caller_in(h, m) do
+    function_def(func: h, mod: m)
+    sync_call(caller_func: h)
+    not calls_other_server(h, m)
+  end
+
+  rule sync_caller_in(h, m), do: reaches_sync_caller_in(h, m)
+
+  @doc """
+  Sibling teardown output. `phase = terminate` describes waits on possibly stopped
+  siblings; `handler` describes stopping a sibling still owned by its supervisor.
+  `handler` identifies the callback, `via` the waiting function, `site` its direct
+  unguarded call when known, and `sup_site` their common supervision site.
+  """
+  relation teardown_touches_sibling(
+             mod: symbol,
+             sibling: symbol,
+             phase: symbol,
+             kind: symbol,
+             via: symbol,
+             supervisor: symbol,
+             handler: symbol,
+             site: symbol,
+             supervisor_site: symbol
+           )
+
+  output teardown_touches_sibling
+
+  # When the sibling is already gone
+  #
+  # `call`: reverse shutdown order stops later sibling branches first.
+  # `call_restart`: an earlier direct child crashes under rest_for_one or one_for_all,
+  # triggering this module's teardown. A crash contained by a nested supervisor does not
+  # qualify.
+  # Use the common supervisor's branch order, and require exit trapping so terminate runs
+  # on :shutdown. Unknown order or strategy yields the less certain `call_unordered`.
+  # Limits: unmodeled brutal_kill specs can produce false reports; escalated failures
+  # from nested supervisors can be missed. Tests of transformed shutdown reasons and
+  # opaque calls lose the tracked reason and retain every reachable call.
+
+  @doc """
+  terminate/2 calls a sibling with no try taking the exit, its process
+  traps exits, and the supervisor's shutdown stops that sibling first.
+  """
+  relation call_to_stopped_sibling(
+             mod: symbol,
+             terminate: symbol,
+             via: symbol,
+             sibling: symbol,
+             supervisor: symbol
+           )
+
+  rule call_to_stopped_sibling(
+         mod: mod,
+         terminate: terminate,
+         via: via,
+         sibling: sibling,
+         supervisor: sup
+       ) do
+    terminate_waits_unguarded(mod: mod, terminate: terminate, via: via, other: sibling)
+    server_traps(mod)
+    stops_before(sup, sibling, mod)
+  end
+
+  @doc """
+  A trapping server's terminate/2 calls an earlier sibling without catching exits.
+  Under rest_for_one, that sibling's crash triggers this cleanup after the sibling is
+  gone.
+  """
+  relation call_to_crashed_sibling(
+             mod: symbol,
+             terminate: symbol,
+             via: symbol,
+             sibling: symbol,
+             supervisor: symbol
+           )
+
+  rule call_to_crashed_sibling(
+         mod: mod,
+         terminate: terminate,
+         via: via,
+         sibling: sibling,
+         supervisor: sup
+       ) do
+    terminate_waits_unguarded(mod: mod, terminate: terminate, via: via, other: sibling)
+    server_traps(mod)
+    stops_before(sup, mod, sibling)
+    crash_restarts_later(sup, sibling)
+  end
+
+  @doc """
+  A trapping server's terminate/2 calls a sibling without catching exits, and
+  supervision order or strategy does not establish whether the sibling remains alive.
+  """
+  relation call_to_sibling_in_unknown_order(
+             mod: symbol,
+             terminate: symbol,
+             via: symbol,
+             sibling: symbol,
+             supervisor: symbol
+           )
+
+  rule call_to_sibling_in_unknown_order(
+         mod: mod,
+         terminate: terminate,
+         via: via,
+         sibling: sibling,
+         supervisor: sup
+       ) do
+    terminate_waits_unguarded(mod: mod, terminate: terminate, via: via, other: sibling)
+    server_traps(mod)
+    order_unsettled(sup, sibling, mod)
+  end
+
+  @doc """
+  During shutdown, mod waits on other without catching exits. `via` identifies
+  terminate/2 or the helper making the wait.
+  """
+  relation terminate_waits_unguarded(mod: symbol, terminate: symbol, via: symbol, other: symbol)
+
+  rule terminate_waits_unguarded(mod: mod, terminate: t, via: via, other: other) do
+    is_terminate(t, mod)
+    stop_wait(terminate: t, func: via, mod: other)
+  end
+
+  @doc """
+  `later` sits in a branch of sup listed after one that holds
+  `earlier`: the branch is `later` itself, or a supervisor above it.
+  """
+  relation started_after(supervisor: symbol, later: symbol, earlier: symbol)
+
+  rule started_after(sup, later, earlier) do
+    starts_before(supervisor: sup, earlier: earlier, later: later)
+    later != earlier
+  end
+
+  @doc """
+  sup's shutdown stops `first` before `other`: first's branch was
+  started after other's, and never before it.
+  """
+  relation stops_before(supervisor: symbol, first: symbol, other: symbol)
+
+  rule stops_before(sup, first, other) do
+    started_after(sup, first, other)
+    not started_after(sup, other, first)
+  end
+
+  @doc """
+  A strategy under which a child's crash makes the supervisor terminate
+  the children started after it.
+  """
+  relation restarts_later_siblings(supervisor: symbol)
+
+  rule restarts_later_siblings(sup), do: supervisor(sup, "rest_for_one")
+  rule restarts_later_siblings(sup), do: supervisor(sup, "one_for_all")
+
+  @doc """
+  `child`'s crash makes sup terminate the children started after it:
+  child is sup's own, under rest_for_one or one_for_all.
+  """
+  relation crash_restarts_later(supervisor: symbol, child: symbol)
+
+  rule crash_restarts_later(sup, child) do
+    supervisor_child(supervisor: sup, child_mod: child)
+    restarts_later_siblings(sup)
+  end
+
+  @doc """
+  sup's strategy is one argus read: one_for_one, rest_for_one or
+  one_for_all.
+  """
+  relation strategy_known(supervisor: symbol)
+
+  rule strategy_known(sup), do: supervisor(sup, "one_for_one")
+  rule strategy_known(sup), do: restarts_later_siblings(sup)
+
+  @doc """
+  Shutdown order is uncertain when module placements overlap or an earlier direct
+  sibling's restart effect depends on an unread supervisor strategy.
+  """
+  relation order_unsettled(supervisor: symbol, sibling: symbol, mod: symbol)
+
+  rule order_unsettled(sup, sibling, mod) do
+    started_after(sup, sibling, mod)
+    started_after(sup, mod, sibling)
+  end
+
+  rule order_unsettled(sup, sibling, mod) do
+    stops_before(sup, mod, sibling)
+    supervisor_child(supervisor: sup, child_mod: sibling)
+    not strategy_known(sup)
+  end
+
+  rule teardown_touches_sibling(
+         mod: mod,
+         sibling: sibling,
+         phase: "terminate",
+         kind: "call",
+         via: via,
+         supervisor: sup,
+         handler: func,
+         site: site,
+         supervisor_site: sup_site
+       ) do
+    call_to_stopped_sibling(
+      mod: mod,
+      terminate: func,
+      via: via,
+      sibling: sibling,
+      supervisor: sup
+    )
+
+    stop_wait(terminate: func, func: via, mod: sibling, site: site)
+    supervisor_site_or_empty(sup, sup_site)
+  end
+
+  rule teardown_touches_sibling(
+         mod: mod,
+         sibling: sibling,
+         phase: "terminate",
+         kind: "call_restart",
+         via: via,
+         supervisor: sup,
+         handler: func,
+         site: site,
+         supervisor_site: sup_site
+       ) do
+    call_to_crashed_sibling(
+      mod: mod,
+      terminate: func,
+      via: via,
+      sibling: sibling,
+      supervisor: sup
+    )
+
+    stop_wait(terminate: func, func: via, mod: sibling, site: site)
+    supervisor_site_or_empty(sup, sup_site)
+  end
+
+  rule teardown_touches_sibling(
+         mod: mod,
+         sibling: sibling,
+         phase: "terminate",
+         kind: "call_unordered",
+         via: via,
+         supervisor: sup,
+         handler: func,
+         site: site,
+         supervisor_site: sup_site
+       ) do
+    call_to_sibling_in_unknown_order(
+      mod: mod,
+      terminate: func,
+      via: via,
+      sibling: sibling,
+      supervisor: sup
+    )
+
+    stop_wait(terminate: func, func: via, mod: sibling, site: site)
+    supervisor_site_or_empty(sup, sup_site)
+  end
+
+  @doc """
+  Anchor at the earliest terminate call toward the sibling wait. With no call
+  instruction, use terminate itself unless the anonymous helper's location already
+  supplies the anchor.
+  """
+  relation terminate_path(handler: symbol, via: symbol, call: symbol)
+  output terminate_path
+
+  relation terminate_step(handler: symbol, via: symbol, call: symbol)
+
+  rule terminate_step(t, via, call) do
+    teardown_touches_sibling(phase: "terminate", via: via, handler: t)
+    stop_path(terminate: t, func: via, first: call)
+    call != ""
+  end
+
+  relation terminate_stepped(handler: symbol, via: symbol)
+
+  rule terminate_stepped(t, via), do: terminate_step(handler: t, via: via)
+
+  rule terminate_path(t, via, call), do: terminate_step(t, via, call)
+
+  rule terminate_path(t, via, "") do
+    teardown_touches_sibling(phase: "terminate", via: via, handler: t)
+    via != t
+    not closure_in_terminate(t, via)
+    not terminate_stepped(t, via)
+  end
+
+  @doc """
+  The helper is an anonymous function written inside terminate/2
+  (`M:-terminate/2-fun-0-/1`): its line is inside terminate/2's source.
+  """
+  relation closure_in_terminate(handler: symbol, via: symbol)
+
+  rule closure_in_terminate(t, via) do
+    teardown_touches_sibling(phase: "terminate", via: via, handler: t)
+    function_def(func: t, mod: m, name: n, arity: a)
+    contains(m <> ":-" <> n <> "/" <> to_string(a) <> "-fun-", via)
+  end
+
+  @doc """
+  A supervisor the facts place without the instruction that defines its
+  tree anchors with an empty site: every rule's `sup` has a row here.
+  """
+  relation supervisor_site_or_empty(supervisor: symbol, site: symbol)
+
+  rule supervisor_site_or_empty(sup, site), do: supervisor_site(sup, site)
+
+  rule supervisor_site_or_empty(sup, "") do
+    sibling(supervisor: sup)
+    not supervisor_site(mod: sup)
+  end
+
+  rule supervisor_site_or_empty(sup, "") do
+    dynamic_child(supervisor: sup)
+    not supervisor_site(mod: sup)
+  end
+end

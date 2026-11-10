@@ -1,0 +1,240 @@
+defmodule Argus.Rules.Analyses.Effects do
+  @moduledoc """
+  Check effects inside database transactions. External writes can survive rollback
+  and repeat when a transaction is retried. External waits also hold the checked-out
+  database connection for their duration, tying pool capacity to another service's
+  latency.
+  """
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Behaviours
+  include Argus.Rules.Clientlib.RunsElsewhere
+  include Argus.Rules.Clientlib.StagedProcesses
+  include Argus.Rules.Clientlib.Tooling
+
+  # A finding in code only developers' tools or tests run steps down a
+  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  output tooling
+
+  # ── Transaction call sites ───────────────────────────────────────
+
+  @doc """
+  Calls to transaction/1,2 on any Ecto.Repo implementation. Match the behaviour so
+  application-specific repo names are covered.
+  """
+  relation transaction_site(id: symbol, caller: symbol, repo: symbol)
+
+  rule transaction_site(id, caller, repo) do
+    remote_call(id: id, caller: caller, mod: repo, func: "transaction")
+    behaves_as(repo, "Ecto.Repo")
+  end
+
+  # Repo.transact/2 and application wrappers run their function argument inside
+  # Repo.transaction. Model that boundary because ordinary call traversal misses the
+  # passed closure.
+  rule transaction_site(id, caller, repo) do
+    remote_call(id: id, caller: caller, mod: repo, func: "transact")
+    behaves_as(repo, "Ecto.Repo")
+  end
+
+  # Postgrex and Ecto.Multi reach the same place by another route.
+  rule transaction_site(id, caller, "Postgrex") do
+    remote_call(id: id, caller: caller, mod: "Postgrex", func: "transaction")
+  end
+
+  # Transaction body
+  #
+  # Use the closure passed at the transaction site (`handed_closure`). Fall back to a
+  # function's sole closure only when it is unambiguous. Multiple closures or
+  # transactions on multiple repos prevent that fallback.
+
+  relation transaction_body(site: symbol, caller: symbol, repo: symbol, body: symbol)
+
+  rule transaction_body(site: site, caller: caller, repo: repo, body: body) do
+    transaction_site(site, caller, repo)
+    fun_handed(id: site, caller: caller, callee: body)
+    closure_def(caller, body)
+  end
+
+  rule transaction_body(site: site, caller: caller, repo: repo, body: body) do
+    transaction_site(site, caller, repo)
+    not fun_handed(id: site, caller: caller)
+    sole_closure(caller, body)
+    not transaction_on_another_repo(caller, repo)
+  end
+
+  relation transaction_on_another_repo(caller: symbol, repo: symbol)
+
+  rule transaction_on_another_repo(caller, repo) do
+    transaction_site(caller: caller, repo: repo)
+    transaction_site(caller: caller, repo: other)
+    other != repo
+  end
+
+  # ── Writes the database cannot undo ─────────────────────────────
+
+  @doc """
+  A transaction body or reachable function performs a write the database cannot undo.
+  Include writes in detached processes, but count their process-table effects only at
+  the start site (`runs_from_transaction`).
+  """
+  relation irreversible_write_in_transaction(
+             opened: symbol,
+             caller: symbol,
+             repo: symbol,
+             category: symbol,
+             api: symbol,
+             via: symbol,
+             site: symbol
+           )
+
+  rule irreversible_write_in_transaction(
+         opened: opened,
+         caller: caller,
+         repo: repo,
+         category: category,
+         api: api,
+         via: via,
+         site: site
+       ) do
+    transaction_body(site: opened, caller: caller, repo: repo, body: body)
+    runs_in_transaction(body, via)
+    irreversible_write(site: site, func: via, api: api, category: category)
+  end
+
+  rule irreversible_write_in_transaction(
+         opened: opened,
+         caller: caller,
+         repo: repo,
+         category: category,
+         api: api,
+         via: via,
+         site: site
+       ) do
+    transaction_body(site: opened, caller: caller, repo: repo, body: body)
+    runs_from_transaction(body, via)
+    irreversible_write(site: site, func: via, api: api, category: category)
+    not on_process_table(category)
+  end
+
+  @doc """
+  A write outside the database's control, using the durable effect categories in
+  `clientlib/effect_model.dl`. Excludes logging and read-only effects such as
+  configuration, dictionary, clock, or random reads.
+  """
+  relation irreversible_write(site: symbol, func: symbol, api: symbol, category: symbol)
+
+  rule irreversible_write(site: site, func: func, api: api, category: category) do
+    impure_call(id: site, caller: func, api: api, category: category, mode: "write")
+    durable_effect(category)
+  end
+
+  @doc """
+  An effect of this category is on the process table: a message, a
+  start, a name.
+  """
+  relation on_process_table(category: symbol)
+
+  fact on_process_table("process")
+
+  @doc """
+  Transaction work includes the body, same-process callees, and tasks it awaits.
+  Awaited external requests hold the transaction and connection until completion.
+  """
+  relation runs_in_transaction(body: symbol, via: symbol)
+
+  rule runs_in_transaction(body, via), do: body_reach.reaches(body, via)
+
+  # Forward from the transaction bodies only, and not into what a start runs in another
+  # process, except a task a function the body reaches waits on (awaits_task,
+  # staged_processes.dl): the task its handle names, wherever it was started. A task
+  # started and not waited on runs on its own; one started in a helper and awaited in
+  # the body holds the transaction.
+  instance body_reach = ForwardCallReachCut
+
+  rule body_reach.root(body, body), do: transaction_body(body: body)
+  rule body_reach.cut(caller, fun), do: starts_on(caller, fun)
+
+  rule body_reach.reaches(r, h) do
+    body_reach.reaches(r, g)
+    awaits_task(func: g, runs: h)
+  end
+
+  @doc """
+  `caller` starts `fun` in a spawn, task, agent or forwarding helper. Functions merely
+  registered or retained are traversed normally.
+  """
+  relation starts_on(caller: symbol, fun: symbol)
+
+  rule starts_on(caller, fun) do
+    runs_elsewhere(caller, fun)
+    process_start(func: caller, kind: kind, runs: fun)
+    kind != "server"
+  end
+
+  rule starts_on(caller, fun) do
+    runs_elsewhere(caller, fun)
+    fun_handed_to(caller, fun, sink)
+    fun_sink(sink, "start")
+  end
+
+  @doc """
+  Functions run by the transaction body, including detached processes and registered
+  funs. External writes still count after detachment. Process-table effects in detached
+  work are covered by the start finding and are not reported again. Call-graph reach
+  alone does not establish when a stored fun runs.
+  """
+  relation runs_from_transaction(body: symbol, via: symbol)
+
+  rule runs_from_transaction(body, via), do: started_reach.reaches(body, via)
+
+  instance started_reach = ForwardCallReach
+
+  rule started_reach.root(body, body), do: transaction_body(body: body)
+
+  # ── Findings ─────────────────────────────────────────────────────
+
+  @doc """
+  An effect a transaction body performs that a rollback cannot undo. `context` is
+  always `transaction` and `scope` names the repo; the columns keep the relation's
+  earlier shape. `via` performs the effect, `site` anchors it, and `opened` identifies
+  the transaction call.
+  """
+  relation effect_in_context(
+             func: symbol,
+             context: symbol,
+             scope: symbol,
+             category: symbol,
+             api: symbol,
+             via: symbol,
+             site: symbol,
+             opened: symbol
+           )
+
+  output effect_in_context
+
+  # Match each transaction body to the repo at its own call site, avoiding unrelated
+  # repos used by the same caller.
+  rule effect_in_context(
+         func: caller,
+         context: "transaction",
+         scope: repo,
+         category: category,
+         api: api,
+         via: via,
+         site: site,
+         opened: opened
+       ) do
+    irreversible_write_in_transaction(
+      opened: opened,
+      caller: caller,
+      repo: repo,
+      category: category,
+      api: api,
+      via: via,
+      site: site
+    )
+  end
+end
