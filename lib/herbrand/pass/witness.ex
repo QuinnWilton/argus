@@ -378,15 +378,41 @@ defmodule Herbrand.Pass.Witness do
   # witness that is computed must still have a value for the rule to
   # derive anything, so each is bound here too.
   defp value_rule(rule, head, head_args, shape, valued) do
-    {_args, bound, _taken} = bind(at(head_args, shape.witnesses), "witness", rule, [])
+    witnesses = at(head_args, shape.witnesses)
+    {_args, bound, _taken} = bind(witnesses, "witness", rule, [])
 
-    %{
-      rule
-      | heads: [
-          %IR.Atom{relation: value(head.relation), args: without(head_args, shape.witnesses)}
-        ],
-        body: valued ++ bound
-    }
+    unnamed(
+      %{
+        rule
+        | heads: [
+            %IR.Atom{relation: value(head.relation), args: without(head_args, shape.witnesses)}
+          ],
+          body: valued ++ bound
+      },
+      for(%IR.Var{name: name} <- witnesses, do: name)
+    )
+  end
+
+  # A witness the head named and the value's head does not may be left
+  # named once, in the atom that gave it. Nothing reads it there, so it
+  # is `_`: a rule module warns of a variable used once, and the lowered
+  # program is written as rule modules too.
+  defp unnamed(%IR.Rule{body: body} = rule, names) do
+    counts = Enum.frequencies(Pass.variables(rule))
+    once = for name <- names, counts[name] == 1, do: name
+
+    blank = fn
+      %IR.Var{name: name} = var -> if name in once, do: %IR.Wildcard{}, else: var
+      other -> other
+    end
+
+    body =
+      Enum.map(body, fn
+        %IR.Atom{args: args} = atom when is_list(args) -> %{atom | args: Enum.map(args, blank)}
+        literal -> literal
+      end)
+
+    %{rule | body: body}
   end
 
   # The head's witnesses, from the same body, for the rows of it that

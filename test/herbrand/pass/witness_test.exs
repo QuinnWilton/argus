@@ -135,12 +135,40 @@ defmodule Herbrand.Pass.WitnessTest do
 
     assert text =~ """
            far__value(k, y, 5) :-
-             e(k, y, id),
+             e(k, y, _),
              witness = strlen(y).
 
            far__found(k, y, strlen(y), id) :-
              e(k, y, id),
              far__value(k, y, 5).
+           """
+  end
+
+  test "a witness only its atom and the head name is `_` where the value is derived" do
+    text =
+      lowered(
+        """
+        .decl race(f: symbol, r: symbol, w: symbol, n: number) mutable
+        .input race
+        .decl seen(r: symbol) mutable
+        .input seen
+        .decl first(w: symbol, n: min<number>, r: symbol, f: symbol)
+        .output first
+        first(w, n, r, f) :- race(f, r, w, n), !seen(r).
+        """,
+        witness: %{"first" => ["r", "f"]}
+      )
+
+    # `f` is named nowhere else, and `r` still is.
+    assert text =~ """
+           first__value(w, n) :-
+             race(_, r, w, n),
+             !seen(r).
+
+           first__found(w, r, f) :-
+             race(f, r, w, n),
+             !seen(r),
+             first__value(w, n).
            """
   end
 
