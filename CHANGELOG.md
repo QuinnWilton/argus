@@ -5,6 +5,24 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- A rule module can hold values that hold values. `type context ::
+  canonical(function: symbol) | called(site: symbol, caller: context)`
+  declares a union of constructors and `type names :: list(symbol)` a list,
+  either of which may hold its own type, and a record may hold both. In a
+  rule a union value is a tuple that opens with its constructor
+  (`{:called, site, caller}`) and a list is a list (`[head | tail]`, `[]`):
+  such a term is built where it stands in a head, and matched where it
+  stands as an atom's argument or beside `=`, with `_` for a field that may
+  be anything. Values compare with `=` and `!=` only. They are defined in
+  `docs/herbrand/semantics.md` ("Values", "Terms", "Identity"), checked as
+  written (`H100` to `H104`, `H106`, `H111`), and lowered for the engine by
+  `Herbrand.Pass.Constructors`: a value is a 64-bit id of its contents
+  (FlowLog's `hash`, which `Herbrand.Values` computes alike) and each
+  constructor a relation of the values built with it, so a solve stays
+  incremental. Two values under one id are found by the solve itself, which
+  then answers the collision and no rows. An input cannot hold a value yet
+  (`H106`). No rule argus ships uses any of this, the tree of rules is the
+  files it was, and no finding changes.
 - A rule module can say two things that took a rule or more each before.
   `prefer: [by: [...]]` on a relation, with `tier: n` on its fallback rules,
   keeps a later tier's rows only in the groups no earlier tier derives a row
