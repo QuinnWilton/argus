@@ -385,7 +385,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     match(":timer:send_interval/[23]", g)
   end
 
-  relation repeated_message(site: instr_id, func: func_id, tag: symbol)
+  relation repeated_message(site: instr_id, func: func_id, tag: symbol), prefer: [by: [:site]]
 
   rule repeated_message(id, f, t) do
     interval_arm(id)
@@ -393,10 +393,9 @@ defmodule Argus.Rules.Clientlib.Runs do
     timer_tag(id: id, tag: t)
   end
 
-  rule repeated_message(id, f, "*") do
+  rule repeated_message(id, f, "*"), tier: 1 do
     interval_arm(id)
     timer_arm(id: id, func: f, target: "self")
-    not timer_tag(id: id)
   end
 
   @doc """
