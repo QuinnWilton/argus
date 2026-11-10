@@ -101,9 +101,10 @@ as one `.dl` file (`Argus.Rules.Clientlib.Calls` is `clientlib/calls.dl`,
 unpacked. Tests, debug bundles and `mix argus.flowlog` name programs by their
 path in it (`analyses/blocking.dl`). Nothing there is edited: change the
 module, and the next compile ships another tree. A module of staged relations
-is written twice, since it reads differently in the stage that derives them
-(`staged/stage0.for_stage0.dl`) and in every other program
-(`staged/stage0.dl`).
+is written twice: FlowLog takes no `mutable` on a relation rules derive, and
+the engine takes no input that is not `mutable`, so the declarations are one
+text in the stage that derives them (`staged/stage0.for_stage0.dl`) and
+another in every program that reads them (`staged/stage0.dl`).
 
 ## Staged relations
 
@@ -126,10 +127,9 @@ A rule that adds rows to it in a reader says `extends_input: true`, as
 To stage a new relation: declare it `shared: true` in the stage's module under
 `Argus.Rules.Staged`, derive it in the stage, and write it with `output name,
 file: "name.facts"`. That is all. A module whose rules derive it includes the
-declaring module, as `Argus.Rules.Clientlib.Processes` does, and its file then
-declares the relation beside those rules; rules that include nothing
-(`Argus.Rules.Clientlib.CallgraphRules`) stay a fragment, declared by their
-includer. Which relations each stage publishes is
+declaring module, as `Argus.Rules.Clientlib.Processes` does; rules that include
+nothing (`Argus.Rules.Clientlib.CallgraphRules`) stay a fragment, declared by
+their includer. Which relations each stage publishes is
 computed from the stage's program (`Argus.Staged`), and a facts directory's
 derivation, the query graph's routing, the debug tooling and the tests all ask
 it: there is no list to add the relation to. A stage's fallback programs
@@ -145,12 +145,12 @@ reads it. At run time a program of a caller's own that reads an input nobody
 writes fails with `Argus.MissingRelationError`, on the query graph and over a
 facts directory alike; it is never read as an empty relation.
 
-FlowLog lists a program's inputs in the order they are declared, and that
-order is part of the plan each program is pinned to
-(`test/herbrand/plan_pins.exs`). So a new staged relation goes at the end of
-its module, and moving one among the others moves every reader's pin. Two
-modules exist for that reason alone (`Argus.Rules.Staged.Stage0Funs`,
-`Argus.Rules.Staged.PointsToSignals`); each says so.
+Where a declaration stands in its module decides nothing. FlowLog lists a
+program's inputs and outputs in the order they are declared, but no row
+depends on that order, the engine and argus address each by name, and a plan
+is pinned with them in a fixed order (`test/herbrand/plan_pins.exs`). A stage's
+relations are one module, and a reader declares all of them: FlowLog prunes
+the ones it does not read.
 
 ## The language
 

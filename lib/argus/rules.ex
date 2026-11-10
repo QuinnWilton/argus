@@ -21,7 +21,8 @@ defmodule Argus.Rules do
   The relations a stage publishes are declared once, in the modules
   under `Argus.Rules.Staged`, for the stage that derives them and the
   programs that read them as facts. Those modules alone have more than
-  one file in the tree (`module/1`).
+  one file in the tree (`module/1`): the stage's, which declares the
+  relations plainly, and the readers', which declares them as inputs.
   """
 
   alias Herbrand.FlowLog.Emit

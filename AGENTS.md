@@ -113,7 +113,9 @@ failure disappear.
   `mix argus.flowlog solve PROGRAM FACTS_DIR` runs a program over a facts
   directory, a shipped one by its path in that tree (`analyses/blocking.dl`).
 - `test/herbrand/plan_pins.exs` pins FlowLog's plan of every program. A rule
-  respelled without changing its meaning leaves it alone; record it again
+  respelled without changing its meaning leaves it alone, and so does a
+  declaration moved (a program's inputs and outputs are pinned in a fixed
+  order); record it again
   (`HERBRAND_RECORD_PLANS=1 mix test test/herbrand/plan_pins_test.exs`) for a
   change that means to move a plan, and review which programs moved.
 - `lib/argus/flowlog/` and `native/flowlog/`: the engine toolchain. The tool
@@ -131,9 +133,8 @@ failure disappear.
   in every other program the linker makes it an input. Nothing else lists it.
   What each stage publishes is computed from its program (`Argus.Staged`),
   and the build fails when a program reads an input that neither the schema
-  nor an earlier stage provides (`Argus.Lints.Closure`). Add a staged
-  relation at the end of its module: the order of a program's inputs is part
-  of its pinned plan. `mix argus.pins` refreshes
+  nor an earlier stage provides (`Argus.Lints.Closure`). Where a declaration
+  stands in its module moves no row and no pin. `mix argus.pins` refreshes
   `test/argus/analysis_inputs.exs`; review the input-set changes.
 - `lib/argus/graph/`: incremental extraction and solving. `Driver`, `Project`,
   `Config` and `Report` serve the Mix compiler, CLI, escript and rebar3 integration.
