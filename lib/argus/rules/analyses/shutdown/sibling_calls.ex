@@ -587,17 +587,10 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   A supervisor the facts place without the instruction that defines its
   tree anchors with an empty site: every rule's `sup` has a row here.
   """
-  relation supervisor_site_or_empty(supervisor: symbol, site: symbol)
+  relation supervisor_site_or_empty(supervisor: symbol, site: symbol),
+    prefer: [by: [:supervisor]]
 
   rule supervisor_site_or_empty(sup, site), do: supervisor_site(sup, site)
-
-  rule supervisor_site_or_empty(sup, "") do
-    sibling(supervisor: sup)
-    not supervisor_site(mod: sup)
-  end
-
-  rule supervisor_site_or_empty(sup, "") do
-    dynamic_child(supervisor: sup)
-    not supervisor_site(mod: sup)
-  end
+  rule supervisor_site_or_empty(sup, ""), tier: 1, do: sibling(supervisor: sup)
+  rule supervisor_site_or_empty(sup, ""), tier: 1, do: dynamic_child(supervisor: sup)
 end
