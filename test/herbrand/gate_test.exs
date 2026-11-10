@@ -1,0 +1,239 @@
+defmodule Herbrand.GateTest do
+  @moduledoc """
+  The gate for reading argus's rules through Herbrand: every program
+  argus ships, read into IR and written back as one file, is the program
+  FlowLog was given.
+
+    * **Round trip.** The written text reads back as the same IR.
+    * **Manifest.** The inputs, outputs, columns and limits computed from
+      the IR are those FlowLog's front end reports.
+    * **Plan.** FlowLog plans the written program exactly as it plans the
+      original: the two plans are equal as values, so they are the same
+      dataflow for every input.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Herbrand.Dl.Parser
+  alias Herbrand.FlowLog.Emit
+  alias Herbrand.Program
+
+  @root Path.expand("../../priv/dl", __DIR__)
+  @stages ~w[stage0 points_to points_to_selective points_to_field_insensitive values values_unknown]
+
+  # The entry points: every analysis's program and the stages'. Any other
+  # file is a fragment one of them includes.
+  defp programs do
+    analyses = Path.wildcard(Path.join(@root, "analyses/*.dl"))
+    stages = Enum.map(@stages, &Path.join(@root, &1 <> ".dl"))
+    for path <- analyses ++ stages, do: {Path.relative_to(path, @root), path}
+  end
+
+  # `check` over every program at once; the names of those it fails,
+  # each with what it returned.
+  defp failures(check) do
+    programs()
+    |> Task.async_stream(fn {name, path} -> {name, check.(path)} end,
+      timeout: 120_000,
+      ordered: true
+    )
+    |> Enum.flat_map(fn
+      {:ok, {_name, :ok}} -> []
+      {:ok, {name, failure}} -> [{name, failure}]
+    end)
+  end
+
+  defp emitted(path) do
+    parsed = Parser.parse_file!(path)
+    {parsed, Emit.emit(parsed.program, docs: parsed.docs)}
+  end
+
+  test "the entry points are found, and every rule file is part of one" do
+    programs = programs()
+    assert Enum.all?(programs, fn {_name, path} -> File.regular?(path) end)
+
+    read =
+      for {_name, path} <- programs,
+          file <- Parser.parse_file!(path).files,
+          into: MapSet.new(),
+          do: file
+
+    all = MapSet.new(Path.wildcard(Path.join(@root, "**/*.dl")))
+
+    assert MapSet.difference(all, read) == MapSet.new()
+  end
+
+  test "includes are walked as argus walks them" do
+    assert failures(fn path ->
+             mine = Parser.parse_file!(path).files
+             theirs = for {_spelled, file} <- Argus.Dl.Program.program_files(path), do: file
+             if mine == theirs, do: :ok, else: {mine -- theirs, theirs -- mine}
+           end) == []
+  end
+
+  test "a written program reads back as the IR it was written from" do
+    assert failures(fn path ->
+             {parsed, text} = emitted(path)
+             again = Parser.parse_string!(text)
+
+             cond do
+               again.program != parsed.program -> :program_differs
+               again.docs != parsed.docs -> :docs_differ
+               true -> :ok
+             end
+           end) == []
+  end
+
+  test "a written program holds no include, and keeps argus's layout" do
+    assert failures(fn path ->
+             {_parsed, text} = emitted(path)
+             lines = String.split(text, "\n")
+
+             cond do
+               Enum.any?(lines, &String.starts_with?(&1, ".include")) -> :includes
+               # Inside a component every line is indented, and outside it none is
+               # but a rule's body.
+               not layout?(lines, :top) -> :layout
+               true -> :ok
+             end
+           end) == []
+  end
+
+  defp layout?([], state), do: state == :top
+  defp layout?([".comp " <> _ | rest], :top), do: layout?(rest, :component)
+  defp layout?(["}" | rest], :component), do: layout?(rest, :top)
+  defp layout?(["" | rest], state), do: layout?(rest, state)
+  defp layout?(["  " <> _ | rest], state), do: layout?(rest, state)
+  defp layout?([_ | rest], :top), do: layout?(rest, :top)
+  defp layout?([_ | _], :component), do: false
+
+  describe "against FlowLog" do
+    @describetag :flowlog
+    @describetag :tmp_dir
+
+    setup do
+      {:ok, toolchain} = Argus.FlowLog.toolchain()
+      %{tool: Argus.FlowLog.Toolchain.tool(toolchain)}
+    end
+
+    test "the manifest computed from the IR is the one FlowLog reports" do
+      assert failures(fn path ->
+               {:ok, theirs} = Argus.FlowLog.manifest(path)
+               mine = Program.manifest!(Parser.parse_file!(path).program)
+
+               relations =
+                 for %{name: name, columns: columns} <- theirs.relations do
+                   %{
+                     name: name,
+                     columns:
+                       for(column <- columns, do: %{name: column["name"], type: column["type"]})
+                   }
+                 end
+
+               differing =
+                 for {what, mine, theirs} <- [
+                       {:inputs, mine.inputs, theirs.inputs},
+                       {:outputs, mine.outputs, theirs.outputs},
+                       {:limits, mine.limits, theirs.limitsize},
+                       {:relations, mine.relations, relations}
+                     ],
+                     mine != theirs,
+                     do: {what, mine -- theirs, theirs -- mine}
+
+               if differing == [], do: :ok, else: differing
+             end) == []
+    end
+
+    test "FlowLog plans a written program as it plans the original", %{tool: tool, tmp_dir: dir} do
+      assert failures(fn path ->
+               name = Path.basename(path, ".dl")
+               {_parsed, text} = emitted(path)
+               written = Path.join(dir, name <> ".dl")
+               File.write!(written, text)
+
+               original = plan(tool, path, Path.join(dir, name <> ".original.plan"))
+               emitted = plan(tool, written, Path.join(dir, name <> ".emitted.plan"))
+
+               if original == emitted,
+                 do: :ok,
+                 else: {:plans_differ, differing_keys(original, emitted)}
+             end) == []
+    end
+
+    test "a plan moves when a rule does", %{tool: tool, tmp_dir: dir} do
+      program = fn constant ->
+        """
+        .decl edge(f: symbol, t: symbol) mutable
+        .input edge
+        .decl out(t: symbol)
+        .output out
+        out(t) :- edge("#{constant}", t).
+        """
+      end
+
+      plans =
+        for {name, source} <- [
+              one: program.("a"),
+              same: "// Again.\n" <> program.("a"),
+              other: program.("b")
+            ] do
+          path = Path.join(dir, "#{name}.dl")
+          File.write!(path, source)
+          plan(tool, path, Path.join(dir, "#{name}.plan"))
+        end
+
+      assert [one, same, other] = plans
+      assert one == same
+      assert one != other
+    end
+  end
+
+  # FlowLog's plan of the program at `path`, as the generic engine keeps it:
+  # the engine plans as it starts and answers once the plan is written, so
+  # nothing is solved. The plan is compared as a value, since the order of
+  # its keys differs between runs.
+  defp plan(tool, path, cache) do
+    # An engine that finds a plan at `cache` loads it and plans nothing.
+    File.rm(cache)
+    refute File.exists?(cache)
+
+    port =
+      Port.open({:spawn_executable, tool}, [
+        :binary,
+        :nouse_stdio,
+        :exit_status,
+        {:packet, 4},
+        args: [
+          "serve",
+          "--program",
+          path,
+          "--digest",
+          "plan",
+          "--plan-cache",
+          cache,
+          "--workers",
+          "1"
+        ]
+      ])
+
+    Port.command(port, :json.encode(%{op: "hello"}))
+
+    receive do
+      {^port, {:data, reply}} ->
+        Port.close(port)
+        assert %{"ok" => true} = :json.decode(reply)
+        cache |> File.read!() |> :json.decode()
+
+      {^port, {:exit_status, status}} ->
+        flunk("the engine exited with status #{status} planning #{path}")
+    after
+      60_000 ->
+        Port.close(port)
+        flunk("the engine did not answer planning #{path}")
+    end
+  end
+
+  defp differing_keys(one, other) when is_map(one) and is_map(other) do
+    for key <- Enum.uniq(Map.keys(one) ++ Map.keys(other)), one[key] != other[key], do: key
+  end
+end
