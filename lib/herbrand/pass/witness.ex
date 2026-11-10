@@ -376,10 +376,16 @@ defmodule Herbrand.Pass.Witness do
 
   # The head's value, from the rule's body read without witnesses. A
   # witness that is computed must still have a value for the rule to
-  # derive anything, so each is bound here too.
+  # derive anything, so each is held to one here: an expression equals
+  # itself where it has a value, and holds nowhere else. (A variable
+  # bound to it would say the same, and be a variable nothing reads.)
   defp value_rule(rule, head, head_args, shape, valued) do
     witnesses = at(head_args, shape.witnesses)
-    {_args, bound, _taken} = bind(witnesses, "witness", rule, [])
+
+    bound =
+      for %struct{} = computed <- witnesses,
+          struct not in [IR.Var, IR.Int, IR.Str, IR.Bool],
+          do: %IR.Compare{op: :eq, left: computed, right: computed}
 
     unnamed(
       %{

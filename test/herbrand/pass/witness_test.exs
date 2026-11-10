@@ -130,13 +130,13 @@ defmodule Herbrand.Pass.WitnessTest do
     end
   end
 
-  test "a computed witness is bound where the value is derived, so that it must have one" do
+  test "a computed witness is held to a value where the value is derived, naming no variable" do
     text = lowered(@far, witness: %{"far" => ["n", "id"]})
 
     assert text =~ """
            far__value(k, y, 5) :-
              e(k, y, _),
-             witness = strlen(y).
+             strlen(y) = strlen(y).
 
            far__found(k, y, strlen(y), id) :-
              e(k, y, id),
@@ -219,12 +219,11 @@ defmodule Herbrand.Pass.WitnessTest do
         .input w
         .decl lo(x: symbol, v: min<number>, why: symbol)
         .output lo
-        lo(x, value + 1, cat(x, "!")) :- w(x, value), w(_, witness), witness < 9.
+        lo(x, value + 1, cat(x, "!")) :- w(x, value).
         """,
         witness: %{"lo" => ["why"]}
       )
 
-    assert text =~ ~s|witness1 = cat(x, "!")|
     assert text =~ "value1 = value + 1,\n  lo__value(x, value1)."
   end
 
