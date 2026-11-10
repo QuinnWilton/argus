@@ -209,15 +209,19 @@ defmodule Argus.Corpus do
   defp load_sets!(path) do
     unless File.regular?(path), do: raise(SetsError, path: path, reason: "no such file")
 
-    sets =
+    # The script's own failure is the reason, not this function's.
+    evaluated =
       try do
         {sets, _bindings} = Code.eval_file(path)
-        sets
+        {:ok, sets}
       rescue
-        error ->
-          raise SetsError,
-            path: path,
-            reason: "it does not evaluate (#{Exception.message(error)})"
+        error -> {:error, Exception.message(error)}
+      end
+
+    sets =
+      case evaluated do
+        {:ok, sets} -> sets
+        {:error, why} -> raise SetsError, path: path, reason: "it does not evaluate (#{why})"
       end
 
     unless is_list(sets) and Enum.all?(sets, &set?/1) do
