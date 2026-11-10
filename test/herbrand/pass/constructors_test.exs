@@ -46,6 +46,44 @@ defmodule Herbrand.Pass.ConstructorsTest.Pairs do
   output one
 end
 
+defmodule Herbrand.Pass.ConstructorsTest.Never do
+  @moduledoc false
+  use Herbrand.Rules
+
+  type shape :: circle(r: number) | dot()
+
+  relation n(x: number), mode: :mutable
+  input n
+  relation same(x: number)
+  relation other(x: number)
+  relation apart(x: number)
+  relation kept(x: number)
+
+  rule same(x) do
+    n(x)
+    v = {:dot}
+    v != {:dot}
+  end
+
+  rule other(x) do
+    n(x)
+    {:dot} = {:circle, x}
+  end
+
+  rule apart(x) do
+    n(x)
+    v = {:dot}
+    v != {:circle, 1}
+  end
+
+  rule kept(x), do: n(x)
+
+  output same
+  output other
+  output apart
+  output kept
+end
+
 defmodule Herbrand.Pass.ConstructorsTest do
   @moduledoc """
   `Herbrand.Pass.Constructors`: what union values and lists are
@@ -336,6 +374,28 @@ defmodule Herbrand.Pass.ConstructorsTest do
 
       plain = Herbrand.Conformance.program(hd(Herbrand.Conformance.cases([:recursion])))
       assert Pass.lower(plain, :flowlog) == plain
+    end
+
+    @tag :flowlog
+    @tag :tmp_dir
+    test "leaves out a rule whose terms of constants can never agree", %{tmp_dir: dir} do
+      text = lowered(Herbrand.Pass.ConstructorsTest.Never)
+
+      # No comparison of constants is written for an engine to fold away.
+      refute text =~ "\nsame("
+      refute text =~ "\nother("
+      assert rule(text, "apart(") == "apart(x) :-\n  n(x)."
+
+      # An output nothing derives is one an engine may not write, and is
+      # read back with no rows.
+      program = Link.link!(Herbrand.Pass.ConstructorsTest.Never)
+      inputs = %{"n" => [[1], [2]]}
+
+      expected =
+        {:ok, %{"same" => [], "other" => [], "apart" => [[1], [2]], "kept" => [[1], [2]]}}
+
+      assert Engines.reference(program, inputs) == expected
+      assert Engines.flowlog(program, inputs, dir) == expected
     end
 
     test "is refused for an input that holds a value" do

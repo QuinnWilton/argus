@@ -610,7 +610,8 @@ defmodule Herbrand.Pass.Constructors do
   # The rule with every variable that an equality gives a term for its
   # value replaced by the term, and every equality of two terms or two
   # tuples that hold terms taken field by field. `:never` for a rule
-  # with an equality of two terms of different shapes.
+  # with an equality of two terms of different shapes, or an inequality
+  # of one term of constants with itself.
   defp settle(%IR.Rule{heads: [head], body: body} = rule) do
     case Enum.reduce_while(body, [], &split/2) do
       :never ->
@@ -652,6 +653,24 @@ defmodule Herbrand.Pass.Constructors do
       end
     else
       {:cont, [compare | acc]}
+    end
+  end
+
+  # Two terms of constants are two values or one, whatever their ids: an
+  # inequality of two says nothing, and of one never holds. The rule is
+  # then left out, not given a comparison of constants to fail: an
+  # engine folds one away, and with it an output that no other rule
+  # derives.
+  defp split(%IR.Compare{op: :ne, left: left, right: right} = compare, acc) do
+    cond do
+      not (IR.holds_term?(left) and Normal.ground?(left) and Normal.ground?(right)) ->
+        {:cont, [compare | acc]}
+
+      left == right ->
+        {:halt, :never}
+
+      true ->
+        {:cont, acc}
     end
   end
 
@@ -1046,17 +1065,6 @@ defmodule Herbrand.Pass.Constructors do
         {right, state} = counted(right, state)
 
         cond do
-          # Two terms of constants are two values or one, whatever their
-          # ids: a comparison that holds says nothing, and one that does
-          # not is of two equal numbers.
-          op == :ne and ground?(left) and ground?(right) and IR.holds_term?(left) ->
-            if left == right do
-              zero = %IR.Int{value: 0}
-              {[%IR.Compare{op: :ne, left: zero, right: zero}], state}
-            else
-              {[], state}
-            end
-
           op in [:eq, :ne] and (IR.holds_term?(left) or IR.holds_term?(right)) ->
             compared(compare, left, right, state)
 
