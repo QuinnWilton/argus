@@ -237,21 +237,35 @@ defmodule Herbrand.Dl.Printer do
   end
 
   @doc """
-  Writes program text that includes nothing as a module, resolving its
-  atoms within itself. Takes `print/2`'s `:module`, and `:file` as
-  `Herbrand.Dl.Parser.parse_string!/2` does.
+  Writes program text as a module, resolving its atoms within itself:
+  what it includes is named and not read. Takes `print/2`'s `:module`
+  and `:include`, and `:file` as `Herbrand.Dl.Parser.parse_string!/2`
+  does.
   """
   @spec print_string(String.t(), keyword()) :: Printed.t()
   def print_string(source, opts) do
     parsed = Parser.parse_string!(source, Keyword.take(opts, [:file]) ++ [includes: :keep])
 
+    # What the text includes is named and not read, so it declares
+    # nothing here. A type of no name stands where each include stood,
+    # so that every statement keeps its id.
+    alone =
+      Enum.map(parsed.program.statements, fn
+        %IR.Include{} -> %IR.TypeDecl{name: "", kind: :alias, type: :symbol}
+        statement -> statement
+      end)
+
     declarations =
-      for {id, names} <- Program.declarations(parsed.program), into: %{} do
+      for {id, names} <- Program.declarations(%IR.Program{statements: alone}), into: %{} do
         {id,
          for({name, {:ok, fields}} <- names, into: %{}, do: {name, Enum.map(fields, & &1.name)})}
       end
 
-    print(parsed, module: Keyword.fetch!(opts, :module), declarations: declarations)
+    print(parsed,
+      module: Keyword.fetch!(opts, :module),
+      declarations: declarations,
+      include: Keyword.get(opts, :include)
+    )
   end
 
   defp format(text, file), do: text |> IO.iodata_to_binary() |> format(file, 4)
