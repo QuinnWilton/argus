@@ -272,12 +272,26 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule timeout_chain_inferred(from, to), do: request_chain_inferred(from: from, to: to)
 
   @doc """
-  The first call in handle_call on a shortest chain to `to`. Anchor at the call site
-  rather than the shared function head; the relation key selects the earliest site.
-  """
-  relation chain_site(from: symbol, to: symbol, site: instr_id)
+  The call in handle_call that starts a shortest chain to `to`: one site for each
+  pair, the earliest in the function of the calls that start one. Anchor at the call
+  site rather than the shared function head.
 
-  rule chain_site(from, to, id) do
+  An instruction's ID is its function's and its index in the function
+  (`"M:f/a#idx"`), and an index is written without padding, so of the sites of one
+  function the shorter ID is the earlier and two of one length are in the order of
+  their text. `len` and `site` are the witnesses in that order. (The index as a
+  number is `instruction`'s, which no rule program reads, and `site_block`'s, which
+  has a row for some of these calls only.)
+  """
+  relation chain_site(
+             from: symbol,
+             to: symbol,
+             depth: min(number),
+             len: witness(number),
+             site: witness(instr_id)
+           )
+
+  rule chain_site(from: from, to: to, depth: d, len: strlen(id), site: id) do
     nested_call_chain(from, to, d)
     handle_call_function(from, h)
     site_request(func: h, site: id, mod: mid, tag: request)
@@ -296,7 +310,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   """
   relation chain_at(from: symbol, to: symbol, site: instr_id), prefer: [by: [:from, :to]]
 
-  rule chain_at(from, to, id), do: chain_site(from, to, id)
+  rule chain_at(from, to, id), do: chain_site(from: from, to: to, site: id)
   rule chain_at(from, to, ""), tier: 1, do: nested_call_chain(from: from, to: to)
 
   # Each chain at its first call, "tag" when a hop on it exists only by
