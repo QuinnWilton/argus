@@ -119,8 +119,16 @@ defmodule Herbrand.Conformance.Cases do
           .decl nested(x: symbol, id: uint64)
           .output nested
           nested(x, id) :- s(x), id = hash(hash(x), "").
+          .decl small(a: int8, b: uint8, c: int16, d: uint16, e: uint32) mutable
+          .input small
+          .decl narrow(a: int8, id: uint64)
+          .output narrow
+          narrow(a, id) :- small(a, b, c, d, e), id = hash(a, b, c, d, e).
           """,
-        %{"s" => [["ctx"], ["é"], [""]]},
+        %{
+          "s" => [["ctx"], ["é"], [""]],
+          "small" => [[-128, 255, -32_768, 65_535, 4_294_967_295], [1, 1, 1, 1, 1]]
+        },
         {:ok,
          %{
            "known" => [[5_487_416_791_946_292_471]],
@@ -134,7 +142,12 @@ defmodule Herbrand.Conformance.Cases do
                for x <- ["ctx", "é", ""],
                    do: [x, hash.([18_446_744_073_709_551_615, -9_223_372_036_854_775_808, x])]
              ),
-           "nested" => Enum.sort(for x <- ["ctx", "é", ""], do: [x, hash.([hash.([x]), ""])])
+           "nested" => Enum.sort(for x <- ["ctx", "é", ""], do: [x, hash.([hash.([x]), ""])]),
+           # A number hashes by its value, whatever the width of its column.
+           "narrow" => [
+             [-128, hash.([-128, 255, -32_768, 65_535, 4_294_967_295])],
+             [1, hash.([1, 1, 1, 1, 1])]
+           ]
          }}
       )
     ]

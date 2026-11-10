@@ -543,6 +543,40 @@ defmodule Herbrand.Conformance.Values do
     output again
   end
 
+  defmodule Flags do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Values.Base
+
+    type flag :: set(on: bool) | unset()
+
+    relation held(x: number, flag: flag)
+    relation on(x: number)
+    relation same(x: number, y: number)
+
+    rule held(x, {:set, true}) do
+      n(x)
+      x < 2
+    end
+
+    rule held(x, {:set, false}) do
+      n(x)
+      x > 1
+    end
+
+    rule on(x), do: held(x, {:set, true})
+
+    rule same(x, y) do
+      held(x, f)
+      held(y, f)
+      x < y
+    end
+
+    output on
+    output same
+  end
+
   defmodule Forward do
     @moduledoc false
     use Herbrand.Rules
@@ -1040,6 +1074,14 @@ defmodule Herbrand.Conformance.Values do
            "unpacked" => [["m", "rows"]],
            "again" => [["m", [{3, "cols"}, {3, "cols"}]]]
          }}
+      ),
+      c(
+        "a constructor's field may be a boolean",
+        ~w[value.union boolean.values],
+        [:boolean],
+        Flags,
+        @three,
+        {:ok, %{"on" => [[1]], "same" => [[2, 3]]}}
       ),
       c(
         "a record names a list declared after it, whose elements hold the record",
