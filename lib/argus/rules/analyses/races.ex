@@ -753,19 +753,12 @@ defmodule Argus.Rules.Analyses.Races do
   The site a pair's operation is reported at in the function where it
   meets: the operation, or the call to the accessor holding it.
   """
-  relation reported_at(func: func_id, operation: instr_id, site: instr_id)
+  relation reported_at(func: func_id, operation: instr_id, site: instr_id),
+    prefer: [by: [:func, :operation]]
 
   rule reported_at(f, op, c), do: accessor_call(f, op, c)
-
-  rule reported_at(f, op, op) do
-    rows.meets(f: f, c: op)
-    not accessor_call(func: f, operation: op)
-  end
-
-  rule reported_at(f, op, op) do
-    rows.meets(f: f, a: op)
-    not accessor_call(func: f, operation: op)
-  end
+  rule reported_at(f, op, op), tier: 1, do: rows.meets(f: f, c: op)
+  rule reported_at(f, op, op), tier: 1, do: rows.meets(f: f, a: op)
 
   @doc """
   The read controls or supplies the write on one row in `func`. Use shared `EtsTable`
