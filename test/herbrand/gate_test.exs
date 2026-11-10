@@ -18,6 +18,8 @@ defmodule Herbrand.GateTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Program
 
+  import Herbrand.Test.Plan, only: [plan: 3, differing_keys: 2]
+
   @root Path.expand("../../priv/dl", __DIR__)
   @stages ~w[stage0 points_to points_to_selective points_to_field_insensitive values values_unknown]
 
@@ -186,54 +188,5 @@ defmodule Herbrand.GateTest do
       assert one == same
       assert one != other
     end
-  end
-
-  # FlowLog's plan of the program at `path`, as the generic engine keeps it:
-  # the engine plans as it starts and answers once the plan is written, so
-  # nothing is solved. The plan is compared as a value, since the order of
-  # its keys differs between runs.
-  defp plan(tool, path, cache) do
-    # An engine that finds a plan at `cache` loads it and plans nothing.
-    File.rm(cache)
-    refute File.exists?(cache)
-
-    port =
-      Port.open({:spawn_executable, tool}, [
-        :binary,
-        :nouse_stdio,
-        :exit_status,
-        {:packet, 4},
-        args: [
-          "serve",
-          "--program",
-          path,
-          "--digest",
-          "plan",
-          "--plan-cache",
-          cache,
-          "--workers",
-          "1"
-        ]
-      ])
-
-    Port.command(port, :json.encode(%{op: "hello"}))
-
-    receive do
-      {^port, {:data, reply}} ->
-        Port.close(port)
-        assert %{"ok" => true} = :json.decode(reply)
-        cache |> File.read!() |> :json.decode()
-
-      {^port, {:exit_status, status}} ->
-        flunk("the engine exited with status #{status} planning #{path}")
-    after
-      60_000 ->
-        Port.close(port)
-        flunk("the engine did not answer planning #{path}")
-    end
-  end
-
-  defp differing_keys(one, other) when is_map(one) and is_map(other) do
-    for key <- Enum.uniq(Map.keys(one) ++ Map.keys(other)), one[key] != other[key], do: key
   end
 end

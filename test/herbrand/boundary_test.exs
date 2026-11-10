@@ -40,7 +40,15 @@ defmodule Herbrand.BoundaryTest do
   test "the modules under Herbrand are found" do
     modules = herbrand_modules()
 
-    for module <- [Herbrand.IR, Herbrand.Dl.Parser, Herbrand.FlowLog.Emit, Herbrand.Program],
+    for module <- [
+          Herbrand.IR,
+          Herbrand.Dl.Parser,
+          Herbrand.Dl.Printer,
+          Herbrand.FlowLog.Emit,
+          Herbrand.Program,
+          Herbrand.Rules,
+          Herbrand.Link
+        ],
         do: assert(module in modules)
   end
 
