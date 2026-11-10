@@ -702,14 +702,10 @@ defmodule Argus.Rules.Analyses.Startup do
   A receiving function with no such site of its own is anchored at the
   function, its site empty.
   """
-  relation receive_site_or_empty(func: func_id, site: instr_id)
+  relation receive_site_or_empty(func: func_id, site: instr_id), prefer: [by: [:func]]
 
   rule receive_site_or_empty(f, id), do: receive_site(f, id)
-
-  rule receive_site_or_empty(f, "") do
-    reads_socket_without_timeout(f)
-    not receive_site(func: f)
-  end
+  rule receive_site_or_empty(f, ""), tier: 1, do: reads_socket_without_timeout(f)
 
   @doc """
   Report once per receiving function with reaching inits as evidence. Use init's
