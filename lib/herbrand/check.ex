@@ -347,7 +347,16 @@ defmodule Herbrand.Check do
     {entries, facts, fold_faults} = fold(entries, facts, ctx)
 
     live = live(entries, facts, io)
-    state = %{entries: entries, facts: facts, io: io, live: live, relations: relations}
+
+    state = %{
+      entries: entries,
+      facts: facts,
+      io: io,
+      live: live,
+      relations: relations,
+      values: types
+    }
+
     recursions = recursions(state)
     variables = variables(flat.rules)
 
@@ -1424,6 +1433,27 @@ defmodule Herbrand.Check do
           fault = exchange(role, relation),
           do: diagnostic(:error, fault, origin, ctx)
 
+    # An output's values are read back from their constructors' rows,
+    # which an engine writes as it writes any: strings and numbers.
+    unwritten =
+      for {%{name: name, columns: columns}, _statement, origin} <- outputs,
+          column <- columns,
+          {constructor, field} <- [boolean_field(column.data, state.values, %{})] do
+        fault = %{
+          code: "H023",
+          message:
+            "output relation `#{name}` holds values of `#{Types.name(column.data)}`, and the " <>
+              "constructor `#{constructor}` they reach has a boolean field, `#{field}`",
+          at: {[], name},
+          notes: [
+            "an engine that holds a value as an id writes an output's values as their " <>
+              "constructors' rows, and exchanges rows of strings and numbers"
+          ]
+        }
+
+        diagnostic(:error, fault, origin, ctx)
+      end
+
     files =
       outputs
       |> Enum.group_by(fn {relation, output, _origin} -> output_file(relation, output) end)
@@ -1442,6 +1472,7 @@ defmodule Herbrand.Check do
     modes ++
       valued ++
       exchanged ++
+      unwritten ++
       files ++
       none(inputs, "input", "reads no input relation") ++
       none(outputs, "output", "derives no output relation") ++
@@ -1594,6 +1625,38 @@ defmodule Herbrand.Check do
 
     keywords ++ selves ++ shared
   end
+
+  # The first boolean field among the constructors a type's values
+  # reach, as `{constructor, field}`, or `nil`.
+  defp boolean_field({:union, name} = type, values, seen) when not is_map_key(seen, type) do
+    seen = Map.put(seen, type, true)
+
+    values.constructors
+    |> Enum.sort()
+    |> Enum.find_value(fn
+      {_key, %{type: {:union, ^name}, name: constructor, fields: fields}} ->
+        Enum.find_value(fields, fn
+          %{data: :bool, name: field} -> {constructor, field}
+          %{data: data} -> boolean_field(data, values, seen)
+        end)
+
+      _other ->
+        nil
+    end)
+  end
+
+  defp boolean_field({:list, name} = type, values, seen) when not is_map_key(seen, type) do
+    case values.lists do
+      %{^type => %{data: :bool}} -> {name, "head"}
+      %{^type => %{data: data}} -> boolean_field(data, values, Map.put(seen, type, true))
+      _unknown -> nil
+    end
+  end
+
+  defp boolean_field({:tuple, types}, values, seen),
+    do: Enum.find_value(types, &boolean_field(&1, values, seen))
+
+  defp boolean_field(_other, _values, _seen), do: nil
 
   defp output_file(relation, %IR.Output{params: params}) do
     case List.keyfind(params, "filename", 0) do

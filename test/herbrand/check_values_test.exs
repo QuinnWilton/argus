@@ -646,6 +646,43 @@ defmodule Herbrand.CheckValuesTest do
       assert codes(program(types, more)) == []
     end
 
+    test "an output whose values reach a boolean field is refused for an engine alone" do
+      types = [
+        %IR.TypeDecl{
+          name: "flag",
+          kind: :alias,
+          type: {:union, [{"set", [{"on", :bool}]}, {"unset", []}]}
+        },
+        %IR.TypeDecl{name: "flags", kind: :alias, type: {:list, {:named, "flag"}, nil}}
+      ]
+
+      more = [
+        %IR.Relation{name: "held", fields: [%IR.Field{name: "v", type: {:named, "flags"}}]},
+        %IR.Output{relation: "held"},
+        %IR.Rule{
+          heads: [
+            %IR.Atom{
+              relation: "held",
+              args: [
+                %IR.Cons{
+                  head: %IR.Construct{constructor: "set", args: [%IR.Bool{value: true}]},
+                  tail: %IR.Nil{}
+                }
+              ]
+            }
+          ],
+          body: [%IR.Atom{relation: "n", args: [%IR.Wildcard{}]}]
+        }
+      ]
+
+      assert codes(program(types, more)) == []
+      assert codes(program(types, more), interface: true) == ["H023"]
+
+      # The same values in a relation no engine writes are no fault.
+      kept = Enum.reject(more, &is_struct(&1, IR.Output))
+      assert codes(program(types, kept), interface: true) == []
+    end
+
     test "an input that holds values is refused for an engine alone" do
       types = [%IR.TypeDecl{name: "shape", kind: :alias, type: {:union, [{"dot", []}]}}]
 
