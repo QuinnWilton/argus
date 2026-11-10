@@ -85,9 +85,15 @@ defmodule Herbrand.ReferencePropertyTest do
     end
   end
 
+  # Each run starts an engine of its own. Ten minutes hold the default
+  # runs many times over; a run count asked for (`HERBRAND_PROPERTY_RUNS`)
+  # is given half a second a run on top, which a busy machine needs.
+  @flowlog_timeout 600_000 +
+                     500 * String.to_integer(System.get_env("HERBRAND_PROPERTY_RUNS", "0"))
+
   @tag :flowlog
   @tag :tmp_dir
-  @tag timeout: 600_000
+  @tag timeout: @flowlog_timeout
   property "the reference engine equals FlowLog's generic engine", %{tmp_dir: dir} do
     check all(%{program: program, inputs: inputs} <- Generate.program(), max_runs: runs(60)) do
       run = Path.join(dir, Integer.to_string(System.unique_integer([:positive])))
