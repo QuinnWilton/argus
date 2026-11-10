@@ -236,20 +236,15 @@ defmodule Argus.Rules.Clientlib.Tables do
   rule known_table(n, k, t), do: site_table(n, k, t)
 
   @doc "The tables operation (or creation site) `id` may touch."
-  relation ets_table(id: instr_id, kind: symbol, ident: symbol)
+  relation ets_table(id: instr_id, kind: symbol, ident: symbol), prefer: [by: [:id]]
 
   rule ets_table(id, k, t), do: known_table(id, k, t)
 
-  relation has_known_table(id: instr_id)
-
-  rule has_known_table(id), do: known_table(id: id)
-
   # Nothing better: the map field of a parameter it was read under.
-  rule ets_table(id, "field", mod <> " " <> path) do
+  rule ets_table(id, "field", mod <> " " <> path), tier: 1 do
     ets_table_path(id: id, source: "param", path: path)
     path != ""
     ets_operation(id: id, func: f)
-    not has_known_table(id)
     function_def(func: f, mod: mod)
   end
 
