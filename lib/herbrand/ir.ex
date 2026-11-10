@@ -166,16 +166,21 @@ defmodule Herbrand.IR do
     the relation is declared for programs other than the project's own,
     so that no program of the project reading it is not a fault and its
     columns' types are not the project's alone to change; FlowLog's text
-    has no word for it.
+    has no word for it. `shared` says the relation is declared once for
+    the program that derives it and for the programs that read what
+    that one wrote: in a program that derives it, it is as any derived
+    relation, and in one that does not, the linker makes it an input
+    (`Herbrand.Link`).
     """
     @enforce_keys [:name, :fields]
-    defstruct [:name, :fields, mode: nil, library: false]
+    defstruct [:name, :fields, mode: nil, library: false, shared: false]
 
     @type t :: %__MODULE__{
             name: String.t(),
             fields: [Herbrand.IR.Field.t()],
             mode: Herbrand.IR.mode() | nil,
-            library: boolean()
+            library: boolean(),
+            shared: boolean()
           }
   end
 

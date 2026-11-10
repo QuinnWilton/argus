@@ -61,7 +61,10 @@ defmodule Herbrand.SurfaceGateTest do
     printed: printed
   } do
     assert length(printed) == length(Path.wildcard(Path.join(Surface.root(), "**/*.dl")))
-    assert length(printed) == length(Argus.Rules.modules())
+    # A file for each module, and one more for each further way a
+    # module links (a shared relation's declaration).
+    assert length(printed) == length(Argus.Rules.tree())
+    assert length(printed) >= length(Argus.Rules.modules())
     assert for(unit <- printed, unit.renamed != [], do: {unit.file, unit.renamed}) == []
 
     {formatter, _binding} = Code.eval_file(".formatter.exs")

@@ -90,7 +90,73 @@ defmodule Herbrand.FlowLog.EmitTest do
     include Herbrand.FlowLog.EmitTest.Reads
   end
 
+  defmodule Graph do
+    use Herbrand.Rules
+
+    relation raw(from: symbol, to: symbol), mode: :mutable
+    input raw
+
+    @doc "Derived once, by the program that writes it."
+    relation link(from: symbol, to: symbol), shared: true
+    relation hops(from: symbol, n: number), shared: true
+  end
+
+  defmodule Derives do
+    use Herbrand.Rules
+
+    include Herbrand.FlowLog.EmitTest.Graph
+
+    relation seen(from: symbol)
+    rule seen(f), do: raw(f, _)
+
+    rule link(f, t), do: raw(f, t)
+    output link, file: "link.facts"
+
+    rule hops(f, n) do
+      seen(f)
+      n = count(raw(from: f))
+    end
+
+    output hops, file: "hops.facts"
+  end
+
+  defmodule Common do
+    use Herbrand.Rules
+
+    include Herbrand.FlowLog.EmitTest.Graph
+
+    relation ends(node: symbol)
+    rule ends(t), do: link(_, t)
+  end
+
+  defmodule ReadsLinks do
+    use Herbrand.Rules
+
+    include Herbrand.FlowLog.EmitTest.Common
+    output ends
+  end
+
+  defmodule ReadsHops do
+    use Herbrand.Rules
+
+    include Herbrand.FlowLog.EmitTest.Graph
+
+    relation busy(from: symbol)
+
+    rule busy(f) do
+      hops(f, n)
+      n > 3
+    end
+
+    output busy
+  end
+
   @paths %{
+    Graph => "shared/graph.dl",
+    Derives => "derives.dl",
+    Common => "lib/common.dl",
+    ReadsLinks => "reads_links.dl",
+    ReadsHops => "reads_hops.dl",
     Edges => "edges.dl",
     Lib => "lib/walk.dl",
     Walks => "programs/walks.dl",
@@ -330,10 +396,105 @@ defmodule Herbrand.FlowLog.EmitTest do
       assert {"lib/walk.dl", ".include " <> _} = List.keyfind(files, "lib/walk.dl", 0)
     end
 
-    test "refuses a module two programs link differently" do
-      assert_raise ArgumentError, ~r/Reads links differently in two programs/, fn ->
-        Emit.files([Link.trace!(Narrow), Link.trace!(Wide)], path: &path/1)
+    test "writes a module two programs link differently once for each" do
+      files = Map.new(Emit.files([Link.trace!(Narrow), Link.trace!(Wide)], path: &path/1))
+
+      # As many programs link it each way: the first keeps the module's
+      # path, and the other's file is named for its program.
+      assert files["reads.dl"] =~ "edge(f)."
+      assert files["reads.for_wide.dl"] =~ "edge(f, _, _, _)."
+      assert files["narrow.dl"] =~ ~s(.include "reads.dl"\n)
+      assert files["wide.dl"] =~ ~s(.include "reads.for_wide.dl"\n)
+      assert map_size(files) == 5
+    end
+
+    test "writes a shared relation as an input for its readers and beside the rules that derive it" do
+      linked = Enum.map([Derives, ReadsLinks, ReadsHops], &Link.trace!/1)
+      files = Map.new(Emit.files(linked, path: &path/1))
+
+      # Most programs read the relations: theirs is the module's own file.
+      assert files["shared/graph.dl"] == """
+             .decl raw(from: symbol, to: symbol) mutable
+             .input raw
+             .decl link(from: symbol, to: symbol) mutable
+             .input link
+             .decl hops(from: symbol, n: number) mutable
+             .input hops
+             """
+
+      # The program that derives them declares each where it first
+      # derives it, and its file of the module holds what is left.
+      assert files["shared/graph.for_derives.dl"] == """
+             .decl raw(from: symbol, to: symbol) mutable
+             .input raw
+             """
+
+      assert files["derives.dl"] == """
+             .include "shared/graph.for_derives.dl"
+             .decl seen(from: symbol)
+
+             seen(f) :-
+               raw(f, _).
+             .decl link(from: symbol, to: symbol)
+
+             link(f, t) :-
+               raw(f, t).
+             .output link(filename="link.facts")
+             .decl hops(from: symbol, n: number)
+
+             hops(f, n) :-
+               seen(f),
+               n = count : raw(f, _).
+             .output hops(filename="hops.facts")
+             """
+
+      # A module that includes it has one file while every program that
+      # links it reads the same form.
+      assert files["lib/common.dl"] =~ ~s(.include "../shared/graph.dl"\n)
+      assert files["reads_hops.dl"] =~ ~s(.include "shared/graph.dl"\n)
+
+      assert Enum.sort(Map.keys(files)) == [
+               "derives.dl",
+               "lib/common.dl",
+               "reads_hops.dl",
+               "reads_links.dl",
+               "shared/graph.dl",
+               "shared/graph.for_derives.dl"
+             ]
+    end
+
+    @tag :tmp_dir
+    test "each program of shared relations reads back from its entry file as it links", %{
+      tmp_dir: dir
+    } do
+      linked = Enum.map([Derives, ReadsLinks, ReadsHops], &Link.trace!/1)
+
+      for {relative, text} <- Emit.files(linked, path: &path/1) do
+        file = Path.join(dir, relative)
+        File.mkdir_p!(Path.dirname(file))
+        File.write!(file, text)
       end
+
+      for %Link.Linked{entry: entry, program: program} <- linked do
+        read = Parser.parse_file!(Path.join(dir, path(entry))).program
+
+        # A file has no word for `shared`.
+        unshared =
+          Enum.map(program.statements, fn
+            %IR.Relation{} = relation -> %{relation | shared: false}
+            other -> other
+          end)
+
+        assert read.statements == unshared
+      end
+    end
+
+    test "an entry module keeps its own path, whichever way more programs link it" do
+      # `Common` is the entry of no program here; `Derives` is its own
+      # program's, and is alone in deriving.
+      linked = Enum.map([ReadsLinks, ReadsHops, Derives], &Link.trace!/1)
+      files = Map.new(Emit.files(linked, path: &path/1))
+      assert files["derives.dl"] =~ ~s(.include "shared/graph.for_derives.dl"\n)
     end
 
     test "refuses two modules at one path, and a program with no record of its modules" do

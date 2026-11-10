@@ -43,6 +43,8 @@ defmodule Herbrand.Program.Manifest do
   Each list is in FlowLog's order: top-level declarations as written, then
   each instance's relations, instances in the order they are made.
 
+  `published/1` names the outputs another program can read as inputs.
+
   An input's or output's column type is named as argus's engine host
   names it (`"symbol"`, `"number"`, `"int64"`); a relation's as FlowLog
   prints it (`"string"`, `"int32"`, `"(string, int32)"` for a tuple).
@@ -52,6 +54,36 @@ defmodule Herbrand.Program.Manifest do
   defstruct [:inputs, :outputs, :limits, :relations]
 
   @type io :: %{name: String.t(), file: String.t(), columns: [String.t()]}
+
+  @typedoc """
+  An output another program can read as an input: `name` is the name
+  that program's relation has (the file's name without its extension),
+  `output` the relation written here, which is usually the same.
+  """
+  @type published :: %{
+          name: String.t(),
+          output: String.t(),
+          file: String.t(),
+          columns: [String.t()]
+        }
+
+  # The extension of the file an input is read from when it names none.
+  @input_extension ".facts"
+
+  @doc """
+  The program's published relations: the outputs it writes to a file an
+  input is read from (`name.facts`), which is how one program hands a
+  relation to the programs that run after it. An input relation `name`
+  of such a program reads the file, whatever the relation that wrote it
+  is called here.
+  """
+  @spec published(t()) :: [published()]
+  def published(%__MODULE__{outputs: outputs}) do
+    for %{name: output, file: file, columns: columns} <- outputs,
+        Path.extname(file) == @input_extension do
+      %{name: Path.rootname(file), output: output, file: file, columns: columns}
+    end
+  end
 
   @type t :: %__MODULE__{
           inputs: [io()],
@@ -286,6 +318,7 @@ defmodule Herbrand.Program do
               fields: [IR.Field.t()],
               mode: IR.mode() | nil,
               library: boolean(),
+              shared: boolean(),
               id: IR.id(),
               via: [IR.id()]
             }
@@ -484,13 +517,15 @@ defmodule Herbrand.Program do
     instances = top_instances(statements)
 
     Enum.reduce(indexed, state, fn
-      {%IR.Relation{name: name, fields: fields, mode: mode, library: library}, index}, state ->
+      {%IR.Relation{name: name, fields: fields, mode: mode, library: library} = declared, index},
+      state ->
         relation = %{
           key: key(name),
           name: name,
           fields: fields,
           mode: mode,
           library: library,
+          shared: declared.shared,
           id: [index],
           via: []
         }
@@ -635,6 +670,8 @@ defmodule Herbrand.Program do
             fields: fields,
             mode: mode,
             library: library,
+            # Only a top-level relation is shared between programs.
+            shared: false,
             id: id,
             via: via
           }

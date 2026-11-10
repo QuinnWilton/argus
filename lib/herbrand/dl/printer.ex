@@ -607,7 +607,8 @@ defmodule Herbrand.Dl.Printer do
 
     mode = if mode, do: [", mode: ", inspect(mode)], else: []
     library = if relation.library, do: ", library: true", else: []
-    {relation, ["relation ", name, "(", columns, ")", mode, library, "\n"], []}
+    shared = if relation.shared, do: ", shared: true", else: []
+    {relation, ["relation ", name, "(", columns, ")", mode, library, shared, "\n"], []}
   end
 
   defp statement(%IR.TypeDecl{name: name, kind: kind, type: type} = decl, entry, ctx) do

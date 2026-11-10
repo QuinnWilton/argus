@@ -80,81 +80,222 @@ defmodule Herbrand.FlowLog.Emit do
   one. So a program's entry file, read by FlowLog with its includes, is
   the program `emit/2` writes from the linked program, give or take the
   components nothing in that program instantiates: a module's file is
-  the same file for every program, and holds a component as soon as one
-  of the programs makes an instance of it. A component none of them
-  instantiates is left out, as the linker leaves it out.
+  the same file for every program that links it one way, and holds a
+  component as soon as one of those programs makes an instance of it. A
+  component none of them instantiates is left out, as the linker leaves
+  it out.
 
-  Raises `ArgumentError` when two of the programs link one statement
-  differently (a relation it reads has other fields in one of them):
-  such a module has no one text.
+  ## A module that links two ways
+
+  A shared relation (`Herbrand.Rules`) is a derived relation in the
+  program that derives it and an input in every other, so the module
+  that declares it has one text for each: in the readers' it is declared
+  `mutable` with an `.input`, and in the deriver's it is declared
+  elsewhere, where the program derives it (`Herbrand.Link`). Such a
+  module is written once for each
+  way it links. The file at the module's own path is the one for the
+  program whose entry the module is, or else the one most programs
+  read (the first of them, among equals); each other is beside it, named
+  for the first program that reads it:
+  `shared/graph.for_reach.dl` is `Shared.Graph` as the program at
+  `reach.dl` links it. A module that includes one is itself written once
+  for each file it has to name, and a program's entry file is always at
+  its own path.
+
+  Raises `ArgumentError` when two modules would be written to one path.
   """
   @spec files([Linked.t()], [files_option()]) :: [{Path.t(), String.t()}]
   def files(linked, opts) when is_list(linked) do
     path = Keyword.fetch!(opts, :path)
     header = Keyword.get(opts, :header, fn _module -> nil end)
-    lowered = Enum.reduce(linked, %{}, &lowered/2)
+    programs = Enum.map(linked, &{&1.entry, &1.modules, lowered(&1)})
 
     modules =
       for %Linked{modules: modules} <- linked, {module, _} <- modules, uniq: true, do: module
 
-    paths = Map.new(modules, &{&1, path.(&1)})
+    forms = Enum.reduce(leaves_first(modules), %{}, &forms(&1, programs, &2))
+    paths = paths(forms, path)
 
-    case Enum.find(Enum.frequencies(Map.values(paths)), fn {_path, count} -> count > 1 end) do
-      nil -> :ok
+    files =
+      for {module, module_forms} <- forms, {form, index} <- Enum.with_index(module_forms) do
+        own = Map.fetch!(paths, {module, index})
+        included = fn child -> Map.fetch!(paths, {child, Map.fetch!(form.includes, child)}) end
+        {own, file(module, form.statements, own, included, header)}
+      end
+
+    case Enum.find(Enum.frequencies_by(files, &elem(&1, 0)), fn {_path, count} -> count > 1 end) do
+      nil -> Enum.sort(files)
       {shared, _count} -> raise ArgumentError, "more than one rule module is written to #{shared}"
     end
-
-    modules
-    |> Enum.map(fn module ->
-      {Map.fetch!(paths, module), file(module, Map.get(lowered, module, %{}), paths, header)}
-    end)
-    |> Enum.sort()
   end
 
-  # Each statement of a linked program under the module and index it was
-  # written at. Every program that holds a statement must hold the same.
-  defp lowered(%Linked{program: program, origins: %Origins{statements: origins}}, acc) do
+  # Each module's statements as one program links them, by the index
+  # each was written at: `%{module => %{index => [statement]}}`. A
+  # relation the linker made an input holds its `input` too. A
+  # declaration the linker moved is held by the module it is written in
+  # there, under `{:before, index}`: the statement, an include among
+  # them, that it is written before.
+  defp lowered(%Linked{program: program, origins: %Origins{statements: origins}, moved: moved}) do
     program.statements
     |> Enum.with_index()
-    |> Enum.reduce(acc, fn {statement, index}, acc ->
-      {module, [local]} = elem(origins, index)
+    |> Enum.reduce(%{}, fn {statement, index}, acc ->
+      {module, at} =
+        case moved do
+          %{^index => {module, local}} ->
+            {module, {:before, local}}
 
-      case acc do
-        %{^module => %{^local => ^statement}} ->
-          acc
+          _in_place ->
+            {module, [local]} = elem(origins, index)
+            {module, local}
+        end
 
-        %{^module => %{^local => _other}} ->
-          raise ArgumentError,
-                "statement #{local} of #{inspect(module)} links differently in two programs, " <>
-                  "so the module has no one text"
-
-        _new ->
-          Map.update(acc, module, %{local => statement}, &Map.put(&1, local, statement))
-      end
+      Map.update(acc, module, %{at => [statement]}, fn statements ->
+        Map.update(statements, at, [statement], &(&1 ++ [statement]))
+      end)
     end)
   end
 
-  defp lowered(%Linked{origins: nil}, _acc) do
+  defp lowered(%Linked{origins: nil}) do
     raise ArgumentError,
           "a program with no record of its modules cannot be written as their files"
   end
 
-  defp file(module, lowered, paths, header) do
-    own = Map.fetch!(paths, module)
+  # The modules with every module after the ones it includes.
+  defp leaves_first(modules) do
+    {ordered, _seen} =
+      Enum.reduce(modules, {[], %{}}, fn module, acc -> visit(module, acc) end)
 
+    Enum.reverse(ordered)
+  end
+
+  defp visit(module, {_ordered, seen} = acc) when is_map_key(seen, module), do: acc
+
+  defp visit(module, {ordered, seen}) do
+    {ordered, seen} =
+      Enum.reduce(
+        module.__herbrand__(:includes),
+        {ordered, Map.put(seen, module, true)},
+        &visit/2
+      )
+
+    {[module | ordered], seen}
+  end
+
+  # The ways `module` links, in the order programs are first found to
+  # need each: `%{statements, includes, programs}`, the statements of
+  # every program that links it this way (they differ only in the
+  # components each leaves out), which form of each included module its
+  # file names, and those programs' entries. Every included module's
+  # forms are in `forms` already.
+  defp forms(module, programs, forms) do
+    includes = module.__herbrand__(:includes)
+
+    found =
+      for {entry, modules, lowered} <- programs, is_map_key(modules, module) do
+        {entry, Map.get(lowered, module, %{})}
+      end
+
+    module_forms =
+      Enum.reduce(found, [], fn {entry, statements}, acc ->
+        named = Map.new(includes, &{&1, form_of(forms, &1, entry)})
+
+        case Enum.find_index(acc, &(&1.includes == named and agree?(&1.statements, statements))) do
+          nil ->
+            acc ++ [%{statements: statements, includes: named, programs: [entry]}]
+
+          index ->
+            List.update_at(acc, index, fn form ->
+              %{
+                form
+                | statements: Map.merge(form.statements, statements),
+                  programs: form.programs ++ [entry]
+              }
+            end)
+        end
+      end)
+
+    Map.put(forms, module, module_forms)
+  end
+
+  # Which of an included module's forms a program links.
+  defp form_of(forms, module, entry) do
+    forms |> Map.fetch!(module) |> Enum.find_index(&(entry in &1.programs))
+  end
+
+  # Two programs link a module one way when every statement both hold is
+  # the same statement, and what only one holds is a component the
+  # other makes no instance of: a declaration one of them moved out is
+  # another way.
+  defp agree?(one, other) do
+    Enum.all?(Map.keys(one) ++ Map.keys(other), fn index ->
+      case {one, other} do
+        {%{^index => statements}, %{^index => others}} -> statements == others
+        {%{^index => statements}, _left_out} -> match?([%IR.Component{}], statements)
+        {_left_out, %{^index => others}} -> match?([%IR.Component{}], others)
+      end
+    end)
+  end
+
+  # Where each form of each module is written.
+  defp paths(forms, path) do
+    for {module, module_forms} <- forms,
+        own = path.(module),
+        plain = plain(module, module_forms),
+        {form, index} <- Enum.with_index(module_forms),
+        into: %{} do
+      if index == plain do
+        {{module, index}, own}
+      else
+        label = hd(form.programs) |> path.() |> Path.rootname() |> String.replace("/", "_")
+        {{module, index}, Path.rootname(own) <> ".for_" <> label <> Path.extname(own)}
+      end
+    end
+  end
+
+  # The form at the module's own path: its own program's, else the one
+  # most programs link, the first among equals.
+  defp plain(module, forms) do
+    case Enum.find_index(forms, &(module in &1.programs)) do
+      nil ->
+        {_form, index} =
+          forms
+          |> Enum.with_index()
+          |> Enum.max_by(fn {form, index} -> {length(form.programs), -index} end)
+
+        index
+
+      index ->
+        index
+    end
+  end
+
+  defp file(module, lowered, own, included, header) do
     entries =
       module.__herbrand__(:ir).statements
       |> Enum.with_index()
-      |> Enum.flat_map(fn
-        {%IR.Include{unit: included}, index} ->
-          [{{:include_file, relative(Map.fetch!(paths, included), own)}, index}]
+      |> Enum.flat_map(fn {statement, index} ->
+        # The shared declarations the programs derive here.
+        before = for moved <- Map.get(lowered, {:before, index}, []), do: {moved, index}
 
-        {statement, index} ->
-          case lowered do
-            %{^index => linked} -> [{linked, index}]
-            # Only a component nothing instantiates is in no program.
-            _left_out when is_struct(statement, IR.Component) -> []
+        written =
+          case {statement, lowered} do
+            {%IR.Include{unit: unit}, _lowered} ->
+              [{{:include_file, relative(included.(unit), own)}, index}]
+
+            {_statement, %{^index => linked}} ->
+              Enum.map(linked, &{&1, index})
+
+            # A component nothing instantiates is in no program.
+            {%IR.Component{}, _left_out} ->
+              []
+
+            # A shared relation's declaration is written where the
+            # program derives it.
+            {%IR.Relation{}, _moved} ->
+              []
           end
+
+        before ++ written
       end)
 
     opening =

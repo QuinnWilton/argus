@@ -47,6 +47,28 @@ defmodule Herbrand.Rules do
   program instantiates over its own relations. Every relation it
   declares is a library relation, as though each said `library: true`.
 
+  ## A shared relation
+
+  One program's output is often another's input: a stage derives the
+  call graph once and writes it to a file, and every later program reads
+  that file. Such a relation is declared once, `shared: true`, in a
+  module both programs include:
+
+      defmodule Graph.Shared do
+        use Herbrand.Rules
+
+        @doc "Every call from one function to another."
+        relation call_edge(caller: symbol, callee: symbol), shared: true
+      end
+
+  It takes no `mode:` and no `input`. What it is in a program is worked
+  out as the program is linked (`Herbrand.Link`): where a rule or a fact
+  derives it, it is a derived relation; where none does, it is an input
+  of that program, declared `mutable` and read from outside, exactly as
+  though the module said so. A rule marked `extends_input: true` adds
+  rows to it and leaves it an input. Only a relation declared at the top
+  level is shared, never a component's.
+
   ## Statements
 
     * `include Some.Module` — that module's statements, in this place. The
@@ -60,8 +82,10 @@ defmodule Herbrand.Rules do
       user's own program): the project's check does not report that no
       output depends on it, and its columns keep the types they are
       declared with (`Herbrand.Nominal`), since those programs are
-      written against them. An `@doc` just before it is the relation's,
-      not a function's.
+      written against them. `shared: true` says the relation is declared
+      once for the program whose rules derive it and for the programs
+      that read what that one wrote (see "A shared relation" below). An
+      `@doc` just before it is the relation's, not a function's.
     * `type Name :: record(field: type, ...)` — a named type. A name is
       written as the program declares it: `EtsTable`, or `ets_table`.
       `type func_id :: subtype(symbol)` declares a nominal subtype: the
@@ -289,27 +313,38 @@ defmodule Herbrand.Rules do
 
   @doc """
   Declares a relation: `relation name(field: type, ...)`, with `mode:
-  :mutable` for an input that changes between solves, and `library:
-  true` for one declared for programs outside the project to read.
+  :mutable` for an input that changes between solves, `library: true`
+  for one declared for programs outside the project to read, and
+  `shared: true` for one a program derives and other programs read as
+  an input.
   """
   defmacro relation(declaration, opts \\ []) do
     env = __CALLER__
 
-    {mode, library?} =
+    {mode, library?, shared?} =
       with true <- Keyword.keyword?(opts),
-           [] <- Keyword.keys(opts) -- [:mode, :library],
+           [] <- Keyword.keys(opts) -- [:mode, :library, :shared],
            true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
            mode when mode in [nil, :mutable, :static, :append] <- Keyword.get(opts, :mode),
-           library? when is_boolean(library?) <- Keyword.get(opts, :library, false) do
-        {mode, library?}
+           library? when is_boolean(library?) <- Keyword.get(opts, :library, false),
+           shared? when is_boolean(shared?) <- Keyword.get(opts, :shared, false) do
+        {mode, library?, shared?}
       else
         _other ->
           fail(
             env,
-            "a relation's options are `mode: :mutable` (or `:static`, `:append`) and " <>
-              "`library: true`, not `#{Macro.to_string(opts)}`"
+            "a relation's options are `mode: :mutable` (or `:static`, `:append`), " <>
+              "`library: true` and `shared: true`, not `#{Macro.to_string(opts)}`"
           )
       end
+
+    if shared? and mode != nil do
+      fail(
+        env,
+        "a shared relation takes no `mode:`: it is an input, and `mutable`, in each " <>
+          "program that does not derive it"
+      )
+    end
 
     case declaration do
       {name, _meta, args} when is_atom(name) and is_list(args) ->
@@ -330,7 +365,15 @@ defmodule Herbrand.Rules do
               fail(env, "the columns of `#{name}` are written `field: type`")
           end
 
-        push(%IR.Relation{name: name, fields: fields, mode: mode, library: library?}, env,
+        push(
+          %IR.Relation{
+            name: name,
+            fields: fields,
+            mode: mode,
+            library: library?,
+            shared: shared?
+          },
+          env,
           doc: true
         )
 
@@ -580,6 +623,13 @@ defmodule Herbrand.Rules do
     case {statement, frames} do
       {%IR.Include{}, [_ | _]} ->
         fail_at(file, line, "a module cannot be included inside a component")
+
+      {%IR.Relation{shared: true, name: name}, [_ | _]} ->
+        fail_at(
+          file,
+          line,
+          "`#{name}` is declared in a component; only a top-level relation is shared"
+        )
 
       _ ->
         :ok
