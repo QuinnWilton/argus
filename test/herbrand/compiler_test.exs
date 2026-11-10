@@ -393,4 +393,100 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
       refute printed =~ "relation `heavy`"
     end)
   end
+
+  # A lint of one program (a rule may not read `weight`) and of the
+  # programs together (there may be no more than `@limit` of them).
+  @lint """
+  defmodule HerbrandFixture.Lint do
+    @behaviour Herbrand.Lint
+
+    alias Herbrand.Diagnostic
+    alias Herbrand.IR
+    alias Herbrand.Lint
+
+    @limit 1
+
+    @impl true
+    def program(%{linked: linked}) do
+      for {%IR.Rule{} = rule, index} <- Enum.with_index(linked.program.statements),
+          "weight" in Lint.reads(rule) do
+        %Diagnostic{
+          severity: :error,
+          code: "F001",
+          message: "this rule reads `weight`",
+          span: Lint.span(linked, [index], "weight"),
+          help: "read `edge`"
+        }
+      end
+    end
+
+    @impl true
+    def project(programs) when length(programs) > @limit do
+      [%Diagnostic{severity: :warning, code: "F002", message: "too many programs"}]
+    end
+
+    def project(_programs), do: []
+  end
+  """
+
+  test "a program's lints run with its check, and again when the lint changes", ctx do
+    %{peer: peer, project: project, program: program, reach: reach, rename: rename, tmp_dir: dir} =
+      ctx
+
+    lint = Path.join(dir, "lib/lint.ex")
+    File.write!(lint, rename.(@lint))
+
+    File.write!(
+      Path.join(dir, "lib/program.ex"),
+      rename.("""
+      defmodule HerbrandFixture.Reachability do
+        use Herbrand.Program, entry: HerbrandFixture.Reach, lints: [HerbrandFixture.Lint]
+      end
+
+      defmodule HerbrandFixture.Again do
+        use Herbrand.Program, entry: HerbrandFixture.Reach, lints: [HerbrandFixture.Lint]
+      end
+      """)
+    )
+
+    in_project(peer, project, fn ->
+      # Two programs, where the lint of them together allows one.
+      assert {:ok, [together], printed} = compile!()
+      assert together.message == "[F002] too many programs"
+      assert together.severity == :warning
+      assert printed =~ "warning[F002]: too many programs"
+      assert %{lints: lints, checks: 1} = Compiler.entries()[program]
+      assert [{_lint, {md5, nil}}] = Map.to_list(lints)
+      assert is_binary(md5)
+
+      # It stands, as a program's own warning does, and nothing runs again.
+      assert {:noop, [^together], ^printed} = compile!()
+      assert checks(program) == 1
+
+      # A rule the lint refuses: an error at the rule, which fails the build.
+      edit!(
+        reach,
+        String.replace(rename.(@reach), "edge(m, t)\n", "edge(m, t)\n    weight(m, _)\n")
+      )
+
+      assert {:error, [diagnostic], printed} = compile!()
+      assert diagnostic.message == "[F001] this rule reads `weight` (read `edge`)"
+      assert diagnostic.severity == :error
+      assert diagnostic.file == Path.join(File.cwd!(), "lib/reach.ex")
+      assert {11, _column} = diagnostic.position
+      assert printed =~ "error[F001]: this rule reads `weight`"
+      assert checks(program) == 2
+
+      # The lint edited, the rules as they were: every program that
+      # names it is checked again, and the lints of the programs
+      # together run again.
+      edit!(reach, rename.(@reach))
+      assert {:ok, [^together], _printed} = compile!()
+      assert checks(program) == 3
+
+      edit!(lint, String.replace(rename.(@lint), "@limit 1", "@limit 20"))
+      assert {:ok, [], ""} = compile!()
+      assert checks(program) == 4
+    end)
+  end
 end

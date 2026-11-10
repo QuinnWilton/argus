@@ -46,6 +46,20 @@ defmodule Herbrand.Check do
   depends on. A fault of those kinds in a rule no output reaches is
   reported as a warning, with the same code.
 
+  ## What a closed program adds
+
+  One error is not FlowLog's, and is asked for (`closed: true`, which a
+  program module's check asks unless the module says otherwise):
+
+    * `H008` — a relation that a rule an output depends on reads, that
+      no rule and no fact derives, and that is not an input. FlowLog
+      accepts it as a relation with no rows. In a program meant to be
+      whole it is a declaration out of step: the relation is another
+      program's to derive and is not declared `shared: true`
+      (`Herbrand.Rules`), or the rules that derive it were not included.
+      `project/1` names the modules of the project that derive one of
+      that name.
+
   ## What is a warning
 
     * `H050` — a variable used once in a rule;
@@ -84,8 +98,11 @@ defmodule Herbrand.Check do
       engine can host, as argus's is: at least one input and one output,
       every input declared `mutable`, input and output columns of strings
       and numbers, no two outputs written to one file (default `true`).
+    * `:closed` — whether every relation the program reads must be
+      derived in it or given to it (`H008`; default `false`, since
+      FlowLog accepts a program that is not).
   """
-  @type option :: {:interface, boolean()}
+  @type option :: {:interface, boolean()} | {:closed, boolean()}
 
   @doc """
   Every fault of a linked program, in the order of the files and lines
@@ -101,7 +118,12 @@ defmodule Herbrand.Check do
   def check(%IR.Program{} = program, opts), do: check(Linked.new(program), opts)
 
   def check(%Linked{program: program, origins: origins}, opts) do
-    ctx = %{origins: origins, interface?: Keyword.get(opts, :interface, true)}
+    ctx = %{
+      origins: origins,
+      interface?: Keyword.get(opts, :interface, true),
+      closed?: Keyword.get(opts, :closed, false)
+    }
+
     whole!(program.statements)
 
     diagnostics =
@@ -133,6 +155,12 @@ defmodule Herbrand.Check do
   unreached only when every program that was linked from its module
   says so. One that some program reads is that program's, and is
   reported in none.
+
+  A relation a program reads that nothing in it derives (`H008`) is
+  often derived by rules of the project that the program does not
+  include. Each such diagnostic comes back with a note naming the rule
+  modules, of any program, whose rules or facts derive a relation of
+  that name.
   """
   @spec project(%{program => {[module()], [Diagnostic.t()]}}) :: %{program => [Diagnostic.t()]}
         when program: term()
@@ -150,9 +178,17 @@ defmodule Herbrand.Check do
           into: MapSet.new(),
           do: {program, unreached_at(diagnostic)}
 
+    underived? =
+      Enum.any?(checked, fn {_program, {_modules, diagnostics}} ->
+        Enum.any?(diagnostics, &match?(%Diagnostic{code: "H008"}, &1))
+      end)
+
+    derivers = if underived?, do: derivers(Map.keys(includers)), else: %{}
+
     Map.new(checked, fn {program, {_modules, diagnostics}} ->
       {program,
-       Enum.filter(diagnostics, fn
+       diagnostics
+       |> Enum.filter(fn
          %Diagnostic{code: "H051", span: %Span{module: module}} = diagnostic ->
            at = unreached_at(diagnostic)
 
@@ -162,9 +198,48 @@ defmodule Herbrand.Check do
 
          _other ->
            true
-       end)}
+       end)
+       |> Enum.map(&derived_elsewhere(&1, derivers))}
     end)
   end
+
+  # The rule modules whose rules or facts derive each relation, by the
+  # relation's name in lower case, as the modules spell their heads.
+  defp derivers(modules) do
+    for module <- Enum.sort(modules),
+        Herbrand.Rules.rules?(module),
+        name <- module.__herbrand__(:ir).statements |> Enum.flat_map(&heads/1) |> Enum.uniq(),
+        reduce: %{} do
+      acc -> Map.update(acc, String.downcase(name), [module], &(&1 ++ [module]))
+    end
+  end
+
+  defp heads(%IR.Rule{heads: heads}), do: Enum.map(heads, & &1.relation)
+  defp heads(%IR.Fact{relation: relation}), do: [relation]
+  defp heads(%IR.Component{body: body}), do: Enum.flat_map(body, &heads/1)
+  defp heads(_other), do: []
+
+  defp derived_elsewhere(
+         %Diagnostic{code: "H008", span: %Span{token: name}} = diagnostic,
+         derivers
+       )
+       when is_binary(name) do
+    case Map.get(derivers, String.downcase(name), []) do
+      [] ->
+        diagnostic
+
+      modules ->
+        listed = Enum.map_join(modules, ", ", &"`#{inspect(&1)}`")
+
+        note =
+          "in this project, #{listed} #{if length(modules) == 1, do: "derives", else: "derive"} " <>
+            "a relation of this name"
+
+        %{diagnostic | notes: diagnostic.notes ++ [note]}
+    end
+  end
+
+  defp derived_elsewhere(diagnostic, _derivers), do: diagnostic
 
   defp unreached_at(%Diagnostic{span: %Span{file: file, line: line, token: token}}),
     do: {file, line, token}
@@ -230,6 +305,7 @@ defmodule Herbrand.Check do
       safety(state, ctx) ++
       stratification(state, ctx) ++
       inputs(state, ctx) ++
+      underived(state, ctx) ++
       interface(state, ctx) ++
       singletons(flat.rules, ctx) ++
       unreached(state, flat.relations, ctx) ++
@@ -840,6 +916,40 @@ defmodule Herbrand.Check do
           "`mode:` says how an input changes between solves; an engine works out a derived relation's"
         ],
         help: "drop `mode: :#{mode}`, or mark the relation with `input #{relation.name}`"
+      }
+
+      diagnostic(:error, fault, relation.origin, ctx)
+    end
+  end
+
+  # A relation some rule an output depends on reads, that no rule or
+  # fact derives and that is no input: it holds no row in any solve.
+  # FlowLog accepts it. It is what a relation looks like when the program
+  # that derives it is another one, and its declaration here does not
+  # say so (`shared: true`), or when the rules that derive it were left
+  # out of the program.
+  defp underived(_state, %{closed?: false}), do: []
+
+  defp underived(state, ctx) do
+    derived =
+      for {_index, %{rule: rule}} <- state.entries, into: %{}, do: {rule.relation, true}
+
+    for {key, relation} <- state.relations,
+        is_map_key(state.live.relations, key),
+        not is_map_key(derived, key),
+        not is_map_key(state.facts, key),
+        not is_map_key(state.io.inputs, key) do
+      fault = %{
+        code: "H008",
+        message: "relation `#{relation.name}` is read, and nothing derives it or gives it",
+        at: {[], relation.name},
+        notes: [
+          "no rule and no fact of this program has it for a head, and it is not an input: " <>
+            "it is empty in every solve"
+        ],
+        help:
+          "if another program derives it, declare it `shared: true` in a module both " <>
+            "include; if it is given from outside, mark it with `input #{relation.name}`"
       }
 
       diagnostic(:error, fault, relation.origin, ctx)

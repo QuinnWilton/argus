@@ -137,7 +137,11 @@ defmodule Herbrand.Program do
     * `:name` — what to call the program in reports (default: the
       module's last part, in snake case);
     * `:interface` — whether the program must be one an incremental
-      engine can host (default `true`; see `Herbrand.Check`).
+      engine can host (default `true`; see `Herbrand.Check`);
+    * `:closed` — whether every relation the program reads must be
+      derived in it or given to it (default `true`; see `Herbrand.Check`);
+    * `:lints` — the project's own checks of the program
+      (`Herbrand.Lint`), as modules named in full (default none).
 
   The module answers `__herbrand_program__/0` with these as a map.
   """
@@ -150,7 +154,13 @@ defmodule Herbrand.Program do
   alias Herbrand.Program.Manifest
 
   @typedoc "What a program module declares."
-  @type declaration :: %{entry: module(), name: String.t(), interface: boolean()}
+  @type declaration :: %{
+          entry: module(),
+          name: String.t(),
+          interface: boolean(),
+          closed: boolean(),
+          lints: [module()]
+        }
 
   defmacro __using__(opts) do
     env = __CALLER__
@@ -162,8 +172,10 @@ defmodule Herbrand.Program do
         description: "a program names its entry module: `use Herbrand.Program, entry: Some.Rules`"
     end
 
-    entry =
-      case Keyword.fetch!(opts, :entry) do
+    # A module named in full: an alias is not expanded, so the program
+    # module depends on neither its rules nor its lints at compile time.
+    named = fn option, ast ->
+      case ast do
         {:__aliases__, _meta, [first | _] = parts} when is_atom(first) ->
           Module.concat(parts)
 
@@ -174,21 +186,44 @@ defmodule Herbrand.Program do
           raise CompileError,
             file: env.file,
             line: env.line,
-            description: "`entry:` takes a module's name, not `#{Macro.to_string(other)}`"
+            description: "`#{option}:` takes a module's name, not `#{Macro.to_string(other)}`"
+      end
+    end
+
+    entry = named.(:entry, Keyword.fetch!(opts, :entry))
+
+    lints =
+      case Keyword.get(opts, :lints, []) do
+        lints when is_list(lints) ->
+          Enum.map(lints, &named.(:lints, &1))
+
+        other ->
+          raise CompileError,
+            file: env.file,
+            line: env.line,
+            description: "`lints:` takes a list of modules, not `#{Macro.to_string(other)}`"
       end
 
     default = env.module |> Module.split() |> List.last() |> Macro.underscore()
     name = Keyword.get(opts, :name, default)
     interface = Keyword.get(opts, :interface, true)
+    closed = Keyword.get(opts, :closed, true)
 
-    if not is_binary(name) or not is_boolean(interface) do
+    if not is_binary(name) or not is_boolean(interface) or not is_boolean(closed) do
       raise CompileError,
         file: env.file,
         line: env.line,
-        description: "`name:` takes a string and `interface:` a boolean"
+        description: "`name:` takes a string, and `interface:` and `closed:` a boolean each"
     end
 
-    declaration = Macro.escape(%{entry: entry, name: name, interface: interface})
+    declaration =
+      Macro.escape(%{
+        entry: entry,
+        name: name,
+        interface: interface,
+        closed: closed,
+        lints: lints
+      })
 
     quote do
       # Kept in the compiled module, so that a build finds the programs
@@ -218,17 +253,61 @@ defmodule Herbrand.Program do
   @doc """
   Every fault of the program a program module declares: the fault that
   kept it from linking, or what `Herbrand.Check.check/2` finds in the
-  linked program.
+  linked program, and then, when that is no error, what each of the
+  program's lints finds in it (`c:Herbrand.Lint.program/1`).
   """
   @spec check(module()) :: [Diagnostic.t()]
   def check(module) when is_atom(module) do
-    %{interface: interface} = declared!(module)
+    %{interface: interface, closed: closed, lints: lints} = declaration = declared!(module)
 
     case link(module) do
-      {:ok, linked} -> Check.check(linked, interface: interface)
-      {:error, error} -> [Check.link_error(error)]
+      {:ok, linked} ->
+        found = Check.check(linked, interface: interface, closed: closed)
+
+        if Check.errors?(found) do
+          found
+        else
+          program = lint_program(module, declaration, linked)
+
+          found ++
+            for lint <- lints,
+                Code.ensure_loaded?(lint),
+                function_exported?(lint, :program, 1),
+                diagnostic <- lint.program(program),
+                do: diagnostic
+        end
+
+      {:error, error} ->
+        [Check.link_error(error)]
     end
   end
+
+  @doc """
+  What the lints of a project's programs find in the programs together
+  (`c:Herbrand.Lint.project/1`): each lint is handed, once, every
+  program of `modules` that names it and links. A program that does not
+  link is left out, and `check/1` says why it does not.
+  """
+  @spec check_project([module()]) :: [Diagnostic.t()]
+  def check_project(modules) when is_list(modules) do
+    programs =
+      for module <- modules,
+          declaration = declared!(module),
+          {:ok, linked} <- [link(module)],
+          do: {declaration.lints, lint_program(module, declaration, linked)}
+
+    lints = for {lints, _program} <- programs, lint <- lints, uniq: true, do: lint
+
+    for lint <- lints,
+        Code.ensure_loaded?(lint),
+        function_exported?(lint, :project, 1),
+        named = for({lints, program} <- programs, lint in lints, do: program),
+        diagnostic <- lint.project(named),
+        do: diagnostic
+  end
+
+  defp lint_program(module, declaration, linked),
+    do: %{module: module, name: declaration.name, entry: declaration.entry, linked: linked}
 
   defp declared!(module) do
     if not program?(module) do

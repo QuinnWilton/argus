@@ -706,13 +706,17 @@ defmodule Herbrand.ProgramTest do
       assert Reachability.__herbrand_program__() == %{
                entry: Rules,
                name: "reachability",
-               interface: true
+               interface: true,
+               closed: true,
+               lints: []
              }
 
       assert Unhosted.__herbrand_program__() == %{
                entry: Static,
                name: "static edges",
-               interface: false
+               interface: false,
+               closed: true,
+               lints: []
              }
 
       assert Reachability.__info__(:attributes)[:herbrand_program] == [true]

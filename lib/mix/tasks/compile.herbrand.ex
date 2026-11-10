@@ -21,6 +21,11 @@ defmodule Mix.Tasks.Compile.Herbrand do
   output depends on only when that is so in every one of them. A
   diagnostic several programs share is reported, and printed, once.
 
+  A program's lints (`Herbrand.Lint`, named by `use Herbrand.Program,
+  lints: [...]`) run with its check, and the lints that check the
+  programs together run once the programs have no error
+  (`Herbrand.Program.check_project/1`).
+
   ## What a run costs
 
   The task keeps a manifest: for each program, the digest of every rule
@@ -30,7 +35,10 @@ defmodule Mix.Tasks.Compile.Herbrand do
   of whose modules changed (a statement, or the line of one) is linked
   and checked again. What an unchanged program's last check found is
   returned again, as the Elixir compiler returns a module's warnings
-  while the module stands.
+  while the module stands. A lint's module is part of what a program
+  was checked with (`Herbrand.Lint.identity/1`): a lint compiled again,
+  or whose fingerprint moved, checks its programs again, and the lints
+  of the programs together run again when any program or lint changed.
 
   ## Options
 
@@ -57,17 +65,23 @@ defmodule Mix.Tasks.Compile.Herbrand do
   @switches [force: :boolean, warnings_as_errors: :boolean, all_warnings: :boolean]
 
   @manifest "compile.herbrand"
-  @manifest_vsn 1
+  @manifest_vsn 2
 
   @typedoc """
-  What the manifest keeps of one program: its rule modules' digests, what
-  its last check found, and how many times it has been checked.
+  What the manifest keeps of one program: its rule modules' digests, its
+  lints' identities, what its last check found, and how many times it
+  has been checked.
   """
   @type entry :: %{
           digests: %{module() => binary()} | nil,
+          lints: %{module() => term()},
           diagnostics: [Diagnostic.t()],
           checks: non_neg_integer()
         }
+
+  # What the manifest keeps of the lints of the programs together: what
+  # they were run over (`nil` when they were not run), and what they found.
+  @typep project :: %{key: term(), diagnostics: [Diagnostic.t()]}
 
   @impl Mix.Task.Compiler
   def run(args) do
@@ -75,15 +89,22 @@ defmodule Mix.Tasks.Compile.Herbrand do
     force? = Keyword.get(opts, :force, false)
     stamp = stamp()
 
+    all? = Keyword.get(opts, :all_warnings, true)
+
     case read_manifest() do
-      {^stamp, kept} when not force? ->
+      {^stamp, kept, project} when not force? ->
         # Nothing was compiled, so nothing is checked: what stands is
         # returned, and printed again as Mix prints a standing warning.
-        print = if Keyword.get(opts, :all_warnings, true), do: Map.keys(kept), else: []
-        status(diagnostics(kept, Map.keys(kept), print), [], opts)
+        print = if all?, do: Map.keys(kept), else: []
+        together = if all?, do: project.diagnostics, else: []
+        status(diagnostics(kept, Map.keys(kept), print) ++ together(together), [], opts)
 
       read ->
-        kept = if read, do: elem(read, 1), else: %{}
+        {kept, kept_project} =
+          case read do
+            {_stamp, kept, project} -> {kept, project}
+            nil -> {%{}, %{key: nil, diagnostics: []}}
+          end
 
         entries =
           for module <- programs(), into: %{} do
@@ -91,10 +112,12 @@ defmodule Mix.Tasks.Compile.Herbrand do
           end
 
         checked = for {module, entry} <- entries, entry != kept[module], do: module
-        write_manifest(stamp, entries)
+        project = project(entries, kept_project, force?)
+        write_manifest(stamp, entries, project)
 
-        reported = if Keyword.get(opts, :all_warnings, true), do: Map.keys(entries), else: checked
-        status(diagnostics(entries, reported, reported), checked, opts)
+        reported = if all?, do: Map.keys(entries), else: checked
+        together = if all? or project != kept_project, do: project.diagnostics, else: []
+        status(diagnostics(entries, reported, reported) ++ together(together), checked, opts)
     end
   end
 
@@ -137,7 +160,7 @@ defmodule Mix.Tasks.Compile.Herbrand do
   @spec entries() :: %{module() => entry()}
   def entries do
     case read_manifest() do
-      {_stamp, entries} -> entries
+      {_stamp, entries, _project} -> entries
       nil -> %{}
     end
   end
@@ -149,20 +172,47 @@ defmodule Mix.Tasks.Compile.Herbrand do
   # A program's entry: the kept one while every rule module's digest is
   # the one it was checked at, else a new check's.
   defp entry(module, kept, force?) do
-    %{entry: entry} = module.__herbrand_program__()
+    %{entry: entry, lints: lints} = module.__herbrand_program__()
     checks = if kept, do: kept.checks, else: 0
+    lints = Map.new(lints, &{&1, Herbrand.Lint.identity(&1)})
 
     case Link.digests(entry) do
-      {:ok, digests} when not force? and kept != nil and kept.digests == digests ->
+      {:ok, digests}
+      when not force? and kept != nil and kept.digests == digests and kept.lints == lints ->
         kept
 
       {:ok, digests} ->
-        %{digests: digests, diagnostics: Program.check(module), checks: checks + 1}
+        %{
+          digests: digests,
+          lints: lints,
+          diagnostics: Program.check(module),
+          checks: checks + 1
+        }
 
       # The modules do not even reach one another: the check says why,
       # and with no digests the next run checks again.
       {:error, _error} ->
-        %{digests: nil, diagnostics: Program.check(module), checks: checks + 1}
+        %{digests: nil, lints: lints, diagnostics: Program.check(module), checks: checks + 1}
+    end
+  end
+
+  # The lints of the programs together: what the last run found while
+  # every program and every lint is the one it ran over, else a new
+  # run's. They are not run over a program with an error, which the
+  # program's own check reports: the next run tries again.
+  @spec project(%{module() => entry()}, project(), boolean()) :: project()
+  defp project(entries, kept, force?) do
+    key = Map.new(entries, fn {module, entry} -> {module, {entry.digests, entry.lints}} end)
+
+    broken? =
+      Enum.any?(entries, fn {_module, entry} ->
+        entry.digests == nil or Check.errors?(entry.diagnostics)
+      end)
+
+    cond do
+      broken? -> %{key: nil, diagnostics: []}
+      not force? and kept.key == key -> kept
+      true -> %{key: key, diagnostics: Program.check_project(Enum.sort(Map.keys(entries)))}
     end
   end
 
@@ -197,8 +247,9 @@ defmodule Mix.Tasks.Compile.Herbrand do
 
   defp read_manifest do
     with {:ok, binary} <- File.read(manifest()),
-         {@manifest_vsn, stamp, entries} when is_map(entries) <- decode(binary) do
-      {stamp, entries}
+         {@manifest_vsn, stamp, entries, %{key: _, diagnostics: _} = project}
+         when is_map(entries) <- decode(binary) do
+      {stamp, entries, project}
     else
       _missing_or_other_version -> nil
     end
@@ -210,9 +261,9 @@ defmodule Mix.Tasks.Compile.Herbrand do
     ArgumentError -> nil
   end
 
-  defp write_manifest(stamp, entries) do
+  defp write_manifest(stamp, entries, project) do
     File.mkdir_p!(Path.dirname(manifest()))
-    binary = :erlang.term_to_binary({@manifest_vsn, stamp, entries}, [:compressed])
+    binary = :erlang.term_to_binary({@manifest_vsn, stamp, entries, project}, [:compressed])
     File.write!(manifest(), binary)
   end
 
@@ -261,6 +312,17 @@ defmodule Mix.Tasks.Compile.Herbrand do
     all = of.(reported)
     sources = sources(all, cwd)
     all |> Enum.map(&mix_diagnostic(&1, sources, cwd)) |> Enum.uniq()
+  end
+
+  # What the lints of the programs together found, printed and as Mix's.
+  defp together([]), do: []
+
+  defp together(diagnostics) do
+    cwd = File.cwd!()
+    diagnostics = Enum.uniq(diagnostics)
+    sources = sources(diagnostics, cwd)
+    print(diagnostics, sources)
+    diagnostics |> Enum.map(&mix_diagnostic(&1, sources, cwd)) |> Enum.uniq()
   end
 
   defp sources(diagnostics, cwd) do

@@ -69,6 +69,11 @@ defmodule Herbrand.Rules do
   rows to it and leaves it an input. Only a relation declared at the top
   level is shared, never a component's.
 
+  A relation that is not shared and not an input, that some rule reads
+  and nothing derives, is a fault in a program declared with
+  `Herbrand.Program` (`H008`): it would be empty in every solve, which
+  is what a declaration left out of step looks like.
+
   ## Statements
 
     * `include Some.Module` — that module's statements, in this place. The
