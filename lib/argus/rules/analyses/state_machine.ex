@@ -251,21 +251,16 @@ defmodule Argus.Rules.Analyses.StateMachine do
   state without incoming edges as a possible initial state. This fallback can suppress
   unreachable-state findings when init's result is computed.
   """
-  relation initial_state(mod: symbol, state: symbol)
+  relation initial_state(mod: symbol, state: symbol), prefer: [by: [:mod]]
 
+  # init/1's return names the initial state.
   rule initial_state(mod, state), do: statem_initial(mod, state)
 
-  rule initial_state(mod, state) do
+  rule initial_state(mod, state), tier: 1 do
     statem_transition(mod: mod, from_state: state)
     not has_way_in(mod, state)
     statem_state(mod: mod, state: state)
-    not initial_state_read(mod)
   end
-
-  @doc "init/1's return names the initial state (statem_initial)."
-  relation initial_state_read(mod: symbol)
-
-  rule initial_state_read(mod), do: statem_initial(mod: mod)
 
   # ── A way out ────────────────────────────────────────────────────
 
