@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `mix argus.corpus diff` compares whole findings: one whose detail, help
+  or related frames changed is listed (`~`) with the lines that went and
+  came; a degraded analysis or a missing baseline is listed as not verified
+  and fails the task (`--allow-degraded`); `--base REV` compares with the
+  baseline a clean checkout of that commit recorded, shared by every
+  worktree; and `ARGUS_CORPUS_SETS` adds beam sets to `tally`, `diff` and
+  `accept`.
 - The Datalog rules are Elixir modules (`Argus.Rules`, under
   `lib/argus/rules/`), linked and checked on every compile, and the `.dl`
   files an engine reads are written from them: no finding changes. The

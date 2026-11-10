@@ -229,13 +229,28 @@ mix argus.corpus accept
 mix argus.corpus diff
 ```
 
-`diff` lists every finding added or removed since the baseline, by title, with
-the project, function and line of each. Read each one: a new finding should be a
-real defect, and a lost one should have been noise. `ARGUS_CORPUS_ONLY=redix`
-narrows both commands to some projects' checkouts, and on a warm cache a few
-take seconds. `mix test --only corpus` checks every pair: the finding is present
-before the fix and gone after it. It prints the same summary when it ends. Plain
-`mix test` leaves the corpus out.
+`diff` lists every finding added (`+`) or removed (`-`) since the baseline, by
+title, with the project, function and line of each, and every finding that is
+still there with another detail or other related frames (`~`, with the lines
+that changed). Read each one: a new finding should be a real defect, and a lost
+one should have been noise. `ARGUS_CORPUS_ONLY=redix` narrows both commands to
+some projects' checkouts, and on a warm cache a few take seconds.
+
+If you forgot the `accept`, or work in a second worktree, compare with a commit
+instead: `mix argus.corpus diff --base main`. An `accept` from a tree with nothing
+uncommitted also records the baseline for its commit, for every worktree
+(`~/.cache/argus/corpus/.baselines/`), and `--base` reads that one; when the
+commit has none, the command says how to record it.
+
+A diff that could not check something says so under `not verified` and fails: an
+analysis that timed out on a busy machine reports nothing, which is not the same
+as nothing moving. Run it again; `--allow-degraded` accepts such a run. To check
+projects the corpus does not pin, name a file of beam sets with
+`ARGUS_CORPUS_SETS` (`mix help argus.corpus`).
+
+`mix test --only corpus` checks every pair: the finding is present before the
+fix and gone after it. It prints the same summary when it ends. Plain `mix test`
+leaves the corpus out.
 
 When a change is meant only to make a rule faster, its findings must not move at
 all. Extract a project's facts once, measure, change the rule, and measure again:

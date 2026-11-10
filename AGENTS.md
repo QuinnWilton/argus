@@ -63,12 +63,34 @@ traces and reverse dependency tracking needed for extraction.
 For a focused corpus run, use `ARGUS_CORPUS_ONLY=redix#334 mix test --only corpus`
 with an ID from `test/corpus/pairs.exs`. A rule's reach is every other finding in
 the corpus, not only its pairs': `mix argus.corpus diff` lists each finding added
-or removed since the checkouts' baselines (recorded by their first run; the corpus
-test prints the same in brief), and `mix argus.corpus accept` takes the current
-findings once the moves are intended. Accept before starting a change so the diff
-is the change's alone; `ARGUS_CORPUS_ONLY` narrows both, and a warm diff over a
-few checkouts takes seconds. Do not update expected output merely to make a
-failure disappear.
+(`+`), removed (`-`) or changed (`~`: the same analysis, title, severity, function
+and line, with another detail, help or related frames; the lines that went and
+came are shown) since the checkouts' baselines, and `mix argus.corpus accept`
+takes the current findings once the moves are intended. Do not update expected
+output merely to make a failure disappear.
+
+- **Which baseline.** A plain `diff` compares with this worktree's own baseline
+  (recorded by a checkout's first run, or by `accept`; the corpus test prints the
+  same comparison in brief). `accept` and a first run from a clean tree also record
+  the baseline for the argus commit, under
+  `~/.cache/argus/corpus/.baselines/<commit>/<elixir, otp and mix env>/`, shared by
+  every worktree. In a fresh worktree, compare with the commit you branched from
+  and skip the accept: `MIX_ENV=test mix argus.corpus diff --base main`. If no clean
+  run recorded that commit, the command fails at once and says how to record it
+  (`mix argus.corpus accept` in a clean checkout of it, same `MIX_ENV`). A tree with
+  uncommitted changes never writes a commit's baseline.
+- **Not verified.** A degraded analysis reports nothing, so its findings are
+  compared on neither side; `diff` lists every such checkout and analysis under
+  `not verified`, with any checkout that could not be analyzed or has no baseline,
+  and exits non-zero. `--allow-degraded` lets degraded analyses pass; rerun rather
+  than reach for it. Only a run that prints `no finding moved` verified everything.
+- **More projects.** `ARGUS_CORPUS_SETS=/path/to/sets.exs` adds beam sets no pair
+  pins (an OTP application, a local clone) to `tally`, `diff` and `accept`; the
+  file evaluates to `[{"name", ["/path/Elixir.Mod.beam", ...]}]` and stays on your
+  machine. Each set is a checkout with its own baselines.
+- `ARGUS_CORPUS_ONLY` narrows all of it (pairs by issue, sets by name), and
+  `ARGUS_CORPUS_JOBS` sets how many checkouts run at once; a warm diff over a few
+  checkouts takes seconds.
 
 ## Where to edit
 
