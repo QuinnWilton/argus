@@ -62,6 +62,11 @@ defmodule Herbrand.ReferenceTest do
                {:ok, %{"far" => [["c"]]}}
     end
 
+    test "an output is named as its relation is declared, however the directive spells it" do
+      program = parse(String.replace(@reach, ".output far", ".output FAR"))
+      assert Reference.solve(program, @edges) == {:ok, %{"far" => [["c"], ["d"]]}}
+    end
+
     test "a limit reached is an answer of its own, naming the relation" do
       program = parse(String.replace(@reach, ".decl far", ".limitsize reach(n=5)\n.decl far"))
 

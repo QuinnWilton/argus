@@ -125,7 +125,13 @@ defmodule Herbrand.Reference.Plan do
     types = types(statements)
     relations = relations(statements, types)
     rules = for %IR.Rule{} = rule <- statements, normal <- normal(rule, relations), do: normal
-    outputs = for %IR.Output{relation: name} <- statements, do: {name, bound!(name, relations)}
+    # An output is named as its relation is declared, however the
+    # directive spells it.
+    outputs =
+      for %IR.Output{relation: name} <- statements do
+        key = bound!(name, relations)
+        {Map.fetch!(relations, key).name, key}
+      end
 
     needed = needed(outputs, rules)
     rules = Enum.filter(rules, &is_map_key(needed, &1.relation))
