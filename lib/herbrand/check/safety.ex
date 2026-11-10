@@ -92,7 +92,9 @@ defmodule Herbrand.Check.Safety do
     Enum.find_value(body, fn
       {:atom, :negative, relation, args, path} ->
         vars = Enum.flat_map(args, &Normal.vars/1)
-        unbound(vars, bound, path, "the negated atom `#{relation}`")
+
+        negated_term(args, bound, relation, path) ||
+          unbound(vars, bound, path, "the negated atom `#{relation}`")
 
       {:compare, op, left, right, path} ->
         unbound(Normal.vars(left) ++ Normal.vars(right), bound, path, comparison(op))
@@ -102,7 +104,35 @@ defmodule Herbrand.Check.Safety do
     end)
   end
 
+  # A term of a negated atom tests: a variable it names has its value
+  # from elsewhere, where one in a positive atom's term would be given
+  # it by the match.
+  defp negated_term(args, bound, relation, path) do
+    Enum.find_value(args, fn arg ->
+      with true <- IR.term?(arg),
+           var when var != nil <- Enum.find(Normal.vars(arg), &(not is_map_key(bound, &1))) do
+        %{
+          code: "H104",
+          message:
+            "`#{var}` stands in a term of the negated atom `#{relation}` and is bound by " <>
+              "nothing else",
+          at: {path, var},
+          label: "`#{var}` has no value here",
+          notes: [
+            "a negated atom tests the values it is given: the term of one matches nothing " <>
+              "and binds nothing"
+          ],
+          help:
+            "write `_` for a field that may hold anything, or bind `#{var}` with a positive atom"
+        }
+      else
+        _bound -> nil
+      end
+    end)
+  end
+
   defp comparison({constraint, _negated}), do: "`#{constraint}`"
+  defp comparison(:unify), do: "a match"
   defp comparison(_op), do: "a comparison"
 
   defp unbound(vars, bound, path, reader) do

@@ -123,7 +123,8 @@ defmodule Herbrand.Check.Monotone do
 
     Enum.find_value(rule.body, fn
       {:atom, sign, relation, args, path} ->
-        count = Enum.count(args, &match?(%IR.Var{name: ^name}, &1))
+        # A term of a negated atom reads the variables it names.
+        count = Enum.count(args, &(name in Normal.vars(&1)))
         own = if path == read.path and relation == read.relation, do: 1, else: 0
 
         cond do

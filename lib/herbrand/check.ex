@@ -38,7 +38,9 @@ defmodule Herbrand.Check do
       `H031` a negated or compared variable that nothing binds; `H032` a
       rule with no positive atom; `H033` a `_` where a value is needed;
       `H034` an aggregate's variable bound in the wrong place; `H035` a
-      computed value in a negated atom.
+      computed value in a negated atom, or in a field of a term there or
+      in an atom of an aggregate, and a record that a term holds read
+      whole by such an atom.
     * **Stratification** (`Herbrand.Check.Stratify`) — `H040` a negation
       and `H041` an aggregate inside its own recursion.
 
@@ -61,13 +63,29 @@ defmodule Herbrand.Check do
       carrying it; `H090` a relation named as lowering names another's
       parts (`Herbrand.Pass`).
 
+    * **Union values and lists** — `H100` a union or list type that is
+      not declared whole: with no constructor, a constructor the
+      program declares twice, a field named twice, in a component,
+      written in place where a type is named, or given a subtype;
+      `H101` a term of no constructor or of the wrong number of
+      fields, `H102` a term where another type is held and `H103` an
+      order, arithmetic, a string function, an aggregate, a lattice or
+      a witness column over a value (`Herbrand.Check.Types`); `H104` a
+      term of a negated atom that names a variable nothing else binds
+      (`Herbrand.Check.Safety`); `H111` a relation or a type named as
+      lowering names a constructor's relations
+      (`Herbrand.Pass.Constructors`).
+
     * **Names the engine cannot take** (`Herbrand.FlowLog.Names`), asked
       of a program an engine is to host (`interface: true`) — `H060` a
       relation, a column, a type or a variable that FlowLog's text
       cannot spell; `H061` an output named with a Rust keyword, or
       inputs and outputs whose names FlowLog's generated engine cannot
       tell apart. The language reserves no name, and the reference
-      engine solves such a program.
+      engine solves such a program. `H106` an input relation with a
+      column of a union or list type: an engine that holds a value as
+      an id reads no value from outside yet, and the reference engine
+      does.
 
   FlowLog checks safety and stratification only for rules an output
   depends on. A fault of those kinds in a rule no output reaches is
@@ -121,6 +139,7 @@ defmodule Herbrand.Check do
   alias Herbrand.Link.Linked
   alias Herbrand.Link.Origins
   alias Herbrand.Program
+  alias Herbrand.Values.Schema
 
   @typedoc """
   What to check beyond the program itself:
@@ -317,7 +336,9 @@ defmodule Herbrand.Check do
       relations: relations,
       tuples: types.tuples,
       parents: types.parents,
-      names: types.names
+      names: types.names,
+      constructors: types.constructors,
+      lists: types.lists
     }
 
     {io, directive_faults} = directives(flat, relations, ctx)
@@ -331,6 +352,7 @@ defmodule Herbrand.Check do
     variables = variables(flat.rules)
 
     type_faults ++
+      reserved(flat, types, ctx) ++
       relation_faults ++
       directive_faults ++
       rule_faults ++
@@ -354,26 +376,210 @@ defmodule Herbrand.Check do
 
   # FlowLog registers types in order, the top level's and then each
   # instance's, and a type names only what is registered before it.
+  # Union and list types are not FlowLog's: each is known by name before
+  # anything is resolved, since one may hold itself and a record may
+  # hold one declared after it, and their fields are resolved last.
   defp types(decls, ctx) do
-    init = %{names: %{}, tuples: %{}, parents: %{}}
+    init = %{names: %{}, tuples: %{}, parents: %{}, constructors: %{}, lists: %{}, own: %{}}
+    {types, early} = Enum.reduce(decls, {init, []}, &declare_value(&1, &2, ctx))
 
-    Enum.reduce(decls, {init, []}, fn {%IR.TypeDecl{name: name} = decl, origin},
-                                      {types, faults} ->
-      key = String.downcase(name)
+    {types, faults} =
+      Enum.reduce(decls, {types, early}, fn {%IR.TypeDecl{name: name} = decl, origin},
+                                            {types, faults} ->
+        key = String.downcase(name)
 
-      with false <- is_map_key(types.names, key),
-           {:ok, types} <- register(decl, key, types) do
+        cond do
+          # A union or list type of a component was reported, and one of
+          # the top level is registered already.
+          Schema.declares?(decl) and (origin.via != [] or types.own[key] == origin.id) ->
+            {types, faults}
+
+          is_map_key(types.names, key) ->
+            fault = %{code: "H011", message: "type `#{name}` is declared twice", at: {[], name}}
+            {types, [diagnostic(:error, fault, origin, ctx) | faults]}
+
+          true ->
+            case register(decl, key, types) do
+              {:ok, types} ->
+                {types, faults}
+
+              {:error, unknown} ->
+                fault = unknown_type(unknown, name, types)
+                {types, [diagnostic(:error, fault, origin, ctx) | faults]}
+            end
+        end
+      end)
+
+    {types, faults} = Enum.reduce(decls, {types, faults}, &fields(&1, &2, ctx))
+    {types, Enum.reverse(faults)}
+  end
+
+  defp declare_value({%IR.TypeDecl{name: name, type: type} = decl, origin}, {types, faults}, ctx) do
+    key = String.downcase(name)
+
+    cond do
+      not Schema.declares?(decl) ->
         {types, faults}
-      else
-        true ->
-          fault = %{code: "H011", message: "type `#{name}` is declared twice", at: {[], name}}
-          {types, [diagnostic(:error, fault, origin, ctx) | faults]}
 
-        {:error, unknown} ->
-          {types, [diagnostic(:error, unknown_type(unknown, name, types), origin, ctx) | faults]}
+      origin.via != [] ->
+        local = name |> String.split(".") |> List.last()
+
+        fault = %{
+          code: "H100",
+          message: "the #{value_kind(type)} type `#{local}` is declared in a component",
+          at: {[], local},
+          notes: [
+            "a union or a list type is one type of the whole program, declared at the top " <>
+              "level: an instance's relations may hold its values"
+          ]
+        }
+
+        {types, [diagnostic(:error, fault, origin, ctx) | faults]}
+
+      is_map_key(types.names, key) ->
+        {types, faults}
+
+      true ->
+        data = {elem(type, 0), name}
+        entry = %{name: name, tid: {:type, name}, data: data}
+
+        {%{
+           types
+           | names: Map.put(types.names, key, entry),
+             own: Map.put(types.own, key, origin.id)
+         }, faults}
+    end
+  end
+
+  defp value_kind({:union, _constructors}), do: "union"
+  defp value_kind({:list, _element, _max}), do: "list"
+
+  # The fields of a union's constructors and a list's element, once
+  # every type has its name.
+  defp fields({%IR.TypeDecl{name: name, type: type} = decl, origin}, {types, faults}, ctx) do
+    key = String.downcase(name)
+
+    if Schema.declares?(decl) and types.own[key] == origin.id do
+      {types, found} = value_fields(name, type, types)
+      {types, Enum.reverse(Enum.map(found, &diagnostic(:error, &1, origin, ctx)), faults)}
+    else
+      {types, faults}
+    end
+  end
+
+  defp value_fields(name, {:list, element, _max}, types) do
+    case resolve(element, types) do
+      {:ok, resolved} ->
+        {%{types | lists: Map.put(types.lists, {:list, name}, resolved)}, []}
+
+      {:error, unknown} ->
+        {types, [field_type(unknown, "an element of `#{name}`", name, types)]}
+    end
+  end
+
+  defp value_fields(name, {:union, []}, types) do
+    fault = %{
+      code: "H100",
+      message: "the union type `#{name}` has no constructor",
+      at: {[], name},
+      notes: ["a value of a union type is one of its constructors"]
+    }
+
+    {types, [fault]}
+  end
+
+  defp value_fields(name, {:union, constructors}, types) do
+    Enum.reduce(constructors, {types, []}, fn {constructor, fields}, {types, faults} ->
+      key = String.downcase(constructor)
+      names = Enum.map(fields, &elem(&1, 0))
+
+      twice =
+        for field <- Enum.uniq(names -- Enum.uniq(names)) do
+          %{
+            code: "H100",
+            message:
+              "the constructor `#{constructor}` of `#{name}` names the field `#{field}` twice",
+            at: {[], field}
+          }
+        end
+
+      {resolved, unknown} =
+        Enum.reduce(fields, {[], []}, fn {field, type}, {resolved, unknown} ->
+          case resolve(type, types) do
+            {:ok, found} ->
+              {[Map.put(found, :name, field) | resolved], unknown}
+
+            {:error, missing} ->
+              what = "the field `#{field}` of `#{constructor}`"
+              fill = %{name: field, data: :symbol, tid: :symbol}
+              {[fill | resolved], [field_type(missing, what, name, types) | unknown]}
+          end
+        end)
+
+      case types.constructors do
+        %{^key => %{type: {:union, other}}} ->
+          fault = %{
+            code: "H100",
+            message: "the constructor `#{constructor}` is declared twice",
+            at: {[], constructor},
+            notes: [
+              if(other == name,
+                do: "`#{name}` declares it twice",
+                else: "`#{other}` declares one of that name"
+              ),
+              "a term names its constructor and nothing else, so a constructor's name is " <>
+                "one constructor's in the whole program"
+            ]
+          }
+
+          {types, faults ++ [fault | twice] ++ Enum.reverse(unknown)}
+
+        _new ->
+          entry = %{
+            name: constructor,
+            type: {:union, name},
+            tid: {:type, name},
+            fields: Enum.reverse(resolved)
+          }
+
+          {%{types | constructors: Map.put(types.constructors, key, entry)},
+           faults ++ twice ++ Enum.reverse(unknown)}
       end
     end)
-    |> then(fn {types, faults} -> {types, Enum.reverse(faults)} end)
+  end
+
+  defp field_type({:inline, _what} = inline, _held, declaring, types),
+    do: unknown_type(inline, declaring, types)
+
+  defp field_type(unknown, held, _declaring, types) when is_binary(unknown) do
+    %{
+      code: "H011",
+      message: "no type is named `#{unknown}`",
+      at: {[], unknown},
+      label: "the type of #{held}",
+      help: Types.nearest(unknown, type_names(types))
+    }
+  end
+
+  defp unknown_type({:inline, what}, declaring, _types) do
+    %{
+      code: "H100",
+      message: "#{what} type is written in place in `#{declaring}`",
+      at: {[], declaring},
+      notes: [
+        "a union or a list type is declared at the top level and known by its name: " <>
+          "declare it, and name it here"
+      ]
+    }
+  end
+
+  defp unknown_type({:subtype, parent}, declaring, _types) do
+    %{
+      code: "H100",
+      message: "`#{declaring}` is declared a subtype of `#{parent}`, a union or list type",
+      at: {[], declaring},
+      notes: ["a union or list type has no subtypes; an alias (`type a :: b`) is the same type"]
+    }
   end
 
   defp unknown_type(unknown, declaring, types) do
@@ -414,7 +620,8 @@ defmodule Herbrand.Check do
   end
 
   defp register(%IR.TypeDecl{name: name, kind: :subtype, type: type}, key, types) do
-    with {:ok, parent} <- resolve(type, types) do
+    with {:ok, parent} <- resolve(type, types),
+         :ok <- no_value(parent) do
       tid = {:type, name}
 
       {:ok,
@@ -425,6 +632,11 @@ defmodule Herbrand.Check do
        }}
     end
   end
+
+  defp no_value(%{data: {kind, name}}) when kind in [:union, :list],
+    do: {:error, {:subtype, name}}
+
+  defp no_value(_parent), do: :ok
 
   defp resolve_all(types, registry) do
     Enum.reduce_while(types, {:ok, []}, fn type, {:ok, acc} ->
@@ -457,8 +669,47 @@ defmodule Herbrand.Check do
     end
   end
 
+  defp resolve({:union, _constructors}, _registry), do: {:error, {:inline, "a union"}}
+  defp resolve({:list, _element, _max}, _registry), do: {:error, {:inline, "a list"}}
+
   defp resolve(primitive, _registry) when is_atom(primitive),
     do: {:ok, %{data: primitive, tid: primitive}}
+
+  # A relation or a type named as lowering names a constructor's
+  # relations and what it makes beside them.
+  defp reserved(_flat, %{own: own}, _ctx) when map_size(own) == 0, do: []
+
+  defp reserved(flat, %{own: own, names: names}, ctx) do
+    prefixes =
+      [{"herbrand__", nil}] ++
+        for {key, _id} <- Enum.sort(own), do: {key <> "__", names[key].name}
+
+    declared =
+      for(
+        relation <- flat.relations,
+        do: {"relation", relation.name, %{id: relation.id, via: relation.via}}
+      ) ++ for({%IR.TypeDecl{name: name}, origin} <- flat.types, do: {"type", name, origin})
+
+    for {what, name, origin} <- declared,
+        {_prefix, type} <-
+          Enum.filter(prefixes, &String.starts_with?(String.downcase(name), elem(&1, 0)))
+          |> Enum.take(1) do
+      fault = %{
+        code: "H111",
+        message:
+          "#{what} `#{name}` has a name that lowering " <>
+            if(type, do: "the type `#{type}` makes", else: "union values and lists makes"),
+        at: {[], name},
+        notes: [
+          "an engine that holds a value as an id holds each constructor as relations named " <>
+            "`type__constructor...`, and what it makes beside them is named `herbrand__...`"
+        ],
+        help: "name `#{name}` otherwise"
+      }
+
+      diagnostic(:error, fault, origin, ctx)
+    end
+  end
 
   # ---------------------------------------------------------------------------
   # Relations
@@ -501,11 +752,16 @@ defmodule Herbrand.Check do
 
             broken = if column_faults == [], do: broken, else: Map.put(broken, relation.key, true)
 
+            valued = valued(relation, columns)
+            said = for %{at: {[], column}} <- valued, do: column
+
+            ordered =
+              Enum.reject(lattice(relation, columns) ++ Features.declaration(entry), fn fault ->
+                fault.code in ["H020", "H080"] and elem(fault.at, 1) in said
+              end)
+
             found =
-              Enum.map(
-                column_faults ++ lattice(relation, columns) ++ Features.declaration(entry),
-                &diagnostic(:error, &1, origin, ctx)
-              )
+              Enum.map(column_faults ++ valued ++ ordered, &diagnostic(:error, &1, origin, ctx))
 
             {Map.put(relations, relation.key, entry), broken, Enum.reverse(found, faults)}
         end
@@ -531,13 +787,8 @@ defmodule Herbrand.Check do
              }, faults}
 
           {:error, unknown} ->
-            fault = %{
-              code: "H011",
-              message: "no type is named `#{unknown}`",
-              at: {[], unknown},
-              label: "the type of `#{relation.name}.#{name}`",
-              help: Types.nearest(unknown, type_names(types))
-            }
+            fault =
+              field_type(unknown, "`#{relation.name}.#{name}`", "#{relation.name}.#{name}", types)
 
             {%{name: name, data: :symbol, tid: :symbol, lattice: lattice, witness: witness},
              [fault | faults]}
@@ -545,6 +796,23 @@ defmodule Herbrand.Check do
       end)
 
     {columns, Enum.reverse(faults)}
+  end
+
+  # A union value or a list has no order to keep the least or greatest
+  # by, as a lattice value or as a witness.
+  defp valued(relation, columns) do
+    for column <- columns, column.lattice != nil or column.witness, Types.value?(column.data) do
+      how = if column.witness, do: "a witness", else: "a lattice"
+
+      %{
+        code: "H103",
+        message:
+          "`#{relation.name}.#{column.name}` is #{how} column of `#{Types.name(column.data)}`, " <>
+            "which has no order",
+        at: {[], column.name},
+        notes: ["union values and lists compare with `=` and `!=` only"]
+      }
+    end
   end
 
   defp lattice(relation, columns) do
@@ -732,6 +1000,23 @@ defmodule Herbrand.Check do
                 "nothing binds `#{var}` but an equality with an expression"
             ],
             help: "bind `#{var}` with a positive atom, or compare the column after reading it"
+          }
+
+          {%{rule: normal, origin: origin, ok?: false, extends?: extends?, tier: tier},
+           [diagnostic(:error, fault, origin, ctx) | faults]}
+
+        {:error, {:computed_in_term, value, path}} ->
+          token = Types.spelled(value) || List.first(Normal.vars(value))
+
+          fault = %{
+            code: "H035",
+            message: "a term in an atom that only tests has a computed field",
+            at: {path, token},
+            notes: [
+              "a negated atom and an atom of a count take variables and constants, in a " <>
+                "term's fields too"
+            ],
+            help: "bind the field's value with a positive atom, or compare it after reading it"
           }
 
           {%{rule: normal, origin: origin, ok?: false, extends?: extends?, tier: tier},
@@ -1113,6 +1398,26 @@ defmodule Herbrand.Check do
         diagnostic(:error, fault, relation.origin, ctx)
       end
 
+    valued =
+      for {%{name: name, columns: columns}, _input, origin} <- inputs,
+          column = Enum.find(columns, &Types.value?(&1.data)) do
+        fault = %{
+          code: "H106",
+          message:
+            "input relation `#{name}` has a column of `#{Types.name(column.data)}`, " <>
+              "`#{column.name}`, a union or list type",
+          at: {[], name},
+          notes: [
+            "an engine that holds a value as an id is given no value from outside yet: " <>
+              "rules and facts build values",
+            "a shared relation is an input of each program that does not derive it"
+          ],
+          help: "give the input its parts as strings and numbers, and build the value in a rule"
+        }
+
+        diagnostic(:error, fault, origin, ctx)
+      end
+
     exchanged =
       for {role, entries} <- [{"input", inputs}, {"output", outputs}],
           {relation, _statement, origin} <- entries,
@@ -1135,6 +1440,7 @@ defmodule Herbrand.Check do
       end)
 
     modes ++
+      valued ++
       exchanged ++
       files ++
       none(inputs, "input", "reads no input relation") ++
@@ -1417,24 +1723,15 @@ defmodule Herbrand.Check do
     do: {Enum.flat_map(values, &outer_vars/1), Enum.flat_map(values, &counted_vars/1)}
 
   defp outer_vars(%IR.Var{name: name}), do: [name]
-  defp outer_vars(%IR.BinOp{left: left, right: right}), do: outer_vars(left) ++ outer_vars(right)
-  defp outer_vars(%IR.Call{args: args}), do: Enum.flat_map(args, &outer_vars/1)
-  defp outer_vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &outer_vars/1)
-  defp outer_vars(%IR.Cast{expr: inner}), do: outer_vars(inner)
-  defp outer_vars(_constant_or_aggregate), do: []
+  defp outer_vars(%IR.Aggregate{}), do: []
+  defp outer_vars(other), do: other |> IR.parts() |> Enum.flat_map(&outer_vars/1)
 
   defp counted_vars(%IR.Aggregate{target: target, body: body}) do
     {outer, counted} = body_vars(body)
     outer ++ counted ++ if(target, do: outer_vars(target), else: [])
   end
 
-  defp counted_vars(%IR.BinOp{left: left, right: right}),
-    do: counted_vars(left) ++ counted_vars(right)
-
-  defp counted_vars(%IR.Call{args: args}), do: Enum.flat_map(args, &counted_vars/1)
-  defp counted_vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &counted_vars/1)
-  defp counted_vars(%IR.Cast{expr: inner}), do: counted_vars(inner)
-  defp counted_vars(_other), do: []
+  defp counted_vars(other), do: other |> IR.parts() |> Enum.flat_map(&counted_vars/1)
 
   # A declaration no output depends on in any instance it is made in. A
   # library relation is declared to be read from outside.

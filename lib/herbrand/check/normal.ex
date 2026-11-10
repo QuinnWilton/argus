@@ -22,6 +22,22 @@ defmodule Herbrand.Check.Normal do
     6. arithmetic and comparisons of constants are evaluated, and a rule
        that one of them makes impossible is dropped (`fold/1`).
 
+  Union values and lists are not FlowLog's, and are rewritten here to
+  what the checks can read, as `docs/herbrand/semantics.md` gives them
+  their meaning:
+
+    * a term that names a variable or holds `_`, as a positive atom's
+      argument, is a variable nothing else names and an equality of
+      that variable with the term (step 2). A term of constants stays
+      in its atom, as a constant does, and so does any term of a
+      negated atom;
+    * an equality of two terms of one shape is one equality per field
+      (step 4);
+    * an equality of a value that is bound with a term that names a
+      variable nothing has bound yet, or holds `_`, is a match: the
+      comparison `:unify`, which binds the term's variables as a
+      positive atom binds its own (step 5).
+
   A body literal is a `t:pred/0`. Each keeps the path of the literal it
   came from (`t:Herbrand.IR.id/0`, below the rule), so a fault found on
   the rewritten rule is reported where it was written.
@@ -29,8 +45,12 @@ defmodule Herbrand.Check.Normal do
 
   alias Herbrand.IR
 
-  @typedoc "A comparison's operator; a string constraint carries whether it is negated."
-  @type compare_op :: IR.compare_op() | {:match | :contains, negated :: boolean()}
+  @typedoc """
+  A comparison's operator; a string constraint carries whether it is
+  negated. `:unify` holds a bound value on its left to the term on its
+  right, and binds the term's variables.
+  """
+  @type compare_op :: IR.compare_op() | :unify | {:match | :contains, negated :: boolean()}
 
   @typedoc """
   A value: an `t:Herbrand.IR.expr/0` with no aggregate and no wildcard
@@ -52,7 +72,7 @@ defmodule Herbrand.Check.Normal do
           body: [pred()]
         }
 
-  @doc "Whether a variable's name is one a rewrite made (an aggregate's, or a `_`'s)."
+  @doc "Whether a variable's name is one a rewrite made (an aggregate's, a term's, or a `_`'s)."
   @spec made?(String.t()) :: boolean()
   def made?(name), do: String.starts_with?(name, "@")
 
@@ -117,11 +137,64 @@ defmodule Herbrand.Check.Normal do
     {preds, next} =
       Enum.reduce(literals, {[], next}, fn {literal, path}, {acc, next} ->
         {pred, {acc, next}} = literal(literal, path, {acc, next})
-        {[pred | acc], next}
+        {after_atom, next} = matches(pred, next)
+        {Enum.reverse(after_atom, acc), next}
       end)
 
     {Enum.reverse(preds), next}
   end
+
+  # A positive atom with each argument that is a term naming a variable
+  # or holding `_` read into a variable of its own, and the equality
+  # that holds the variable to the term after it.
+  defp matches({:atom, :positive, relation, args, path}, next) do
+    if Enum.any?(args, &pattern?/1) do
+      {args, {equalities, next}} =
+        Enum.map_reduce(args, {[], next}, fn arg, {equalities, next} ->
+          if pattern?(arg) do
+            var = %IR.Var{name: "@term_#{next}"}
+            {var, {[{:compare, :eq, var, arg, path} | equalities], next + 1}}
+          else
+            {arg, {equalities, next}}
+          end
+        end)
+
+      {[{:atom, :positive, relation, args, path} | Enum.reverse(equalities)], next}
+    else
+      {[{:atom, :positive, relation, args, path}], next}
+    end
+  end
+
+  defp matches(pred, next), do: {[pred], next}
+
+  defp pattern?(arg), do: IR.term?(arg) and not ground?(arg)
+
+  @doc """
+  Whether a value is a constant: a number, a string, a boolean, or a
+  term or a tuple of constants. A computed value is none, whatever it
+  reads.
+  """
+  @spec ground?(value()) :: boolean()
+  def ground?(%struct{}) when struct in [IR.Int, IR.Str, IR.Bool, IR.Float, IR.Nil], do: true
+
+  def ground?(%struct{} = value) when struct in [IR.Tuple, IR.Construct, IR.Cons],
+    do: value |> IR.parts() |> Enum.all?(&ground?/1)
+
+  def ground?(_other), do: false
+
+  @doc """
+  The first computed value among a term's fields, at any depth: one
+  that is neither a variable, a constant, `_`, a term nor a tuple.
+  """
+  @spec computed(value()) :: value() | nil
+  def computed(%struct{} = value) when struct in [IR.Tuple, IR.Construct, IR.Cons],
+    do: value |> IR.parts() |> Enum.find_value(&computed/1)
+
+  def computed(%struct{})
+      when struct in [IR.Var, IR.Wildcard, IR.Int, IR.Str, IR.Bool, IR.Float, IR.Nil],
+      do: nil
+
+  def computed(other), do: other
 
   defp literal(%IR.Atom{relation: relation, args: args}, path, state),
     do: {{:atom, :positive, relation, args, path}, state}
@@ -184,6 +257,17 @@ defmodule Herbrand.Check.Normal do
     {%{cast | expr: inner}, state}
   end
 
+  defp hoist(%IR.Construct{args: args} = term, path, state) do
+    {args, state} = Enum.map_reduce(args, state, &hoist(&1, path, &2))
+    {%{term | args: args}, state}
+  end
+
+  defp hoist(%IR.Cons{head: head, tail: tail} = cell, path, state) do
+    {head, state} = hoist(head, path, state)
+    {tail, state} = hoist(tail, path, state)
+    {%{cell | head: head, tail: tail}, state}
+  end
+
   defp hoist(other, _path, state), do: {other, state}
 
   # An aggregate's body is atoms and comparisons in FlowLog's grammar. A
@@ -242,6 +326,17 @@ defmodule Herbrand.Check.Normal do
     {%{cast | expr: inner}, counter}
   end
 
+  defp name(%IR.Construct{args: args} = term, counter) do
+    {args, counter} = Enum.map_reduce(args, counter, &name/2)
+    {%{term | args: args}, counter}
+  end
+
+  defp name(%IR.Cons{head: head, tail: tail} = cell, counter) do
+    {head, counter} = name(head, counter)
+    {tail, counter} = name(tail, counter)
+    {%{cell | head: head, tail: tail}, counter}
+  end
+
   defp name(other, counter), do: {other, counter}
 
   # ---------------------------------------------------------------------------
@@ -251,6 +346,11 @@ defmodule Herbrand.Check.Normal do
   defp split(preds) do
     Enum.flat_map(preds, fn
       {:compare, :eq, %IR.Tuple{} = left, %IR.Tuple{} = right, path} ->
+        zip(left, right, path)
+
+      {:compare, :eq, %left_shape{} = left, %right_shape{} = right, path}
+      when left_shape in [IR.Construct, IR.Cons, IR.Nil] and
+             right_shape in [IR.Construct, IR.Cons, IR.Nil] ->
         zip(left, right, path)
 
       {:aggregate, var, op, target, body, path} ->
@@ -264,16 +364,43 @@ defmodule Herbrand.Check.Normal do
   # Tuples of different widths stay one comparison, which the type check
   # reports.
   defp zip(%IR.Tuple{elements: left} = l, %IR.Tuple{elements: right} = r, path) do
-    if length(left) == length(right) do
-      left
-      |> Enum.zip(right)
-      |> Enum.flat_map(fn
-        {%IR.Tuple{} = a, %IR.Tuple{} = b} -> zip(a, b, path)
-        {a, b} -> [{:compare, :eq, a, b, path}]
-      end)
-    else
-      [{:compare, :eq, l, r, path}]
-    end
+    if length(left) == length(right),
+      do: zip_parts(left, right, path),
+      else: [{:compare, :eq, l, r, path}]
+  end
+
+  # Two terms of one shape are equal when their fields are. Terms of two
+  # shapes are never equal: the comparison stays, for the type check to
+  # read and for a solve to find false.
+  defp zip(
+         %IR.Construct{constructor: name, args: left},
+         %IR.Construct{constructor: name, args: right},
+         path
+       )
+       when length(left) == length(right),
+       do: zip_parts(left, right, path)
+
+  defp zip(%IR.Cons{head: h1, tail: t1}, %IR.Cons{head: h2, tail: t2}, path),
+    do: zip_parts([h1, t1], [h2, t2], path)
+
+  defp zip(%IR.Nil{}, %IR.Nil{}, _path), do: []
+  defp zip(left, right, path), do: [{:compare, :eq, left, right, path}]
+
+  defp zip_parts(left, right, path) do
+    left
+    |> Enum.zip(right)
+    |> Enum.flat_map(fn
+      {%IR.Tuple{} = a, %IR.Tuple{} = b} ->
+        zip(a, b, path)
+
+      {%a_shape{} = a, %b_shape{} = b}
+      when a_shape in [IR.Construct, IR.Cons, IR.Nil] and
+             b_shape in [IR.Construct, IR.Cons, IR.Nil] ->
+        zip(a, b, path)
+
+      {a, b} ->
+        [{:compare, :eq, a, b, path}]
+    end)
   end
 
   # ---------------------------------------------------------------------------
@@ -283,16 +410,15 @@ defmodule Herbrand.Check.Normal do
   @doc "The variables of a value, in the order written, each as often as it occurs."
   @spec vars(value() | nil) :: [String.t()]
   def vars(%IR.Var{name: name}), do: [name]
-  def vars(%IR.BinOp{left: left, right: right}), do: vars(left) ++ vars(right)
-  def vars(%IR.Call{args: args}), do: Enum.flat_map(args, &vars/1)
-  def vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &vars/1)
-  def vars(%IR.Cast{expr: inner}), do: vars(inner)
   def vars({:proj, inner, _index}), do: vars(inner)
-  def vars(_constant), do: []
+  def vars(nil), do: []
+  def vars(%IR.Aggregate{}), do: []
+  def vars(value), do: value |> IR.parts() |> Enum.flat_map(&vars/1)
 
   @doc """
-  The variables a body binds: those of its positive atoms, and each
-  aggregate's own. What an aggregate's body binds is bound there.
+  The variables a body binds: those of its positive atoms, those of
+  the terms its matches hold values to, and each aggregate's own. What
+  an aggregate's body binds is bound there.
   """
   @spec bound([pred()]) :: %{String.t() => true}
   def bound(body) do
@@ -303,12 +429,28 @@ defmodule Herbrand.Check.Normal do
       {:aggregate, var, _op, _target, _body, _path}, acc ->
         Map.put(acc, var, true)
 
+      {:compare, :unify, _value, pattern, _path}, acc ->
+        Enum.reduce(pattern_vars(pattern), acc, &Map.put(&2, &1, true))
+
       _other, acc ->
         acc
     end)
   end
 
   defp put_vars(acc, value), do: Enum.reduce(vars(value), acc, &Map.put(&2, &1, true))
+
+  @doc """
+  The variables a term can give a value when it is matched: those that
+  stand as a field, an element or a component, at any depth. A variable
+  inside a computed field (`{:circle, r + 1}`) is read, not bound.
+  """
+  @spec pattern_vars(value()) :: [String.t()]
+  def pattern_vars(%IR.Var{name: name}), do: [name]
+
+  def pattern_vars(%struct{} = pattern) when struct in [IR.Tuple, IR.Construct, IR.Cons],
+    do: pattern |> IR.parts() |> Enum.flat_map(&pattern_vars/1)
+
+  def pattern_vars(_computed), do: []
 
   # ---------------------------------------------------------------------------
   # Assignments are substituted away
@@ -321,14 +463,47 @@ defmodule Herbrand.Check.Normal do
 
   An atom's argument is a variable or a constant, so a variable whose
   value is computed cannot stand in a negated atom or in an atom of an
-  aggregate: `{:error, {:computed_in_atom, var, path}}`.
+  aggregate: `{:error, {:computed_in_atom, var, path}}`. Neither can a
+  term with a computed field: `{:error, {:computed_in_term, value,
+  path}}`.
   """
-  @spec substitute(rule()) :: {:ok, rule()} | {:error, {:computed_in_atom, String.t(), path()}}
+  @spec substitute(rule()) ::
+          {:ok, rule()}
+          | {:error, {:computed_in_atom, String.t(), path()}}
+          | {:error, {:computed_in_term, value(), path()}}
   def substitute(%{args: args, body: body} = rule) do
     {body, resolved} = substitute_body(body, bound(body))
+    tested_terms!(body, false)
     {:ok, %{rule | body: body, args: Enum.map(args, &replace(&1, resolved))}}
   catch
     {:computed_in_atom, _var, _path} = fault -> {:error, fault}
+    {:computed_in_term, _value, _path} = fault -> {:error, fault}
+  end
+
+  # A term of an atom that only tests (a negated atom, or any atom of an
+  # aggregate) has no computed field.
+  defp tested_terms!(body, counted?) do
+    Enum.each(body, fn
+      {:atom, sign, _relation, args, path} when sign == :negative or counted? ->
+        Enum.each(args, &tested_term!(&1, path))
+
+      {:compare, op, %IR.Var{name: "@term_" <> _}, term, path}
+      when counted? and op in [:eq, :unify] ->
+        tested_term!(term, path)
+
+      {:aggregate, _var, _op, _target, inner, _path} ->
+        tested_terms!(inner, true)
+
+      _other ->
+        :ok
+    end)
+  end
+
+  defp tested_term!(arg, path) do
+    case IR.term?(arg) && computed(arg) do
+      found when found in [nil, false] -> :ok
+      value -> throw({:computed_in_term, value, path})
+    end
   end
 
   defp substitute_body(body, bound) do
@@ -388,6 +563,16 @@ defmodule Herbrand.Check.Normal do
         |> Enum.with_index()
         |> Enum.reduce(found, &take_apart(&1, tuple, path, &2))
 
+      matched = match(left, right, found.bound) || match(right, left, found.bound) ->
+        {value, pattern} = matched
+
+        %{
+          found
+          | consumed: Map.put(found.consumed, index, true),
+            filters: [{:compare, :unify, value, pattern, path} | found.filters],
+            bound: Enum.reduce(pattern_vars(pattern), found.bound, &Map.put(&2, &1, true))
+        }
+
       true ->
         found
     end
@@ -411,6 +596,24 @@ defmodule Herbrand.Check.Normal do
 
   defp destructure(_side, _pattern, _bound), do: nil
 
+  # `value = term`, where everything `value` reads is bound and the term
+  # names a variable nothing has bound, or holds `_`: the term is a
+  # pattern, and the equality binds what it names.
+  defp match(value, pattern, bound) do
+    if IR.term?(pattern) and not IR.term?(value) and binds?(pattern, bound) and
+         Enum.all?(vars(value), &is_map_key(bound, &1)),
+       do: {value, pattern}
+  end
+
+  # A term binds when a variable in a place it can bind is unbound, and
+  # can be matched once every variable it only reads is bound.
+  defp binds?(pattern, bound) do
+    open = pattern_vars(pattern)
+
+    Enum.any?(open, &(not is_map_key(bound, &1))) and
+      Enum.all?(vars(pattern) -- open, &is_map_key(bound, &1))
+  end
+
   defp take_apart({element, index}, tuple, path, found) do
     projection = {:proj, %IR.Var{name: tuple}, index}
 
@@ -430,7 +633,15 @@ defmodule Herbrand.Check.Normal do
         end
 
       other ->
-        %{found | filters: [{:compare, :eq, projection, other, path} | found.filters]}
+        if IR.holds_term?(other) and binds?(other, found.bound) do
+          %{
+            found
+            | filters: [{:compare, :unify, projection, other, path} | found.filters],
+              bound: Enum.reduce(pattern_vars(other), found.bound, &Map.put(&2, &1, true))
+          }
+        else
+          %{found | filters: [{:compare, :eq, projection, other, path} | found.filters]}
+        end
     end
   end
 
@@ -466,9 +677,19 @@ defmodule Herbrand.Check.Normal do
     Enum.map(args, fn
       %IR.Var{name: name} = var when is_map_key(resolved, name) ->
         case Map.fetch!(resolved, name) do
-          %struct{} = value when struct in [IR.Var, IR.Int, IR.Str, IR.Bool, IR.Float] -> value
-          _computed -> throw({:computed_in_atom, var.name, path})
+          %struct{} = value when struct in [IR.Var, IR.Int, IR.Str, IR.Bool, IR.Float] ->
+            value
+
+          # A union value or a list is a value however it is written.
+          %struct{} = value when struct in [IR.Construct, IR.Cons, IR.Nil] ->
+            value
+
+          _computed ->
+            throw({:computed_in_atom, var.name, path})
         end
+
+      %struct{} = term when struct in [IR.Construct, IR.Cons] ->
+        replace(term, resolved)
 
       other ->
         other
@@ -489,6 +710,9 @@ defmodule Herbrand.Check.Normal do
 
   defp replace(%IR.Cast{expr: inner} = cast, resolved),
     do: %{cast | expr: replace(inner, resolved)}
+
+  defp replace(%struct{} = term, resolved) when struct in [IR.Construct, IR.Cons],
+    do: IR.map_parts(term, &replace(&1, resolved))
 
   defp replace({:proj, inner, index}, resolved), do: {:proj, replace(inner, resolved), index}
   defp replace(constant, _resolved), do: constant
@@ -555,6 +779,9 @@ defmodule Herbrand.Check.Normal do
 
   defp fold_value(%IR.Tuple{elements: elements} = tuple),
     do: %{tuple | elements: Enum.map(elements, &fold_value/1)}
+
+  defp fold_value(%struct{} = term) when struct in [IR.Construct, IR.Cons],
+    do: IR.map_parts(term, &fold_value/1)
 
   defp fold_value({:proj, inner, index}), do: {:proj, fold_value(inner), index}
   defp fold_value(other), do: other

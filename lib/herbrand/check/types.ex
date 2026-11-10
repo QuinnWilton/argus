@@ -32,6 +32,23 @@ defmodule Herbrand.Check.Types do
     * `as(value, type)` gives a value the type named, between types of
       one representation only (`H029`).
 
+  ## Union values and lists
+
+  A union or a list type is known by its declared name, to both passes:
+  two list types of one element type are two types. A term is checked
+  against the type its place asks for: a head's or an atom's column,
+  the field of the term around it, or the other side of its `=`.
+
+    * `H101` a term that names no constructor, or gives one the wrong
+      number of fields;
+    * `H102` a term where another type is asked: a constructor of
+      another union, a list where no list is held, a field or an
+      element of the wrong type, or a list compared with nothing that
+      says which list type it is;
+    * `H103` an order, arithmetic, a string function or an aggregate
+      over a union value or a list, and a term compared inside an
+      aggregate otherwise than as an atom's argument.
+
   A rule's first fault ends its check, and is returned as a
   `t:fault/0`, a diagnostic still in the rule's own terms: places are
   paths below the rule, and the caller knows where the rule is.
@@ -40,8 +57,8 @@ defmodule Herbrand.Check.Types do
   alias Herbrand.Check.Normal
   alias Herbrand.IR
 
-  @typedoc "A type by structure."
-  @type data :: IR.primitive() | {:tuple, [data()]}
+  @typedoc "A type by structure; a union or a list type is its declared name."
+  @type data :: IR.primitive() | {:tuple, [data()]} | {:union, String.t()} | {:list, String.t()}
 
   @typedoc "A type by structure, or the kind of an unpinned constant."
   @type kind :: data() | :int_lit | :float_lit
@@ -51,15 +68,21 @@ defmodule Herbrand.Check.Types do
 
   @type column :: %{name: String.t(), data: data(), tid: tid()}
 
+  @typedoc "A constructor: its union's type, its name as declared, and its fields."
+  @type constructor :: %{name: String.t(), type: data(), tid: tid(), fields: [column()]}
+
   @typedoc """
   What a rule is checked against: each relation's columns by its key,
-  each named tuple type's component types, and each subtype's parent.
+  each named tuple type's component types, each subtype's parent, each
+  constructor by its name in lower case, and each list type's element.
   """
   @type env :: %{
           required(:relations) => %{String.t() => %{name: String.t(), columns: [column()]}},
           required(:tuples) => %{tid() => [tid()]},
           required(:parents) => %{tid() => tid()},
-          optional(:names) => %{String.t() => %{name: String.t(), data: data(), tid: tid()}}
+          optional(:names) => %{String.t() => %{name: String.t(), data: data(), tid: tid()}},
+          optional(:constructors) => %{String.t() => constructor()},
+          optional(:lists) => %{data() => %{data: data(), tid: tid()}}
         }
 
   @typedoc "A place in a rule: a path below it, and the text at fault there."
@@ -107,6 +130,8 @@ defmodule Herbrand.Check.Types do
   def name(:int32), do: "number"
   def name(:int_lit), do: "an integer"
   def name(:float_lit), do: "a float"
+  def name({:union, name}), do: name
+  def name({:list, name}), do: name
   def name({:tuple, types}), do: "{" <> Enum.map_join(types, ", ", &name/1) <> "}"
   def name({:inline, types}), do: "{" <> Enum.map_join(types, ", ", &name/1) <> "}"
   def name({:type, name}), do: name
@@ -115,6 +140,17 @@ defmodule Herbrand.Check.Types do
   @doc "Whether a type is an integer type."
   @spec integer?(kind()) :: boolean()
   def integer?(type), do: is_map_key(@integers, type)
+
+  @doc "Whether a type is a union or a list type, or a tuple that holds one."
+  @spec value?(kind()) :: boolean()
+  def value?({:union, _name}), do: true
+  def value?({:list, _name}), do: true
+  def value?({:tuple, types}), do: Enum.any?(types, &value?/1)
+  def value?(_other), do: false
+
+  # The code of a fault about an operation a type does not have: values
+  # have their own.
+  defp code(kind, default), do: if(value?(kind), do: "H103", else: default)
 
   @doc "Whether a type is a number type."
   @spec numeric?(kind()) :: boolean()
@@ -135,17 +171,22 @@ defmodule Herbrand.Check.Types do
         arity!(name, columns, args, [], "the fact")
 
         for {arg, column} <- Enum.zip(args, columns) do
-          constant!(arg, column, name, [])
-          pin_column!(arg, column, name, %{}, [])
+          if IR.term?(arg) do
+            value!(arg, column.data, %{env: env}, [], "`#{name}.#{column.name}`")
+          else
+            constant!(arg, column, name, [])
+            pin_column!(arg, column, name, %{env: env}, [])
+          end
         end
       end)
     end
   end
 
   # FlowLog reads a fact's arguments as constants and nothing else, a
-  # tuple of constants included.
+  # tuple of constants included. A union value or a list of constants is
+  # a constant of the language, whatever it holds.
   defp plain_constants(args, name) do
-    case Enum.find(args, &(not constant?(&1))) do
+    case Enum.find(args, &(not (constant?(&1) or (IR.term?(&1) and Normal.ground?(&1))))) do
       nil ->
         :ok
 
@@ -156,7 +197,8 @@ defmodule Herbrand.Check.Types do
            message: "a fact of `#{name}` holds a value that is not a plain constant",
            at: {[], name},
            notes: [
-             "a fact's arguments are strings, numbers and booleans; a rule can build a tuple"
+             "a fact's arguments are strings, numbers, booleans, union values and lists of " <>
+               "them; a rule can build a tuple"
            ]
          }}
     end
@@ -174,9 +216,10 @@ defmodule Herbrand.Check.Types do
       arity!(name, columns, rule.args, rule.head, "the head")
       rule = resolve_casts(Map.merge(rule, %{name: name, columns: columns}), env)
 
-      bindings = bind_atoms(rule.body, env, %{})
+      bindings = bind_atoms(rule.body, env, %{env: env})
+      bindings = bind_matches(rule.body, bindings)
       bindings = bind_aggregates(rule.body, rule, env, bindings)
-      check_body(rule.body, env, bindings)
+      check_body(rule.body, env, bindings, false)
       check_head(rule, bindings)
       by_name(rule, env)
     end)
@@ -231,6 +274,9 @@ defmodule Herbrand.Check.Types do
 
   defp resolve_cast(%IR.Tuple{elements: elements} = tuple, env, path),
     do: %{tuple | elements: Enum.map(elements, &resolve_cast(&1, env, path))}
+
+  defp resolve_cast(%struct{} = term, env, path) when struct in [IR.Construct, IR.Cons],
+    do: IR.map_parts(term, &resolve_cast(&1, env, path))
 
   defp resolve_cast({:proj, tuple, index}, env, path),
     do: {:proj, resolve_cast(tuple, env, path), index}
@@ -350,8 +396,13 @@ defmodule Herbrand.Check.Types do
 
   defp article(type), do: "a `#{name(type)}`"
 
-  # A constant in an atom or a fact: of the column's kind.
+  # A constant in an atom or a fact: of the column's kind. A term there
+  # is checked with the atom (`value!/5`).
   defp constant!(%IR.Wildcard{}, _column, _relation, _path), do: :ok
+
+  defp constant!(%struct{}, _column, _relation, _path)
+       when struct in [IR.Construct, IR.Cons, IR.Nil],
+       do: :ok
 
   defp constant!(arg, column, relation, path) do
     kind = literal_kind(arg)
@@ -390,6 +441,9 @@ defmodule Herbrand.Check.Types do
   def spelled(%IR.Call{name: "cat"}), do: "<>"
   def spelled(%IR.Call{name: name}), do: name
   def spelled(%IR.Cast{}), do: "as"
+  def spelled(%IR.Construct{constructor: name}), do: ":" <> name
+  def spelled(%IR.Cons{}), do: "["
+  def spelled(%IR.Nil{}), do: "[]"
   def spelled(_other), do: nil
 
   # ---------------------------------------------------------------------------
@@ -432,7 +486,7 @@ defmodule Herbrand.Check.Types do
       kind ->
         if not numeric?(defaulted(kind)) do
           fault(%{
-            code: "H025",
+            code: code(kind, "H025"),
             message: "`#{op}` is taken of a `#{name(defaulted(kind))}`, which is not a number",
             at: {path, Atom.to_string(op)}
           })
@@ -465,22 +519,72 @@ defmodule Herbrand.Check.Types do
 
       {arg, column} ->
         if var in Normal.vars(arg) do
-          found = infer(arg, b, path)
-          fitting(kind, if(found in [nil, :int_lit, :float_lit], do: column.data, else: found))
+          case cast_use(arg, var, b, path) do
+            nil ->
+              found = infer(arg, b, path)
+
+              fitting(
+                kind,
+                if(found in [nil, :int_lit, :float_lit], do: column.data, else: found)
+              )
+
+            asked ->
+              fitting(kind, asked)
+          end
         end
     end)
   end
+
+  # The width the first cast in a value that takes the type of `var`
+  # asks of it: the width another term of the cast's operand fixes, else
+  # the cast's own. A cast takes the type of `var` when `var` is a term
+  # of its operand, and is found anywhere in the value, inside calls and
+  # tuples too. Within a use, such a cast asks first.
+  defp cast_use(%IR.Cast{expr: inner, type: {:resolved, target}}, var, bindings, path) do
+    if takes_type_of?(inner, var) do
+      case infer(inner, bindings, path) do
+        fixed when fixed not in [nil, :int_lit, :float_lit] -> fixed
+        _literal -> target.data
+      end
+    else
+      cast_use(inner, var, bindings, path)
+    end
+  end
+
+  defp cast_use({:proj, inner, _index}, var, bindings, path),
+    do: cast_use(inner, var, bindings, path)
+
+  defp cast_use(%struct{} = value, var, bindings, path)
+       when struct in [IR.BinOp, IR.Call, IR.Tuple, IR.Construct, IR.Cons],
+       do: value |> IR.parts() |> Enum.find_value(&cast_use(&1, var, bindings, path))
+
+  defp cast_use(_other, _var, _bindings, _path), do: nil
+
+  # Arithmetic gives all its terms one type; a call, a cast and a tuple
+  # have a type of their own.
+  defp takes_type_of?(%IR.Var{name: name}, var), do: name == var
+
+  defp takes_type_of?(%IR.BinOp{left: left, right: right}, var),
+    do: takes_type_of?(left, var) or takes_type_of?(right, var)
+
+  defp takes_type_of?(_other, _var), do: false
 
   defp from_body(body, var, kind, bindings) do
     Enum.find_value(body, fn
       {:compare, op, left, right, path} when is_atom(op) ->
         if var in Normal.vars(left) or var in Normal.vars(right) do
-          asked = merged(infer(left, bindings, path), infer(right, bindings, path))
+          asked =
+            cast_use(left, var, bindings, path) || cast_use(right, var, bindings, path) ||
+              merged(infer(left, bindings, path), infer(right, bindings, path))
+
           concrete(kind, asked)
         end
 
       {:aggregate, _var, _op, target, inner, path} ->
-        from_target = if target && var in Normal.vars(target), do: infer(target, bindings, path)
+        from_target =
+          if target && var in Normal.vars(target),
+            do: cast_use(target, var, bindings, path) || infer(target, bindings, path)
+
         concrete(kind, from_target) || from_body(inner, var, kind, bindings)
 
       _other ->
@@ -501,40 +605,286 @@ defmodule Herbrand.Check.Types do
   # The body, literal by literal
   # ---------------------------------------------------------------------------
 
-  defp check_body(body, env, bindings) do
-    Enum.each(body, fn
-      {:atom, :positive, relation, args, path} ->
-        pin_atom(relation, args, path, env, bindings)
+  # `counted?` says the body is an aggregate's: its atoms only test.
+  defp check_body(body, env, bindings, counted?),
+    do: Enum.each(body, &check_literal(&1, env, bindings, counted?))
 
-      {:atom, :negative, relation, args, path} ->
-        %{name: name, columns: columns} = columns!(relation, env)
-        arity!(name, columns, args, path, "the atom")
+  defp check_literal({:atom, :positive, relation, args, path}, env, bindings, counted?) do
+    if counted?, do: Enum.each(args, &whole_record!(&1, bindings, path))
+    pin_atom(relation, args, path, env, bindings)
+  end
 
-        for {arg, column} <- Enum.zip(args, columns),
-            do: negated_arg(arg, column, name, path, bindings)
+  defp check_literal({:atom, :negative, relation, args, path}, env, bindings, _counted?) do
+    %{name: name, columns: columns} = columns!(relation, env)
+    arity!(name, columns, args, path, "the atom")
+    Enum.each(args, &whole_record!(&1, bindings, path))
 
-        pin_atom(relation, args, path, env, bindings)
+    for {arg, column} <- Enum.zip(args, columns),
+        do: negated_arg(arg, column, name, path, bindings)
 
-      {:compare, op, left, right, path} ->
-        compare(op, left, right, path, bindings)
+    pin_atom(relation, args, path, env, bindings)
+  end
 
-      {:aggregate, var, op, target, inner, path} ->
-        with %{type: type} <- bindings[var], target when target != nil <- target do
-          wanted =
-            if op == :mean, do: defaulted(infer(target, bindings, path) || type), else: type
+  defp check_literal({:compare, :unify, value, pattern, path}, _env, bindings, counted?) do
+    if counted? do
+      counted_term!(value, pattern, path)
+      whole_record!(pattern, bindings, path, pattern)
+    end
 
-          pin!(target, wanted, bindings, path)
-        end
+    case infer(value, bindings, path) do
+      nil -> :ok
+      type -> value!(pattern, type, bindings, path, "the value it is matched with")
+    end
+  end
 
-        check_body(inner, env, bindings)
-    end)
+  defp check_literal({:compare, op, left, right, path}, _env, bindings, counted?) do
+    if counted? and (IR.holds_term?(left) or IR.holds_term?(right)),
+      do: counted_term!(left, right, path)
+
+    if is_atom(op) and (IR.term?(left) or IR.term?(right)),
+      do: compare_terms(op, left, right, path, bindings),
+      else: compare(op, left, right, path, bindings)
+  end
+
+  defp check_literal({:aggregate, var, op, target, inner, path}, env, bindings, _counted?) do
+    with %{type: type} <- bindings[var], target when target != nil <- target do
+      wanted =
+        if op == :mean, do: defaulted(infer(target, bindings, path) || type), else: type
+
+      pin!(target, wanted, bindings, path)
+    end
+
+    check_body(inner, env, bindings, true)
+  end
+
+  # A record that a term holds is laid in the columns of the term's
+  # constructor (`Herbrand.Values.Schema`), so a variable that a term
+  # gives a whole record is computed from them, and an atom that only
+  # tests holds no computed value.
+  defp whole_record!(arg, bindings, path, own \\ nil) do
+    for name <- Normal.vars(arg),
+        %{matched: term, type: {:tuple, _}} <- [Map.get(bindings, name)],
+        term != own do
+      fault(%{
+        code: "H035",
+        message: "`#{name}` is a record that a term holds, and stands in an atom that only tests",
+        at: {path, name},
+        notes: [
+          "a negated atom and an atom of a count take variables and constants that a " <>
+            "positive atom gives; a record inside a union value or a list is its fields"
+        ],
+        help: "take the record apart where the term holds it: `{a, b}` for `#{name}`"
+      })
+    end
+
+    :ok
+  end
+
+  # Inside an aggregate a term stands as an atom's argument, which a
+  # rewrite made the equality of a variable of its own; a term compared
+  # there in any other way has no lowering.
+  defp counted_term!(%IR.Var{name: "@term_" <> _}, _term, _path), do: :ok
+
+  defp counted_term!(left, right, path) do
+    fault(%{
+      code: "H103",
+      message: "a union value or a list is compared inside an aggregate",
+      at: {path, spelled(left) || spelled(right)},
+      notes: [
+        "an aggregate's atoms may hold terms; a comparison of one there is not counted over"
+      ],
+      help: "write the term as the atom's argument"
+    })
   end
 
   defp pin_atom(relation, args, path, env, bindings) do
     %{name: name, columns: columns} = columns!(relation, env)
 
-    for {arg, column} <- Enum.zip(args, columns),
-        do: pin_column!(arg, column, name, bindings, path)
+    for {arg, column} <- Enum.zip(args, columns) do
+      if IR.term?(arg),
+        do: value!(arg, column.data, bindings, path, "`#{name}.#{column.name}`"),
+        else: pin_column!(arg, column, name, bindings, path)
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Union values and lists
+  # ---------------------------------------------------------------------------
+
+  defp constructor!(%IR.Construct{constructor: name, args: args}, bindings, path) do
+    constructors = Map.get(bindings.env, :constructors, %{})
+
+    case Map.fetch(constructors, String.downcase(name)) do
+      {:ok, %{fields: fields} = constructor} when length(fields) == length(args) ->
+        constructor
+
+      {:ok, %{fields: fields, name: declared}} ->
+        fault(%{
+          code: "H101",
+          message:
+            "`:#{name}` is given #{count(length(args), "field")} and `#{declared}` has " <>
+              "#{length(fields)}",
+          at: {path, ":" <> name},
+          label:
+            if(fields == [],
+              do: "it has no field",
+              else: "its fields are #{Enum.map_join(fields, ", ", &"`#{&1.name}`")}"
+            )
+        })
+
+      :error ->
+        fault(%{
+          code: "H101",
+          message: "no constructor is named `#{name}`",
+          at: {path, ":" <> name},
+          help: nearest(name, for({_key, %{name: declared}} <- constructors, do: declared)),
+          notes: [
+            "a tuple that opens with an atom is a union value: the constructor, then its fields"
+          ]
+        })
+    end
+  end
+
+  # A match gives the variables of its term the types of the fields
+  # they stand in. Matches are read in the order they were found, so a
+  # value one of them binds is typed before the next takes it apart.
+  defp bind_matches(body, bindings) do
+    Enum.reduce(body, bindings, fn
+      {:compare, :unify, value, pattern, path}, bindings ->
+        case infer(value, bindings, path) do
+          nil ->
+            bindings
+
+          type ->
+            # Each variable the match binds remembers the term that
+            # gave it its value.
+            bound = bind_pattern(pattern, type, bindings, path, "a term", "value")
+
+            for {name, use} <- bound, into: bound do
+              if is_map_key(bindings, name),
+                do: {name, use},
+                else: {name, Map.put(use, :matched, pattern)}
+            end
+        end
+
+      {:aggregate, _var, _op, _target, inner, _path}, bindings ->
+        bind_matches(inner, bindings)
+
+      _other, bindings ->
+        bindings
+    end)
+  end
+
+  defp bind_pattern(%IR.Var{name: var}, type, bindings, path, held, field) do
+    if is_map_key(bindings, var) do
+      bindings
+    else
+      Map.put(bindings, var, %{type: type, path: path, relation: held, column: field})
+    end
+  end
+
+  defp bind_pattern(%IR.Construct{args: args} = term, _type, bindings, path, _held, _field) do
+    constructor = constructor!(term, bindings, path)
+
+    args
+    |> Enum.zip(constructor.fields)
+    |> Enum.reduce(bindings, fn {arg, field}, bindings ->
+      bind_pattern(arg, field.data, bindings, path, ":" <> constructor.name, field.name)
+    end)
+  end
+
+  defp bind_pattern(%IR.Cons{head: head, tail: tail}, {:list, name} = type, b, path, _held, _f) do
+    case Map.get(b.env, :lists, %{}) do
+      %{^type => element} ->
+        b = bind_pattern(head, element.data, b, path, name, "head")
+        bind_pattern(tail, type, b, path, name, "tail")
+
+      _unknown ->
+        b
+    end
+  end
+
+  defp bind_pattern(%IR.Tuple{elements: elements}, {:tuple, types}, bindings, path, held, field)
+       when length(elements) == length(types) do
+    elements
+    |> Enum.zip(types)
+    |> Enum.reduce(bindings, fn {element, type}, bindings ->
+      bind_pattern(element, type, bindings, path, held, field)
+    end)
+  end
+
+  defp bind_pattern(_other, _type, bindings, _path, _held, _field), do: bindings
+
+  # A value written where `expected` is held: a term of that type, field
+  # by field, or any other value of it. `held` says what holds it.
+  defp value!(%IR.Construct{args: args} = term, expected, bindings, path, held) do
+    constructor = constructor!(term, bindings, path)
+
+    if expected != constructor.type do
+      fault(%{
+        code: "H102",
+        message:
+          "`:#{constructor.name}` makes a `#{name(constructor.type)}`, and #{held} holds " <>
+            "a `#{name(expected)}`",
+        at: {path, spelled(term)},
+        label: "a constructor of `#{name(constructor.type)}`"
+      })
+    end
+
+    for {arg, field} <- Enum.zip(args, constructor.fields) do
+      value!(arg, field.data, bindings, path, "`:#{constructor.name}`'s field `#{field.name}`")
+    end
+
+    :ok
+  end
+
+  defp value!(%IR.Cons{head: head, tail: tail} = cell, {:list, name} = expected, b, path, held) do
+    case Map.get(b.env, :lists, %{}) do
+      %{^expected => element} ->
+        value!(head, element.data, b, path, "an element of `#{name}`")
+        value!(tail, expected, b, path, "the rest of a `#{name}`")
+
+      _unknown ->
+        mismatch!(cell, "a list", expected, path, held)
+    end
+  end
+
+  defp value!(%IR.Nil{}, {:list, _name}, _bindings, _path, _held), do: :ok
+
+  defp value!(%struct{} = list, expected, _bindings, path, held) when struct in [IR.Cons, IR.Nil],
+    do: mismatch!(list, "a list", expected, path, held)
+
+  defp value!(%IR.Tuple{elements: elements} = tuple, expected, bindings, path, held) do
+    case expected do
+      {:tuple, types} when length(types) == length(elements) ->
+        for {element, type} <- Enum.zip(elements, types),
+            do: value!(element, type, bindings, path, "a component of #{held}")
+
+        :ok
+
+      _other ->
+        mismatch!(tuple, "a tuple of #{count(length(elements), "value")}", expected, path, held)
+    end
+  end
+
+  defp value!(%IR.Wildcard{}, _expected, _bindings, _path, _held), do: :ok
+
+  defp value!(value, expected, bindings, path, held) do
+    kind = infer(value, bindings, path)
+
+    if kind != nil and not fits?(kind, expected),
+      do: mismatch!(value, "a `#{name(defaulted(kind))}`", expected, path, held)
+
+    pin!(value, expected, bindings, path)
+  end
+
+  @spec mismatch!(Normal.value(), String.t(), kind(), Normal.path(), String.t()) :: no_return()
+  defp mismatch!(value, given, expected, path, held) do
+    fault(%{
+      code: "H102",
+      message: "#{given} is given where #{held} holds a `#{name(expected)}`",
+      at: {path, spelled(value)}
+    })
   end
 
   # A constant too wide for a column is said to be too wide for that column.
@@ -566,10 +916,44 @@ defmodule Herbrand.Check.Types do
   defp with_place(%{relation: _relation} = first, _var), do: first
   defp with_place(first, _var), do: Map.merge(first, %{relation: "count", column: "value"})
 
+  # A comparison with a term on a side: the other side, or the term's
+  # own constructor, says which type both are of.
+  defp compare_terms(op, left, right, path, bindings) do
+    case infer(left, bindings, path) || infer(right, bindings, path) do
+      nil ->
+        fault(%{
+          code: "H102",
+          message: "a list is compared, and nothing says which list type it is of",
+          at: {path, spelled(left) || spelled(right)},
+          notes: ["a list type is known by its name: two of one element type are two types"],
+          help: "compare it with a variable that a column of the list's type binds"
+        })
+
+      type ->
+        if op not in [:eq, :ne], do: unordered!(type, left, right, path)
+        value!(left, type, bindings, path, "the other side of the comparison")
+        value!(right, type, bindings, path, "the other side of the comparison")
+    end
+  end
+
+  @spec unordered!(kind(), Normal.value(), Normal.value(), Normal.path()) :: no_return()
+  defp unordered!(kind, left, right, path) do
+    fault(%{
+      code: code(kind, "H015"),
+      message: "a `#{name(defaulted(kind))}` has no order to compare by",
+      at: {path, spelled(left) || spelled(right)},
+      notes:
+        if(value?(kind),
+          do: ["union values and lists compare with `=` and `!=` only"],
+          else: []
+        )
+    })
+  end
+
   defp compare({constraint, _negated}, left, right, path, bindings) do
     for side <- [left, right], kind = infer(side, bindings, path), kind != :symbol do
       fault(%{
-        code: "H015",
+        code: code(kind, "H015"),
         message: "`#{constraint}` tests strings, and is given a `#{name(defaulted(kind))}`",
         at: {path, spelled(side) || Atom.to_string(constraint)}
       })
@@ -600,13 +984,8 @@ defmodule Herbrand.Check.Types do
 
     kind = l || r
 
-    if op not in [:eq, :ne] and kind != nil and not ordered?(defaulted(kind)) do
-      fault(%{
-        code: "H015",
-        message: "a `#{name(defaulted(kind))}` has no order to compare by",
-        at: {path, spelled(left) || spelled(right)}
-      })
-    end
+    if op not in [:eq, :ne] and kind != nil and not ordered?(defaulted(kind)),
+      do: unordered!(kind, left, right, path)
 
     case merged(l, r) do
       nil ->
@@ -647,6 +1026,10 @@ defmodule Herbrand.Check.Types do
        ) do
     tuple!(elements, types, "`#{relation}.#{column.name}`", path, b)
   end
+
+  defp head_arg(%struct{} = term, column, relation, path, bindings)
+       when struct in [IR.Construct, IR.Cons, IR.Nil],
+       do: value!(term, column.data, bindings, path, "`#{relation}.#{column.name}`")
 
   defp head_arg(arg, column, relation, path, bindings) do
     kind = infer(arg, bindings, path)
@@ -697,6 +1080,9 @@ defmodule Herbrand.Check.Types do
             message: "a tuple is given where a component of #{what} holds a `#{name(type)}`",
             at: {path, nil}
           })
+
+        {%struct{} = term, _type} when struct in [IR.Construct, IR.Cons, IR.Nil] ->
+          value!(term, type, bindings, path, "a component of #{what}")
 
         _value ->
           kind = infer(element, bindings, path)
@@ -764,7 +1150,7 @@ defmodule Herbrand.Check.Types do
 
     if kind != nil and not arithmetic?(op, defaulted(kind)) do
       fault(%{
-        code: "H016",
+        code: code(kind, "H016"),
         message: "`#{operator(op)}` is applied to a `#{name(defaulted(kind))}`",
         at: {path, spelled(left) || spelled(whole)},
         help: if(kind == :symbol, do: "`a <> b` joins two strings")
@@ -808,6 +1194,14 @@ defmodule Herbrand.Check.Types do
         })
     end
   end
+
+  # A union value is of its constructor's type. A list is of whichever
+  # list type its place asks, which it does not say itself.
+  defp infer(%IR.Construct{} = term, bindings, path),
+    do: constructor!(term, bindings, path).type
+
+  defp infer(%IR.Cons{}, _bindings, _path), do: nil
+  defp infer(%IR.Nil{}, _bindings, _path), do: nil
 
   defp infer(%IR.Tuple{elements: elements}, bindings, path) do
     kinds = Enum.map(elements, &infer(&1, bindings, path))
@@ -898,7 +1292,7 @@ defmodule Herbrand.Check.Types do
 
     if kind != nil and not Enum.any?(allowed, &fits?(kind, &1)) do
       fault(%{
-        code: "H017",
+        code: code(kind, "H017"),
         message:
           "`#{shown(function)}` is given a `#{name(defaulted(kind))}` and takes #{one_of(allowed)}",
         at: {path, spelled(arg) || shown(function)},
@@ -984,6 +1378,7 @@ defmodule Herbrand.Check.Types do
   # structure meeting at a variable, a comparison or a head column.
   defp by_name(rule, env) do
     bindings = name_atoms(rule.body, env, %{})
+    bindings = name_matches(rule.body, env, bindings)
     bindings = name_extremes(rule.body, env, bindings)
     name_body(rule.body, env, bindings)
 
@@ -1023,6 +1418,66 @@ defmodule Herbrand.Check.Types do
         bindings
     end)
   end
+
+  # A match names the variables of its term by the fields they stand in.
+  defp name_matches(body, env, bindings) do
+    Enum.reduce(body, bindings, fn
+      {:compare, :unify, value, pattern, path}, bindings ->
+        name_pattern(pattern, single(value, env, bindings), env, path, bindings)
+
+      {:aggregate, _var, _op, _target, inner, _path}, bindings ->
+        name_matches(inner, env, bindings)
+
+      _other, bindings ->
+        bindings
+    end)
+  end
+
+  defp name_pattern(%IR.Var{name: var}, tid, _env, path, bindings) when tid != nil,
+    do: Map.put_new(bindings, var, %{type: tid, path: path, relation: "a term", column: "value"})
+
+  defp name_pattern(%IR.Construct{constructor: name, args: args}, _tid, env, path, bindings) do
+    key = String.downcase(name)
+
+    case Map.get(env, :constructors, %{}) do
+      %{^key => %{fields: fields}} when length(fields) == length(args) ->
+        args
+        |> Enum.zip(fields)
+        |> Enum.reduce(bindings, fn {arg, field}, bindings ->
+          name_pattern(arg, field.tid, env, path, bindings)
+        end)
+
+      _unknown ->
+        bindings
+    end
+  end
+
+  defp name_pattern(%IR.Cons{head: head, tail: tail}, {:type, name} = tid, env, path, bindings) do
+    case Map.get(env, :lists, %{}) do
+      %{{:list, ^name} => element} ->
+        bindings = name_pattern(head, element.tid, env, path, bindings)
+        name_pattern(tail, tid, env, path, bindings)
+
+      _unknown ->
+        bindings
+    end
+  end
+
+  defp name_pattern(%IR.Tuple{elements: elements}, tid, env, path, bindings) do
+    case env.tuples do
+      %{^tid => components} when length(components) == length(elements) ->
+        elements
+        |> Enum.zip(components)
+        |> Enum.reduce(bindings, fn {element, component}, bindings ->
+          name_pattern(element, component, env, path, bindings)
+        end)
+
+      _unknown ->
+        bindings
+    end
+  end
+
+  defp name_pattern(_other, _tid, _env, _path, bindings), do: bindings
 
   defp name_arg({%IR.Var{name: var}, column}, relation, path, env, bind?, bindings) do
     use = %{type: column.tid, path: path, relation: relation, column: column.name}
@@ -1263,6 +1718,32 @@ defmodule Herbrand.Check.Types do
     end
   end
 
+  # A term's fields are head values of the fields' types.
+  defp widening(%IR.Construct{constructor: name, args: args}, _expected, env, bindings) do
+    key = String.downcase(name)
+
+    case Map.get(env, :constructors, %{}) do
+      %{^key => %{fields: fields}} ->
+        args
+        |> Enum.zip(fields)
+        |> Enum.find_value(fn {arg, field} -> widening(arg, field.tid, env, bindings) end)
+
+      _unknown ->
+        nil
+    end
+  end
+
+  defp widening(%IR.Cons{head: head, tail: tail}, {:type, name} = expected, env, bindings) do
+    case Map.get(env, :lists, %{}) do
+      %{{:list, ^name} => element} ->
+        widening(head, element.tid, env, bindings) || widening(tail, expected, env, bindings)
+
+      _unknown ->
+        nil
+    end
+  end
+
+  defp widening(%struct{}, _expected, _env, _bindings) when struct in [IR.Cons, IR.Nil], do: nil
   defp widening(arg, expected, env, bindings), do: widening_single(arg, expected, env, bindings)
 
   defp widening_single(arg, expected, env, bindings) do
