@@ -11,7 +11,10 @@ defmodule Argus.Rules.Clientlib.Reach do
   component declarations are not schema relations and add no inputs.
   """
 
-  use Herbrand.Rules
+  # A program outside argus instantiates these over relations of its own
+  # (`examples/contributor/reachability.exs`), so every relation here is a
+  # library relation: its columns stay the `symbol` they are declared.
+  use Herbrand.Rules, library: true
 
   # ── Backward: which functions reach a seeded (func, target) ──────────
 
