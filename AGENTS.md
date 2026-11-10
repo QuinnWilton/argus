@@ -89,8 +89,9 @@ output merely to make a failure disappear.
   file evaluates to `[{"name", ["/path/Elixir.Mod.beam", ...]}]` and stays on your
   machine. Each set is a checkout with its own baselines.
 - `ARGUS_CORPUS_ONLY` narrows all of it (pairs by issue, sets by name), and
-  `ARGUS_CORPUS_JOBS` sets how many checkouts run at once; a warm diff over a few
-  checkouts takes seconds.
+  `ARGUS_CORPUS_JOBS` sets how many checkouts run at once (four by default; after
+  a rule edit, when only solves run, `ARGUS_CORPUS_JOBS=8` is about a tenth
+  faster on a ten-core machine); a warm diff over a few checkouts takes seconds.
 
 ## Where to edit
 
