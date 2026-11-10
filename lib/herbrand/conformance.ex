@@ -151,6 +151,7 @@ defmodule Herbrand.Conformance do
     case Reference.solve(program, inputs, opts) do
       {:ok, rows} -> {:ok, rows}
       {:limit, %{relation: relation, limit: limit}} -> {:limit, relation, limit}
+      {:bound, type} -> {:bound, type}
       {:error, error} -> {:refused, error.kind}
     end
   end

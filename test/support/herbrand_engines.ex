@@ -5,8 +5,8 @@ defmodule Herbrand.Test.Engines do
   other.
 
   An answer is `{:ok, rows}` (every output's rows, typed and sorted, by
-  the output relation's name), `{:limit, relation, limit}`, or
-  `{:error, reason}`.
+  the output relation's name), `{:limit, relation, limit}`,
+  `{:bound, type}`, or `{:error, reason}`.
   """
 
   alias Herbrand.Dl.Parser
@@ -19,6 +19,7 @@ defmodule Herbrand.Test.Engines do
   @type answer ::
           {:ok, Reference.rows()}
           | {:limit, String.t(), non_neg_integer()}
+          | {:bound, String.t()}
           | {:error, term()}
 
   @doc "The program a text spells."
@@ -31,6 +32,7 @@ defmodule Herbrand.Test.Engines do
     case Reference.solve(program, inputs, opts) do
       {:ok, rows} -> {:ok, rows}
       {:limit, %{relation: relation, limit: limit}} -> {:limit, relation, limit}
+      {:bound, type} -> {:bound, type}
       {:error, error} -> {:error, error.kind}
     end
   end

@@ -135,11 +135,29 @@ defmodule Herbrand.Reference.Plan do
           facts: %{key() => [[Value.t()]]},
           indexes: %{key() => [[non_neg_integer()]]},
           schema: Schema.t(),
-          types: %{String.t() => type()}
+          types: %{String.t() => type()},
+          bounds: %{String.t() => bound()}
         }
 
+  @typedoc """
+  What a union or list type bounds, by the type's declared name: the
+  greatest length of a list of it, and how many distinct values of it a
+  solve may build. Only a type that bounds either is held.
+  """
+  @type bound :: %{max: integer() | nil, limit: integer() | nil}
+
   @enforce_keys [:relations, :strata, :outputs, :inputs, :facts, :indexes, :schema, :types]
-  defstruct [:relations, :strata, :outputs, :inputs, :facts, :indexes, :schema, :types]
+  defstruct [
+    :relations,
+    :strata,
+    :outputs,
+    :inputs,
+    :facts,
+    :indexes,
+    :schema,
+    :types,
+    bounds: %{}
+  ]
 
   @doc """
   The plan of a whole program. Raises `Herbrand.Reference.Error` for a
@@ -191,8 +209,17 @@ defmodule Herbrand.Reference.Plan do
       facts: facts(statements, relations, needed),
       indexes: indexes(strata),
       schema: schema,
-      types: types
+      types: types,
+      bounds: bounds(schema)
     }
+  end
+
+  defp bounds(schema) do
+    for name <- Schema.declared(schema),
+        bound = %{max: Schema.max(schema, name), limit: Schema.limit(schema, name)},
+        bound.max != nil or bound.limit != nil,
+        into: %{},
+        do: {name, bound}
   end
 
   defp instantiate(program) do

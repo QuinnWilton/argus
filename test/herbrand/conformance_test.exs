@@ -27,6 +27,7 @@ defmodule Herbrand.ConformanceTest do
         assert %Herbrand.IR.Program{} = Conformance.program(kase)
 
         assert match?({:ok, %{}}, kase.expect) or match?({:limit, _, _}, kase.expect) or
+                 match?({:bound, _}, kase.expect) or
                  match?({:refused, _}, kase.expect) or match?({:rejected, "H" <> _}, kase.expect),
                kase.name
 

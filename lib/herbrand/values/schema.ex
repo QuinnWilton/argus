@@ -162,6 +162,36 @@ defmodule Herbrand.Values.Schema do
     end
   end
 
+  @doc """
+  The greatest length of a list of this type, by its name, or `nil` for
+  a list type that bounds none and for any other type.
+  """
+  @spec max(t(), String.t()) :: integer() | nil
+  def max(%__MODULE__{types: types} = schema, name) do
+    with declared when is_binary(declared) <- value(schema, {:named, name}),
+         %IR.TypeDecl{type: {:list, _element, max}} <- Map.get(types, key(declared)) do
+      max
+    else
+      _other -> nil
+    end
+  end
+
+  @doc """
+  How many distinct values of a union or list type a solve may build,
+  by the type's name, or `nil` for a type that limits none and for any
+  other type.
+  """
+  @spec limit(t(), String.t()) :: integer() | nil
+  def limit(%__MODULE__{types: types} = schema, name) do
+    with declared when is_binary(declared) <- value(schema, {:named, name}),
+         %IR.TypeDecl{limit: limit} = decl <- Map.get(types, key(declared)),
+         true <- declares?(decl) do
+      limit
+    else
+      _other -> nil
+    end
+  end
+
   @doc "The constructor of this name, of whichever union declares it."
   @spec constructor(t(), String.t()) :: {:ok, constructor()} | :error
   def constructor(%__MODULE__{constructors: constructors}, name),

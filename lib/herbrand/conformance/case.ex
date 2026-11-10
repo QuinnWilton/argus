@@ -46,6 +46,9 @@ defmodule Herbrand.Conformance.Case do
       name;
     * `{:limit, relation, limit}` — the relation outgrew its limit, and
       the solve answers no output;
+    * `{:bound, type}` — a rule would build a list of the type past its
+      bound, or the solve builds more values of the type than its
+      limit, and the solve answers no output;
     * `{:refused, kind}` — the solve refuses the inputs. An engine
       conforms by refusing, whatever it says; `kind` is what the
       reference engine says (`t:Herbrand.Reference.Error.kind/0`);
@@ -56,17 +59,19 @@ defmodule Herbrand.Conformance.Case do
   @type expect ::
           {:ok, Reference.rows()}
           | {:limit, String.t(), non_neg_integer()}
+          | {:bound, String.t()}
           | {:refused, atom()}
           | {:rejected, String.t()}
 
   @typedoc """
   What an engine answered: every output's rows, a limit reached, a
-  refusal (of the program or of its inputs) with the engine's reason, or
+  bound reached, a refusal (of the program or of its inputs) with the engine's reason, or
   `:diverges` for a solve that did not end in the time it was given.
   """
   @type answer ::
           {:ok, Reference.rows()}
           | {:limit, String.t(), non_neg_integer()}
+          | {:bound, String.t()}
           | {:refused, term()}
           | :diverges
 

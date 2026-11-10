@@ -151,6 +151,18 @@ defmodule Herbrand.Rules do
   constructor's in the whole program. A type is known by its name: two
   list types of one element are two types.
 
+  A type that holds itself has values without end, and a recursion that
+  builds a value around one it reads may never be done. Two bounds make
+  such a solve answer that a bound was reached instead:
+
+      type factors :: list(symbol, max: 6)        # at most six elements
+      type context :: canonical(function: symbol) | called(site: symbol, caller: context),
+           limit: 1_000_000                        # at most a million contexts in a solve
+
+  No row is dropped at a bound: a solve that would pass one answers no
+  rows at all, and names the type. The checker warns of a recursion
+  that grows a value of a type with neither (`H110`).
+
   In a rule a union value is a tuple that opens with its constructor's
   name, and a list is a list:
 
@@ -275,6 +287,7 @@ defmodule Herbrand.Rules do
   @locals_without_parens [
     include: 1,
     type: 1,
+    type: 2,
     relation: 1,
     relation: 2,
     input: 1,
@@ -428,23 +441,53 @@ defmodule Herbrand.Rules do
   nominal subtype (`type id :: subtype(symbol)`), a union of
   constructors (`type shape :: circle(r: number) | square(side: number)`)
   or a list (`type names :: list(symbol)`).
+
+  A list may bound its length (`list(symbol, max: 6)`), and a union or
+  a list may limit how many distinct values of it a solve builds
+  (`type shape :: circle(r: number) | square(side: number), limit:
+  1_000`).
   """
-  defmacro type(declaration) do
+  defmacro type(declaration, opts \\ []) do
     env = __CALLER__
+    limit = type_limit(opts, env)
 
     case declaration do
       {:"::", _meta, [name, {:subtype, _, [type]}]} ->
-        push(%IR.TypeDecl{name: type_name(name, env), kind: :subtype, type: type(type, env)}, env)
+        push(
+          %IR.TypeDecl{
+            name: type_name(name, env),
+            kind: :subtype,
+            type: type_ref(type, env),
+            limit: limit
+          },
+          env
+        )
 
       {:"::", _meta, [name, type]} ->
         push(
-          %IR.TypeDecl{name: type_name(name, env), kind: :alias, type: declared_type(type, env)},
+          %IR.TypeDecl{
+            name: type_name(name, env),
+            kind: :alias,
+            type: declared_type(type, env),
+            limit: limit
+          },
           env
         )
 
       other ->
         fail(env, "a type is declared `type Name :: type`, not `#{Macro.to_string(other)}`")
     end
+  end
+
+  defp type_limit([], _env), do: nil
+  defp type_limit([limit: limit], _env) when is_integer(limit), do: limit
+
+  defp type_limit(other, env) do
+    fail(
+      env,
+      "a type's options are `limit: n`, a whole number of values, not " <>
+        "`#{Macro.to_string(other)}`"
+    )
   end
 
   @doc """
@@ -924,51 +967,59 @@ defmodule Herbrand.Rules do
     do: fail(env, "expected a type's name, not `#{Macro.to_string(other)}`")
 
   defp column_type({lattice, _meta, [type]}, env) when lattice in [:min, :max],
-    do: {lattice, type(type, env)}
+    do: {lattice, type_ref(type, env)}
 
-  defp column_type({:witness, _meta, [type]}, env), do: {:witness, type(type, env)}
+  defp column_type({:witness, _meta, [type]}, env), do: {:witness, type_ref(type, env)}
 
-  defp column_type(type, env), do: type(type, env)
+  defp column_type(type, env), do: type_ref(type, env)
 
-  defp type({name, _meta, context}, _env)
+  defp type_ref({name, _meta, context}, _env)
        when is_atom(name) and is_atom(context) and is_map_key(@primitives, name),
        do: Map.fetch!(@primitives, name)
 
-  defp type({:record, _meta, [fields]}, env) when is_list(fields) and fields != [] do
+  defp type_ref({:record, _meta, [fields]}, env) when is_list(fields) and fields != [] do
     named!(fields, env, "a record's fields")
-    {:tuple, for({field, type} <- fields, do: {field_name(field, env), type(type, env)})}
+    {:tuple, for({field, type} <- fields, do: {field_name(field, env), type_ref(type, env)})}
   end
 
-  defp type({:list, _meta, _args}, env),
+  defp type_ref({:list, _meta, _args}, env),
     do: fail(env, "a list type is declared by name: `type names :: list(symbol)`")
 
-  defp type({:|, _meta, _args}, env),
+  defp type_ref({:|, _meta, _args}, env),
     do: fail(env, "a union type is declared by name: `type shape :: circle(...) | square(...)`")
 
-  defp type({lattice, _meta, [_type]}, env) when lattice in [:min, :max],
+  defp type_ref({lattice, _meta, [_type]}, env) when lattice in [:min, :max],
     do: fail(env, "`#{lattice}(...)` is a column's lattice, not a type")
 
-  defp type({:witness, _meta, [_type]}, env),
+  defp type_ref({:witness, _meta, [_type]}, env),
     do: fail(env, "`witness(...)` is a column beside a lattice column, not a type")
 
-  defp type(name, env), do: {:named, type_name(name, env)}
+  defp type_ref(name, env), do: {:named, type_name(name, env)}
 
   # What a declaration may say and a column may not: a union of
   # constructors, or a list.
   defp declared_type({:|, _meta, [_left, _right]} = union, env),
     do: {:union, constructors(union, env)}
 
-  defp declared_type({:list, _meta, [element]}, env), do: {:list, type(element, env), nil}
+  defp declared_type({:list, _meta, [element]}, env), do: {:list, type_ref(element, env), nil}
 
-  defp declared_type({:list, _meta, _other} = ast, env),
-    do: fail(env, "a list type is written `list(type)`, not `#{Macro.to_string(ast)}`")
+  defp declared_type({:list, _meta, [element, [max: max]]}, env) when is_integer(max),
+    do: {:list, type_ref(element, env), max}
+
+  defp declared_type({:list, _meta, _other} = ast, env) do
+    fail(
+      env,
+      "a list type is written `list(type)` or `list(type, max: n)`, not " <>
+        "`#{Macro.to_string(ast)}`"
+    )
+  end
 
   defp declared_type({name, _meta, args} = ast, env)
        when is_atom(name) and is_list(args) and
               name not in [:record, :subtype, :min, :max, :witness, :__aliases__],
        do: {:union, constructors(ast, env)}
 
-  defp declared_type(type, env), do: type(type, env)
+  defp declared_type(type, env), do: type_ref(type, env)
 
   defp constructors({:|, _meta, [left, right]}, env),
     do: constructors(left, env) ++ constructors(right, env)
@@ -979,7 +1030,7 @@ defmodule Herbrand.Rules do
   defp constructors({name, _meta, [fields]}, env) when is_atom(name) and is_list(fields) do
     name = constructor_name(name, env)
     named!(fields, env, "the fields of `#{name}`")
-    [{name, for({field, type} <- fields, do: {field_name(field, env), type(type, env)})}]
+    [{name, for({field, type} <- fields, do: {field_name(field, env), type_ref(type, env)})}]
   end
 
   defp constructors(other, env) do
@@ -1208,7 +1259,7 @@ defmodule Herbrand.Rules do
     do: %IR.Aggregate{op: :count, body: [atom(counted, env)]}
 
   defp expr({:as, _meta, [value, type]}, env),
-    do: %IR.Cast{expr: expr(value, env), type: type(type, env)}
+    do: %IR.Cast{expr: expr(value, env), type: type_ref(type, env)}
 
   defp expr({:<<>>, _meta, _parts} = ast, env),
     do: fail(env, "a string is a constant; `#{Macro.to_string(ast)}` interpolates (use `<>`)")

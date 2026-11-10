@@ -86,7 +86,7 @@ defmodule Herbrand.IR do
           | {:named, String.t()}
           | {:tuple, [{String.t(), type()}]}
           | {:union, [{String.t(), [{String.t(), type()}]}]}
-          | {:list, type(), max :: pos_integer() | nil}
+          | {:list, type(), max :: integer() | nil}
 
   @typedoc """
   A column's type: a plain type, a lattice keeping the least or greatest
@@ -216,14 +216,20 @@ defmodule Herbrand.IR do
     list declares that type: its name is the type's own, and two such
     declarations are two types whatever they hold. FlowLog's text spells
     neither (`Herbrand.Pass.Constructors`).
+
+    `limit` is how many distinct values of a union or list type a solve
+    may build, or `nil` for any number: a solve that builds more
+    answers that the bound was reached, as one does that builds a list
+    longer than its type's `max` (`t:Herbrand.IR.type/0`).
     """
     @enforce_keys [:name, :kind, :type]
-    defstruct [:name, :kind, :type]
+    defstruct [:name, :kind, :type, limit: nil]
 
     @type t :: %__MODULE__{
             name: String.t(),
             kind: :alias | :subtype,
-            type: Herbrand.IR.type()
+            type: Herbrand.IR.type(),
+            limit: integer() | nil
           }
   end
 

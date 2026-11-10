@@ -72,8 +72,10 @@ defmodule Herbrand.Check do
       order, arithmetic, a string function, an aggregate, a lattice or
       a witness column over a value (`Herbrand.Check.Types`); `H104` a
       term of a negated atom that names a variable nothing else binds
-      (`Herbrand.Check.Safety`); `H111` a relation or a type named as
-      lowering names a constructor's relations
+      (`Herbrand.Check.Safety`); `H105` a list's `max:` that is not
+      from 1 to 254, a `limit:` of no value, and a `limit:` on a type
+      that is neither a union nor a list; `H111` a relation or a type
+      named as lowering names a constructor's relations
       (`Herbrand.Pass.Constructors`).
 
     * **Names the engine cannot take** (`Herbrand.FlowLog.Names`), asked
@@ -363,6 +365,7 @@ defmodule Herbrand.Check do
     variables = variables(flat.rules)
 
     type_faults ++
+      bounds(flat.types, ctx) ++
       reserved(flat, types, ctx) ++
       relation_faults ++
       directive_faults ++
@@ -685,6 +688,77 @@ defmodule Herbrand.Check do
 
   defp resolve(primitive, _registry) when is_atom(primitive),
     do: {:ok, %{data: primitive, tid: primitive}}
+
+  # A bound that bounds nothing a solve could build: a list's length
+  # held to no element or to more than an id's low byte counts
+  # (`Herbrand.Values`), no value of a type allowed, and a limit on a
+  # type that has no values of its own to count.
+  defp bounds(decls, ctx) do
+    for {%IR.TypeDecl{name: name, type: type, limit: limit} = decl, origin} <- decls,
+        fault <- bound_faults(name, type, limit, Schema.declares?(decl)) do
+      diagnostic(:error, fault, origin, ctx)
+    end
+  end
+
+  defp bound_faults(name, type, limit, declares?) do
+    max =
+      case type do
+        {:list, _element, max} when is_integer(max) and max not in 1..254 ->
+          [
+            %{
+              code: "H105",
+              message: "the list type `#{name}` bounds its length at #{max}",
+              at: {[], name},
+              notes: [
+                "`max:` is from 1 to 254: an engine that holds a list as an id keeps the " <>
+                  "list's length in a byte of it"
+              ],
+              help:
+                "bound it at 254 or fewer, or limit how many lists a solve builds " <>
+                  "(`type #{name} :: list(...), limit: n`)"
+            }
+          ]
+
+        _other ->
+          []
+      end
+
+    limit =
+      cond do
+        limit == nil ->
+          []
+
+        not declares? ->
+          [
+            %{
+              code: "H105",
+              message: "`#{name}` limits its values, and is neither a union nor a list type",
+              at: {[], name},
+              notes: [
+                "`limit:` counts the values a solve builds of a union or a list type, where " <>
+                  "it is declared; any other type's values are not built"
+              ],
+              help: "limit a relation's rows with `limit relation, n`"
+            }
+          ]
+
+        limit < 1 ->
+          [
+            %{
+              code: "H105",
+              message: "the type `#{name}` limits its values to #{limit}",
+              at: {[], name},
+              notes: ["a type with a limit has at least one value in a solve"],
+              help: "give `limit:` a number of values from 1"
+            }
+          ]
+
+        true ->
+          []
+      end
+
+    max ++ limit
+  end
 
   # A relation or a type named as lowering names a constructor's
   # relations and what it makes beside them.

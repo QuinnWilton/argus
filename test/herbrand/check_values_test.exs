@@ -1,7 +1,7 @@
 defmodule Herbrand.CheckValuesTest do
   @moduledoc """
-  What the checker says of union values and lists (`H100` to `H104`,
-  `H106`, `H111`, and `H035` of a term's fields), as a reader sees it:
+  What the checker says of union values and lists (`H100` to `H106`,
+  `H111`, and `H035` of a term's fields), as a reader sees it:
   each fault rendered against the rule module it was written in, at the
   construct the author wrote.
   """
@@ -601,6 +601,42 @@ defmodule Herbrand.CheckValuesTest do
       }
 
       assert "H100" in codes(program([], [held]))
+    end
+
+    test "a bound that bounds nothing" do
+      list = fn max -> %IR.TypeDecl{name: "names", kind: :alias, type: {:list, :symbol, max}} end
+      for max <- [1, 6, 254], do: assert(codes(program([list.(max)])) == [])
+      for max <- [0, -1, 255, 1_000], do: assert(codes(program([list.(max)])) == ["H105"])
+
+      union = fn limit ->
+        %IR.TypeDecl{name: "t", kind: :alias, type: {:union, [{"one", []}]}, limit: limit}
+      end
+
+      for limit <- [1, 1_000_000], do: assert(codes(program([union.(limit)])) == [])
+      for limit <- [0, -3], do: assert(codes(program([union.(limit)])) == ["H105"])
+
+      assert codes(program([%{list.(nil) | limit: 10}])) == []
+
+      record = %IR.TypeDecl{name: "r", kind: :alias, type: {:tuple, [{"a", :symbol}]}, limit: 3}
+      subtype = %IR.TypeDecl{name: "id", kind: :subtype, type: :symbol, limit: 3}
+      alias_of = %IR.TypeDecl{name: "u", kind: :alias, type: {:named, "t"}, limit: 3}
+
+      assert codes(program([record])) == ["H105"]
+      assert codes(program([subtype])) == ["H105"]
+      assert codes(program([union.(nil), alias_of])) == ["H105"]
+    end
+
+    test "a bound that bounds nothing says which, and how to bound" do
+      list = %IR.TypeDecl{name: "names", kind: :alias, type: {:list, :symbol, 255}}
+
+      assert [%Diagnostic{code: "H105", message: message, help: help}] =
+               Enum.filter(
+                 Check.check(%IR.Program{statements: program([list])}, interface: false),
+                 &Diagnostic.error?/1
+               )
+
+      assert message == "the list type `names` bounds its length at 255"
+      assert help =~ "254"
     end
 
     test "a type may be named before it is declared, by a union, a list and a record" do

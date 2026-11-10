@@ -143,6 +143,16 @@ defmodule Herbrand.Reference do
   A relation a rule derives and the program holds to a number of rows
   (`Herbrand.IR.Limit`) stops the solve as it outgrows them:
   `{:limit, exceeded}`, with no output.
+
+  ## Bounds
+
+  A list type may bound its length and a union or list type may limit
+  its values. The values a solve builds are those that stand, at any
+  depth, in a row a rule derives, a fact states or an input gives, of a
+  relation the solve computes. They are held here by type as rows are
+  found, and a list longer than its type's bound, or one value more
+  than a type's limit, stops the solve: `{:bound, type}`, with no
+  output. A recursion that would build values for ever stops there too.
   """
 
   alias Herbrand.Check
@@ -152,6 +162,10 @@ defmodule Herbrand.Reference do
   alias Herbrand.Reference.Value
   alias Herbrand.Values
   alias Herbrand.Values.Schema
+
+  # The values built so far, by type, for the types that limit theirs:
+  # held in the database under a key no relation has.
+  @built :"herbrand built values"
 
   @typedoc "One row: a value for each column."
   @type row :: [Value.t()]
@@ -186,14 +200,24 @@ defmodule Herbrand.Reference do
   its inputs, `{:limit, exceeded}`.
   """
   @spec solve(IR.Program.t(), rows(), [option()]) ::
-          {:ok, rows()} | {:limit, exceeded()} | {:error, Error.t()}
+          {:ok, rows()} | {:limit, exceeded()} | {:bound, String.t()} | {:error, Error.t()}
   def solve(%IR.Program{} = program, inputs, opts \\ []) when is_map(inputs) do
     ctx = %{naive: Keyword.get(opts, :mode, :semi_naive) == :naive}
 
     if Keyword.get(opts, :check, true), do: check!(program)
     plan = Plan.build(program)
-    db = load(plan, inputs)
 
+    # A bound reached ends the solve from wherever a row is found.
+    try do
+      solved(plan, load(plan, inputs), ctx, opts)
+    catch
+      {:bound, type} -> {:bound, type}
+    end
+  rescue
+    error in Error -> {:error, error}
+  end
+
+  defp solved(plan, db, ctx, opts) do
     case Enum.reduce_while(plan.strata, db, &stratum(&1, &2, plan, ctx)) do
       {:limit, exceeded} ->
         {:limit, exceeded}
@@ -208,8 +232,6 @@ defmodule Herbrand.Reference do
         {:ok,
          Map.new(named, fn {name, key} -> {name, db[key].rows |> Map.keys() |> Enum.sort()} end)}
     end
-  rescue
-    error in Error -> {:error, error}
   end
 
   defp check!(program) do
@@ -250,29 +272,108 @@ defmodule Herbrand.Reference do
       raise Error, kind: :bad_input, message: "rows are given for `#{name}`, which is no input"
     end
 
-    Map.new(plan.relations, fn {key, relation} ->
-      given =
-        case {relation.input, by_key} do
-          {true, %{^key => {_name, rows}}} ->
-            Enum.map(rows, &row!(&1, relation, plan))
+    relations =
+      Map.new(plan.relations, fn {key, relation} ->
+        given =
+          case {relation.input, by_key} do
+            {true, %{^key => {_name, rows}}} ->
+              Enum.map(rows, &row!(&1, relation, plan))
 
-          {true, _missing} ->
-            raise Error,
-              kind: :missing_input,
-              message: "no rows are given for the input `#{relation.name}`"
+            {true, _missing} ->
+              raise Error,
+                kind: :missing_input,
+                message: "no rows are given for the input `#{relation.name}`"
 
-          {false, _} ->
-            []
-        end
+            {false, _} ->
+              []
+          end
 
-      seeded =
-        add(
-          empty(relation, Map.get(plan.indexes, key, [])),
-          given ++ Map.get(plan.facts, key, [])
-        )
+        seeded =
+          add(
+            empty(relation, Map.get(plan.indexes, key, [])),
+            given ++ Map.get(plan.facts, key, [])
+          )
 
-      {key, elem(seeded, 0)}
+        {key, {elem(seeded, 0), given ++ Map.get(plan.facts, key, [])}}
+      end)
+
+    db = Map.new(relations, fn {key, {relation, _stated}} -> {key, relation} end)
+
+    Enum.reduce(relations, Map.put(db, @built, %{}), fn {key, {_relation, stated}}, db ->
+      built(db, key, stated, plan)
     end)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Bounds
+  # ---------------------------------------------------------------------------
+
+  # The database with the values that stand in `rows` of a relation
+  # counted, where the program bounds any type: a list past its type's
+  # bound, or a value past its type's limit, ends the solve.
+  defp built(db, _key, _rows, %Plan{bounds: bounds}) when map_size(bounds) == 0, do: db
+
+  defp built(db, key, rows, plan) do
+    types = plan.relations[key].types
+
+    counted =
+      for row <- rows, {value, type} <- Enum.zip(row, types), reduce: db[@built] do
+        counted -> count(value, type, plan, counted)
+      end
+
+    %{db | @built => counted}
+  end
+
+  defp count(value, {:tuple, types}, plan, counted) do
+    value
+    |> Tuple.to_list()
+    |> Enum.zip(types)
+    |> Enum.reduce(counted, fn {value, type}, counted -> count(value, type, plan, counted) end)
+  end
+
+  defp count(value, {:union, name}, plan, counted) do
+    [tag | fields] = Tuple.to_list(value)
+
+    %{fields: declared} =
+      Enum.find(Schema.constructors(plan.schema, name), &(&1.name == Atom.to_string(tag)))
+
+    counted = one(value, name, plan, counted)
+
+    fields
+    |> Enum.zip(declared)
+    |> Enum.reduce(counted, fn {value, {_field, type}}, counted ->
+      count(value, Plan.type(plan, type), plan, counted)
+    end)
+  end
+
+  # The empty list is no value a solve builds. Every other list is its
+  # head and a list, which is a value of the type too.
+  defp count([], {:list, _name}, _plan, counted), do: counted
+
+  defp count([head | tail] = list, {:list, name} = type, plan, counted) do
+    case plan.bounds do
+      %{^name => %{max: max}} when max != nil and length(list) > max -> throw({:bound, name})
+      _within -> :ok
+    end
+
+    [%{fields: [{_head, element}, _tail]}] = Schema.constructors(plan.schema, name)
+    counted = one(list, name, plan, counted)
+    counted = count(head, Plan.type(plan, element), plan, counted)
+    count(tail, type, plan, counted)
+  end
+
+  defp count(_scalar, _type, _plan, counted), do: counted
+
+  defp one(value, name, plan, counted) do
+    case plan.bounds do
+      %{^name => %{limit: limit}} when limit != nil ->
+        held = counted |> Map.get(name, %{}) |> Map.put(value, true)
+        if map_size(held) > limit, do: throw({:bound, name})
+        Map.put(counted, name, held)
+
+      _unlimited ->
+        counted
+    end
   end
 
   defp row!(row, relation, plan) do
@@ -422,7 +523,10 @@ defmodule Herbrand.Reference do
         {kept, Enum.reduce(rows, earlier, &Map.put(&2, at(&1, by), true))}
       end)
 
-    {db, _added} = merge(db, %{key => kept})
+    # A row a later tier derives for a group an earlier one reaches is
+    # not kept, and its values were built all the same.
+    db = built(db, key, Enum.concat(by_tier), plan)
+    {db, _added} = merge(db, %{key => kept}, plan)
 
     case within_limits(db, stratum, plan) do
       {:ok, db} -> {:cont, db}
@@ -436,7 +540,7 @@ defmodule Herbrand.Reference do
     # Rules that read nothing of the stratum are evaluated once. Their
     # rows and the stratum's seeds are what every round starts from.
     derived = Enum.reduce(once, %{}, &derive(&1.full, &1, db, %{}, &2))
-    {db, _added} = merge(db, derived)
+    {db, _added} = merge(db, derived, plan)
     base = Map.take(db, stratum.relations)
 
     lattice = Enum.any?(stratum.relations, &(plan.relations[&1].lattice != nil))
@@ -486,7 +590,7 @@ defmodule Herbrand.Reference do
     if Enum.all?(delta, fn {_key, rows} -> rows == [] end) do
       {:ok, db}
     else
-      {db, added} = merge(db, round(db, delta, round))
+      {db, added} = merge(db, round(db, delta, round), round.plan)
 
       with {:ok, db} <- within_limits(db, round.stratum, round.plan),
            do: adding_rounds(db, added, round)
@@ -503,7 +607,7 @@ defmodule Herbrand.Reference do
   defp whole_rounds(db, seen, round) do
     relations = round.stratum.relations
     derived = round(db, rows(db, relations), round)
-    {next, _added} = merge(Map.merge(db, round.base), derived)
+    {next, _added} = merge(Map.merge(db, round.base), derived, round.plan)
 
     with {:ok, next} <- within_limits(next, round.stratum, round.plan) do
       cond do
@@ -535,9 +639,11 @@ defmodule Herbrand.Reference do
     :crypto.hash(:sha256, :erlang.term_to_binary(held))
   end
 
-  # Adds what a round derived, and says what of it was new.
-  defp merge(db, derived) do
+  # Adds what a round derived, and says what of it was new. Every row
+  # derived builds its values, whether or not its relation keeps it.
+  defp merge(db, derived, plan) do
     Enum.reduce(derived, {db, %{}}, fn {key, rows}, {db, added} ->
+      db = built(db, key, rows, plan)
       {relation, new} = add(db[key], rows)
       {Map.put(db, key, relation), Map.put(added, key, new)}
     end)

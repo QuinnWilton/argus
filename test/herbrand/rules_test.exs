@@ -782,8 +782,36 @@ defmodule Herbrand.RulesTest do
              ] = statements(module)
     end
 
+    test "a list bounds its length and a type limits its values" do
+      [{module, _beam}] =
+        Code.compile_string("""
+        defmodule Herbrand.RulesTest.Bounded#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+          type factors :: list(symbol, max: 6)
+          type names :: list(symbol), limit: 10
+
+          type context :: canonical(function: symbol) | called(site: symbol, caller: context),
+               limit: 1_000_000
+
+          type id :: subtype(symbol), limit: 3
+        end
+        """)
+
+      assert [
+               %IR.TypeDecl{name: "factors", type: {:list, :symbol, 6}, limit: nil},
+               %IR.TypeDecl{name: "names", type: {:list, :symbol, nil}, limit: 10},
+               %IR.TypeDecl{name: "context", type: {:union, [_, _]}, limit: 1_000_000},
+               %IR.TypeDecl{name: "id", kind: :subtype, limit: 3}
+             ] = statements(module)
+    end
+
     test "what is no union, no list and no term says how each is written" do
-      assert compile_error("type t :: list(symbol, max: 3)") =~ "written `list(type)`"
+      assert compile_error("type t :: list(symbol, most: 3)") =~
+               "written `list(type)` or `list(type, max: n)`"
+
+      assert compile_error("type t :: list(symbol, max: :many)") =~ "`list(type, max: n)`"
+      assert compile_error("type t :: list(symbol), limit: :few") =~ "`limit: n`"
+      assert compile_error("type t :: a(x: symbol), bound: 3") =~ "`limit: n`"
       assert compile_error("type t :: a(symbol)") =~ "a constructor is written"
       assert compile_error("type t :: a(x: symbol) | 3") =~ "a constructor is written"
       assert compile_error("type t :: a(x: symbol, x: number)") =~ "name `x` twice"

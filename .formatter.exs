@@ -7,6 +7,7 @@
   locals_without_parens: [
     include: 1,
     type: 1,
+    type: 2,
     relation: 1,
     relation: 2,
     input: 1,
