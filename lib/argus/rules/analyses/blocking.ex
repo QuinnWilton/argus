@@ -888,30 +888,20 @@ defmodule Argus.Rules.Analyses.Blocking do
   The witness's own call or call into the target's client API. Empty when another
   callee makes the dependency and no site in the witness identifies it.
   """
-  relation sync_site_or_empty(func: func_id, mod: symbol, site: instr_id)
+  relation sync_site_or_empty(func: func_id, mod: symbol, site: instr_id),
+    prefer: [by: [:func, :mod]]
 
   rule sync_site_or_empty(f, m, id), do: sync_site(f, m, id)
 
-  rule sync_site_or_empty(f, m, id) do
+  # With no such site, each call of the witness into the other module.
+  rule sync_site_or_empty(f, m, id), tier: 1 do
     module_sync_dependency(to_mod: m, witness: f)
-    not sync_site(func: f, mod: m)
     call_instr(f, g, id)
     function_def(func: g, mod: m)
   end
 
-  rule sync_site_or_empty(f, m, "") do
+  rule sync_site_or_empty(f, m, ""), tier: 2 do
     module_sync_dependency(to_mod: m, witness: f)
-    not sync_site(func: f, mod: m)
-    not calls_into(f, m)
-  end
-
-  @doc "The witness calls a function of the other module."
-  relation calls_into(func: func_id, mod: symbol)
-
-  rule calls_into(f, m) do
-    module_sync_dependency(to_mod: m, witness: f)
-    call_instr(func: f, callee: g)
-    function_def(func: g, mod: m)
   end
 
   @doc """
