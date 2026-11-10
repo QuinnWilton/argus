@@ -12,6 +12,7 @@ defmodule Herbrand.Test.Engines do
   alias Herbrand.Dl.Parser
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
+  alias Herbrand.Pass.Constructors
   alias Herbrand.Program
   alias Herbrand.Reference
 
@@ -38,16 +39,59 @@ defmodule Herbrand.Test.Engines do
   FlowLog's answer: the program lowered for FlowLog (`Herbrand.Pass`)
   and written to `dir`, its inputs written as the files FlowLog reads,
   solved once by the generic engine, and every output file read back,
-  `.facts` outputs included.
+  `.facts` outputs included. A program with union values or lists
+  answers the written program's rows: its ids are read back as values
+  (`Herbrand.Values.decode/2`). `values:` are the constructor pass's
+  options.
   """
   @spec flowlog(IR.Program.t(), Reference.rows(), Path.t(), keyword()) :: answer()
   def flowlog(%IR.Program{} = program, inputs, dir, opts \\ []) do
-    program = Herbrand.Pass.lower(program, :flowlog)
-    File.mkdir_p!(dir)
-    path = Path.join(dir, "program.dl")
-    File.write!(path, Emit.emit(program))
-    flowlog_file(path, program, inputs, dir, opts)
+    {values, opts} = Keyword.pop(opts, :values, [])
+
+    case lowered(program, values) do
+      {:ok, lowered, boundary} ->
+        File.mkdir_p!(dir)
+        path = Path.join(dir, "program.dl")
+        File.write!(path, Emit.emit(lowered))
+        path |> flowlog_file(lowered, inputs, dir, opts) |> decoded(boundary)
+
+      {:error, reason} ->
+        {:error, reason}
+    end
   end
+
+  @doc """
+  The program lowered for FlowLog, with what reads its answer back
+  (`Herbrand.Pass.Constructors.boundary/2`; `nil` for a program with no
+  union or list type). `values` are the constructor pass's options. A
+  program the pass refuses (an input that holds a value) is
+  `{:error, {:unlowered, message}}`.
+  """
+  @spec lowered(IR.Program.t(), keyword()) ::
+          {:ok, IR.Program.t(), Herbrand.Values.Boundary.t() | nil} | {:error, term()}
+  def lowered(%IR.Program{} = program, values \\ []) do
+    boundary =
+      if Constructors.used?(program), do: Constructors.boundary(program, values)
+
+    {:ok, Herbrand.Pass.lower(program, :flowlog, values), boundary}
+  rescue
+    error in ArgumentError -> {:error, {:unlowered, Exception.message(error)}}
+  end
+
+  @doc """
+  An answer of the lowered program as the written program's: ids read
+  back as values, and a collision as the refusal
+  `{:error, {:collision, type}}`.
+  """
+  @spec decoded(answer(), Herbrand.Values.Boundary.t() | nil) :: answer()
+  def decoded({:ok, rows}, %Herbrand.Values.Boundary{} = boundary) do
+    case Herbrand.Values.decode(rows, boundary) do
+      {:ok, rows} -> {:ok, rows}
+      {:collision, type} -> {:error, {:collision, type}}
+    end
+  end
+
+  def decoded(answer, _boundary), do: answer
 
   @doc "As `flowlog/4`, for a program already written at `path`."
   @spec flowlog_file(Path.t(), IR.Program.t(), Reference.rows(), Path.t(), keyword()) :: answer()
@@ -73,11 +117,12 @@ defmodule Herbrand.Test.Engines do
   """
   @spec flowlog_facts(IR.Program.t(), Path.t(), Path.t(), keyword()) :: answer()
   def flowlog_facts(%IR.Program{} = program, facts, dir, opts \\ []) do
-    program = Herbrand.Pass.lower(program, :flowlog)
+    {values, opts} = Keyword.pop(opts, :values, [])
+    {:ok, lowered, boundary} = lowered(program, values)
     File.mkdir_p!(dir)
     path = Path.join(dir, "program.dl")
-    File.write!(path, Emit.emit(program))
-    solve(path, Program.manifest!(program), facts, dir, opts)
+    File.write!(path, Emit.emit(lowered))
+    path |> solve(Program.manifest!(lowered), facts, dir, opts) |> decoded(boundary)
   end
 
   defp solve(path, manifest, facts, dir, opts) do

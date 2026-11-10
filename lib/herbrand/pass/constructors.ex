@@ -1,0 +1,1832 @@
+defmodule Herbrand.Pass.Constructors do
+  @moduledoc """
+  Lowers union values and lists to ids and constructor relations, for an
+  engine that holds numbers and strings.
+
+  A value is held as a 64-bit id computed from its contents
+  (`Herbrand.Values`), and each constructor is a relation of the values
+  built with it: the id, then the constructor's fields, records laid
+  flat (`Herbrand.Values.Schema`). So
+
+      type context :: canonical(function: symbol) | called(site: symbol, caller: context)
+
+      rule active({:called, site, context}, callee) do
+        active(context, function)
+        chain_call(function, site, callee)
+      end
+
+      rule depth({:called, site, caller}, d + 1) do
+        active({:called, site, caller}, _)
+        depth(caller, d)
+      end
+
+  becomes
+
+      type context :: subtype(uint64)
+      relation context__called(id: context, site: symbol, caller: context)
+
+      rule [active(called, callee), context__called(called, site, context)] do
+        active(context, function)
+        chain_call(function, site, callee)
+        called = as(hash("context.called", site, context), context)
+      end
+
+      rule depth(called, d + 1) do
+        active(called, _)
+        context__called(called, site, caller)
+        depth(caller, d)
+      end
+
+  ## What a term becomes
+
+    * **Built**: a term in a head that the body does not spell. Its id is
+      the hash of its constructor's tag and fields, and the rule derives
+      the constructor's row beside its own, for the term and for every
+      term inside it. A term of constants has its id computed here, and
+      still derives its rows. A fact's terms are facts of the
+      constructors' relations.
+    * **Taken apart**: a term as a positive atom's argument, or equal to
+      a value the rule holds. It is an atom of the constructor's
+      relation: a join. Every value a relation holds was built by a rule
+      or a fact, so its rows are there. A term of constants as an atom's
+      argument is its id, a constant.
+    * **Re-spelled**: a term the body takes apart and the rule spells
+      again, in its head, in a negated atom or in a comparison, is the
+      one id.
+    * **Only compared**: any other term on a side of `!=`. It is its
+      hash, and no relation is read.
+    * **In a negated atom or an aggregate**, where an engine takes
+      variables and constants: the atom is read through a relation made
+      for it, `herbrand__where<n>`, which holds the atom's variables for
+      the rows that match its terms.
+
+  A variable that an equality gives a term for its value is the term,
+  wherever the variable stands.
+
+  ## Constructor relations are split by level
+
+  One relation for each constructor would be derived by every rule that
+  builds with it and read by every rule that takes its values apart,
+  and so would tie strata together that the program keeps apart:
+  a negation would stand inside its own recursion, which no engine
+  solves. So relations are given levels. A relation's level is the most
+  steps, on any path below it, that read a relation which must be
+  complete: a negation, an aggregate, or a read of a lattice relation
+  (or one with a preference) from outside the recursion that derives
+  it. A rule's level is its head's.
+
+  A constructor's rows are built into one relation for each level that
+  builds any, `type__constructor__at<level>`, and a rule reads the
+  running union of the levels up to its own
+  (`type__constructor__upto<level>`). The union of every level is named
+  `type__constructor`, and where one level builds them all it is the
+  only relation there is. A rule at level `n` holds only values built
+  at or below `n`: its positive atoms read relations at or below it,
+  and a relation's values are built by its own rules or copied from
+  what those read. So the union it reads has the row of every value it
+  can hold. The union may hold more rows, built by rules that come
+  later in the same level; a constructor's relation is a function of
+  its id, so they change no answer. Every edge the lowering adds runs
+  inside a level or upward, and no read that needs a complete relation
+  runs inside a level, so the lowered program is stratified as the
+  written one is, and a recursion that a level's unions join up reads
+  its lattices only as the written program's recursions do.
+
+  A lattice read from outside its recursion counts as a step because a
+  rule there reads the lattice's final values in ways a rule inside may
+  not (`H042`): into a plain column, by `=`, into a term. Were a
+  constructor's relation to draw such a rule into the recursion, the
+  lowered program would be one the checker refuses, read by rounds that
+  see values which are not final. With the step it is a program the
+  checker accepts whenever the written one is.
+
+  ## Rules no output depends on
+
+  A rule that holds a term and whose head no output depends on is left
+  out: an engine does not run it, and its constructor rows would make
+  the engine read what the written program never reads. Any other rule
+  no output depends on is kept as written.
+
+  ## Collisions
+
+  Two values with one id are two rows of a constructor's relation with
+  one id, or rows of two constructors of one type. The pass derives
+  `herbrand__collision(type)` for each such type, an output: a solve
+  that answers a row of it has no other answer
+  (`Herbrand.Values.decode/2`), and the program is lowered again with
+  another salt. A term that is only compared is never built, and is not
+  checked.
+
+  ## Outputs
+
+  An output with a column of a union or list type holds ids. The pass
+  makes an output of each constructor relation those types reach, and
+  `boundary/2` says which, so that an answer is read back as values.
+
+  ## Components
+
+  A program with components is instantiated first, its instances'
+  relations named with `__` for the dot (`walk__reaches`), since levels
+  are of the whole program. `boundary/2` keeps the names.
+  """
+
+  @behaviour Herbrand.Pass
+
+  alias Herbrand.Check.Normal
+  alias Herbrand.FlowLog.Names
+  alias Herbrand.IR
+  alias Herbrand.Pass
+  alias Herbrand.Pass.Instantiate
+  alias Herbrand.Values
+  alias Herbrand.Values.Boundary
+  alias Herbrand.Values.Schema
+
+  @collision "herbrand__collision"
+
+  @typedoc "Options: how ids are computed (`t:Herbrand.Values.id_option/0`)."
+  @type option :: Values.id_option()
+
+  @impl true
+  def feature, do: :constructors
+
+  @impl true
+  def used?(%IR.Program{statements: statements}), do: Enum.any?(statements, &uses?/1)
+
+  defp uses?(%IR.TypeDecl{} = decl), do: Schema.declares?(decl)
+  defp uses?(%IR.Component{body: body}), do: Enum.any?(body, &uses?/1)
+  defp uses?(_other), do: false
+
+  @doc "The name of the output that holds the types in which two values share an id."
+  @spec collision() :: String.t()
+  def collision, do: @collision
+
+  @impl true
+  def lower(%IR.Program{} = program), do: lower(program, [])
+
+  @doc """
+  The program with no union or list type, and where each of its
+  statements came from (`nil` when the program had components, which
+  are instantiated). Raises `ArgumentError` for a program
+  `Herbrand.Check` refuses, and for one with an input that holds a
+  value (`H106`).
+  """
+  @spec lower(IR.Program.t(), [option()]) :: {IR.Program.t(), Pass.sources() | nil}
+  def lower(%IR.Program{} = program, opts) do
+    plan = plan(program, opts)
+    {statements, sources} = plan |> statements() |> Enum.unzip()
+    {%IR.Program{statements: statements}, if(plan.moved?, do: nil, else: sources)}
+  end
+
+  @doc """
+  What reads the lowered program's answer back as the written
+  program's (`Herbrand.Values.decode/2`), for the same options as
+  `lower/2`.
+  """
+  @spec boundary(IR.Program.t(), [option()]) :: Boundary.t()
+  def boundary(%IR.Program{} = program, opts \\ []) do
+    plan = plan(program, opts)
+    schema = plan.schema
+
+    outputs =
+      for %IR.Output{relation: name} <- plan.flat.statements, into: %{} do
+        %IR.Relation{fields: fields} = Map.fetch!(plan.relations, key(name))
+        {Map.get(plan.written, name, name), {name, Enum.map(fields, &plain(&1.type))}}
+      end
+
+    reached =
+      for {_written, {_name, types}} <- outputs,
+          type <- types,
+          name <- Schema.reached(schema, type),
+          uniq: true,
+          do: name
+
+    %Boundary{
+      schema: schema,
+      outputs: outputs,
+      constructors:
+        Map.new(reached, fn type ->
+          {type,
+           for constructor <- Schema.constructors(schema, type) do
+             %{constructor: constructor, relation: final(plan, constructor)}
+           end}
+        end),
+      collision: if(plan.builders == %{}, do: nil, else: @collision)
+    }
+  end
+
+  # ---------------------------------------------------------------------------
+  # The plan: levels, every rule lowered, and which levels build what
+  # ---------------------------------------------------------------------------
+
+  defp plan(program, opts) do
+    {flat, moved?, written} = flat(program)
+    schema = Schema.new(flat)
+
+    relations =
+      for %IR.Relation{name: name} = relation <- flat.statements, into: %{} do
+        {key(name), relation}
+      end
+
+    for %IR.Input{relation: name} <- flat.statements,
+        %IR.Relation{fields: fields} <- [relations[key(name)]],
+        %IR.Field{name: field, type: type} <- fields,
+        Schema.holds?(schema, type) do
+      raise ArgumentError,
+            "the input `#{name}` holds a union value or a list in `#{field}` (H106): an " <>
+              "engine that holds a value as an id is given no value from outside"
+    end
+
+    {live, level} = levels(flat, relations)
+
+    ctx = %{
+      schema: schema,
+      relations: relations,
+      level: level,
+      salt: Keyword.get(opts, :salt, 0),
+      bits: Keyword.get(opts, :bits, 64)
+    }
+
+    # Each statement as what takes its place, constructor relations
+    # still named by what they hold: `{:read | :build, constructor}`.
+    {lowered, _helpers} =
+      flat.statements
+      |> Enum.with_index()
+      |> Enum.map_reduce(0, fn
+        {%IR.Rule{} = rule, index}, helpers ->
+          {made, helpers} = rule(rule, live, helpers, ctx)
+          {{index, made}, helpers}
+
+        {%IR.Fact{} = fact, index}, helpers ->
+          {{index, fact(fact, live, ctx)}, helpers}
+
+        {statement, index}, helpers ->
+          {{index, [{:keep, statement}]}, helpers}
+      end)
+
+    builders =
+      for {_index, made} <- lowered,
+          {:rule, at, %IR.Rule{heads: heads}} <- made,
+          %IR.Atom{relation: {:build, constructor}} <- heads,
+          reduce: %{} do
+        acc -> Map.update(acc, constructor, [at], &[at | &1])
+      end
+
+    builders =
+      for {_index, made} <- lowered,
+          {:built, constructor, _args} <- made,
+          reduce: builders do
+        acc -> Map.update(acc, constructor, [0], &[0 | &1])
+      end
+
+    %{
+      flat: flat,
+      moved?: moved?,
+      written: written,
+      schema: schema,
+      relations: relations,
+      lowered: lowered,
+      builders: Map.new(builders, fn {constructor, levels} -> {constructor, usort(levels)} end)
+    }
+  end
+
+  defp usort(levels), do: levels |> Enum.uniq() |> Enum.sort()
+
+  # The program without components, and the names its instances'
+  # relations had with a dot.
+  defp flat(program) do
+    if Instantiate.used?(program) do
+      dotted = Instantiate.run!(program)
+      flat = Instantiate.run!(program, separator: "__")
+
+      written =
+        for {%IR.Relation{name: name}, %IR.Relation{name: with_dot}} <-
+              Enum.zip(relations(flat), relations(dotted)),
+            name != with_dot,
+            into: %{},
+            do: {name, with_dot}
+
+      {flat, true, written}
+    else
+      {program, false, %{}}
+    end
+  end
+
+  defp relations(%IR.Program{statements: statements}),
+    do: for(%IR.Relation{} = relation <- statements, do: relation)
+
+  defp key(name), do: String.downcase(name)
+
+  defp plain({kind, type}) when kind in [:min, :max, :witness], do: type
+  defp plain(type), do: type
+
+  # ---------------------------------------------------------------------------
+  # Levels
+  # ---------------------------------------------------------------------------
+
+  # The relations an output depends on, and each one's level.
+  defp levels(%IR.Program{statements: statements}, relations) do
+    edges =
+      for %IR.Rule{heads: heads, body: body} <- statements,
+          reads = body |> IR.body_references() |> Enum.map(fn {how, r} -> {how, key(r)} end),
+          %IR.Atom{relation: head} <- heads,
+          reduce: %{} do
+        acc -> Map.update(acc, key(head), reads, &(reads ++ &1))
+      end
+
+    live = reach(for(%IR.Output{relation: name} <- statements, do: key(name)), edges, %{})
+    components = components(Map.keys(live), edges)
+
+    of =
+      for {members, at} <- Enum.with_index(components),
+          member <- members,
+          into: %{},
+          do: {member, at}
+
+    complete? = fn read ->
+      case relations[read] do
+        %IR.Relation{prefer: by} when by != nil ->
+          true
+
+        %IR.Relation{fields: fields} ->
+          Enum.any?(fields, &match?({kind, _} when kind in [:min, :max], &1.type))
+
+        nil ->
+          false
+      end
+    end
+
+    # Components come dependencies first, so a read's level is known.
+    level =
+      Enum.reduce(components, %{}, fn members, level ->
+        own = of[hd(members)]
+
+        steps =
+          for member <- members,
+              {how, read} <- Map.get(edges, member, []),
+              is_map_key(of, read) do
+            outside? = of[read] != own
+            step? = how != :positive or (outside? and complete?.(read))
+
+            if step? and not outside? do
+              raise ArgumentError,
+                    "`#{member}` reads `#{read}` in a negation or an aggregate inside its own " <>
+                      "recursion: the program does not check (`Herbrand.Check`)"
+            end
+
+            if outside?, do: Map.fetch!(level, read) + if(step?, do: 1, else: 0), else: 0
+          end
+
+        at = Enum.max([0 | steps])
+        Enum.reduce(members, level, &Map.put(&2, &1, at))
+      end)
+
+    {live, level}
+  end
+
+  defp reach([], _edges, seen), do: seen
+  defp reach([node | rest], edges, seen) when is_map_key(seen, node), do: reach(rest, edges, seen)
+
+  defp reach([node | rest], edges, seen) do
+    next = for {_how, read} <- Map.get(edges, node, []), do: read
+    reach(next ++ rest, edges, Map.put(seen, node, true))
+  end
+
+  # Tarjan's algorithm: the strongly connected components, each after
+  # every component it reads.
+  defp components(nodes, edges) do
+    state = %{index: 0, stack: [], on: %{}, indexes: %{}, low: %{}, found: []}
+
+    nodes
+    |> Enum.sort()
+    |> Enum.reduce(state, fn node, state ->
+      if is_map_key(state.indexes, node), do: state, else: connect(node, edges, state)
+    end)
+    |> Map.fetch!(:found)
+    |> Enum.reverse()
+  end
+
+  defp connect(node, edges, state) do
+    state = %{
+      state
+      | index: state.index + 1,
+        indexes: Map.put(state.indexes, node, state.index),
+        low: Map.put(state.low, node, state.index),
+        stack: [node | state.stack],
+        on: Map.put(state.on, node, true)
+    }
+
+    state =
+      edges
+      |> Map.get(node, [])
+      |> Enum.reduce(state, fn {_how, read}, state ->
+        cond do
+          not is_map_key(state.indexes, read) ->
+            state = connect(read, edges, state)
+            lowest(state, node, state.low[read])
+
+          is_map_key(state.on, read) ->
+            lowest(state, node, state.indexes[read])
+
+          true ->
+            state
+        end
+      end)
+
+    if state.low[node] == state.indexes[node] do
+      {members, [^node | stack]} = Enum.split_while(state.stack, &(&1 != node))
+      members = [node | members]
+      %{state | stack: stack, on: Map.drop(state.on, members), found: [members | state.found]}
+    else
+      state
+    end
+  end
+
+  defp lowest(state, node, low), do: %{state | low: Map.update!(state.low, node, &min(&1, low))}
+
+  # ---------------------------------------------------------------------------
+  # Facts
+  # ---------------------------------------------------------------------------
+
+  defp fact(%IR.Fact{relation: relation, args: args} = fact, live, ctx) do
+    if is_list(args) and Enum.any?(args, &IR.holds_term?/1) do
+      %IR.Relation{fields: fields} = Map.fetch!(ctx.relations, key(relation))
+      state = state(%IR.Rule{heads: [%IR.Atom{relation: relation, args: []}], body: []}, 0, ctx)
+
+      {args, state} =
+        args
+        |> Enum.zip(fields)
+        |> Enum.map_reduce(state, fn {arg, field}, state ->
+          value(arg, plain(field.type), :build, state)
+        end)
+
+      built =
+        if is_map_key(live, key(relation)) do
+          for %IR.Atom{relation: {:build, constructor}, args: args} <- Enum.reverse(state.heads),
+              do: {:built, constructor, args}
+        else
+          []
+        end
+
+      [{:keep, %{fact | args: args}} | built]
+    else
+      [{:keep, fact}]
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Rules
+  # ---------------------------------------------------------------------------
+
+  defp rule(%IR.Rule{heads: heads, body: body} = rule, live, helpers, ctx) do
+    cond do
+      not holds_term?(rule) ->
+        {[{:keep, rule}], helpers}
+
+      not Enum.any?(heads, &is_map_key(live, key(&1.relation))) ->
+        {[], helpers}
+
+      true ->
+        for %IR.Atom{args: {:named, _}} <- heads ++ atoms(body) do
+          raise ArgumentError,
+                "an atom names its arguments; a pass lowers a linked program (`Herbrand.Link`)"
+        end
+
+        rule
+        |> Pass.conjunctive()
+        |> Enum.filter(fn %IR.Rule{heads: [head]} -> is_map_key(live, key(head.relation)) end)
+        |> Enum.flat_map_reduce(helpers, fn conjunctive, helpers ->
+          at = Map.fetch!(ctx.level, key(hd(conjunctive.heads).relation))
+          conjunction(conjunctive, at, helpers, ctx)
+        end)
+    end
+  end
+
+  defp atoms(literals) do
+    Enum.flat_map(literals, fn
+      %IR.Atom{} = atom -> [atom]
+      %IR.Not{literal: %IR.Atom{} = atom} -> [atom]
+      %IR.Or{alternatives: alternatives} -> Enum.flat_map(alternatives, &atoms/1)
+      _other -> []
+    end)
+  end
+
+  defp holds_term?(%IR.Rule{heads: heads, body: body}),
+    do: Enum.any?(heads, &literal_holds?/1) or Enum.any?(body, &literal_holds?/1)
+
+  defp literal_holds?(%IR.Atom{args: args}), do: args |> IR.values() |> Enum.any?(&expr_holds?/1)
+  defp literal_holds?(%IR.Not{literal: literal}), do: literal_holds?(literal)
+
+  defp literal_holds?(%IR.Or{alternatives: alternatives}),
+    do: Enum.any?(alternatives, fn literals -> Enum.any?(literals, &literal_holds?/1) end)
+
+  defp literal_holds?(%{left: left, right: right}), do: expr_holds?(left) or expr_holds?(right)
+
+  defp expr_holds?(%IR.Aggregate{target: target, body: body}),
+    do: (target != nil and expr_holds?(target)) or Enum.any?(body, &literal_holds?/1)
+
+  defp expr_holds?(expr), do: IR.term?(expr) or Enum.any?(IR.parts(expr), &expr_holds?/1)
+
+  # What one rule is lowered with: the names it has given out, each
+  # variable's type where it matters, the id of each term it has taken
+  # apart or built, and what it adds to the body and the heads.
+  defp state(rule, helpers, ctx) do
+    %{
+      rule: rule,
+      taken: [],
+      types: %{},
+      memo: %{},
+      extra: [],
+      pending: [],
+      heads: [],
+      made: [],
+      helpers: helpers,
+      ctx: ctx
+    }
+  end
+
+  # A rule of one head and one conjunction: the rules that take its
+  # place, each with its level, and the relations made for its negated
+  # and counted atoms.
+  defp conjunction(%IR.Rule{} = rule, at, helpers, ctx) do
+    case settle(rule) do
+      :never ->
+        {[], helpers}
+
+      %IR.Rule{heads: [head], body: body} = rule ->
+        state = types(body, state(rule, helpers, ctx))
+        {first, state} = matches(body, state)
+        # What the terms gave types to may give more, through equalities.
+        state = carry(body, state)
+        {second, state} = Enum.map_reduce(Enum.with_index(body), state, &tested(&1, first, &2))
+
+        %IR.Relation{fields: fields} = Map.fetch!(ctx.relations, key(head.relation))
+
+        {args, state} =
+          head.args
+          |> Enum.zip(fields)
+          |> Enum.map_reduce(state, fn {arg, field}, state ->
+            {arg, state} = counted(arg, state)
+            value(arg, plain(field.type), :build, state)
+          end)
+
+        lowered = %{
+          rule
+          | heads: [%{head | args: args} | Enum.reverse(state.heads)],
+            body: Enum.concat(second) ++ Enum.reverse(state.extra)
+        }
+
+        {Enum.reverse(state.made) ++ [{:rule, at, unnamed(lowered)}], state.helpers}
+    end
+  end
+
+  # A field the rule named in a term and nowhere else is named once in
+  # the constructor's atom, where nothing reads it: it is `_` there, as
+  # a rule module would have it written.
+  defp unnamed(%IR.Rule{body: body} = rule) do
+    counts = Enum.frequencies(Pass.variables(rule))
+
+    body =
+      Enum.map(body, fn
+        %IR.Atom{relation: {:read, _constructor}, args: [id | columns]} = atom ->
+          columns =
+            Enum.map(columns, fn
+              %IR.Var{name: name} = var -> if counts[name] == 1, do: %IR.Wildcard{}, else: var
+              other -> other
+            end)
+
+          %{atom | args: [id | columns]}
+
+        literal ->
+          literal
+      end)
+
+    %{rule | body: body}
+  end
+
+  # ---------------------------------------------------------------------------
+  # A variable that is a term, and terms equal to terms
+  # ---------------------------------------------------------------------------
+
+  # The rule with every variable that an equality gives a term for its
+  # value replaced by the term, and every equality of two terms or two
+  # tuples that hold terms taken field by field. `:never` for a rule
+  # with an equality of two terms of different shapes.
+  defp settle(%IR.Rule{heads: [head], body: body} = rule) do
+    case Enum.reduce_while(body, [], &split/2) do
+      :never ->
+        :never
+
+      reversed ->
+        body = Enum.reverse(reversed)
+
+        case assignment(body) do
+          nil ->
+            %{rule | body: body}
+
+          {at, name, term} ->
+            replace = &substitute(&1, name, term)
+
+            settle(%{
+              rule
+              | heads: [%{head | args: Enum.map(head.args, replace)}],
+                body: body |> List.delete_at(at) |> Enum.map(&substitute_literal(&1, replace))
+            })
+        end
+    end
+  end
+
+  defp split(%IR.Compare{op: :eq, left: left, right: right} = compare, acc) do
+    if structured?(left) and structured?(right) and
+         (IR.holds_term?(left) or IR.holds_term?(right)) do
+      case zip(left, right) do
+        :never ->
+          {:halt, :never}
+
+        pairs ->
+          Enum.reduce_while(pairs, {:cont, acc}, fn pair, {:cont, acc} ->
+            case split(%IR.Compare{op: :eq, left: elem(pair, 0), right: elem(pair, 1)}, acc) do
+              {:halt, :never} -> {:halt, {:halt, :never}}
+              {:cont, acc} -> {:cont, {:cont, acc}}
+            end
+          end)
+      end
+    else
+      {:cont, [compare | acc]}
+    end
+  end
+
+  defp split(literal, acc), do: {:cont, [literal | acc]}
+
+  defp structured?(%struct{}), do: struct in [IR.Tuple, IR.Construct, IR.Cons, IR.Nil]
+
+  defp zip(%IR.Tuple{elements: left}, %IR.Tuple{elements: right})
+       when length(left) == length(right),
+       do: Enum.zip(left, right)
+
+  defp zip(%IR.Construct{constructor: name, args: left}, %IR.Construct{
+         constructor: name,
+         args: right
+       })
+       when length(left) == length(right),
+       do: Enum.zip(left, right)
+
+  defp zip(%IR.Cons{head: h1, tail: t1}, %IR.Cons{head: h2, tail: t2}), do: [{h1, h2}, {t1, t2}]
+  defp zip(%IR.Nil{}, %IR.Nil{}), do: []
+  defp zip(_left, _right), do: :never
+
+  # The first equality that gives a variable nothing else binds a value
+  # that holds a term: its place, the variable and the value.
+  defp assignment(body) do
+    bound = bound(body)
+
+    body
+    |> Enum.with_index()
+    |> Enum.find_value(fn
+      {%IR.Compare{op: :eq, left: left, right: right}, at} ->
+        assigned(left, right, at, bound) || assigned(right, left, at, bound)
+
+      _other ->
+        nil
+    end)
+  end
+
+  defp assigned(%IR.Var{name: name}, value, at, bound) do
+    if IR.holds_term?(value) and Map.get(bound, name) == {:assigned, at}, do: {at, name, value}
+  end
+
+  defp assigned(_side, _value, _at, _bound), do: nil
+
+  # How each variable of a body comes by its value: from a positive
+  # atom or a match (`:bound`), or from the equality at an index that
+  # gives it a value computed from what is bound (`{:assigned, at}`).
+  defp bound(body) do
+    init =
+      for %IR.Atom{args: args} <- body,
+          arg <- args,
+          name <- Normal.pattern_vars(arg),
+          into: %{},
+          do: {name, :bound}
+
+    equalities =
+      for {%IR.Compare{op: :eq, left: left, right: right}, at} <- Enum.with_index(body),
+          do: {at, left, right}
+
+    settle_bound(equalities, init, %{})
+  end
+
+  defp settle_bound(equalities, bound, done) do
+    {next, done_next} =
+      Enum.reduce(equalities, {bound, done}, fn {at, left, right}, {bound, done} ->
+        cond do
+          is_map_key(done, at) ->
+            {bound, done}
+
+          name = gives(left, right, bound) || gives(right, left, bound) ->
+            {Map.put(bound, name, {:assigned, at}), Map.put(done, at, true)}
+
+          closed?(left, bound) and opens?(right, bound) and structured?(right) ->
+            {put_bound(bound, right), Map.put(done, at, true)}
+
+          closed?(right, bound) and opens?(left, bound) and structured?(left) ->
+            {put_bound(bound, left), Map.put(done, at, true)}
+
+          true ->
+            {bound, done}
+        end
+      end)
+
+    if map_size(done_next) == map_size(done),
+      do: next,
+      else: settle_bound(equalities, next, done_next)
+  end
+
+  defp gives(%IR.Var{name: name}, value, bound) when not is_map_key(bound, name) do
+    if name not in vars(value) and closed?(value, bound), do: name
+  end
+
+  defp gives(_side, _value, _bound), do: nil
+
+  defp put_bound(bound, pattern),
+    do: Enum.reduce(Normal.pattern_vars(pattern), bound, &Map.put_new(&2, &1, :bound))
+
+  defp closed?(value, bound),
+    do: not wild?(value) and Enum.all?(vars(value), &is_map_key(bound, &1))
+
+  defp opens?(value, bound) do
+    open = Normal.pattern_vars(value)
+
+    (wild?(value) or Enum.any?(open, &(not is_map_key(bound, &1)))) and
+      Enum.all?(vars(value) -- open, &is_map_key(bound, &1))
+  end
+
+  defp wild?(%IR.Wildcard{}), do: true
+  defp wild?(value), do: value |> IR.parts() |> Enum.any?(&wild?/1)
+
+  # The variables of a value, an aggregate's own apart.
+  defp vars(%IR.Var{name: name}), do: [name]
+  defp vars(%IR.Aggregate{}), do: []
+  defp vars(value), do: value |> IR.parts() |> Enum.flat_map(&vars/1)
+
+  defp substitute(%IR.Var{name: name}, name, term), do: term
+
+  defp substitute(%IR.Aggregate{target: target, body: body} = aggregate, name, term) do
+    replace = &substitute(&1, name, term)
+
+    %{
+      aggregate
+      | target: target && replace.(target),
+        body: Enum.map(body, &substitute_literal(&1, replace))
+    }
+  end
+
+  defp substitute(value, name, term), do: IR.map_parts(value, &substitute(&1, name, term))
+
+  defp substitute_literal(%IR.Atom{args: args} = atom, replace),
+    do: %{atom | args: Enum.map(args, replace)}
+
+  defp substitute_literal(%IR.Not{literal: literal} = negation, replace),
+    do: %{negation | literal: substitute_literal(literal, replace)}
+
+  defp substitute_literal(%{left: left, right: right} = literal, replace),
+    do: %{literal | left: replace.(left), right: replace.(right)}
+
+  # ---------------------------------------------------------------------------
+  # Types of variables
+  # ---------------------------------------------------------------------------
+
+  # The type of each variable a positive atom binds, as its column is
+  # declared. A term's variables are typed as the term is taken apart.
+  defp types(body, state) do
+    types =
+      for %IR.Atom{relation: relation, args: args} <- body,
+          %IR.Relation{fields: fields} <- [state.ctx.relations[key(relation)]],
+          {%IR.Var{name: name}, field} <- Enum.zip(args, fields),
+          reduce: state.types do
+        types -> Map.put_new(types, name, plain(field.type))
+      end
+
+    %{state | types: types}
+  end
+
+  # A variable's type from an equality with a variable or a cast whose
+  # type is known, and a tuple's variables' from the record it is held
+  # equal to.
+  defp carry(body, state) do
+    schema = state.ctx.schema
+
+    types =
+      Enum.reduce(body, state.types, fn
+        %IR.Compare{op: :eq, left: left, right: right}, types ->
+          types
+          |> carry(left, type_of(right, types), schema)
+          |> carry(right, type_of(left, types), schema)
+
+        _other, types ->
+          types
+      end)
+
+    if types == state.types, do: state, else: carry(body, %{state | types: types})
+  end
+
+  defp carry(types, _side, nil, _schema), do: types
+  defp carry(types, %IR.Var{name: name}, type, _schema), do: Map.put_new(types, name, type)
+
+  defp carry(types, %IR.Tuple{elements: elements}, type, schema) do
+    case Schema.kind(schema, type) do
+      {:tuple, fields} when length(fields) == length(elements) ->
+        elements
+        |> Enum.zip(fields)
+        |> Enum.reduce(types, fn {element, {_field, type}}, types ->
+          carry(types, element, type, schema)
+        end)
+
+      _other ->
+        types
+    end
+  end
+
+  defp carry(types, _side, _type, _schema), do: types
+
+  defp type_of(%IR.Var{name: name}, types), do: Map.get(types, name)
+  defp type_of(%IR.Cast{type: type}, _types), do: type
+  defp type_of(_other, _types), do: nil
+
+  # ---------------------------------------------------------------------------
+  # Terms taken apart
+  # ---------------------------------------------------------------------------
+
+  # The body's positive atoms and its equalities with a term, lowered:
+  # by each literal's index, what takes its place. An equality waits
+  # until the type of its value is known, which another's term may say.
+  defp matches(body, state) do
+    {done, waiting, state} =
+      body
+      |> Enum.with_index()
+      |> Enum.reduce({%{}, [], state}, fn
+        {%IR.Atom{relation: relation, args: args} = atom, at}, {done, waiting, state} ->
+          %IR.Relation{fields: fields} = Map.fetch!(state.ctx.relations, key(relation))
+
+          {args, {more, state}} =
+            args
+            |> Enum.zip(fields)
+            |> Enum.map_reduce({[], state}, fn {arg, field}, {more, state} ->
+              type = plain(field.type)
+
+              cond do
+                not IR.term?(arg) ->
+                  {arg, {more, state}}
+
+                ground?(arg) ->
+                  {id, state} = value(arg, type, :compare, state)
+                  {id, {more, state}}
+
+                true ->
+                  {name, state} = fresh(state, stem(arg))
+                  state = %{state | types: Map.put(state.types, name, type)}
+                  {%IR.Var{name: name}, {[{at, %IR.Var{name: name}, arg} | more], state}}
+              end
+            end)
+
+          {Map.put(done, at, [%{atom | args: args}]), Enum.reverse(more) ++ waiting, state}
+
+        {%IR.Compare{op: :eq, left: left, right: right} = compare, at}, {done, waiting, state} ->
+          cond do
+            not (IR.holds_term?(left) or IR.holds_term?(right)) ->
+              {done, waiting, state}
+
+            structured?(right) ->
+              {subject, state} = subject(left, state)
+              {Map.put(done, at, subject.before), [{at, subject.var, right} | waiting], state}
+
+            structured?(left) ->
+              {subject, state} = subject(right, state)
+              {Map.put(done, at, subject.before), [{at, subject.var, left} | waiting], state}
+
+            true ->
+              raise ArgumentError, "the pass cannot lower #{inspect(compare)}"
+          end
+
+        _other, acc ->
+          acc
+      end)
+
+    take(Enum.reverse(waiting), done, carry(body, state), body)
+  end
+
+  # The value a term is held equal to, as a variable: itself, or a new
+  # one bound to it.
+  defp subject(%IR.Var{} = var, state), do: {%{var: var, before: []}, state}
+
+  defp subject(value, state) do
+    {name, state} = fresh(state, "value")
+    var = %IR.Var{name: name}
+    state = if type = type_of(value, state.types), do: put_type(state, name, type), else: state
+    {%{var: var, before: [%IR.Compare{op: :eq, left: var, right: value}]}, state}
+  end
+
+  defp put_type(state, name, type), do: %{state | types: Map.put_new(state.types, name, type)}
+
+  defp take([], done, state, _body), do: {done, state}
+
+  defp take(waiting, done, state, body) do
+    {left, done, state, progress?} =
+      Enum.reduce(waiting, {[], done, state, false}, fn {at, var, pattern} = item,
+                                                        {left, done, state, progress?} ->
+        type = Map.get(state.types, var.name) || own_type(pattern, state)
+
+        if type == nil do
+          {[item | left], done, state, progress?}
+        else
+          {literals, more, state} = apart(var, pattern, type, at, state)
+          done = Map.update(done, at, literals, &(&1 ++ literals))
+          {Enum.reverse(more) ++ left, done, state, true}
+        end
+      end)
+
+    cond do
+      left == [] ->
+        {done, state}
+
+      progress? ->
+        take(Enum.reverse(left), done, carry(body, state), body)
+
+      true ->
+        raise ArgumentError,
+              "nothing says which list type a list is of: the program does not check " <>
+                "(`Herbrand.Check`, H102)"
+    end
+  end
+
+  defp own_type(%IR.Construct{constructor: name}, state) do
+    case Schema.constructor(state.ctx.schema, name) do
+      {:ok, %{type: type}} -> {:named, type}
+      :error -> nil
+    end
+  end
+
+  defp own_type(_pattern, _state), do: nil
+
+  # A variable held equal to a term or to a tuple that holds terms: the
+  # literals that say so, and the equalities left for the tuple's terms.
+  defp apart(var, %IR.Tuple{elements: elements}, type, at, state) do
+    fields =
+      case Schema.kind(state.ctx.schema, type) do
+        {:tuple, fields} when length(fields) == length(elements) -> fields
+        _other -> raise ArgumentError, "a tuple is matched with a value of #{inspect(type)}"
+      end
+
+    {elements, {more, state}} =
+      elements
+      |> Enum.zip(fields)
+      |> Enum.map_reduce({[], state}, fn {element, {_field, type}}, {more, state} ->
+        cond do
+          IR.holds_term?(element) ->
+            {name, state} = fresh(state, stem(element))
+            state = put_type(state, name, type)
+            {%IR.Var{name: name}, {[{at, %IR.Var{name: name}, element} | more], state}}
+
+          is_struct(element, IR.Var) ->
+            {element, {more, put_type(state, element.name, type)}}
+
+          true ->
+            {element, {more, state}}
+        end
+      end)
+
+    literal = %IR.Compare{op: :eq, left: var, right: %IR.Tuple{elements: elements}}
+    {[literal], Enum.reverse(more), state}
+  end
+
+  defp apart(var, term, type, _at, state) do
+    {literals, state} = pattern(term, var, type, state)
+    {literals, [], state}
+  end
+
+  # A term taken apart: the literals that hold `var` (a variable of the
+  # term's type) to it.
+  defp pattern(%IR.Nil{}, var, _type, state),
+    do: {[%IR.Compare{op: :eq, left: var, right: %IR.Int{value: 0}}], state}
+
+  defp pattern(term, var, type, state) do
+    case state.memo do
+      %{^term => ^var} ->
+        {[], state}
+
+      %{^term => id} ->
+        {[%IR.Compare{op: :eq, left: var, right: id}], state}
+
+      _new ->
+        constructor = constructor!(term, type, state)
+        state = if wild?(term), do: state, else: %{state | memo: Map.put(state.memo, term, var)}
+        {columns, state} = columns(term, constructor, :pattern, state)
+        after_atom = state.pending
+        state = %{state | pending: []}
+
+        atom = %IR.Atom{relation: {:read, constructor}, args: [var | columns]}
+        {[atom | Enum.reverse(after_atom)], state}
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Negated atoms, aggregates and comparisons
+  # ---------------------------------------------------------------------------
+
+  # A body literal as it stands once the body's terms are taken apart.
+  defp tested({literal, at}, first, state) do
+    case {first, literal} do
+      {%{^at => literals}, _literal} ->
+        {literals, state}
+
+      {_first, %IR.Not{literal: %IR.Atom{} = atom} = negation} ->
+        {atom, state} = tests(atom, state)
+        {[%{negation | literal: atom}], state}
+
+      {_first, %IR.Compare{op: op, left: left, right: right} = compare} ->
+        {left, state} = counted(left, state)
+        {right, state} = counted(right, state)
+
+        cond do
+          # Two terms of constants are two values or one, whatever their
+          # ids: a comparison that holds says nothing, and one that does
+          # not is of two equal numbers.
+          op == :ne and ground?(left) and ground?(right) and IR.holds_term?(left) ->
+            if left == right do
+              zero = %IR.Int{value: 0}
+              {[%IR.Compare{op: :ne, left: zero, right: zero}], state}
+            else
+              {[], state}
+            end
+
+          op in [:eq, :ne] and (IR.holds_term?(left) or IR.holds_term?(right)) ->
+            compared(compare, left, right, state)
+
+          true ->
+            {[%{compare | left: left, right: right}], state}
+        end
+
+      {_first, %IR.StringConstraint{left: left, right: right} = constraint} ->
+        {left, state} = counted(left, state)
+        {right, state} = counted(right, state)
+        {[%{constraint | left: left, right: right}], state}
+
+      {_first, other} ->
+        {[other], state}
+    end
+  end
+
+  # A comparison with a term on a side, both sides as ids.
+  defp compared(compare, left, right, state) do
+    type =
+      type_of(left, state.types) || type_of(right, state.types) || own_type(left, state) ||
+        own_type(right, state)
+
+    if type == nil do
+      raise ArgumentError,
+            "nothing says which list type a list is of: the program does not check " <>
+              "(`Herbrand.Check`, H102)"
+    end
+
+    {left, state} = value(left, type, :compare, state)
+    {right, state} = value(right, type, :compare, state)
+    {[%{compare | left: left, right: right}], state}
+  end
+
+  # The aggregates of a value, each with the atoms of its body lowered.
+  defp counted(%IR.Aggregate{body: body} = aggregate, state) do
+    {body, state} =
+      Enum.map_reduce(body, state, fn
+        %IR.Atom{} = atom, state ->
+          tests(atom, state)
+
+        %IR.Not{literal: %IR.Atom{} = atom} = negation, state ->
+          {atom, state} = tests(atom, state)
+          {%{negation | literal: atom}, state}
+
+        other, state ->
+          {other, state}
+      end)
+
+    {%{aggregate | body: body}, state}
+  end
+
+  defp counted(%struct{} = value, state)
+       when struct in [IR.BinOp, IR.Call, IR.Tuple, IR.Cast, IR.Construct, IR.Cons] do
+    {parts, state} = Enum.map_reduce(IR.parts(value), state, &counted/2)
+    {put_parts(value, parts), state}
+  end
+
+  defp counted(value, state), do: {value, state}
+
+  defp put_parts(%IR.BinOp{} = op, [left, right]), do: %{op | left: left, right: right}
+  defp put_parts(%IR.Call{} = call, args), do: %{call | args: args}
+  defp put_parts(%IR.Tuple{} = tuple, elements), do: %{tuple | elements: elements}
+  defp put_parts(%IR.Cast{} = cast, [inner]), do: %{cast | expr: inner}
+  defp put_parts(%IR.Construct{} = term, args), do: %{term | args: args}
+  defp put_parts(%IR.Cons{} = cell, [head, tail]), do: %{cell | head: head, tail: tail}
+
+  # An atom that tests: negated, or in an aggregate. Its terms of
+  # constants are ids, and a term the body takes apart is that id. With
+  # any other term the atom is read through a relation of its own.
+  defp tests(%IR.Atom{relation: relation, args: args} = atom, state) do
+    %IR.Relation{fields: fields} = Map.fetch!(state.ctx.relations, key(relation))
+
+    {simple, state} =
+      args
+      |> Enum.zip(fields)
+      |> Enum.map_reduce(state, fn {arg, field}, state ->
+        cond do
+          not IR.term?(arg) -> {arg, state}
+          is_map_key(state.memo, arg) -> {Map.fetch!(state.memo, arg), state}
+          ground?(arg) -> value(arg, plain(field.type), :compare, state)
+          true -> {arg, state}
+        end
+      end)
+
+    if Enum.any?(simple, &IR.term?/1) do
+      {simple, state} =
+        simple
+        |> Enum.zip(fields)
+        |> Enum.map_reduce(state, fn {arg, field}, state ->
+          atomized(arg, plain(field.type), state)
+        end)
+
+      where(%{atom | args: simple}, fields, state)
+    else
+      {%{atom | args: simple}, state}
+    end
+  end
+
+  # A term with each computed field given a variable of its own, bound
+  # in the rule: the relation made for the atom holds that variable.
+  defp atomized(%struct{} = term, type, state) when struct in [IR.Construct, IR.Cons] do
+    constructor = constructor!(term, type, state)
+
+    {parts, state} =
+      term
+      |> IR.parts()
+      |> Enum.zip(constructor.fields)
+      |> Enum.map_reduce(state, fn {part, {_field, type}}, state ->
+        atomized(part, type, state)
+      end)
+
+    {put_parts(term, parts), state}
+  end
+
+  defp atomized(%IR.Tuple{elements: elements} = tuple, type, state) do
+    case Schema.kind(state.ctx.schema, type) do
+      {:tuple, fields} when length(fields) == length(elements) ->
+        {elements, state} =
+          elements
+          |> Enum.zip(fields)
+          |> Enum.map_reduce(state, fn {element, {_field, type}}, state ->
+            atomized(element, type, state)
+          end)
+
+        {%{tuple | elements: elements}, state}
+
+      _other ->
+        {tuple, state}
+    end
+  end
+
+  defp atomized(%struct{} = simple, _type, state)
+       when struct in [IR.Var, IR.Wildcard, IR.Int, IR.Str, IR.Bool, IR.Nil],
+       do: {simple, state}
+
+  defp atomized(computed, type, state) do
+    {name, state} = fresh(state, "field")
+    var = %IR.Var{name: name}
+    bind = %IR.Compare{op: :eq, left: var, right: computed}
+    {var, put_type(%{state | extra: [bind | state.extra]}, name, type)}
+  end
+
+  # The relation made for an atom that tests terms: the atom's
+  # variables, for the rows of its relation that match.
+  defp where(%IR.Atom{relation: relation, args: args} = atom, fields, state) do
+    typed =
+      args
+      |> Enum.zip(fields)
+      |> Enum.flat_map(fn {arg, field} -> typed(arg, plain(field.type), state) end)
+      |> Enum.uniq_by(&elem(&1, 0))
+
+    name = "herbrand__where#{state.helpers}"
+
+    {columns, row} =
+      case typed do
+        [] ->
+          {[%IR.Field{name: "any", type: :symbol}], [%IR.Str{value: "any"}]}
+
+        typed ->
+          {for(
+             {{_var, type}, at} <- Enum.with_index(typed),
+             do: %IR.Field{name: "a#{at}", type: type}
+           ), for({var, _type} <- typed, do: %IR.Var{name: var})}
+      end
+
+    declared = %IR.Relation{name: name, fields: columns}
+    made = %IR.Rule{heads: [%IR.Atom{relation: name, args: row}], body: [atom]}
+    ctx = %{state.ctx | relations: Map.put(state.ctx.relations, key(name), declared)}
+    at = Map.get(ctx.level, key(relation), 0)
+    {rules, helpers} = conjunction(made, at, state.helpers + 1, ctx)
+
+    state = %{
+      state
+      | helpers: helpers,
+        made: Enum.reverse(rules) ++ [{:keep, declared} | state.made],
+        ctx: ctx
+    }
+
+    {%IR.Atom{relation: name, args: row}, state}
+  end
+
+  # Each variable of an atom's argument with the type of its place.
+  defp typed(%IR.Var{name: name}, type, _state), do: [{name, type}]
+
+  defp typed(%IR.Tuple{elements: elements}, type, state) do
+    case Schema.kind(state.ctx.schema, type) do
+      {:tuple, fields} when length(fields) == length(elements) ->
+        elements
+        |> Enum.zip(fields)
+        |> Enum.flat_map(fn {element, {_field, type}} -> typed(element, type, state) end)
+
+      _other ->
+        []
+    end
+  end
+
+  defp typed(%struct{} = term, type, state) when struct in [IR.Construct, IR.Cons] do
+    constructor = constructor!(term, type, state)
+
+    term
+    |> IR.parts()
+    |> Enum.zip(constructor.fields)
+    |> Enum.flat_map(fn {part, {_field, type}} -> typed(part, type, state) end)
+  end
+
+  defp typed(other, _type, state) do
+    for name <- vars(other) do
+      case state.types do
+        %{^name => type} ->
+          {name, type}
+
+        _unknown ->
+          raise ArgumentError,
+                "the pass cannot tell the type of `#{name}` in a negated or counted atom"
+      end
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Values: built, compared, laid in columns
+  # ---------------------------------------------------------------------------
+
+  # A value of `type` as the lowered rule spells it. A term the rule has
+  # an id for is that id. Any other is built (`:build`, in a head: its
+  # rows are derived too) or only hashed (`:compare`).
+  defp value(%IR.Nil{}, _type, _how, state), do: {%IR.Int{value: 0}, state}
+
+  defp value(%struct{} = term, type, how, state) when struct in [IR.Construct, IR.Cons] do
+    # A term of constants that is only compared is its id, a constant,
+    # whatever variable the body holds the same value in: an atom takes
+    # the constant, and no expression.
+    known = if how == :compare and ground?(term), do: %{}, else: state.memo
+
+    case known do
+      %{^term => id} ->
+        {id, state}
+
+      _new ->
+        constructor = constructor!(term, type, state)
+        {columns, state} = columns(term, constructor, how, state)
+        {before, state} = Map.get_and_update!(state, :pending, &{&1, []})
+        state = %{state | extra: before ++ state.extra}
+        prefix = Values.prefix(constructor, state.ctx.salt)
+
+        {id, state} =
+          if Enum.all?(columns, &constant?/1) do
+            hashed = Values.hash(prefix ++ Enum.map(columns, & &1.value))
+            {%IR.Int{value: Values.truncate(hashed, state.ctx.bits)}, state}
+          else
+            # A hash's argument says its type, as a column's variable
+            # does: a bare number there is read as a `number`, and a
+            # count would take the hash's own width.
+            typed =
+              for {column, %{type: type}} <-
+                    Enum.zip(columns, Schema.columns(state.ctx.schema, constructor)) do
+                case Schema.kind(state.ctx.schema, type) do
+                  {:scalar, primitive} when primitive in [:symbol, :bool] ->
+                    column
+
+                  {:scalar, :int32} when is_struct(column, IR.Int) ->
+                    column
+
+                  _number_or_id ->
+                    %IR.Cast{expr: column, type: type}
+                end
+              end
+
+            hash = hash(prefix, typed, constructor.type, state.ctx.bits)
+
+            if how == :build do
+              {name, state} = fresh(state, stem(term))
+              var = %IR.Var{name: name}
+              bind = %IR.Compare{op: :eq, left: var, right: hash}
+              {var, %{state | extra: [bind | state.extra]}}
+            else
+              {hash, state}
+            end
+          end
+
+        if how == :build do
+          head = %IR.Atom{relation: {:build, constructor}, args: [id | columns]}
+          {id, %{state | heads: [head | state.heads], memo: Map.put(state.memo, term, id)}}
+        else
+          {id, state}
+        end
+    end
+  end
+
+  defp value(%IR.Tuple{elements: elements} = tuple, type, how, state) do
+    case Schema.kind(state.ctx.schema, type) do
+      {:tuple, fields} when length(fields) == length(elements) ->
+        {elements, state} =
+          elements
+          |> Enum.zip(fields)
+          |> Enum.map_reduce(state, fn {element, {_field, type}}, state ->
+            {lowered, state} = value(element, type, how, state)
+            {typed_id(lowered, element, type), state}
+          end)
+
+        {%{tuple | elements: elements}, state}
+
+      _other ->
+        {tuple, state}
+    end
+  end
+
+  defp value(other, _type, _how, state), do: {other, state}
+
+  # An id written as a number inside a tuple says its type: a tuple of
+  # numbers alone is read as one of plain numbers.
+  defp typed_id(%IR.Int{} = id, element, type) do
+    if IR.term?(element), do: %IR.Cast{expr: id, type: type}, else: id
+  end
+
+  defp typed_id(lowered, _element, _type), do: lowered
+
+  defp constant?(%struct{}), do: struct in [IR.Int, IR.Str, IR.Bool]
+
+  defp hash(prefix, columns, type, bits) do
+    words =
+      Enum.map(prefix, fn
+        word when is_binary(word) -> %IR.Str{value: word}
+        word when is_integer(word) -> %IR.Int{value: word}
+      end)
+
+    call = %IR.Call{name: "hash", args: words ++ columns}
+
+    kept =
+      if bits == 64 do
+        call
+      else
+        %IR.BinOp{op: :band, left: call, right: %IR.Int{value: Bitwise.bsl(1, bits) - 1}}
+      end
+
+    %IR.Cast{expr: kept, type: {:named, type}}
+  end
+
+  defp constructor!(%IR.Construct{constructor: name, args: args}, _type, state) do
+    case Schema.constructor(state.ctx.schema, name) do
+      {:ok, %{fields: fields} = constructor} when length(fields) == length(args) ->
+        constructor
+
+      _other ->
+        raise ArgumentError,
+              "`:#{name}` is no constructor of #{length(args)} fields: the program does not " <>
+                "check (`Herbrand.Check`, H101)"
+    end
+  end
+
+  defp constructor!(%IR.Cons{}, type, state) do
+    case Schema.kind(state.ctx.schema, type) do
+      {:list, name, _element} ->
+        [cell] = Schema.constructors(state.ctx.schema, name)
+        cell
+
+      _other ->
+        raise ArgumentError,
+              "a list stands where #{inspect(type)} is held: the program does not check " <>
+                "(`Herbrand.Check`, H102)"
+    end
+  end
+
+  # A term's fields as the columns of its constructor's relation: each
+  # a variable, a constant or `_`. A field that is a record is laid
+  # flat. What must be said beside the columns (a record variable's
+  # components, a computed field's value) is left in `pending`.
+  defp columns(term, constructor, how, state) do
+    term
+    |> IR.parts()
+    |> Enum.zip(constructor.fields)
+    |> Enum.flat_map_reduce(state, fn {part, {_field, type}}, state ->
+      flat(part, type, how, state)
+    end)
+  end
+
+  defp flat(part, type, how, state) do
+    case Schema.kind(state.ctx.schema, type) do
+      {:tuple, fields} ->
+        case part do
+          %IR.Tuple{elements: elements} when length(elements) == length(fields) ->
+            elements
+            |> Enum.zip(fields)
+            |> Enum.flat_map_reduce(state, fn {element, {_field, type}}, state ->
+              flat(element, type, how, state)
+            end)
+
+          %IR.Wildcard{} ->
+            {for(_leaf <- leaves(type, state), do: %IR.Wildcard{}), state}
+
+          record ->
+            # A record held whole: its components are named, and the
+            # record is said to be the tuple of them.
+            {names, state} =
+              Enum.map_reduce(fields, state, fn {field, type}, state ->
+                {name, state} = fresh(state, variable(field))
+                {name, put_type(state, name, type)}
+              end)
+
+            parts = Enum.map(names, &%IR.Var{name: &1})
+            whole = %IR.Compare{op: :eq, left: record, right: %IR.Tuple{elements: parts}}
+            state = %{state | pending: [whole | state.pending]}
+
+            state =
+              case record do
+                %IR.Var{name: name} -> put_type(state, name, type)
+                _other -> state
+              end
+
+            parts
+            |> Enum.zip(fields)
+            |> Enum.flat_map_reduce(state, fn {part, {_field, type}}, state ->
+              flat(part, type, how, state)
+            end)
+        end
+
+      _leaf ->
+        {column, state} = leaf(part, type, how, state)
+        {[column], state}
+    end
+  end
+
+  defp leaves(type, state) do
+    case Schema.kind(state.ctx.schema, type) do
+      {:tuple, fields} -> Enum.flat_map(fields, fn {_field, type} -> leaves(type, state) end)
+      _leaf -> [type]
+    end
+  end
+
+  defp leaf(%IR.Wildcard{} = skip, _type, _how, state), do: {skip, state}
+  defp leaf(%IR.Var{name: name} = var, type, _how, state), do: {var, put_type(state, name, type)}
+
+  defp leaf(%struct{} = constant, _type, _how, state) when struct in [IR.Int, IR.Str, IR.Bool],
+    do: {constant, state}
+
+  defp leaf(%struct{} = term, type, :pattern, state) when struct in [IR.Construct, IR.Cons] do
+    cond do
+      is_map_key(state.memo, term) ->
+        {Map.fetch!(state.memo, term), state}
+
+      ground?(term) ->
+        pending = state.pending
+        {id, state} = value(term, type, :compare, %{state | pending: []})
+        {id, %{state | pending: pending}}
+
+      true ->
+        {name, state} = fresh(state, stem(term))
+        var = %IR.Var{name: name}
+        pending = state.pending
+        {literals, state} = pattern(term, var, type, put_type(%{state | pending: []}, name, type))
+        {var, %{state | pending: Enum.reverse(literals) ++ pending}}
+    end
+  end
+
+  defp leaf(%struct{} = term, type, how, state) when struct in [IR.Construct, IR.Cons, IR.Nil] do
+    pending = state.pending
+    {id, state} = value(term, type, how, %{state | pending: []})
+    {id, %{state | pending: pending}}
+  end
+
+  # A computed field has a variable of its own in a relation's column;
+  # a hash takes the expression as it is.
+  defp leaf(computed, _type, :compare, state), do: {computed, state}
+
+  defp leaf(computed, type, _how, state) do
+    {name, state} = fresh(state, "field")
+    var = %IR.Var{name: name}
+    bind = %IR.Compare{op: :eq, left: var, right: computed}
+    {var, put_type(%{state | pending: [bind | state.pending]}, name, type)}
+  end
+
+  defp ground?(value), do: Normal.ground?(value)
+
+  # ---------------------------------------------------------------------------
+  # Names
+  # ---------------------------------------------------------------------------
+
+  defp fresh(state, stem) do
+    name = Pass.fresh(stem, state.rule, state.taken)
+    {name, %{state | taken: [name | state.taken]}}
+  end
+
+  defp stem(%IR.Construct{constructor: name}), do: variable(name)
+  defp stem(%IR.Cons{}), do: "list"
+  defp stem(_other), do: "value"
+
+  # A name FlowLog's text takes for a variable or a column.
+  defp variable(name), do: if(Names.variable?(name), do: name, else: name <> "_")
+
+  defp base(%{type: type, name: name}), do: "#{key(type)}__#{name}"
+
+  # The relation that holds a constructor's rows built at `at`.
+  defp built(plan_builders, constructor, at) do
+    case Map.get(plan_builders, constructor, []) do
+      [_one] -> base(constructor)
+      _several -> "#{base(constructor)}__at#{at}"
+    end
+  end
+
+  # The relation that holds a constructor's rows built at or below
+  # `at`, or `nil` when none is.
+  defp read(plan_builders, constructor, at) do
+    levels = Map.get(plan_builders, constructor, [])
+
+    case Enum.filter(levels, &(&1 <= at)) do
+      [] -> nil
+      ^levels -> base(constructor)
+      [first] -> built(plan_builders, constructor, first)
+      below -> "#{base(constructor)}__upto#{List.last(below)}"
+    end
+  end
+
+  defp final(plan, constructor),
+    do: if(is_map_key(plan.builders, constructor), do: base(constructor))
+
+  # ---------------------------------------------------------------------------
+  # The lowered program's statements, each with its source
+  # ---------------------------------------------------------------------------
+
+  defp statements(plan) do
+    schema = plan.schema
+    builders = plan.builders
+
+    declared =
+      for {%IR.TypeDecl{name: name} = decl, index} <- Enum.with_index(plan.flat.statements),
+          Schema.declares?(decl),
+          into: %{},
+          do: {name, index}
+
+    main =
+      Enum.flat_map(plan.lowered, fn {index, made} ->
+        Enum.flat_map(made, fn
+          {:keep, %IR.TypeDecl{name: name} = decl} ->
+            if Schema.declares?(decl),
+              do: for(made <- constructors(name, plan), do: {made, index}),
+              else: [{decl, index}]
+
+          {:keep, statement} ->
+            [{statement, index}]
+
+          {:built, constructor, args} ->
+            [{{:built, %IR.Fact{relation: built(builders, constructor, 0), args: args}}, index}]
+
+          {:rule, at, %IR.Rule{heads: heads, body: body} = rule} ->
+            body = Enum.map(body, &named(&1, builders, at))
+
+            if nil in body do
+              []
+            else
+              heads =
+                Enum.map(heads, fn
+                  %IR.Atom{relation: {:build, constructor}} = head ->
+                    %{head | relation: built(builders, constructor, at)}
+
+                  head ->
+                    head
+                end)
+
+              [{%{rule | heads: heads, body: body}, index}]
+            end
+        end)
+      end)
+
+    outputs =
+      for {%IR.Output{relation: name}, index} <- Enum.with_index(plan.flat.statements),
+          %IR.Relation{fields: fields} <- [plan.relations[key(name)]],
+          field <- fields,
+          type <- Schema.reached(schema, plain(field.type)),
+          constructor <- Schema.constructors(schema, type),
+          relation = final(plan, constructor),
+          relation != nil,
+          uniq: true,
+          do: {relation, index}
+
+    written = for %IR.Output{relation: name} <- plan.flat.statements, do: key(name)
+
+    outputs =
+      outputs
+      |> Enum.uniq_by(&elem(&1, 0))
+      |> Enum.reject(fn {relation, _index} -> key(relation) in written end)
+      |> Enum.map(fn {relation, index} -> {%IR.Output{relation: relation}, index} end)
+
+    # A type names only types declared before it, and an id's type names
+    # none: every one comes first, whatever record holds it.
+    ids =
+      for {name, index} <- Enum.sort_by(declared, &elem(&1, 1)) do
+        {%IR.TypeDecl{name: name, kind: :subtype, type: :uint64}, index}
+      end
+
+    # Two facts that hold one value build it once.
+    {main, _built} =
+      Enum.flat_map_reduce(main, %{}, fn
+        {{:built, fact}, index}, built ->
+          if is_map_key(built, fact),
+            do: {[], built},
+            else: {[{fact, index}], Map.put(built, fact, true)}
+
+        entry, built ->
+          {[entry], built}
+      end)
+
+    ids ++ main ++ outputs ++ collisions(plan, declared)
+  end
+
+  # A constructor's atom under the name of the relation a rule at `at`
+  # reads, or `nil` for one no rule at or below `at` builds: the rule
+  # then derives nothing.
+  defp named(%IR.Atom{relation: {:read, constructor}} = atom, builders, at) do
+    case read(builders, constructor, at) do
+      nil -> nil
+      relation -> %{atom | relation: relation}
+    end
+  end
+
+  defp named(literal, _builders, _at), do: literal
+
+  # A type's constructor relations, and the rules of their unions.
+  defp constructors(type, plan) do
+    for constructor <- Schema.constructors(plan.schema, type),
+        levels = Map.get(plan.builders, constructor, []),
+        levels != [],
+        statement <- relations(constructor, levels, plan) do
+      statement
+    end
+  end
+
+  defp relations(constructor, levels, plan) do
+    fields = fields(constructor, plan.schema)
+    row = Enum.map(fields, &%IR.Var{name: variable(&1.name)})
+    declare = &%IR.Relation{name: &1, fields: fields}
+
+    copy = fn to, from ->
+      %IR.Rule{
+        heads: [%IR.Atom{relation: to, args: row}],
+        body: [%IR.Atom{relation: from, args: row}]
+      }
+    end
+
+    case levels do
+      [_one] ->
+        [declare.(base(constructor))]
+
+      [first | later] ->
+        at = &built(plan.builders, constructor, &1)
+
+        {unions, _below} =
+          Enum.flat_map_reduce(later, at.(first), fn level, below ->
+            union = read(plan.builders, constructor, level)
+            {[declare.(union), copy.(union, below), copy.(union, at.(level))], union}
+          end)
+
+        Enum.map(levels, &declare.(at.(&1))) ++ unions
+    end
+  end
+
+  # The columns of a constructor's relation: the id, then its fields.
+  defp fields(constructor, schema) do
+    [
+      %IR.Field{name: "id", type: {:named, constructor.type}}
+      | for %{name: name, type: type} <- Schema.columns(schema, constructor) do
+          %IR.Field{name: variable(name), type: type}
+        end
+    ]
+  end
+
+  # Two values of one type under one id: two rows of a constructor with
+  # one id and a field that differs, a list's cell under the empty
+  # list's id, or rows of two constructors of the type with one id.
+  defp collisions(plan, _declared) when map_size(plan.builders) == 0, do: []
+
+  defp collisions(plan, declared) do
+    schema = plan.schema
+    types = plan.builders |> Map.keys() |> Enum.map(& &1.type) |> usort()
+    found = fn type -> %IR.Atom{relation: @collision, args: [%IR.Str{value: type}]} end
+
+    rules =
+      for type <- types,
+          index = Map.fetch!(declared, type),
+          built = Enum.filter(Schema.constructors(schema, type), &is_map_key(plan.builders, &1)),
+          statement <- collisions(type, built, found.(type), schema) do
+        {statement, index}
+      end
+
+    last = declared |> Map.values() |> Enum.max()
+
+    [
+      {%IR.Relation{name: @collision, fields: [%IR.Field{name: "type", type: :symbol}]}, last},
+      {%IR.Output{relation: @collision}, last}
+      | rules
+    ]
+  end
+
+  defp collisions(type, built, found, schema) do
+    within =
+      for constructor <- built,
+          columns = Schema.columns(schema, constructor),
+          at <- 0..(length(columns) - 1)//1 do
+        row = fn name ->
+          for {_column, index} <- Enum.with_index(columns) do
+            if index == at, do: %IR.Var{name: name}, else: %IR.Wildcard{}
+          end
+        end
+
+        id = %IR.Var{name: "id"}
+
+        %IR.Rule{
+          heads: [found],
+          body: [
+            %IR.Atom{relation: base(constructor), args: [id | row.("one")]},
+            %IR.Atom{relation: base(constructor), args: [id | row.("other")]},
+            %IR.Compare{op: :ne, left: %IR.Var{name: "one"}, right: %IR.Var{name: "other"}}
+          ]
+        }
+      end
+
+    empty =
+      for %{name: name} = cell <- built, name == Schema.cell() do
+        columns = for _column <- Schema.columns(schema, cell), do: %IR.Wildcard{}
+
+        %IR.Rule{
+          heads: [found],
+          body: [%IR.Atom{relation: base(cell), args: [%IR.Int{value: 0} | columns]}]
+        }
+      end
+
+    across =
+      case built do
+        [_first, _second | _] ->
+          ids = "#{key(type)}__ids"
+
+          declared = %IR.Relation{
+            name: ids,
+            fields: [
+              %IR.Field{name: "id", type: {:named, type}},
+              %IR.Field{name: "constructor", type: :symbol}
+            ]
+          }
+
+          held =
+            for constructor <- built do
+              columns = for _column <- Schema.columns(schema, constructor), do: %IR.Wildcard{}
+
+              %IR.Rule{
+                heads: [
+                  %IR.Atom{
+                    relation: ids,
+                    args: [%IR.Var{name: "id"}, %IR.Str{value: constructor.name}]
+                  }
+                ],
+                body: [
+                  %IR.Atom{relation: base(constructor), args: [%IR.Var{name: "id"} | columns]}
+                ]
+              }
+            end
+
+          shared = %IR.Rule{
+            heads: [found],
+            body: [
+              %IR.Atom{relation: ids, args: [%IR.Var{name: "id"}, %IR.Var{name: "one"}]},
+              %IR.Atom{relation: ids, args: [%IR.Var{name: "id"}, %IR.Var{name: "other"}]},
+              %IR.Compare{op: :ne, left: %IR.Var{name: "one"}, right: %IR.Var{name: "other"}}
+            ]
+          }
+
+          [declared | held] ++ [shared]
+
+        _one ->
+          []
+      end
+
+    within ++ empty ++ across
+  end
+end

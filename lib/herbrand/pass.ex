@@ -13,11 +13,18 @@ defmodule Herbrand.Pass do
   | `:components` | `Herbrand.Pass.Instantiate` | every instance's statements, at the top level |
   | `:witness` | `Herbrand.Pass.Witness` | lattice relations of one column, joined after their fixpoint |
   | `:prefer` | `Herbrand.Pass.Prefer` | a negation in the next stratum |
+  | `:constructors` | `Herbrand.Pass.Constructors` | ids, and a relation for each constructor |
 
   The reference engine (`Herbrand.Reference`) holds every feature: it
   evaluates each from its definition in `docs/herbrand/semantics.md`,
   not through a pass, so that a pass is held to the definition by
   running a program both ways. FlowLog holds components.
+
+  Lowering union values and lists takes options, how ids are computed
+  (`t:Herbrand.Pass.Constructors.option/0`), and has a second half: the
+  lowered program answers ids, which `Herbrand.Values.decode/2` reads
+  back as values with what `Herbrand.Pass.Constructors.boundary/2`
+  says of the program.
 
   A pass is given a program `Herbrand.Check` accepts, and the program it
   gives back is one too. The checker reads the program as written, so
@@ -40,18 +47,22 @@ defmodule Herbrand.Pass do
   suffix after two underscores: `chain_at__tier0`, `nearest__value`.
   `Herbrand.Check` refuses a program that declares a relation under a
   name a pass will make (`H090`), so no generated name meets a written
-  one.
+  one. A constructor's relations are named for its type
+  (`context__called`), and what else the constructor pass makes is
+  named `herbrand__...`; a program with a union or list type declares
+  no relation and no type under either (`H111`).
   """
 
   alias Herbrand.IR
   alias Herbrand.Link.Linked
   alias Herbrand.Link.Origins
+  alias Herbrand.Pass.Constructors
   alias Herbrand.Pass.Instantiate
   alias Herbrand.Pass.Prefer
   alias Herbrand.Pass.Witness
 
   @typedoc "A feature of the language that a pass lowers."
-  @type feature :: :components | :witness | :prefer
+  @type feature :: :components | :witness | :prefer | :constructors
 
   @typedoc "An engine whose features are known here."
   @type engine :: :reference | :flowlog
@@ -75,10 +86,10 @@ defmodule Herbrand.Pass do
   @callback lower(IR.Program.t()) :: {IR.Program.t(), sources() | nil}
 
   # In the order they run.
-  @passes [Instantiate, Witness, Prefer]
+  @passes [Instantiate, Witness, Prefer, Constructors]
 
   @engines %{
-    reference: [:components, :witness, :prefer],
+    reference: [:components, :witness, :prefer, :constructors],
     flowlog: [:components]
   }
 
@@ -103,24 +114,33 @@ defmodule Herbrand.Pass do
 
   A linked program comes back linked, each statement with the origin of
   the statement it was made from.
-  """
-  @spec lower(IR.Program.t(), engine() | [feature()]) :: IR.Program.t()
-  @spec lower(Linked.t(), engine() | [feature()]) :: Linked.t()
-  def lower(program, engine) when is_atom(engine), do: lower(program, features(engine))
 
-  def lower(%IR.Program{} = program, held) when is_list(held) do
+  `opts` are the constructor pass's
+  (`t:Herbrand.Pass.Constructors.option/0`), and the pass's alone.
+  """
+  @spec lower(IR.Program.t(), engine() | [feature()], [Constructors.option()]) :: IR.Program.t()
+  @spec lower(Linked.t(), engine() | [feature()], [Constructors.option()]) :: Linked.t()
+  def lower(program, engine, opts \\ [])
+
+  def lower(program, engine, opts) when is_atom(engine),
+    do: lower(program, features(engine), opts)
+
+  def lower(%IR.Program{} = program, held, opts) when is_list(held) do
     Enum.reduce(needed(program, held), program, fn pass, program ->
-      {lowered, _sources} = pass.lower(program)
+      {lowered, _sources} = run(pass, program, opts)
       lowered
     end)
   end
 
-  def lower(%Linked{} = linked, held) when is_list(held) do
+  def lower(%Linked{} = linked, held, opts) when is_list(held) do
     Enum.reduce(needed(linked.program, held), linked, fn pass, linked ->
-      {lowered, sources} = pass.lower(linked.program)
+      {lowered, sources} = run(pass, linked.program, opts)
       %{linked | program: lowered, origins: origins(linked.origins, sources)}
     end)
   end
+
+  defp run(Constructors, program, opts), do: Constructors.lower(program, opts)
+  defp run(pass, program, _opts), do: pass.lower(program)
 
   # Each pass leaves the features of the passes after it as they are,
   # so what is needed can be told before any has run.
@@ -225,6 +245,9 @@ defmodule Herbrand.Pass do
   defp expr_vars(%IR.Call{args: args}), do: Enum.flat_map(args, &expr_vars/1)
   defp expr_vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &expr_vars/1)
   defp expr_vars(%IR.Cast{expr: inner}), do: expr_vars(inner)
+
+  defp expr_vars(%struct{} = term) when struct in [IR.Construct, IR.Cons],
+    do: term |> IR.parts() |> Enum.flat_map(&expr_vars/1)
 
   defp expr_vars(%IR.Aggregate{target: target, body: body}),
     do: if(target, do: expr_vars(target), else: []) ++ Enum.flat_map(body, &literal_vars/1)

@@ -10,8 +10,9 @@ defmodule Herbrand.FlowLog.Emit do
   its includes are files, so a unit that still holds a
   `Herbrand.IR.Include` or an atom with named arguments raises
   `ArgumentError`: link it first (`Herbrand.Link`). So does a program
-  that holds a preference or a witness column, which FlowLog's text has
-  no words for: lower it first (`Herbrand.Pass`).
+  that holds a preference, a witness column, a union or a list type, or
+  a term of one, which FlowLog's text has no words for: lower it first
+  (`Herbrand.Pass`).
 
   `files/2` writes linked programs as the tree of files their rule
   modules are: one file for each module, each `include` an `.include` of
@@ -344,6 +345,12 @@ defmodule Herbrand.FlowLog.Emit do
     [indent, ".decl ", name, "(", fields, ")", mode(mode), "\n"]
   end
 
+  defp statement(%IR.TypeDecl{name: name, type: {:union, _constructors}}, _id, _indent, _docs),
+    do: unlowered!("`#{name}` is a union type")
+
+  defp statement(%IR.TypeDecl{name: name, type: {:list, _element, _max}}, _id, _indent, _docs),
+    do: unlowered!("`#{name}` is a list type")
+
   defp statement(%IR.TypeDecl{name: name, kind: kind, type: type}, _id, indent, _docs) do
     op = if kind == :alias, do: " = ", else: " <: "
     [indent, ".type ", name, op, type(type), "\n"]
@@ -388,7 +395,8 @@ defmodule Herbrand.FlowLog.Emit do
           "the program still includes #{inspect(unit)}; only a linked program can be written"
   end
 
-  # FlowLog's text spells no preference and no witness.
+  # FlowLog's text spells no preference, no witness and no union value
+  # or list.
   @spec unlowered!(String.t()) :: no_return()
   defp unlowered!(what) do
     raise ArgumentError,
@@ -464,6 +472,11 @@ defmodule Herbrand.FlowLog.Emit do
   defp expr(%IR.Tuple{elements: [element]}), do: ["(", expr(element), ",)"]
   defp expr(%IR.Tuple{elements: elements}), do: ["(", exprs(elements), ")"]
   defp expr(%IR.Cast{expr: expr, type: type}), do: ["as(", factor(expr), ", ", type(type), ")"]
+
+  defp expr(%IR.Construct{constructor: name}),
+    do: unlowered!("a rule holds the union value `:#{name}`")
+
+  defp expr(%struct{}) when struct in [IR.Cons, IR.Nil], do: unlowered!("a rule holds a list")
 
   defp expr(%IR.Aggregate{op: :count, target: nil, body: body}),
     do: ["count : ", aggregate_body(body)]
