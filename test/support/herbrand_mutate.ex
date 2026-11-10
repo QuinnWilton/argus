@@ -21,11 +21,14 @@ defmodule Herbrand.Test.Mutate do
     :negative_cycle,
     :second_lattice,
     :undeclared_relation,
-    :change_arity
+    :change_arity,
+    :swap_subtypes,
+    :retype_column,
+    :add_cast
   ]
 
   # The kinds that are about nominal subtypes. `:drop_cast` applies only
-  # to a program that holds a cast.
+  # to a program that holds a cast, which none of argus's does.
   @nominal [:swap_subtypes, :retype_column, :add_cast, :drop_cast]
 
   @doc "Every kind of mutation that any program takes."
