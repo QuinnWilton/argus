@@ -7,15 +7,20 @@ defmodule Argus.Programs do
   from `Argus.Rules.Stage0`.
 
   One is declared for each entry of `Argus.Rules.entries/0`, so a
-  program added there is checked with no second list to keep.
+  program added there is checked with no second list to keep. Each
+  names argus's lints (`Argus.Lints`, `Argus.Lints.Closure`), which the
+  same build runs.
   """
+
+  # argus's own rules about its rules, checked with each program.
+  @lints [Argus.Lints, Argus.Lints.Closure]
 
   for entry <- Argus.Rules.entries() do
     Module.create(
       Module.concat(__MODULE__, entry |> Module.split() |> List.last()),
       quote do
         @moduledoc false
-        use Herbrand.Program, entry: unquote(entry)
+        use Herbrand.Program, entry: unquote(entry), lints: unquote(@lints)
       end,
       Macro.Env.location(__ENV__)
     )
