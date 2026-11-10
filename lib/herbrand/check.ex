@@ -1,0 +1,1132 @@
+defmodule Herbrand.Check do
+  @moduledoc """
+  Checks a whole program: what FlowLog would refuse, found before FlowLog
+  is asked, and said where the rule was written.
+
+  `check/2` is a pure function of a linked program
+  (`Herbrand.Link.Linked`): it starts no process and reads no file. It
+  instantiates the program's components (`Herbrand.Program.instantiate/1`)
+  and checks the flat program, so a component's rule is checked once for
+  each instance it is made in, against the relations it resolves to
+  there.
+
+  ## What is an error
+
+  An error is what FlowLog rejects, and nothing else: the checks follow
+  FlowLog's own stages, on the rules as FlowLog rewrites them
+  (`Herbrand.Check.Normal`).
+
+    * **Names and declarations** — `H001` a relation that is not
+      declared; `H003` the wrong number of arguments; `H007` components
+      that do not hold together; `H010` a relation declared twice; `H011`
+      an unknown, repeated or recursive type; `H020` a lattice column
+      that is not the relation's only one, or not over numbers or
+      strings; `H021` an input that is not what an engine can read;
+      `H022` a directive given twice; `H023` a program with no output, or
+      whose inputs and outputs an engine cannot exchange; `H024` a fact
+      that is not constants.
+    * **Types** (`Herbrand.Check.Types`) — `H012` a variable used at two
+      types; `H013` a constant of the wrong kind; `H014` an integer too
+      wide for its column; `H015` a comparison, `H016` arithmetic and
+      `H017` a function call over the wrong types; `H018` a tuple of the
+      wrong shape; `H019` a head value of the wrong type; `H025` an
+      aggregate of what is not a number.
+    * **Safety** (`Herbrand.Check.Safety`) — `H030` a head variable and
+      `H031` a negated or compared variable that nothing binds; `H032` a
+      rule with no positive atom; `H033` a `_` where a value is needed;
+      `H034` an aggregate's variable bound in the wrong place; `H035` a
+      computed value in a negated atom.
+    * **Stratification** (`Herbrand.Check.Stratify`) — `H040` a negation
+      and `H041` an aggregate inside its own recursion.
+
+  FlowLog checks safety and stratification only for rules an output
+  depends on. A fault of those kinds in a rule no output reaches is
+  reported as a warning, with the same code.
+
+  ## What is a warning
+
+    * `H050` — a variable used once in a rule;
+    * `H051` — a relation that no output depends on and that is not an
+      input;
+    * `H052` — a rule that derives an input relation, which FlowLog
+      accepts.
+
+  ## Codes that only linking gives
+
+  `link_error/1` turns a `Herbrand.Link.Error` into a diagnostic: `H002`
+  an unknown field, `H004` a wide relation read by position, `H005` a
+  head or fact that leaves a field out, `H006` modules that are not rule
+  modules or include each other in a circle.
+  """
+
+  alias Herbrand.Check.Normal
+  alias Herbrand.Check.Safety
+  alias Herbrand.Check.Stratify
+  alias Herbrand.Check.Types
+  alias Herbrand.Diagnostic
+  alias Herbrand.Diagnostic.Label
+  alias Herbrand.Diagnostic.Span
+  alias Herbrand.IR
+  alias Herbrand.Link
+  alias Herbrand.Link.Linked
+  alias Herbrand.Link.Origins
+  alias Herbrand.Program
+
+  @typedoc """
+  What to check beyond the program itself:
+
+    * `:interface` — whether the program must be one an incremental
+      engine can host, as argus's is: at least one input and one output,
+      every input declared `mutable`, input and output columns of strings
+      and numbers, no two outputs written to one file (default `true`).
+  """
+  @type option :: {:interface, boolean()}
+
+  @doc """
+  Every fault of a linked program, in the order of the files and lines
+  they are at. A bare `Herbrand.IR.Program` is checked as one with no
+  record of where it was written, and its diagnostics have no spans.
+
+  The program is whole: it holds no include and no named argument
+  (`Herbrand.Link` makes such a program from rule modules, and
+  `Herbrand.Dl.Parser` from a file).
+  """
+  @spec check(Linked.t() | IR.Program.t(), [option()]) :: [Diagnostic.t()]
+  def check(program, opts \\ [])
+  def check(%IR.Program{} = program, opts), do: check(Linked.new(program), opts)
+
+  def check(%Linked{program: program, origins: origins}, opts) do
+    ctx = %{origins: origins, interface?: Keyword.get(opts, :interface, true)}
+    whole!(program.statements)
+
+    diagnostics =
+      try do
+        program |> Program.instantiate() |> flat(ctx)
+      rescue
+        error in Program.Error -> [structure(error, ctx)]
+      end
+
+    # A component's rule is checked in every instance, and found at fault
+    # in each: it is reported once, as an error if it is one anywhere.
+    diagnostics
+    |> Enum.sort_by(&(&1.severity != :error))
+    |> Enum.uniq_by(
+      &{&1.code, &1.message, &1.span && {&1.span.file, &1.span.line, &1.span.token}}
+    )
+    |> Enum.sort_by(&{&1.span == nil, &1.span && &1.span.file, &1.span && &1.span.line})
+  end
+
+  # A unit's atoms may name their arguments, which only linking places.
+  defp whole!(statements) do
+    Enum.each(statements, fn
+      %IR.Component{body: body} ->
+        whole!(body)
+
+      %IR.Rule{heads: heads, body: body} ->
+        atoms = heads ++ for(%IR.Atom{} = atom <- body, do: atom)
+        Enum.each(atoms, &positional!(&1.relation, &1.args))
+
+      %IR.Fact{relation: relation, args: args} ->
+        positional!(relation, args)
+
+      _other ->
+        :ok
+    end)
+  end
+
+  defp positional!(_relation, args) when is_list(args), do: :ok
+
+  defp positional!(relation, {:named, _named}) do
+    raise ArgumentError,
+          "`#{relation}` names its arguments; a whole program is checked: link it first (`Herbrand.Link`)"
+  end
+
+  @doc "Whether any of the diagnostics is an error."
+  @spec errors?([Diagnostic.t()]) :: boolean()
+  def errors?(diagnostics), do: Enum.any?(diagnostics, &Diagnostic.error?/1)
+
+  # ---------------------------------------------------------------------------
+  # The flat program, stage by stage
+  # ---------------------------------------------------------------------------
+
+  defp flat(flat, ctx) do
+    {types, type_faults} = types(flat.types, ctx)
+    {relations, broken, relation_faults} = relations(flat.relations, types, ctx)
+    env = %{relations: relations, tuples: types.tuples, parents: types.parents}
+
+    {io, directive_faults} = directives(flat, relations, ctx)
+    {entries, rule_faults} = rules(flat.rules, env, broken, ctx)
+    {facts, fact_faults} = facts(flat.facts, env, broken, ctx)
+    {entries, facts, fold_faults} = fold(entries, facts, ctx)
+
+    live = live(entries, facts, io)
+    state = %{entries: entries, facts: facts, io: io, live: live, relations: relations}
+
+    type_faults ++
+      relation_faults ++
+      directive_faults ++
+      rule_faults ++
+      fact_faults ++
+      fold_faults ++
+      safety(state, ctx) ++
+      stratification(state, ctx) ++
+      inputs(state, ctx) ++
+      interface(state, ctx) ++
+      singletons(flat.rules, ctx) ++
+      unreached(state, flat.relations, ctx) ++
+      derived_inputs(state, ctx)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Types
+  # ---------------------------------------------------------------------------
+
+  # FlowLog registers types in order, the top level's and then each
+  # instance's, and a type names only what is registered before it.
+  defp types(decls, ctx) do
+    init = %{names: %{}, tuples: %{}, parents: %{}}
+
+    Enum.reduce(decls, {init, []}, fn {%IR.TypeDecl{name: name} = decl, origin},
+                                      {types, faults} ->
+      key = String.downcase(name)
+
+      with false <- is_map_key(types.names, key),
+           {:ok, types} <- register(decl, key, types) do
+        {types, faults}
+      else
+        true ->
+          fault = %{code: "H011", message: "type `#{name}` is declared twice", at: {[], name}}
+          {types, [diagnostic(:error, fault, origin, ctx) | faults]}
+
+        {:error, unknown} ->
+          {types, [diagnostic(:error, unknown_type(unknown, name, types), origin, ctx) | faults]}
+      end
+    end)
+    |> then(fn {types, faults} -> {types, Enum.reverse(faults)} end)
+  end
+
+  defp unknown_type(unknown, declaring, types) do
+    %{
+      code: "H011",
+      message: "no type is named `#{unknown}`",
+      at: {[], unknown},
+      help: Types.nearest(unknown, type_names(types)),
+      notes:
+        if(String.downcase(unknown) == String.downcase(declaring),
+          do: ["a type cannot hold itself"],
+          else: ["a type names only types declared before it"]
+        )
+    }
+  end
+
+  defp type_names(types),
+    do: for({_key, %{name: name}} <- types.names, do: name) ++ ["symbol", "number", "int64"]
+
+  defp register(%IR.TypeDecl{name: name, kind: :alias, type: {:tuple, fields}}, key, types) do
+    with {:ok, resolved} <- resolve_all(Enum.map(fields, &elem(&1, 1)), types) do
+      tid = {:type, name}
+      entry = %{name: name, tid: tid, data: {:tuple, Enum.map(resolved, & &1.data)}}
+
+      {:ok,
+       %{
+         types
+         | names: Map.put(types.names, key, entry),
+           tuples: Map.put(types.tuples, tid, Enum.map(resolved, & &1.tid))
+       }}
+    end
+  end
+
+  defp register(%IR.TypeDecl{name: name, kind: :alias, type: type}, key, types) do
+    with {:ok, resolved} <- resolve(type, types) do
+      {:ok, %{types | names: Map.put(types.names, key, Map.put(resolved, :name, name))}}
+    end
+  end
+
+  defp register(%IR.TypeDecl{name: name, kind: :subtype, type: type}, key, types) do
+    with {:ok, parent} <- resolve(type, types) do
+      tid = {:type, name}
+
+      {:ok,
+       %{
+         types
+         | names: Map.put(types.names, key, %{name: name, tid: tid, data: parent.data}),
+           parents: Map.put(types.parents, tid, parent.tid)
+       }}
+    end
+  end
+
+  defp resolve_all(types, registry) do
+    Enum.reduce_while(types, {:ok, []}, fn type, {:ok, acc} ->
+      case resolve(type, registry) do
+        {:ok, resolved} -> {:cont, {:ok, [resolved | acc]}}
+        {:error, _unknown} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, resolved} -> {:ok, Enum.reverse(resolved)}
+      error -> error
+    end
+  end
+
+  # A type as a declaration names it, by structure and by name.
+  defp resolve({lattice, type}, registry) when lattice in [:min, :max],
+    do: resolve(type, registry)
+
+  defp resolve({:named, name}, registry) do
+    with :error <- Map.fetch(registry.names, String.downcase(name)), do: {:error, name}
+  end
+
+  defp resolve({:tuple, fields}, registry) do
+    with {:ok, resolved} <- resolve_all(Enum.map(fields, &elem(&1, 1)), registry) do
+      {:ok,
+       %{
+         data: {:tuple, Enum.map(resolved, & &1.data)},
+         tid: {:inline, Enum.map(resolved, & &1.tid)}
+       }}
+    end
+  end
+
+  defp resolve(primitive, _registry) when is_atom(primitive),
+    do: {:ok, %{data: primitive, tid: primitive}}
+
+  # ---------------------------------------------------------------------------
+  # Relations
+  # ---------------------------------------------------------------------------
+
+  # Each relation by its key with its columns' types, the keys of those
+  # whose types do not resolve (rules over them are not checked), and
+  # what is wrong with the declarations.
+  defp relations(declared, types, ctx) do
+    init = {%{}, %{}, []}
+
+    {relations, broken, faults} =
+      Enum.reduce(declared, init, fn relation, {relations, broken, faults} ->
+        origin = %{id: relation.id, via: relation.via}
+        key = relation.key
+
+        case relations do
+          %{^key => first} ->
+            fault = %{
+              code: "H010",
+              message: "relation `#{relation.name}` is declared twice",
+              at: {[], relation.name},
+              label: "declared again here",
+              labels: [{{first.origin, [], first.name}, "first declared here"}],
+              notes: ["relations are named without regard to case"]
+            }
+
+            {relations, broken, [diagnostic(:error, fault, origin, ctx) | faults]}
+
+          _first ->
+            {columns, column_faults} = columns(relation, types)
+            entry = %{name: relation.name, columns: columns, mode: relation.mode, origin: origin}
+            broken = if column_faults == [], do: broken, else: Map.put(broken, relation.key, true)
+
+            found =
+              Enum.map(
+                column_faults ++ lattice(relation, columns),
+                &diagnostic(:error, &1, origin, ctx)
+              )
+
+            {Map.put(relations, relation.key, entry), broken, Enum.reverse(found, faults)}
+        end
+      end)
+
+    {relations, broken, Enum.reverse(faults)}
+  end
+
+  defp columns(relation, types) do
+    {columns, faults} =
+      Enum.map_reduce(relation.fields, [], fn %IR.Field{name: name, type: type}, faults ->
+        lattice = if match?({op, _} when op in [:min, :max], type), do: elem(type, 0)
+
+        case resolve(type, types) do
+          {:ok, resolved} ->
+            {%{name: name, data: resolved.data, tid: resolved.tid, lattice: lattice}, faults}
+
+          {:error, unknown} ->
+            fault = %{
+              code: "H011",
+              message: "no type is named `#{unknown}`",
+              at: {[], unknown},
+              label: "the type of `#{relation.name}.#{name}`",
+              help: Types.nearest(unknown, type_names(types))
+            }
+
+            {%{name: name, data: :symbol, tid: :symbol, lattice: lattice}, [fault | faults]}
+        end
+      end)
+
+    {columns, Enum.reverse(faults)}
+  end
+
+  defp lattice(relation, columns) do
+    case Enum.filter(columns, & &1.lattice) do
+      [] ->
+        []
+
+      [column] ->
+        if Types.numeric?(column.data) or column.data == :symbol do
+          []
+        else
+          [
+            %{
+              code: "H020",
+              message:
+                "`#{relation.name}.#{column.name}` keeps the #{extreme(column.lattice)} `#{Types.name(column.data)}`, which has no order",
+              at: {[], column.name},
+              notes: ["a lattice column is over numbers or strings"]
+            }
+          ]
+        end
+
+      [_first, second | _] ->
+        [
+          %{
+            code: "H020",
+            message: "relation `#{relation.name}` has more than one lattice column",
+            at: {[], second.name},
+            notes: ["a lattice keeps one value for each combination of the other columns"]
+          }
+        ]
+    end
+  end
+
+  defp extreme(:min), do: "least"
+  defp extreme(:max), do: "greatest"
+
+  # ---------------------------------------------------------------------------
+  # Directives
+  # ---------------------------------------------------------------------------
+
+  defp directives(flat, relations, ctx) do
+    {inputs, input_faults} = directive(flat.inputs, "input", relations, ctx)
+    {outputs, output_faults} = directive(flat.outputs, "output", relations, ctx)
+    {limits, limit_faults} = directive(flat.limits, "limit", relations, ctx)
+
+    tuple_faults =
+      for {key, {_input, origin}} <- inputs,
+          %{name: name, columns: columns} = Map.fetch!(relations, key),
+          column = Enum.find(columns, &match?({:tuple, _}, &1.data)) do
+        fault = %{
+          code: "H021",
+          message: "input relation `#{name}` has a tuple column, `#{column.name}`",
+          at: {[], name},
+          notes: ["rules build tuples; an input's rows are strings and numbers"]
+        }
+
+        diagnostic(:error, fault, origin, ctx)
+      end
+
+    none =
+      if flat.outputs == [] do
+        [
+          %Diagnostic{
+            severity: :error,
+            code: "H023",
+            message: "the program has no output, so nothing it derives could be read",
+            help: "mark a relation with `output name`"
+          }
+        ]
+      else
+        []
+      end
+
+    io = %{inputs: inputs, outputs: outputs, limits: limits}
+    {io, input_faults ++ output_faults ++ limit_faults ++ tuple_faults ++ none}
+  end
+
+  # One kind of directive: each by its relation's key, and those naming
+  # no relation or naming one twice.
+  defp directive(entries, kind, relations, ctx) do
+    {found, faults} =
+      Enum.reduce(entries, {%{}, []}, fn {%{relation: name} = statement, origin},
+                                         {found, faults} ->
+        key = String.downcase(name)
+
+        cond do
+          not is_map_key(relations, key) ->
+            fault = unknown_relation(name, relations, "this #{kind} names")
+            {found, [diagnostic(:error, fault, origin, ctx) | faults]}
+
+          is_map_key(found, key) ->
+            {_first, first_origin} = Map.fetch!(found, key)
+
+            fault = %{
+              code: "H022",
+              message: "relation `#{name}` is given two `#{kind}` directives",
+              at: {[], name},
+              labels: [{{first_origin, [], name}, "the first is here"}]
+            }
+
+            {found, [diagnostic(:error, fault, origin, ctx) | faults]}
+
+          true ->
+            {Map.put(found, key, {statement, origin}), faults}
+        end
+      end)
+
+    {found, Enum.reverse(faults)}
+  end
+
+  defp unknown_relation(name, relations, reader, path \\ []) do
+    %{
+      code: "H001",
+      message: "no relation is named `#{name}`",
+      at: {path, name},
+      label: "#{reader} `#{name}`",
+      help: Types.nearest(name, for({_key, %{name: declared}} <- relations, do: declared))
+    }
+  end
+
+  # ---------------------------------------------------------------------------
+  # Rules and facts: names, rewriting, types
+  # ---------------------------------------------------------------------------
+
+  # A rule entry is one rewritten rule: `ok?` when nothing was found
+  # wrong with it so far, and so worth the later stages' attention.
+  defp rules(rules, env, broken, ctx) do
+    {entries, faults} =
+      Enum.reduce(rules, {[], []}, fn {rule, origin}, {entries, faults} ->
+        case undeclared(rule, env.relations) do
+          [] ->
+            {more, found} = rewritten(rule, origin, env, broken, ctx)
+            {Enum.reverse(more, entries), Enum.reverse(found, faults)}
+
+          unknown ->
+            found = Enum.map(unknown, &diagnostic(:error, &1, origin, ctx))
+            {entries, Enum.reverse(found, faults)}
+        end
+      end)
+
+    entries = entries |> Enum.reverse() |> Enum.with_index(fn entry, index -> {index, entry} end)
+    {entries, Enum.reverse(faults)}
+  end
+
+  defp undeclared(%IR.Rule{heads: heads, body: body}, relations) do
+    heads =
+      for {%IR.Atom{relation: name}, index} <- Enum.with_index(heads),
+          not is_map_key(relations, String.downcase(name)),
+          do: unknown_relation(name, relations, "this rule derives", [{:head, index}])
+
+    body =
+      for {_how, name} <- IR.body_references(body),
+          not is_map_key(relations, String.downcase(name)),
+          uniq: true,
+          do: unknown_relation(name, relations, "this rule reads")
+
+    heads ++ body
+  end
+
+  defp rewritten(rule, origin, env, broken, ctx) do
+    rule
+    |> Normal.expand()
+    |> Enum.map_reduce([], fn normal, faults ->
+      normal = canonical(normal)
+
+      with false <- touches?(normal, broken),
+           {:ok, substituted} <- Normal.substitute(normal),
+           :ok <- Types.check_rule(substituted, env) do
+        {%{rule: substituted, origin: origin, ok?: true}, faults}
+      else
+        true ->
+          {%{rule: normal, origin: origin, ok?: false}, faults}
+
+        {:error, {:computed_in_atom, var, path}} ->
+          fault = %{
+            code: "H035",
+            message: "`#{var}` is a computed value, and stands in an atom that only tests",
+            at: {path, var},
+            notes: [
+              "a negated atom and an atom of a count take variables and constants; " <>
+                "nothing binds `#{var}` but an equality with an expression"
+            ],
+            help: "bind `#{var}` with a positive atom, or compare the column after reading it"
+          }
+
+          {%{rule: normal, origin: origin, ok?: false},
+           [diagnostic(:error, fault, origin, ctx) | faults]}
+
+        {:error, fault} ->
+          {%{rule: normal, origin: origin, ok?: false},
+           [diagnostic(:error, fault, origin, ctx) | faults]}
+      end
+    end)
+    |> then(fn {entries, faults} -> {entries, Enum.reverse(faults)} end)
+  end
+
+  # Relations are matched without regard to case: a rewritten rule names
+  # each by its key.
+  defp canonical(%{relation: relation, body: body} = rule),
+    do: %{rule | relation: String.downcase(relation), body: canonical_body(body)}
+
+  defp canonical_body(body) do
+    Enum.map(body, fn
+      {:atom, sign, relation, args, path} ->
+        {:atom, sign, String.downcase(relation), args, path}
+
+      {:aggregate, var, op, target, inner, path} ->
+        {:aggregate, var, op, target, canonical_body(inner), path}
+
+      compare ->
+        compare
+    end)
+  end
+
+  defp touches?(%{relation: relation, body: body}, broken) do
+    map_size(broken) > 0 and
+      (is_map_key(broken, relation) or Enum.any?(read(body), &is_map_key(broken, &1)))
+  end
+
+  # Every relation a rewritten body reads, an aggregate's included.
+  defp read(body) do
+    Enum.flat_map(body, fn
+      {:atom, _sign, relation, _args, _path} -> [relation]
+      {:aggregate, _var, _op, _target, inner, _path} -> read(inner)
+      {:compare, _op, _left, _right, _path} -> []
+    end)
+  end
+
+  # The keys of the relations facts are stated of, and the facts' faults.
+  defp facts(facts, env, broken, ctx) do
+    Enum.reduce(facts, {%{}, []}, fn {%IR.Fact{relation: name} = fact, origin}, {keys, faults} ->
+      key = String.downcase(name)
+
+      cond do
+        not is_map_key(env.relations, key) ->
+          fault = unknown_relation(name, env.relations, "this fact is of")
+          {keys, [diagnostic(:error, fault, origin, ctx) | faults]}
+
+        is_map_key(broken, key) ->
+          {Map.put(keys, key, true), faults}
+
+        true ->
+          case Types.check_fact(fact, env) do
+            :ok ->
+              {Map.put(keys, key, true), faults}
+
+            {:error, fault} ->
+              {Map.put(keys, key, true), [diagnostic(:error, fault, origin, ctx) | faults]}
+          end
+      end
+    end)
+    |> then(fn {keys, faults} -> {keys, Enum.reverse(faults)} end)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Constants, and what an output depends on
+  # ---------------------------------------------------------------------------
+
+  # Rules with their constants evaluated: one that a false comparison
+  # makes impossible is gone, and one with nothing left to test is a fact.
+  defp fold(entries, facts, ctx) do
+    {entries, {facts, faults}} =
+      Enum.flat_map_reduce(entries, {facts, []}, fn
+        {_index, %{ok?: false}} = entry, acc ->
+          {[entry], acc}
+
+        {index, %{rule: rule, origin: origin} = entry}, {facts, faults} ->
+          case Normal.fold(rule) do
+            {:keep, rule} ->
+              {[{index, %{entry | rule: rule}}], {facts, faults}}
+
+            :drop ->
+              {[], {facts, faults}}
+
+            :fact ->
+              {[], {Map.put(facts, rule.relation, true), faults}}
+
+            :no_rows ->
+              fault = Safety.no_rows(rule.head)
+              {[], {facts, [diagnostic(:error, fault, origin, ctx) | faults]}}
+          end
+      end)
+
+    {entries, facts, Enum.reverse(faults)}
+  end
+
+  # What FlowLog keeps: the outputs something feeds, the rules that
+  # derive a kept relation, and every relation a kept rule reads.
+  defp live(entries, facts, io) do
+    deriving =
+      Enum.reduce(entries, %{}, fn {index, %{rule: rule}}, acc ->
+        Map.update(acc, rule.relation, [index], &[index | &1])
+      end)
+
+    reads = for {index, %{rule: rule}} <- entries, into: %{}, do: {index, read(rule.body)}
+
+    seeds =
+      for {key, _output} <- io.outputs,
+          is_map_key(deriving, key) or is_map_key(facts, key) or is_map_key(io.inputs, key),
+          do: key
+
+    {rules, relations} =
+      seeds
+      |> Enum.flat_map(&Map.get(deriving, &1, []))
+      |> reach(reads, deriving, %{}, Map.from_keys(seeds, true))
+
+    %{rules: rules, relations: relations, deriving: deriving}
+  end
+
+  @spec reach([non_neg_integer()], map(), map(), map(), map()) :: {map(), map()}
+  defp reach([], _reads, _deriving, done, needed), do: {done, needed}
+
+  defp reach([index | rest], reads, deriving, done, needed) when is_map_key(done, index),
+    do: reach(rest, reads, deriving, done, needed)
+
+  defp reach([index | rest], reads, deriving, done, needed) do
+    read = Map.fetch!(reads, index)
+    needed = Enum.reduce(read, needed, &Map.put(&2, &1, true))
+    next = Enum.flat_map(read, &Map.get(deriving, &1, []))
+    reach(next ++ rest, reads, deriving, Map.put(done, index, true), needed)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Safety and stratification
+  # ---------------------------------------------------------------------------
+
+  @dead_note "no output depends on this rule, so FlowLog does not check it and never runs it"
+
+  defp safety(state, ctx) do
+    for {index, %{rule: rule, origin: origin, ok?: true}} <- state.entries,
+        fault = Safety.check(rule) do
+      if is_map_key(state.live.rules, index) do
+        diagnostic(:error, fault, origin, ctx)
+      else
+        fault = Map.update(fault, :notes, [@dead_note], &(&1 ++ [@dead_note]))
+        diagnostic(:warning, fault, origin, ctx)
+      end
+    end
+  end
+
+  defp stratification(state, ctx) do
+    entries = Map.new(state.entries)
+
+    live =
+      for {index, %{rule: rule}} <- state.entries,
+          is_map_key(state.live.rules, index),
+          do: {index, rule}
+
+    for fault <- Stratify.check(live) do
+      %{rule: rule, origin: origin} = Map.fetch!(entries, fault.rule)
+      name = fn key -> Map.fetch!(state.relations, key).name end
+      read = name.(fault.relation)
+
+      steps =
+        for {index, reads} <- fault.chain do
+          step = Map.fetch!(entries, index)
+          {step, name.(step.rule.relation), name.(reads)}
+        end
+
+      [{_first, head, _read} | later] = steps
+      how = if fault.kind == :negation, do: "not ", else: "count of "
+
+      circle =
+        "`#{head}` → #{how}" <>
+          Enum.map_join(steps, " → ", fn {_step, _derived, reads} -> "`#{reads}`" end)
+
+      labels =
+        for {step, derived, reads} <- later do
+          {{step.origin, step.rule.head, derived}, "`#{derived}` is derived from `#{reads}` here"}
+        end
+
+      {code, message, label, note} =
+        case fault.kind do
+          :negation ->
+            {"H040", "`#{read}` is negated inside the recursion that derives it",
+             "`#{read}` is still being derived when `#{head}` reads its absence",
+             "a negation reads a relation that is complete: negate in a rule after the " <>
+               "recursion, or derive `#{read}` without reading `#{head}`"}
+
+          :aggregate ->
+            {"H041", "`#{read}` is counted inside the recursion that derives it",
+             "`#{read}` is still being derived when `#{head}` counts it",
+             "an aggregate reads a relation that is complete; a `min` or `max` column " <>
+               "merges values across a recursion"}
+        end
+
+      fault = %{
+        code: code,
+        message: message,
+        at: {fault.path, read},
+        label: label,
+        labels: [{{origin, rule.head, head}, "`#{head}` is derived from `#{read}` here"} | labels],
+        notes: ["the recursion: #{circle}", note]
+      }
+
+      diagnostic(:error, fault, origin, ctx)
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Inputs and outputs
+  # ---------------------------------------------------------------------------
+
+  # A relation's `mode` says how an input changes. FlowLog refuses one on
+  # a relation that only rules derive.
+  defp inputs(state, ctx) do
+    for {key, %{mode: mode} = relation} <- state.relations,
+        mode != nil,
+        is_map_key(state.live.relations, key),
+        not is_map_key(state.io.inputs, key),
+        not is_map_key(state.facts, key),
+        Enum.any?(Map.get(state.live.deriving, key, []), &is_map_key(state.live.rules, &1)) do
+      fault = %{
+        code: "H021",
+        message: "relation `#{relation.name}` is declared `#{mode}` and is derived by rules",
+        at: {[], relation.name},
+        notes: [
+          "`mode:` says how an input changes between solves; an engine works out a derived relation's"
+        ],
+        help: "drop `mode: :#{mode}`, or mark the relation with `input #{relation.name}`"
+      }
+
+      diagnostic(:error, fault, relation.origin, ctx)
+    end
+  end
+
+  defp interface(%{} = _state, %{interface?: false}), do: []
+
+  defp interface(state, ctx) do
+    kept = fn io ->
+      for {key, {statement, origin}} <- io, is_map_key(state.live.relations, key) do
+        {Map.fetch!(state.relations, key), statement, origin}
+      end
+    end
+
+    inputs = kept.(state.io.inputs)
+    outputs = kept.(state.io.outputs)
+
+    modes =
+      for {%{name: name, mode: mode} = relation, _input, _origin} <- inputs, mode != :mutable do
+        fault = %{
+          code: "H021",
+          message: "input relation `#{name}` is not declared `mutable`",
+          at: {[], name},
+          notes: [
+            "an engine keeps its dataflow between solves, and deletes the rows an input loses"
+          ],
+          help: "declare it `relation #{name}(...), mode: :mutable`"
+        }
+
+        diagnostic(:error, fault, relation.origin, ctx)
+      end
+
+    exchanged =
+      for {role, entries} <- [{"input", inputs}, {"output", outputs}],
+          {relation, _statement, origin} <- entries,
+          fault = exchange(role, relation),
+          do: diagnostic(:error, fault, origin, ctx)
+
+    files =
+      outputs
+      |> Enum.group_by(fn {relation, output, _origin} -> output_file(relation, output) end)
+      |> Enum.filter(fn {_file, writers} -> length(writers) > 1 end)
+      |> Enum.map(fn {file, [{first, _, first_origin}, {second, _, origin} | _]} ->
+        fault = %{
+          code: "H023",
+          message: "two output relations are written to `#{file}`",
+          at: {[], second.name},
+          labels: [{{first_origin, [], first.name}, "`#{first.name}` is written there too"}]
+        }
+
+        diagnostic(:error, fault, origin, ctx)
+      end)
+
+    modes ++
+      exchanged ++
+      files ++
+      none(inputs, "input", "reads no input relation") ++
+      none(outputs, "output", "derives no output relation")
+  end
+
+  defp output_file(relation, %IR.Output{params: params}) do
+    case List.keyfind(params, "filename", 0) do
+      {"filename", file} -> file
+      nil -> relation.name <> ".csv"
+    end
+  end
+
+  defp none([], kind, what) do
+    [
+      %Diagnostic{
+        severity: :error,
+        code: "H023",
+        message: "the program #{what} that anything depends on",
+        notes: [
+          "an engine keeps a program's outputs up to date as its inputs change, " <>
+            "so it needs at least one #{kind} that an output depends on"
+        ]
+      }
+    ]
+  end
+
+  defp none(_some, _kind, _what), do: []
+
+  defp exchange(role, %{name: name, columns: []}) do
+    %{
+      code: "H023",
+      message: "#{role} relation `#{name}` has no columns",
+      at: {[], name},
+      notes: ["an engine exchanges rows of strings and numbers"]
+    }
+  end
+
+  defp exchange(role, %{name: name, columns: columns}) do
+    case Enum.find(columns, &(&1.data == :bool or match?({:tuple, _}, &1.data))) do
+      nil ->
+        nil
+
+      column ->
+        %{
+          code: "H023",
+          message:
+            "#{role} relation `#{name}` has a column of type `#{Types.name(column.data)}`, `#{column.name}`",
+          at: {[], name},
+          notes: ["an engine exchanges rows of strings and numbers"]
+        }
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Warnings
+  # ---------------------------------------------------------------------------
+
+  # A variable named once reads nothing. Inside a `count` it is one of
+  # the bindings counted, so naming it once there means something.
+  defp singletons(rules, ctx) do
+    for {%IR.Rule{heads: heads, body: body}, origin} <- Enum.uniq_by(rules, &elem(&1, 1).id),
+        head = Enum.flat_map(heads, fn atom -> Enum.flat_map(atom.args, &outer_vars/1) end),
+        {outer, counted} = body_vars(body),
+        inside = Map.from_keys(counted, true),
+        {name, 1} <- Enum.sort(Enum.frequencies(head ++ outer)),
+        not is_map_key(inside, name) do
+      fault = %{
+        code: "H050",
+        message: "the variable `#{name}` is used once in this rule",
+        at: {occurrence(name, heads, body), name},
+        help: "write `_`, or leave the field out"
+      }
+
+      diagnostic(:warning, fault, %{origin | via: []}, ctx)
+    end
+  end
+
+  # The path of the literal a variable stands in, at the body's top.
+  defp occurrence(name, heads, body) do
+    in_head =
+      Enum.find_index(heads, fn atom -> Enum.any?(atom.args, &(name in outer_vars(&1))) end)
+
+    in_body =
+      Enum.find_index(body, fn literal ->
+        {outer, _counted} = body_vars([literal])
+        name in outer
+      end)
+
+    cond do
+      in_head -> [{:head, in_head}]
+      in_body -> [{:body, in_body}]
+      true -> []
+    end
+  end
+
+  # Every variable occurrence of a body, split into those outside any
+  # aggregate and those inside one.
+  defp body_vars(literals) do
+    Enum.reduce(literals, {[], []}, fn literal, {outer, counted} ->
+      {more_outer, more_counted} = literal_vars(literal)
+      {outer ++ more_outer, counted ++ more_counted}
+    end)
+  end
+
+  defp literal_vars(%IR.Atom{args: args}), do: split_vars(args)
+  defp literal_vars(%IR.Not{literal: literal}), do: literal_vars(literal)
+
+  defp literal_vars(%IR.Or{alternatives: alternatives}),
+    do: alternatives |> Enum.concat() |> body_vars()
+
+  defp literal_vars(%{left: left, right: right}), do: split_vars([left, right])
+
+  defp split_vars(values),
+    do: {Enum.flat_map(values, &outer_vars/1), Enum.flat_map(values, &counted_vars/1)}
+
+  defp outer_vars(%IR.Var{name: name}), do: [name]
+  defp outer_vars(%IR.BinOp{left: left, right: right}), do: outer_vars(left) ++ outer_vars(right)
+  defp outer_vars(%IR.Call{args: args}), do: Enum.flat_map(args, &outer_vars/1)
+  defp outer_vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &outer_vars/1)
+  defp outer_vars(%IR.Cast{expr: inner}), do: outer_vars(inner)
+  defp outer_vars(_constant_or_aggregate), do: []
+
+  defp counted_vars(%IR.Aggregate{target: target, body: body}) do
+    {outer, counted} = body_vars(body)
+    outer ++ counted ++ if(target, do: outer_vars(target), else: [])
+  end
+
+  defp counted_vars(%IR.BinOp{left: left, right: right}),
+    do: counted_vars(left) ++ counted_vars(right)
+
+  defp counted_vars(%IR.Call{args: args}), do: Enum.flat_map(args, &counted_vars/1)
+  defp counted_vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &counted_vars/1)
+  defp counted_vars(%IR.Cast{expr: inner}), do: counted_vars(inner)
+  defp counted_vars(_other), do: []
+
+  # A declaration no output depends on in any instance it is made in.
+  defp unreached(state, declared, ctx) do
+    declared
+    |> Enum.group_by(& &1.id)
+    |> Enum.filter(fn {_id, made} ->
+      Enum.all?(made, fn relation ->
+        not is_map_key(state.live.relations, relation.key) and
+          not is_map_key(state.io.inputs, relation.key) and
+          not is_map_key(state.io.outputs, relation.key)
+      end)
+    end)
+    |> Enum.map(fn {id, [relation | _]} ->
+      local = relation.name |> String.split(".") |> List.last()
+
+      fault = %{
+        code: "H051",
+        message: "no output depends on relation `#{local}`",
+        at: {[], local},
+        notes: ["FlowLog drops it and every rule that only it needs"]
+      }
+
+      diagnostic(:warning, fault, %{id: id, via: []}, ctx)
+    end)
+  end
+
+  defp derived_inputs(state, ctx) do
+    for {_index, %{rule: rule, origin: origin}} <- state.entries,
+        is_map_key(state.io.inputs, rule.relation),
+        relation = Map.fetch!(state.relations, rule.relation) do
+      fault = %{
+        code: "H052",
+        message: "this rule derives `#{relation.name}`, which is an input",
+        at: {rule.head, relation.name},
+        labels: [{{relation.origin, [], relation.name}, "declared as an input here"}],
+        notes: [
+          "FlowLog accepts it: the relation holds the rows it is given and the rows derived"
+        ]
+      }
+
+      diagnostic(:warning, fault, origin, ctx)
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Faults of the program's structure, and of linking
+  # ---------------------------------------------------------------------------
+
+  defp structure(%Program.Error{kind: kind, name: name, message: message, id: id}, ctx) do
+    code = if kind in [:unknown_type, :recursive_type], do: "H011", else: "H007"
+    fault = %{code: code, message: message, at: {[], name}}
+
+    case id do
+      nil -> %Diagnostic{severity: :error, code: code, message: message}
+      id -> diagnostic(:error, fault, %{id: id, via: []}, ctx)
+    end
+  end
+
+  @link_codes %{
+    unknown_relation: "H001",
+    unknown_field: "H002",
+    arity: "H003",
+    positional_too_wide: "H004",
+    incomplete: "H005",
+    not_rules: "H006",
+    circular_include: "H006",
+    ambiguous_relation: "H007",
+    unresolved: "H007"
+  }
+
+  @doc """
+  The diagnostic of rule modules that did not link, at the module, file
+  and line the error names, with the nearest name as help when a
+  relation or a field was not found.
+  """
+  @spec link_error(Link.Error.t()) :: Diagnostic.t()
+  def link_error(%Link.Error{kind: kind} = error) do
+    token =
+      case kind do
+        :unknown_field -> error.name <> ":"
+        _other -> error.name || error.relation
+      end
+
+    %Diagnostic{
+      severity: :error,
+      code: Map.fetch!(@link_codes, kind),
+      message: link_message(error),
+      span:
+        error.file && error.line &&
+          %Span{file: error.file, line: error.line, module: error.module, token: token},
+      label: link_label(error),
+      help: error.name && kind in [:unknown_field, :unknown_relation] && suggestion(error)
+    }
+  end
+
+  defp suggestion(%Link.Error{name: name, candidates: candidates}),
+    do: Types.nearest(name, candidates) || nil
+
+  defp link_message(%Link.Error{kind: :unknown_field, relation: relation, name: field}),
+    do: "relation `#{relation}` has no field `#{field}`"
+
+  defp link_message(%Link.Error{kind: :unknown_relation, relation: relation}),
+    do: "no relation is named `#{relation}`"
+
+  defp link_message(%Link.Error{detail: detail}) when is_binary(detail), do: detail
+  defp link_message(%Link.Error{message: message}), do: message
+
+  defp link_label(%Link.Error{kind: :unknown_field, candidates: fields}),
+    do: "its fields are " <> Enum.map_join(fields, ", ", &"`#{&1}`")
+
+  defp link_label(_error), do: nil
+
+  # ---------------------------------------------------------------------------
+  # From a fault in a statement's terms to a diagnostic
+  # ---------------------------------------------------------------------------
+
+  defp diagnostic(severity, fault, origin, ctx) do
+    {path, token} = fault.at
+    span = span(ctx, origin, path, token)
+
+    labels =
+      for {at, message} <- Map.get(fault, :labels, []),
+          {at_origin, at_path, at_token} = located(at, origin),
+          label_span = span(ctx, at_origin, at_path, at_token),
+          do: %Label{span: label_span, message: message}
+
+    %Diagnostic{
+      severity: severity,
+      code: fault.code,
+      message: fault.message,
+      span: span,
+      label: fault[:label],
+      labels: if(span, do: labels ++ instances(origin, ctx), else: []),
+      notes: Map.get(fault, :notes, []),
+      help: fault[:help]
+    }
+  end
+
+  defp located({%{} = origin, path, token}, _origin), do: {origin, path, token}
+  defp located({path, token}, origin), do: {origin, path, token}
+
+  # A component's statement is reached through the instances it is made
+  # in: the innermost first.
+  defp instances(%{via: via}, ctx) do
+    for id <- Enum.reverse(via),
+        span = span(ctx, %{id: id}, [], "instance"),
+        do: %Label{span: span, message: "in the instance made here"}
+  end
+
+  defp span(%{origins: nil}, _origin, _path, _token), do: nil
+
+  defp span(%{origins: origins}, %{id: id}, path, token) do
+    case Origins.place(origins, id ++ path) do
+      nil ->
+        nil
+
+      %{file: file, line: line, module: module, until: until} ->
+        %Span{file: file, line: line, module: module, token: token, until: until}
+    end
+  end
+end
