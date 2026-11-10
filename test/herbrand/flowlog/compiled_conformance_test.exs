@@ -29,9 +29,9 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
   # What a compiled engine holds: what the generic engine does.
   @features ~w[
     aggregate arithmetic binding bitwise boolean component contains count disjunction
-    extends_input facts head_expression inputs integer_types lattice lattice_read limit
-    match max min multiple_heads negation nominal_type overflow partial prefer recursion
-    strings sum tuple witness
+    extends_input facts hash head_expression inputs integer_types lattice lattice_read
+    limit lists match max min multiple_heads negation nominal_type overflow partial prefer
+    recursion strings sum tuple values witness
   ]a
 
   # Every case's program is written and built before any case runs: one
@@ -41,20 +41,28 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
     dir = Path.join(System.tmp_dir!(), "herbrand-compiled-#{System.unique_integer([:positive])}")
     on_exit(fn -> File.rm_rf!(dir) end)
 
+    # A program the constructor pass refuses has no engine to build: its
+    # case answers the refusal.
     programs =
       for {kase, index} <- Enum.with_index(Conformance.cases(@features)),
           not match?({:rejected, _code}, kase.expect),
           into: %{} do
-        path = Path.join([dir, Integer.to_string(index), "program.dl"])
-        File.mkdir_p!(Path.dirname(path))
-        lowered = Herbrand.Pass.lower(Conformance.program(kase), :flowlog)
-        File.write!(path, Emit.emit(lowered))
-        {kase.name, path}
+        case Engines.lowered(Conformance.program(kase)) do
+          {:ok, lowered, boundary} ->
+            path = Path.join([dir, Integer.to_string(index), "program.dl"])
+            File.mkdir_p!(Path.dirname(path))
+            File.write!(path, Emit.emit(lowered))
+            {kase.name, {path, lowered, boundary}}
+
+          {:error, reason} ->
+            {kase.name, {:error, reason}}
+        end
       end
 
     # A program that fails to build fails its own case, which asks for
     # its engine again.
-    _ = Argus.FlowLog.prebuild(Map.values(programs), progress: false)
+    paths = for {_name, {path, _lowered, _boundary}} <- programs, do: path
+    _ = Argus.FlowLog.prebuild(paths, progress: false)
     %{programs: programs}
   end
 
@@ -64,10 +72,19 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
     solve: &__MODULE__.solve/3
 
   @doc false
-  def solve(program, inputs, %{tmp_dir: dir, programs: programs, case: kase}) do
-    path = Map.fetch!(programs, kase.name)
+  def solve(_program, inputs, %{tmp_dir: dir, programs: programs, case: kase}) do
+    answer =
+      case Map.fetch!(programs, kase.name) do
+        {:error, reason} ->
+          {:error, reason}
 
-    case Engines.flowlog_file(path, program, inputs, dir, engine: :compiled) do
+        {path, lowered, boundary} ->
+          path
+          |> Engines.flowlog_file(lowered, inputs, dir, engine: :compiled)
+          |> Engines.decoded(boundary)
+      end
+
+    case answer do
       {:error, reason} -> {:refused, reason}
       answer -> answer
     end

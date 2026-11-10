@@ -8,7 +8,9 @@ defmodule Herbrand.Conformance.Case do
     * `rules` — the sentences of `docs/herbrand/semantics.md` it tests,
       by the ids the document gives them (`<a id="...">`);
     * `features` — what an engine must hold to run it;
-    * `program` — FlowLog text;
+    * `program` — FlowLog text, or, for what the text does not spell at
+      all (union values and lists), the rule module that is the program
+      (`Herbrand.Rules`);
     * `marks` — what the program says that FlowLog's text does not
       spell (`t:marks/0`), put on the parsed program;
     * `inputs` — every input's rows, typed, by the relation's name;
@@ -80,7 +82,7 @@ defmodule Herbrand.Conformance.Case do
           name: String.t(),
           rules: [String.t()],
           features: [atom()],
-          program: String.t(),
+          program: String.t() | module(),
           inputs: Reference.rows(),
           expect: expect(),
           pins: %{optional(atom()) => pin()},

@@ -10,9 +10,10 @@ cases in `Herbrand.Conformance`, which name the ids they test, and a test
 holds the two lists to each other. The cases run against the reference engine
 and against FlowLog.
 
-Two features are not FlowLog's own: witness columns and preference. FlowLog
-runs a program that uses one after a lowering pass (`Herbrand.Pass`) has
-rewritten it, and the cases hold the rewritten program to the same answers.
+Three features are not FlowLog's own: witness columns, preference, and union
+values and lists. FlowLog runs a program that uses one after a lowering pass
+(`Herbrand.Pass`) has rewritten it, and the cases hold the rewritten program
+to the same answers.
 
 A rule here is normative. Where FlowLog does something else today, the rule
 carries a line that starts **FlowLog today**, and the section "Where FlowLog
@@ -41,8 +42,9 @@ not read, and its limit is never reached.
 
 ## Values
 
-A value is an integer, a string, a boolean, a float, or a tuple of values.
-Every column has one type, and a row holds a value of each column's type.
+A value is an integer, a string, a boolean, a float, a tuple of values, a
+union value or a list. Every column has one type, and a row holds a value of
+each column's type.
 
 - <a id="value.integer-types"></a>The integer types are `int8`, `int16`, `int32`, `int64` and their unsigned
   forms. `number` is `int32`.
@@ -51,6 +53,19 @@ Every column has one type, and a row holds a value of each column's type.
   their fields are.
 - <a id="value.subtype"></a>A subtype (`.type Id <: symbol`) has its parent's values. A cast changes no
   value.
+- <a id="value.union"></a>A union type names its constructors, each with typed fields. A value of the
+  type is one constructor and a value for each of its fields.
+- <a id="value.list"></a>A list of `t` is empty, or is a head of type `t` and a tail that is a list of
+  `t`. A list type is known by its name: two list types of one element type
+  are two types, and a value of one is no value of the other.
+- <a id="value.equal"></a>Two union values are equal when they are of one constructor and their fields
+  are equal. Two lists are equal when both are empty, or their heads are equal
+  and their tails are.
+- <a id="value.compare"></a>Union values and lists compare with `=` and `!=` only. They have no order,
+  no arithmetic and no string function, and are no lattice value and no
+  witness (`H103`).
+- <a id="value.recursive"></a>A union or a list type may hold values of its own type, in a field or
+  through other types. A value is finite: it is built from values that exist.
 
 <a id="value.set"></a>A relation is a set of rows: a row is in it or not, however many ways it is
 derived.
@@ -95,6 +110,27 @@ binding when every literal does:
 <a id="rule.heads"></a>For every binding the body holds for, each head derives the row its arguments
 evaluate to. A rule with several heads means the same as one rule for each
 head, each with the whole body. A head's arguments are expressions.
+
+### Terms
+
+A term spells a union value or a list: a constructor with a term or an
+expression for each of its fields, the empty list, or a head and a tail.
+
+<a id="build.term"></a>**Building.** A term in a head, or on one side of `=` where every variable in
+it has a value, is the value it spells. <a id="build.total"></a>Building never fails and has no other
+effect: a value is not a row, and a term that is only compared derives
+nothing. A term with a field whose expression has no value has no value
+itself, as any expression ("Expressions with no value").
+
+<a id="match.term"></a>**Matching.** A term on one side of `=` whose other side has a value holds for
+the bindings under which the term spells that value: none when the
+constructors differ, or the list is empty where a head and a tail are
+spelled, and otherwise one, field by field. <a id="match.wildcard"></a>`_` in a term matches any
+value. <a id="match.atom"></a>A term as an atom's argument means a variable there and that
+equality: the atom holds for the rows whose column holds a value the term
+spells. <a id="match.negated"></a>A term in a negated atom binds nothing: every variable in it has
+its value from elsewhere (`H104`), `_` there matches any value, and the atom
+holds when its relation has no row the arguments spell.
 
 ### Negation
 
@@ -359,7 +395,8 @@ inside the shared part.
 <a id="tuple.build"></a>A tuple is built by writing it, in a head or on one side of `=`, and is taken
 apart by `=` against a tuple of variables. Tuples compare with `=` and `!=`
 only. An atom's argument is never a tuple: a rule reads the column into a
-variable and takes that apart.
+variable and takes that apart. A tuple may hold union values and lists, and
+a term may hold tuples: a tuple inside a term is matched with it.
 
 <a id="boolean.values"></a>Booleans are `True` and `False`. They compare with `=` and `!=` only.
 
@@ -391,7 +428,32 @@ output.
 
 A FlowLog engine that a limit stopped refuses every later commit.
 
+## Identity
+
+An engine may hold a union value or a list as an id computed from its
+contents, and FlowLog does (`Herbrand.Pass.Constructors`,
+`Herbrand.Values`). Two different values of one type may then come to one
+id. A solve in which two values that a rule or a fact builds do so answers
+`collision` and names the type; it answers no rows. The reference engine
+holds values as they are, and never answers `collision`. A term that is
+only compared is built by nothing, and FlowLog compares it by its id
+unchecked: at 64 bits, two given values share an id with a probability of
+2⁻⁶⁴.
+
+<a id="hash.id"></a>`hash(v1, ..., vn)` is the 64-bit id that such an engine computes: the first
+eight bytes, read as one big-endian number, of the SHA-256 digest of the
+values' encodings laid end to end. An integer of any width encodes as the
+byte `i` and its value as 128 bits of big-endian two's complement; a string
+as `s`, its length in bytes as 64 bits big-endian, and its bytes in UTF-8; a
+boolean as `b` and a byte of 1 or 0. Its value is a `uint64`.
+
 ## Inputs and outputs
+
+<a id="value.boundary"></a>A fact, an input row and an output row hold a union value or a list as
+written. Where an engine holds ids, its boundary translates
+(`Herbrand.Values`). An engine that holds ids is given no value from outside
+yet: the checker refuses, for such an engine, a program with an input that
+has a column of a union or list type (`H106`).
 
 <a id="input.refused"></a>An input's rows are given to the solve. Rows for a relation that is not an
 input are refused, and so is a row that is not of its relation's columns. An
@@ -412,10 +474,9 @@ error, which says the program or its inputs could not be solved.
 
 ## What the reference engine leaves out
 
-Floats, `mean`, `hash`, `ord` and external functions. It answers
-`:unsupported` for a program that uses one. No rule argus ships uses any of
-them, so nothing is held to the reference engine on them, and they stay out
-until a program needs one: `hash` must then agree with FlowLog's (the first
-eight bytes of a SHA-256 over tagged encodings), `ord` has no meaning apart
-from an engine's interning order, and a float sum's last bits are not
-specified.
+Floats, `mean`, `ord` and external functions. It answers `:unsupported` for a
+program that uses one. No rule argus ships uses any of them, so nothing is
+held to the reference engine on them, and they stay out until a program
+needs one: `ord` has no meaning apart from an engine's interning order, and a
+float sum's last bits are not specified. `hash` of a float is left out with
+floats.

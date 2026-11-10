@@ -84,10 +84,15 @@ defmodule Herbrand.Conformance do
   @spec rules() :: [String.t()]
   def rules, do: cases() |> Enum.flat_map(& &1.rules) |> Enum.uniq() |> Enum.sort()
 
-  @doc "The program a case spells: its text, parsed, with its marks (`mark/2`)."
+  @doc """
+  The program a case spells: its text, parsed, with its marks
+  (`mark/2`), or its rule module, linked.
+  """
   @spec program(Case.t()) :: IR.Program.t()
-  def program(%Case{program: text, marks: marks}),
+  def program(%Case{program: text, marks: marks}) when is_binary(text),
     do: mark(Parser.parse_string!(text).program, marks)
+
+  def program(%Case{program: module}) when is_atom(module), do: Herbrand.Link.link!(module)
 
   @doc """
   A program with the features put on it that FlowLog's text does not

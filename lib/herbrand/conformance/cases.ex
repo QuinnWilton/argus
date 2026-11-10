@@ -41,13 +41,23 @@ defmodule Herbrand.Conformance.Cases do
   """
 
   # A case. `flowlog: {answer, why}` pins FlowLog's generic engine to an
-  # answer that is not the semantics'. `marks:` is what the program says
-  # beyond its text.
+  # answer that is not the semantics', and `planner: why` both of
+  # FlowLog's engines to a refusal, for a program their shared planner
+  # fails on. `marks:` is what the program says beyond its text.
   defp c(name, rules, features, program, inputs, expect, opts \\ []) do
     pins =
-      case Keyword.get(opts, :flowlog) do
-        nil -> %{}
-        {answer, why} -> %{flowlog_generic: %{answer: answer, why: why}}
+      case {Keyword.get(opts, :flowlog), Keyword.get(opts, :planner)} do
+        {nil, nil} ->
+          %{}
+
+        {{answer, why}, nil} ->
+          %{flowlog_generic: %{answer: answer, why: why}}
+
+        {nil, why} ->
+          %{
+            flowlog_generic: %{answer: :refuses, why: why},
+            flowlog_compiled: %{answer: :refuses, why: why}
+          }
       end
 
     %Case{
@@ -78,7 +88,56 @@ defmodule Herbrand.Conformance.Cases do
       preference() ++
       limits() ++
       components() ++
-      inputs()
+      inputs() ++
+      hashes() ++
+      Herbrand.Conformance.Values.all()
+  end
+
+  # ---------------------------------------------------------------------------
+  # Hash
+  # ---------------------------------------------------------------------------
+
+  defp hashes do
+    hash = &Herbrand.Values.hash/1
+
+    [
+      c(
+        "hash is the same id in every engine, for strings, numbers of any width and booleans",
+        ~w[hash.id],
+        [:hash, :strings, :integer_types],
+        @strings <>
+          """
+          .decl known(id: uint64)
+          .output known
+          known(id) :- s("ctx"), id = hash("Called", 7, "ctx").
+          .decl mixed(x: symbol, id: uint64)
+          .output mixed
+          mixed(x, id) :- s(x), n = strlen(x), id = hash(x, n, 0 - n, True, False).
+          .decl wide(x: symbol, id: uint64)
+          .output wide
+          wide(x, id) :- s(x), id = hash(as(18446744073709551615, uint64), as(-9223372036854775808, int64), x).
+          .decl nested(x: symbol, id: uint64)
+          .output nested
+          nested(x, id) :- s(x), id = hash(hash(x), "").
+          """,
+        %{"s" => [["ctx"], ["é"], [""]]},
+        {:ok,
+         %{
+           "known" => [[5_487_416_791_946_292_471]],
+           "mixed" =>
+             Enum.sort(
+               for {x, n} <- [{"ctx", 3}, {"é", 1}, {"", 0}],
+                   do: [x, hash.([x, n, -n, true, false])]
+             ),
+           "wide" =>
+             Enum.sort(
+               for x <- ["ctx", "é", ""],
+                   do: [x, hash.([18_446_744_073_709_551_615, -9_223_372_036_854_775_808, x])]
+             ),
+           "nested" => Enum.sort(for x <- ["ctx", "é", ""], do: [x, hash.([hash.([x]), ""])])
+         }}
+      )
+    ]
   end
 
   # ---------------------------------------------------------------------------
@@ -375,6 +434,35 @@ defmodule Herbrand.Conformance.Cases do
            "out" => [[-2, -3], [0, 2], [3, 10], [31, 80]],
            "text" => [[-2, "<-2>"], [0, "<0>"], [3, "<3>"], [31, "<31>"]]
          }}
+      ),
+      c(
+        "two tuples taken apart into the same variables are joined on them",
+        ~w[tuple.build rule.equality],
+        [:tuple, :head_expression],
+        """
+        .type Ops = (a: number, b: number, c: number)
+        .decl i(s: symbol, x: number) mutable
+        .input i
+        .decl p(s: symbol, o: Ops)
+        .decl q(s: symbol, o: Ops)
+        .decl ax(x: number, y: number)
+        p(s, (x, x, x)) :- i(s, x).
+        q(s, (x, x + 1, x)) :- i(s, x).
+        q(s, (x, x, x)) :- i(s, x), x < 2.
+        ax(x, x * 10) :- i(_, x).
+        .decl out(s: symbol, o: Ops, y: number)
+        out(s, (a, b, c), y) :- p(s, t), q(s, u), t = (a, b, c), u = (a, b, c), ax(b, y).
+        .decl flat(s: symbol, y: number)
+        .output flat
+        flat(s, y) :- out(s, _, y).
+        """,
+        %{"i" => [["a", 1], ["b", 2]]},
+        {:ok, %{"flat" => [["a", 10]]}},
+        planner:
+          "FlowLog's planner fails on a rule that takes two tuple columns apart into the " <>
+            "same variables and joins a third atom on one of them: an internal error at " <>
+            "its `catalog` stage (\"core rule still has filters\"), or in its planner's " <>
+            "canonical form (\"input layout names column 1.0 twice\") where a component is `_`"
       ),
       c(
         "a tuple is built in a head, compared whole, and taken apart by an equality",
