@@ -44,7 +44,7 @@ jobs:
             ~/.cache/argus/flowlog
             ~/.cargo/registry
             ~/.cargo/git
-          key: ${{ runner.os }}-flowlog-${{ hashFiles('native/flowlog/**', 'priv/dl/**', 'test/**/*.exs', 'test/**/*.ex') }}
+          key: ${{ runner.os }}-flowlog-${{ hashFiles('native/flowlog/**', 'lib/argus/rules/**', 'lib/herbrand/**', 'test/**/*.exs', 'test/**/*.ex') }}
           restore-keys: ${{ runner.os }}-flowlog-
 
       - name: Restore dependencies cache
