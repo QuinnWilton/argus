@@ -81,17 +81,7 @@ defmodule Argus.ClientlibTest do
     File.mkdir_p!(facts)
 
     # Every input relation needs a facts file, empty or not.
-    for name <-
-          Schema.names() ++
-            [
-              :call_edge,
-              :call_site,
-              :unconditional_call_edge,
-              :call_tag,
-              :call_tag_arity,
-              :fun_handed_to,
-              :fun_built
-            ] do
+    for name <- Schema.names() ++ Argus.Staged.relations(:stage0) do
       File.write!(Path.join(facts, "#{name}.facts"), "")
     end
 

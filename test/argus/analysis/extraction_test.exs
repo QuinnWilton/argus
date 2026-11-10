@@ -12,8 +12,9 @@ defmodule Argus.Analysis.ExtractionTest do
     assert {:ok, facts_dir} = Analysis.extract_facts([:lists], [:startup])
 
     try do
-      for relation <-
-            ~w(call_edge call_site unconditional_call_edge call_tag call_tag_arity fun_handed_to fun_built) do
+      assert "call_edge" in Extraction.stage0_relations()
+
+      for relation <- Extraction.stage0_relations() do
         assert File.exists?(Path.join(facts_dir, "#{relation}.facts"))
       end
     after
@@ -106,8 +107,7 @@ defmodule Argus.Analysis.ExtractionTest do
     end
 
     test "a staged directory is left as it is", %{tmp_dir: dir} do
-      relations =
-        ~w(call_edge call_site unconditional_call_edge call_tag call_tag_arity fun_handed_to fun_built)
+      relations = Extraction.stage0_relations()
 
       for relation <- relations do
         File.write!(Path.join(dir, "#{relation}.facts"), "")
