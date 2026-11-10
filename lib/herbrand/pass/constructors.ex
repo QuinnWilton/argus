@@ -1067,13 +1067,9 @@ defmodule Herbrand.Pass.Constructors do
         {left, state} = counted(left, state)
         {right, state} = counted(right, state)
 
-        cond do
-          op in [:eq, :ne] and (IR.holds_term?(left) or IR.holds_term?(right)) ->
-            compared(compare, left, right, state)
-
-          true ->
-            {[%{compare | left: left, right: right}], state}
-        end
+        if op in [:eq, :ne] and (IR.holds_term?(left) or IR.holds_term?(right)),
+          do: compared(compare, left, right, state),
+          else: {[%{compare | left: left, right: right}], state}
 
       {_first, %IR.StringConstraint{left: left, right: right} = constraint} ->
         {left, state} = counted(left, state)
