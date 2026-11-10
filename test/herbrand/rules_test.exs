@@ -1,8 +1,6 @@
 defmodule Herbrand.RulesTest do
   use ExUnit.Case, async: true
 
-  import ExUnit.CaptureIO
-
   alias Herbrand.IR
 
   defmodule Graph do
@@ -551,17 +549,25 @@ defmodule Herbrand.RulesTest do
     end
 
     test "a variable used once is a warning, not inside a count" do
-      warning = capture_io(:stderr, fn -> body("rule a(x), do: b(x, lonely)") end)
-      assert warning =~ "the variable `lonely` is used once"
+      # The compiler's diagnostics for these compiles alone: standard error is
+      # shared with every test running beside this one.
+      {_ir, [warning]} =
+        Code.with_diagnostics(fn -> body("rule a(x), do: b(x, lonely)") end)
 
-      assert capture_io(:stderr, fn ->
-               body("""
-               rule a(x, n) do
-                 b(x)
-                 n = count(c(x, each))
-               end
-               """)
-             end) == ""
+      assert warning.severity == :warning
+      assert warning.message =~ "the variable `lonely` is used once"
+
+      {_ir, diagnostics} =
+        Code.with_diagnostics(fn ->
+          body("""
+          rule a(x, n) do
+            b(x)
+            n = count(c(x, each))
+          end
+          """)
+        end)
+
+      assert diagnostics == []
     end
 
     test "a wildcard in a head, an expression in a body atom" do
@@ -642,10 +648,12 @@ defmodule Herbrand.RulesTest do
     end
     """
 
-    {[{module, _beam}], warnings} =
-      with_io(:stderr, fn -> Code.compile_string(source) end)
+    # The compiler's own diagnostics for this compile, not everything
+    # other tests write to standard error while it runs.
+    {[{module, _beam}], diagnostics} =
+      Code.with_diagnostics(fn -> Code.compile_string(source) end)
 
-    assert warnings == ""
+    assert diagnostics == []
     assert module.__herbrand__(:docs) == %{[0] => "Documented."}
   end
 
