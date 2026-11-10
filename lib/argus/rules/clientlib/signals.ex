@@ -26,7 +26,9 @@ defmodule Argus.Rules.Clientlib.Signals do
 
   input process_signal
 
-  rule process_call(func: f, anchor: a, site: id, api_kind: signal, process: p) do
+  # Resolved when stage inputs are computed (Herbrand M5).
+  rule process_call(func: f, anchor: a, site: id, api_kind: signal, process: p),
+    extends_input: true do
     process_signal(func: f, anchor: a, site: id, signal: signal, process: p)
   end
 

@@ -34,7 +34,7 @@ defmodule Argus.Rules.Clientlib.Closures do
   builds exactly one closure, use it as a fallback for untracked term/variable
   forwarding.
   """
-  relation handed_closure(site: symbol, func: symbol, closure: symbol)
+  relation handed_closure(site: symbol, func: symbol, closure: symbol), library: true
 
   rule handed_closure(site, f, c) do
     fun_handed(id: site, caller: f, callee: c)

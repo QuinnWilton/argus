@@ -12,12 +12,12 @@ defmodule Argus.Rules.Clientlib.Receive do
   rule receives(func), do: receive_start(caller: func)
 
   @doc "No `after`: waits until the message arrives."
-  relation blocking_receive(func: symbol)
+  relation blocking_receive(func: symbol), library: true
 
   rule blocking_receive(func), do: receive_start(caller: func, blocking: 1)
 
   @doc "With an `after`: can end without the message."
-  relation timed_receive(func: symbol)
+  relation timed_receive(func: symbol), library: true
 
   rule timed_receive(func), do: receive_start(caller: func, blocking: 0)
 
@@ -43,7 +43,7 @@ defmodule Argus.Rules.Clientlib.Receive do
   A receive in the module has a clause for this literal message, or
   one that matches anything ("any").
   """
-  relation receives_message(mod: symbol, message: symbol)
+  relation receives_message(mod: symbol, message: symbol), library: true
 
   rule receives_message(mod, message) do
     receive_pattern(func: f, message: message)

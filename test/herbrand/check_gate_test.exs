@@ -119,13 +119,22 @@ defmodule Herbrand.CheckGateTest do
       assert errors == []
     end
 
-    test "warn only of relations nothing reads and rules that derive an input", %{linked: linked} do
+    test "each warn only of the relations it does not read", %{linked: linked} do
       codes =
         for {_name, program} <- linked, diagnostic <- Check.check(program), uniq: true do
           diagnostic.code
         end
 
-      assert Enum.sort(codes) == ["H051", "H052"]
+      assert codes == ["H051"]
+    end
+
+    test "read as one project, have no warning at all", %{linked: linked} do
+      checked =
+        for {name, program} <- linked, into: %{} do
+          {name, {Map.keys(program.modules), Check.check(program)}}
+        end
+
+      assert for({name, [_ | _] = found} <- Check.project(checked), do: {name, found}) == []
     end
 
     test "say where every warning is", %{linked: linked} do

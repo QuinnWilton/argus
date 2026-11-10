@@ -134,7 +134,7 @@ defmodule Argus.Rules.Clientlib.Imports do
   when unused. Built-in analyses instead seed targeted propagation to avoid a
   potentially quadratic closure.
   """
-  relation call_reachable(from: symbol, to: symbol)
+  relation call_reachable(from: symbol, to: symbol), library: true
   include Argus.Rules.Clientlib.CallReachableRules
 
   # Non-module targets use dynamic, :dynamic, or via:Registry. Definition/behaviour joins
