@@ -5,7 +5,7 @@
 # `HERBRAND_RECORD_PLANS=1 mix test test/herbrand/plan_pins_test.exs`;
 # do not edit.
 %{
-  "analyses/blocking.dl" => "057f48a91439cddac3e49189542af0755fc57bed1abd61a460fa0354e089e39a",
+  "analyses/blocking.dl" => "8cfaa4be9e345de0608ec7ccdf75eb585ea439eab65bc0dd95518e1ccda6a13d",
   "analyses/coupling.dl" => "be621c4d043cb44a56e434fc2acab5975ed4d374432009f0a10f9ce06f1c472e",
   "analyses/coverage.dl" => "5ea14c8aff4f6c12ae978506ee2a68078499779f493739ebb3b4981735eaab7e",
   "analyses/effects.dl" => "06d81b3f934caf021145d8aaeec037257473d5c027906e2d9fabc0654bce0f44",

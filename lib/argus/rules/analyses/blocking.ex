@@ -746,7 +746,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Classify process entries as startup ("start": init/1 or a channel's join/3) or normal
   operation ("run": other callbacks).
   """
-  relation process_code(mod: symbol, func: func_id, phase: symbol)
+  relation process_code(mod: symbol, func: func_id, phase: symbol), prefer: [by: [:mod, :func]]
 
   relation start_code(mod: symbol, func: func_id)
 
@@ -757,11 +757,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   rule process_code(m, f, "start"), do: start_code(m, f)
-
-  rule process_code(m, f, "run") do
-    process_entry(m, f)
-    not start_code(m, f)
-  end
+  rule process_code(m, f, "run"), tier: 1, do: process_entry(m, f)
 
   @doc "a's process waits on b's at `w`, a function of a's it runs."
   relation process_dependency(a: symbol, b: symbol, w: func_id, phase: symbol)
