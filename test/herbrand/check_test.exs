@@ -4,8 +4,9 @@ defmodule Herbrand.CheckTest do
   to it, and the codes of what the check finds.
 
   Every case is also given to FlowLog (the `:flowlog` test), which
-  accepts exactly those the check finds no error in: the table is where
-  a question about what FlowLog does is answered once and kept.
+  accepts exactly those the check finds no error of FlowLog's in
+  (`Herbrand.Test.Oracle`): the table is where a question about what
+  FlowLog does is answered once and kept.
   """
 
   use ExUnit.Case, async: true
@@ -132,6 +133,277 @@ defmodule Herbrand.CheckTest do
      d(x, 0) :- e(x, _).
      d(y, n + 1) :- d(x, n), e(x, y).
      out(x, n) :- d(x, n).
+     """},
+    {"lattice read: not read at all", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, 7) :- d(x, _), e(x, y).
+     """},
+    {"lattice read: a min tested from above", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n + 1) :- d(x, n), e(x, y), n < 5.
+     """},
+    {"lattice read: a min tested from above, written the other way", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n + 1) :- d(x, n), e(x, y), 5 >= n.
+     """},
+    {"lattice read: a min tested against a plain value", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n) :- d(x, n), e(x, y), n + 1 <= y - 2.
+     """},
+    {"lattice read: a max tested from below", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: max<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n) :- d(x, n), e(x, y), n > 5, y <= n * 2.
+     """},
+    {"lattice read: a min flows through sums and positive products", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n + y) :- d(x, n), e(x, y).
+     d(y, 2 * n) :- d(x, n), e(x, y).
+     d(y, n * 3 - x) :- d(x, n), e(x, y).
+     """},
+    {"lattice read: a min bound by an equality flows as its value", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, m) :- d(x, n), e(x, y), m = n + 1, m < 9.
+     """},
+    {"lattice read: two mins flow into one", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n + m) :- d(x, n), d(y, m), e(x, y).
+     """},
+    {"lattice read: a max flows upward", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: max<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n + 1) :- d(x, n), e(x, y).
+     """},
+    {"lattice read: a min negated flows into a max and back", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     .decl h(x: number, n: max<number>)
+     h(x, 0 - n) :- d(x, n).
+     h(x, n * -1) :- d(x, n).
+     d(x, y - n) :- h(x, n), e(x, y).
+     """},
+    {"lattice read: a min cast flows as itself", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     .type Depth <: number
+     .decl t(x: number, n: min<Depth>)
+     t(x, as(n, Depth)) :- d(x, n).
+     d(x, as(n, number)) :- t(x, n).
+     """},
+    {"lattice read: a plain relation of the recursion behind a test that holds", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     .decl near(x: number)
+     near(x) :- d(x, n), n < 3.
+     d(y, n + 1) :- d(x, n), e(x, y), near(x).
+     """},
+    {"lattice read: any read after the recursion", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     .decl p(x: number, n: number)
+     p(x, n) :- d(x, n), n = 3, e(n, _), !e(x, n).
+     d(y, n + 1) :- d(x, n), e(x, y).
+     out(x, n * n) :- p(x, n).
+     """},
+    {"lattice read: any read of a rule no output depends on", ~w[], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     .decl dead(x: number, n: min<number>)
+     dead(x, 0) :- e(x, _).
+     dead(n, 0) :- dead(_, n).
+     """},
+    {"lattice read: one exact value", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, 1) :- d(x, 0), e(x, y).
+     """},
+    {"lattice read: joined to another atom", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n) :- d(_, n), e(n, y).
+     """},
+    {"lattice read: twice in its own atom", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n) :- d(n, n), e(n, y).
+     """},
+    {"lattice read: two reads of one value", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n) :- d(x, n), d(y, n), e(x, y).
+     """},
+    {"lattice read: in a negated atom", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n) :- d(x, n), e(x, y), !e(n, n).
+     """},
+    {"lattice read: in a count", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n) :- d(x, n), e(x, y), count : e(n, _) = 1.
+     """},
+    {"lattice read: into a key column", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(n, 0) :- d(_, n).
+     """},
+    {"lattice read: into a plain relation of the recursion", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     .decl seen(x: number, n: number)
+     seen(x, n) :- d(x, n).
+     d(x, n) :- seen(x, n).
+     """},
+    {"lattice read: a min into a max", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     .decl h(x: number, n: max<number>)
+     h(x, n) :- d(x, n).
+     d(x, 0) :- h(x, _).
+     """},
+    {"lattice read: a min negated into a min", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, 0 - n) :- d(x, n), e(x, y).
+     """},
+    {"lattice read: a min times a negative", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n * -2) :- d(x, n), e(x, y).
+     """},
+    {"lattice read: a min squared", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n * n) :- d(x, n), e(x, y).
+     """},
+    {"lattice read: a min divided", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n / 2) :- d(x, n), e(x, y).
+     """},
+    {"lattice read: a min tested from below", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n + 1) :- d(x, n), e(x, y), n > 5.
+     """},
+    {"lattice read: a max tested from above", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: max<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n + 1) :- d(x, n), e(x, y), n < 5.
+     """},
+    {"lattice read: tested for equality", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n + 1) :- d(x, n), e(x, y), n = 5.
+     """},
+    {"lattice read: tested for inequality", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n + 1) :- d(x, n), e(x, y), n != y.
+     """},
+    {"lattice read: two mins compared", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n) :- d(x, n), d(y, m), e(x, y), n < m.
+     """},
+    {"lattice read: a min bound by an equality and joined", ~w[H042], ~w[],
+     ~S"""
+     .decl d(x: number, n: min<number>)
+     d(x, 0) :- e(x, _).
+     out(x, n) :- d(x, n).
+     d(y, n) :- d(_, n), m = n, e(m, y).
+     """},
+    {"lattice read: a least string matched", ~w[H042], ~w[],
+     ~S"""
+     .decl c(a: symbol, b: min<symbol>)
+     c(a, b) :- s(a, b).
+     c(b, t) :- c(a, t), s(a, b), match("a.*", t).
+     outs(t) :- c(_, t).
+     """},
+    {"lattice read: a least string held", ~w[H042], ~w[],
+     ~S"""
+     .decl c(a: symbol, b: min<symbol>)
+     c(a, b) :- s(a, b).
+     c(b, t) :- c(a, t), s(a, b), !contains(a, t).
+     outs(t) :- c(_, t).
+     """},
+    {"lattice read: a least string extended", ~w[H042], ~w[],
+     ~S"""
+     .decl c(a: symbol, b: min<symbol>)
+     c(a, b) :- s(a, b).
+     c(b, cat(t, "x")) :- c(a, t), s(a, b).
+     outs(t) :- c(_, t).
      """},
     {"int too wide for number", ~w[H014], ~w[],
      ~S"""

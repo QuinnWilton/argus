@@ -165,28 +165,62 @@ relation, a negation or an aggregate included, reads those rows alone.
 
 Inside the stratum that defines it, a lattice relation is read as each round
 left it, and a round's rows come from the round before alone ("The model"). A
-row derived from a lattice value that a later round replaces therefore stands
-only if the final values derive it too. In the end the stratum's relations are
-exactly what its rules derive from themselves.
+value read there is not final: a later round may replace it with a better one,
+a lesser one for `min` and a greater one for `max`.
 
-Where every read is monotone, rounds reach the least such relations whatever
-order rows are found in. The monotone reads are these: the value flows into a
-lattice column of the same direction through a function that keeps its order
-(`d`, `d + 1` for a `min`), or is tested by a test that stays true as the
-value improves (`d < 5` on a `min` column), or is not read at all (`_`).
+Every such read is monotone: what the rule derives from a value, it derives
+from every better value too, or derives a row at least as good. `Herbrand.Check`
+refuses a program with a read that is not (`H042`), so a stratum's rounds only
+ever add rows and improve values, and they reach the least relations that hold
+the seeds and are closed under the rules, whatever order rows are found in.
 
-A recursion in which no round ever equals the one before it has no meaning. A
-read that a better value can undo causes this: a test that a better value
-fails (`d < 5` on a `max` column), or a copy into a plain column that feeds
-the lattice back. The reference engine answers `:no_fixpoint`.
+A lattice read is the argument that a positive atom gives the lattice column
+of a relation `L`, in a rule whose head's relation is in the stratum of `L`.
+Rules are read as rewritten: a variable that an equality gives its value is
+the value, wherever the variable stands. An atom of `L` in a rule of a later
+stratum reads final values, and is no lattice read.
 
-`Herbrand.Reference` computes rounds as written in its naive mode. Its
-semi-naive mode adds rows first and finishes with rounds as written, which is
-the same answer where every read is monotone.
+- A read of `_` reads nothing.
+- A read that is a constant is refused: a better value does not match it.
+- A read that is a variable makes the variable *falling* when `L` keeps the
+  least value and *rising* when it keeps the greatest.
 
-**FlowLog today.** FlowLog computes rounds as written, and does not terminate
-on a recursion that has no meaning. No checker holds a program to monotone
-reads yet.
+An expression is falling when no improvement of the variables it reads makes
+it greater, and rising when none makes it less:
+
+- a constant, or a variable that is no lattice read, is both;
+- `a + b` is falling when both are, and rising when both are;
+- `a - b` is falling when `a` is falling and `b` rising, and rising when `a`
+  is rising and `b` falling;
+- `a * k` and `k * a`, with `k` an integer constant, is as `a` when `k` is not
+  negative, and the other way round when it is;
+- `as(a, T)` is as `a`;
+- any other expression that reads a falling or rising variable is neither.
+
+Beside its read, a falling or rising variable stands only:
+
+- in the head, in a `min` column inside a falling expression or in a `max`
+  column inside a rising one (`d`, `d + 1`, `d + w`);
+- in a comparison `a < b` or `a <= b` whose `a` is falling and whose `b` is
+  rising (`d < 5` of a `min`; `b > a` and `b >= a` are the same comparisons).
+
+Anywhere else it is refused: in another atom or a second time in its own, in
+a negated atom, in an aggregate, in a plain column of the head, in a lattice
+column of the other direction, in `=` or `!=`, in `match` or `contains`.
+
+Falling and rising are judged over the integers. A value that leaves its
+type's width on its way round a recursion is the matter of "Integers", and a
+recursion whose values improve for ever (a `max` of `d + 1` round a cycle) has
+no last round and no meaning: no check finds either.
+
+The check is conservative. It refuses reads that do no harm, such as `d / 2`
+into a `min` column, and recursions whose rounds happen to settle, such as a
+value copied into a plain column and fed back unchanged.
+
+**FlowLog today.** FlowLog accepts a read that is not monotone. It computes
+rounds as written, and may not terminate on one: with `depth(y, d + 1) :-
+depth(x, d), edge(x, y), d < 5.` over a `max` column and a cycle of edges, no
+round equals the one before it.
 
 ## Integers
 
@@ -313,7 +347,7 @@ error, which says the program or its inputs could not be solved.
 | Integer overflow | No value, so no row | Wraps |
 | A partial function in a binding nothing reads | No value, so no row | Never computed, so the row is derived |
 | A lattice relation at its limit | Counted by key | Reaches its limit when a value improves |
-| A recursion with no fixpoint | No meaning, reported | Does not terminate |
+| A lattice read that is not monotone | Refused by the checker | Accepted; may not terminate |
 
 ## What the reference engine leaves out
 

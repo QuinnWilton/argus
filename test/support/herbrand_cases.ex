@@ -1386,7 +1386,7 @@ defmodule Herbrand.Test.Cases do
         {:ok, %{"depth" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]]}}
       ),
       c(
-        "a test that a better lattice value fails cannot bound its own recursion",
+        "a test that a better lattice value fails is refused in its own recursion",
         :lattices,
         [:lattice, :recursion, :lattice_read],
         @graph <>
@@ -1397,11 +1397,11 @@ defmodule Herbrand.Test.Cases do
           depth(y, d + 1) :- depth(x, d), edge(x, y), d < 5.
           """,
         %{"edge" => [["a", "b"], ["b", "a"]]},
-        {:error, :no_fixpoint},
+        {:error, :unchecked},
         flowlog: :diverges
       ),
       c(
-        "a row derived in a recursion from a lattice value stands only if the final value derives it",
+        "a lattice value copied into a plain column is refused in its own recursion",
         :lattices,
         [:lattice, :recursion, :lattice_read],
         @graph <>
@@ -1418,11 +1418,16 @@ defmodule Herbrand.Test.Cases do
           seen(x, d) :- dist(x, d).
           """,
         %{"edge" => [["a", "b"], ["b", "c"], ["c", "d"]], "start" => [["a", 0], ["d", 10]]},
-        {:ok,
-         %{
-           "dist" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]],
-           "seen" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]]
-         }}
+        {:error, :unchecked},
+        flowlog:
+          {:differs,
+           {:ok,
+            %{
+              "dist" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]],
+              "seen" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]]
+            }},
+           "FlowLog does not hold a program to monotone lattice reads, and its rounds " <>
+             "settle on this one"}
       ),
       c(
         "a test that stays true as a lattice value improves may gate its own recursion",
@@ -1451,7 +1456,7 @@ defmodule Herbrand.Test.Cases do
          }}
       ),
       c(
-        "a recursion whose rounds never repeat has no answer",
+        "a lattice relation matched on one exact value is refused in its own recursion",
         :lattices,
         [:lattice, :recursion, :lattice_read],
         @graph <>
@@ -1465,7 +1470,7 @@ defmodule Herbrand.Test.Cases do
           seen(x, y, d) :- hops(x, y, d).
           """,
         %{"edge" => [["a", "b"]]},
-        {:error, :no_fixpoint},
+        {:error, :unchecked},
         flowlog: :diverges
       ),
       c(

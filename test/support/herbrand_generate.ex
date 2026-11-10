@@ -5,8 +5,10 @@ defmodule Herbrand.Test.Generate do
 
   Every program it makes passes `Herbrand.Check` and is one FlowLog's
   generic engine hosts: it is well typed, safe and stratified, every
-  recursion in it ends, and no lattice value is read in its own
-  recursion but to flow into a lattice column of the same direction.
+  recursion in it ends, and a lattice value is read in its own
+  recursion only as `Herbrand.Check` allows (`H042`): to flow into a
+  lattice column of the same direction, or by a comparison that stays
+  true as the value improves.
 
   ## How a program is made
 
@@ -40,10 +42,9 @@ defmodule Herbrand.Test.Generate do
   arithmetic near a type's width (a recursion here never computes a new
   value, so that it ends); unsigned and narrow integers, booleans,
   floats, `^` and the bitwise operators; a limit on a lattice relation
-  (FlowLog miscounts it); a lattice value read by a test or a plain
-  column in its own recursion (FlowLog may not terminate); a binding
-  nothing reads (FlowLog never computes it); a pattern that is not a
-  constant.
+  (FlowLog miscounts it); a greatest value that grows on its way round
+  a recursion (it may never end); a binding nothing reads (FlowLog
+  never computes it); a pattern that is not a constant.
   """
 
   alias Herbrand.IR
@@ -351,9 +352,10 @@ defmodule Herbrand.Test.Generate do
   # A variable in scope: its type, and how it came by its value. One an
   # atom bound holds a value some relation held, and so does a part of a
   # tuple taken apart. A computed one may hold a value no relation has,
-  # and stays out of a recursive rule's head so that the recursion ends. A lattice one was read from a lattice column
-  # of the rule's own group, and goes nowhere but into a lattice column
-  # of the same direction.
+  # and stays out of a recursive rule's head so that the recursion ends.
+  # A lattice one was read from a lattice column of the rule's own
+  # group: it goes into a lattice column of the same direction, or into
+  # a comparison that stays true as it improves, and nowhere else.
   defp rule(relation, group, lower, recursive, st) do
     {atoms, st} = choose(st, [0, 1, 0, 2, 1])
     {recursive, st} = if recursive, do: flip(st, 60), else: {false, st}
@@ -382,6 +384,11 @@ defmodule Herbrand.Test.Generate do
         {more, vars, st} = extra(vars, lower, st)
         {literals ++ more, vars, st}
       end)
+
+    # A rule that read a lattice value of its own group tests it, often.
+    {tested, st} = flip(st, 45)
+    {tests, st} = if tested, do: lattice_test(vars, st), else: {[], st}
+    literals = literals ++ tests
 
     {head, st} = head(relation, vars, recursive, st)
     {second, st} = flip(st, 15)
@@ -661,6 +668,49 @@ defmodule Herbrand.Test.Generate do
           end
 
         {[%IR.Compare{op: op, left: %IR.Var{name: left}, right: right}], st}
+    end
+  end
+
+  # A test of a lattice value read in its own recursion that stays true
+  # as the value improves: a least value is below a bound, a greatest
+  # one above it. The bound is a constant, or a value that is no
+  # lattice value; the test is written either way round.
+  defp lattice_test(vars, st) do
+    case for({name, type, {:lattice, direction}} <- vars, do: {name, type, direction}) do
+      [] ->
+        {[], st}
+
+      read ->
+        {{name, type, direction}, st} = choose(st, read)
+        {strict, st} = flip(st, 50)
+        {constant?, st} = flip(st, 60)
+        {flipped, st} = flip(st, 30)
+
+        {bound, st} =
+          case {constant?, usable(vars, type)} do
+            {false, [_ | _] = known} ->
+              {other, st} = choose(st, known)
+              {%IR.Var{name: other}, st}
+
+            _constant ->
+              {value, st} = constant(st, type)
+              {literal(value), st}
+          end
+
+        var = %IR.Var{name: name}
+
+        # `{below, above}`: the comparison holds while `below` is under `above`.
+        {below, above} = if direction == :min, do: {var, bound}, else: {bound, var}
+
+        literal =
+          case {flipped, strict} do
+            {false, true} -> %IR.Compare{op: :lt, left: below, right: above}
+            {false, false} -> %IR.Compare{op: :le, left: below, right: above}
+            {true, true} -> %IR.Compare{op: :gt, left: above, right: below}
+            {true, false} -> %IR.Compare{op: :ge, left: above, right: below}
+          end
+
+        {[literal], st}
     end
   end
 

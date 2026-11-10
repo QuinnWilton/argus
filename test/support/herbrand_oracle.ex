@@ -40,10 +40,19 @@ defmodule Herbrand.Test.Oracle do
     end
   end
 
-  @doc "Whether `Herbrand.Check` accepts the program: `:accept`, or `{:reject, errors}`."
+  # The errors that are Herbrand's own: FlowLog accepts a lattice value
+  # read in its recursion in a way that is not monotone, and may then
+  # not terminate.
+  @own ~w[H042]
+
+  @doc """
+  Whether `Herbrand.Check` finds an error FlowLog would: `:accept`, or
+  `{:reject, errors}`. An error that is Herbrand's own, of a program
+  FlowLog accepts, is no verdict of FlowLog's and is left out.
+  """
   @spec herbrand(Linked.t() | IR.Program.t()) :: :accept | {:reject, [String.t()]}
   def herbrand(program) do
-    case Enum.filter(Check.check(program), &(&1.severity == :error)) do
+    case Enum.filter(Check.check(program), &(&1.severity == :error and &1.code not in @own)) do
       [] -> :accept
       errors -> {:reject, Enum.map(errors, &"#{&1.code} #{&1.message}")}
     end

@@ -16,7 +16,9 @@ defmodule Herbrand.Reference.Error do
       program, or a row that is not of its relation's columns;
     * `:missing_input` — no rows given for an input an output depends
       on;
-    * `:no_fixpoint` — a recursion through a lattice that never settles.
+    * `:no_fixpoint` — a recursion through a lattice that never
+      settles, in a program solved unchecked (`check: false`): the
+      checker refuses the reads that cause one (`H042`).
   """
 
   defexception [:kind, :message, diagnostics: []]
@@ -83,12 +85,39 @@ defmodule Herbrand.Reference do
   recursion through a lattice is finished by naive rounds, started from
   where adding left off.
 
-  Where every read of a lattice value in its own recursion is monotone
-  (`docs/herbrand/semantics.md`), both modes reach the same relations.
-  Where one is not, a program can have more than one set of relations
-  that its rules derive from themselves, and the semi-naive mode is not
-  proved to settle on the one that rounds from the seeds reach. The
-  naive mode is the definition.
+  ## What the two modes are guaranteed to agree on
+
+  For a program `Herbrand.Check` accepts, both modes give one answer
+  wherever the naive mode gives one:
+
+    * In a stratum with no lattice relation, every rule only adds rows
+      as the relations it reads grow (negation and aggregates read
+      earlier strata: `H040`, `H041`). Adding rounds reach the least
+      relations closed under the rules, which is where rounds as
+      written stop.
+    * In a stratum with a lattice relation, the checker holds every
+      read of a lattice value to the monotone reads (`H042`,
+      `Herbrand.Check.Monotone`). Then a rule derives, from better
+      values and more rows, the rows it derived before or better ones.
+      Adding rounds never pass the least relations closed under the
+      rules, so the whole rounds that finish them change nothing, and
+      rounds as written climb to the same relations.
+
+  The argument reads arithmetic over the integers. It does not cover a
+  value that leaves its type's width on the way round a recursion, and
+  it says nothing of a recursion whose values improve for ever, which
+  neither mode ends.
+
+  The generated-program property
+  (`test/herbrand/reference_property_test.exs`) holds the two modes to
+  each other and to FlowLog on programs the checker accepts, monotone
+  reads in recursion among them.
+
+  A program solved with `check: false` is outside the guarantee. Where
+  a read is not monotone, a program can have more than one set of
+  relations that its rules derive from themselves, or none that rounds
+  reach: the naive mode is the definition, and answers `:no_fixpoint`
+  for rounds that come back to rows they held before.
 
   ## Limits
 

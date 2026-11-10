@@ -35,9 +35,22 @@ defmodule Herbrand.Check.Stratify do
           chain: [{non_neg_integer(), String.t()}]
         }
 
-  @doc "Every rule that negates or aggregates over its own recursion, in rule order."
-  @spec check([entry()]) :: [fault()]
-  def check(entries) do
+  @typedoc """
+  The rules' dependency graph: each node's edges (a rule reads
+  relations, a relation is derived by rules), and the recursion each
+  node on a circle belongs to, by a number. A node on no circle has no
+  entry there.
+  """
+  @type graph :: %{
+          edges: %{optional(graph_node()) => [graph_node()]},
+          component: %{optional(graph_node()) => non_neg_integer()}
+        }
+
+  @type graph_node :: String.t() | {:rule, non_neg_integer()}
+
+  @doc "The rules' dependency graph and its recursions."
+  @spec graph([entry()]) :: graph()
+  def graph(entries) do
     derived_by = derived_by(entries)
 
     edges =
@@ -45,7 +58,16 @@ defmodule Herbrand.Check.Stratify do
         {{:rule, index}, rule.body |> reads() |> Enum.map(&elem(&1, 1)) |> Enum.uniq()}
       end
 
-    component = components(edges)
+    %{edges: edges, component: components(edges)}
+  end
+
+  @doc """
+  Every rule that negates or aggregates over its own recursion, in rule
+  order. `graph` is `graph/1` of the same rules, for a caller that has it.
+  """
+  @spec check([entry()], graph() | nil) :: [fault()]
+  def check(entries, graph \\ nil) do
+    %{edges: edges, component: component} = graph || graph(entries)
 
     for {index, rule} <- entries,
         {how, relation, path} <- reads(rule.body),

@@ -209,6 +209,48 @@ defmodule Herbrand.CheckDiagnosticsTest do
           note: the recursion: `held` → not `dropped` → `held`
           note: a negation reads a relation that is complete: negate in a rule after the recursion, or derive `dropped` without reading `held`
      """},
+    {"a lattice value tested in its own recursion by a test a better value fails", Depth,
+     [
+       {"lib/rules/ets/depth.ex",
+        ~S"""
+        defmodule Herbrand.CheckDiagnosticsTest.Depth do
+          use Herbrand.Rules
+
+          include Herbrand.CheckDiagnosticsTest.Tables
+
+          relation nested(table: symbol, depth: max(number))
+          output nested
+
+          rule nested(tab, 0), do: ets_new(table: tab)
+
+          rule nested(tab, d + 1) do
+            nested(owner, d)
+            ets_new(table: tab, owner: owner)
+            d < 5
+          end
+        end
+        """}
+     ],
+     ~S"""
+     error[H042]: `d`, the greatest value of `nested`, is read inside the recursion that derives it in a way a greater value undoes
+        ╭─[lib/rules/ets/depth.ex:12:19]
+        │
+     10 │
+     11 │   rule nested(tab, d + 1) do
+     12 │     nested(owner, d)
+        •                   ┬
+        •                   ╰── `d` is the greatest value so far
+     13 │     ets_new(table: tab, owner: owner)
+     14 │     d < 5
+        •     ┬
+        •     ╰── this comparison can turn false as `d` gets greater
+     15 │   end
+     16 │ end
+        │
+        ╰─────
+          note: a later round may replace the value, and what was derived from the old one must still hold: a recursion that reads it otherwise may never settle, and FlowLog does not terminate on one
+          help: inside its own recursion a greatest value may flow into a `max` column (`d`, `d + 1`), be tested by a comparison that stays true as it gets greater (`d > 5`, `d >= n`), or be left unread (`_`); read its exact value in a rule of a relation the recursion does not read
+     """},
     {"an error in a component's rule, reached through an instance", Spread,
      [
        {"lib/rules/reach.ex",

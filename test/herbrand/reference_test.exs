@@ -73,6 +73,73 @@ defmodule Herbrand.ReferenceTest do
     end
   end
 
+  # Programs `Herbrand.Check` refuses (`H042`): each reads a lattice value
+  # in its own recursion in a way a better value undoes. Solved
+  # unchecked, they show what rounds as written make of such a read.
+  @bounded_depth """
+  .decl edge(x: symbol, y: symbol) mutable
+  .input edge
+  .decl depth(x: symbol, d: max<number>)
+  .output depth
+  depth("a", 0) :- edge("a", _).
+  depth(y, d + 1) :- depth(x, d), edge(x, y), d < 5.
+  """
+
+  @exact_value """
+  .decl edge(x: symbol, y: symbol) mutable
+  .input edge
+  .decl hops(x: symbol, y: symbol, d: min<number>)
+  .output hops
+  .decl seen(x: symbol, y: symbol, d: number)
+  hops(x, y, 5) :- edge(x, y).
+  hops(x, y, 1) :- seen(x, y, 5), edge(x, y).
+  seen(x, y, d) :- hops(x, y, d).
+  """
+
+  @copied """
+  .decl edge(x: symbol, y: symbol) mutable
+  .input edge
+  .decl start(x: symbol, d: number) mutable
+  .input start
+  .decl dist(x: symbol, d: min<number>)
+  .output dist
+  .decl seen(x: symbol, d: number)
+  .output seen
+  dist(x, d) :- start(x, d).
+  dist(y, d + 1) :- dist(x, d), edge(x, y).
+  dist(y, d) :- seen(y, d).
+  seen(x, d) :- dist(x, d).
+  """
+
+  describe "a program solved unchecked, whose lattice reads are not monotone" do
+    test "has no answer when its rounds come back to rows they held before" do
+      for {text, edges} <- [
+            {@bounded_depth, [["a", "b"], ["b", "a"]]},
+            {@exact_value, [["a", "b"]]}
+          ],
+          mode <- [:naive, :semi_naive] do
+        assert {:error, %Error{kind: :no_fixpoint, message: message}} =
+                 Reference.solve(parse(text), %{"edge" => edges}, check: false, mode: mode)
+
+        assert message =~ "never settles"
+      end
+    end
+
+    test "keeps a row only if the final lattice values derive it, when its rounds settle" do
+      inputs = %{
+        "edge" => [["a", "b"], ["b", "c"], ["c", "d"]],
+        "start" => [["a", 0], ["d", 10]]
+      }
+
+      final = [["a", 0], ["b", 1], ["c", 2], ["d", 3]]
+
+      for mode <- [:naive, :semi_naive] do
+        assert Reference.solve(parse(@copied), inputs, check: false, mode: mode) ==
+                 {:ok, %{"dist" => final, "seen" => final}}
+      end
+    end
+  end
+
   describe "what is refused" do
     test "a program the checker refuses, with what it found" do
       program =
@@ -92,6 +159,15 @@ defmodule Herbrand.ReferenceTest do
 
       # Unchecked, the same fault is found when the rule is put in order.
       assert {:error, %Error{kind: :unsafe}} = Reference.solve(program, @edges, check: false)
+    end
+
+    test "a lattice value read in its own recursion in a way that is not monotone" do
+      program = parse(@bounded_depth)
+
+      assert {:error, %Error{kind: :unchecked, diagnostics: [diagnostic | _]}} =
+               Reference.solve(program, %{"edge" => [["a", "b"], ["b", "a"]]})
+
+      assert diagnostic.code == "H042"
     end
 
     test "rows for a relation that is no input" do

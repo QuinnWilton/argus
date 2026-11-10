@@ -12,9 +12,9 @@ defmodule Herbrand.Check do
 
   ## What is an error
 
-  An error is what FlowLog rejects, and nothing else: the checks follow
-  FlowLog's own stages, on the rules as FlowLog rewrites them
-  (`Herbrand.Check.Normal`).
+  An error is what FlowLog rejects, and one thing more (`H042`): the
+  checks follow FlowLog's own stages, on the rules as FlowLog rewrites
+  them (`Herbrand.Check.Normal`).
 
     * **Names and declarations** — `H001` a relation that is not
       declared; `H003` the wrong number of arguments; `H007` components
@@ -42,9 +42,16 @@ defmodule Herbrand.Check do
     * **Stratification** (`Herbrand.Check.Stratify`) — `H040` a negation
       and `H041` an aggregate inside its own recursion.
 
+    * **Monotone lattice reads** (`Herbrand.Check.Monotone`) — `H042` a
+      lattice value read inside the recursion that derives it in a way
+      a better value undoes. FlowLog accepts such a program and may
+      never finish solving it; the semantics give it no meaning
+      (`docs/herbrand/semantics.md`).
+
   FlowLog checks safety and stratification only for rules an output
   depends on. A fault of those kinds in a rule no output reaches is
-  reported as a warning, with the same code.
+  reported as a warning, with the same code. A lattice read in a rule
+  no output reaches is not checked: the rule never runs.
 
   ## What a closed program adds
 
@@ -78,6 +85,7 @@ defmodule Herbrand.Check do
   modules or include each other in a circle.
   """
 
+  alias Herbrand.Check.Monotone
   alias Herbrand.Check.Normal
   alias Herbrand.Check.Safety
   alias Herbrand.Check.Stratify
@@ -295,6 +303,7 @@ defmodule Herbrand.Check do
 
     live = live(entries, facts, io)
     state = %{entries: entries, facts: facts, io: io, live: live, relations: relations}
+    recursions = recursions(state)
 
     type_faults ++
       relation_faults ++
@@ -303,7 +312,8 @@ defmodule Herbrand.Check do
       fact_faults ++
       fold_faults ++
       safety(state, ctx) ++
-      stratification(state, ctx) ++
+      stratification(recursions, state, ctx) ++
+      monotone(recursions, state, ctx) ++
       inputs(state, ctx) ++
       underived(state, ctx) ++
       interface(state, ctx) ++
@@ -836,15 +846,41 @@ defmodule Herbrand.Check do
     end
   end
 
-  defp stratification(state, ctx) do
-    entries = Map.new(state.entries)
-
+  # The rules FlowLog keeps, with the recursions they are in. Only rules
+  # found sound so far have a place in a recursion worth reading.
+  defp recursions(state) do
     live =
       for {index, %{rule: rule}} <- state.entries,
           is_map_key(state.live.rules, index),
           do: {index, rule}
 
-    for fault <- Stratify.check(live) do
+    {live, Stratify.graph(live)}
+  end
+
+  defp monotone({live, graph}, state, ctx) do
+    lattices =
+      for {key, %{columns: columns}} <- state.relations,
+          at = Enum.find_index(columns, & &1.lattice),
+          into: %{},
+          do: {key, {at, Enum.at(columns, at).lattice}}
+
+    if map_size(lattices) == 0 do
+      []
+    else
+      entries = Map.new(state.entries)
+      names = Map.new(state.relations, fn {key, %{name: name}} -> {key, name} end)
+      sound = for {index, _rule} = entry <- live, Map.fetch!(entries, index).ok?, do: entry
+
+      for {index, fault} <- Monotone.check(sound, graph, lattices, names) do
+        diagnostic(:error, fault, Map.fetch!(entries, index).origin, ctx)
+      end
+    end
+  end
+
+  defp stratification({live, graph}, state, ctx) do
+    entries = Map.new(state.entries)
+
+    for fault <- Stratify.check(live, graph) do
       %{rule: rule, origin: origin} = Map.fetch!(entries, fault.rule)
       name = fn key -> Map.fetch!(state.relations, key).name end
       read = name.(fault.relation)
