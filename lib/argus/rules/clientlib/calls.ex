@@ -596,22 +596,14 @@ defmodule Argus.Rules.Clientlib.Calls do
     api_request_tag(g, tag)
   end
 
-  relation sync_request_seen(func: func_id, mod: symbol)
-
-  rule sync_request_seen(f, m), do: sync_request_known(func: f, mod: m)
-
   @doc """
   Give every sync_dependency a request classification. Unclassified dependencies default to
   "any".
   """
-  relation sync_request(func: func_id, mod: symbol, tag: symbol)
+  relation sync_request(func: func_id, mod: symbol, tag: symbol), prefer: [by: [:func, :mod]]
 
   rule sync_request(f, m, tag), do: sync_request_known(f, m, tag)
-
-  rule sync_request(f, m, "any") do
-    sync_dependency(f, m)
-    not sync_request_seen(f, m)
-  end
+  rule sync_request(f, m, "any"), tier: 1, do: sync_dependency(f, m)
 
   relation reaches_sync_request(func: func_id, mod: symbol, tag: symbol)
 
