@@ -76,9 +76,13 @@ failure disappear.
   `Argus.Instr`, `Instr.Reaching` and `Extractor.Resolve` provide instruction and
   register-flow semantics; do not duplicate their instruction tables.
 - `lib/argus/schema/`: relation declarations. Regenerate the rule modules
-  that declare them (`lib/argus/rules/{base,layer2,priors,project}.ex`) with
-  `mix argus.gen.rules`; do not edit generated modules directly. Schema shape
-  changes require a changelog entry.
+  that declare them (`lib/argus/rules/{base,layer2,priors,project}.ex`, and
+  `types.ex` for their columns' types) with `mix argus.gen.rules`; do not
+  edit generated modules directly. Schema shape changes require a changelog
+  entry. A field's kind is its type in the rules: `:func_id`, `:instr_id`
+  and `:label` are nominal types, so after typing a field run `mix
+  herbrand.nominal` to see which derived columns follow (`--write` declares
+  them) and which now mix two kinds.
 - `lib/argus/rules/`: the Datalog rules, as Elixir modules (`Herbrand.Rules`);
   `docs/design/rule-style.md` describes the language. An atom names its fields
   (`spawn_call(caller: f, kind: "spawn_link")`), and may be read by position
@@ -88,12 +92,19 @@ failure disappear.
   (`n = count(r(x: x))`), and a relation keeping its best row per group has a
   lattice column (`depth: min(number)`); an atom's arguments are variables,
   constants or `_` (bind an expression with `v = expr`), and a negated atom
-  reads columns, not values taken apart from a tuple. No rule module depends
-  on another at compile time: `include` names a module and reads nothing of
-  it.
+  reads columns, not values taken apart from a tuple. A column holding a
+  function's ID is a `func_id`, an instruction's an `instr_id` (both
+  `symbol` underneath): the two never join, and a `symbol` does not fill a
+  column of either, so declare a new relation's columns with the types of
+  what they hold. No rule module depends on another at compile time:
+  `include` names a module and reads nothing of it.
 - `Argus.Rules` lists each program's entry module; `Argus.Programs` declares
   the programs, and the `:herbrand` compiler links and checks them on every
-  compile, reporting a fault at the rule's line. FlowLog reads `.dl` files, so
+  compile, reporting a fault at the rule's line. Its warnings fail `mix
+  compile --warnings-as-errors`; a relation kept for tests and custom
+  programs is declared `library: true` (a whole module of them, `use
+  Herbrand.Rules, library: true`) and keeps its declared types, and a rule
+  that means to add rows to an input says `extends_input: true`. FlowLog reads `.dl` files, so
   a build writes each rule module as one (`Argus.Rules.tree/0`) and ships the
   tree (`Argus.Dl.root/0`); nothing there is edited by hand.
   `mix argus.flowlog solve PROGRAM FACTS_DIR` runs a program over a facts

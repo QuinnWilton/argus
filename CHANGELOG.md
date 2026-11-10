@@ -11,6 +11,13 @@ which a change appeared; older names and APIs may have changed since then.
   package no longer holds `priv/dl`; a custom program that includes one of
   argus's files names it with `Argus.Dl.path/1`. `mix argus.gen.dl` is
   `mix argus.gen.rules`.
+- A fact column the schema says holds a function's ID, an instruction's ID
+  or a label is declared `func_id`, `instr_id` or `label` (`types.dl`,
+  included by every layer), and so are the derived columns only one of them
+  reaches: the same values and the same findings, and a rule that joins one
+  kind against another no longer compiles. A custom program's own `symbol`
+  columns still join them; `mix compile --warnings-as-errors` now fails on a
+  rule checker warning.
 
 ## 0.25.0 — 2026-10-22
 

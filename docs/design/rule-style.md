@@ -44,8 +44,8 @@ module of each program (one per built-in analysis under
 `Argus.Rules.Analyses`, one per stage), and everything else is a library an
 entry includes: the shared concepts under `Argus.Rules.Clientlib`, and the
 fact declarations `mix argus.gen.rules` writes from `Argus.Schema`
-(`Argus.Rules.Base`, `Layer2`, `Priors`, `Project`; edit the schema, not
-those).
+(`Argus.Rules.Base`, `Layer2`, `Priors`, `Project`, and the types of their
+columns, `Argus.Rules.Types`; edit the schema, not those).
 
 ```elixir
 defmodule Argus.Rules.Analyses.Example do
@@ -55,11 +55,11 @@ defmodule Argus.Rules.Analyses.Example do
 
   include Argus.Rules.Clientlib.Imports
 
-  relation reviewed(func: symbol)
+  relation reviewed(func: func_id)
   fact reviewed("Clock:now/0")
 
   @doc "A function that reads the wall clock."
-  relation clock_use(func: symbol, site: symbol)
+  relation clock_use(func: func_id, site: instr_id)
   output clock_use
 
   rule clock_use(func, site) do
@@ -73,7 +73,12 @@ Every compile links each program from its entry module and checks it (the
 `:herbrand` compiler): an undeclared relation, an unknown field, a variable
 used at two types, an unbound variable or a negation inside its own recursion
 is an error at the rule's own line, with a code (`Herbrand.Check` lists them).
-It warns of a relation no program reads and of a rule that derives an input.
+It warns of a relation no program reads and of a rule that derives an input,
+and `mix compile --warnings-as-errors` fails on either. Each has an answer
+for when it is meant: `relation name(...), library: true` declares a relation
+kept for tests and custom programs, and `rule head, extends_input: true do
+... end` says a rule adds rows to an input on purpose, with a comment above
+it saying why.
 
 FlowLog, the engine, reads program text from files. A build writes each module
 as one `.dl` file (`Argus.Rules.Clientlib.Calls` is `clientlib/calls.dl`,
@@ -90,12 +95,14 @@ A module's statements, in the order written:
   included twice in one program counts once. The name is written in full, and
   the including module does not depend on the included one at compile time.
 - `relation name(field: type, ...)` declares a relation. A type is `symbol`,
-  `number`, `int64` or a declared type's name. An `@doc` just before it is the
+  `number`, `int64` or a declared type's name, `func_id`, `instr_id` and
+  `label` among them ([Types](#types)). An `@doc` just before it is the
   relation's. An input also says `mode: :mutable` and is followed by `input
   name`, so that an engine kept between solves can retract its rows as well as
   add them; `mix argus.gen.rules` writes the schema's declarations this way.
-- `type Name :: record(field: type, ...)` names a tuple type. There are no
-  ADTs, `inline` relations or subsumption. A tagged value is a tuple whose
+- `type Name :: record(field: type, ...)` names a tuple type, and `type name
+  :: subtype(symbol)` a nominal subtype. There are no ADTs, `inline`
+  relations or subsumption. A tagged value is a tuple whose
   first field is the tag, such as `{"top", field}`.
 - `rule head do ... end` holds one body literal per line, all of which must
   hold; `rule head, do: literal` is a one-line body, and `rule [head, head]
@@ -199,6 +206,50 @@ project's facts once, with every stage's outputs;
 over them, and after the change `--against tmp/before.json` prints the change in
 time from scratch, in one-row edits and in the engine's peak and kept memory,
 and names each output whose rows moved.
+
+
+## Types
+
+A function's ID and an instruction's ID are both strings, and a rule that
+joins one against the other matches nothing and says nothing. So each is a
+type of its own. The schema says which fact columns hold which, and
+`Argus.Rules.Types` declares them: `func_id` and `instr_id`, subtypes of
+`symbol`, and `label`, a subtype of `number`. A value of a subtype is the
+string or number it always was; the engine plans and runs a program as
+though the types were not there. The checker is what reads them:
+
+- A subtype joins its parent. A variable in a `func_id` column and a `symbol`
+  column is a `func_id`.
+- Two subtypes never meet: not in one variable, in a negated atom, or on the
+  two sides of a comparison. `H026` and `H027` name both columns and the
+  relations that hold a column of each, since the usual repair is to join
+  through one (`instruction(id: i, func: f)` relates the two).
+- A head column takes its own type. A `symbol` variable does not fill a
+  `func_id` column (`H028`): read it from a column that is one.
+- A constant, a string built with `<>` and a count have no nominal type, and
+  fill any column of their representation: `fact reviewed("Clock:now/0")`.
+- `as(value, type)` reads a value as another type of the same representation
+  (`v = as(f, instr_id)`). The rules use none: a cast is for the place where
+  one value is meant as both, and should be rare enough to explain in a
+  comment.
+
+Declare a new relation's columns with the types of what they hold. A column
+that holds either kind on purpose stays `symbol`: a tagged union such as
+`carries.source`, a site where `kind` is `"site"` and a function where it is
+`"call"`. So does a library relation's (`library: true`), which a program
+outside argus fills and reads with values of its own: the reachability
+components are a library module (`use Herbrand.Rules, library: true`), each
+instantiated over functions in some places and instructions in others, and
+over plain strings in a test. A column that also
+takes a plain string stays `symbol` too, and so does everything derived from
+it.
+
+`mix herbrand.nominal` works the types out: it follows the values from the
+typed columns through every program's rules, and reports each derived column
+one subtype reaches, each that two reach (a candidate defect, or a deliberate
+union), and each left untyped with what stood in the way. `--write` declares
+the first kind and leaves a library relation as declared. Run it after the
+schema gains or changes a typed column.
 
 ## Values across functions
 
