@@ -82,15 +82,12 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
     supervisor_site_or_empty(sup, sup_site)
   end
 
-  @doc "The call in `h` toward `via`, when h calls it directly."
-  relation site_or_empty_call(func: symbol, callee: symbol, site: instr_id)
+  @doc "The call in `h` toward `via`, when h calls it directly; empty when it only reaches it."
+  relation site_or_empty_call(func: symbol, callee: symbol, site: instr_id),
+    prefer: [by: [:func, :callee]]
 
   rule site_or_empty_call(f, g, id), do: call_instr(f, g, id)
-
-  rule site_or_empty_call(f, g, "") do
-    stop_reach.reaches(f, g)
-    not call_instr(func: f, callee: g)
-  end
+  rule site_or_empty_call(f, g, ""), tier: 1, do: stop_reach.reaches(f, g)
 
   @doc "A process `handler` hands `via` as its first parameter (points-to)."
   relation stop_arg(handler: func_id, via: func_id, process: symbol)
