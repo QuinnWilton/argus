@@ -1526,22 +1526,14 @@ defmodule Argus.Rules.Analyses.Mailbox do
     remote_call(id: s, caller: f, mod: "Process", func: "monitor")
   end
 
-  relation asks_before_monitoring(site: instr_id)
-
-  rule asks_before_monitoring(s), do: monitor_asks(site: s)
-
   @doc """
   Stores whose removal permits another monitor: the store checked by registration, or
   every record when registration checks none.
   """
-  relation consulted_store(site: instr_id, mod: symbol, store: symbol)
+  relation consulted_store(site: instr_id, mod: symbol, store: symbol), prefer: [by: [:site]]
 
   rule consulted_store(s, m, k), do: monitor_asks(s, m, k)
-
-  rule consulted_store(s, m, k) do
-    monitor_record(s, m, k)
-    not asks_before_monitoring(s)
-  end
+  rule consulted_store(s, m, k), tier: 1, do: monitor_record(s, m, k)
 
   @doc """
   A repeatable callback removes a monitor record while its target may live. For fields,
