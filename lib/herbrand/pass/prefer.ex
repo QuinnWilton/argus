@@ -27,8 +27,8 @@ defmodule Herbrand.Pass.Prefer do
 
       relation site(f: symbol, at: symbol)
       relation site__tier0(f: symbol, at: symbol)
-      relation site__any0(f: symbol)
       relation site__tier1(f: symbol, at: symbol)
+      relation site__any0(f: symbol)
       rule site__any0(f), do: site__tier0(f, _)
       rule site(f, at), do: site__tier0(f, at)
       rule site(f, at) do
