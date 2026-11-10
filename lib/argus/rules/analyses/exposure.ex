@@ -26,7 +26,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   relation printed_secret(mod: symbol, field: symbol, kind: symbol)
 
   rule printed_secret(mod, field, kind) do
-    holds_secret(mod, field, kind)
+    holds_secret(mod: mod, field: field, kind: kind)
     not hidden_from_inspect(mod, field)
   end
 
@@ -110,27 +110,23 @@ defmodule Argus.Rules.Analyses.Exposure do
   end
 
   @doc """
-  Choose the highest-severity kind when a field matches several secret patterns,
-  avoiding duplicate findings.
+  A kind's severity, the least rank the most severe. Each kind has a rank of its own,
+  so a field that matches several secret patterns has one most severe kind and one
+  finding.
   """
   relation secret_rank(kind: symbol, rank: number)
 
   facts secret_rank: [{"credential", 1}, {"password", 2}, {"token", 3}]
 
-  @doc "The field holds a secret, of the most severe kind its name names."
-  relation holds_secret(mod: symbol, field: symbol, kind: symbol)
+  @doc """
+  The field holds a secret, of the most severe kind its name names: the least rank,
+  and the kind that has it.
+  """
+  relation holds_secret(mod: symbol, field: symbol, rank: min(number), kind: witness(symbol))
 
-  relation strongest_secret(mod: symbol, field: symbol, rank: min(number))
-
-  rule strongest_secret(mod, field, r) do
-    named_for_secret(mod, field, other)
-    secret_rank(other, r)
-  end
-
-  rule holds_secret(mod, field, kind) do
+  rule holds_secret(mod: mod, field: field, rank: rank, kind: kind) do
     named_for_secret(mod, field, kind)
     secret_rank(kind, rank)
-    strongest_secret(mod, field, rank)
   end
 
   @doc """
