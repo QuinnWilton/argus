@@ -6,7 +6,7 @@
 # do not edit.
 %{
   "analyses/blocking.dl" => "704e6217871764fb22656aac84c908f4571e9d1c290d7d0e80329047af31ad70",
-  "analyses/coupling.dl" => "be621c4d043cb44a56e434fc2acab5975ed4d374432009f0a10f9ce06f1c472e",
+  "analyses/coupling.dl" => "dbf048e06b59f6c65056140dda748304d19e3179a356e81b122d1c644af1e107",
   "analyses/coverage.dl" => "5ea14c8aff4f6c12ae978506ee2a68078499779f493739ebb3b4981735eaab7e",
   "analyses/effects.dl" => "06d81b3f934caf021145d8aaeec037257473d5c027906e2d9fabc0654bce0f44",
   "analyses/ets.dl" => "77d7a329c0d2d7037261ef340c0c422a92eb816f13b59f5a1318e18075c07911",

@@ -280,7 +280,8 @@ defmodule Argus.Rules.Analyses.Coupling do
     p <= 300
   end
 
-  relation dependency_basis(from: symbol, to: symbol, basis: symbol, permille: number)
+  relation dependency_basis(from: symbol, to: symbol, basis: symbol, permille: number),
+    prefer: [by: [:from, :to]]
 
   rule dependency_basis(from: f, to: t, basis: "resolved", permille: 0) do
     dependency_resolved(f, t)
@@ -290,10 +291,8 @@ defmodule Argus.Rules.Analyses.Coupling do
     dependency_doubted(f, t, p)
   end
 
-  rule dependency_basis(from: f, to: t, basis: "inferred", permille: 0) do
+  rule dependency_basis(from: f, to: t, basis: "inferred", permille: 0), tier: 1 do
     stateful_module_dependency(from_mod: f, to_mod: t)
-    not dependency_resolved(f, t)
-    not dependency_doubted(from: f, to: t)
   end
 
   relation sibling_dependency(
