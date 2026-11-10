@@ -38,7 +38,7 @@ defmodule Argus.Rules.Values do
   than following the forwards itself.
 
   Outputs are written as `.facts`, the format the analyses read
-  (clientlib/staged_values.dl). It runs after stage 0, whose call graph it
+  (`Argus.Rules.Staged.Values` declares them for both). It runs after stage 0, whose call graph it
   reads, within a budget (below); a program that outgrows it runs
   values_unknown.dl instead, which knows no value and says every parameter
   is unknown, so no consumer takes a truncated set as complete.
@@ -49,19 +49,12 @@ defmodule Argus.Rules.Values do
   include Argus.Rules.Base
   include Argus.Rules.Layer2
 
-  relation call_edge(caller: func_id, callee: symbol), mode: :mutable
-  input call_edge
+  # Stage 0's call graph, read as facts.
+  include Argus.Rules.Staged.Stage0
 
-  relation call_site(
-             id: instr_id,
-             caller: func_id,
-             callee_mod: symbol,
-             callee_func: symbol,
-             arity: number
-           ),
-           mode: :mutable
-
-  input call_site
+  # What this stage publishes: each relation is declared, with what it
+  # means, there, and derived and written here.
+  include Argus.Rules.Staged.Values
 
   @doc """
   Which program runs: "full" for the stage as it runs by default;
@@ -185,9 +178,7 @@ defmodule Argus.Rules.Values do
   rule var_value(func: f, var_kind: "param", var: k, value: v), do: param_value(f, k, v)
   rule var_value(func: f, var_kind: "result", var: c, value: v), do: result_value(c, f, v)
 
-  @doc "The literals parameter `pos` of `func` may hold."
-  relation param_value(func: func_id, pos: symbol, value: symbol)
-
+  # param_value.
   rule param_value(g, k, v) do
     hands(caller: f, callee: g, pos: k, var_kind: sk, var: s)
     var_value(func: f, var_kind: sk, var: s, value: v)
@@ -266,35 +257,13 @@ defmodule Argus.Rules.Values do
     hands(site: c, caller: g, callee: h, pos: i, var_kind: "param", var: k)
   end
 
-  @doc """
-  What `caller` hands `callee` at `pos`: its literal, the value its own
-  forwarded parameter or a result may hold. Not by call site: a site is
-  renumbered by any edit of its function, and the rows would change with
-  it.
-  """
-  relation arg_value(caller: func_id, callee: func_id, pos: symbol, value: symbol)
-
+  # arg_value.
   rule arg_value(caller: f, callee: g, pos: k, value: v) do
     hands(caller: f, callee: g, pos: k, var_kind: sk, var: s)
     var_value(func: f, var_kind: sk, var: s, value: v)
   end
 
-  @doc """
-  Literal `value` reaches parameter `pos` of `func` from the call at
-  `site` in `caller`, which hands it on from no parameter of its own:
-  spelled there, or what a callee it calls there returns of its own.
-  Followed through every call passing its parameter on unchanged, or
-  through a callee handing it back, in the caller's own process: a start
-  or a spawn runs its entry where no caller waits on it.
-  """
-  relation param_origin(
-             func: func_id,
-             pos: symbol,
-             caller: func_id,
-             site: instr_id,
-             value: symbol
-           )
-
+  # param_origin.
   rule param_origin(func: g, pos: k, caller: f, site: c, value: v) do
     call_arg_var(id: c, caller: f, callee: g, arg_pos: k, via: "call", var_kind: sk, var: s)
     sk != "param"
@@ -369,17 +338,13 @@ defmodule Argus.Rules.Values do
     param_of(g, k)
   end
 
-  @doc "Every value parameter `pos` of `func` may hold is a param_value."
-  relation param_complete(func: func_id, pos: symbol)
-
+  # param_complete.
   rule param_complete(g, k) do
     param_value(func: g, pos: k)
     not param_unknown(g, k)
   end
 
-  @doc "Every value `caller` hands `callee` at `pos` is an arg_value."
-  relation arg_complete(caller: func_id, callee: func_id, pos: symbol)
-
+  # arg_complete.
   rule arg_complete(f, g, k) do
     arg_value(caller: f, callee: g, pos: k)
     not arg_unknown(f, g, k)
@@ -425,8 +390,7 @@ defmodule Argus.Rules.Values do
 
   output values_overflow, file: "values_overflow.csv"
 
-  relation values_mode(mode: symbol)
-
+  # values_mode.
   rule values_mode("full") do
     values_program("full")
     not values_program("unknown")

@@ -1,8 +1,9 @@
 defmodule Argus.Rules.Clientlib.Imports do
   @moduledoc """
   Standard imports for client analyses: generated Layer-1/2 facts and the staged call
-  graph. Start with `.include "../clientlib/imports.dl"`.
-  `call_edge` is produced once by stage0.dl and reused across analyses;
+  graph. Start with `include Argus.Rules.Clientlib.Imports`.
+  `call_edge` is produced once by stage 0 and reused across analyses
+  (`Argus.Rules.Staged.Stage0` declares it for both);
   Argus.Analysis.run_rules/3 runs that stage. `call_reachable` is derived on demand
   because its full closure can be large.
   Intra-function control flow is computed in Elixir (`Argus.Cfg`) and exposed through
@@ -26,59 +27,17 @@ defmodule Argus.Rules.Clientlib.Imports do
   # each is). Empty without a project: every module is the program's own.
   include Argus.Rules.Project
 
-  @doc "Call graph, derived once by stage0.dl."
-  relation call_edge(caller: func_id, callee: symbol), mode: :mutable
-  input call_edge
+  # The call graph and the other relations stage 0 publishes, each
+  # declared once for the stage and its readers.
+  include Argus.Rules.Staged.Stage0
 
-  @doc """
-  Stage-0 call sites cover project calls, GenServer calls and selected library calls,
-  providing finding anchors without reading remote_call.
-  """
-  relation call_site(
-             id: instr_id,
-             caller: func_id,
-             callee_mod: symbol,
-             callee_func: symbol,
-             arity: number
-           ),
-           mode: :mutable
+  # Which literals each parameter may hold, as the values stage publishes
+  # them. FlowLog prunes them from a program that reads none, and only an
+  # analysis that reads one waits on the stage.
+  include Argus.Rules.Staged.Values
 
-  input call_site
-
-  @doc """
-  Stage-0 as well: call-graph edges with at least one site that is not
-  control-dependent on a branch in the caller.
-  """
-  relation unconditional_call_edge(caller: func_id, callee: symbol), mode: :mutable
-  input unconditional_call_edge
-
-  @doc "The message tag each GenServer.call/cast site sends (stage 0)."
-  relation call_tag(id: instr_id, caller: func_id, kind: symbol, tag: symbol), mode: :mutable
-  input call_tag
-
-  @doc """
-  The shape of the message each call_tag site sends: 0 for the bare
-  atom, N for an N-tuple tagged with it (stage 0).
-  """
-  relation call_tag_arity(id: instr_id, arity: number), mode: :mutable
-  input call_tag_arity
-
-  # Which literals each parameter may hold, derived once by values.dl.
-  include Argus.Rules.Clientlib.StagedValues
-
-  @doc """
-  The function each call handed a fun calls (stage 0, from fun_handed):
-  the caller, the fun, and the callee (`mod:func/arity`).
-  """
-  relation fun_handed_to(caller: func_id, fun: func_id, callee: symbol), mode: :mutable
-  input fun_handed_to
-
-  @doc """
-  The funs a function builds, closures and local captures alike (stage
-  0, from closure_def).
-  """
-  relation fun_built(caller: func_id, fun: func_id), mode: :mutable
-  input fun_built
+  # The rest of what stage 0 publishes (the module says why it is apart).
+  include Argus.Rules.Staged.Stage0Funs
 
   @doc """
   The staged instruction where func calls project function callee. Use it to anchor

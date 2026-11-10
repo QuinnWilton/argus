@@ -17,6 +17,11 @@ defmodule Argus.Rules do
   file for each module, at the path its name gives (`path/1`), each
   `include` an `.include` of the included module's file. `Argus.Dl`
   ships it.
+
+  The relations a stage publishes are declared once, in the modules
+  under `Argus.Rules.Staged`, for the stage that derives them and the
+  programs that read them as facts. Those modules alone have more than
+  one file in the tree (`module/1`).
   """
 
   alias Herbrand.FlowLog.Emit
@@ -100,20 +105,30 @@ defmodule Argus.Rules do
   end
 
   @doc """
-  The rule module a file of the tree is written from: `path/1`'s inverse.
+  The rule module a file of the tree is written from: `path/1`'s
+  inverse. A module that declares shared relations is written once for
+  each way it links (`Herbrand.FlowLog.Emit.files/2`), the others beside
+  its own file and named for a program that reads them; each is that
+  module's.
 
       iex> Argus.Rules.module("analyses/state_machine.dl")
       Argus.Rules.Analyses.StateMachine
+
+      iex> Argus.Rules.module("staged/stage0.for_stage0.dl")
+      Argus.Rules.Staged.Stage0
   """
   @spec module(Path.t()) :: module()
   def module(relative) when is_binary(relative) do
-    parts = relative |> Path.rootname() |> Path.split() |> Enum.map(&Macro.camelize/1)
+    [name | dirs] = relative |> Path.rootname() |> Path.split() |> Enum.reverse()
+    [name | _for_a_program] = String.split(name, ".for_", parts: 2)
+    parts = Enum.map(Enum.reverse([name | dirs]), &Macro.camelize/1)
     Module.concat([__MODULE__ | parts])
   end
 
   @doc """
   The rules as the tree of FlowLog files argus ships: `{path, text}` for
-  every rule module, sorted by path (`Herbrand.FlowLog.Emit.files/2`).
+  every rule module, and for each further way a module of shared
+  relations links, sorted by path (`Herbrand.FlowLog.Emit.files/2`).
   Each file opens with a comment naming the module it was written from.
 
   Raises `Herbrand.Link.Error` when a program does not link; the

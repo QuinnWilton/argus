@@ -20,6 +20,10 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
 
   use Herbrand.Rules
 
+  # task_handled and task_escapes, which the stage publishes, are
+  # declared there and derived here.
+  include Argus.Rules.Staged.PointsTo
+
   @doc "A task process: a start the Task API answers a %Task{} for."
   relation task_process(process: symbol)
 
@@ -46,9 +50,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
     task_handle(x, p)
   end
 
-  @doc "The Task operation at `site` in `func` does `op` to the task `proc`."
-  relation task_handled(func: func_id, site: instr_id, operation: symbol, process: symbol)
-
+  # task_handled.
   rule task_handled(func: f, site: id, operation: op, process: p) do
     task_operation_var(id: id, func: f, operation: op, var_kind: sk, var: s)
     var_points_to(func: f, var_kind: sk, var: s, object: x)
@@ -57,9 +59,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
 
   output task_handled, file: "task_handled.facts"
 
-  @doc "The task's handle goes where value flow does not follow it."
-  relation task_escapes(process: symbol)
-
+  # task_escapes.
   rule task_escapes(p) do
     unmodeled_use(func: f, var_kind: sk, var: s)
     var_points_to(func: f, var_kind: sk, var: s, object: x)

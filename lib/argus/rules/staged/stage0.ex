@@ -1,0 +1,83 @@
+defmodule Argus.Rules.Staged.Stage0 do
+  @moduledoc """
+  The relations stage 0 publishes (`Argus.Rules.Stage0`), each declared
+  once: for the stage, whose rules derive them, and for every program
+  that runs after it and reads them as facts.
+
+  A relation here is `shared: true`, so no module says which of the two
+  a program is. The stage's program derives each and writes it to a
+  `.facts` file; in any other program nothing derives them, and the
+  linker makes each an input read from that file (`Herbrand.Link`).
+  FlowLog prunes the ones a program does not read.
+
+  Only what the stage writes for other programs belongs here: a relation
+  added here is one the stage must derive and output, which the build
+  checks (`Argus.Lints.Closure`).
+
+  The stage publishes two relations more, declared in
+  `Argus.Rules.Staged.Stage0Funs`.
+  """
+
+  use Herbrand.Rules
+
+  @doc """
+  The call graph, derived once by stage 0 and read by every analysis.
+
+  Only call_edge is staged, never its transitive closure: the closure is
+  quadratic in the worst case, and materializing it would trade a cheap
+  fixpoint for an expensive write-then-read on every solve. No
+  shipped analysis takes the closure either: each walks call_edge from
+  the functions it cares about, bounded (clientlib/reach.dl), and
+  `call_reachable` in clientlib/imports.dl is left to clients, which
+  FlowLog prunes from any program that does not read it.
+  """
+  relation call_edge(caller: func_id, callee: symbol), shared: true
+
+  @doc """
+  The instruction-level sites a supervision analysis can anchor a
+  coupling at: calls into functions defined in the project (remote and
+  local), the GenServer.call/cast a function performs itself, and the
+  few library calls a finding anchors at (anchor_api). Derived once in
+  stage 0 for the same reason as call_edge — it keeps `remote_call` and
+  `local_call` out of the input set of analyses that only reason about
+  supervision structure, while their findings still point at the
+  instruction.
+  """
+  relation call_site(
+             id: instr_id,
+             caller: func_id,
+             callee_mod: symbol,
+             callee_func: symbol,
+             arity: number
+           ),
+           shared: true
+
+  @doc """
+  The call-graph edges that run on every path through the caller: at
+  least one site for the pair is not control-dependent on a branch.
+  `conditional_call` and the per-site relations are positional and churn
+  on body edits; this pair set is as stable as call_edge, which is why
+  the "is the path from init conditional?" question is answered in
+  stage 0.
+  """
+  relation unconditional_call_edge(caller: func_id, callee: symbol), shared: true
+
+  @doc """
+  The message tag a GenServer.call/cast site sends: the first element of
+  a tuple, or a bare atom. Derived in stage 0, once, over def_use —
+  reaching definitions, so it is the write that feeds the call rather
+  than the one textually nearest it — and staged as a small, stable
+  relation, so that the analyses attributing dynamic-target calls by tag
+  never read the positional value-flow relations themselves.
+  """
+  relation call_tag(id: instr_id, caller: func_id, kind: symbol, tag: symbol), shared: true
+
+  @doc """
+  The shape of the message a call_tag site sends: 0 for the bare atom,
+  N for an N-tuple whose first element is the tag. A handler clause that
+  takes messages by shape alone (callback_open) takes the request in one
+  shape only: `cmd when is_atom(cmd)` takes `:version`, not
+  `{:version, n}`.
+  """
+  relation call_tag_arity(id: instr_id, arity: number), shared: true
+end

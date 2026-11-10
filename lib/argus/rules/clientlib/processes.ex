@@ -17,15 +17,14 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   use Herbrand.Rules
 
+  # The relations the stage publishes, which the rules here derive: each
+  # is declared there, with what it means, and written beside its rules
+  # in this module's file.
+  include Argus.Rules.Staged.PointsTo
+
   # ── Processes ───────────────────────────────────────────────────────
 
-  @doc """
-  A process running a module's callbacks, identified by an explicit start or a
-  supervisor child spec. The spec can identify the callback module even when its own
-  start call is not visible.
-  """
-  relation server_process(process: symbol, mod: symbol)
-
+  # server_process.
   rule server_process(p, m), do: process_start(process: p, kind: "server", runs: m)
 
   rule server_process(p, m) do
@@ -115,9 +114,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     not return_var(f, "result", c)
   end
 
-  @doc "A process and the start site it comes from."
-  relation instance(process: symbol, base: symbol)
-
+  # instance.
   rule instance(b, b), do: process_start(process: b)
 
   rule instance(i, b) do
@@ -139,20 +136,12 @@ defmodule Argus.Rules.Clientlib.Processes do
     process_start(process: b, kind: "server", runs: m)
   end
 
-  @doc """
-  A supervisor's child, and a process a function keeps for itself: the
-  two a rule about siblings must tell apart. A child is named here alone,
-  `child <supervisor>#<position>`, and every rule about one reads it here:
-  the full and selective stages must name it alike.
-  """
-  relation supervised_process(process: symbol, supervisor: symbol, pos: number)
-
+  # supervised_process: a child is named here alone.
   rule supervised_process("child " <> s <> "#" <> to_string(pos), s, pos) do
     supervisor_child(supervisor: s, position: pos)
   end
 
-  relation private_process(process: symbol, func: func_id, site: instr_id)
-
+  # private_process.
   rule private_process(i, f, c) do
     kept_fresh(site: c, func: f)
     kept_instance(c, i)
@@ -164,9 +153,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     not fresh_return(f, id)
   end
 
-  @doc "Every process the program names."
-  relation process(process: symbol)
-
+  # process.
   rule process(p), do: instance(process: p)
   rule process(p), do: server_process(process: p)
 
@@ -181,9 +168,6 @@ defmodule Argus.Rules.Clientlib.Processes do
   relation param_points_to(func: symbol, pos: symbol, object: symbol)
   relation return_points_to(func: func_id, object: symbol)
   relation field_points_to(term: symbol, field: symbol, object: symbol)
-
-  @doc "A registered name may hold a pid of `proc`."
-  relation named_pid(name: symbol, process: symbol)
 
   @doc "A source, as seen from inside `func`, may point to `x`."
   relation var_points_to(func: symbol, var_kind: symbol, var: symbol, object: symbol)
@@ -1251,19 +1235,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     reads_field(o, sel, x)
   end
 
-  @doc """
-  A call, cast, send, exit, monitor, link, or unlink targeting proc. `site` is the
-  actual use; `anchor` is func's call into a helper, or the site itself. The stage
-  exports calls/casts/sends as process_call and signals as process_signal; signals.dl
-  combines them.
-  """
-  relation process_call(
-             func: func_id,
-             anchor: instr_id,
-             site: instr_id,
-             api_kind: symbol,
-             process: symbol
-           )
+  # process_call: here, every use of a pid, signals among them.
 
   # A target `func` resolves itself.
   rule process_call(func: f, anchor: id, site: id, api_kind: kind, process: p) do
@@ -1340,12 +1312,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     process(p)
   end
 
-  @doc """
-  The call, cast or send at `id` in `func` may target `proc`, whoever
-  supplies it.
-  """
-  relation call_site_target(id: instr_id, func: func_id, api_kind: symbol, process: symbol)
-
+  # call_site_target.
   rule call_site_target(id: id, func: g, api_kind: kind, process: p) do
     process_call(site: id, api_kind: kind, process: p)
     process_call_var(id: id, func: g, api_kind: kind)
@@ -1361,12 +1328,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     call_site_target(id: id, func: g, api_kind: kind, process: p)
   end
 
-  @doc """
-  A synchronous call provably targets its own process, by self() or a name held
-  exclusively by that module's servers. gen exits with calling_self.
-  """
-  relation self_call(func: func_id, site: instr_id)
-
+  # self_call.
   rule self_call(f, id) do
     process_call_var(id: id, func: f, api_kind: "call", var_kind: "self", var: "self")
   end

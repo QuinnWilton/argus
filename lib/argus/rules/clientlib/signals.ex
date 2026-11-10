@@ -11,22 +11,13 @@ defmodule Argus.Rules.Clientlib.Signals do
     process_signal_var(id: id, func: f, signal: kind, var_kind: sk, var: s)
   end
 
-  @doc """
-  Signal kinds (exit, monitor, link, unlink) are not call kinds, so a
-  call's rows are the same with or without these.
-  """
-  relation process_signal(
-             func: func_id,
-             anchor: instr_id,
-             site: instr_id,
-             signal: symbol,
-             process: symbol
-           ),
-           mode: :mutable
+  # The signals the stage publishes, an input here.
+  include Argus.Rules.Staged.PointsToSignals
 
-  input process_signal
-
-  # Resolved when stage inputs are computed (Herbrand M5).
+  # The stage publishes the calls, casts and sends as process_call and
+  # the signals apart (Argus.Rules.Staged.PointsTo). An analysis that asks
+  # about signals reads both as one relation again, so this rule adds to
+  # an input on purpose.
   rule process_call(func: f, anchor: a, site: id, api_kind: signal, process: p),
     extends_input: true do
     process_signal(func: f, anchor: a, site: id, signal: signal, process: p)

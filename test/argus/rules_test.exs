@@ -98,14 +98,63 @@ defmodule Argus.RulesTest do
   describe "the tree" do
     test "holds one file for each rule module, each naming where it was written from" do
       tree = Argus.Rules.tree()
+      paths = Enum.map(tree, &elem(&1, 0))
+      own = Enum.map(Argus.Rules.modules(), &Argus.Rules.path/1)
 
-      assert Enum.map(tree, &elem(&1, 0)) ==
-               Enum.sort(Enum.map(Argus.Rules.modules(), &Argus.Rules.path/1))
+      assert own -- paths == []
+      assert Enum.uniq(paths) == paths
 
       for {relative, text} <- tree do
         module = Argus.Rules.module(relative)
+        assert module in Argus.Rules.modules()
         assert String.starts_with?(text, "// Written from #{inspect(module)} (lib/argus/rules/")
       end
+    end
+
+    test "holds a second file only for a module of shared declarations" do
+      own = MapSet.new(Argus.Rules.modules(), &Argus.Rules.path/1)
+
+      twice =
+        for {relative, _text} <- Argus.Rules.tree(),
+            not MapSet.member?(own, relative),
+            uniq: true,
+            do: Argus.Rules.module(relative)
+
+      # A declaration module is a derived relation's in its stage's
+      # programs and an input's in every other: two texts. Nothing that
+      # includes one is included by both kinds of program, so no other
+      # module has two.
+      assert [_ | _] = twice
+
+      for module <- twice do
+        assert ["Argus", "Rules", "Staged", _] = Module.split(module)
+        assert Enum.all?(module.__herbrand__(:ir).statements, &match?(%{shared: true}, &1))
+      end
+    end
+
+    test "writes a stage's own declarations beside its rules, and a reader's as inputs" do
+      tree = Map.new(Argus.Rules.tree())
+
+      assert tree["staged/stage0.dl"] =~
+               ".decl call_edge(caller: func_id, callee: symbol) mutable\n.input call_edge\n"
+
+      refute tree["staged/stage0.for_stage0.dl"] =~ ".decl"
+      assert tree["stage0.dl"] =~ ~s(.include "staged/stage0.for_stage0.dl"\n)
+      assert tree["clientlib/imports.dl"] =~ ~s(.include "../staged/stage0.dl"\n)
+
+      # The call graph's rules are a fragment a program of a caller's own
+      # includes under its own declaration: the stage declares the
+      # relation before including them.
+      assert tree["stage0.dl"] =~
+               ".decl call_edge(caller: func_id, callee: symbol)\n" <>
+                 ~s(.include "clientlib/callgraph_rules.dl"\n)
+
+      refute tree["clientlib/callgraph_rules.dl"] =~ ".decl"
+
+      # A module that includes the declarations holds each beside the
+      # rules that derive it.
+      assert tree["clientlib/processes.dl"] =~
+               ".decl server_process(process: symbol, mod: symbol)\n\nserver_process(p, m) :-"
     end
 
     test "spells each include relative to the file that holds it" do

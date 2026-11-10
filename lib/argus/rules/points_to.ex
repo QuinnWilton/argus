@@ -7,7 +7,7 @@ defmodule Argus.Rules.PointsTo do
   over TermFlow's per-function summaries, and on a large program most of
   what a solve costs, the same rows for every analysis that asks. Like
   stage 0 (stage0.dl), this derives them once, and the analyses read the
-  result as facts (clientlib/staged_processes.dl).
+  result as facts (`Argus.Rules.Staged.PointsTo` declares them for both).
 
   It runs after stage 0, whose call graph it reads, into the same facts
   directory, and writes only what an analysis reads: the processes, the
@@ -31,6 +31,11 @@ defmodule Argus.Rules.PointsTo do
   """
 
   use Herbrand.Rules
+
+  # What the stage publishes: each relation is declared, with what it
+  # means, there, and derived and written here and in the modules below.
+  include Argus.Rules.Staged.PointsTo
+  include Argus.Rules.Staged.PointsToSignals
 
   include Argus.Rules.Clientlib.Imports
   include Argus.Rules.Clientlib.Behaviours
@@ -99,14 +104,7 @@ defmodule Argus.Rules.PointsTo do
 
   output points_to_overflow, file: "points_to_overflow.csv"
 
-  @doc """
-  Which stage wrote the relations below, staged beside them: a result
-  read back from a store says how it was made. The hub objects the
-  selective and field-insensitive stages resolved field-insensitively go
-  beside it too (none in the full stage).
-  """
-  relation points_to_mode(mode: symbol)
-
+  # points_to_mode.
   rule points_to_mode("full") do
     stage_mode("full")
     not stage_mode("selective")
@@ -133,7 +131,9 @@ defmodule Argus.Rules.PointsTo do
 
   @doc """
   The calls, casts and sends, and apart from them the exit signals,
-  monitors and links, which only signals.dl reads.
+  monitors and links, which only signals.dl reads. Written to
+  `process_call.facts`: an analysis reads these rows as `process_call`
+  (`Argus.Rules.Staged.PointsTo` says why the name differs here).
   """
   relation staged_process_call(
              func: func_id,
@@ -150,14 +150,7 @@ defmodule Argus.Rules.PointsTo do
 
   output staged_process_call, file: "process_call.facts"
 
-  relation process_signal(
-             func: func_id,
-             anchor: instr_id,
-             site: instr_id,
-             signal: symbol,
-             process: symbol
-           )
-
+  # process_signal.
   rule process_signal(func: f, anchor: a, site: id, signal: kind, process: p) do
     process_call(func: f, anchor: a, site: id, api_kind: kind, process: p)
     process_signal_var(id: id, signal: kind)
@@ -165,17 +158,7 @@ defmodule Argus.Rules.PointsTo do
 
   output process_signal, file: "process_signal.facts"
 
-  @doc """
-  The processes a handler hands a call as its first argument (shutdown's
-  stops), and the tables an :ets operation names (tables.dl): what a
-  variable may point to, for the variables the analyses ask about.
-  Staged for those alone, since a variable no rule asks about is most of
-  the program, and the points-to of an arbitrary one is what the stage
-  otherwise never needs; a rule that asks about other variables adds
-  them here.
-  """
-  relation var_process(func: func_id, var_kind: symbol, var: symbol, process: symbol)
-
+  # var_process.
   rule var_process(func: h, var_kind: sk, var: s, process: p) do
     handler_function(func: h)
     call_arg_var(caller: h, arg_pos: "0", via: "call", var_kind: sk, var: s)
@@ -193,8 +176,7 @@ defmodule Argus.Rules.PointsTo do
 
   output var_process, file: "var_process.facts"
 
-  relation var_table(func: func_id, var_kind: symbol, var: symbol, table: symbol)
-
+  # var_table.
   rule var_table(func: f, var_kind: sk, var: s, table: t) do
     table_use(func: f, var_kind: sk, var: s)
     var_points_to(func: f, var_kind: sk, var: s, object: t)
@@ -211,19 +193,7 @@ defmodule Argus.Rules.PointsTo do
 
   output var_table, file: "var_table.facts"
 
-  @doc """
-  A table the process that made it keeps in its dictionary, whose
-  reference never leaves that process: no term holds it (a message, a
-  server's state, a reply, a start's argument are all terms), no start,
-  spawn or closure another process runs is handed it. Each process that
-  runs the code makes and keeps a table of its own, so no other process
-  can reach the one a process keeps (tables.dl reads it as private to
-  its process). A reference handed to code outside the program (stored
-  in another table, in :persistent_term, returned to an outside caller)
-  is not seen, and ets.dl's give_away is asked apart, in tables.dl.
-  """
-  relation kept_in_dictionary(table: symbol)
-
+  # kept_in_dictionary.
   rule kept_in_dictionary(t) do
     dictionary_put(func: g, var_kind: sk, var: s)
     var_points_to(func: g, var_kind: sk, var: s, object: t)
@@ -255,14 +225,7 @@ defmodule Argus.Rules.PointsTo do
 
   output kept_in_dictionary, file: "kept_in_dictionary.facts"
 
-  @doc """
-  The tables the selective stage resolved field-insensitively (hub
-  objects): its var_table rows for them are a superset, which a rule
-  that needs the table an operation surely names must not take as one
-  (tables.dl). None in the full stage.
-  """
-  relation approximated_table(table: symbol)
-
+  # approximated_table.
   rule approximated_table(t) do
     hub_object(t)
     table_allocation(table: t)
@@ -270,14 +233,7 @@ defmodule Argus.Rules.PointsTo do
 
   output approximated_table, file: "approximated_table.facts"
 
-  @doc """
-  The processes the selective or field-insensitive stage resolved
-  field-insensitively: their targets are a superset (hub_objects.dl),
-  each a process a call, send or signal may reach, not one it surely
-  does. None in the full stage.
-  """
-  relation approximated_process(process: symbol)
-
+  # approximated_process.
   rule approximated_process(p) do
     hub_object(p)
     process(p)
