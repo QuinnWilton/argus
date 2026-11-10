@@ -78,13 +78,81 @@ defmodule Herbrand.Test.Plan do
 
   @doc """
   A plan as one digest: the SHA-256, in hex, of the decoded plan written
-  again as JSON with every object's keys in order and no space. Two
-  plans have one digest exactly when they are equal as values, whatever
-  order the engine wrote their keys in.
+  again as JSON with every object's keys in order and no space, its
+  inputs and outputs in a fixed order (`ordered/1`). Two plans have one
+  digest exactly when they are equal as values up to the order the
+  program declares its inputs and outputs in, whatever order the engine
+  wrote their keys in.
   """
   @spec digest(term()) :: String.t()
   def digest(plan) do
-    :sha256 |> :crypto.hash(canonical(plan)) |> Base.encode16(case: :lower)
+    :sha256 |> :crypto.hash(canonical(ordered(plan))) |> Base.encode16(case: :lower)
+  end
+
+  @doc """
+  A plan with its inputs and outputs in an order of their own, not the
+  one the program declares them in: the plan's by their relations'
+  fingerprints, the host's by name, and the two lists of positions that
+  tie a host relation to the plan's rewritten to say the same thing.
+
+  FlowLog lists a program's inputs and outputs in the order they are
+  declared, and the engine keeps them so, but no row depends on it.
+  What it keeps (`Prepared` in `native/flowlog/tool/src/generic.rs`) is
+  the host's inputs and outputs, the plan's, and `input_index` and
+  `output_order`, each host relation's position among the plan's. Those
+  two are the only positions into the lists: a step of the plan names a
+  collection by its fingerprint, and the host names an input by its
+  name. So a program whose declarations were moved about has the plan
+  it had, in another order, and this is the same value for both.
+
+  Anything that is not such a plan is left as it is. One that is, and
+  whose positions do not fit its lists, raises: it is not a plan this
+  knows how to read.
+  """
+  @spec ordered(term()) :: term()
+  def ordered(
+        %{
+          "inputs" => inputs,
+          "outputs" => outputs,
+          "input_index" => input_index,
+          "output_order" => output_order,
+          "plan" => %{"inputs" => planned_inputs, "outputs" => planned_outputs} = plan
+        } = prepared
+      ) do
+    {planned_inputs, inputs, input_index} = reorder(planned_inputs, inputs, input_index)
+    {planned_outputs, outputs, output_order} = reorder(planned_outputs, outputs, output_order)
+
+    %{
+      prepared
+      | "inputs" => inputs,
+        "outputs" => outputs,
+        "input_index" => input_index,
+        "output_order" => output_order,
+        "plan" => %{plan | "inputs" => planned_inputs, "outputs" => planned_outputs}
+    }
+  end
+
+  def ordered(other), do: other
+
+  # The plan's relations by fingerprint and the host's by name, with
+  # each host relation's position among the plan's as they now stand.
+  defp reorder(planned, hosted, positions)
+       when is_list(planned) and is_list(hosted) and length(hosted) == length(positions) do
+    indexed = Enum.with_index(planned)
+    sorted = Enum.sort_by(indexed, fn {%{"relation" => fingerprint}, _was} -> fingerprint end)
+    now = for {{_relation, was}, at} <- Enum.with_index(sorted), into: %{}, do: {was, at}
+
+    if length(Enum.uniq_by(planned, & &1["relation"])) != length(planned) do
+      raise ArgumentError, "a plan lists one relation twice"
+    end
+
+    {hosted, positions} =
+      hosted
+      |> Enum.zip(Enum.map(positions, &Map.fetch!(now, &1)))
+      |> Enum.sort_by(fn {%{"name" => name}, _at} -> name end)
+      |> Enum.unzip()
+
+    {Enum.map(sorted, &elem(&1, 0)), hosted, positions}
   end
 
   defp canonical(map) when is_map(map) do
