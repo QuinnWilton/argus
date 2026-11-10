@@ -111,6 +111,24 @@ defmodule Herbrand.Test.Surface do
   end
 
   @doc """
+  The program without what only a rule module says: a relation declared
+  for programs outside the project (`library: true`) and a rule that
+  means to derive an input (`extends_input: true`). FlowLog's text has
+  no word for either, so a file never parses to one.
+  """
+  @spec unmarked(IR.Program.t()) :: IR.Program.t()
+  def unmarked(%IR.Program{statements: statements} = program),
+    do: %{program | statements: Enum.map(statements, &unmarked_statement/1)}
+
+  defp unmarked_statement(%IR.Relation{} = relation), do: %{relation | library: false}
+  defp unmarked_statement(%IR.Rule{} = rule), do: %{rule | extends_input: false}
+
+  defp unmarked_statement(%IR.Component{body: body} = component),
+    do: %{component | body: Enum.map(body, &unmarked_statement/1)}
+
+  defp unmarked_statement(other), do: other
+
+  @doc """
   The program without the components nothing instantiates: one an
   instance is made of stays, and what those inherit and instantiate in
   turn. FlowLog reads the rest and makes nothing of it; the linker leaves

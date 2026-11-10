@@ -51,9 +51,10 @@ defmodule Herbrand.Check do
     * `H050` — a variable used once in a rule;
     * `H051` — a relation that no output depends on and that is not an
       input (across a project's programs, only one that no program
-      reads: `project/1`);
+      reads: `project/1`), unless it is declared `library: true`: a
+      relation kept for programs outside the project to read;
     * `H052` — a rule that derives an input relation, which FlowLog
-      accepts.
+      accepts, unless the rule says it means to (`extends_input: true`).
 
   ## Codes that only linking gives
 
@@ -577,6 +578,8 @@ defmodule Herbrand.Check do
   end
 
   defp rewritten(rule, origin, env, broken, ctx) do
+    extends? = rule.extends_input
+
     rule
     |> Normal.expand()
     |> Enum.map_reduce([], fn normal, faults ->
@@ -585,10 +588,10 @@ defmodule Herbrand.Check do
       with false <- touches?(normal, broken),
            {:ok, substituted} <- Normal.substitute(normal),
            :ok <- Types.check_rule(substituted, env) do
-        {%{rule: substituted, origin: origin, ok?: true}, faults}
+        {%{rule: substituted, origin: origin, ok?: true, extends?: extends?}, faults}
       else
         true ->
-          {%{rule: normal, origin: origin, ok?: false}, faults}
+          {%{rule: normal, origin: origin, ok?: false, extends?: extends?}, faults}
 
         {:error, {:computed_in_atom, var, path}} ->
           fault = %{
@@ -602,11 +605,11 @@ defmodule Herbrand.Check do
             help: "bind `#{var}` with a positive atom, or compare the column after reading it"
           }
 
-          {%{rule: normal, origin: origin, ok?: false},
+          {%{rule: normal, origin: origin, ok?: false, extends?: extends?},
            [diagnostic(:error, fault, origin, ctx) | faults]}
 
         {:error, fault} ->
-          {%{rule: normal, origin: origin, ok?: false},
+          {%{rule: normal, origin: origin, ok?: false, extends?: extends?},
            [diagnostic(:error, fault, origin, ctx) | faults]}
       end
     end)
@@ -1028,9 +1031,11 @@ defmodule Herbrand.Check do
   defp counted_vars(%IR.Cast{expr: inner}), do: counted_vars(inner)
   defp counted_vars(_other), do: []
 
-  # A declaration no output depends on in any instance it is made in.
+  # A declaration no output depends on in any instance it is made in. A
+  # library relation is declared to be read from outside.
   defp unreached(state, declared, ctx) do
     declared
+    |> Enum.reject(& &1.library)
     |> Enum.group_by(& &1.id)
     |> Enum.filter(fn {_id, made} ->
       Enum.all?(made, fn relation ->
@@ -1054,7 +1059,7 @@ defmodule Herbrand.Check do
   end
 
   defp derived_inputs(state, ctx) do
-    for {_index, %{rule: rule, origin: origin}} <- state.entries,
+    for {_index, %{rule: rule, origin: origin, extends?: false}} <- state.entries,
         is_map_key(state.io.inputs, rule.relation),
         relation = Map.fetch!(state.relations, rule.relation) do
       fault = %{
@@ -1064,7 +1069,8 @@ defmodule Herbrand.Check do
         labels: [{{relation.origin, [], relation.name}, "declared as an input here"}],
         notes: [
           "FlowLog accepts it: the relation holds the rows it is given and the rows derived"
-        ]
+        ],
+        help: "if that is meant, say so: `rule #{relation.name}(...), extends_input: true do`"
       }
 
       diagnostic(:warning, fault, origin, ctx)

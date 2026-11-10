@@ -285,6 +285,7 @@ defmodule Herbrand.Program do
               name: String.t(),
               fields: [IR.Field.t()],
               mode: IR.mode() | nil,
+              library: boolean(),
               id: IR.id(),
               via: [IR.id()]
             }
@@ -483,8 +484,17 @@ defmodule Herbrand.Program do
     instances = top_instances(statements)
 
     Enum.reduce(indexed, state, fn
-      {%IR.Relation{name: name, fields: fields, mode: mode}, index}, state ->
-        relation = %{key: key(name), name: name, fields: fields, mode: mode, id: [index], via: []}
+      {%IR.Relation{name: name, fields: fields, mode: mode, library: library}, index}, state ->
+        relation = %{
+          key: key(name),
+          name: name,
+          fields: fields,
+          mode: mode,
+          library: library,
+          id: [index],
+          via: []
+        }
+
         %{state | top: [relation | state.top]}
 
       {%IR.Init{} = init, index}, state ->
@@ -613,11 +623,22 @@ defmodule Herbrand.Program do
       end
 
     state =
-      for {%IR.Relation{name: name, fields: fields, mode: mode}, id} <- members, reduce: state do
+      for {%IR.Relation{name: name, fields: fields, mode: mode, library: library}, id} <- members,
+          reduce: state do
         state ->
           name = qualify(prefix, name)
           fields = Enum.map(fields, &%{&1 | type: scoped_column(&1.type, scope)})
-          relation = %{key: key(name), name: name, fields: fields, mode: mode, id: id, via: via}
+
+          relation = %{
+            key: key(name),
+            name: name,
+            fields: fields,
+            mode: mode,
+            library: library,
+            id: id,
+            via: via
+          }
+
           %{state | instantiated: [relation | state.instantiated]}
       end
 

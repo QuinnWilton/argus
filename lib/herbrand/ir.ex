@@ -162,15 +162,19 @@ defmodule Herbrand.IR do
   defmodule Relation do
     @moduledoc """
     A relation declaration (`.decl`). `mode` is how an input relation may
-    change, or `nil` when the declaration does not say.
+    change, or `nil` when the declaration does not say. `library` says
+    the relation is declared for programs other than the project's own to
+    read, so that no program of the project reading it is not a fault;
+    FlowLog's text has no word for it.
     """
     @enforce_keys [:name, :fields]
-    defstruct [:name, :fields, mode: nil]
+    defstruct [:name, :fields, mode: nil, library: false]
 
     @type t :: %__MODULE__{
             name: String.t(),
             fields: [Herbrand.IR.Field.t()],
-            mode: Herbrand.IR.mode() | nil
+            mode: Herbrand.IR.mode() | nil,
+            library: boolean()
           }
   end
 
@@ -193,14 +197,16 @@ defmodule Herbrand.IR do
   defmodule Rule do
     @moduledoc """
     A rule: one or more heads, each derived from the body, a conjunction of
-    literals.
+    literals. `extends_input` says the rule derives rows of an input
+    relation on purpose; FlowLog's text has no word for it.
     """
     @enforce_keys [:heads, :body]
-    defstruct [:heads, :body]
+    defstruct [:heads, :body, extends_input: false]
 
     @type t :: %__MODULE__{
             heads: [Herbrand.IR.Atom.t(), ...],
-            body: [Herbrand.IR.literal(), ...]
+            body: [Herbrand.IR.literal(), ...],
+            extends_input: boolean()
           }
   end
 

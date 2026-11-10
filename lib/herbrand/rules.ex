@@ -48,8 +48,11 @@ defmodule Herbrand.Rules do
       `number`, `int64` and FlowLog's other primitives, a declared type's
       name, or `record(field: type, ...)`; a lattice column is
       `min(type)` or `max(type)`. `mode: :mutable` (or `:static`,
-      `:append`) says how an input changes. An `@doc` just before it is
-      the relation's, not a function's.
+      `:append`) says how an input changes. `library: true` says the
+      relation is vocabulary for programs outside the project (tests, a
+      user's own program): the project's check does not report that no
+      output depends on it. An `@doc` just before it is the relation's,
+      not a function's.
     * `type Name :: record(field: type, ...)` — a named type. A name is
       written as the program declares it: `EtsTable`, or `ets_table`.
       `type func_id :: subtype(symbol)` declares a nominal subtype: the
@@ -60,7 +63,9 @@ defmodule Herbrand.Rules do
       `limit name, rows`.
     * `rule head do ... end` — one body literal per line. `rule head, do:
       literal` for a one-line body, `rule [head, head] do ... end` for
-      several heads.
+      several heads. `rule head, extends_input: true do ... end` says the
+      rule adds rows to an input relation on purpose, which is otherwise
+      a warning; say why in a comment above it.
     * `fact name(args)`, and `facts name: [{...}, {...}]` for consecutive
       rows of one relation. Both are the same facts in the same order.
     * `component Name do ... end` and `component Name, extends: Parent do
@@ -116,6 +121,7 @@ defmodule Herbrand.Rules do
     output: 2,
     limit: 2,
     rule: 2,
+    rule: 3,
     fact: 1,
     facts: 1,
     component: 2,
@@ -257,23 +263,25 @@ defmodule Herbrand.Rules do
 
   @doc """
   Declares a relation: `relation name(field: type, ...)`, with `mode:
-  :mutable` for an input that changes between solves.
+  :mutable` for an input that changes between solves, and `library:
+  true` for one declared for programs outside the project to read.
   """
   defmacro relation(declaration, opts \\ []) do
     env = __CALLER__
 
-    mode =
-      case opts do
-        [] ->
-          nil
-
-        [mode: mode] when mode in [:mutable, :static, :append] ->
-          mode
-
-        other ->
+    {mode, library?} =
+      with true <- Keyword.keyword?(opts),
+           [] <- Keyword.keys(opts) -- [:mode, :library],
+           true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
+           mode when mode in [nil, :mutable, :static, :append] <- Keyword.get(opts, :mode),
+           library? when is_boolean(library?) <- Keyword.get(opts, :library, false) do
+        {mode, library?}
+      else
+        _other ->
           fail(
             env,
-            "a relation's only option is `mode: :mutable`, `:static` or `:append`, not `#{Macro.to_string(other)}`"
+            "a relation's options are `mode: :mutable` (or `:static`, `:append`) and " <>
+              "`library: true`, not `#{Macro.to_string(opts)}`"
           )
       end
 
@@ -296,7 +304,9 @@ defmodule Herbrand.Rules do
               fail(env, "the columns of `#{name}` are written `field: type`")
           end
 
-        push(%IR.Relation{name: name, fields: fields, mode: mode}, env, doc: true)
+        push(%IR.Relation{name: name, fields: fields, mode: mode, library: library?}, env,
+          doc: true
+        )
 
       other ->
         fail(
@@ -444,8 +454,37 @@ defmodule Herbrand.Rules do
   States a rule: `rule head do ... end` with one body literal per line,
   `rule head, do: literal`, or `rule [head, head] do ... end`.
   """
-  defmacro rule(heads, do: body) do
-    env = __CALLER__
+  defmacro rule(heads, do: body), do: rule(heads, false, body, __CALLER__)
+
+  defmacro rule(heads, extends_input: extends?, do: body) when is_boolean(extends?),
+    do: rule(heads, extends?, body, __CALLER__)
+
+  defmacro rule(_heads, other) do
+    fail(
+      __CALLER__,
+      "a rule is written `rule head do ... end`, not with `#{Macro.to_string(other)}`"
+    )
+  end
+
+  @doc """
+  States a rule that derives rows of an input relation on purpose:
+  `rule head, extends_input: true do ... end`, or in one line `rule head,
+  extends_input: true, do: literal`.
+  """
+  defmacro rule(heads, opts, do: body) do
+    case opts do
+      [extends_input: extends?] when is_boolean(extends?) ->
+        rule(heads, extends?, body, __CALLER__)
+
+      other ->
+        fail(
+          __CALLER__,
+          "a rule's only option is `extends_input: true`, not `#{Macro.to_string(other)}`"
+        )
+    end
+  end
+
+  defp rule(heads, extends_input?, body, env) do
     line = env.line
     heads = if is_list(heads), do: heads, else: [heads]
     if heads == [], do: fail(env, "a rule has at least one head")
@@ -469,16 +508,9 @@ defmodule Herbrand.Rules do
       end
 
     {body, trees} = Enum.unzip(literals)
-    rule = %IR.Rule{heads: heads, body: body}
+    rule = %IR.Rule{heads: heads, body: body, extends_input: extends_input?}
     check_rule(rule, env)
     push(rule, env, lines: [{[], line} | head_lines] ++ literal_lines(trees, []))
-  end
-
-  defmacro rule(_heads, other) do
-    fail(
-      __CALLER__,
-      "a rule is written `rule head do ... end`, not with `#{Macro.to_string(other)}`"
-    )
   end
 
   # The lines of a body's literals by their path under the rule, as the

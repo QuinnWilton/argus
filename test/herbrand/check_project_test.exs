@@ -48,6 +48,28 @@ defmodule Herbrand.CheckProjectTest do
     output out
   end
 
+  defmodule Exported do
+    use Herbrand.Rules
+
+    include Herbrand.CheckProjectTest.Lib
+
+    @doc "Kept for a program outside this project."
+    relation dead_ends(node: symbol), library: true
+
+    rule dead_ends(n) do
+      sinks(n)
+      not sources(n)
+    end
+
+    relation out(node: symbol)
+    rule out(n), do: loops(n)
+    output out
+
+    # The edges both ways, as a caller of this module reads them.
+    rule edge(t, f), extends_input: true, do: edge(f, t)
+    rule edge(n, n), do: out(n)
+  end
+
   defp checked(entries) do
     for entry <- entries, into: %{} do
       linked = Link.trace!(entry)
@@ -73,6 +95,27 @@ defmodule Herbrand.CheckProjectTest do
     # `loops` is read by neither, and `aside` is the first program's own.
     assert unreached(found[Sources]) == ~w[loops aside]
     assert unreached(found[Sinks]) == ~w[loops]
+  end
+
+  test "a library relation is unread on purpose, in one program and in the project" do
+    checked = checked([Exported])
+    {_modules, diagnostics} = checked[Exported]
+
+    refute "dead_ends" in unreached(diagnostics)
+    refute "dead_ends" in unreached(Check.project(checked)[Exported])
+  end
+
+  test "a rule that says it extends an input is not warned of, and another still is" do
+    {_modules, diagnostics} = checked([Exported])[Exported]
+
+    assert [%{code: "H052", span: %{line: line}, help: help}] =
+             Enum.filter(diagnostics, &(&1.code == "H052"))
+
+    assert help =~ "extends_input: true"
+
+    # The warning is of the rule that does not say so.
+    assert __ENV__.file |> File.read!() |> String.split("\n") |> Enum.at(line - 1) =~
+             "rule edge(n, n), do: out(n)"
   end
 
   test "nothing else is dropped, and a program that linked no module has no say" do

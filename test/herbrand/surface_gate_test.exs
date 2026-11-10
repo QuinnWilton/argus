@@ -37,6 +37,10 @@ defmodule Herbrand.SurfaceGateTest do
   defp printed_module(relative), do: Surface.printed_module(relative)
   defp without_unused_components(program), do: Surface.without_unused_components(program)
 
+  defp unmarked(module) do
+    with {:ok, linked} <- Link.link(module), do: {:ok, Surface.unmarked(linked)}
+  end
+
   setup_all do
     Surface.compiled()
   end
@@ -107,7 +111,8 @@ defmodule Herbrand.SurfaceGateTest do
     assert failures(fn name, path ->
              expected = without_unused_components(Parser.parse_file!(path).program)
 
-             case Link.link(entry_module(name)) do
+             # A file holds what FlowLog reads, which a module's marks are not.
+             case unmarked(entry_module(name)) do
                {:ok, ^expected} -> :ok
                {:ok, linked} -> {:differs, first_difference(linked, expected)}
                {:error, error} -> {:error, Exception.message(error)}
@@ -117,7 +122,7 @@ defmodule Herbrand.SurfaceGateTest do
 
   test "each program printed back links to the program its committed modules link to" do
     assert failures(fn name, _path ->
-             expected = Link.link!(entry_module(name))
+             {:ok, expected} = unmarked(entry_module(name))
 
              case Link.link(printed_module(name)) do
                {:ok, ^expected} -> :ok

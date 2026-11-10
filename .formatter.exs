@@ -14,6 +14,7 @@
     output: 2,
     limit: 2,
     rule: 2,
+    rule: 3,
     fact: 1,
     facts: 1,
     component: 2,

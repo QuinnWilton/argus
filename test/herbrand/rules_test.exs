@@ -615,7 +615,10 @@ defmodule Herbrand.RulesTest do
       assert compile_error("fact a(x)") =~ "holds constants only"
       assert compile_error("facts a: [1]") =~ "a row of `a` is a tuple"
       assert compile_error("relation a(symbol)") =~ "written `field: type`"
-      assert compile_error("relation a(f: symbol), mode: :sometimes") =~ "only option"
+
+      assert compile_error("relation a(f: symbol), mode: :sometimes") =~
+               "a relation's options are"
+
       assert compile_error("relation a(f: min(Pair, 2))") =~ "expected a type's name"
       assert compile_error("type number :: record(a: symbol)") =~ "primitive"
       assert compile_error("output a, to: 1") =~ "only option"
