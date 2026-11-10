@@ -1,0 +1,661 @@
+defmodule Herbrand.Reference.Error do
+  @moduledoc """
+  A program or its inputs that the reference engine cannot solve: what
+  kind of fault, and a message that says it.
+
+    * `:unchecked` — `Herbrand.Check` refuses the program
+      (`diagnostics` holds what it found);
+    * `:unresolved` — a name that resolves to no declaration, or to two;
+    * `:unknown_type` — a column or a cast names no type;
+    * `:unstratified` — a negation or an aggregate inside its own
+      recursion;
+    * `:unsafe` — a rule with a variable nothing binds;
+    * `:unsupported` — a feature the reference does not hold (floats,
+      `mean`, `hash`, `ord`, external functions);
+    * `:bad_input` — rows for a relation that is no input of the
+      program, or a row that is not of its relation's columns;
+    * `:missing_input` — no rows given for an input an output depends
+      on;
+    * `:no_fixpoint` — a recursion through a lattice that never settles.
+  """
+
+  defexception [:kind, :message, diagnostics: []]
+
+  @type kind ::
+          :unchecked
+          | :unresolved
+          | :unknown_type
+          | :unstratified
+          | :unsafe
+          | :unsupported
+          | :bad_input
+          | :missing_input
+          | :no_fixpoint
+
+  @type t :: %__MODULE__{
+          kind: kind(),
+          message: String.t(),
+          diagnostics: [Herbrand.Diagnostic.t()]
+        }
+end
+
+defmodule Herbrand.Reference do
+  @moduledoc """
+  The reference engine: an evaluator of `Herbrand.IR` that is the
+  written semantics (`docs/herbrand/semantics.md`) made to run.
+
+  It is the oracle other engines are held to, so it is written to be
+  read, not to be fast: relations are maps, a rule is a loop over
+  bindings, and nothing is kept between solves. `solve/3` takes a whole
+  program and every input's rows, and answers every output's.
+
+  ## What it accepts
+
+  Everything `Herbrand.Check` accepts but floats, `mean`, `hash`, `ord`
+  and external functions: components and instances
+  (`Herbrand.Pass.Instantiate`), tuples, nominal types, `min` and `max`
+  lattice columns, aggregates, negation, disjunction, several heads,
+  head expressions, facts and limits.
+
+  ## How it solves
+
+  The program's relations are put in strata (`Herbrand.Reference.Plan`)
+  and each stratum is solved in turn, in rounds.
+
+  The `:naive` mode is the semantics as written. A round evaluates every
+  rule of the stratum over the relations of the round before, and its
+  relations are the stratum's seeds and what the rules derived, lattice
+  relations merged per key. The stratum is solved at the first round
+  that equals the one before it. A recursion through a lattice that
+  comes back to an earlier round instead is `:no_fixpoint`.
+
+  The `:semi_naive` mode is the same loop over a smaller delta. A rule
+  is evaluated once for each of its atoms that reads the stratum, with
+  that atom reading only the rows the last round added, and a round's
+  rows are added to the relations. In the naive mode the delta is every
+  row. A stratum with no lattice relation is solved when a round adds
+  nothing, and that is the naive mode's answer.
+
+  A lattice relation holds one row for each value of its other columns:
+  adding a row whose lattice value is better replaces the one held.
+  What an earlier round derived from the replaced row stays, which the
+  semantics do not allow unless the final rows derive it too. So a
+  recursion through a lattice is finished by naive rounds, started from
+  where adding left off.
+
+  Where every read of a lattice value in its own recursion is monotone
+  (`docs/herbrand/semantics.md`), both modes reach the same relations.
+  Where one is not, a program can have more than one set of relations
+  that its rules derive from themselves, and the semi-naive mode is not
+  proved to settle on the one that rounds from the seeds reach. The
+  naive mode is the definition.
+
+  ## Limits
+
+  A relation a rule derives and the program holds to a number of rows
+  (`Herbrand.IR.Limit`) stops the solve as it outgrows them:
+  `{:limit, exceeded}`, with no output.
+  """
+
+  alias Herbrand.Check
+  alias Herbrand.IR
+  alias Herbrand.Reference.Error
+  alias Herbrand.Reference.Plan
+  alias Herbrand.Reference.Value
+
+  @typedoc "One row: a value for each column."
+  @type row :: [Value.t()]
+
+  @typedoc "Rows by relation, named as the program declares them."
+  @type rows :: %{String.t() => [row()]}
+
+  @typedoc "A relation that outgrew its limit: it held `rows` when the solve stopped."
+  @type exceeded :: %{relation: String.t(), limit: non_neg_integer(), rows: pos_integer()}
+
+  @typedoc """
+  Options of `solve/3`:
+
+    * `:mode` — `:semi_naive` (the default) or `:naive`;
+    * `:overflow` — `:no_row` (the default, and the semantics) or
+      `:wrap`, which computes as FlowLog does today;
+    * `:relations` — `:outputs` (the default) to answer the program's
+      outputs, or `:all` for every relation an output depends on;
+    * `:check` — whether to refuse a program `Herbrand.Check` finds an
+      error in (default `true`).
+  """
+  @type option ::
+          {:mode, :semi_naive | :naive}
+          | {:overflow, Value.overflow()}
+          | {:relations, :outputs | :all}
+          | {:check, boolean()}
+
+  @doc """
+  Solves `program` over `inputs`: each output's rows, sorted.
+
+  `inputs` holds every input relation's rows by the relation's name.
+  An input no output depends on may be left out, and is not read.
+
+  A limit reached is not an error: it is the program's own answer about
+  its inputs, `{:limit, exceeded}`.
+  """
+  @spec solve(IR.Program.t(), rows(), [option()]) ::
+          {:ok, rows()} | {:limit, exceeded()} | {:error, Error.t()}
+  def solve(%IR.Program{} = program, inputs, opts \\ []) when is_map(inputs) do
+    ctx = %{
+      naive: Keyword.get(opts, :mode, :semi_naive) == :naive,
+      overflow: Keyword.get(opts, :overflow, :no_row)
+    }
+
+    if Keyword.get(opts, :check, true), do: check!(program)
+    plan = Plan.build(program)
+    db = load(plan, inputs)
+
+    case Enum.reduce_while(plan.strata, db, &stratum(&1, &2, plan, ctx)) do
+      {:limit, exceeded} ->
+        {:limit, exceeded}
+
+      db ->
+        named =
+          case Keyword.get(opts, :relations, :outputs) do
+            :outputs -> plan.outputs
+            :all -> for {key, relation} <- plan.relations, do: {relation.name, key}
+          end
+
+        {:ok,
+         Map.new(named, fn {name, key} -> {name, db[key].rows |> Map.keys() |> Enum.sort()} end)}
+    end
+  rescue
+    error in Error -> {:error, error}
+  end
+
+  defp check!(program) do
+    errors =
+      program |> Check.check(interface: false) |> Enum.filter(&Herbrand.Diagnostic.error?/1)
+
+    if errors != [] do
+      raise Error,
+        kind: :unchecked,
+        diagnostics: errors,
+        message: "the program does not check: " <> Enum.map_join(errors, "; ", & &1.message)
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Relations
+  # ---------------------------------------------------------------------------
+
+  # A relation's rows, and the same rows by the values of each set of
+  # columns some rule finds them by. A lattice relation's rows are also
+  # held by their other columns.
+  defp empty(relation, indexes) do
+    %{
+      rows: %{},
+      indexes: Map.new(indexes, &{&1, %{}}),
+      lattice: relation.lattice,
+      best: %{}
+    }
+  end
+
+  defp load(plan, inputs) do
+    by_key = Map.new(inputs, fn {name, rows} -> {String.downcase(name), {name, rows}} end)
+
+    # An input no output depends on is not in the plan, and its rows are
+    # not read: only rows for what is no input at all are refused.
+    for {key, {name, _rows}} <- by_key, key not in plan.inputs do
+      raise Error, kind: :bad_input, message: "rows are given for `#{name}`, which is no input"
+    end
+
+    Map.new(plan.relations, fn {key, relation} ->
+      given =
+        case {relation.input, by_key} do
+          {true, %{^key => {_name, rows}}} ->
+            Enum.map(rows, &row!(&1, relation))
+
+          {true, _missing} ->
+            raise Error,
+              kind: :missing_input,
+              message: "no rows are given for the input `#{relation.name}`"
+
+          {false, _} ->
+            []
+        end
+
+      seeded =
+        add(
+          empty(relation, Map.get(plan.indexes, key, [])),
+          given ++ Map.get(plan.facts, key, [])
+        )
+
+      {key, elem(seeded, 0)}
+    end)
+  end
+
+  defp row!(row, relation) do
+    if is_list(row) and length(row) == length(relation.types) and
+         Enum.all?(Enum.zip(row, relation.types), fn {value, type} -> of_type?(value, type) end) do
+      row
+    else
+      raise Error,
+        kind: :bad_input,
+        message: "#{inspect(row)} is not a row of `#{relation.name}`"
+    end
+  end
+
+  defp of_type?(value, :symbol), do: is_binary(value)
+  defp of_type?(value, :bool), do: is_boolean(value)
+
+  defp of_type?(value, {:tuple, fields}) do
+    is_tuple(value) and tuple_size(value) == length(fields) and
+      Enum.all?(Enum.zip(Tuple.to_list(value), fields), fn {v, t} -> of_type?(v, t) end)
+  end
+
+  defp of_type?(value, type), do: is_integer(value) and Value.fits?(value, type)
+
+  # Adds rows to a relation: the relation, and the rows that are new to
+  # it. A lattice relation takes a row whose lattice value is better
+  # than the one it holds for the row's other columns, in its place.
+  defp add(relation, rows) do
+    Enum.reduce(rows, {relation, []}, fn row, {relation, added} ->
+      cond do
+        is_map_key(relation.rows, row) ->
+          {relation, added}
+
+        relation.lattice == nil ->
+          {insert(relation, row), [row | added]}
+
+        true ->
+          {at, direction} = relation.lattice
+          group = List.delete_at(row, at)
+
+          case relation.best do
+            %{^group => held} ->
+              if better?(Enum.at(row, at), Enum.at(held, at), direction) do
+                relation = relation |> delete(held) |> insert(row)
+                {%{relation | best: Map.put(relation.best, group, row)}, [row | added]}
+              else
+                {relation, added}
+              end
+
+            _none ->
+              relation = insert(relation, row)
+              {%{relation | best: Map.put(relation.best, group, row)}, [row | added]}
+          end
+      end
+    end)
+  end
+
+  defp better?(value, held, :min), do: value < held
+  defp better?(value, held, :max), do: value > held
+
+  defp insert(relation, row) do
+    indexes =
+      Map.new(relation.indexes, fn {positions, index} ->
+        {positions, Map.update(index, at(row, positions), [row], &[row | &1])}
+      end)
+
+    %{relation | rows: Map.put(relation.rows, row, true), indexes: indexes}
+  end
+
+  defp delete(relation, row) do
+    indexes =
+      Map.new(relation.indexes, fn {positions, index} ->
+        {positions, Map.update!(index, at(row, positions), &List.delete(&1, row))}
+      end)
+
+    %{relation | rows: Map.delete(relation.rows, row), indexes: indexes}
+  end
+
+  defp at(row, positions), do: Enum.map(positions, &Enum.at(row, &1))
+
+  # ---------------------------------------------------------------------------
+  # One stratum
+  # ---------------------------------------------------------------------------
+
+  defp stratum(stratum, db, plan, ctx) do
+    {once, recursive} = Enum.split_with(stratum.rules, &(&1.deltas == []))
+
+    # Rules that read nothing of the stratum are evaluated once. Their
+    # rows and the stratum's seeds are what every round starts from.
+    derived = Enum.reduce(once, %{}, &derive(&1.full, &1, db, %{}, ctx, &2))
+    {db, _added} = merge(db, derived)
+    base = Map.take(db, stratum.relations)
+
+    lattice = Enum.any?(stratum.relations, &(plan.relations[&1].lattice != nil))
+    round = %{rules: recursive, base: base, stratum: stratum, plan: plan, lattice: lattice}
+
+    result =
+      with {:ok, db} <- within_limits(db, stratum, plan) do
+        cond do
+          recursive == [] ->
+            {:ok, db}
+
+          ctx.naive ->
+            whole_rounds(db, %{}, round, ctx)
+
+          # Adding alone is the answer where no row can be replaced. A
+          # recursion through a lattice is finished by whole rounds, which
+          # drop what only a replaced value derived.
+          lattice ->
+            with {:ok, db} <- adding_rounds(db, rows(db, stratum.relations), round, ctx),
+                 do: whole_rounds(db, %{}, round, ctx)
+
+          true ->
+            adding_rounds(db, rows(db, stratum.relations), round, ctx)
+        end
+      end
+
+    case result do
+      {:ok, db} -> {:cont, db}
+      {:limit, exceeded} -> {:halt, {:limit, exceeded}}
+    end
+  end
+
+  defp rows(db, relations), do: Map.new(relations, &{&1, Map.keys(db[&1].rows)})
+
+  # One round of the stratum's recursive rules: each rule once for each
+  # of its atoms that reads the stratum, that atom reading `delta`.
+  defp round(db, delta, round, ctx) do
+    for rule <- round.rules, steps <- rule.deltas, reduce: %{} do
+      derived -> derive(steps, rule, db, delta, ctx, derived)
+    end
+  end
+
+  # The semi-naive rounds: `delta` is what the last round added, and a
+  # round's rows are added to the relations. Done when a round adds
+  # nothing.
+  defp adding_rounds(db, delta, round, ctx) do
+    if Enum.all?(delta, fn {_key, rows} -> rows == [] end) do
+      {:ok, db}
+    else
+      {db, added} = merge(db, round(db, delta, round, ctx))
+
+      with {:ok, db} <- within_limits(db, round.stratum, round.plan),
+           do: adding_rounds(db, added, round, ctx)
+    end
+  end
+
+  # The naive rounds, which are the semantics as written: the delta is
+  # every row, and a round's relations are the base and what the rules
+  # derive from the round before, and nothing else of it. Done when a
+  # round equals the one before. A round that equals an earlier one
+  # instead will never be done. `seen` holds the rounds so far, a plain
+  # map as a set: dialyzer reads a `MapSet` threaded through this
+  # recursion as a broken opaque term.
+  defp whole_rounds(db, seen, round, ctx) do
+    relations = round.stratum.relations
+    derived = round(db, rows(db, relations), round, ctx)
+    {next, _added} = merge(Map.merge(db, round.base), derived)
+
+    with {:ok, next} <- within_limits(next, round.stratum, round.plan) do
+      cond do
+        Enum.all?(relations, &(next[&1].rows == db[&1].rows)) ->
+          {:ok, db}
+
+        # Without a lattice a round only adds rows, and cannot come back.
+        not round.lattice ->
+          whole_rounds(next, seen, round, ctx)
+
+        true ->
+          digest = digest(next, relations)
+
+          if is_map_key(seen, digest) do
+            raise Error,
+              kind: :no_fixpoint,
+              message:
+                "the recursion of #{Enum.map_join(relations, ", ", &"`#{&1}`")} comes back to " <>
+                  "rows it has held before, and never settles"
+          end
+
+          whole_rounds(next, Map.put(seen, digest, true), round, ctx)
+      end
+    end
+  end
+
+  defp digest(db, relations) do
+    held = for relation <- relations, do: db[relation].rows |> Map.keys() |> Enum.sort()
+    :crypto.hash(:sha256, :erlang.term_to_binary(held))
+  end
+
+  # Adds what a round derived, and says what of it was new.
+  defp merge(db, derived) do
+    Enum.reduce(derived, {db, %{}}, fn {key, rows}, {db, added} ->
+      {relation, new} = add(db[key], rows)
+      {Map.put(db, key, relation), Map.put(added, key, new)}
+    end)
+  end
+
+  defp within_limits(db, stratum, plan) do
+    # Only a relation some rule derives is held to its limit.
+    exceeded =
+      for key <- Enum.uniq(Enum.map(stratum.rules, & &1.head)),
+          %{limit: limit, name: name} = plan.relations[key],
+          limit != nil,
+          rows = map_size(db[key].rows),
+          rows > limit,
+          do: %{relation: name, limit: limit, rows: rows}
+
+    case exceeded do
+      [] -> {:ok, db}
+      [first | _] -> {:limit, first}
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # One rule
+  # ---------------------------------------------------------------------------
+
+  # Every row the rule's head has over the bindings its steps give, added
+  # to `derived`.
+  defp derive(steps, rule, db, delta, ctx, derived) do
+    env = %{db: db, delta: delta, overflow: ctx.overflow}
+
+    rows =
+      run(steps, %{}, env, [], fn binding, rows ->
+        case values(rule.args, binding, env) do
+          :none -> rows
+          row -> [row | rows]
+        end
+      end)
+
+    if rows == [], do: derived, else: Map.update(derived, rule.head, rows, &(rows ++ &1))
+  end
+
+  defp run([], binding, _env, acc, found), do: found.(binding, acc)
+
+  defp run([{:scan, relation, source, columns, positions} | rest], binding, env, acc, found) do
+    rows =
+      case source do
+        :delta -> Map.get(env.delta, relation, [])
+        :full -> lookup(env.db[relation], columns, positions, binding)
+      end
+
+    Enum.reduce(rows, acc, fn row, acc ->
+      case read(columns, row, binding) do
+        :no -> acc
+        binding -> run(rest, binding, env, acc, found)
+      end
+    end)
+  end
+
+  defp run([{:absent, relation, columns, positions} | rest], binding, env, acc, found) do
+    if lookup(env.db[relation], columns, positions, binding) == [],
+      do: run(rest, binding, env, acc, found),
+      else: acc
+  end
+
+  defp run([{:test, op, left, right} | rest], binding, env, acc, found) do
+    with left when left != :none <- value(left, binding, env),
+         right when right != :none <- value(right, binding, env),
+         true <- compare(op, left, right) do
+      run(rest, binding, env, acc, found)
+    else
+      _no -> acc
+    end
+  end
+
+  defp run([{:string, op, negated, left, right} | rest], binding, env, acc, found) do
+    with right when right != :none <- value(right, binding, env),
+         {:ok, holds} <- string(op, left, right, binding, env),
+         true <- holds != negated do
+      run(rest, binding, env, acc, found)
+    else
+      _no -> acc
+    end
+  end
+
+  defp run([{:unify, pattern, expr} | rest], binding, env, acc, found) do
+    with value when value != :none <- value(expr, binding, env),
+         binding when binding != :no <- unify(pattern, value, binding, env) do
+      run(rest, binding, env, acc, found)
+    else
+      _no -> acc
+    end
+  end
+
+  defp run([{:aggregate, var, op, target, steps, locals, type} | rest], binding, env, acc, found) do
+    # The distinct bindings of the variables the aggregate's body names.
+    matches =
+      run(steps, binding, env, %{}, fn inner, matches ->
+        case target && value(target, inner, env) do
+          :none -> matches
+          value -> Map.put(matches, Enum.map(locals, &Map.fetch!(inner, &1)), value)
+        end
+      end)
+
+    case aggregate(op, Map.values(matches), type, env) do
+      :none -> acc
+      value -> run(rest, Map.put(binding, var, value), env, acc, found)
+    end
+  end
+
+  defp aggregate(:count, values, type, env),
+    do: Value.sum(Enum.map(values, fn _ -> 1 end), type, env.overflow)
+
+  defp aggregate(:sum, values, type, env), do: Value.sum(values, type, env.overflow)
+  defp aggregate(_least_or_greatest, [], _type, _env), do: :none
+  defp aggregate(:min, values, _type, _env), do: Enum.min(values)
+  defp aggregate(:max, values, _type, _env), do: Enum.max(values)
+
+  defp lookup(relation, _columns, [], _binding), do: Map.keys(relation.rows)
+
+  defp lookup(relation, columns, positions, binding) do
+    key =
+      Enum.map(positions, fn position ->
+        case Enum.at(columns, position) do
+          {:const, value} -> value
+          {:check, name} -> Map.fetch!(binding, name)
+        end
+      end)
+
+    Map.get(Map.fetch!(relation.indexes, positions), key, [])
+  end
+
+  # A row read against an atom's columns: the binding with the atom's
+  # variables, or `:no` when the row is not one the atom matches.
+  defp read([], [], binding), do: binding
+  defp read([:skip | columns], [_value | row], binding), do: read(columns, row, binding)
+
+  defp read([{:const, constant} | columns], [value | row], binding),
+    do: if(value == constant, do: read(columns, row, binding), else: :no)
+
+  defp read([{:bind, name} | columns], [value | row], binding),
+    do: read(columns, row, Map.put(binding, name, value))
+
+  defp read([{_check_or_same, name} | columns], [value | row], binding),
+    do: if(Map.fetch!(binding, name) == value, do: read(columns, row, binding), else: :no)
+
+  defp unify(:skip, _value, binding, _env), do: binding
+  defp unify({:bind, name}, value, binding, _env), do: Map.put(binding, name, value)
+
+  defp unify({:value, expr}, value, binding, env),
+    do: if(value(expr, binding, env) == value, do: binding, else: :no)
+
+  defp unify({:tuple, patterns}, value, binding, env)
+       when is_tuple(value) and tuple_size(value) == length(patterns) do
+    patterns
+    |> Enum.zip(Tuple.to_list(value))
+    |> Enum.reduce_while(binding, fn {pattern, value}, binding ->
+      case unify(pattern, value, binding, env) do
+        :no -> {:halt, :no}
+        binding -> {:cont, binding}
+      end
+    end)
+  end
+
+  defp unify({:tuple, _patterns}, _value, _binding, _env), do: :no
+
+  defp compare(:eq, left, right), do: left == right
+  defp compare(:ne, left, right), do: left != right
+  defp compare(:lt, left, right), do: left < right
+  defp compare(:le, left, right), do: left <= right
+  defp compare(:gt, left, right), do: left > right
+  defp compare(:ge, left, right), do: left >= right
+
+  defp string(:contains, needle, haystack, binding, env) do
+    case value(needle, binding, env) do
+      :none -> :none
+      needle -> {:ok, Value.contains?(needle, haystack)}
+    end
+  end
+
+  # A pattern that is a constant was compiled with the plan.
+  defp string(:match, {:ok, _compiled} = pattern, text, _binding, _env),
+    do: {:ok, Value.match?(pattern, text)}
+
+  defp string(:match, :invalid, _text, _binding, _env), do: {:ok, false}
+
+  defp string(:match, pattern, text, binding, env) do
+    case value(pattern, binding, env) do
+      :none -> :none
+      source -> {:ok, Value.match?(Value.pattern(source), text)}
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Expressions
+  # ---------------------------------------------------------------------------
+
+  # The values of expressions, or `:none` when any has none.
+  defp values(exprs, binding, env) do
+    Enum.reduce_while(exprs, [], fn expr, acc ->
+      case value(expr, binding, env) do
+        :none -> {:halt, :none}
+        value -> {:cont, [value | acc]}
+      end
+    end)
+    |> case do
+      :none -> :none
+      reversed -> Enum.reverse(reversed)
+    end
+  end
+
+  defp value({:const, value}, _binding, _env), do: value
+  defp value({:var, name}, binding, _env), do: Map.fetch!(binding, name)
+
+  defp value({:arith, op, type, left, right}, binding, env) do
+    with left when left != :none <- value(left, binding, env),
+         right when right != :none <- value(right, binding, env) do
+      Value.arith(op, type, left, right, env.overflow)
+    end
+  end
+
+  defp value({:tuple, elements}, binding, env) do
+    case values(elements, binding, env) do
+      :none -> :none
+      values -> List.to_tuple(values)
+    end
+  end
+
+  defp value({:call, name, args}, binding, env) do
+    case values(args, binding, env) do
+      :none -> :none
+      values -> call(name, values)
+    end
+  end
+
+  defp call("cat", parts), do: IO.iodata_to_binary(parts)
+  defp call("to_string", [value]), do: Value.to_string(value)
+  defp call("strlen", [text]), do: Value.strlen(text)
+  defp call("to_number", [text]), do: Value.to_number(text)
+  defp call("substr", [text, start, len]), do: Value.substr(text, start, len)
+end

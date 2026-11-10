@@ -62,6 +62,9 @@ defmodule Herbrand.BoundaryTest do
           Herbrand.Check.Stratify,
           Herbrand.Diagnostic,
           Herbrand.Pass.Instantiate,
+          Herbrand.Reference,
+          Herbrand.Reference.Plan,
+          Herbrand.Reference.Value,
           Mix.Tasks.Compile.Herbrand
         ],
         do: assert(module in modules)
