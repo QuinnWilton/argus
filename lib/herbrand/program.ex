@@ -1,10 +1,11 @@
 defmodule Herbrand.Program.Error do
   @moduledoc """
   A program whose names do not resolve: what kind of fault, the name at
-  fault as the program spells it, and a message that says both.
+  fault as the program spells it, a message that says both, and the id
+  of the statement at fault when the fault has one.
   """
 
-  defexception [:kind, :name, :message]
+  defexception [:kind, :name, :message, :id]
 
   @type kind ::
           :unknown_component
@@ -17,7 +18,12 @@ defmodule Herbrand.Program.Error do
           | :unknown_type
           | :recursive_type
 
-  @type t :: %__MODULE__{kind: kind(), name: String.t(), message: String.t()}
+  @type t :: %__MODULE__{
+          kind: kind(),
+          name: String.t(),
+          message: String.t(),
+          id: Herbrand.IR.id() | nil
+        }
 end
 
 defmodule Herbrand.Program.Manifest do
@@ -91,7 +97,7 @@ defmodule Herbrand.Program do
   component's statement names declarations of different fields in
   different instances.
   """
-  @type declaration :: {:ok, [IR.Field.t()]} | :undeclared | :ambiguous
+  @type resolved :: {:ok, [IR.Field.t()]} | :undeclared | :ambiguous
 
   @doc """
   The declaration behind every relation reference: by the id of the
@@ -107,7 +113,7 @@ defmodule Herbrand.Program do
   declarations do not hold together (an unknown or circular component, a
   relation declared twice, an instance path that leads nowhere).
   """
-  @spec declarations(IR.Program.t()) :: %{IR.id() => %{String.t() => declaration()}}
+  @spec declarations(IR.Program.t()) :: %{IR.id() => %{String.t() => resolved()}}
   def declarations(%IR.Program{statements: statements}) do
     state = flatten(statements)
 
@@ -122,7 +128,7 @@ defmodule Herbrand.Program do
       |> Enum.reduce(state, fn
         {%IR.Component{name: name}, index}, state when not is_map_key(instantiated, index) ->
           init = %IR.Init{name: "?" <> name, component: name}
-          instantiate(state, "", top_instances(statements), %{}, init, [])
+          instantiate(state, "", top_instances(statements), %{}, {init, [index]}, [])
 
         _other, state ->
           state
@@ -143,6 +149,121 @@ defmodule Herbrand.Program do
     end)
   end
 
+  @typedoc """
+  Where an instantiated statement came from: its statement's id in the
+  program, and the instances it was made through, as the ids of their
+  `Herbrand.IR.Init` statements, outermost first (none at the top level).
+  """
+  @type origin :: %{id: IR.id(), via: [IR.id()]}
+
+  @typedoc """
+  A program with its components instantiated: every relation and type
+  under the name it has in the flat program (`instance.relation`), and
+  every rule, fact and directive of the top level and of each instance
+  with its relation references rewritten to those names.
+  """
+  @type instantiated :: %{
+          relations: [
+            %{
+              key: String.t(),
+              name: String.t(),
+              fields: [IR.Field.t()],
+              mode: IR.mode() | nil,
+              id: IR.id(),
+              via: [IR.id()]
+            }
+          ],
+          types: [{IR.TypeDecl.t(), origin()}],
+          rules: [{IR.Rule.t(), origin()}],
+          facts: [{IR.Fact.t(), origin()}],
+          inputs: [{IR.Input.t(), origin()}],
+          outputs: [{IR.Output.t(), origin()}],
+          limits: [{IR.Limit.t(), origin()}]
+        }
+
+  @doc """
+  The program with its components instantiated, as FlowLog's assembler
+  flattens it, each statement with where it came from.
+
+  A relation's `key` is its name in lower case, which is what references
+  are matched on. A relation declared twice and a reference to no
+  declaration are left as they are, for a checker to report. Raises
+  `Herbrand.Program.Error` when the components themselves do not hold
+  together (an unknown or circular component, an instance path that
+  leads nowhere).
+  """
+  @spec instantiate(IR.Program.t()) :: instantiated()
+  def instantiate(%IR.Program{statements: statements}) do
+    state = flatten(statements)
+
+    renamed =
+      for {statement, id, via, resolve} <- Enum.reverse(state.statements) do
+        {rename(statement, resolve), %{id: id, via: via}}
+      end
+
+    %{
+      relations: Enum.reverse(state.top) ++ Enum.reverse(state.instantiated),
+      types:
+        for({decl, id, via} <- Enum.reverse(state.type_decls), do: {decl, %{id: id, via: via}}),
+      rules: for({%IR.Rule{}, _origin} = entry <- renamed, do: entry),
+      facts: for({%IR.Fact{}, _origin} = entry <- renamed, do: entry),
+      inputs: for({%IR.Input{}, _origin} = entry <- renamed, do: entry),
+      outputs: for({%IR.Output{}, _origin} = entry <- renamed, do: entry),
+      limits: for({%IR.Limit{}, _origin} = entry <- renamed, do: entry)
+    }
+  end
+
+  # A statement with every relation reference rewritten by `resolve`.
+  defp rename(%IR.Rule{heads: heads, body: body} = rule, resolve) do
+    %{
+      rule
+      | heads: Enum.map(heads, &%{&1 | relation: resolve.(&1.relation)}),
+        body: Enum.map(body, &rename_literal(&1, resolve))
+    }
+  end
+
+  defp rename(%{relation: relation} = statement, resolve),
+    do: %{statement | relation: resolve.(relation)}
+
+  defp rename_literal(%IR.Atom{relation: relation} = atom, resolve),
+    do: %{atom | relation: resolve.(relation)}
+
+  defp rename_literal(%IR.Not{literal: literal} = negation, resolve),
+    do: %{negation | literal: rename_literal(literal, resolve)}
+
+  defp rename_literal(%IR.Or{alternatives: alternatives} = disjunction, resolve) do
+    alternatives =
+      Enum.map(alternatives, fn all -> Enum.map(all, &rename_literal(&1, resolve)) end)
+
+    %{disjunction | alternatives: alternatives}
+  end
+
+  defp rename_literal(%{left: left, right: right} = literal, resolve),
+    do: %{literal | left: rename_expr(left, resolve), right: rename_expr(right, resolve)}
+
+  # Only an aggregate holds atoms inside a value.
+  defp rename_expr(%IR.Aggregate{target: target, body: body} = aggregate, resolve) do
+    %{
+      aggregate
+      | target: target && rename_expr(target, resolve),
+        body: Enum.map(body, &rename_literal(&1, resolve))
+    }
+  end
+
+  defp rename_expr(%IR.BinOp{left: left, right: right} = op, resolve),
+    do: %{op | left: rename_expr(left, resolve), right: rename_expr(right, resolve)}
+
+  defp rename_expr(%IR.Call{args: args} = call, resolve),
+    do: %{call | args: Enum.map(args, &rename_expr(&1, resolve))}
+
+  defp rename_expr(%IR.Tuple{elements: elements} = tuple, resolve),
+    do: %{tuple | elements: Enum.map(elements, &rename_expr(&1, resolve))}
+
+  defp rename_expr(%IR.Cast{expr: inner} = cast, resolve),
+    do: %{cast | expr: rename_expr(inner, resolve)}
+
+  defp rename_expr(other, _resolve), do: other
+
   @doc "The program's manifest, or why its names do not resolve."
   @spec manifest(IR.Program.t()) :: {:ok, Manifest.t()} | {:error, Error.t()}
   def manifest(%IR.Program{} = program) do
@@ -154,7 +275,7 @@ defmodule Herbrand.Program do
   @doc "The program's manifest (`manifest/1`), raising `Herbrand.Program.Error`."
   @spec manifest!(IR.Program.t()) :: Manifest.t()
   def manifest!(%IR.Program{} = program) do
-    linked = link(program)
+    linked = linked(program)
     needed = needed(linked)
     kept = Enum.filter(linked.relations, &MapSet.member?(needed, &1.key))
 
@@ -198,7 +319,7 @@ defmodule Herbrand.Program do
 
   # A relation here is `%{key, name, fields}`: its name as written, and the
   # same in lower case, which is what references are matched on.
-  defp link(%IR.Program{statements: statements}) do
+  defp linked(%IR.Program{statements: statements}) do
     state = flatten(statements)
     relations = Enum.reverse(state.top) ++ Enum.reverse(state.instantiated)
     declared = declared(relations)
@@ -237,17 +358,21 @@ defmodule Herbrand.Program do
       outputs: [],
       limits: [],
       refs: [],
+      statements: [],
+      type_decls:
+        for({%IR.TypeDecl{} = decl, index} <- Enum.reverse(indexed), do: {decl, [index], []}),
       types: for(%IR.TypeDecl{name: name, type: type} <- statements, into: %{}, do: {name, type})
     }
 
     instances = top_instances(statements)
 
     Enum.reduce(indexed, state, fn
-      {%IR.Relation{name: name, fields: fields}, _index}, state ->
-        %{state | top: [%{key: key(name), name: name, fields: fields} | state.top]}
+      {%IR.Relation{name: name, fields: fields, mode: mode}, index}, state ->
+        relation = %{key: key(name), name: name, fields: fields, mode: mode, id: [index], via: []}
+        %{state | top: [relation | state.top]}
 
-      {%IR.Init{} = init, _index}, state ->
-        instantiate(state, "", instances, %{}, init, [])
+      {%IR.Init{} = init, index}, state ->
+        instantiate(state, "", instances, %{}, {init, [index]}, [])
 
       {%IR.Component{}, _index}, state ->
         state
@@ -260,7 +385,7 @@ defmodule Herbrand.Program do
               "the program still includes #{inspect(unit)}; names resolve over a whole program"
 
       {statement, index}, state ->
-        reference(state, statement, [index], & &1)
+        reference(state, statement, {[index], []}, & &1)
     end)
   end
 
@@ -270,29 +395,36 @@ defmodule Herbrand.Program do
   # A rule, fact or directive, its relation references rewritten by
   # `resolve` to the names they have in the flat program. Each reference
   # is also kept under the statement's id, as spelled and as resolved.
-  defp reference(state, %IR.Rule{heads: heads, body: body}, id, resolve) do
+  defp reference(state, statement, {id, via}, resolve) do
+    state = %{state | statements: [{statement, id, via, resolve} | state.statements]}
+    references(state, statement, id, resolve)
+  rescue
+    error in Error -> reraise %{error | id: error.id || id}, __STACKTRACE__
+  end
+
+  defp references(state, %IR.Rule{heads: heads, body: body}, id, resolve) do
     heads = Enum.map(heads, &{&1.relation, resolve.(&1.relation)})
     body = for {_how, relation} <- IR.body_references(body), do: {relation, resolve.(relation)}
     rule = %{heads: Enum.map(heads, &elem(&1, 1)), body: Enum.map(body, &elem(&1, 1))}
     refer(%{state | rules: [rule | state.rules]}, id, heads ++ body)
   end
 
-  defp reference(state, %IR.Fact{relation: relation}, id, resolve) do
+  defp references(state, %IR.Fact{relation: relation}, id, resolve) do
     resolved = resolve.(relation)
     refer(%{state | facts: [resolved | state.facts]}, id, [{relation, resolved}])
   end
 
-  defp reference(state, %IR.Input{relation: relation, params: params}, id, resolve) do
+  defp references(state, %IR.Input{relation: relation, params: params}, id, resolve) do
     resolved = resolve.(relation)
     refer(%{state | inputs: [{resolved, params} | state.inputs]}, id, [{relation, resolved}])
   end
 
-  defp reference(state, %IR.Output{relation: relation, params: params}, id, resolve) do
+  defp references(state, %IR.Output{relation: relation, params: params}, id, resolve) do
     resolved = resolve.(relation)
     refer(%{state | outputs: [{resolved, params} | state.outputs]}, id, [{relation, resolved}])
   end
 
-  defp reference(state, %IR.Limit{relation: relation, rows: rows}, id, resolve) do
+  defp references(state, %IR.Limit{relation: relation, rows: rows}, id, resolve) do
     resolved = resolve.(relation)
     refer(%{state | limits: [{resolved, rows} | state.limits]}, id, [{relation, resolved}])
   end
@@ -308,17 +440,22 @@ defmodule Herbrand.Program do
 
   # One instance: the instances its component makes first, then its own
   # relations, then its rules, facts and directives.
-  defp instantiate(state, parent_prefix, enclosing_instances, enclosing_relations, init, making) do
+  defp instantiate(state, parent_prefix, enclosing_instances, enclosing_relations, made, making) do
+    {init, init_id} = made
     prefix = qualify(parent_prefix, init.name)
-    members = body(state.components, init.component, [])
+    members = members_of(state.components, init, init_id)
     body = Enum.map(members, &elem(&1, 0))
+    {making, via} = making(making)
 
     if init.component in making do
       raise Error,
         kind: :circular_instantiation,
         name: init.component,
+        id: init_id,
         message: "component `#{init.component}` instantiates itself (as `#{prefix}`)"
     end
+
+    via = via ++ [init_id]
 
     scope = %{
       prefix: prefix,
@@ -341,37 +478,61 @@ defmodule Herbrand.Program do
       end
 
     state =
-      for %IR.Init{} = nested <- body, reduce: state do
+      for {%IR.Init{}, _id} = nested <- members, reduce: state do
         state ->
-          making = [init.component | making]
+          making = {[init.component | making], via}
           instantiate(state, prefix, inner_instances, inner_relations, nested, making)
       end
 
     state =
-      for %IR.TypeDecl{name: name, type: type} <- body, reduce: state do
-        state -> put_in(state.types[qualify(prefix, name)], scoped_type(type, scope))
-      end
-
-    state =
-      for %IR.Relation{name: name, fields: fields} <- body, reduce: state do
+      for {%IR.TypeDecl{name: name, type: type} = decl, id} <- members, reduce: state do
         state ->
-          name = qualify(prefix, name)
-          fields = Enum.map(fields, &%{&1 | type: scoped_column(&1.type, scope)})
+          scoped = %{decl | name: qualify(prefix, name), type: scoped_type(type, scope)}
 
           %{
             state
-            | instantiated: [%{key: key(name), name: name, fields: fields} | state.instantiated]
+            | types: Map.put(state.types, scoped.name, scoped.type),
+              type_decls: [{scoped, id, via} | state.type_decls]
           }
       end
 
+    state =
+      for {%IR.Relation{name: name, fields: fields, mode: mode}, id} <- members, reduce: state do
+        state ->
+          name = qualify(prefix, name)
+          fields = Enum.map(fields, &%{&1 | type: scoped_column(&1.type, scope)})
+          relation = %{key: key(name), name: name, fields: fields, mode: mode, id: id, via: via}
+          %{state | instantiated: [relation | state.instantiated]}
+      end
+
     Enum.reduce(members, state, fn
-      {%IR.Relation{}, _id}, state -> state
-      {%IR.TypeDecl{}, _id}, state -> state
-      {%IR.Init{}, _id}, state -> state
-      {%IR.Component{}, _id}, state -> state
-      {statement, id}, state -> reference(state, statement, id, &scoped_relation(&1, scope))
+      {%IR.Relation{}, _id}, state ->
+        state
+
+      {%IR.TypeDecl{}, _id}, state ->
+        state
+
+      {%IR.Init{}, _id}, state ->
+        state
+
+      {%IR.Component{}, _id}, state ->
+        state
+
+      {statement, id}, state ->
+        reference(state, statement, {id, via}, &scoped_relation(&1, scope))
     end)
   end
+
+  defp members_of(components, init, init_id) do
+    body(components, init.component, [])
+  rescue
+    error in Error -> reraise %{error | id: init_id}, __STACKTRACE__
+  end
+
+  # The components being made around an instance, and the instances
+  # (their `Herbrand.IR.Init` ids, outermost first) it is made through.
+  defp making([]), do: {[], []}
+  defp making({components, via}), do: {components, via}
 
   # A component's statements, each with its id: its parent's, then its own.
   defp body(components, name, chain) do

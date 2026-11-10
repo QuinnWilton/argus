@@ -2,6 +2,7 @@ defmodule Herbrand.ProgramTest do
   use ExUnit.Case, async: true
 
   alias Herbrand.Dl.Parser
+  alias Herbrand.IR
   alias Herbrand.Program
   alias Herbrand.Program.Error
   alias Herbrand.Program.Manifest
@@ -557,6 +558,108 @@ defmodule Herbrand.ProgramTest do
       assert_raise ArgumentError, ~r/still includes "other.dl"/, fn ->
         Program.declarations(parsed.program)
       end
+    end
+  end
+
+  describe "instantiate/1" do
+    @nested """
+    .decl edge(from: symbol, to: symbol)
+    .comp Walk {
+      .type Hop = (from: symbol, to: symbol)
+      .decl seed(node: symbol)
+      .decl hop(h: Hop)
+      .decl reaches(node: symbol, depth: min<number>)
+      reaches(n, 0) :- seed(n).
+      reaches(t, d + 1) :- reaches(f, d), edge(f, t), !blocked(t).
+      hop((f, t)) :- reaches(f, _), n = count : edge(f, _), edge(f, t), n > 0.
+    }
+    .comp Runs {
+      .init walk = Walk
+      .decl blocked(node: symbol)
+      walk.seed("main").
+      .limitsize walk.reaches(n=10)
+    }
+    .decl blocked(node: symbol, why: symbol)
+    .init runs = Runs
+    .output runs.walk.reaches
+    """
+
+    defp instantiated(source), do: Program.instantiate(Parser.parse_string!(source).program)
+
+    test "names every relation and type as the flat program does" do
+      flat = instantiated(@nested)
+
+      assert Enum.map(flat.relations, &{&1.name, &1.key, &1.id, &1.via}) == [
+               {"edge", "edge", [0], []},
+               {"blocked", "blocked", [3], []},
+               {"runs.walk.seed", "runs.walk.seed", [1, 1], [[4], [2, 0]]},
+               {"runs.walk.hop", "runs.walk.hop", [1, 2], [[4], [2, 0]]},
+               {"runs.walk.reaches", "runs.walk.reaches", [1, 3], [[4], [2, 0]]},
+               {"runs.blocked", "runs.blocked", [2, 1], [[4]]}
+             ]
+
+      assert [{%IR.TypeDecl{name: "runs.walk.Hop"}, %{id: [1, 0], via: [[4], [2, 0]]}}] =
+               flat.types
+
+      hop = Enum.find(flat.relations, &(&1.name == "runs.walk.hop"))
+      assert [%IR.Field{type: {:named, "runs.walk.Hop"}}] = hop.fields
+    end
+
+    test "rewrites every reference of a rule, a negated one and a counted one included" do
+      flat = instantiated(@nested)
+
+      assert [{_seeded, _}, {recursive, %{id: [1, 5], via: [[4], [2, 0]]}}, {counted, _}] =
+               flat.rules
+
+      assert [%IR.Atom{relation: "runs.walk.reaches"}] = recursive.heads
+
+      # Inside `runs`, `blocked` is the component's own, not the global.
+      assert IR.body_references(recursive.body) == [
+               positive: "runs.walk.reaches",
+               positive: "edge",
+               negative: "runs.blocked"
+             ]
+
+      assert IR.body_references(counted.body) == [
+               positive: "runs.walk.reaches",
+               aggregate: "edge",
+               positive: "edge"
+             ]
+    end
+
+    test "rewrites facts and directives, each with the instances it was made through" do
+      flat = instantiated(@nested)
+
+      assert [{%IR.Fact{relation: "runs.walk.seed"}, %{id: [2, 2], via: [[4]]}}] = flat.facts
+      assert [{%IR.Limit{relation: "runs.walk.reaches", rows: 10}, %{via: [[4]]}}] = flat.limits
+      assert [{%IR.Output{relation: "runs.walk.reaches"}, %{id: [5], via: []}}] = flat.outputs
+      assert flat.inputs == []
+    end
+
+    test "leaves a relation declared twice and a reference to none for a checker" do
+      flat = instantiated(".decl a(x: symbol)\n.decl A(y: symbol)\na(x) :- nowhere(x).\n")
+      assert Enum.map(flat.relations, & &1.key) == ["a", "a"]
+      assert [{%IR.Rule{body: [%IR.Atom{relation: "nowhere"}]}, %{id: [2]}}] = flat.rules
+    end
+
+    test "makes nothing of a component nothing instantiates" do
+      flat =
+        instantiated(".decl a(x: symbol)\n.comp Unused {\n.decl b(x: symbol)\nb(x) :- a(x).\n}\n")
+
+      assert Enum.map(flat.relations, & &1.name) == ["a"]
+      assert flat.rules == []
+    end
+
+    test "says which statement names an instance that is not there" do
+      error =
+        assert_raise Error, fn ->
+          instantiated(".comp C {\n.decl r(x: symbol)\nr(x) :- gone.r(x).\n}\n.init c = C\n")
+        end
+
+      assert %Error{kind: :unresolved_instance, name: "gone.r", id: [0, 1]} = error
+
+      error = assert_raise Error, fn -> instantiated(".decl r(x: symbol)\n.init c = Nope\n") end
+      assert %Error{kind: :unknown_component, name: "Nope", id: [1]} = error
     end
   end
 end
