@@ -36,8 +36,7 @@ defmodule Argus.Pipeline.TypedRelationsTest do
 
       full = module_data(data, Argus.Facts.decode(raw))
 
-      subset =
-        module_data(data, raw |> Map.take(Pipeline.typed_relations()) |> Argus.Facts.decode())
+      subset = module_data(data, Pipeline.Typed.build(data, raw))
 
       for extractor <- extractors do
         assert extractor.extract(subset) == extractor.extract(full),
@@ -46,13 +45,26 @@ defmodule Argus.Pipeline.TypedRelationsTest do
     end
   end
 
+  test "the decoded facts are the emitter's rows of those relations, decoded" do
+    for module <- @modules do
+      {:ok, data} = Disassemble.disassemble_path(to_string(:code.which(module)))
+      raw = Emit.emit(data)
+      decoded = raw |> Map.take(Pipeline.typed_relations()) |> Argus.Facts.decode()
+
+      # Row for row and in order, whether or not the rows the builder
+      # does not read were written.
+      assert Pipeline.Typed.build(data, raw) == decoded, inspect(module)
+      assert Pipeline.Typed.build(data, Emit.emit(data, in_process: false)) == decoded
+    end
+  end
+
   # What the pipeline attaches to a module's disassembly.
   defp module_data(data, typed) do
-    reaching = Argus.Dataflow.reaching_uses(typed, params: true)
+    reaching = Argus.Instr.Reaching.uses(data.module, data.functions)
 
     Map.merge(data, %{
       call_sites: CallSites.index(data.module, data.functions),
-      cfg: Argus.Cfg.build(typed),
+      cfg: Argus.Kernels.Cfg.module(data),
       typed: typed,
       reaching: reaching,
       origins_index: Identity.origins_index(%{reaching: reaching})

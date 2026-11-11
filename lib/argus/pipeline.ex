@@ -40,11 +40,11 @@ defmodule Argus.Pipeline do
   `{:error, reason}`.
   """
 
-  alias Argus.Cfg
   alias Argus.Extractor.Facts
   alias Argus.Extractor.Helpers
   alias Argus.Instr.Reaching
-  alias Argus.Pipeline.{Base, Derive, Disassemble, Emit, Writer}
+  alias Argus.Kernels
+  alias Argus.Pipeline.{Base, Derive, Disassemble, Emit, Typed, Writer}
   alias Argus.Schema.Reads
   alias Argus.Specs.Memo
   alias Argus.Transcript
@@ -75,27 +75,19 @@ defmodule Argus.Pipeline do
 
   @default_timeout 120_000
 
-  # The Layer-1 relations the in-process passes read from a module's
-  # decoded facts: `Argus.Cfg`, `Argus.Dataflow` and the extractors that
-  # take `module_data.typed` (Dependence, ParamFlow, TermFlow). Decoding
-  # every relation was a fifth of extraction time, most of it for
-  # relations only the engines read.
-  @typed_relations ~w(
-    instruction next def use jump branch select_branch label_at bs_start
-    try_start bif_call function_def function_entry tail_call remote_call
-    local_call dynamic_call spawn_call
-  )a
-
   @doc """
-  The relations of a module's facts the pipeline decodes for the passes
-  that run in the VM — `Argus.Cfg.build/1`, `Argus.Dataflow`, and an
-  extractor reading `module_data.typed` — which is all `typed` holds. An
-  extractor that reads another relation there adds it here;
-  `Argus.Pipeline.TypedRelationsTest` fails when one's facts change with
-  every relation decoded.
+  The relations of a module's facts the pipeline holds decoded for an
+  extractor reading `module_data.typed` (`Argus.Pipeline.Typed`), which
+  is all `typed` holds. An extractor that reads another relation there
+  adds it to `Argus.Pipeline.Typed`; `Argus.Pipeline.TypedRelationsTest`
+  fails when one's facts change with every relation decoded.
+
+  The control-flow graphs and the reaching definitions are not read
+  from these: `Argus.Kernels.Cfg` and `Argus.Instr.Reaching` read the
+  instructions.
   """
   @spec typed_relations() :: [atom()]
-  def typed_relations, do: @typed_relations
+  def typed_relations, do: Typed.relations()
 
   # The extractors that read the decoded facts (`Helpers.typed/1`): a
   # kept base's are read back only when one of them runs.
@@ -176,7 +168,12 @@ defmodule Argus.Pipeline do
       try do
         paths
         |> Enum.map(&{&1, nil})
-        |> extract_stream(opts, memo, %{base: true, keep: false}, shape)
+        |> extract_stream(
+          opts,
+          memo,
+          %{base: true, keep: false, in_process: in_process?(opts)},
+          shape
+        )
         |> Enum.reduce_while({:ok, Writer.new(output_dir, written)}, fn
           {status, encoded}, {:ok, writer} when status in [:ok, :lost] ->
             case append_all(writer, encoded) do
@@ -308,7 +305,10 @@ defmodule Argus.Pipeline do
   the base's own rows are the emitter's, which no kept base holds).
   `keep_base: true` returns the base computed, for a later run.
   `relations:`, `trace_imprecision:` and `timeout:` mean what they do
-  for `run/3`.
+  for `run/3`. `in_process: false` leaves the relations only passes in
+  the VM read (`Argus.Schema.in_process_only/0`) out of the base's rows
+  without the work of writing them (`in_process_rows/1` writes them on
+  their own); by default they are written when `relations:` names one.
 
   Returns `{:ok, extraction}` (`t:module_extraction/0`), or
   `{:error, reason}` when the input cannot be read at all.
@@ -320,7 +320,13 @@ defmodule Argus.Pipeline do
     selected = MapSet.new(producers)
     extractors = for producer <- producers, producer != :base, do: producer
     written = Writer.written(Keyword.get(opts, :relations, :all))
-    how = %{base: MapSet.member?(selected, :base), keep: Keyword.get(opts, :keep_base, false)}
+
+    how = %{
+      base: MapSet.member?(selected, :base),
+      keep: Keyword.get(opts, :keep_base, false),
+      in_process: in_process?(opts)
+    }
+
     kept = if how.base, do: nil, else: Keyword.get(opts, :base)
     opts = opts |> Keyword.put(:extractors, extractors) |> Keyword.put(:concurrency, 1)
 
@@ -377,7 +383,8 @@ defmodule Argus.Pipeline do
       base: base?,
       keep: Keyword.get(opts, :keep_base, false),
       kept: if(base?, do: nil, else: Keyword.get(opts, :base)),
-      on_prepared: Keyword.get(opts, :on_prepared)
+      on_prepared: Keyword.get(opts, :on_prepared),
+      in_process: in_process?(opts)
     }
 
     written = Writer.written(Keyword.get(opts, :relations, :all))
@@ -442,6 +449,38 @@ defmodule Argus.Pipeline do
   end
 
   defp tracing?(opts), do: Keyword.get(opts, :trace_imprecision, false)
+
+  # Whether `relations:` asks for the rows of a relation only passes in
+  # the VM read (`Argus.Schema.in_process_only/0`): the emitter writes
+  # them only then.
+  defp in_process?(opts) do
+    case Keyword.fetch(opts, :in_process) do
+      {:ok, wanted} when is_boolean(wanted) ->
+        wanted
+
+      :error ->
+        case Keyword.get(opts, :relations, :all) do
+          :all -> true
+          {:except, names} -> Enum.any?(Argus.Schema.in_process_only(), &(&1 not in names))
+          names when is_list(names) -> Enum.any?(Argus.Schema.in_process_only(), &(&1 in names))
+        end
+    end
+  end
+
+  @doc """
+  The rows of the relations only passes in the VM read
+  (`Argus.Schema.in_process_only/0`) for a module given as data, encoded
+  as `Argus.Pipeline.Writer.encode/2` encodes a producer's: what the
+  base's rows leave out when `in_process: false` asked, written on their
+  own for a program of the caller's that reads one. A module they cannot
+  be written for has none; the base's own extraction records why.
+  """
+  @spec in_process_rows(Disassemble.module_data()) :: %{atom() => binary()}
+  def in_process_rows(%{module: _, functions: _} = data) do
+    data |> Emit.emit(in_process: :only) |> Writer.encode(Writer.written(:all))
+  rescue
+    _ -> %{}
+  end
 
   # Runs `fun` with imprecision tracing on when `trace?`, leaving the flag
   # as it found it. The flag lives in the process dictionary.
@@ -613,22 +652,30 @@ defmodule Argus.Pipeline do
     with {:ok, data} <- disassemble(path) do
       mod_str = inspect(data.module)
 
-      base_facts = Emit.emit(data)
+      # The relations only passes in the VM read are written when the
+      # caller asked for their rows, and otherwise not at all: those
+      # passes read the instructions.
+      base_facts = Emit.emit(data, in_process: how.base and Map.get(how, :in_process, true))
 
-      # Decoded once — the relations the in-process passes read — for the
-      # derived relations and for the control-flow graphs the extractors
-      # walk; a module whose facts cannot be decoded keeps everything else
-      # and loses only what those provide.
-      {typed, errors} = attempt("decode", fn -> decode_typed(base_facts) end, [])
-
-      {cfgs, errors} = attempt("cfg", fn -> if typed, do: Cfg.build(typed), else: %{} end, errors)
+      # A step that fails costs the module what that step provides and
+      # nothing else.
+      {cfgs, errors} = attempt("cfg", fn -> Kernels.Cfg.module(data) end, [])
       cfgs = cfgs || %{}
-      {reaching, errors} = attempt("reaching", fn -> reaching(typed, data) end, errors)
-      kept = if how.keep, do: keep(data, typed, cfgs, reaching)
+      {reaching, errors} = attempt("reaching", fn -> reaching(data) end, errors)
+
+      # Decoded for the extractors that read them, and for a base kept
+      # for a run in which one of them may.
+      {typed, errors} =
+        if how.keep or Enum.any?(extractors, &(&1 in @typed_readers)),
+          do: attempt("decode", fn -> Typed.build(data, base_facts) end, errors),
+          else: {:not_read, errors}
+
+      kept = if how.keep, do: keep(data, kept_typed(typed), cfgs, reaching)
 
       data =
         data
-        |> Map.merge(%{cfg: cfgs, typed: typed, reaching: reaching})
+        |> Map.merge(%{cfg: cfgs, reaching: reaching})
+        |> with_typed(if(typed == :not_read, do: :not_read, else: {:ok, typed}))
         |> prepare_indexes()
 
       case {kept, Map.get(how, :on_prepared)} do
@@ -650,7 +697,11 @@ defmodule Argus.Pipeline do
           )
 
         {order, errors} =
-          attempt("block_order", fn -> Derive.block_order(base_facts, cfgs) end, errors)
+          attempt(
+            "block_order",
+            fn -> Derive.block_order(base_facts, cfgs, Kernels.Cfg.branch_sites(data)) end,
+            errors
+          )
 
         base_facts
         |> merge_facts(Derive.def_use(reaching))
@@ -662,6 +713,10 @@ defmodule Argus.Pipeline do
       {:ok, data, derive, kept}
     end
   end
+
+  # A kept base holds the decoded facts or nil, as it always has.
+  defp kept_typed(:not_read), do: nil
+  defp kept_typed(typed), do: typed
 
   # A module handed over as data is taken as its caller made it (the
   # query graph hands over one canonical function at a time). A module
@@ -764,9 +819,6 @@ defmodule Argus.Pipeline do
   rescue
     _ -> :error
   end
-
-  defp decode_typed(base_facts),
-    do: base_facts |> Map.take(@typed_relations) |> Argus.Facts.decode()
 
   # Decoded facts not read back leave no `typed` in the module data:
   # `Argus.Extractor.Helpers.typed/1` computes them for an extractor that
@@ -908,11 +960,7 @@ defmodule Argus.Pipeline do
   # instruction-to-instruction part — a parameter pseudo-definition is
   # killed like any other write, so it never changes which instructions'
   # writes reach a read.
-  #
-  # A module whose facts did not decode gets none, as it always has: the
-  # extractors that read them read the facts too.
-  defp reaching(nil, _data), do: nil
-  defp reaching(_typed, data), do: Reaching.uses(data.module, data.functions)
+  defp reaching(data), do: Reaching.uses(data.module, data.functions)
 
   defp merge_facts(left, right) do
     Map.merge(left, right, fn _key, l, r -> r ++ l end)

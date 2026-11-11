@@ -25,13 +25,8 @@ defmodule Argus.Pipeline.BaseTest do
   defp computed(path) do
     {:ok, data} = Disassemble.disassemble_path(path)
 
-    typed =
-      data
-      |> Emit.emit()
-      |> Map.take(Pipeline.typed_relations())
-      |> Argus.Facts.decode()
-
-    cfg = Argus.Cfg.build(typed)
+    typed = Pipeline.Typed.build(data, Emit.emit(data, in_process: false))
+    cfg = Argus.Kernels.Cfg.module(data)
     reaching = Reaching.uses(data.module, data.functions)
     {data, typed, cfg, reaching}
   end

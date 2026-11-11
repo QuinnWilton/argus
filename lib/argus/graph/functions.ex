@@ -128,10 +128,13 @@ defmodule Argus.Graph.Functions do
       {result, captured} =
         Prepared.capture(fn on_prepared ->
           ExtractionCache.fetch(db, elem(key, 0), :base, {code, data}, fn ->
+            # The relations no program of argus's reads are not written
+            # here: `extraction_base_rows` writes them for one that does.
             Pipeline.extract_data(data,
               producers: [:base],
               keep_base: true,
               trace_imprecision: true,
+              in_process: false,
               on_prepared: on_prepared
             )
           end)
@@ -152,12 +155,16 @@ defmodule Argus.Graph.Functions do
     with {:ok, keys} <- R.query(db, :extraction_functions, module) do
       parts =
         for key <- keys do
-          {:ok, base} = R.query(db, :extraction_base, {module, key})
-          rows = Map.delete(base.facts.base, :line_info)
-
           case kind do
-            :extracted -> Map.drop(rows, in_process)
-            :in_process -> Map.take(rows, in_process)
+            :extracted ->
+              {:ok, base} = R.query(db, :extraction_base, {module, key})
+              base.facts.base |> Map.delete(:line_info) |> Map.drop(in_process)
+
+            # Written from the function's instructions when a program of
+            # the caller's own reads one, and kept with its pack.
+            :in_process ->
+              {:ok, data} = R.query(db, :extraction_function, {module, key})
+              if data, do: Map.take(Pipeline.in_process_rows(data), in_process), else: %{}
           end
         end
 

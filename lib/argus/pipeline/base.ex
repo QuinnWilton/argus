@@ -5,9 +5,9 @@ defmodule Argus.Pipeline.Base do
   run reads back in place of computing it (`restore/3`).
 
   An extractor reads a module through its disassembly and what the
-  pipeline derives from it: the decoded Layer-1 facts
-  (`module_data.typed`, from the emitter's rows), the control-flow
-  graphs and the reaching definitions. On a large program that is two
+  pipeline derives from it: the decoded facts (`module_data.typed`,
+  `Argus.Pipeline.Typed`), the control-flow graphs and the reaching
+  definitions. On a large program that is two
   fifths of extraction, and every extractor run over the module pays
   it again — after an edit to one extractor, most of the time that
   extractor takes to extract again. The query graph keeps each module's
@@ -28,13 +28,11 @@ defmodule Argus.Pipeline.Base do
       which the extractors' register walks go on to query: a quarter,
       and the module's `reaching` set is read off them again, as the
       pipeline reads it off its own;
-    * the decoded facts: a sixth of emitting and decoding them. They are
-      read back only for the extractors that read them
-      (`Argus.Pipeline.typed_readers/0`); any other finds none in
-      `module_data`. They cost a cold extraction the most to write (a
-      tenth of the base), and are kept anyway: the three extractors
-      that read them are the costliest, and one of them re-extracts
-      after an edit to any of five others, whose code it calls.
+    * the decoded facts. They are read back only for the extractors
+      that read them (`Argus.Pipeline.typed_readers/0`); any other finds
+      none in `module_data`. They are kept because the extractors that
+      read them are the costliest, and one of them re-extracts after an
+      edit to any of five others, whose code it calls.
 
   The call-site and origins indexes are cheaper to build than to decode,
   and the debug-info chunk is read from the beam, as it always is.
@@ -47,7 +45,7 @@ defmodule Argus.Pipeline.Base do
   alias Argus.Instr.Reaching
 
   # Moves every kept base: bump it when a part's shape changes.
-  @format "argus-base-2"
+  @format "argus-base-3"
 
   @typedoc """
   What `restore/3` reads back: the disassembly (`data`), the

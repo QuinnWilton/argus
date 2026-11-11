@@ -101,16 +101,28 @@ defmodule Argus.Pipeline.Derive do
   @ordered_sites [
     local_call: "call",
     remote_call: "call",
-    receive_start: "receive",
-    branch: "branch"
+    receive_start: "receive"
   ]
 
-  @doc "Relevant sites and contracted, forward-only block flow for clientlib/order.dl."
-  @spec block_order(Argus.Pipeline.Emit.facts(), map()) :: Argus.Pipeline.Emit.facts()
-  def block_order(base_facts, cfgs) do
+  @doc """
+  Relevant sites and contracted, forward-only block flow for
+  clientlib/order.dl. `branches` are the ids of the instructions that
+  branch (`Argus.Kernels.Cfg.branch_sites/1`): the `branch` facts are
+  written only for a caller that asks for them, so they are not read
+  from `base_facts`.
+  """
+  @spec block_order(Argus.Pipeline.Emit.facts(), map(), [String.t()]) ::
+          Argus.Pipeline.Emit.facts()
+  def block_order(base_facts, cfgs, branches) do
+    sites =
+      for(
+        {relation, kind} <- @ordered_sites,
+        [id | _] <- Map.get(base_facts, relation, []),
+        do: {id, kind}
+      ) ++ Enum.map(branches, &{&1, "branch"})
+
     placed =
-      for {relation, kind} <- @ordered_sites,
-          [id | _] <- Map.get(base_facts, relation, []),
+      for {id, kind} <- sites,
           {:ok, %InstrId{func: name, arity: arity, idx: idx} = site} <- [InstrId.parse(id)],
           fun = Map.get(cfgs, {name, arity}),
           fun != nil,

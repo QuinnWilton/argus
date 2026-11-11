@@ -34,9 +34,18 @@ defmodule Argus.Pipeline.Emit do
   `Argus.Transcript`) has line markers that are ranks among each
   function's own lines, so each function's `line_info` is resolved
   through that function's lines, not the module's table.
+
+  `in_process:` says which relations are written. Most of a module's
+  rows are of the relations only passes in the VM ever read
+  (`Argus.Schema.in_process_only/0`: every instruction, its reads and
+  writes, its successors, its labels and branches), and those passes now
+  read the instructions themselves (`Argus.Kernels.Cfg`,
+  `Argus.Instr.Reaching`). `true` (the default) writes every relation;
+  `false` leaves those out, with the work of spelling them; `:only`
+  writes those alone, without resolving what a call is handed.
   """
-  @spec emit(map()) :: facts()
-  def emit(%{module: module, functions: functions} = data) do
+  @spec emit(map(), in_process: boolean() | :only) :: facts()
+  def emit(%{module: module, functions: functions} = data, opts \\ []) do
     table_of =
       case data do
         %{transcript: %Argus.Transcript{functions: transcribed}} ->
@@ -48,7 +57,14 @@ defmodule Argus.Pipeline.Emit do
           fn _function -> table end
       end
 
-    emit_functions(module, Map.get(data, :exports, []), functions, table_of)
+    mode =
+      case Keyword.get(opts, :in_process, true) do
+        true -> :all
+        false -> :extracted
+        :only -> :in_process
+      end
+
+    emit_functions(module, Map.get(data, :exports, []), functions, table_of, mode)
   end
 
   @doc """
@@ -61,11 +77,13 @@ defmodule Argus.Pipeline.Emit do
   """
   @spec emit_module(atom(), list(), list(), map()) :: facts()
   def emit_module(module, exports, functions, line_table \\ %{}) do
-    emit_functions(module, exports, functions, fn _function -> line_table end)
+    emit_functions(module, exports, functions, fn _function -> line_table end, :all)
   end
 
   # `table_of` gives the line table a function's markers are read in.
-  defp emit_functions(module, exports, functions, table_of) do
+  # `mode` is which relations are written: `:all`, `:extracted` (all but
+  # the in-process ones) or `:in_process` (those alone).
+  defp emit_functions(module, exports, functions, table_of, mode) do
     mod_str = inspect(module)
 
     facts = %{}
@@ -82,23 +100,29 @@ defmodule Argus.Pipeline.Emit do
     Enum.reduce(functions, facts, fn {:function, name, arity, entry, _instrs} = func, acc ->
       func_id = InstrId.func_id(module, name, arity)
 
-      exported =
-        if MapSet.member?(export_set, {name, arity}), do: "1", else: "0"
-
       acc =
-        acc
-        |> add_fact(:function_def, [
-          func_id,
-          mod_str,
-          InstrId.name(name),
-          to_string(arity),
-          exported
-        ])
-        # Positional, and split out for that reason — see Schema.
-        |> add_fact(:function_entry, [func_id, to_string(entry)])
+        if mode == :in_process do
+          acc
+        else
+          exported = if MapSet.member?(export_set, {name, arity}), do: "1", else: "0"
+
+          add_fact(acc, :function_def, [
+            func_id,
+            mod_str,
+            InstrId.name(name),
+            to_string(arity),
+            exported
+          ])
+        end
+
+      # Positional, and split out for that reason — see Schema.
+      acc =
+        if mode == :extracted,
+          do: acc,
+          else: add_fact(acc, :function_entry, [func_id, to_string(entry)])
 
       normalized = Normalize.normalize_function(module, func)
-      emit_instructions(acc, func_id, normalized, table_of.({name, arity}))
+      emit_instructions(acc, func_id, normalized, table_of.({name, arity}), mode)
     end)
   end
 
@@ -141,7 +165,10 @@ defmodule Argus.Pipeline.Emit do
   # its own had every one of its queries compared with the kept list
   # instruction by instruction, which on a function of fifty thousand
   # instructions and six thousand calls was all of a minute.
-  defp emit_instructions(facts, func_id, normalized, line_table) do
+  defp emit_instructions(facts, func_id, normalized, line_table, :in_process),
+    do: emit_instructions_loop(facts, func_id, normalized, 0, line_table, nil, :in_process)
+
+  defp emit_instructions(facts, func_id, normalized, line_table, mode) do
     instrs = Enum.map(normalized, fn {_id, instr} -> instr end)
 
     facts
@@ -149,7 +176,7 @@ defmodule Argus.Pipeline.Emit do
     |> emit_spawns(func_id, normalized, instrs)
     |> emit_fun_refs(func_id, normalized, instrs)
     |> emit_applies(func_id, normalized, instrs)
-    |> emit_instructions_loop(func_id, normalized, 0, line_table, nil)
+    |> emit_instructions_loop(func_id, normalized, 0, line_table, nil, mode)
   end
 
   # A receive compiles to a loop_rec whose fail label leads to the
@@ -193,23 +220,23 @@ defmodule Argus.Pipeline.Emit do
     match?({:wait, _}, first)
   end
 
-  defp emit_instructions_loop(facts, _func_id, [], _idx, _line_table, _line), do: facts
+  defp emit_instructions_loop(facts, _func_id, [], _idx, _line_table, _line, _mode), do: facts
 
-  defp emit_instructions_loop(facts, func_id, [{id, instr} | rest], idx, line_table, line) do
+  defp emit_instructions_loop(facts, func_id, [{id, instr} | rest], idx, line_table, line, mode) do
     line = instruction_line(instr, rest, line_table, line)
 
-    facts = emit_instruction_fact(facts, id, func_id, to_string(idx), instr, line)
+    facts = emit_instruction_fact(facts, id, func_id, idx, instr, line, mode)
 
     facts =
       case rest do
-        [{next_id, _} | _] ->
+        [{next_id, _} | _] when mode != :extracted ->
           if Instr.falls_through?(instr), do: add_fact(facts, :next, [id, next_id]), else: facts
 
-        [] ->
+        _ ->
           facts
       end
 
-    emit_instructions_loop(facts, func_id, rest, idx + 1, line_table, line)
+    emit_instructions_loop(facts, func_id, rest, idx + 1, line_table, line, mode)
   end
 
   # A `try` or `catch` comes before the line marker of the expression it
@@ -241,34 +268,68 @@ defmodule Argus.Pipeline.Emit do
   # instruction gets a `line_info` fact for the line in effect: anchors
   # are call-site instruction IDs, so a fact only at the marker itself
   # would leave every real anchor without a line.
-  defp emit_instruction_fact(facts, id, func_id, idx, instr, line) do
-    op = instruction_op(instr)
+  #
+  # The in-process relations are the instruction itself, what it reads
+  # and writes, and where control goes after it (`emit_control/3`);
+  # everything else is `emit_specific/4`'s.
+  defp emit_instruction_fact(facts, id, func_id, idx, instr, _line, :in_process) do
+    facts = add_fact(facts, :instruction, [id, func_id, to_string(idx), op_name(instr)])
 
-    facts =
+    if marker?(instr),
+      do: facts,
+      else: facts |> emit_def_use(id, instr) |> emit_control(id, instr)
+  end
+
+  defp emit_instruction_fact(facts, id, func_id, _idx, instr, line, :extracted) do
+    facts = emit_line_info(facts, id, line)
+
+    if marker?(instr) do
       facts
-      |> add_fact(:instruction, [id, func_id, idx, to_string(op)])
-      |> emit_line_info(id, line)
-
-    case instr do
-      {:line, _marker} -> facts
-      {:debug_line, _kind, _ref, _index, _live} -> facts
-      _ -> facts |> emit_def_use(id, instr) |> emit_specific(id, func_id, instr)
+    else
+      log_unknown(instr)
+      emit_specific(facts, id, func_id, instr)
     end
   end
+
+  defp emit_instruction_fact(facts, id, func_id, idx, instr, line, :all) do
+    facts =
+      facts
+      |> add_fact(:instruction, [id, func_id, to_string(idx), op_name(instr)])
+      |> emit_line_info(id, line)
+
+    if marker?(instr) do
+      facts
+    else
+      facts
+      |> emit_def_use(id, instr)
+      |> emit_specific(id, func_id, instr)
+      |> emit_control(id, instr)
+    end
+  end
+
+  defp marker?({:line, _marker}), do: true
+  defp marker?({:debug_line, _kind, _ref, _index, _live}), do: true
+  defp marker?(_instr), do: false
+
+  defp op_name(instr), do: to_string(instruction_op(instr))
 
   # What an instruction reads and writes is `Argus.Instr`'s to say, for
   # every instruction alike; the clauses below add only the facts that are
   # particular to one. An instruction Instr cannot read is logged, so a run
   # can be audited for opcodes that would otherwise pass without a trace.
   defp emit_def_use(facts, id, instr) do
-    unless Instr.known?(instr) do
-      Logger.debug("Emitter: unhandled instruction opcode: #{instruction_op(instr)}")
-    end
+    log_unknown(instr)
 
     facts =
       Enum.reduce(Instr.defs(instr), facts, &add_fact(&2, :def, [id, format_operand(&1)]))
 
     Enum.reduce(Instr.uses(instr), facts, &add_fact(&2, :use, [id, format_operand(&1)]))
+  end
+
+  defp log_unknown(instr) do
+    unless Instr.known?(instr) do
+      Logger.debug("Emitter: unhandled instruction opcode: #{instruction_op(instr)}")
+    end
   end
 
   # Instructions with no line in effect (before the first marker, or under
@@ -395,11 +456,6 @@ defmodule Argus.Pipeline.Emit do
   # Everything else takes no `func_id`.
   defp emit_specific(facts, id, _func_id, instr), do: emit_specific(facts, id, instr)
 
-  # Label.
-  defp emit_specific(facts, id, {:label, n}) do
-    add_fact(facts, :label_at, [to_string(n), id])
-  end
-
   # Move: what it writes, when that is a literal.
   defp emit_specific(facts, id, {:move, src, dst}) do
     facts
@@ -412,31 +468,41 @@ defmodule Argus.Pipeline.Emit do
     maybe_tuple_literal(facts, id, dst, elements)
   end
 
+  # Every other instruction has no fact of its own here.
+  defp emit_specific(facts, _id, _instr), do: facts
+
+  # ── Control: the in-process relations particular to one instruction ──
+
+  # Label.
+  defp emit_control(facts, id, {:label, n}) do
+    add_fact(facts, :label_at, [to_string(n), id])
+  end
+
   # The instructions with a fail label that is not a test's: a missing
   # key, a failed map update, a failed binary construction in a guard.
-  defp emit_specific(facts, id, {:get_map_elements, fail, _src, _pairs}),
+  defp emit_control(facts, id, {:get_map_elements, fail, _src, _pairs}),
     do: maybe_branch(facts, id, fail)
 
-  defp emit_specific(facts, id, {put_map, fail, _src, _dst, _live, _pairs})
+  defp emit_control(facts, id, {put_map, fail, _src, _dst, _live, _pairs})
        when put_map in [:put_map_assoc, :put_map_exact],
        do: maybe_branch(facts, id, fail)
 
-  defp emit_specific(facts, id, {:bs_create_bin, fail, _alloc, _live, _unit, _dst, _segs}),
+  defp emit_control(facts, id, {:bs_create_bin, fail, _alloc, _live, _unit, _dst, _segs}),
     do: maybe_branch(facts, id, fail)
 
-  defp emit_specific(facts, id, {:get_record_elements, fail, _src, _pairs}),
+  defp emit_control(facts, id, {:get_record_elements, fail, _src, _pairs}),
     do: maybe_branch(facts, id, fail)
 
-  defp emit_specific(facts, id, {:put_record, fail, _id, _src, _dst, _pairs}),
+  defp emit_control(facts, id, {:put_record, fail, _id, _src, _dst, _pairs}),
     do: maybe_branch(facts, id, fail)
 
   # Jump.
-  defp emit_specific(facts, id, {:jump, {:f, target}}) do
+  defp emit_control(facts, id, {:jump, {:f, target}}) do
     add_fact(facts, :jump, [id, to_string(target)])
   end
 
   # Select val / select tuple arity.
-  defp emit_specific(facts, id, {select_op, _src, {:f, fail}, {:list, cases}})
+  defp emit_control(facts, id, {select_op, _src, {:f, fail}, {:list, cases}})
        when select_op in [:select_val, :select_tuple_arity] do
     facts =
       if fail != 0 do
@@ -454,19 +520,19 @@ defmodule Argus.Pipeline.Emit do
   end
 
   # Test instructions (conditional branches).
-  defp emit_specific(facts, id, {:test, test_name, {:f, fail}, args}) when is_list(args) do
+  defp emit_control(facts, id, {:test, test_name, {:f, fail}, args}) when is_list(args) do
     facts
     |> add_fact(:branch, [id, to_string(fail), "0"])
     |> maybe_emit_type_test(id, test_name, args, fail)
   end
 
   # 5-element test form: {:test, name, fail, src_reg, {:list, fields}} (e.g. has_map_fields).
-  defp emit_specific(facts, id, {:test, _test_name, {:f, fail}, _src, {:list, _fields}}) do
+  defp emit_control(facts, id, {:test, _test_name, {:f, fail}, _src, {:list, _fields}}) do
     add_fact(facts, :branch, [id, to_string(fail), "0"])
   end
 
   # 5-element test form with live count: {:test, name, fail, live, args}.
-  defp emit_specific(facts, id, {:test, test_name, {:f, fail}, _live, args})
+  defp emit_control(facts, id, {:test, test_name, {:f, fail}, _live, args})
        when is_list(args) do
     facts
     |> add_fact(:branch, [id, to_string(fail), "0"])
@@ -474,14 +540,14 @@ defmodule Argus.Pipeline.Emit do
   end
 
   # 6-element test form: {:test, name, fail, live, args, dst} (e.g. bs_start_match3, bs_get_binary2).
-  defp emit_specific(facts, id, {:test, _test_name, {:f, fail}, _live, args, _dst})
+  defp emit_control(facts, id, {:test, _test_name, {:f, fail}, _live, args, _dst})
        when is_list(args) do
     add_fact(facts, :branch, [id, to_string(fail), "0"])
   end
 
   # OTP 29's native-record tests (`Argus.Instr`), which name their
   # subject bare: the fail label is where every test's is.
-  defp emit_specific(facts, id, test)
+  defp emit_control(facts, id, test)
        when is_tuple(test) and tuple_size(test) >= 4 and elem(test, 0) == :test do
     if record_test?(test), do: maybe_branch(facts, id, elem(test, 2)), else: facts
   end
@@ -494,33 +560,33 @@ defmodule Argus.Pipeline.Emit do
   # receive_start is emitted by emit_receives/3 instead: deciding whether the
   # receive can block forever means following the fail label to another
   # instruction, which a per-instruction emitter cannot see.
-  defp emit_specific(facts, id, {:loop_rec, {:f, fail}, _dst}) do
+  defp emit_control(facts, id, {:loop_rec, {:f, fail}, _dst}) do
     add_fact(facts, :branch, [id, to_string(fail), "0"])
   end
 
-  defp emit_specific(facts, id, {:loop_rec_end, {:f, label}}) do
+  defp emit_control(facts, id, {:loop_rec_end, {:f, label}}) do
     add_fact(facts, :jump, [id, to_string(label)])
   end
 
-  defp emit_specific(facts, id, {:wait, {:f, label}}) do
+  defp emit_control(facts, id, {:wait, {:f, label}}) do
     add_fact(facts, :jump, [id, to_string(label)])
   end
 
-  defp emit_specific(facts, id, {:wait_timeout, {:f, label}, _timeout}) do
+  defp emit_control(facts, id, {:wait_timeout, {:f, label}, _timeout}) do
     add_fact(facts, :branch, [id, to_string(label), "0"])
   end
 
   # Binary matching.
-  defp emit_specific(facts, id, {:bs_start_match4, fail, _live, _src, _dst}) do
+  defp emit_control(facts, id, {:bs_start_match4, fail, _live, _src, _dst}) do
     add_fact(facts, :bs_start, [id, fail_label(fail)])
   end
 
-  defp emit_specific(facts, id, {:bs_match, fail, _ctx, _commands}) do
+  defp emit_control(facts, id, {:bs_match, fail, _ctx, _commands}) do
     add_fact(facts, :bs_start, [id, fail_label(fail)])
   end
 
-  # Every other instruction carries only what emit_def_use/3 records.
-  defp emit_specific(facts, _id, _instr), do: facts
+  # Every other instruction passes control on, or leaves.
+  defp emit_control(facts, _id, _instr), do: facts
 
   # A fail label as the schema's number column: 0 when there is none
   # (`{:f, 0}`, `:nofail`, bs_start_match4's `{:atom, :no_fail}`).

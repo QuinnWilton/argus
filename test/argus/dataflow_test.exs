@@ -2,7 +2,6 @@ defmodule Argus.DataflowTest do
   use ExUnit.Case, async: true
 
   alias Argus.Dataflow
-  alias Argus.Extractor.Helpers
   alias Argus.Instr
   alias Argus.InstrId
   alias Argus.Pipeline.Disassemble
@@ -245,7 +244,7 @@ defmodule Argus.DataflowTest do
 
       triples =
         for {source, reg, %InstrId{func: func} = use} <-
-              Dataflow.reaching_uses(Helpers.typed(data), params: true),
+              Dataflow.reaching_uses(layer_1(data), params: true),
             func == to_string(name),
             do: {source_of(source), reg, use.idx}
 
@@ -324,7 +323,7 @@ defmodule Argus.DataflowTest do
     # one of its edges.
     test "agrees with a per-instruction fixpoint over the instruction lists" do
       {:ok, data} = Disassemble.disassemble_path(to_string(:code.which(Fixture)))
-      solved = Dataflow.reaching_uses(Helpers.typed(data), params: true)
+      solved = Dataflow.reaching_uses(layer_1(data), params: true)
       by_function = Enum.group_by(solved, fn {_source, _reg, use} -> {use.func, use.arity} end)
 
       {:function, _, _, _, hex} =
@@ -395,4 +394,7 @@ defmodule Argus.DataflowTest do
 
     defp spell({kind, n}), do: "#{kind}#{n}"
   end
+
+  # A module's Layer-1 facts, decoded: what the facts-based solver reads.
+  defp layer_1(data), do: data |> Argus.Pipeline.Emit.emit() |> Argus.Facts.decode()
 end

@@ -284,21 +284,18 @@ defmodule Argus.Extractor.Helpers do
     do: Argus.Instr.Reaching.uses(mod, functions)
 
   @doc """
-  The module's decoded Layer-1 facts — the relations
-  `Argus.Pipeline.typed_relations/0` names — from the ones the pipeline
-  attached to `module_data` or emitted and decoded on the spot. `nil` when the
-  facts cannot be decoded — the pipeline records the same `nil`, so an
-  extractor that needs them loses only what they provide.
+  The module's decoded facts, the relations
+  `Argus.Pipeline.typed_relations/0` names (`Argus.Pipeline.Typed`): the
+  ones the pipeline attached to `module_data`, or built on the spot.
+  `nil` when they cannot be built; the pipeline records the same `nil`,
+  so an extractor that needs them loses only what they provide.
   """
   @spec typed(map()) :: Argus.Facts.t() | nil
   def typed(%{typed: typed}) when is_map(typed), do: typed
   def typed(%{typed: nil}), do: nil
 
   def typed(%{module: _, functions: _} = data) do
-    data
-    |> Argus.Pipeline.Emit.emit()
-    |> Map.take(Argus.Pipeline.typed_relations())
-    |> Argus.Facts.decode()
+    Argus.Pipeline.Typed.build(data, Argus.Pipeline.Emit.emit(data, in_process: false))
   rescue
     _ -> nil
   end
