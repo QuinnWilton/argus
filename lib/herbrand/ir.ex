@@ -199,7 +199,15 @@ defmodule Herbrand.IR do
     (`Herbrand.Pass.Inline`); FlowLog's text has no word for it either.
     """
     @enforce_keys [:name, :fields]
-    defstruct [:name, :fields, mode: nil, library: false, shared: false, prefer: nil, inline: false]
+    defstruct [
+      :name,
+      :fields,
+      mode: nil,
+      library: false,
+      shared: false,
+      prefer: nil,
+      inline: false
+    ]
 
     @type t :: %__MODULE__{
             name: String.t(),
@@ -550,6 +558,19 @@ defmodule Herbrand.IR do
     Enum.reduce(alternatives, acc, fn literals, acc ->
       Enum.reduce(literals, acc, &literal_references(&1, how, &2))
     end)
+  end
+
+  @doc """
+  The relation references of the aggregates that stand in heads'
+  arguments, in order: `degree(x, count : { edge(x, _) })` reads `edge`,
+  which no literal of the body does.
+  """
+  @spec head_references([Atom.t()]) :: [{:aggregate, String.t()}]
+  def head_references(heads) do
+    heads
+    |> Enum.flat_map(fn %Atom{args: args} -> values(args) end)
+    |> Enum.reduce([], &expr_references/2)
+    |> Enum.reverse()
   end
 
   @doc """

@@ -9,7 +9,11 @@ defmodule Herbrand.Pass.Inline do
   (`docs/herbrand/semantics.md`, "Inline relations"). So
 
       relation known(size: size, value: number), inline: true
-      rule known(size, value), do: size = {value, []} and value > 0
+
+      rule known(size, value) do
+        size = {value, []}
+        value > 0
+      end
 
       rule fits(left, right) do
         demand(left, right)
@@ -165,21 +169,11 @@ defmodule Herbrand.Pass.Inline do
   # The inline relations some negated atom or some aggregate reads.
   defp tested(statements, inline) do
     for %IR.Rule{heads: heads, body: body} <- statements,
-        {how, name} <- IR.body_references(body) ++ head_references(heads),
+        {how, name} <- IR.body_references(body) ++ IR.head_references(heads),
         how != :positive,
         is_map_key(inline, key(name)),
         into: %{},
         do: {key(name), true}
-  end
-
-  # An aggregate may stand in a head.
-  defp head_references(heads) do
-    probe =
-      for %IR.Atom{args: args} <- heads,
-          arg <- args,
-          do: %IR.Compare{op: :eq, left: arg, right: arg}
-
-    probe |> IR.body_references() |> Enum.uniq()
   end
 
   @doc """

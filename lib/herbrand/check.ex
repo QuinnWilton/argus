@@ -78,6 +78,18 @@ defmodule Herbrand.Check do
       named as lowering names a constructor's relations
       (`Herbrand.Pass.Constructors`).
 
+    * **Ranges and inline relations** — `H120` a `range` that is not
+      alone on one side of `=` in a rule's body (`Herbrand.Check.Types`);
+      `H130` an inline relation that is an input or an output, has a
+      limit, a lattice or witness column or a preference, or has no
+      rule; `H131` an inline relation that reads itself through inline
+      relations alone; `H132` an inline relation that a negation or an
+      aggregate reads, which reads it as a relation, and a rule of
+      which leaves a variable to its reader. A rule that reads an
+      inline relation is checked with the relation's rules written in
+      (`Herbrand.Pass.Inline`), and a fault that makes is at the atom
+      that reads the relation.
+
     * **Names the engine cannot take** (`Herbrand.FlowLog.Names`), asked
       of a program an engine is to host (`interface: true`) — `H060` a
       relation, a column, a type or a variable that FlowLog's text
@@ -1275,13 +1287,16 @@ defmodule Herbrand.Check do
   end
 
   defp undeclared(%IR.Rule{heads: heads, body: body}, relations) do
+    # An aggregate in a head's argument reads relations too.
+    read = IR.body_references(body) ++ IR.head_references(heads)
+
     heads =
       for {%IR.Atom{relation: name}, index} <- Enum.with_index(heads),
           not is_map_key(relations, String.downcase(name)),
           do: unknown_relation(name, relations, "this rule derives", [{:head, index}])
 
     body =
-      for {_how, name} <- IR.body_references(body),
+      for {_how, name} <- read,
           not is_map_key(relations, String.downcase(name)),
           uniq: true,
           do: unknown_relation(name, relations, "this rule reads")

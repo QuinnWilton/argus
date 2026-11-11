@@ -507,13 +507,27 @@ defmodule Herbrand.Program do
   defp rename(%IR.Rule{heads: heads, body: body} = rule, resolve) do
     %{
       rule
-      | heads: Enum.map(heads, &%{&1 | relation: resolve.(&1.relation)}),
+      | heads: Enum.map(heads, &rename_head(&1, resolve)),
         body: Enum.map(body, &rename_literal(&1, resolve))
     }
   end
 
   defp rename(%{relation: relation} = statement, resolve),
     do: %{statement | relation: resolve.(relation)}
+
+  # A head's own relation, and those an aggregate among its arguments reads.
+  defp rename_head(%IR.Atom{relation: relation, args: args} = atom, resolve) do
+    args =
+      case args do
+        {:named, named} ->
+          {:named, for({field, value} <- named, do: {field, rename_expr(value, resolve)})}
+
+        args ->
+          Enum.map(args, &rename_expr(&1, resolve))
+      end
+
+    %{atom | relation: resolve.(relation), args: args}
+  end
 
   defp rename_literal(%IR.Atom{relation: relation} = atom, resolve),
     do: %{atom | relation: resolve.(relation)}
@@ -709,8 +723,13 @@ defmodule Herbrand.Program do
   end
 
   defp references(state, %IR.Rule{heads: heads, body: body}, id, resolve) do
+    # An aggregate in a head's argument reads relations too.
+    body =
+      for {_how, relation} <- IR.body_references(body) ++ IR.head_references(heads),
+          do: {relation, resolve.(relation)}
+
     heads = Enum.map(heads, &{&1.relation, resolve.(&1.relation)})
-    body = for {_how, relation} <- IR.body_references(body), do: {relation, resolve.(relation)}
+
     rule = %{heads: Enum.map(heads, &elem(&1, 1)), body: Enum.map(body, &elem(&1, 1))}
     refer(%{state | rules: [rule | state.rules]}, id, heads ++ body)
   end

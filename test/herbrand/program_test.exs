@@ -101,6 +101,21 @@ defmodule Herbrand.ProgramTest do
       assert names(manifest.relations) == ~w[used out]
     end
 
+    test "an input is reached through an aggregate that stands in a head" do
+      manifest =
+        manifest("""
+        .decl node(x: symbol) mutable
+        .input node
+        .decl edge(x: symbol, y: symbol) mutable
+        .input edge
+        .decl degree(x: symbol, n: number)
+        .output degree
+        degree(x, count : { edge(x, y) }) :- node(x).
+        """)
+
+      assert names(manifest.inputs) == ~w[node edge]
+    end
+
     test "an input is reached through negation, aggregates, disjunction and recursion" do
       manifest =
         manifest("""
