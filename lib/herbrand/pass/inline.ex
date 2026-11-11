@@ -1,70 +1,70 @@
 defmodule Herbrand.Pass.Inline do
-  @moduledoc """
-  Writes each inline relation into the rules that read it.
+  @moduledoc false
 
-  A relation declared `inline: true` is never computed. A rule that
-  reads it means what it would with the atom replaced by the relation's
-  rules: one rule for each of them, with the bodies of the two joined
-  and the relation's columns held to the atom's arguments
-  (`docs/herbrand/semantics.md`, "Inline relations"). So
-
-      relation known(size: size, value: number), inline: true
-
-      rule known(size, value) do
-        size = {value, []}
-        value > 0
-      end
-
-      rule fits(left, right) do
-        demand(left, right)
-        known(left, one)
-        known(right, other)
-        one <= other
-      end
-
-  becomes
-
-      rule fits(left, right) do
-        demand(left, right)
-        left = {one, []}
-        one > 0
-        right = {other, []}
-        other > 0
-        one <= other
-      end
-
-  An inline rule's variables are the reader's where the atom gives
-  them, and new ones elsewhere, named for the rule's own (`value_1`).
-  A column the rule computes (`known(size, value + 1)`) is an equality
-  of the atom's argument with the value. A relation of several rules
-  makes a rule of its reader for each, and so do several inline atoms
-  for each choice among them. A rule whose head holds a constant where
-  the atom holds another is no rule of the reader at all.
-
-  ## What is not written in
-
-  A negated atom, and an atom of an aggregate, test whether rows exist,
-  and a rule's body written in their place would say something else
-  where it names variables of its own. Such a reader reads the relation
-  as a relation: the pass keeps it, without `inline:`, with its own
-  rules (their inline atoms written in). `Herbrand.Check` holds a
-  relation read so to stand alone, every variable of its heads bound
-  by its bodies (`H132`).
-
-  Every other inline relation is gone from the lowered program, with
-  its rules and facts.
-
-  ## A rule that needs its reader
-
-  An inline relation's rule may leave its head's variables to the rule
-  that reads it (`known` above binds `size` nowhere). It is only ever
-  read where something does bind them, which the checker tells on the
-  rule written out (`H030`, `H031`, at the atom that reads it).
-
-  The pass reads a program whose components are instantiated
-  (`Herbrand.Pass.Instantiate`), and `Herbrand.Pass` instantiates one
-  that has both.
-  """
+  # Writes each inline relation into the rules that read it.
+  #
+  # A relation declared `inline: true` is never computed. A rule that
+  # reads it means what it would with the atom replaced by the relation's
+  # rules: one rule for each of them, with the bodies of the two joined
+  # and the relation's columns held to the atom's arguments
+  # (`docs/herbrand/semantics.md`, "Inline relations"). So
+  #
+  #     relation known(size: size, value: number), inline: true
+  #
+  #     rule known(size, value) do
+  #       size = {value, []}
+  #       value > 0
+  #     end
+  #
+  #     rule fits(left, right) do
+  #       demand(left, right)
+  #       known(left, one)
+  #       known(right, other)
+  #       one <= other
+  #     end
+  #
+  # becomes
+  #
+  #     rule fits(left, right) do
+  #       demand(left, right)
+  #       left = {one, []}
+  #       one > 0
+  #       right = {other, []}
+  #       other > 0
+  #       one <= other
+  #     end
+  #
+  # An inline rule's variables are the reader's where the atom gives
+  # them, and new ones elsewhere, named for the rule's own (`value_1`).
+  # A column the rule computes (`known(size, value + 1)`) is an equality
+  # of the atom's argument with the value. A relation of several rules
+  # makes a rule of its reader for each, and so do several inline atoms
+  # for each choice among them. A rule whose head holds a constant where
+  # the atom holds another is no rule of the reader at all.
+  #
+  # ## What is not written in
+  #
+  # A negated atom, and an atom of an aggregate, test whether rows exist,
+  # and a rule's body written in their place would say something else
+  # where it names variables of its own. Such a reader reads the relation
+  # as a relation: the pass keeps it, without `inline:`, with its own
+  # rules (their inline atoms written in). `Herbrand.Check` holds a
+  # relation read so to stand alone, every variable of its heads bound
+  # by its bodies (`H132`).
+  #
+  # Every other inline relation is gone from the lowered program, with
+  # its rules and facts.
+  #
+  # ## A rule that needs its reader
+  #
+  # An inline relation's rule may leave its head's variables to the rule
+  # that reads it (`known` above binds `size` nowhere). It is only ever
+  # read where something does bind them, which the checker tells on the
+  # rule written out (`H030`, `H031`, at the atom that reads it).
+  #
+  # The pass reads a program whose components are instantiated
+  # (`Herbrand.Pass.Instantiate`), and `Herbrand.Pass` instantiates one
+  # that has both.
 
   @behaviour Herbrand.Pass
 

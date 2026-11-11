@@ -1,20 +1,20 @@
 defmodule Herbrand.Check.Stratify do
-  @moduledoc """
-  Stratification of a program's rules, as FlowLog's planner decides it:
-  no rule negates, and no aggregate reads, a relation that the rule's own
-  recursion derives.
+  @moduledoc false
 
-  Rules depend on the rules that derive what they read. Rules that
-  depend on each other in a circle are evaluated together, to a
-  fixpoint, and inside such a circle a relation is still growing: its
-  absence cannot be read, nor its rows counted. A lattice column is how
-  a value is merged across a recursion, and a lattice relation may be
-  recursive.
-
-  The graph here has a node for each rule and each relation (a rule
-  reads relations; a relation is derived by rules), which has the same
-  circles as the graph of rules alone and far fewer edges.
-  """
+  # Stratification of a program's rules, as FlowLog's planner decides it:
+  # no rule negates, and no aggregate reads, a relation that the rule's own
+  # recursion derives.
+  #
+  # Rules depend on the rules that derive what they read. Rules that
+  # depend on each other in a circle are evaluated together, to a
+  # fixpoint, and inside such a circle a relation is still growing: its
+  # absence cannot be read, nor its rows counted. A lattice column is how
+  # a value is merged across a recursion, and a lattice relation may be
+  # recursive.
+  #
+  # The graph here has a node for each rule and each relation (a rule
+  # reads relations; a relation is derived by rules), which has the same
+  # circles as the graph of rules alone and far fewer edges.
 
   alias Herbrand.Check.Normal
 

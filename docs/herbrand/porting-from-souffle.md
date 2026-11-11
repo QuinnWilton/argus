@@ -200,9 +200,10 @@ Both keep Soufflé's rows. **tested**
 ## Facts files
 
 Soufflé reads a field of a `.facts` file as the bytes between two tabs.
-argus's FlowLog host unescapes each field as it reads it (`\\` is one
-backslash, `\t` a tab: `Argus.Tsv`), and argus writes its facts escaped. So
-a file argus wrote, read by Soufflé, gave rules the escaped text: a literal
+How a field of a FlowLog engine's file is escaped is its host's business
+(`Herbrand.FlowLog`). argus's host unescapes each field as it reads it (`\\`
+is one backslash, `\t` a tab), and argus writes its facts escaped. So a file
+argus wrote, read by Soufflé, gave rules the escaped text: a literal
 the code writes as `~c"\t"` reached Soufflé's rules with two backslashes and
 reaches Herbrand's with one. Rules that scan such text a character at a time
 derive other rows for it. Comparing the two engines on one file, give

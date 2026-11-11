@@ -1,103 +1,103 @@
 defmodule Herbrand.Pass.Range do
-  @moduledoc """
-  Lowers `range` to a relation of the numbers it gives, for an engine
-  whose functions give one value each.
+  @moduledoc false
 
-  `x = range(a, b)` holds for each whole number from `a` toward `b`,
-  and not for `b` (`docs/herbrand/semantics.md`, "Ranges"). The pass
-  gives each range of a rule a relation of its own that holds those
-  numbers, and the rule reads it as it reads any relation:
-
-      rule axis(axes, at) do
-        rank(axes, n)
-        at = range(0, n)
-      end
-
-  becomes
-
-      relation herbrand__range0__demand(low: number, high: number)
-      relation herbrand__range0(low: number, high: number, value: number)
-
-      rule herbrand__range0__demand(0, n), do: rank(axes, n)
-
-      rule axis(axes, at) do
-        rank(axes, n)
-        herbrand__range0(0, n, at)
-      end
-
-  with the rules below for `herbrand__range0`.
-
-  ## The numbers of a range
-
-  A range is asked for by its two ends (`herbrand__range<n>__demand`),
-  and its relation holds, for each pair of ends asked, the numbers
-  between them. They are found by doubling, in as many rounds as the
-  count has bits and not one round a number: the first end, then each
-  number found so far plus each power of two greater than its distance
-  from the first end. A number's distance has one highest bit, so each
-  is derived once.
-
-      rule herbrand__range0(l, u, l) do
-        herbrand__range0__demand(l, u)
-        u - l > 0
-      end
-
-      rule herbrand__range0(l, u, x + p) do
-        herbrand__range0(l, u, x)
-        herbrand__pow2__int32(p)
-        l < u
-        x - l < p
-        x + p < u
-      end
-
-  and the same downward, where the first end is the greater. `u - l`
-  has no value where the count of numbers is past the type's greatest
-  (`integer.overflow`), and such a range has none, as the semantics
-  say. `herbrand__pow2__<type>` holds the powers of two of a type.
-
-  A range of two constants a little way apart is written out as facts
-  of `herbrand__range<n>(value)`, with no ends and no rule.
-
-  ## What asks for a range
-
-  The ends are asked for by a part of the rule: for each variable an
-  end reads, the first literal that binds it; then every other atom
-  that shares a variable with what is taken, and with those in turn;
-  and every test of what all of these bind. So a rule that reads an
-  end from a wide relation and says of the same row that it is one of
-  a few asks for the few.
-
-  Any part of a rule's body asks for at least the ends the whole body
-  joins, since a conjunction with fewer literals holds for no fewer
-  bindings, and a relation of more ends than the rule ever joins costs
-  rows of the range's relation and changes no answer: the rule still
-  reads the range by the ends it has. A negation or an aggregate among
-  the tests is of a relation the rule's head is already above, and the
-  range's relations are read by this rule alone, so the demand stands
-  where the rule could.
-
-  An atom that only narrows is left out where its relation is derived
-  from the rule's own head, or is another range's of this rule: the
-  demand of a rule outside a recursion then stays outside it. An atom
-  that binds an end is taken whatever derives it.
-
-  An engine joins on a column, not on a computed value, so ends that
-  are computed (`range(0, strlen(text))`) are derived once more into
-  `herbrand__range<n>__site`, beside the variables they are computed
-  from, and the rule reads its ends from there.
-
-  ## Where a range may stand
-
-  Alone on one side of `=`, in a rule's body (`H120`). Against a
-  variable it gives the variable its numbers; any other value is held
-  equal to a variable of the pass's own that takes them. A rule with a
-  disjunction is lowered as the rules it stands for
-  (`Herbrand.Pass.conjunctive/1`).
-
-  The pass reads a program whose components are instantiated
-  (`Herbrand.Pass.Instantiate`), and `Herbrand.Pass` instantiates one
-  that has both.
-  """
+  # Lowers `range` to a relation of the numbers it gives, for an engine
+  # whose functions give one value each.
+  #
+  # `x = range(a, b)` holds for each whole number from `a` toward `b`,
+  # and not for `b` (`docs/herbrand/semantics.md`, "Ranges"). The pass
+  # gives each range of a rule a relation of its own that holds those
+  # numbers, and the rule reads it as it reads any relation:
+  #
+  #     rule axis(axes, at) do
+  #       rank(axes, n)
+  #       at = range(0, n)
+  #     end
+  #
+  # becomes
+  #
+  #     relation herbrand__range0__demand(low: number, high: number)
+  #     relation herbrand__range0(low: number, high: number, value: number)
+  #
+  #     rule herbrand__range0__demand(0, n), do: rank(axes, n)
+  #
+  #     rule axis(axes, at) do
+  #       rank(axes, n)
+  #       herbrand__range0(0, n, at)
+  #     end
+  #
+  # with the rules below for `herbrand__range0`.
+  #
+  # ## The numbers of a range
+  #
+  # A range is asked for by its two ends (`herbrand__range<n>__demand`),
+  # and its relation holds, for each pair of ends asked, the numbers
+  # between them. They are found by doubling, in as many rounds as the
+  # count has bits and not one round a number: the first end, then each
+  # number found so far plus each power of two greater than its distance
+  # from the first end. A number's distance has one highest bit, so each
+  # is derived once.
+  #
+  #     rule herbrand__range0(l, u, l) do
+  #       herbrand__range0__demand(l, u)
+  #       u - l > 0
+  #     end
+  #
+  #     rule herbrand__range0(l, u, x + p) do
+  #       herbrand__range0(l, u, x)
+  #       herbrand__pow2__int32(p)
+  #       l < u
+  #       x - l < p
+  #       x + p < u
+  #     end
+  #
+  # and the same downward, where the first end is the greater. `u - l`
+  # has no value where the count of numbers is past the type's greatest
+  # (`integer.overflow`), and such a range has none, as the semantics
+  # say. `herbrand__pow2__<type>` holds the powers of two of a type.
+  #
+  # A range of two constants a little way apart is written out as facts
+  # of `herbrand__range<n>(value)`, with no ends and no rule.
+  #
+  # ## What asks for a range
+  #
+  # The ends are asked for by a part of the rule: for each variable an
+  # end reads, the first literal that binds it; then every other atom
+  # that shares a variable with what is taken, and with those in turn;
+  # and every test of what all of these bind. So a rule that reads an
+  # end from a wide relation and says of the same row that it is one of
+  # a few asks for the few.
+  #
+  # Any part of a rule's body asks for at least the ends the whole body
+  # joins, since a conjunction with fewer literals holds for no fewer
+  # bindings, and a relation of more ends than the rule ever joins costs
+  # rows of the range's relation and changes no answer: the rule still
+  # reads the range by the ends it has. A negation or an aggregate among
+  # the tests is of a relation the rule's head is already above, and the
+  # range's relations are read by this rule alone, so the demand stands
+  # where the rule could.
+  #
+  # An atom that only narrows is left out where its relation is derived
+  # from the rule's own head, or is another range's of this rule: the
+  # demand of a rule outside a recursion then stays outside it. An atom
+  # that binds an end is taken whatever derives it.
+  #
+  # An engine joins on a column, not on a computed value, so ends that
+  # are computed (`range(0, strlen(text))`) are derived once more into
+  # `herbrand__range<n>__site`, beside the variables they are computed
+  # from, and the rule reads its ends from there.
+  #
+  # ## Where a range may stand
+  #
+  # Alone on one side of `=`, in a rule's body (`H120`). Against a
+  # variable it gives the variable its numbers; any other value is held
+  # equal to a variable of the pass's own that takes them. A rule with a
+  # disjunction is lowered as the rules it stands for
+  # (`Herbrand.Pass.conjunctive/1`).
+  #
+  # The pass reads a program whose components are instantiated
+  # (`Herbrand.Pass.Instantiate`), and `Herbrand.Pass` instantiates one
+  # that has both.
 
   @behaviour Herbrand.Pass
 

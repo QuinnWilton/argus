@@ -47,16 +47,16 @@ defmodule Herbrand.Link.Error do
 end
 
 defmodule Herbrand.Link.Origins do
-  @moduledoc """
-  Where each statement of a linked program was written: the side table
-  that keeps `Herbrand.IR` free of positions.
+  @moduledoc false
 
-  A linked program's top-level statement `[index]` came from one
-  statement of one rule module. A node below it (a component's member, a
-  rule's head or body literal) is at the same path below that statement,
-  so the module's own span table answers for it. The table here holds
-  plain data, copied from the modules as the program was linked.
-  """
+  # Where each statement of a linked program was written: the side table
+  # that keeps `Herbrand.IR` free of positions.
+  #
+  # A linked program's top-level statement `[index]` came from one
+  # statement of one rule module. A node below it (a component's member, a
+  # rule's head or body literal) is at the same path below that statement,
+  # so the module's own span table answers for it. The table here holds
+  # plain data, copied from the modules as the program was linked.
 
   alias Herbrand.IR
 

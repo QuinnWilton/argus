@@ -1,54 +1,54 @@
 defmodule Herbrand.Check.Normal do
-  @moduledoc """
-  A rule as FlowLog checks it: one head, one conjunction, no assignment.
+  @moduledoc false
 
-  FlowLog does not check a rule as written. Its front end first rewrites
-  it, and each of its checks reads the rewritten form, so what it accepts
-  can only be told on that form. This module makes the same rewrites, in
-  the same order:
-
-    1. a rule of several heads or of a disjunction is one rule per head
-       and alternative (`expand/1`);
-    2. an aggregate in a comparison or a head becomes a binding of a
-       fresh variable, placed before the literal it came from (after the
-       body, for a head's);
-    3. each `_` of a comparison or a head becomes a variable nothing else
-       names;
-    4. an equality of two tuples is one equality per component;
-    5. an equality that gives an unbound variable its value is removed
-       and the value written wherever the variable was, and an equality
-       of a bound variable with a tuple takes the tuple apart
-       (`substitute/1`);
-    6. arithmetic and comparisons of constants are evaluated, and a rule
-       that one of them makes impossible is dropped (`fold/1`).
-
-  Union values and lists are not FlowLog's, and are rewritten here to
-  what the checks can read, as `docs/herbrand/semantics.md` gives them
-  their meaning:
-
-    * a term that names a variable or holds `_`, as a positive atom's
-      argument, is a variable nothing else names and an equality of
-      that variable with the term (step 2). A term of constants stays
-      in its atom, as a constant does, and so does any term of a
-      negated atom;
-    * an equality of two terms of one shape is one equality per field
-      (step 4);
-    * an equality of a value that is bound with a term that names a
-      variable nothing has bound yet, or holds `_`, is a match: the
-      comparison `:unify`, which binds the term's variables as a
-      positive atom binds its own (step 5).
-
-  `range` gives many values where every other function gives one, and
-  is no FlowLog function at all (`Herbrand.Pass.Range`): a value held
-  equal to a whole `range` is the comparison `:range`. Where the value
-  is a variable, `x = range(a, b)`, the comparison binds it as a
-  positive atom binds its own, and is no assignment to substitute
-  away; any other value is tested against the range's numbers.
-
-  A body literal is a `t:pred/0`. Each keeps the path of the literal it
-  came from (`t:Herbrand.IR.id/0`, below the rule), so a fault found on
-  the rewritten rule is reported where it was written.
-  """
+  # A rule as FlowLog checks it: one head, one conjunction, no assignment.
+  #
+  # FlowLog does not check a rule as written. Its front end first rewrites
+  # it, and each of its checks reads the rewritten form, so what it accepts
+  # can only be told on that form. This module makes the same rewrites, in
+  # the same order:
+  #
+  #   1. a rule of several heads or of a disjunction is one rule per head
+  #      and alternative (`expand/1`);
+  #   2. an aggregate in a comparison or a head becomes a binding of a
+  #      fresh variable, placed before the literal it came from (after the
+  #      body, for a head's);
+  #   3. each `_` of a comparison or a head becomes a variable nothing else
+  #      names;
+  #   4. an equality of two tuples is one equality per component;
+  #   5. an equality that gives an unbound variable its value is removed
+  #      and the value written wherever the variable was, and an equality
+  #      of a bound variable with a tuple takes the tuple apart
+  #      (`substitute/1`);
+  #   6. arithmetic and comparisons of constants are evaluated, and a rule
+  #      that one of them makes impossible is dropped (`fold/1`).
+  #
+  # Union values and lists are not FlowLog's, and are rewritten here to
+  # what the checks can read, as `docs/herbrand/semantics.md` gives them
+  # their meaning:
+  #
+  #   * a term that names a variable or holds `_`, as a positive atom's
+  #     argument, is a variable nothing else names and an equality of
+  #     that variable with the term (step 2). A term of constants stays
+  #     in its atom, as a constant does, and so does any term of a
+  #     negated atom;
+  #   * an equality of two terms of one shape is one equality per field
+  #     (step 4);
+  #   * an equality of a value that is bound with a term that names a
+  #     variable nothing has bound yet, or holds `_`, is a match: the
+  #     comparison `:unify`, which binds the term's variables as a
+  #     positive atom binds its own (step 5).
+  #
+  # `range` gives many values where every other function gives one, and
+  # is no FlowLog function at all (`Herbrand.Pass.Range`): a value held
+  # equal to a whole `range` is the comparison `:range`. Where the value
+  # is a variable, `x = range(a, b)`, the comparison binds it as a
+  # positive atom binds its own, and is no assignment to substitute
+  # away; any other value is tested against the range's numbers.
+  #
+  # A body literal is a `t:pred/0`. Each keeps the path of the literal it
+  # came from (`t:Herbrand.IR.id/0`, below the rule), so a fault found on
+  # the rewritten rule is reported where it was written.
 
   alias Herbrand.IR
   alias Herbrand.Pass.Inline

@@ -1,44 +1,44 @@
 defmodule Herbrand.Check.Features do
-  @moduledoc """
-  What a preference and a witness column ask of a program beyond what
-  FlowLog asks of the program they lower to
-  (`docs/herbrand/semantics.md`, "Preference" and "Witnesses").
+  @moduledoc false
 
-  The checks read the program as written, so each fault is found at the
-  declaration or the rule its author wrote, and the passes that lower
-  the two features (`Herbrand.Pass.Prefer`, `Herbrand.Pass.Witness`) are
-  given programs these checks accept.
-
-  ## Preference
-
-    * `H070` — `by:` names something that is no column of the relation,
-      or names a column twice;
-    * `H071` — a relation with a preference and a lattice or witness
-      column: each is a way of choosing among a group's rows, and a
-      relation has one;
-    * `H072` — a rule in a later tier that derives an input relation:
-      an input's rows are given, and are of no tier a rule could come
-      after;
-    * `H073` — a rule in a later tier whose relation has no preference;
-    * `H074` — a relation with a preference that is derived inside a
-      recursion: which rows stand is decided from tiers that are
-      complete.
-
-  ## Witnesses
-
-    * `H080` — a witness column in a relation with no lattice column,
-      or one of a type that has no order;
-    * `H081` — a relation with witness columns that is an input;
-    * `H082` — a witness read inside the recursion that derives it,
-      other than by carrying every witness of the atom into the same
-      witness of the head, with the head's lattice value the atom's or
-      that plus or minus a constant.
-
-  ## Generated names
-
-    * `H090` — a relation declared under a name that lowering another
-      relation makes (`Herbrand.Pass`).
-  """
+  # What a preference and a witness column ask of a program beyond what
+  # FlowLog asks of the program they lower to
+  # (`docs/herbrand/semantics.md`, "Preference" and "Witnesses").
+  #
+  # The checks read the program as written, so each fault is found at the
+  # declaration or the rule its author wrote, and the passes that lower
+  # the two features (`Herbrand.Pass.Prefer`, `Herbrand.Pass.Witness`) are
+  # given programs these checks accept.
+  #
+  # ## Preference
+  #
+  #   * `H070` — `by:` names something that is no column of the relation,
+  #     or names a column twice;
+  #   * `H071` — a relation with a preference and a lattice or witness
+  #     column: each is a way of choosing among a group's rows, and a
+  #     relation has one;
+  #   * `H072` — a rule in a later tier that derives an input relation:
+  #     an input's rows are given, and are of no tier a rule could come
+  #     after;
+  #   * `H073` — a rule in a later tier whose relation has no preference;
+  #   * `H074` — a relation with a preference that is derived inside a
+  #     recursion: which rows stand is decided from tiers that are
+  #     complete.
+  #
+  # ## Witnesses
+  #
+  #   * `H080` — a witness column in a relation with no lattice column,
+  #     or one of a type that has no order;
+  #   * `H081` — a relation with witness columns that is an input;
+  #   * `H082` — a witness read inside the recursion that derives it,
+  #     other than by carrying every witness of the atom into the same
+  #     witness of the head, with the head's lattice value the atom's or
+  #     that plus or minus a constant.
+  #
+  # ## Generated names
+  #
+  #   * `H090` — a relation declared under a name that lowering another
+  #     relation makes (`Herbrand.Pass`).
 
   alias Herbrand.Check.Normal
   alias Herbrand.Check.Stratify

@@ -170,7 +170,7 @@ defmodule Herbrand.Check do
   What to check beyond the program itself:
 
     * `:interface` — whether the program must be one an incremental
-      engine can host, as argus's is: at least one input and one output,
+      engine can host: at least one input and one output,
       every input declared `mutable`, input and output columns of strings
       and numbers, no two outputs written to one file, and no name the
       engine cannot take (`H060`, `H061`, `H062`; default `true`).

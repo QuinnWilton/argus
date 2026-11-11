@@ -1,38 +1,38 @@
 defmodule Herbrand.Reference.Plan do
-  @moduledoc """
-  A program made ready for `Herbrand.Reference` to evaluate: its
-  components instantiated, its inline relations written into the rules
-  that read them (`Herbrand.Pass.Inline`), its rules rewritten to one head and one
-  conjunction each (`Herbrand.Check.Normal`), its relations put in
-  strata, and each rule's body put in an order in which every literal
-  can be evaluated.
+  @moduledoc false
 
-  ## Strata
-
-  Relations depend on the relations their rules read. Relations that
-  depend on each other in a circle form one stratum and are solved
-  together; the strata are listed dependencies first. Only relations an
-  output depends on are kept, as FlowLog keeps them.
-
-  ## The order of a body
-
-  A body is evaluated left to right over a binding of its variables.
-  The order is chosen once, from which variables each literal needs and
-  gives:
-
-    * a comparison, a string test or a negated atom runs as soon as its
-      variables are bound;
-    * an equality with one side unbound gives that side its value, and
-      takes a tuple apart;
-    * a positive atom binds its variables; of several, the one with
-      most columns already known goes first;
-    * an aggregate runs once every variable it shares with the rest of
-      the rule is bound.
-
-  A recursive rule has one more order for each atom of its own
-  stratum, with that atom first, reading only the rows the last round
-  added.
-  """
+  # A program made ready for `Herbrand.Reference` to evaluate: its
+  # components instantiated, its inline relations written into the rules
+  # that read them (`Herbrand.Pass.Inline`), its rules rewritten to one head and one
+  # conjunction each (`Herbrand.Check.Normal`), its relations put in
+  # strata, and each rule's body put in an order in which every literal
+  # can be evaluated.
+  #
+  # ## Strata
+  #
+  # Relations depend on the relations their rules read. Relations that
+  # depend on each other in a circle form one stratum and are solved
+  # together; the strata are listed dependencies first. Only relations an
+  # output depends on are kept, as FlowLog keeps them.
+  #
+  # ## The order of a body
+  #
+  # A body is evaluated left to right over a binding of its variables.
+  # The order is chosen once, from which variables each literal needs and
+  # gives:
+  #
+  #   * a comparison, a string test or a negated atom runs as soon as its
+  #     variables are bound;
+  #   * an equality with one side unbound gives that side its value, and
+  #     takes a tuple apart;
+  #   * a positive atom binds its variables; of several, the one with
+  #     most columns already known goes first;
+  #   * an aggregate runs once every variable it shares with the rest of
+  #     the rule is bound.
+  #
+  # A recursive rule has one more order for each atom of its own
+  # stratum, with that atom first, reading only the rows the last round
+  # added.
 
   alias Herbrand.Check.Normal
   alias Herbrand.IR

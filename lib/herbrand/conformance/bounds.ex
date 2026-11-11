@@ -1,11 +1,11 @@
 defmodule Herbrand.Conformance.Bounds do
-  @moduledoc """
-  The conformance cases of bounds: a list type's `max:` and a union or
-  list type's `limit:` (`docs/herbrand/semantics.md`, "Bounds").
+  @moduledoc false
 
-  Each case's program is a rule module defined here, as the cases of
-  values are (`Herbrand.Conformance.Values`).
-  """
+  # The conformance cases of bounds: a list type's `max:` and a union or
+  # list type's `limit:` (`docs/herbrand/semantics.md`, "Bounds").
+  #
+  # Each case's program is a rule module defined here, as the cases of
+  # values are (`Herbrand.Conformance.Values`).
 
   alias Herbrand.Conformance.Case
 

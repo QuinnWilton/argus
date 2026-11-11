@@ -1,22 +1,22 @@
 defmodule Herbrand.Conformance.Cases do
-  @moduledoc """
-  The hand-written cases of the conformance suite
-  (`Herbrand.Conformance`): programs with the answers
-  `docs/herbrand/semantics.md` gives them, each written against the
-  sentences of the semantics it names.
+  @moduledoc false
 
-  The cases are data, grouped here as the document is. A program is
-  FlowLog text, which is the one written form every engine's tooling
-  reads, and `Herbrand.Conformance.program/1` parses it. FlowLog's text
-  spells no witness column and no preference, so a case that uses one
-  says it beside its text (`marks:`), and the marks are put on the
-  parsed program.
-
-  Where FlowLog's generic engine is known to answer otherwise than the
-  semantics, the case says so (`flowlog:`): what it answers, and why.
-  That is a pin on the engine (`t:Herbrand.Conformance.Case.pin/0`), not
-  a case left out.
-  """
+  # The hand-written cases of the conformance suite
+  # (`Herbrand.Conformance`): programs with the answers
+  # `docs/herbrand/semantics.md` gives them, each written against the
+  # sentences of the semantics it names.
+  #
+  # The cases are data, grouped here as the document is. A program is
+  # FlowLog text, which is the one written form every engine's tooling
+  # reads, and `Herbrand.Conformance.program/1` parses it. FlowLog's text
+  # spells no witness column and no preference, so a case that uses one
+  # says it beside its text (`marks:`), and the marks are put on the
+  # parsed program.
+  #
+  # Where FlowLog's generic engine is known to answer otherwise than the
+  # semantics, the case says so (`flowlog:`): what it answers, and why.
+  # That is a pin on the engine (`t:Herbrand.Conformance.Case.pin/0`), not
+  # a case left out.
 
   alias Herbrand.Conformance.Case
 

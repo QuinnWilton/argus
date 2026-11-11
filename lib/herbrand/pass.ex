@@ -75,6 +75,13 @@ defmodule Herbrand.Pass do
   (`context__called`), and what else the constructor pass makes is
   named `herbrand__...`; a program with a union or list type declares
   no relation and no type under either (`H111`).
+
+  ## Stability
+
+  Documented, not promised: what lowering makes (the relations' names,
+  the passes and their order) follows the language and the engine. While
+  Herbrand is 0.x a minor release may change it; a caller pins
+  `~> 0.1.0` (see `Herbrand`, "What is promised").
   """
 
   alias Herbrand.IR
@@ -134,7 +141,8 @@ defmodule Herbrand.Pass do
   @spec features(engine()) :: [feature()]
   def features(engine) when is_map_key(@engines, engine), do: Map.fetch!(@engines, engine)
 
-  @doc "The features a program uses, in the order of their passes."
+  # The features a program uses, in the order of their passes.
+  @doc false
   @spec used(IR.Program.t()) :: [feature()]
   def used(%IR.Program{} = program),
     do: for(pass <- @passes, pass.used?(program), do: pass.feature())
@@ -279,12 +287,13 @@ defmodule Herbrand.Pass do
 
   defp origins(_origins, _sources), do: nil
 
-  @doc """
-  Rewrites a program a statement at a time: `fun` is given each
-  statement that is not a component, with its id, and answers the
-  statements that take its place. A component keeps its place and its
-  members are rewritten inside it. Answers the program and its sources.
-  """
+  # The helpers below are the passes' own (`@doc false`).
+
+  # Rewrites a program a statement at a time: `fun` is given each
+  # statement that is not a component, with its id, and answers the
+  # statements that take its place. A component keeps its place and its
+  # members are rewritten inside it. Answers the program and its sources.
+  @doc false
   @spec rewrite(IR.Program.t(), (IR.statement(), IR.id() -> [IR.statement()])) ::
           {IR.Program.t(), sources()}
   def rewrite(%IR.Program{statements: statements}, fun) when is_function(fun, 2) do
@@ -308,11 +317,10 @@ defmodule Herbrand.Pass do
     {%IR.Program{statements: statements}, sources}
   end
 
-  @doc """
-  A rule as the rules it stands for, one for each head and each
-  alternative of its body, none holding a disjunction. A rule of one
-  head and one conjunction is itself.
-  """
+  # A rule as the rules it stands for, one for each head and each
+  # alternative of its body, none holding a disjunction. A rule of one
+  # head and one conjunction is itself.
+  @doc false
   @spec conjunctive(IR.Rule.t()) :: [IR.Rule.t(), ...]
   def conjunctive(%IR.Rule{heads: heads, body: body} = rule) do
     for head <- heads, literals <- alternatives(body), do: %{rule | heads: [head], body: literals}
@@ -330,11 +338,10 @@ defmodule Herbrand.Pass do
     end)
   end
 
-  @doc """
-  A variable name no expression of the rule holds, made from `stem`:
-  the stem itself, or the stem and the least number that makes it new.
-  `taken` holds names already given out for the rule.
-  """
+  # A variable name no expression of the rule holds, made from `stem`:
+  # the stem itself, or the stem and the least number that makes it new.
+  # `taken` holds names already given out for the rule.
+  @doc false
   @spec fresh(String.t(), IR.Rule.t(), [String.t()]) :: String.t()
   def fresh(stem, %IR.Rule{heads: heads, body: body}, taken \\ []) do
     used =
@@ -351,7 +358,9 @@ defmodule Herbrand.Pass do
     |> Enum.find(&(not is_map_key(used, &1)))
   end
 
-  @doc "Every variable a rule names, each as often as it is named, aggregates' included."
+  # Every variable a rule names, each as often as it is named,
+  # aggregates' included.
+  @doc false
   @spec variables(IR.Rule.t()) :: [String.t()]
   def variables(%IR.Rule{heads: heads, body: body}),
     do: Enum.flat_map(heads, &atom_vars/1) ++ Enum.flat_map(body, &literal_vars/1)

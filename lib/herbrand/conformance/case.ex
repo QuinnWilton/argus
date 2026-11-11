@@ -17,6 +17,8 @@ defmodule Herbrand.Conformance.Case do
     * `expect` — what the semantics say (`t:expect/0`);
     * `pins` — by engine, an answer the engine is known to give today
       that is not the semantics' (`t:pin/0`).
+
+  Documented, not promised, as `Herbrand.Conformance` is.
   """
 
   alias Herbrand.Reference

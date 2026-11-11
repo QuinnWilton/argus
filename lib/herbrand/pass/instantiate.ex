@@ -1,41 +1,41 @@
 defmodule Herbrand.Pass.Instantiate do
-  @moduledoc """
-  The first lowering pass: a program with its components instantiated.
+  @moduledoc false
 
-  `run/2` takes a whole program and gives the same program with no
-  `Herbrand.IR.Component` and no `Herbrand.IR.Init`: every relation and
-  type an instance declares is declared at the top level under its
-  instance's name (`walk.reaches`, `runs.walk.reaches` for an instance
-  made inside one), and every rule, fact and directive of an instance is
-  a top-level statement whose references say those names. Names resolve
-  as `Herbrand.Program` resolves them, which is as FlowLog does.
-
-  A program that holds no component and no instance is returned as it
-  is.
-
-  ## Names
-
-  An instance's relation is named with a dot by default, which is the
-  name FlowLog reports it under and the name a solve's results use. A
-  dot is not a name FlowLog's text can declare, so a program to be
-  written out names them another way: `separator: "__"` declares
-  `walk__reaches`. An input or output so renamed keeps its file: a
-  directive that names no file is given the one the dotted name had
-  (`walk.reaches.csv`).
-
-  Two relations, or two types, that come to one name are an error
-  (`:duplicate_relation`, `:duplicate_type`): a separator must be chosen
-  that no name of the program already holds.
-
-  ## Order
-
-  The flat program declares its types and then its relations, the top
-  level's first and then each instance's, which is the order FlowLog
-  lists them in: the flat program's manifest (`Herbrand.Program`) is
-  the original's. Rules, facts and directives follow in the order of
-  the top level, an instance's standing where its `Herbrand.IR.Init`
-  stood: its rules, then its facts, then its directives.
-  """
+  # The first lowering pass: a program with its components instantiated.
+  #
+  # `run/2` takes a whole program and gives the same program with no
+  # `Herbrand.IR.Component` and no `Herbrand.IR.Init`: every relation and
+  # type an instance declares is declared at the top level under its
+  # instance's name (`walk.reaches`, `runs.walk.reaches` for an instance
+  # made inside one), and every rule, fact and directive of an instance is
+  # a top-level statement whose references say those names. Names resolve
+  # as `Herbrand.Program` resolves them, which is as FlowLog does.
+  #
+  # A program that holds no component and no instance is returned as it
+  # is.
+  #
+  # ## Names
+  #
+  # An instance's relation is named with a dot by default, which is the
+  # name FlowLog reports it under and the name a solve's results use. A
+  # dot is not a name FlowLog's text can declare, so a program to be
+  # written out names them another way: `separator: "__"` declares
+  # `walk__reaches`. An input or output so renamed keeps its file: a
+  # directive that names no file is given the one the dotted name had
+  # (`walk.reaches.csv`).
+  #
+  # Two relations, or two types, that come to one name are an error
+  # (`:duplicate_relation`, `:duplicate_type`): a separator must be chosen
+  # that no name of the program already holds.
+  #
+  # ## Order
+  #
+  # The flat program declares its types and then its relations, the top
+  # level's first and then each instance's, which is the order FlowLog
+  # lists them in: the flat program's manifest (`Herbrand.Program`) is
+  # the original's. Rules, facts and directives follow in the order of
+  # the top level, an instance's standing where its `Herbrand.IR.Init`
+  # stood: its rules, then its facts, then its directives.
 
   @behaviour Herbrand.Pass
 

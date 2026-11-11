@@ -354,8 +354,8 @@ defmodule Herbrand.Rules do
   # the rule modules again with the macros of the build before (they
   # depend on the IR's file through this module), and nothing builds
   # them a third time. They were left holding statements of the old
-  # shape, which whatever reads them as it compiles (argus's embedded
-  # rules) fails on until a forced build.
+  # shape, which whatever reads them as it compiles (a host that embeds
+  # its rules' text) fails on until a forced build.
   #
   # Asking the IR's module a question here, as this module compiles, is
   # a dependency Mix follows at once: a change to the IR's file builds

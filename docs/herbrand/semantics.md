@@ -8,7 +8,8 @@ The sentences an engine is held to carry an id (an `<a id="...">` in this
 file's source, which a reader does not see). Every one of them has hand-written
 cases in `Herbrand.Conformance`, which name the ids they test, and a test
 holds the two lists to each other. The cases run against the reference engine
-and against FlowLog.
+here, and against FlowLog where a host has one: argus, the analyzer Herbrand
+was written for, runs every case on the FlowLog revision it pins.
 
 Five features are not FlowLog's own: inline relations, ranges, witness
 columns, preference, and union values and lists. FlowLog runs a program that
@@ -250,7 +251,7 @@ comparisons.
 <a id="aggregate.stratified"></a>No aggregate reads a relation of its own stratum.
 
 `mean` exists in FlowLog and answers a float. The reference engine does not
-hold it, and no rule argus ships uses it.
+hold it, and no rule of argus's uses it.
 
 ## Lattice columns
 
@@ -637,9 +638,18 @@ An output's rows are a set. Their order is not specified. FlowLog writes each
 output file sorted, and the reference engine returns each relation's rows
 sorted.
 
-A solve has one of four answers: every output's rows; a limit reached, with
-the relation; a bound reached, with the type; or an error, which says the
-program or its inputs could not be solved.
+A solve has one of these answers, which both engines give in one shape
+(`Herbrand.Reference.solve/3`, and `Herbrand.FlowLog.answer/2` for a FlowLog
+engine):
+
+- `{:ok, rows}`: every output's rows, by the name its relation is declared
+  with, each row typed.
+- `{:limit, exceeded}`: a limit reached ("Limits"), with the relation, its
+  limit, and how many rows the engine had counted when it stopped.
+- `{:bound, type}`: a bound reached ("Bounds"), with the type.
+- `{:collision, type}`: two values of the type under one id ("Identity"),
+  from an engine that holds ids. The reference engine never answers it.
+- `{:error, reason}`: the program or its inputs could not be solved.
 
 ## Where FlowLog differs
 

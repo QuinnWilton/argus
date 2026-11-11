@@ -42,6 +42,13 @@ defmodule Herbrand.Conformance do
   for the answer to a program that has none. Where such a case pins an
   engine, the engine is run to hold the pin (FlowLog does not terminate
   on a recursion the checker refuses, and the pin keeps that known).
+
+  ## Stability
+
+  Documented, not promised: the cases grow with the language, and a
+  case's fields with what a case needs to say. While Herbrand is 0.x a
+  minor release may change it; a caller pins `~> 0.1.0` (see `Herbrand`,
+  "What is promised").
   """
 
   alias Herbrand.Check

@@ -1,56 +1,56 @@
 defmodule Herbrand.Check.Monotone do
-  @moduledoc """
-  Monotone reads of lattice values inside the recursion that derives
-  them (`docs/herbrand/semantics.md`, "Lattice reads in recursion").
+  @moduledoc false
 
-  A lattice relation holds one value for each key, and inside its own
-  recursion that value is not final: a later round may replace it with
-  a better one. A rule of the recursion that reads the value must
-  therefore derive, from the better value, everything it derived from
-  the worse one, or a row at least as good. A rule that does not can
-  keep a recursion from ever settling, and FlowLog does not terminate
-  on one.
-
-  This is not a check FlowLog makes. It is made on the rules as FlowLog
-  rewrites them (`Herbrand.Check.Normal`), so a value bound by an
-  equality is judged where it is used.
-
-  ## The definition
-
-  A *lattice read* is the argument a positive atom gives the lattice
-  column of a relation `L`, in a rule whose head is derived in the same
-  recursion as `L`. A read of `_` reads nothing. A read that is a
-  constant is refused. A read that is a variable makes that variable
-  *falling* when the column keeps the least value (`min`), and *rising*
-  when it keeps the greatest (`max`): the direction its value moves as
-  it improves.
-
-  An expression is falling when no improvement of a variable it reads
-  can make it greater, and rising when none can make it less:
-
-    * a constant, and a variable that is no lattice read, is both;
-    * `a + b` is falling when both are, and rising when both are;
-    * `a - b` is falling when `a` is falling and `b` rising, and rising
-      when `a` is rising and `b` falling;
-    * `a * k` and `k * a`, `k` an integer constant, is as `a` when `k`
-      is not negative, and the other way round when it is;
-    * `as(a, T)` is as `a`;
-    * any other expression that reads a lattice variable is neither.
-
-  Arithmetic is judged over the integers, not at a type's width.
-
-  A lattice variable may stand, beside the read itself, only:
-
-    * in the head, in a `min` column as part of a falling expression,
-      or in a `max` column as part of a rising one;
-    * in a comparison `a < b` or `a <= b` with `a` falling and `b`
-      rising (`b > a` and `b >= a` are the same comparisons).
-
-  Anywhere else it is refused: in another atom or twice in its own (a
-  join on the exact value), in a negated atom or an aggregate, in a
-  plain column of the head, in a lattice column of the other direction,
-  in `=` or `!=`, and in `match` or `contains`.
-  """
+  # Monotone reads of lattice values inside the recursion that derives
+  # them (`docs/herbrand/semantics.md`, "Lattice reads in recursion").
+  #
+  # A lattice relation holds one value for each key, and inside its own
+  # recursion that value is not final: a later round may replace it with
+  # a better one. A rule of the recursion that reads the value must
+  # therefore derive, from the better value, everything it derived from
+  # the worse one, or a row at least as good. A rule that does not can
+  # keep a recursion from ever settling, and FlowLog does not terminate
+  # on one.
+  #
+  # This is not a check FlowLog makes. It is made on the rules as FlowLog
+  # rewrites them (`Herbrand.Check.Normal`), so a value bound by an
+  # equality is judged where it is used.
+  #
+  # ## The definition
+  #
+  # A *lattice read* is the argument a positive atom gives the lattice
+  # column of a relation `L`, in a rule whose head is derived in the same
+  # recursion as `L`. A read of `_` reads nothing. A read that is a
+  # constant is refused. A read that is a variable makes that variable
+  # *falling* when the column keeps the least value (`min`), and *rising*
+  # when it keeps the greatest (`max`): the direction its value moves as
+  # it improves.
+  #
+  # An expression is falling when no improvement of a variable it reads
+  # can make it greater, and rising when none can make it less:
+  #
+  #   * a constant, and a variable that is no lattice read, is both;
+  #   * `a + b` is falling when both are, and rising when both are;
+  #   * `a - b` is falling when `a` is falling and `b` rising, and rising
+  #     when `a` is rising and `b` falling;
+  #   * `a * k` and `k * a`, `k` an integer constant, is as `a` when `k`
+  #     is not negative, and the other way round when it is;
+  #   * `as(a, T)` is as `a`;
+  #   * any other expression that reads a lattice variable is neither.
+  #
+  # Arithmetic is judged over the integers, not at a type's width.
+  #
+  # A lattice variable may stand, beside the read itself, only:
+  #
+  #   * in the head, in a `min` column as part of a falling expression,
+  #     or in a `max` column as part of a rising one;
+  #   * in a comparison `a < b` or `a <= b` with `a` falling and `b`
+  #     rising (`b > a` and `b >= a` are the same comparisons).
+  #
+  # Anywhere else it is refused: in another atom or twice in its own (a
+  # join on the exact value), in a negated atom or an aggregate, in a
+  # plain column of the head, in a lattice column of the other direction,
+  # in `=` or `!=`, and in `match` or `contains`.
 
   alias Herbrand.Check.Normal
   alias Herbrand.Check.Stratify

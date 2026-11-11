@@ -1,13 +1,13 @@
 defmodule Herbrand.Conformance.Values do
-  @moduledoc """
-  The conformance cases of union values and lists
-  (`docs/herbrand/semantics.md`, "Values" and "Terms").
+  @moduledoc false
 
-  FlowLog's text spells neither, so each case's program is a rule module
-  (`Herbrand.Rules`) defined here, and a case names its module where the
-  other cases hold text. The modules are the surface as an author writes
-  it: a case that fails shows the rule that was meant.
-  """
+  # The conformance cases of union values and lists
+  # (`docs/herbrand/semantics.md`, "Values" and "Terms").
+  #
+  # FlowLog's text spells neither, so each case's program is a rule module
+  # (`Herbrand.Rules`) defined here, and a case names its module where the
+  # other cases hold text. The modules are the surface as an author writes
+  # it: a case that fails shows the rule that was meant.
 
   alias Herbrand.Conformance.Case
 

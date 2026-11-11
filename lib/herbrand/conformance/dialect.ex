@@ -1,15 +1,15 @@
 defmodule Herbrand.Conformance.Dialect do
-  @moduledoc """
-  The conformance cases of ranges, inline relations, floats and the
-  functions between numeric types (`docs/herbrand/semantics.md`:
-  "Ranges", "Inline relations", "Floats", "Numbers of two types").
+  @moduledoc false
 
-  A program is FlowLog text, as the cases of `Herbrand.Conformance.Cases`
-  are. FlowLog's text spells no inline relation, so a case says which of
-  its relations are inline beside its text (`marks: [inline: [...]]`).
-  A float in a row is an Elixir float, or `:infinity`, `:neg_infinity`
-  or `:nan` (`Herbrand.Reference.Value`).
-  """
+  # The conformance cases of ranges, inline relations, floats and the
+  # functions between numeric types (`docs/herbrand/semantics.md`:
+  # "Ranges", "Inline relations", "Floats", "Numbers of two types").
+  #
+  # A program is FlowLog text, as the cases of `Herbrand.Conformance.Cases`
+  # are. FlowLog's text spells no inline relation, so a case says which of
+  # its relations are inline beside its text (`marks: [inline: [...]]`).
+  # A float in a row is an Elixir float, or `:infinity`, `:neg_infinity`
+  # or `:nan` (`Herbrand.Reference.Value`).
 
   alias Herbrand.Conformance.Case
 

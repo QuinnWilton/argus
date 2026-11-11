@@ -64,6 +64,12 @@ defmodule Herbrand.Nominal do
     * `:none` — no subtype reaches it.
     * `:crossed` — a column no subtype reaches that is joined against
       two of them: the weakest sign, listed apart.
+
+  ## Stability
+
+  Documented, not promised: a tool for an author moving rules to nominal
+  types. While Herbrand is 0.x a minor release may change it; a caller
+  pins `~> 0.1.0` (see `Herbrand`, "What is promised").
   """
 
   alias Herbrand.Check.Normal

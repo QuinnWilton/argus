@@ -31,6 +31,8 @@ defmodule Herbrand.Dl.Printed do
     * `renamed` — the variables renamed because Elixir reserves their
       names, each as `{line, from, to}`. Renaming changes the IR, so a
       file with any does not link back to the program it was read from.
+
+  Documented, not promised, as `Herbrand.Dl.Printer` is.
   """
 
   alias Herbrand.IR
@@ -88,6 +90,12 @@ defmodule Herbrand.Dl.Printer do
   parameters other than an output's file). Each raises
   `Herbrand.Dl.Printer.Error`. A variable named by a word Elixir reserves
   is renamed with a trailing `_` and reported.
+
+  ## Stability
+
+  Documented, not promised: what is printed follows `Herbrand.Rules`'
+  surface. While Herbrand is 0.x a minor release may change it; a caller
+  pins `~> 0.1.0` (see `Herbrand`, "What is promised").
   """
 
   alias Herbrand.Dl.Parsed
@@ -120,7 +128,7 @@ defmodule Herbrand.Dl.Printer do
   ## Options
 
     * `:prefix` — required: the modules' namespace. `clientlib/calls.dl`
-      under `Argus.Rules` is `Argus.Rules.Clientlib.Calls`.
+      under `MyApp.Rules` is `MyApp.Rules.Clientlib.Calls`.
     * `:programs` — the entry files atoms are resolved through, relative to
       `root`. By default, every file no other includes.
   """

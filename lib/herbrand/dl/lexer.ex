@@ -1,17 +1,17 @@
 defmodule Herbrand.Dl.Lexer do
-  @moduledoc """
-  Tokens of FlowLog's Datalog dialect.
+  @moduledoc false
 
-  The lexer knows nothing of context: `.` is one token whether it ends a
-  rule, opens a directive or joins the segments of an instance path, and a
-  sign is never part of a number. The parser decides those from what is
-  around the token, which is why every token carries its byte range: two
-  tokens are one word only when nothing separates them.
-
-  Comments (`//` and `#`, to the end of the line) are not tokens. Those
-  that stand alone on their line are returned by line number, for the
-  parser to attach to the statement that follows them.
-  """
+  # Tokens of FlowLog's Datalog dialect.
+  #
+  # The lexer knows nothing of context: `.` is one token whether it ends a
+  # rule, opens a directive or joins the segments of an instance path, and a
+  # sign is never part of a number. The parser decides those from what is
+  # around the token, which is why every token carries its byte range: two
+  # tokens are one word only when nothing separates them.
+  #
+  # Comments (`//` and `#`, to the end of the line) are not tokens. Those
+  # that stand alone on their line are returned by line number, for the
+  # parser to attach to the statement that follows them.
 
   alias Herbrand.Dl.ParseError
 

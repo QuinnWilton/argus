@@ -22,6 +22,13 @@ defmodule Herbrand.FlowLog.Emit do
   statements are indented under it, and each literal of a rule's body
   has a line of its own. Reading the text back (`Herbrand.Dl.Parser`)
   gives the IR it was written from.
+
+  ## Stability
+
+  Documented, not promised: the text follows the language and the
+  FlowLog revision a host pins. `Herbrand.FlowLog.prepare/2` is the
+  stable way to it. While Herbrand is 0.x a minor release may change it;
+  a caller pins `~> 0.1.0` (see `Herbrand`, "What is promised").
   """
 
   alias Herbrand.IR
@@ -426,8 +433,8 @@ defmodule Herbrand.FlowLog.Emit do
   defp column_type({:witness, _type}), do: unlowered!("a relation has a witness column")
   defp column_type(type), do: type(type)
 
-  # argus's rules say `number` and `symbol`, FlowLog's aliases of `int32`
-  # and `string`.
+  # Written as `number` and `symbol`, FlowLog's aliases of `int32` and
+  # `string`, which is how rules spell them.
   defp type(:symbol), do: "symbol"
   defp type(:int32), do: "number"
   defp type({:named, name}), do: name

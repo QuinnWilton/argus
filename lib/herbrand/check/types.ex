@@ -1,58 +1,58 @@
 defmodule Herbrand.Check.Types do
-  @moduledoc """
-  The type check of one rewritten rule (`Herbrand.Check.Normal`) or one
-  fact against the program's declarations, as FlowLog makes it.
+  @moduledoc false
 
-  A value's type is a primitive, a tuple of types, or the kind of a
-  constant no context has given a width yet (`:int_lit`, `:float_lit`).
-  An integer constant fits any integer type, and takes the width of the
-  column, comparison or argument it is written in, which it must fit.
-  Nothing else converts: `number` and `int64` do not mix.
-
-  The check runs twice over a rule, as FlowLog's does:
-
-    * by structure, where a named tuple type is the tuple it names;
-    * by name, where two named tuple types of one structure are two
-      types, and a subtype is its parent's but not the reverse.
-
-  ## Nominal subtypes
-
-  `type func_id :: subtype(symbol)` is a `symbol` to the first pass and a
-  type of its own to the second, which holds FlowLog's rules:
-
-    * a variable's type is the most specific of the columns its positive
-      atoms put it in, so a `func_id` column joins a `symbol` column and
-      the variable is a `func_id`; two subtypes neither of which is the
-      other's ancestor do not meet (`H026`), in a positive atom, a
-      negated one, or a comparison of two variables (`H027`);
-    * a head column takes its own type or a subtype of it, never its
-      parent's (`H028`);
-    * a constant, arithmetic and a function's value have no nominal
-      type, and fill any column of their representation;
-    * `as(value, type)` gives a value the type named, between types of
-      one representation only (`H029`).
-
-  ## Union values and lists
-
-  A union or a list type is known by its declared name, to both passes:
-  two list types of one element type are two types. A term is checked
-  against the type its place asks for: a head's or an atom's column,
-  the field of the term around it, or the other side of its `=`.
-
-    * `H101` a term that names no constructor, or gives one the wrong
-      number of fields;
-    * `H102` a term where another type is asked: a constructor of
-      another union, a list where no list is held, a field or an
-      element of the wrong type, or a list compared with nothing that
-      says which list type it is;
-    * `H103` an order, arithmetic, a string function or an aggregate
-      over a union value or a list, and a term compared inside an
-      aggregate otherwise than as an atom's argument.
-
-  A rule's first fault ends its check, and is returned as a
-  `t:fault/0`, a diagnostic still in the rule's own terms: places are
-  paths below the rule, and the caller knows where the rule is.
-  """
+  # The type check of one rewritten rule (`Herbrand.Check.Normal`) or one
+  # fact against the program's declarations, as FlowLog makes it.
+  #
+  # A value's type is a primitive, a tuple of types, or the kind of a
+  # constant no context has given a width yet (`:int_lit`, `:float_lit`).
+  # An integer constant fits any integer type, and takes the width of the
+  # column, comparison or argument it is written in, which it must fit.
+  # Nothing else converts: `number` and `int64` do not mix.
+  #
+  # The check runs twice over a rule, as FlowLog's does:
+  #
+  #   * by structure, where a named tuple type is the tuple it names;
+  #   * by name, where two named tuple types of one structure are two
+  #     types, and a subtype is its parent's but not the reverse.
+  #
+  # ## Nominal subtypes
+  #
+  # `type func_id :: subtype(symbol)` is a `symbol` to the first pass and a
+  # type of its own to the second, which holds FlowLog's rules:
+  #
+  #   * a variable's type is the most specific of the columns its positive
+  #     atoms put it in, so a `func_id` column joins a `symbol` column and
+  #     the variable is a `func_id`; two subtypes neither of which is the
+  #     other's ancestor do not meet (`H026`), in a positive atom, a
+  #     negated one, or a comparison of two variables (`H027`);
+  #   * a head column takes its own type or a subtype of it, never its
+  #     parent's (`H028`);
+  #   * a constant, arithmetic and a function's value have no nominal
+  #     type, and fill any column of their representation;
+  #   * `as(value, type)` gives a value the type named, between types of
+  #     one representation only (`H029`).
+  #
+  # ## Union values and lists
+  #
+  # A union or a list type is known by its declared name, to both passes:
+  # two list types of one element type are two types. A term is checked
+  # against the type its place asks for: a head's or an atom's column,
+  # the field of the term around it, or the other side of its `=`.
+  #
+  #   * `H101` a term that names no constructor, or gives one the wrong
+  #     number of fields;
+  #   * `H102` a term where another type is asked: a constructor of
+  #     another union, a list where no list is held, a field or an
+  #     element of the wrong type, or a list compared with nothing that
+  #     says which list type it is;
+  #   * `H103` an order, arithmetic, a string function or an aggregate
+  #     over a union value or a list, and a term compared inside an
+  #     aggregate otherwise than as an atom's argument.
+  #
+  # A rule's first fault ends its check, and is returned as a
+  # `t:fault/0`, a diagnostic still in the rule's own terms: places are
+  # paths below the rule, and the caller knows where the rule is.
 
   alias Herbrand.Check.Normal
   alias Herbrand.IR

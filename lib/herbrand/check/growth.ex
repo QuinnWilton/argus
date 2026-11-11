@@ -1,55 +1,55 @@
 defmodule Herbrand.Check.Growth do
-  @moduledoc """
-  The growth lint (`H110`): a rule that builds a value around a value of
-  its own recursion, of types that bound nothing.
+  @moduledoc false
 
-  A type that holds itself has values without end, and a recursion that
-  wraps a value it reads in a new one each round may never be done. Two
-  declarations make such a solve answer that a bound was reached
-  instead: `max:` on a list type and `limit:` on a union or list type
-  (`docs/herbrand/semantics.md`, "Bounds"). The lint reports the rules
-  that grow a value where neither is declared.
-
-  ## What is reported
-
-  Draw the type graph: an edge from a union or list type to each union
-  or list type its fields or elements hold, through any record. A rule
-  is reported when all of these hold:
-
-    1. the rule's head relation is in a recursion;
-    2. the head spells a term that the body does not spell: a build. The
-       rule is read as rewritten (`Herbrand.Check.Normal`), so a term an
-       equality gives a head variable is in the head;
-    3. inside that term, below its outermost constructor, stands a
-       variable of a union or list type `U` whose value comes from a
-       positive atom of a relation of the same recursion, or from a
-       term such a variable is matched with;
-    4. the built type `T` and `U` lie on one cycle of the type graph:
-       `T` reaches `U` and `U` reaches `T` (`T` is `U` for a list's own
-       tail);
-    5. no type on that cycle bounds anything: none of the types that
-       `T` reaches and that reach `T` is a list with `max:` or has a
-       `limit:`.
-
-  ## What is not
-
-  A build outside a recursion; a build whose values all come from
-  earlier strata, of which there are finitely many; a head that spells
-  again what its body matched; a build of `T` around a `U` that cannot
-  hold a `T`; anything on a cycle with a bound.
-
-  The lint reads no counter. A rule that stops at `depth < 5` is
-  reported as one that does not stop is: that the number bounds the
-  nesting is a fact about what another relation means. Arithmetic that
-  grows for ever (`n + 1` round a cycle) is no matter of values, and is
-  not looked at.
-
-  A bound on one type of a cycle quiets every build on it, and does not
-  always stop them: with `type t :: a(t: t) | b(u: u)` and `type u ::
-  c(t: t)`, a `limit:` on `u` bounds no recursion that builds `a`
-  around `a`. A build is certainly stopped when its own type has the
-  bound.
-  """
+  # The growth lint (`H110`): a rule that builds a value around a value of
+  # its own recursion, of types that bound nothing.
+  #
+  # A type that holds itself has values without end, and a recursion that
+  # wraps a value it reads in a new one each round may never be done. Two
+  # declarations make such a solve answer that a bound was reached
+  # instead: `max:` on a list type and `limit:` on a union or list type
+  # (`docs/herbrand/semantics.md`, "Bounds"). The lint reports the rules
+  # that grow a value where neither is declared.
+  #
+  # ## What is reported
+  #
+  # Draw the type graph: an edge from a union or list type to each union
+  # or list type its fields or elements hold, through any record. A rule
+  # is reported when all of these hold:
+  #
+  #   1. the rule's head relation is in a recursion;
+  #   2. the head spells a term that the body does not spell: a build. The
+  #      rule is read as rewritten (`Herbrand.Check.Normal`), so a term an
+  #      equality gives a head variable is in the head;
+  #   3. inside that term, below its outermost constructor, stands a
+  #      variable of a union or list type `U` whose value comes from a
+  #      positive atom of a relation of the same recursion, or from a
+  #      term such a variable is matched with;
+  #   4. the built type `T` and `U` lie on one cycle of the type graph:
+  #      `T` reaches `U` and `U` reaches `T` (`T` is `U` for a list's own
+  #      tail);
+  #   5. no type on that cycle bounds anything: none of the types that
+  #      `T` reaches and that reach `T` is a list with `max:` or has a
+  #      `limit:`.
+  #
+  # ## What is not
+  #
+  # A build outside a recursion; a build whose values all come from
+  # earlier strata, of which there are finitely many; a head that spells
+  # again what its body matched; a build of `T` around a `U` that cannot
+  # hold a `T`; anything on a cycle with a bound.
+  #
+  # The lint reads no counter. A rule that stops at `depth < 5` is
+  # reported as one that does not stop is: that the number bounds the
+  # nesting is a fact about what another relation means. Arithmetic that
+  # grows for ever (`n + 1` round a cycle) is no matter of values, and is
+  # not looked at.
+  #
+  # A bound on one type of a cycle quiets every build on it, and does not
+  # always stop them: with `type t :: a(t: t) | b(u: u)` and `type u ::
+  # c(t: t)`, a `limit:` on `u` bounds no recursion that builds `a`
+  # around `a`. A build is certainly stopped when its own type has the
+  # bound.
 
   alias Herbrand.Check.Normal
   alias Herbrand.Check.Stratify

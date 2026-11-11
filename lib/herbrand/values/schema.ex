@@ -1,24 +1,24 @@
 defmodule Herbrand.Values.Schema do
-  @moduledoc """
-  The union and list types of a program, as everything that works with
-  values reads them: the checker, the reference engine, the lowering
-  pass (`Herbrand.Pass.Constructors`) and the boundary
-  (`Herbrand.Values`).
+  @moduledoc false
 
-  A union or list type is declared at the top level and is known by its
-  name: two list types of one element type are two types. An alias of
-  one (`type ctx :: context`) is the same type, and resolves to it here.
-
-  ## How a value is laid out
-
-  An engine that holds a value as an id holds each constructor as a
-  relation: the id, then the constructor's fields. A field that is a
-  record is laid flat, its own fields in order, and so on inwards, so
-  the relation's columns are numbers, strings, booleans and ids alone
-  (`columns/2`). A list's one constructor is the cell, `cons`: the
-  element (a record element's fields laid flat) and the tail. The order
-  of those columns is the order an id is computed over.
-  """
+  # The union and list types of a program, as everything that works with
+  # values reads them: the checker, the reference engine, the lowering
+  # pass (`Herbrand.Pass.Constructors`) and the boundary
+  # (`Herbrand.Values`).
+  #
+  # A union or list type is declared at the top level and is known by its
+  # name: two list types of one element type are two types. An alias of
+  # one (`type ctx :: context`) is the same type, and resolves to it here.
+  #
+  # ## How a value is laid out
+  #
+  # An engine that holds a value as an id holds each constructor as a
+  # relation: the id, then the constructor's fields. A field that is a
+  # record is laid flat, its own fields in order, and so on inwards, so
+  # the relation's columns are numbers, strings, booleans and ids alone
+  # (`columns/2`). A list's one constructor is the cell, `cons`: the
+  # element (a record element's fields laid flat) and the tail. The order
+  # of those columns is the order an id is computed over.
 
   alias Herbrand.IR
 

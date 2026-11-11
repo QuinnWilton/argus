@@ -46,6 +46,13 @@ defmodule Herbrand.IR do
       and a string is its value whether quoted or raw;
     * arithmetic is a tree, so parentheses that repeat the operators'
       precedence are not kept.
+
+  ## Stability
+
+  Documented, not promised: the structs here are the language as data,
+  and gain fields as it gains features. While Herbrand is 0.x a minor
+  release may change it; a caller pins `~> 0.1.0` (see `Herbrand`, "What
+  is promised").
   """
 
   @typedoc """

@@ -3,6 +3,8 @@ defmodule Herbrand.Values.Type do
   A type of a program made ready to compute ids of its values
   (`Herbrand.Values.type/3`): the type, the program's schema, and how
   ids are computed (`t:Herbrand.Values.id_option/0`).
+
+  Documented, not promised, as `Herbrand.Values` is.
   """
 
   @enforce_keys [:type, :schema]
@@ -48,6 +50,12 @@ defmodule Herbrand.Values.Boundary do
       (`t:Herbrand.Values.id_option/0`), which is how a given value's id
       is computed too;
     * `schema` — the program's types.
+
+  ## Stability
+
+  Documented, not promised: its fields are what the constructor pass
+  makes. While Herbrand is 0.x a minor release may change it; a caller
+  pins `~> 0.1.0` (see `Herbrand`, "What is promised").
   """
 
   @enforce_keys [:schema, :outputs, :constructors, :collision]
@@ -139,6 +147,13 @@ defmodule Herbrand.Values do
   the second by stopping at a limit on a relation that counts the
   type's values, which `Herbrand.Pass.refusal/4` reads back as the
   type.
+
+  ## Stability
+
+  Documented, not promised: how a value becomes an id follows the
+  constructor pass and the engine's `hash`. While Herbrand is 0.x a
+  minor release may change it; a caller pins `~> 0.1.0` (see `Herbrand`,
+  "What is promised").
   """
 
   alias Herbrand.IR

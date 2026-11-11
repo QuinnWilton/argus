@@ -1,23 +1,23 @@
 defmodule Herbrand.Check.Safety do
-  @moduledoc """
-  Range restriction of one rewritten rule (`Herbrand.Check.Normal`), as
-  FlowLog validates it: every variable has a value.
+  @moduledoc false
 
-  Positive atoms and aggregates bind. After
-  `Herbrand.Check.Normal.substitute/1` no equality does: one that gave a
-  variable its value is gone, the value written in its place, so a
-  variable still standing in a head, a negated atom or a comparison must
-  be one a positive atom or an aggregate binds. A `_` in a head or a
-  comparison is a variable nothing binds.
-
-  Inside an aggregate, a variable the rest of the rule also names
-  chooses what is counted and must be bound outside; one only the
-  aggregate names must be bound by the aggregate's own atoms.
-
-  A rule's first fault is returned, in the order FlowLog looks:
-  aggregates, the head, negations and comparisons, then whether the body
-  reads any rows at all.
-  """
+  # Range restriction of one rewritten rule (`Herbrand.Check.Normal`), as
+  # FlowLog validates it: every variable has a value.
+  #
+  # Positive atoms and aggregates bind. After
+  # `Herbrand.Check.Normal.substitute/1` no equality does: one that gave a
+  # variable its value is gone, the value written in its place, so a
+  # variable still standing in a head, a negated atom or a comparison must
+  # be one a positive atom or an aggregate binds. A `_` in a head or a
+  # comparison is a variable nothing binds.
+  #
+  # Inside an aggregate, a variable the rest of the rule also names
+  # chooses what is counted and must be bound outside; one only the
+  # aggregate names must be bound by the aggregate's own atoms.
+  #
+  # A rule's first fault is returned, in the order FlowLog looks:
+  # aggregates, the head, negations and comparisons, then whether the body
+  # reads any rows at all.
 
   alias Herbrand.Check.Normal
   alias Herbrand.Check.Types

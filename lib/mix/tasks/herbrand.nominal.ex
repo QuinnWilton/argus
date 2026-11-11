@@ -19,6 +19,8 @@ defmodule Mix.Tasks.Herbrand.Nominal do
 
   Run it when a schema's types change. A run on rules it has already
   typed reports nothing to type.
+
+  Documented, not promised, as `Herbrand.Nominal` is.
   """
 
   use Mix.Task

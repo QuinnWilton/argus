@@ -1,30 +1,30 @@
 defmodule Herbrand.Reference.Value do
-  @moduledoc """
-  Values and the functions over them, as `docs/herbrand/semantics.md`
-  defines them.
+  @moduledoc false
 
-  A value is an integer (of any integer type), a float, a string (a
-  symbol), a boolean, a tuple of values, a union value (a tuple of its
-  constructor's name, an atom, and its fields' values) or a list of
-  values (`Herbrand.Values`). Every function here is total over
-  well-typed values: where the semantics give a function no value
-  (a division by zero, an integer that leaves its type's width, a
-  `to_number` of text that is no number), it answers `:none`, and the
-  rule being evaluated derives no row from that binding.
-
-  ## Floats
-
-  A float (`t:float_value/0`) is an Elixir float where it is finite, and
-  `:infinity`, `:neg_infinity` or `:nan` where it is not, which no
-  Elixir float is. Each value has one term: zero is `0.0` whatever sign
-  arithmetic gave it, and every NaN is `:nan`. An `f32` is held as the
-  Elixir float of the same value, so every result of `f32` arithmetic is
-  rounded to the nearest `f32` before it is held.
-
-  Floats do not order as Erlang's terms do (`:neg_infinity` is an atom,
-  and sorts after every number), so everything that orders values goes
-  through `compare/2`.
-  """
+  # Values and the functions over them, as `docs/herbrand/semantics.md`
+  # defines them.
+  #
+  # A value is an integer (of any integer type), a float, a string (a
+  # symbol), a boolean, a tuple of values, a union value (a tuple of its
+  # constructor's name, an atom, and its fields' values) or a list of
+  # values (`Herbrand.Values`). Every function here is total over
+  # well-typed values: where the semantics give a function no value
+  # (a division by zero, an integer that leaves its type's width, a
+  # `to_number` of text that is no number), it answers `:none`, and the
+  # rule being evaluated derives no row from that binding.
+  #
+  # ## Floats
+  #
+  # A float (`t:float_value/0`) is an Elixir float where it is finite, and
+  # `:infinity`, `:neg_infinity` or `:nan` where it is not, which no
+  # Elixir float is. Each value has one term: zero is `0.0` whatever sign
+  # arithmetic gave it, and every NaN is `:nan`. An `f32` is held as the
+  # Elixir float of the same value, so every result of `f32` arithmetic is
+  # rounded to the nearest `f32` before it is held.
+  #
+  # Floats do not order as Erlang's terms do (`:neg_infinity` is an atom,
+  # and sorts after every number), so everything that orders values goes
+  # through `compare/2`.
 
   import Bitwise
 

@@ -1,53 +1,53 @@
 defmodule Herbrand.Pass.Prefer do
-  @moduledoc """
-  Lowers preference (`prefer:` on a relation, `tier:` on its rules) to
-  negation in the next stratum.
+  @moduledoc false
 
-  A relation with a preference holds, of the rows its rules derive for
-  one group (the rows that agree on the `by` columns), those of the
-  earliest tier that derives any (`docs/herbrand/semantics.md`,
-  "Preference"). For a relation `r` whose rules are in more than one
-  tier, the pass makes, for each tier `n`:
-
-    * `r__tier<n>`, with `r`'s columns: the rows tier `n` derives. Each
-      rule of tier `n`, and each fact for tier 0, derives it in place
-      of `r`;
-    * `r__any<n>`, with the `by` columns: the groups tier `n` derives a
-      row for (the last tier needs none);
-    * a rule that puts a row of `r__tier<n>` in `r` where no earlier
-      tier has a row of its group.
-
-  So
-
-      relation site(f: symbol, at: symbol), prefer: [by: [:f]]
-      rule site(f, s), do: call(f, s)
-      rule site(f, ""), tier: 1, do: func(f)
-
-  becomes
-
-      relation site(f: symbol, at: symbol)
-      relation site__tier0(f: symbol, at: symbol)
-      relation site__tier1(f: symbol, at: symbol)
-      relation site__any0(f: symbol)
-      rule site__any0(f), do: site__tier0(f, _)
-      rule site(f, at), do: site__tier0(f, at)
-      rule site(f, at) do
-        site__tier1(f, at)
-        not site__any0(f)
-      end
-      rule site__tier0(f, s), do: call(f, s)
-      rule site__tier1(f, ""), do: func(f)
-
-  A relation grouped by no column (`by: []`) is one group, and its
-  `r__any<n>` holds the one row `("any")` once tier `n` derives
-  anything. A relation whose rules are all in one tier keeps every row:
-  only its `prefer:` goes.
-
-  What the pass makes stands where the relation was declared, in its
-  component when it has one, and a rule keeps its place. A relation
-  declared in a component is given every tier some instance's rules
-  use, so an instance may hold a tier nothing in it derives.
-  """
+  # Lowers preference (`prefer:` on a relation, `tier:` on its rules) to
+  # negation in the next stratum.
+  #
+  # A relation with a preference holds, of the rows its rules derive for
+  # one group (the rows that agree on the `by` columns), those of the
+  # earliest tier that derives any (`docs/herbrand/semantics.md`,
+  # "Preference"). For a relation `r` whose rules are in more than one
+  # tier, the pass makes, for each tier `n`:
+  #
+  #   * `r__tier<n>`, with `r`'s columns: the rows tier `n` derives. Each
+  #     rule of tier `n`, and each fact for tier 0, derives it in place
+  #     of `r`;
+  #   * `r__any<n>`, with the `by` columns: the groups tier `n` derives a
+  #     row for (the last tier needs none);
+  #   * a rule that puts a row of `r__tier<n>` in `r` where no earlier
+  #     tier has a row of its group.
+  #
+  # So
+  #
+  #     relation site(f: symbol, at: symbol), prefer: [by: [:f]]
+  #     rule site(f, s), do: call(f, s)
+  #     rule site(f, ""), tier: 1, do: func(f)
+  #
+  # becomes
+  #
+  #     relation site(f: symbol, at: symbol)
+  #     relation site__tier0(f: symbol, at: symbol)
+  #     relation site__tier1(f: symbol, at: symbol)
+  #     relation site__any0(f: symbol)
+  #     rule site__any0(f), do: site__tier0(f, _)
+  #     rule site(f, at), do: site__tier0(f, at)
+  #     rule site(f, at) do
+  #       site__tier1(f, at)
+  #       not site__any0(f)
+  #     end
+  #     rule site__tier0(f, s), do: call(f, s)
+  #     rule site__tier1(f, ""), do: func(f)
+  #
+  # A relation grouped by no column (`by: []`) is one group, and its
+  # `r__any<n>` holds the one row `("any")` once tier `n` derives
+  # anything. A relation whose rules are all in one tier keeps every row:
+  # only its `prefer:` goes.
+  #
+  # What the pass makes stands where the relation was declared, in its
+  # component when it has one, and a rule keeps its place. A relation
+  # declared in a component is given every tier some instance's rules
+  # use, so an instance may hold a tier nothing in it derives.
 
   @behaviour Herbrand.Pass
 

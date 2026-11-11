@@ -1,41 +1,41 @@
 defmodule Herbrand.FlowLog.Names do
-  @moduledoc """
-  The names FlowLog cannot take, and why: knowledge of the engine, kept
-  on the engine's side.
+  @moduledoc false
 
-  The language has no reserved name. A program whose output relation is
-  named `loop` means what any other does, and the reference engine
-  solves it. FlowLog refuses it, in two places, and `Herbrand.Check`
-  asks here when a program is to be hosted by an engine
-  (`interface: true`):
-
-    * **Its text.** FlowLog's grammar reserves some words in every
-      naming position (a relation, a column, a type, a component, an
-      instance, a variable), and reads a name as a letter, or one `_`
-      and a letter, followed by letters, digits and `_`
-      (`flowlog-parser/src/grammar.pest`). A variable may also be
-      written with a leading `?`, which makes any such word a name.
-      Two more words are no keywords and are read specially where an
-      atom stands: `match(a, b)` and `contains(a, b)` in a rule's body
-      are FlowLog's string tests, whatever relation the program
-      declares under the name. FlowLog accepts such a program wherever
-      the test has a meaning of its own, and solves another program
-      than the one written (`string_test/2`).
-    * **Its generated engine.** FlowLog makes a Rust interface for
-      every program before it plans it
-      (`flowlog-build/src/bindings.rs`), for the relations it keeps (an
-      output something feeds, and every relation an output depends on).
-      Each output relation becomes a field named as the relation,
-      lower-cased, so an output named with a Rust keyword is refused.
-      Each input, each relation with facts and each output, if it has a
-      column, becomes a type named as the relation in Pascal case: one
-      that comes to `Self` is refused, and so are two that come to one
-      name (`call_edge` and `call__edge`, `x1` and `x_1`).
-
-  An instance's relation is named with its instance (`walk.reach`), and
-  FlowLog writes the dot as `·`, which no keyword holds: `walk.loop` is
-  a name it takes.
-  """
+  # The names FlowLog cannot take, and why: knowledge of the engine, kept
+  # on the engine's side.
+  #
+  # The language has no reserved name. A program whose output relation is
+  # named `loop` means what any other does, and the reference engine
+  # solves it. FlowLog refuses it, in two places, and `Herbrand.Check`
+  # asks here when a program is to be hosted by an engine
+  # (`interface: true`):
+  #
+  #   * **Its text.** FlowLog's grammar reserves some words in every
+  #     naming position (a relation, a column, a type, a component, an
+  #     instance, a variable), and reads a name as a letter, or one `_`
+  #     and a letter, followed by letters, digits and `_`
+  #     (`flowlog-parser/src/grammar.pest`). A variable may also be
+  #     written with a leading `?`, which makes any such word a name.
+  #     Two more words are no keywords and are read specially where an
+  #     atom stands: `match(a, b)` and `contains(a, b)` in a rule's body
+  #     are FlowLog's string tests, whatever relation the program
+  #     declares under the name. FlowLog accepts such a program wherever
+  #     the test has a meaning of its own, and solves another program
+  #     than the one written (`string_test/2`).
+  #   * **Its generated engine.** FlowLog makes a Rust interface for
+  #     every program before it plans it
+  #     (`flowlog-build/src/bindings.rs`), for the relations it keeps (an
+  #     output something feeds, and every relation an output depends on).
+  #     Each output relation becomes a field named as the relation,
+  #     lower-cased, so an output named with a Rust keyword is refused.
+  #     Each input, each relation with facts and each output, if it has a
+  #     column, becomes a type named as the relation in Pascal case: one
+  #     that comes to `Self` is refused, and so are two that come to one
+  #     name (`call_edge` and `call__edge`, `x1` and `x_1`).
+  #
+  # An instance's relation is named with its instance (`walk.reach`), and
+  # FlowLog writes the dot as `·`, which no keyword holds: `walk.loop` is
+  # a name it takes.
 
   # `flowlog-parser/src/grammar.pest`, `keyword`.
   @keywords Map.from_keys(

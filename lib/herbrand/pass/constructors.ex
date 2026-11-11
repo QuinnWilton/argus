@@ -1,209 +1,209 @@
 defmodule Herbrand.Pass.Constructors do
-  @moduledoc """
-  Lowers union values and lists to ids and constructor relations, for an
-  engine that holds numbers and strings.
+  @moduledoc false
 
-  A value is held as a 64-bit id computed from its contents
-  (`Herbrand.Values`), and each constructor is a relation of the values
-  built with it: the id, then the constructor's fields, records laid
-  flat (`Herbrand.Values.Schema`). So
-
-      type context :: canonical(function: symbol) | called(site: symbol, caller: context)
-
-      rule active({:called, site, context}, callee) do
-        active(context, function)
-        chain_call(function, site, callee)
-      end
-
-      rule depth({:called, site, caller}, d + 1) do
-        active({:called, site, caller}, _)
-        depth(caller, d)
-      end
-
-  becomes
-
-      type context :: subtype(uint64)
-      relation context__called(id: context, site: symbol, caller: context)
-
-      rule [active(called, callee), context__called(called, site, context)] do
-        active(context, function)
-        chain_call(function, site, callee)
-        called = as(hash("context.called", site, context), context)
-      end
-
-      rule depth(called, d + 1) do
-        active(called, _)
-        context__called(called, site, caller)
-        depth(caller, d)
-      end
-
-  ## What a term becomes
-
-    * **Built**: a term in a head that the body does not spell. Its id is
-      the hash of its constructor's tag and fields, and the rule derives
-      the constructor's row beside its own, for the term and for every
-      term inside it. A term of constants has its id computed here, and
-      its row is a fact of the constructor's relation: it is the same
-      value whatever the rule binds, so nothing is joined to build it.
-      A fact's terms are facts of the constructors' relations too.
-    * **Taken apart**: a term as a positive atom's argument, or equal to
-      a value the rule holds. It is an atom of the constructor's
-      relation: a join. Every value a relation holds was built by a rule
-      or a fact, so its rows are there. A term of constants as an atom's
-      argument is its id, a constant.
-    * **Re-spelled**: a term the body takes apart and the rule spells
-      again, in its head, in a negated atom or in a comparison, is the
-      one id.
-    * **Only compared**: any other term on a side of `!=`. It is its
-      hash, and no relation is read.
-    * **In a negated atom or an aggregate**, where an engine takes
-      variables and constants: the atom is read through a relation made
-      for it, `herbrand__where<n>`, which holds the atom's variables for
-      the rows that match its terms.
-
-  A variable that an equality gives a term for its value is the term,
-  wherever the variable stands.
-
-  ## Constructor relations are split by level
-
-  One relation for each constructor would be derived by every rule that
-  builds with it and read by every rule that takes its values apart,
-  and so would tie strata together that the program keeps apart:
-  a negation would stand inside its own recursion, which no engine
-  solves. So relations are given levels. A relation's level is the most
-  steps, on any path below it, that read a relation which must be
-  complete: a negation, an aggregate, or a read of a lattice relation
-  (or one with a preference) from outside the recursion that derives
-  it. A rule's level is its head's.
-
-  A constructor's rows are built into one relation for each level that
-  builds any, `type__constructor__at<level>`, and a rule reads the
-  running union of the levels up to its own
-  (`type__constructor__upto<level>`). The union of every level is named
-  `type__constructor`, and where one level builds them all it is the
-  only relation there is. A rule at level `n` holds only values built
-  at or below `n`: its positive atoms read relations at or below it,
-  and a relation's values are built by its own rules or copied from
-  what those read. So the union it reads has the row of every value it
-  can hold. The union may hold more rows, built by rules that come
-  later in the same level; a constructor's relation is a function of
-  its id, so they change no answer. Every edge the lowering adds runs
-  inside a level or upward, and no read that needs a complete relation
-  runs inside a level, so the lowered program is stratified as the
-  written one is, and a recursion that a level's unions join up reads
-  its lattices only as the written program's recursions do.
-
-  A lattice read from outside its recursion counts as a step because a
-  rule there reads the lattice's final values in ways a rule inside may
-  not (`H042`): into a plain column, by `=`, into a term. Were a
-  constructor's relation to draw such a rule into the recursion, the
-  lowered program would be one the checker refuses, read by rounds that
-  see values which are not final. With the step it is a program the
-  checker accepts whenever the written one is.
-
-  ## Rules no output depends on
-
-  A rule that holds a term and whose head no output depends on is left
-  out: an engine does not run it, and its constructor rows would make
-  the engine read what the written program never reads. Any other rule
-  no output depends on is kept as written.
-
-  ## Values an input gives
-
-  An input with a column of a union or list type holds ids, as an
-  output does. Each constructor such a column's type reaches has an
-  input of its own, `type__constructor__given`, with the constructor's
-  relation's columns, and its rows are rows of the constructor's
-  relation at level 0, beside those the facts build. Whoever gives the
-  solve its inputs gives these too (`Herbrand.Values.encode/2`): a row
-  for each value that stands, at any depth, in an input's row. A given
-  value and one a rule builds from the same contents are then one row
-  under one id, and every rule that takes a value apart finds a given
-  one as it finds a built one.
-
-  Only an input some output depends on counts: the rows of any other
-  are not read, and its values are given no rows.
-
-  ## Collisions
-
-  Two values with one id are two rows of a constructor's relation with
-  one id, or rows of two constructors of one type. A given row is a row
-  of the constructor's relation as a built one is, so two given values,
-  or a given one and a built one, are found as two built ones are. The pass derives
-  `herbrand__collision(type)` for each such type, an output: a solve
-  that answers a row of it has no other answer
-  (`Herbrand.Values.decode/2`), and the program is lowered again with
-  another salt. A term that is only compared is never built, and is not
-  checked.
-
-  ## Bounds
-
-  A list type's `max:` and a type's `limit:` make a solve answer that a
-  bound was reached where it would build a list too long or a value too
-  many (`docs/herbrand/semantics.md`, "Bounds").
-
-  A list of a type with a `max:` carries its length in the low byte of
-  its id (`Herbrand.Values`), so the length of the list a rule is about
-  to build is its tail's id's low byte and one more, with no relation
-  read. The rule builds the list where that is within the bound, and a
-  second rule of the same body derives `herbrand__bound(type)`, an
-  output, where it is past it:
-
-      rule [path(b, list), names__cons(list, a, seen)] do
-        path(a, seen)
-        edge(a, b)
-        length = (as(seen, uint64) band 255) + 1
-        length <= 3
-        list = as((hash("names", a, seen) band 0xFFFFFFFFFFFFFF00) bor length, names)
-      end
-
-      rule herbrand__bound("names") do
-        path(a, seen)
-        edge(a, b)
-        length = (as(seen, uint64) band 255) + 1
-        length > 3
-      end
-
-  Nothing longer is ever built, so a recursion that would lengthen a
-  list for ever ends. A length the pass can tell (the tail is a list of
-  constants, or one the rule builds) is tested here, and an engine is
-  asked nothing.
-
-  A type's `limit:` is a limit on `type__ids`, which holds every value
-  of every constructor of the type, given ones with built ones. A given
-  list longer than its type's `max:` is refused where the inputs are
-  encoded (`Herbrand.Values.encode/2`), since no id says its length. That relation is complete only
-  after the rules that build the values are, so it stops no recursion.
-  A value of such a type that a rule builds while reading its own
-  recursion is therefore built by a rule of its own and read back by
-  the rule that holds it, which puts the constructor's relation inside
-  the recursion, and that relation is held to the limit too: an engine
-  counts it as it grows, and stops. Either stop is read back as the
-  type (`bounded/3`, `Herbrand.Pass.refusal/4`).
-
-  The values counted are those of rows a rule derives. So in a rule
-  that builds a value of a type with a bound, a head's computed value
-  is computed in the body, where having none holds back the value's
-  row with the head's; and a term of constants of a type with a limit
-  is a head of its rule, built where the body holds, and no fact.
-
-  A rule the pass leaves out (it matches a constructor nothing builds)
-  was a rule of its head's relation, and a relation is held to its
-  limit only when a rule derives it. Where the relation has a limit it
-  keeps a rule that derives nothing: its rows, from its rows.
-
-  ## Outputs
-
-  An output with a column of a union or list type holds ids. The pass
-  makes an output of each constructor relation those types reach, and
-  `boundary/2` says which, so that an answer is read back as values.
-
-  ## Components
-
-  A program with components is instantiated first, its instances'
-  relations named with `__` for the dot (`walk__reaches`), since levels
-  are of the whole program. `boundary/2` keeps the names.
-  """
+  # Lowers union values and lists to ids and constructor relations, for an
+  # engine that holds numbers and strings.
+  #
+  # A value is held as a 64-bit id computed from its contents
+  # (`Herbrand.Values`), and each constructor is a relation of the values
+  # built with it: the id, then the constructor's fields, records laid
+  # flat (`Herbrand.Values.Schema`). So
+  #
+  #     type context :: canonical(function: symbol) | called(site: symbol, caller: context)
+  #
+  #     rule active({:called, site, context}, callee) do
+  #       active(context, function)
+  #       chain_call(function, site, callee)
+  #     end
+  #
+  #     rule depth({:called, site, caller}, d + 1) do
+  #       active({:called, site, caller}, _)
+  #       depth(caller, d)
+  #     end
+  #
+  # becomes
+  #
+  #     type context :: subtype(uint64)
+  #     relation context__called(id: context, site: symbol, caller: context)
+  #
+  #     rule [active(called, callee), context__called(called, site, context)] do
+  #       active(context, function)
+  #       chain_call(function, site, callee)
+  #       called = as(hash("context.called", site, context), context)
+  #     end
+  #
+  #     rule depth(called, d + 1) do
+  #       active(called, _)
+  #       context__called(called, site, caller)
+  #       depth(caller, d)
+  #     end
+  #
+  # ## What a term becomes
+  #
+  #   * **Built**: a term in a head that the body does not spell. Its id is
+  #     the hash of its constructor's tag and fields, and the rule derives
+  #     the constructor's row beside its own, for the term and for every
+  #     term inside it. A term of constants has its id computed here, and
+  #     its row is a fact of the constructor's relation: it is the same
+  #     value whatever the rule binds, so nothing is joined to build it.
+  #     A fact's terms are facts of the constructors' relations too.
+  #   * **Taken apart**: a term as a positive atom's argument, or equal to
+  #     a value the rule holds. It is an atom of the constructor's
+  #     relation: a join. Every value a relation holds was built by a rule
+  #     or a fact, so its rows are there. A term of constants as an atom's
+  #     argument is its id, a constant.
+  #   * **Re-spelled**: a term the body takes apart and the rule spells
+  #     again, in its head, in a negated atom or in a comparison, is the
+  #     one id.
+  #   * **Only compared**: any other term on a side of `!=`. It is its
+  #     hash, and no relation is read.
+  #   * **In a negated atom or an aggregate**, where an engine takes
+  #     variables and constants: the atom is read through a relation made
+  #     for it, `herbrand__where<n>`, which holds the atom's variables for
+  #     the rows that match its terms.
+  #
+  # A variable that an equality gives a term for its value is the term,
+  # wherever the variable stands.
+  #
+  # ## Constructor relations are split by level
+  #
+  # One relation for each constructor would be derived by every rule that
+  # builds with it and read by every rule that takes its values apart,
+  # and so would tie strata together that the program keeps apart:
+  # a negation would stand inside its own recursion, which no engine
+  # solves. So relations are given levels. A relation's level is the most
+  # steps, on any path below it, that read a relation which must be
+  # complete: a negation, an aggregate, or a read of a lattice relation
+  # (or one with a preference) from outside the recursion that derives
+  # it. A rule's level is its head's.
+  #
+  # A constructor's rows are built into one relation for each level that
+  # builds any, `type__constructor__at<level>`, and a rule reads the
+  # running union of the levels up to its own
+  # (`type__constructor__upto<level>`). The union of every level is named
+  # `type__constructor`, and where one level builds them all it is the
+  # only relation there is. A rule at level `n` holds only values built
+  # at or below `n`: its positive atoms read relations at or below it,
+  # and a relation's values are built by its own rules or copied from
+  # what those read. So the union it reads has the row of every value it
+  # can hold. The union may hold more rows, built by rules that come
+  # later in the same level; a constructor's relation is a function of
+  # its id, so they change no answer. Every edge the lowering adds runs
+  # inside a level or upward, and no read that needs a complete relation
+  # runs inside a level, so the lowered program is stratified as the
+  # written one is, and a recursion that a level's unions join up reads
+  # its lattices only as the written program's recursions do.
+  #
+  # A lattice read from outside its recursion counts as a step because a
+  # rule there reads the lattice's final values in ways a rule inside may
+  # not (`H042`): into a plain column, by `=`, into a term. Were a
+  # constructor's relation to draw such a rule into the recursion, the
+  # lowered program would be one the checker refuses, read by rounds that
+  # see values which are not final. With the step it is a program the
+  # checker accepts whenever the written one is.
+  #
+  # ## Rules no output depends on
+  #
+  # A rule that holds a term and whose head no output depends on is left
+  # out: an engine does not run it, and its constructor rows would make
+  # the engine read what the written program never reads. Any other rule
+  # no output depends on is kept as written.
+  #
+  # ## Values an input gives
+  #
+  # An input with a column of a union or list type holds ids, as an
+  # output does. Each constructor such a column's type reaches has an
+  # input of its own, `type__constructor__given`, with the constructor's
+  # relation's columns, and its rows are rows of the constructor's
+  # relation at level 0, beside those the facts build. Whoever gives the
+  # solve its inputs gives these too (`Herbrand.Values.encode/2`): a row
+  # for each value that stands, at any depth, in an input's row. A given
+  # value and one a rule builds from the same contents are then one row
+  # under one id, and every rule that takes a value apart finds a given
+  # one as it finds a built one.
+  #
+  # Only an input some output depends on counts: the rows of any other
+  # are not read, and its values are given no rows.
+  #
+  # ## Collisions
+  #
+  # Two values with one id are two rows of a constructor's relation with
+  # one id, or rows of two constructors of one type. A given row is a row
+  # of the constructor's relation as a built one is, so two given values,
+  # or a given one and a built one, are found as two built ones are. The pass derives
+  # `herbrand__collision(type)` for each such type, an output: a solve
+  # that answers a row of it has no other answer
+  # (`Herbrand.Values.decode/2`), and the program is lowered again with
+  # another salt. A term that is only compared is never built, and is not
+  # checked.
+  #
+  # ## Bounds
+  #
+  # A list type's `max:` and a type's `limit:` make a solve answer that a
+  # bound was reached where it would build a list too long or a value too
+  # many (`docs/herbrand/semantics.md`, "Bounds").
+  #
+  # A list of a type with a `max:` carries its length in the low byte of
+  # its id (`Herbrand.Values`), so the length of the list a rule is about
+  # to build is its tail's id's low byte and one more, with no relation
+  # read. The rule builds the list where that is within the bound, and a
+  # second rule of the same body derives `herbrand__bound(type)`, an
+  # output, where it is past it:
+  #
+  #     rule [path(b, list), names__cons(list, a, seen)] do
+  #       path(a, seen)
+  #       edge(a, b)
+  #       length = (as(seen, uint64) band 255) + 1
+  #       length <= 3
+  #       list = as((hash("names", a, seen) band 0xFFFFFFFFFFFFFF00) bor length, names)
+  #     end
+  #
+  #     rule herbrand__bound("names") do
+  #       path(a, seen)
+  #       edge(a, b)
+  #       length = (as(seen, uint64) band 255) + 1
+  #       length > 3
+  #     end
+  #
+  # Nothing longer is ever built, so a recursion that would lengthen a
+  # list for ever ends. A length the pass can tell (the tail is a list of
+  # constants, or one the rule builds) is tested here, and an engine is
+  # asked nothing.
+  #
+  # A type's `limit:` is a limit on `type__ids`, which holds every value
+  # of every constructor of the type, given ones with built ones. A given
+  # list longer than its type's `max:` is refused where the inputs are
+  # encoded (`Herbrand.Values.encode/2`), since no id says its length. That relation is complete only
+  # after the rules that build the values are, so it stops no recursion.
+  # A value of such a type that a rule builds while reading its own
+  # recursion is therefore built by a rule of its own and read back by
+  # the rule that holds it, which puts the constructor's relation inside
+  # the recursion, and that relation is held to the limit too: an engine
+  # counts it as it grows, and stops. Either stop is read back as the
+  # type (`bounded/3`, `Herbrand.Pass.refusal/4`).
+  #
+  # The values counted are those of rows a rule derives. So in a rule
+  # that builds a value of a type with a bound, a head's computed value
+  # is computed in the body, where having none holds back the value's
+  # row with the head's; and a term of constants of a type with a limit
+  # is a head of its rule, built where the body holds, and no fact.
+  #
+  # A rule the pass leaves out (it matches a constructor nothing builds)
+  # was a rule of its head's relation, and a relation is held to its
+  # limit only when a rule derives it. Where the relation has a limit it
+  # keeps a rule that derives nothing: its rows, from its rows.
+  #
+  # ## Outputs
+  #
+  # An output with a column of a union or list type holds ids. The pass
+  # makes an output of each constructor relation those types reach, and
+  # `boundary/2` says which, so that an answer is read back as values.
+  #
+  # ## Components
+  #
+  # A program with components is instantiated first, its instances'
+  # relations named with `__` for the dot (`walk__reaches`), since levels
+  # are of the whole program. `boundary/2` keeps the names.
 
   @behaviour Herbrand.Pass
 

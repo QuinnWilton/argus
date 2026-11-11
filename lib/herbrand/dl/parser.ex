@@ -14,6 +14,8 @@ defmodule Herbrand.Dl.Parsed do
       comment of it by line, without its marker: `{:own, text}` for one
       that stands alone on its line and `{:trailing, text}` for one that
       follows a token. Empty for a whole program.
+
+  Documented, not promised, as `Herbrand.Dl.Parser` is.
   """
 
   alias Herbrand.IR
@@ -62,6 +64,12 @@ defmodule Herbrand.Dl.Parser do
   which: `(a, b) = t` takes a tuple apart, `(p(a), q(b))` is two atoms.
   As in FlowLog's grammar, the interior is read once, neutrally, and then
   interpreted.
+
+  ## Stability
+
+  Documented, not promised: the dialect read follows FlowLog's grammar.
+  While Herbrand is 0.x a minor release may change it; a caller pins
+  `~> 0.1.0` (see `Herbrand`, "What is promised").
   """
 
   alias Herbrand.Dl.Lexer

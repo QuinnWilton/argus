@@ -46,7 +46,7 @@ defmodule Herbrand.Program.Manifest do
 
   `published/1` names the outputs another program can read as inputs.
 
-  An input's or output's column type is named as argus's engine host
+  An input's or output's column type is named as a FlowLog engine's host
   names it (`"symbol"`, `"number"`, `"int64"`); a relation's as FlowLog
   prints it (`"string"`, `"int32"`, `"(string, int32)"` for a tuple).
   """
@@ -1118,7 +1118,7 @@ defmodule Herbrand.Program do
   defp printed(:symbol), do: "string"
   defp printed(primitive), do: Atom.to_string(primitive)
 
-  # A type as argus's engine host names it in a manifest.
+  # A type as a FlowLog engine's host names it in a manifest.
   defp hosted(:int32), do: "number"
   defp hosted(:symbol), do: "symbol"
   defp hosted({:tuple, _} = tuple), do: printed(tuple)

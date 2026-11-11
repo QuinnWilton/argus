@@ -1,86 +1,86 @@
 defmodule Herbrand.Pass.Witness do
-  @moduledoc """
-  Lowers witness columns to lattice relations of one column each, joined
-  after their fixpoint.
+  @moduledoc false
 
-  A relation with witness columns holds one row for each value of its
-  other columns: of the rows derived for them, the one with the best
-  lattice value, and among those the one whose witnesses are least
-  (`docs/herbrand/semantics.md`, "Witnesses"). An engine whose lattices
-  are of one column cannot keep such a row as it goes, so for a relation
-  `r` the pass makes:
-
-    * `r__value`, `r` without its witnesses: the lattice value of each
-      key, solved as any lattice relation is, inside its recursion;
-    * `r__found`, the key and the witnesses: every witness that some
-      rule gives for the key's final value. Each rule of `r` derives it
-      a second time, after `r__value` is solved, with the rule's own
-      lattice value held to the final one;
-    * `r__least_<column>` for each witness column: the least value of
-      the column, among the rows of `r__found` that have the least of
-      the columns before it;
-    * and `r` itself, a plain relation: the value joined with the least
-      witnesses.
-
-  So
-
-      relation near(root: symbol, func: symbol, depth: min(number), via: witness(symbol))
-
-      rule near(r, r, 0, r), do: root(r)
-
-      rule near(r, h, d + 1, g) do
-        near(r, g, d, _)
-        edge(g, h)
-      end
-
-  becomes
-
-      relation near__value(root: symbol, func: symbol, depth: min(number))
-      relation near__found(root: symbol, func: symbol, via: symbol)
-      relation near__least_via(root: symbol, func: symbol, via: min(symbol))
-      relation near(root: symbol, func: symbol, depth: number, via: symbol)
-      rule near__least_via(root, func, via), do: near__found(root, func, via)
-
-      rule near(root, func, depth, via) do
-        near__value(root, func, depth)
-        near__least_via(root, func, via)
-      end
-
-      rule near__value(r, r, 0), do: root(r)
-
-      rule near__found(r, r, r) do
-        root(r)
-        near__value(r, r, 0)
-      end
-
-      rule near__value(r, h, d + 1) do
-        near__value(r, g, d)
-        edge(g, h)
-      end
-
-      rule near__found(r, h, g) do
-        near__value(r, g, d)
-        edge(g, h)
-        value = d + 1
-        near__value(r, h, value)
-      end
-
-  ## Atoms that read a witness relation
-
-  A positive atom that reads no witness (each is `_`) reads `r__value`.
-  One that carries its witnesses into the head's (every witness a
-  variable the rule names nowhere else but in the same witness column
-  of a head that has as many) reads `r__value`, and in the rule that
-  derives the head's `__found` also `r__found`: every witness found for
-  the row it reads. Any other atom reads `r`, the final rows, and so
-  does a negated atom and an atom of an aggregate. `Herbrand.Check`
-  allows only the first two inside the relation's own recursion
-  (`H082`), where `r` is not yet solved.
-
-  A rule of several heads or of a disjunction that derives or reads a
-  witness relation is written as the rules it stands for, one for each
-  head and alternative, in its place.
-  """
+  # Lowers witness columns to lattice relations of one column each, joined
+  # after their fixpoint.
+  #
+  # A relation with witness columns holds one row for each value of its
+  # other columns: of the rows derived for them, the one with the best
+  # lattice value, and among those the one whose witnesses are least
+  # (`docs/herbrand/semantics.md`, "Witnesses"). An engine whose lattices
+  # are of one column cannot keep such a row as it goes, so for a relation
+  # `r` the pass makes:
+  #
+  #   * `r__value`, `r` without its witnesses: the lattice value of each
+  #     key, solved as any lattice relation is, inside its recursion;
+  #   * `r__found`, the key and the witnesses: every witness that some
+  #     rule gives for the key's final value. Each rule of `r` derives it
+  #     a second time, after `r__value` is solved, with the rule's own
+  #     lattice value held to the final one;
+  #   * `r__least_<column>` for each witness column: the least value of
+  #     the column, among the rows of `r__found` that have the least of
+  #     the columns before it;
+  #   * and `r` itself, a plain relation: the value joined with the least
+  #     witnesses.
+  #
+  # So
+  #
+  #     relation near(root: symbol, func: symbol, depth: min(number), via: witness(symbol))
+  #
+  #     rule near(r, r, 0, r), do: root(r)
+  #
+  #     rule near(r, h, d + 1, g) do
+  #       near(r, g, d, _)
+  #       edge(g, h)
+  #     end
+  #
+  # becomes
+  #
+  #     relation near__value(root: symbol, func: symbol, depth: min(number))
+  #     relation near__found(root: symbol, func: symbol, via: symbol)
+  #     relation near__least_via(root: symbol, func: symbol, via: min(symbol))
+  #     relation near(root: symbol, func: symbol, depth: number, via: symbol)
+  #     rule near__least_via(root, func, via), do: near__found(root, func, via)
+  #
+  #     rule near(root, func, depth, via) do
+  #       near__value(root, func, depth)
+  #       near__least_via(root, func, via)
+  #     end
+  #
+  #     rule near__value(r, r, 0), do: root(r)
+  #
+  #     rule near__found(r, r, r) do
+  #       root(r)
+  #       near__value(r, r, 0)
+  #     end
+  #
+  #     rule near__value(r, h, d + 1) do
+  #       near__value(r, g, d)
+  #       edge(g, h)
+  #     end
+  #
+  #     rule near__found(r, h, g) do
+  #       near__value(r, g, d)
+  #       edge(g, h)
+  #       value = d + 1
+  #       near__value(r, h, value)
+  #     end
+  #
+  # ## Atoms that read a witness relation
+  #
+  # A positive atom that reads no witness (each is `_`) reads `r__value`.
+  # One that carries its witnesses into the head's (every witness a
+  # variable the rule names nowhere else but in the same witness column
+  # of a head that has as many) reads `r__value`, and in the rule that
+  # derives the head's `__found` also `r__found`: every witness found for
+  # the row it reads. Any other atom reads `r`, the final rows, and so
+  # does a negated atom and an atom of an aggregate. `Herbrand.Check`
+  # allows only the first two inside the relation's own recursion
+  # (`H082`), where `r` is not yet solved.
+  #
+  # A rule of several heads or of a disjunction that derives or reads a
+  # witness relation is written as the rules it stands for, one for each
+  # head and alternative, in its place.
 
   @behaviour Herbrand.Pass
 
