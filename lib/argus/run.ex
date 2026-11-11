@@ -184,7 +184,7 @@ defmodule Argus.Run do
           Graph.set_environment(
             db,
             [trees: trees, stamps: stamps] ++
-              Keyword.take(opts, [:timeout, :workers])
+              Keyword.take(opts, [:timeout, :workers, :core])
           )
 
         :ok = Graph.set_priors(db, @program, priors(opts))
@@ -351,15 +351,16 @@ defmodule Argus.Run do
     end
   end
 
-  # The producers `analyses` read: the base, the call-argument extractor
-  # every analysis reads through, and each built-in's own.
+  # The producers `analyses` read: the base, the core program, the
+  # call-argument extractor every analysis reads through, and each
+  # built-in's own.
   defp producers(analyses) do
     extractors =
       for {:ok, module} <- Enum.map(analyses, &analysis_module/1),
           extractor <- module.extractors(),
           do: extractor
 
-    Enum.uniq([:base, Argus.Extractors.CallArgs | extractors])
+    Enum.uniq([:base, :core, Argus.Extractors.CallArgs | extractors])
   end
 
   defp analysis_module({:custom, _path}), do: :error

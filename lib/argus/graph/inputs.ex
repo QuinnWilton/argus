@@ -28,6 +28,9 @@ defmodule Argus.Graph.Inputs do
     * `solver` (`:all`) — `%{version: digest, timeout: ms, workers: n | :auto}`:
       the FlowLog toolchain's sources' digest, a commit's timeout and an
       engine's workers.
+    * `core_stage` (`:all`) — whether the core program writes the
+      relations it publishes (`Argus.Core`), or the emitter does. Unset
+      is false.
     * `dl_tree` (a directory) — each Datalog file under it and its
       content's digest: what a program is read from
       (`Argus.Graph.Programs`).
@@ -55,5 +58,6 @@ defmodule Argus.Graph.Inputs do
   definput(:code_index, durability: :high)
   definput(:app_code, durability: :high)
   definput(:solver, durability: :high)
+  definput(:core_stage, durability: :high)
   definput(:dl_tree, durability: :high)
 end

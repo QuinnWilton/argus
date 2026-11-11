@@ -48,6 +48,14 @@ defmodule Argus.Graph.Functions do
     Argus.Extractors.Tooling
   ]
 
+  @doc """
+  Whether the core program writes the relations it publishes
+  (`Argus.Core`): the `core_stage` input, false when unset. Read inside
+  a query, so what depends on it is found again when it moves.
+  """
+  @spec core_stage?(Roux.Database.t()) :: boolean()
+  def core_stage?(db), do: R.input(db, :core_stage, :all, default: false) == true
+
   @doc "The producers whose facts depend only on one function's prepared body."
   @spec local_producers() :: [module()]
   def local_producers, do: @local
@@ -135,6 +143,7 @@ defmodule Argus.Graph.Functions do
               keep_base: true,
               trace_imprecision: true,
               in_process: false,
+              core: false,
               on_prepared: on_prepared
             )
           end)
@@ -151,6 +160,9 @@ defmodule Argus.Graph.Functions do
 
   defquery :extraction_base_rows, key: {module, kind}, store: :none do
     in_process = Argus.Schema.in_process_only()
+    # With the core stage on, its relations are its to write
+    # (`extraction_core`).
+    core = if core_stage?(db), do: Argus.Core.published(), else: []
 
     with {:ok, keys} <- R.query(db, :extraction_functions, module) do
       parts =
@@ -158,7 +170,7 @@ defmodule Argus.Graph.Functions do
           case kind do
             :extracted ->
               {:ok, base} = R.query(db, :extraction_base, {module, key})
-              base.facts.base |> Map.delete(:line_info) |> Map.drop(in_process)
+              base.facts.base |> Map.delete(:line_info) |> Map.drop(in_process) |> Map.drop(core)
 
             # Written from the function's instructions when a program of
             # the caller's own reads one, and kept with its pack.
@@ -169,6 +181,88 @@ defmodule Argus.Graph.Functions do
         end
 
       {:ok, merge_rows(parts)}
+    end
+  end
+
+  # One function's primitive facts, the relations the core program
+  # reads, as the lines an engine reads. A function's rows name nothing
+  # outside it, so an edit to one function writes one function's again.
+  defquery :extraction_primitive, key: key, store: :none do
+    with {:ok, data} when data != nil <- R.query(db, :extraction_function, key) do
+      [function] = data.functions
+
+      {:ok,
+       data.module
+       |> Function.from_disassembled(function)
+       |> Argus.Edb.rows(only: Argus.Core.inputs())
+       |> Argus.Edb.encode()}
+    else
+      {:ok, nil} -> {:ok, %{}}
+      error -> error
+    end
+  end
+
+  # What the core program derives of a module (`Argus.Rules.Core`),
+  # solved over the module's primitive facts and kept as a producer's
+  # rows are, by the program and those facts. A
+  # module the program was not solved for (`Argus.Core`, "Budget") keeps
+  # the emitter's rows of the same relations, and says so in a row of
+  # `extraction_error`.
+  defquery :extraction_core, key: module, store: :none do
+    with {:ok, keys} <- R.query(db, :extraction_functions, module) do
+      inputs =
+        keys
+        |> Enum.map(fn key ->
+          {:ok, rows} = R.query(db, :extraction_primitive, {module, key})
+          rows
+        end)
+        |> Enum.reduce(%{}, fn rows, acc ->
+          Map.merge(acc, rows, fn _relation, earlier, later -> [earlier | later] end)
+        end)
+        |> Map.new(fn {relation, rows} -> {relation, IO.iodata_to_binary(rows)} end)
+
+      # The engine's code is no part of this query's (`Argus.Core`
+      # reaches it by name): its version is, as a solve's is.
+      engine = Map.get(R.input(db, :solver, :all, default: %{}), :version)
+      identity = {Argus.Core.digest(), engine, Blob.term_digest(inputs)}
+
+      {:ok, solved} =
+        ExtractionCache.fetch(db, module, :core, identity, fn ->
+          # In an engine shared with the modules other workers ask for
+          # meanwhile: a module's rows are the same whatever it is
+          # solved beside.
+          name = inspect(R.untracked(fn -> R.query(db, :module_name, module) end))
+
+          case Argus.Core.solve_shared({name, inputs}) do
+            {:ok, rows} ->
+              rows = for {relation, bytes} <- rows, bytes != "", into: %{}, do: {relation, bytes}
+              {:ok, %{rows: merge_rows([rows]), reads: %{}, installed: []}}
+
+            {:error, {:limitsize, _relation, _rows, _limit} = reason} ->
+              {:ok, %{refused: reason, reads: %{}, installed: []}}
+
+            {:error, reason} ->
+              raise "the core program could not be solved for #{name}: " <>
+                      Argus.Core.describe(reason)
+          end
+        end)
+
+      case solved do
+        %{rows: rows} ->
+          {:ok, rows}
+
+        %{refused: reason} ->
+          published = Argus.Core.published()
+
+          emitted =
+            for key <- keys do
+              {:ok, base} = R.query(db, :extraction_base, {module, key})
+              Map.take(base.facts.base, published)
+            end
+
+          refusal = Argus.Core.refusal_rows(R.query(db, :module_name, module), reason)
+          {:ok, merge_rows([refusal | emitted])}
+      end
     end
   end
 

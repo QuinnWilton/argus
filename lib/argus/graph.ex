@@ -174,6 +174,8 @@ defmodule Argus.Graph do
     * `:timeout` — milliseconds a solve's commit may run;
     * `:workers` — dataflow worker threads per engine, or `:auto` (the
       default) by each solve's inputs (`Argus.FlowLog.workers/2`);
+    * `:core` — whether the core program writes the relations it
+      publishes (default `Argus.Core.enabled?/0`);
     * `:own_ebins` — the directories whose every beam is an input (a
       project's own ebins): not stamped (`Environment.code_index/2`);
     * `:stamps` — each directory's stamp (`app_code`): true (the
@@ -195,6 +197,7 @@ defmodule Argus.Graph do
 
     [
       set(db, :solver, :all, Environment.solver(db.blob, opts)),
+      set(db, :core_stage, :all, Keyword.get_lazy(opts, :core, &Argus.Core.enabled?/0)),
       set(db, :specs_source, :all, source),
       set(db, :code_index, :all, index),
       set(db, :project_root, :all, Keyword.get_lazy(opts, :project_root, &File.cwd!/0))
