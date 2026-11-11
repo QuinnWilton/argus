@@ -28,7 +28,7 @@ defmodule Argus.PipelineReachingTest do
 
     expected =
       for module <- @modules,
-          {d, u} <- Dataflow.def_use_edges(Helpers.typed(data(module))),
+          {d, u} <- Dataflow.def_use_edges(layer_1(data(module))),
           into: MapSet.new(),
           do: [InstrId.format(d), InstrId.format(u)]
 
@@ -45,6 +45,9 @@ defmodule Argus.PipelineReachingTest do
     data = data(Argus.Test.Fixtures.ParamFlow.Shapes)
 
     assert Helpers.reaching(data) ==
-             Dataflow.reaching_uses(Helpers.typed(data), params: true)
+             Dataflow.reaching_uses(layer_1(data), params: true)
   end
+
+  # A module's Layer-1 facts, decoded: what the facts-based solver reads.
+  defp layer_1(data), do: data |> Argus.Pipeline.Emit.emit() |> Argus.Facts.decode()
 end

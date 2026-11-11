@@ -11,9 +11,9 @@ defmodule Argus.TwinTest do
   use ExUnit.Case, async: true
 
   alias Argus.{Instr, InstrId}
-  alias Argus.Transcript.Function
   alias Argus.Pipeline.Disassemble
   alias Argus.Test.Twin
+  alias Argus.Transcript.Function
   alias Herbrand.Test.Engines
 
   @moduletag :tmp_dir

@@ -3,6 +3,8 @@ defmodule Mix.Tasks.Argus.FactsTest do
 
   import ExUnit.CaptureIO
 
+  alias Mix.Tasks.Argus.Facts
+
   @moduletag :tmp_dir
 
   defp facts(tmp_dir, name, rows) do
@@ -16,7 +18,7 @@ defmodule Mix.Tasks.Argus.FactsTest do
     a = facts(tmp_dir, "a", [["i#0", "x0"]])
     b = facts(tmp_dir, "b", [["i#0", "x0"]])
 
-    output = capture_io(fn -> Mix.Tasks.Argus.Facts.run(["diff", a, b]) end)
+    output = capture_io(fn -> Facts.run(["diff", a, b]) end)
 
     assert output =~ "1 relations compared: no row differs"
   end
@@ -28,7 +30,7 @@ defmodule Mix.Tasks.Argus.FactsTest do
     output =
       capture_io(fn ->
         assert_raise Mix.Error, ~r/1 relation\(s\) differ/, fn ->
-          Mix.Tasks.Argus.Facts.run(["diff", a, b, "--only", "def"])
+          Facts.run(["diff", a, b, "--only", "def"])
         end
       end)
 
@@ -38,11 +40,11 @@ defmodule Mix.Tasks.Argus.FactsTest do
 
   test "anything else is a usage error", %{tmp_dir: tmp_dir} do
     assert_raise Mix.Error, ~r/usage: mix argus.facts diff/, fn ->
-      Mix.Tasks.Argus.Facts.run(["diff", tmp_dir])
+      Facts.run(["diff", tmp_dir])
     end
 
     assert_raise Mix.Error, ~r/usage: mix argus.facts diff/, fn ->
-      Mix.Tasks.Argus.Facts.run(["same", tmp_dir, tmp_dir])
+      Facts.run(["same", tmp_dir, tmp_dir])
     end
   end
 end

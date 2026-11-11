@@ -3,7 +3,6 @@ defmodule Argus.Instr.ReachingTest do
   use ExUnitProperties
 
   alias Argus.Dataflow
-  alias Argus.Extractor.Helpers
   alias Argus.Instr.Reaching
   alias Argus.InstrId
   alias Argus.Pipeline.{Disassemble, Normalize}
@@ -112,7 +111,7 @@ defmodule Argus.Instr.ReachingTest do
       functions =
         for mod <- @modules,
             {:ok, data} = Disassemble.disassemble_path(to_string(:code.which(mod))),
-            reaching = Dataflow.reaching_uses(Helpers.typed(data), params: true),
+            reaching = Dataflow.reaching_uses(layer_1(data), params: true),
             by_function =
               Enum.group_by(reaching, fn {_source, _reg, use} -> {use.func, use.arity} end),
             {:function, name, arity, _, _} = function <- data.functions,
@@ -139,7 +138,7 @@ defmodule Argus.Instr.ReachingTest do
         {:ok, data} = Disassemble.disassemble_path(to_string(:code.which(mod)))
 
         assert Reaching.uses(data.module, data.functions) ==
-                 Dataflow.reaching_uses(Helpers.typed(data), params: true),
+                 Dataflow.reaching_uses(layer_1(data), params: true),
                inspect(mod)
       end
     end
@@ -172,4 +171,7 @@ defmodule Argus.Instr.ReachingTest do
   defp parse_reg("x" <> n), do: {:x, String.to_integer(n)}
   defp parse_reg("y" <> n), do: {:y, String.to_integer(n)}
   defp parse_reg("fr" <> n), do: {:fr, String.to_integer(n)}
+
+  # A module's Layer-1 facts, decoded: what the facts-based solver reads.
+  defp layer_1(data), do: data |> Argus.Pipeline.Emit.emit() |> Argus.Facts.decode()
 end

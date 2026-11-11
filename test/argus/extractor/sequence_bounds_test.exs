@@ -10,7 +10,7 @@ defmodule Argus.Extractor.SequenceBoundsTest do
 
   setup_all do
     {:ok, data} = Disassemble.disassemble_path(to_string(:code.which(:sequence_bounds_fixture)))
-    data = Map.put(data, :cfg, data |> Helpers.typed() |> Argus.Cfg.build())
+    data = Map.put(data, :cfg, Argus.Kernels.Cfg.module(data))
     sites = CallSites.for_module(data)
     %{data: data, sites: sites, bounded: SequenceBounds.bounded_sites(data, sites)}
   end

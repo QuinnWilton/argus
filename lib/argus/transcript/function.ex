@@ -43,7 +43,11 @@ defmodule Argus.Transcript.Function do
   Each function's entry label and the function it enters, over a
   disassembled module: what resolves a closure's label to its target.
   """
-  @spec entries(%{module: module(), functions: [disassembled()]}) ::
+  @spec entries(%{
+          required(:module) => module(),
+          required(:functions) => [disassembled()],
+          optional(any()) => any()
+        }) ::
           %{optional(non_neg_integer()) => {module(), atom(), arity()}}
   def entries(%{module: module, functions: functions}) do
     Map.new(functions, fn {:function, name, arity, entry, _instructions} ->

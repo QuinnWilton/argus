@@ -162,7 +162,11 @@ defmodule Argus.Kernels.Cfg do
   ..., functions: ...}`, its functions as the disassembler prints them),
   by `{name, arity}`, the name a string.
   """
-  @spec module(%{module: module(), functions: list()}) ::
+  @spec module(%{
+          required(:module) => module(),
+          required(:functions) => list(),
+          optional(any()) => any()
+        }) ::
           %{{String.t(), non_neg_integer()} => Cfg.Function.t()}
   def module(%{module: module, functions: functions}) do
     for {:function, name, arity, _entry, _instrs} = function <- functions, into: %{} do
@@ -176,7 +180,11 @@ defmodule Argus.Kernels.Cfg do
   writes a `branch` fact for each: what the pipeline's block order reads
   when those facts are not written.
   """
-  @spec branch_sites(%{module: module(), functions: list()}) :: [String.t()]
+  @spec branch_sites(%{
+          required(:module) => module(),
+          required(:functions) => list(),
+          optional(any()) => any()
+        }) :: [String.t()]
   def branch_sites(%{module: module, functions: functions}) do
     for {:function, name, arity, _entry, instrs} <- functions,
         func = InstrId.func_id(module, name, arity),
