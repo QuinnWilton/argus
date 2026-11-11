@@ -147,6 +147,7 @@ defmodule Herbrand.Check do
   alias Herbrand.Link
   alias Herbrand.Link.Linked
   alias Herbrand.Link.Origins
+  alias Herbrand.Pass
   alias Herbrand.Program
   alias Herbrand.Values.Schema
 
@@ -768,9 +769,16 @@ defmodule Herbrand.Check do
 
   # A relation or a type named as lowering names a constructor's
   # relations and what it makes beside them.
-  defp reserved(_flat, %{own: own}, _ctx) when map_size(own) == 0, do: []
-
   defp reserved(flat, %{own: own, names: names}, ctx) do
+    ranged? =
+      Enum.any?(flat.rules, fn {rule, _origin} ->
+        Pass.Range.used?(%IR.Program{statements: [rule]})
+      end)
+
+    if map_size(own) == 0 and not ranged?, do: [], else: reserved(flat, own, names, ctx)
+  end
+
+  defp reserved(flat, own, names, ctx) do
     prefixes =
       [{"herbrand__", nil}] ++
         for {key, _id} <- Enum.sort(own), do: {key <> "__", names[key].name}
@@ -789,11 +797,20 @@ defmodule Herbrand.Check do
         code: "H111",
         message:
           "#{what} `#{name}` has a name that lowering " <>
-            if(type, do: "the type `#{type}` makes", else: "union values and lists makes"),
+            cond do
+              type -> "the type `#{type}` makes"
+              map_size(own) == 0 -> "a range makes"
+              true -> "union values and lists makes"
+            end,
         at: {[], name},
         notes: [
-          "an engine that holds a value as an id holds each constructor as relations named " <>
-            "`type__constructor...`, and what it makes beside them is named `herbrand__...`"
+          if map_size(own) == 0 do
+            "a range is lowered to relations named `herbrand__...`, for an engine whose " <>
+              "functions give one value each"
+          else
+            "an engine that holds a value as an id holds each constructor as relations named " <>
+              "`type__constructor...`, and what it makes beside them is named `herbrand__...`"
+          end
         ],
         help: "name `#{name}` otherwise"
       }

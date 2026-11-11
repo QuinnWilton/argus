@@ -705,12 +705,20 @@ defmodule Herbrand.Dl.Parser do
     {{:aggregate, :count, nil, body, pos}, ts}
   end
 
-  defp factor([{:ident, op, pos} | ts], ctx) when is_map_key(@aggregates, op) do
-    {target, ts} = expr(ts, ctx)
-    ts = expect(ts, :":", ctx, "`:` and the body the aggregate ranges over")
-    {body, ts} = aggregate_body(ts, ctx)
-    {{:aggregate, Map.fetch!(@aggregates, op), target, body, pos}, ts}
+  # `min(a, b)` and `max(a, b, c)` are the least and the greatest of two
+  # values or more. The parenthesis and the comma tell the call from an
+  # aggregate of the same word, whose target is one value before a `:`.
+  defp factor([{:ident, op, pos}, {:"(", nil, _} = open | ts], ctx) when op in ["min", "max"] do
+    if extremum?(ts, 1, false) do
+      {args, ts} = call_args(ts, ctx)
+      {{:call, op, args, pos}, ts}
+    else
+      aggregate(op, pos, [open | ts], ctx)
+    end
   end
+
+  defp factor([{:ident, op, pos} | ts], ctx) when is_map_key(@aggregates, op),
+    do: aggregate(op, pos, ts, ctx)
 
   defp factor([{:"(", nil, pos} | ts], ctx) do
     {alternatives, trailing, ts} = bodies(ts, ctx, true)
@@ -732,6 +740,28 @@ defmodule Herbrand.Dl.Parser do
     do: fail(ctx, pos, "`_` stands for an atom's argument or a tuple's component, not a value")
 
   defp factor([{_, _, pos} | _], ctx), do: fail(ctx, pos, "expected a value")
+
+  # Whether the parenthesis just opened closes on a call of `min` or
+  # `max`: it holds a comma of its own, and no `:` follows it.
+  defp extremum?([{open, nil, _} | ts], depth, comma?) when open in [:"(", :"{"],
+    do: extremum?(ts, depth + 1, comma?)
+
+  defp extremum?([{:")", nil, _} | ts], 1, comma?),
+    do: comma? and not match?([{:":", nil, _} | _], ts)
+
+  defp extremum?([{close, nil, _} | ts], depth, comma?) when close in [:")", :"}"],
+    do: extremum?(ts, depth - 1, comma?)
+
+  defp extremum?([{:",", nil, _} | ts], 1, _comma?), do: extremum?(ts, 1, true)
+  defp extremum?([_token | ts], depth, comma?), do: extremum?(ts, depth, comma?)
+  defp extremum?([], _depth, _comma?), do: false
+
+  defp aggregate(op, pos, ts, ctx) do
+    {target, ts} = expr(ts, ctx)
+    ts = expect(ts, :":", ctx, "`:` and the body the aggregate ranges over")
+    {body, ts} = aggregate_body(ts, ctx)
+    {{:aggregate, Map.fetch!(@aggregates, op), target, body, pos}, ts}
+  end
 
   defp number(:int, :+, value), do: %IR.Int{value: value}
   defp number(:int, :-, value), do: %IR.Int{value: -value}

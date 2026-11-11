@@ -15,6 +15,7 @@ defmodule Herbrand.Test.Engines do
   alias Herbrand.Pass.Constructors
   alias Herbrand.Program
   alias Herbrand.Reference
+  alias Herbrand.Reference.Value
 
   @type answer ::
           {:ok, Reference.rows()}
@@ -207,18 +208,45 @@ defmodule Herbrand.Test.Engines do
   @spec text(Reference.row()) :: [String.t()]
   def text(row) do
     Enum.map(row, fn
-      value when is_integer(value) -> Integer.to_string(value)
-      value when is_binary(value) -> value
+      value when is_integer(value) ->
+        Integer.to_string(value)
+
+      value when is_binary(value) ->
+        value
+
+      # The shortest decimal of the `f64` reads back as the float it is,
+      # at either width.
+      :nan ->
+        "NaN"
+
+      # The zero an engine is given with its sign, to hold as zero.
+      value when is_float(value) and value == 0 ->
+        if <<value::float>> == <<0.0::float>>, do: "0", else: "-0.0"
+
+      value when is_float(value) or value in [:infinity, :neg_infinity] ->
+        Value.float_to_text(value, :f64)
     end)
   end
 
-  @doc "A row of text as its columns' types make it (`\"symbol\"`, or an integer type)."
+  # A float as FlowLog writes it: a decimal with no exponent, `inf`,
+  # `-inf` or `NaN`.
+  defp float("NaN", _type), do: :nan
+  defp float("inf", _type), do: :infinity
+  defp float("-inf", _type), do: :neg_infinity
+
+  defp float(text, type) do
+    {:ok, value} = Value.float_of_decimal(text, type)
+    value
+  end
+
+  @doc "A row of text as its columns' types make it (`\"symbol\"`, a float type, or an integer type)."
   @spec typed([String.t()], [String.t()]) :: Reference.row()
   def typed(row, columns) do
     row
     |> Enum.zip(columns)
     |> Enum.map(fn
       {value, "symbol"} -> value
+      {value, float} when float in ["f32", "f64"] -> float(value, String.to_atom(float))
       {value, _integer} -> String.to_integer(value)
     end)
   end

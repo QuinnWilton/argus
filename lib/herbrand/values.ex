@@ -138,11 +138,15 @@ defmodule Herbrand.Values do
   string as `s`, its length in bytes as 64 bits big-endian and its
   bytes, a boolean as `b` and a byte of 1 or 0.
   """
-  @spec hash([integer() | String.t() | boolean(), ...]) :: non_neg_integer()
+  @spec hash([integer() | String.t() | boolean() | Herbrand.Reference.Value.float_value(), ...]) ::
+          non_neg_integer()
   def hash([_ | _] = values) do
     <<id::unsigned-big-64, _rest::binary>> = :crypto.hash(:sha256, Enum.map(values, &encode/1))
     id
   end
+
+  defp encode(value) when is_float(value) or value in [:infinity, :neg_infinity, :nan],
+    do: [?f, <<Herbrand.Reference.Value.float_bits(value)::unsigned-big-64>>]
 
   defp encode(value) when is_boolean(value), do: [?b, if(value, do: 1, else: 0)]
   defp encode(value) when is_integer(value), do: [?i, <<value::signed-big-128>>]

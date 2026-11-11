@@ -381,7 +381,7 @@ defmodule Herbrand.Reference do
          Enum.all?(Enum.zip(row, relation.types), fn {value, type} ->
            of_type?(value, type, plan)
          end) do
-      row
+      held(row, relation.types)
     else
       raise Error,
         kind: :bad_input,
@@ -389,7 +389,19 @@ defmodule Herbrand.Reference do
     end
   end
 
+  # A row as it is held: a float as its type holds it, zero as one zero,
+  # in a tuple too. A value never holds a float it was not given so.
+  defp held(row, types), do: row |> Enum.zip(types) |> Enum.map(fn {v, t} -> hold(v, t) end)
+
+  defp hold(value, type) when type in [:f32, :f64], do: Value.float(value, type)
+
+  defp hold(value, {:tuple, types}),
+    do: value |> Tuple.to_list() |> held(types) |> List.to_tuple()
+
+  defp hold(value, _type), do: value
+
   defp of_type?(value, :symbol, _plan), do: is_binary(value)
+  defp of_type?(value, type, _plan) when type in [:f32, :f64], do: Value.float?(value)
   defp of_type?(value, :bool, _plan), do: is_boolean(value)
 
   defp of_type?(value, {:tuple, fields}, plan) do
@@ -463,10 +475,11 @@ defmodule Herbrand.Reference do
   # value is, or when the two values are one and its witnesses are less,
   # compared in the columns' order.
   defp better?(row, held, at, direction, witnesses) do
-    case {Enum.at(row, at), Enum.at(held, at), direction} do
-      {same, same, _direction} -> at(row, witnesses) < at(held, witnesses)
-      {value, other, :min} -> value < other
-      {value, other, :max} -> value > other
+    case {Value.compare(Enum.at(row, at), Enum.at(held, at)), direction} do
+      {:eq, _direction} -> Value.compare_all(at(row, witnesses), at(held, witnesses)) == :lt
+      {:lt, :min} -> true
+      {:gt, :max} -> true
+      {_worse, _direction} -> false
     end
   end
 
@@ -753,6 +766,30 @@ defmodule Herbrand.Reference do
     end
   end
 
+  # A range holds for each whole number from `low` toward `high`, and not
+  # for `high`: it gives its variable each, or tests the value it has.
+  defp run([{:range, var, how, low, high, type} | rest], binding, env, acc, found) do
+    with low when low != :none <- value(low, binding, env),
+         high when high != :none <- value(high, binding, env),
+         true <- Value.range?(low, high, type) do
+      case how do
+        :check ->
+          if Value.in_range?(Map.fetch!(binding, var), low, high),
+            do: run(rest, binding, env, acc, found),
+            else: acc
+
+        :bind ->
+          low
+          |> Value.range(high)
+          |> Enum.reduce(acc, fn value, acc ->
+            run(rest, Map.put(binding, var, value), env, acc, found)
+          end)
+      end
+    else
+      _no_value -> acc
+    end
+  end
+
   defp run([{:aggregate, var, op, target, steps, locals, type} | rest], binding, env, acc, found) do
     # The distinct bindings of the variables the aggregate's body names.
     matches =
@@ -774,8 +811,8 @@ defmodule Herbrand.Reference do
 
   defp aggregate(:sum, values, type), do: Value.sum(values, type)
   defp aggregate(_least_or_greatest, [], _type), do: :none
-  defp aggregate(:min, values, _type), do: Enum.min(values)
-  defp aggregate(:max, values, _type), do: Enum.max(values)
+  defp aggregate(:min, values, _type), do: Value.least(values)
+  defp aggregate(:max, values, _type), do: Value.greatest(values)
 
   defp lookup(relation, _columns, [], _binding), do: Map.keys(relation.rows)
 
@@ -860,10 +897,10 @@ defmodule Herbrand.Reference do
 
   defp compare(:eq, left, right), do: left == right
   defp compare(:ne, left, right), do: left != right
-  defp compare(:lt, left, right), do: left < right
-  defp compare(:le, left, right), do: left <= right
-  defp compare(:gt, left, right), do: left > right
-  defp compare(:ge, left, right), do: left >= right
+  defp compare(:lt, left, right), do: Value.compare(left, right) == :lt
+  defp compare(:le, left, right), do: Value.compare(left, right) != :gt
+  defp compare(:gt, left, right), do: Value.compare(left, right) == :gt
+  defp compare(:ge, left, right), do: Value.compare(left, right) != :lt
 
   defp string(:contains, needle, haystack, binding, env) do
     case value(needle, binding, env) do
@@ -934,6 +971,21 @@ defmodule Herbrand.Reference do
     end
   end
 
+  defp value({:convert, name, from, arg}, binding, env) do
+    case value(arg, binding, env) do
+      :none -> :none
+      value -> convert(name, value, from)
+    end
+  end
+
+  defp value({:extremum, which, args}, binding, env) do
+    case values(args, binding, env) do
+      :none -> :none
+      values when which == :min -> Value.least(values)
+      values when which == :max -> Value.greatest(values)
+    end
+  end
+
   defp value({:call, name, args}, binding, env) do
     case values(args, binding, env) do
       :none -> :none
@@ -941,8 +993,11 @@ defmodule Herbrand.Reference do
     end
   end
 
+  defp convert("to_string", value, from), do: Value.to_string(value, from)
+  defp convert("to_float", value, from), do: Value.to_float(value, from)
+  defp convert("ftoi", value, _from), do: Value.ftoi(value)
+
   defp call("cat", parts), do: IO.iodata_to_binary(parts)
-  defp call("to_string", [value]), do: Value.to_string(value)
   defp call("strlen", [text]), do: Value.strlen(text)
   defp call("to_number", [text]), do: Value.to_number(text)
   defp call("substr", [text, start, len]), do: Value.substr(text, start, len)

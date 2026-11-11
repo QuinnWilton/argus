@@ -96,6 +96,9 @@ defmodule Herbrand.Check.Safety do
         negated_term(args, bound, relation, path) ||
           unbound(vars, bound, path, "the negated atom `#{relation}`")
 
+      {:compare, :range, _var, range, path} ->
+        unbound(Normal.vars(range), bound, path, "a `range`")
+
       {:compare, op, left, right, path} ->
         unbound(Normal.vars(left) ++ Normal.vars(right), bound, path, comparison(op))
 
@@ -167,7 +170,8 @@ defmodule Herbrand.Check.Safety do
   defp rows(body) do
     reads? =
       Enum.any?(body, fn pred ->
-        match?({:atom, :positive, _, _, _}, pred) or match?({:aggregate, _, _, _, _, _}, pred)
+        match?({:atom, :positive, _, _, _}, pred) or match?({:aggregate, _, _, _, _, _}, pred) or
+          match?({:compare, :range, _, _, _}, pred)
       end)
 
     if not reads? do

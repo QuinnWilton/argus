@@ -109,8 +109,9 @@ defmodule Herbrand.Check.Types do
     uint64: 0..0xFFFF_FFFF_FFFF_FFFF
   }
 
-  @numeric_or_bool [:int8, :int16, :int32, :int64, :uint8, :uint16, :uint32, :uint64] ++
-                     [:f32, :f64, :bool]
+  @integer_types [:int8, :int16, :int32, :int64, :uint8, :uint16, :uint32, :uint64]
+  @numbers @integer_types ++ [:f32, :f64]
+  @numeric_or_bool @numbers ++ [:bool]
 
   # Each built-in function: the types each argument may have, and the
   # type of its value. `hash` takes one argument or more.
@@ -120,9 +121,27 @@ defmodule Herbrand.Check.Types do
     "ord" => {[[:symbol]], :int32},
     "to_string" => {[@numeric_or_bool], :symbol},
     "to_number" => {[[:symbol]], :int32},
+    "to_float" => {[[:symbol | @numbers]], :f64},
+    "ftoi" => {[[:f32, :f64]], :int32},
     "cat" => {[[:symbol], [:symbol]], :symbol},
     "hash" => {:variadic, [:symbol | @numeric_or_bool], :uint64}
   }
+
+  # The functions whose value has their arguments' one type: the types
+  # the arguments may have, and how many there are (`nil` for two or
+  # more).
+  @own_type %{
+    "min" => {@numbers, nil},
+    "max" => {@numbers, nil},
+    "range" => {@integer_types, 2}
+  }
+
+  @doc """
+  Whether a function's value has its arguments' one type (`min`, `max`,
+  `range`), which is the type an integer constant among them takes.
+  """
+  @spec own_type?(String.t()) :: boolean()
+  def own_type?(name), do: is_map_key(@own_type, name)
 
   @doc "The name a type is written by."
   @spec name(kind() | tid()) :: String.t()
@@ -219,6 +238,8 @@ defmodule Herbrand.Check.Types do
       bindings = bind_atoms(rule.body, env, %{env: env})
       bindings = bind_matches(rule.body, bindings)
       bindings = bind_aggregates(rule.body, rule, env, bindings)
+      ranges!(rule)
+      bindings = bind_ranges(rule.body, rule, bindings)
       check_body(rule.body, env, bindings, false)
       check_head(rule, bindings)
       by_name(rule, env)
@@ -474,6 +495,73 @@ defmodule Herbrand.Check.Types do
       _other, bindings ->
         bindings
     end)
+  end
+
+  # A range gives its variable its bounds' type, where nothing else
+  # has: bounds that are constants take the width the variable's first
+  # use asks, as a count does.
+  defp bind_ranges(body, rule, bindings) do
+    Enum.reduce(body, bindings, fn
+      {:compare, :range, %IR.Var{name: var}, range, path}, bindings
+      when not is_map_key(bindings, var) ->
+        case infer(range, bindings, path) do
+          nil ->
+            bindings
+
+          :int_lit ->
+            literal = Map.put(bindings, var, %{type: :int_lit, path: path})
+            asked = first_use(rule, body, var, :int_lit, literal)
+            Map.put(bindings, var, %{type: asked || :int32, path: path})
+
+          kind ->
+            Map.put(bindings, var, %{type: kind, path: path})
+        end
+
+      _other, bindings ->
+        bindings
+    end)
+  end
+
+  # `range` gives many values, so it stands only where a rule can take
+  # one row for each: alone on one side of `=`, against a variable, in
+  # a rule's own body (`H120`).
+  defp ranges!(%{args: args, head: head, body: body}) do
+    if Enum.any?(args, &Normal.holds_range?/1), do: misplaced_range!(head, "a head")
+    Enum.each(body, &range!(&1, false))
+  end
+
+  defp range!({:compare, :range, _var, %IR.Call{args: bounds}, path}, counted?) do
+    if counted?, do: misplaced_range!(path, "an aggregate's body")
+    if Enum.any?(bounds, &Normal.holds_range?/1), do: misplaced_range!(path, "another `range`")
+  end
+
+  defp range!({:compare, _op, left, right, path}, _counted?) do
+    if Normal.holds_range?(left) or Normal.holds_range?(right),
+      do: misplaced_range!(path, "a comparison")
+  end
+
+  defp range!({:atom, _sign, _relation, args, path}, _counted?) do
+    if Enum.any?(args, &Normal.holds_range?/1), do: misplaced_range!(path, "an atom")
+  end
+
+  defp range!({:aggregate, _var, _op, target, inner, path}, _counted?) do
+    if Normal.holds_range?(target), do: misplaced_range!(path, "an aggregate's target")
+    Enum.each(inner, &range!(&1, true))
+  end
+
+  @spec misplaced_range!(Normal.path(), String.t()) :: no_return()
+  defp misplaced_range!(path, place) do
+    fault(%{
+      code: "H120",
+      message: "`range` stands in #{place}",
+      at: {path, "range"},
+      notes: [
+        "`range(a, b)` is every whole number from `a` up to `b`, or down to it, and not " <>
+          "`b` itself: a rule takes one row for each, where it says `x = range(a, b)` in " <>
+          "its body"
+      ],
+      help: "bind a variable first: `x = range(a, b)`, then use `x`"
+    })
   end
 
   defp aggregate_kind(:count, _target, _bindings, _path), do: :int_lit
@@ -1160,6 +1248,46 @@ defmodule Herbrand.Check.Types do
     kind
   end
 
+  defp infer(%IR.Call{name: name, args: args} = call, bindings, path)
+       when is_map_key(@own_type, name) do
+    {allowed, arity} = Map.fetch!(@own_type, name)
+
+    if (arity == nil and length(args) < 2) or (arity != nil and length(args) != arity) do
+      takes = if arity, do: count(arity, "argument"), else: "two arguments or more"
+
+      fault(%{
+        code: "H017",
+        message: "`#{name}` takes #{takes} and is given #{length(args)}",
+        at: {path, name}
+      })
+    end
+
+    args
+    |> Enum.map(fn arg ->
+      argument!(arg, allowed, name, bindings, path)
+      {arg, infer(arg, bindings, path)}
+    end)
+    |> Enum.reduce(nil, fn
+      {_arg, nil}, kind ->
+        kind
+
+      {_arg, kind}, nil ->
+        kind
+
+      {arg, kind}, held ->
+        merge(held, kind) ||
+          fault(%{
+            code: "H017",
+            message:
+              "`#{name}` is given a `#{name(defaulted(held))}` and a " <>
+                "`#{name(defaulted(kind))}`",
+            at: {path, spelled(arg) || spelled(call)},
+            notes: ["the values `#{name}` takes are of one type, which is its own"],
+            help: "`to_float(n)` makes a float of a number, and `ftoi(x)` a number of a float"
+          })
+    end)
+  end
+
   defp infer(%IR.Call{name: name, args: args}, bindings, path) do
     case @builtins do
       %{^name => {:variadic, allowed, result}} when args != [] ->
@@ -1309,8 +1437,17 @@ defmodule Herbrand.Check.Types do
   defp shown(function), do: function
 
   defp one_of([type]), do: "a `#{name(type)}`"
-  defp one_of([:symbol | _rest]), do: "a string, a number or a boolean"
-  defp one_of(_types), do: "a number or a boolean"
+
+  defp one_of(types) do
+    cond do
+      types == [:f32, :f64] -> "a float"
+      :symbol in types and :bool in types -> "a string, a number or a boolean"
+      :symbol in types -> "a string or a number"
+      :bool in types -> "a number or a boolean"
+      Enum.all?(types, &integer?/1) -> "an integer"
+      true -> "a number"
+    end
+  end
 
   defp arithmetic?(op, type) when op in [:band, :bor, :bxor, :bshl, :bshr, :bshru],
     do: integer?(type)
@@ -1350,6 +1487,13 @@ defmodule Herbrand.Check.Types do
   defp pin!(%IR.BinOp{left: left, right: right}, target, bindings, path) do
     pin!(left, target, bindings, path)
     pin!(right, target, bindings, path)
+  end
+
+  # The arguments of `min`, `max` and `range` have the call's own type.
+  defp pin!(%IR.Call{name: name, args: args}, target, bindings, path)
+       when is_map_key(@own_type, name) do
+    for arg <- args, do: pin!(arg, target, bindings, path)
+    :ok
   end
 
   defp pin!(%IR.Call{args: args}, _target, bindings, path) do

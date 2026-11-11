@@ -66,8 +66,10 @@ defmodule Herbrand.Reference.Plan do
   @type expr ::
           {:const, Value.t()}
           | {:var, String.t()}
-          | {:arith, IR.arith_op(), Value.int_type(), expr(), expr()}
+          | {:arith, IR.arith_op(), Value.int_type() | Value.float_type(), expr(), expr()}
           | {:call, String.t(), [expr()]}
+          | {:convert, String.t(), type() | nil, expr()}
+          | {:extremum, :min | :max, [expr()]}
           | {:tuple, [expr()]}
           | {:construct, atom(), [expr()]}
           | {:cons, expr(), expr()}
@@ -105,8 +107,9 @@ defmodule Herbrand.Reference.Plan do
           | {:string, :contains, boolean(), expr(), expr()}
           | {:string, :match, boolean(), Value.pattern() | expr(), expr()}
           | {:unify, pattern(), expr()}
+          | {:range, String.t(), :bind | :check, expr(), expr(), Value.int_type()}
           | {:aggregate, String.t(), IR.aggregate_op(), expr() | nil, [step()], [String.t()],
-             Value.int_type()}
+             Value.int_type() | Value.float_type()}
 
   @type rule :: %{
           head: key(),
@@ -206,7 +209,7 @@ defmodule Herbrand.Reference.Plan do
       strata: strata,
       outputs: outputs,
       inputs: for(%IR.Input{relation: name} <- statements, do: key(name)),
-      facts: facts(statements, relations, needed),
+      facts: facts(statements, relations, needed, %{declared: {types, schema}}),
       indexes: indexes(strata),
       schema: schema,
       types: types,
@@ -286,10 +289,6 @@ defmodule Herbrand.Reference.Plan do
         raise Error, kind: :unknown_type, message: "no type is named `#{name}`"
     end
   end
-
-  defp resolve(primitive, _declared, _seen) when primitive in [:f32, :f64],
-    do:
-      raise(Error, kind: :unsupported, message: "the reference holds no floats (`#{primitive}`)")
 
   defp resolve(primitive, _declared, _seen) when is_atom(primitive), do: primitive
 
@@ -425,12 +424,17 @@ defmodule Herbrand.Reference.Plan do
     key
   end
 
-  defp facts(statements, relations, needed) do
+  defp facts(statements, relations, needed, typing) do
     facts =
       for %IR.Fact{relation: name, args: args} <- statements,
           key = fact_key!(name, args, relations),
           is_map_key(needed, key) do
-        {key, Enum.map(args, &constant!(&1, name))}
+        row =
+          args
+          |> Enum.zip(relations[key].types)
+          |> Enum.map(fn {arg, type} -> constant!(arg, name, type, typing) end)
+
+        {key, row}
       end
 
     Enum.group_by(facts, &elem(&1, 0), &elem(&1, 1))
@@ -442,23 +446,57 @@ defmodule Herbrand.Reference.Plan do
 
   defp fact_key!(name, args, relations), do: arity!(name, args, relations)
 
-  defp constant!(%IR.Int{value: value}, _name), do: value
-  defp constant!(%IR.Str{value: value}, _name), do: value
-  defp constant!(%IR.Bool{value: value}, _name), do: value
+  # A constant as the value it spells at `type`, which says how wide a
+  # float is and what a term's fields hold.
+  defp constant!(%IR.Int{value: value}, _name, _type, _typing), do: value
+  defp constant!(%IR.Str{value: value}, _name, _type, _typing), do: value
+  defp constant!(%IR.Bool{value: value}, _name, _type, _typing), do: value
+  defp constant!(%IR.Float{text: text}, _name, type, _typing), do: float!(text, type)
 
-  defp constant!(%IR.Tuple{elements: elements}, name),
-    do: elements |> Enum.map(&constant!(&1, name)) |> List.to_tuple()
+  defp constant!(%IR.Tuple{elements: elements}, name, type, typing) do
+    types =
+      case type do
+        {:tuple, types} when length(types) == length(elements) -> types
+        _unknown -> Enum.map(elements, fn _ -> nil end)
+      end
 
-  defp constant!(%IR.Construct{constructor: constructor, args: args}, name),
-    do: List.to_tuple([String.to_atom(constructor) | Enum.map(args, &constant!(&1, name))])
+    elements
+    |> Enum.zip(types)
+    |> Enum.map(fn {element, type} -> constant!(element, name, type, typing) end)
+    |> List.to_tuple()
+  end
 
-  defp constant!(%IR.Cons{head: head, tail: tail}, name),
-    do: [constant!(head, name) | constant!(tail, name)]
+  defp constant!(%IR.Construct{constructor: constructor, args: args}, name, _type, typing) do
+    types =
+      case fields(constructor, typing) do
+        types when is_list(types) and length(types) == length(args) -> types
+        _unknown -> Enum.map(args, fn _ -> nil end)
+      end
 
-  defp constant!(%IR.Nil{}, _name), do: []
+    values =
+      args
+      |> Enum.zip(types)
+      |> Enum.map(fn {arg, type} -> constant!(arg, name, type, typing) end)
 
-  defp constant!(_other, name),
+    List.to_tuple([String.to_atom(constructor) | values])
+  end
+
+  defp constant!(%IR.Cons{head: head, tail: tail}, name, type, typing) do
+    [constant!(head, name, element(type, typing), typing) | constant!(tail, name, type, typing)]
+  end
+
+  defp constant!(%IR.Nil{}, _name, _type, _typing), do: []
+
+  defp constant!(_other, name, _type, _typing),
     do: raise(Error, kind: :unsupported, message: "a fact of `#{name}` is not constants")
+
+  # A float constant at its type. One that nothing gives a width is an
+  # `f32`, as an integer constant is an `int32`.
+  defp float!(text, type) do
+    type = if Value.float_type?(type), do: type, else: :f32
+    {:ok, value} = Value.float_of_decimal(text, type)
+    value
+  end
 
   # ---------------------------------------------------------------------------
   # What an output depends on, and in what order
@@ -629,6 +667,7 @@ defmodule Herbrand.Reference.Plan do
     Enum.flat_map(steps, fn
       {:scan, _relation, _source, columns, _positions} -> for {:bind, name} <- columns, do: name
       {:unify, pattern, _expr} -> pattern_binds(pattern)
+      {:range, var, :bind, _low, _high, _type} -> [var]
       {:aggregate, var, _op, _target, _steps, _locals, _type} -> [var]
       _test -> []
     end)
@@ -672,7 +711,7 @@ defmodule Herbrand.Reference.Plan do
     end
   end
 
-  defp element({:list, name}, %{declared: {declared, schema}}) do
+  defp element({:list, name}, %{declared: {declared, schema}}) when is_binary(name) do
     case Schema.kind(schema, {:named, name}) do
       {:list, _name, element} -> named(element, declared)
       _other -> nil
@@ -740,6 +779,9 @@ defmodule Herbrand.Reference.Plan do
   defp give(%IR.BinOp{left: left, right: right}, type, types),
     do: give(right, type, give(left, type, types))
 
+  defp give(%IR.Call{name: name, args: args}, type, types) when name in ["min", "max", "range"],
+    do: Enum.reduce(args, types, &give(&1, type, &2))
+
   defp give(%IR.Construct{constructor: constructor, args: args}, _type, types) do
     case fields(constructor, types) do
       fields when is_list(fields) and length(fields) == length(args) ->
@@ -766,8 +808,14 @@ defmodule Herbrand.Reference.Plan do
   defp type_of(%IR.BinOp{left: left, right: right}, types),
     do: type_of(left, types) || type_of(right, types)
 
-  defp type_of(%IR.Call{name: name}, _types) when name in ["strlen", "to_number", "ord"],
+  defp type_of(%IR.Call{name: name}, _types) when name in ["strlen", "to_number", "ord", "ftoi"],
     do: :int32
+
+  defp type_of(%IR.Call{name: "to_float"}, _types), do: :f64
+
+  # `min`, `max` and `range` are of their arguments' one type.
+  defp type_of(%IR.Call{name: name, args: args}, types) when name in ["min", "max", "range"],
+    do: Enum.find_value(args, &type_of(&1, types))
 
   defp type_of(%IR.Call{name: "hash"}, _types), do: :uint64
 
@@ -819,6 +867,7 @@ defmodule Herbrand.Reference.Plan do
     choice =
       Enum.find(rest, &ready_test?(&1, bound)) ||
         best_atom(rest, bound) ||
+        Enum.find(rest, &ready_range?(&1, bound)) ||
         Enum.find(rest, &ready_aggregate?(&1, bound, everywhere))
 
     case choice do
@@ -848,6 +897,11 @@ defmodule Herbrand.Reference.Plan do
   defp ready_test?({{:atom, :negative, _relation, args, _path}, _at}, bound),
     do: Enum.all?(args, &bound?(&1, bound))
 
+  # A range whose variable has a value already only tests it. One that
+  # gives the variable its values waits for the atoms that might.
+  defp ready_test?({{:compare, :range, var, range, _path}, _at}, bound),
+    do: bound?(var, bound) and bound?(range, bound)
+
   defp ready_test?({{:compare, :eq, left, right, _path}, _at}, bound) do
     case {bound?(left, bound), bound?(right, bound)} do
       {true, true} -> true
@@ -875,6 +929,11 @@ defmodule Herbrand.Reference.Plan do
     do: term |> IR.parts() |> Enum.all?(&pattern?(&1, bound))
 
   defp pattern?(value, bound), do: bound?(value, bound)
+
+  defp ready_range?({{:compare, :range, _var, range, _path}, _at}, bound),
+    do: bound?(range, bound)
+
+  defp ready_range?(_other, _bound), do: false
 
   defp best_atom(rest, bound) do
     atoms =
@@ -938,6 +997,26 @@ defmodule Herbrand.Reference.Plan do
     {step, bound}
   end
 
+  defp step(
+         {:compare, :range, %IR.Var{name: var}, %IR.Call{args: [low, high]}, _path},
+         bound,
+         _everywhere,
+         ctx
+       ) do
+    type = integer(ctx.types[var] || type_of(low, ctx.types) || type_of(high, ctx.types))
+    how = if is_map_key(bound, var), do: :check, else: :bind
+
+    {{:range, var, how, expr(low, ctx, type), expr(high, ctx, type), type},
+     Map.put(bound, var, true)}
+  end
+
+  defp step({:compare, :range, _left, range, _path}, _bound, _everywhere, ctx) do
+    raise Error,
+      kind: :unsupported,
+      message:
+        "a rule of `#{ctx.head}` holds a range that is not `x = range(a, b)`: #{inspect(range)}"
+  end
+
   defp step({:compare, op, left, right, _path}, bound, _everywhere, ctx) do
     type = type_of(left, ctx.types) || type_of(right, ctx.types)
 
@@ -957,11 +1036,19 @@ defmodule Herbrand.Reference.Plan do
 
   defp step({:aggregate, var, op, target, inner, _path}, bound, everywhere, ctx) do
     if op == :mean do
-      raise Error, kind: :unsupported, message: "the reference holds no floats, and so no `mean`"
+      raise Error, kind: :unsupported, message: "the reference holds no `mean`"
     end
 
     steps = schedule(Enum.with_index(inner), bound, [], everywhere, ctx)
-    type = integer(ctx.types[var] || (target && type_of(target, ctx.types)))
+    type = number(ctx.types[var] || (target && type_of(target, ctx.types)))
+
+    # A float sum depends on the order of addition in its last bits, and
+    # no order is specified.
+    if op == :sum and Value.float_type?(type) do
+      raise Error, kind: :unsupported, message: "the reference holds no `sum` of floats"
+    end
+
+    type = if op == :count, do: integer(type), else: type
 
     # What tells two matches apart: the variables the aggregate's body
     # names and binds. A `_` is no variable.
@@ -977,6 +1064,9 @@ defmodule Herbrand.Reference.Plan do
 
   defp integer(type), do: if(Value.integer_type?(type), do: type, else: :int32)
 
+  defp number(type),
+    do: if(Value.integer_type?(type) or Value.float_type?(type), do: type, else: :int32)
+
   # An atom's columns against the variables bound before it. A variable
   # the atom itself binds twice is bound at its first column and checked
   # at its second, which no index can know.
@@ -991,14 +1081,14 @@ defmodule Herbrand.Reference.Plan do
   defp column(%struct{} = term, type, _bound, seen, ctx)
        when struct in [IR.Construct, IR.Cons, IR.Nil] do
     if Normal.ground?(term) do
-      {{:const, constant!(term, ctx.head)}, seen}
+      {{:const, constant!(term, ctx.head, type, ctx.types)}, seen}
     else
       {pattern, _bound} = pattern(term, seen, ctx, type)
       {{:match, pattern}, seen}
     end
   end
 
-  defp column(arg, _type, bound, seen, _ctx) do
+  defp column(arg, type, bound, seen, _ctx) do
     case {arg, seen} do
       {%IR.Wildcard{}, seen} ->
         {:skip, seen}
@@ -1011,6 +1101,9 @@ defmodule Herbrand.Reference.Plan do
 
       {%IR.Bool{value: value}, seen} ->
         {{:const, value}, seen}
+
+      {%IR.Float{text: text}, seen} ->
+        {{:const, float!(text, type)}, seen}
 
       {%IR.Var{name: name}, seen} when is_map_key(bound, name) ->
         {{:check, name}, seen}
@@ -1109,17 +1202,37 @@ defmodule Herbrand.Reference.Plan do
   defp expr(%IR.Str{value: value}, _ctx, _type), do: {:const, value}
   defp expr(%IR.Bool{value: value}, _ctx, _type), do: {:const, value}
 
+  defp expr(%IR.Float{text: text}, _ctx, type), do: {:const, float!(text, type)}
+
   defp expr(%IR.BinOp{op: op, left: left, right: right} = binop, ctx, type) do
-    type = integer(type_of(binop, ctx.types) || type)
+    type = number(type_of(binop, ctx.types) || type)
+
+    if Value.float_type?(type) and op not in [:add, :sub, :mul, :div, :mod] do
+      # A float power's last bits are the platform's, and floats have no bits to shift.
+      raise Error, kind: :unsupported, message: "the reference has no `#{op}` of floats"
+    end
+
     {:arith, op, type, expr(left, ctx, type), expr(right, ctx, type)}
   end
 
+  # The functions that read their argument by its type.
+  defp expr(%IR.Call{name: name, args: [arg]}, ctx, _type)
+       when name in ["to_string", "to_float", "ftoi"] do
+    from = type_of(arg, ctx.types) || literal_type(arg)
+    {:convert, name, from, expr(arg, ctx, from)}
+  end
+
+  defp expr(%IR.Call{name: name, args: [_, _ | _] = args} = call, ctx, type)
+       when name in ["min", "max"] do
+    type = number(type_of(call, ctx.types) || type)
+    {:extremum, String.to_atom(name), Enum.map(args, &expr(&1, ctx, type))}
+  end
+
   defp expr(%IR.Call{name: name, args: args}, ctx, _type)
-       when name in ["cat", "to_string", "strlen", "to_number", "substr"] do
+       when name in ["cat", "strlen", "to_number", "substr"] do
     types =
       case name do
         "substr" -> [:symbol, :int32, :int32]
-        "to_string" -> [type_of(hd(args), ctx.types)]
         _strings -> Enum.map(args, fn _ -> :symbol end)
       end
 
@@ -1174,12 +1287,13 @@ defmodule Herbrand.Reference.Plan do
   defp expr(%IR.Cast{expr: inner, type: type}, ctx, _type),
     do: expr(inner, ctx, named(type, ctx.declared))
 
-  defp expr(%IR.Float{}, _ctx, _type),
-    do: raise(Error, kind: :unsupported, message: "the reference holds no floats")
-
   defp expr(other, _ctx, _type),
     do:
       raise(Error, kind: :unsupported, message: "the reference cannot evaluate #{inspect(other)}")
+
+  # The type of a number that nothing else types.
+  defp literal_type(%IR.Float{}), do: :f32
+  defp literal_type(_other), do: :int32
 
   # ---------------------------------------------------------------------------
   # Indexes

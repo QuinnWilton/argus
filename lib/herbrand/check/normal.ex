@@ -38,6 +38,12 @@ defmodule Herbrand.Check.Normal do
       comparison `:unify`, which binds the term's variables as a
       positive atom binds its own (step 5).
 
+  `range` gives many values where every other function gives one, and
+  is no FlowLog function at all (`Herbrand.Pass.Range`): `x = range(a,
+  b)`, a variable against a whole `range`, is the comparison `:range`,
+  which binds the variable as a positive atom binds its own, and is no
+  assignment to substitute away.
+
   A body literal is a `t:pred/0`. Each keeps the path of the literal it
   came from (`t:Herbrand.IR.id/0`, below the rule), so a fault found on
   the rewritten rule is reported where it was written.
@@ -48,9 +54,11 @@ defmodule Herbrand.Check.Normal do
   @typedoc """
   A comparison's operator; a string constraint carries whether it is
   negated. `:unify` holds a bound value on its left to the term on its
-  right, and binds the term's variables.
+  right, and binds the term's variables. `:range` holds the variable on
+  its left to each value of the `range` on its right, and binds it.
   """
-  @type compare_op :: IR.compare_op() | :unify | {:match | :contains, negated :: boolean()}
+  @type compare_op ::
+          IR.compare_op() | :unify | :range | {:match | :contains, negated :: boolean()}
 
   @typedoc """
   A value: an `t:Herbrand.IR.expr/0` with no aggregate and no wildcard
@@ -208,10 +216,29 @@ defmodule Herbrand.Check.Normal do
   defp literal(%IR.StringConstraint{} = constraint, path, state),
     do: constraint(constraint, false, path, state)
 
+  defp literal(
+         %IR.Compare{op: :eq, left: %IR.Var{} = var, right: %IR.Call{name: "range"} = range},
+         path,
+         state
+       ),
+       do: ranged(var, range, path, state)
+
+  defp literal(
+         %IR.Compare{op: :eq, left: %IR.Call{name: "range"} = range, right: %IR.Var{} = var},
+         path,
+         state
+       ),
+       do: ranged(var, range, path, state)
+
   defp literal(%IR.Compare{op: op, left: left, right: right}, path, state) do
     {left, state} = hoist(left, path, state)
     {right, state} = hoist(right, path, state)
     {{:compare, op, left, right, path}, state}
+  end
+
+  defp ranged(var, range, path, state) do
+    {range, state} = hoist(range, path, state)
+    {{:compare, :range, var, range, path}, state}
   end
 
   defp constraint(%IR.StringConstraint{op: op, left: left, right: right}, negated, path, state) do
@@ -415,9 +442,18 @@ defmodule Herbrand.Check.Normal do
   def vars(%IR.Aggregate{}), do: []
   def vars(value), do: value |> IR.parts() |> Enum.flat_map(&vars/1)
 
+  @doc "Whether a `range` stands anywhere in a value."
+  @spec holds_range?(value() | nil) :: boolean()
+  def holds_range?(%IR.Call{name: "range"}), do: true
+  def holds_range?({:proj, inner, _index}), do: holds_range?(inner)
+  def holds_range?(nil), do: false
+  def holds_range?(%IR.Aggregate{}), do: false
+  def holds_range?(value), do: value |> IR.parts() |> Enum.any?(&holds_range?/1)
+
   @doc """
   The variables a body binds: those of its positive atoms, those of
-  the terms its matches hold values to, and each aggregate's own. What
+  the terms its matches hold values to, those its ranges give values,
+  and each aggregate's own. What
   an aggregate's body binds is bound there.
   """
   @spec bound([pred()]) :: %{String.t() => true}
@@ -431,6 +467,9 @@ defmodule Herbrand.Check.Normal do
 
       {:compare, :unify, _value, pattern, _path}, acc ->
         Enum.reduce(pattern_vars(pattern), acc, &Map.put(&2, &1, true))
+
+      {:compare, :range, %IR.Var{name: var}, _range, _path}, acc ->
+        Map.put(acc, var, true)
 
       _other, acc ->
         acc
@@ -656,6 +695,10 @@ defmodule Herbrand.Check.Normal do
 
   defp replace_pred({:atom, :negative, relation, args, path}, resolved),
     do: {:atom, :negative, relation, replace_args(args, resolved, path), path}
+
+  # A range's variable is bound by the range, and stays a variable.
+  defp replace_pred({:compare, :range, var, range, path}, resolved),
+    do: {:compare, :range, var, replace(range, resolved), path}
 
   defp replace_pred({:compare, op, left, right, path}, resolved),
     do: {:compare, op, replace(left, resolved), replace(right, resolved), path}

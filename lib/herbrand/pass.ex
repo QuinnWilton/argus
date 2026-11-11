@@ -11,6 +11,7 @@ defmodule Herbrand.Pass do
   | Feature | Pass | What is left |
   | --- | --- | --- |
   | `:components` | `Herbrand.Pass.Instantiate` | every instance's statements, at the top level |
+  | `:range` | `Herbrand.Pass.Range` | a relation of each range's numbers |
   | `:witness` | `Herbrand.Pass.Witness` | lattice relations of one column, joined after their fixpoint |
   | `:prefer` | `Herbrand.Pass.Prefer` | a negation in the next stratum |
   | `:constructors` | `Herbrand.Pass.Constructors` | ids, and a relation for each constructor |
@@ -19,6 +20,10 @@ defmodule Herbrand.Pass do
   evaluates each from its definition in `docs/herbrand/semantics.md`,
   not through a pass, so that a pass is held to the definition by
   running a program both ways. FlowLog holds components.
+
+  The pass for ranges reads a program with no component, and a program
+  with both has its components instantiated first, whichever engine it
+  is lowered for.
 
   Lowering union values and lists takes options, how ids are computed
   (`t:Herbrand.Pass.Constructors.option/0`), and has a second half: the
@@ -69,10 +74,11 @@ defmodule Herbrand.Pass do
   alias Herbrand.Pass.Constructors
   alias Herbrand.Pass.Instantiate
   alias Herbrand.Pass.Prefer
+  alias Herbrand.Pass.Range
   alias Herbrand.Pass.Witness
 
   @typedoc "A feature of the language that a pass lowers."
-  @type feature :: :components | :witness | :prefer | :constructors
+  @type feature :: :components | :range | :witness | :prefer | :constructors
 
   @typedoc "An engine whose features are known here."
   @type engine :: :reference | :flowlog
@@ -96,10 +102,13 @@ defmodule Herbrand.Pass do
   @callback lower(IR.Program.t()) :: {IR.Program.t(), sources() | nil}
 
   # In the order they run.
-  @passes [Instantiate, Witness, Prefer, Constructors]
+  @passes [Instantiate, Range, Witness, Prefer, Constructors]
+
+  # The passes that read a program with no component in it.
+  @flat [Range]
 
   @engines %{
-    reference: [:components, :witness, :prefer, :constructors],
+    reference: [:components, :range, :witness, :prefer, :constructors],
     flowlog: [:components]
   }
 
@@ -195,7 +204,14 @@ defmodule Herbrand.Pass do
   # Each pass leaves the features of the passes after it as they are,
   # so what is needed can be told before any has run.
   defp needed(program, held) do
-    for pass <- @passes, pass.feature() not in held, pass.used?(program), do: pass
+    needed = for pass <- @passes, pass.feature() not in held, pass.used?(program), do: pass
+
+    # A pass that reads a flat program has the components instantiated
+    # first, whether or not the engine holds them.
+    if Enum.any?(needed, &(&1 in @flat)) and Instantiate not in needed and
+         Instantiate.used?(program),
+       do: [Instantiate | needed],
+       else: needed
   end
 
   defp origins(%Origins{statements: statements} = origins, sources) when is_list(sources),

@@ -10,9 +10,9 @@ defmodule Herbrand.FlowLog.Emit do
   its includes are files, so a unit that still holds a
   `Herbrand.IR.Include` or an atom with named arguments raises
   `ArgumentError`: link it first (`Herbrand.Link`). So does a program
-  that holds a preference, a witness column, a union or a list type, or
-  a term of one, which FlowLog's text has no words for: lower it first
-  (`Herbrand.Pass`).
+  that holds a preference, a witness column, a `range`, a union or a
+  list type, or a term of one, which FlowLog's text has no words for:
+  lower it first (`Herbrand.Pass`).
 
   `files/2` writes linked programs as the tree of files their rule
   modules are: one file for each module, each `include` an `.include` of
@@ -468,6 +468,7 @@ defmodule Herbrand.FlowLog.Emit do
   defp expr(%IR.Float{text: text}), do: text
   defp expr(%IR.Bool{value: true}), do: "True"
   defp expr(%IR.Bool{value: false}), do: "False"
+  defp expr(%IR.Call{name: "range"}), do: unlowered!("a rule holds a `range`")
   defp expr(%IR.Call{name: name, args: args}), do: [name, "(", exprs(args), ")"]
   defp expr(%IR.Tuple{elements: [element]}), do: ["(", expr(element), ",)"]
   defp expr(%IR.Tuple{elements: elements}), do: ["(", exprs(elements), ")"]
