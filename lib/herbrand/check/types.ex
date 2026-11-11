@@ -227,15 +227,22 @@ defmodule Herbrand.Check.Types do
   # Rules
   # ---------------------------------------------------------------------------
 
-  @doc "Checks a rewritten rule by structure, then by name."
-  @spec check_rule(Normal.rule(), env()) :: :ok | {:error, fault()}
-  def check_rule(rule, env) do
+  @doc """
+  Checks a rewritten rule by structure, then by name.
+
+  `head: :given` says the rule is an inline relation's, checked where it
+  is written: a variable of its head that no atom of its body binds is
+  given by the rule that reads the relation, and has its column's type.
+  """
+  @spec check_rule(Normal.rule(), env(), head: :given) :: :ok | {:error, fault()}
+  def check_rule(rule, env, opts \\ []) do
     catch_fault(fn ->
       %{name: name, columns: columns} = columns!(rule.relation, env)
       arity!(name, columns, rule.args, rule.head, "the head")
       rule = resolve_casts(Map.merge(rule, %{name: name, columns: columns}), env)
 
       bindings = bind_atoms(rule.body, env, %{env: env})
+      bindings = if opts[:head] == :given, do: bind_head(rule, bindings), else: bindings
       bindings = bind_matches(rule.body, bindings)
       bindings = bind_aggregates(rule.body, rule, env, bindings)
       ranges!(rule)
@@ -380,6 +387,18 @@ defmodule Herbrand.Check.Types do
 
       _other, bindings ->
         bindings
+    end)
+  end
+
+  # What an inline relation's reader gives its rule: each variable of the
+  # head that the body's atoms left unbound, at its column's type, and at
+  # its field's type where the head holds a term (a variable the body
+  # holds equal to a term is written as that term by now).
+  defp bind_head(%{args: args, columns: columns, name: name, head: path}, bindings) do
+    args
+    |> Enum.zip(columns)
+    |> Enum.reduce(bindings, fn {arg, column}, bindings ->
+      bind_pattern(arg, column.data, bindings, path, name, column.name)
     end)
   end
 
@@ -838,9 +857,17 @@ defmodule Herbrand.Check.Types do
   # A match gives the variables of its term the types of the fields
   # they stand in. Matches are read in the order they were found, so a
   # value one of them binds is typed before the next takes it apart.
+  #
+  # An equality of a variable and a term is a match too where the
+  # variable has a type and no atom binds it: a variable of an inline
+  # relation's head, which the relation's reader gives (`bind_head/2`).
   defp bind_matches(body, bindings) do
     Enum.reduce(body, bindings, fn
-      {:compare, :unify, value, pattern, path}, bindings ->
+      {:compare, op, value, pattern, path}, bindings
+      when op == :unify or
+             (op == :eq and is_struct(value, IR.Var) and
+                (is_struct(pattern, IR.Construct) or is_struct(pattern, IR.Cons) or
+                   is_struct(pattern, IR.Tuple))) ->
         case infer(value, bindings, path) do
           nil ->
             bindings

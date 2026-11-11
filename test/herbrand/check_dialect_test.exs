@@ -263,4 +263,50 @@ defmodule Herbrand.CheckDialectTest do
     {:ok, linked} = Link.trace(Herbrand.CheckDialectTest.Clean)
     assert Check.check(linked) == []
   end
+
+  test "an inline rule's values are of its head's columns, where only its reader binds them" do
+    source = """
+    defmodule Herbrand.CheckDialectTest.Given do
+      use Herbrand.Rules
+
+      type names :: list(symbol)
+      type sized :: record(n: number, names: names)
+      type held :: whole(sized: sized) | none()
+
+      relation n(x: number), mode: :mutable
+      input n
+      relation holds(held: held)
+      relation named(held: held, size: number), inline: true
+      relation bare(sized: sized, size: number), inline: true
+      relation out(size: number)
+      output out
+
+      rule holds({:whole, {x, []}}), do: n(x)
+
+      rule named(held, size) do
+        held = {:whole, {size, names}}
+        names != []
+      end
+
+      rule bare(sized, size) do
+        sized = {size, names}
+        names = []
+      end
+
+      rule out(size) do
+        holds(held)
+        named(held, size)
+      end
+
+      rule out(size) do
+        holds({:whole, sized})
+        bare(sized, size)
+      end
+    end
+    """
+
+    Code.compile_string(source, "lib/rules/given.ex")
+    {:ok, linked} = Link.trace(Herbrand.CheckDialectTest.Given)
+    assert Check.check(linked) == []
+  end
 end

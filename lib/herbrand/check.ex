@@ -1236,7 +1236,7 @@ defmodule Herbrand.Check do
 
   defp inline_rule(normal, env) do
     with {:ok, substituted} <- Normal.substitute(normal),
-         :ok <- Types.check_rule(substituted, env) do
+         :ok <- Types.check_rule(substituted, env, head: :given) do
       []
     else
       {:error, {:computed_in_atom, var, path}} ->
