@@ -256,6 +256,32 @@ defmodule Herbrand.Conformance.Dialect do
         inline: ["small", "between"]
       ),
       c(
+        "an inline relation is written into a rule that reads a component's instance, and into a component's rule",
+        ~w[inline.written component.instance],
+        [:inline, :component, :recursion],
+        @graph <>
+          """
+          .decl same(x: symbol, y: symbol)
+          same(x, y) :- x = y.
+          .decl other(x: symbol, y: symbol)
+          other(x, y) :- x != y.
+          .comp Walk {
+            .decl seed(x: symbol)
+            .decl reaches(x: symbol)
+            reaches(x) :- seed(x).
+            reaches(y) :- reaches(x), edge(x, y), other(x, y).
+          }
+          .init walk = Walk
+          walk.seed("a").
+          .decl o(x: symbol)
+          .output o
+          o(x) :- walk.reaches(x), edge(x, y), same(x, y).
+          """,
+        %{"edge" => [["a", "b"], ["b", "c"], ["c", "c"], ["d", "d"]]},
+        {:ok, %{"o" => [["c"]]}},
+        inline: ["same", "other"]
+      ),
+      c(
         "a reader that gives an inline rule's variable no value is refused",
         ~w[inline.reader],
         [:inline],

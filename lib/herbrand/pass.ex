@@ -29,7 +29,11 @@ defmodule Herbrand.Pass do
 
   The passes for inline relations and ranges read a program with no
   component, and a program with both has its components instantiated
-  first, whichever engine it is lowered for.
+  first, whichever engine it is lowered for. An engine that holds
+  components is given text, and FlowLog's text declares no name with a
+  dot: for such an engine an instance's relation is named with two
+  underscores (`walk__reaches`), and an output keeps the file its dotted
+  name has (`walk.reaches.csv`). `flat_name/1` is that name.
 
   Lowering union values and lists takes options, how ids are computed
   (`t:Herbrand.Pass.Constructors.option/0`), and has a second half: the
@@ -114,6 +118,10 @@ defmodule Herbrand.Pass do
   # The passes that read a program with no component in it.
   @flat [Inline, Range]
 
+  # What joins an instance's name to its relation's where a program
+  # lowered for an engine of text has its components instantiated.
+  @flat_separator "__"
+
   @engines %{
     reference: [:components, :inline, :range, :witness, :prefer, :constructors],
     flowlog: [:components]
@@ -153,14 +161,14 @@ defmodule Herbrand.Pass do
 
   def lower(%IR.Program{} = program, held, opts) when is_list(held) do
     Enum.reduce(needed(program, held), program, fn pass, program ->
-      {lowered, _sources} = run(pass, program, opts)
+      {lowered, _sources} = run(pass, program, opts, held)
       lowered
     end)
   end
 
   def lower(%Linked{} = linked, held, opts) when is_list(held) do
     Enum.reduce(needed(linked.program, held), linked, fn pass, linked ->
-      {lowered, sources} = run(pass, linked.program, opts)
+      {lowered, sources} = run(pass, linked.program, opts, held)
       %{linked | program: lowered, origins: origins(linked.origins, sources)}
     end)
   end
@@ -191,7 +199,7 @@ defmodule Herbrand.Pass do
         # leave, and counts by the names that one has.
         before =
           Enum.reduce(passes -- [Constructors], program, fn pass, program ->
-            {lowered, _sources} = run(pass, program, opts)
+            {lowered, _sources} = run(pass, program, opts, held)
             lowered
           end)
 
@@ -205,8 +213,27 @@ defmodule Herbrand.Pass do
     end
   end
 
-  defp run(Constructors, program, opts), do: Constructors.lower(program, opts)
-  defp run(pass, program, _opts), do: pass.lower(program)
+  @doc """
+  The name an instance's relation has in a program lowered for an
+  engine that holds components, where a pass before had to instantiate
+  them: `walk.reaches` is `walk__reaches`. A relation of no instance
+  keeps its name.
+  """
+  @spec flat_name(String.t()) :: String.t()
+  def flat_name(relation) when is_binary(relation),
+    do: String.replace(relation, ".", @flat_separator)
+
+  defp run(Constructors, program, opts, _held), do: Constructors.lower(program, opts)
+
+  # An engine that holds components reads a program's text, which names
+  # no relation with a dot.
+  defp run(Instantiate, program, _opts, held) do
+    if :components in held,
+      do: {Instantiate.run!(program, separator: @flat_separator), nil},
+      else: Instantiate.lower(program)
+  end
+
+  defp run(pass, program, _opts, _held), do: pass.lower(program)
 
   # Each pass leaves the features of the passes after it as they are,
   # so what is needed can be told before any has run.
