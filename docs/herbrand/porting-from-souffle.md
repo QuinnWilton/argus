@@ -40,6 +40,10 @@ test runs it again. What Herbrand's own constructs mean is in
 | `float` | `f64` | Soufflé's `float` is 64 bits in a 64-bit build. Herbrand's `float` is FlowLog's, an `f32`. |
 | `1.5` | `1.5` | Soufflé has no exponent in a constant; Herbrand takes Elixir's (`3.4e38`) and writes it out. |
 | `[a, b]`, `nil`, `$C(a, b)` | `{a, b}` or a list, `[]`, `{:c, a, b}` | Records, lists and unions: `Herbrand.Rules`, "Union values and lists". |
+| `$Number(v)`, a constructor named as a primitive type is | `{:plain_number, v}`, under another name | A constructor takes no primitive's name (`number`, `symbol`, `float`). |
+| `r(x, [a, b])`, a plain record as a body atom's argument | `r(x, p)` and `p = {a, b}` | A body's atom takes a variable, a constant, a union value or a list. A record inside one of those stays where it is: `[{size, name} \| rest]`. |
+| `h("x") :- !r(_).`, a body with no positive atom | `unit(0)` before the test, with `fact unit(0)` | See "Rules that only test" below. **tested** |
+| `!r(k, v + 1)`, and `w = v + 1, !r(k, w)` | a relation of the rest of the body with `w` a column, then `not r(k, w)` | See "Rules that only test" below. **tested** |
 | `a(...) <= a(...) :- c.` | a plain relation and an aggregate | See "Subsumption" below. **tested** |
 
 ## The same text, another meaning
@@ -151,6 +155,58 @@ for `-0`, a NaN and a float's text. Nothing writes six decimals.
   reads the pattern as C++'s `std::regex` and FlowLog as Rust's `regex`; the
   part both read alike is in `semantics.md`, "Patterns".
 - Strings order by their bytes in both. **tested**
+
+## Rules that only test
+
+A Herbrand rule derives a row for each match of its positive atoms, and an
+atom that only tests (a negated atom, an atom of an aggregate) takes
+variables that a positive atom binds. Soufflé asks less of both.
+
+- **No positive atom.** `default("x") :- !chosen(_).` is a rule in Soufflé.
+  Here it is refused (`H032`): give the program a relation of one row and
+  read it first.
+
+  ```elixir
+  relation unit(u: number)
+  fact unit(0)
+
+  rule default("x") do
+    unit(0)
+    not chosen(_)
+  end
+  ```
+
+- **A computed value in a testing atom.** `gap(k, v) :- e(k, v), !e(k, v + 1).`
+  and the same through a variable (`w = v + 1, !e(k, w)`, or `n = count : {
+  e(k, w) }`) are refused (`H035`): nothing binds `w` but an equality. Give
+  the rest of the body a relation of its own that holds the value as a
+  column, and test beside it.
+
+  ```elixir
+  relation gap_before(k: symbol, v: number, w: number)
+  rule gap_before(k, v, v + 1), do: e(k, v)
+
+  rule gap(k, v) do
+    gap_before(k, v, w)
+    not e(k, w)
+  end
+  ```
+
+  A variable a `range` gives (`s = range(1, 4), !used(s)`) is bound, and
+  needs none of this.
+
+Both keep Soufflé's rows. **tested**
+
+## Facts files
+
+Soufflé reads a field of a `.facts` file as the bytes between two tabs.
+argus's FlowLog host unescapes each field as it reads it (`\\` is one
+backslash, `\t` a tab: `Argus.Tsv`), and argus writes its facts escaped. So
+a file argus wrote, read by Soufflé, gave rules the escaped text: a literal
+the code writes as `~c"\t"` reached Soufflé's rules with two backslashes and
+reaches Herbrand's with one. Rules that scan such text a character at a time
+derive other rows for it. Comparing the two engines on one file, give
+FlowLog each field escaped once more, so that both read the same text.
 
 ## Inline relations
 

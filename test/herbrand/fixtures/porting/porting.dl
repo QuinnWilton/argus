@@ -126,3 +126,22 @@ chain(k, earlier, part) <= chain(k, later, whole) :- earlier < later.
 .output best
 best(k, v, s) :- e(k, v), tag(s).
 best(k, v, s) <= best(k, w, u) :- v < w.
+
+// A rule that only tests: its body has no positive atom.
+.decl lonely(s: symbol)
+.output lonely
+lonely("no z") :- !e("z", _).
+lonely("no a") :- !e("a", _).
+
+// An atom that only tests (a negated one, an aggregate's) and reads a
+// value the rule computes: in its argument, or through a variable an
+// equality gives its value.
+.decl gap(k: symbol, v: number)
+.output gap
+gap(k, v) :- e(k, v), !e(k, v + 1).
+.decl gap_named(k: symbol, v: number)
+.output gap_named
+gap_named(k, v) :- e(k, v), w = v + 1, !e(k, w).
+.decl steps(k: symbol, v: number, n: number)
+.output steps
+steps(k, v, n) :- e(k, v), w = v + 1, n = count : { e(k, w) }.

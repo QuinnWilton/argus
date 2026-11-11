@@ -289,4 +289,55 @@ defmodule Herbrand.Test.PortingRules do
   relation best_by_lattice(k: symbol, v: max(number), s: witness(symbol))
   output best_by_lattice
   rule best_by_lattice(k, v, s), do: best_upto(k, v, s)
+
+  # A rule that only tests: a rule derives a row for each match of its
+  # positive atoms (`H032`), so it reads a relation of one row.
+  relation unit(u: number)
+  fact unit(0)
+
+  relation lonely(s: symbol)
+  output lonely
+
+  rule lonely("no z") do
+    unit(0)
+    not e("z", _)
+  end
+
+  rule lonely("no a") do
+    unit(0)
+    not e("a", _)
+  end
+
+  # An atom that only tests takes variables a positive atom binds
+  # (`H035`): the computed value is a column of a relation of its own,
+  # which holds the rest of the rule's body.
+  relation gap_before(k: symbol, v: number, w: number)
+  rule gap_before(k, v, v + 1), do: e(k, v)
+
+  relation gap(k: symbol, v: number)
+  output gap
+
+  rule gap(k, v) do
+    gap_before(k, v, w)
+    not e(k, w)
+  end
+
+  relation gap_named(k: symbol, v: number)
+  output gap_named
+
+  rule gap_named(k, v) do
+    gap_before(k, v, w)
+    not e(k, w)
+  end
+
+  relation steps_before(k: symbol, v: number, w: number)
+  rule steps_before(k, v, v + 1), do: e(k, v)
+
+  relation steps(k: symbol, v: number, n: number)
+  output steps
+
+  rule steps(k, v, n) do
+    steps_before(k, v, w)
+    n = count(e(k, w))
+  end
 end
