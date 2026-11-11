@@ -233,7 +233,7 @@ checksum = "aedcfb3409746eddb02b9e19ebda1c3394f759a152e48ee875a0844d1b955484"
 [[package]]
 name = "flowlog-runtime"
 version = "0.6.0"
-source = "git+https://github.com/QuinnWilton/flowlog?rev=096138f0ed5b39da5a5908912d374a0429e036bb#096138f0ed5b39da5a5908912d374a0429e036bb"
+source = "git+https://github.com/QuinnWilton/flowlog?rev=8bfff56edf31ac5510594fa9db723bac2cce8b6a#8bfff56edf31ac5510594fa9db723bac2cce8b6a"
 dependencies = [
  "boxcar",
  "dashmap",

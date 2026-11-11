@@ -21,6 +21,7 @@
 //! a compiled engine adds in the order its rows arrive and this one in
 //! order of value; and the sign of a zero (`Values`).
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::Path;
@@ -49,6 +50,9 @@ use flowlog_planner::planner::ProgramPlanner;
 use flowlog_planner::planner::Transformation;
 use flowlog_planner::planner::TransformationArgument;
 use flowlog_planner::planner::TransformationFlow;
+use flowlog_runtime::builtin::Ftoi;
+use flowlog_runtime::builtin::ToFloat;
+use flowlog_runtime::builtin::float_of_text;
 use flowlog_runtime::differential_dataflow::AsCollection;
 use flowlog_runtime::differential_dataflow::VecCollection;
 use flowlog_runtime::differential_dataflow::input::Input as _;
@@ -294,6 +298,25 @@ impl Num {
     /// engine writes it.
     fn text(self, value: u64) -> String {
         native!(self, T => T::of(value).to_string())
+    }
+
+    /// `to_float` of `value`: the nearest `f64`, as a compiled engine
+    /// converts this type (`flowlog_runtime::builtin::ToFloat`).
+    fn to_float(self, value: u64) -> OrderedFloat<f64> {
+        native!(self, T => ToFloat::to_float(&T::of(value)))
+    }
+
+    /// `ftoi` of `value`, a float of this type, or `None` where it has no
+    /// value (`flowlog_runtime::builtin::Ftoi`).
+    fn ftoi(self, value: u64) -> Option<i32> {
+        fn truncated<F: Ftoi>(float: F) -> Option<i32> {
+            float.ftoi_defined().then(|| float.ftoi())
+        }
+        match self {
+            Num::F32 => truncated(<OrderedFloat<f32> as Native>::of(value)),
+            Num::F64 => truncated(<OrderedFloat<f64> as Native>::of(value)),
+            _ => unreachable!("typecheck gives `ftoi` a float"),
+        }
     }
 
     /// Appends `value` to `line` as argus reads it back.
@@ -866,6 +889,13 @@ enum Expr {
     ToNumber(Box<Expr>),
     Cat(Vec<Expr>),
     Hash(Vec<(Expr, Ty)>),
+    /// The greatest (`true`) or the least of two or more numbers of one
+    /// type.
+    Extremum(bool, Num, Vec<Expr>),
+    /// `to_float` of a number or a string.
+    ToFloat(Box<Expr>, Ty),
+    /// `ftoi` of a float of the type.
+    Ftoi(Box<Expr>, Num),
     Tuple(Vec<Expr>),
     /// A tuple's field, by where its slots are among the tuple's.
     Proj(Box<Expr>, Col),
@@ -930,6 +960,36 @@ fn compile_factor(factor: &FactorArgument, types: &Types<'_>) -> Result<(Expr, T
                 }
                 (Expr::Hash(fields), Ty::Num(Num::U64))
             }
+            (BuiltinOperator::Min | BuiltinOperator::Max, [_, _, ..]) => {
+                let operands = args
+                    .iter()
+                    .map(|arg| compile(arg, types))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let Ty::Num(num) = operands[0].1 else {
+                    return Err(format!(
+                        "planner error: `{op}` of a value that is not a number"
+                    ));
+                };
+                if operands.iter().any(|(_, ty)| *ty != Ty::Num(num)) {
+                    return Err(format!("planner error: `{op}` of numbers of two types"));
+                }
+                let operands = operands.into_iter().map(|(expr, _)| expr).collect();
+                (
+                    Expr::Extremum(*op == BuiltinOperator::Max, num, operands),
+                    Ty::Num(num),
+                )
+            }
+            (BuiltinOperator::ToFloat, [v]) => {
+                let (expr, ty) = boxed(v)?;
+                if !matches!(ty, Ty::Num(_) | Ty::Str) {
+                    return Err("planner error: `to_float` of a bool or a tuple".into());
+                }
+                (Expr::ToFloat(expr, ty), Ty::Num(Num::F64))
+            }
+            (BuiltinOperator::Ftoi, [x]) => match boxed(x)? {
+                (expr, Ty::Num(num)) if num.float() => (Expr::Ftoi(expr, num), Ty::Num(Num::I32)),
+                _ => return Err("planner error: `ftoi` of a value that is not a float".into()),
+            },
             (op, args) => return Err(format!("planner error: {op} with {} arguments", args.len())),
         },
         FactorArgument::Tuple { fields } => {
@@ -989,8 +1049,8 @@ fn cat_parts(
 impl Expr {
     /// This expression's value, or `None` where it applies a partial
     /// function outside its domain: an integer division by zero, or a
-    /// `to_number` or `substr` that `flowlog_runtime::builtin` leaves
-    /// undefined. A step derives nothing from a row any of its expressions
+    /// `to_number`, `substr`, `to_float` or `ftoi` that
+    /// `flowlog_runtime::builtin` leaves undefined. A step derives nothing from a row any of its expressions
     /// has no value for, as a compiled engine's domain guard drops it.
     fn eval(&self, ctx: &Ctx<'_>) -> Option<u64> {
         Some(match self {
@@ -1050,6 +1110,34 @@ impl Expr {
                 }
                 hasher.finish()
             }
+            Expr::Extremum(greatest, num, operands) => {
+                let mut operands = operands.iter();
+                let mut best = operands.next()?.eval(ctx)?;
+                for operand in operands {
+                    let value = operand.eval(ctx)?;
+                    let better = match num.order(value, best) {
+                        Ordering::Greater => *greatest,
+                        Ordering::Less => !*greatest,
+                        Ordering::Equal => false,
+                    };
+                    if better {
+                        best = value;
+                    }
+                }
+                best
+            }
+            Expr::ToFloat(v, ty) => {
+                let value = v.eval(ctx)?;
+                let float = match ty {
+                    Ty::Num(num) => num.to_float(value),
+                    Ty::Str => OrderedFloat(float_of_text(symbol(value))?),
+                    Ty::Bool | Ty::Tuple(_) => {
+                        unreachable!("typecheck rejects to_float of a bool or a tuple")
+                    }
+                };
+                <OrderedFloat<f64> as Native>::bits(float)
+            }
+            Expr::Ftoi(x, num) => of_int32(num.ftoi(x.eval(ctx)?)?),
             Expr::Tuple(fields) => {
                 let mut slots = Row::new();
                 for field in fields {
@@ -1067,9 +1155,11 @@ impl Expr {
             Expr::Col(slot) => slot.col().wide,
             Expr::Const(c) => c.lit.wide(),
             Expr::Fold(num, ..) => num.wide(),
-            Expr::Hash(_) => true,
+            Expr::Hash(_) | Expr::ToFloat(..) => true,
+            Expr::Extremum(_, num, _) => num.wide(),
             Expr::Proj(_, field) => field.wide,
-            Expr::Strlen(_)
+            Expr::Ftoi(..)
+            | Expr::Strlen(_)
             | Expr::Substr(..)
             | Expr::Ord(_)
             | Expr::ToString(..)
@@ -1469,16 +1559,19 @@ impl Expr {
                     expr.slots_mut(f);
                 }
             }
-            Expr::Strlen(e) | Expr::Ord(e) | Expr::ToString(e, _) | Expr::ToNumber(e) => {
-                e.slots_mut(f)
-            }
+            Expr::Strlen(e)
+            | Expr::Ord(e)
+            | Expr::ToString(e, _)
+            | Expr::ToNumber(e)
+            | Expr::ToFloat(e, _)
+            | Expr::Ftoi(e, _) => e.slots_mut(f),
             Expr::Proj(e, _) => e.slots_mut(f),
             Expr::Substr(a, b, c) => {
                 a.slots_mut(f);
                 b.slots_mut(f);
                 c.slots_mut(f);
             }
-            Expr::Cat(parts) | Expr::Tuple(parts) => {
+            Expr::Cat(parts) | Expr::Tuple(parts) | Expr::Extremum(_, _, parts) => {
                 for part in parts {
                     part.slots_mut(f);
                 }
@@ -3671,6 +3764,32 @@ mod tests {
             assert_eq!(num.parse("NaN"), num.parse("-NaN"));
             assert_ne!(num.parse("1"), num.parse("-1"));
         }
+    }
+
+    /// `to_float` and `ftoi` answer as a compiled engine's do, from the
+    /// one pattern a value is held as: an integer by its value whatever
+    /// its width, and a float no `int32` holds has no `ftoi`.
+    #[test]
+    fn conversions_read_a_value_by_its_type() {
+        let float = |text: &str| OrderedFloat(text.parse::<f64>().unwrap());
+        assert_eq!(Num::I8.to_float(Num::I8.parse("-3").unwrap()), float("-3"));
+        assert_eq!(
+            Num::U64.to_float(Num::U64.parse("18446744073709551615").unwrap()),
+            float("18446744073709551616")
+        );
+        assert_eq!(
+            Num::I64.to_float(Num::I64.parse("9007199254740993").unwrap()),
+            float("9007199254740992")
+        );
+        assert_eq!(
+            Num::F32.to_float(Num::F32.parse("0.5").unwrap()),
+            float("0.5")
+        );
+        assert_eq!(Num::F64.ftoi(Num::F64.parse("-1.75").unwrap()), Some(-1));
+        assert_eq!(Num::F32.ftoi(Num::F32.parse("2.5").unwrap()), Some(2));
+        assert_eq!(Num::F64.ftoi(Num::F64.parse("2147483648").unwrap()), None);
+        assert_eq!(Num::F64.ftoi(Num::F64.parse("NaN").unwrap()), None);
+        assert_eq!(Num::F32.ftoi(Num::F32.parse("-inf").unwrap()), None);
     }
 
     /// A narrower number is held zero-extended, so a value of a type has
