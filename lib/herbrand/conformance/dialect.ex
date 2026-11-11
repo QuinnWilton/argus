@@ -1,0 +1,725 @@
+defmodule Herbrand.Conformance.Dialect do
+  @moduledoc """
+  The conformance cases of ranges, inline relations, floats and the
+  functions between numeric types (`docs/herbrand/semantics.md`:
+  "Ranges", "Inline relations", "Floats", "Numbers of two types").
+
+  A program is FlowLog text, as the cases of `Herbrand.Conformance.Cases`
+  are. FlowLog's text spells no inline relation, so a case says which of
+  its relations are inline beside its text (`marks: [inline: [...]]`).
+  A float in a row is an Elixir float, or `:infinity`, `:neg_infinity`
+  or `:nan` (`Herbrand.Reference.Value`).
+  """
+
+  alias Herbrand.Conformance.Case
+
+  @pairs """
+  .decl p(x: number, y: number) mutable
+  .input p
+  """
+
+  @graph """
+  .decl edge(x: symbol, y: symbol) mutable
+  .input edge
+  """
+
+  @numbers """
+  .decl n(x: number) mutable
+  .input n
+  """
+
+  @floats """
+  .decl f(x: f64) mutable
+  .input f
+  """
+
+  defp c(name, rules, features, program, inputs, expect, marks \\ []) do
+    %Case{
+      name: name,
+      rules: rules,
+      features: features,
+      program: program,
+      inputs: inputs,
+      expect: expect,
+      marks: marks
+    }
+  end
+
+  defp rows(rows), do: Enum.sort(rows)
+
+  @doc "Every case, in the order of the semantics."
+  @spec all() :: [Case.t()]
+  def all, do: ranges() ++ inline() ++ floats() ++ conversions()
+
+  # ---------------------------------------------------------------------------
+  # Ranges
+  # ---------------------------------------------------------------------------
+
+  defp ranges do
+    [
+      c(
+        "a range holds each whole number from its first end toward its second, and not the second",
+        ~w[range.values],
+        [:range],
+        @pairs <>
+          """
+          .decl r(x: number, y: number, v: number)
+          .output r
+          r(x, y, v) :- p(x, y), v = range(x, y).
+          """,
+        %{"p" => [[1, 4], [4, 1], [2, 2], [-2, 0]]},
+        {:ok,
+         %{
+           "r" => [
+             [-2, 0, -2],
+             [-2, 0, -1],
+             [1, 4, 1],
+             [1, 4, 2],
+             [1, 4, 3],
+             [4, 1, 2],
+             [4, 1, 3],
+             [4, 1, 4]
+           ]
+         }}
+      ),
+      c(
+        "a range gives its variable values with no atom beside it, and tests a value another literal gave",
+        ~w[range.binds],
+        [:range],
+        @pairs <>
+          """
+          .decl alone(v: number)
+          .output alone
+          alone(v) :- v = range(0, 3).
+          .decl tested(x: number)
+          .output tested
+          tested(x) :- p(x, _), x = range(2, 5).
+          .decl both(x: number, v: number)
+          .output both
+          both(x, v) :- p(x, _), v = range(0, x), v = range(1, 3).
+          """,
+        %{"p" => [[1, 4], [4, 1], [2, 2], [-2, 0]]},
+        {:ok,
+         %{
+           "alone" => [[0], [1], [2]],
+           "tested" => [[2], [4]],
+           "both" => [[2, 1], [4, 1], [4, 2]]
+         }}
+      ),
+      c(
+        "a range's ends may be computed, from a string's length and from another range's number",
+        ~w[range.values range.binds],
+        [:range, :strings],
+        """
+        .decl s(x: symbol) mutable
+        .input s
+        .decl at(x: symbol, i: number, c: symbol)
+        .output at
+        at(x, i, c) :- s(x), i = range(0, strlen(x)), c = substr(x, i, 1).
+        .decl pair(i: number, j: number)
+        .output pair
+        pair(i, j) :- s(x), x = "abc", i = range(0, strlen(x)), j = range(i + 1, strlen(x)).
+        """,
+        %{"s" => [["abc"], ["hé"], ["x"]]},
+        {:ok,
+         %{
+           "at" => [
+             ["abc", 0, "a"],
+             ["abc", 1, "b"],
+             ["abc", 2, "c"],
+             ["hé", 0, "h"],
+             ["hé", 1, "é"],
+             ["x", 0, "x"]
+           ],
+           "pair" => [[0, 1], [0, 2], [1, 2]]
+         }}
+      ),
+      c(
+        "a range's numbers are of its ends' type, and a range of more numbers than the type holds has none",
+        ~w[range.type range.width integer.overflow],
+        [:range, :integer_types, :overflow],
+        """
+        .decl b(x: int8, y: int8) mutable
+        .input b
+        .decl narrow(x: int8, y: int8, v: int8)
+        .output narrow
+        narrow(x, y, v) :- b(x, y), v = range(x, y), v > 125.
+        .decl wide(v: int64)
+        .output wide
+        wide(v) :- b(_, _), v = range(4294967296, 4294967299).
+        .decl none(v: int8)
+        .output none
+        none(v) :- b(_, _), v = range(-128, 127).
+        .decl most(v: int8)
+        .output most
+        most(v) :- b(_, _), v = range(-1, 126), v > 123.
+        """,
+        %{"b" => [[120, 127], [-128, 127], [127, 120]]},
+        {:ok,
+         %{
+           "narrow" => [[120, 127, 126], [127, 120, 126], [127, 120, 127]],
+           "wide" => [[4_294_967_296], [4_294_967_297], [4_294_967_298]],
+           "none" => [],
+           "most" => [[124], [125]]
+         }}
+      ),
+      c(
+        "a range that is not alone against a variable in a rule's body is refused",
+        ~w[range.placed],
+        [:range],
+        @pairs <>
+          """
+          .decl o(v: number)
+          .output o
+          o(1 bshl range(0, 3)) :- p(_, _).
+          """,
+        %{"p" => [[1, 2]]},
+        {:rejected, "H120"}
+      )
+    ]
+  end
+
+  # ---------------------------------------------------------------------------
+  # Inline relations
+  # ---------------------------------------------------------------------------
+
+  defp inline do
+    [
+      c(
+        "an inline relation is its rules written into the rule that reads it: one rule for each, a fact among them",
+        ~w[inline.written],
+        [:inline],
+        @graph <>
+          """
+          .decl hop(x: symbol, z: symbol)
+          hop(x, z) :- edge(x, y), edge(y, z).
+          hop(x, x) :- edge(x, _).
+          hop("z", "z").
+          .decl two(x: symbol, z: symbol)
+          .output two
+          two(x, z) :- hop(x, z).
+          .decl from(x: symbol)
+          .output from
+          from(x) :- edge(x, _), hop(x, _).
+          """,
+        %{"edge" => [["a", "b"], ["b", "c"], ["c", "c"]]},
+        {:ok,
+         %{
+           "two" => [
+             ["a", "a"],
+             ["a", "c"],
+             ["b", "b"],
+             ["b", "c"],
+             ["c", "c"],
+             ["z", "z"]
+           ],
+           "from" => [["a"], ["b"], ["c"]]
+         }},
+        inline: ["hop"]
+      ),
+      c(
+        "an inline rule leaves its head's variables to its reader, and one inline relation reads another",
+        ~w[inline.reader inline.written],
+        [:inline],
+        @numbers <>
+          """
+          .decl small(x: number)
+          small(x) :- x < 3.
+          .decl between(x: number, y: number, gap: number)
+          between(x, y, y - x) :- small(x), small(y), x < y.
+          .decl o(x: number, y: number, gap: number)
+          .output o
+          o(x, y, gap) :- n(x), n(y), between(x, y, gap).
+          """,
+        %{"n" => [[0], [1], [2], [3]]},
+        {:ok, %{"o" => [[0, 1, 1], [0, 2, 2], [1, 2, 1]]}},
+        inline: ["small", "between"]
+      ),
+      c(
+        "a reader that gives an inline rule's variable no value is refused",
+        ~w[inline.reader],
+        [:inline],
+        @numbers <>
+          """
+          .decl small(x: number)
+          small(x) :- x < 3.
+          .decl o(x: number)
+          .output o
+          o(x) :- small(x).
+          .decl kept(x: number)
+          .output kept
+          kept(x) :- n(x).
+          """,
+        %{"n" => [[1]]},
+        {:rejected, "H030"},
+        inline: ["small"]
+      ),
+      c(
+        "an inline relation is stratified as what its rules read, and may be read in a recursion",
+        ~w[inline.strata],
+        [:inline, :negation, :recursion],
+        @graph <>
+          """
+          .decl step(x: symbol, y: symbol)
+          step(x, y) :- edge(x, y), x != y.
+          .decl leaf(x: symbol)
+          leaf(x) :- edge(_, x), !edge(x, _).
+          .decl reach(x: symbol, y: symbol)
+          .output reach
+          reach(x, y) :- step(x, y).
+          reach(x, z) :- reach(x, y), step(y, z).
+          .decl ends(x: symbol, y: symbol)
+          .output ends
+          ends(x, y) :- reach(x, y), leaf(y).
+          """,
+        %{"edge" => [["a", "b"], ["b", "c"], ["a", "d"], ["b", "b"]]},
+        {:ok,
+         %{
+           "reach" => [["a", "b"], ["a", "c"], ["a", "d"], ["b", "c"]],
+           "ends" => [["a", "c"], ["a", "d"], ["b", "c"]]
+         }},
+        inline: ["step", "leaf"]
+      ),
+      c(
+        "a negation an inline relation brings into its reader's own recursion is refused",
+        ~w[inline.strata negation.stratified],
+        [:inline, :negation, :recursion],
+        @graph <>
+          """
+          .decl fresh(x: symbol, y: symbol)
+          fresh(x, y) :- edge(x, y), !reach(y, x).
+          .decl reach(x: symbol, y: symbol)
+          .output reach
+          reach(x, y) :- edge(x, y).
+          reach(x, z) :- reach(x, y), fresh(y, z).
+          """,
+        %{"edge" => [["a", "b"]]},
+        {:rejected, "H040"},
+        inline: ["fresh"]
+      ),
+      c(
+        "a negation and an aggregate read an inline relation as the relation its rules derive",
+        ~w[inline.tested],
+        [:inline, :negation, :count],
+        @graph <>
+          """
+          .decl src(x: symbol)
+          src(x) :- edge(x, _).
+          .decl sink(y: symbol)
+          .output sink
+          sink(y) :- edge(_, y), !src(y).
+          .decl sources(n: number)
+          .output sources
+          sources(n) :- n = count : { src(x) }.
+          .decl out(x: symbol)
+          .output out
+          out(x) :- src(x), x != "a".
+          """,
+        %{"edge" => [["a", "b"], ["b", "c"], ["a", "c"]]},
+        {:ok, %{"sink" => [["c"]], "sources" => [[2]], "out" => [["b"]]}},
+        inline: ["src"]
+      ),
+      c(
+        "an inline relation a negation reads has rules that stand alone",
+        ~w[inline.tested],
+        [:inline, :negation],
+        @numbers <>
+          """
+          .decl small(x: number)
+          small(x) :- x < 3.
+          .decl o(x: number)
+          .output o
+          o(x) :- n(x), !small(x).
+          """,
+        %{"n" => [[1]]},
+        {:rejected, "H132"},
+        inline: ["small"]
+      ),
+      c(
+        "an inline relation is no output",
+        ~w[inline.refused],
+        [:inline],
+        @numbers <>
+          """
+          .decl small(x: number)
+          .output small
+          small(x) :- n(x), x < 3.
+          """,
+        %{"n" => [[1]]},
+        {:rejected, "H130"},
+        inline: ["small"]
+      ),
+      c(
+        "an inline relation that reads itself through another is refused",
+        ~w[inline.refused],
+        [:inline],
+        @numbers <>
+          """
+          .decl even(x: number)
+          even(0).
+          even(x) :- odd(y), x = y + 1.
+          .decl odd(x: number)
+          odd(x) :- even(y), x = y + 1.
+          .decl o(x: number)
+          .output o
+          o(x) :- n(x), even(x).
+          """,
+        %{"n" => [[1]]},
+        {:rejected, "H131"},
+        inline: ["even", "odd"]
+      )
+    ]
+  end
+
+  # ---------------------------------------------------------------------------
+  # Floats
+  # ---------------------------------------------------------------------------
+
+  defp floats do
+    hash = &Herbrand.Values.hash/1
+
+    [
+      c(
+        "a float has one zero and one NaN, which is equal to itself and after every other float",
+        ~w[float.values float.order],
+        [:floats, :min, :max, :count],
+        @floats <>
+          """
+          .decl g(y: f64) mutable
+          .input g
+          .decl same(x: f64, y: f64)
+          .output same
+          same(x, y) :- f(x), g(y), x = y.
+          .decl after(x: f64)
+          .output after
+          after(x) :- f(x), x > 1000000.0.
+          .decl least(m: f64)
+          .output least
+          least(m) :- m = min x : { f(x) }.
+          .decl greatest(m: f64)
+          .output greatest
+          greatest(m) :- m = max x : { f(x) }.
+          .decl distinct(n: number)
+          .output distinct
+          distinct(n) :- n = count : { f(x) }.
+          """,
+        %{
+          "f" => [[0.0], [-0.0], [:nan], [:infinity], [:neg_infinity], [1.5]],
+          "g" => [[-0.0], [:nan], [1.5], [2.5]]
+        },
+        {:ok,
+         %{
+           "same" => rows([[0.0, 0.0], [:nan, :nan], [1.5, 1.5]]),
+           "after" => rows([[:infinity], [:nan]]),
+           "least" => [[:neg_infinity]],
+           "greatest" => [[:nan]],
+           "distinct" => [[5]]
+         }}
+      ),
+      c(
+        "float arithmetic is IEEE 754's and has a value everywhere, by zero and past the greatest float too",
+        ~w[float.arithmetic],
+        [:floats, :arithmetic],
+        """
+        .decl p(x: f64, y: f64) mutable
+        .input p
+        .decl o(x: f64, y: f64, added: f64, less: f64, times: f64, over: f64, left: f64)
+        .output o
+        o(x, y, x + y, x - y, x * y, x / y, x % y) :- p(x, y).
+        """,
+        %{
+          "p" => [
+            [0.1, 0.2],
+            [-3.5, 2.0],
+            [1.0, 0.0],
+            [-1.0, -0.0],
+            [0.0, 0.0],
+            [1.0e308, 1.0e308],
+            [:infinity, :infinity],
+            [:neg_infinity, 3.0]
+          ]
+        },
+        {:ok,
+         %{
+           "o" =>
+             rows([
+               [0.1, 0.2, 0.30000000000000004, -0.1, 0.020000000000000004, 0.5, 0.1],
+               [-3.5, 2.0, -1.5, -5.5, -7.0, -1.75, -1.5],
+               [1.0, 0.0, 1.0, 1.0, 0.0, :infinity, :nan],
+               [-1.0, 0.0, -1.0, -1.0, 0.0, :neg_infinity, :nan],
+               [0.0, 0.0, 0.0, 0.0, 0.0, :nan, :nan],
+               [1.0e308, 1.0e308, :infinity, 0.0, :infinity, 1.0, 0.0],
+               [:infinity, :infinity, :infinity, :nan, :infinity, :nan, :nan],
+               [
+                 :neg_infinity,
+                 3.0,
+                 :neg_infinity,
+                 :neg_infinity,
+                 :neg_infinity,
+                 :neg_infinity,
+                 :nan
+               ]
+             ])
+         }}
+      ),
+      c(
+        "a float constant is the nearest float of its type, and to_string the shortest decimal that reads back",
+        ~w[float.constant float.to-string],
+        [:floats, :strings],
+        @floats <>
+          """
+          .decl g(x: f32) mutable
+          .input g
+          .decl narrow(x: f32, s: symbol)
+          .output narrow
+          narrow(0.1, to_string(x)) :- g(x).
+          .decl wide(x: f64, s: symbol)
+          .output wide
+          wide(0.1, to_string(x)) :- f(x).
+          .decl sums(s: symbol)
+          .output sums
+          sums(to_string(x + 0.1)) :- g(x).
+          """,
+        %{
+          "g" => [[0.1], [16_777_216.0], [1.5]],
+          "f" => [[0.1], [1.0e21], [1.0e-7], [100.0], [:nan], [:neg_infinity], [-0.0]]
+        },
+        {:ok,
+         %{
+           # The `f32` nearest 0.1, as the `f64` of the same value.
+           "narrow" =>
+             rows([
+               [0.10000000149011612, "0.1"],
+               [0.10000000149011612, "1.5"],
+               [0.10000000149011612, "16777216"]
+             ]),
+           "wide" =>
+             rows([
+               [0.1, "-inf"],
+               [0.1, "0"],
+               [0.1, "0.0000001"],
+               [0.1, "0.1"],
+               [0.1, "100"],
+               [0.1, "1000000000000000000000"],
+               [0.1, "NaN"]
+             ]),
+           "sums" => [["0.2"], ["1.6"], ["16777216"]]
+         }}
+      ),
+      c(
+        "a float and an integer do not mix in arithmetic",
+        ~w[float.mixed],
+        [:floats],
+        @floats <>
+          """
+          .decl o(x: f64)
+          .output o
+          o(x + 1) :- f(x).
+          """,
+        %{"f" => [[1.5]]},
+        {:rejected, "H016"}
+      ),
+      c(
+        "count, min and max range over floats, and a lattice column keeps the least or the greatest",
+        ~w[float.aggregate lattice.keeps],
+        [:floats, :aggregate, :count, :min, :max, :lattice],
+        """
+        .decl w(k: symbol, v: f64) mutable
+        .input w
+        .decl o(k: symbol, least: f64, greatest: f64, n: number)
+        .output o
+        o(k, a, b, n) :- w(k, _), a = min v1 : { w(k, v1) }, b = max v2 : { w(k, v2) }, n = count : { w(k, v3) }.
+        .decl low(k: symbol, v: min<f64>)
+        .output low
+        low(k, v) :- w(k, v).
+        .decl high(k: symbol, v: max<f64>)
+        .output high
+        high(k, v) :- w(k, v).
+        """,
+        %{
+          "w" => [
+            ["a", 1.5],
+            ["a", -2.25],
+            ["a", :nan],
+            ["b", 0.0],
+            ["b", -0.0],
+            ["c", :neg_infinity],
+            ["c", :infinity]
+          ]
+        },
+        {:ok,
+         %{
+           "o" => [
+             ["a", -2.25, :nan, 3],
+             ["b", 0.0, 0.0, 1],
+             ["c", :neg_infinity, :infinity, 2]
+           ],
+           "low" => [["a", -2.25], ["b", 0.0], ["c", :neg_infinity]],
+           "high" => [["a", :nan], ["b", 0.0], ["c", :infinity]]
+         }}
+      ),
+      c(
+        "a float hashes by the bits of its f64, the two zeros alike",
+        ~w[hash.id float.values],
+        [:floats, :hash],
+        @floats <>
+          """
+          .decl id(x: f64, h: uint64)
+          .output id
+          id(x, hash(x)) :- f(x).
+          .decl pair(h: uint64)
+          .output pair
+          pair(hash(x, "a", 1)) :- f(x), x = 1.5.
+          """,
+        %{"f" => [[1.5], [-0.0], [:nan]]},
+        {:ok,
+         %{
+           # The first eight bytes of SHA-256 of `f` and the float's bits,
+           # computed apart from either engine.
+           "id" =>
+             rows([
+               [1.5, 12_208_416_065_220_454_938],
+               [0.0, 17_750_292_844_848_381_631],
+               [:nan, 5_579_005_026_967_167_517]
+             ]),
+           "pair" => [[hash.([1.5, "a", 1])]]
+         }}
+      )
+    ]
+  end
+
+  # ---------------------------------------------------------------------------
+  # Numbers of two types
+  # ---------------------------------------------------------------------------
+
+  defp conversions do
+    [
+      c(
+        "to_float is the nearest f64 to a number, and to the decimal a string spells",
+        ~w[convert.to-float partial.to-float],
+        [:conversions, :floats, :integer_types, :partial],
+        """
+        .decl i(n: number, big: int64) mutable
+        .input i
+        .decl s(x: symbol) mutable
+        .input s
+        .decl num(n: number, x: f64, half: f64, y: f64)
+        .output num
+        num(n, to_float(n), to_float(n) / 2.0, to_float(big)) :- i(n, big).
+        .decl text(x: symbol, v: f64)
+        .output text
+        text(x, to_float(x)) :- s(x).
+        """,
+        %{
+          "i" => [
+            [3, 9_007_199_254_740_993],
+            [-7, -9_007_199_254_740_995],
+            [0, 9_223_372_036_854_775_807]
+          ],
+          "s" =>
+            Enum.map(
+              ~w[3 -0.5 3.4e38 1E-3 007.50 1e-400 1.8e308 .5 5. inf NaN 0x10 one] ++ [" 1"],
+              &[&1]
+            )
+        },
+        {:ok,
+         %{
+           "num" => [
+             [-7, -7.0, -3.5, -9_007_199_254_740_996.0],
+             [0, 0.0, 0.0, 9_223_372_036_854_775_808.0],
+             [3, 3.0, 1.5, 9_007_199_254_740_992.0]
+           ],
+           "text" => [
+             ["-0.5", -0.5],
+             ["007.50", 7.5],
+             ["1E-3", 0.001],
+             ["1e-400", 0.0],
+             ["3", 3.0],
+             ["3.4e38", 3.4e38]
+           ]
+         }}
+      ),
+      c(
+        "ftoi drops a float's fraction, and has no value where no int32 is left",
+        ~w[convert.ftoi partial.ftoi],
+        [:conversions, :floats, :partial],
+        @floats <>
+          """
+          .decl whole(x: f64, n: number)
+          .output whole
+          whole(x, ftoi(x)) :- f(x).
+          .decl is_whole(x: f64)
+          .output is_whole
+          is_whole(x) :- f(x), to_float(ftoi(x)) = x.
+          """,
+        %{
+          "f" => [
+            [1.75],
+            [-1.75],
+            [2_147_483_647.5],
+            [2_147_483_648.0],
+            [-2_147_483_648.5],
+            [:nan],
+            [:infinity],
+            [4.0],
+            [-0.0]
+          ]
+        },
+        {:ok,
+         %{
+           "whole" => [
+             [-2_147_483_648.5, -2_147_483_648],
+             [-1.75, -1],
+             [0.0, 0],
+             [1.75, 1],
+             [4.0, 4],
+             [2_147_483_647.5, 2_147_483_647]
+           ],
+           "is_whole" => [[0.0], [4.0]]
+         }}
+      ),
+      c(
+        "min and max are the least and the greatest of two values or more, of their one type",
+        ~w[extremum.value],
+        [:extrema, :floats, :integer_types],
+        @pairs <>
+          """
+          .decl fp(x: f64, y: f64) mutable
+          .input fp
+          .decl big(b: int64) mutable
+          .input big
+          .decl ints(x: number, y: number, lo: number, hi: number, clamped: number)
+          .output ints
+          ints(x, y, min(x, y), max(x, y), min(max(x, 0), 10)) :- p(x, y).
+          .decl three(x: number, m: number)
+          .output three
+          three(x, max(x, y, 3)) :- p(x, y).
+          .decl floats(x: f64, y: f64, lo: f64, hi: f64)
+          .output floats
+          floats(x, y, min(x, y), max(x, y)) :- fp(x, y).
+          .decl wide(m: int64)
+          .output wide
+          wide(max(b, 1)) :- big(b).
+          """,
+        %{
+          "p" => [[3, 9], [7, 7], [-5, 2], [12, -1]],
+          "fp" => [[1.5, -2.25], [:nan, :infinity], [:neg_infinity, 0.5], [-0.0, 0.0]],
+          "big" => [[-4], [9_000_000_000]]
+        },
+        {:ok,
+         %{
+           "ints" => [[-5, 2, -5, 2, 0], [3, 9, 3, 9, 3], [7, 7, 7, 7, 7], [12, -1, -1, 12, 10]],
+           "three" => [[-5, 3], [3, 9], [7, 7], [12, 12]],
+           "floats" =>
+             rows([
+               [1.5, -2.25, -2.25, 1.5],
+               [:nan, :infinity, :infinity, :nan],
+               [:neg_infinity, 0.5, :neg_infinity, 0.5],
+               [0.0, 0.0, 0.0, 0.0]
+             ]),
+           "wide" => [[1], [9_000_000_000]]
+         }}
+      )
+    ]
+  end
+end

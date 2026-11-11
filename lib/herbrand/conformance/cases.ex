@@ -91,7 +91,8 @@ defmodule Herbrand.Conformance.Cases do
       inputs() ++
       hashes() ++
       Herbrand.Conformance.Values.all() ++
-      Herbrand.Conformance.Bounds.all()
+      Herbrand.Conformance.Bounds.all() ++
+      Herbrand.Conformance.Dialect.all()
   end
 
   # ---------------------------------------------------------------------------

@@ -10,10 +10,10 @@ cases in `Herbrand.Conformance`, which name the ids they test, and a test
 holds the two lists to each other. The cases run against the reference engine
 and against FlowLog.
 
-Three features are not FlowLog's own: witness columns, preference, and union
-values and lists. FlowLog runs a program that uses one after a lowering pass
-(`Herbrand.Pass`) has rewritten it, and the cases hold the rewritten program
-to the same answers.
+Five features are not FlowLog's own: inline relations, ranges, witness
+columns, preference, and union values and lists. FlowLog runs a program that
+uses one after a lowering pass (`Herbrand.Pass`) has rewritten it, and the
+cases hold the rewritten program to the same answers.
 
 A rule here is normative. Where FlowLog does something else today, the rule
 carries a line that starts **FlowLog today**, and the section "Where FlowLog
@@ -92,7 +92,8 @@ may derive rows of an input relation.
 ## Rules
 
 A rule has one or more heads and a body. The body is a conjunction of
-literals: atoms, negated atoms, comparisons, string tests and disjunctions.
+literals: atoms, negated atoms, comparisons, string tests, ranges and
+disjunctions.
 
 A binding gives each variable of the rule a value. The body holds for a
 binding when every literal does:
@@ -132,6 +133,64 @@ spells. <a id="match.negated"></a>A term in a negated atom binds nothing: every 
 its value from elsewhere (`H104`), `_` there matches any value, and the atom
 holds when its relation has no row the arguments spell.
 
+### Ranges
+
+<a id="range.values"></a>`x = range(a, b)` holds for each whole number `x` from `a` toward `b`, and
+not for `b`: `a`, `a + 1` and so on up to `b - 1` where `a` is less than `b`,
+`a`, `a - 1` and so on down to `b + 1` where it is greater, and no number
+where the two are equal. <a id="range.binds"></a>It gives `x` its value as an atom gives a variable
+one, and a rule may have no other literal that reads rows. Where something
+else gives `x` a value too, the range tests it.
+
+- <a id="range.type"></a>`a`, `b` and `x` are integers of one type. A constant among them takes the
+  type of the others, and of what `x` is written into where all are
+  constants.
+- <a id="range.width"></a>A range of more numbers than its type's greatest number holds for no `x`:
+  `b - a`, or `a - b`, is arithmetic of that type, and has no value where it
+  leaves the type's width ("Integers").
+- <a id="range.placed"></a>`range` gives many values where every other function gives one. It stands
+  alone on one side of `=`, against a variable, in a rule's body, and
+  nowhere else: not in a head, an atom, an aggregate or another expression
+  (`H120`).
+
+FlowLog has no `range`. `Herbrand.Pass.Range` gives each one a relation of
+its numbers, asked for by the ends the rule gives it and found by doubling,
+and the rule reads that relation.
+
+### Inline relations
+
+<a id="inline.written"></a>A relation may be inline. It is its rules: a rule that reads it with a
+positive atom means the same as one rule for each rule of the inline
+relation, with that rule's body in the atom's place, its variables kept apart
+from the reader's, and each argument of the atom held equal to what the
+rule's head has in that column. A fact is a rule with no body. `_` in the
+atom holds nothing equal: that column of the head is not read.
+
+- <a id="inline.reader"></a>A rule of an inline relation may leave variables of its head to the rule
+  that reads it: `small(x) :- x < 3.` holds of no rows that could be listed,
+  and of every `x` a reader gives it that is less than 3. Each rule that
+  comes of writing it in is held to "Rules" as any rule is, so a reader that
+  gives `x` no value is refused, at its atom (`H030`, `H031`).
+- <a id="inline.strata"></a>An inline relation is in no stratum. A reader reads what the inline
+  relation's rules read, in the way they read it: a negation there is a
+  negation of the reader's.
+- <a id="inline.tested"></a>A negated atom and an atom of an aggregate ask whether rows exist, and
+  read an inline relation as the relation its rules derive, computed as any
+  other. Its rules then bind every variable themselves (`H132`).
+- <a id="inline.refused"></a>An inline relation has no rows to be given, written, limited or chosen
+  among: it is no input and no output, has no limit, no lattice or witness
+  column and no preference, and has a rule (`H130`). It does not read itself,
+  through inline relations alone: its rules would be written into themselves
+  without end (`H131`). It may read, and be read by, a recursion of relations
+  that are not inline.
+
+FlowLog has no inline relation. `Herbrand.Pass.Inline` writes each into its
+readers. That rewriting is the definition above, so the reference engine
+reads a program through the same pass, and the pass is held to something
+else: where every rule of an inline relation binds its head's variables
+itself, the program means the same with `inline` taken off, and the cases
+and generated programs hold the two to each other.
+
 ### Negation
 
 <a id="negation.absent"></a>A negated atom holds when its relation has no row its arguments spell. Every
@@ -156,8 +215,12 @@ The partial functions:
 - <a id="partial.substr"></a>`substr(s, start, len)` has a value when `start` is from 0 to the length of
   `s`, both included, and `len` is not negative. A `len` past the end takes
   the rest.
+- <a id="partial.to-float"></a>`to_float(s)` of a string has a value when `s` spells a decimal (see
+  "Numbers of two types") whose nearest `f64` is finite.
+- <a id="partial.ftoi"></a>`ftoi(x)` has a value when `x` is a number and, with its fraction dropped,
+  fits `int32`: an infinity and a NaN have none.
 - Integer arithmetic has no value when its result leaves the type's width
-  (see "Integers").
+  (see "Integers"). Float arithmetic always has a value ("Floats").
 
 <a id="partial.negated-test"></a>A negated test of a value that does not exist does not hold either: `!match(p,
 s)` drops the binding when `s` has no value.
@@ -191,7 +254,7 @@ hold it, and no rule argus ships uses it.
 
 ## Lattice columns
 
-<a id="lattice.keeps"></a>A relation may have one column typed `min<t>` or `max<t>`, over integers or
+<a id="lattice.keeps"></a>A relation may have one column typed `min<t>` or `max<t>`, over numbers or
 strings. Its other columns are its key. The relation holds one row for each
 key: of all the rows its inputs, facts and rules give for that key, the one
 whose lattice value is least (`min`) or greatest (`max`). <a id="lattice.readers"></a>Every reader of the
@@ -265,7 +328,7 @@ row a lattice value came from. Its key is then its columns that are neither
 the lattice column nor witnesses, and it holds one row for each key: of all
 the rows its facts and rules give for that key, those whose lattice value is
 least (`min`) or greatest (`max`), and of those the one row whose witnesses
-are least. <a id="witness.order"></a>Witnesses are integers or strings and order as those do. Two rows'
+are least. <a id="witness.order"></a>Witnesses are numbers or strings and order as those do. Two rows'
 witnesses are compared column by column, in the order the columns are
 declared, and the least is kept whichever way the lattice column faces. So the
 row held never depends on the order rows are found in.
@@ -358,6 +421,10 @@ The operators:
 
 <a id="integer.order"></a>Integers order by value.
 
+<a id="extremum.value"></a>`min(a, b)` and `max(a, b)` are the least and the greatest of two values or
+more, numbers of one type, which is the function's own: a constant among
+them takes it. Floats order as "Floats" says.
+
 ## Strings
 
 - <a id="string.order"></a>Strings order by their bytes in UTF-8, which is the order of their
@@ -402,14 +469,50 @@ a term may hold tuples: a tuple inside a term is matched with it.
 
 ## Floats
 
-`f32` and `f64` are IEEE floats with one bit pattern for each value: `-0` is
-`0`, and every NaN is one NaN, which is equal to itself and orders after every
-other float. Float division by zero has a value (an infinity or NaN). A float
-sum depends on the order of addition in its last bits, and no order is
-specified.
+<a id="float.values"></a>`f32` and `f64` are IEEE 754 floats, with one value where IEEE has several
+bit patterns: `-0` is `0`, and every NaN is one NaN. Nothing a rule can say
+tells the two zeros apart, or two NaNs.
 
-The reference engine does not hold floats, and argus's rules use none. This
-section records what FlowLog's generic engine does.
+- <a id="float.order"></a>Floats order by value, with the NaN after every other float, the positive
+  infinity included. The NaN is equal to itself, so `=` and `!=` are of
+  values as they are for any type, and a relation holds a row with a NaN
+  once.
+- <a id="float.arithmetic"></a>`+`, `-`, `*`, `/` and `%` are IEEE 754's at the type's width, rounded to
+  the nearest float, a tie to the one whose last bit is 0. They always have a
+  value: a result past the greatest float is an infinity; a quotient by zero
+  is the infinity of the dividend's sign, and `0 / 0` the NaN; `a % b` has
+  the sign of `a`, and is the NaN where `b` is 0.
+- <a id="float.constant"></a>A float constant is the float of its type nearest the decimal written. It
+  takes the type of what it is compared or combined with, or of the column
+  it is written into, and is an `f32` where nothing says.
+- <a id="float.mixed"></a>Arithmetic, a comparison, `min` and `max` are of values of one type: a
+  float and an integer do not mix, and neither do the two widths
+  (`H015`, `H016`, `H017`). `to_float` and `ftoi` convert.
+- <a id="float.to-string"></a>`to_string(x)` is the shortest decimal that reads back as the same float of
+  its type, and of two as short the nearer; written out in full with no
+  exponent (`0.1`, `100`, `0.0000001`); `0` for zero; and `inf`, `-inf` and
+  `NaN`.
+- <a id="float.aggregate"></a>`count`, `min` and `max` range over floats as over any number, and a
+  lattice column may be of floats.
+
+A float `sum`, and a `mean`, depend on the order of addition in their last
+bits, and no order is specified. A float `^` is the platform's `pow`, which is
+not rounded the same everywhere. The reference engine holds neither.
+
+## Numbers of two types
+
+Nothing converts a value without being asked: `as` names a value's type and
+changes no value, so it is between types of one representation (`H029`).
+
+- <a id="convert.to-float"></a>`to_float(v)` is an `f64`: the float nearest an integer of any type (a tie
+  to the even one, which only an integer past 2⁵³ can be); a float of either
+  width as it is; and the float nearest the decimal a string spells. A
+  decimal is an optional `+` or `-`, digits, an optional `.` and more digits,
+  and an optional exponent (`e` or `E`, an optional sign, digits), with
+  nothing around them: `3`, `-0.5`, `3.4e38`. `inf`, `NaN`, `.5` and `5.` are
+  none.
+- <a id="convert.ftoi"></a>`ftoi(x)` is the `int32` a float is with its fraction dropped: `ftoi(-1.7)`
+  is `-1`.
 
 ## Limits
 
@@ -501,7 +604,9 @@ eight bytes, read as one big-endian number, of the SHA-256 digest of the
 values' encodings laid end to end. An integer of any width encodes as the
 byte `i` and its value as 128 bits of big-endian two's complement; a string
 as `s`, its length in bytes as 64 bits big-endian, and its bytes in UTF-8; a
-boolean as `b` and a byte of 1 or 0. Its value is a `uint64`.
+boolean as `b` and a byte of 1 or 0; a float of either width as `f` and the
+64 bits of the `f64` of its value, the NaN as `7FF8000000000000`. Its value
+is a `uint64`.
 
 ## Inputs and outputs
 
@@ -531,9 +636,9 @@ program or its inputs could not be solved.
 
 ## What the reference engine leaves out
 
-Floats, `mean`, `ord` and external functions. It answers `:unsupported` for a
-program that uses one. No rule argus ships uses any of them, so nothing is
-held to the reference engine on them, and they stay out until a program
-needs one: `ord` has no meaning apart from an engine's interning order, and a
-float sum's last bits are not specified. `hash` of a float is left out with
-floats.
+`mean`, a `sum` of floats, a float `^`, `ord` and external functions. It
+answers `:unsupported` for a program that uses one. No rule argus ships uses
+any of them, so nothing is held to the reference engine on them, and they
+stay out until a program needs one: `ord` has no meaning apart from an
+engine's interning order, and a float sum's last bits, and a float power's,
+are not specified.

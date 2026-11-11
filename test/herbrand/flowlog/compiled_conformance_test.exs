@@ -28,10 +28,10 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
 
   # What a compiled engine holds: what the generic engine does.
   @features ~w[
-    aggregate arithmetic binding bitwise boolean component contains count disjunction
-    extends_input facts hash head_expression inputs integer_types lattice lattice_read
-    limit lists match max min multiple_heads negation nominal_type overflow partial prefer
-    recursion strings sum tuple values witness
+    aggregate arithmetic binding bitwise boolean component contains conversions count
+    disjunction extends_input extrema facts floats hash head_expression inline inputs
+    integer_types lattice lattice_read limit lists match max min multiple_heads negation
+    nominal_type overflow partial prefer range recursion strings sum tuple values witness
   ]a
 
   # Every case's program is written and built before any case runs: one
