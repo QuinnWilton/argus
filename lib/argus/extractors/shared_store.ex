@@ -18,6 +18,7 @@ defmodule Argus.Extractors.SharedStore do
   alias Argus.Extractor.Terms
   alias Argus.Extractors.SecurityValues
   alias Argus.Instr
+  alias Argus.Instr.Reaching
   alias Argus.InstrId
 
   import Argus.Extractor.Facts, only: [add_fact: 3]
@@ -67,24 +68,41 @@ defmodule Argus.Extractors.SharedStore do
   # An equality branch protects precisely the later operation it dominates.
   # Capture literal return choices as well so wrappers translating nil to
   # :not_found and then :ok retain which result actually means absence.
+  #
+  # Only a return or a call has a row here, so no other instruction is
+  # asked about; a guard's source does not depend on the instruction it
+  # covers, and which results a function tests does not depend on the
+  # return asking, so each is worked out once for the function.
   defp choices(facts, module_data) do
     Enum.reduce(module_data.functions, facts, fn {:function, name, arity, _, instrs}, acc ->
       func = InstrId.func_id(module_data.module, name, arity)
       cfg = Helpers.cfg(module_data, name, arity)
-      guards = equality_guards(instrs)
+      guards = sourced_guards(instrs, func)
 
-      Enum.reduce(Enum.with_index(instrs), acc, fn {instruction, at}, found ->
-        found = returned_call(found, instruction, instrs, at, func)
-
-        Enum.reduce(guards, found, fn {branch, edge, source_at, literal}, guarded ->
-          with true <- SecurityValues.edge_covers?(cfg, branch, edge, at),
-               {kind, source} <- result_source(instrs, source_at, func) do
-            emit_choice(guarded, instruction, instrs, at, func, kind, source, literal)
+      {found, _tested} =
+        instrs
+        |> Enum.with_index()
+        |> Enum.reduce({acc, nil}, fn {instruction, at}, {found, tested} ->
+          if choice_point?(instruction) do
+            {found, tested} = returned_call(found, tested, instruction, instrs, at, func)
+            {guarded_choices(found, guards, cfg, instruction, instrs, at, func), tested}
           else
-            _ -> guarded
+            {found, tested}
           end
         end)
-      end)
+
+      found
+    end)
+  end
+
+  defp choice_point?(:return), do: true
+  defp choice_point?(instruction), do: Instr.call?(instruction) or Instr.tail_call?(instruction)
+
+  defp guarded_choices(facts, guards, cfg, instruction, instrs, at, func) do
+    Enum.reduce(guards, facts, fn {branch, edge, kind, source, literal}, guarded ->
+      if SecurityValues.edge_covers?(cfg, branch, edge, at),
+        do: emit_choice(guarded, instruction, instrs, at, func, kind, source, literal),
+        else: guarded
     end)
   end
 
@@ -117,23 +135,22 @@ defmodule Argus.Extractors.SharedStore do
     end
   end
 
-  defp emit_choice(facts, instruction, _instrs, at, func, kind, source, literal) do
-    if Instr.call?(instruction) or Instr.tail_call?(instruction) do
-      add_fact(facts, :shared_store_gate, [
-        InstrId.mint(func, at),
-        func,
-        kind,
-        source,
-        Terms.spell(literal)
-      ])
-    else
-      facts
-    end
+  # Any other choice point is a call.
+  defp emit_choice(facts, _call, _instrs, at, func, kind, source, literal) do
+    add_fact(facts, :shared_store_gate, [
+      InstrId.mint(func, at),
+      func,
+      kind,
+      source,
+      Terms.spell(literal)
+    ])
   end
 
   # Return data provenance includes copied fields and transformed values. Only
   # an unchanged call result can pass its absence sentinel through a wrapper.
-  defp returned_call(facts, instruction, instrs, at, func) do
+  # `tested` is the function's tested results once a return has asked for
+  # them, and nil until then.
+  defp returned_call(facts, tested, instruction, instrs, at, func) do
     source_at =
       cond do
         Instr.tail_call?(instruction) ->
@@ -149,26 +166,38 @@ defmodule Argus.Extractors.SharedStore do
           nil
       end
 
-    with source_at when is_integer(source_at) <- source_at,
-         false <- tested_result?(instrs, source_at),
-         {kind, source} <- result_source(instrs, source_at, func) do
-      add_fact(facts, :shared_store_returned_call, [func, kind, source])
+    if is_integer(source_at) do
+      tested = tested || tested_results(instrs)
+
+      with false <- MapSet.member?(tested, source_at),
+           {kind, source} <- result_source(instrs, source_at, func) do
+        {add_fact(facts, :shared_store_returned_call, [func, kind, source]), tested}
+      else
+        _ -> {facts, tested}
+      end
     else
-      _ -> facts
+      {facts, tested}
     end
   end
 
   # A wrapper returning the original value only on its non-nil branch does not
   # forward nil. Branch-selected equal literals are emitted separately above.
-  defp tested_result?(instrs, source_at) do
-    Enum.any?(Enum.with_index(instrs), fn {instruction, at} ->
-      op = if is_tuple(instruction), do: elem(instruction, 0), else: instruction
+  # The calls whose results a test or a select of the function reads.
+  defp tested_results(instrs) do
+    for {instruction, at} <- Enum.with_index(instrs),
+        op <- [if(is_tuple(instruction), do: elem(instruction, 0), else: instruction)],
+        op in [:test, :select_val, :select_tuple_arity],
+        reg <- Instr.uses(instruction),
+        {:call, source_at} <- [SecurityValues.identity_at(instrs, at, reg)],
+        into: MapSet.new(),
+        do: source_at
+  end
 
-      op in [:test, :select_val, :select_tuple_arity] and
-        Enum.any?(Instr.uses(instruction), fn reg ->
-          SecurityValues.identity_at(instrs, at, reg) == {:call, source_at}
-        end)
-    end)
+  # The equality guards on a call's result, each with the source it names.
+  defp sourced_guards(instrs, func) do
+    for {branch, edge, source_at, literal} <- equality_guards(instrs),
+        {kind, source} <- [result_source(instrs, source_at, func)],
+        do: {branch, edge, kind, source, literal}
   end
 
   defp equality_guards(instrs) do
@@ -186,7 +215,7 @@ defmodule Argus.Extractors.SharedStore do
   end
 
   defp result_source(instrs, at, func) do
-    instruction = Enum.at(instrs, at)
+    instruction = Reaching.at(instrs, at)
 
     case Helpers.match_remote_call(instruction) do
       {:ok, mod, name, arity} ->
