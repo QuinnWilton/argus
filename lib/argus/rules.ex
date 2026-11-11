@@ -5,8 +5,9 @@ defmodule Argus.Rules do
   FlowLog files they are written as.
 
   A program is linked from an entry module (`entries/0`): one for each
-  built-in analysis (`Argus.Rules.Analyses.Blocking`) and one for each
-  stage (`Argus.Rules.Stage0`). Every other rule module is a library an
+  built-in analysis (`Argus.Rules.Analyses.Blocking`), one for each
+  stage (`Argus.Rules.Stage0`), and the core program's
+  (`Argus.Rules.Core`). Every other rule module is a library an
   entry includes, directly or through another (`Argus.Rules.Clientlib.*`,
   the fact declarations `Argus.Rules.Base` and its siblings that
   `mix argus.gen.rules` writes from `Argus.Schema`).
@@ -59,15 +60,28 @@ defmodule Argus.Rules do
     values: [Argus.Rules.Values, Argus.Rules.ValuesUnknown]
   ]
 
+  # The program that derives fact relations from a module's primitive
+  # facts, a module at a time, before any stage (`Argus.Core`).
+  @core Argus.Rules.Core
+
   @typedoc "A shared stage: a solve whose outputs later programs read as facts."
   @type stage :: :stage0 | :points_to | :values
 
   @doc """
   The entry module of every program argus ships: the built-in analyses',
-  then the stages'.
+  the stages', then the core program's.
   """
   @spec entries() :: [module()]
-  def entries, do: @analyses ++ Enum.flat_map(@stages, &elem(&1, 1))
+  def entries, do: @analyses ++ Enum.flat_map(@stages, &elem(&1, 1)) ++ [@core]
+
+  @doc """
+  The entry module of the core program: the one program that reads a
+  module's primitive facts (`Argus.Rules.Edb`), solved for the modules
+  being extracted (`Argus.Core`). What it publishes are fact relations,
+  which every other program reads as facts.
+  """
+  @spec core() :: module()
+  def core, do: @core
 
   @doc "The entry module of every built-in analysis's program."
   @spec analyses() :: [module()]

@@ -25,12 +25,12 @@ defmodule Herbrand.GateTest do
 
   @stages ~w[stage0 points_to points_to_selective points_to_field_insensitive values values_unknown]
 
-  # The entry points: every analysis's program and the stages'. Any other
-  # file is a fragment one of them includes.
+  # The entry points: every analysis's program, the stages' and the core
+  # program's. Any other file is a fragment one of them includes.
   defp programs do
     root = root()
     analyses = Path.wildcard(Path.join(root, "analyses/*.dl"))
-    stages = Enum.map(@stages, &Path.join(root, &1 <> ".dl"))
+    stages = Enum.map(@stages ++ ["core"], &Path.join(root, &1 <> ".dl"))
     for path <- analyses ++ stages, do: {Path.relative_to(path, root), path}
   end
 

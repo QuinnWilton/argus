@@ -22,7 +22,8 @@ defmodule Argus.Lints do
     * `A006` — a module declares a relation of `Argus.Schema` by hand. A
       fact's columns are positional, so a declaration out of step with
       the schema joins the wrong values without a word. The generated
-      modules declare them (`mix argus.gen.rules`).
+      modules declare them (`mix argus.gen.rules`), and the core program
+      declares the ones it derives (`Argus.Rules.Core`).
 
   `Argus.Lints.Closure` checks how the programs fit together. Every
   program argus ships names both (`Argus.Programs`).
@@ -183,9 +184,13 @@ defmodule Argus.Lints do
     end
   end
 
-  # The modules `mix argus.gen.rules` writes from the schema.
+  # The modules that may declare a relation of the schema: the ones
+  # `mix argus.gen.rules` writes from it, and the core program, which
+  # derives the relations it publishes and so cannot include them as
+  # inputs (a test holds its declarations to the schema's columns).
   defp generated_modules do
-    for {_layer, module} <- Mix.Tasks.Argus.Gen.Rules.targets(), do: module
+    for({_layer, module} <- Mix.Tasks.Argus.Gen.Rules.targets(), do: module) ++
+      [Argus.Rules.core()]
   end
 
   defp declaration(linked, relation) do

@@ -19,6 +19,14 @@ defmodule Argus.Lints.Closure do
     * `A002` — a stage's programs do not publish the same relations.
       The ones after the first run in its place past its budget
       (`Argus.Stages`), and a reader must find every file whichever ran.
+    * `A007` — a program other than the core program reads a primitive
+      relation (`Argus.Rules.Edb`): a row for each instruction and
+      operand of the whole program, which every edit to a function's
+      body moves. One engine holding them for one module at a time is
+      affordable, and an engine for each analysis holding them for a
+      program is not. The core program (`Argus.Rules.Core`) reads them
+      and publishes what the others need; it reads nothing else, since
+      it runs before anything else is written.
 
   At run time the same hole is closed for a program this check never
   saw (a caller's own): `Argus.Graph.Solve` and `Argus.FlowLog.run/3`
@@ -33,12 +41,71 @@ defmodule Argus.Lints.Closure do
   alias Herbrand.Program.Manifest
 
   @impl Herbrand.Lint
-  def fingerprint, do: {Argus.Schema.names(), Argus.Rules.stages()}
+  def fingerprint,
+    do: {Argus.Schema.names(), Argus.Rules.stages(), Argus.Rules.core(), Argus.Edb.relations()}
 
   @impl Herbrand.Lint
-  def project(programs), do: check(programs, Argus.Rules.stages(), schema())
+  def project(programs) do
+    core = Argus.Rules.core()
+    primitive = MapSet.new(Argus.Edb.relations(), &Atom.to_string/1)
+    {own, others} = Enum.split_with(programs, &(&1.entry == core))
+
+    check(others, Argus.Rules.stages(), schema()) ++
+      primitive_reads(others, primitive) ++ Enum.flat_map(own, &core_reads(&1, primitive))
+  end
 
   defp schema, do: MapSet.new(Argus.Schema.names(), &Atom.to_string/1)
+
+  @doc """
+  `A007` for programs that are not the core program: each input of
+  theirs that is one of `primitive`, the primitive relations' names.
+  """
+  @spec primitive_reads([Lint.program()], MapSet.t(String.t())) :: [Diagnostic.t()]
+  def primitive_reads(programs, primitive) do
+    for program <- programs,
+        %{name: relation} <- Herbrand.Program.manifest!(program.linked.program).inputs,
+        MapSet.member?(primitive, relation) do
+      %Diagnostic{
+        severity: :error,
+        code: "A007",
+        message:
+          "the `#{program.name}` program reads `#{relation}`, a primitive relation only " <>
+            "the core program reads",
+        span: declared_at(program.linked, relation),
+        notes: [
+          "the primitive relations hold a row for each instruction and operand, and move " <>
+            "with every edit to a function's body: an engine that read them for a whole " <>
+            "program would hold all of it"
+        ],
+        help:
+          "derive what this program needs in Argus.Rules.Core, which is solved a module at " <>
+            "a time, and read that"
+      }
+    end
+  end
+
+  @doc """
+  `A007` for the core program: each input of its that is not one of
+  `primitive`. It runs as a module is extracted, before any fact or
+  stage output is written.
+  """
+  @spec core_reads(Lint.program(), MapSet.t(String.t())) :: [Diagnostic.t()]
+  def core_reads(program, primitive) do
+    for %{name: relation} <- Herbrand.Program.manifest!(program.linked.program).inputs,
+        not MapSet.member?(primitive, relation) do
+      %Diagnostic{
+        severity: :error,
+        code: "A007",
+        message: "the core program reads `#{relation}`, which is not a primitive relation",
+        span: declared_at(program.linked, relation),
+        notes: [
+          "the core program is solved for one module as it is extracted, over the rows " <>
+            "Argus.Edb writes of it: nothing else exists yet"
+        ],
+        help: "read a relation of Argus.Rules.Edb, or derive this in a stage"
+      }
+    end
+  end
 
   @doc """
   The check itself, over any programs: `stages` in the order they run,

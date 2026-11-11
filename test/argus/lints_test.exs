@@ -365,6 +365,82 @@ defmodule Argus.LintsTest do
     end
   end
 
+  # ── A007: the primitive relations ───────────────────────────────────
+
+  # An analysis that reads an instruction-level relation.
+  defmodule ReadsPrimitive do
+    use Herbrand.Rules
+
+    include Argus.Rules.Edb
+
+    relation ops(op: symbol)
+    rule ops(op), do: instr(op: op)
+    output ops
+  end
+
+  # A program in the core program's place that reads something else too.
+  defmodule CoreReadsMore do
+    use Herbrand.Rules
+
+    include Argus.Rules.Edb
+
+    relation raw(op: symbol), mode: :mutable
+    input raw
+
+    relation ops(op: symbol)
+
+    rule ops(op) do
+      instr(op: op)
+      raw(op)
+    end
+
+    output ops
+  end
+
+  describe "A007, the primitive relations" do
+    @primitive MapSet.new(Argus.Edb.relations(), &Atom.to_string/1)
+
+    test "is found for a program other than the core program that reads one" do
+      assert [%Diagnostic{code: "A007", severity: :error} = found] =
+               Closure.primitive_reads([program(ReadsPrimitive), program(Reader)], @primitive)
+
+      assert found.message ==
+               "the `reads_primitive` program reads `instr`, a primitive relation only the " <>
+                 "core program reads"
+
+      assert line_text(found) =~ "relation instr(id: instr_id, func: func_id, op: symbol)"
+      assert found.help =~ "Argus.Rules.Core"
+    end
+
+    test "is found for the core program where it reads anything else" do
+      assert [%Diagnostic{code: "A007", severity: :error} = found] =
+               Closure.core_reads(program(CoreReadsMore), @primitive)
+
+      assert found.message == "the core program reads `raw`, which is not a primitive relation"
+      assert line_text(found) == "relation raw(op: symbol), mode: :mutable"
+    end
+
+    test "is not found for the core program argus ships, which reads nothing else" do
+      core = program(Argus.Rules.core())
+      assert Closure.core_reads(core, @primitive) == []
+
+      # And every input it reads is one `Argus.Edb` writes for it.
+      assert Argus.Core.inputs() -- Argus.Edb.relations() == []
+      assert Argus.Core.inputs() != []
+    end
+
+    test "stands between every other program argus ships and the primitive relations" do
+      others =
+        for module <- Argus.Programs.modules(),
+            %{entry: entry, name: name} = module.__herbrand_program__(),
+            entry != Argus.Rules.core() do
+          %{module: module, name: name, entry: entry, linked: Link.trace!(entry)}
+        end
+
+      assert Closure.primitive_reads(others, @primitive) == []
+    end
+  end
+
   describe "argus's own programs" do
     test "each names the lints" do
       for module <- Argus.Programs.modules() do
@@ -385,9 +461,12 @@ defmodule Argus.LintsTest do
     end
 
     test "a stage that stops writing a relation its readers declare fails the closure check" do
+      # The core program reads no stage and no fact: the check of what
+      # the others read is over the others (`Closure.project/1`).
       programs =
-        for module <- Argus.Programs.modules() do
-          %{entry: entry, name: name} = module.__herbrand_program__()
+        for module <- Argus.Programs.modules(),
+            %{entry: entry, name: name} = module.__herbrand_program__(),
+            entry != Argus.Rules.core() do
           %{module: module, name: name, entry: entry, linked: Link.trace!(entry)}
         end
 

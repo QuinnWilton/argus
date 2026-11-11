@@ -13,143 +13,48 @@ defmodule Argus.Test.Twin do
   modules on the reference engine and on FlowLog and holds the host to
   their rows.
 
-  The rules read a function as rows of its instructions and operands
-  (`rows/1`), laid out as `Argus.Transcript.Layout` lays them, and the
-  semantics table (`Argus.Relations.Semantics`).
+  The rules read a function as the primitive facts of its transcript
+  (`rows/1`, `Argus.Rules.Edb`) and the semantics table
+  (`Argus.Relations.Semantics`).
   """
-
-  alias Argus.InstrId
-  alias Argus.Transcript.Layout
 
   @doc """
   The rows the rules read of a disassembled module, by relation, typed:
-  its functions and their entry labels, every instruction with the one
-  laid out after it, and the operands the rules ask about (registers,
-  labels, counts and bare names; a `bs_match` command `c` has its name at
-  `sub` `16c` and its fields after it).
+  the primitive facts of its transcript (`Argus.Edb`).
   """
-  @spec rows(%{module: module(), functions: list(), exports: list()}) :: %{String.t() => [list()]}
-  def rows(%{module: module, functions: functions}) do
-    functions
-    |> Enum.reduce(%{}, fn {:function, name, arity, entry, instrs}, acc ->
-      func = InstrId.func_id(module, name, arity)
-      last = length(instrs) - 1
-
-      acc =
-        acc
-        |> add("p_function", [func, inspect(module), InstrId.name(name), arity, 0])
-        |> add("p_entry", [func, entry])
-
-      instrs
-      |> Enum.with_index()
-      |> Enum.reduce(acc, fn {instr, idx}, acc ->
-        id = InstrId.mint(func, idx)
-
-        acc =
-          if idx < last,
-            do: add(acc, "p_follows", [id, InstrId.mint(func, idx + 1)]),
-            else: acc
-
-        acc = add(acc, "p_instr", [id, func, idx, Atom.to_string(Layout.op(instr))])
-
-        Enum.reduce(Layout.operands(instr), acc, fn {pos, operand}, acc ->
-          operand(acc, id, pos, 0, operand)
-        end)
-      end)
-    end)
-    |> Map.new(fn {relation, rows} -> {relation, Enum.reverse(rows)} end)
+  @spec rows(Argus.Transcript.disassembly()) :: %{String.t() => [list()]}
+  def rows(%{module: _, functions: _} = disassembly) do
+    disassembly
+    |> Argus.Transcript.new()
+    |> Argus.Edb.rows()
+    |> Map.new(fn {relation, rows} -> {Atom.to_string(relation), rows} end)
   end
-
-  defp add(acc, relation, row), do: Map.update(acc, relation, [row], &[row | &1])
-
-  defp operand(acc, id, pos, sub, operand) do
-    case operand do
-      {:tr, register, _type} ->
-        operand(acc, id, pos, sub, register)
-
-      {kind, n} when kind in [:x, :y, :fr] and is_integer(n) ->
-        add(acc, "p_reg", [id, pos, sub, Atom.to_string(kind), n])
-
-      {:f, label} when is_integer(label) ->
-        add(acc, "p_label", [id, pos, sub, label])
-
-      n when is_integer(n) ->
-        add(acc, "p_u", [id, pos, sub, n])
-
-      {:list, items} when is_list(items) ->
-        items
-        |> Enum.with_index()
-        |> Enum.reduce(acc, fn {item, i}, acc -> operand(acc, id, pos, i, item) end)
-
-      {:commands, commands} when is_list(commands) ->
-        commands
-        |> Enum.with_index()
-        |> Enum.reduce(acc, fn {command, i}, acc ->
-          [name | fields] = Tuple.to_list(command)
-          acc = add(acc, "p_bare", [id, pos, 16 * i, Atom.to_string(name)])
-
-          fields
-          |> Enum.with_index(1)
-          |> Enum.reduce(acc, fn {field, j}, acc -> operand(acc, id, pos, 16 * i + j, field) end)
-        end)
-
-      name when is_atom(name) and name != nil ->
-        add(acc, "p_bare", [id, pos, sub, Atom.to_string(name)])
-
-      _other ->
-        acc
-    end
-  end
-end
-
-defmodule Argus.Test.Twin.Edb do
-  @moduledoc "The rows `Argus.Test.Twin.rows/1` writes."
-  use Herbrand.Rules
-
-  relation p_function(func: symbol, mod: symbol, name: symbol, arity: number, exported: number),
-    mode: :mutable
-
-  input p_function
-  relation p_entry(func: symbol, label: number), mode: :mutable
-  input p_entry
-  relation p_instr(id: symbol, func: symbol, idx: number, op: symbol), mode: :mutable
-  input p_instr
-  relation p_reg(id: symbol, pos: number, sub: number, kind: symbol, n: number), mode: :mutable
-  input p_reg
-  relation p_label(id: symbol, pos: number, sub: number, label: number), mode: :mutable
-  input p_label
-  relation p_u(id: symbol, pos: number, sub: number, n: number), mode: :mutable
-  input p_u
-  relation p_bare(id: symbol, pos: number, sub: number, name: symbol), mode: :mutable
-  input p_bare
-  relation p_follows(id: symbol, next: symbol), mode: :mutable
-  input p_follows
 end
 
 defmodule Argus.Test.Twin.Flow do
   @moduledoc "The registers an instruction writes and reads and its successors, from the semantics table."
   use Herbrand.Rules
 
-  include Argus.Test.Twin.Edb
+  include Argus.Rules.Edb
   include Argus.Relations.Semantics
 
   relation named(id: symbol)
   relation form(id: symbol, form: symbol)
 
   rule named(i) do
-    p_instr(id: i, op: op)
-    p_bare(id: i, pos: 0, sub: 0, name: name)
+    instr(id: i, op: op)
+    operand_name(id: i, pos: 0, sub: 0, name: name)
     sem_named(op, name, _)
   end
 
   rule form(i, f) do
-    p_instr(id: i, op: op)
-    p_bare(id: i, pos: 0, sub: 0, name: name)
+    instr(id: i, op: op)
+    operand_name(id: i, pos: 0, sub: 0, name: name)
     sem_named(op, name, f)
   end
 
   rule form(i, op) do
-    p_instr(id: i, op: op)
+    instr(id: i, op: op)
     not named(i)
   end
 
@@ -164,7 +69,7 @@ defmodule Argus.Test.Twin.Flow do
 
   rule last_sub(i, p, m) do
     wants_last(i, p)
-    m = max(s, over: p_reg(id: i, pos: p, sub: s))
+    m = max(s, over: operand_reg(id: i, pos: p, sub: s))
   end
 
   @doc "A register an instruction writes."
@@ -175,19 +80,19 @@ defmodule Argus.Test.Twin.Flow do
   rule defs(i, k, n) do
     form(i, f)
     sem_def(f, p, "all")
-    p_reg(id: i, pos: p, kind: k, n: n)
+    operand_reg(id: i, pos: p, kind: k, n: n)
   end
 
   rule defs(i, k, n) do
     form(i, f)
     sem_def(f, p, "odd")
-    p_reg(id: i, pos: p, sub: s, kind: k, n: n)
+    operand_reg(id: i, pos: p, sub: s, kind: k, n: n)
     rem(s, 2) == 1
   end
 
   rule defs(i, k, n) do
     last_sub(i, p, m)
-    p_reg(id: i, pos: p, sub: m, kind: k, n: n)
+    operand_reg(id: i, pos: p, sub: m, kind: k, n: n)
   end
 
   rule defs(i, "x", n) do
@@ -198,13 +103,13 @@ defmodule Argus.Test.Twin.Flow do
   rule uses(i, k, n) do
     form(i, f)
     sem_use(f, p, "all")
-    p_reg(id: i, pos: p, kind: k, n: n)
+    operand_reg(id: i, pos: p, kind: k, n: n)
   end
 
   rule uses(i, k, n) do
     form(i, f)
     sem_use(f, p, "even")
-    p_reg(id: i, pos: p, sub: s, kind: k, n: n)
+    operand_reg(id: i, pos: p, sub: s, kind: k, n: n)
     rem(s, 2) == 0
   end
 
@@ -212,7 +117,7 @@ defmodule Argus.Test.Twin.Flow do
     form(i, f)
     sem_use(f, p, "notlast")
     last_sub(i, p, m)
-    p_reg(id: i, pos: p, sub: s, kind: k, n: n)
+    operand_reg(id: i, pos: p, sub: s, kind: k, n: n)
     s < m
   end
 
@@ -223,13 +128,13 @@ defmodule Argus.Test.Twin.Flow do
 
   # The bounds of a range are gathered into relations of their own first: the range pass
   # asks for every range the atoms binding its bounds allow, whatever else the rule says, so
-  # a bound read straight from `p_u` would ask for a range per untagged operand in the program.
+  # a bound read straight from `operand_count` would ask for a range per untagged operand in the program.
   relation call_args(id: symbol, total: number)
 
   rule call_args(i, a + extra) do
     form(i, f)
     sem_args(f, p, extra)
-    p_u(id: i, pos: p, sub: 0, n: a)
+    operand_count(id: i, pos: p, sub: 0, n: a)
   end
 
   rule uses(i, "x", n) do
@@ -241,9 +146,9 @@ defmodule Argus.Test.Twin.Flow do
   relation trim(id: symbol, drop: number, keep: number)
 
   rule trim(i, n, r) do
-    p_instr(id: i, op: "trim")
-    p_u(id: i, pos: 0, sub: 0, n: n)
-    p_u(id: i, pos: 1, sub: 0, n: r)
+    instr(id: i, op: "trim")
+    operand_count(id: i, pos: 0, sub: 0, n: n)
+    operand_count(id: i, pos: 1, sub: 0, n: r)
   end
 
   rule defs(i, "y", k) do
@@ -261,59 +166,49 @@ defmodule Argus.Test.Twin.Flow do
   relation bs_last(id: symbol, at: number, sub: number)
 
   rule bs_cmd(i, s0, role) do
-    p_instr(id: i, op: "bs_match")
-    p_bare(id: i, pos: 2, sub: s0, name: cmd)
+    instr(id: i, op: "bs_match")
+    operand_name(id: i, pos: 2, sub: s0, name: cmd)
     sem_bs(cmd, role)
   end
 
   rule bs_last(i, s0, m) do
     bs_cmd(i, s0, "extract")
-    m = max(s, over: p_reg(id: i, pos: 2, sub: s) and s > s0 and s < s0 + 16)
+    m = max(s, over: operand_reg(id: i, pos: 2, sub: s) and s > s0 and s < s0 + 16)
   end
 
   rule defs(i, k, n) do
     bs_last(i, _, m)
-    p_reg(id: i, pos: 2, sub: m, kind: k, n: n)
+    operand_reg(id: i, pos: 2, sub: m, kind: k, n: n)
   end
 
   rule uses(i, k, n) do
     bs_last(i, s0, m)
-    p_reg(id: i, pos: 2, sub: s, kind: k, n: n)
+    operand_reg(id: i, pos: 2, sub: s, kind: k, n: n)
     s > s0
     s < m
   end
 
   rule uses(i, k, n) do
     bs_cmd(i, s0, "check")
-    p_reg(id: i, pos: 2, sub: s, kind: k, n: n)
+    operand_reg(id: i, pos: 2, sub: s, kind: k, n: n)
     s > s0
     s < s0 + 16
   end
 
-  @doc "Where a label sits in its function."
-  relation label_at(func: symbol, label: number, id: symbol)
+  @doc "An instruction control may reach from another other than by falling through."
+  relation target(id: symbol, to: symbol)
 
-  rule label_at(f, l, i) do
-    p_instr(id: i, func: f, op: "label")
-    p_u(id: i, pos: 0, sub: 0, n: l)
-  end
-
-  @doc "A label control may reach from an instruction other than by falling through."
-  relation target(id: symbol, label: number)
-
-  rule target(i, l) do
+  rule target(i, j) do
     form(i, f)
     sem_target(f, p, "all")
-    p_label(id: i, pos: p, label: l)
-    l > 0
+    operand_label(id: i, pos: p, target: j)
   end
 
-  rule target(i, l) do
+  rule target(i, j) do
     form(i, f)
     sem_target(f, p, "odd")
-    p_label(id: i, pos: p, sub: s, label: l)
+    operand_label(id: i, pos: p, sub: s, target: j)
     rem(s, 2) == 1
-    l > 0
   end
 
   relation stops(id: symbol)
@@ -322,11 +217,6 @@ defmodule Argus.Test.Twin.Flow do
     form(i, f)
     sem_flow(f, _)
   end
-
-  @doc "The instruction laid out after one, whether or not control falls into it."
-  relation follows(id: symbol, next: symbol)
-
-  rule follows(i, j), do: p_follows(i, j)
 
   relation falls(from: symbol, to: symbol)
 
@@ -339,11 +229,7 @@ defmodule Argus.Test.Twin.Flow do
   relation succ(from: symbol, to: symbol)
   rule succ(i, j), do: falls(i, j)
 
-  rule succ(i, j) do
-    target(i, l)
-    p_instr(id: i, func: f)
-    label_at(f, l, j)
-  end
+  rule succ(i, j), do: target(i, j)
 
   output defs
   output uses
@@ -366,8 +252,8 @@ defmodule Argus.Test.Twin.Blocks do
   rule control(i), do: stops(i)
 
   relation leader(id: symbol)
-  rule leader(i), do: p_instr(id: i, idx: 0)
-  rule leader(i), do: p_instr(id: i, op: "label")
+  rule leader(i), do: instr_index(id: i, index: 0)
+  rule leader(i), do: instr(id: i, op: "label")
 
   rule leader(j) do
     control(i)
@@ -414,7 +300,7 @@ defmodule Argus.Test.Twin.DefUse do
   rule def_in(block: b, kind: k, n: n, idx: x) do
     defs(d, k, n)
     block_of(d, b)
-    p_instr(id: d, idx: x)
+    instr_index(id: d, index: x)
   end
 
   @doc "The last definition of a register in a block: what the block leaves in it."
@@ -435,7 +321,7 @@ defmodule Argus.Test.Twin.DefUse do
   rule local(u: u, kind: k, n: n, idx: m) do
     uses(u, k, n)
     block_of(u, b)
-    p_instr(id: u, idx: ui)
+    instr_index(id: u, index: ui)
     m = max(x, over: def_in(block: b, kind: k, n: n, idx: x) and x < ui)
   end
 
@@ -466,8 +352,9 @@ defmodule Argus.Test.Twin.DefUse do
 
   rule bout(block: b, kind: k, n: n, d: d) do
     gen(block: b, kind: k, n: n, idx: x)
-    p_instr(id: b, func: f)
-    p_instr(id: d, func: f, idx: x)
+    instr(id: b, func: f)
+    instr(id: d, func: f)
+    instr_index(id: d, index: x)
   end
 
   rule bout(block: b, kind: k, n: n, d: d) do
@@ -486,8 +373,9 @@ defmodule Argus.Test.Twin.DefUse do
 
   rule reach_use(u: u, kind: k, n: n, d: d) do
     local(u: u, kind: k, n: n, idx: x)
-    p_instr(id: u, func: f)
-    p_instr(id: d, func: f, idx: x)
+    instr(id: u, func: f)
+    instr(id: d, func: f)
+    instr_index(id: d, index: x)
   end
 
   rule reach_use(u: u, kind: k, n: n, d: d) do
@@ -502,9 +390,9 @@ defmodule Argus.Test.Twin.DefUse do
   relation pout(block: symbol, n: number, param: number)
 
   rule pin(e, k, k) do
-    p_instr(id: fi, func: f, op: "func_info")
+    instr(id: fi, func: f, op: "func_info")
     follows(fi, e)
-    p_function(func: f, arity: a)
+    function(func: f, arity: a)
     k = range(0, a)
   end
 
@@ -542,10 +430,7 @@ defmodule Argus.Test.Twin.Dom do
 
   relation entry(func: symbol, block: symbol)
 
-  rule entry(f, e) do
-    p_entry(f, l)
-    label_at(f, l, e)
-  end
+  rule entry(f, e), do: function_start(f, e)
 
   @doc "A block the entry reaches, with its function."
   relation reach(func: symbol, block: symbol)

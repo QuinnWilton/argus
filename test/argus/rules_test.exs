@@ -20,13 +20,15 @@ defmodule Argus.RulesTest do
   end
 
   describe "the entries" do
-    test "are the built-in analyses' programs and the stages'" do
+    test "are the built-in analyses' programs, the stages' and the core program's" do
       analyses = for mod <- Analysis.builtin_analysis_modules(), do: mod.rules_file()
 
       stages = Enum.flat_map(Argus.Staged.stages(), &Argus.Staged.program_files/1)
 
       assert Enum.sort(Enum.map(Argus.Rules.entries(), &Argus.Rules.path/1)) ==
-               Enum.sort(analyses ++ stages)
+               Enum.sort(analyses ++ stages ++ [Argus.Core.program_file()])
+
+      assert Argus.Rules.path(Argus.Rules.core()) == Argus.Core.program_file()
     end
 
     test "each have a program module the build checks" do
