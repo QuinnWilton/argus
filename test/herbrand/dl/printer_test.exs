@@ -250,6 +250,28 @@ defmodule Herbrand.Dl.PrinterTest do
              """
     end
 
+    test "a sum, a least and a greatest over a body, and a count over several literals" do
+      assert rules("""
+             out(a, b) :-
+               edge(a, b),
+               first = min m : { edge(a, m), m >= b },
+               last = max m : edge(a, m),
+               total = sum m : { edge(a, m), one(m) },
+               n = count : { edge(a, m), m != b },
+               first < last, total > n.
+             """) == """
+             rule out(a, b) do
+               edge(a, b)
+               first = min(m, over: edge(a, m) and m >= b)
+               last = max(m, over: edge(a, m))
+               total = sum(m, over: edge(a, m) and one(m))
+               n = count(edge(a, m) and m != b)
+               first < last
+               total > n
+             end\
+             """
+    end
+
     test "disjunctions: conjunctions inside, an equality inside, one nested, one in a group" do
       assert rules("""
              out(a, b) :-
@@ -392,8 +414,6 @@ defmodule Herbrand.Dl.PrinterTest do
 
     test "what the surface does not spell is refused by name" do
       for {body, message} <- [
-            {"n = sum x : edge(x, _)", "no spelling for this Aggregate"},
-            {"n = count : { edge(x, _), one(x) }", "no spelling for this Aggregate"},
             {"n = 4 / 2", "no spelling for this BinOp"},
             {"n = 1.5", "no spelling for this Float"}
           ] do

@@ -1029,6 +1029,17 @@ defmodule Herbrand.Dl.Printer do
   defp expr(%IR.Aggregate{op: :count, target: nil, body: [%IR.Atom{} = atom]}, _floor, ctx, line),
     do: ["count(", atom(atom, ctx, line), ")"]
 
+  # An aggregate over a body of several literals, and a sum, a least or
+  # a greatest, as a rule module writes them: `count(a and b)`,
+  # `min(x, over: a and x > 0)`.
+  defp expr(%IR.Aggregate{op: :count, target: nil, body: [_, _ | _] = body}, _floor, ctx, line),
+    do: ["count(", over(body, ctx, line), ")"]
+
+  defp expr(%IR.Aggregate{op: op, target: target, body: [_ | _] = body}, _floor, ctx, line)
+       when op in [:sum, :min, :max] and target != nil do
+    [Atom.to_string(op), "(", expr(target, 0, ctx, line), ", over: ", over(body, ctx, line), ")"]
+  end
+
   defp expr(%IR.Cast{expr: inner, type: type}, _floor, ctx, line),
     do: ["as(", expr(inner, 0, ctx, line), ", ", type(type, ctx, line), ")"]
 
@@ -1036,6 +1047,9 @@ defmodule Herbrand.Dl.Printer do
     what = struct |> Module.split() |> List.last()
     fail(ctx.file, line, "the surface has no spelling for this #{what} yet")
   end
+
+  defp over(body, ctx, line),
+    do: Enum.map_intersperse(body, " and ", &literal(&1, :group, ctx, line))
 
   defp grouped(text, strength, floor), do: if(strength < floor, do: ["(", text, ")"], else: text)
 
