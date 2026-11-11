@@ -60,11 +60,26 @@ defmodule Herbrand.Pass.Range do
 
   ## What asks for a range
 
-  The ends are computed by the least of the rule that gives them a
-  value: for each variable an end reads, the first literal that binds
-  it, and every test of what those bind. A relation of more ends than
-  the rule ever joins costs rows of the range's relation and changes
-  no answer: the rule still reads the range by the ends it has.
+  The ends are asked for by a part of the rule: for each variable an
+  end reads, the first literal that binds it; then every other atom
+  that shares a variable with what is taken, and with those in turn;
+  and every test of what all of these bind. So a rule that reads an
+  end from a wide relation and says of the same row that it is one of
+  a few asks for the few.
+
+  Any part of a rule's body asks for at least the ends the whole body
+  joins, since a conjunction with fewer literals holds for no fewer
+  bindings, and a relation of more ends than the rule ever joins costs
+  rows of the range's relation and changes no answer: the rule still
+  reads the range by the ends it has. A negation or an aggregate among
+  the tests is of a relation the rule's head is already above, and the
+  range's relations are read by this rule alone, so the demand stands
+  where the rule could.
+
+  An atom that only narrows is left out where its relation is derived
+  from the rule's own head, or is another range's of this rule: the
+  demand of a rule outside a recursion then stays outside it. An atom
+  that binds an end is taken whatever derives it.
 
   An engine joins on a column, not on a computed value, so ends that
   are computed (`range(0, strlen(text))`) are derived once more into
@@ -185,7 +200,8 @@ defmodule Herbrand.Pass.Range do
     ctx = %{
       relations:
         for(%IR.Relation{name: name} = r <- statements, into: %{}, do: {String.downcase(name), r}),
-      schema: Schema.new(program)
+      schema: Schema.new(program),
+      read_by: read_by(statements)
     }
 
     {statements, state} =
@@ -224,7 +240,16 @@ defmodule Herbrand.Pass.Range do
         # A range lowered before this one is an atom of a relation made here.
         ctx = %{ctx | relations: Map.merge(ctx.relations, state.made)}
         types = types(rule.heads, rest, ctx)
-        site = %{n: state.next, var: var, low: low, high: high, rest: rest}
+        tied = tied(rule.heads, ctx.read_by)
+
+        # An atom that may narrow what asks for the range: one of a
+        # relation the program declares, derived apart from the head.
+        apart? = fn relation ->
+          key = String.downcase(relation)
+          not is_map_key(state.made, key) and not is_map_key(tied, key)
+        end
+
+        site = %{n: state.next, var: var, low: low, high: high, rest: rest, apart?: apart?}
         {made, atoms, state} = site(site, types, %{state | next: state.next + 1}, ctx)
 
         relations =
@@ -403,13 +428,14 @@ defmodule Herbrand.Pass.Range do
     for %IR.Atom{args: args} <- body, arg <- args, name <- vars(arg), into: %{}, do: {name, true}
   end
 
-  # The least of the rule's other literals that gives `needed` values,
+  # The part of the rule's other literals that gives `needed` values,
   # and the variables those values are computed from that an atom holds
   # (the keys a rule joins the ends on). For each variable the first
-  # literal that binds it is taken, whatever that reads in turn, and
-  # then every test of what those bind. Nothing that reads the range's
-  # own number is taken, nor anything computed from it.
-  defp slice(%{rest: rest, var: var}, needed) do
+  # literal that binds it is taken, whatever that reads in turn, then
+  # the atoms joined to those (`joined/3`), and then every test of what
+  # all of them bind. Nothing that reads the range's own number is
+  # taken, nor anything computed from it.
+  defp slice(%{rest: rest, var: var, apart?: apart?}, needed) do
     # Where an atom gives the range's variable its value the range only
     # tests it, and nothing is computed from the range.
     usable =
@@ -421,7 +447,10 @@ defmodule Herbrand.Pass.Range do
         |> settle_usable([var])
       end
 
-    found = bind(Enum.uniq(needed), usable, %{taken: [], bound: %{}, keys: []})
+    found =
+      Enum.uniq(needed)
+      |> bind(usable, %{taken: [], bound: %{}, keys: []})
+      |> joined(usable, apart?)
 
     tests =
       for literal <- usable,
@@ -432,6 +461,81 @@ defmodule Herbrand.Pass.Range do
 
     {Enum.filter(usable, &(&1 in found.taken or &1 in tests)), Enum.reverse(found.keys)}
   end
+
+  # The atoms that share a variable with what is taken, and with each
+  # other in turn: the rule joins them to the ends, so fewer ends are
+  # asked for with them than without. Only an atom of a relation
+  # derived apart from the rule's head is taken (`apart?`), which keeps
+  # what asks for the range out of a recursion the ends are not in.
+  defp joined(found, usable, apart?) do
+    more =
+      Enum.filter(usable, fn
+        %IR.Atom{relation: relation, args: args} = atom ->
+          atom not in found.taken and apart?.(relation) and
+            Enum.any?(args, fn arg -> Enum.any?(vars(arg), &is_map_key(found.bound, &1)) end)
+
+        _other ->
+          false
+      end)
+
+    case more do
+      [] ->
+        found
+
+      more ->
+        bound =
+          for atom <- more, name <- literal_vars(atom), reduce: found.bound do
+            bound -> Map.put_new(bound, name, :atom)
+          end
+
+        joined(%{found | taken: more ++ found.taken, bound: bound}, usable, apart?)
+    end
+  end
+
+  # The relations that are derived from each relation: those a rule
+  # with it in its body gives rows, by each relation's name in lower
+  # case.
+  defp read_by(statements) do
+    for %IR.Rule{heads: heads, body: body} <- statements,
+        read <- Enum.uniq(Enum.flat_map(body, &relations_read/1)),
+        %IR.Atom{relation: head} <- heads,
+        reduce: %{} do
+      read_by ->
+        Map.update(read_by, read, [String.downcase(head)], &[String.downcase(head) | &1])
+    end
+  end
+
+  # The relations whose rows depend on a rule's heads, the heads' own
+  # included.
+  defp tied(heads, read_by) do
+    heads = for %IR.Atom{relation: relation} <- heads, do: String.downcase(relation)
+    reach(heads, read_by, %{})
+  end
+
+  defp reach([], _read_by, seen), do: seen
+
+  defp reach([relation | rest], read_by, seen) when is_map_key(seen, relation),
+    do: reach(rest, read_by, seen)
+
+  defp reach([relation | rest], read_by, seen),
+    do: reach(Map.get(read_by, relation, []) ++ rest, read_by, Map.put(seen, relation, true))
+
+  # Every relation a literal reads, negated or inside an aggregate too.
+  defp relations_read(%IR.Atom{relation: relation, args: args}),
+    do: [String.downcase(relation) | Enum.flat_map(args, &relations_in/1)]
+
+  defp relations_read(%IR.Not{literal: literal}), do: relations_read(literal)
+
+  defp relations_read(%IR.Or{alternatives: alternatives}),
+    do: alternatives |> Enum.concat() |> Enum.flat_map(&relations_read/1)
+
+  defp relations_read(%{left: left, right: right}),
+    do: relations_in(left) ++ relations_in(right)
+
+  defp relations_in(%IR.Aggregate{target: target, body: body}),
+    do: if(target, do: relations_in(target), else: []) ++ Enum.flat_map(body, &relations_read/1)
+
+  defp relations_in(value), do: value |> IR.parts() |> Enum.flat_map(&relations_in/1)
 
   # A value computed from the range's number is none the demand can read.
   defp settle_usable(usable, dependent) do
