@@ -2,7 +2,7 @@ defmodule Argus.Relations.SemanticsTest do
   use ExUnit.Case, async: true
 
   alias Argus.Relations.Semantics
-  alias Herbrand.IR
+  alias Herbrand.{Check, Diagnostic, IR, Link}
 
   defp facts do
     for %IR.Fact{relation: relation, args: args} <- Semantics.__herbrand__(:ir).statements,
@@ -10,6 +10,13 @@ defmodule Argus.Relations.SemanticsTest do
   end
 
   defp rows(relation), do: for({^relation, row} <- facts(), do: row)
+
+  # A table has no output of its own: it is checked inside a program
+  # that reads it, the rules that specify `Argus.Instr`.
+  test "a program that reads the table checks" do
+    program = Link.link!(Argus.Test.Twin.Flow)
+    assert Enum.filter(Check.check(program), &Diagnostic.error?/1) == []
+  end
 
   test "every form a fact reads is a form of the table" do
     forms = MapSet.new(rows("sem_form"), fn [form] -> form end)
