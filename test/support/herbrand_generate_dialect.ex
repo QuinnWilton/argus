@@ -306,10 +306,20 @@ defmodule Herbrand.Test.GenerateDialect do
         if type == :f64, do: float_rule(ctx, st), else: int_rule(ctx, st)
       end)
 
-    statements =
-      [decl(name, type), %IR.Output{relation: name}] ++ Enum.flat_map(rules, & &1.rules)
+    small? = Enum.all?(rules, & &1.small?)
 
-    source = %{name: name, type: type, small?: Enum.all?(rules, & &1.small?)}
+    # A rule that ranges over its own relation's rows ranges over what
+    # the relation's other rules give too: beside one that is not small
+    # (`1 bshl y`) it would ask for a row for every number below `2^31`,
+    # so there the relation keeps the rule's base and not its step.
+    rules =
+      Enum.flat_map(rules, fn rule ->
+        if small?, do: rule.rules, else: Map.get(rule, :unranged, rule.rules)
+      end)
+
+    statements = [decl(name, type), %IR.Output{relation: name}] ++ rules
+
+    source = %{name: name, type: type, small?: small?}
     {%{statements: statements, source: source}, st}
   end
 
@@ -478,7 +488,9 @@ defmodule Herbrand.Test.GenerateDialect do
   end
 
   # A relation that reads itself, through a range or an inline relation:
-  # every number it reaches is between ones its sources hold.
+  # every number it reaches is between ones its sources hold, where its
+  # other rules are small. `unranged` is the rule without the step, for
+  # a relation whose other rules are not.
   defp recursive(ctx, st) do
     {source, st} = one_of(st, small(ctx))
     {x, y, z} = {v("x"), v("y"), v("z")}
@@ -495,7 +507,7 @@ defmodule Herbrand.Test.GenerateDialect do
       end
 
     rule = %IR.Rule{heads: [atom(ctx.name, [x, z])], body: step}
-    {%{rules: [base, rule], small?: true}, st}
+    {%{rules: [base, rule], unranged: [base], small?: true}, st}
   end
 
   # An inline relation read where its reader binds both columns.

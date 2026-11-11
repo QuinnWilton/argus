@@ -140,6 +140,34 @@ defmodule Herbrand.DialectPropertyTest do
            end) > 60
   end
 
+  # Seed 967322 drew this program (shrunk here): `r3` had the rule
+  # `r3(x, 1 bshl y) :- r0(x, y)` beside one that ranged over `r3`'s own
+  # rows, so the program asked for every number from `-2^31` to zero.
+  @tag timeout: 30_000
+  test "a relation that ranges over its own rows holds no rule that is not small" do
+    choices =
+      [64, 174, 0, 0, 0, 0, 0, 0, 0, 0, 0, 74, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 230, 0] ++
+        [0, 0, 0, 69, 0, 181, 65, 0, 201, 0, 0, 0, 122, 0, 0, 188, 0, 0, 0, 0, 71, 75] ++
+        [0, 0, 0, 149, 0, 115, 244, 65, 176, 35]
+
+    %{program: program, inputs: inputs} = GenerateDialect.build(choices)
+
+    shifted =
+      for %IR.Rule{heads: [%IR.Atom{relation: name, args: [_, %IR.BinOp{op: :bshl}]}]} <-
+            program.statements,
+          do: name
+
+    assert shifted != []
+
+    for %IR.Rule{heads: [%IR.Atom{relation: name}], body: body} <- program.statements,
+        name in shifted do
+      refute Enum.any?(IR.body_references(body), fn {_how, read} -> read == name end)
+    end
+
+    assert {:ok, rows} = Engines.reference(program, inputs)
+    assert rows |> Map.values() |> Enum.map(&length/1) |> Enum.sum() < 1_000
+  end
+
   property "a generated program checks, and lowered it checks and holds no range and no inline relation" do
     check all(%{program: program} <- GenerateDialect.program(), max_runs: runs(100)) do
       assert errors(program) == [], show(program)
