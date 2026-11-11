@@ -38,7 +38,8 @@ defmodule Herbrand.Pass.Inline do
   A column the rule computes (`known(size, value + 1)`) is an equality
   of the atom's argument with the value. A relation of several rules
   makes a rule of its reader for each, and so do several inline atoms
-  for each choice among them.
+  for each choice among them. A rule whose head holds a constant where
+  the atom holds another is no rule of the reader at all.
 
   ## What is not written in
 
@@ -264,8 +265,12 @@ defmodule Herbrand.Pass.Inline do
 
         {alternatives, inner} =
           Enum.flat_map_reduce(rules, inner, fn {head, body}, state ->
-            {literals, state} = instance(args, head, body, state)
-            alternatives(literals, [], path, env, state)
+            case instance(args, head, body, state) do
+              # A rule whose head holds another constant than the atom
+              # asks for is no way the atom holds.
+              {:never, state} -> {[], state}
+              {literals, state} -> alternatives(literals, [], path, env, state)
+            end
           end)
 
         {alternatives, %{inner | stack: state.stack}}
@@ -330,12 +335,28 @@ defmodule Herbrand.Pass.Inline do
         {Map.put(renamed, var, %IR.Var{name: name}), state}
       end)
 
-    equalities =
-      for {arg, value} <- Enum.reverse(equalities),
-          do: %IR.Compare{op: :eq, left: arg, right: replace(value, renamed)}
+    equalities = for {arg, value} <- Enum.reverse(equalities), do: {arg, replace(value, renamed)}
 
-    {equalities ++ Enum.reverse(guards) ++ Enum.map(body, &replace_literal(&1, renamed)), state}
+    if Enum.any?(equalities, &(constants(&1) == :differ)) do
+      {:never, state}
+    else
+      # Two constants that are one say nothing.
+      equalities =
+        for {arg, value} = pair <- equalities,
+            constants(pair) != :same,
+            do: %IR.Compare{op: :eq, left: arg, right: value}
+
+      {equalities ++ Enum.reverse(guards) ++ Enum.map(body, &replace_literal(&1, renamed)), state}
+    end
   end
+
+  # Whether an argument and a head's value are two constants, and then
+  # whether they are one: decided here for integers, strings and
+  # booleans, which are written one way.
+  defp constants({%struct{value: a}, %struct{value: b}}) when struct in [IR.Int, IR.Str, IR.Bool],
+    do: if(a == b, do: :same, else: :differ)
+
+  defp constants(_pair), do: :open
 
   # A name no variable of the reader has, and none given out before.
   defp fresh(var, n, state) do
