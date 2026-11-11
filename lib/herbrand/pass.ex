@@ -38,8 +38,7 @@ defmodule Herbrand.Pass do
   Lowering union values and lists takes options, how ids are computed
   (`t:Herbrand.Pass.Constructors.option/0`), and has a second half: the
   lowered program answers ids, which `Herbrand.Values.decode/2` reads
-  back as values with what `Herbrand.Pass.Constructors.boundary/2`
-  says of the program.
+  back as values with what `boundary/3` says of the program.
 
   A pass is given a program `Herbrand.Check` accepts, and the program it
   gives back is one too. The checker reads the program as written, so
@@ -194,23 +193,50 @@ defmodule Herbrand.Pass do
     passes = needed(program, held)
 
     bound =
-      if Constructors in passes do
-        # The constructor pass reads the program the passes before it
-        # leave, and counts by the names that one has.
-        before =
-          Enum.reduce(passes -- [Constructors], program, fn pass, program ->
-            {lowered, _sources} = run(pass, program, opts, held)
-            lowered
-          end)
-
-        Constructors.bounded(before, relation, opts)
-      end
+      if Constructors in passes,
+        do:
+          program
+          |> before_constructors(passes, opts, held)
+          |> Constructors.bounded(relation, opts)
 
     cond do
       bound != nil -> {:bound, bound}
       Witness in passes -> {:limit, Witness.limited(program, relation)}
       true -> {:limit, relation}
     end
+  end
+
+  @doc """
+  What reads the lowered program's answer back as the values of the
+  program as written (`Herbrand.Values.decode/2`), or `nil` when
+  lowering leaves the program's values to the engine: for an engine
+  that holds them, and for a program with no union or list type.
+
+  `engine` and `opts` are those the program was lowered with (`lower/3`).
+  """
+  @spec boundary(IR.Program.t(), engine() | [feature()], [Constructors.option()]) ::
+          Herbrand.Values.Boundary.t() | nil
+  def boundary(program, engine \\ :flowlog, opts \\ [])
+
+  def boundary(program, engine, opts) when is_atom(engine),
+    do: boundary(program, features(engine), opts)
+
+  def boundary(%IR.Program{} = program, held, opts) when is_list(held) do
+    passes = needed(program, held)
+
+    if Constructors in passes,
+      do: program |> before_constructors(passes, opts, held) |> Constructors.boundary(opts)
+  end
+
+  # The constructor pass reads the program the passes before it leave:
+  # an inline relation's rule written into its reader, where the reader
+  # says what types its values are of, and each relation under the name
+  # it has by then.
+  defp before_constructors(program, passes, opts, held) do
+    Enum.reduce(passes -- [Constructors], program, fn pass, program ->
+      {lowered, _sources} = run(pass, program, opts, held)
+      lowered
+    end)
   end
 
   @doc """

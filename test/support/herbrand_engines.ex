@@ -12,7 +12,6 @@ defmodule Herbrand.Test.Engines do
   alias Herbrand.Dl.Parser
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
-  alias Herbrand.Pass.Constructors
   alias Herbrand.Program
   alias Herbrand.Reference
   alias Herbrand.Reference.Value
@@ -83,18 +82,16 @@ defmodule Herbrand.Test.Engines do
 
   @doc """
   The program lowered for FlowLog, with what reads its answer back
-  (`Herbrand.Pass.Constructors.boundary/2`; `nil` for a program with no
-  union or list type). `values` are the constructor pass's options. A
+  (`Herbrand.Pass.boundary/3`; `nil` for a program with no union or
+  list type). `values` are the constructor pass's options. A
   program the pass refuses (an input that holds a value) is
   `{:error, {:unlowered, message}}`.
   """
   @spec lowered(IR.Program.t(), keyword()) ::
           {:ok, IR.Program.t(), Herbrand.Values.Boundary.t() | nil} | {:error, term()}
   def lowered(%IR.Program{} = program, values \\ []) do
-    boundary =
-      if Constructors.used?(program), do: Constructors.boundary(program, values)
-
-    {:ok, Herbrand.Pass.lower(program, :flowlog, values), boundary}
+    {:ok, Herbrand.Pass.lower(program, :flowlog, values),
+     Herbrand.Pass.boundary(program, :flowlog, values)}
   rescue
     error in ArgumentError -> {:error, {:unlowered, Exception.message(error)}}
   end

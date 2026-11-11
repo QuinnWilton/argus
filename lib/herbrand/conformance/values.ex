@@ -821,6 +821,61 @@ defmodule Herbrand.Conformance.Values do
     output back
   end
 
+  defmodule Read do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Values.Base
+
+    type sized :: record(n: number, names: names)
+    type held :: whole(sized: sized) | none()
+
+    relation named(held: held, size: number), inline: true
+
+    # Nothing in these rules binds `held`: the reader gives it, and its
+    # column says which types the term's variables are of.
+    rule named(held, 0) do
+      held = {:whole, {_, names}}
+      names = []
+    end
+
+    rule named(held, size) do
+      held = {:whole, {size, names}}
+      names != []
+    end
+
+    relation bare(sized: sized, size: number), inline: true
+
+    # A record of the head's column, with no constructor to say its type.
+    rule bare(sized, size) do
+      sized = {size, []}
+      size > 1
+    end
+
+    relation holds(held: held)
+    relation sized(size: number)
+    relation alone(size: number)
+
+    rule alone(size) do
+      holds({:whole, sized})
+      bare(sized, size)
+    end
+
+    output alone
+
+    rule holds({:whole, {x, []}}), do: n(x)
+    rule holds({:whole, {x, [y]}}), do: edge(y, _) and n(x)
+    rule holds({:none}), do: n(_)
+
+    rule sized(size) do
+      holds(held)
+      named(held, size)
+    end
+
+    output sized
+    output holds
+  end
+
   defp c(name, rules, features, module, inputs, expect, pins \\ %{}) do
     %Case{
       name: name,
@@ -1173,6 +1228,25 @@ defmodule Herbrand.Conformance.Values do
          %{
            "both" => [[1], [2], [101], [102]],
            "one.wrapped" => [[{:circle, 1}], [{:circle, 2}]]
+         }}
+      ),
+      c(
+        "an inline rule takes apart a value its reader gives, at the type of its head's column",
+        ~w[inline.reader match.term],
+        [:inline, :lists, :tuple],
+        Read,
+        %{"n" => [[1], [2]], "edge" => [["a", "b"]]},
+        {:ok,
+         %{
+           "sized" => [[0], [1], [2]],
+           "alone" => [[2]],
+           "holds" => [
+             [{:none}],
+             [{:whole, {1, []}}],
+             [{:whole, {1, ["a"]}}],
+             [{:whole, {2, []}}],
+             [{:whole, {2, ["a"]}}]
+           ]
          }}
       ),
       c(
