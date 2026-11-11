@@ -67,8 +67,7 @@ defmodule Argus.Pipeline do
           timeout: timeout(),
           trace_imprecision: boolean(),
           format: :raw | :typed,
-          specs_source: Argus.Specs.Source.t(),
-          core: boolean()
+          specs_source: Argus.Specs.Source.t()
         ]
 
   @type run_opts :: [
@@ -77,8 +76,7 @@ defmodule Argus.Pipeline do
           extractors: [module()],
           timeout: timeout(),
           trace_imprecision: boolean(),
-          relations: :all | [atom()] | {:except, [atom()]},
-          core: boolean()
+          relations: :all | [atom()] | {:except, [atom()]}
         ]
 
   @default_timeout 120_000
@@ -145,11 +143,6 @@ defmodule Argus.Pipeline do
   Each module's rows are written as its extraction completes, module by
   module in input order (see "Producers" above); an extractor named
   twice in `extractors:` runs once.
-
-  `core:` says whether the core program writes the relations it
-  publishes, in the base's rows, or the emitter does (`Argus.Core`,
-  "The switch"; default `Argus.Core.enabled?/0`). `extract/2` and
-  `extract_module/2` take it too.
   """
   @spec run(
           modules :: [Disassemble.module_input()],
@@ -184,7 +177,7 @@ defmodule Argus.Pipeline do
         |> extract_stream(
           opts,
           memo,
-          %{base: true, keep: false, in_process: in_process?(opts), core: core?(opts)},
+          %{base: true, keep: false, in_process: in_process?(opts)},
           shape
         )
         |> Enum.reduce_while({:ok, Writer.new(output_dir, written)}, fn
@@ -261,7 +254,7 @@ defmodule Argus.Pipeline do
         try do
           paths
           |> Enum.map(&{&1, nil})
-          |> extract_stream(opts, memo, %{base: true, keep: false, core: core?(opts)}, shape)
+          |> extract_stream(opts, memo, %{base: true, keep: false}, shape)
           |> Enum.reduce(%{}, fn
             {status, module_facts}, acc when status in [:ok, :lost] ->
               merge_facts(acc, module_facts)
@@ -337,8 +330,7 @@ defmodule Argus.Pipeline do
     how = %{
       base: MapSet.member?(selected, :base),
       keep: Keyword.get(opts, :keep_base, false),
-      in_process: in_process?(opts),
-      core: core?(opts)
+      in_process: in_process?(opts)
     }
 
     kept = if how.base, do: nil, else: Keyword.get(opts, :base)
@@ -398,8 +390,7 @@ defmodule Argus.Pipeline do
       keep: Keyword.get(opts, :keep_base, false),
       kept: if(base?, do: nil, else: Keyword.get(opts, :base)),
       on_prepared: Keyword.get(opts, :on_prepared),
-      in_process: in_process?(opts),
-      core: core?(opts)
+      in_process: in_process?(opts)
     }
 
     written = Writer.written(Keyword.get(opts, :relations, :all))
@@ -464,12 +455,6 @@ defmodule Argus.Pipeline do
   end
 
   defp tracing?(opts), do: Keyword.get(opts, :trace_imprecision, false)
-
-  # Whether the core program derives its relations here (`core:`,
-  # default `Argus.Core.enabled?/0`). The query graph says false: it
-  # solves the program for a module, where this is asked for one
-  # function at a time.
-  defp core?(opts), do: Keyword.get_lazy(opts, :core, &Argus.Core.enabled?/0)
 
   # Whether `relations:` asks for the rows of a relation only passes in
   # the VM read (`Argus.Schema.in_process_only/0`): the emitter writes
@@ -626,15 +611,7 @@ defmodule Argus.Pipeline do
     case Reads.track(fn -> module_base(path, extractors, memo, how) end) do
       {{:ok, data, derive, kept}, module_reads} ->
         produced = run_extractors(data, extractors)
-
-        {base, base_reads} =
-          Reads.track(fn ->
-            cond do
-              not how.base -> %{}
-              Map.get(how, :core, false) -> with_core(derive.(), data)
-              true -> derive.()
-            end
-          end)
+        {base, base_reads} = Reads.track(fn -> if how.base, do: derive.(), else: %{} end)
 
         reads =
           Map.new([
@@ -653,35 +630,6 @@ defmodule Argus.Pipeline do
 
       {{:error, _} = error, _module_reads} ->
         error
-    end
-  end
-
-  # The base's rows with the core program's relations as the core
-  # program derives them (`Argus.Core`), which is whose they are. The
-  # emitter still computes them, for the passes in the VM that read a
-  # module's calls and for a module the program is not solved for: one
-  # past the program's budget keeps the emitter's rows, and says so in a
-  # row of `extraction_error`. An engine that cannot run at all is the
-  # module's failure, as any step's is. Modules extracted side by side
-  # share an engine (`Argus.Core.solve_shared/1`).
-  defp with_core(base, data) do
-    functions = Enum.map(data.functions, &Transcript.Function.from_disassembled(data.module, &1))
-
-    case Argus.Core.solve_shared(Argus.Core.request(data.module, functions)) do
-      {:ok, rows} ->
-        derived =
-          for {relation, bytes} <- rows, bytes != "", into: %{} do
-            {relation, bytes |> Argus.Tsv.decode() |> Enum.reverse()}
-          end
-
-        base |> Map.drop(Argus.Core.published()) |> Map.merge(derived)
-
-      {:error, {:limitsize, _relation, _rows, _limit} = reason} ->
-        refusal = Argus.Core.refusal_rows(data.module, reason)
-        merge_facts(base, Map.new(refusal, fn {r, bytes} -> {r, Argus.Tsv.decode(bytes)} end))
-
-      {:error, reason} ->
-        raise "the core program could not be solved: " <> Argus.Core.describe(reason)
     end
   end
 

@@ -5,7 +5,7 @@ defmodule Argus.Graph.FunctionPack do
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],
     around: {Argus.Graph.Reads, :around}
 
-  alias Argus.Graph.{Functions, ModuleTrace, Pack}
+  alias Argus.Graph.{ModuleTrace, Pack}
   alias Roux.Runtime, as: R
 
   defquery :module_facts,
@@ -55,14 +55,7 @@ defmodule Argus.Graph.FunctionPack do
     with {:ok, beam} <- R.query(db, :module_beam, module) do
       name = R.query(db, :module_name, module)
       producers = R.query(db, :producer_code, :all)
-
-      # A module's facts with the core stage on are another value than
-      # with it off, whoever wrote which relation.
-      identity =
-        if Functions.core_stage?(db),
-          do: {beam.hash, name, kind, R.code_version(), producers, :core_stage},
-          else: {beam.hash, name, kind, R.code_version(), producers}
-
+      identity = {beam.hash, name, kind, R.code_version(), producers}
       ModuleTrace.fetch(db, module, kind, identity, token, fn -> rebuild(db, module, kind) end)
     else
       :external -> {:error, {:external, module}}
@@ -152,17 +145,7 @@ defmodule Argus.Graph.FunctionPack do
                 {producer, Map.drop(rows, in_process)}
               end
 
-            # What the core program derives stands where the base's rows
-            # of the same relations stood.
-            core =
-              if Functions.core_stage?(db) do
-                {:ok, rows} = R.query(db, :extraction_core, module)
-                [{:core, rows}]
-              else
-                []
-              end
-
-            [{:base, base} | core ++ producers]
+            [{:base, base} | producers]
         end
 
       {:ok, segments}
