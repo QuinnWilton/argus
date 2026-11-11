@@ -1,0 +1,117 @@
+defmodule Herbrand.Test.Answers do
+  @moduledoc """
+  The reference engine's answers in the shape tests compare, and the
+  steps between a program as written and the program an engine is given,
+  one at a time, for tests that hold a step to the reference engine.
+
+  An answer is `Herbrand.Reference.solve/3`'s and
+  `Herbrand.FlowLog.answer/2`'s, made comparable across engines
+  (`comparable/1`): `{:ok, rows}`, `{:limit, %{relation:, limit:}}`,
+  `{:bound, type}`, `{:collision, type}` or `{:error, reason}`.
+
+  Nothing here needs an engine but the reference.
+  """
+
+  alias Herbrand.Dl.Parser
+  alias Herbrand.IR
+  alias Herbrand.Reference
+  alias Herbrand.Values
+
+  @type answer ::
+          {:ok, Reference.rows()}
+          | {:limit, %{relation: String.t(), limit: non_neg_integer()}}
+          | {:bound, String.t()}
+          | {:collision, String.t()}
+          | {:error, term()}
+
+  @doc "The program a text spells."
+  @spec parse(String.t()) :: IR.Program.t()
+  def parse(text), do: Parser.parse_string!(text).program
+
+  @doc "The reference engine's answer (`Herbrand.Reference.solve/3`), comparable."
+  @spec reference(IR.Program.t(), Reference.rows(), [Reference.option()]) :: answer()
+  def reference(%IR.Program{} = program, inputs, opts \\ []),
+    do: program |> Reference.solve(inputs, opts) |> comparable()
+
+  @doc """
+  An engine's answer as two engines can be held to each other on it. How
+  many rows a relation held when a solve stopped at its limit is each
+  engine's own, so it is left out, and the reference engine's error is
+  its kind.
+  """
+  @spec comparable(Herbrand.FlowLog.answer() | {:error, Reference.Error.t()}) :: answer()
+  def comparable({:limit, %{relation: relation, limit: limit}}),
+    do: {:limit, %{relation: relation, limit: limit}}
+
+  def comparable({:error, %Reference.Error{kind: kind}}), do: {:error, kind}
+  def comparable(answer), do: answer
+
+  @doc """
+  The program lowered for FlowLog, with what reads its answer back
+  (`Herbrand.FlowLog.prepare/2`; the boundary is `nil` for a program
+  with no union or list type). `values` are the constructor pass's
+  options.
+  """
+  @spec lowered(IR.Program.t(), keyword()) ::
+          {:ok, IR.Program.t(), Values.Boundary.t() | nil} | {:error, term()}
+  def lowered(%IR.Program{} = program, values \\ []) do
+    with {:ok, prepared} <- Herbrand.FlowLog.prepare(program, values: values),
+         do: {:ok, prepared.lowered, prepared.boundary}
+  end
+
+  @doc """
+  The written program's inputs as the lowered program's: each value an
+  id, and the constructors' rows beside them
+  (`Herbrand.Values.encode/2`). A given list past its type's bound is
+  the answer `{:bound, type}`.
+  """
+  @spec given(Reference.rows(), Values.Boundary.t() | nil) ::
+          {:ok, Reference.rows()} | {:bound, String.t()}
+  def given(inputs, nil), do: {:ok, inputs}
+  def given(inputs, %Values.Boundary{} = boundary), do: Values.encode(inputs, boundary)
+
+  @doc """
+  An answer of the lowered program as the written program's: ids read
+  back as values (`Herbrand.Values.decode/2`).
+  """
+  @spec decoded(answer(), Values.Boundary.t() | nil) :: answer()
+  def decoded({:ok, rows}, %Values.Boundary{} = boundary), do: Values.decode(rows, boundary)
+  def decoded(answer, _boundary), do: answer
+
+  @doc """
+  An answer of the lowered program as the written program's, where it
+  is a limit reached: the limit is of the relation the written program
+  limits, or is the bound of a type (`Herbrand.Pass.refusal/4`).
+  """
+  @spec written(answer(), IR.Program.t(), keyword()) :: answer()
+  def written({:limit, %{relation: relation} = exceeded}, %IR.Program{} = program, values) do
+    case Herbrand.Pass.refusal(program, relation, :flowlog, values) do
+      {:limit, name} -> {:limit, %{exceeded | relation: name}}
+      {:bound, type} -> {:bound, type}
+    end
+  end
+
+  def written(answer, _program, _values), do: answer
+
+  @doc """
+  The program with every relation an output depends on made an output
+  too, where its columns can be written (no tuple): what two engines
+  agree on is then every relation they compute, not the program's
+  outputs alone. A probe's file is named apart from the program's own.
+  """
+  @spec probed(IR.Program.t()) :: IR.Program.t()
+  def probed(%IR.Program{statements: statements} = program) do
+    plan = Reference.Plan.build(program)
+    outputs = for %IR.Output{relation: name} <- statements, do: String.downcase(name)
+
+    probes =
+      for {key, relation} <- Enum.sort(plan.relations),
+          key not in outputs,
+          Enum.all?(relation.types, &is_atom/1) do
+        file = "probe." <> relation.name <> ".csv"
+        %IR.Output{relation: relation.name, params: [{"filename", file}]}
+      end
+
+    %{program | statements: statements ++ probes}
+  end
+end

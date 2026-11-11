@@ -17,6 +17,7 @@ defmodule Herbrand.PortingSouffleTest do
 
   use ExUnit.Case, async: true
 
+  alias Herbrand.Test.Answers
   alias Herbrand.Test.Engines
   alias Herbrand.Test.PortingRules
 
@@ -63,17 +64,17 @@ defmodule Herbrand.PortingSouffleTest do
 
   test "the reference engine answers Soufflé's rows for the rules as the table spells them",
        %{program: program, inputs: inputs} do
-    assert differences(written(Engines.reference(program, inputs))) == []
+    assert differences(written(Answers.reference(program, inputs))) == []
   end
 
   @tag :flowlog
   test "FlowLog answers Soufflé's rows for the rules as the table spells them",
-       %{program: program, tmp_dir: tmp} do
-    assert differences(written(Engines.flowlog_facts(program, @facts, tmp))) == []
+       %{program: program} do
+    assert differences(written(Engines.flowlog_facts(program, @facts))) == []
   end
 
   test "the same text means something else, row by row", %{program: program, inputs: inputs} do
-    {:ok, ours} = Engines.reference(program, inputs)
+    {:ok, ours} = Answers.reference(program, inputs)
     theirs = saved()
 
     # A count over `_` is of rows there and of what the body names here.

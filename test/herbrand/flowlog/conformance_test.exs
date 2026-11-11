@@ -8,10 +8,8 @@ defmodule Herbrand.FlowLog.ConformanceTest do
   use ExUnit.Case, async: true
 
   alias Herbrand.Conformance
-  alias Herbrand.Test.Engines
 
   @moduletag :flowlog
-  @moduletag :tmp_dir
 
   # What the generic engine holds. A feature a new case needs is run
   # here once it is named here.
@@ -28,7 +26,7 @@ defmodule Herbrand.FlowLog.ConformanceTest do
     solve: &__MODULE__.solve/3
 
   @doc false
-  def solve(program, inputs, %{tmp_dir: dir, case: kase}) do
+  def solve(program, inputs, %{case: kase}) do
     # A solve pinned as one that does not end is given long enough to
     # have ended many times over.
     opts =
@@ -37,10 +35,9 @@ defmodule Herbrand.FlowLog.ConformanceTest do
         _other -> []
       end
 
-    case Engines.flowlog(program, inputs, dir, opts) do
+    case Argus.FlowLog.solve(program, inputs, [engine: :generic, progress: false] ++ opts) do
       {:error, :flowlog_timeout} -> :diverges
-      {:error, reason} -> {:refused, reason}
-      answer -> answer
+      answer -> Conformance.answer(answer)
     end
   end
 

@@ -11,6 +11,7 @@ defmodule Herbrand.FlowLog.NamesTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.FlowLog.Names
   alias Herbrand.IR
+  alias Herbrand.Test.Answers
   alias Herbrand.Test.Engines
   alias Herbrand.Test.Oracle
 
@@ -123,7 +124,7 @@ defmodule Herbrand.FlowLog.NamesTest do
 
     # FlowLog accepts the text and solves another program: the reason
     # the checker refuses the name and does not leave it to the engine.
-    test "FlowLog reads an atom of a relation named `match` as its string test", %{tmp_dir: dir} do
+    test "FlowLog reads an atom of a relation named `match` as its string test" do
       text = """
       .decl s(a: symbol, b: symbol) mutable
       .input s
@@ -154,13 +155,10 @@ defmodule Herbrand.FlowLog.NamesTest do
       assert Emit.emit(meant) == Emit.emit(read)
       inputs = %{"s" => [["a", "a"], ["a", "b"]]}
 
-      assert Engines.reference(meant, inputs, check: false) ==
+      assert Answers.reference(meant, inputs, check: false) ==
                {:ok, %{"out" => [["a", "a"], ["a", "b"]]}}
 
-      path = Path.join(dir, "match.dl")
-      File.write!(path, text)
-
-      assert Engines.flowlog_file(path, meant, inputs, dir, timeout: 30_000) ==
+      assert Engines.flowlog_text(text, meant, inputs, timeout: 30_000) ==
                {:ok, %{"out" => [["a", "a"]]}}
 
       assert "H062" in for(

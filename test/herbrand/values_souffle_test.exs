@@ -16,6 +16,7 @@ defmodule Herbrand.ValuesSouffleTest do
 
   use ExUnit.Case, async: true
 
+  alias Herbrand.Test.Answers
   alias Herbrand.Test.Engines
   alias Herbrand.Test.SpikeRules, as: Rules
 
@@ -66,15 +67,15 @@ defmodule Herbrand.ValuesSouffleTest do
          %{fixture: dir, program: program} do
       n = unquote(n)
       inputs = Engines.inputs(program, Path.join(dir, "in#{n}"))
-      answer = written(Engines.reference(program, inputs))
+      answer = written(Answers.reference(program, inputs))
       assert differences(saved(dir, n), answer) == []
     end
 
     @tag :flowlog
     test "FlowLog answers Soufflé's rows for the lowered rules, on input #{n}",
-         %{fixture: dir, program: program, tmp_dir: tmp} do
+         %{fixture: dir, program: program} do
       n = unquote(n)
-      answer = written(Engines.flowlog_facts(program, Path.join(dir, "in#{n}"), tmp))
+      answer = written(Engines.flowlog_facts(program, Path.join(dir, "in#{n}")))
       assert differences(saved(dir, n), answer) == []
     end
   end

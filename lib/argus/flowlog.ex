@@ -474,6 +474,97 @@ defmodule Argus.FlowLog do
   end
 
   @doc """
+  Solves a Herbrand program once on FlowLog and answers as the program
+  was written (`t:Herbrand.FlowLog.answer/0`): every output's rows,
+  typed and sorted, with ids read back as values, or the limit or bound
+  the solve reached, named as the program names it. It is the answer
+  `Herbrand.Reference.solve/3` gives, from the engine.
+
+  `program` is a linked program (`Herbrand.Link.link!/1`), its IR, or one
+  prepared already (`Herbrand.FlowLog.prepare/2`), which saves lowering
+  it again for each solve. `inputs` is the inputs' rows by relation,
+  typed as the reference engine takes them, or `{:facts, dir}` for a
+  directory that already holds the file of every input the program
+  reads (`mix argus.flowlog facts` writes one).
+
+  ## Options
+
+  Those of `run/3` (`:timeout`, `:workers`, `:profile`), those of
+  `engine/2` (`:engine`), and:
+
+    * `:values` — how union values and lists are lowered to ids
+      (`t:Herbrand.FlowLog.option/0`); ignored for a prepared program,
+      which was lowered with its own.
+  """
+  @spec solve(
+          Herbrand.IR.Program.t() | Herbrand.Link.Linked.t() | Herbrand.FlowLog.Prepared.t(),
+          Herbrand.Reference.rows() | {:facts, Path.t()},
+          keyword()
+        ) :: Herbrand.FlowLog.answer()
+  def solve(program, inputs, opts \\ []) do
+    {prepare, opts} = Keyword.split(opts, [:values])
+
+    with {:ok, prepared} <- prepared(program, prepare) do
+      dir = scratch_dir()
+
+      try do
+        with {:ok, facts} <- solve_facts(prepared, inputs, dir) do
+          path = Path.join(dir, "program.dl")
+          out = Path.join(dir, "out")
+          File.write!(path, prepared.text)
+          File.mkdir_p!(out)
+
+          solved =
+            facts |> run(path, Keyword.put(opts, :output_dir, out)) |> solved(prepared, out)
+
+          Herbrand.FlowLog.answer(prepared, solved)
+        end
+      after
+        File.rm_rf(dir)
+      end
+    end
+  end
+
+  defp prepared(%Herbrand.FlowLog.Prepared{} = prepared, _opts), do: {:ok, prepared}
+  defp prepared(program, opts), do: Herbrand.FlowLog.prepare(program, opts)
+
+  defp solve_facts(_prepared, {:facts, dir}, _scratch) when is_binary(dir), do: {:ok, dir}
+
+  defp solve_facts(prepared, rows, scratch) when is_map(rows) do
+    with {:ok, files} <- Herbrand.FlowLog.inputs(prepared, rows) do
+      dir = Path.join(scratch, "facts")
+      File.mkdir_p!(dir)
+      for {file, rows} <- files, do: File.write!(Path.join(dir, file), Argus.Tsv.encode(rows))
+      {:ok, dir}
+    end
+  end
+
+  # What the engine did, in Herbrand's words (`t:Herbrand.FlowLog.solved/0`).
+  # Every output the manifest names is read, a `.facts` one included, from
+  # the copies `run/3` leaves: it answers the `.csv` ones only, and sorted
+  # as text, which is not the order of typed rows.
+  defp solved({:ok, _csv}, prepared, out) do
+    Enum.reduce_while(prepared.manifest.outputs, {:ok, %{}}, fn %{name: name, file: file},
+                                                                {:ok, files} ->
+      path = Path.join(out, file)
+
+      case Argus.RawFile.read(path) do
+        {:ok, content} ->
+          {:cont, {:ok, Map.put(files, file, Argus.Tsv.decode(content))}}
+
+        {:error, reason} ->
+          {:halt,
+           {:error, %Argus.MissingRelationError{relation: name, path: path, reason: reason}}}
+      end
+    end)
+  end
+
+  defp solved({:error, {:limitsize, relation, rows, limit}}, _prepared, _out),
+    do: {:limit, %{relation: relation, limit: limit, rows: rows}}
+
+  defp solved({:error, _reason} = error, _prepared, _out), do: error
+
+  @doc """
   Starts `built`'s engine (`engine/2`), linked to the caller, as `run/3`
   starts it: with `:workers` threads (default `default_workers/0`),
   logging to the toolchain's log for the program, and profiled into the

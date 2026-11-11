@@ -14,6 +14,7 @@ defmodule Argus.ReferenceAgreementTest do
   use ExUnit.Case, async: true
 
   alias Herbrand.Dl.Parser
+  alias Herbrand.Test.Answers
   alias Herbrand.Test.Engines
 
   @moduletag :flowlog
@@ -47,15 +48,15 @@ defmodule Argus.ReferenceAgreementTest do
   # Each program whose relations differ between the engines over
   # `facts`, with the relations that do, and each the reference engine
   # did not finish within `timeout`.
-  defp disagreements(facts, dir, timeout) do
+  defp disagreements(facts, timeout) do
     programs()
     |> Task.async_stream(
       fn {name, path} ->
-        program = Engines.probed(Parser.parse_file!(path).program)
-        flowlog = Engines.flowlog_facts(program, facts, Path.join(dir, name))
+        program = Answers.probed(Parser.parse_file!(path).program)
+        flowlog = Engines.flowlog_facts(program, facts)
         inputs = Engines.inputs(program, facts)
 
-        reference = Task.async(fn -> Engines.reference(program, inputs, check: false) end)
+        reference = Task.async(fn -> Answers.reference(program, inputs, check: false) end)
 
         case Task.yield(reference, timeout) || Task.shutdown(reference, :brutal_kill) do
           {:ok, ^flowlog} -> []
@@ -89,20 +90,18 @@ defmodule Argus.ReferenceAgreementTest do
     [reference: summary.(reference), flowlog: summary.(flowlog)]
   end
 
-  @tag :tmp_dir
-  test "over fixture modules' facts, every program's relations are the same", %{tmp_dir: dir} do
+  test "over fixture modules' facts, every program's relations are the same" do
     {:ok, facts} = Argus.Analysis.extract_facts(modules(), Argus.Analysis.Catalog.names())
     on_exit(fn -> File.rm_rf(Path.dirname(facts)) end)
 
     assert length(programs()) > length(@stages)
-    assert disagreements(facts, dir, 120_000) == []
+    assert disagreements(facts, 120_000) == []
   end
 
   for facts <- String.split(System.get_env("HERBRAND_FACTS", ""), ":", trim: true) do
-    @tag :tmp_dir
-    test "over #{facts}, every program's relations are the same", %{tmp_dir: dir} do
+    test "over #{facts}, every program's relations are the same" do
       timeout = String.to_integer(System.get_env("HERBRAND_FACTS_TIMEOUT", "300")) * 1_000
-      assert disagreements(unquote(facts), dir, timeout) == []
+      assert disagreements(unquote(facts), timeout) == []
     end
   end
 end

@@ -18,12 +18,9 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
   use ExUnit.Case, async: true
 
   alias Herbrand.Conformance
-  alias Herbrand.FlowLog.Emit
-  alias Herbrand.Test.Engines
 
   @moduletag :flowlog
   @moduletag :parity
-  @moduletag :tmp_dir
   @moduletag timeout: 1_200_000
 
   # What a compiled engine holds: what the generic engine does.
@@ -47,12 +44,14 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
       for {kase, index} <- Enum.with_index(Conformance.cases(@features)),
           not match?({:rejected, _code}, kase.expect),
           into: %{} do
-        case Engines.lowered(Conformance.program(kase)) do
-          {:ok, lowered, boundary} ->
+        case Herbrand.FlowLog.prepare(Conformance.program(kase)) do
+          {:ok, prepared} ->
+            # Named as a solve names it (`Argus.FlowLog.solve/3`), so
+            # that the solve's program is the one built here.
             path = Path.join([dir, Integer.to_string(index), "program.dl"])
             File.mkdir_p!(Path.dirname(path))
-            File.write!(path, Emit.emit(lowered))
-            {kase.name, {path, lowered, boundary}}
+            File.write!(path, prepared.text)
+            {kase.name, {path, prepared}}
 
           {:error, reason} ->
             {kase.name, {:error, reason}}
@@ -61,7 +60,7 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
 
     # A program that fails to build fails its own case, which asks for
     # its engine again.
-    paths = for {_name, {path, _lowered, _boundary}} <- programs, do: path
+    paths = for {_name, {path, _prepared}} <- programs, do: path
     _ = Argus.FlowLog.prebuild(paths, progress: false)
     %{programs: programs}
   end
@@ -72,26 +71,17 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
     solve: &__MODULE__.solve/3
 
   @doc false
-  def solve(program, inputs, %{tmp_dir: dir, programs: programs, case: kase}) do
+  def solve(_program, inputs, %{programs: programs, case: kase}) do
     answer =
       case Map.fetch!(programs, kase.name) do
         {:error, reason} ->
           {:error, reason}
 
-        {path, lowered, boundary} ->
-          with {:ok, inputs} <- Engines.given(inputs, boundary) do
-            path
-            |> Engines.flowlog_file(lowered, inputs, dir, engine: :compiled)
-            |> Engines.decoded(boundary)
-            |> Engines.written(program, [])
-            |> Engines.every_output(program)
-          end
+        {_path, prepared} ->
+          Argus.FlowLog.solve(prepared, inputs, engine: :compiled, progress: false)
       end
 
-    case answer do
-      {:error, reason} -> {:refused, reason}
-      answer -> answer
-    end
+    Conformance.answer(answer)
   end
 
   test "a compiled engine is held to every feature the generic engine is" do

@@ -14,9 +14,8 @@ defmodule Argus.TwinTest do
   alias Argus.Pipeline.Disassemble
   alias Argus.Test.Twin
   alias Argus.Transcript.Function
+  alias Herbrand.Test.Answers
   alias Herbrand.Test.Engines
-
-  @moduletag :tmp_dir
 
   # Small modules that between them hold receives with and without a
   # timeout, try and catch, binary matching and construction, maps,
@@ -124,17 +123,17 @@ defmodule Argus.TwinTest do
     end
   end
 
-  defp solved(:reference, program, inputs, _tmp), do: Engines.reference(program, inputs)
-  defp solved(:flowlog, program, inputs, tmp), do: Engines.flowlog(program, inputs, tmp)
+  defp solved(:reference, program, inputs), do: Answers.reference(program, inputs)
+  defp solved(:flowlog, program, inputs), do: Engines.flowlog(program, inputs)
 
   for engine <- [:reference, :flowlog] do
     describe "on the #{engine} engine" do
       if engine == :flowlog, do: @describetag(:flowlog)
 
       test "the table's reads, writes and successors are Argus.Instr's",
-           %{modules: modules, inputs: inputs, tmp_dir: tmp} do
+           %{modules: modules, inputs: inputs} do
         program = Herbrand.Link.link!(Twin.Flow)
-        assert {:ok, rows} = solved(unquote(engine), program, inputs, tmp)
+        assert {:ok, rows} = solved(unquote(engine), program, inputs)
 
         assert rows["defs"] == Enum.sort(host_registers(modules, &Instr.defs/1))
         assert rows["uses"] == Enum.sort(host_registers(modules, &Instr.uses/1))
@@ -143,9 +142,9 @@ defmodule Argus.TwinTest do
       end
 
       test "the writes and parameters that reach a read are the Reaching kernel's",
-           %{modules: modules, inputs: inputs, tmp_dir: tmp} do
+           %{modules: modules, inputs: inputs} do
         program = Herbrand.Link.link!(Twin.DefUse)
-        assert {:ok, rows} = solved(unquote(engine), program, inputs, tmp)
+        assert {:ok, rows} = solved(unquote(engine), program, inputs)
         kernel = kernel_rows(modules, Argus.Kernels.Reaching)
 
         assert rows["reach_use"] == kernel.reaches
@@ -154,9 +153,9 @@ defmodule Argus.TwinTest do
       end
 
       test "the blocks, their edges and their dominators are the Cfg kernel's",
-           %{modules: modules, inputs: inputs, tmp_dir: tmp} do
+           %{modules: modules, inputs: inputs} do
         program = Herbrand.Link.link!(Twin.Dom)
-        assert {:ok, rows} = solved(unquote(engine), program, inputs, tmp)
+        assert {:ok, rows} = solved(unquote(engine), program, inputs)
         kernel = kernel_rows(modules, Argus.Kernels.Cfg)
 
         assert rows["block_of"] == kernel.block_of

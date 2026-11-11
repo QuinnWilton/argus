@@ -10,7 +10,7 @@ defmodule Herbrand.Pass.InlineTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Pass
   alias Herbrand.Pass.Inline
-  alias Herbrand.Test.Engines
+  alias Herbrand.Test.Answers
 
   @inputs """
   .decl e(x: number, y: number) mutable
@@ -18,7 +18,7 @@ defmodule Herbrand.Pass.InlineTest do
   """
 
   defp lowered(text, inline) do
-    program = Conformance.mark(Engines.parse(@inputs <> text), inline: inline)
+    program = Conformance.mark(Answers.parse(@inputs <> text), inline: inline)
     {lowered, nil} = Inline.lower(program)
     refute Inline.used?(lowered)
     lowered |> Emit.emit() |> String.replace_prefix(@inputs, "")
@@ -168,7 +168,7 @@ defmodule Herbrand.Pass.InlineTest do
   test "the lowering for FlowLog writes inline relations in before it lowers a range" do
     program =
       Conformance.mark(
-        Engines.parse(
+        Answers.parse(
           @inputs <>
             """
             .decl upto(n: number, v: number)
@@ -190,7 +190,7 @@ defmodule Herbrand.Pass.InlineTest do
   test "an inline relation that reads itself is refused by the pass too" do
     program =
       Conformance.mark(
-        Engines.parse(
+        Answers.parse(
           @inputs <>
             """
             .decl loop(x: number)

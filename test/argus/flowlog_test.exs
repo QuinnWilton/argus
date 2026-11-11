@@ -586,6 +586,77 @@ defmodule Argus.FlowLogTest do
     end
   end
 
+  describe "solve/3" do
+    @inputs %{
+      "edge" => [["b", "c"], ["a", "b"]],
+      "blocked" => [["c"]],
+      "weight" => [["a", 3], ["a", 7], ["b", 1]]
+    }
+
+    defp written(limit \\ nil) do
+      limit = if limit, do: ".limitsize reach(n=#{limit})\n", else: ""
+      Herbrand.Dl.Parser.parse_string!(@program <> limit).program
+    end
+
+    test "answers the program's rows as the reference engine does, typed, a .facts output too" do
+      assert {:ok, rows} = answer = FlowLog.solve(written(), @inputs, engine: :generic)
+
+      assert rows["hops"] == [["a", "b", 1], ["a", "c", 2], ["b", "c", 1]]
+      assert rows["source"] == [["a"], ["b"]]
+      assert answer == Herbrand.Reference.solve(written(), @inputs)
+    end
+
+    @tag :tmp_dir
+    test "takes a facts directory, and a program prepared already", %{tmp_dir: tmp} do
+      facts =
+        facts!(Path.join(tmp, "facts"),
+          edge: [["b", "c"], ["a", "b"]],
+          blocked: [["c"]],
+          weight: [["a", "3"], ["a", "7"], ["b", "1"]]
+        )
+
+      {:ok, prepared} = Herbrand.FlowLog.prepare(written())
+      expected = Herbrand.Reference.solve(written(), @inputs)
+
+      assert FlowLog.solve(written(), {:facts, facts}, engine: :generic) == expected
+      assert FlowLog.solve(prepared, {:facts, facts}, engine: :generic) == expected
+      assert FlowLog.solve(prepared, @inputs, engine: :generic) == expected
+    end
+
+    test "answers a limit as the reference engine does, with the rows the engine counted" do
+      assert {:limit, %{relation: "reach", limit: 2, rows: rows}} =
+               FlowLog.solve(written(2), @inputs, engine: :generic)
+
+      assert rows > 2
+
+      assert {:limit, %{relation: "reach", limit: 2}} =
+               Herbrand.Reference.solve(written(2), @inputs)
+    end
+
+    test "answers a bound and a collision as answers, not errors" do
+      walk = Herbrand.Link.link!(Herbrand.Conformance.Bounds.Walk)
+      edges = for i <- 1..4, do: ["n#{i}", "n#{i + 1}"]
+
+      assert FlowLog.solve(walk, %{"n" => [], "edge" => edges}, engine: :generic) ==
+               {:bound, "names"}
+
+      # With eight bits of id, all of them the length's, every list of a
+      # length shares its id.
+      one = %{"n" => [], "edge" => [["n1", "n2"], ["n2", "n3"], ["n3", "n4"]]}
+
+      assert FlowLog.solve(walk, one, engine: :generic, values: [bits: 8]) ==
+               {:collision, "names"}
+    end
+
+    @tag :tmp_dir
+    test "an input with no file is the error it is to run/3", %{tmp_dir: tmp} do
+      facts = facts!(Path.join(tmp, "facts"), edge: [], blocked: [])
+
+      assert {:error, %Argus.MissingRelationError{relation: "weight", reason: :enoent}} =
+               FlowLog.solve(written(), {:facts, facts}, engine: :generic)
+    end
+  end
+
   describe "numbers" do
     @describetag :tmp_dir
 

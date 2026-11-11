@@ -18,6 +18,7 @@ defmodule Herbrand.PassPropertyTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Pass
+  alias Herbrand.Test.Answers
   alias Herbrand.Test.Engines
   alias Herbrand.Test.Generate
 
@@ -139,12 +140,12 @@ defmodule Herbrand.PassPropertyTest do
   property "the reference engine gives a program and its lowering the same rows" do
     check all(%{program: program, inputs: inputs} <- Generate.featured(), max_runs: runs(100)) do
       lowered = Pass.lower(program, :flowlog)
-      direct = Engines.reference(program, inputs, check: false)
+      direct = Answers.reference(program, inputs, check: false)
 
       assert not match?({:error, _}, direct), show(program)
 
       after_pass =
-        lowered |> Engines.reference(inputs, check: false) |> Engines.written(program, [])
+        lowered |> Answers.reference(inputs, check: false) |> Answers.written(program, [])
 
       assert direct == after_pass,
              "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
@@ -156,8 +157,8 @@ defmodule Herbrand.PassPropertyTest do
       lowered = Pass.lower(program, :flowlog)
 
       for solved <- [program, lowered] do
-        assert Engines.reference(solved, inputs, check: false) ==
-                 Engines.reference(solved, inputs, check: false, mode: :naive),
+        assert Answers.reference(solved, inputs, check: false) ==
+                 Answers.reference(solved, inputs, check: false, mode: :naive),
                "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
       end
     end
@@ -169,14 +170,11 @@ defmodule Herbrand.PassPropertyTest do
                      500 * String.to_integer(System.get_env("HERBRAND_PROPERTY_RUNS", "0"))
 
   @tag :flowlog
-  @tag :tmp_dir
   @tag timeout: @flowlog_timeout
-  property "FlowLog gives the lowered program the rows the definition gives", %{tmp_dir: dir} do
+  property "FlowLog gives the lowered program the rows the definition gives" do
     check all(%{program: program, inputs: inputs} <- Generate.featured(), max_runs: runs(60)) do
-      run = Path.join(dir, Integer.to_string(System.unique_integer([:positive])))
-      reference = Engines.reference(program, inputs, check: false)
-      flowlog = Engines.flowlog(program, inputs, run, timeout: 30_000)
-      File.rm_rf!(run)
+      reference = Answers.reference(program, inputs, check: false)
+      flowlog = Engines.flowlog(program, inputs, timeout: 30_000)
 
       assert reference == flowlog,
              """

@@ -13,6 +13,7 @@ defmodule Herbrand.ReferencePropertyTest do
 
   alias Herbrand.Check
   alias Herbrand.FlowLog.Emit
+  alias Herbrand.Test.Answers
   alias Herbrand.Test.Engines
   alias Herbrand.Test.Generate
 
@@ -77,8 +78,8 @@ defmodule Herbrand.ReferencePropertyTest do
 
   property "semi-naive evaluation equals naive evaluation" do
     check all(%{program: program, inputs: inputs} <- Generate.program(), max_runs: runs(100)) do
-      semi_naive = Engines.reference(program, inputs, check: false)
-      naive = Engines.reference(program, inputs, check: false, mode: :naive)
+      semi_naive = Answers.reference(program, inputs, check: false)
+      naive = Answers.reference(program, inputs, check: false, mode: :naive)
 
       assert not match?({:error, _}, semi_naive), Emit.emit(program)
       assert semi_naive == naive, Emit.emit(program)
@@ -92,14 +93,11 @@ defmodule Herbrand.ReferencePropertyTest do
                      500 * String.to_integer(System.get_env("HERBRAND_PROPERTY_RUNS", "0"))
 
   @tag :flowlog
-  @tag :tmp_dir
   @tag timeout: @flowlog_timeout
-  property "the reference engine equals FlowLog's generic engine", %{tmp_dir: dir} do
+  property "the reference engine equals FlowLog's generic engine" do
     check all(%{program: program, inputs: inputs} <- Generate.program(), max_runs: runs(60)) do
-      run = Path.join(dir, Integer.to_string(System.unique_integer([:positive])))
-      reference = Engines.reference(program, inputs, check: false)
-      flowlog = Engines.flowlog(program, inputs, run, timeout: 30_000)
-      File.rm_rf!(run)
+      reference = Answers.reference(program, inputs, check: false)
+      flowlog = Engines.flowlog(program, inputs, timeout: 30_000)
 
       assert reference == flowlog,
              """

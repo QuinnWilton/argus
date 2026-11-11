@@ -11,6 +11,7 @@ defmodule Herbrand.Pass.RangeTest do
 
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Pass.Range
+  alias Herbrand.Test.Answers
   alias Herbrand.Test.Engines
 
   @inputs """
@@ -21,7 +22,7 @@ defmodule Herbrand.Pass.RangeTest do
   """
 
   defp lowered(text) do
-    {lowered, nil} = Range.lower(Engines.parse(@inputs <> text))
+    {lowered, nil} = Range.lower(Answers.parse(@inputs <> text))
     refute Range.used?(lowered)
     Emit.emit(lowered)
   end
@@ -188,19 +189,16 @@ defmodule Herbrand.Pass.RangeTest do
     # Both engines' rows for the program as written and, for the lowered
     # program, of every relation the pass makes: what asked for a range
     # and the numbers it was given.
-    defp answers(text, inputs, dir) do
-      program = Engines.parse(@inputs <> text)
-      {:ok, lowered, nil} = Engines.lowered(program)
-      probed = Engines.probed(lowered)
-      path = Path.join(dir, "probed.dl")
-      File.mkdir_p!(dir)
-      File.write!(path, Emit.emit(probed))
+    defp answers(text, inputs) do
+      program = Answers.parse(@inputs <> text)
+      {:ok, lowered, nil} = Answers.lowered(program)
+      probed = Answers.probed(lowered)
 
       %{
-        reference: Engines.reference(program, inputs),
-        flowlog: Engines.flowlog(program, inputs, Path.join(dir, "written")),
-        lowered: Engines.reference(probed, inputs),
-        lowered_flowlog: Engines.flowlog_file(path, probed, inputs, Path.join(dir, "probed"))
+        reference: Answers.reference(program, inputs),
+        flowlog: Engines.flowlog(program, inputs),
+        lowered: Answers.reference(probed, inputs),
+        lowered_flowlog: Engines.flowlog(probed, inputs)
       }
     end
 
@@ -245,14 +243,13 @@ defmodule Herbrand.Pass.RangeTest do
     end
 
     @tag :flowlog
-    @tag :tmp_dir
-    test "asks for no range of a row another atom of the rule excludes", %{tmp_dir: dir} do
+    test "asks for no range of a row another atom of the rule excludes" do
       inputs = %{
         "instr" => [[1, "trim"], [2, "move"], [3, "trim"]],
         "u" => [[1, 0, 5], [1, 1, 3], [2, 0, 7], [2, 1, 1000], [3, 0, 1], [4, 1, 900]]
       }
 
-      answers = answers(@trims, inputs, dir)
+      answers = answers(@trims, inputs)
       assert answers.reference == {:ok, %{"uses" => [[1, 5], [1, 6], [1, 7]]}}
       assert answers.flowlog == answers.reference
 
@@ -265,8 +262,7 @@ defmodule Herbrand.Pass.RangeTest do
     end
 
     @tag :flowlog
-    @tag :tmp_dir
-    test "asks by a negation of what a joined atom binds", %{tmp_dir: dir} do
+    test "asks by a negation of what a joined atom binds" do
       inputs = %{
         "instr" => [[1, "trim"], [2, "move"], [3, "call"]],
         "u" => [[1, 1, 2], [2, 1, 1500], [3, 1, 3000], [5, 1, 40]],
@@ -274,7 +270,7 @@ defmodule Herbrand.Pass.RangeTest do
         "s" => [["a"]]
       }
 
-      answers = answers(@kept, inputs, dir)
+      answers = answers(@kept, inputs)
       assert answers.reference == {:ok, %{"uses" => [[1, 0], [1, 1]]}}
       assert answers.flowlog == answers.reference
 
@@ -283,11 +279,10 @@ defmodule Herbrand.Pass.RangeTest do
     end
 
     @tag :flowlog
-    @tag :tmp_dir
-    test "a recursive rule's ranges have the same rows on both engines", %{tmp_dir: dir} do
+    test "a recursive rule's ranges have the same rows on both engines" do
       inputs = %{"n" => [[1, 3], [2, 0], [4, -2]]}
 
-      answers = answers(@recursive, inputs, dir)
+      answers = answers(@recursive, inputs)
 
       assert answers.reference ==
                {:ok,

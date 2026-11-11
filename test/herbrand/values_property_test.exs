@@ -21,6 +21,7 @@ defmodule Herbrand.ValuesPropertyTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Pass
+  alias Herbrand.Test.Answers
   alias Herbrand.Test.Engines
   alias Herbrand.Test.GenerateValues
 
@@ -42,7 +43,7 @@ defmodule Herbrand.ValuesPropertyTest do
       end
 
     lowered =
-      case Engines.lowered(program) do
+      case Answers.lowered(program) do
         {:ok, lowered, _boundary} -> Emit.emit(lowered)
         {:error, reason} -> inspect(reason)
       end
@@ -54,13 +55,13 @@ defmodule Herbrand.ValuesPropertyTest do
     do: program |> Check.check() |> Enum.filter(&Herbrand.Diagnostic.error?/1)
 
   defp lowered_answer(program, inputs, opts \\ []) do
-    {:ok, lowered, boundary} = Engines.lowered(program)
+    {:ok, lowered, boundary} = Answers.lowered(program)
 
-    with {:ok, inputs} <- Engines.given(inputs, boundary) do
+    with {:ok, inputs} <- Answers.given(inputs, boundary) do
       lowered
-      |> Engines.reference(inputs, [check: false] ++ opts)
-      |> Engines.decoded(boundary)
-      |> Engines.written(program, [])
+      |> Answers.reference(inputs, [check: false] ++ opts)
+      |> Answers.decoded(boundary)
+      |> Answers.written(program, [])
     end
   end
 
@@ -117,7 +118,7 @@ defmodule Herbrand.ValuesPropertyTest do
     # constructor's relation, and lattices beside values.
     split =
       Enum.count(programs, fn program ->
-        {:ok, lowered, _boundary} = Engines.lowered(program)
+        {:ok, lowered, _boundary} = Answers.lowered(program)
 
         Enum.any?(lowered.statements, &match?(%IR.Relation{name: name} when is_binary(name), &1)) and
           Enum.any?(lowered.statements, fn
@@ -157,7 +158,7 @@ defmodule Herbrand.ValuesPropertyTest do
     for kind <- [:max, :limit] do
       answers =
         for made <- solved, bounded?.(made.program, kind) do
-          Engines.reference(made.program, made.inputs, check: false)
+          Answers.reference(made.program, made.inputs, check: false)
         end
 
       assert length(answers) > 50
@@ -182,9 +183,9 @@ defmodule Herbrand.ValuesPropertyTest do
 
     encoded =
       for made <- solved do
-        {:ok, _lowered, boundary} = Engines.lowered(made.program)
+        {:ok, _lowered, boundary} = Answers.lowered(made.program)
 
-        with {:ok, rows} <- Engines.given(made.inputs, boundary) do
+        with {:ok, rows} <- Answers.given(made.inputs, boundary) do
           for {name, rows} <- rows, String.ends_with?(name, "__given"), row <- rows, do: row
         end
       end
@@ -198,7 +199,7 @@ defmodule Herbrand.ValuesPropertyTest do
       assert errors(program) == [], show(program)
       assert :constructors in Pass.used(program)
 
-      {:ok, lowered, _boundary} = Engines.lowered(program)
+      {:ok, lowered, _boundary} = Answers.lowered(program)
       assert Pass.used(lowered) -- [:components] == []
       assert errors(lowered) == [], show(program)
     end
@@ -209,7 +210,7 @@ defmodule Herbrand.ValuesPropertyTest do
             %{program: program, inputs: inputs} <- GenerateValues.program(),
             max_runs: runs(100)
           ) do
-      direct = Engines.reference(program, inputs, check: false)
+      direct = Answers.reference(program, inputs, check: false)
 
       assert match?({:ok, _}, direct) or match?({:bound, _}, direct),
              "#{inspect(direct)}\n#{show(program)}"
@@ -224,8 +225,8 @@ defmodule Herbrand.ValuesPropertyTest do
             %{program: program, inputs: inputs} <- GenerateValues.program(),
             max_runs: runs(100)
           ) do
-      assert Engines.reference(program, inputs, check: false) ==
-               Engines.reference(program, inputs, check: false, mode: :naive),
+      assert Answers.reference(program, inputs, check: false) ==
+               Answers.reference(program, inputs, check: false, mode: :naive),
              "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
 
       assert lowered_answer(program, inputs) == lowered_answer(program, inputs, mode: :naive),
@@ -239,14 +240,11 @@ defmodule Herbrand.ValuesPropertyTest do
                      500 * String.to_integer(System.get_env("HERBRAND_PROPERTY_RUNS", "0"))
 
   @tag :flowlog
-  @tag :tmp_dir
   @tag timeout: @flowlog_timeout
-  property "FlowLog gives the lowered program the rows the definition gives", %{tmp_dir: dir} do
+  property "FlowLog gives the lowered program the rows the definition gives" do
     check all(%{program: program, inputs: inputs} <- GenerateValues.program(), max_runs: runs(60)) do
-      run = Path.join(dir, Integer.to_string(System.unique_integer([:positive])))
-      reference = Engines.reference(program, inputs, check: false)
-      flowlog = Engines.flowlog(program, inputs, run, timeout: 30_000)
-      File.rm_rf!(run)
+      reference = Answers.reference(program, inputs, check: false)
+      flowlog = Engines.flowlog(program, inputs, timeout: 30_000)
 
       assert reference == flowlog,
              """

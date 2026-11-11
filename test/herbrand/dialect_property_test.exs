@@ -20,6 +20,7 @@ defmodule Herbrand.DialectPropertyTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Pass
+  alias Herbrand.Test.Answers
   alias Herbrand.Test.Engines
   alias Herbrand.Test.GenerateDialect
 
@@ -164,7 +165,7 @@ defmodule Herbrand.DialectPropertyTest do
       refute Enum.any?(IR.body_references(body), fn {_how, read} -> read == name end)
     end
 
-    assert {:ok, rows} = Engines.reference(program, inputs)
+    assert {:ok, rows} = Answers.reference(program, inputs)
     assert rows |> Map.values() |> Enum.map(&length/1) |> Enum.sum() < 1_000
   end
 
@@ -184,16 +185,16 @@ defmodule Herbrand.DialectPropertyTest do
               GenerateDialect.program(),
             max_runs: runs(100)
           ) do
-      direct = Engines.reference(program, inputs, check: false)
+      direct = Answers.reference(program, inputs, check: false)
       assert match?({:ok, _rows}, direct), show(program)
 
-      after_pass = program |> Pass.lower(:flowlog) |> Engines.reference(inputs, check: false)
+      after_pass = program |> Pass.lower(:flowlog) |> Answers.reference(inputs, check: false)
 
       assert direct == after_pass,
              "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
 
       if standalone? do
-        assert direct == Engines.reference(plain(program), inputs, check: false),
+        assert direct == Answers.reference(plain(program), inputs, check: false),
                "with `inline` taken off:\n#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
       end
     end
@@ -205,8 +206,8 @@ defmodule Herbrand.DialectPropertyTest do
             max_runs: runs(60)
           ) do
       for solved <- [program, Pass.lower(program, :flowlog)] do
-        assert Engines.reference(solved, inputs, check: false) ==
-                 Engines.reference(solved, inputs, check: false, mode: :naive),
+        assert Answers.reference(solved, inputs, check: false) ==
+                 Answers.reference(solved, inputs, check: false, mode: :naive),
                "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
       end
     end
@@ -218,19 +219,14 @@ defmodule Herbrand.DialectPropertyTest do
                      500 * String.to_integer(System.get_env("HERBRAND_PROPERTY_RUNS", "0"))
 
   @tag :flowlog
-  @tag :tmp_dir
   @tag timeout: @flowlog_timeout
-  property "FlowLog gives the lowered program the rows the reference gives the written one", %{
-    tmp_dir: dir
-  } do
+  property "FlowLog gives the lowered program the rows the reference gives the written one" do
     check all(
             %{program: program, inputs: inputs} <- GenerateDialect.program(),
             max_runs: runs(60)
           ) do
-      run = Path.join(dir, Integer.to_string(System.unique_integer([:positive])))
-      reference = Engines.reference(program, inputs, check: false)
-      flowlog = Engines.flowlog(program, inputs, run, timeout: 30_000)
-      File.rm_rf!(run)
+      reference = Answers.reference(program, inputs, check: false)
+      flowlog = Engines.flowlog(program, inputs, timeout: 30_000)
 
       assert reference == flowlog,
              """

@@ -141,6 +141,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
   alias Herbrand.Pass.ConstructorsTest.Chain
   alias Herbrand.Pass.ConstructorsTest.Pairs
   alias Herbrand.Pass.ConstructorsTest.Short
+  alias Herbrand.Test.Answers
   alias Herbrand.Test.Engines
   alias Herbrand.Values
 
@@ -416,8 +417,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
     end
 
     @tag :flowlog
-    @tag :tmp_dir
-    test "leaves out a rule whose terms of constants can never agree", %{tmp_dir: dir} do
+    test "leaves out a rule whose terms of constants can never agree" do
       text = lowered(Herbrand.Pass.ConstructorsTest.Never)
 
       # No comparison of constants is written for an engine to fold away.
@@ -437,8 +437,8 @@ defmodule Herbrand.Pass.ConstructorsTest do
       expected =
         {:ok, %{"same" => [], "other" => [], "apart" => rows, "matched" => rows, "kept" => rows}}
 
-      assert Engines.reference(program, inputs) == expected
-      assert Engines.flowlog(program, inputs, dir) == expected
+      assert Answers.reference(program, inputs) == expected
+      assert Engines.flowlog(program, inputs) == expected
     end
 
     test "gives each constructor an input's values reach an input of its own, at level 0" do
@@ -485,19 +485,17 @@ defmodule Herbrand.Pass.ConstructorsTest do
   end
 
   describe "a collision" do
-    @describetag :tmp_dir
-
     # Each engine's answer for a program lowered with these options: the
     # reference engine's on the lowered program, and FlowLog's.
-    defp answers(module, inputs, values, dir) do
+    defp answers(module, inputs, values) do
       program = Link.link!(module)
-      {:ok, lowered, boundary} = Engines.lowered(program, values)
-      {:ok, given} = Engines.given(inputs, boundary)
+      {:ok, lowered, boundary} = Answers.lowered(program, values)
+      {:ok, given} = Answers.given(inputs, boundary)
 
       %{
-        written: Engines.reference(program, inputs),
-        reference: lowered |> Engines.reference(given) |> Engines.decoded(boundary),
-        flowlog: Engines.flowlog(program, inputs, dir, values: values)
+        written: Answers.reference(program, inputs),
+        reference: lowered |> Answers.reference(given) |> Answers.decoded(boundary),
+        flowlog: Engines.flowlog(program, inputs, values: values)
       }
     end
 
@@ -511,8 +509,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
     end
 
     @tag :flowlog
-    test "of two values of one constructor is the solve's answer, and another salt's solve has none",
-         %{tmp_dir: dir} do
+    test "of two values of one constructor is the solve's answer, and another salt's solve has none" do
       program = Link.link!(Pairs)
       inputs = %{"n" => [[1], [2], [3]], "s" => []}
       circles = for [x] <- inputs["n"], do: {:circle, x}
@@ -524,20 +521,20 @@ defmodule Herbrand.Pass.ConstructorsTest do
       clean = salt(program, "shape", circles ++ squares, 4, false)
 
       assert %{written: {:ok, rows}, reference: refused, flowlog: refused} =
-               answers(Pairs, inputs, [bits: 4, salt: colliding], Path.join(dir, "a"))
+               answers(Pairs, inputs, bits: 4, salt: colliding)
 
-      assert refused == {:error, {:collision, "shape"}}
+      assert refused == {:collision, "shape"}
 
       # The retry: the same program, lowered with another salt.
       assert %{reference: {:ok, ^rows}, flowlog: {:ok, ^rows}} =
-               answers(Pairs, inputs, [bits: 4, salt: clean], Path.join(dir, "b"))
+               answers(Pairs, inputs, bits: 4, salt: clean)
 
       assert rows["made"] ==
                Enum.sort(for(c <- circles ++ squares, do: [elem(c, 1), c]))
     end
 
     @tag :flowlog
-    test "of two constructors of one type is found too", %{tmp_dir: dir} do
+    test "of two constructors of one type is found too" do
       program = Link.link!(Pairs)
       inputs = %{"n" => [[1]], "s" => []}
 
@@ -548,13 +545,13 @@ defmodule Herbrand.Pass.ConstructorsTest do
         end)
 
       assert %{reference: refused, flowlog: refused} =
-               answers(Pairs, inputs, [bits: 3, salt: across], dir)
+               answers(Pairs, inputs, bits: 3, salt: across)
 
-      assert refused == {:error, {:collision, "shape"}}
+      assert refused == {:collision, "shape"}
     end
 
     @tag :flowlog
-    test "of a list's cell with the empty list is found too", %{tmp_dir: dir} do
+    test "of a list's cell with the empty list is found too" do
       program = Link.link!(Pairs)
       inputs = %{"n" => [], "s" => [["a"]]}
 
@@ -564,15 +561,13 @@ defmodule Herbrand.Pass.ConstructorsTest do
         end)
 
       assert %{written: {:ok, %{"one" => [["a", ["a"]]]}}, reference: refused, flowlog: refused} =
-               answers(Pairs, inputs, [bits: 3, salt: empty], dir)
+               answers(Pairs, inputs, bits: 3, salt: empty)
 
-      assert refused == {:error, {:collision, "names"}}
+      assert refused == {:collision, "names"}
     end
   end
 
   describe "a collision among values an input gives" do
-    @describetag :tmp_dir
-
     # The least salt at which two of `values` share an id of `bits`
     # bits, and the least at which no two do.
     defp salts(program, type, values, bits) do
@@ -585,9 +580,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
     end
 
     @tag :flowlog
-    test "of two given values is the solve's answer, and another salt's solve has none", %{
-      tmp_dir: dir
-    } do
+    test "of two given values is the solve's answer, and another salt's solve has none" do
       program = Link.link!(Cases.Given)
       circles = for r <- 1..3, do: {:circle, r}
 
@@ -600,17 +593,17 @@ defmodule Herbrand.Pass.ConstructorsTest do
       {colliding, clean} = salts(program, "shape", circles, 4)
 
       assert %{written: {:ok, rows}, reference: refused, flowlog: refused} =
-               answers(Cases.Given, inputs, [bits: 4, salt: colliding], Path.join(dir, "a"))
+               answers(Cases.Given, inputs, bits: 4, salt: colliding)
 
-      assert refused == {:error, {:collision, "shape"}}
+      assert refused == {:collision, "shape"}
       assert rows == %{"radius" => [["c1", 1], ["c2", 2], ["c3", 3]]}
 
       assert %{reference: {:ok, ^rows}, flowlog: {:ok, ^rows}} =
-               answers(Cases.Given, inputs, [bits: 4, salt: clean], Path.join(dir, "b"))
+               answers(Cases.Given, inputs, bits: 4, salt: clean)
     end
 
     @tag :flowlog
-    test "of a given value with one a rule builds is found too", %{tmp_dir: dir} do
+    test "of a given value with one a rule builds is found too" do
       program = Link.link!(Cases.GivenBuilt)
       given = {:via, "t", {:here}}
       built = {:via, "s", {:here}}
@@ -626,13 +619,13 @@ defmodule Herbrand.Pass.ConstructorsTest do
         end)
 
       assert %{written: {:ok, _rows}, reference: refused, flowlog: refused} =
-               answers(Cases.GivenBuilt, inputs, [bits: 6, salt: across], dir)
+               answers(Cases.GivenBuilt, inputs, bits: 6, salt: across)
 
-      assert refused == {:error, {:collision, "path"}}
+      assert refused == {:collision, "path"}
     end
 
     @tag :flowlog
-    test "of a given list's cell with the empty list is found too", %{tmp_dir: dir} do
+    test "of a given list's cell with the empty list is found too" do
       program = Link.link!(Cases.GivenLists)
       inputs = %{"n" => [], "edge" => [], "listed" => [["a", ["a"]]]}
 
@@ -642,15 +635,13 @@ defmodule Herbrand.Pass.ConstructorsTest do
         end)
 
       assert %{written: {:ok, _rows}, reference: refused, flowlog: refused} =
-               answers(Cases.GivenLists, inputs, [bits: 3, salt: empty], dir)
+               answers(Cases.GivenLists, inputs, bits: 3, salt: empty)
 
-      assert refused == {:error, {:collision, "names"}}
+      assert refused == {:collision, "names"}
     end
   end
 
   describe "a bound over values an input gives" do
-    @describetag :tmp_dir
-
     test "counts given values with built ones in the relation the type's limit is on" do
       program = Link.link!(Bounds.GivenTrail)
       text = lowered(Bounds.GivenTrail)
@@ -664,15 +655,12 @@ defmodule Herbrand.Pass.ConstructorsTest do
     end
 
     @tag :flowlog
-    test "is one answer of the reference engine, of it on the lowered program, and of FlowLog", %{
-      tmp_dir: dir
-    } do
+    test "is one answer of the reference engine, of it on the lowered program, and of FlowLog" do
       deep = {:step, "n3", {:step, "n2", {:start, "n1"}}}
 
-      for {edges, expected, at} <- [
-            {[["n3", "n4"]], {:ok, %{"went" => [["n3", deep], ["n4", {:step, "n4", deep}]]}},
-             "a"},
-            {[["n3", "n4"], ["n4", "n5"]], {:bound, "trail"}, "b"}
+      for {edges, expected} <- [
+            {[["n3", "n4"]], {:ok, %{"went" => [["n3", deep], ["n4", {:step, "n4", deep}]]}}},
+            {[["n3", "n4"], ["n4", "n5"]], {:bound, "trail"}}
           ] do
         inputs = %{"n" => [], "edge" => edges, "from" => [["n3", deep]]}
 
@@ -680,19 +668,17 @@ defmodule Herbrand.Pass.ConstructorsTest do
         # the pass reads back as the type; the reference engine, solving
         # the lowered program, stops at the same limit.
         assert %{written: ^expected, flowlog: ^expected, reference: lowered} =
-                 answers(Bounds.GivenTrail, inputs, [], Path.join(dir, at))
+                 answers(Bounds.GivenTrail, inputs, [])
 
         case expected do
           {:ok, _rows} -> assert lowered == expected
-          {:bound, _type} -> assert {:limit, "trail__" <> _, 4} = lowered
+          {:bound, _type} -> assert {:limit, %{relation: "trail__" <> _, limit: 4}} = lowered
         end
       end
     end
   end
 
   describe "a bound" do
-    @describetag :tmp_dir
-
     test "on a list's length is its length in its id, tested where the list is built" do
       text = lowered(Bounds.Walk)
 
@@ -788,44 +774,48 @@ defmodule Herbrand.Pass.ConstructorsTest do
     end
 
     @tag :flowlog
-    test "has FlowLog compute the id a list of constants is given here", %{tmp_dir: dir} do
+    test "has FlowLog compute the id a list of constants is given here" do
       program = Link.link!(Short)
       inputs = %{"edge" => [["n1", "n2"], ["n2", "n3"]]}
       id = Values.id(["n2", "n1"], Values.type(program, "names"))
 
       assert Values.length_of(id) == 2
       assert lowered(Short) =~ "path(x, #{id})"
-      assert Engines.reference(program, inputs) == {:ok, %{"hit" => [["n3"]]}}
-      assert Engines.flowlog(program, inputs, dir) == {:ok, %{"hit" => [["n3"]]}}
+      assert Answers.reference(program, inputs) == {:ok, %{"hit" => [["n3"]]}}
+      assert Engines.flowlog(program, inputs) == {:ok, %{"hit" => [["n3"]]}}
     end
 
     @tag :flowlog
-    test "leaves two lists of one length to collide, and none of two lengths", %{tmp_dir: dir} do
+    test "leaves two lists of one length to collide, and none of two lengths" do
       # Nine bits are the length's eight and one of the hash's: of three
       # lists of one element, two share an id.
       inputs = %{"n" => [], "edge" => [["n1", "n2"], ["n2", "n3"], ["n3", "n4"]]}
 
       assert %{reference: refused, flowlog: refused} =
-               answers(Bounds.Walk, inputs, [bits: 9], dir)
+               answers(Bounds.Walk, inputs, bits: 9)
 
-      assert refused == {:error, {:collision, "names"}}
+      assert refused == {:collision, "names"}
 
       # With every bit the length's, a list's id is its length.
       one = %{"n" => [], "edge" => [["n1", "n2"]]}
       rows = {:ok, %{"path" => [["n1", []], ["n2", ["n1"]]]}}
 
       assert %{written: ^rows, reference: ^rows, flowlog: ^rows} =
-               answers(Bounds.Walk, one, [bits: 8], Path.join(dir, "one"))
+               answers(Bounds.Walk, one, bits: 8)
     end
 
     @tag :flowlog
-    test "keeps a relation held to its limit when its only rule matches no value", %{tmp_dir: dir} do
+    test "keeps a relation held to its limit when its only rule matches no value" do
       text = lowered(Bounds.Kept)
       assert text =~ "sized(x) :-\n  sized(x)."
 
       inputs = %{"n" => [[1]], "edge" => []}
-      assert Engines.reference(Link.link!(Bounds.Kept), inputs) == {:limit, "sized", 1}
-      assert Engines.flowlog(Link.link!(Bounds.Kept), inputs, dir) == {:limit, "sized", 1}
+
+      assert Answers.reference(Link.link!(Bounds.Kept), inputs) ==
+               {:limit, %{relation: "sized", limit: 1}}
+
+      assert Engines.flowlog(Link.link!(Bounds.Kept), inputs) ==
+               {:limit, %{relation: "sized", limit: 1}}
     end
   end
 
@@ -840,7 +830,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
     property "agrees with a solve from scratch, and with the definition, after every commit",
              %{tmp_dir: tmp} do
       program = Link.link!(Chain)
-      {:ok, lowered, boundary} = Engines.lowered(program)
+      {:ok, lowered, boundary} = Answers.lowered(program)
       path = Path.join(tmp, "chain.dl")
       File.write!(path, Emit.emit(lowered))
       {:ok, built} = Argus.FlowLog.engine(path, engine: :generic, progress: false)
@@ -874,7 +864,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
             Path.join(dir, file)
             |> File.read!()
             |> Argus.Tsv.decode()
-            |> Enum.map(&Engines.typed(&1, columns))
+            |> Enum.map(&Herbrand.FlowLog.typed(&1, columns))
 
           {name, Enum.sort(rows)}
         end
@@ -909,8 +899,8 @@ defmodule Herbrand.Pass.ConstructorsTest do
 
           assert held == read.(scratch, %{}), "commit #{i} of #{inspect(steps)}"
 
-          assert Engines.decoded({:ok, held}, boundary) ==
-                   Engines.reference(program, %{"edge" => edges}),
+          assert Answers.decoded({:ok, held}, boundary) ==
+                   Answers.reference(program, %{"edge" => edges}),
                  "commit #{i} of #{inspect(steps)}"
 
           held
@@ -927,7 +917,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
     test "answers rows again after a commit that takes a list back under its bound",
          %{tmp_dir: tmp} do
       program = Link.link!(Bounds.Walk)
-      {:ok, lowered, boundary} = Engines.lowered(program)
+      {:ok, lowered, boundary} = Answers.lowered(program)
       path = Path.join(tmp, "walk.dl")
       File.write!(path, Emit.emit(lowered))
       {:ok, built} = Argus.FlowLog.engine(path, engine: :generic, progress: false)
@@ -970,16 +960,16 @@ defmodule Herbrand.Pass.ConstructorsTest do
                 File.exists?(Path.join(out, file)),
                 into: held do
               rows = out |> Path.join(file) |> File.read!() |> Argus.Tsv.decode()
-              {name, rows |> Enum.map(&Engines.typed(&1, columns)) |> Enum.sort()}
+              {name, rows |> Enum.map(&Herbrand.FlowLog.typed(&1, columns)) |> Enum.sort()}
             end
 
-          {Engines.decoded({:ok, held}, boundary), held}
+          {Answers.decoded({:ok, held}, boundary), held}
         end)
         |> elem(0)
 
       Engine.stop(engine)
 
-      expected = Enum.map(steps, &Engines.reference(program, %{"n" => [], "edge" => &1}))
+      expected = Enum.map(steps, &Answers.reference(program, %{"n" => [], "edge" => &1}))
       assert answers == expected
 
       assert Enum.map(answers, &elem(&1, 0)) == [:ok, :bound, :ok, :bound, :bound, :ok, :ok]
@@ -991,7 +981,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
     test "is stopped at a type's limit as at any limit, and a new engine answers rows",
          %{tmp_dir: tmp} do
       program = Link.link!(Bounds.Trail)
-      {:ok, lowered, boundary} = Engines.lowered(program)
+      {:ok, lowered, boundary} = Answers.lowered(program)
       path = Path.join(tmp, "trail.dl")
       File.write!(path, Emit.emit(lowered))
       {:ok, built} = Argus.FlowLog.engine(path, engine: :generic, progress: false)
@@ -1036,11 +1026,11 @@ defmodule Herbrand.Pass.ConstructorsTest do
             File.exists?(Path.join(out, file)),
             into: %{} do
           rows = out |> Path.join(file) |> File.read!() |> Argus.Tsv.decode()
-          {name, rows |> Enum.map(&Engines.typed(&1, columns)) |> Enum.sort()}
+          {name, rows |> Enum.map(&Herbrand.FlowLog.typed(&1, columns)) |> Enum.sort()}
         end
 
-      assert Engines.decoded({:ok, rows}, boundary) ==
-               Engines.reference(program, %{"n" => [], "edge" => chain.(3)})
+      assert Answers.decoded({:ok, rows}, boundary) ==
+               Answers.reference(program, %{"n" => [], "edge" => chain.(3)})
     end
   end
 end
