@@ -1,7 +1,8 @@
 defmodule Herbrand.Reference.Plan do
   @moduledoc """
   A program made ready for `Herbrand.Reference` to evaluate: its
-  components instantiated, its rules rewritten to one head and one
+  components instantiated, its inline relations written into the rules
+  that read them (`Herbrand.Pass.Inline`), its rules rewritten to one head and one
   conjunction each (`Herbrand.Check.Normal`), its relations put in
   strata, and each rule's body put in an order in which every literal
   can be evaluated.
@@ -35,6 +36,7 @@ defmodule Herbrand.Reference.Plan do
 
   alias Herbrand.Check.Normal
   alias Herbrand.IR
+  alias Herbrand.Pass.Inline
   alias Herbrand.Pass.Instantiate
   alias Herbrand.Program
   alias Herbrand.Reference.Error
@@ -174,7 +176,7 @@ defmodule Herbrand.Reference.Plan do
             "the program still includes #{inspect(unit)}; the reference evaluates a whole program"
     end
 
-    %IR.Program{statements: statements} = instantiated = instantiate(program)
+    %IR.Program{statements: statements} = instantiated = program |> instantiate() |> inlined()
     schema = Schema.new(instantiated)
     types = types(statements, schema)
     relations = relations(statements, types)
@@ -223,6 +225,20 @@ defmodule Herbrand.Reference.Plan do
         bound.max != nil or bound.limit != nil,
         into: %{},
         do: {name, bound}
+  end
+
+  # An inline relation means its rules written into its readers, and
+  # that is how the program is read (`Herbrand.Pass.Inline`).
+  defp inlined(program) do
+    if Inline.used?(program) do
+      {written, _sources} = Inline.lower(program)
+      written
+    else
+      program
+    end
+  rescue
+    error in ArgumentError ->
+      reraise Error, [kind: :unstratified, message: Exception.message(error)], __STACKTRACE__
   end
 
   defp instantiate(program) do

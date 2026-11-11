@@ -11,6 +11,7 @@ defmodule Herbrand.Pass do
   | Feature | Pass | What is left |
   | --- | --- | --- |
   | `:components` | `Herbrand.Pass.Instantiate` | every instance's statements, at the top level |
+  | `:inline` | `Herbrand.Pass.Inline` | each inline relation's rules, written into its readers |
   | `:range` | `Herbrand.Pass.Range` | a relation of each range's numbers |
   | `:witness` | `Herbrand.Pass.Witness` | lattice relations of one column, joined after their fixpoint |
   | `:prefer` | `Herbrand.Pass.Prefer` | a negation in the next stratum |
@@ -19,11 +20,16 @@ defmodule Herbrand.Pass do
   The reference engine (`Herbrand.Reference`) holds every feature: it
   evaluates each from its definition in `docs/herbrand/semantics.md`,
   not through a pass, so that a pass is held to the definition by
-  running a program both ways. FlowLog holds components.
+  running a program both ways. FlowLog holds components. An inline
+  relation is the one feature whose definition is the rewriting
+  itself, so the reference engine reads a program with its inline
+  relations written in, by `Herbrand.Pass.Inline` too: that pass is
+  held instead to the program with `inline:` taken off, which means
+  the same wherever every inline relation stands alone.
 
-  The pass for ranges reads a program with no component, and a program
-  with both has its components instantiated first, whichever engine it
-  is lowered for.
+  The passes for inline relations and ranges read a program with no
+  component, and a program with both has its components instantiated
+  first, whichever engine it is lowered for.
 
   Lowering union values and lists takes options, how ids are computed
   (`t:Herbrand.Pass.Constructors.option/0`), and has a second half: the
@@ -72,13 +78,14 @@ defmodule Herbrand.Pass do
   alias Herbrand.Link.Linked
   alias Herbrand.Link.Origins
   alias Herbrand.Pass.Constructors
+  alias Herbrand.Pass.Inline
   alias Herbrand.Pass.Instantiate
   alias Herbrand.Pass.Prefer
   alias Herbrand.Pass.Range
   alias Herbrand.Pass.Witness
 
   @typedoc "A feature of the language that a pass lowers."
-  @type feature :: :components | :range | :witness | :prefer | :constructors
+  @type feature :: :components | :inline | :range | :witness | :prefer | :constructors
 
   @typedoc "An engine whose features are known here."
   @type engine :: :reference | :flowlog
@@ -102,13 +109,13 @@ defmodule Herbrand.Pass do
   @callback lower(IR.Program.t()) :: {IR.Program.t(), sources() | nil}
 
   # In the order they run.
-  @passes [Instantiate, Range, Witness, Prefer, Constructors]
+  @passes [Instantiate, Inline, Range, Witness, Prefer, Constructors]
 
   # The passes that read a program with no component in it.
-  @flat [Range]
+  @flat [Inline, Range]
 
   @engines %{
-    reference: [:components, :range, :witness, :prefer, :constructors],
+    reference: [:components, :inline, :range, :witness, :prefer, :constructors],
     flowlog: [:components]
   }
 

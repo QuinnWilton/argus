@@ -31,12 +31,14 @@ defmodule Herbrand.Conformance.Case do
     * `prefer:` — the columns each relation's preference groups by;
     * `tiers:` — the tier of each of a relation's rules, in the order
       the rules are written (rules of the relation alone);
-    * `witness:` — the columns of each relation that are witnesses.
+    * `witness:` — the columns of each relation that are witnesses;
+    * `inline:` — the relations that are inline.
   """
   @type marks :: [
           prefer: %{String.t() => [String.t()]},
           tiers: %{String.t() => [non_neg_integer()]},
-          witness: %{String.t() => [String.t()]}
+          witness: %{String.t() => [String.t()]},
+          inline: [String.t()]
         ]
 
   @typedoc """

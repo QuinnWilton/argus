@@ -352,8 +352,10 @@ defmodule Herbrand.Check do
     }
 
     {io, directive_faults} = directives(flat, relations, ctx)
-    {entries, rule_faults} = rules(flat.rules, env, broken, ctx)
+    {inline, broken, inline_faults} = inline(flat, relations, io, env, broken, ctx)
+    {entries, rule_faults} = rules(flat.rules, env, broken, inline, ctx)
     {facts, fact_faults} = facts(flat.facts, env, broken, ctx)
+    facts = Map.drop(facts, Map.keys(inline.gone))
     {entries, facts, fold_faults} = fold(entries, facts, ctx)
 
     live = live(entries, facts, io)
@@ -364,7 +366,8 @@ defmodule Herbrand.Check do
       io: io,
       live: live,
       relations: relations,
-      values: types
+      values: types,
+      inline: inline
     }
 
     recursions = recursions(state)
@@ -375,6 +378,7 @@ defmodule Herbrand.Check do
       reserved(flat, types, ctx) ++
       relation_faults ++
       directive_faults ++
+      inline_faults ++
       rule_faults ++
       fact_faults ++
       fold_faults ++
@@ -1043,17 +1047,221 @@ defmodule Herbrand.Check do
   end
 
   # ---------------------------------------------------------------------------
+  # Inline relations
+  # ---------------------------------------------------------------------------
+
+  # What the program's inline relations are, for the rules that read
+  # them:
+  #
+  #   * `env` — those that can be written into their readers
+  #     (`Herbrand.Pass.Inline.env/1`): declared soundly, in no cycle,
+  #     and with rules that check;
+  #   * `gone` — the keys of those nothing reads as a relation, whose
+  #     rules are no rules of the lowered program;
+  #   * `kept` — the keys of those a negation or an aggregate reads,
+  #     which are relations of the lowered program;
+  #   * `read` — the keys of those some rule reads at all.
+  #
+  # An inline relation at fault is added to `broken`, so that a rule
+  # that reads it is not checked against it.
+  defp inline(flat, relations, io, env, broken, ctx) do
+    declared =
+      for %{inline: true} = relation <- flat.relations, into: %{}, do: {relation.key, relation}
+
+    if map_size(declared) == 0 do
+      {%{env: nil, gone: %{}, kept: %{}, read: %{}}, broken, []}
+    else
+      statements =
+        for(
+          r <- flat.relations,
+          do: %IR.Relation{name: r.name, fields: r.fields, inline: r.inline}
+        ) ++
+          for({rule, _origin} <- flat.rules, do: rule) ++
+          for({fact, _origin} <- flat.facts, do: fact)
+
+      all = Pass.Inline.env(statements)
+
+      faults =
+        inline_declarations(declared, all, relations, io, flat, ctx) ++
+          inline_cycles(all, relations, ctx)
+
+      at_fault = for {key, _diagnostic} <- faults, into: %{}, do: {key, true}
+      broken = Map.merge(broken, at_fault)
+      sound = Map.drop(all, Map.keys(at_fault))
+      gone = for {key, %{kept?: false}} <- all, into: %{}, do: {key, true}
+
+      # The rules of an inline relation are checked once, where they are
+      # written, with the inline relations they read as plain atoms. One
+      # at fault is not written into its readers.
+      {wrong, rule_faults} = inline_rules(flat.rules, sound, gone, env, broken, ctx)
+      broken = Map.merge(broken, wrong)
+
+      read =
+        for {%IR.Rule{body: body}, _origin} <- flat.rules,
+            {_how, name} <- IR.body_references(body),
+            key = String.downcase(name),
+            is_map_key(all, key),
+            into: %{},
+            do: {key, true}
+
+      inline = %{
+        env: Map.drop(sound, Map.keys(wrong)),
+        gone: gone,
+        kept: for({key, %{kept?: true}} <- all, into: %{}, do: {key, true}),
+        read: read
+      }
+
+      {inline, broken, Enum.map(faults, &elem(&1, 1)) ++ rule_faults}
+    end
+  end
+
+  # What an inline relation cannot be: it has no rows of its own to be
+  # given, written, limited or chosen among (`H130`).
+  defp inline_declarations(declared, all, relations, io, flat, ctx) do
+    later =
+      for {%IR.Rule{heads: heads, tier: tier, extends_input: extends?}, _origin} <- flat.rules,
+          tier != 0 or extends?,
+          %IR.Atom{relation: name} <- heads,
+          into: %{} do
+        how = if tier != 0, do: "a rule in tier #{tier}", else: "a rule that extends an input"
+        {String.downcase(name), how}
+      end
+
+    for {key, relation} <- Enum.sort(declared),
+        %{columns: columns} = entry <- [Map.get(relations, key)],
+        why <-
+          [
+            is_map_key(io.inputs, key) && "is an input",
+            is_map_key(io.outputs, key) && "is an output",
+            is_map_key(io.limits, key) && "has a limit",
+            relation.mode != nil && "is declared `#{relation.mode}`",
+            relation.shared && "is shared",
+            relation.prefer != nil && "has a preference",
+            Enum.any?(columns, & &1.lattice) && "has a lattice column",
+            Enum.any?(columns, & &1.witness) && "has a witness column",
+            later[key] && "has #{later[key]}",
+            all[key].rules == [] && "has no rule"
+          ]
+          |> Enum.filter(& &1)
+          |> Enum.take(1) do
+      fault = %{
+        code: "H130",
+        message: "the inline relation `#{entry.name}` #{why}",
+        at: {[], entry.name},
+        notes: [
+          "an inline relation is never computed: a rule that reads it reads its rules " <>
+            "written in its place, so it has no rows to give, write, limit or choose " <>
+            "among, and without rules it is nothing"
+        ],
+        help: "drop `inline: true`, and the relation is computed as any other"
+      }
+
+      {key, diagnostic(:error, fault, entry.origin, ctx)}
+    end
+  end
+
+  # An inline relation that reads itself, through inline relations
+  # alone, would be written into itself for ever (`H131`).
+  defp inline_cycles(all, relations, ctx) do
+    reads = Pass.Inline.reads(all)
+
+    for {key, _rules} <- Enum.sort(all),
+        through = inline_cycle(reads[key], reads, key, [key]),
+        %{} = entry <- [Map.get(relations, key)] do
+      names = Enum.map_join(through, ", which reads ", &"`#{Map.fetch!(relations, &1).name}`")
+
+      fault = %{
+        code: "H131",
+        message: "the inline relation `#{entry.name}` reads itself",
+        at: {[], entry.name},
+        notes: [
+          "it reads #{names}",
+          "a rule that reads an inline relation reads its rules written in its place, and " <>
+            "the rules of this one would be written into themselves without end"
+        ],
+        help: "a recursive relation is computed: drop `inline: true` from one in the cycle"
+      }
+
+      {key, diagnostic(:error, fault, entry.origin, ctx)}
+    end
+  end
+
+  # The relations on a path from `next` back to `target`, or `nil`.
+  defp inline_cycle(next, reads, target, seen) do
+    Enum.find_value(next, fn key ->
+      cond do
+        key == target ->
+          [key]
+
+        key in seen ->
+          nil
+
+        true ->
+          with [_ | _] = path <- inline_cycle(reads[key], reads, target, [key | seen]),
+               do: [key | path]
+      end
+    end)
+  end
+
+  # The faults of the rules of inline relations nothing reads as a
+  # relation, by structure and by name, and the keys of the relations
+  # whose rules have one.
+  defp inline_rules(rules, sound, gone, env, broken, ctx) do
+    for {rule, origin} <- rules,
+        undeclared(rule, env.relations) == [],
+        normal <- Normal.expand(rule),
+        normal = canonical(normal),
+        is_map_key(gone, normal.relation),
+        is_map_key(sound, normal.relation),
+        not touches?(normal, broken),
+        fault <- inline_rule(normal, env),
+        reduce: {%{}, []} do
+      {wrong, faults} ->
+        {Map.put(wrong, normal.relation, true),
+         faults ++ [diagnostic(:error, fault, origin, ctx)]}
+    end
+  end
+
+  defp inline_rule(normal, env) do
+    with {:ok, substituted} <- Normal.substitute(normal),
+         :ok <- Types.check_rule(substituted, env) do
+      []
+    else
+      {:error, {:computed_in_atom, var, path}} ->
+        [
+          %{
+            code: "H035",
+            message: "`#{var}` is a computed value, and stands in an atom that only tests",
+            at: {path, var}
+          }
+        ]
+
+      {:error, {:computed_in_term, value, path}} ->
+        [
+          %{
+            code: "H035",
+            message: "a term in an atom that only tests has a computed field",
+            at: {path, Types.spelled(value) || List.first(Normal.vars(value))}
+          }
+        ]
+
+      {:error, fault} ->
+        [fault]
+    end
+  end
+
+  # ---------------------------------------------------------------------------
   # Rules and facts: names, rewriting, types
   # ---------------------------------------------------------------------------
 
   # A rule entry is one rewritten rule: `ok?` when nothing was found
   # wrong with it so far, and so worth the later stages' attention.
-  defp rules(rules, env, broken, ctx) do
+  defp rules(rules, env, broken, inline, ctx) do
     {entries, faults} =
       Enum.reduce(rules, {[], []}, fn {rule, origin}, {entries, faults} ->
         case undeclared(rule, env.relations) do
           [] ->
-            {more, found} = rewritten(rule, origin, env, broken, ctx)
+            {more, found} = rewritten(rule, origin, env, broken, inline, ctx)
             {Enum.reverse(more, entries), Enum.reverse(found, faults)}
 
           unknown ->
@@ -1081,12 +1289,17 @@ defmodule Herbrand.Check do
     heads ++ body
   end
 
-  defp rewritten(rule, origin, env, broken, ctx) do
+  # The rules a written rule stands for, each read with the inline
+  # relations it reads written in. A rule of an inline relation that
+  # nothing reads as a relation is no rule of the program: it was
+  # checked where the inline relations were (`inline/6`).
+  defp rewritten(rule, origin, env, broken, inline, ctx) do
     extends? = rule.extends_input
     tier = rule.tier
 
     rule
-    |> Normal.expand()
+    |> Normal.expand(inline.env)
+    |> Enum.reject(&is_map_key(inline.gone, String.downcase(&1.relation)))
     |> Enum.map_reduce([], fn normal, faults ->
       normal = canonical(normal)
 
@@ -1273,6 +1486,8 @@ defmodule Herbrand.Check do
   defp safety(state, ctx) do
     for {index, %{rule: rule, origin: origin, ok?: true}} <- state.entries,
         fault = Safety.check(rule) do
+      fault = alone(fault, rule, state)
+
       if is_map_key(state.live.rules, index) do
         diagnostic(:error, fault, origin, ctx)
       else
@@ -1281,6 +1496,32 @@ defmodule Herbrand.Check do
       end
     end
   end
+
+  # An inline relation that a negation or an aggregate reads is read as
+  # a relation, so a rule of it that leaves a variable to its reader is
+  # at fault where any other rule would be, and says why (`H132`).
+  defp alone(%{code: code} = fault, rule, state) when code in ~w[H030 H031 H032 H033] do
+    if is_map_key(state.inline.kept, rule.relation) do
+      name = Map.fetch!(state.relations, rule.relation).name
+
+      notes = [
+        "`#{name}` is read by a negation or an aggregate, which reads an inline relation " <>
+          "as a relation of its own: each of its rules binds every variable itself"
+      ]
+
+      fault
+      |> Map.put(:code, "H132")
+      |> Map.put(
+        :message,
+        "a rule of the inline relation `#{name}` does not stand alone: " <> fault.message
+      )
+      |> Map.update(:notes, notes, &(notes ++ &1))
+    else
+      fault
+    end
+  end
+
+  defp alone(fault, _rule, _state), do: fault
 
   # The rules FlowLog keeps, with the recursions they are in. Only rules
   # found sound so far have a place in a recursion worth reading.
@@ -1946,7 +2187,8 @@ defmodule Herbrand.Check do
       Enum.all?(made, fn relation ->
         not is_map_key(state.live.relations, relation.key) and
           not is_map_key(state.io.inputs, relation.key) and
-          not is_map_key(state.io.outputs, relation.key)
+          not is_map_key(state.io.outputs, relation.key) and
+          not is_map_key(state.inline.read, relation.key)
       end)
     end)
     |> Enum.map(fn {id, [relation | _]} ->

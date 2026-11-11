@@ -193,10 +193,13 @@ defmodule Herbrand.IR do
     the relation's rows by (`[]` for one group of them all), or is `nil`
     for a relation that keeps every row: among the rows of one group,
     the relation holds those of the earliest tier that derives any
-    (`Herbrand.IR.Rule`); FlowLog's text has no word for it.
+    (`Herbrand.IR.Rule`); FlowLog's text has no word for it. `inline`
+    says the relation is never computed: a rule that reads it means
+    what it would with the relation's rules written in its place
+    (`Herbrand.Pass.Inline`); FlowLog's text has no word for it either.
     """
     @enforce_keys [:name, :fields]
-    defstruct [:name, :fields, mode: nil, library: false, shared: false, prefer: nil]
+    defstruct [:name, :fields, mode: nil, library: false, shared: false, prefer: nil, inline: false]
 
     @type t :: %__MODULE__{
             name: String.t(),
@@ -204,7 +207,8 @@ defmodule Herbrand.IR do
             mode: Herbrand.IR.mode() | nil,
             library: boolean(),
             shared: boolean(),
-            prefer: [String.t()] | nil
+            prefer: [String.t()] | nil,
+            inline: boolean()
           }
   end
 

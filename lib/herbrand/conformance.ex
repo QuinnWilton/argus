@@ -97,7 +97,8 @@ defmodule Herbrand.Conformance do
   @doc """
   A program with the features put on it that FlowLog's text does not
   spell (`t:Herbrand.Conformance.Case.marks/0`): a relation's preference,
-  its rules' tiers, and which of its columns are witnesses. A relation is
+  its rules' tiers, which of its columns are witnesses, and which
+  relations are inline. A relation is
   named as its declaration names it, in a component or out of one, and a
   rule is a relation's when its first head, as spelled, is that name.
   """
@@ -108,11 +109,22 @@ defmodule Herbrand.Conformance do
     prefer = Keyword.get(marks, :prefer, %{})
     witness = Keyword.get(marks, :witness, %{})
     {statements, left} = mark(statements, prefer, witness, Keyword.get(marks, :tiers, %{}))
+    statements = inline(statements, Keyword.get(marks, :inline, []))
 
     case for({name, [_ | _]} <- left, do: name) do
       [] -> %IR.Program{statements: statements}
       names -> raise ArgumentError, "more tiers than rules are given for #{inspect(names)}"
     end
+  end
+
+  defp inline(statements, []), do: statements
+
+  defp inline(statements, names) do
+    Enum.map(statements, fn
+      %IR.Component{body: body} = component -> %{component | body: inline(body, names)}
+      %IR.Relation{name: name} = relation -> %{relation | inline: name in names}
+      other -> other
+    end)
   end
 
   defp mark(statements, prefer, witness, tiers) do

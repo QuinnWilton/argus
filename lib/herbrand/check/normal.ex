@@ -95,11 +95,21 @@ defmodule Herbrand.Check.Normal do
   @doc """
   The rules one written rule stands for, one per head and alternative of
   its body, with aggregates bound, placeholders named and tuple
-  equalities split (steps 1 to 4).
+  equalities split (steps 1 to 4). Given the program's inline relations
+  (`Herbrand.Pass.Inline.env/1`), each positive atom of one is its
+  rules written in.
   """
-  @spec expand(IR.Rule.t()) :: [rule()]
-  def expand(%IR.Rule{heads: heads, body: body}) do
-    bodies = alternatives(body, [])
+  @spec expand(IR.Rule.t(), Herbrand.Pass.Inline.env() | nil) :: [rule()]
+  def expand(%IR.Rule{heads: heads, body: body} = rule, inline \\ nil) do
+    # With inline relations the rule is read as written out, each
+    # literal of an inline relation's rule at the atom that read it.
+    bodies =
+      if inline != nil and Herbrand.Pass.Inline.reads?(body, inline) do
+        for {literals, paths} <- Herbrand.Pass.Inline.written(rule, inline),
+            do: Enum.zip(literals, paths)
+      else
+        alternatives(body, [])
+      end
 
     for {%IR.Atom{relation: relation, args: args}, index} <- Enum.with_index(heads),
         literals <- bodies do

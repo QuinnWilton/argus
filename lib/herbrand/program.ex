@@ -450,6 +450,7 @@ defmodule Herbrand.Program do
           library: boolean(),
           shared: boolean(),
           prefer: [String.t()] | nil,
+          inline: boolean(),
           id: IR.id(),
           via: [IR.id()]
         }
@@ -669,6 +670,7 @@ defmodule Herbrand.Program do
           library: library,
           shared: declared.shared,
           prefer: declared.prefer,
+          inline: declared.inline,
           id: [index],
           via: []
         }
@@ -817,6 +819,7 @@ defmodule Herbrand.Program do
             # Only a top-level relation is shared between programs.
             shared: false,
             prefer: declared.prefer,
+            inline: declared.inline,
             id: id,
             via: via
           }

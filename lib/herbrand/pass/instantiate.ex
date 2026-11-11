@@ -119,7 +119,8 @@ defmodule Herbrand.Pass.Instantiate do
       mode: relation.mode,
       library: relation.library,
       shared: relation.shared,
-      prefer: relation.prefer
+      prefer: relation.prefer,
+      inline: relation.inline
     }
   end
 

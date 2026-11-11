@@ -10,9 +10,9 @@ defmodule Herbrand.FlowLog.Emit do
   its includes are files, so a unit that still holds a
   `Herbrand.IR.Include` or an atom with named arguments raises
   `ArgumentError`: link it first (`Herbrand.Link`). So does a program
-  that holds a preference, a witness column, a `range`, a union or a
-  list type, or a term of one, which FlowLog's text has no words for:
-  lower it first (`Herbrand.Pass`).
+  that holds a preference, a witness column, an inline relation, a
+  `range`, a union or a list type, or a term of one, which FlowLog's
+  text has no words for: lower it first (`Herbrand.Pass`).
 
   `files/2` writes linked programs as the tree of files their rule
   modules are: one file for each module, each `include` an `.include` of
@@ -339,6 +339,9 @@ defmodule Herbrand.FlowLog.Emit do
 
   defp statement(%IR.Relation{name: name, prefer: by}, _id, _indent, _docs) when by != nil,
     do: unlowered!("the relation `#{name}` has a preference")
+
+  defp statement(%IR.Relation{name: name, inline: true}, _id, _indent, _docs),
+    do: unlowered!("the relation `#{name}` is inline")
 
   defp statement(%IR.Relation{name: name, fields: fields, mode: mode}, _id, indent, _docs) do
     fields = Enum.map_intersperse(fields, ", ", &[&1.name, ": ", column_type(&1.type)])

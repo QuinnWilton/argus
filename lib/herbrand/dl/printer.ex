@@ -615,7 +615,10 @@ defmodule Herbrand.Dl.Printer do
         by -> [", prefer: [by: [", Enum.map_intersperse(by, ", ", &[":", &1]), "]]"]
       end
 
-    {relation, ["relation ", name, "(", columns, ")", mode, library, shared, prefer, "\n"], []}
+    inline = if relation.inline, do: ", inline: true", else: []
+
+    {relation,
+     ["relation ", name, "(", columns, ")", mode, library, shared, inline, prefer, "\n"], []}
   end
 
   defp statement(%IR.TypeDecl{name: name, kind: kind, type: type} = decl, entry, ctx) do
