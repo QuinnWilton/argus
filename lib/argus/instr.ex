@@ -12,10 +12,18 @@ defmodule Argus.Instr do
 
   ## Semantics
 
-  Every opcode is spelled out, so an instruction this module has never
-  seen is `known?/1` false rather than silently "writes nothing". The
-  test suite disassembles OTP, Elixir and the dependencies and asserts
-  that every instruction in them is known.
+  The reading itself is data: the facts of `Argus.Relations.Semantics`,
+  which say for each form of instruction the operand positions it reads,
+  writes and branches to (`Argus.Transcript.Layout` says where an
+  operand sits). This module's clauses are generated from those facts
+  when it is compiled, one per shape an instruction is printed in, so a
+  rule that reads the facts and a walk that calls `defs/1` read the
+  instruction set one way.
+
+  Every form is spelled out there, so an instruction this module has
+  never seen is `known?/1` false rather than silently "writes nothing".
+  The test suite disassembles OTP, Elixir and the dependencies and
+  asserts that every instruction in them is known.
 
     * `defs/1` — the registers the instruction writes. A non-tail call
       writes `x0` (its result); it also destroys every other `x`
@@ -51,14 +59,22 @@ defmodule Argus.Instr do
   @typep flow :: :next | :exit | :stop
   @typep sem :: {[reg()], [reg()], [label()], flow()}
 
+  # The semantics table, by relation: each fact's columns as a list.
+  table =
+    Argus.Relations.Semantics.__herbrand__(:ir).statements
+    |> Enum.flat_map(fn
+      %Herbrand.IR.Fact{relation: relation, args: args} ->
+        [{relation, Enum.map(args, & &1.value)}]
+
+      _other ->
+        []
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+
   # The bs_match commands that extract a segment, naming the destination
   # last; the rest only test or skip.
-  @bs_extractors [:integer, :binary, :float, :get_tail, :utf8, :utf16, :utf32]
-  @bs_checks [:ensure_at_least, :ensure_exactly, :skip, :"=:="]
-
-  # The test instructions that write, spelled with their destination as
-  # the last argument.
-  @writing_tests [:bs_get_utf8, :bs_get_utf16, :bs_get_utf32]
+  @bs_extractors for [command, "extract"] <- table["sem_bs"], do: String.to_atom(command)
+  @bs_checks for [command, "check"] <- table["sem_bs"], do: String.to_atom(command)
 
   @doc "The registers `instr` writes; none for an instruction that is not `known?/1`."
   @spec defs(instr()) :: [reg()]
@@ -252,203 +268,181 @@ defmodule Argus.Instr do
 
   @spec semantics(instr()) :: sem() | :unknown
 
-  # Markers and frame bookkeeping.
-  defp semantics({:label, _}), do: {[], [], [], :next}
-  defp semantics({:line, _}), do: {[], [], [], :next}
-  defp semantics({:executable_line, _, _}), do: {[], [], [], :next}
-  defp semantics({:debug_line, _, _, _, _}), do: {[], [], [], :next}
-  defp semantics({:func_info, _, _, _}), do: {[], [], [], :stop}
-  defp semantics(:int_code_end), do: {[], [], [], :stop}
-  defp semantics(:on_load), do: {[], [], [], :next}
-  defp semantics(:nif_start), do: {[], [], [], :next}
-  defp semantics({:allocate, _, _}), do: {[], [], [], :next}
-  defp semantics({:allocate_heap, _, _, _}), do: {[], [], [], :next}
-  defp semantics({:test_heap, _, _}), do: {[], [], [], :next}
-  defp semantics({:deallocate, _}), do: {[], [], [], :next}
+  # The two instructions the table does not read by position
+  # (`Argus.Relations.Semantics`): a trim's reads and writes are computed
+  # from its counts, a bs_match's from its commands.
+  @by_rule [:trim, :bs_match]
 
   defp semantics({:trim, n, remaining}) when is_integer(n) and is_integer(remaining) do
     kept = 0..(remaining - 1)//1
     {Enum.map(kept, &{:y, &1}), Enum.map(kept, &{:y, &1 + n}), [], :next}
   end
 
-  defp semantics({:init_yregs, {:list, regs}}), do: {regs(regs), [], [], :next}
-
-  # Calls. Arguments travel in x0..x(arity-1) and the result in x0.
-  defp semantics({:call, arity, _target}), do: {[{:x, 0}], args(arity), [], :next}
-  defp semantics({:call_only, arity, _target}), do: {[], args(arity), [], :exit}
-  defp semantics({:call_last, arity, _target, _dealloc}), do: {[], args(arity), [], :exit}
-  defp semantics({:call_ext, arity, _target}), do: {[{:x, 0}], args(arity), [], :next}
-  defp semantics({:call_ext_only, arity, _target}), do: {[], args(arity), [], :exit}
-  defp semantics({:call_ext_last, arity, _target, _dealloc}), do: {[], args(arity), [], :exit}
-
-  # call_fun reads the fun from x(arity); apply its module and function
-  # from x(arity) and x(arity+1).
-  defp semantics({:call_fun, arity}), do: {[{:x, 0}], args(arity + 1), [], :next}
-
-  defp semantics({:call_fun2, _tag, arity, fun}),
-    do: {[{:x, 0}], args(arity) ++ regs([fun]), [], :next}
-
-  defp semantics({:apply, arity}), do: {[{:x, 0}], args(arity + 2), [], :next}
-  defp semantics({:apply_last, arity, _dealloc}), do: {[], args(arity + 2), [], :exit}
-  defp semantics(:return), do: {[], [{:x, 0}], [], :exit}
-
-  # BIFs. The raise BIF never returns.
-  defp semantics({:bif, :raise, fail, args, dst}),
-    do: {regs([dst]), regs(args), fail(fail), :stop}
-
-  defp semantics({:bif, _name, fail, args, dst}), do: {regs([dst]), regs(args), fail(fail), :next}
-
-  defp semantics({:gc_bif, _name, fail, _live, args, dst}),
-    do: {regs([dst]), regs(args), fail(fail), :next}
-
-  # Moving data.
-  defp semantics({:move, src, dst}), do: {regs([dst]), regs([src]), [], :next}
-  defp semantics({:fmove, src, dst}), do: {regs([dst]), regs([src]), [], :next}
-  defp semantics({:fconv, src, dst}), do: {regs([dst]), regs([src]), [], :next}
-  defp semantics({:swap, a, b}), do: {regs([a, b]), regs([a, b]), [], :next}
-
-  # Lists and tuples.
-  defp semantics({:get_list, src, hd, tl}), do: {regs([hd, tl]), regs([src]), [], :next}
-  defp semantics({:get_hd, src, dst}), do: {regs([dst]), regs([src]), [], :next}
-  defp semantics({:get_tl, src, dst}), do: {regs([dst]), regs([src]), [], :next}
-  defp semantics({:put_list, hd, tl, dst}), do: {regs([dst]), regs([hd, tl]), [], :next}
-
-  defp semantics({:get_tuple_element, src, _index, dst}),
-    do: {regs([dst]), regs([src]), [], :next}
-
-  defp semantics({:set_tuple_element, value, tuple, _index}),
-    do: {[], regs([value, tuple]), [], :next}
-
-  defp semantics({:put_tuple2, dst, {:list, elements}}),
-    do: {regs([dst]), regs(elements), [], :next}
-
-  defp semantics({:update_record, _hint, _size, src, dst, {:list, updates}}),
-    do: {regs([dst]), regs([src | updates]), [], :next}
-
-  # Maps. Pairs alternate key and value (or key and destination).
-  defp semantics({op, fail, src, dst, _live, {:list, pairs}})
-       when op in [:put_map_assoc, :put_map_exact],
-       do: {regs([dst]), regs([src | pairs]), fail(fail), :next}
-
-  defp semantics({:get_map_elements, fail, src, {:list, pairs}}) do
-    {keys, dsts} = unzip_pairs(pairs)
-    {regs(dsts), regs([src | keys]), fail(fail), :next}
-  end
-
-  # OTP 29's native records read and build as maps do: pairs alternate
-  # field name and destination (or value). A build with no source (`nil`)
-  # makes a record afresh.
-  defp semantics({:get_record_elements, fail, src, {:list, pairs}}) do
-    {keys, dsts} = unzip_pairs(pairs)
-    {regs(dsts), regs([src | keys]), fail(fail), :next}
-  end
-
-  defp semantics({:put_record, fail, _id, src, dst, {:list, pairs}}),
-    do: {regs([dst]), regs([src | pairs]), fail(fail), :next}
-
-  # Funs. A label-targeted make_fun3 names the fun's code, not a branch.
-  defp semantics({:make_fun3, _target, _index, _uniq, dst, {:list, env}}),
-    do: {regs([dst]), regs(env), [], :next}
-
-  # Tests. Four shapes: operands in a list; a source and a field list
-  # (has_map_fields); a live count before the list; a live count and a
-  # destination after it (bs_start_match3, bs_get_integer2, ...).
-  # OTP 29's native-record tests name their subject bare, not in a list:
-  # is it any native record, is it this module's record of this name, may
-  # this code read its fields. get_record_field is a guard read spelled
-  # as a test, writing the field's value.
-  defp semantics({:test, :is_record, fail, src}) when not is_list(src),
-    do: {[], regs([src]), fail(fail), :next}
-
-  defp semantics({:test, :is_record, fail, src, _module, _name}),
-    do: {[], regs([src]), fail(fail), :next}
-
-  defp semantics({:test, :is_record_accessible, fail, src, _scope}),
-    do: {[], regs([src]), fail(fail), :next}
-
-  defp semantics({:test, :get_record_field, fail, src, _id, _field, dst}),
-    do: {regs([dst]), regs([src]), fail(fail), :next}
-
-  defp semantics({:test, name, fail, args}) when name in @writing_tests and is_list(args) do
-    {operands, [dst]} = Enum.split(args, -1)
-    {regs([dst]), regs(operands), fail(fail), :next}
-  end
-
-  defp semantics({:test, _name, fail, args}) when is_list(args),
-    do: {[], regs(args), fail(fail), :next}
-
-  defp semantics({:test, _name, fail, src, {:list, fields}}),
-    do: {[], regs([src | fields]), fail(fail), :next}
-
-  defp semantics({:test, _name, fail, _live, args}) when is_list(args),
-    do: {[], regs(args), fail(fail), :next}
-
-  defp semantics({:test, _name, fail, _live, args, dst}) when is_list(args),
-    do: {regs([dst]), regs(args), fail(fail), :next}
-
-  # Control transfers.
-  defp semantics({:jump, target}), do: {[], [], fail(target), :stop}
-
-  defp semantics({op, src, fail, {:list, arms}}) when op in [:select_val, :select_tuple_arity],
-    do: {[], regs([src]), Enum.uniq(fail(fail) ++ for({:f, l} <- arms, l > 0, do: l)), :stop}
-
-  # Raises.
-  defp semantics({:badmatch, value}), do: {[], regs([value]), [], :stop}
-  defp semantics({:case_end, value}), do: {[], regs([value]), [], :stop}
-  defp semantics({:badrecord, value}), do: {[], regs([value]), [], :stop}
-  defp semantics({:try_case_end, value}), do: {[], regs([value]), [], :stop}
-  defp semantics(:if_end), do: {[], [], [], :stop}
-
-  # erlang:raise/3 inline: with an invalid class it does not raise but
-  # returns badarg in x0, and the compiler emits the code that follows.
-  defp semantics(:raw_raise), do: {[{:x, 0}], args(3), [], :next}
-
-  # Exceptions. The handler label is where control lands when the
-  # protected code raises: try_case leaves the class, reason and
-  # stacktrace in x0-x2; catch_end leaves in x0 the protected
-  # expression's value, which the normal path brought in x0, or the
-  # caught one.
-  defp semantics({:try, reg, handler}), do: {regs([reg]), [], fail(handler), :next}
-  defp semantics({:catch, reg, handler}), do: {regs([reg]), [], fail(handler), :next}
-  defp semantics({:try_end, reg}), do: {[], regs([reg]), [], :next}
-  defp semantics({:try_case, reg}), do: {args(3), regs([reg]), [], :next}
-  defp semantics({:catch_end, reg}), do: {[{:x, 0}], regs([reg]) ++ [{:x, 0}], [], :next}
-  defp semantics(:build_stacktrace), do: {[{:x, 0}], [{:x, 0}], [], :next}
-
-  # Messages. loop_rec takes the next message into its destination, or
-  # branches to the wait block on an empty mailbox; wait and
-  # loop_rec_end go back to the loop; wait_timeout goes back on a
-  # message and falls through on the timeout.
-  defp semantics(:send), do: {[{:x, 0}], args(2), [], :next}
-  defp semantics({:loop_rec, fail, dst}), do: {regs([dst]), [], fail(fail), :next}
-  defp semantics({:loop_rec_end, target}), do: {[], [], fail(target), :stop}
-  defp semantics(:remove_message), do: {[], [], [], :next}
-  defp semantics(:timeout), do: {[], [], [], :next}
-  defp semantics({:wait, target}), do: {[], [], fail(target), :stop}
-  defp semantics({:wait_timeout, target, timeout}), do: {[], regs([timeout]), fail(target), :next}
-  defp semantics({:recv_marker_reserve, marker}), do: {regs([marker]), [], [], :next}
-  defp semantics({:recv_marker_bind, marker, ref}), do: {[], regs([marker, ref]), [], :next}
-  defp semantics({:recv_marker_clear, marker}), do: {[], regs([marker]), [], :next}
-  defp semantics({:recv_marker_use, marker}), do: {[], regs([marker]), [], :next}
-
-  # Binaries. bs_init_writable takes the size in x0 and leaves the
-  # binary there.
-  defp semantics({:bs_start_match4, fail, _live, src, dst}),
-    do: {regs([dst]), regs([src]), fail(fail), :next}
-
-  defp semantics({:bs_get_tail, src, dst, _live}), do: {regs([dst]), regs([src]), [], :next}
-  defp semantics({:bs_get_position, src, dst, _live}), do: {regs([dst]), regs([src]), [], :next}
-  defp semantics({:bs_set_position, src, pos}), do: {[], regs([src, pos]), [], :next}
-  defp semantics(:bs_init_writable), do: {[{:x, 0}], [{:x, 0}], [], :next}
-
-  defp semantics({:bs_create_bin, fail, _alloc, _live, _unit, dst, {:list, segments}}),
-    do: {regs([dst]), regs(segments), fail(fail), :next}
-
   defp semantics({:bs_match, fail, ctx, {:commands, commands}}) when is_list(commands) do
     case bs_commands(commands, [], []) do
       {defs, uses} -> {defs, regs([ctx]) ++ uses, fail(fail), :next}
       :unknown -> :unknown
     end
+  end
+
+  # Every other form, one clause for each shape its instructions are
+  # printed in: the laid-out shapes of a test, a BIF and a GC BIF
+  # (`Argus.Transcript.Layout.shapes/0`), and for the rest the opcode
+  # with its operands where the tuple has them. A named form (the raise
+  # BIF, a test that writes) comes before its opcode's own.
+  forms = MapSet.new(table["sem_form"], fn [form] -> form end)
+  rows = fn relation, form -> for [^form | rest] <- Map.get(table, relation, []), do: rest end
+
+  named =
+    for [op, name, form] <- table["sem_named"],
+        do: {String.to_atom(op), String.to_atom(name), form}
+
+  positional =
+    for [form, size] <- table["sem_width"],
+        op = String.to_atom(form),
+        op not in @by_rule,
+        do: %{op: op, size: size, when: [], at: for(i <- 0..(size - 1)//1, do: {i, {:elem, i}})}
+
+  shaped =
+    for shape <- Argus.Transcript.Layout.shapes(),
+        {conditions, form} <-
+          if(Keyword.has_key?(shape.when, :name),
+            do: [{shape.when, Atom.to_string(shape.op)}],
+            else:
+              for(
+                {op, name, form} <- named,
+                op == shape.op,
+                do: {[name: name] ++ shape.when, form}
+              ) ++
+                [{shape.when, Atom.to_string(shape.op)}]
+          ),
+        do: {%{shape | when: conditions}, form}
+
+  var = fn i -> Macro.var(:"e#{i}", __MODULE__) end
+
+  # The items at a position as a list, and its registers under a mode.
+  items = fn
+    {:elem, i} -> quote(do: items(unquote(var.(i))))
+    {:items, i} -> var.(i)
+    {:one, i} -> [var.(i)]
+    {:cons, i, j} -> quote(do: [unquote(var.(i)) | unquote(var.(j))])
+  end
+
+  pick = fn
+    "all", list -> list
+    "even", list -> quote(do: evens(unquote(list)))
+    "odd", list -> quote(do: odds(unquote(list)))
+    "last", list -> quote(do: Enum.take(unquote(list), -1))
+    "notlast", list -> quote(do: Enum.drop(unquote(list), -1))
+  end
+
+  concat = fn
+    [] -> []
+    [first | rest] -> Enum.reduce(rest, first, &quote(do: unquote(&2) ++ unquote(&1)))
+  end
+
+  at = fn shape, relation, form ->
+    for [pos, mode] <- Enum.sort_by(rows.(relation, form), &hd/1),
+        source = List.keyfind(shape.at, pos, 0),
+        source != nil,
+        do: {elem(source, 1), mode}
+  end
+
+  for {shape, form} <- shaped ++ Enum.map(positional, &{&1, Atom.to_string(&1.op)}),
+      MapSet.member?(forms, form) do
+    registers = fn relation ->
+      for {source, mode} <- at.(shape, relation, form) do
+        case {source, mode} do
+          {{:elem, i}, "all"} -> quote(do: operand_regs(unquote(var.(i))))
+          _ -> quote(do: regs(unquote(pick.(mode, items.(source)))))
+        end
+      end
+    end
+
+    counts =
+      for [pos, extra] <- rows.("sem_args", form),
+          {_pos, {:elem, i}} = List.keyfind(shape.at, pos, 0),
+          do: {i, extra}
+
+    xs = fn relation -> for [n] <- rows.(relation, form), do: {:x, n} end
+
+    defs = concat.(registers.("sem_def") ++ [Macro.escape(xs.("sem_def_x"))])
+
+    uses =
+      concat.(
+        for({i, extra} <- counts, do: quote(do: args(unquote(var.(i)) + unquote(extra)))) ++
+          registers.("sem_use") ++ [Macro.escape(xs.("sem_use_x"))]
+      )
+
+    branches = at.(shape, "sem_target", form)
+
+    labels =
+      for {source, mode} <- branches do
+        case {source, mode} do
+          {{:elem, i}, "all"} -> quote(do: fail(unquote(var.(i))))
+          _ -> quote(do: arm_labels(unquote(pick.(mode, items.(source)))))
+        end
+      end
+
+    targets =
+      if match?([{_source, "all"}], branches) or branches == [],
+        do: concat.(labels),
+        else: quote(do: Enum.uniq(unquote(concat.(labels))))
+
+    flow =
+      case rows.("sem_flow", form) do
+        [["exit"]] -> :exit
+        [["stop"]] -> :stop
+        [] -> :next
+      end
+
+    body = quote(do: {unquote(defs), unquote(uses), unquote(targets), unquote(flow)})
+
+    # An operand the body does not read is matched and not bound.
+    {_body, used} =
+      Macro.prewalk(body, MapSet.new(), fn
+        {name, _meta, __MODULE__} = node, used when is_atom(name) ->
+          {node, MapSet.put(used, name)}
+
+        node, used ->
+          {node, used}
+      end)
+
+    conditions = shape.when
+
+    guards =
+      for(
+        {kind, i} <- conditions,
+        kind in [:list, :tagged],
+        do: quote(do: is_list(unquote(var.(i))))
+      ) ++
+        for({:not_list, i} <- conditions, do: quote(do: not is_list(unquote(var.(i))))) ++
+        for({i, _extra} <- counts, do: quote(do: is_integer(unquote(var.(i)))))
+
+    guarded =
+      MapSet.new(
+        for({kind, i} <- conditions, kind != :name, do: :"e#{i}") ++
+          for({i, _} <- counts, do: :"e#{i}")
+      )
+
+    elements =
+      for i <- 0..(shape.size - 1)//1 do
+        bound =
+          if MapSet.member?(used, :"e#{i}") or MapSet.member?(guarded, :"e#{i}"),
+            do: var.(i),
+            else: Macro.var(:"_e#{i}", __MODULE__)
+
+        cond do
+          i == 0 and Keyword.has_key?(conditions, :name) -> Keyword.fetch!(conditions, :name)
+          Keyword.get(conditions, :tagged) == i -> {:list, bound}
+          true -> bound
+        end
+      end
+
+    pattern = if shape.size == 0, do: shape.op, else: {:{}, [], [shape.op | elements]}
+    guard = Enum.reduce(guards, true, &quote(do: unquote(&2) and unquote(&1)))
+
+    defp semantics(unquote(pattern)) when unquote(guard), do: unquote(body)
   end
 
   defp semantics(_instr), do: :unknown
@@ -478,6 +472,19 @@ defmodule Argus.Instr do
 
   defp args(n), do: Enum.map(0..(n - 1)//1, &{:x, &1})
 
+  # The items of an operand: a list operand's, or the operand itself.
+  defp items({:list, items}) when is_list(items), do: items
+  defp items(operand), do: [operand]
+
+  defp evens([even, _odd | rest]), do: [even | evens(rest)]
+  defp evens(rest), do: rest
+
+  defp odds([_even, odd | rest]), do: [odd | odds(rest)]
+  defp odds(_rest), do: []
+
+  defp operand_regs({:list, items}) when is_list(items), do: regs(items)
+  defp operand_regs(operand), do: regs([operand])
+
   # The register operands among `operands`, typed ones unwrapped. A
   # literal is never looked into: a `{:literal, [x: 0]}` holds data.
   defp regs(operands) do
@@ -490,7 +497,6 @@ defmodule Argus.Instr do
   defp fail({:f, label}) when is_integer(label) and label > 0, do: [label]
   defp fail(_no_label), do: []
 
-  defp unzip_pairs(pairs), do: unzip_pairs(pairs, [], [])
-  defp unzip_pairs([key, value | rest], ks, vs), do: unzip_pairs(rest, [key | ks], [value | vs])
-  defp unzip_pairs(_rest, ks, vs), do: {Enum.reverse(ks), Enum.reverse(vs)}
+  defp arm_labels(operands),
+    do: for({:f, label} <- operands, is_integer(label), label > 0, do: label)
 end
