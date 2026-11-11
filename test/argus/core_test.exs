@@ -84,7 +84,8 @@ defmodule Argus.CoreTest do
       {name, inputs} = request(:timer)
       assert name == ":timer"
       assert Enum.sort(Map.keys(inputs)) == Enum.sort(Core.inputs())
-      assert IO.iodata_to_binary(inputs.instr) =~ ":timer:sleep/1#0\t:timer:sleep/1\tlabel\n"
+      # Whatever the release compiled `sleep/1` to, its first row is its own.
+      assert IO.iodata_to_binary(inputs.instr) =~ ~r/^:timer:sleep\/1#0\t:timer:sleep\/1\t\w+$/m
     end
   end
 
@@ -94,7 +95,7 @@ defmodule Argus.CoreTest do
       assert Enum.sort(Map.keys(rows)) == Enum.sort(Core.published())
 
       assert rows.remote_call =~
-               ":timer:start_link/0#9\t:timer:start_link/0\t:gen_server\tstart_link\t4\n"
+               ~r/^:timer:start_link\/0#\d+\t:timer:start_link\/0\t:gen_server\tstart_link\t4$/m
 
       for {_relation, bytes} <- rows, bytes != "" do
         lines = String.split(bytes, "\n", trim: true)
