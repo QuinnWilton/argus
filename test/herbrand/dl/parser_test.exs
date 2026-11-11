@@ -588,6 +588,50 @@ defmodule Herbrand.Dl.ParserTest do
       end
     end
 
+    test "`min` and `max` of two values or more are calls, and of one value before a `:` aggregates" do
+      assert [%IR.Compare{right: call}] = body("m = min(x, max(y, 3, z + 1))")
+
+      assert call == %IR.Call{
+               name: "min",
+               args: [
+                 var("x"),
+                 %IR.Call{
+                   name: "max",
+                   args: [
+                     var("y"),
+                     %IR.Int{value: 3},
+                     %IR.BinOp{op: :add, left: var("z"), right: %IR.Int{value: 1}}
+                   ]
+                 }
+               ]
+             }
+
+      # One value before a `:` is an aggregate's target, in parentheses or not.
+      for source <- ["m = min (w) : emp(w)", "m = max (w + 1) : { emp(w), w > 0 }"] do
+        assert [%IR.Compare{right: %IR.Aggregate{}}] = body(source)
+      end
+
+      # The two side by side, and a call that holds an aggregate with a
+      # comma of its own.
+      assert [%IR.Compare{right: %IR.Call{name: "max", args: [%IR.Aggregate{op: :count}, _]}}] =
+               body("m = max(count : { emp(w), w > 0 }, 1)")
+
+      assert %ParseError{} = error("h(m) :- p(x), m = min(x).")
+    end
+
+    test "a call of `min` or `max` is written as it is read" do
+      source = """
+      .decl p(x: number, y: number)
+      .decl h(m: number)
+
+      h(min(x, y) + max(x, y, 3)) :-
+        p(x, y),
+        to_float(ftoi(to_float(x))) = to_float(y).
+      """
+
+      assert Herbrand.FlowLog.Emit.emit(Parser.parse_string!(source).program) == source
+    end
+
     test "an aggregate's body cannot negate an atom" do
       assert %ParseError{message: message} = error("h(n) :- n = count : { p(x), !q(x) }.")
       assert message =~ "cannot negate an atom"
