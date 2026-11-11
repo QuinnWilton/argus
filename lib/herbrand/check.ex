@@ -129,7 +129,9 @@ defmodule Herbrand.Check do
     * `H051` — a relation that no output depends on and that is not an
       input (across a project's programs, only one that no program
       reads: `project/1`), unless it is declared `library: true`: a
-      relation kept for programs outside the project to read;
+      relation kept for programs outside the project to read. The
+      `:herbrand` compiler reports it only for a relation the project's
+      own modules declare (`Mix.Tasks.Compile.Herbrand`);
     * `H052` — a rule that derives an input relation, which FlowLog
       accepts, unless the rule says it means to (`extends_input: true`);
     * `H110` — a rule of a recursion that builds a union value or a

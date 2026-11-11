@@ -21,6 +21,14 @@ defmodule Mix.Tasks.Compile.Herbrand do
   output depends on only when that is so in every one of them. A
   diagnostic several programs share is reported, and printed, once.
 
+  A relation no output depends on (`H051`) is reported only where the
+  project declares it. A program may include rule modules of another
+  application (a dependency's), and reads the relations it needs of
+  them; the others are dead to this project and not to their own, whose
+  build is the one that reads all of its programs and can say. Without
+  this a project built with `--warnings-as-errors` would fail on source
+  it cannot edit.
+
   A program's lints (`Herbrand.Lint`, named by `use Herbrand.Program,
   lints: [...]`) run with its check, and the lints that check the
   programs together run once the programs have no error
@@ -300,8 +308,14 @@ defmodule Mix.Tasks.Compile.Herbrand do
       end)
       |> Check.project()
 
+    own = own_modules()
+
     of = fn modules ->
-      for module <- Enum.sort(modules), diagnostic <- found[module], uniq: true, do: diagnostic
+      for module <- Enum.sort(modules),
+          diagnostic <- found[module],
+          not foreign_unreached?(diagnostic, own),
+          uniq: true,
+          do: diagnostic
     end
 
     case of.(printed) do
@@ -312,6 +326,24 @@ defmodule Mix.Tasks.Compile.Herbrand do
     all = of.(reported)
     sources = sources(all, cwd)
     all |> Enum.map(&mix_diagnostic(&1, sources, cwd)) |> Enum.uniq()
+  end
+
+  # A relation no output depends on, declared in a rule module that is
+  # not the project's: the project that declares it is the one to tell.
+  defp foreign_unreached?(%Diagnostic{code: "H051", span: %Diagnostic.Span{module: module}}, own)
+       when is_atom(module) and module != nil,
+       do: not MapSet.member?(own, Atom.to_string(module))
+
+  defp foreign_unreached?(%Diagnostic{}, _own), do: false
+
+  # The modules the project compiles, by name, read from its compiled
+  # files as the programs are: a dependency's modules are on the code
+  # path too, and only the directory says whose a module is.
+  defp own_modules do
+    Mix.Project.compile_path()
+    |> Path.join("*.beam")
+    |> Path.wildcard()
+    |> MapSet.new(&Path.basename(&1, ".beam"))
   end
 
   # What the lints of the programs together found, printed and as Mix's.

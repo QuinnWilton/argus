@@ -394,6 +394,58 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
     end)
   end
 
+  test "a relation no output depends on is reported only where the project declares it", ctx do
+    %{peer: peer, project: {_app, dir} = project, program: program, rename: rename} = ctx
+
+    # The project includes a rule module of another application and
+    # reads one of its two relations, and leaves one of its own unread.
+    consumer = fn own ->
+      rename.("""
+      defmodule HerbrandFixture.Reach do
+        use Herbrand.Rules
+
+        include Herbrand.Test.ForeignRules
+
+        relation reaches(x: symbol)
+        output reaches
+        #{own}
+        rule reaches(x), do: known(x)
+      end
+      """)
+    end
+
+    idle = "relation idle(x: symbol)\n  rule idle(x), do: known(x)"
+    File.write!(Path.join(dir, "lib/reach.ex"), consumer.(idle))
+
+    in_project(peer, project, fn ->
+      assert {:ok, [warning], printed} = compile!()
+      assert warning.message =~ "[H051] no output depends on relation `idle`"
+      assert warning.file == Path.join(File.cwd!(), "lib/reach.ex")
+      refute printed =~ "relation `spare`"
+
+      # The check found both: only the report leaves the other
+      # application's out.
+      unreached =
+        for %{code: "H051", span: span} <- Compiler.entries()[program].diagnostics,
+            do: span.module
+
+      assert Herbrand.Test.ForeignRules in unreached
+      assert length(unreached) == 2
+
+      # With its own relation gone the project has no warning, so
+      # another application's source cannot fail its build.
+      edit!("lib/reach.ex", consumer.(""))
+      elixir!()
+      assert {{:ok, []}, ""} = run(["--warnings-as-errors"])
+
+      assert [Herbrand.Test.ForeignRules] =
+               for(
+                 %{code: "H051", span: span} <- Compiler.entries()[program].diagnostics,
+                 do: span.module
+               )
+    end)
+  end
+
   # A lint of one program (a rule may not read `weight`) and of the
   # programs together (there may be no more than `@limit` of them).
   @lint """
