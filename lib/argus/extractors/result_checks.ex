@@ -45,14 +45,17 @@ defmodule Argus.Extractors.ResultChecks do
         cfg = SecurityValues.proof_cfg(Helpers.cfg(module_data, name, arity), instrs)
         uses = uses(instrs)
         checks = checks(instrs)
+        # A site is read by its index, and so is the walk on from it: a
+        # list would be walked from its head for each site.
+        code = List.to_tuple(instrs)
 
-        Enum.reduce(calls, facts, &emit_result(&2, &1, cfg, uses, checks))
+        Enum.reduce(calls, facts, &emit_result(&2, &1, code, cfg, uses, checks))
       end
     end)
     |> Map.new(fn {relation, rows} -> {relation, Enum.sort(Enum.uniq(rows))} end)
   end
 
-  defp emit_result(facts, site, cfg, uses, checks) do
+  defp emit_result(facts, site, code, cfg, uses, checks) do
     id = InstrId.mint(site.func_id, site.idx)
     {mod, name, arity} = site.mfa
 
@@ -60,7 +63,7 @@ defmodule Argus.Extractors.ResultChecks do
       add_fact(facts, :security_result, [id, site.func_id, InstrId.func_id(mod, name, arity)])
 
     facts =
-      if Instr.tail_call?(Enum.at(site.instrs, site.idx)) do
+      if Instr.tail_call?(elem(code, site.idx)) do
         add_fact(facts, :security_result_use, [id, site.func_id, id, "self", "forward"])
       else
         facts
@@ -87,7 +90,7 @@ defmodule Argus.Extractors.ResultChecks do
         end)
       end)
 
-    case discarded_at(site) do
+    case discarded_at(code, site.idx) do
       nil ->
         facts
 
@@ -250,18 +253,14 @@ defmodule Argus.Extractors.ResultChecks do
   # This is a positive, deliberately narrow proof. Unknown instructions,
   # branching, or an actual read stop it. A saved result can still be discarded
   # when its last copy is overwritten; a forwarded or checked result cannot.
-  defp discarded_at(site) do
-    if Instr.call?(Enum.at(site.instrs, site.idx)) do
-      site.instrs
-      |> Enum.drop(site.idx + 1)
-      |> Enum.with_index(site.idx + 1)
-      |> discard_walk([{:x, 0}])
-    end
+  defp discarded_at(code, idx) do
+    if Instr.call?(elem(code, idx)), do: discard_walk(code, idx + 1, [{:x, 0}])
   end
 
-  defp discard_walk([], _aliases), do: nil
+  defp discard_walk(code, at, _aliases) when at >= tuple_size(code), do: nil
 
-  defp discard_walk([{instr, at} | rest], aliases) do
+  defp discard_walk(code, at, aliases) do
+    instr = elem(code, at)
     read? = Enum.any?(Instr.uses(instr), &(&1 in aliases))
     next = Instr.carry(instr, aliases)
 
@@ -272,7 +271,7 @@ defmodule Argus.Extractors.ResultChecks do
       next == [] -> at
       Instr.exits?(instr) -> at
       not Instr.falls_through?(instr) -> nil
-      true -> discard_walk(rest, next)
+      true -> discard_walk(code, at + 1, next)
     end
   end
 end
