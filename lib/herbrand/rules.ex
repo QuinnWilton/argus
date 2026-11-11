@@ -208,7 +208,11 @@ defmodule Herbrand.Rules do
   relation's rules written in its place.
 
       relation known(size: size, value: number), inline: true
-      rule known(size, value), do: size = {value, []} and value > 0
+
+      rule known(size, value) do
+        size = {value, []}
+        value > 0
+      end
 
       rule fits(left, right) do
         demand(left, right)
@@ -333,9 +337,11 @@ defmodule Herbrand.Rules do
   ## What is checked here
 
   Only what one rule shows: the shape of every statement and literal, an
-  atom mixing positions and names, a head variable no body literal binds,
-  and a variable used once (a warning: write `_`, or leave the field out).
-  A failure is a `CompileError` at the statement's line.
+  atom mixing positions and names, a head variable no body literal binds
+  (unless the module declares the head's relation `inline: true`, when
+  its reader may bind it), and a variable used once (a warning: write
+  `_`, or leave the field out). A failure is a `CompileError` at the
+  statement's line.
   """
 
   alias Herbrand.IR
@@ -455,6 +461,7 @@ defmodule Herbrand.Rules do
 
     Module.delete_attribute(env.module, :herbrand_frames)
     Module.delete_attribute(env.module, :herbrand_library)
+    bound_heads!(statements, inline_relations(statements), env.file)
     {spans, docs} = tables(statements, [], {%{}, %{}})
     program = %IR.Program{statements: Enum.map(statements, & &1.statement)}
     file = Path.relative_to_cwd(env.file)
@@ -1454,14 +1461,44 @@ defmodule Herbrand.Rules do
   # What one rule shows
   # ---------------------------------------------------------------------------
 
+  # Every relation the module declares inline, in a component or out of
+  # one.
+  defp inline_relations(entries) do
+    Enum.flat_map(entries, fn
+      %{statement: %IR.Relation{name: name, inline: true}} -> [name]
+      %{statement: %IR.Component{}, members: members} -> inline_relations(members)
+      _other -> []
+    end)
+  end
+
+  # A head's variable has its value from the body, unless the head is of
+  # an inline relation, whose reader may give it one. Only the module's
+  # own declarations say which relations those are, so this waits for
+  # all of them.
+  defp bound_heads!(entries, inline, file) do
+    Enum.each(entries, fn
+      %{statement: %IR.Component{}, members: members} ->
+        bound_heads!(members, inline, file)
+
+      %{statement: %IR.Rule{heads: heads, body: body}, lines: lines} ->
+        bound = Map.from_keys(bindable(body), true)
+
+        for %IR.Atom{relation: relation, args: args} <- heads,
+            relation not in inline,
+            name <- args |> IR.values() |> Enum.flat_map(&vars/1) |> Enum.uniq(),
+            not is_map_key(bound, name) do
+          {[], line} = List.keyfind(lines, [], 0)
+          fail_at(file, line, "the head's variable `#{name}` is bound by no literal of the body")
+        end
+
+      _other ->
+        :ok
+    end)
+  end
+
   defp check_rule(%IR.Rule{heads: heads, body: body}, env) do
     head = Enum.flat_map(heads, fn atom -> atom.args |> IR.values() |> Enum.flat_map(&vars/1) end)
     {outer, counted} = body_vars(body)
-    bound = Map.from_keys(bindable(body), true)
-
-    for name <- Enum.uniq(head), not is_map_key(bound, name) do
-      fail(env, "the head's variable `#{name}` is bound by no literal of the body")
-    end
 
     # A variable inside a `count` is one of the bindings it counts, so
     # naming it once there means something; anywhere else it reads nothing.
