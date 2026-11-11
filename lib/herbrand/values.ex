@@ -520,17 +520,7 @@ defmodule Herbrand.Values do
             {encoded, given}
 
           {relation, types, true} ->
-            {rows, given} =
-              Enum.map_reduce(rows, given, fn row, given ->
-                row
-                |> Enum.zip(types)
-                |> Enum.map_reduce(given, fn {value, type}, given ->
-                  if Schema.holds?(boundary.schema, type),
-                    do: column(value, type, context, given),
-                    else: {value, given}
-                end)
-              end)
-
+            {rows, given} = Enum.map_reduce(rows, given, &encode_row(&1, types, context, &2))
             {Map.put(encoded, relation, rows), given}
         end
       end)
@@ -545,6 +535,17 @@ defmodule Herbrand.Values do
      end)}
   catch
     {:herbrand_bound, type} -> {:bound, type}
+  end
+
+  # A row with each value in a column of a union or list type as its id.
+  defp encode_row(row, types, context, given) do
+    row
+    |> Enum.zip(types)
+    |> Enum.map_reduce(given, fn {value, type}, given ->
+      if Schema.holds?(context.schema, type),
+        do: column(value, type, context, given),
+        else: {value, given}
+    end)
   end
 
   # ---------------------------------------------------------------------------
