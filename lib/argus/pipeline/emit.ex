@@ -607,6 +607,14 @@ defmodule Argus.Pipeline.Emit do
 
   defp maybe_emit_type_test(facts, _id, _test_name, _args, _fail), do: facts
 
+  @doc """
+  An operand as the facts spell it: a register (`"x0"`), an atom or a
+  number as it is written, a literal by `Argus.Extractor.Terms.spell/1`
+  with location metadata left out.
+  """
+  @spec spell_operand(term()) :: String.t()
+  def spell_operand(operand), do: format_operand(operand)
+
   defp format_operand({:x, n}), do: "x#{n}"
   defp format_operand({:y, n}), do: "y#{n}"
   defp format_operand({:fr, n}), do: "fr#{n}"

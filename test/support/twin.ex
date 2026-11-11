@@ -392,6 +392,9 @@ defmodule Argus.Test.Twin.Blocks do
     leader(c)
     block_of(i, b)
   end
+
+  output block_of
+  output bsucc
 end
 
 defmodule Argus.Test.Twin.DefUse do

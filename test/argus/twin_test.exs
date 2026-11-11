@@ -10,8 +10,8 @@ defmodule Argus.TwinTest do
 
   use ExUnit.Case, async: true
 
-  alias Argus.{Cfg, Instr, InstrId}
-  alias Argus.Instr.Reaching
+  alias Argus.{Instr, InstrId}
+  alias Argus.Transcript.Function
   alias Argus.Pipeline.Disassemble
   alias Argus.Test.Twin
   alias Herbrand.Test.Engines
@@ -72,48 +72,57 @@ defmodule Argus.TwinTest do
         do: [InstrId.mint(func, idx), InstrId.mint(func, to)]
   end
 
-  defp host_reaching(modules) do
+  # The kernels' rows over the same functions, as lists.
+  defp kernel_rows(modules, kernel) do
     for %{module: module, functions: functions} <- modules,
-        {source, register, use} <- Reaching.uses(module, functions),
-        reduce: {[], []} do
-      {writes, params} ->
-        {kind, n} = split_register(register)
-
-        case source do
-          {:param, k} -> {writes, [[InstrId.format(use), n, k] | params]}
-          write -> {[[InstrId.format(use), kind, n, InstrId.format(write)] | writes], params}
-        end
+        function <- functions,
+        {relation, rows} <- kernel.run(Function.from_disassembled(module, function)),
+        reduce: %{} do
+      acc -> Map.update(acc, relation, rows, &(rows ++ &1))
     end
+    |> Map.new(fn {relation, rows} ->
+      {relation, rows |> Enum.map(&Tuple.to_list/1) |> Enum.sort()}
+    end)
   end
-
-  defp split_register("fr" <> n), do: {"fr", String.to_integer(n)}
-  defp split_register(<<kind::binary-size(1), n::binary>>), do: {kind, String.to_integer(n)}
 
   # Every (dominator, block) pair over the blocks a function's entry
-  # reaches, a block named by its first instruction: the dominator tree
-  # walked up from each block.
-  defp host_dominators(modules) do
-    for %{module: module} = data <- modules,
-        {{name, arity}, fun} <- cfgs(data),
-        func = InstrId.func_id(module, name, arity),
-        block <- Enum.uniq([fun.entry | Map.keys(fun.idom)]),
-        dominator <- chain(fun, block),
-        do: [first(func, fun, dominator), first(func, fun, block)]
+  # reaches: the kernel's tree walked up from each block. The entry is
+  # the block every `idom` chain ends at.
+  defp dominators(cfg) do
+    up = Map.new(cfg.idom, fn [block, dominator] -> {block, dominator} end)
+
+    entries =
+      for [_block, dominator] <- cfg.idom,
+          not Map.has_key?(up, dominator),
+          uniq: true,
+          do: dominator
+
+    Enum.sort(
+      Enum.uniq(
+        for(
+          block <- entries ++ Map.keys(up),
+          dominator <- chain(up, block),
+          do: [dominator, block]
+        )
+      )
+    )
   end
 
-  defp cfgs(data) do
-    data
-    |> Argus.Pipeline.Emit.emit()
-    |> Map.take(Argus.Pipeline.typed_relations())
-    |> Argus.Facts.decode()
-    |> Cfg.build()
+  # Each function's entry block with itself: the block its entry label starts.
+  defp entries(modules) do
+    for %{module: module, functions: functions} <- modules,
+        {:function, name, arity, entry, instrs} <- functions,
+        at = Enum.find_index(instrs, &(&1 == {:label, entry})),
+        id = InstrId.mint(InstrId.func_id(module, name, arity), at),
+        do: [id, id]
   end
 
-  defp chain(fun, block) when block == fun.entry, do: [block]
-  defp chain(fun, block), do: [block | chain(fun, Map.fetch!(fun.idom, block))]
-
-  defp first(func, fun, block),
-    do: InstrId.mint(func, elem(Map.fetch!(fun.blocks, block).range, 0))
+  defp chain(up, block) do
+    case Map.fetch(up, block) do
+      {:ok, dominator} -> [block | chain(up, dominator)]
+      :error -> [block]
+    end
+  end
 
   defp solved(:reference, program, inputs, _tmp), do: Engines.reference(program, inputs)
   defp solved(:flowlog, program, inputs, tmp), do: Engines.flowlog(program, inputs, tmp)
@@ -133,24 +142,30 @@ defmodule Argus.TwinTest do
         assert rows["defs"] != [] and rows["uses"] != [] and rows["succ"] != []
       end
 
-      test "the writes and parameters that reach a read are Argus.Instr.Reaching's",
+      test "the writes and parameters that reach a read are the Reaching kernel's",
            %{modules: modules, inputs: inputs, tmp_dir: tmp} do
         program = Herbrand.Link.link!(Twin.DefUse)
         assert {:ok, rows} = solved(unquote(engine), program, inputs, tmp)
-        {writes, params} = host_reaching(modules)
+        kernel = kernel_rows(modules, Argus.Kernels.Reaching)
 
-        assert rows["reach_use"] == Enum.sort(writes)
-        assert rows["reach_param"] == Enum.sort(params)
-        assert writes != [] and params != []
+        assert rows["reach_use"] == kernel.reaches
+        assert rows["reach_param"] == kernel.reaches_param
+        assert kernel.reaches != [] and kernel.reaches_param != []
       end
 
-      test "the blocks that dominate a block are Argus.Cfg's",
+      test "the blocks, their edges and their dominators are the Cfg kernel's",
            %{modules: modules, inputs: inputs, tmp_dir: tmp} do
         program = Herbrand.Link.link!(Twin.Dom)
         assert {:ok, rows} = solved(unquote(engine), program, inputs, tmp)
+        kernel = kernel_rows(modules, Argus.Kernels.Cfg)
 
-        assert rows["dom"] == Enum.sort(Enum.uniq(host_dominators(modules)))
-        assert rows["dom"] != []
+        assert rows["block_of"] == kernel.block_of
+        assert rows["bsucc"] == kernel.block_edge |> Enum.map(&Enum.take(&1, 2)) |> Enum.uniq()
+
+        # A function whose entry block dominates no other block has no
+        # `idom` row to find its entry by: it dominates itself.
+        assert rows["dom"] == Enum.sort(Enum.uniq(dominators(kernel) ++ entries(modules)))
+        assert kernel.idom != [] and kernel.back_edge != []
       end
     end
   end

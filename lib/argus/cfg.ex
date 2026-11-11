@@ -105,19 +105,29 @@ defmodule Argus.Cfg do
 
   @doc """
   The graph of one function of a module given as disassembly (`%{module:
-  ..., functions: ...}`), built from the facts the emitter would produce.
-  What an extractor uses when it was handed bare disassembly rather than
-  a pipeline module whose graphs are already attached.
+  ..., functions: ...}`), read from its instructions
+  (`Argus.Kernels.Cfg.graph/1`). What an extractor uses when it was
+  handed bare disassembly rather than a pipeline module whose graphs are
+  already attached.
   """
   @spec build_for(map(), atom(), arity()) :: Function.t() | nil
-  def build_for(%{module: _, functions: _} = data, name, arity) do
-    data
-    |> Argus.Pipeline.Emit.emit()
-    |> Map.take(Argus.Pipeline.typed_relations())
-    |> Argus.Facts.decode()
-    |> build()
-    |> Map.get({Argus.InstrId.name(name), arity})
+  def build_for(%{module: module, functions: functions}, name, arity) do
+    case Enum.find(functions, &match?({:function, ^name, ^arity, _entry, _instrs}, &1)) do
+      nil ->
+        nil
+
+      function ->
+        Argus.Kernels.Cfg.graph(Argus.Transcript.Function.from_disassembled(module, function))
+    end
   end
+
+  @doc false
+  # The graph of one function from what its instructions say of control:
+  # `%{ops:, labels:, jumps:, branches:, fails:, handlers:, falls:,
+  # selects:, entry_label:}`, each by instruction index. `build/1` reads
+  # that from facts and `Argus.Kernels.Cfg.graph/1` from instructions.
+  @spec assemble({String.t(), non_neg_integer()}, map()) :: Function.t()
+  def assemble(fa, read), do: build_function(fa, read)
 
   # Collect one relation into %{fa => %{key => value}} via a row shaper that
   # returns {key, value} or nil to skip.
