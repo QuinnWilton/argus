@@ -9,8 +9,11 @@ defmodule Mix.Tasks.Argus.Facts do
       mix argus.facts diff A B --only REL   # these relations (repeatable)
 
   Prints the relations whose rows differ, each with the first few rows
-  only one side holds, and exits 1 when any does. A relation one
-  directory has no file for is empty there.
+  only one side holds, and exits 1 when any does. A relation only one
+  directory has a file for is not compared: it is listed apart, with
+  its rows, so that a change that writes new relations reads as that.
+  A is the facts before and B the facts after: a relation with rows
+  that only A holds is rows lost, and exits 1 too.
 
   It is the gate of a change to extraction that must not move a row:
   write the facts before (`mix argus.flowlog facts`, or
@@ -40,6 +43,17 @@ defmodule Mix.Tasks.Argus.Facts do
 
         if result.differing != [],
           do: Mix.raise("argus: #{length(result.differing)} relation(s) differ")
+
+        case Diff.lost(result) do
+          [] ->
+            :ok
+
+          lost ->
+            Mix.raise(
+              "argus: #{length(lost)} relation(s) with rows only in the first directory " <>
+                "(#{Enum.join(lost, ", ")})"
+            )
+        end
 
       {:error, {:not_a_facts_directory, dir, reason}} ->
         Mix.raise("argus: #{dir} is not a facts directory (#{:file.format_error(reason)})")

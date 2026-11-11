@@ -25,16 +25,37 @@ defmodule Argus.Facts.DiffTest do
       assert {:ok, %{compared: ["def", "use"], differing: []}} = Diff.compare(a, b)
     end
 
-    test "a relation absent from one directory is empty there", %{tmp_dir: tmp_dir} do
+    test "a relation only one directory holds is named apart, with its rows, and not compared",
+         %{tmp_dir: tmp_dir} do
       a = facts(tmp_dir, "a", def: [["i#0", "x0"]], next: [])
-      b = facts(tmp_dir, "b", def: [["i#0", "x0"]])
 
-      assert {:ok, %{compared: ["def", "next"], differing: []}} = Diff.compare(a, b)
+      b =
+        facts(tmp_dir, "b",
+          def: [["i#0", "x0"]],
+          instr: [["i#0", "f", "move"], ["i#1", "f", "x"]]
+        )
 
-      c = facts(tmp_dir, "c", def: [["i#0", "x0"]], next: [["i#0", "i#1"]])
+      assert {:ok, result} = Diff.compare(a, b)
+      assert result.compared == ["def"]
+      assert result.differing == []
+      assert result.one_sided == {[{"next", 0}], [{"instr", 2}]}
 
-      assert {:ok, %{differing: [%{relation: "next", rows: {1, 0}, only: {1, 0}}]}} =
-               Diff.compare(c, b)
+      c = facts(tmp_dir, "c", def: [["i#0", "x0"]], next: [["i#0", "i#1"], ["i#0", "i#1"]])
+      d = facts(tmp_dir, "d", def: [["i#0", "x0"]])
+      assert {:ok, %{differing: [], one_sided: {[{"next", 1}], []}}} = Diff.compare(c, d)
+      assert {:ok, %{compared: ["def", "next"], one_sided: {[], []}}} = Diff.compare(a, a)
+    end
+
+    test "lost/1 is the relations with rows that only the first directory holds",
+         %{tmp_dir: tmp_dir} do
+      a = facts(tmp_dir, "a", def: [["i#0", "x0"]], next: [["i#0", "i#1"]], use: [])
+      b = facts(tmp_dir, "b", def: [["i#0", "x0"]], instr: [["i#0", "f", "move"]])
+
+      {:ok, result} = Diff.compare(a, b)
+      assert Diff.lost(result) == ["next"]
+
+      {:ok, back} = Diff.compare(b, a)
+      assert Diff.lost(back) == ["instr"]
     end
 
     test "names a differing relation with the rows each side alone holds", %{tmp_dir: tmp_dir} do
@@ -69,6 +90,12 @@ defmodule Argus.Facts.DiffTest do
       assert {:ok, %{compared: ["def"], differing: []}} = Diff.compare(a, b, only: ["def"])
       assert {:ok, %{differing: [%{relation: "use"}]}} = Diff.compare(a, b, only: ["use"])
       assert {:error, {:no_such_relation, ["nope"]}} = Diff.compare(a, b, only: ["def", "nope"])
+
+      # One that only one side holds is named apart there too.
+      c = facts(tmp_dir, "c", def: [["i#0", "x0"]])
+
+      assert {:ok, %{compared: [], one_sided: {[{"use", 1}], []}}} =
+               Diff.compare(a, c, only: ["use"])
     end
 
     test "a directory that is not there is an error", %{tmp_dir: tmp_dir} do
@@ -85,6 +112,19 @@ defmodule Argus.Facts.DiffTest do
       {:ok, result} = Diff.compare(a, a)
 
       assert Diff.render(result, "A", "B") == ["1 relations compared: no row differs"]
+    end
+
+    test "lists the relations only one side holds after the summary, each with its rows",
+         %{tmp_dir: tmp_dir} do
+      a = facts(tmp_dir, "a", def: [["i#0", "x0"]], next: [["i#0", "i#1"]])
+      b = facts(tmp_dir, "b", def: [["i#0", "x0"]], instr: [["i#0", "f", "move"]], follows: [])
+      {:ok, result} = Diff.compare(a, b)
+
+      assert Diff.render(result, "A", "B") == [
+               "1 relations compared: no row differs",
+               "1 relation(s) only in A, not compared: next (1 rows)",
+               "2 relation(s) only in B, not compared: follows (0 rows), instr (1 rows)"
+             ]
     end
 
     test "names each differing relation and marks rows left out", %{tmp_dir: tmp_dir} do

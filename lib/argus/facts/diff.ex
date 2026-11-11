@@ -25,15 +25,29 @@ defmodule Argus.Facts.Diff do
           first: {[[String.t()]], [[String.t()]]}
         }
 
-  @typedoc "What `compare/3` found: the relations compared and the ones that differ, by name."
-  @type t :: %{compared: [String.t()], differing: [difference()]}
+  @typedoc """
+  What `compare/3` found: the relations both directories hold, compared,
+  by name; the ones of them that differ; and the relations only one
+  directory holds a file for, the first's and the second's, each with
+  its rows.
+  """
+  @type t :: %{
+          compared: [String.t()],
+          differing: [difference()],
+          one_sided: {[{String.t(), non_neg_integer()}], [{String.t(), non_neg_integer()}]}
+        }
 
   @shown 5
 
   @doc """
-  Compares the relations of `left` and `right`: every relation either
-  holds a file for, or those `only:` names. `shown:` is how many rows
-  of each side's own a difference carries (default #{@shown}).
+  Compares the relations of `left` and `right`: every relation both
+  hold a file for, or those of them `only:` names. `shown:` is how many
+  rows of each side's own a difference carries (default #{@shown}).
+
+  A relation only one directory holds a file for is not compared: it is
+  named apart, with its rows (`one_sided`). A change that writes new
+  relations then reads as that, and not as rows that moved; `lost/1`
+  says which of the first directory's are gone with rows in them.
 
   Returns `{:error, reason}` when a directory cannot be listed, a file
   cannot be read, or `only:` names a relation neither directory holds.
@@ -45,8 +59,12 @@ defmodule Argus.Facts.Diff do
 
     with {:ok, in_left} <- relations(left),
          {:ok, in_right} <- relations(right),
-         {:ok, names} <- selected(in_left, in_right, Keyword.get(opts, :only, [])) do
-      names
+         {:ok, names} <- selected(in_left, in_right, Keyword.get(opts, :only, [])),
+         {both, only_left} = Enum.split_with(names -- (in_right -- in_left), &(&1 in in_right)),
+         only_right = Enum.filter(names, &(&1 not in in_left)),
+         {:ok, left_rows} <- counted(left, only_left),
+         {:ok, right_rows} <- counted(right, only_right) do
+      both
       |> Task.async_stream(&relation(&1, left, right, shown),
         ordered: true,
         timeout: :infinity,
@@ -58,24 +76,69 @@ defmodule Argus.Facts.Diff do
         {:ok, {:error, _} = error}, _acc -> {:halt, error}
       end)
       |> case do
-        {:ok, differing} -> {:ok, %{compared: names, differing: Enum.reverse(differing)}}
-        {:error, _} = error -> error
+        {:ok, differing} ->
+          {:ok,
+           %{
+             compared: both,
+             differing: Enum.reverse(differing),
+             one_sided: {left_rows, right_rows}
+           }}
+
+        {:error, _} = error ->
+          error
       end
     end
   end
 
-  @doc "The lines a comparison is reported in: a summary, then each differing relation."
-  @spec render(t(), Path.t(), Path.t()) :: [String.t()]
-  def render(%{compared: compared, differing: []}, _left, _right) do
-    ["#{length(compared)} relations compared: no row differs"]
+  @doc """
+  The relations with rows that only the first directory holds: what a
+  change that must not move a row has lost.
+  """
+  @spec lost(t()) :: [String.t()]
+  def lost(%{one_sided: {left, _right}}), do: for({name, rows} <- left, rows > 0, do: name)
+
+  defp counted(dir, names) do
+    Enum.reduce_while(names, {:ok, []}, fn name, {:ok, counted} ->
+      case read(dir, name) do
+        {:ok, bytes} -> {:cont, {:ok, [{name, MapSet.size(rows(bytes))} | counted]}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, counted} -> {:ok, Enum.reverse(counted)}
+      error -> error
+    end
   end
 
-  def render(%{compared: compared, differing: differing}, left, right) do
+  @doc """
+  The lines a comparison is reported in: a summary, the relations only
+  one directory holds, then each differing relation.
+  """
+  @spec render(t(), Path.t(), Path.t()) :: [String.t()]
+  def render(%{compared: compared, differing: differing} = result, left, right) do
     summary =
-      "#{length(compared)} relations compared: #{length(differing)} differ " <>
-        "(#{Enum.map_join(differing, ", ", & &1.relation)})"
+      case differing do
+        [] ->
+          "#{length(compared)} relations compared: no row differs"
 
-    [summary | Enum.flat_map(differing, &render_difference(&1, left, right))]
+        differing ->
+          "#{length(compared)} relations compared: #{length(differing)} differ " <>
+            "(#{Enum.map_join(differing, ", ", & &1.relation)})"
+      end
+
+    {only_left, only_right} = Map.get(result, :one_sided, {[], []})
+
+    [summary] ++
+      render_one_sided(only_left, left) ++
+      render_one_sided(only_right, right) ++
+      Enum.flat_map(differing, &render_difference(&1, left, right))
+  end
+
+  defp render_one_sided([], _dir), do: []
+
+  defp render_one_sided(relations, dir) do
+    listed = Enum.map_join(relations, ", ", fn {name, rows} -> "#{name} (#{rows} rows)" end)
+    ["#{length(relations)} relation(s) only in #{dir}, not compared: #{listed}"]
   end
 
   defp render_difference(difference, left, right) do

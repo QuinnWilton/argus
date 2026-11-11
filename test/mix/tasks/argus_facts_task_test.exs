@@ -38,6 +38,36 @@ defmodule Mix.Tasks.Argus.FactsTest do
     assert output =~ ~s(["i#0", "x1"])
   end
 
+  test "diff lists a relation only the second directory holds, and does not fail for it",
+       %{tmp_dir: tmp_dir} do
+    a = facts(tmp_dir, "a", [["i#0", "x0"]])
+    b = facts(tmp_dir, "b", [["i#0", "x0"]])
+    File.write!(Path.join(b, "instr.facts"), Argus.Tsv.encode([["i#0", "f", "move"]]))
+
+    output = capture_io(fn -> Facts.run(["diff", a, b]) end)
+
+    assert output =~ "1 relations compared: no row differs"
+    assert output =~ "1 relation(s) only in #{b}, not compared: instr (1 rows)"
+  end
+
+  test "diff fails for a relation with rows that only the first directory holds",
+       %{tmp_dir: tmp_dir} do
+    a = facts(tmp_dir, "a", [["i#0", "x0"]])
+    b = facts(tmp_dir, "b", [["i#0", "x0"]])
+    File.write!(Path.join(a, "next.facts"), Argus.Tsv.encode([["i#0", "i#1"]]))
+
+    output =
+      capture_io(fn ->
+        assert_raise Mix.Error,
+                     ~r/1 relation\(s\) with rows only in the first directory \(next\)/,
+                     fn ->
+                       Facts.run(["diff", a, b])
+                     end
+      end)
+
+    assert output =~ "1 relation(s) only in #{a}, not compared: next (1 rows)"
+  end
+
   test "anything else is a usage error", %{tmp_dir: tmp_dir} do
     assert_raise Mix.Error, ~r/usage: mix argus.facts diff/, fn ->
       Facts.run(["diff", tmp_dir])
