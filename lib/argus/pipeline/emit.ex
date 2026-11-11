@@ -117,12 +117,22 @@ defmodule Argus.Pipeline.Emit do
     do: region_line(instruction, rest, table, line)
 
   # Emit facts for a sequence of normalized instructions within a function.
+  #
+  # The passes that follow values through the registers share one list
+  # of the function's instructions. `Argus.Instr.Reaching` keeps a
+  # function's solution by the list it was asked with, and finds it
+  # again at once only for that very list: a pass that mapped a list of
+  # its own had every one of its queries compared with the kept list
+  # instruction by instruction, which on a function of fifty thousand
+  # instructions and six thousand calls was all of a minute.
   defp emit_instructions(facts, func_id, normalized, line_table) do
+    instrs = Enum.map(normalized, fn {_id, instr} -> instr end)
+
     facts
-    |> emit_receives(func_id, normalized)
-    |> emit_spawns(func_id, normalized)
-    |> emit_fun_refs(func_id, normalized)
-    |> emit_applies(func_id, normalized)
+    |> emit_receives(func_id, normalized, instrs)
+    |> emit_spawns(func_id, normalized, instrs)
+    |> emit_fun_refs(func_id, normalized, instrs)
+    |> emit_applies(func_id, normalized, instrs)
     |> emit_instructions_loop(func_id, normalized, 0, line_table, nil)
   end
 
@@ -132,8 +142,7 @@ defmodule Argus.Pipeline.Emit do
   # `wait_timeout` (bounded). Which one it is decides whether a receive in
   # the wrong place is a nuisance or a hang, and it is only visible by
   # following a label, so it is resolved here.
-  defp emit_receives(facts, func_id, normalized) do
-    instrs = Enum.map(normalized, fn {_id, instr} -> instr end)
+  defp emit_receives(facts, func_id, normalized, instrs) do
     labels = Instr.labels(instrs)
 
     Enum.reduce(normalized, facts, fn
@@ -672,31 +681,31 @@ defmodule Argus.Pipeline.Emit do
 
   # What an apply calls is in the registers reaching it
   # (`Argus.Pipeline.Emit.Applies`).
-  defp emit_applies(facts, func_id, normalized) do
+  defp emit_applies(facts, func_id, normalized, instrs) do
     func_id
-    |> Applies.rows(normalized)
+    |> Applies.rows(normalized, instrs)
     |> Enum.reduce(facts, &add_fact(&2, :resolved_apply, &1))
   end
 
   # A fun value is an edge only if the function does not call its target
   # anyway, which only the whole function can say
   # (`Argus.Pipeline.Emit.FunRefs`).
-  defp emit_fun_refs(facts, func_id, normalized) do
+  defp emit_fun_refs(facts, func_id, normalized, instrs) do
     facts =
       func_id
-      |> FunRefs.rows(normalized)
+      |> FunRefs.rows(instrs)
       |> Enum.reduce(facts, &add_fact(&2, :fun_ref, &1))
 
     func_id
-    |> FunRefs.handed_rows(normalized)
+    |> FunRefs.handed_rows(normalized, instrs)
     |> Enum.reduce(facts, &add_fact(&2, :fun_handed, &1))
   end
 
   # What a spawn runs is in its arguments, so it is resolved here, where
   # the whole function is in hand (`Argus.Pipeline.Emit.Spawns`).
-  defp emit_spawns(facts, func_id, normalized) do
+  defp emit_spawns(facts, func_id, normalized, instrs) do
     func_id
-    |> Spawns.rows(normalized)
+    |> Spawns.rows(normalized, instrs)
     |> Enum.reduce(facts, &add_fact(&2, :spawn_call, &1))
   end
 

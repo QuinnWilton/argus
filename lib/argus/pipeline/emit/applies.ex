@@ -56,10 +56,9 @@ defmodule Argus.Pipeline.Emit.Applies do
   One `[id, caller, target]` row per apply in `normalized` (the
   function's `{id, instruction}` pairs) whose target resolves.
   """
-  @spec rows(String.t(), [{String.t(), tuple() | atom()}]) :: [[String.t()]]
-  def rows(func_id, normalized) do
-    instrs = Enum.map(normalized, fn {_id, instr} -> instr end)
-
+  @spec rows(String.t(), [{String.t(), tuple() | atom()}], [tuple() | atom()]) ::
+          [[String.t()]]
+  def rows(func_id, normalized, instrs) do
     normalized
     |> Enum.with_index()
     |> Enum.flat_map(fn {{id, instr}, idx} ->

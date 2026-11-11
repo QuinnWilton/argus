@@ -886,4 +886,35 @@ defmodule Argus.Pipeline.EmitTest do
       assert Enum.all?(kinds, &(&1 in ["try", "catch"])), "unexpected try kind: #{inspect(kinds)}"
     end
   end
+
+  describe "a very large function" do
+    # The passes that resolve what a call is handed ask
+    # `Argus.Instr.Reaching` about every argument of every call, and it
+    # finds a function's solution at once only for the list it was first
+    # asked with. When each pass mapped a list of its own, every query
+    # compared two equal lists of the whole function: quadratic, a minute
+    # on a generated lexer of fifty thousand instructions. This function
+    # took more than a minute then and takes about a second now; the
+    # bound is far from both.
+    @calls 24_000
+
+    test "is emitted in time that does not grow with its square" do
+      module = Argus.Test.ManyCalls
+
+      body =
+        Enum.flat_map(1..@calls, fn n ->
+          [{:move, {:integer, n}, {:x, 0}}, {:call, 7, {module, :step, 7}}]
+        end)
+
+      function =
+        {:function, :step, 7, 2,
+         [{:label, 1}, {:func_info, {:atom, module}, {:atom, :step}, 7}, {:label, 2}] ++
+           body ++ [:return]}
+
+      {micros, facts} = :timer.tc(fn -> Emit.emit_module(module, [], [function]) end)
+
+      assert length(facts.local_call) == @calls
+      assert micros < 20_000_000, "emitting #{@calls} calls took #{div(micros, 1000)} ms"
+    end
+  end
 end

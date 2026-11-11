@@ -36,13 +36,11 @@ defmodule Argus.Pipeline.Emit.FunRefs do
   alias Argus.InstrId
 
   @doc """
-  One `[caller, callee]` row per function `normalized` (the function's
-  `{id, instruction}` pairs) hands to a call and does not call.
+  One `[caller, callee]` row per function the function of `instrs` (its
+  instructions) hands to a call and does not call.
   """
-  @spec rows(String.t(), [{String.t(), tuple() | atom()}]) :: [[String.t()]]
-  def rows(func_id, normalized) do
-    instrs = Enum.map(normalized, fn {_id, instr} -> instr end)
-
+  @spec rows(String.t(), [tuple() | atom()]) :: [[String.t()]]
+  def rows(func_id, instrs) do
     {refs, called} =
       instrs
       |> Enum.with_index()
@@ -63,15 +61,15 @@ defmodule Argus.Pipeline.Emit.FunRefs do
 
   @doc """
   One `[id, caller, callee, pos]` row per argument of a call in
-  `normalized` that is handed a fun that runs `callee`: a closure the
+  `normalized` (the function's `{id, instruction}` pairs, and `instrs`
+  the instructions alone) that is handed a fun that runs `callee`: a closure the
   function builds (`make_fun3`) or a literal external fun, in an argument
   position `pos` the call's result does not carry. Sorted and without
   duplicates.
   """
-  @spec handed_rows(String.t(), [{String.t(), tuple() | atom()}]) :: [[String.t()]]
-  def handed_rows(func_id, normalized) do
-    instrs = Enum.map(normalized, fn {_id, instr} -> instr end)
-
+  @spec handed_rows(String.t(), [{String.t(), tuple() | atom()}], [tuple() | atom()]) ::
+          [[String.t()]]
+  def handed_rows(func_id, normalized, instrs) do
     normalized
     |> Enum.with_index()
     |> Enum.flat_map(fn {{id, instr}, idx} ->

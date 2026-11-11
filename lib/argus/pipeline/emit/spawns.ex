@@ -86,10 +86,9 @@ defmodule Argus.Pipeline.Emit.Spawns do
   One `spawn_call` row per spawning call in `normalized`, the function's
   `{id, instruction}` pairs, as the schema orders the columns.
   """
-  @spec rows(String.t(), [{String.t(), tuple() | atom()}]) :: [[String.t()]]
-  def rows(func_id, normalized) do
-    instrs = Enum.map(normalized, fn {_id, instr} -> instr end)
-
+  @spec rows(String.t(), [{String.t(), tuple() | atom()}], [tuple() | atom()]) ::
+          [[String.t()]]
+  def rows(func_id, normalized, instrs) do
     normalized
     |> Enum.with_index()
     |> Enum.flat_map(fn {{id, instr}, idx} ->
