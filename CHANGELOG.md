@@ -5,6 +5,29 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- Fixed, found by translating the Nx tensor package's Soufflé rules to rule
+  modules and holding their rows to Soufflé's: a program with a component
+  beside an inline relation or a range could not be solved on FlowLog (its
+  instances' relations were written out under dotted names, which FlowLog's
+  text does not declare; they are now `walk__reaches` there, and
+  `Herbrand.Pass.flat_name/1` is that name); an inline rule that takes apart
+  a value only its reader binds was refused (`H102`); and
+  `Herbrand.Program.manifest/1` named an output, and the inputs behind it,
+  that FlowLog drops because a comparison of constants makes every rule of it
+  impossible. `Herbrand.Pass.boundary/3` says how a lowered program's ids
+  read back as values, from the program the constructor pass is given.
+- Fixed: after a struct of `lib/herbrand/ir.ex` changed shape, an incremental
+  build left every rule module holding statements of the old shape, and the
+  embedded rules failed to compile until `mix compile --force`.
+  `Herbrand.Rules` now depends on the IR as it compiles.
+- `docs/herbrand/porting-from-souffle.md` gains the spellings the translation
+  needed: a rule whose body only tests, an atom that only tests and reads a
+  computed value, a plain record as an atom's argument, and how the two
+  engines read a facts file.
+- Known in the FlowLog fork, pinned by a conformance case: a comparison of two
+  truth values (`True = False`) in a rule's body stops FlowLog's parser with
+  an internal error.
+
 - A rule module can say the rest of what a Soufflé rule package says.
   `relation r(...), inline: true` is a relation that is its rules: a rule
   that reads it reads them written in its place, and its own rules may leave
