@@ -874,7 +874,31 @@ defmodule Herbrand.Check.Normal do
        when struct in [IR.Str, IR.Bool] and op in [:eq, :ne],
        do: ordered(op, a, b)
 
+  # Two floats compare at the width FlowLog gave them, which nothing here
+  # says: the comparison is evaluated where it holds, or fails, at both.
+  defp constant_compare({:compare, op, %IR.Float{text: a}, %IR.Float{text: b}, _path})
+       when is_atom(op) do
+    with {a, ""} <- Float.parse(a),
+         {b, ""} <- Float.parse(b),
+         {:ok, narrow_a} <- narrowed(a),
+         {:ok, narrow_b} <- narrowed(b),
+         verdict = ordered(op, a, b),
+         true <- verdict == ordered(op, narrow_a, narrow_b) do
+      verdict
+    else
+      _unread_or_by_width -> nil
+    end
+  end
+
   defp constant_compare(_other), do: nil
+
+  # A float as an `f32` holds it, where one does.
+  defp narrowed(float) do
+    <<narrow::float-32>> = <<float::float-32>>
+    {:ok, narrow}
+  rescue
+    ArgumentError -> :error
+  end
 
   defp ordered(:eq, a, b), do: a == b
   defp ordered(:ne, a, b), do: a != b

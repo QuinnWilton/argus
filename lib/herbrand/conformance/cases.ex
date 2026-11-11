@@ -635,6 +635,25 @@ defmodule Herbrand.Conformance.Cases do
          }}
       ),
       c(
+        "an output whose every rule compares constants that never compare so has no rows",
+        ~w[rule.comparison rule.equality],
+        [:binding, :disjunction],
+        @weights <>
+          """
+          .decl never(x: symbol)
+          .output never
+          never(x) :- w(x, _), 1 = 2.
+          never(x) :- w(x, _), y = "a", y != "a".
+          never(x) :- w(x, _), (2 * 3 != 6 ; n = 1, m = n + 1, m = 3).
+          .decl some(x: symbol)
+          .output some
+          some(x) :- w(x, _), "a" = "b".
+          some(x) :- w(x, v), v = 5, 1 < 2.
+          """,
+        %{"w" => [["a", 3], ["c", 5]]},
+        {:ok, %{"never" => [], "some" => [["c"]]}}
+      ),
+      c(
         "numbers order by value",
         ~w[rule.comparison integer.order],
         [],

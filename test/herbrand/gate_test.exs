@@ -149,6 +149,57 @@ defmodule Herbrand.GateTest do
              end) == []
     end
 
+    # FlowLog evaluates a rule's constants before it prunes, and drops a
+    # rule one of them makes impossible: an output with no other rule has
+    # nothing behind it then, and FlowLog writes no file for it. Each
+    # body here is the one rule of the output `o`, over the input `m`.
+    for {body, kept?} <- [
+          {~s|1 = 2|, false},
+          {~s|1 = 1|, true},
+          {~s|1 > 2|, false},
+          {~s|"a" = "b"|, false},
+          {~s|"a" != "b"|, true},
+          {~s|"b" < "a"|, true},
+          {~s|1 + 1 = 3|, false},
+          {~s|2 * 3 != 6|, false},
+          {~s|1 band 2 = 3|, false},
+          {~s|7 / 0 = 1|, true},
+          {~s|1.5 = 2.5|, false},
+          {~s|1.5 < 2.5|, true},
+          {~s|y = 1, y = 2|, false},
+          {~s|y = "a", y != "a"|, false},
+          {~s|y = 1, z = y + 1, z = 3|, false},
+          {~s|x = 1, x = 2|, true},
+          {~s|y = x + 1, y < x|, true},
+          {~s|(1 = 2 ; 2 = 3)|, false},
+          {~s|(1 = 2 ; 2 = 2)|, true}
+        ] do
+      test "the manifest keeps what FlowLog keeps of a rule that tests `#{body}`", %{tmp_dir: dir} do
+        text = """
+        .decl n(x: number) mutable
+        .input n
+        .decl m(x: number) mutable
+        .input m
+        .decl o(x: number)
+        .output o
+        .decl kept(x: number)
+        .output kept
+        kept(x) :- n(x).
+        o(x) :- m(x), #{unquote(body)}.
+        """
+
+        path = Path.join(dir, "program.dl")
+        File.write!(path, text)
+        {:ok, theirs} = Argus.FlowLog.manifest(path)
+        mine = Program.manifest!(Parser.parse_string!(text).program)
+
+        assert mine.inputs == theirs.inputs
+        assert mine.outputs == theirs.outputs
+        assert Enum.any?(mine.outputs, &(&1.name == "o")) == unquote(kept?)
+        assert Enum.any?(mine.inputs, &(&1.name == "m")) == unquote(kept?)
+      end
+    end
+
     test "FlowLog plans a written program as it plans the original", %{tool: tool, tmp_dir: dir} do
       assert failures(fn path ->
                name = Path.basename(path, ".dl")

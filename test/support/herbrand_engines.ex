@@ -67,18 +67,22 @@ defmodule Herbrand.Test.Engines do
     end
   end
 
-  # Every output the written program declares answers rows. FlowLog
-  # drops an output that nothing can derive (no rule, or only rules that
-  # a comparison of constants makes impossible) and writes no file for
-  # it: it has no rows.
-  defp every_output({:ok, rows}, %IR.Program{} = program) do
+  @doc """
+  An answer of rows with every output the written program declares.
+  FlowLog drops an output that nothing can derive (no rule, or only
+  rules that a comparison of constants makes impossible) and writes no
+  file for it, and the lowered program's manifest does not name it
+  (`Herbrand.Program.manifest/1`): it has no rows.
+  """
+  @spec every_output(answer(), IR.Program.t()) :: answer()
+  def every_output({:ok, rows}, %IR.Program{} = program) do
     declared =
       for {name, _key} <- Reference.Plan.build(program).outputs, into: %{}, do: {name, []}
 
     {:ok, Map.merge(declared, rows)}
   end
 
-  defp every_output(answer, _program), do: answer
+  def every_output(answer, _program), do: answer
 
   @doc """
   The program lowered for FlowLog, with what reads its answer back
@@ -179,13 +183,10 @@ defmodule Herbrand.Test.Engines do
     end
   end
 
-  # An output FlowLog wrote no file for is one it dropped: nothing derives it.
-  defp read(path, columns) do
-    case File.read(path) do
-      {:ok, text} -> text |> Argus.Tsv.decode() |> Enum.map(&typed(&1, columns))
-      {:error, :enoent} -> []
-    end
-  end
+  # The manifest names the outputs FlowLog keeps, and FlowLog writes a
+  # file for each of them, rows or none.
+  defp read(path, columns),
+    do: path |> File.read!() |> Argus.Tsv.decode() |> Enum.map(&typed(&1, columns))
 
   @doc """
   The rows of every input the program reads, from a directory of facts

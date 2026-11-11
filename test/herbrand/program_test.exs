@@ -189,6 +189,61 @@ defmodule Herbrand.ProgramTest do
       assert names(manifest(source <> "out(x) :- a(x), !empty(x).").outputs) == ~w[empty out]
     end
 
+    test "a rule a comparison of constants makes impossible derives nothing, and keeps nothing" do
+      source = """
+      .decl a(x: symbol) mutable
+      .input a
+      .decl b(x: symbol) mutable
+      .input b
+      .decl out(x: symbol)
+      .output out
+      .decl kept(x: symbol)
+      .output kept
+      kept(x) :- a(x).
+      """
+
+      dropped = fn body -> manifest(source <> "out(x) :- b(x), #{body}.") end
+
+      for body <- [~s|1 = 2|, ~s|"p" = "q"|, ~s|1 + 1 = 3|, ~s|y = 1, y = 2|, ~s|(1 = 2 ; 3 < 2)|] do
+        assert names(dropped.(body).outputs) == ~w[kept], body
+        assert names(dropped.(body).inputs) == ~w[a], body
+        assert names(dropped.(body).relations) == ~w[a kept], body
+      end
+
+      # A comparison that holds, one FlowLog leaves to run time, and an
+      # alternative that can hold keep the rule.
+      for body <- [
+            ~s|1 = 1|,
+            ~s|"q" < "p"|,
+            ~s|7 / 0 = 1|,
+            ~s|x = "p", x = "q"|,
+            ~s|(1 = 2 ; 2 = 2)|
+          ] do
+        assert names(dropped.(body).outputs) == ~w[out kept], body
+        assert names(dropped.(body).inputs) == ~w[a b], body
+      end
+
+      # Another rule of the output keeps it, and not what the dropped rule read.
+      both = manifest(source <> "out(x) :- b(x), 1 = 2.\nout(x) :- a(x).")
+      assert names(both.outputs) == ~w[out kept]
+      assert names(both.inputs) == ~w[a]
+    end
+
+    test "a rule with nothing left to test is a fact of its relation" do
+      source = """
+      .decl a(x: symbol) mutable
+      .input a
+      .decl kept(x: symbol)
+      .output kept
+      kept(x) :- a(x).
+      .decl one(n: number)
+      .output one
+      one(n) :- n = 1 + 1.
+      """
+
+      assert names(manifest(source).outputs) == ~w[kept one]
+    end
+
     test "an input that is itself an output is kept" do
       manifest = manifest(".decl a(x: symbol) mutable\n.input a\n.output a")
       assert names(manifest.inputs) == ~w[a]

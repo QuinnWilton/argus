@@ -83,6 +83,7 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
           |> Engines.flowlog_file(lowered, inputs, dir, engine: :compiled)
           |> Engines.decoded(boundary)
           |> Engines.written(program, [])
+          |> Engines.every_output(program)
       end
 
     case answer do

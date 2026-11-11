@@ -153,6 +153,7 @@ defmodule Herbrand.Program do
   """
 
   alias Herbrand.Check
+  alias Herbrand.Check.Normal
   alias Herbrand.Diagnostic
   alias Herbrand.IR
   alias Herbrand.Link
@@ -722,7 +723,7 @@ defmodule Herbrand.Program do
     error in Error -> reraise %{error | id: error.id || id}, __STACKTRACE__
   end
 
-  defp references(state, %IR.Rule{heads: heads, body: body}, id, resolve) do
+  defp references(state, %IR.Rule{heads: heads, body: body} = rule, id, resolve) do
     # An aggregate in a head's argument reads relations too.
     body =
       for {_how, relation} <- IR.body_references(body) ++ IR.head_references(heads),
@@ -730,8 +731,8 @@ defmodule Herbrand.Program do
 
     heads = Enum.map(heads, &{&1.relation, resolve.(&1.relation)})
 
-    rule = %{heads: Enum.map(heads, &elem(&1, 1)), body: Enum.map(body, &elem(&1, 1))}
-    refer(%{state | rules: [rule | state.rules]}, id, heads ++ body)
+    {rules, facts} = folded(rule, resolve)
+    refer(%{state | rules: rules ++ state.rules, facts: facts ++ state.facts}, id, heads ++ body)
   end
 
   defp references(state, %IR.Fact{relation: relation}, id, resolve) do
@@ -752,6 +753,64 @@ defmodule Herbrand.Program do
   defp references(state, %IR.Limit{relation: relation, rows: rows}, id, resolve) do
     resolved = resolve.(relation)
     refer(%{state | limits: [{resolved, rows} | state.limits]}, id, [{relation, resolved}])
+  end
+
+  # The rules FlowLog makes of one written rule, each as the relation it
+  # derives and those it reads: one for each head and alternative, less
+  # those a comparison of constants makes impossible. FlowLog drops such
+  # a rule before it prunes, so an output all of whose rules are dropped
+  # has nothing behind it and is dropped too, with whatever only those
+  # rules read. A rule with nothing left to test is a fact of its
+  # relation. `Herbrand.Check.Normal` makes FlowLog's rewrites.
+  defp folded(%IR.Rule{} = rule, resolve) do
+    rule
+    |> unnamed()
+    |> Normal.expand()
+    |> Enum.reduce({[], []}, fn normal, {rules, facts} ->
+      verdict =
+        case Normal.substitute(normal) do
+          {:ok, substituted} -> Normal.fold(substituted)
+          # A rule the checker refuses: what it reads is what it names.
+          {:error, _fault} -> :keep
+        end
+
+      case verdict do
+        :drop ->
+          {rules, facts}
+
+        :fact ->
+          {rules, [resolve.(normal.relation) | facts]}
+
+        _keep_or_no_rows ->
+          read = normal.body |> read() |> Enum.map(resolve)
+          {[%{heads: [resolve.(normal.relation)], body: read} | rules], facts}
+      end
+    end)
+  end
+
+  # A rule with each atom's arguments as a list. The rewrites read which
+  # variables an atom binds and what a comparison compares, and never
+  # which column an argument stands in, so arguments named by field are
+  # given in the order they are written.
+  defp unnamed(%IR.Atom{args: args} = atom), do: %{atom | args: args |> IR.values() |> unnamed()}
+
+  defp unnamed(%struct{} = node),
+    do:
+      struct(
+        struct,
+        node |> Map.from_struct() |> Map.new(fn {key, part} -> {key, unnamed(part)} end)
+      )
+
+  defp unnamed(list) when is_list(list), do: Enum.map(list, &unnamed/1)
+  defp unnamed(leaf), do: leaf
+
+  # Every relation a rewritten body reads, an aggregate's included.
+  defp read(body) do
+    Enum.flat_map(body, fn
+      {:atom, _sign, relation, _args, _path} -> [relation]
+      {:aggregate, _var, _op, _target, inner, _path} -> read(inner)
+      {:compare, _op, _left, _right, _path} -> []
+    end)
   end
 
   defp refer(state, id, references) do
