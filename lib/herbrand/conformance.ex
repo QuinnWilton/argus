@@ -169,6 +169,21 @@ defmodule Herbrand.Conformance do
   end
 
   @doc """
+  An engine's answer (`t:Herbrand.FlowLog.answer/0`, which is
+  `Herbrand.Reference.solve/3`'s shape) as a case's answer: what an
+  engine's `solve` returns. How many rows a relation held when the solve
+  stopped at its limit is the engine's own and no part of what the
+  semantics say, and a collision of ids is a refusal of the inputs, as
+  any error is.
+  """
+  @spec answer(Herbrand.FlowLog.answer()) :: Case.answer()
+  def answer({:ok, rows}), do: {:ok, rows}
+  def answer({:limit, %{relation: relation, limit: limit}}), do: {:limit, relation, limit}
+  def answer({:bound, type}), do: {:bound, type}
+  def answer({:collision, type}), do: {:refused, {:collision, type}}
+  def answer({:error, reason}), do: {:refused, reason}
+
+  @doc """
   Whether the engine named `engine` conforms on a case: `:ok`, or why
   not.
 

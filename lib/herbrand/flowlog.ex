@@ -1,0 +1,301 @@
+defmodule Herbrand.FlowLog.Prepared do
+  @moduledoc """
+  A program made ready for FlowLog (`Herbrand.FlowLog.prepare/2`).
+
+    * `text` — the FlowLog program an engine is given;
+    * `manifest` — what a solve of that text reads and writes: each input
+      and output with its file and its columns' types, and the limits
+      (`Herbrand.Program.Manifest`);
+    * `program` — the program as written;
+    * `lowered` — the program the text spells (`Herbrand.Pass.lower/3`);
+    * `outputs` — every output the written program declares, by the name
+      its relation is declared with;
+    * `boundary` — how the written program's values cross to the lowered
+      program's ids and back (`Herbrand.Values.Boundary`), or `nil` for a
+      program with no union or list type;
+    * `values` — the options the program was lowered with.
+
+  The first two are what a host reads. The others are what
+  `Herbrand.FlowLog.inputs/2` and `Herbrand.FlowLog.answer/2` read.
+  """
+
+  alias Herbrand.IR
+  alias Herbrand.Pass.Constructors
+  alias Herbrand.Program.Manifest
+  alias Herbrand.Values.Boundary
+
+  @enforce_keys [:text, :manifest, :program, :lowered, :outputs, :boundary, :values]
+  defstruct [:text, :manifest, :program, :lowered, :outputs, :boundary, :values]
+
+  @type t :: %__MODULE__{
+          text: String.t(),
+          manifest: Manifest.t(),
+          program: IR.Program.t(),
+          lowered: IR.Program.t(),
+          outputs: [String.t()],
+          boundary: Boundary.t() | nil,
+          values: [Constructors.option()]
+        }
+end
+
+defmodule Herbrand.FlowLog do
+  @moduledoc """
+  A program run on FlowLog, less the engine: everything a host needs
+  before it starts one and after it stops.
+
+  Herbrand is pure: it builds no engine and writes no file. A host that
+  owns a FlowLog engine runs a program in four steps, three of them
+  here:
+
+      {:ok, prepared} = Herbrand.FlowLog.prepare(program)
+
+      # The host writes prepared.text where its engine reads a program,
+      # and each of these files, a row to a line, where it reads facts.
+      {:ok, files} = Herbrand.FlowLog.inputs(prepared, %{"edge" => [["a", "b"]]})
+
+      # The host solves, and reads back each file of
+      # prepared.manifest.outputs as rows of text.
+      Herbrand.FlowLog.answer(prepared, {:ok, written})
+
+  The answer is the written program's, in the shape the reference engine
+  answers in (`Herbrand.Reference.solve/3`), so the two engines can be
+  held to each other with `==` on everything but a limit's row count:
+  rows are typed by their columns and sorted, ids are read back as the
+  values they stand for, every output the program declares is there, and
+  a limit or a bound reached is named as the program names it.
+
+  How rows of text are escaped in a file is the host's business, since
+  it is the engine's.
+  """
+
+  alias Herbrand.FlowLog.Emit
+  alias Herbrand.FlowLog.Prepared
+  alias Herbrand.IR
+  alias Herbrand.Link.Linked
+  alias Herbrand.Pass
+  alias Herbrand.Program
+  alias Herbrand.Reference
+  alias Herbrand.Reference.Value
+  alias Herbrand.Values
+
+  @typedoc "Rows of text by file, as an engine reads and writes them."
+  @type files :: %{String.t() => [[String.t()]]}
+
+  @typedoc """
+  What an engine did with a prepared program:
+
+    * `{:ok, files}` — it solved, and wrote these rows to each output's
+      file (`prepared.manifest.outputs`). A file left out has no rows;
+    * `{:limit, exceeded}` — a relation of the program it was given (the
+      lowered one) outgrew its `.limitsize`;
+    * `{:error, reason}` — anything else, in the host's words.
+  """
+  @type solved :: {:ok, files()} | {:limit, Reference.exceeded()} | {:error, term()}
+
+  @typedoc """
+  The answer of a program run on FlowLog:
+
+    * `{:ok, rows}` — every output's rows, typed and sorted, by the name
+      the output's relation is declared with;
+    * `{:limit, exceeded}` — a relation outgrew the limit the program
+      gives it, and there are no rows;
+    * `{:bound, type}` — a list of the type would have been longer than
+      its `max:`, or the solve built more values of the type than its
+      `limit:`, and there are no rows;
+    * `{:collision, type}` — two values of the type were given one id, so
+      no row of the solve means anything: lower the program again with
+      another salt or more bits (`values:`);
+    * `{:error, reason}` — the program could not be lowered for FlowLog
+      (`{:unlowered, message}`), or the host's own error.
+
+  It is `Herbrand.Reference.solve/3`'s answer but for the collision,
+  which only an engine that holds values as ids can have, and for
+  `reason`, which is not a `Herbrand.Reference.Error`.
+  """
+  @type answer ::
+          {:ok, Reference.rows()}
+          | {:limit, Reference.exceeded()}
+          | {:bound, String.t()}
+          | {:collision, String.t()}
+          | {:error, term()}
+
+  @typedoc """
+  Options of `prepare/2`:
+
+    * `:values` — how union values and lists are lowered to ids
+      (`t:Herbrand.Pass.Constructors.option/0`).
+  """
+  @type option :: {:values, [Pass.Constructors.option()]}
+
+  @doc """
+  Lowers a whole program for FlowLog and writes its text and manifest.
+
+  The program is a linked one (`Herbrand.Link.link!/1`) or its IR, and
+  is expected to be checked (`Herbrand.Check.check/2`). One the lowering
+  refuses is `{:error, {:unlowered, message}}`.
+  """
+  @spec prepare(IR.Program.t() | Linked.t(), [option()]) ::
+          {:ok, Prepared.t()} | {:error, {:unlowered, String.t()}}
+  def prepare(program, opts \\ [])
+  def prepare(%Linked{program: program}, opts), do: prepare(program, opts)
+
+  def prepare(%IR.Program{} = program, opts) when is_list(opts) do
+    values = Keyword.get(opts, :values, [])
+
+    with {:ok, lowered} <- lowered(program, values) do
+      {:ok,
+       %Prepared{
+         text: Emit.emit(lowered),
+         manifest: Program.manifest!(lowered),
+         program: program,
+         lowered: lowered,
+         outputs: declared_outputs(program),
+         boundary: Pass.boundary(program, :flowlog, values),
+         values: values
+       }}
+    end
+  end
+
+  # The passes raise for a program they cannot lower, which is the
+  # caller's program and not a fault here.
+  defp lowered(program, values) do
+    {:ok, Pass.lower(program, :flowlog, values)}
+  rescue
+    error in ArgumentError -> {:error, {:unlowered, Exception.message(error)}}
+  end
+
+  # An output is named as its relation is declared, however the directive
+  # spells it, in a component's instance or out of one.
+  defp declared_outputs(program) do
+    %{relations: relations, outputs: outputs} = Program.instantiate(program)
+    names = Map.new(relations, &{&1.key, &1.name})
+
+    for {%IR.Output{relation: relation}, _origin} <- outputs, uniq: true do
+      Map.get(names, String.downcase(relation), relation)
+    end
+  end
+
+  @doc """
+  The written program's input rows as the rows of text of each file the
+  engine reads.
+
+  `rows` holds inputs by relation name, each row typed as
+  `Herbrand.Reference.solve/3` takes it. A value of a union or list type
+  is given as the value (`Herbrand.Values`), and becomes its id with the
+  rows of its constructors beside it. Every file the engine reads is
+  answered, with no rows where none are given; rows of a relation no
+  output depends on are left out, since no engine reads them.
+
+  Answers `{:bound, type}` for a given list longer than its type's
+  `max:`, which is the solve's answer for such inputs. Raises
+  `ArgumentError` for a term that is no value of its column's type.
+  """
+  @spec inputs(Prepared.t(), Reference.rows()) :: {:ok, files()} | {:bound, String.t()}
+  def inputs(%Prepared{manifest: manifest, boundary: boundary}, rows) when is_map(rows) do
+    with {:ok, rows} <- given(rows, boundary) do
+      by_key = Map.new(rows, fn {name, rows} -> {String.downcase(name), rows} end)
+
+      {:ok,
+       Map.new(manifest.inputs, fn %{name: name, file: file} ->
+         {file, by_key |> Map.get(String.downcase(name), []) |> Enum.map(&text/1)}
+       end)}
+    end
+  end
+
+  defp given(rows, nil), do: {:ok, rows}
+  defp given(rows, %Values.Boundary{} = boundary), do: Values.encode(rows, boundary)
+
+  @doc """
+  What an engine did (`t:solved/0`) as the written program's answer
+  (`t:answer/0`).
+
+  FlowLog writes no file for an output nothing can derive, and the
+  manifest does not name it: it is answered with no rows, as the
+  reference engine answers it. A limit the engine reports is of a
+  relation of the lowered program, and is answered as the limit of the
+  relation the written program limits, or as the bound of a type whose
+  values that relation holds (`Herbrand.Pass.refusal/4`).
+  """
+  @spec answer(Prepared.t(), solved()) :: answer()
+  def answer(%Prepared{manifest: manifest} = prepared, {:ok, files}) when is_map(files) do
+    rows =
+      Map.new(manifest.outputs, fn %{name: name, file: file, columns: columns} ->
+        {name, files |> Map.get(file, []) |> Enum.map(&typed(&1, columns)) |> Enum.sort()}
+      end)
+
+    with {:ok, rows} <- decoded(rows, prepared.boundary) do
+      {:ok, Map.merge(Map.from_keys(prepared.outputs, []), rows)}
+    end
+  end
+
+  def answer(
+        %Prepared{program: program, values: values},
+        {:limit, %{relation: relation} = exceeded}
+      ) do
+    case Pass.refusal(program, relation, :flowlog, values) do
+      {:limit, name} -> {:limit, %{exceeded | relation: name}}
+      {:bound, type} -> {:bound, type}
+    end
+  end
+
+  def answer(%Prepared{}, {:error, reason}), do: {:error, reason}
+
+  defp decoded(rows, nil), do: {:ok, rows}
+  defp decoded(rows, %Values.Boundary{} = boundary), do: Values.decode(rows, boundary)
+
+  @doc """
+  A typed row as the text FlowLog reads.
+
+  A float is its shortest decimal, which reads back as the float it is
+  at either width, and a zero keeps its sign.
+  """
+  @spec text(Reference.row()) :: [String.t()]
+  def text(row) when is_list(row) do
+    Enum.map(row, fn
+      value when is_integer(value) ->
+        Integer.to_string(value)
+
+      value when is_binary(value) ->
+        value
+
+      :nan ->
+        "NaN"
+
+      # The zero an engine is given with its sign, to hold as zero.
+      value when is_float(value) and value == 0 ->
+        if <<value::float>> == <<0.0::float>>, do: "0", else: "-0.0"
+
+      value when is_float(value) or value in [:infinity, :neg_infinity] ->
+        Value.float_to_text(value, :f64)
+    end)
+  end
+
+  @doc """
+  A row of text FlowLog wrote, as its columns' types make it: a string
+  for `"symbol"`, a float (or `:nan`, `:infinity`, `:neg_infinity`) for
+  `"f32"` and `"f64"`, and an integer for any other type
+  (`t:Herbrand.Program.Manifest.io/0`).
+  """
+  @spec typed([String.t()], [String.t()]) :: Reference.row()
+  def typed(row, columns) when is_list(row) and is_list(columns) do
+    row
+    |> Enum.zip(columns)
+    |> Enum.map(fn
+      {value, "symbol"} -> value
+      {value, "f32"} -> float(value, :f32)
+      {value, "f64"} -> float(value, :f64)
+      {value, _integer} -> String.to_integer(value)
+    end)
+  end
+
+  # A float as FlowLog writes it: a decimal with no exponent, `inf`,
+  # `-inf` or `NaN`.
+  defp float("NaN", _type), do: :nan
+  defp float("inf", _type), do: :infinity
+  defp float("-inf", _type), do: :neg_infinity
+
+  defp float(text, type) do
+    {:ok, value} = Value.float_of_decimal(text, type)
+    value
+  end
+end
