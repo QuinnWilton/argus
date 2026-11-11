@@ -44,8 +44,7 @@ defmodule Herbrand.Pass.Constructors do
       the constructor's row beside its own, for the term and for every
       term inside it. A term of constants has its id computed here, and
       its row is a fact of the constructor's relation: it is the same
-      value whatever the rule binds, and a head of constants over the
-      rule's body is a shape FlowLog's planner fails on beside a count.
+      value whatever the rule binds, so nothing is joined to build it.
       A fact's terms are facts of the constructors' relations too.
     * **Taken apart**: a term as a positive atom's argument, or equal to
       a value the rule holds. It is an atom of the constructor's
