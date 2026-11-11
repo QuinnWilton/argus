@@ -227,6 +227,161 @@ defmodule Herbrand.ValuesTest do
     end
   end
 
+  describe "encode/2" do
+    setup do
+      schema = Schema.new(@program)
+      [cell] = Schema.constructors(schema, "axes")
+      [factor] = Schema.constructors(schema, "factors")
+      [canonical, called, nowhere] = Schema.constructors(schema, "Context")
+
+      boundary = %Boundary{
+        schema: schema,
+        outputs: %{},
+        constructors: %{},
+        collision: "herbrand__collision",
+        inputs: %{
+          "Shaped" => {"shaped", [:symbol, {:named, "axes"}], true},
+          "at" => {"at", [{:named, "Context"}], true},
+          "unread" => {"unread", [{:named, "Context"}], false}
+        },
+        given: %{
+          cell => "axes__cons__given",
+          factor => "factors__cons__given",
+          canonical => "context__canonical__given",
+          called => "context__called__given",
+          nowhere => "context__nowhere__given"
+        }
+      }
+
+      %{boundary: boundary, schema: schema}
+    end
+
+    test "writes each value as its id, and a row for it and for every value inside it", %{
+      boundary: boundary,
+      schema: schema
+    } do
+      id = fn value, type -> Values.id(value, Values.type(schema, type)) end
+      axes = [{{2, ["n"]}, "rows"}, {{3, []}, "cols"}]
+      inner = {:called, "s", {:canonical, "f"}}
+
+      rows = %{
+        "shaped" => [["m", axes], ["e", []], ["t", tl(axes)]],
+        "at" => [[inner], [{:canonical, "f"}], [{:nowhere}]],
+        "plain" => [[1, "x"]]
+      }
+
+      assert {:ok, encoded} = Values.encode(rows, boundary)
+
+      # An input with no value column is answered as given, and an input
+      # is found whatever the case of its name.
+      assert encoded["plain"] == [[1, "x"]]
+
+      assert encoded["shaped"] == [
+               ["m", id.(axes, "axes")],
+               ["e", 0],
+               ["t", id.(tl(axes), "axes")]
+             ]
+
+      assert encoded["at"] == [
+               [id.(inner, "Context")],
+               [id.({:canonical, "f"}, "Context")],
+               [id.({:nowhere}, "Context")]
+             ]
+
+      # Each value once: the tail two rows share, and the value two
+      # values hold. A record is laid flat, and the empty list is no row.
+      assert encoded["axes__cons__given"] ==
+               Enum.sort([
+                 [id.(axes, "axes"), 2, id.(["n"], "factors"), "rows", id.(tl(axes), "axes")],
+                 [id.(tl(axes), "axes"), 3, 0, "cols", 0]
+               ])
+
+      assert encoded["factors__cons__given"] == [[id.(["n"], "factors"), "n", 0]]
+      assert encoded["context__canonical__given"] == [[id.({:canonical, "f"}, "Context"), "f"]]
+
+      assert encoded["context__called__given"] ==
+               [[id.(inner, "Context"), "s", id.({:canonical, "f"}, "Context")]]
+
+      assert encoded["context__nowhere__given"] == [[id.({:nowhere}, "Context")]]
+
+      # What `decode/2` reads back is what was given.
+      back = %{
+        boundary
+        | outputs: %{"shaped" => {"shaped", [:symbol, {:named, "axes"}]}},
+          constructors: %{
+            "axes" => [
+              %{constructor: hd(Schema.constructors(schema, "axes")), relation: "axes__cons"}
+            ],
+            "factors" => [
+              %{
+                constructor: hd(Schema.constructors(schema, "factors")),
+                relation: "factors__cons"
+              }
+            ]
+          }
+      }
+
+      held = %{
+        "shaped" => encoded["shaped"],
+        "axes__cons" => encoded["axes__cons__given"],
+        "factors__cons" => encoded["factors__cons__given"]
+      }
+
+      assert Values.decode(held, back) == {:ok, %{"shaped" => Enum.sort(rows["shaped"])}}
+    end
+
+    test "gives every constructor's input its rows, where no value is of it", %{
+      boundary: boundary
+    } do
+      assert {:ok, encoded} = Values.encode(%{"at" => [], "shaped" => []}, boundary)
+
+      for relation <- Map.values(boundary.given), do: assert(encoded[relation] == [])
+    end
+
+    test "leaves out an input no output depends on, and its values", %{boundary: boundary} do
+      assert {:ok, encoded} = Values.encode(%{"unread" => [[{:canonical, "f"}]]}, boundary)
+      refute is_map_key(encoded, "unread")
+      assert encoded["context__canonical__given"] == []
+    end
+
+    test "computes ids with the boundary's salt and bits, and keeps two values of one id", %{
+      boundary: boundary,
+      schema: schema
+    } do
+      narrow = %{boundary | salt: 5, bits: 1}
+      values = for name <- ~w[a b c], do: {:canonical, name}
+
+      assert {:ok, encoded} = Values.encode(%{"at" => Enum.map(values, &[&1])}, narrow)
+
+      ids =
+        for value <- values,
+            do: Values.id(value, Values.type(schema, "Context", salt: 5, bits: 1))
+
+      assert Enum.map(encoded["at"], &hd/1) == ids
+      # Three values under two ids at most: every one has its row.
+      assert length(encoded["context__canonical__given"]) == 3
+    end
+
+    test "answers the bound for a list longer than its type's" do
+      program = Herbrand.Link.link!(Herbrand.Conformance.Bounds.GivenWalk)
+      boundary = Herbrand.Pass.boundary(program)
+
+      assert {:ok, %{"from" => [["a", id]], "names__cons__given" => [_, _, _]}} =
+               Values.encode(%{"from" => [["a", ["x", "y", "z"]]]}, boundary)
+
+      assert Values.length_of(id) == 3
+
+      assert Values.encode(%{"from" => [["a", ["w", "x", "y", "z"]]]}, boundary) ==
+               {:bound, "names"}
+    end
+
+    test "refuses a term that is no value of its column's type", %{boundary: boundary} do
+      assert_raise ArgumentError, ~r/no value of/, fn ->
+        Values.encode(%{"at" => [[{:unknown, 1}]]}, boundary)
+      end
+    end
+  end
+
   describe "souffle/1" do
     test "spells a value as Soufflé prints one" do
       assert Values.souffle({:called, "s", {:canonical, "f"}}) == "$Called(s, $Canonical(f))"

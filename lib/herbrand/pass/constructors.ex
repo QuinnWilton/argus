@@ -108,10 +108,28 @@ defmodule Herbrand.Pass.Constructors do
   the engine read what the written program never reads. Any other rule
   no output depends on is kept as written.
 
+  ## Values an input gives
+
+  An input with a column of a union or list type holds ids, as an
+  output does. Each constructor such a column's type reaches has an
+  input of its own, `type__constructor__given`, with the constructor's
+  relation's columns, and its rows are rows of the constructor's
+  relation at level 0, beside those the facts build. Whoever gives the
+  solve its inputs gives these too (`Herbrand.Values.encode/2`): a row
+  for each value that stands, at any depth, in an input's row. A given
+  value and one a rule builds from the same contents are then one row
+  under one id, and every rule that takes a value apart finds a given
+  one as it finds a built one.
+
+  Only an input some output depends on counts: the rows of any other
+  are not read, and its values are given no rows.
+
   ## Collisions
 
   Two values with one id are two rows of a constructor's relation with
-  one id, or rows of two constructors of one type. The pass derives
+  one id, or rows of two constructors of one type. A given row is a row
+  of the constructor's relation as a built one is, so two given values,
+  or a given one and a built one, are found as two built ones are. The pass derives
   `herbrand__collision(type)` for each such type, an output: a solve
   that answers a row of it has no other answer
   (`Herbrand.Values.decode/2`), and the program is lowered again with
@@ -152,7 +170,9 @@ defmodule Herbrand.Pass.Constructors do
   asked nothing.
 
   A type's `limit:` is a limit on `type__ids`, which holds every value
-  of every constructor of the type. That relation is complete only
+  of every constructor of the type, given ones with built ones. A given
+  list longer than its type's `max:` is refused where the inputs are
+  encoded (`Herbrand.Values.encode/2`), since no id says its length. That relation is complete only
   after the rules that build the values are, so it stops no recursion.
   A value of such a type that a rule builds while reading its own
   recursion is therefore built by a rule of its own and read back by
@@ -237,8 +257,7 @@ defmodule Herbrand.Pass.Constructors do
   The program with no union or list type, and where each of its
   statements came from (`nil` when the program had components, which
   are instantiated). Raises `ArgumentError` for a program
-  `Herbrand.Check` refuses, and for one with an input that holds a
-  value (`H106`).
+  `Herbrand.Check` refuses.
   """
   @spec lower(IR.Program.t(), [option()]) :: {IR.Program.t(), Pass.sources() | nil}
   def lower(%IR.Program{} = program, opts) do
@@ -249,8 +268,9 @@ defmodule Herbrand.Pass.Constructors do
 
   @doc """
   What reads the lowered program's answer back as the written
-  program's (`Herbrand.Values.decode/2`), for the same options as
-  `lower/2`.
+  program's (`Herbrand.Values.decode/2`) and writes the written
+  program's inputs as the lowered program's
+  (`Herbrand.Values.encode/2`), for the same options as `lower/2`.
   """
   @spec boundary(IR.Program.t(), [option()]) :: Boundary.t()
   def boundary(%IR.Program{} = program, opts \\ []) do
@@ -270,8 +290,21 @@ defmodule Herbrand.Pass.Constructors do
           uniq: true,
           do: name
 
+    inputs =
+      for %IR.Input{relation: name} <- plan.flat.statements,
+          %IR.Relation{fields: fields} <- [plan.relations[key(name)]],
+          types = Enum.map(fields, &plain(&1.type)),
+          Enum.any?(types, &Schema.holds?(schema, &1)),
+          into: %{} do
+        {Map.get(plan.written, name, name), {name, types, is_map_key(plan.live, key(name))}}
+      end
+
     %Boundary{
       schema: schema,
+      inputs: inputs,
+      given: Map.new(plan.given, fn constructor -> {constructor, given(constructor)} end),
+      salt: plan.salt,
+      bits: plan.bits,
       outputs: outputs,
       constructors:
         Map.new(reached, fn type ->
@@ -298,16 +331,19 @@ defmodule Herbrand.Pass.Constructors do
         {key(name), relation}
       end
 
-    for %IR.Input{relation: name} <- flat.statements,
-        %IR.Relation{fields: fields} <- [relations[key(name)]],
-        %IR.Field{name: field, type: type} <- fields,
-        Schema.holds?(schema, type) do
-      raise ArgumentError,
-            "the input `#{name}` holds a union value or a list in `#{field}` (H106): an " <>
-              "engine that holds a value as an id is given no value from outside"
-    end
-
     {live, level, recursive} = levels(flat, relations)
+
+    # The constructors an input's rows may hold values of: those the
+    # value columns of an input some output depends on reach.
+    given =
+      for %IR.Input{relation: name} <- flat.statements,
+          is_map_key(live, key(name)),
+          %IR.Relation{fields: fields} <- [relations[key(name)]],
+          %IR.Field{type: type} <- fields,
+          reached <- Schema.reached(schema, plain(type)),
+          constructor <- Schema.constructors(schema, reached),
+          uniq: true,
+          do: constructor
 
     ctx = %{
       schema: schema,
@@ -351,6 +387,12 @@ defmodule Herbrand.Pass.Constructors do
         acc -> Map.update(acc, constructor, [0], &[0 | &1])
       end
 
+    # A given row is a row of level 0, as a fact's is.
+    builders =
+      Enum.reduce(given, builders, fn constructor, acc ->
+        Map.update(acc, constructor, [0], &[0 | &1])
+      end)
+
     builders = Map.new(builders, fn {constructor, levels} -> {constructor, usort(levels)} end)
 
     # The relations a rule in a recursion reads its own values back
@@ -374,6 +416,10 @@ defmodule Herbrand.Pass.Constructors do
       written: written,
       schema: schema,
       relations: relations,
+      live: live,
+      given: given,
+      salt: ctx.salt,
+      bits: ctx.bits,
       limits: ctx.limits,
       lowered: lowered,
       joined: joined,
@@ -1913,6 +1959,10 @@ defmodule Herbrand.Pass.Constructors do
 
   defp base(%{type: type, name: name}), do: "#{key(type)}__#{name}"
 
+  # The input that holds the rows of a constructor's values that the
+  # solve's inputs hold.
+  defp given(constructor), do: base(constructor) <> "__given"
+
   # The relation that holds a constructor's rows built at `at`.
   defp built(plan_builders, constructor, at) do
     case Map.get(plan_builders, constructor, []) do
@@ -2095,13 +2145,33 @@ defmodule Herbrand.Pass.Constructors do
 
   defp named(literal, _builders, _at), do: literal
 
-  # A type's constructor relations, and the rules of their unions.
+  # A type's constructor relations, the rules of their unions, and the
+  # inputs of the values a solve is given.
   defp constructors(type, plan) do
     for constructor <- Schema.constructors(plan.schema, type),
         levels = Map.get(plan.builders, constructor, []),
         levels != [],
-        statement <- relations(constructor, levels, plan) do
+        statement <- relations(constructor, levels, plan) ++ givens(constructor, plan) do
       statement
+    end
+  end
+
+  defp givens(constructor, plan) do
+    if constructor in plan.given do
+      fields = fields(constructor, plan.schema)
+      row = Enum.map(fields, &%IR.Var{name: variable(&1.name)})
+      given = given(constructor)
+
+      [
+        %IR.Relation{name: given, fields: fields, mode: :mutable},
+        %IR.Input{relation: given},
+        %IR.Rule{
+          heads: [%IR.Atom{relation: built(plan.builders, constructor, 0), args: row}],
+          body: [%IR.Atom{relation: given, args: row}]
+        }
+      ]
+    else
+      []
     end
   end
 

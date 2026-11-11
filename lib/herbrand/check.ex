@@ -98,10 +98,11 @@ defmodule Herbrand.Check do
       tell apart; `H062` a relation of two columns named `match` or
       `contains`, whose atoms FlowLog's text reads as its string tests.
       The language reserves no name, and the reference engine solves
-      such a program. `H106` an input relation with a
-      column of a union or list type: an engine that holds a value as
-      an id reads no value from outside yet, and the reference engine
-      does.
+      such a program. `H106` an input relation whose
+      values reach a constructor with a boolean field: an engine that
+      holds a value as an id is given the values' constructors' rows,
+      and exchanges rows of strings and numbers (`H023` says the same
+      of an output).
 
   FlowLog checks safety and stratification only for rules an output
   depends on. A fault of those kinds in a rule no output reaches is
@@ -1782,21 +1783,22 @@ defmodule Herbrand.Check do
         diagnostic(:error, fault, relation.origin, ctx)
       end
 
+    # An input's values are given as their constructors' rows, which an
+    # engine reads as it reads any: strings and numbers.
     valued =
       for {%{name: name, columns: columns}, _input, origin} <- inputs,
-          column = Enum.find(columns, &Types.value?(&1.data)) do
+          column <- columns,
+          {constructor, field} <- [boolean_field(column.data, state.values, %{})] do
         fault = %{
           code: "H106",
           message:
-            "input relation `#{name}` has a column of `#{Types.name(column.data)}`, " <>
-              "`#{column.name}`, a union or list type",
+            "input relation `#{name}` holds values of `#{Types.name(column.data)}`, and the " <>
+              "constructor `#{constructor}` they reach has a boolean field, `#{field}`",
           at: {[], name},
           notes: [
-            "an engine that holds a value as an id is given no value from outside yet: " <>
-              "rules and facts build values",
-            "a shared relation is an input of each program that does not derive it"
-          ],
-          help: "give the input its parts as strings and numbers, and build the value in a rule"
+            "an engine that holds a value as an id is given an input's values as their " <>
+              "constructors' rows, and exchanges rows of strings and numbers"
+          ]
         }
 
         diagnostic(:error, fault, origin, ctx)

@@ -587,8 +587,8 @@ as any limit does.
 An engine may hold a union value or a list as an id computed from its
 contents, and FlowLog does (`Herbrand.Pass.Constructors`,
 `Herbrand.Values`). Two different values of one type may then come to one
-id. A solve in which two values that a rule or a fact builds do so answers
-`collision` and names the type; it answers no rows. To such an engine a term
+id. A solve in which two values that a rule or a fact builds or an input
+gives do so answers `collision` and names the type; it answers no rows. To such an engine a term
 of constants in a rule's head is built whether or not the rule's body holds
 for anything, as a fact's is. The reference engine
 holds values as they are, and never answers `collision`. A term that is
@@ -612,9 +612,22 @@ is a `uint64`.
 
 <a id="value.boundary"></a>A fact, an input row and an output row hold a union value or a list as
 written. Where an engine holds ids, its boundary translates
-(`Herbrand.Values`). An engine that holds ids is given no value from outside
-yet: the checker refuses, for such an engine, a program with an input that
-has a column of a union or list type (`H106`).
+(`Herbrand.Values`): `encode/2` writes an input's values as ids and gives the
+engine a row of each value's constructor, for the value and for every value
+inside it, and `decode/2` reads an output's ids back.
+
+<a id="value.given"></a>A value an input gives is the value a rule or a fact builds from the same
+contents: the two are equal, a rule takes either apart, and a `limit:` counts
+them once ("Bounds"). An engine that holds ids computes a given value's id as
+it computes a built one's, so the two share an id, and it finds a collision
+among given values, or between a given value and a built one, as it finds one
+among built values ("Identity"). Such an engine exchanges rows of strings and
+numbers, so the checker refuses, for it, an input whose values reach a
+constructor with a boolean field (`H106`), as it refuses such an output
+(`H023`).
+
+<a id="input.unread"></a>An input that no output depends on is not read. Its rows are not checked,
+and the values in them are not built: they count toward no bound.
 
 <a id="input.refused"></a>An input's rows are given to the solve. Rows for a relation that is not an
 input are refused, and so is a row that is not of its relation's columns. An

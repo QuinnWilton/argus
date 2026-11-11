@@ -729,6 +729,60 @@ defmodule Herbrand.Conformance.Values do
     output radius
   end
 
+  defmodule GivenBuilt do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Values.Base
+
+    relation given(tag: symbol, path: path), mode: :mutable
+    input given
+    relation walked(tag: symbol, path: path)
+    relation same(built: symbol, given: symbol)
+    relation inner(tag: symbol, step: symbol)
+
+    rule walked(t, {:via, s, p}) do
+      given(t, p)
+      edge(s, _)
+    end
+
+    rule same(a, b) do
+      walked(a, v)
+      given(b, v)
+    end
+
+    rule inner(t, s), do: given(t, {:via, _, {:via, s, _}})
+
+    output walked
+    output same
+    output inner
+  end
+
+  defmodule GivenLists do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Values.Base
+
+    relation listed(tag: symbol, names: names), mode: :mutable
+    input listed
+    relation first(tag: symbol, name: symbol)
+    relation longer(tag: symbol, names: names)
+    relation absent(tag: symbol)
+
+    rule first(t, h), do: listed(t, [h | _])
+    rule longer(t, ["z" | l]), do: listed(t, l)
+
+    rule absent(t) do
+      listed(t, _)
+      not listed(_, [t | _])
+    end
+
+    output first
+    output longer
+    output absent
+  end
+
   defmodule Preferred do
     @moduledoc false
     use Herbrand.Rules
@@ -1186,21 +1240,49 @@ defmodule Herbrand.Conformance.Values do
         [:inputs],
         Given,
         %{"n" => [], "edge" => [], "given" => [["a", {:circle, 3}], ["b", {:dot}]]},
-        {:ok, %{"radius" => [["a", 3]]}},
+        {:ok, %{"radius" => [["a", 3]]}}
+      ),
+      c(
+        "a given value is the value a rule builds from the same contents, at any depth",
+        ~w[value.given build.term match.term],
+        [:inputs],
+        GivenBuilt,
         %{
-          flowlog_generic: %{
-            answer: :refuses,
-            why:
-              "an engine that holds a value as an id is given no value from outside yet: " <>
-                "the checker refuses the program for it (H106)"
-          },
-          flowlog_compiled: %{
-            answer: :refuses,
-            why:
-              "an engine that holds a value as an id is given no value from outside yet: " <>
-                "the checker refuses the program for it (H106)"
-          }
-        }
+          "n" => [],
+          "edge" => [["s", "x"]],
+          "given" => [
+            ["a", {:here}],
+            ["b", {:via, "s", {:here}}],
+            ["c", {:via, "t", {:via, "s", {:here}}}]
+          ]
+        },
+        {:ok,
+         %{
+           "walked" => [
+             ["a", {:via, "s", {:here}}],
+             ["b", {:via, "s", {:via, "s", {:here}}}],
+             ["c", {:via, "s", {:via, "t", {:via, "s", {:here}}}}]
+           ],
+           "same" => [["a", "b"]],
+           "inner" => [["c", "s"]]
+         }}
+      ),
+      c(
+        "a given list is taken apart, built upon and tested in a negation as a built one is",
+        ~w[value.given match.term negation.stratified],
+        [:inputs, :lists, :negation],
+        GivenLists,
+        %{
+          "n" => [],
+          "edge" => [],
+          "listed" => [["a", []], ["b", ["x", "y"]], ["x", ["b"]]]
+        },
+        {:ok,
+         %{
+           "first" => [["b", "x"], ["x", "b"]],
+           "longer" => [["a", ["z"]], ["b", ["z", "x", "y"]], ["x", ["z", "b"]]],
+           "absent" => [["a"]]
+         }}
       ),
       c(
         "a preference keeps the rows of a group's earliest tier, values and all",

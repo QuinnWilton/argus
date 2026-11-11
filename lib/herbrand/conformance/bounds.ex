@@ -233,6 +233,64 @@ defmodule Herbrand.Conformance.Bounds do
     rule out(x), do: sized(x)
   end
 
+  defmodule GivenWalk do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type names :: list(symbol, max: 3)
+
+    relation from(at: symbol, seen: names), mode: :mutable
+    input from
+    relation path(at: symbol, seen: names)
+    output path
+
+    rule path(a, seen), do: from(a, seen)
+
+    rule path(b, [a | seen]) do
+      path(a, seen)
+      edge(a, b)
+    end
+  end
+
+  defmodule GivenTrail do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type trail :: start(at: symbol) | step(at: symbol, before: trail), limit: 4
+
+    relation from(at: symbol, how: trail), mode: :mutable
+    input from
+    relation went(at: symbol, how: trail)
+    output went
+
+    rule went(a, how), do: from(a, how)
+
+    rule went(b, {:step, b, how}) do
+      went(a, how)
+      edge(a, b)
+    end
+  end
+
+  defmodule GivenUnread do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type names :: list(symbol, max: 2)
+
+    relation unread(seen: names), mode: :mutable
+    input unread
+    relation seen(x: number)
+    output seen
+
+    rule seen(x), do: n(x)
+  end
+
   defp c(name, rules, features, module, inputs, expect) do
     %Case{
       name: name,
@@ -286,6 +344,73 @@ defmodule Herbrand.Conformance.Bounds do
         Walk,
         %{"n" => [], "edge" => [["a", "b"], ["b", "a"]]},
         {:bound, "names"}
+      ),
+      c(
+        "a given list at its bound is a value, and a rule that would lengthen it ends the solve",
+        ~w[bound.max bound.built value.given],
+        [:lists, :recursion, :inputs],
+        GivenWalk,
+        %{"n" => [], "edge" => [["n3", "n4"]], "from" => [["n3", ["n2", "n1", "n0"]]]},
+        {:bound, "names"}
+      ),
+      c(
+        "a given list within its bound is lengthened to it",
+        ~w[bound.max value.given],
+        [:lists, :recursion, :inputs],
+        GivenWalk,
+        %{"n" => [], "edge" => [["n3", "n4"]], "from" => [["n3", ["n2", "n1"]]]},
+        {:ok, %{"path" => [["n3", ["n2", "n1"]], ["n4", ["n3", "n2", "n1"]]]}}
+      ),
+      c(
+        "a given list past its bound ends the solve as a built one does",
+        ~w[bound.max bound.built bound.answer],
+        [:lists, :recursion, :inputs],
+        GivenWalk,
+        %{"n" => [], "edge" => [], "from" => [["n4", ["n3", "n2", "n1", "n0"]]]},
+        {:bound, "names"}
+      ),
+      c(
+        "given values count toward their type's limit at every depth, with the values rules build",
+        ~w[bound.limit bound.built value.given],
+        [:recursion, :inputs],
+        GivenTrail,
+        %{
+          "n" => [],
+          "edge" => [["n3", "n4"], ["n4", "n5"]],
+          "from" => [["n3", {:step, "n3", {:step, "n2", {:start, "n1"}}}]]
+        },
+        {:bound, "trail"}
+      ),
+      c(
+        "given values at their type's limit, one of them built again by a rule, are solved",
+        ~w[bound.limit bound.built value.given],
+        [:recursion, :inputs],
+        GivenTrail,
+        %{
+          "n" => [],
+          "edge" => [["n2", "n3"]],
+          "from" => [
+            ["n2", {:step, "n2", {:start, "n1"}}],
+            ["n3", {:step, "n3", {:step, "n2", {:start, "n1"}}}],
+            ["n9", {:start, "n9"}]
+          ]
+        },
+        {:ok,
+         %{
+           "went" => [
+             ["n2", {:step, "n2", {:start, "n1"}}],
+             ["n3", {:step, "n3", {:step, "n2", {:start, "n1"}}}],
+             ["n9", {:start, "n9"}]
+           ]
+         }}
+      ),
+      c(
+        "an input no output depends on gives the solve no value",
+        ~w[bound.built input.unread],
+        [:lists, :inputs],
+        GivenUnread,
+        %{"n" => [[1]], "edge" => [], "unread" => [[["a", "b", "c"]]]},
+        {:ok, %{"seen" => [[1]]}}
       ),
       c(
         "a type at its limit is solved as any other",

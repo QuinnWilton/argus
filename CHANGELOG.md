@@ -5,6 +5,18 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- An input relation of a rule module may hold union values and lists. The
+  checker no longer refuses one for an engine that holds ids (`H106` is now
+  only an input whose values reach a constructor with a boolean field, as
+  `H023` is for an output). Lowered for FlowLog, each constructor such an
+  input's types reach has an input of its own, `type__constructor__given`, and
+  `Herbrand.Values.encode/2` writes a program's inputs for it: every value as
+  its id, and a row of its constructor for it and for every value inside it.
+  A given value and one a rule builds from the same contents share an id; a
+  collision among given values, or with a built one, is the solve's answer as
+  one among built values is; given values count toward a type's `limit:`, and
+  a given list past its type's `max:` is the answer `{:bound, type}`.
+  `Herbrand.Values.Boundary` gains `inputs`, `given`, `salt` and `bits`.
 - Fixed, found by translating the Nx tensor package's Soufflé rules to rule
   modules and holding their rows to Soufflé's: a program with a component
   beside an inline relation or a range could not be solved on FlowLog (its

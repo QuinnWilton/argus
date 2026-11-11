@@ -37,14 +37,38 @@ defmodule Herbrand.Values.Boundary do
     * `bound` — the lowered output that holds the name of a list type a
       rule would have built a list of past its `max:`, or `nil` when the
       program builds no list of a bounded type;
+    * `inputs` — for each input of the program as written that has a
+      column of a union or list type, by its relation's name, the
+      lowered relation that holds its rows, the type of each column, and
+      whether any output depends on it;
+    * `given` — for each constructor the inputs' values may be built
+      with, the lowered input that is given its rows
+      (`Herbrand.Values.encode/2`);
+    * `salt`, `bits` — how the lowered program computes ids
+      (`t:Herbrand.Values.id_option/0`), which is how a given value's id
+      is computed too;
     * `schema` — the program's types.
   """
 
   @enforce_keys [:schema, :outputs, :constructors, :collision]
-  defstruct [:schema, :outputs, :constructors, :collision, bound: nil]
+  defstruct [
+    :schema,
+    :outputs,
+    :constructors,
+    :collision,
+    bound: nil,
+    inputs: %{},
+    given: %{},
+    salt: 0,
+    bits: 64
+  ]
 
   @type t :: %__MODULE__{
           schema: Herbrand.Values.Schema.t(),
+          inputs: %{String.t() => {String.t(), [Herbrand.IR.type()], boolean()}},
+          given: %{Herbrand.Values.Schema.constructor() => String.t()},
+          salt: non_neg_integer(),
+          bits: 1..64,
           outputs: %{String.t() => {String.t(), [Herbrand.IR.type()]}},
           constructors: %{
             String.t() => [
@@ -93,9 +117,18 @@ defmodule Herbrand.Values do
   56-bit ids do.
 
   Two different values of one type may share an id. A solve that builds
-  both answers so (`decode/2` answers `{:collision, type}`), and the
-  program is lowered again with another salt, which gives every value
-  another id.
+  both, or is given them, answers so (`decode/2` answers
+  `{:collision, type}`), and the program is lowered again with another
+  salt, which gives every value another id.
+
+  ## Values an input gives
+
+  An input's rows hold values as an output's do, and `encode/2` writes
+  them for an engine that holds ids: each value as its id, and a row of
+  its constructor's input for it and for every value inside it
+  (`Herbrand.Pass.Constructors`, "Values an input gives"). The ids are
+  the ones a rule computes for the same contents, so given values and
+  built ones are in one id space.
 
   ## Bounds
 
@@ -204,37 +237,50 @@ defmodule Herbrand.Values do
   @spec id(value(), Type.t()) :: non_neg_integer()
   def id(term, %Type{type: type} = context) do
     case Schema.kind(context.schema, type) do
-      {kind, _name, _} when kind in [:union, :list] -> column(term, type, context)
-      _other -> raise ArgumentError, "#{inspect(type)} is neither a union nor a list type"
+      {kind, _name, _} when kind in [:union, :list] ->
+        try do
+          {id, nil} = column(term, type, context, nil)
+          id
+        catch
+          {:herbrand_bound, name} ->
+            raise ArgumentError,
+                  "a list of `#{name}` holds at most #{Schema.max(context.schema, name)} " <>
+                    "elements, and this one holds more: it is no value a solve builds"
+        end
+
+      _other ->
+        raise ArgumentError, "#{inspect(type)} is neither a union nor a list type"
     end
   end
 
-  # What a value is held as in one column: itself, or its id.
-  defp column(term, type, context) do
+  # What a value is held as in one column: itself, or its id. `given`
+  # is `nil`, or the rows of the constructors' inputs so far, each
+  # value's row put with its id (`encode/2`).
+  defp column(term, type, context, given) do
     case {Schema.kind(context.schema, type), term} do
       {{:scalar, :symbol}, text} when is_binary(text) ->
-        text
+        {text, given}
 
       {{:scalar, :bool}, flag} when is_boolean(flag) ->
-        flag
+        {flag, given}
 
       {{:scalar, primitive}, number}
       when is_integer(number) and primitive not in [:symbol, :bool, :f32, :f64] ->
-        number
+        {number, given}
 
       {{:list, _name, _element}, []} ->
-        0
+        {0, given}
 
       {{:list, name, _element}, [head | tail]} ->
         [cell] = Schema.constructors(context.schema, name)
-        built(cell, [head, tail], context)
+        built(cell, [head, tail], context, given)
 
       {{:union, name, constructors}, tuple} when is_tuple(tuple) and tuple_size(tuple) > 0 ->
         [tag | fields] = Tuple.to_list(tuple)
 
         case Enum.find(constructors, &(is_atom(tag) and &1.name == Atom.to_string(tag))) do
           %{fields: declared} = constructor when length(declared) == length(fields) ->
-            built(constructor, fields, context)
+            built(constructor, fields, context, given)
 
           _none ->
             raise ArgumentError, "#{inspect(term)} is no value of `#{name}`"
@@ -245,30 +291,34 @@ defmodule Herbrand.Values do
     end
   end
 
-  defp built(constructor, fields, context) do
-    columns =
-      for %{type: type, path: path} <- Schema.columns(context.schema, constructor) do
-        column(at(fields, path, constructor, context), type, context)
-      end
+  defp built(constructor, fields, context, given) do
+    {columns, given} =
+      context.schema
+      |> Schema.columns(constructor)
+      |> Enum.map_reduce(given, fn %{type: type, path: path}, given ->
+        column(at(fields, path, constructor, context), type, context, given)
+      end)
 
     hashed = hash(prefix(constructor, context.salt) ++ columns)
 
-    case Schema.max(context.schema, constructor.type) do
-      nil ->
-        identify(hashed, context.bits, nil)
+    id =
+      case Schema.max(context.schema, constructor.type) do
+        nil ->
+          identify(hashed, context.bits, nil)
 
-      max ->
-        length = length_of(List.last(columns)) + 1
+        max ->
+          length = length_of(List.last(columns)) + 1
+          if length > max, do: throw({:herbrand_bound, constructor.type})
+          identify(hashed, context.bits, length)
+      end
 
-        if length > max do
-          raise ArgumentError,
-                "a list of `#{constructor.type}` holds at most #{max} elements, and this one " <>
-                  "holds more: it is no value a solve builds"
-        end
-
-        identify(hashed, context.bits, length)
-    end
+    {id, put_given(given, constructor, [id | columns])}
   end
+
+  defp put_given(nil, _constructor, _row), do: nil
+
+  defp put_given(given, constructor, row),
+    do: Map.update(given, constructor, %{row => true}, &Map.put(&1, row, true))
 
   @doc """
   The id a hash of a value's contents makes: the hash held to its low
@@ -422,6 +472,79 @@ defmodule Herbrand.Values do
       _leaf ->
         Map.fetch!(leaves, path)
     end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Encoding
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  The inputs of the lowered program, from the inputs of the program as
+  written: the inverse of `decode/2`. `rows` holds input relations'
+  rows by name, typed. An input with a column of a union or list type
+  is answered under the lowered relation's name with each value
+  replaced by its id (`id/2`, with the boundary's salt and bits), and
+  each constructor the inputs' values may be built with is answered
+  its input's rows (`type__constructor__given`): one row for each
+  different value that stands, at any depth, in a row of those inputs.
+  Any other input is answered as given.
+
+  An input that no output depends on is not read by a solve: where it
+  holds values its rows are left out, and its values are given no rows.
+
+  Two given values that share an id are two rows here, as they are two
+  rows a solve builds, and the solve answers the collision
+  (`decode/2`). Answers `{:bound, type}` for a list longer than its
+  type's `max:`, which is the solve's answer for such inputs: no id
+  says such a list's length. A type's `limit:` is left to the solve,
+  which counts given values with built ones.
+
+  Raises `ArgumentError` for a term that is no value of its column's
+  type.
+  """
+  @spec encode(%{String.t() => [[value()]]}, Boundary.t()) ::
+          {:ok, %{String.t() => [[value()]]}} | {:bound, String.t()}
+  def encode(rows, %Boundary{} = boundary) when is_map(rows) do
+    context = %{schema: boundary.schema, salt: boundary.salt, bits: boundary.bits}
+
+    inputs = Map.new(boundary.inputs, fn {name, input} -> {String.downcase(name), input} end)
+    none = Map.new(boundary.given, fn {constructor, _relation} -> {constructor, %{}} end)
+
+    {encoded, given} =
+      Enum.reduce(rows, {%{}, none}, fn {name, rows}, {encoded, given} ->
+        case Map.get(inputs, String.downcase(name)) do
+          nil ->
+            {Map.put(encoded, name, rows), given}
+
+          {_relation, _types, false} ->
+            {encoded, given}
+
+          {relation, types, true} ->
+            {rows, given} =
+              Enum.map_reduce(rows, given, fn row, given ->
+                row
+                |> Enum.zip(types)
+                |> Enum.map_reduce(given, fn {value, type}, given ->
+                  if Schema.holds?(boundary.schema, type),
+                    do: column(value, type, context, given),
+                    else: {value, given}
+                end)
+              end)
+
+            {Map.put(encoded, relation, rows), given}
+        end
+      end)
+
+    {:ok,
+     Enum.reduce(given, encoded, fn {constructor, held}, encoded ->
+       Map.put(
+         encoded,
+         Map.fetch!(boundary.given, constructor),
+         held |> Map.keys() |> Enum.sort()
+       )
+     end)}
+  catch
+    {:herbrand_bound, type} -> {:bound, type}
   end
 
   # ---------------------------------------------------------------------------

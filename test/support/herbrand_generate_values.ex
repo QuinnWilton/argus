@@ -14,7 +14,8 @@ defmodule Herbrand.Test.GenerateValues do
 
   As `Herbrand.Test.Generate` makes one: from a list of small integers,
   each read as one choice, where zero is the plainest. A program is
-  three inputs of numbers and strings and then layers of relations. A
+  three inputs of numbers and strings, two of values, and then layers
+  of relations. A
   layer's rules read the inputs and the layers before it in any way and
   their own layer only positively. Every relation that an engine can
   write is an output, so engines are held to each other on all of them.
@@ -46,15 +47,20 @@ defmodule Herbrand.Test.GenerateValues do
     * recursion that copies values, that builds from earlier layers,
       and that grows a value or a list to a counted depth.
 
+    * values an input gives: two inputs hold union values, lists and
+      lists of records of the contents the rules build from, so given
+      values are taken apart, built upon, met again as built ones, and
+      counted against a bound;
+
     * in half of the programs one bound: a list type's `max:` or a
       type's `limit:`, small enough that some solves reach it and
       answer the bound.
 
   ## What it does not
 
-  Components (a hand-written case has them); witnesses; values in
-  inputs, which no engine that holds ids reads; a field computed by a
-  partial function; nominal subtypes in fields; a relation's limit.
+  Components (a hand-written case has them); witnesses; a field
+  computed by a partial function; nominal subtypes in fields; a
+  relation's limit.
   """
 
   alias Herbrand.IR
@@ -101,7 +107,9 @@ defmodule Herbrand.Test.GenerateValues do
     base = [
       %{name: "in_n", types: [:int32], layer: 0, kind: :input},
       %{name: "in_s", types: [:symbol], layer: 0, kind: :input},
-      %{name: "in_e", types: [:symbol, :symbol], layer: 0, kind: :input}
+      %{name: "in_e", types: [:symbol, :symbol], layer: 0, kind: :input},
+      %{name: "in_v", types: [:item, :items], layer: 0, kind: :input},
+      %{name: "in_l", types: [:symbol, :names, :recs], layer: 0, kind: :input}
     ]
 
     {count, st} = pick(st, 5)
@@ -235,11 +243,69 @@ defmodule Herbrand.Test.GenerateValues do
         {[from, to], st}
       end)
 
+    {values, st} = given(st, [:item, :items])
+    {lists, st} = given(st, [:symbol, :names, :recs])
+
     {%{
        "in_n" => for(n <- Enum.take(@numbers, numbers + 1), do: [n]),
        "in_s" => for(s <- Enum.take(@symbols, strings + 1), do: [s]),
-       "in_e" => Enum.uniq(edge_rows)
+       "in_e" => Enum.uniq(edge_rows),
+       "in_v" => values,
+       "in_l" => lists
      }, st}
+  end
+
+  # Up to three rows of values an input gives, of the same small
+  # contents the rules build from, so that a given value is often one a
+  # rule builds too.
+  defp given(st, types) do
+    {count, st} = pick(st, 4)
+
+    {rows, st} =
+      times(st, count, fn st -> Enum.map_reduce(types, st, &given_value(&2, &1, 2)) end)
+
+    {Enum.uniq(rows), st}
+  end
+
+  defp given_value(st, :symbol, _depth), do: choose(st, @symbols)
+  defp given_value(st, :int32, _depth), do: choose(st, @numbers)
+
+  defp given_value(st, :item, depth) do
+    {kind, st} = pick(st, if(depth == 0, do: 3, else: 5))
+
+    case kind do
+      0 ->
+        {{:unit}, st}
+
+      1 ->
+        {n, st} = choose(st, @numbers)
+        {{:leaf, n}, st}
+
+      2 ->
+        {s, st} = choose(st, @symbols)
+        {{:tag, s}, st}
+
+      3 ->
+        {inner, st} = given_value(st, :item, depth - 1)
+        {{:wrap, inner}, st}
+
+      4 ->
+        {inner, st} = given_value(st, :item, depth - 1)
+        {rest, st} = given_value(st, :items, depth - 1)
+        {{:pair, inner, rest}, st}
+    end
+  end
+
+  defp given_value(st, :rec, depth) do
+    {n, st} = choose(st, @numbers)
+    {names, st} = given_value(st, :names, depth)
+    {{n, names}, st}
+  end
+
+  defp given_value(st, list, depth) when list in [:items, :names, :recs] do
+    {:list, element} = @types[list]
+    {length, st} = pick(st, 3)
+    times(st, length, &given_value(&1, element, max(depth - 1, 0)))
   end
 
   # ---------------------------------------------------------------------------

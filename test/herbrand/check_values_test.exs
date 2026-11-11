@@ -400,7 +400,7 @@ defmodule Herbrand.CheckValuesTest do
           note: a negated atom tests the values it is given: the term of one matches nothing and binds nothing
           help: write `_` for a field that may hold anything, or bind `first` with a positive atom
      """},
-    {"an input that holds values, for an engine that holds ids", Given,
+    {"an input whose values reach a boolean field, for an engine that holds ids", Given,
      {"lib/rules/given.ex",
       ~S"""
       defmodule Herbrand.CheckValuesTest.Given do
@@ -408,33 +408,33 @@ defmodule Herbrand.CheckValuesTest do
 
         include Herbrand.CheckValuesTest.Shapes
 
-        relation given(tag: symbol, shape: shape), mode: :mutable
+        type flag :: set(on: bool) | unset()
+
+        relation given(tag: symbol, flag: flag), mode: :mutable
         input given
         relation out(tag: symbol)
         output out
 
         rule out(t) do
-          given(t, {:dot})
+          given(t, {:unset})
           n(_)
         end
       end
       """},
      ~S"""
-     error[H106]: input relation `given` has a column of `shape`, `shape`, a union or list type
-       ╭─[lib/rules/given.ex:7:9]
-       │
-     5 │
-     6 │   relation given(tag: symbol, shape: shape), mode: :mutable
-     7 │   input given
-       •         ──┬──
-       •           ╰── here
-     8 │   relation out(tag: symbol)
-     9 │   output out
-       │
-       ╰─────
-         note: an engine that holds a value as an id is given no value from outside yet: rules and facts build values
-         note: a shared relation is an input of each program that does not derive it
-         help: give the input its parts as strings and numbers, and build the value in a rule
+     error[H106]: input relation `given` holds values of `flag`, and the constructor `set` they reach has a boolean field, `on`
+        ╭─[lib/rules/given.ex:9:9]
+        │
+      7 │
+      8 │   relation given(tag: symbol, flag: flag), mode: :mutable
+      9 │   input given
+        •         ──┬──
+        •           ╰── here
+     10 │   relation out(tag: symbol)
+     11 │   output out
+        │
+        ╰─────
+          note: an engine that holds a value as an id is given an input's values as their constructors' rows, and exchanges rows of strings and numbers
      """},
     {"a relation named as a constructor's relation is", Reserved,
      {"lib/rules/reserved.ex",
@@ -719,7 +719,7 @@ defmodule Herbrand.CheckValuesTest do
       assert codes(program(types, kept), interface: true) == []
     end
 
-    test "an input that holds values is refused for an engine alone" do
+    test "an input that holds values is one an engine is given" do
       types = [%IR.TypeDecl{name: "shape", kind: :alias, type: {:union, [{"dot", []}]}}]
 
       more = [
@@ -734,6 +734,36 @@ defmodule Herbrand.CheckValuesTest do
         %IR.Rule{
           heads: [%IR.Atom{relation: "seen", args: [%IR.Int{value: 1}]}],
           body: [%IR.Atom{relation: "given", args: [%IR.Construct{constructor: "dot", args: []}]}]
+        }
+      ]
+
+      assert codes(program(types, more)) == []
+      assert codes(program(types, more), interface: true) == []
+    end
+
+    test "an input whose values reach a boolean field is refused for an engine alone" do
+      types = [
+        %IR.TypeDecl{
+          name: "flag",
+          kind: :alias,
+          type: {:union, [{"set", [{"on", :bool}]}, {"unset", []}]}
+        }
+      ]
+
+      more = [
+        %IR.Relation{
+          name: "given",
+          fields: [%IR.Field{name: "v", type: {:named, "flag"}}],
+          mode: :mutable
+        },
+        %IR.Input{relation: "given"},
+        %IR.Relation{name: "seen", fields: [%IR.Field{name: "x", type: :int32}]},
+        %IR.Output{relation: "seen"},
+        %IR.Rule{
+          heads: [%IR.Atom{relation: "seen", args: [%IR.Int{value: 1}]}],
+          body: [
+            %IR.Atom{relation: "given", args: [%IR.Construct{constructor: "unset", args: []}]}
+          ]
         }
       ]
 

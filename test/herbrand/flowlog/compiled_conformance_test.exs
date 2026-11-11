@@ -79,11 +79,13 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
           {:error, reason}
 
         {path, lowered, boundary} ->
-          path
-          |> Engines.flowlog_file(lowered, inputs, dir, engine: :compiled)
-          |> Engines.decoded(boundary)
-          |> Engines.written(program, [])
-          |> Engines.every_output(program)
+          with {:ok, inputs} <- Engines.given(inputs, boundary) do
+            path
+            |> Engines.flowlog_file(lowered, inputs, dir, engine: :compiled)
+            |> Engines.decoded(boundary)
+            |> Engines.written(program, [])
+            |> Engines.every_output(program)
+          end
       end
 
     case answer do

@@ -441,8 +441,26 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert Engines.flowlog(program, inputs, dir) == expected
     end
 
-    test "is refused for an input that holds a value" do
-      assert_raise ArgumentError, ~r/H106/, fn -> Constructors.lower(Link.link!(Cases.Given)) end
+    test "gives each constructor an input's values reach an input of its own, at level 0" do
+      text = lowered(Cases.Given)
+
+      assert text =~ ".decl given(tag: symbol, shape: shape) mutable"
+
+      for constructor <- ~w[circle square dot] do
+        assert text =~ ".input shape__#{constructor}__given"
+      end
+
+      assert text =~ ".decl shape__circle__given(id: shape, r: number) mutable"
+
+      assert rule(text, "shape__circle(id, r)") ==
+               "shape__circle(id, r) :-\n  shape__circle__given(id, r)."
+
+      assert rule(text, "radius(") ==
+               "radius(t, r) :-\n  given(t, circle),\n  shape__circle(circle, r)."
+
+      # A type no input's column reaches is given nothing.
+      refute text =~ "path__via__given"
+      refute text =~ "names__cons__given"
     end
   end
 
@@ -474,10 +492,11 @@ defmodule Herbrand.Pass.ConstructorsTest do
     defp answers(module, inputs, values, dir) do
       program = Link.link!(module)
       {:ok, lowered, boundary} = Engines.lowered(program, values)
+      {:ok, given} = Engines.given(inputs, boundary)
 
       %{
         written: Engines.reference(program, inputs),
-        reference: lowered |> Engines.reference(inputs) |> Engines.decoded(boundary),
+        reference: lowered |> Engines.reference(given) |> Engines.decoded(boundary),
         flowlog: Engines.flowlog(program, inputs, dir, values: values)
       }
     end
@@ -548,6 +567,126 @@ defmodule Herbrand.Pass.ConstructorsTest do
                answers(Pairs, inputs, [bits: 3, salt: empty], dir)
 
       assert refused == {:error, {:collision, "names"}}
+    end
+  end
+
+  describe "a collision among values an input gives" do
+    @describetag :tmp_dir
+
+    # The least salt at which two of `values` share an id of `bits`
+    # bits, and the least at which no two do.
+    defp salts(program, type, values, bits) do
+      shared? = fn salt ->
+        ids = Enum.map(values, &Values.id(&1, Values.type(program, type, salt: salt, bits: bits)))
+        length(Enum.uniq(ids)) < length(ids)
+      end
+
+      {Enum.find(0..10_000, shared?), Enum.find(0..10_000, &(not shared?.(&1)))}
+    end
+
+    @tag :flowlog
+    test "of two given values is the solve's answer, and another salt's solve has none", %{
+      tmp_dir: dir
+    } do
+      program = Link.link!(Cases.Given)
+      circles = for r <- 1..3, do: {:circle, r}
+
+      inputs = %{
+        "n" => [],
+        "edge" => [],
+        "given" => for({:circle, r} = c <- circles, do: ["c#{r}", c])
+      }
+
+      {colliding, clean} = salts(program, "shape", circles, 4)
+
+      assert %{written: {:ok, rows}, reference: refused, flowlog: refused} =
+               answers(Cases.Given, inputs, [bits: 4, salt: colliding], Path.join(dir, "a"))
+
+      assert refused == {:error, {:collision, "shape"}}
+      assert rows == %{"radius" => [["c1", 1], ["c2", 2], ["c3", 3]]}
+
+      assert %{reference: {:ok, ^rows}, flowlog: {:ok, ^rows}} =
+               answers(Cases.Given, inputs, [bits: 4, salt: clean], Path.join(dir, "b"))
+    end
+
+    @tag :flowlog
+    test "of a given value with one a rule builds is found too", %{tmp_dir: dir} do
+      program = Link.link!(Cases.GivenBuilt)
+      given = {:via, "t", {:here}}
+      built = {:via, "s", {:here}}
+      inputs = %{"n" => [], "edge" => [["s", "x"]], "given" => [["a", {:here}], ["b", given]]}
+
+      # The rule builds `built` around the given `{:here}`, and two more
+      # values around `given`: only the first two need share an id.
+      across =
+        Enum.find(0..10_000, fn salt ->
+          type = Values.type(program, "path", salt: salt, bits: 6)
+          ids = Enum.map([{:here}, given, built, {:via, "s", given}], &Values.id(&1, type))
+          Enum.at(ids, 1) == Enum.at(ids, 2) and length(Enum.uniq(ids)) == 3
+        end)
+
+      assert %{written: {:ok, _rows}, reference: refused, flowlog: refused} =
+               answers(Cases.GivenBuilt, inputs, [bits: 6, salt: across], dir)
+
+      assert refused == {:error, {:collision, "path"}}
+    end
+
+    @tag :flowlog
+    test "of a given list's cell with the empty list is found too", %{tmp_dir: dir} do
+      program = Link.link!(Cases.GivenLists)
+      inputs = %{"n" => [], "edge" => [], "listed" => [["a", ["a"]]]}
+
+      empty =
+        Enum.find(0..10_000, fn salt ->
+          Values.id(["a"], Values.type(program, "names", salt: salt, bits: 3)) == 0
+        end)
+
+      assert %{written: {:ok, _rows}, reference: refused, flowlog: refused} =
+               answers(Cases.GivenLists, inputs, [bits: 3, salt: empty], dir)
+
+      assert refused == {:error, {:collision, "names"}}
+    end
+  end
+
+  describe "a bound over values an input gives" do
+    @describetag :tmp_dir
+
+    test "counts given values with built ones in the relation the type's limit is on" do
+      program = Link.link!(Bounds.GivenTrail)
+      text = lowered(Bounds.GivenTrail)
+
+      assert text =~ ".limitsize trail__ids(n=4)"
+
+      assert rule(text, "trail__start(id, at)") ==
+               "trail__start(id, at) :-\n  trail__start__given(id, at)."
+
+      assert Pass.refusal(program, "trail__ids") == {:bound, "trail"}
+    end
+
+    @tag :flowlog
+    test "is one answer of the reference engine, of it on the lowered program, and of FlowLog", %{
+      tmp_dir: dir
+    } do
+      deep = {:step, "n3", {:step, "n2", {:start, "n1"}}}
+
+      for {edges, expected, at} <- [
+            {[["n3", "n4"]], {:ok, %{"went" => [["n3", deep], ["n4", {:step, "n4", deep}]]}},
+             "a"},
+            {[["n3", "n4"], ["n4", "n5"]], {:bound, "trail"}, "b"}
+          ] do
+        inputs = %{"n" => [], "edge" => edges, "from" => [["n3", deep]]}
+
+        # FlowLog stops at the limit of the relation that counts, which
+        # the pass reads back as the type; the reference engine, solving
+        # the lowered program, stops at the same limit.
+        assert %{written: ^expected, flowlog: ^expected, reference: lowered} =
+                 answers(Bounds.GivenTrail, inputs, [], Path.join(dir, at))
+
+        case expected do
+          {:ok, _rows} -> assert lowered == expected
+          {:bound, _type} -> assert {:limit, "trail__" <> _, 4} = lowered
+        end
+      end
     end
   end
 

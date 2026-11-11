@@ -78,7 +78,8 @@ defmodule Herbrand.Reference do
   it computes there.
 
   An input's rows may hold values, written as `Herbrand.Values` writes
-  them. An engine that holds ids reads none yet (`H106`).
+  them. An engine that holds ids is given them as ids and constructor
+  rows (`Herbrand.Values.encode/2`).
 
   ## How it solves
 

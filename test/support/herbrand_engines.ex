@@ -42,7 +42,8 @@ defmodule Herbrand.Test.Engines do
   and written to `dir`, its inputs written as the files FlowLog reads,
   solved once by the generic engine, and every output file read back,
   `.facts` outputs included. A program with union values or lists
-  answers the written program's rows: its ids are read back as values
+  is given the written program's inputs (`Herbrand.Values.encode/2`)
+  and answers its rows: its ids are read back as values
   (`Herbrand.Values.decode/2`). `values:` are the constructor pass's
   options.
   """
@@ -50,22 +51,32 @@ defmodule Herbrand.Test.Engines do
   def flowlog(%IR.Program{} = program, inputs, dir, opts \\ []) do
     {values, opts} = Keyword.pop(opts, :values, [])
 
-    case lowered(program, values) do
-      {:ok, lowered, boundary} ->
-        File.mkdir_p!(dir)
-        path = Path.join(dir, "program.dl")
-        File.write!(path, Emit.emit(lowered))
+    with {:ok, lowered, boundary} <- lowered(program, values),
+         {:ok, inputs} <- given(inputs, boundary) do
+      File.mkdir_p!(dir)
+      path = Path.join(dir, "program.dl")
+      File.write!(path, Emit.emit(lowered))
 
-        path
-        |> flowlog_file(lowered, inputs, dir, opts)
-        |> decoded(boundary)
-        |> written(program, values)
-        |> every_output(program)
-
-      {:error, reason} ->
-        {:error, reason}
+      path
+      |> flowlog_file(lowered, inputs, dir, opts)
+      |> decoded(boundary)
+      |> written(program, values)
+      |> every_output(program)
     end
   end
+
+  @doc """
+  The written program's inputs as the lowered program's: each value an
+  id, and the constructors' rows beside them
+  (`Herbrand.Values.encode/2`). A given list past its type's bound is
+  the answer `{:bound, type}`.
+  """
+  @spec given(Reference.rows(), Herbrand.Values.Boundary.t() | nil) ::
+          {:ok, Reference.rows()} | {:bound, String.t()}
+  def given(inputs, nil), do: {:ok, inputs}
+
+  def given(inputs, %Herbrand.Values.Boundary{} = boundary),
+    do: Herbrand.Values.encode(inputs, boundary)
 
   @doc """
   An answer of rows with every output the written program declares.

@@ -8,7 +8,10 @@ defmodule Herbrand.ValuesPropertyTest do
   there again after `Herbrand.Pass.Constructors` with its ids read back
   (`Herbrand.Values.decode/2`), and solved by FlowLog after the pass,
   is three answers that must be one: the pass's meaning, the reference
-  engine's `hash`, and FlowLog's, held to each other.
+  engine's `hash`, and FlowLog's, held to each other. The programs'
+  inputs hold values too, which the reference engine reads as written
+  and the other two are given as ids and constructor rows
+  (`Herbrand.Values.encode/2`).
   """
 
   use ExUnit.Case, async: true
@@ -53,10 +56,12 @@ defmodule Herbrand.ValuesPropertyTest do
   defp lowered_answer(program, inputs, opts \\ []) do
     {:ok, lowered, boundary} = Engines.lowered(program)
 
-    lowered
-    |> Engines.reference(inputs, [check: false] ++ opts)
-    |> Engines.decoded(boundary)
-    |> Engines.written(program, [])
+    with {:ok, inputs} <- Engines.given(inputs, boundary) do
+      lowered
+      |> Engines.reference(inputs, [check: false] ++ opts)
+      |> Engines.decoded(boundary)
+      |> Engines.written(program, [])
+    end
   end
 
   test "generated programs build, match, negate and count values, across strata" do
@@ -159,6 +164,33 @@ defmodule Herbrand.ValuesPropertyTest do
       assert Enum.count(answers, &match?({:bound, _}, &1)) > 10
       assert Enum.count(answers, &match?({:ok, _}, &1)) > 10
     end
+
+    # Values an input gives: read, taken apart by a term, given as rows
+    # of their constructors, and some lists past their type's bound.
+    given? = &(&1 in ["in_v", "in_l"])
+
+    assert count.(fn rule ->
+             Enum.any?(IR.body_references(rule.body), fn {_how, name} -> given?.(name) end)
+           end) > 250
+
+    assert count.(fn rule ->
+             Enum.any?(
+               rule.body,
+               &(is_struct(&1, IR.Atom) and given?.(&1.relation) and term?.(&1.args))
+             )
+           end) > 200
+
+    encoded =
+      for made <- solved do
+        {:ok, _lowered, boundary} = Engines.lowered(made.program)
+
+        with {:ok, rows} <- Engines.given(made.inputs, boundary) do
+          for {name, rows} <- rows, String.ends_with?(name, "__given"), row <- rows, do: row
+        end
+      end
+
+    assert Enum.count(encoded, &(is_list(&1) and length(&1) > 5)) > 150
+    assert Enum.count(encoded, &match?({:bound, _type}, &1)) > 5
   end
 
   property "a generated program checks, and lowered it checks and holds no value" do
