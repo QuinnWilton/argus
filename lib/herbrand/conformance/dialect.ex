@@ -94,6 +94,9 @@ defmodule Herbrand.Conformance.Dialect do
           .decl tested(x: number)
           .output tested
           tested(x) :- p(x, _), x = range(2, 5).
+          .decl holds(x: number)
+          .output holds
+          holds(x) :- p(x, _), 3 = range(x, 5).
           .decl both(x: number, v: number)
           .output both
           both(x, v) :- p(x, _), v = range(0, x), v = range(1, 3).
@@ -103,6 +106,7 @@ defmodule Herbrand.Conformance.Dialect do
          %{
            "alone" => [[0], [1], [2]],
            "tested" => [[2], [4]],
+           "holds" => [[-2], [1], [2]],
            "both" => [[2, 1], [4, 1], [4, 2]]
          }}
       ),
@@ -133,6 +137,22 @@ defmodule Herbrand.Conformance.Dialect do
            ],
            "pair" => [[0, 1], [0, 2], [1, 2]]
          }}
+      ),
+      c(
+        "ends computed from two columns of one atom are the ends of that row alone",
+        ~w[range.values],
+        [:range],
+        @pairs <>
+          """
+          .decl r(x: number, v: number)
+          .output r
+          r(x, v) :- p(x, y), v = range(min(x, 1), y - 1), v < y.
+          """,
+        # Two rows share `x`, and each has ends of its own: `(0, 0)` has
+        # the range from 0 down to 0, which is not less than 0, and
+        # `(0, -1)` the range from 0 down to -1, neither less than -1.
+        %{"p" => [[0, 0], [0, -1], [5, 3]]},
+        {:ok, %{"r" => [[5, 1]]}}
       ),
       c(
         "a range's numbers are of its ends' type, and a range of more numbers than the type holds has none",

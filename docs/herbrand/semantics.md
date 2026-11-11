@@ -140,7 +140,8 @@ not for `b`: `a`, `a + 1` and so on up to `b - 1` where `a` is less than `b`,
 `a`, `a - 1` and so on down to `b + 1` where it is greater, and no number
 where the two are equal. <a id="range.binds"></a>It gives `x` its value as an atom gives a variable
 one, and a rule may have no other literal that reads rows. Where something
-else gives `x` a value too, the range tests it.
+else gives `x` a value too, the range tests it, as it tests any value that is
+no variable (`3 = range(a, b)`).
 
 - <a id="range.type"></a>`a`, `b` and `x` are integers of one type. A constant among them takes the
   type of the others, and of what `x` is written into where all are
@@ -149,9 +150,8 @@ else gives `x` a value too, the range tests it.
   `b - a`, or `a - b`, is arithmetic of that type, and has no value where it
   leaves the type's width ("Integers").
 - <a id="range.placed"></a>`range` gives many values where every other function gives one. It stands
-  alone on one side of `=`, against a variable, in a rule's body, and
-  nowhere else: not in a head, an atom, an aggregate or another expression
-  (`H120`).
+  alone on one side of `=`, in a rule's body, and nowhere else: not in a
+  head, an atom, an aggregate or another expression (`H120`).
 
 FlowLog has no `range`. `Herbrand.Pass.Range` gives each one a relation of
 its numbers, asked for by the ends the rule gives it and found by doubling,

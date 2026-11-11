@@ -136,7 +136,8 @@ defmodule Herbrand.Values do
   of the SHA-256 digest of the values' encodings laid end to end. An
   integer encodes as `i` and its 128-bit big-endian two's complement, a
   string as `s`, its length in bytes as 64 bits big-endian and its
-  bytes, a boolean as `b` and a byte of 1 or 0.
+  bytes, a boolean as `b` and a byte of 1 or 0, a float as `f` and the
+  64 bits of its `f64` (`Herbrand.Reference.Value.float_bits/1`).
   """
   @spec hash([integer() | String.t() | boolean() | Herbrand.Reference.Value.float_value(), ...]) ::
           non_neg_integer()

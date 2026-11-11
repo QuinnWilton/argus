@@ -523,16 +523,18 @@ defmodule Herbrand.Check.Types do
   end
 
   # `range` gives many values, so it stands only where a rule can take
-  # one row for each: alone on one side of `=`, against a variable, in
-  # a rule's own body (`H120`).
+  # one row for each: alone on one side of `=`, in a rule's own body
+  # (`H120`).
   defp ranges!(%{args: args, head: head, body: body}) do
     if Enum.any?(args, &Normal.holds_range?/1), do: misplaced_range!(head, "a head")
     Enum.each(body, &range!(&1, false))
   end
 
-  defp range!({:compare, :range, _var, %IR.Call{args: bounds}, path}, counted?) do
+  defp range!({:compare, :range, value, %IR.Call{args: bounds}, path}, counted?) do
     if counted?, do: misplaced_range!(path, "an aggregate's body")
-    if Enum.any?(bounds, &Normal.holds_range?/1), do: misplaced_range!(path, "another `range`")
+
+    if Normal.holds_range?(value) or Enum.any?(bounds, &Normal.holds_range?/1),
+      do: misplaced_range!(path, "another `range`")
   end
 
   defp range!({:compare, _op, left, right, path}, _counted?) do

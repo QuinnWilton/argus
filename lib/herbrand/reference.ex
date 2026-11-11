@@ -10,8 +10,8 @@ defmodule Herbrand.Reference.Error do
     * `:unstratified` — a negation or an aggregate inside its own
       recursion;
     * `:unsafe` — a rule with a variable nothing binds;
-    * `:unsupported` — a feature the reference does not hold (floats,
-      `mean`, `ord`, external functions);
+    * `:unsupported` — a feature the reference does not hold (`mean`,
+      a `sum` of floats, a float `^`, `ord`, external functions);
     * `:bad_input` — rows for a relation that is no input of the
       program, or a row that is not of its relation's columns;
     * `:missing_input` — no rows given for an input an output depends
@@ -53,12 +53,14 @@ defmodule Herbrand.Reference do
 
   ## What it accepts
 
-  Everything `Herbrand.Check` accepts but floats, `mean`, `ord` and
-  external functions: components and instances
-  (`Herbrand.Pass.Instantiate`), tuples, nominal types, union values and
-  lists, `min` and `max` lattice columns, witness columns, preference,
-  aggregates, negation, disjunction, several heads, head expressions,
-  `hash`, facts and limits.
+  Everything `Herbrand.Check` accepts but `mean`, a `sum` of floats, a
+  float `^`, `ord` and external functions: components and instances
+  (`Herbrand.Pass.Instantiate`), inline relations
+  (`Herbrand.Pass.Inline`), ranges, floats, tuples, nominal types, union
+  values and lists, `min` and `max` lattice columns, witness columns,
+  preference, aggregates, negation, disjunction, several heads, head
+  expressions, `hash`, `min`, `max`, `to_float`, `ftoi`, facts and
+  limits.
 
   Witnesses, preference and values are evaluated here from their
   definitions, not through the passes that lower them for other engines
@@ -768,17 +770,23 @@ defmodule Herbrand.Reference do
 
   # A range holds for each whole number from `low` toward `high`, and not
   # for `high`: it gives its variable each, or tests the value it has.
-  defp run([{:range, var, how, low, high, type} | rest], binding, env, acc, found) do
+  defp run([{:range, target, low, high, type} | rest], binding, env, acc, found) do
     with low when low != :none <- value(low, binding, env),
          high when high != :none <- value(high, binding, env),
          true <- Value.range?(low, high, type) do
-      case how do
-        :check ->
-          if Value.in_range?(Map.fetch!(binding, var), low, high),
-            do: run(rest, binding, env, acc, found),
-            else: acc
+      case target do
+        {:test, tested} ->
+          case value(tested, binding, env) do
+            :none ->
+              acc
 
-        :bind ->
+            tested ->
+              if Value.in_range?(tested, low, high),
+                do: run(rest, binding, env, acc, found),
+                else: acc
+          end
+
+        {:bind, var} ->
           low
           |> Value.range(high)
           |> Enum.reduce(acc, fn value, acc ->

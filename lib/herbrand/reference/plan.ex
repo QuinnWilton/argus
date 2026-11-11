@@ -109,7 +109,7 @@ defmodule Herbrand.Reference.Plan do
           | {:string, :contains, boolean(), expr(), expr()}
           | {:string, :match, boolean(), Value.pattern() | expr(), expr()}
           | {:unify, pattern(), expr()}
-          | {:range, String.t(), :bind | :check, expr(), expr(), Value.int_type()}
+          | {:range, {:bind, String.t()} | {:test, expr()}, expr(), expr(), Value.int_type()}
           | {:aggregate, String.t(), IR.aggregate_op(), expr() | nil, [step()], [String.t()],
              Value.int_type() | Value.float_type()}
 
@@ -683,7 +683,7 @@ defmodule Herbrand.Reference.Plan do
     Enum.flat_map(steps, fn
       {:scan, _relation, _source, columns, _positions} -> for {:bind, name} <- columns, do: name
       {:unify, pattern, _expr} -> pattern_binds(pattern)
-      {:range, var, :bind, _low, _high, _type} -> [var]
+      {:range, {:bind, var}, _low, _high, _type} -> [var]
       {:aggregate, var, _op, _target, _steps, _locals, _type} -> [var]
       _test -> []
     end)
@@ -915,8 +915,8 @@ defmodule Herbrand.Reference.Plan do
 
   # A range whose variable has a value already only tests it. One that
   # gives the variable its values waits for the atoms that might.
-  defp ready_test?({{:compare, :range, var, range, _path}, _at}, bound),
-    do: bound?(var, bound) and bound?(range, bound)
+  defp ready_test?({{:compare, :range, value, range, _path}, _at}, bound),
+    do: bound?(value, bound) and bound?(range, bound)
 
   defp ready_test?({{:compare, :eq, left, right, _path}, _at}, bound) do
     case {bound?(left, bound), bound?(right, bound)} do
@@ -946,7 +946,7 @@ defmodule Herbrand.Reference.Plan do
 
   defp pattern?(value, bound), do: bound?(value, bound)
 
-  defp ready_range?({{:compare, :range, _var, range, _path}, _at}, bound),
+  defp ready_range?({{:compare, :range, %IR.Var{}, range, _path}, _at}, bound),
     do: bound?(range, bound)
 
   defp ready_range?(_other, _bound), do: false
@@ -1014,16 +1014,24 @@ defmodule Herbrand.Reference.Plan do
   end
 
   defp step(
-         {:compare, :range, %IR.Var{name: var}, %IR.Call{args: [low, high]}, _path},
+         {:compare, :range, value, %IR.Call{args: [low, high]}, _path},
          bound,
          _everywhere,
          ctx
        ) do
-    type = integer(ctx.types[var] || type_of(low, ctx.types) || type_of(high, ctx.types))
-    how = if is_map_key(bound, var), do: :check, else: :bind
+    type =
+      integer(type_of(value, ctx.types) || type_of(low, ctx.types) || type_of(high, ctx.types))
 
-    {{:range, var, how, expr(low, ctx, type), expr(high, ctx, type), type},
-     Map.put(bound, var, true)}
+    {target, bound} =
+      case value do
+        %IR.Var{name: var} when not is_map_key(bound, var) ->
+          {{:bind, var}, Map.put(bound, var, true)}
+
+        value ->
+          {{:test, expr(value, ctx, type)}, bound}
+      end
+
+    {{:range, target, expr(low, ctx, type), expr(high, ctx, type), type}, bound}
   end
 
   defp step({:compare, :range, _left, range, _path}, _bound, _everywhere, ctx) do

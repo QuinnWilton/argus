@@ -96,8 +96,11 @@ defmodule Herbrand.Check.Safety do
         negated_term(args, bound, relation, path) ||
           unbound(vars, bound, path, "the negated atom `#{relation}`")
 
-      {:compare, :range, _var, range, path} ->
+      {:compare, :range, %IR.Var{}, range, path} ->
         unbound(Normal.vars(range), bound, path, "a `range`")
+
+      {:compare, :range, tested, range, path} ->
+        unbound(Normal.vars(tested) ++ Normal.vars(range), bound, path, "a `range`")
 
       {:compare, op, left, right, path} ->
         unbound(Normal.vars(left) ++ Normal.vars(right), bound, path, comparison(op))

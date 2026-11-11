@@ -39,10 +39,11 @@ defmodule Herbrand.Check.Normal do
       positive atom binds its own (step 5).
 
   `range` gives many values where every other function gives one, and
-  is no FlowLog function at all (`Herbrand.Pass.Range`): `x = range(a,
-  b)`, a variable against a whole `range`, is the comparison `:range`,
-  which binds the variable as a positive atom binds its own, and is no
-  assignment to substitute away.
+  is no FlowLog function at all (`Herbrand.Pass.Range`): a value held
+  equal to a whole `range` is the comparison `:range`. Where the value
+  is a variable, `x = range(a, b)`, the comparison binds it as a
+  positive atom binds its own, and is no assignment to substitute
+  away; any other value is tested against the range's numbers.
 
   A body literal is a `t:pred/0`. Each keeps the path of the literal it
   came from (`t:Herbrand.IR.id/0`, below the rule), so a fault found on
@@ -50,12 +51,14 @@ defmodule Herbrand.Check.Normal do
   """
 
   alias Herbrand.IR
+  alias Herbrand.Pass.Inline
 
   @typedoc """
   A comparison's operator; a string constraint carries whether it is
   negated. `:unify` holds a bound value on its left to the term on its
-  right, and binds the term's variables. `:range` holds the variable on
-  its left to each value of the `range` on its right, and binds it.
+  right, and binds the term's variables. `:range` holds the value on its
+  left to each number of the `range` on its right, and binds it where
+  it is a variable.
   """
   @type compare_op ::
           IR.compare_op() | :unify | :range | {:match | :contains, negated :: boolean()}
@@ -99,13 +102,13 @@ defmodule Herbrand.Check.Normal do
   (`Herbrand.Pass.Inline.env/1`), each positive atom of one is its
   rules written in.
   """
-  @spec expand(IR.Rule.t(), Herbrand.Pass.Inline.env() | nil) :: [rule()]
+  @spec expand(IR.Rule.t(), Inline.env() | nil) :: [rule()]
   def expand(%IR.Rule{heads: heads, body: body} = rule, inline \\ nil) do
     # With inline relations the rule is read as written out, each
     # literal of an inline relation's rule at the atom that read it.
     bodies =
-      if inline != nil and Herbrand.Pass.Inline.reads?(body, inline) do
-        for {literals, paths} <- Herbrand.Pass.Inline.written(rule, inline),
+      if inline != nil and Inline.reads?(body, inline) do
+        for {literals, paths} <- Inline.written(rule, inline),
             do: Enum.zip(literals, paths)
       else
         alternatives(body, [])
@@ -227,18 +230,18 @@ defmodule Herbrand.Check.Normal do
     do: constraint(constraint, false, path, state)
 
   defp literal(
-         %IR.Compare{op: :eq, left: %IR.Var{} = var, right: %IR.Call{name: "range"} = range},
+         %IR.Compare{op: :eq, left: value, right: %IR.Call{name: "range"} = range},
          path,
          state
        ),
-       do: ranged(var, range, path, state)
+       do: ranged(value, range, path, state)
 
   defp literal(
-         %IR.Compare{op: :eq, left: %IR.Call{name: "range"} = range, right: %IR.Var{} = var},
+         %IR.Compare{op: :eq, left: %IR.Call{name: "range"} = range, right: value},
          path,
          state
        ),
-       do: ranged(var, range, path, state)
+       do: ranged(value, range, path, state)
 
   defp literal(%IR.Compare{op: op, left: left, right: right}, path, state) do
     {left, state} = hoist(left, path, state)
@@ -246,9 +249,10 @@ defmodule Herbrand.Check.Normal do
     {{:compare, op, left, right, path}, state}
   end
 
-  defp ranged(var, range, path, state) do
+  defp ranged(value, range, path, state) do
+    {value, state} = hoist(value, path, state)
     {range, state} = hoist(range, path, state)
-    {{:compare, :range, var, range, path}, state}
+    {{:compare, :range, value, range, path}, state}
   end
 
   defp constraint(%IR.StringConstraint{op: op, left: left, right: right}, negated, path, state) do
@@ -706,8 +710,9 @@ defmodule Herbrand.Check.Normal do
   defp replace_pred({:atom, :negative, relation, args, path}, resolved),
     do: {:atom, :negative, relation, replace_args(args, resolved, path), path}
 
-  # A range's variable is bound by the range, and stays a variable.
-  defp replace_pred({:compare, :range, var, range, path}, resolved),
+  # A range's variable is bound by the range, and stays a variable. Any
+  # other value a range is held to is only tested.
+  defp replace_pred({:compare, :range, %IR.Var{} = var, range, path}, resolved),
     do: {:compare, :range, var, replace(range, resolved), path}
 
   defp replace_pred({:compare, op, left, right, path}, resolved),

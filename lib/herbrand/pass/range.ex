@@ -18,7 +18,7 @@ defmodule Herbrand.Pass.Range do
       relation herbrand__range0__demand(low: number, high: number)
       relation herbrand__range0(low: number, high: number, value: number)
 
-      rule herbrand__range0__demand(0, n), do: rank(_, n)
+      rule herbrand__range0__demand(0, n), do: rank(axes, n)
 
       rule axis(axes, at) do
         rank(axes, n)
@@ -73,9 +73,11 @@ defmodule Herbrand.Pass.Range do
 
   ## Where a range may stand
 
-  Alone on one side of `=`, against a variable, in a rule's body
-  (`H120`). A rule with a disjunction is lowered as the rules it
-  stands for (`Herbrand.Pass.conjunctive/1`).
+  Alone on one side of `=`, in a rule's body (`H120`). Against a
+  variable it gives the variable its numbers; any other value is held
+  equal to a variable of the pass's own that takes them. A rule with a
+  disjunction is lowered as the rules it stands for
+  (`Herbrand.Pass.conjunctive/1`).
 
   The pass reads a program whose components are instantiated
   (`Herbrand.Pass.Instantiate`), and `Herbrand.Pass` instantiates one
@@ -117,7 +119,9 @@ defmodule Herbrand.Pass.Range do
   defp ranged?(%IR.Or{alternatives: alternatives}),
     do: Enum.any?(alternatives, fn literals -> Enum.any?(literals, &ranged?/1) end)
 
-  defp ranged?(literal), do: range(literal) != nil
+  defp ranged?(%IR.Compare{op: :eq, left: %IR.Call{name: "range"}}), do: true
+  defp ranged?(%IR.Compare{op: :eq, right: %IR.Call{name: "range"}}), do: true
+  defp ranged?(_other), do: false
 
   # A literal that is `x = range(a, b)`, as `{x, a, b}`.
   defp range(%IR.Compare{op: :eq, left: %IR.Var{name: var}, right: %IR.Call{name: "range"} = r}),
@@ -127,6 +131,37 @@ defmodule Herbrand.Pass.Range do
     do: ends(var, r)
 
   defp range(_other), do: nil
+
+  # A value that is no variable held to a range is tested against the
+  # range's numbers: a variable of the rule's own takes each, and the
+  # value is held equal to it.
+  defp named(%IR.Rule{body: body} = rule) do
+    {body, _taken} =
+      Enum.flat_map_reduce(body, [], fn literal, taken ->
+        case literal do
+          %IR.Compare{op: :eq, left: %IR.Call{name: "range"} = r, right: value}
+          when not is_struct(value, IR.Var) ->
+            name = Pass.fresh("number", rule, taken)
+            var = %IR.Var{name: name}
+
+            {[%{literal | left: var, right: r}, %IR.Compare{op: :eq, left: var, right: value}],
+             [name | taken]}
+
+          %IR.Compare{op: :eq, left: value, right: %IR.Call{name: "range"} = r}
+          when not is_struct(value, IR.Var) ->
+            name = Pass.fresh("number", rule, taken)
+            var = %IR.Var{name: name}
+
+            {[%{literal | left: var, right: r}, %IR.Compare{op: :eq, left: var, right: value}],
+             [name | taken]}
+
+          literal ->
+            {[literal], taken}
+        end
+      end)
+
+    %{rule | body: body}
+  end
 
   defp ends(var, %IR.Call{args: [low, high]}), do: {var, low, high}
   defp ends(_var, _call), do: nil
@@ -159,6 +194,7 @@ defmodule Herbrand.Pass.Range do
           if Enum.any?(body, &ranged?/1) do
             rule
             |> Pass.conjunctive()
+            |> Enum.map(&named/1)
             |> Enum.flat_map_reduce(state, &rule(&1, &2, ctx))
           else
             {[rule], state}
@@ -374,8 +410,17 @@ defmodule Herbrand.Pass.Range do
   # then every test of what those bind. Nothing that reads the range's
   # own number is taken, nor anything computed from it.
   defp slice(%{rest: rest, var: var}, needed) do
-    usable = Enum.reject(rest, &(var in literal_vars(&1) or range(&1) != nil))
-    usable = settle_usable(usable, [var])
+    # Where an atom gives the range's variable its value the range only
+    # tests it, and nothing is computed from the range.
+    usable =
+      if is_map_key(binders(rest), var) do
+        Enum.reject(rest, &(range(&1) != nil))
+      else
+        rest
+        |> Enum.reject(&(var in literal_vars(&1) or range(&1) != nil))
+        |> settle_usable([var])
+      end
+
     found = bind(Enum.uniq(needed), usable, %{taken: [], bound: %{}, keys: []})
 
     tests =
@@ -412,20 +457,27 @@ defmodule Herbrand.Pass.Range do
 
   defp bind([], _usable, found), do: found
 
-  defp bind([name | rest], usable, found) when is_map_key(found.bound, name),
-    do: bind(rest, usable, found)
+  # A variable an atom already taken holds is one more column to join on.
+  defp bind([name | rest], usable, found) when is_map_key(found.bound, name) do
+    keys =
+      if found.bound[name] == :atom and name not in found.keys,
+        do: [name | found.keys],
+        else: found.keys
+
+    bind(rest, usable, %{found | keys: keys})
+  end
 
   defp bind([name | rest], usable, found) do
     case binder(name, usable) do
       # A variable an atom holds is one the rule joins on.
       {:atom, atom} ->
-        bound = Enum.reduce(literal_vars(atom), found.bound, &Map.put(&2, &1, true))
+        bound = Enum.reduce(literal_vars(atom), found.bound, &Map.put_new(&2, &1, :atom))
         taken = if atom in found.taken, do: found.taken, else: [atom | found.taken]
         bind(rest, usable, %{found | taken: taken, bound: bound, keys: [name | found.keys]})
 
       # One an equality gives a value is computed from what the value reads.
       {:equality, literal, gives, reads} ->
-        bound = Enum.reduce(gives, found.bound, &Map.put(&2, &1, true))
+        bound = Enum.reduce(gives, found.bound, &Map.put_new(&2, &1, :equality))
         bind(reads ++ rest, usable, %{found | taken: [literal | found.taken], bound: bound})
 
       nil ->
