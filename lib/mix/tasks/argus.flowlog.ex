@@ -44,9 +44,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
   `facts` extracts a project's facts into `OUT_DIR` once, with every
   stage's outputs (`Argus.Analysis.extract_facts/3` for every analysis):
   a corpus checkout's (`--checkout ash-09f4259`, as `mix argus.corpus
-  fetch` names them), or the beams of ebin directories or files. It
-  writes the modules' primitive relations too (`Argus.Edb`: every
-  instruction and operand as a row), which only the core program reads.
+  fetch` names them), or the beams of ebin directories or files.
 
   `bench` solves each program (default every built-in program whose
   inputs `FACTS_DIR` holds) in fresh engines and prints how long the
@@ -298,22 +296,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
           File.rm_rf!(out)
           File.mkdir_p!(Path.dirname(out))
           File.cp_r!(dir, out)
-          written = length(File.ls!(out))
-
-          # The modules as rows, beside what the programs read: only the
-          # core program reads these (`Argus.Rules.Edb`).
-          case Argus.Edb.write(beams, out) do
-            :ok ->
-              :ok
-
-            {:error, reason} ->
-              Mix.raise("argus: writing the primitive facts failed: #{inspect(reason)}")
-          end
-
-          info(
-            "argus: wrote #{written} relations' facts and #{length(Argus.Edb.relations())} " <>
-              "primitive relations' into #{out}"
-          )
+          info("argus: wrote #{length(File.ls!(out))} relations' facts into #{out}")
         after
           File.rm_rf(Path.dirname(dir))
         end
