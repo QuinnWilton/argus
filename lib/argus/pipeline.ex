@@ -4,11 +4,17 @@ defmodule Argus.Pipeline do
 
   The pipeline runs in stages:
 
-      modules → Disassemble → Emit (Layer 1) + Extractors (Layer 2) → write .facts
+      modules → Disassemble → Transcript → Emit (Layer 1) + kernels
+              → Extractors (Layer 2) → write .facts
 
   - `Argus.Pipeline.Disassemble` resolves module names to `.beam` paths and
-    reads BEAM files into normalized module data.
+    reads BEAM files into module data.
+  - `Argus.Transcript` makes each function of a module read from a beam
+    canonical: labels numbered inside it, line markers as ranks.
   - `Argus.Pipeline.Emit` produces base bytecode facts from each module.
+  - `Argus.Kernels.Cfg` and `Argus.Instr.Reaching` read each function's
+    control-flow graph and reaching definitions from its instructions,
+    for the base's derived facts and for the extractors.
   - User-supplied extractors implementing `Argus.Extractor` produce
     domain-specific Layer 2 facts.
   - `run/3` streams each module's facts to `.facts` files (one per

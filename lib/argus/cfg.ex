@@ -3,21 +3,26 @@ defmodule Argus.Cfg do
   Basic-block control-flow graphs derived from Layer-1 facts, with dominators
   and loop headers.
 
-  Built per module from the `instruction`/`label_at`/`jump`/`branch`/
-  `select_branch`/`next` facts, so the graph is memoized with the module's
-  extraction rather than re-derived on every solve: instructions are grouped
-  into maximal straight-line blocks (the classic leader algorithm), edges
-  carry their kind (`t:Argus.Cfg.Block.edge_kind/0`), and each function gets a
-  dominator tree (iterative Cooper–Harvey–Kennedy over reverse postorder) and
-  the set of natural-loop headers (back-edge targets).
+  Instructions are grouped into maximal straight-line blocks (the classic
+  leader algorithm), edges carry their kind
+  (`t:Argus.Cfg.Block.edge_kind/0`), and each function gets a dominator
+  tree, a post-dominator tree and the set of natural-loop headers
+  (back-edge targets).
+
+  The pipeline builds a function's graph from its instructions
+  (`Argus.Kernels.Cfg.graph/1`), once per extraction, so nothing
+  re-derives it on a solve. `build/1` builds the same graphs from a
+  module's typed `instruction`/`label_at`/`jump`/`branch`/
+  `select_branch`/`next` facts, for a caller that holds facts and not
+  the module.
 
   The entry block is the one holding the function's *entry label* from
   `function_def` — not instruction 0, which is the `func_info` failure
   landing pad that never falls through.
 
-  Whether an instruction falls through is the emitter's `next` fact, which
-  is `Argus.Instr.falls_through?/1`: the graph and every register walk read
-  the instruction set one way. So the `raise` BIF, `badrecord` and the
+  Whether an instruction falls through is `Argus.Instr.falls_through?/1`,
+  which the emitter's `next` fact restates: the graph and every register
+  walk read the instruction set one way. So the `raise` BIF, `badrecord` and the
   other raises end their block, and `raw_raise` does not — it is
   `erlang:raise/3`, which returns `badarg` for an invalid class and runs
   the code the compiler put after it.
