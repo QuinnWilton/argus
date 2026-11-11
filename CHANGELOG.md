@@ -5,26 +5,6 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
-- The core stage, behind a switch that is off. `Argus.Edb` writes a module's
-  transcript as the rows of the primitive relations (`Argus.Rules.Edb`: every
-  function, instruction and operand, each operand in the relation of its
-  kind, a label operand as the label's instruction), and the core program
-  (`Argus.Rules.Core`, solved by `Argus.Core`) derives `remote_call`,
-  `local_call`, `bif_call`, `tail_call`, `send_message`, `try_start`,
-  `closure_def` and `receive_start` from them: the same rows the emitter
-  writes, on every project compared. With `ARGUS_CORE_STAGE=1` (or the
-  application variable `:core_stage`, or `core: true` to `Argus.Pipeline` and
-  `Argus.Graph.set_environment/2`) the core program's rows stand in the
-  emitter's place in both extraction paths; a module past the program's row
-  budget keeps the emitter's rows and says so in `extraction_error`. It is
-  off by default because it is slower: a cold run of Ash took about a
-  twelfth longer with it on. A lint (`A007`) holds every other program off the primitive
-  relations. `mix argus.flowlog facts` writes the primitive relations beside
-  the facts, and `mix argus.facts diff` lists the relations only one
-  directory holds apart from the rows that differ.
-- `Herbrand.Dl.Printer` spells a sum, a least or a greatest over a body, and
-  a count over several literals, as a rule module writes them; it refused
-  them as having no spelling.
 - An input relation of a rule module may hold union values and lists. The
   checker no longer refuses one for an engine that holds ids (`H106` is now
   only an input whose values reach a constructor with a boolean field, as
