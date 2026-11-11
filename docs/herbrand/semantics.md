@@ -223,13 +223,13 @@ The partial functions:
 - Integer arithmetic has no value when its result leaves the type's width
   (see "Integers"). Float arithmetic always has a value ("Floats").
 
-<a id="partial.negated-test"></a>A negated test of a value that does not exist does not hold either: `!match(p,
-s)` drops the binding when `s` has no value.
+<a id="partial.negated-test"></a>A negated test of a value that does not exist does not hold either:
+`!match(p, s)` drops the binding when `s` has no value.
 
 ## Aggregates
 
-<a id="aggregate.body"></a>An aggregate is a value computed over the matches of its own body: `count :
-body`, or `sum`, `min` or `max` of a target expression. Its body is atoms and
+<a id="aggregate.body"></a>An aggregate is a value computed over the matches of its own body:
+`count : body`, or `sum`, `min` or `max` of a target expression. Its body is atoms and
 comparisons.
 
 - <a id="aggregate.group"></a>A variable the aggregate shares with the rest of its rule selects a group.
