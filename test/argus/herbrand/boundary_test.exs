@@ -97,6 +97,38 @@ defmodule Herbrand.BoundaryTest do
     assert Argus.RawFile in atoms(Argus.Dl.Program)
   end
 
+  # A query of the graph is versioned by the code it reaches
+  # (`Roux.Code`). Were Herbrand reachable from one, an edit to Herbrand
+  # would re-key it, its move to a package of its own would re-key every
+  # one, and the protocols its diagnostics render through would set a VM
+  # that consolidated them apart from one that did not. The rules are
+  # compiled by Herbrand and solved without it; the one function that
+  # runs a Herbrand program (`Argus.FlowLog.solve/3`) names its module
+  # at run time.
+  test "no query of the graph has Herbrand in the code it is versioned by" do
+    graph =
+      for module <- Application.spec(:argus_beam, :modules),
+          String.starts_with?(Atom.to_string(module), "Elixir.Argus.Graph"),
+          do: module
+
+    assert Argus.Graph.Solve in graph
+
+    assert {:ok, closure} =
+             Roux.Code.closure([Argus.FlowLog | graph],
+               exclude: &Argus.Graph.Reads.schema_module?/1
+             )
+
+    assert Argus.FlowLog in Enum.map(closure, &elem(&1, 0))
+
+    reached = for {module, _location} <- closure, module in herbrand_modules(), do: module
+    assert reached == []
+
+    # The module the function names is there, though nothing calls it
+    # by name.
+    assert Code.ensure_loaded?(Argus.FlowLog.Hosted)
+    assert function_exported?(Argus.FlowLog.Hosted, :solve, 3)
+  end
+
   describe "the tests that leave with Herbrand" do
     @tree Path.expand("../../herbrand", __DIR__)
 
