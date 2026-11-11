@@ -121,7 +121,5 @@ defmodule Argus.Pipeline.Disassemble do
   """
   @spec marker_line(non_neg_integer() | list(), %{optional(pos_integer()) => non_neg_integer()}) ::
           non_neg_integer() | nil
-  def marker_line(ref, line_table) when is_integer(ref), do: Map.get(line_table, ref)
-  def marker_line([{:location, _file, line} | _], _line_table) when is_integer(line), do: line
-  def marker_line(_no_location, _line_table), do: nil
+  defdelegate marker_line(marker, line_table), to: Argus.Transcript.Function
 end

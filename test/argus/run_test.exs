@@ -18,7 +18,8 @@ defmodule Argus.RunFactsTest do
 
   alias Argus.Analysis
   alias Argus.InstrId
-  alias Argus.Pipeline.{Disassemble, Function}
+  alias Argus.Pipeline.Disassemble
+  alias Argus.Transcript.Function
   alias Argus.Test.Fixtures.PidFlow
 
   @modules [Argus.Test.Fixtures.EtsBounded, Argus.Test.Fixtures.MissingRow, :gen_server] ++
@@ -50,11 +51,11 @@ defmodule Argus.RunFactsTest do
         {:ok, data} = Disassemble.disassemble_path(path),
         {:function, name, arity, _, instructions} = function <- data.functions,
         into: %{} do
-      {{:function, _, _, _, canonical}, _} =
-        Function.canonical(function, data.line_table, Function.entries(data))
+      canonical =
+        Function.canonical(data.module, function, data.line_table, Function.entries(data))
 
       {InstrId.func_id(data.module, name, arity),
-       %{pipeline: targets(instructions), graph: targets(canonical)}}
+       %{pipeline: targets(instructions), graph: targets(canonical.instructions)}}
     end
   end
 

@@ -14,7 +14,8 @@ defmodule Argus.Graph.Functions do
 
   alias Argus.Graph.{ExtractionCache, Frontend, Prepared}
   alias Argus.Pipeline
-  alias Argus.Pipeline.{Disassemble, Function}
+  alias Argus.Pipeline.Disassemble
+  alias Argus.Transcript.Function
   alias Roux.Blob
   alias Roux.Runtime, as: R
 
@@ -89,20 +90,20 @@ defmodule Argus.Graph.Functions do
           {:ok, nil}
 
         function ->
-          {function, lines} =
-            Function.canonical(function, data.line_table, data.entries)
-
-          {:function, name, arity, entry, _} = function
+          function = Function.canonical(data.module, function, data.line_table, data.entries)
           exported? = MapSet.member?(data.exports, key)
 
+          # The markers read as their own ranks: where the function stands
+          # in its file is not part of what its extraction is keyed by.
           {:ok,
            %{
              module: data.module,
-             functions: [function],
-             exports: if(exported?, do: [{name, arity, entry}], else: []),
+             functions: [Function.to_disassembled(function)],
+             exports:
+               if(exported?, do: [{function.name, function.arity, function.entry}], else: []),
              attributes: [],
              imports: [],
-             line_table: lines
+             line_table: Function.ranks(function)
            }}
       end
     end
