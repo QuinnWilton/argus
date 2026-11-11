@@ -26,6 +26,34 @@ defmodule Herbrand.FlowLog.NamesTest do
     edge number symbol cat strlen
   ]
 
+  # Names FlowLog takes for a column, among them words that only look
+  # reserved: a keyword in another case, a type's name, a function's.
+  @ordinary ~w[x id value total n _x X1 a_b Count counted true false Min number symbol strlen]
+
+  # A program with a column of the name in one of its relations (the
+  # input, the relation derived from it, or the output), at one place
+  # among three columns. No text spells it: Herbrand's parser reads a
+  # name as FlowLog's does.
+  defp column_program(column, kind, at) do
+    plain = Enum.map(~w[p q w], &%IR.Field{name: &1, type: :int32})
+    named = List.replace_at(plain, at, %IR.Field{name: column, type: :int32})
+    fields = fn relation -> if relation == kind, do: named, else: plain end
+    args = Enum.map(~w[a b c], &%IR.Var{name: &1})
+    atom = fn relation -> %IR.Atom{relation: relation, args: args} end
+
+    %IR.Program{
+      statements: [
+        %IR.Relation{name: "e", fields: fields.(:input), mode: :mutable},
+        %IR.Input{relation: "e"},
+        %IR.Relation{name: "mid", fields: fields.(:derived)},
+        %IR.Relation{name: "out", fields: fields.(:output)},
+        %IR.Output{relation: "out"},
+        %IR.Rule{heads: [atom.("mid")], body: [atom.("e")]},
+        %IR.Rule{heads: [atom.("out")], body: [atom.("mid")]}
+      ]
+    }
+  end
+
   defp program(relation) do
     """
     .decl e(x: number) mutable
@@ -45,6 +73,11 @@ defmodule Herbrand.FlowLog.NamesTest do
         refute Names.variable?(word)
         assert Names.variable?("?" <> word)
       end
+
+      assert Names.keywords() ==
+               Enum.sort(
+                 ~w[as fn overridable static append mutable True False count sum min max mean]
+               )
 
       refute Names.keyword?("true")
       assert Names.spellable?("counted") and Names.spellable?("walk.reach")
@@ -161,6 +194,53 @@ defmodule Herbrand.FlowLog.NamesTest do
         end)
 
       assert disagreements == []
+    end
+
+    # The parser's own refusal ("expected variable") is all a program
+    # with such a column would otherwise be told, of text it never wrote.
+    test "a column of each word is refused by FlowLog if and only if it is here", %{tmp_dir: dir} do
+      tool = Oracle.tool()
+      words = Enum.uniq(Names.keywords() ++ @words ++ @ordinary)
+
+      verdicts =
+        for(word <- words, kind <- [:input, :derived, :output], at <- 0..2, do: {word, kind, at})
+        |> Task.async_stream(
+          fn {word, kind, at} ->
+            program = column_program(word, kind, at)
+            flowlog = Oracle.flowlog(tool, program, Path.join(dir, "#{word}-#{kind}-#{at}.dl"))
+
+            {word, {kind, at}, match?({:reject, _}, flowlog),
+             match?({:reject, _}, Oracle.herbrand(program))}
+          end,
+          timeout: 120_000
+        )
+        |> Enum.map(fn {:ok, verdict} -> verdict end)
+
+      assert [] =
+               for(
+                 {_word, _where, flowlog, herbrand} = verdict <- verdicts,
+                 flowlog != herbrand,
+                 do: verdict
+               )
+
+      # Every word of the checker's list is refused wherever it stands,
+      # and for being a name: the two agree on more than a verdict.
+      refused = for {word, _where, true, true} <- verdicts, uniq: true, do: word
+      assert Enum.sort(refused) == Names.keywords()
+
+      for word <- Names.keywords() do
+        program = column_program(word, :derived, 1)
+        path = Path.join(dir, "#{word}.dl")
+        assert {:reject, said} = Oracle.flowlog(tool, program, path)
+        assert said =~ "expected variable"
+
+        assert {:reject, ["H060 FlowLog's program text cannot name a column `#{word}`"]} ==
+                 Oracle.herbrand(program)
+      end
+
+      for word <- @ordinary do
+        assert {word, false} == {word, Enum.any?(verdicts, &match?({^word, _where, true, _}, &1))}
+      end
     end
   end
 end

@@ -1486,6 +1486,56 @@ defmodule Herbrand.CheckTest do
                )
     end
 
+    test "a column named with a word of FlowLog's, wherever it stands" do
+      fields = fn names -> Enum.map(names, &%IR.Field{name: &1, type: :int32}) end
+      args = [var("a"), var("b"), var("c")]
+
+      # The column in an input, in a relation derived from it and in an
+      # output, first, between and last.
+      for kind <- [:input, :derived, :output], at <- 0..2 do
+        named = List.replace_at(~w[p q r], at, "count")
+        columns = fn relation -> fields.(if relation == kind, do: named, else: ~w[p q r]) end
+
+        diagnostics =
+          with_statements([
+            %IR.Relation{name: "given", fields: columns.(:input), mode: :mutable},
+            %IR.Input{relation: "given"},
+            %IR.Relation{name: "mid", fields: columns.(:derived)},
+            %IR.Relation{name: "shown", fields: columns.(:output)},
+            %IR.Output{relation: "shown"},
+            rule(atom("mid", args), [atom("given", args)]),
+            rule(atom("shown", args), [atom("mid", args)])
+          ])
+
+        assert [%Diagnostic{severity: :error} = found] = found(diagnostics, "H060")
+        assert found.message == "FlowLog's program text cannot name a column `count`"
+
+        assert found.notes == [
+                 "`count` is a word of FlowLog's own",
+                 "the language reserves no name: this is the engine's limit"
+               ]
+
+        assert found.help == "name it otherwise: `count_`, say"
+        assert codes(diagnostics, :error) == ["H060"]
+      end
+    end
+
+    test "a column named as a keyword but for its case, or with one inside it, is a column" do
+      for name <- ~w[Count counted true number min_ Max] do
+        diagnostics =
+          with_statements([
+            %IR.Relation{
+              name: "mid",
+              fields: [%IR.Field{name: name, type: :int32}, %IR.Field{name: "p", type: :int32}]
+            },
+            rule(atom("mid", [var("x"), var("y")]), [atom("e", [var("x"), var("y")])]),
+            rule(atom("out", [var("x"), var("y")]), [atom("mid", [var("x"), var("y")])])
+          ])
+
+        assert {name, codes(diagnostics, :error)} == {name, []}
+      end
+    end
+
     test "a name that is no identifier" do
       diagnostics =
         with_statements([

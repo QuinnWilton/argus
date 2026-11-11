@@ -75,6 +75,13 @@ defmodule Herbrand.FlowLog.Names do
 
   def string_test(relation, arity) when is_binary(relation) and is_integer(arity), do: nil
 
+  @doc """
+  Every word FlowLog's grammar reserves, sorted: what a test holds to
+  FlowLog's own parser, so that the two cannot come apart unseen.
+  """
+  @spec keywords() :: [String.t()]
+  def keywords, do: @keywords |> Map.keys() |> Enum.sort()
+
   @doc "Whether FlowLog's grammar reserves the word."
   @spec keyword?(String.t()) :: boolean()
   def keyword?(name) when is_binary(name), do: is_map_key(@keywords, name)
