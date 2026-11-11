@@ -36,7 +36,7 @@ defmodule Herbrand.Pass do
   name has (`walk.reaches.csv`). `flat_name/1` is that name.
 
   Lowering union values and lists takes options, how ids are computed
-  (`t:Herbrand.Pass.Constructors.option/0`), and has a second half: the
+  (`t:Herbrand.Values.id_option/0`), and has a second half: the
   lowered program answers ids, which `Herbrand.Values.decode/2` reads
   back as values with what `boundary/3` says of the program.
 
@@ -157,10 +157,11 @@ defmodule Herbrand.Pass do
   the statement it was made from.
 
   `opts` are the constructor pass's
-  (`t:Herbrand.Pass.Constructors.option/0`), and the pass's alone.
+  (`t:Herbrand.Values.id_option/0`), and the pass's alone.
   """
-  @spec lower(IR.Program.t(), engine() | [feature()], [Constructors.option()]) :: IR.Program.t()
-  @spec lower(Linked.t(), engine() | [feature()], [Constructors.option()]) :: Linked.t()
+  @spec lower(IR.Program.t(), engine() | [feature()], [Herbrand.Values.id_option()]) ::
+          IR.Program.t()
+  @spec lower(Linked.t(), engine() | [feature()], [Herbrand.Values.id_option()]) :: Linked.t()
   def lower(program, engine, opts \\ [])
 
   def lower(program, engine, opts) when is_atom(engine),
@@ -189,7 +190,7 @@ defmodule Herbrand.Pass do
 
   `engine` and `opts` are those the program was lowered with (`lower/3`).
   """
-  @spec refusal(IR.Program.t(), String.t(), engine() | [feature()], [Constructors.option()]) ::
+  @spec refusal(IR.Program.t(), String.t(), engine() | [feature()], [Herbrand.Values.id_option()]) ::
           {:limit, String.t()} | {:bound, String.t()}
   def refusal(program, relation, engine \\ :flowlog, opts \\ [])
 
@@ -222,7 +223,7 @@ defmodule Herbrand.Pass do
 
   `engine` and `opts` are those the program was lowered with (`lower/3`).
   """
-  @spec boundary(IR.Program.t(), engine() | [feature()], [Constructors.option()]) ::
+  @spec boundary(IR.Program.t(), engine() | [feature()], [Herbrand.Values.id_option()]) ::
           Herbrand.Values.Boundary.t() | nil
   def boundary(program, engine \\ :flowlog, opts \\ [])
 

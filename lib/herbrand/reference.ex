@@ -170,8 +170,25 @@ defmodule Herbrand.Reference do
   # held in the database under a key no relation has.
   @built :"herbrand built values"
 
+  @typedoc """
+  A value of a column: a number, a string, a boolean, a float (or an
+  infinity, or the one NaN), a record as a tuple of its fields, a union
+  value as a tuple of its constructor's name and its fields, or a list
+  (`Herbrand.Values`).
+  """
+  @type value ::
+          integer()
+          | float()
+          | :infinity
+          | :neg_infinity
+          | :nan
+          | String.t()
+          | boolean()
+          | tuple()
+          | [value()]
+
   @typedoc "One row: a value for each column."
-  @type row :: [Value.t()]
+  @type row :: [value()]
 
   @typedoc "Rows by relation, named as the program declares them."
   @type rows :: %{String.t() => [row()]}

@@ -20,8 +20,8 @@ defmodule Herbrand.FlowLog.Prepared do
   """
 
   alias Herbrand.IR
-  alias Herbrand.Pass.Constructors
   alias Herbrand.Program.Manifest
+  alias Herbrand.Values
   alias Herbrand.Values.Boundary
 
   @enforce_keys [:text, :manifest, :program, :lowered, :outputs, :boundary, :values]
@@ -34,7 +34,7 @@ defmodule Herbrand.FlowLog.Prepared do
           lowered: IR.Program.t(),
           outputs: [String.t()],
           boundary: Boundary.t() | nil,
-          values: [Constructors.option()]
+          values: [Values.id_option()]
         }
 end
 
@@ -123,9 +123,9 @@ defmodule Herbrand.FlowLog do
   Options of `prepare/2`:
 
     * `:values` — how union values and lists are lowered to ids
-      (`t:Herbrand.Pass.Constructors.option/0`).
+      (`t:Herbrand.Values.id_option/0`).
   """
-  @type option :: {:values, [Pass.Constructors.option()]}
+  @type option :: {:values, [Values.id_option()]}
 
   @doc """
   Lowers a whole program for FlowLog and writes its text and manifest.

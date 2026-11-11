@@ -642,14 +642,13 @@ A solve has one of these answers, which both engines give in one shape
 (`Herbrand.Reference.solve/3`, and `Herbrand.FlowLog.answer/2` for a FlowLog
 engine):
 
-- `{:ok, rows}`: every output's rows, by the name its relation is declared
-  with, each row typed.
-- `{:limit, exceeded}`: a limit reached ("Limits"), with the relation, its
-  limit, and how many rows the engine had counted when it stopped.
-- `{:bound, type}`: a bound reached ("Bounds"), with the type.
-- `{:collision, type}`: two values of the type under one id ("Identity"),
-  from an engine that holds ids. The reference engine never answers it.
-- `{:error, reason}`: the program or its inputs could not be solved.
+| Answer | When |
+| --- | --- |
+| `{:ok, rows}` | The solve ends: every output's rows, by the name its relation is declared with, each row typed. |
+| `{:limit, exceeded}` | A limit is reached ("Limits"): the relation, its limit, and how many rows the engine had counted when it stopped. |
+| `{:bound, type}` | A bound is reached ("Bounds"): the type. |
+| `{:collision, type}` | Two values of the type have one id ("Identity"), in an engine that holds ids. The reference engine never answers it. |
+| `{:error, reason}` | The program or its inputs could not be solved. |
 
 ## Where FlowLog differs
 

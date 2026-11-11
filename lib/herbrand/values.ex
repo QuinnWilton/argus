@@ -187,7 +187,10 @@ defmodule Herbrand.Values do
   bytes, a boolean as `b` and a byte of 1 or 0, a float as `f` and the
   64 bits of its `f64` (`Herbrand.Reference.Value.float_bits/1`).
   """
-  @spec hash([integer() | String.t() | boolean() | Herbrand.Reference.Value.float_value(), ...]) ::
+  @spec hash([
+          integer() | String.t() | boolean() | float() | :infinity | :neg_infinity | :nan,
+          ...
+        ]) ::
           non_neg_integer()
   def hash([_ | _] = values) do
     <<id::unsigned-big-64, _rest::binary>> = :crypto.hash(:sha256, Enum.map(values, &encode/1))
