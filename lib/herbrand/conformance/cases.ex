@@ -654,6 +654,25 @@ defmodule Herbrand.Conformance.Cases do
         {:ok, %{"never" => [], "some" => [["c"]]}}
       ),
       c(
+        "two truth values that differ never compare equal",
+        ~w[rule.comparison],
+        [:boolean],
+        @weights <>
+          """
+          .decl never(x: symbol)
+          .output never
+          never(x) :- w(x, _), True = False.
+          .decl ever(x: symbol)
+          .output ever
+          ever(x) :- w(x, _).
+          """,
+        %{"w" => [["a", 3]]},
+        {:ok, %{"never" => [], "ever" => [["a"]]}},
+        planner:
+          "FlowLog's constant folding reads a truth value's text as Rust's `bool` and stops " <>
+            "with an internal error (\"invalid boolean constant: True\") on a comparison of two"
+      ),
+      c(
         "numbers order by value",
         ~w[rule.comparison integer.order],
         [],
