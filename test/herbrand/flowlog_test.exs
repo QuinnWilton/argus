@@ -253,6 +253,37 @@ defmodule Herbrand.FlowLogTest do
       assert FlowLog.answer(prepared, {:ok, %{}}) == {:ok, %{"kept" => [], "never" => []}}
     end
 
+    test "names an instance's output as the program does, where lowering flattens it" do
+      # A range is lowered with the components instantiated, and the
+      # instance's relation written out as `walk__reach`.
+      program =
+        parse("""
+        .decl edge(x: number, y: number) mutable
+        .input edge
+        .comp Closure {
+          .decl reach(x: number, y: number)
+          .output reach
+          reach(x, y) :- edge(x, y).
+          reach(x, z) :- reach(x, y), edge(y, z).
+        }
+        .init walk = Closure
+        .decl upto(x: number, k: number)
+        .output upto
+        upto(x, k) :- walk.reach(x, y), k = range(0, y).
+        """)
+
+      prepared = prepared(program)
+      inputs = %{"edge" => [[1, 2], [2, 3]]}
+
+      assert prepared.outputs == ["walk.reach", "upto"]
+      assert "walk__reach" in Enum.map(prepared.manifest.outputs, & &1.name)
+
+      assert {:ok, %{"walk.reach" => [[1, 2], [1, 3], [2, 3]]}} =
+               answer = hosted(prepared, inputs)
+
+      assert answer == Reference.solve(program, inputs)
+    end
+
     test "reads ids back as the values they stand for" do
       program = Link.link!(Pairs)
       inputs = %{"n" => [[1], [2]], "s" => [["a"]]}

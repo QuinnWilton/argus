@@ -211,7 +211,9 @@ defmodule Herbrand.FlowLog do
 
   FlowLog writes no file for an output nothing can derive, and the
   manifest does not name it: it is answered with no rows, as the
-  reference engine answers it. A limit the engine reports is of a
+  reference engine answers it. An output of a component's instance is
+  answered as `instance.relation`, whatever name the lowering gave it.
+  A limit the engine reports is of a
   relation of the lowered program, and is answered as the limit of the
   relation the written program limits, or as the bound of a type whose
   values that relation holds (`Herbrand.Pass.refusal/4`).
@@ -224,7 +226,7 @@ defmodule Herbrand.FlowLog do
       end)
 
     with {:ok, rows} <- decoded(rows, prepared.boundary) do
-      {:ok, Map.merge(Map.from_keys(prepared.outputs, []), rows)}
+      {:ok, Map.merge(Map.from_keys(prepared.outputs, []), written(rows, prepared.outputs))}
     end
   end
 
@@ -239,6 +241,15 @@ defmodule Herbrand.FlowLog do
   end
 
   def answer(%Prepared{}, {:error, reason}), do: {:error, reason}
+
+  # Each output under the name the written program declares it with. An
+  # instance's relation is `instance.relation` there, and is written out
+  # for FlowLog under a name with no dot where the program's components
+  # were instantiated for it (`Herbrand.Pass.flat_name/1`).
+  defp written(rows, outputs) do
+    names = Map.new(outputs, &{Pass.flat_name(&1), &1})
+    Map.new(rows, fn {name, rows} -> {Map.get(names, name, name), rows} end)
+  end
 
   defp decoded(rows, nil), do: {:ok, rows}
   defp decoded(rows, %Values.Boundary{} = boundary), do: Values.decode(rows, boundary)
