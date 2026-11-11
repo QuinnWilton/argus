@@ -480,9 +480,10 @@ defmodule Argus.FlowLog do
   the solve reached, named as the program names it. It is the answer
   `Herbrand.Reference.solve/3` gives, from the engine.
 
-  `program` is a linked program (`Herbrand.Link.link!/1`), its IR, or one
-  prepared already (`Herbrand.FlowLog.prepare/2`), which saves lowering
-  it again for each solve. `inputs` is the inputs' rows by relation,
+  `program` is a whole program (what `Herbrand.Link.link!/1` or
+  `Herbrand.Link.trace!/1` gives), or one prepared already
+  (`Herbrand.FlowLog.prepare/2`), which saves lowering it again for each
+  solve. `inputs` is the inputs' rows by relation,
   typed as the reference engine takes them, or `{:facts, dir}` for a
   directory that already holds the file of every input the program
   reads (`mix argus.flowlog facts` writes one).

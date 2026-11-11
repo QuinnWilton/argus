@@ -130,9 +130,10 @@ defmodule Herbrand.FlowLog do
   @doc """
   Lowers a whole program for FlowLog and writes its text and manifest.
 
-  The program is a linked one (`Herbrand.Link.link!/1`) or its IR, and
-  is expected to be checked (`Herbrand.Check.check/2`). One the lowering
-  refuses is `{:error, {:unlowered, message}}`.
+  The program is a whole one: what `Herbrand.Link.link!/1` gives, or
+  `Herbrand.Link.trace!/1`, which keeps where each statement was
+  written. It is expected to be checked (`Herbrand.Check.check/2`). One
+  the lowering refuses is `{:error, {:unlowered, message}}`.
   """
   @spec prepare(IR.Program.t() | Linked.t(), [option()]) ::
           {:ok, Prepared.t()} | {:error, {:unlowered, String.t()}}
