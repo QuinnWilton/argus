@@ -26,18 +26,29 @@ defmodule Argus.Pipeline.Emit do
   @type facts :: %{atom() => [[String.t()]]}
 
   @doc """
-  `emit_module/4` of a module's disassembly
+  The facts of a module's disassembly
   (`Argus.Pipeline.Disassemble.disassemble_path/1`): its exports and Line
   table when it has them, none when it does not.
+
+  A module read through its transcript (`:transcript`, an
+  `Argus.Transcript`) has line markers that are ranks among each
+  function's own lines, so each function's `line_info` is resolved
+  through that function's lines, not the module's table.
   """
   @spec emit(map()) :: facts()
   def emit(%{module: module, functions: functions} = data) do
-    emit_module(
-      module,
-      Map.get(data, :exports, []),
-      functions,
-      Map.get(data, :line_table, %{})
-    )
+    table_of =
+      case data do
+        %{transcript: %Argus.Transcript{functions: transcribed}} ->
+          tables = Map.new(transcribed, &{{&1.name, &1.arity}, &1.lines})
+          &Map.get(tables, &1, %{})
+
+        _ ->
+          table = Map.get(data, :line_table, %{})
+          fn _function -> table end
+      end
+
+    emit_functions(module, Map.get(data, :exports, []), functions, table_of)
   end
 
   @doc """
@@ -50,6 +61,11 @@ defmodule Argus.Pipeline.Emit do
   """
   @spec emit_module(atom(), list(), list(), map()) :: facts()
   def emit_module(module, exports, functions, line_table \\ %{}) do
+    emit_functions(module, exports, functions, fn _function -> line_table end)
+  end
+
+  # `table_of` gives the line table a function's markers are read in.
+  defp emit_functions(module, exports, functions, table_of) do
     mod_str = inspect(module)
 
     facts = %{}
@@ -82,7 +98,7 @@ defmodule Argus.Pipeline.Emit do
         |> add_fact(:function_entry, [func_id, to_string(entry)])
 
       normalized = Normalize.normalize_function(module, func)
-      emit_instructions(acc, func_id, normalized, line_table)
+      emit_instructions(acc, func_id, normalized, table_of.({name, arity}))
     end)
   end
 

@@ -47,6 +47,7 @@ defmodule Argus.Pipeline do
   alias Argus.Pipeline.{Base, Derive, Disassemble, Emit, Writer}
   alias Argus.Schema.Reads
   alias Argus.Specs.Memo
+  alias Argus.Transcript
 
   @typedoc """
   Who emits a row: `:base` (the emitter and the derivations every
@@ -662,8 +663,29 @@ defmodule Argus.Pipeline do
     end
   end
 
+  # A module handed over as data is taken as its caller made it (the
+  # query graph hands over one canonical function at a time). A module
+  # read from a beam is read through its transcript
+  # (`Argus.Transcript`), so both extract from canonical functions and
+  # write the same rows: labels numbered inside their function, and line
+  # markers as ranks, which `line_table` reads as themselves and the
+  # transcript's functions give their source lines back.
   defp disassemble(%{module: _, functions: _} = data), do: {:ok, data}
-  defp disassemble(path), do: Disassemble.disassemble_path(path)
+
+  defp disassemble(path) do
+    with {:ok, data} <- Disassemble.disassemble_path(path), do: {:ok, transcribed(data)}
+  end
+
+  defp transcribed(data) do
+    transcript = Transcript.new(data)
+
+    Map.merge(data, %{
+      functions: Enum.map(transcript.functions, &Transcript.Function.to_disassembled/1),
+      line_table:
+        Enum.reduce(transcript.functions, %{}, &Map.merge(&2, Transcript.Function.ranks(&1))),
+      transcript: transcript
+    })
+  end
 
   defp beam_input(%{} = data), do: Map.get(data, :beam, "")
   defp beam_input(path), do: path
