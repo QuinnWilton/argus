@@ -239,4 +239,77 @@ defmodule Herbrand.ValuesTest do
       assert Values.souffle({:some_thing, [{:nowhere}]}) == "$SomeThing([$Nowhere, nil])"
     end
   end
+
+  describe "souffle/4" do
+    # The Nx tensor package's types, in part: a list whose cell holds its
+    # element's fields, and a list of a record that has a name.
+    setup do
+      alias Herbrand.IR.TypeDecl
+      named = &{:named, &1}
+
+      schema =
+        Herbrand.Values.Schema.new([
+          %TypeDecl{name: "factors", kind: :alias, type: {:list, :symbol, nil}},
+          %TypeDecl{
+            name: "size",
+            kind: :alias,
+            type: {:tuple, [{"coefficient", :int32}, {"factors", named.("factors")}]}
+          },
+          %TypeDecl{
+            name: "axes",
+            kind: :alias,
+            type: {:list, {:tuple, [{"size", named.("size")}, {"name", :symbol}]}, nil}
+          },
+          %TypeDecl{
+            name: "tensor",
+            kind: :alias,
+            type: {:tuple, [{"vectorized", named.("axes")}, {"axes", named.("axes")}]}
+          },
+          %TypeDecl{name: "tensors", kind: :alias, type: {:list, named.("tensor"), nil}},
+          %TypeDecl{
+            name: "value",
+            kind: :alias,
+            type:
+              {:union,
+               [
+                 {"tensor", [{"tensor", named.("tensor")}]},
+                 {"plain_number", [{"value", :int32}]},
+                 {"nothing", []}
+               ]}
+          }
+        ])
+
+      %{schema: schema, named: named}
+    end
+
+    test "lays a record written in a list's declaration in the cell", %{schema: s, named: named} do
+      axes = [{{2, ["n"]}, "rows"}, {{3, []}, "nil"}]
+
+      assert Values.souffle(axes, named.("axes"), s) ==
+               "[[2, [n, nil]], rows, [[3, nil], nil, nil]]"
+
+      assert Values.souffle([], named.("axes"), s) == "nil"
+    end
+
+    test "holds a named record whole in its list's cell", %{schema: s, named: named} do
+      tensor = {[], [{{2, []}, "rows"}]}
+      assert Values.souffle(tensor, named.("tensor"), s) == "[nil, [[2, nil], rows, nil]]"
+
+      assert Values.souffle([tensor, {[], []}], named.("tensors"), s) ==
+               "[[nil, [[2, nil], rows, nil]], [[nil, nil], nil]]"
+
+      # Read without its type, the cell is laid flat, which is not what Soufflé prints.
+      assert Values.souffle([tensor]) == "[nil, [[2, nil], rows, nil], nil]"
+    end
+
+    test "names a constructor as Soufflé does", %{schema: s, named: named} do
+      value = named.("value")
+      assert Values.souffle({:tensor, {[], []}}, value, s) == "$Tensor([nil, nil])"
+      assert Values.souffle({:nothing}, value, s) == "$Nothing"
+      assert Values.souffle({:plain_number, -3}, value, s) == "$PlainNumber(-3)"
+
+      assert Values.souffle({:plain_number, -3}, value, s, %{"plain_number" => "Number"}) ==
+               "$Number(-3)"
+    end
+  end
 end

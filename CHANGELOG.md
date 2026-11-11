@@ -20,6 +20,10 @@ which a change appeared; older names and APIs may have changed since then.
   build left every rule module holding statements of the old shape, and the
   embedded rules failed to compile until `mix compile --force`.
   `Herbrand.Rules` now depends on the IR as it compiles.
+- `Herbrand.Values.souffle/4` spells a value as Soufflé prints it by its
+  type's declaration: a record written in a list's declaration is laid in the
+  list's cell, a named record is held whole (`souffle/1` lays both flat), and
+  a map names the constructors a rule module had to rename.
 - `docs/herbrand/porting-from-souffle.md` gains the spellings the translation
   needed: a rule whose body only tests, an atom that only tests and reads a
   computed value, a plain record as an atom's argument, and how the two
