@@ -5,6 +5,30 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `Argus.FlowLog.solve/3` runs a Herbrand program on FlowLog in one call and
+  answers as the program was written, in the shape
+  `Herbrand.Reference.solve/3` answers in: `{:ok, rows}` with every output's
+  rows typed and sorted, `{:limit, %{relation:, limit:, rows:}}`,
+  `{:bound, type}`, `{:collision, type}`, or the engine's error. Its inputs are
+  rows by relation, or `{:facts, dir}`. It is three functions that need no
+  engine around one `run/3`: `Herbrand.FlowLog.prepare/2` (the lowered text and
+  its manifest), `inputs/2` (the inputs' rows as the files the engine reads)
+  and `answer/2` (the engine's files as the program's answer).
+  `Herbrand.Conformance.answer/1` turns such an answer into a conformance
+  case's.
+- The `:herbrand` compiler reports a relation no output depends on (`H051`)
+  only where one of the project's own modules declares it. A project that
+  includes another application's rule modules is no longer warned of the
+  relations of theirs it does not read.
+- Herbrand's modules are in three tiers, listed in the new `Herbrand` module's
+  documentation, which is the place to start: stable; documented and not
+  promised (`Herbrand.IR`, `Herbrand.Pass`, `Herbrand.Values`,
+  `Herbrand.FlowLog.Emit`, the `.dl` reader and printer, `Herbrand.Conformance`,
+  `Herbrand.Nominal`), each of which says so; and internal, which are no longer
+  documented (the checker's parts, the passes, the reference engine's plan and
+  values, `Herbrand.FlowLog.Names`, `Herbrand.Dl.Lexer`, `Herbrand.Link.Origins`,
+  `Herbrand.Values.Schema`, and the helpers of `Herbrand.Pass` that only a pass
+  calls). Nothing behaves differently.
 - An input relation of a rule module may hold union values and lists. The
   checker no longer refuses one for an engine that holds ids (`H106` is now
   only an input whose values reach a constructor with a boolean field, as
