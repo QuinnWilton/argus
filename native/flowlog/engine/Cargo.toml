@@ -16,7 +16,7 @@ name = "argus-flowlog-engine"
 path = "src/main.rs"
 
 [dependencies]
-flowlog-runtime = { git = "https://github.com/QuinnWilton/flowlog", rev = "8bfff56edf31ac5510594fa9db723bac2cce8b6a" }
+flowlog-runtime = { git = "https://github.com/QuinnWilton/flowlog", rev = "a82a946e25ce16795f5d3db0eba2fb52ea599a25" }
 itoa = "1.0"
 libc = "0.2"
 mimalloc = "0.1"

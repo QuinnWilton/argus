@@ -917,6 +917,27 @@ defmodule Herbrand.Conformance.Cases do
         {:ok, %{"out" => [["a", 0], ["a", 1], ["b", 0], ["b", 1], ["c", 0], ["c", 1]]}}
       ),
       c(
+        "a count of an atom's own columns in another order, behind an atom sharing nothing",
+        ~w[aggregate.group aggregate.empty rule.atom],
+        [:aggregate, :count],
+        @graph <>
+          @strings <>
+          """
+          .decl behind(x: symbol, k: symbol, n: number)
+          .output behind
+          behind(x, k, n) :- s(k), edge(x, y), n = count : edge(y, x).
+          .decl in_front(x: symbol, k: symbol, n: number)
+          .output in_front
+          in_front(x, k, n) :- edge(x, y), s(k), n = count : edge(y, x).
+          """,
+        %{"edge" => [["a", "b"], ["b", "a"], ["a", "c"]], "s" => [["k"]]},
+        {:ok,
+         %{
+           "behind" => [["a", "k", 0], ["a", "k", 1], ["b", "k", 1]],
+           "in_front" => [["a", "k", 0], ["a", "k", 1], ["b", "k", 1]]
+         }}
+      ),
+      c(
         "a variable an aggregate shares with its rule must be bound outside it",
         ~w[aggregate.group],
         [:aggregate, :count],
