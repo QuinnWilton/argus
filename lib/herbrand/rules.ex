@@ -346,6 +346,22 @@ defmodule Herbrand.Rules do
 
   alias Herbrand.IR
 
+  # The macros below build the IR's structs as they expand, so a rule
+  # module holds each struct in the shape it had when this module was
+  # last built. A struct a function names is a dependency on the struct
+  # alone, which Mix follows late: it builds this module again only once
+  # it has seen the struct change, by which time it has already built
+  # the rule modules again with the macros of the build before (they
+  # depend on the IR's file through this module), and nothing builds
+  # them a third time. They were left holding statements of the old
+  # shape, which whatever reads them as it compiles (argus's embedded
+  # rules) fails on until a forced build.
+  #
+  # Asking the IR's module a question here, as this module compiles, is
+  # a dependency Mix follows at once: a change to the IR's file builds
+  # this module in the same pass, and the rule modules wait for it.
+  IR = IR.module_info(:module)
+
   @locals_without_parens [
     include: 1,
     type: 1,
