@@ -201,6 +201,50 @@ defmodule Herbrand.Rules do
   `Herbrand.Pass.Constructors` lowers both for an engine that holds a
   value as an id.
 
+  ## Inline relations
+
+  A relation declared `inline: true` is a name for a condition, and is
+  never computed: a rule that reads it means what it would with the
+  relation's rules written in its place.
+
+      relation known(size: size, value: number), inline: true
+      rule known(size, value), do: size = {value, []} and value > 0
+
+      rule fits(left, right) do
+        demand(left, right)
+        known(left, one)
+        known(right, other)
+        one <= other
+      end
+
+  Its rules may leave their heads' variables to the rule that reads
+  them, as `known` leaves `size`: nothing in `known` could list every
+  size, and nothing has to. A relation of several rules stands for
+  either of them. An inline relation is no input, no output and no
+  lattice, reads itself through no chain of inline relations, and is
+  read by `not` or inside an aggregate only where its rules stand alone
+  (`Herbrand.Check`, `H130` to `H132`). `Herbrand.Pass.Inline` writes
+  the rules in for an engine.
+
+  ## Aggregates
+
+  An aggregate is a value over the matches of a body of its own: atoms,
+  comparisons and string tests joined by `and`.
+
+      n = count(edge(from: f, to: t))
+      total = sum(w, over: employee(dept: d, wage: w) and w > 0)
+      first = min(rank, over: breaks(site, kind, other) and type_order(other, rank))
+      last = max(l, over: joined(site: s, last: l))
+
+  A variable the body shares with the rest of the rule picks the group
+  that is counted. Every other variable the body names is one of the
+  things counted: two matches are two only where they give those
+  variables different values, and `_` is no variable. So `count(edge(f,
+  _))` is 0 or 1, and `count(edge(f, t))` counts the edges.
+
+  `min(a, b)` and `max(a, b)` of two values or more are no aggregates:
+  they are the least and the greatest of the values given.
+
   ## Statements
 
     * `include Some.Module` — that module's statements, in this place. The
@@ -219,8 +263,10 @@ defmodule Herbrand.Rules do
       that read what that one wrote (see "A shared relation" below).
       `prefer: [by: [:field, ...]]` gives the relation a preference, and
       a column typed `witness(type)` is carried with the relation's
-      lattice value (see "Preference" and "Witnesses" below). An `@doc`
-      just before it is the relation's, not a function's.
+      lattice value (see "Preference" and "Witnesses" below).
+      `inline: true` says the relation is written into the rules that
+      read it (see "Inline relations" above). An `@doc` just before it
+      is the relation's, not a function's.
     * `type Name :: record(field: type, ...)` — a named type. A name is
       written as the program declares it: `EtsTable`, or `ets_table`.
       `type func_id :: subtype(symbol)` declares a nominal subtype: the
@@ -265,12 +311,22 @@ defmodule Herbrand.Rules do
 
   ## Expressions
 
-  Variables, integers, strings, `true` and `false`; `+ - *`; `a <> b`
-  concatenates; `to_string(x)`, `strlen(x)` (a count of characters) and
-  any other function by name; `{a, b}` builds a tuple or takes one apart,
-  where `_` skips a component; `{:name, a, b}` is a union value and
-  `[a | rest]` a list (see "Union values and lists" above); `count(atom(...))` counts an atom's
-  matches, as in `n = count(edge(from: f))`; `as(x, type)` is `x` read
+  Variables, integers, floats (`1.5`, written out by the macro with no
+  exponent), strings, `true` and `false`; `+ - * /` and `**`, with
+  `div(a, b)` the same division as `/` and `rem(a, b)` its remainder
+  (on integers `/` truncates toward zero and `rem` has the sign of `a`,
+  as Elixir's do); `band(a, b)`, `bor`, `bxor`, `bshl`, `bshr`, `bshru`
+  and `bnot(a)` on integers, with Elixir's `&&&`, `|||`, `<<<`, `>>>`,
+  `bsl` and `bsr` as other spellings of the same; `-x` is `0 - x`;
+  `a <> b` concatenates; `to_string(x)`, `strlen(x)` (a count of
+  characters), `min(a, b)`, `max(a, b)`, `to_float(x)`, `ftoi(x)` and
+  any other function by name; `x = range(a, b)` gives `x` each whole
+  number from `a` toward `b`, and not `b`; `{a, b}` builds a tuple or
+  takes one apart, where `_` skips a component; `{:name, a, b}` is a
+  union value and `[a | rest]` a list (see "Union values and lists"
+  above); `count(atom(...))` counts an atom's matches, as in `n =
+  count(edge(from: f))`, and `sum`, `min` and `max` take `over:` (see
+  "Aggregates" above); `as(x, type)` is `x` read
   as another type of the same representation, which a nominal subtype
   needs where two of them meet on purpose (`v = as(f, instr_id)`).
 
@@ -323,7 +379,34 @@ defmodule Herbrand.Rules do
   }
 
   @compare_ops %{:= => :eq, :== => :eq, :!= => :ne, :< => :lt, :<= => :le, :> => :gt, :>= => :ge}
-  @arith_ops %{:+ => :add, :- => :sub, :* => :mul}
+  @arith_ops %{
+    :+ => :add,
+    :- => :sub,
+    :* => :mul,
+    :/ => :div,
+    :** => :pow,
+    :&&& => :band,
+    :||| => :bor,
+    :<<< => :bshl,
+    :>>> => :bshr
+  }
+
+  # Arithmetic that Elixir spells as a function of two values, and the
+  # bit operators by FlowLog's words and by Elixir's.
+  @arith_calls %{
+    div: :div,
+    rem: :mod,
+    band: :band,
+    bor: :bor,
+    bxor: :bxor,
+    bshl: :bshl,
+    bshr: :bshr,
+    bshru: :bshru,
+    bsl: :bshl,
+    bsr: :bshr
+  }
+
+  @aggregates %{sum: :sum, min: :min, max: :max}
   @string_constraints %{match: :match, contains: :contains}
 
   @doc """
@@ -500,20 +583,21 @@ defmodule Herbrand.Rules do
   defmacro relation(declaration, opts \\ []) do
     env = __CALLER__
 
-    {mode, library?, shared?} =
+    {mode, library?, shared?, inline?} =
       with true <- Keyword.keyword?(opts),
-           [] <- Keyword.keys(opts) -- [:mode, :library, :shared, :prefer],
+           [] <- Keyword.keys(opts) -- [:mode, :library, :shared, :prefer, :inline],
            true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
            mode when mode in [nil, :mutable, :static, :append] <- Keyword.get(opts, :mode),
            library? when is_boolean(library?) <- Keyword.get(opts, :library, false),
-           shared? when is_boolean(shared?) <- Keyword.get(opts, :shared, false) do
-        {mode, library?, shared?}
+           shared? when is_boolean(shared?) <- Keyword.get(opts, :shared, false),
+           inline? when is_boolean(inline?) <- Keyword.get(opts, :inline, false) do
+        {mode, library?, shared?, inline?}
       else
         _other ->
           fail(
             env,
             "a relation's options are `mode: :mutable` (or `:static`, `:append`), " <>
-              "`library: true`, `shared: true` and `prefer: [by: [...]]`, not " <>
+              "`library: true`, `shared: true`, `inline: true` and `prefer: [by: [...]]`, not " <>
               "`#{Macro.to_string(opts)}`"
           )
       end
@@ -572,7 +656,8 @@ defmodule Herbrand.Rules do
             mode: mode,
             library: library?,
             shared: shared?,
-            prefer: prefer
+            prefer: prefer,
+            inline: inline?
           },
           env,
           doc: true
@@ -1097,7 +1182,7 @@ defmodule Herbrand.Rules do
         fail(env, "a fact of `#{relation}` holds constants only, not `#{Macro.to_string(ast)}`")
   end
 
-  defp ground?(%struct{}) when struct in [IR.Int, IR.Str, IR.Bool, IR.Nil], do: true
+  defp ground?(%struct{}) when struct in [IR.Int, IR.Str, IR.Bool, IR.Float, IR.Nil], do: true
 
   defp ground?(%struct{} = value) when struct in [IR.Tuple, IR.Construct, IR.Cons],
     do: Enum.all?(IR.parts(value), &ground?/1)
@@ -1114,7 +1199,7 @@ defmodule Herbrand.Rules do
   defp atom_value(ast, relation, env) do
     case expr(ast, env) do
       %struct{} = value
-      when struct in [IR.Var, IR.Int, IR.Str, IR.Bool, IR.Construct, IR.Cons, IR.Nil] ->
+      when struct in [IR.Var, IR.Int, IR.Str, IR.Bool, IR.Float, IR.Construct, IR.Cons, IR.Nil] ->
         value
 
       _other ->
@@ -1219,8 +1304,16 @@ defmodule Herbrand.Rules do
   defp expr(value, _env) when is_binary(value), do: %IR.Str{value: value}
   defp expr(value, _env) when is_boolean(value), do: %IR.Bool{value: value}
 
+  defp expr(value, _env) when is_float(value), do: %IR.Float{text: decimal(value)}
+
   defp expr({:-, _meta, [value]}, _env) when is_integer(value), do: %IR.Int{value: -value}
   defp expr({:+, _meta, [value]}, _env) when is_integer(value), do: %IR.Int{value: value}
+  defp expr({:-, _meta, [value]}, _env) when is_float(value), do: %IR.Float{text: decimal(-value)}
+  defp expr({:+, _meta, [value]}, _env) when is_float(value), do: %IR.Float{text: decimal(value)}
+
+  # `-x` is `0 - x`, of whichever integer type `x` is.
+  defp expr({:-, _meta, [value]}, env),
+    do: %IR.BinOp{op: :sub, left: %IR.Int{value: 0}, right: expr(value, env)}
 
   defp expr({:_, _meta, context}, env) when is_atom(context),
     do: fail(env, "`_` stands for an atom's argument or a tuple's component, not a value")
@@ -1255,8 +1348,38 @@ defmodule Herbrand.Rules do
 
   defp expr(list, env) when is_list(list), do: list(list, env)
 
+  defp expr({name, _meta, [left, right]}, env) when is_map_key(@arith_calls, name) do
+    %IR.BinOp{
+      op: Map.fetch!(@arith_calls, name),
+      left: expr(left, env),
+      right: expr(right, env)
+    }
+  end
+
+  # Every bit of a two's complement number flipped.
+  defp expr({:bnot, _meta, [value]}, env),
+    do: %IR.BinOp{op: :bxor, left: expr(value, env), right: %IR.Int{value: -1}}
+
   defp expr({:count, _meta, [counted]}, env),
-    do: %IR.Aggregate{op: :count, body: [atom(counted, env)]}
+    do: %IR.Aggregate{op: :count, body: aggregate_body(counted, env)}
+
+  # `min(x, over: body)` is the aggregate; `min(a, b)` the least of two values.
+  defp expr({name, _meta, [target, [over: body]]}, env) when is_map_key(@aggregates, name) do
+    %IR.Aggregate{
+      op: Map.fetch!(@aggregates, name),
+      target: expr(target, env),
+      body: aggregate_body(body, env)
+    }
+  end
+
+  defp expr({name, _meta, [_target, [{option, _} | _] = opts]} = ast, env)
+       when is_map_key(@aggregates, name) and is_atom(option) do
+    fail(
+      env,
+      "an aggregate is written `#{name}(value, over: atom(...) and ...)`, not with " <>
+        "`#{Macro.to_string(opts)}` in `#{Macro.to_string(ast)}`"
+    )
+  end
 
   defp expr({:as, _meta, [value, type]}, env),
     do: %IR.Cast{expr: expr(value, env), type: type_ref(type, env)}
@@ -1281,6 +1404,30 @@ defmodule Herbrand.Rules do
 
   defp expr(other, env),
     do: fail(env, "`#{Macro.to_string(other)}` is not a value a rule can hold")
+
+  # The literals an aggregate ranges over: atoms, comparisons and string
+  # tests, joined by `and`.
+  defp aggregate_body(ast, env) do
+    for {literal, _lines} <- literals(ast, env, env.line) do
+      case literal do
+        %IR.Or{} ->
+          fail(env, "an aggregate ranges over atoms and comparisons joined by `and`, not `or`")
+
+        %IR.Not{literal: %IR.Atom{relation: relation}} ->
+          fail(env, "an aggregate's body cannot negate the atom `#{relation}`")
+
+        literal ->
+          literal
+      end
+    end
+  end
+
+  # A float as FlowLog's text spells one: every digit written out, with
+  # no exponent, and the shortest that reads back as the same float.
+  defp decimal(value) do
+    text = Herbrand.Reference.Value.float_to_text(value, :f64)
+    if String.contains?(text, "."), do: text, else: text <> ".0"
+  end
 
   defp element({:_, _meta, context}, _env) when is_atom(context), do: %IR.Wildcard{}
   defp element(ast, env), do: expr(ast, env)
