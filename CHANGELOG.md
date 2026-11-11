@@ -5,6 +5,35 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- A rule module can say the rest of what a Soufflé rule package says.
+  `relation r(...), inline: true` is a relation that is its rules: a rule
+  that reads it reads them written in its place, and its own rules may leave
+  their heads' variables to the reader (`H130` to `H132` say what cannot be
+  inline). `x = range(a, b)` gives `x` each whole number from `a` toward
+  `b`, in either direction, as Soufflé's does (`H120` where it stands
+  anywhere else). Floats are held by the reference engine and spelled in
+  rules (`1.5`), with one zero and one NaN; `min(a, b)`, `max(a, b)`,
+  `to_float(v)` and `ftoi(x)` are functions; `/`, `**`, `div`, `rem`, the bit
+  operators and `-x` are spelled; and `count`, `sum`, `min` and `max` range
+  over several atoms and comparisons (`min(w, over: e(k, w) and w > v)`).
+  All of it is defined in `docs/herbrand/semantics.md` ("Ranges", "Inline
+  relations", "Floats", "Numbers of two types") and held by conformance
+  cases on both engines. `Herbrand.Pass.Inline` and `Herbrand.Pass.Range`
+  lower the first two for FlowLog, whose fork gains `min`, `max`, `to_float`
+  and `ftoi`. `docs/herbrand/porting-from-souffle.md` says how each Soufflé
+  construct is spelled and where the same text means something else, and a
+  test holds the table to Soufflé's own rows. No rule argus ships uses any
+  of it.
+- Fixed in the FlowLog fork: a compiled engine wrote `to_string` of a float
+  `-0.0` as `-0` and divided by it toward the other infinity, where the
+  generic engine answered `0` and `inf`. The two zeros are one value to
+  both.
+- Fixed: an input that only an aggregate in a rule's head read
+  (`degree(x, count : { edge(x, _) }) :- node(x).`) was left out of the
+  program's manifest, so an engine was never given its rows.
+- The reference engine's `Herbrand.Reference.Value.to_string/1` takes the
+  value's type as a second argument where it is a float.
+
 - A type can bound its values. `type factors :: list(symbol, max: 6)` bounds
   a list's length and `limit: 1_000_000` after a union or list type limits
   how many distinct values of it a solve builds. A solve that would pass
