@@ -275,18 +275,27 @@ defmodule Argus.Instr.Reaching do
 
   # --- the per-function solution -----------------------------------------
 
+  # The list asked for is compared with each one kept, and a comparison
+  # with the other list of the same function walks both as far as they
+  # agree, which is most of the way: the two differ only where an operand
+  # is typed. So the list last asked for is kept first, where the
+  # comparison is of one list with itself, and a run of walks over one
+  # list (the emitter's, then every extractor's) pays for the other once.
   defp solution(instrs) do
     {module, key} = cache_key(instrs)
+    functions = cached_functions(module)
 
-    cached = module |> cached_functions() |> Map.get(key, [])
-
-    case cached_solution(cached, instrs) do
-      nil ->
-        solution = solve(instrs, cached)
-        keep(instrs, solution)
+    case Map.get(functions, key, []) do
+      [{^instrs, solution} | _] ->
         solution
 
-      solution ->
+      [other, {^instrs, solution} = asked] ->
+        Process.put(@cache, {module, Map.put(functions, key, [asked, other])})
+        solution
+
+      cached ->
+        solution = solve(instrs, cached)
+        keep({module, key}, instrs, solution)
         solution
     end
   end
@@ -296,10 +305,6 @@ defmodule Argus.Instr.Reaching do
   defp cached_solution([{instrs, solution} | _], instrs), do: solution
   defp cached_solution([_ | rest], instrs), do: cached_solution(rest, instrs)
   defp cached_solution([], _instrs), do: nil
-
-  defp keep(instrs, solution) do
-    keep(cache_key(instrs), instrs, solution)
-  end
 
   defp keep({module, key}, instrs, solution) do
     functions = cached_functions(module)

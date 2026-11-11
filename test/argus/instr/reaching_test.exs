@@ -162,6 +162,36 @@ defmodule Argus.Instr.ReachingTest do
       assert Reaching.at(raw, 3) == Enum.at(raw, 3)
       assert Reaching.at(normalized, 3) == Enum.at(normalized, 3)
     end
+
+    test "the list asked for last is the first one compared" do
+      {:ok, data} = Disassemble.disassemble_path(to_string(:code.which(:lists)))
+
+      {raw, normalized} =
+        Enum.find_value(data.functions, fn {:function, _, _, _, raw} = function ->
+          normalized = :lists |> Normalize.normalize_function(function) |> Enum.map(&elem(&1, 1))
+          if normalized != raw and length(raw) > 20, do: {raw, normalized}
+        end)
+
+      first_kept = fn ->
+        {{:atom, :lists}, cached} = Process.get(:argus_instr_reaching)
+        [[{first, _solution} | _]] = Map.values(cached)
+        first
+      end
+
+      Process.delete(:argus_instr_reaching)
+      answers = {Reaching.sources(raw, 5, {:x, 0}), Reaching.sources(normalized, 5, {:x, 0})}
+      assert :erts_debug.same(first_kept.(), normalized)
+
+      # A run of walks over one list compares it with the other once.
+      for instrs <- [raw, raw, normalized, normalized, raw] do
+        assert Reaching.sources(instrs, 5, {:x, 0}) == elem(answers, 0)
+        assert :erts_debug.same(first_kept.(), instrs)
+      end
+
+      assert elem(answers, 0) == elem(answers, 1)
+      {{:atom, :lists}, cached} = Process.get(:argus_instr_reaching)
+      assert [[{_, _}, {_, _}]] = Map.values(cached)
+    end
   end
 
   defp use_key({_source, reg, %InstrId{func: f, arity: a, idx: idx}}), do: {f, a, idx, reg}
