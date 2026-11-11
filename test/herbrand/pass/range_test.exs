@@ -3,8 +3,8 @@ defmodule Herbrand.Pass.RangeTest do
   What `Herbrand.Pass.Range` writes for each shape of range: the
   numbers as facts, ends an atom holds, ends that are computed, and a
   value that is only tested; and that what asks for a range is the
-  part of the rule joined to its ends, with the same rows on both
-  engines.
+  part of the rule joined to its ends, with the rows the definition
+  gives.
   """
 
   use ExUnit.Case, async: true
@@ -12,14 +12,9 @@ defmodule Herbrand.Pass.RangeTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Pass.Range
   alias Herbrand.Test.Answers
-  alias Herbrand.Test.Engines
+  alias Herbrand.Test.RangeCases
 
-  @inputs """
-  .decl n(x: number, y: number) mutable
-  .input n
-  .decl s(t: symbol) mutable
-  .input s
-  """
+  @inputs RangeCases.declarations()
 
   defp lowered(text) do
     {lowered, nil} = Range.lower(Answers.parse(@inputs <> text))
@@ -152,58 +147,23 @@ defmodule Herbrand.Pass.RangeTest do
   end
 
   describe "what asks for a range" do
-    @operands """
-    .decl instr(id: number, op: symbol) mutable
-    .input instr
-    .decl u(id: number, pos: number, n: number) mutable
-    .input u
-    .decl skip(op: symbol) mutable
-    .input skip
-    """
-
-    @trims @operands <>
-             """
-             .decl uses(id: number, k: number)
-             .output uses
-             uses(i, k + n) :- instr(i, "trim"), u(i, 0, n), u(i, 1, r), k = range(0, r).
-             """
-
-    @kept @operands <>
-            """
-            .decl uses(id: number, k: number)
-            .output uses
-            uses(i, k) :- u(i, 1, r), k = range(0, r), instr(i, op), !skip(op), s(t), r < 2000.
-            """
-
-    @recursive """
-    .decl reach(x: number, k: number)
-    .output reach
-    .decl far(x: number, k: number)
-    .output far
-    reach(x, y) :- n(x, y).
-    reach(x, k) :- reach(x, _), n(x, r), k = range(0, r).
-    far(x, k) :- n(x, _), far(x, r), k = range(r, r + 2), k < 6.
-    far(x, y) :- reach(x, y), y = 0.
-    """
-
-    # Both engines' rows for the program as written and, for the lowered
-    # program, of every relation the pass makes: what asked for a range
-    # and the numbers it was given.
-    defp answers(text, inputs) do
-      program = Answers.parse(@inputs <> text)
+    # The reference engine's rows for a case's program as written and,
+    # for the lowered program, of every relation the pass makes: what
+    # asked for a range and the numbers it was given. FlowLog is held to
+    # both where there is an engine (`Herbrand.FlowLog.RangeTest`).
+    defp answers(name) do
+      program = Answers.parse(RangeCases.text(name))
       {:ok, lowered, nil} = Answers.lowered(program)
-      probed = Answers.probed(lowered)
+      inputs = RangeCases.inputs(name)
 
       %{
         reference: Answers.reference(program, inputs),
-        flowlog: Engines.flowlog(program, inputs),
-        lowered: Answers.reference(probed, inputs),
-        lowered_flowlog: Engines.flowlog(probed, inputs)
+        lowered: Answers.reference(Answers.probed(lowered), inputs)
       }
     end
 
     test "is every atom joined to the ends, and every test of what they bind" do
-      text = lowered(@trims)
+      text = lowered(RangeCases.rules(:trims))
 
       assert text =~ """
              herbrand__range0__demand(0, r) :-
@@ -214,7 +174,7 @@ defmodule Herbrand.Pass.RangeTest do
 
       # An atom that shares no variable with the ends is not joined to
       # them, and a negation of what a joined atom binds is a test.
-      text = lowered(@kept)
+      text = lowered(RangeCases.rules(:kept))
 
       assert text =~ """
              herbrand__range0__demand(0, r) :-
@@ -226,7 +186,7 @@ defmodule Herbrand.Pass.RangeTest do
     end
 
     test "leaves out an atom derived from the rule's own head unless it binds an end" do
-      text = lowered(@recursive)
+      text = lowered(RangeCases.rules(:recursive))
 
       # `reach` only narrows here, and the rule derives it.
       assert text =~ """
@@ -242,47 +202,25 @@ defmodule Herbrand.Pass.RangeTest do
              """
     end
 
-    @tag :flowlog
     test "asks for no range of a row another atom of the rule excludes" do
-      inputs = %{
-        "instr" => [[1, "trim"], [2, "move"], [3, "trim"]],
-        "u" => [[1, 0, 5], [1, 1, 3], [2, 0, 7], [2, 1, 1000], [3, 0, 1], [4, 1, 900]]
-      }
-
-      answers = answers(@trims, inputs)
+      answers = answers(:trims)
       assert answers.reference == {:ok, %{"uses" => [[1, 5], [1, 6], [1, 7]]}}
-      assert answers.flowlog == answers.reference
 
       # Neither the `move` instruction's operand nor the operand of no
       # instruction asks for its thousand numbers.
       assert {:ok, %{"herbrand__range0__demand" => [[0, 3]]} = rows} = answers.lowered
       assert rows["herbrand__range0"] == [[0, 3, 0], [0, 3, 1], [0, 3, 2]]
       assert rows["uses"] == [[1, 5], [1, 6], [1, 7]]
-      assert answers.lowered_flowlog == answers.lowered
     end
 
-    @tag :flowlog
     test "asks by a negation of what a joined atom binds" do
-      inputs = %{
-        "instr" => [[1, "trim"], [2, "move"], [3, "call"]],
-        "u" => [[1, 1, 2], [2, 1, 1500], [3, 1, 3000], [5, 1, 40]],
-        "skip" => [["move"]],
-        "s" => [["a"]]
-      }
-
-      answers = answers(@kept, inputs)
+      answers = answers(:kept)
       assert answers.reference == {:ok, %{"uses" => [[1, 0], [1, 1]]}}
-      assert answers.flowlog == answers.reference
-
       assert {:ok, %{"herbrand__range0__demand" => [[0, 2]]}} = answers.lowered
-      assert answers.lowered_flowlog == answers.lowered
     end
 
-    @tag :flowlog
-    test "a recursive rule's ranges have the same rows on both engines" do
-      inputs = %{"n" => [[1, 3], [2, 0], [4, -2]]}
-
-      answers = answers(@recursive, inputs)
+    test "a recursive rule's ranges are its numbers, written and lowered" do
+      answers = answers(:recursive)
 
       assert answers.reference ==
                {:ok,
@@ -291,9 +229,8 @@ defmodule Herbrand.Pass.RangeTest do
                   "far" => for(x <- [1, 2, 4], k <- 0..5, do: [x, k])
                 }}
 
-      assert answers.flowlog == answers.reference
-      assert {:ok, _rows} = answers.lowered
-      assert answers.lowered_flowlog == answers.lowered
+      assert {:ok, lowered} = answers.lowered
+      assert Map.take(lowered, ["reach", "far"]) == elem(answers.reference, 1)
     end
   end
 end

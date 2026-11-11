@@ -26,7 +26,7 @@ defmodule Argus.MixProject do
         &(&1 in [
             "test/corpus/pairs.exs",
             "test/argus/analysis_inputs.exs",
-            "test/herbrand/plan_pins.exs"
+            "test/argus/herbrand/plan_pins.exs"
           ])
       ],
       deps: deps(),
@@ -106,7 +106,11 @@ defmodule Argus.MixProject do
     end
   end
 
-  defp elixirc_paths(:test), do: ["lib", "test/fixtures", "test/support"]
+  # Herbrand's tests that need neither FlowLog nor argus's rules are one
+  # tree, test/herbrand, with the support they need under it.
+  defp elixirc_paths(:test),
+    do: ["lib", "test/fixtures", "test/support", "test/herbrand/support"]
+
   defp elixirc_paths(_), do: ["lib"]
 
   # The race paper's examples are Erlang, and are kept in the paper's words.

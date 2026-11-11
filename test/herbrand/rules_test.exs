@@ -962,6 +962,13 @@ defmodule Herbrand.RulesTest do
     assert Enum.sort(opts[:locals_without_parens]) ==
              Enum.sort(Herbrand.Rules.locals_without_parens())
 
+    # A formatter that exports the list, for a project that depends on
+    # this one to import (`import_deps:`), exports all of it.
+    if export = opts[:export] do
+      assert Enum.sort(export[:locals_without_parens]) ==
+               Enum.sort(Herbrand.Rules.locals_without_parens())
+    end
+
     assert Enum.sort(Herbrand.Rules.locals_without_parens()) ==
              Enum.sort(Herbrand.Rules.__info__(:macros) -- [__using__: 1, __before_compile__: 1])
   end

@@ -11,51 +11,24 @@ defmodule Herbrand.DialectPropertyTest do
   the reference engine reads one through the pass, and a fourth answer
   holds the pass to something else: where every inline relation's rules
   stand alone, the program with `inline` taken off.
+
+  FlowLog is held to the same programs where there is an engine
+  (`Herbrand.FlowLog.DialectPropertyTest`, in the engine's host).
   """
 
   use ExUnit.Case, async: true
   use ExUnitProperties
 
   alias Herbrand.Check
-  alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Test.Answers
-  alias Herbrand.Test.Engines
   alias Herbrand.Test.GenerateDialect
+  alias Herbrand.Test.Property
 
-  defp runs(default) do
-    case System.get_env("HERBRAND_PROPERTY_RUNS") do
-      nil -> default
-      runs -> String.to_integer(runs)
-    end
-  end
+  defp runs(default), do: Property.runs(default)
 
-  # The program as its lowered text, with what the text does not say.
-  defp show(program) do
-    inline = for %IR.Relation{name: name, inline: true} <- program.statements, do: name
-    written = Emit.emit(program |> Pass.lower([:components, :range]) |> unranged())
-
-    "inline: #{inspect(inline)}\nwith inline relations written in (`range_` is `range`):\n#{written}\nlowered:\n" <>
-      Emit.emit(Pass.lower(program, :flowlog))
-  rescue
-    error -> "(not shown: #{Exception.message(error)})"
-  end
-
-  # FlowLog's text spells no range: for a reader, the call as written.
-  defp unranged(%IR.Program{statements: statements} = program) do
-    %{program | statements: Enum.map(statements, &unranged/1)}
-  end
-
-  defp unranged(%IR.Rule{body: body} = rule), do: %{rule | body: Enum.map(body, &unranged/1)}
-
-  defp unranged(%IR.Compare{right: %IR.Call{name: "range"} = call} = compare),
-    do: %{compare | right: %{call | name: "range_"}}
-
-  defp unranged(%IR.Compare{left: %IR.Call{name: "range"} = call} = compare),
-    do: %{compare | left: %{call | name: "range_"}}
-
-  defp unranged(other), do: other
+  defp show(program), do: Property.show(program, :dialect)
 
   # The program with `inline` taken off every relation.
   defp plain(%IR.Program{statements: statements} = program) do
@@ -210,31 +183,6 @@ defmodule Herbrand.DialectPropertyTest do
                  Answers.reference(solved, inputs, check: false, mode: :naive),
                "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
       end
-    end
-  end
-
-  # Each run starts an engine of its own (see the reference property's
-  # note on its timeout).
-  @flowlog_timeout 600_000 +
-                     500 * String.to_integer(System.get_env("HERBRAND_PROPERTY_RUNS", "0"))
-
-  @tag :flowlog
-  @tag timeout: @flowlog_timeout
-  property "FlowLog gives the lowered program the rows the reference gives the written one" do
-    check all(
-            %{program: program, inputs: inputs} <- GenerateDialect.program(),
-            max_runs: runs(60)
-          ) do
-      reference = Answers.reference(program, inputs, check: false)
-      flowlog = Engines.flowlog(program, inputs, timeout: 30_000)
-
-      assert reference == flowlog,
-             """
-             #{show(program)}
-             inputs: #{inspect(inputs, limit: :infinity)}
-             reference: #{inspect(reference, limit: :infinity)}
-             flowlog: #{inspect(flowlog, limit: :infinity)}
-             """
     end
   end
 end

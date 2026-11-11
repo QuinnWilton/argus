@@ -3,6 +3,12 @@ defmodule Herbrand.BoundaryTest do
   Herbrand is built inside argus and leaves it as a package of its own, so
   nothing under `Herbrand` may know of `Argus`: not a call, not a struct,
   not a module's name held as data.
+
+  Its tests leave with it. Those that need neither FlowLog nor argus's
+  rules are one tree, `test/herbrand`, with the support they need under
+  `test/herbrand/support`; nothing in that tree names `Argus` or a
+  support module that is argus's (`test/support`). The tests that hold
+  Herbrand to an engine or to argus's rules are beside this one.
   """
 
   use ExUnit.Case, async: true
@@ -13,8 +19,8 @@ defmodule Herbrand.BoundaryTest do
   defp herbrand_modules do
     for module <- Application.spec(:argus_beam, :modules),
         name = Atom.to_string(module),
-        String.starts_with?(name, "Elixir.Herbrand") or
-          name == "Elixir.Mix.Tasks.Compile.Herbrand",
+        name == "Elixir.Herbrand" or String.starts_with?(name, "Elixir.Herbrand.") or
+          name in ["Elixir.Mix.Tasks.Compile.Herbrand", "Elixir.Mix.Tasks.Herbrand.Nominal"],
         not String.starts_with?(name, "Elixir.Herbrand.Test."),
         do: module
   end
@@ -47,6 +53,8 @@ defmodule Herbrand.BoundaryTest do
     modules = herbrand_modules()
 
     for module <- [
+          Herbrand,
+          Herbrand.FlowLog,
           Herbrand.IR,
           Herbrand.Dl.Parser,
           Herbrand.Dl.Printer,
@@ -65,7 +73,8 @@ defmodule Herbrand.BoundaryTest do
           Herbrand.Reference,
           Herbrand.Reference.Plan,
           Herbrand.Reference.Value,
-          Mix.Tasks.Compile.Herbrand
+          Mix.Tasks.Compile.Herbrand,
+          Mix.Tasks.Herbrand.Nominal
         ],
         do: assert(module in modules)
   end
@@ -86,5 +95,65 @@ defmodule Herbrand.BoundaryTest do
     assert Herbrand.IR.Program in code_atoms(Herbrand.Dl.Parser)
     assert :uint16 in literal_atoms(Herbrand.IR)
     assert Argus.RawFile in atoms(Argus.Dl.Program)
+  end
+
+  describe "the tests that leave with Herbrand" do
+    @tree Path.expand("../../herbrand", __DIR__)
+
+    defp travelling, do: Path.wildcard(Path.join(@tree, "**/*.{ex,exs}"))
+
+    # The support modules a file names, and those the tree defines.
+    defp support_named(text) do
+      ~r/Herbrand\.Test\.([A-Z][A-Za-z]*)/ |> Regex.scan(text) |> Enum.map(&List.last/1)
+    end
+
+    defp support_defined do
+      for file <- Path.wildcard(Path.join(@tree, "support/*.ex")),
+          [_, name] <-
+            Regex.scan(~r/^defmodule Herbrand\.Test\.([A-Za-z]+) do$/m, File.read!(file)),
+          do: name
+    end
+
+    test "are found, tests and support" do
+      files = Enum.map(travelling(), &Path.relative_to(&1, @tree))
+
+      for file <- ~w[rules_test.exs reference_test.exs flowlog_test.exs dl/parser_test.exs
+                     pass/range_test.exs values_property_test.exs support/answers.ex
+                     support/generate.ex],
+          do: assert(file in files)
+
+      assert "Answers" in support_defined()
+      refute "Engines" in support_defined()
+    end
+
+    test "name no Argus module" do
+      offenders =
+        for file <- travelling(),
+            File.read!(file) =~ ~r/\bArgus\b/,
+            do: Path.relative_to(file, @tree)
+
+      assert offenders == []
+    end
+
+    test "name no support module but their own" do
+      defined = support_defined()
+
+      offenders =
+        for file <- travelling(),
+            name <- file |> File.read!() |> support_named() |> Enum.uniq(),
+            name not in defined,
+            do: {Path.relative_to(file, @tree), name}
+
+      assert offenders == []
+    end
+
+    test "are not tagged for an engine" do
+      offenders =
+        for file <- travelling(),
+            File.read!(file) =~ ~r/@(tag|describetag|moduletag) :(flowlog|parity)\b/,
+            do: Path.relative_to(file, @tree)
+
+      assert offenders == []
+    end
   end
 end

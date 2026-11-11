@@ -12,44 +12,24 @@ defmodule Herbrand.ValuesPropertyTest do
   inputs hold values too, which the reference engine reads as written
   and the other two are given as ids and constructor rows
   (`Herbrand.Values.encode/2`).
+
+  FlowLog is held to the same programs where there is an engine
+  (`Herbrand.FlowLog.ValuesPropertyTest`, in the engine's host).
   """
 
   use ExUnit.Case, async: true
   use ExUnitProperties
 
   alias Herbrand.Check
-  alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Test.Answers
-  alias Herbrand.Test.Engines
   alias Herbrand.Test.GenerateValues
+  alias Herbrand.Test.Property
 
-  defp runs(default) do
-    case System.get_env("HERBRAND_PROPERTY_RUNS") do
-      nil -> default
-      runs -> String.to_integer(runs)
-    end
-  end
+  defp runs(default), do: Property.runs(default)
 
-  # FlowLog's text spells no value, so a failing program is shown as
-  # its IR and as what it lowers to.
-  defp show(program) do
-    written =
-      for statement <- program.statements,
-          is_struct(statement, IR.Rule) or is_struct(statement, IR.Fact) or
-            is_struct(statement, IR.Relation) do
-        inspect(statement, limit: :infinity, printable_limit: :infinity)
-      end
-
-    lowered =
-      case Answers.lowered(program) do
-        {:ok, lowered, _boundary} -> Emit.emit(lowered)
-        {:error, reason} -> inspect(reason)
-      end
-
-    Enum.join(written, "\n") <> "\nlowered:\n" <> lowered
-  end
+  defp show(program), do: Property.show(program, :values)
 
   defp errors(program),
     do: program |> Check.check() |> Enum.filter(&Herbrand.Diagnostic.error?/1)
@@ -231,28 +211,6 @@ defmodule Herbrand.ValuesPropertyTest do
 
       assert lowered_answer(program, inputs) == lowered_answer(program, inputs, mode: :naive),
              "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
-    end
-  end
-
-  # Each run starts an engine of its own (see the reference property's
-  # note on its timeout).
-  @flowlog_timeout 600_000 +
-                     500 * String.to_integer(System.get_env("HERBRAND_PROPERTY_RUNS", "0"))
-
-  @tag :flowlog
-  @tag timeout: @flowlog_timeout
-  property "FlowLog gives the lowered program the rows the definition gives" do
-    check all(%{program: program, inputs: inputs} <- GenerateValues.program(), max_runs: runs(60)) do
-      reference = Answers.reference(program, inputs, check: false)
-      flowlog = Engines.flowlog(program, inputs, timeout: 30_000)
-
-      assert reference == flowlog,
-             """
-             #{show(program)}
-             inputs: #{inspect(inputs, limit: :infinity)}
-             reference: #{inspect(reference, limit: :infinity)}
-             flowlog: #{inspect(flowlog, limit: :infinity)}
-             """
     end
   end
 end

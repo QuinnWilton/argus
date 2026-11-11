@@ -10,7 +10,8 @@ Every row marked **tested** is held by `test/herbrand/porting_souffle_test.exs`:
 `test/herbrand/fixtures/porting/porting.dl` is the Soufflé text, its saved
 rows are what Soufflé 2.5 answered (64-bit words), and
 `Herbrand.Test.PortingRules` is the Herbrand spelling, which the reference
-engine and FlowLog answer the same rows for. Where `souffle` is installed the
+engine answers the same rows for, and FlowLog too wherever a host runs it
+(argus holds its engine to the same fixture). Where `souffle` is installed the
 test runs it again. What Herbrand's own constructs mean is in
 [`semantics.md`](semantics.md); this document changes none of it.
 

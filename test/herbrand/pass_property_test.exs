@@ -9,49 +9,24 @@ defmodule Herbrand.PassPropertyTest do
   `Herbrand.Pass.lower/2` is the passes' meaning held to the
   definition's. FlowLog, which holds neither feature, solves the lowered
   program and must give the same rows.
+
+  FlowLog is held to the same programs where there is an engine
+  (`Herbrand.FlowLog.PassPropertyTest`, in the engine's host).
   """
 
   use ExUnit.Case, async: true
   use ExUnitProperties
 
   alias Herbrand.Check
-  alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Test.Answers
-  alias Herbrand.Test.Engines
   alias Herbrand.Test.Generate
+  alias Herbrand.Test.Property
 
-  defp runs(default) do
-    case System.get_env("HERBRAND_PROPERTY_RUNS") do
-      nil -> default
-      runs -> String.to_integer(runs)
-    end
-  end
+  defp runs(default), do: Property.runs(default)
 
-  # A featured program as text a reader can run: FlowLog's text does not
-  # spell the features, so the lowered program is shown with what was
-  # lowered.
-  defp show(program) do
-    marks =
-      for statement <- program.statements, line <- marks(statement), do: line
-
-    Enum.join(marks, "\n") <> "\nlowered:\n" <> Emit.emit(Pass.lower(program, :flowlog))
-  end
-
-  defp marks(%IR.Component{body: body}), do: Enum.flat_map(body, &marks/1)
-
-  defp marks(%IR.Relation{name: name, fields: fields, prefer: by}) do
-    witnesses = for %IR.Field{name: field, type: {:witness, _}} <- fields, do: field
-
-    if(by, do: ["#{name} prefers by #{inspect(by)}"], else: []) ++
-      if witnesses == [], do: [], else: ["#{name} has witnesses #{inspect(witnesses)}"]
-  end
-
-  defp marks(%IR.Rule{heads: [head | _], tier: tier}) when tier > 0,
-    do: ["a rule of #{head.relation} is in tier #{tier}"]
-
-  defp marks(_other), do: []
+  defp show(program), do: Property.show(program, :featured)
 
   defp errors(program),
     do: program |> Check.check() |> Enum.filter(&Herbrand.Diagnostic.error?/1)
@@ -161,28 +136,6 @@ defmodule Herbrand.PassPropertyTest do
                  Answers.reference(solved, inputs, check: false, mode: :naive),
                "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
       end
-    end
-  end
-
-  # Each run starts an engine of its own (see the reference property's
-  # note on its timeout).
-  @flowlog_timeout 600_000 +
-                     500 * String.to_integer(System.get_env("HERBRAND_PROPERTY_RUNS", "0"))
-
-  @tag :flowlog
-  @tag timeout: @flowlog_timeout
-  property "FlowLog gives the lowered program the rows the definition gives" do
-    check all(%{program: program, inputs: inputs} <- Generate.featured(), max_runs: runs(60)) do
-      reference = Answers.reference(program, inputs, check: false)
-      flowlog = Engines.flowlog(program, inputs, timeout: 30_000)
-
-      assert reference == flowlog,
-             """
-             #{show(program)}
-             inputs: #{inspect(inputs, limit: :infinity)}
-             reference: #{inspect(reference, limit: :infinity)}
-             flowlog: #{inspect(flowlog, limit: :infinity)}
-             """
     end
   end
 end

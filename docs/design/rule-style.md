@@ -148,7 +148,7 @@ facts directory alike; it is never read as an empty relation.
 Where a declaration stands in its module decides nothing. FlowLog lists a
 program's inputs and outputs in the order they are declared, but no row
 depends on that order, the engine and argus address each by name, and a plan
-is pinned with them in a fixed order (`test/herbrand/plan_pins.exs`). A stage's
+is pinned with them in a fixed order (`test/argus/herbrand/plan_pins.exs`). A stage's
 relations are one module, and a reader declares all of them: FlowLog prunes
 the ones it does not read.
 
@@ -262,10 +262,10 @@ to restate, for instance by negating before a join that brings in columns the
 negation does not read.
 
 A restatement must find the same rows, and the cheapest proof is that it is
-the same dataflow: `test/herbrand/plan_pins.exs` pins FlowLog's plan of every
+the same dataflow: `test/argus/herbrand/plan_pins.exs` pins FlowLog's plan of every
 program, and a rule respelled without changing its meaning leaves the pins
 alone. A change that means to move a plan records them again
-(`HERBRAND_RECORD_PLANS=1 mix test test/herbrand/plan_pins_test.exs`), and the
+(`HERBRAND_RECORD_PLANS=1 mix test test/argus/herbrand/plan_pins_test.exs`), and the
 diff of that file names the programs whose rows may have moved. For those,
 `mix argus.flowlog facts tmp/ash --checkout ash-09f4259` extracts a corpus
 project's facts once, with every stage's outputs;

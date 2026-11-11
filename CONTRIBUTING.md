@@ -358,7 +358,7 @@ After changing built-in relations or inputs, run `mix argus.gen.rules` and
 edit it rather than the generated `Argus.Rules.Base`, `Layer2`, `Priors` or
 `Project`. A rule change that means to change what a program computes also
 moves that program's plan pin: record the pins again with
-`HERBRAND_RECORD_PLANS=1 mix test test/herbrand/plan_pins_test.exs` and review
+`HERBRAND_RECORD_PLANS=1 mix test test/argus/herbrand/plan_pins_test.exs` and review
 which programs moved.
 
 Most finding changes involve a fixture and a rules file. Work that changes

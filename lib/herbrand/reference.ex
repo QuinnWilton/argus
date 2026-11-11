@@ -130,10 +130,10 @@ defmodule Herbrand.Reference do
   it says nothing of a recursion whose values improve for ever, which
   neither mode ends.
 
-  The generated-program property
-  (`test/herbrand/reference_property_test.exs`) holds the two modes to
-  each other and to FlowLog on programs the checker accepts, monotone
-  reads in recursion among them.
+  The generated-program property (`Herbrand.ReferencePropertyTest`)
+  holds the two modes to each other on programs the checker accepts,
+  monotone reads in recursion among them, and a host with a FlowLog
+  engine holds both to it on the same programs.
 
   A program solved with `check: false` is outside the guarantee. Where
   a read is not monotone, a program can have more than one set of

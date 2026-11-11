@@ -63,7 +63,7 @@ defmodule Herbrand.Test.Plan do
 
   def differing_keys(_one, _other), do: [:whole_plan]
 
-  @pins Path.expand("../herbrand/plan_pins.exs", __DIR__)
+  @pins Path.expand("../argus/herbrand/plan_pins.exs", __DIR__)
 
   @doc "The file of plan pins."
   @spec pins_file() :: Path.t()
@@ -326,7 +326,7 @@ defmodule Herbrand.Test.Plan do
     # (`Herbrand.Test.Plan.digest/1`). A plan is the dataflow a program
     # runs as, whatever its text: a change here is a change in what a
     # program computes, or a FlowLog that plans differently. Recorded by
-    # `HERBRAND_RECORD_PLANS=1 mix test test/herbrand/plan_pins_test.exs`;
+    # `HERBRAND_RECORD_PLANS=1 mix test test/argus/herbrand/plan_pins_test.exs`;
     # do not edit.
     %{
     #{body}

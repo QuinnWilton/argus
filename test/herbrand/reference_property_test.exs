@@ -6,6 +6,9 @@ defmodule Herbrand.ReferencePropertyTest do
   on it. The programs read lattice values in their own recursion in the
   ways the checker allows, so this is also the check's soundness held
   by experiment: no program it accepts sets the engines apart.
+
+  FlowLog is held to the same programs where there is an engine
+  (`Herbrand.FlowLog.ReferencePropertyTest`, in the engine's host).
   """
 
   use ExUnit.Case, async: true
@@ -14,15 +17,10 @@ defmodule Herbrand.ReferencePropertyTest do
   alias Herbrand.Check
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Test.Answers
-  alias Herbrand.Test.Engines
   alias Herbrand.Test.Generate
+  alias Herbrand.Test.Property
 
-  defp runs(default) do
-    case System.get_env("HERBRAND_PROPERTY_RUNS") do
-      nil -> default
-      runs -> String.to_integer(runs)
-    end
-  end
+  defp runs(default), do: Property.runs(default)
 
   test "generated programs read lattice values in their own recursion, by tests too" do
     # The same programs on every run: the choices come from a fixed seed.
@@ -83,29 +81,6 @@ defmodule Herbrand.ReferencePropertyTest do
 
       assert not match?({:error, _}, semi_naive), Emit.emit(program)
       assert semi_naive == naive, Emit.emit(program)
-    end
-  end
-
-  # Each run starts an engine of its own. Ten minutes hold the default
-  # runs many times over; a run count asked for (`HERBRAND_PROPERTY_RUNS`)
-  # is given half a second a run on top, which a busy machine needs.
-  @flowlog_timeout 600_000 +
-                     500 * String.to_integer(System.get_env("HERBRAND_PROPERTY_RUNS", "0"))
-
-  @tag :flowlog
-  @tag timeout: @flowlog_timeout
-  property "the reference engine equals FlowLog's generic engine" do
-    check all(%{program: program, inputs: inputs} <- Generate.program(), max_runs: runs(60)) do
-      reference = Answers.reference(program, inputs, check: false)
-      flowlog = Engines.flowlog(program, inputs, timeout: 30_000)
-
-      assert reference == flowlog,
-             """
-             #{Emit.emit(program)}
-             inputs: #{inspect(inputs, limit: :infinity)}
-             reference: #{inspect(reference, limit: :infinity)}
-             flowlog: #{inspect(flowlog, limit: :infinity)}
-             """
     end
   end
 end

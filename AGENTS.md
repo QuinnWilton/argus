@@ -135,11 +135,11 @@ output merely to make a failure disappear.
   tree (`Argus.Dl.root/0`); nothing there is edited by hand.
   `mix argus.flowlog solve PROGRAM FACTS_DIR` runs a program over a facts
   directory, a shipped one by its path in that tree (`analyses/blocking.dl`).
-- `test/herbrand/plan_pins.exs` pins FlowLog's plan of every program. A rule
+- `test/argus/herbrand/plan_pins.exs` pins FlowLog's plan of every program. A rule
   respelled without changing its meaning leaves it alone, and so does a
   declaration moved (a program's inputs and outputs are pinned in a fixed
   order); record it again
-  (`HERBRAND_RECORD_PLANS=1 mix test test/herbrand/plan_pins_test.exs`) for a
+  (`HERBRAND_RECORD_PLANS=1 mix test test/argus/herbrand/plan_pins_test.exs`) for a
   change that means to move a plan, and review which programs moved.
 - `lib/argus/flowlog/` and `native/flowlog/`: the engine toolchain. The tool
   (`argus-flowlog-tool`) inspects and generates programs; the engine host speaks

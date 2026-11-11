@@ -692,14 +692,14 @@ defmodule Herbrand.Dl.PrinterTest do
   end
 
   test "the module name is the prefix and the path's parts" do
-    assert Printer.module_name(Argus.Rules, "clientlib/calls.dl") == Argus.Rules.Clientlib.Calls
+    assert Printer.module_name(MyApp.Rules, "clientlib/calls.dl") == MyApp.Rules.Clientlib.Calls
 
-    assert Printer.module_name(Argus.Rules, "analyses/shutdown/cleanup.dl") ==
-             Argus.Rules.Analyses.Shutdown.Cleanup
+    assert Printer.module_name(MyApp.Rules, "analyses/shutdown/cleanup.dl") ==
+             MyApp.Rules.Analyses.Shutdown.Cleanup
 
-    assert Printer.module_name(Argus.Rules, "base.dl") == Argus.Rules.Base
+    assert Printer.module_name(MyApp.Rules, "base.dl") == MyApp.Rules.Base
 
-    assert Printer.module_name(Argus.Rules, "points_to_field_insensitive.dl") ==
-             Argus.Rules.PointsToFieldInsensitive
+    assert Printer.module_name(MyApp.Rules, "points_to_field_insensitive.dl") ==
+             MyApp.Rules.PointsToFieldInsensitive
   end
 end

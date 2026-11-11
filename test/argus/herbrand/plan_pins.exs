@@ -2,7 +2,7 @@
 # (`Herbrand.Test.Plan.digest/1`). A plan is the dataflow a program
 # runs as, whatever its text: a change here is a change in what a
 # program computes, or a FlowLog that plans differently. Recorded by
-# `HERBRAND_RECORD_PLANS=1 mix test test/herbrand/plan_pins_test.exs`;
+# `HERBRAND_RECORD_PLANS=1 mix test test/argus/herbrand/plan_pins_test.exs`;
 # do not edit.
 %{
   "analyses/blocking.dl" => "4ad695002dc80e1e63a609efbca3ca9c3289ad6c0a475b8b7537a76db53e388b",

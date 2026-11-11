@@ -8,7 +8,7 @@ defmodule Herbrand.PlanPinsTest do
   text written by a different emitter), and it moves when a rule means
   something else. The order a program declares its inputs and outputs
   in is in the plan and decides no row, so a pin is taken with them in
-  a fixed order (`Herbrand.Test.Plan.ordered/1`). `test/herbrand/plan_pins.exs` holds one digest of it
+  a fixed order (`Herbrand.Test.Plan.ordered/1`). `test/argus/herbrand/plan_pins.exs` holds one digest of it
   for each program, so a change to how the rules are written or emitted
   is held to the plans recorded before it.
 
@@ -18,7 +18,7 @@ defmodule Herbrand.PlanPinsTest do
   and an upgrade of FlowLog that plans differently both need the pins
   recorded again:
 
-      HERBRAND_RECORD_PLANS=1 mix test test/herbrand/plan_pins_test.exs
+      HERBRAND_RECORD_PLANS=1 mix test test/argus/herbrand/plan_pins_test.exs
 
   The diff of the pins file names the programs that moved: review it as
   the list of programs whose rows may have.
