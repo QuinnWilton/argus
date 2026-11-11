@@ -1,0 +1,128 @@
+// Rules in Souffle's dialect, one group for each row of
+// `docs/herbrand/porting-from-souffle.md`. `Herbrand.Test.PortingRules`
+// spells each relation in Herbrand so that it keeps the rows Souffle 2.5
+// answers here (64-bit words), and `souffle/` holds those rows for the
+// facts in `in/`.
+
+.decl e(k: symbol, v: number)
+.input e
+.decl t(s: symbol)
+.input t
+.decl a(s: symbol)
+.input a
+.decl p(x: number, y: number)
+.input p
+.decl tag(s: symbol)
+.input tag
+
+// A count and a sum range over rows: `_` is a variable like any other.
+.decl count_rows(k: symbol, n: number)
+.output count_rows
+count_rows(k, n) :- e(k, _), n = count : { e(k, _) }.
+.decl sum_rows(n: number)
+.output sum_rows
+sum_rows(n) :- n = sum v : { e(_, v) }.
+.decl one_row(k: symbol)
+.output one_row
+one_row(k) :- e(k, _), 1 = count : { e(k, _) }.
+
+// A string's length and its slices count bytes.
+.decl length(s: symbol, n: number)
+.output length
+length(s, n) :- t(s), n = strlen(s).
+.decl slice(s: symbol, u: symbol)
+.output slice
+slice(s, u) :- t(s), strlen(s) >= 2, u = substr(s, 1, 2).
+
+// A slice from past the end is the empty string.
+.decl past(s: symbol, u: symbol)
+.output past
+past(s, u) :- a(s), u = substr(s, 2, 3).
+
+// Division truncates toward zero and a remainder has its dividend's sign.
+.decl quotient(x: number, y: number, q: number, r: number)
+.output quotient
+quotient(x, y, q, r) :- p(x, y), y != 0, q = x / y, r = x % y.
+.decl guarded(x: number, y: number, q: number)
+.output guarded
+guarded(x, y, q) :- p(x, y), q = x / max(y, 1).
+
+// Bits, and a shift past 32 of them.
+.decl bits(x: number, y: number, both: number, either: number, flipped: number, shifted: number)
+.output bits
+bits(x, y, x band y, x bor y, bnot x, x bshl 2) :- p(x, y).
+.decl wide(v: number)
+.output wide
+wide(v) :- p(x, _), x = 12, v = 1 bshl (x + 28).
+
+// Text read as a number, where it is one.
+.decl parsed(s: symbol, n: number)
+.output parsed
+parsed(s, n) :- a(s), match("-?[0-9]+", s), n = to_number(s).
+
+// `cat` of any number of parts.
+.decl joined(s: symbol, u: symbol)
+.output joined
+joined(s, u) :- a(s), u = cat(s, "/", to_string(strlen(s)), "!").
+
+// Strings order by their bytes.
+.decl ordered(s: symbol, u: symbol)
+.output ordered
+ordered(s, u) :- t(s), t(u), s < u.
+
+// The least and the greatest of several numbers.
+.decl clamp(x: number, y: number, lo: number, hi: number)
+.output clamp
+clamp(x, y, min(x, y), max(x, y, 3)) :- p(x, y).
+
+// Ranges: upward, downward, and inside an expression.
+.decl upto(x: number, v: number)
+.output upto
+upto(x, v) :- p(x, _), x >= 0, x < 8, v = range(0, x).
+.decl down(v: number)
+.output down
+down(v) :- v = range(3, -2).
+.decl powers(v: number)
+.output powers
+powers(v) :- v = 1 bshl range(1, 4).
+
+// Numbers through floats.
+.decl halves(x: number, h: number)
+.output halves
+halves(x, h) :- p(x, _), h = to_number(to_float(x) / 2.0).
+.decl tenfold(s: symbol, n: number)
+.output tenfold
+tenfold(s, n) :- a(s), match("-?[0-9]+", s), n = to_number(to_float(s) * 10.0).
+
+// Inline relations: one that needs its reader, one that reads it, and
+// one read by a negation.
+.decl big(v: number) inline
+big(v) :- v > 4.
+.decl heavy(k: symbol) inline
+heavy(k) :- e(k, v), big(v).
+.decl heavy_keys(k: symbol)
+.output heavy_keys
+heavy_keys(k) :- e(k, _), heavy(k).
+// Souffle writes a negated inline relation in only where its rule names
+// no variable of its own.
+.decl holds(k: symbol, v: number) inline
+holds(k, v) :- e(k, v).
+.decl light(k: symbol)
+.output light
+light(k) :- e(k, _), !holds(k, 9).
+
+// Subsumption: a row gives way to one of its key with a later `last`.
+.decl next(k: symbol, v: number, w: number)
+next(k, v, w) :- e(k, v), e(k, w), w > v, w = min u : { e(k, u), u > v }.
+.decl chain(k: symbol, last: number, text: symbol)
+.output chain
+chain(k, v, to_string(v)) :- e(k, v), v = min w : { e(k, w) }.
+chain(k, w, cat(text, "/", to_string(w))) :- chain(k, v, text), next(k, v, w).
+chain(k, earlier, part) <= chain(k, later, whole) :- earlier < later.
+
+// The same where two rows of a key share the greatest `last`: neither
+// gives way.
+.decl best(k: symbol, v: number, s: symbol)
+.output best
+best(k, v, s) :- e(k, v), tag(s).
+best(k, v, s) <= best(k, w, u) :- v < w.
