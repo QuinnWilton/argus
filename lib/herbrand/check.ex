@@ -85,7 +85,9 @@ defmodule Herbrand.Check do
       rule; `H131` an inline relation that reads itself through inline
       relations alone; `H132` an inline relation that a negation or an
       aggregate reads, which reads it as a relation, and a rule of
-      which leaves a variable to its reader. A rule that reads an
+      which leaves a variable to its reader (a negation of a relation
+      whose rules only test their head's variables is read as those
+      tests failing, and is not refused). A rule that reads an
       inline relation is checked with the relation's rules written in
       (`Herbrand.Pass.Inline`), and a fault that makes is at the atom
       that reads the relation.
@@ -1524,7 +1526,10 @@ defmodule Herbrand.Check do
 
       notes = [
         "`#{name}` is read by a negation or an aggregate, which reads an inline relation " <>
-          "as a relation of its own: each of its rules binds every variable itself"
+          "as a relation of its own: each of its rules binds every variable itself",
+        "only a negation of an inline relation of tests is read without computing it: " <>
+          "every rule of the relation only compares and matches its head's variables " <>
+          "(no atom, no aggregate), and the negated atom gives every column a value (no `_`)"
       ]
 
       fault

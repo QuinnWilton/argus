@@ -42,15 +42,35 @@ defmodule Herbrand.Pass.Inline do
   # for each choice among them. A rule whose head holds a constant where
   # the atom holds another is no rule of the reader at all.
   #
+  # ## A negated test
+  #
+  # An inline relation whose rules only test what they are given (each
+  # body comparisons and string tests of the head's variables, `or` and
+  # `not` among them, and no atom) is a predicate, and its negation is
+  # one too: `not p(x)` holds where no rule of `p` does, which is every
+  # rule failing, each by some test of its own failing. So with
+  #
+  #     relation unresolved(name: symbol), inline: true
+  #     rule unresolved(n), do: n = "dynamic"
+  #     rule unresolved(n), do: match("via:.*", n)
+  #
+  # the literal `not unresolved(m)` is written as `m != "dynamic"` and
+  # `not match("via:.*", m)`. A rule of several tests fails in as many
+  # ways, and the reader is a rule for each choice of one way a rule.
+  # A comparison's negation is the opposite comparison, which is exact
+  # for every type: floats order totally (`docs/herbrand/semantics.md`).
+  # The atom gives every column a value (no `_`): a test of a column
+  # nothing names would ask whether any value passes.
+  #
   # ## What is not written in
   #
-  # A negated atom, and an atom of an aggregate, test whether rows exist,
-  # and a rule's body written in their place would say something else
-  # where it names variables of its own. Such a reader reads the relation
-  # as a relation: the pass keeps it, without `inline:`, with its own
-  # rules (their inline atoms written in). `Herbrand.Check` holds a
-  # relation read so to stand alone, every variable of its heads bound
-  # by its bodies (`H132`).
+  # Any other negated atom, and an atom of an aggregate, test whether
+  # rows exist, and a rule's body written in their place would say
+  # something else where it names variables of its own. Such a reader
+  # reads the relation as a relation: the pass keeps it, without
+  # `inline:`, with its own rules (their inline atoms written in).
+  # `Herbrand.Check` holds a relation read so to stand alone, every
+  # variable of its heads bound by its bodies (`H132`).
   #
   # Every other inline relation is gone from the lowered program, with
   # its rules and facts.
@@ -72,10 +92,17 @@ defmodule Herbrand.Pass.Inline do
 
   @typedoc """
   The inline relations of a program, by key: each one's rules, a rule
-  as its head's arguments and its body (a fact has no body), and
-  whether some reader reads it as a relation.
+  as its head's arguments and its body (a fact has no body), whether
+  some reader reads it as a relation, and whether its rules only test
+  what they are given, so that a negation of it is written in too.
   """
-  @type env :: %{String.t() => %{rules: [{[IR.expr()], [IR.literal()]}], kept?: boolean()}}
+  @type env :: %{
+          String.t() => %{
+            rules: [{[IR.expr()], [IR.literal()]}],
+            kept?: boolean(),
+            test?: boolean()
+          }
+        }
 
   @impl true
   def feature, do: :inline
@@ -205,22 +232,106 @@ defmodule Herbrand.Pass.Inline do
           acc
       end)
 
-    tested = tested(statements, inline)
+    tests = for {key, rules} <- rules, Enum.all?(rules, &test?/1), into: %{}, do: {key, true}
+    tested = tested(statements, inline, tests)
 
     Map.new(rules, fn {key, rules} ->
-      {key, %{rules: Enum.reverse(rules), kept?: is_map_key(tested, key)}}
+      {key,
+       %{
+         rules: Enum.reverse(rules),
+         kept?: is_map_key(tested, key),
+         test?: is_map_key(tests, key)
+       }}
     end)
   end
 
-  # The inline relations some negated atom or some aggregate reads.
-  defp tested(statements, inline) do
+  # The inline relations read as relations: by an aggregate, or by a
+  # negated atom that is not a negated test written in.
+  defp tested(statements, inline, tests) do
     for %IR.Rule{heads: heads, body: body} <- statements,
-        {how, name} <- IR.body_references(body) ++ IR.head_references(heads),
-        how != :positive,
+        name <- as_relation(body, tests) ++ aggregated(heads),
         is_map_key(inline, key(name)),
         into: %{},
         do: {key(name), true}
   end
+
+  # The relations a body reads other than by a positive atom, less the
+  # negated tests (`negated_test?/2`).
+  defp as_relation(body, tests) do
+    Enum.flat_map(body, fn
+      %IR.Atom{args: args} ->
+        args |> IR.values() |> Enum.flat_map(&aggregate_reads/1)
+
+      %IR.Not{literal: %IR.Atom{relation: name, args: args}} = negation ->
+        if(negated_test?(negation, tests, :tests), do: [], else: [name]) ++
+          (args |> IR.values() |> Enum.flat_map(&aggregate_reads/1))
+
+      %IR.Not{literal: literal} ->
+        as_relation([literal], tests)
+
+      %IR.Or{alternatives: alternatives} ->
+        Enum.flat_map(alternatives, &as_relation(&1, tests))
+
+      %{left: left, right: right} ->
+        aggregate_reads(left) ++ aggregate_reads(right)
+    end)
+  end
+
+  defp aggregated(heads),
+    do:
+      for(
+        %IR.Atom{args: args} <- heads,
+        arg <- IR.values(args),
+        name <- aggregate_reads(arg),
+        do: name
+      )
+
+  # Every relation an aggregate inside a value reads, however.
+  defp aggregate_reads(%IR.Aggregate{target: target, body: body}) do
+    if(target, do: aggregate_reads(target), else: []) ++
+      for({_how, name} <- IR.body_references(body), do: name)
+  end
+
+  defp aggregate_reads(value), do: value |> IR.parts() |> Enum.flat_map(&aggregate_reads/1)
+
+  # Whether a negated atom is of a relation of tests and gives every
+  # column a value.
+  defp negated_test?(%IR.Not{literal: %IR.Atom{relation: name, args: args}}, tests, :tests),
+    do: is_map_key(tests, key(name)) and not Enum.any?(IR.values(args), &blank?/1)
+
+  defp blank?(%IR.Wildcard{}), do: true
+  defp blank?(%IR.Aggregate{}), do: false
+  defp blank?(value), do: value |> IR.parts() |> Enum.any?(&blank?/1)
+
+  # Whether a rule only tests what its head is given: no atom, no
+  # aggregate, and no variable but the head's own.
+  defp test?({head, body}) do
+    given = for %IR.Var{name: name} <- head, into: %{}, do: {name, true}
+
+    Enum.all?(head, &tested_value?(&1, given)) and Enum.all?(body, &test_literal?(&1, given))
+  end
+
+  defp test_literal?(%IR.Compare{left: left, right: right}, given),
+    do: tested_value?(left, given) and tested_value?(right, given)
+
+  defp test_literal?(%IR.StringConstraint{left: left, right: right}, given),
+    do: tested_value?(left, given) and tested_value?(right, given)
+
+  defp test_literal?(%IR.Not{literal: %IR.Atom{}}, _given), do: false
+  defp test_literal?(%IR.Not{literal: literal}, given), do: test_literal?(literal, given)
+
+  defp test_literal?(%IR.Or{alternatives: alternatives}, given),
+    do: Enum.all?(alternatives, fn all -> Enum.all?(all, &test_literal?(&1, given)) end)
+
+  defp test_literal?(%IR.Atom{}, _given), do: false
+
+  defp tested_value?(%IR.Var{name: name}, given), do: is_map_key(given, name)
+  defp tested_value?(%IR.Wildcard{}, _given), do: false
+  defp tested_value?(%IR.Aggregate{}, _given), do: false
+  defp tested_value?(%IR.Call{name: "range"}, _given), do: false
+
+  defp tested_value?(value, given),
+    do: value |> IR.parts() |> Enum.all?(&tested_value?(&1, given))
 
   @doc """
   The inline relations each inline relation's rules read, by key: what
@@ -240,14 +351,32 @@ defmodule Herbrand.Pass.Inline do
     end)
   end
 
-  @doc "Whether a body reads an inline relation with a positive atom, at any depth of `or`."
+  @doc """
+  Whether a body reads an inline relation in a way that is written in:
+  with a positive atom, or with a negated atom of a relation of tests
+  (`negated_test?/2`), at any depth of `or`.
+  """
   @spec reads?([IR.literal()], env()) :: boolean()
   def reads?(body, env) do
     Enum.any?(body, fn
       %IR.Atom{relation: name} -> is_map_key(env, key(name))
+      %IR.Not{literal: %IR.Atom{}} = negation -> negated_test?(negation, env)
       %IR.Or{alternatives: alternatives} -> Enum.any?(alternatives, &reads?(&1, env))
       _other -> false
     end)
+  end
+
+  @doc """
+  Whether a negated atom is one the pass writes in: of an inline
+  relation whose rules only test what they are given, with a value in
+  every column.
+  """
+  @spec negated_test?(IR.Not.t(), env()) :: boolean()
+  def negated_test?(%IR.Not{literal: %IR.Atom{relation: name}} = negation, %{} = env) do
+    case env[key(name)] do
+      %{test?: true} -> negated_test?(negation, %{key(name) => true}, :tests)
+      _other -> false
+    end
   end
 
   # ---------------------------------------------------------------------------
@@ -322,7 +451,55 @@ defmodule Herbrand.Pass.Inline do
     end
   end
 
+  # A negated test: every rule of the relation fails, each by one of
+  # the tests it comes to for these arguments failing.
+  defp literal(
+         %IR.Not{literal: %IR.Atom{relation: name, args: args}} = negation,
+         path,
+         _f,
+         env,
+         state
+       ) do
+    if negated_test?(negation, env) do
+      %{rules: rules} = env[key(name)]
+
+      {alternatives, state} =
+        Enum.reduce(rules, {[[]], state}, fn {head, body}, {acc, state} ->
+          case instance(args, head, body, state) do
+            # A rule that cannot hold for these arguments fails of itself.
+            {:never, state} ->
+              {acc, state}
+
+            {literals, state} ->
+              {for(so_far <- acc, failing <- fails(literals), do: so_far ++ failing), state}
+          end
+        end)
+
+      {Enum.map(alternatives, fn all -> Enum.map(all, &{&1, path}) end), state}
+    else
+      {[[{negation, path}]], state}
+    end
+  end
+
   defp literal(other, path, _fixed, _env, state), do: {[[{other, path}]], state}
+
+  # The ways a conjunction of tests fails: one of its tests does. A
+  # conjunction of no test holds, and fails in no way.
+  defp fails(literals), do: Enum.flat_map(literals, &negated/1)
+
+  # The ways a test fails, each a conjunction.
+  @opposite %{eq: :ne, ne: :eq, lt: :ge, ge: :lt, gt: :le, le: :gt}
+
+  defp negated(%IR.Compare{op: op} = compare), do: [[%{compare | op: Map.fetch!(@opposite, op)}]]
+  defp negated(%IR.StringConstraint{} = constraint), do: [[%IR.Not{literal: constraint}]]
+  defp negated(%IR.Not{literal: literal}), do: [[literal]]
+
+  # A disjunction fails where each of its alternatives does.
+  defp negated(%IR.Or{alternatives: alternatives}) do
+    Enum.reduce(alternatives, [[]], fn alternative, acc ->
+      for so_far <- acc, failing <- fails(alternative), do: so_far ++ failing
+    end)
+  end
 
   # One rule of an inline relation as the literals an atom of it stands
   # for: the equalities that hold its head to the atom's arguments, and

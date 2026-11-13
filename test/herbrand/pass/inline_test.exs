@@ -215,6 +215,147 @@ defmodule Herbrand.Pass.InlineTest do
            """
   end
 
+  describe "a negated relation of tests" do
+    test "is each of its rules failing, a comparison by its opposite" do
+      assert lowered(
+               """
+               .decl odd(x: number)
+               odd(x) :- x % 2 = 1.
+               odd(7).
+               .decl o(x: number, y: number)
+               .output o
+               o(x, y) :- e(x, y), z = y + 1, !odd(x), !odd(z).
+               """,
+               ["odd"]
+             ) == """
+             .decl o(x: number, y: number)
+             .output o
+
+             o(x, y) :-
+               e(x, y),
+               z = y + 1,
+               x % 2 != 1,
+               x != 7,
+               z % 2 != 1,
+               z != 7.
+             """
+    end
+
+    test "is a rule of the reader for each way its rules fail together" do
+      text =
+        lowered(
+          """
+          .decl mid(x: number, y: number)
+          mid(x, y) :- x < y, y < 10.
+          mid(x, y) :- (x = 0 ; x = y).
+          .decl o(x: number, y: number)
+          .output o
+          o(x, y) :- e(x, y), !mid(x, y).
+          """,
+          ["mid"]
+        )
+
+      # The first rule fails by either test; the second where both of
+      # its alternatives fail.
+      assert text == """
+             .decl o(x: number, y: number)
+             .output o
+
+             o(x, y) :-
+               e(x, y),
+               x >= y,
+               x != 0,
+               x != y.
+
+             o(x, y) :-
+               e(x, y),
+               y >= 10,
+               x != 0,
+               x != y.
+             """
+    end
+
+    test "that holds of everything makes no rule of its reader, and one of nothing no test" do
+      text =
+        lowered(
+          """
+          .decl any(x: number)
+          any(x) :- x = x.
+          any(x) :- x < 3.
+          .decl three(x: number)
+          three(3).
+          .decl o(x: number)
+          .output o
+          o(x) :- e(x, _), !three(4).
+          .decl p(x: number)
+          .output p
+          p(x) :- e(x, _).
+          .decl q(x: number)
+          .output q
+          q(x) :- e(x, _), !any(x).
+          """,
+          ["any", "three"]
+        )
+
+      assert text =~ "o(x) :-\n  e(x, _).\n"
+      assert text =~ "q(x) :-\n  e(x, _),\n  x != x,\n  x >= 3.\n"
+    end
+
+    test "with a column given no value, or a rule that reads an atom, is read as a relation" do
+      text =
+        lowered(
+          """
+          .decl under(x: number, y: number)
+          under(x, y) :- e(x, y), x < y.
+          .decl o(x: number)
+          .output o
+          o(x) :- e(x, _), !under(x, _).
+          """,
+          ["under"]
+        )
+
+      assert text =~ ".decl under(x: number, y: number)\n"
+      assert text =~ "!under(x, _)"
+    end
+
+    test "and the relation itself split a relation in two, as the reference engine reads them" do
+      program =
+        Conformance.mark(
+          Answers.parse(
+            @inputs <>
+              """
+              .decl near(x: number, y: number)
+              near(x, y) :- x - y < 2, y - x < 2.
+              near(x, y) :- (x = 0 ; y = 0), x != y.
+              .decl is(x: number, y: number)
+              .output is
+              is(x, y) :- e(x, y), near(x, y).
+              .decl isnt(x: number, y: number)
+              .output isnt
+              isnt(x, y) :- e(x, y), !near(x, y).
+              """
+          ),
+          inline: ["near"]
+        )
+
+      rows = for x <- -3..3, y <- -3..3, do: [x, y]
+      assert {:ok, %{"is" => is, "isnt" => isnt}} = Answers.reference(program, %{"e" => rows})
+      assert Enum.sort(is ++ isnt) == rows
+      assert is -- isnt == is
+
+      # What the rules say of each pair, worked out here.
+      near? = fn [x, y] -> (x - y < 2 and y - x < 2) or ((x == 0 or y == 0) and x != y) end
+      assert is == Enum.filter(rows, near?)
+
+      # The lowered program, which holds no inline relation, says the same.
+      lowered = Pass.lower(program, :flowlog)
+      assert Pass.used(lowered) == []
+
+      assert Answers.reference(lowered, %{"e" => rows}) ==
+               Answers.reference(program, %{"e" => rows})
+    end
+  end
+
   test "the lowering for FlowLog writes inline relations in before it lowers a range" do
     program =
       Conformance.mark(

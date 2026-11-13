@@ -175,9 +175,19 @@ atom holds nothing equal: that column of the head is not read.
 - <a id="inline.strata"></a>An inline relation is in no stratum. A reader reads what the inline
   relation's rules read, in the way they read it: a negation there is a
   negation of the reader's.
-- <a id="inline.tested"></a>A negated atom and an atom of an aggregate ask whether rows exist, and
-  read an inline relation as the relation its rules derive, computed as any
-  other. Its rules then bind every variable themselves (`H132`).
+- <a id="inline.negated"></a>An inline relation whose rules only test what they are given is a
+  predicate: each rule's body is comparisons and string tests of its head's
+  variables, with `or` and `not` among them, and holds no atom and no
+  aggregate. A negated atom of one that gives every column a value (no `_`)
+  holds where no rule of the relation holds of those values, and is read so,
+  with nothing computed: `not small(x)` with `small(x) :- x < 3.` is `x >= 3`.
+  A rule fails where one of its tests fails, so the negation of a relation of
+  several rules, or of a rule of several tests, means the same as the rules
+  it is written out as (`Herbrand.Pass.Inline`).
+- <a id="inline.tested"></a>Any other negated atom, and an atom of an aggregate, ask whether rows
+  exist, and read an inline relation as the relation its rules derive,
+  computed as any other. Its rules then bind every variable themselves
+  (`H132`).
 - <a id="inline.refused"></a>An inline relation has no rows to be given, written, limited or chosen
   among: it is no input and no output, has no limit, no lattice or witness
   column and no preference, and has a rule (`H130`). It does not read itself,

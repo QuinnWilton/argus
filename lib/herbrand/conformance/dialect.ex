@@ -366,20 +366,57 @@ defmodule Herbrand.Conformance.Dialect do
         inline: ["src"]
       ),
       c(
-        "an inline relation a negation reads has rules that stand alone",
+        "a negated inline relation of tests holds where none of its rules does",
+        ~w[inline.negated],
+        [:inline, :negation],
+        @numbers <>
+          """
+          .decl odd_or_small(x: number)
+          odd_or_small(x) :- x < 3.
+          odd_or_small(x) :- x % 2 = 1, x != 7.
+          odd_or_small(9).
+          .decl o(x: number)
+          .output o
+          o(x) :- n(x), !odd_or_small(x).
+          .decl p(x: number)
+          .output p
+          p(x) :- n(x), odd_or_small(x).
+          """,
+        %{"n" => [[1], [2], [4], [5], [7], [8], [9], [10]]},
+        {:ok, %{"o" => [[4], [7], [8], [10]], "p" => [[1], [2], [5], [9]]}},
+        inline: ["odd_or_small"]
+      ),
+      c(
+        "a negated inline relation whose rule reads an atom has rules that stand alone",
         ~w[inline.tested],
         [:inline, :negation],
         @numbers <>
           """
-          .decl small(x: number)
-          small(x) :- x < 3.
+          .decl below(x: number)
+          below(x) :- n(y), x < y.
           .decl o(x: number)
           .output o
-          o(x) :- n(x), !small(x).
+          o(x) :- n(x), !below(x).
           """,
         %{"n" => [[1]]},
         {:rejected, "H132"},
-        inline: ["small"]
+        inline: ["below"]
+      ),
+      c(
+        "a negated inline relation of tests is given a value in every column",
+        ~w[inline.negated inline.tested],
+        [:inline, :negation],
+        @numbers <>
+          """
+          .decl under(x: number, y: number)
+          under(x, y) :- x < y.
+          .decl o(x: number)
+          .output o
+          o(x) :- n(x), !under(x, _).
+          """,
+        %{"n" => [[1]]},
+        {:rejected, "H132"},
+        inline: ["under"]
       ),
       c(
         "an inline relation is no output",

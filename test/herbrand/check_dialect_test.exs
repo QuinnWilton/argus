@@ -90,11 +90,33 @@ defmodule Herbrand.CheckDialectTest do
        relation out(x: number)
        output out
 
-       rule small(x), do: x < 3
+       rule small(x) do
+         n(y)
+         x < y
+       end
 
        rule out(x) do
          n(x)
          not small(x)
+       end
+     end
+     """},
+    {"a negated inline relation of tests with a column no value is given", "InlineNegatedBlank",
+     """
+     defmodule Herbrand.CheckDialectTest.InlineNegatedBlank do
+       use Herbrand.Rules
+
+       relation n(x: number), mode: :mutable
+       input n
+       relation under(x: number, y: number), inline: true
+       relation out(x: number)
+       output out
+
+       rule under(x, y), do: x < y
+
+       rule out(x) do
+         n(x)
+         not under(x, _)
        end
      end
      """},
@@ -196,6 +218,9 @@ defmodule Herbrand.CheckDialectTest do
     "InlineNegated" =>
       {"H132", 10, "a rule of the inline relation `small` does not stand alone",
        "is read by a negation or an aggregate"},
+    "InlineNegatedBlank" =>
+      {"H132", 10, "a rule of the inline relation `under` does not stand alone",
+       "gives every column a value"},
     "InlineReader" => {"H030", 12, "the head's variable `y` is bound by no literal", "binds"},
     "InlineTyped" => {"H015", 12, "a `number` is compared with a `symbol`", "never equal"},
     "RangeReserved" =>
