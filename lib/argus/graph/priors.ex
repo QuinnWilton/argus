@@ -10,7 +10,8 @@ defmodule Argus.Graph.Priors do
   run without priors.
 
   With priors on, the questions read the program's relations through
-  the graph (`Argus.Graph.Relations.rows/3`), ask the model (or, in
+  the graph (`Argus.Graph.Relations.rows/3`, and a stage's output for
+  the ones a stage derives), ask the model (or, in
   `:cached_only` mode, only the cache), and the rows go in as text: an
   unchanged answer sets an equal value and advances nothing, and a warm
   run repeats no request. A cassette named in the options is imported
@@ -45,7 +46,7 @@ defmodule Argus.Graph.Priors do
 
     facts =
       Argus.Priors.relations_read()
-      |> Map.new(&{&1, Relations.rows(db, program, &1)})
+      |> Map.new(&{&1, rows(db, program, &1)})
       |> Argus.Facts.decode()
 
     {rows, stats} =
@@ -62,6 +63,26 @@ defmodule Argus.Graph.Priors do
       text = rows |> Map.get(relation, []) |> Argus.Tsv.encode() |> IO.iodata_to_binary()
       :ok = Input.set(db, :priors, {program, relation}, text)
     end)
+  end
+
+  # A relation a question reads: the program's facts, or what a stage
+  # derives from them (a call the tables of stage 0 name). A stage that
+  # failed has no rows, and the analyses degrade with it.
+  defp rows(db, program, relation) do
+    case Argus.Staged.stage_of(Atom.to_string(relation)) do
+      {:ok, stage} ->
+        file = Atom.to_string(relation) <> ".facts"
+
+        with {:ok, %{outputs: outputs}} <- Roux.Runtime.query(db, :stage, {program, stage}),
+             {:ok, %{} = read} <- Argus.Graph.Solve.read_outputs(db, outputs, [file]) do
+          Map.get(read, Atom.to_string(relation), [])
+        else
+          _failed -> []
+        end
+
+      :error ->
+        Relations.rows(db, program, relation)
+    end
   end
 
   # Offline, a live run asks the cache alone. The rows are this run's

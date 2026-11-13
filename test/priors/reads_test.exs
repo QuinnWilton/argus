@@ -6,13 +6,7 @@ defmodule Argus.Priors.Questions.ReadsTest do
   alias Argus.Test.Fixtures.Taint
 
   defp facts(mods) do
-    {:ok, facts} =
-      Argus.Pipeline.extract(mods,
-        format: :typed,
-        extractors: [Argus.Extractors.ApiCalls, Argus.Extractors.OTP]
-      )
-
-    facts
+    Argus.Test.Calls.typed(mods, [Argus.Extractors.OTP])
   end
 
   test "subjects are the sink-holding functions that are not request entries" do

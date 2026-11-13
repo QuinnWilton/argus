@@ -53,7 +53,8 @@ defmodule Argus.Analyses.Startup do
   def extractors,
     do: [
       Argus.Extractors.OTP,
-      Argus.Extractors.ApiCalls,
+      Argus.Extractors.Arguments,
+      Argus.Extractors.CallVerdicts,
       Argus.Extractors.Supervision,
       Argus.Extractors.CallbackTag,
       Argus.Extractors.CallArgs,

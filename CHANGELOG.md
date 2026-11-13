@@ -5,6 +5,47 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- The calls argus knows by name are tables of facts, and what they mean of a
+  call is rules. `Argus.Extractors.ApiCalls` and `Argus.Extractors.Sockets` are
+  gone. In their place `Argus.Extractors.Arguments` writes what each call is
+  handed and nothing about what is interesting: `arg_term`, `arg_param`,
+  `arg_result` and `arg_cells` for every argument of every call, `apply_site`,
+  the terms taken apart (`term_element`, `term_size`, `term_tail`, `term_fun`,
+  `atom_name`, `integer_text`) and a closure's captured parameters
+  (`closure_param`, `closure_param_origin`). The tables are the facts of
+  `Argus.Rules.Clientlib.ApiTables` and `Argus.Rules.Clientlib.SocketTables`,
+  which a package extends by stating facts of the same relations, and stage 0
+  joins the two (`Argus.Rules.Clientlib.ApiCalls`,
+  `Argus.Rules.Clientlib.SocketCalls`). The relations the two extractors wrote
+  keep their names, columns and rows, and are now outputs of stage 0, not
+  facts: `sync_call`, `sync_call_timeout`, `sync_call_site`, `async_cast`,
+  `async_cast_site`, `supervisor_call`, `unsafe_atom_creation`,
+  `unsafe_deserialization`, `unsafe_decompression`, `code_execution`,
+  `rpc_call`, `rpc_target`, `rpc_timeout_param`, `rpc_arity`, `rpc_callee`,
+  `rpc_mfa_param`, `global_register`, `global_operation`, `node_operation`,
+  `distributed_store_operation`, `socket_active`, `socket_options_arg` and
+  `socket_wait`. A facts directory read by a program of your own needs stage 0
+  derived before it reads one of them (`Argus.Analysis.derive_stage0/2`), and
+  an `extractors:` list that named either extractor names
+  `Argus.Extractors.Arguments` and `Argus.Extractors.CallVerdicts` instead. A
+  directory built by hand that states one of these relations itself keeps what
+  it states: `Argus.Analysis.run_rules/3` derives only the stage's relations
+  the directory has no file for (`derive_stage0/2` with `keep: true`).
+  Three things differ:
+  - Where one of these relations says `dynamic` or leaves a value unknown, the
+    `imprecision` row it recorded is a row of `call_imprecision`, which stage 0
+    publishes with the same columns. The coverage analysis reads both.
+  - `socket_options_arg` has a row only where the last deciding element of the
+    list is an `:active` entry of a known value. The extractor also wrote a
+    `dynamic` row for a list ending in an unknown part, in a function that
+    held an `:active` literal anywhere; no rule read such a row as anything.
+  - Two verdicts stay host code and are facts of their own
+    (`Argus.Extractors.CallVerdicts`): `command_static`, a `System.cmd` whose
+    program its arguments cannot turn into code, and `node_list_arg`, which
+    nodes a `:global` node list names.
+  Host code asks the tables through `Argus.Apis`, generated from the same
+  facts (`sink?/1`, `atom_sink?/1`, `process_call_kind/1`, `element_call/1`),
+  and the command walk is `Argus.Extractor.Commands`.
 - `Argus.FlowLog.solve/3` runs a Herbrand program on FlowLog in one call and
   answers as the program was written, in the shape
   `Herbrand.Reference.solve/3` answers in: `{:ok, rows}` with every output's

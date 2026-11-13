@@ -1,6 +1,7 @@
 defmodule Argus.Rules.Stage0 do
   @moduledoc """
-  Stage 0 — the shared derived call graph.
+  Stage 0 — the shared derived call graph, and the calls argus knows by
+  name.
 
   Every analysis walks `call_edge`. This program derives it once from the
   bytecode, and the analyses take the result as facts (the relations are
@@ -164,4 +165,37 @@ defmodule Argus.Rules.Stage0 do
   rule fun_built(f, g), do: closure_def(f, g)
 
   output fun_built, file: "fun_built.facts"
+
+  # The calls argus knows by name: every call joined with the tables of
+  # calls, its arguments read off the argument facts.
+  include Argus.Rules.Layer2
+  include Argus.Rules.Clientlib.ApiCalls
+
+  output sync_call, file: "sync_call.facts"
+  output sync_call_timeout, file: "sync_call_timeout.facts"
+  output sync_call_site, file: "sync_call_site.facts"
+  output async_cast, file: "async_cast.facts"
+  output async_cast_site, file: "async_cast_site.facts"
+  output supervisor_call, file: "supervisor_call.facts"
+  output unsafe_atom_creation, file: "unsafe_atom_creation.facts"
+  output unsafe_deserialization, file: "unsafe_deserialization.facts"
+  output unsafe_decompression, file: "unsafe_decompression.facts"
+  output code_execution, file: "code_execution.facts"
+  output rpc_call, file: "rpc_call.facts"
+  output rpc_target, file: "rpc_target.facts"
+  output rpc_timeout_param, file: "rpc_timeout_param.facts"
+  output rpc_arity, file: "rpc_arity.facts"
+  output rpc_callee, file: "rpc_callee.facts"
+  output rpc_mfa_param, file: "rpc_mfa_param.facts"
+  output global_register, file: "global_register.facts"
+  output global_operation, file: "global_operation.facts"
+  output node_operation, file: "node_operation.facts"
+  output distributed_store_operation, file: "distributed_store_operation.facts"
+  output call_imprecision, file: "call_imprecision.facts"
+
+  include Argus.Rules.Clientlib.SocketCalls
+
+  output socket_active, file: "socket_active.facts"
+  output socket_options_arg, file: "socket_options_arg.facts"
+  output socket_wait, file: "socket_wait.facts"
 end

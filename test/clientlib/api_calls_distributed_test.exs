@@ -1,7 +1,7 @@
-defmodule Argus.Extractors.ApiCalls.DistributedTest do
+defmodule Argus.Clientlib.ApiCalls.DistributedTest do
   use ExUnit.Case, async: true
 
-  alias Argus.Extractors.ApiCalls
+  alias Argus.Test.Calls
 
   defp disassemble(mod) do
     {:ok, data} = BeamSpy.BeamFile.disassemble(to_string(:code.which(mod)))
@@ -14,7 +14,7 @@ defmodule Argus.Extractors.ApiCalls.DistributedTest do
   defp sites(mod, relation) do
     mod
     |> disassemble()
-    |> ApiCalls.extract()
+    |> Calls.facts()
     |> Map.get(relation, [])
     |> Enum.map(fn [id, func | rest] ->
       assert id =~ ~r/^#{Regex.escape(func)}#\d+$/
@@ -64,8 +64,7 @@ defmodule Argus.Extractors.ApiCalls.DistributedTest do
       end
       """)
 
-    {:ok, data} = Argus.Pipeline.Disassemble.disassemble_path(bin)
-    facts = ApiCalls.extract(data)
+    facts = Calls.facts(bin)
     short = fn func -> func |> String.split(":") |> List.last() end
 
     %{
@@ -220,7 +219,7 @@ defmodule Argus.Extractors.ApiCalls.DistributedTest do
 
   describe "extract/1 — :global node lists" do
     setup do
-      facts = ApiCalls.extract(disassemble(Argus.Test.Fixtures.GlobalNodes.Shapes))
+      facts = Calls.facts(disassemble(Argus.Test.Fixtures.GlobalNodes.Shapes))
 
       nodes =
         for [_id, func, op, _retries, nodes] <- facts[:global_operation],

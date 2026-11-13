@@ -1,0 +1,94 @@
+defmodule Argus.ApisTest do
+  @moduledoc """
+  The host's questions of the tables of calls (`Argus.Apis`) are
+  answered from the facts the rules read
+  (`Argus.Rules.Clientlib.ApiTables`): every fact is answered, and
+  nothing else is.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Argus.Apis
+
+  # A table's facts as `{module, function, arity}` with the rest of the
+  # columns, read as `Argus.Apis` reads them.
+  defp facts(relation) do
+    for %Herbrand.IR.Fact{relation: ^relation, args: args} <-
+          Argus.Rules.Clientlib.ApiTables.__herbrand__(:ir).statements do
+      [mod, name, arity | rest] = Enum.map(args, & &1.value)
+
+      module =
+        case mod do
+          ":" <> erlang -> String.to_atom(erlang)
+          elixir -> Module.concat([elixir])
+        end
+
+      {{module, String.to_atom(name), arity}, rest}
+    end
+  end
+
+  # An arity of -1 in a table is every arity: asked here at two.
+  defp concrete({mod, name, -1}), do: [{mod, name, 1}, {mod, name, 7}]
+  defp concrete(call), do: [call]
+
+  test "every sink of the sink tables is a sink, and of its own kind" do
+    for relation <- ~w(atom_creation_api deserialization_api decompression_api code_execution_api),
+        {call, _rest} <- facts(relation),
+        call <- concrete(call) do
+      assert Apis.sink?(call), inspect(call)
+      assert Apis.atom_sink?(call) == (relation == "atom_creation_api")
+      assert Apis.deserialization_sink?(call) == (relation == "deserialization_api")
+    end
+
+    refute Apis.sink?({String, :to_existing_atom, 1})
+    refute Apis.sink?({:erlang, :binary_to_term, 3})
+    refute Apis.atom_sink?({GenServer, :call, 2})
+  end
+
+  test "an element sink is a sink whose row reads no argument" do
+    for {call, ["options"]} <- facts("deserialization_api"), call <- concrete(call) do
+      refute Apis.element_sink?(call)
+    end
+
+    for {call, [unless]} <- facts("code_execution_api") do
+      assert Apis.element_sink?(call) == (unless == "always"), inspect(call)
+      assert Apis.command_call?(call) == (unless == "static_command"), inspect(call)
+    end
+
+    assert Apis.element_sink?({String, :to_atom, 1})
+    assert Apis.element_sink?({Plug.Crypto, :non_executable_binary_to_term, 2})
+  end
+
+  test "a synchronous call is :call and a cast :cast, but for multi_call" do
+    for {{_mod, name, _arity} = call, _rest} <- facts("sync_call_api") do
+      expected = if name == :multi_call, do: nil, else: :call
+      assert Apis.process_call_kind(call) == expected, inspect(call)
+    end
+
+    for {call, _rest} <- facts("async_cast_api") do
+      assert Apis.process_call_kind(call) == :cast
+    end
+
+    assert Apis.process_call_kind({GenServer, :start_link, 3}) == nil
+  end
+
+  test "a higher-order call answers where its collection and its fun sit" do
+    for {call, [collection, fun]} <- facts("element_call_api") do
+      assert Apis.element_call(call) == {:ok, {collection, fun}}
+    end
+
+    assert Apis.element_call({Enum, :map, 2}) == {:ok, {0, 1}}
+    assert Apis.element_call({:lists, :foldl, 3}) == {:ok, {2, 0}}
+    assert Apis.element_call({Enum, :count, 1}) == :error
+  end
+
+  test "a :global operation answers where its node list sits, when it takes one" do
+    for {call, [_operation, _retries, _default, nodes, _nodes_default]} <-
+          facts("global_operation_api") do
+      assert Apis.node_list_position(call) == if(nodes >= 0, do: nodes)
+    end
+
+    assert Apis.node_list_position({:global, :trans, 4}) == 2
+    assert Apis.node_list_position({:global, :sync, 0}) == nil
+  end
+end

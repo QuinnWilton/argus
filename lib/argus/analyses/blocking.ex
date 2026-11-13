@@ -71,7 +71,8 @@ defmodule Argus.Analyses.Blocking do
   def extractors,
     do: [
       Argus.Extractors.OTP,
-      Argus.Extractors.ApiCalls,
+      Argus.Extractors.Arguments,
+      Argus.Extractors.CallVerdicts,
       Argus.Extractors.CallbackTag,
       # The clause of a handle_call/3, or of a guarded dispatcher, each
       # call runs in: a chain follows the clause a request enters.
@@ -94,7 +95,6 @@ defmodule Argus.Analyses.Blocking do
       # and processes.dl in the points-to stage).
       Argus.Extractors.GenStatem,
       # Socket calls and how long they wait (unbounded_wait's "socket").
-      Argus.Extractors.Sockets,
       # A handle_call/3 that returns {:noreply, _} answers later
       # (callback_return, clientlib/replies.dl): no immediate answer.
       Argus.Extractors.Reply,

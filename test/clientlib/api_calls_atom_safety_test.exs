@@ -1,7 +1,7 @@
-defmodule Argus.Extractors.ApiCalls.AtomSafetyTest do
+defmodule Argus.Clientlib.ApiCalls.AtomSafetyTest do
   use ExUnit.Case, async: true
 
-  alias Argus.Extractors.ApiCalls
+  alias Argus.Test.Calls
   alias Argus.Test.Fixtures, as: F
 
   # A relation's rows for a module, by function: the instruction id is
@@ -11,7 +11,7 @@ defmodule Argus.Extractors.ApiCalls.AtomSafetyTest do
     {:ok, data} = BeamSpy.BeamFile.disassemble(to_string(:code.which(mod)))
 
     data
-    |> ApiCalls.extract()
+    |> Calls.facts()
     |> Map.get(relation, [])
     |> Enum.map(fn [id, func | rest] ->
       assert id =~ ~r/^#{Regex.escape(func)}#\d+$/

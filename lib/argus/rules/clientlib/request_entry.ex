@@ -86,7 +86,7 @@ defmodule Argus.Rules.Clientlib.RequestEntry do
 
   # A process that opens a raw TCP/UDP/SSL socket in an active mode receives the peer's
   # bytes in its handle_info/2. That entry reads socket_active, so it lives in
-  # request_socket.dl, included only by analyses that register the Sockets extractor.
+  # request_socket.dl, included only by analyses that register the argument extractors.
 
   # Treat background-job arguments as potentially untrusted: user-facing code may enqueue
   # them through storage.

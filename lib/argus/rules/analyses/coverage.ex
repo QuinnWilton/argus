@@ -24,6 +24,11 @@ defmodule Argus.Rules.Analyses.Coverage do
     imprecision(category: c, func: f, relation: r, reason: why)
   end
 
+  # The relations stage 0 derives record theirs beside them.
+  rule imprecision_event(category: c, func: f, relation: r, reason: why) do
+    call_imprecision(category: c, func: f, relation: r, reason: why)
+  end
+
   # Coverage gaps. Each detection rule identifies a recognized shape the extractor could
   # not resolve; its coverage_ relation exposes the report.
 

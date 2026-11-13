@@ -156,7 +156,8 @@ defmodule Argus.Analyses.Races do
       # a fill of one each racer returns is not both racers' answer.
       Argus.Extractors.Purity,
       # :global.trans, whose closures a cluster lock serializes.
-      Argus.Extractors.ApiCalls,
+      Argus.Extractors.Arguments,
+      Argus.Extractors.CallVerdicts,
       # The processes a spawn, a task or an agent starts: entries of their
       # own for RunsConcurrently (clientlib/concurrency.dl).
       Argus.Extractors.TermFlow,

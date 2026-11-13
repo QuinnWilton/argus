@@ -10,16 +10,21 @@ defmodule Argus.Graph.Extraction do
 
   @doc """
   The extractors the graph runs over every module: every built-in
-  analysis's (coverage's too), the call-argument extractor every
-  analysis reads through, and the resource extractors planchette's
-  supervision tree reads. One extraction serves every solve.
+  analysis's (coverage's too), the call-argument extractors every
+  analysis reads through and the rules of stage 0 read, and the resource
+  extractors planchette's supervision tree reads. One extraction serves every solve.
   """
   @spec extractors() :: [module()]
   def extractors do
     analysis_extractors =
       Enum.flat_map(Argus.Analysis.builtin_analysis_modules(), & &1.extractors())
 
-    ([Argus.Extractors.CallArgs, Argus.Extractors.ETS, Argus.Extractors.ApiCalls] ++
+    ([
+       Argus.Extractors.Arguments,
+       Argus.Extractors.CallArgs,
+       Argus.Extractors.CallVerdicts,
+       Argus.Extractors.ETS
+     ] ++
        analysis_extractors)
     |> Enum.uniq()
     |> Enum.sort()

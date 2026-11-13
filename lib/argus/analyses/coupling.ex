@@ -51,7 +51,8 @@ defmodule Argus.Analyses.Coupling do
       Argus.Extractors.ProcessRegistry,
       Argus.Extractors.Supervision,
       Argus.Extractors.OTP,
-      Argus.Extractors.ApiCalls,
+      Argus.Extractors.Arguments,
+      Argus.Extractors.CallVerdicts,
       Argus.Extractors.Reply,
       # `sync_call` is partly derived through call_arg and call_arg_forward:
       # a target forwarded through a wrapper.

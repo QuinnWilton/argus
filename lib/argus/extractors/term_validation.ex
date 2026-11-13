@@ -12,7 +12,7 @@ defmodule Argus.Extractors.TermValidation do
 
   It also says what the bytes a decoder decodes are, by exact identity
   (`Argus.Extractors.SecurityValues.identity_at/3`): `decoded_bytes_value`
-  names, at each decoding call (`ApiCalls.deserialization_sink?/1`), the
+  names, at each decoding call (`Argus.Apis.deserialization_sink?/1`), the
   function's parameter they are or the remote call whose result they are
   projected from, with the projection's path (`tuple:1/map:"blob"`). Where they
   are a parameter, the same is said at each local call of that function in the
@@ -23,10 +23,10 @@ defmodule Argus.Extractors.TermValidation do
 
   @behaviour Argus.Extractor
 
+  alias Argus.Apis
   alias Argus.Extractor.CallSites
   alias Argus.Extractor.Helpers
   alias Argus.Extractor.Terms
-  alias Argus.Extractors.ApiCalls
   alias Argus.Extractors.SecurityValues
   alias Argus.Extractors.TermValidation.Proof
   alias Argus.Instr.Reaching
@@ -77,7 +77,7 @@ defmodule Argus.Extractors.TermValidation do
   # ── What the decoded bytes are ───────────────────────────────────────
 
   defp emit_bytes_values(facts, data, sites) do
-    decoders = Enum.filter(sites, &(&1.remote? and ApiCalls.deserialization_sink?(&1.mfa)))
+    decoders = Enum.filter(sites, &(&1.remote? and Apis.deserialization_sink?(&1.mfa)))
 
     decoded =
       for site <- decoders,

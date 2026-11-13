@@ -48,8 +48,8 @@ defmodule Argus.Extractors.Dependence do
     lost update; one whose write only runs because of the read, with a
     value from elsewhere, may be a refill both racers agree on.
   - `sink_reads(site, func, arg_pos, kind, source)` — what argument
-    `arg_pos` of the sink call at `site` (`Argus.Extractors.ApiCalls.
-    sink_mfas/0`: atom creation, deserialization, code execution) is made
+    `arg_pos` of the sink call at `site` (`Argus.Apis.sink?/1`: atom
+    creation, deserialization, code execution) is made
     of, by data alone. The runtime's calls on the way carry their
     arguments through, where ParamFlow's `sink_arg_derived` follows only
     the propagators it lists: `String.to_atom(Macro.underscore(name))` is
@@ -115,6 +115,7 @@ defmodule Argus.Extractors.Dependence do
 
   @behaviour Argus.Extractor
 
+  alias Argus.Apis
   alias Argus.Cfg.Function, as: CfgFunction
   alias Argus.EffectModel
   alias Argus.Extractor.CallSites
@@ -122,7 +123,6 @@ defmodule Argus.Extractors.Dependence do
   alias Argus.Extractor.Resolve
   alias Argus.Extractor.Runtime
   alias Argus.Extractor.ValueFlow
-  alias Argus.Extractors.ApiCalls
   alias Argus.Extractors.ETS
   alias Argus.Extractors.Mnesia
   alias Argus.Extractors.ParamFlow.Counters
@@ -220,7 +220,7 @@ defmodule Argus.Extractors.Dependence do
       calls: calls,
       element_sinks:
         module_data
-        |> ApiCalls.element_sink_sites()
+        |> Apis.element_sink_sites()
         |> Enum.reduce(%{}, fn %{func_id: f, idx: idx, element: reg}, acc ->
           Map.update(acc, f, %{idx => reg}, &Map.put(&1, idx, reg))
         end),
@@ -692,7 +692,7 @@ defmodule Argus.Extractors.Dependence do
 
         facts =
           facts
-          |> emit_sink_reads(remote? and ApiCalls.sink?(mfa), idx, arity, inputs, ctx)
+          |> emit_sink_reads(remote? and Apis.sink?(mfa), idx, arity, inputs, ctx)
           |> emit_element_sink_reads(Map.get(ctx.index.element_sinks, idx), idx, inputs, ctx)
 
         cond do

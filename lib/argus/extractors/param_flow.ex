@@ -18,7 +18,7 @@ defmodule Argus.Extractors.ParamFlow do
     `arity - env_len + i`, so a captured variable flows into the closure
     body the same way an argument flows into a callee.
   - `sink_arg_derived(id, func, arg_pos, param_pos)` — the same, at a sink
-    call site (`Argus.Extractors.ApiCalls.sink_mfas/0`), keyed on the site
+    call site (`Argus.Apis.sink?/1`), keyed on the site
     because the finding anchors there.
   - `call_arg_param(id, func, arg_pos, param_pos)` — the same provenance
     at every concrete local or remote call site, preserving invocation
@@ -60,14 +60,14 @@ defmodule Argus.Extractors.ParamFlow do
     literal shell or interpreter arguments that are literal on every
     path, or hands `mix` a literal task that runs no code, once the
     module's local helpers and a private function's callers are read
-    (`Argus.Extractors.ApiCalls.fixed_command?/3` over
+    (`Argus.Extractor.Commands.fixed_command?/3` over
     `Argus.Extractor.Argv.module/1`), where the function's body alone,
     all `code_execution` sees, could not show it.
   - `command_data_args(id, func)` — the `System.cmd` call at `id` runs a
     literal shell with `-c` and a literal script that hands the arguments
     after it to its commands as data, never as code, on every path the
     module's local helpers and a private function's callers show
-    (`Argus.Extractors.ApiCalls.inert_script?/3`,
+    (`Argus.Extractor.Commands.inert_script?/3`,
     `Argus.Extractor.ShellScript`): `sh -c 'kill -0 "$1"' sh pid` runs
     `kill`, whatever `pid` holds.
   - `sink_copy(id, func, first)` — the sink call at `id` repeats `first`,
@@ -113,13 +113,14 @@ defmodule Argus.Extractors.ParamFlow do
 
   @behaviour Argus.Extractor
 
+  alias Argus.Apis
   alias Argus.Cfg.Function, as: CfgFunction
   alias Argus.Extractor.Argv
   alias Argus.Extractor.CallSites
+  alias Argus.Extractor.Commands
   alias Argus.Extractor.Helpers
   alias Argus.Extractor.Resolve
   alias Argus.Extractor.ValueFlow
-  alias Argus.Extractors.ApiCalls
   alias Argus.Extractors.ParamFlow.Bounded
   alias Argus.Extractors.ParamFlow.Cookies
   alias Argus.Extractors.ParamFlow.Counters
@@ -462,7 +463,7 @@ defmodule Argus.Extractors.ParamFlow do
         id = InstrId.mint(func_id, idx)
         site_inputs = inputs_at(inputs, func_id, idx)
         callee = InstrId.func_id(mod, fun, arity)
-        sink? = ApiCalls.sink?(mfa)
+        sink? = Apis.sink?(mfa)
 
         acc =
           Enum.reduce(0..(arity - 1)//1, acc, fn pos, inner ->
@@ -496,7 +497,7 @@ defmodule Argus.Extractors.ParamFlow do
       end)
 
     # A sink a higher-order call runs on each element takes the collection's data.
-    Enum.reduce(ApiCalls.element_sink_sites(module_data), facts, fn site, acc ->
+    Enum.reduce(Apis.element_sink_sites(module_data), facts, fn site, acc ->
       {:x, n} = site.element
       derived = Map.get(inputs_at(inputs, site.func_id, site.idx), "x#{n}", MapSet.new())
       emit_sink_arg(acc, [InstrId.mint(site.func_id, site.idx), site.func_id, "0"], derived)
@@ -591,8 +592,8 @@ defmodule Argus.Extractors.ParamFlow do
     sinks =
       module_data
       |> CallSites.for_module()
-      |> Enum.filter(&ApiCalls.sink?(&1.mfa))
-      |> Enum.concat(ApiCalls.element_sink_sites(module_data))
+      |> Enum.filter(&Apis.sink?(&1.mfa))
+      |> Enum.concat(Apis.element_sink_sites(module_data))
       |> Enum.group_by(& &1.func_id)
 
     # A function returning only when its argument is one of a set, raising
@@ -613,7 +614,7 @@ defmodule Argus.Extractors.ParamFlow do
           correlated =
             for %{idx: idx, mfa: mfa} = site <- sites,
                 not Map.has_key?(site, :element),
-                ApiCalls.atom_sink?(mfa),
+                Apis.atom_sink?(mfa),
                 not Map.has_key?(Map.get(bounds, idx, %{}), {:x, 0}),
                 do: idx
 
@@ -628,7 +629,7 @@ defmodule Argus.Extractors.ParamFlow do
 
           for %{idx: idx, mfa: mfa} = site <- sites,
               {pos, bound} <- arg_bounds(site, Map.get(bounds, idx, %{})),
-              not match?({:atoms, _}, bound) or ApiCalls.atom_sink?(mfa),
+              not match?({:atoms, _}, bound) or Apis.atom_sink?(mfa),
               reduce: acc do
             inner ->
               add_fact(inner, :sink_arg_bounded, [
@@ -671,7 +672,7 @@ defmodule Argus.Extractors.ParamFlow do
             do: add_fact(acc, :command_fixed, row),
             else: acc
 
-        if ApiCalls.inert_script?(ctx, scope, key),
+        if Commands.inert_script?(ctx, scope, key),
           do: add_fact(acc, :command_data_args, row),
           else: acc
     end
@@ -679,7 +680,7 @@ defmodule Argus.Extractors.ParamFlow do
 
   defp fixed_across_module?(ctx, scope, key) do
     {local, self} = Argv.function(ctx.instrs)
-    not ApiCalls.fixed_command?(ctx, local, self) and ApiCalls.fixed_command?(ctx, scope, key)
+    not Commands.fixed_command?(ctx, local, self) and Commands.fixed_command?(ctx, scope, key)
   end
 
   # A successful list-to-atom conversion rejects non-character elements. Keep
@@ -732,7 +733,7 @@ defmodule Argus.Extractors.ParamFlow do
 
     module_data
     |> CallSites.for_module()
-    |> Enum.filter(&ApiCalls.sink?(&1.mfa))
+    |> Enum.filter(&Apis.sink?(&1.mfa))
     |> Enum.group_by(fn %{func_id: f, idx: idx, mfa: mfa} ->
       {f, mfa, line_before(Map.fetch!(tuples, f), idx, line_table)}
     end)

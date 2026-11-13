@@ -96,4 +96,175 @@ defmodule Argus.Rules.Staged.Stage0 do
   without reading closure_def, and as stable as call_edge.
   """
   relation fun_built(caller: func_id, fun: func_id), shared: true
+
+  # The calls argus knows by name (`Argus.Rules.Clientlib.ApiCalls`,
+  # `Argus.Rules.Clientlib.SocketCalls`): what each is, read off the
+  # tables of calls and the argument facts.
+
+  @doc "GenServer.call target detected in code."
+  relation sync_call(caller_func: func_id, callee_mod: symbol), shared: true
+
+  @doc "GenServer.call timeout value at call site."
+  relation sync_call_timeout(caller_func: func_id, callee_mod: symbol, timeout_ms: int64),
+    shared: true
+
+  @doc """
+  A synchronous call's target and timeout at one site. Unlike function-level `sync_call_timeout`, preserves which dependency has that timeout.
+
+  """
+  relation sync_call_site(
+             id: instr_id,
+             caller_func: func_id,
+             callee_mod: symbol,
+             timeout_ms: int64
+           ),
+           shared: true
+
+  @doc "GenServer.cast target detected in code."
+  relation async_cast(caller_func: func_id, callee_mod: symbol), shared: true
+
+  @doc """
+  A cast's target at one site. Joins `call_tag` to associate the target and message of the same cast.
+
+  """
+  relation async_cast_site(id: instr_id, caller_func: func_id, callee_mod: symbol), shared: true
+
+  @doc """
+  A synchronous supervisor management call, with the target resolved from its first argument. These calls wait on the supervisor; starting a child waits for init, and terminating one waits for shutdown.
+
+  """
+  relation supervisor_call(
+             id: instr_id,
+             func: func_id,
+             api: symbol,
+             operation: symbol,
+             target: symbol
+           ),
+           shared: true
+
+  @doc "Unsafe atom creation from dynamic input."
+  relation unsafe_atom_creation(id: instr_id, func: func_id, api: symbol), shared: true
+
+  @doc "Binary-to-term deserialization call with safety classification."
+  relation unsafe_deserialization(id: instr_id, func: func_id, api: symbol, safety: symbol),
+    shared: true
+
+  @doc """
+  A decompression call returning its entire output without a size bound: `:zlib.gunzip/1`, `unzip/1`, `uncompress/1`, or `inflate/2,3`. Excludes bounded-chunk APIs `safeInflate/2` and `inflateChunk/1,2`.
+
+  """
+  relation unsafe_decompression(id: instr_id, func: func_id, api: symbol, data_pos: number),
+    shared: true
+
+  @doc "Dynamic code execution or OS command call."
+  relation code_execution(id: instr_id, func: func_id, api: symbol), shared: true
+
+  @doc """
+  A remote call that waits for an answer, with its timeout. Includes multicalls and collection of earlier asynchronous requests via yield or receive-response APIs.
+
+  """
+  relation rpc_call(id: instr_id, func: func_id, variant: symbol, timeout: int64), shared: true
+
+  @doc """
+  The remote module and function of an `rpc_call`. Response-collection sites such as yield or receive-response use `dynamic` because another site initiated the request.
+
+  """
+  relation rpc_target(id: instr_id, target: symbol), shared: true
+
+  @doc """
+  An `rpc_call` whose timeout is a function parameter on every path. Its timeout column is 0 (unknown); `infinity_arg` identifies callers passing `:infinity`.
+
+  """
+  relation rpc_timeout_param(id: instr_id, param: number), shared: true
+
+  @doc """
+  The RPC argument-list length when the complete list is known on every path. Distinguishes remote function arities, which may have different timeout behavior.
+
+  """
+  relation rpc_arity(id: instr_id, arity: number), shared: true
+
+  @doc """
+  An RPC target in `function_def` MFA format, when module and function are literal and argument-list length is known on every path. List element values need not be known.
+
+  """
+  relation rpc_callee(id: instr_id, func: func_id, mod: symbol, callee: func_id), shared: true
+
+  @doc """
+  An RPC wrapper whose module, function, and argument list come from three consecutive parameters on every path. Captured variables are traced to the enclosing function's parameters; closures constructed at multiple sites are excluded.
+
+  """
+  relation rpc_mfa_param(id: instr_id, func: func_id, pos: number), shared: true
+
+  @doc """
+  A `:global.register_name` call. Arity 2 uses default conflict resolution; arity 3 supplies a resolver.
+
+  """
+  relation global_register(id: instr_id, func: func_id, name: symbol, arity: symbol), shared: true
+
+  @doc """
+  A `:global` synchronization operation. Retries are `0` for try-once, a positive count, or `infinity`; omitted retries default to `infinity`. Node scope is `local` for `[node()]`, `cluster` for connected-node lists or the default, and `unknown` when unresolved (`Argus.Extractor.Resolve.node_list/3`).
+
+  """
+  relation global_operation(
+             id: instr_id,
+             func: func_id,
+             operation: symbol,
+             retries: symbol,
+             nodes: symbol
+           ),
+           shared: true
+
+  @doc "Node or :net_kernel operation."
+  relation node_operation(id: instr_id, func: func_id, operation: symbol), shared: true
+
+  @doc "Mnesia distributed store operation. DETS is not one: a DETS table is a file on its own node."
+  relation distributed_store_operation(
+             id: instr_id,
+             func: func_id,
+             store: symbol,
+             operation: symbol
+           ),
+           shared: true
+
+  @doc """
+  A socket open or options call and its literal `:active` mode. Active sockets deliver data and close messages to their controlling process. Runtime-built options use `dynamic`.
+
+  """
+  relation socket_active(
+             id: instr_id,
+             func: func_id,
+             transport: symbol,
+             mode: symbol,
+             param: number
+           ),
+           shared: true
+
+  @doc """
+  A literal options argument containing `:active`, used to resolve a wrapper's `socket_active` mode `param`.
+
+  """
+  relation socket_options_arg(
+             id: instr_id,
+             caller: func_id,
+             callee: func_id,
+             pos: number,
+             mode: symbol
+           ),
+           shared: true
+
+  @doc """
+  A blocking socket receive, connect, or TLS handshake and its timeout. `:gen_tcp.connect/3` relies on the operating system's connect timeout.
+
+  """
+  relation socket_wait(id: instr_id, func: func_id, api: symbol, timeout: symbol, param: number),
+    shared: true
+
+  @doc """
+  A call whose argument a table of calls reads, where the argument could
+  not be read and the row says `dynamic` or leaves a value unknown:
+  `imprecision`'s rows for the relations stage 0 derives, with its
+  columns. The coverage analysis reads both.
+  """
+  relation call_imprecision(category: symbol, func: func_id, relation: symbol, reason: symbol),
+    shared: true
 end

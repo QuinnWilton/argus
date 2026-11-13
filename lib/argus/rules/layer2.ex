@@ -50,16 +50,47 @@ defmodule Argus.Rules.Layer2 do
   relation answers_call(func: func_id, site: instr_id, depth: number), mode: :mutable
   input answers_call
 
-  @doc "GenServer.cast target detected in code."
-  relation async_cast(caller_func: func_id, callee_mod: symbol), mode: :mutable
-  input async_cast
-
   @doc """
-  A cast's target at one site. Joins `call_tag` to associate the target and message of the same cast.
+  An `apply` instruction: a call whose module and function are values. Its arguments are positions 0 to `arity` - 1, the module is position `arity` and the function position `arity` + 1, each with the rows any argument has.
 
   """
-  relation async_cast_site(id: instr_id, caller_func: func_id, callee_mod: symbol), mode: :mutable
-  input async_cast_site
+  relation apply_site(id: instr_id, func: func_id, arity: number), mode: :mutable
+  input apply_site
+
+  @doc """
+  A call argument that is a list of the same number of elements on every path that reaches the call, whatever the elements are: a literal list, or cells the function conses onto a list of known length.
+
+  """
+  relation arg_cells(id: instr_id, pos: number, cells: number), mode: :mutable
+  input arg_cells
+
+  @doc """
+  A call argument that is the calling function's own parameter on every path that reaches the call, through copies.
+
+  """
+  relation arg_param(id: instr_id, pos: number, param: number), mode: :mutable
+  input arg_param
+
+  @doc """
+  A call argument that is the result of one earlier local or remote call of the same function on every path that reaches the call, through copies.
+
+  """
+  relation arg_result(id: instr_id, pos: number, call: instr_id), mode: :mutable
+  input arg_result
+
+  @doc """
+  A call argument that is one term on every path that reaches the call: a literal, or a tuple, list or map the function builds, whose parts no path agrees on are `unknown`. Every argument of every local and remote call, and of an `apply` (`apply_site`). An argument with no row here is no one term.
+
+  """
+  relation arg_term(id: instr_id, pos: number, kind: symbol, value: symbol), mode: :mutable
+  input arg_term
+
+  @doc """
+  The text of an atom an argument is: `inspect/1` spells `:run` and `Mod`, a function ID spells `run` and a module's name `Elixir.Mod`.
+
+  """
+  relation atom_name(atom: symbol, name: symbol), mode: :mutable
+  input atom_name
 
   @doc """
   Every start or spawn is followed on every returning path by a receive clause accepting its monitor's `:DOWN`, or any monitor's `:DOWN`. Other receive clauses and timeout arms do not qualify; raising paths are excluded. Establishes that started children cannot outlive the call.
@@ -465,6 +496,27 @@ defmodule Argus.Rules.Layer2 do
   relation clause_event(func: func_id, tag: symbol, type: symbol, content: symbol), mode: :mutable
   input clause_event
 
+  @doc """
+  A parameter of a closure that holds a captured variable, not an argument of the closure's caller. Only for a closure its module builds in one place.
+
+  """
+  relation closure_param(closure: func_id, param: number), mode: :mutable
+  input closure_param
+
+  @doc """
+  A captured variable that is, on every path to where the closure is built, a parameter of the function that builds it, or of the function that builds that one when it is a closure too.
+
+  """
+  relation closure_param_origin(
+             closure: func_id,
+             param: number,
+             holder: func_id,
+             holder_param: number
+           ),
+           mode: :mutable
+
+  input closure_param_origin
+
   @doc "Exact argument identity on every reaching path; a derived value is unknown here."
   relation code_arg_identity(
              id: instr_id,
@@ -480,10 +532,6 @@ defmodule Argus.Rules.Layer2 do
   @doc "Calls in a module containing a template compiler, retaining invocation identity."
   relation code_call(id: instr_id, func: func_id, callee: func_id), mode: :mutable
   input code_call
-
-  @doc "Dynamic code execution or OS command call."
-  relation code_execution(id: instr_id, func: func_id, api: symbol), mode: :mutable
-  input code_execution
 
   @doc """
   One deterministic necessary literal condition on a function parameter for reaching this call. The accepting edge covers all paths to this operation. -1 means no such proof. When several conditions hold, retaining one weakens precision; it never proves an additional exclusion.
@@ -511,6 +559,13 @@ defmodule Argus.Rules.Layer2 do
   """
   relation command_fixed(id: instr_id, func: func_id), mode: :mutable
   input command_fixed
+
+  @doc """
+  A `System.cmd` call whose own function shows that it runs a program its arguments cannot turn into code: a literal program that is no shell or interpreter, one handed arguments that are literal on every path, or `mix` with a literal task that runs no code its arguments name (`Argus.Extractor.Commands`). Such a call is no `code_execution`.
+
+  """
+  relation command_static(id: instr_id, func: func_id), mode: :mutable
+  input command_static
 
   @doc """
   A function comparing a term, or a tuple's first element, with the atom `:exit`: a `{:exit, reason}` clause (what `Task.yield/2` reports of a crashed task) or a `catch :exit, _`. Function-level: the compared value is not identified.
@@ -613,17 +668,6 @@ defmodule Argus.Rules.Layer2 do
            mode: :mutable
 
   input dictionary_put
-
-  @doc "Mnesia distributed store operation. DETS is not one: a DETS table is a file on its own node."
-  relation distributed_store_operation(
-             id: instr_id,
-             func: func_id,
-             store: symbol,
-             operation: symbol
-           ),
-           mode: :mutable
-
-  input distributed_store_operation
 
   @doc """
   An exported function the Docs chunk hides from the module's users: `@doc false`, `@impl true` without a `@doc`, or any function of a `@moduledoc false` module (`Argus.Extractors.Docs`). `unsafe_input.dl` does not count it as a way in for a caller's data. A beam without a Docs chunk hides nothing.
@@ -896,30 +940,6 @@ defmodule Argus.Rules.Layer2 do
   input gate_closed
 
   @doc """
-  A `:global` synchronization operation. Retries are `0` for try-once, a positive count, or `infinity`; omitted retries default to `infinity`. Node scope is `local` for `[node()]`, `cluster` for connected-node lists or the default, and `unknown` when unresolved (`Argus.Extractor.Resolve.node_list/3`).
-
-  """
-  relation global_operation(
-             id: instr_id,
-             func: func_id,
-             operation: symbol,
-             retries: symbol,
-             nodes: symbol
-           ),
-           mode: :mutable
-
-  input global_operation
-
-  @doc """
-  A `:global.register_name` call. Arity 2 uses default conflict resolution; arity 3 supplies a resolver.
-
-  """
-  relation global_register(id: instr_id, func: func_id, name: symbol, arity: symbol),
-    mode: :mutable
-
-  input global_register
-
-  @doc """
   A module's `handle_continue(tag, _)` clause. Paired with `init_continues_to` to identify continuation bodies reachable from init.
 
   """
@@ -1027,6 +1047,13 @@ defmodule Argus.Rules.Layer2 do
   """
   relation inspect_shows(mod: symbol, field: symbol), mode: :mutable
   input inspect_shows
+
+  @doc """
+  The value of an integer an argument holds, at any depth, for the ones of at most 64 bits (kind `int`).
+
+  """
+  relation integer_text(text: symbol, value: int64), mode: :mutable
+  input integer_text
 
   @doc """
   A send that is a tail call or is followed only by returns, with no intervening call, send, or receive. Identifies completion notifications. Functions containing `try` or `catch` are excluded (`Argus.Extractors.OTP`).
@@ -1201,9 +1228,12 @@ defmodule Argus.Rules.Layer2 do
   relation nil_use(id: instr_id, func: func_id, use: instr_id, fails: symbol), mode: :mutable
   input nil_use
 
-  @doc "Node or :net_kernel operation."
-  relation node_operation(id: instr_id, func: func_id, operation: symbol), mode: :mutable
-  input node_operation
+  @doc """
+  Which nodes a `:global` call's node-list argument names: `local` for a list of only the local node, `cluster` for one that holds the connected nodes, `unknown` for anything else (`Argus.Extractor.Resolve.node_list/3`).
+
+  """
+  relation node_list_arg(id: instr_id, pos: number, nodes: symbol), mode: :mutable
+  input node_list_arg
 
   @doc """
   The string an atom is made of at `id` is, on every reaching path, an option's value: the second element of a list's pair whose first element the function compares to literal atoms, or what a lookup in an option list (proplists, Keyword) answers under a literal atom key (`Argus.Extractors.OptionValues`).
@@ -1516,53 +1546,11 @@ defmodule Argus.Rules.Layer2 do
   input returns_reads
 
   @doc """
-  The RPC argument-list length when the complete list is known on every path. Distinguishes remote function arities, which may have different timeout behavior.
-
-  """
-  relation rpc_arity(id: instr_id, arity: number), mode: :mutable
-  input rpc_arity
-
-  @doc """
-  A remote call that waits for an answer, with its timeout. Includes multicalls and collection of earlier asynchronous requests via yield or receive-response APIs.
-
-  """
-  relation rpc_call(id: instr_id, func: func_id, variant: symbol, timeout: int64), mode: :mutable
-  input rpc_call
-
-  @doc """
-  An RPC target in `function_def` MFA format, when module and function are literal and argument-list length is known on every path. List element values need not be known.
-
-  """
-  relation rpc_callee(id: instr_id, func: func_id, mod: symbol, callee: func_id), mode: :mutable
-  input rpc_callee
-
-  @doc """
-  An RPC wrapper whose module, function, and argument list come from three consecutive parameters on every path. Captured variables are traced to the enclosing function's parameters; closures constructed at multiple sites are excluded.
-
-  """
-  relation rpc_mfa_param(id: instr_id, func: func_id, pos: number), mode: :mutable
-  input rpc_mfa_param
-
-  @doc """
   How an RPC result is used: compared with `:badrpc`, tested as a boolean, matched by shape, matched by wildcard, returned, or passed on unchecked. Shape matching in a function with a clause-less exit may raise on `{:badrpc, _}`; boolean tests treat that tuple as truthy.
 
   """
   relation rpc_result(id: instr_id, func: func_id, handling: symbol), mode: :mutable
   input rpc_result
-
-  @doc """
-  The remote module and function of an `rpc_call`. Response-collection sites such as yield or receive-response use `dynamic` because another site initiated the request.
-
-  """
-  relation rpc_target(id: instr_id, target: symbol), mode: :mutable
-  input rpc_target
-
-  @doc """
-  An `rpc_call` whose timeout is a function parameter on every path. Its timeout column is 0 (unknown); `infinity_arg` identifies callers passing `:infinity`.
-
-  """
-  relation rpc_timeout_param(id: instr_id, param: number), mode: :mutable
-  input rpc_timeout_param
 
   @doc """
   An Ecto field and its type from `__schema__/1,2`. Datalog rules do not read the type; `Argus.Priors.Questions.Sensitivity` uses it to classify the field.
@@ -1883,50 +1871,11 @@ defmodule Argus.Rules.Layer2 do
   input site_reads
 
   @doc """
-  A socket open or options call and its literal `:active` mode. Active sockets deliver data and close messages to their controlling process. Runtime-built options use `dynamic`.
-
-  """
-  relation socket_active(
-             id: instr_id,
-             func: func_id,
-             transport: symbol,
-             mode: symbol,
-             param: number
-           ),
-           mode: :mutable
-
-  input socket_active
-
-  @doc """
-  A literal options argument containing `:active`, used to resolve a wrapper's `socket_active` mode `param`.
-
-  """
-  relation socket_options_arg(
-             id: instr_id,
-             caller: func_id,
-             callee: func_id,
-             pos: number,
-             mode: symbol
-           ),
-           mode: :mutable
-
-  input socket_options_arg
-
-  @doc """
   An enabled socket transport from an endpoint's compiled `__sockets__/0`. Records only present, non-false transports, matching Phoenix.
 
   """
   relation socket_transport(endpoint: symbol, path: symbol, transport: symbol), mode: :mutable
   input socket_transport
-
-  @doc """
-  A blocking socket receive, connect, or TLS handshake and its timeout. `:gen_tcp.connect/3` relies on the operating system's connect timeout.
-
-  """
-  relation socket_wait(id: instr_id, func: func_id, api: symbol, timeout: symbol, param: number),
-    mode: :mutable
-
-  input socket_wait
 
   @doc """
   Normalized return claims from `@spec` (`Argus.Specs`): `can_fail`, `total`, `constant`, `no_return`, or `returns_pid`. Failure values include `{:error, _}`, `:error`, `nil`, `false`, `:undefined`, and `{:EXIT, _}`. A function may have several shapes; no row means unknown. Specs come from analyzed BEAMs or the code path, with `clientlib/specs.dl` preferring analyzed definitions. Rules use these unverified claims only to confirm or suppress findings.
@@ -2140,21 +2089,6 @@ defmodule Argus.Rules.Layer2 do
   input supervisor
 
   @doc """
-  A synchronous supervisor management call, with the target resolved from its first argument. These calls wait on the supervisor; starting a child waits for init, and terminating one waits for shutdown.
-
-  """
-  relation supervisor_call(
-             id: instr_id,
-             func: func_id,
-             api: symbol,
-             operation: symbol,
-             target: symbol
-           ),
-           mode: :mutable
-
-  input supervisor_call
-
-  @doc """
   A supervisor child specification. Shorthand forms use restart `own`, resolved from `child_spec_restart` or argument-dependent `child_spec_option`, unless `Supervisor.child_spec/2` overrides it.
 
   """
@@ -2204,30 +2138,6 @@ defmodule Argus.Rules.Layer2 do
   @doc "Anchor site of a supervisor's tree definition — positional."
   relation supervisor_site(mod: symbol, site: symbol), mode: :mutable
   input supervisor_site
-
-  @doc "GenServer.call target detected in code."
-  relation sync_call(caller_func: func_id, callee_mod: symbol), mode: :mutable
-  input sync_call
-
-  @doc """
-  A synchronous call's target and timeout at one site. Unlike function-level `sync_call_timeout`, preserves which dependency has that timeout.
-
-  """
-  relation sync_call_site(
-             id: instr_id,
-             caller_func: func_id,
-             callee_mod: symbol,
-             timeout_ms: int64
-           ),
-           mode: :mutable
-
-  input sync_call_site
-
-  @doc "GenServer.call timeout value at call site."
-  relation sync_call_timeout(caller_func: func_id, callee_mod: symbol, timeout_ms: int64),
-    mode: :mutable
-
-  input sync_call_timeout
 
   @doc """
   An ETS allocation represented as a `table` points-to source. Its reference or registered name flows through parameters, returns, fields, and server state.
@@ -2293,6 +2203,25 @@ defmodule Argus.Rules.Layer2 do
            mode: :mutable
 
   input term_allocation
+
+  @doc """
+  An element of a tuple or of a list an argument holds, at any depth. An improper list's elements are those before its tail (`term_tail`).
+
+  """
+  relation term_element(term: symbol, index: number, kind: symbol, value: symbol), mode: :mutable
+  input term_element
+
+  @doc "The function an external fun (`&Mod.fun/1`) an argument holds names."
+  relation term_fun(term: symbol, mod: symbol, name: symbol, arity: number), mode: :mutable
+  input term_fun
+
+  @doc "The number of elements of a tuple or a proper list an argument holds."
+  relation term_size(term: symbol, size: number), mode: :mutable
+  input term_size
+
+  @doc "What an improper list ends in, in place of the empty list."
+  relation term_tail(term: symbol, kind: symbol, value: symbol), mode: :mutable
+  input term_tail
 
   @doc """
   An object's base source. Fields absent from `term_update_overwrites` retain the source's values; a cons cell's base is its tail.
@@ -2490,25 +2419,6 @@ defmodule Argus.Rules.Layer2 do
     mode: :mutable
 
   input unmodeled_use
-
-  @doc "Unsafe atom creation from dynamic input."
-  relation unsafe_atom_creation(id: instr_id, func: func_id, api: symbol), mode: :mutable
-  input unsafe_atom_creation
-
-  @doc """
-  A decompression call returning its entire output without a size bound: `:zlib.gunzip/1`, `unzip/1`, `uncompress/1`, or `inflate/2,3`. Excludes bounded-chunk APIs `safeInflate/2` and `inflateChunk/1,2`.
-
-  """
-  relation unsafe_decompression(id: instr_id, func: func_id, api: symbol, data_pos: number),
-    mode: :mutable
-
-  input unsafe_decompression
-
-  @doc "Binary-to-term deserialization call with safety classification."
-  relation unsafe_deserialization(id: instr_id, func: func_id, api: symbol, safety: symbol),
-    mode: :mutable
-
-  input unsafe_deserialization
 
   @doc """
   A literal `trap_exit: false` process-flag call. Computed values, including restoration of an earlier flag value, use `trap_flag_unread` instead.

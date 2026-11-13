@@ -96,6 +96,7 @@ defmodule Argus.Schema do
     Argus.Schema.Distribution,
     Argus.Schema.GenStatem,
     Argus.Schema.CallValues,
+    Argus.Schema.Arguments,
     Argus.Schema.Processes,
     Argus.Schema.Dependence,
     Argus.Schema.Effects,

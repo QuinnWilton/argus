@@ -5,18 +5,11 @@ defmodule Argus.Priors.Questions.ProcessRoleTest do
   alias Argus.Test.Fixtures.{FacadeCaller, FacadeHelper, FacadeSupervisor}
 
   defp facts do
-    {:ok, facts} =
-      Argus.Pipeline.extract([FacadeSupervisor, FacadeCaller, FacadeHelper],
-        format: :typed,
-        extractors: [
-          Argus.Extractors.ApiCalls,
-          Argus.Extractors.OTP,
-          Argus.Extractors.Supervision,
-          Argus.Extractors.ProcessRegistry
-        ]
-      )
-
-    facts
+    Argus.Test.Calls.typed([FacadeSupervisor, FacadeCaller, FacadeHelper], [
+      Argus.Extractors.OTP,
+      Argus.Extractors.Supervision,
+      Argus.Extractors.ProcessRegistry
+    ])
   end
 
   test "subjects are the modules with a call but no callback loop" do

@@ -1,0 +1,439 @@
+defmodule Argus.Rules.Clientlib.ApiTables do
+  @moduledoc """
+  The calls into OTP and Elixir that argus knows by name, as facts: which
+  call is a synchronous call and where its server and timeout sit, which
+  creates atoms, which asks another node.
+
+  Each relation is a table a row can be added to: a package that knows
+  another library's calls states them as facts of these relations, and
+  the rules that read the tables (`Argus.Rules.Clientlib.ApiCalls`)
+  derive its rows as they derive these. Nothing else lists these calls.
+  The host code that asks whether a call is a sink (`Argus.Apis`) is
+  generated from the facts here when argus is compiled.
+
+  A module is spelled as `inspect/1` spells it (`"GenServer"`,
+  `":gen_server"`) and a function by its name, as `remote_call` spells
+  both. A position is 0-based, and -1 where the call has no such
+  argument.
+  """
+
+  use Herbrand.Rules, library: true
+
+  @doc """
+  A synchronous call to a process: the argument naming the server
+  (`multi_call(nodes, name, request, timeout)` names it second), the
+  argument holding the timeout, and the timeout a call of this arity
+  waits when it has no such argument (-1 for ever: a gen_statem client
+  that leaves the timeout out waits for ever).
+  """
+  relation sync_call_api(
+             mod: symbol,
+             name: symbol,
+             arity: number,
+             target: number,
+             timeout: number,
+             default: int64
+           )
+
+  facts sync_call_api: [
+          {"GenServer", "call", 2, 0, -1, 5000},
+          {":gen_server", "call", 2, 0, -1, 5000},
+          {"GenStage", "call", 2, 0, -1, 5000},
+          {"Agent", "get", 2, 0, -1, 5000},
+          {"Agent", "update", 2, 0, -1, 5000},
+          {"Agent", "get_and_update", 2, 0, -1, 5000},
+          {"Agent", "get", 4, 0, -1, 5000},
+          {"Agent", "update", 4, 0, -1, 5000},
+          {"Agent", "get_and_update", 4, 0, -1, 5000},
+          {":gen_statem", "call", 2, 0, -1, -1},
+          {"GenStateMachine", "call", 2, 0, -1, -1},
+          {"GenServer", "multi_call", 2, 0, -1, -1},
+          {"GenServer", "multi_call", 3, 1, -1, -1},
+          {"GenServer", "multi_call", 4, 1, 3, 0},
+          {":gen_server", "multi_call", 2, 0, -1, -1},
+          {":gen_server", "multi_call", 3, 1, -1, -1},
+          {":gen_server", "multi_call", 4, 1, 3, 0},
+          {"GenServer", "call", 3, 0, 2, 0},
+          {":gen_server", "call", 3, 0, 2, 0},
+          {":gen_statem", "call", 3, 0, 2, 0},
+          {"GenStateMachine", "call", 3, 0, 2, 0},
+          {"GenStage", "call", 3, 0, 2, 0},
+          {"Agent", "get", 3, 0, 2, 0},
+          {"Agent", "update", 3, 0, 2, 0},
+          {"Agent", "get_and_update", 3, 0, 2, 0},
+          {"Agent", "get", 5, 0, 4, 0},
+          {"Agent", "update", 5, 0, 4, 0},
+          {"Agent", "get_and_update", 5, 0, 4, 0}
+        ]
+
+  @doc "A cast to the process its first argument names."
+  relation async_cast_api(mod: symbol, name: symbol, arity: number)
+
+  facts async_cast_api: [
+          {"GenServer", "cast", 2},
+          {":gen_server", "cast", 2},
+          {":gen_statem", "cast", 2},
+          {"GenStateMachine", "cast", 2},
+          {"GenStage", "cast", 2}
+        ]
+
+  @doc """
+  A gen_event call to the event manager its first argument names, a
+  module atom or not at all: `relation` is `sync_call` for one that
+  waits for the handlers and `async_cast` for one that does not.
+  """
+  relation event_call_api(mod: symbol, name: symbol, arity: number, relation: symbol)
+
+  facts event_call_api: [
+          {":gen_event", "sync_notify", 2, "sync_call"},
+          {":gen_event", "call", 3, "sync_call"},
+          {":gen_event", "call", 4, "sync_call"},
+          {":gen_event", "notify", 2, "async_cast"}
+        ]
+
+  @doc """
+  A call that waits on the supervisor (or the server, for a stop) its
+  first argument names: each is a `GenServer.call` into it that names no
+  GenServer module. `start_child` waits for the child's `init/1`,
+  `terminate_child` for its whole shutdown.
+  """
+  relation supervisor_call_api(mod: symbol, name: symbol, arity: number)
+
+  facts supervisor_call_api: [
+          {"Supervisor", "start_child", 2},
+          {"Supervisor", "terminate_child", 2},
+          {"Supervisor", "restart_child", 2},
+          {"Supervisor", "delete_child", 2},
+          {"Supervisor", "which_children", 1},
+          {"Supervisor", "count_children", 1},
+          {"Supervisor", "stop", 1},
+          {"Supervisor", "stop", 2},
+          {"Supervisor", "stop", 3},
+          {"GenServer", "stop", 1},
+          {"GenServer", "stop", 2},
+          {"GenServer", "stop", 3},
+          {":gen_server", "stop", 1},
+          {":gen_server", "stop", 2},
+          {":gen_server", "stop", 3},
+          {"DynamicSupervisor", "start_child", 2},
+          {"DynamicSupervisor", "terminate_child", 2},
+          {"DynamicSupervisor", "which_children", 1},
+          {"DynamicSupervisor", "count_children", 1},
+          {"DynamicSupervisor", "stop", 1},
+          {"DynamicSupervisor", "stop", 2},
+          {"DynamicSupervisor", "stop", 3},
+          {"Task.Supervisor", "start_child", 2},
+          {"Task.Supervisor", "start_child", 3},
+          {"Task.Supervisor", "async", 2},
+          {"Task.Supervisor", "async", 3},
+          {"Task.Supervisor", "async", 4},
+          {"Task.Supervisor", "async_nolink", 2},
+          {"Task.Supervisor", "async_nolink", 3},
+          {"Task.Supervisor", "async_nolink", 4},
+          {"Task.Supervisor", "terminate_child", 2},
+          {"Task.Supervisor", "children", 1},
+          {"PartitionSupervisor", "which_children", 1},
+          {"PartitionSupervisor", "count_children", 1}
+        ]
+
+  @doc "A call that makes an atom of text: its risk is how many texts may reach it."
+  relation atom_creation_api(mod: symbol, name: symbol, arity: number)
+
+  facts atom_creation_api: [
+          {"String", "to_atom", 1},
+          {":erlang", "binary_to_atom", 1},
+          {":erlang", "binary_to_atom", 2},
+          {":erlang", "list_to_atom", 1}
+        ]
+
+  @doc """
+  A call that decodes the external term format its first argument
+  holds. `safety` is `unsafe`, `validated` for a decoder that refuses
+  what would run, or `options` when the options at argument 1 say
+  (`:safe`). An `arity` of -1 is every arity, and such a call is spelled
+  without one.
+  """
+  relation deserialization_api(mod: symbol, name: symbol, arity: number, safety: symbol)
+
+  facts deserialization_api: [
+          {":erlang", "binary_to_term", 1, "unsafe"},
+          {":erlang", "binary_to_term", 2, "options"},
+          {"Plug.Crypto", "non_executable_binary_to_term", -1, "validated"},
+          {"Plug.Crypto", "safe_binary_to_term", -1, "validated"}
+        ]
+
+  @doc """
+  One-shot decompression: the whole output of an input with no bound on
+  its size, with the compressed data's position (`inflate(Z, Data)`
+  takes it second). The streaming forms that hand back a bounded chunk
+  (`safeInflate/2`, `inflateChunk/1,2`) are the fix and no sink.
+  """
+  relation decompression_api(mod: symbol, name: symbol, arity: number, data: number)
+
+  facts decompression_api: [
+          {":zlib", "gunzip", 1, 0},
+          {":zlib", "unzip", 1, 0},
+          {":zlib", "uncompress", 1, 0},
+          {":zlib", "inflate", 2, 1},
+          {":zlib", "inflate", 3, 1}
+        ]
+
+  @doc """
+  A call that runs its first argument as code. `unless` names what
+  makes one harmless: nothing (`always`); a literal template
+  (`literal_source`: template bindings do not become source code); a
+  command that is literal text all through (`literal_command`: a shell
+  parses it as code, but a literal one holds no caller's text); or a
+  program its arguments cannot turn into code (`static_command`, which
+  host code decides: `Argus.Extractor.Commands`).
+
+  Evaluating a quoted AST runs it as `eval_string` runs a string, and
+  compiling one loads the modules it defines, running their module-level
+  expressions. `erl_eval` is Erlang's own evaluator.
+  """
+  relation code_execution_api(mod: symbol, name: symbol, arity: number, unless: symbol)
+
+  facts code_execution_api: [
+          {"Code", "eval_string", 1, "always"},
+          {"Code", "eval_string", 2, "always"},
+          {"Code", "eval_string", 3, "always"},
+          {"Code", "compile_string", 1, "always"},
+          {"Code", "compile_string", 2, "always"},
+          {"Code", "eval_quoted", 1, "always"},
+          {"Code", "eval_quoted", 2, "always"},
+          {"Code", "eval_quoted", 3, "always"},
+          {"Code", "eval_quoted_with_env", 3, "always"},
+          {"Code", "eval_quoted_with_env", 4, "always"},
+          {"Code", "compile_quoted", 1, "always"},
+          {"Code", "compile_quoted", 2, "always"},
+          {":erl_eval", "exprs", 2, "always"},
+          {":erl_eval", "exprs", 3, "always"},
+          {":erl_eval", "exprs", 4, "always"},
+          {":erl_eval", "expr", 2, "always"},
+          {":erl_eval", "expr", 3, "always"},
+          {":erl_eval", "expr", 4, "always"},
+          {":erl_eval", "expr", 5, "always"},
+          {"EEx", "eval_string", 1, "literal_source"},
+          {"EEx", "eval_string", 2, "literal_source"},
+          {"EEx", "eval_string", 3, "literal_source"},
+          {"EEx", "compile_string", 1, "literal_source"},
+          {"EEx", "compile_string", 2, "literal_source"},
+          {":os", "cmd", 1, "literal_command"},
+          {":os", "cmd", 2, "literal_command"},
+          {"System", "shell", 1, "literal_command"},
+          {"System", "shell", 2, "literal_command"},
+          {"System", "cmd", 2, "static_command"},
+          {"System", "cmd", 3, "static_command"}
+        ]
+
+  @doc "A registration of the name its first argument holds with `:global`."
+  relation global_register_api(mod: symbol, name: symbol, arity: number)
+
+  facts global_register_api: [
+          {":global", "register_name", 2},
+          {":global", "register_name", 3}
+        ]
+
+  @doc """
+  A `:global` operation: the argument holding its retries and the one
+  holding its node list, and what each is when the call has no such
+  argument. A lock call that leaves out its node list takes the lock on
+  every known node, so the omitted argument is `cluster`; a name lookup
+  and a send take no node list.
+  """
+  relation global_operation_api(
+             mod: symbol,
+             name: symbol,
+             arity: number,
+             operation: symbol,
+             retries: number,
+             retries_default: symbol,
+             nodes: number,
+             nodes_default: symbol
+           )
+
+  facts global_operation_api: [
+          {":global", "set_lock", 1, "set_lock", -1, "infinity", -1, "cluster"},
+          {":global", "set_lock", 2, "set_lock", -1, "infinity", 1, ""},
+          {":global", "set_lock", 3, "set_lock", 2, "", 1, ""},
+          {":global", "del_lock", 1, "del_lock", -1, "0", -1, "cluster"},
+          {":global", "del_lock", 2, "del_lock", -1, "0", 1, ""},
+          {":global", "trans", 2, "trans", -1, "infinity", -1, "cluster"},
+          {":global", "trans", 3, "trans", -1, "infinity", 2, ""},
+          {":global", "trans", 4, "trans", 3, "", 2, ""},
+          {":global", "whereis_name", 1, "whereis_name", -1, "0", -1, ""},
+          {":global", "send", 2, "send", -1, "0", -1, ""}
+        ]
+
+  @doc """
+  A remote call that waits for an answer. `timeout` is the argument
+  holding the timeout, -1 where the arity leaves it out and the call
+  waits for ever, -2 where the call's form decides (`rpc:multicall/4`).
+  `target` says how the remote function is named: `mfa`, a module at
+  argument `mod` and a function after it; `fun` for the forms that take
+  a fun; `dynamic` where the site does not name it (a yield or
+  receive_response collects what an earlier request asked); `either`
+  where the call's form decides.
+
+  `rpc:multicall(M, F, A)` and `multicall(Nodes, M, F, A)` wait for
+  ever; `multicall(M, F, A, Timeout)` is the other arity 4, told apart
+  by what its arguments hold. erpc's default timeout is infinity too.
+  `nb_yield(Key)` and `wait_response(ReqId)` do not wait, and are not
+  here.
+  """
+  relation rpc_api(
+             mod: symbol,
+             name: symbol,
+             arity: number,
+             variant: symbol,
+             timeout: number,
+             target: symbol,
+             mod_arg: number
+           )
+
+  facts rpc_api: [
+          {":rpc", "call", 4, "rpc", -1, "mfa", 1},
+          {":rpc", "call", 5, "rpc", 4, "mfa", 1},
+          {":rpc", "block_call", 4, "block_call", -1, "mfa", 1},
+          {":rpc", "block_call", 5, "block_call", 4, "mfa", 1},
+          {":rpc", "multicall", 3, "multicall", -1, "mfa", 0},
+          {":rpc", "multicall", 4, "multicall", -2, "either", -1},
+          {":rpc", "multicall", 5, "multicall", 4, "mfa", 1},
+          {":rpc", "yield", 1, "yield", -1, "dynamic", -1},
+          {":rpc", "nb_yield", 2, "nb_yield", 1, "dynamic", -1},
+          {":erpc", "call", 2, "erpc", -1, "fun", -1},
+          {":erpc", "call", 3, "erpc", 2, "fun", -1},
+          {":erpc", "call", 4, "erpc", -1, "mfa", 1},
+          {":erpc", "call", 5, "erpc", 4, "mfa", 1},
+          {":erpc", "multicall", 2, "erpc_multicall", -1, "fun", -1},
+          {":erpc", "multicall", 3, "erpc_multicall", 2, "fun", -1},
+          {":erpc", "multicall", 4, "erpc_multicall", -1, "mfa", 1},
+          {":erpc", "multicall", 5, "erpc_multicall", 4, "mfa", 1},
+          {":erpc", "receive_response", 1, "erpc_receive", -1, "dynamic", -1},
+          {":erpc", "receive_response", 2, "erpc_receive", 1, "dynamic", -1},
+          {":erpc", "receive_response", 3, "erpc_receive", 1, "dynamic", -1}
+        ]
+
+  @doc """
+  An rpc whose module, function and argument list are three arguments in
+  a row from `mod_arg`: the forms a wrapper hands its own parameters on
+  to (`rpc_mfa_param`).
+  """
+  relation rpc_forward_api(mod: symbol, name: symbol, arity: number, mod_arg: number)
+
+  facts rpc_forward_api: [
+          {":rpc", "call", 4, 1},
+          {":rpc", "call", 5, 1},
+          {":rpc", "block_call", 4, 1},
+          {":rpc", "block_call", 5, 1},
+          {":rpc", "multicall", 5, 1},
+          {":erpc", "call", 4, 1},
+          {":erpc", "call", 5, 1},
+          {":erpc", "multicall", 4, 1},
+          {":erpc", "multicall", 5, 1}
+        ]
+
+  @doc """
+  A call that asks another node. Elixir compiles `Node.spawn/2..5` and
+  `Node.spawn_link/2,4` to the `:erlang` spawns that take a node, and
+  `Node.list/0,1` to `:erlang.nodes`, which asks no other node. A spawn
+  on another node waits for that node's reply, with no timeout.
+  """
+  relation node_operation_api(mod: symbol, name: symbol, arity: number)
+
+  facts node_operation_api: [
+          {"Node", "connect", 1},
+          {"Node", "disconnect", 1},
+          {":erlang", "spawn", 2},
+          {":erlang", "spawn", 4},
+          {":erlang", "spawn_link", 2},
+          {":erlang", "spawn_link", 4},
+          {":erlang", "spawn_monitor", 2},
+          {":erlang", "spawn_monitor", 4},
+          {":erlang", "spawn_opt", 3},
+          {":erlang", "spawn_opt", 5},
+          {"Node", "ping", 1},
+          {"Node", "monitor", 2},
+          {":net_kernel", "connect_node", 1},
+          {":net_kernel", "monitor_nodes", 1},
+          {":net_kernel", "monitor_nodes", 2}
+        ]
+
+  @doc """
+  An operation of a distributed store, at every arity. The store is
+  Mnesia alone: a DETS table is a file on the node that opened it, so
+  nothing a DETS call waits on is a peer.
+  """
+  relation store_operation_api(store: symbol, mod: symbol, name: symbol)
+
+  facts store_operation_api: [
+          {"mnesia", ":mnesia", "read"},
+          {"mnesia", ":mnesia", "write"},
+          {"mnesia", ":mnesia", "delete"},
+          {"mnesia", ":mnesia", "delete_object"},
+          {"mnesia", ":mnesia", "first"},
+          {"mnesia", ":mnesia", "next"},
+          {"mnesia", ":mnesia", "last"},
+          {"mnesia", ":mnesia", "prev"},
+          {"mnesia", ":mnesia", "match_object"},
+          {"mnesia", ":mnesia", "select"},
+          {"mnesia", ":mnesia", "index_read"},
+          {"mnesia", ":mnesia", "dirty_read"},
+          {"mnesia", ":mnesia", "dirty_write"},
+          {"mnesia", ":mnesia", "dirty_delete"},
+          {"mnesia", ":mnesia", "dirty_first"},
+          {"mnesia", ":mnesia", "dirty_next"},
+          {"mnesia", ":mnesia", "dirty_last"},
+          {"mnesia", ":mnesia", "dirty_match_object"},
+          {"mnesia", ":mnesia", "dirty_index_read"},
+          {"mnesia", ":mnesia", "transaction"},
+          {"mnesia", ":mnesia", "activity"},
+          {"mnesia", ":mnesia", "sync_transaction"},
+          {"mnesia", ":mnesia", "async_dirty"},
+          {"mnesia", ":mnesia", "sync_dirty"},
+          {"mnesia", ":mnesia", "create_table"},
+          {"mnesia", ":mnesia", "delete_table"},
+          {"mnesia", ":mnesia", "add_table_index"},
+          {"mnesia", ":mnesia", "add_table_copy"},
+          {"mnesia", ":mnesia", "change_table_copy_type"}
+        ]
+
+  @doc """
+  A higher-order call that runs the fun at argument `fun` on each
+  element of the collection at argument `collection`, the element as the
+  fun's first parameter: a function it is handed by name
+  (`Enum.each(urls, &:httpc.request/1)`) is called there, once for each
+  element.
+  """
+  relation element_call_api(
+             mod: symbol,
+             name: symbol,
+             arity: number,
+             collection: number,
+             fun: number
+           )
+
+  facts element_call_api: [
+          {"Enum", "map", 2, 0, 1},
+          {"Enum", "flat_map", 2, 0, 1},
+          {"Enum", "each", 2, 0, 1},
+          {"Enum", "filter", 2, 0, 1},
+          {"Enum", "reject", 2, 0, 1},
+          {"Enum", "find", 2, 0, 1},
+          {"Enum", "group_by", 2, 0, 1},
+          {"Enum", "sort_by", 2, 0, 1},
+          {"Enum", "uniq_by", 2, 0, 1},
+          {"Enum", "reduce", 3, 0, 2},
+          {"Enum", "into", 3, 0, 2},
+          {"Enum", "map_join", 3, 0, 2},
+          {"Enum", "map_join", 2, 0, 1},
+          {"Enum", "reduce", 2, 0, 1},
+          {"Map", "new", 2, 0, 1},
+          {":lists", "map", 2, 1, 0},
+          {":lists", "foreach", 2, 1, 0},
+          {":lists", "filter", 2, 1, 0},
+          {":lists", "flatmap", 2, 1, 0},
+          {":lists", "foldl", 3, 2, 0},
+          {":lists", "foldr", 3, 2, 0}
+        ]
+end

@@ -23,7 +23,8 @@ defmodule Argus.Clientlib.SupervisionTest do
         Pipeline.run(modules, facts_dir,
           extractors: [
             Argus.Extractors.OTP,
-            Argus.Extractors.ApiCalls,
+            Argus.Extractors.Arguments,
+            Argus.Extractors.CallVerdicts,
             Argus.Extractors.Supervision
           ]
         )

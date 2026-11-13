@@ -58,6 +58,12 @@ defmodule Argus.Analysis.Extraction do
 
   `:rules_path` selects an editable copy of the stage program for a debug
   reproduction. It defaults to the shipped program and changes no global state.
+
+  `keep: true` leaves a relation's file as it is where the directory
+  already has one, and writes only the others: a directory built by hand
+  that states some of the stage's relations itself (a call's `sync_call`
+  row, written where the rules would have derived it from the call's
+  arguments) keeps what it states.
   """
   @spec derive_stage0(Path.t(), keyword()) :: :ok | {:error, term()}
   def derive_stage0(facts_dir, opts \\ []) do
@@ -67,7 +73,7 @@ defmodule Argus.Analysis.Extraction do
       with {:ok, _results, aside} <-
              solve_aside(facts_dir, Keyword.get(opts, :rules_path, stage0_rules_path()), opts) do
         try do
-          publish(aside, facts_dir, Staged.relations(:stage0))
+          publish(aside, facts_dir, Staged.relations(:stage0), Keyword.get(opts, :keep, false))
         after
           File.rm_rf(aside)
         end
@@ -116,13 +122,20 @@ defmodule Argus.Analysis.Extraction do
   # reports, read back and removed from there, would be removed from
   # under another derivation that has written them and not yet read
   # them (`{:missing_output, "points_to_overflow"}`).
-  defp publish(aside, facts_dir, required) do
+  #
+  # With `keep?`, a file `facts_dir` already has stays as it is.
+  defp publish(aside, facts_dir, required, keep? \\ false) do
     with {:ok, names} <- File.ls(aside) do
       written = names |> Enum.filter(&String.ends_with?(&1, ".facts")) |> Enum.sort()
 
       case Enum.reject(required, &("#{&1}.facts" in written)) do
-        [] -> rename_each(written, aside, facts_dir)
-        [missing | _] -> {:error, {:missing_output, missing}}
+        [] ->
+          written
+          |> Enum.reject(&(keep? and File.exists?(Path.join(facts_dir, &1))))
+          |> rename_each(aside, facts_dir)
+
+        [missing | _] ->
+          {:error, {:missing_output, missing}}
       end
     end
   end
@@ -442,8 +455,9 @@ defmodule Argus.Analysis.Extraction do
       Enum.all?(Staged.relations(:stage0), &File.exists?(Path.join(facts_dir, "#{&1}.facts"))) ->
         :ok
 
+      # A relation of the stage the directory states itself is kept.
       true ->
-        derive_stage0(facts_dir, opts)
+        derive_stage0(facts_dir, Keyword.put(opts, :keep, true))
     end
   end
 end

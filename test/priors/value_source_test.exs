@@ -6,13 +6,7 @@ defmodule Argus.Priors.Questions.ValueSourceTest do
   alias Argus.Test.Fixtures.Taint
 
   defp facts(mods) do
-    {:ok, facts} =
-      Argus.Pipeline.extract(mods,
-        format: :typed,
-        extractors: Argus.Analyses.UnsafeInput.extractors()
-      )
-
-    facts
+    Argus.Test.Calls.typed(mods, Argus.Analyses.UnsafeInput.extractors())
   end
 
   defp ids(subjects), do: Enum.map(subjects, fn %{id: {func, sink}} -> {short(func), sink} end)

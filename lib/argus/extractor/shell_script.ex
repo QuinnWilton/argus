@@ -23,7 +23,7 @@ defmodule Argus.Extractor.ShellScript do
     caller data;
   - every simple command that expands anything has a literal command
     word, and that word names a program that does not run its
-    arguments as code (`ApiCalls.runs_arguments?/1`: no shell,
+    arguments as code (`Commands.runs_arguments?/1`: no shell,
     interpreter or wrapper) and no builtin that evaluates a string,
     changes what a later command word names, or moves to another
     directory (`eval`, `exec`, `.`, `trap`, `export`, `cd`, ...);
@@ -35,7 +35,7 @@ defmodule Argus.Extractor.ShellScript do
   positional parameter copied into one stays data.
   """
 
-  alias Argus.Extractors.ApiCalls
+  alias Argus.Extractor.Commands
 
   # Builtins that run a string or a command named by their arguments,
   # define names later commands resolve through, or change the directory
@@ -135,7 +135,7 @@ defmodule Argus.Extractor.ShellScript do
 
   defp data_command?(%{text: text}) do
     program = Path.basename(text)
-    text != "" and program not in @builtins and not ApiCalls.runs_arguments?(program)
+    text != "" and program not in @builtins and not Commands.runs_arguments?(program)
   end
 
   # ── Words ──────────────────────────────────────────────────────────

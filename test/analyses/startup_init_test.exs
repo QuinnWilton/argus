@@ -23,8 +23,7 @@ defmodule Argus.Analyses.StartupInitTest do
       )
 
   defp sync_call_sites(modules) do
-    {:ok, facts} = Argus.Pipeline.extract(modules, extractors: [Argus.Extractors.ApiCalls])
-    Map.get(facts, :sync_call_site, [])
+    Argus.Test.Calls.facts(modules).sync_call_site
   end
 
   describe "blocks_on_peer: init" do

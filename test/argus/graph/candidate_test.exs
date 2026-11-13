@@ -90,17 +90,14 @@ defmodule Argus.Graph.CandidateTest do
 
       producers = [
         Argus.Extractors.Handles,
-        Argus.Extractors.Sockets,
+        Argus.Extractors.CallVerdicts,
         Argus.Extractors.Tls,
         Argus.Extractors.ProcessRegistry
       ]
 
       active = """
       def open, do: (File.open!("file"); :ok)
-      def socket(host), do: :gen_tcp.connect(host, 443, [])
-      def dynamic(transport, socket), do: transport.setopts(socket, active: :once)
-      def options(socket), do: helper(socket, active: true)
-      def helper(socket, opts), do: {socket, opts}
+      def command(arg), do: System.cmd("ls", [arg])
       def tls, do: [options: [verify: :verify_none]]
       def registry(pid), do: Process.register(pid, :name)
       def error(value), do: value == :already_started

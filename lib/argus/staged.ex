@@ -61,6 +61,29 @@ defmodule Argus.Staged do
                           __STACKTRACE__
               end)
 
+  # Each published relation's columns as the staged modules declare
+  # them: a field's name, and its type as `Argus.Schema` names one. A
+  # relation is declared once among the modules under
+  # `Argus.Rules.Staged`.
+  @columns (for module <- Argus.Rules.compiled!(),
+                match?(["Argus", "Rules", "Staged" | _], Module.split(module)),
+                %Herbrand.IR.Relation{name: name, fields: fields} <-
+                  module.__herbrand__(:ir).statements,
+                into: %{} do
+              {name,
+               for %Herbrand.IR.Field{name: field, type: type} <- fields do
+                 kind =
+                   case type do
+                     {:named, named} -> String.to_atom(named)
+                     # The rules' `number`, as the schema names it.
+                     :int32 -> :number
+                     plain when is_atom(plain) -> plain
+                   end
+
+                 {String.to_atom(field), kind}
+               end}
+            end)
+
   @stage_of (for {stage, relations} <- @published, relation <- relations, into: %{} do
                {relation, stage}
              end)
@@ -92,6 +115,22 @@ defmodule Argus.Staged do
   @doc "The stage that publishes a relation, or `:error` when none does."
   @spec stage_of(String.t()) :: {:ok, stage()} | :error
   def stage_of(relation) when is_binary(relation), do: Map.fetch(@stage_of, relation)
+
+  @doc """
+  A published relation's columns, as `Argus.Schema.columns/1` answers
+  for a fact relation: each field's name and type, in order. What a
+  reader outside the rules decodes a stage's rows with
+  (`Argus.Facts.decode/1`).
+  """
+  @spec columns(String.t() | atom()) :: {:ok, [{atom(), Argus.Schema.field_type()}]} | :error
+  def columns(relation) when is_atom(relation), do: columns(Atom.to_string(relation))
+
+  def columns(relation) when is_binary(relation) do
+    case stage_of(relation) do
+      {:ok, _stage} -> Map.fetch(@columns, relation)
+      :error -> :error
+    end
+  end
 
   @doc "The stage that writes a file (`stage_of/1` of the relation it holds), or `:error`."
   @spec stage_of_file(String.t()) :: {:ok, stage()} | :error

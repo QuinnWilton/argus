@@ -6,14 +6,10 @@ defmodule Argus.Priors.Questions.PeerAnswersTest do
   alias Argus.Test.Fixtures.TimeoutChain.{BlockingCastServer, ServerC}
 
   defp facts(mods) do
-    {:ok, facts} =
-      Argus.Pipeline.extract(mods,
-        format: :typed,
-        extractors:
-          Enum.uniq(Argus.Analyses.Blocking.extractors() ++ Argus.Analyses.Startup.extractors())
-      )
-
-    facts
+    Argus.Test.Calls.typed(
+      mods,
+      Enum.uniq(Argus.Analyses.Blocking.extractors() ++ Argus.Analyses.Startup.extractors())
+    )
   end
 
   defp subjects,

@@ -54,41 +54,15 @@ defmodule Argus.Extractor.CallSites do
   def for_module(%{call_sites: sites}) when is_list(sites), do: sites
   def for_module(%{module: mod, functions: functions}), do: index(mod, functions)
 
-  # A higher-order call hands each element of its collection to the fun it
-  # runs: `Map.new(params, fn {k, v} -> ... end)` runs the closure on data
-  # made of `params`, which the fun takes as its first parameter.
-  # {collection position, fun position}.
-  @element_calls %{
-    {Enum, :map, 2} => {0, 1},
-    {Enum, :flat_map, 2} => {0, 1},
-    {Enum, :each, 2} => {0, 1},
-    {Enum, :filter, 2} => {0, 1},
-    {Enum, :reject, 2} => {0, 1},
-    {Enum, :find, 2} => {0, 1},
-    {Enum, :group_by, 2} => {0, 1},
-    {Enum, :sort_by, 2} => {0, 1},
-    {Enum, :uniq_by, 2} => {0, 1},
-    {Enum, :reduce, 3} => {0, 2},
-    {Enum, :into, 3} => {0, 2},
-    {Enum, :map_join, 3} => {0, 2},
-    {Enum, :map_join, 2} => {0, 1},
-    {Enum, :reduce, 2} => {0, 1},
-    {Map, :new, 2} => {0, 1},
-    {:lists, :map, 2} => {1, 0},
-    {:lists, :foreach, 2} => {1, 0},
-    {:lists, :filter, 2} => {1, 0},
-    {:lists, :flatmap, 2} => {1, 0},
-    {:lists, :foldl, 3} => {2, 0},
-    {:lists, :foldr, 3} => {2, 0}
-  }
-
   @doc """
   The collection and fun positions of a higher-order call that runs its
   fun on each element of its collection, the element as the fun's first
-  parameter.
+  parameter: `Map.new(params, fn {k, v} -> ... end)` runs the closure on
+  data made of `params`. The calls are a table of facts
+  (`element_call_api`, `Argus.Apis.element_call/1`).
   """
   @spec element_call(mfa()) :: {:ok, {non_neg_integer(), non_neg_integer()}} | :error
-  def element_call(mfa), do: Map.fetch(@element_calls, mfa)
+  defdelegate element_call(mfa), to: Argus.Apis
 
   @doc """
   The calls a higher-order call makes of a function it is handed by name

@@ -2,7 +2,7 @@ defmodule Argus.Graph.Captures do
   @moduledoc """
   What a function-local producer reads of the rest of its module, as an
   explicit extraction dependency: captured parameter provenance
-  (`Argus.Extractors.ApiCalls`), counted closures
+  (`Argus.Extractors.Arguments`), counted closures
   (`Argus.Extractors.Dependence`), where a function's returned values go
   in its callers (`Argus.Extractors.ProcessRegistry`), and which of the
   functions it calls never return (`Argus.Extractors.Handles`). Each is
@@ -19,7 +19,7 @@ defmodule Argus.Graph.Captures do
 
   defquery :extraction_capture_origins, key: module, store: :none do
     with {:ok, data} <- module_data(db, module) do
-      if data == nil, do: %{}, else: Argus.Extractors.ApiCalls.capture_origins(data)
+      if data == nil, do: %{}, else: Argus.Extractor.Captures.origins(data)
     end
   end
 

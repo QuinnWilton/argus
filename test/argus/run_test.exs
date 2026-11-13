@@ -68,7 +68,14 @@ defmodule Argus.RunFactsTest do
 
         assert differing == []
         assert file_rows(dir, :line_info) != []
-        assert file_rows(dir, :imprecision) != [] == :coverage in analyses
+        # The host records a value it could not read only for the
+        # coverage analysis. Stage 0 says the same of the calls it
+        # derives in a relation of its own, whoever asks.
+        if :coverage in analyses do
+          assert file_rows(dir, :imprecision) ++ file_rows(dir, :call_imprecision) != []
+        else
+          assert file_rows(dir, :imprecision) == []
+        end
       after
         File.rm_rf!(Path.dirname(dir))
       end

@@ -84,7 +84,8 @@ defmodule Argus.Analyses.Mailbox do
       Argus.Extractors.ErrorHandling,
       Argus.Extractors.OTP,
       Argus.Extractors.CallArgs,
-      Argus.Extractors.ApiCalls,
+      Argus.Extractors.Arguments,
+      Argus.Extractors.CallVerdicts,
       Argus.Extractors.CallbackTag,
       Argus.Extractors.Monitor,
       Argus.Extractors.GenStatem,
@@ -98,7 +99,6 @@ defmodule Argus.Analyses.Mailbox do
       # Which handle_info/2 is GenServer's own (unhandled_info's "default").
       Argus.Extractors.Generated,
       # The sockets a server makes active (unhandled_info's "socket").
-      Argus.Extractors.Sockets,
       # Which clause of handle_info/2 a call runs in (clause_call): a
       # periodic timer loop is the clause for its own message.
       Argus.Extractors.ClauseCall,

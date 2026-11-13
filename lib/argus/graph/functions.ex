@@ -20,8 +20,9 @@ defmodule Argus.Graph.Functions do
   alias Roux.Runtime, as: R
 
   @local [
-    Argus.Extractors.ApiCalls,
+    Argus.Extractors.Arguments,
     Argus.Extractors.CallArgs,
+    Argus.Extractors.CallVerdicts,
     Argus.Extractors.CallbackTag,
     Argus.Extractors.Dependence,
     Argus.Extractors.Endpoint,
@@ -35,7 +36,6 @@ defmodule Argus.Graph.Functions do
     Argus.Extractors.Reply,
     Argus.Extractors.Router,
     Argus.Extractors.ShutdownReason,
-    Argus.Extractors.Sockets,
     Argus.Extractors.Tls
   ]
 
@@ -417,7 +417,7 @@ defmodule Argus.Graph.Functions do
     end
   end
 
-  defp context(db, key, Argus.Extractors.ApiCalls),
+  defp context(db, key, Argus.Extractors.Arguments),
     do: %{capture_origins: R.query(db, :extraction_capture_context, key)}
 
   defp context(db, key, Argus.Extractors.Dependence),

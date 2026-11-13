@@ -1,7 +1,8 @@
 defmodule Argus.Extractors.GenEventTest do
   use ExUnit.Case, async: true
 
-  alias Argus.Extractors.{ApiCalls, OTP}
+  alias Argus.Extractors.OTP
+  alias Argus.Test.Calls
 
   defp disassemble(mod) do
     {:ok, data} = BeamSpy.BeamFile.disassemble(to_string(:code.which(mod)))
@@ -20,7 +21,7 @@ defmodule Argus.Extractors.GenEventTest do
 
   describe "extract/1 — calls to a manager" do
     test "sync_notify and call/3,4 are sync calls, notify a cast; add_handler is neither" do
-      facts = ApiCalls.extract(disassemble(Argus.Test.Fixtures.GenEventEmitter))
+      facts = Calls.facts(disassemble(Argus.Test.Fixtures.GenEventEmitter))
       emitter = "Argus.Test.Fixtures.GenEventEmitter"
 
       assert Enum.sort(facts[:sync_call]) == [

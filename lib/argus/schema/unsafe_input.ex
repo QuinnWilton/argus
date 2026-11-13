@@ -9,27 +9,6 @@ defmodule Argus.Schema.UnsafeInput do
   def relations do
     Argus.Schema.Reads.record("relations #{__MODULE__}", [
       %{
-        name: :unsafe_atom_creation,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "instruction ID"},
-          {:func, :func_id, "containing function ID"},
-          {:api, :symbol, "API name (e.g. String.to_atom/1)"}
-        ],
-        doc: "Unsafe atom creation from dynamic input."
-      },
-      %{
-        name: :unsafe_deserialization,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "instruction ID"},
-          {:func, :func_id, "containing function ID"},
-          {:api, :symbol, "API name"},
-          {:safety, :symbol, "safe or unsafe"}
-        ],
-        doc: "Binary-to-term deserialization call with safety classification."
-      },
-      %{
         name: :decoded_origin,
         layer: 2,
         fields: [
@@ -67,31 +46,6 @@ defmodule Argus.Schema.UnsafeInput do
         """
       },
       %{
-        name: :unsafe_decompression,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "instruction ID"},
-          {:func, :func_id, "containing function ID"},
-          {:api, :symbol, "API name (e.g. :zlib.gunzip/1)"},
-          {:data_pos, :number, "the argument position of the compressed data"}
-        ],
-        doc: """
-        A decompression call returning its entire output without a size bound: \
-        `:zlib.gunzip/1`, `unzip/1`, `uncompress/1`, or `inflate/2,3`. Excludes \
-        bounded-chunk APIs `safeInflate/2` and `inflateChunk/1,2`.
-        """
-      },
-      %{
-        name: :code_execution,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "instruction ID"},
-          {:func, :func_id, "containing function ID"},
-          {:api, :symbol, "API name (e.g. Code.eval_string/1)"}
-        ],
-        doc: "Dynamic code execution or OS command call."
-      },
-      %{
         name: :command_fixed,
         layer: 2,
         fields: [
@@ -104,6 +58,21 @@ defmodule Argus.Schema.UnsafeInput do
         arguments name, through the module's local helpers' returns and a private \
         function's callers (`Argus.Extractor.Argv`). Covers only calls the function's \
         own body could not show fixed, which `code_execution` keeps.
+        """
+      },
+      %{
+        name: :command_static,
+        layer: 2,
+        fields: [
+          {:id, :instr_id, "instruction ID of the System.cmd call"},
+          {:func, :func_id, "containing function ID"}
+        ],
+        doc: """
+        A `System.cmd` call whose own function shows that it runs a program its \
+        arguments cannot turn into code: a literal program that is no shell or \
+        interpreter, one handed arguments that are literal on every path, or `mix` \
+        with a literal task that runs no code its arguments name \
+        (`Argus.Extractor.Commands`). Such a call is no `code_execution`.
         """
       },
       %{

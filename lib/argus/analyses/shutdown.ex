@@ -64,7 +64,8 @@ defmodule Argus.Analyses.Shutdown do
     do: [
       Argus.Extractors.Purity,
       Argus.Extractors.OTP,
-      Argus.Extractors.ApiCalls,
+      Argus.Extractors.Arguments,
+      Argus.Extractors.CallVerdicts,
       Argus.Extractors.ErrorHandling,
       Argus.Extractors.Supervision,
       Argus.Extractors.CallbackTag,

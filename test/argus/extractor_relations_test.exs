@@ -27,10 +27,11 @@ defmodule Argus.ExtractorRelationsTest do
   # no literal appears at the call site: the source scan is blind to it,
   # and the declaration stands on its own (the other two tests still hold
   # it to the schema and the rules). Dependence hands each relation to a
-  # helper that emits one row per source, which the scan cannot see into.
+  # helper that emits one row per source, which the scan cannot see into,
+  # and the argument extractor's rows are its kernel's.
   @table_driven %{
     Argus.Extractors.EctoSchema => [:schema_field, :redacted_field],
-    Argus.Extractors.ApiCalls => :declared,
+    Argus.Extractors.Arguments => :declared,
     Argus.Extractors.Dependence => :declared
   }
 

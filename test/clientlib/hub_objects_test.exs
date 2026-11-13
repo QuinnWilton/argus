@@ -35,7 +35,8 @@ defmodule Argus.Clientlib.HubObjectsTest do
       Pipeline.run(fixtures, facts_dir,
         extractors: [
           Argus.Extractors.OTP,
-          Argus.Extractors.ApiCalls,
+          Argus.Extractors.Arguments,
+          Argus.Extractors.CallVerdicts,
           Argus.Extractors.CallbackTag,
           Argus.Extractors.ProcessRegistry,
           Argus.Extractors.Supervision,

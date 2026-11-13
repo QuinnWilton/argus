@@ -7,9 +7,10 @@ defmodule Argus.Rules.Clientlib.RequestSocket do
   plane (a plaintext cluster overlay, a UDP discovery port), so handle_info/2
   is a socket data entry, like a framework handler's.
 
-  This rule reads socket_active (Argus.Extractors.Sockets), so it lives apart
-  from request_entry.dl: an analysis that includes it must register the
-  Sockets extractor. Include after request_entry.dl (which declares
+  This rule reads socket_active, which stage 0 derives from the argument
+  facts (Argus.Rules.Clientlib.SocketCalls), so it lives apart from
+  request_entry.dl: an analysis that includes it must register the
+  argument extractors. Include after request_entry.dl (which declares
   request_entry/request_param) and socket_activation.dl.
   """
 

@@ -1,12 +1,12 @@
-defmodule Argus.Extractors.SocketsTest do
+defmodule Argus.Clientlib.SocketCallsTest do
   use ExUnit.Case, async: true
 
-  alias Argus.Extractors.Sockets
+  alias Argus.Test.Calls
   alias Argus.Test.Fixtures.Sockets, as: F
 
   defp facts(module) do
     {:ok, data} = BeamSpy.BeamFile.disassemble(to_string(:code.which(module)))
-    Sockets.extract(data)
+    Calls.facts(data)
   end
 
   # {function, transport, mode, param} per socket_active row.

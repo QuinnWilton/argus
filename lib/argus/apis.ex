@@ -1,0 +1,179 @@
+defmodule Argus.Apis do
+  @moduledoc """
+  What host code asks of the tables of calls: whether a call is a sink,
+  a synchronous call, a call that runs a fun on each element.
+
+  The tables are data, the facts of `Argus.Rules.Clientlib.ApiTables`,
+  which the rules of stage 0 join with every call
+  (`Argus.Rules.Clientlib.ApiCalls`). The clauses here are generated
+  from the same facts when argus is compiled, so an extractor that
+  follows a value to a sink and a rule that reports the sink read one
+  list of calls.
+  """
+
+  alias Argus.Extractor.CallSites
+
+  # The tables, by relation: each fact's columns as a list.
+  table =
+    Argus.Rules.Clientlib.ApiTables.__herbrand__(:ir).statements
+    |> Enum.flat_map(fn
+      %Herbrand.IR.Fact{relation: relation, args: args} ->
+        [{relation, Enum.map(args, & &1.value)}]
+
+      _other ->
+        []
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+
+  # A module as the tables spell it, `inspect/1`'s way, read back.
+  module = fn
+    ":" <> erlang -> String.to_atom(erlang)
+    elixir -> Module.concat([elixir])
+  end
+
+  # A row's call as a pattern over `{module, function, arity}`: an
+  # arity of -1 is every arity.
+  pattern = fn [mod, name, arity | _columns] ->
+    arity = if arity == -1, do: quote(do: _), else: arity
+    quote(do: {unquote(module.(mod)), unquote(String.to_atom(name)), unquote(arity)})
+  end
+
+  atom_sinks = Enum.map(table["atom_creation_api"], pattern)
+  decoders = Enum.map(table["deserialization_api"], pattern)
+
+  sinks =
+    Enum.uniq(
+      atom_sinks ++
+        decoders ++
+        Enum.map(table["decompression_api"], pattern) ++
+        Enum.map(table["code_execution_api"], pattern)
+    )
+
+  # The sinks whose rows read no argument: the ones a higher-order call
+  # runs on each element are reported at that call, whose registers are
+  # its own and not the sink's.
+  element_sinks =
+    Enum.uniq(
+      atom_sinks ++
+        for(
+          [_m, _n, _a, safety] = row <- table["deserialization_api"],
+          safety != "options",
+          do: pattern.(row)
+        ) ++
+        Enum.map(table["decompression_api"], pattern) ++
+        for([_m, _n, _a, "always"] = row <- table["code_execution_api"], do: pattern.(row))
+    )
+
+  @doc """
+  Whether a concrete `{mod, fun, arity}` is an unsafe-input sink: atom
+  creation, deserialization, one-shot decompression or code execution.
+  """
+  @spec sink?({module(), atom(), arity()}) :: boolean()
+  for call <- sinks do
+    def sink?(unquote(call)), do: true
+  end
+
+  def sink?({_mod, _fun, _arity}), do: false
+
+  @doc """
+  Whether a concrete `{mod, fun, arity}` creates atoms. Its risk depends
+  on the number of possible argument values, rather than their contents.
+  """
+  @spec atom_sink?({module(), atom(), arity()}) :: boolean()
+  for call <- atom_sinks do
+    def atom_sink?(unquote(call)), do: true
+  end
+
+  def atom_sink?({_mod, _fun, _arity}), do: false
+
+  @doc """
+  Whether a concrete `{mod, fun, arity}` decodes the external term format
+  its first argument holds (`unsafe_deserialization`'s calls).
+  """
+  @spec deserialization_sink?({module(), atom(), arity()}) :: boolean()
+  for call <- decoders do
+    def deserialization_sink?(unquote(call)), do: true
+  end
+
+  def deserialization_sink?({_mod, _fun, _arity}), do: false
+
+  @doc """
+  Whether a concrete `{mod, fun, arity}` is a sink whose facts read none
+  of its arguments' values: not one that a literal command or a literal
+  template makes harmless.
+  """
+  @spec element_sink?({module(), atom(), arity()}) :: boolean()
+  for call <- element_sinks do
+    def element_sink?(unquote(call)), do: true
+  end
+
+  def element_sink?({_mod, _fun, _arity}), do: false
+
+  @doc """
+  The module's higher-order calls that run a sink on each element
+  (`Enum.map(names, &String.to_atom/1)`), each as a call site of the sink
+  (`Argus.Extractor.CallSites.element_sites/1`): its `mfa` the sink's,
+  `element` the register its one argument reads. Only an
+  `element_sink?/1`.
+  """
+  @spec element_sink_sites(map()) :: [map()]
+  def element_sink_sites(module_data) do
+    for site <- CallSites.element_sites(module_data), element_sink?(site.mfa), do: site
+  end
+
+  @doc """
+  Whether a concrete `{mod, fun, arity}` is a synchronous call (`:call`) or
+  an asynchronous cast (`:cast`) to the process its first argument names,
+  from the tables `sync_call` and `async_cast` come from; `nil`
+  otherwise. `multi_call` is left out: its first argument is nodes.
+  """
+  @spec process_call_kind({module(), atom(), arity()}) :: :call | :cast | nil
+  for [_m, name | _columns] = row <- table["sync_call_api"], name != "multi_call" do
+    def process_call_kind(unquote(pattern.(row))), do: :call
+  end
+
+  for call <- Enum.map(table["async_cast_api"], pattern) do
+    def process_call_kind(unquote(call)), do: :cast
+  end
+
+  def process_call_kind({_mod, _fun, _arity}), do: nil
+
+  @doc """
+  Whether a concrete `{mod, fun, arity}` runs a program that is code
+  execution unless host code shows the program fixed
+  (`Argus.Extractor.Commands`): the `static_command` rows of
+  `code_execution_api`.
+  """
+  @spec command_call?({module(), atom(), arity()}) :: boolean()
+  for [_m, _n, _a, "static_command"] = row <- table["code_execution_api"] do
+    def command_call?(unquote(pattern.(row))), do: true
+  end
+
+  def command_call?({_mod, _fun, _arity}), do: false
+
+  @doc """
+  The argument of a concrete `{mod, fun, arity}` that holds a list of
+  nodes, for the `:global` operations that take one
+  (`global_operation_api`), or `nil`.
+  """
+  @spec node_list_position({module(), atom(), arity()}) :: non_neg_integer() | nil
+  for [_m, _n, _a, _operation, _retries, _default, nodes, _nodes_default] = row <-
+        table["global_operation_api"],
+      nodes >= 0 do
+    def node_list_position(unquote(pattern.(row))), do: unquote(nodes)
+  end
+
+  def node_list_position({_mod, _fun, _arity}), do: nil
+
+  @doc """
+  The collection and fun positions of a higher-order call that runs its
+  fun on each element of its collection, the element as the fun's first
+  parameter (`element_call_api`).
+  """
+  @spec element_call(mfa()) :: {:ok, {non_neg_integer(), non_neg_integer()}} | :error
+  for [_m, _n, _a, collection, fun] = row <- table["element_call_api"] do
+    def element_call(unquote(pattern.(row))), do: {:ok, {unquote(collection), unquote(fun)}}
+  end
+
+  def element_call({_mod, _fun, _arity}), do: :error
+end

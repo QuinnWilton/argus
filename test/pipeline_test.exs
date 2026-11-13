@@ -97,17 +97,19 @@ defmodule Argus.PipelineTest do
   end
 
   describe "extract/2 imprecision tracing" do
-    # MyGenServer.get_value/1 calls GenServer.call(server, :get) where
-    # `server` is a parameter: resolve_callee returns "dynamic", which the
-    # OTP extractor records as :genserver_callee imprecision.
+    # The module links to a pid it is handed: resolve_callee returns
+    # "dynamic", which the OTP extractor records as :process_link_target
+    # imprecision.
     test "is off by default, on when asked, and off again in the next run" do
-      extract = fn opts ->
-        {:ok, facts} =
-          Pipeline.extract(
-            [Argus.Test.Fixtures.MyGenServer],
-            [extractors: [Argus.Extractors.OTP, Argus.Extractors.ApiCalls]] ++ opts
-          )
+      [{_module, beam}] =
+        Code.compile_string("""
+        defmodule Argus.PipelineTest.Linker do
+          def watch(pid), do: Process.link(pid)
+        end
+        """)
 
+      extract = fn opts ->
+        {:ok, facts} = Pipeline.extract([beam], [extractors: [Argus.Extractors.OTP]] ++ opts)
         facts[:imprecision] || []
       end
 
@@ -116,7 +118,7 @@ defmodule Argus.PipelineTest do
 
       assert Enum.any?(
                extract.(trace_imprecision: true),
-               &match?(["genserver_callee", _func, "sync_call", "dynamic"], &1)
+               &match?(["process_link_target", _func, "process_link", "dynamic"], &1)
              )
 
       # The worker's flag is cleared after a traced run.

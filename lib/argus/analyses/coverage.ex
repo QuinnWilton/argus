@@ -55,7 +55,8 @@ defmodule Argus.Analyses.Coverage do
     # Listing them explicitly (rather than discovering at runtime) keeps
     # the analysis reproducible and the dependency visible here.
     [
-      Argus.Extractors.ApiCalls,
+      Argus.Extractors.Arguments,
+      Argus.Extractors.CallVerdicts,
       Argus.Extractors.ErrorHandling,
       Argus.Extractors.ETS,
       Argus.Extractors.GenStatem,

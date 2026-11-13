@@ -119,7 +119,8 @@ defmodule Argus.Analyses.UnsafeInput do
   @impl true
   def extractors,
     do: [
-      Argus.Extractors.ApiCalls,
+      Argus.Extractors.Arguments,
+      Argus.Extractors.CallVerdicts,
       Argus.Extractors.OTP,
       Argus.Extractors.ParamFlow,
       Argus.Extractors.EtfAllocation,
@@ -151,7 +152,6 @@ defmodule Argus.Analyses.UnsafeInput do
       Argus.Extractors.Dependence,
       # A process that makes a socket active (socket_active): its
       # handle_info/2 takes a peer's bytes, no runtime callback.
-      Argus.Extractors.Sockets,
       # Literal and forwarded call arguments: a render naming its template.
       Argus.Extractors.CallArgs,
       Argus.Extractors.Tooling,

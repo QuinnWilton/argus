@@ -16,7 +16,8 @@ defmodule Argus.Clientlib.TagResolutionTest do
       Pipeline.run(modules, facts_dir,
         extractors: [
           Argus.Extractors.OTP,
-          Argus.Extractors.ApiCalls,
+          Argus.Extractors.Arguments,
+          Argus.Extractors.CallVerdicts,
           Argus.Extractors.CallbackTag
         ]
       )

@@ -1,7 +1,8 @@
 defmodule Argus.Extractors.OTPTest do
   use ExUnit.Case, async: true
 
-  alias Argus.Extractors.{ApiCalls, OTP}
+  alias Argus.Extractors.OTP
+  alias Argus.Test.Calls
 
   describe "extract/1 — start_acked" do
     alias Argus.Test.Fixtures.InitRecv
@@ -140,6 +141,19 @@ defmodule Argus.Extractors.OTPTest do
       :supervisor_call
     ]
 
+    # What stage 0 publishes beside the known calls: the call graph, and
+    # where a call's argument could not be read.
+    @call_graph_relations [
+      :call_edge,
+      :call_site,
+      :unconditional_call_edge,
+      :call_tag,
+      :call_tag_arity,
+      :fun_handed_to,
+      :fun_built,
+      :call_imprecision
+    ]
+
     # A module's process calls, one row per call: [func, "call", target,
     # timeout], [func, "cast", target] or [func, api, op, target]. The
     # relations that restate a call — sync_call is sync_call_timeout less
@@ -147,10 +161,13 @@ defmodule Argus.Extractors.OTPTest do
     # are checked against it here, so the table states each call once.
     defp process_calls(mod) do
       {:ok, data} = BeamSpy.BeamFile.disassemble(to_string(:code.which(mod)))
-      facts = ApiCalls.extract(data)
+      facts = Calls.facts(data)
       rows = &(facts |> Map.get(&1, []) |> Enum.sort())
 
-      assert Map.keys(facts) -- @process_call_relations == []
+      # Stage 0 answers every relation it publishes; of the ones about
+      # known calls, only these have a row for such a module.
+      with_rows = for {relation, [_ | _]} <- facts, do: relation
+      assert with_rows -- (@process_call_relations ++ @call_graph_relations) == []
 
       assert rows.(:sync_call) ==
                Enum.sort(for [f, t, _ms] <- rows.(:sync_call_timeout), do: [f, t])

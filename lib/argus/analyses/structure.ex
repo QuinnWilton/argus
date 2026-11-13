@@ -42,7 +42,8 @@ defmodule Argus.Analyses.Structure do
     do: [
       Argus.Extractors.Supervision,
       Argus.Extractors.OTP,
-      Argus.Extractors.ApiCalls,
+      Argus.Extractors.Arguments,
+      Argus.Extractors.CallVerdicts,
       Argus.Extractors.ProcessRegistry,
       Argus.Extractors.Tooling
     ]

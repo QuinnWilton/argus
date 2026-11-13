@@ -4,7 +4,8 @@ defmodule Argus.Rules.Clientlib.SocketActivation do
   close as messages. A literal active mode at a connect, open or setopts site, or one a
   caller hands a wrapper's options parameter, directly or forwarded through its own
   parameters. Options it cannot read (`dynamic`), or a setopts leaving the mode `unset`, prove nothing. Reads
-  socket_active and socket_options_arg (Argus.Extractors.Sockets).
+  socket_active and socket_options_arg, which stage 0 derives
+  (Argus.Rules.Clientlib.SocketCalls).
   """
 
   use Herbrand.Rules

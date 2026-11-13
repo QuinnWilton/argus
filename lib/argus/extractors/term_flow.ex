@@ -19,6 +19,7 @@ defmodule Argus.Extractors.TermFlow do
 
   @behaviour Argus.Extractor
 
+  alias Argus.Apis
   alias Argus.Cfg.Function, as: Graph
   alias Argus.Extractor.CallSites
   alias Argus.Extractor.Helpers
@@ -26,7 +27,6 @@ defmodule Argus.Extractors.TermFlow do
   alias Argus.Extractor.Runtime
   alias Argus.Extractor.Terms
   alias Argus.Extractor.ValueFlow
-  alias Argus.Extractors.ApiCalls
   alias Argus.Extractors.TermFlow.Heap
   alias Argus.Extractors.TermFlow.Library
   alias Argus.Instr
@@ -2446,7 +2446,7 @@ defmodule Argus.Extractors.TermFlow do
 
   # The target in x0 (a pid, or a literal name), and the message in x1.
   defp emit_process_call(facts, at, ictx, mfa) do
-    case ApiCalls.process_call_kind(mfa) do
+    case Apis.process_call_kind(mfa) do
       nil -> facts
       kind -> call_rows(facts, at, ictx, to_string(kind))
     end

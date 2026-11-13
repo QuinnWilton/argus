@@ -41,8 +41,8 @@ defmodule Argus.Extractors.VerificationGate do
   ## Emitted facts
 
   - `verification_gated(id, func)` — the `binary_to_term` call at `id` in `func` is
-    reached only when a verification in `func` succeeds. `id` is minted as
-    `Argus.Extractors.ApiCalls` mints `unsafe_deserialization`, so the two join.
+    reached only when a verification in `func` succeeds. `id` is the call's
+    instruction, as `unsafe_deserialization`'s is, so the two join.
   """
 
   @behaviour Argus.Extractor

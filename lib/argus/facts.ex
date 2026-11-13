@@ -41,7 +41,7 @@ defmodule Argus.Facts do
   end
 
   defp decode_relation(relation, rows, ids) do
-    case Schema.columns(relation) do
+    case columns(relation) do
       {:ok, fields} ->
         width = length(fields)
         Enum.map_reduce(rows, ids, &decode_row(relation, fields, width, &1, &2))
@@ -49,6 +49,12 @@ defmodule Argus.Facts do
       :error ->
         {rows, ids}
     end
+  end
+
+  # A fact relation's columns are the schema's, and a relation a stage
+  # derives is decoded as the stage declares it.
+  defp columns(relation) do
+    with :error <- Schema.columns(relation), do: Argus.Staged.columns(relation)
   end
 
   defp decode_row(relation, fields, width, row, ids) when length(row) == width do

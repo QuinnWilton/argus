@@ -89,7 +89,8 @@ defmodule Argus.Analyses.Failure do
     do: [
       Argus.Extractors.ErrorHandling,
       Argus.Extractors.OTP,
-      Argus.Extractors.ApiCalls,
+      Argus.Extractors.Arguments,
+      Argus.Extractors.CallVerdicts,
       Argus.Extractors.CallbackTag,
       Argus.Extractors.CallArgs,
       Argus.Extractors.ProcessRegistry,

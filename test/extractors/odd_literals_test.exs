@@ -31,6 +31,7 @@ defmodule Argus.Extractors.OddLiteralsTest do
   # process, a table, a socket, a security call, and have nothing to say
   # of a module with none.
   @every_function [
+    Argus.Extractors.Arguments,
     Argus.Extractors.CallArgs,
     Argus.Extractors.ClauseCall,
     Argus.Extractors.Dependence,

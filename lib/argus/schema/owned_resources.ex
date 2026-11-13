@@ -122,56 +122,6 @@ defmodule Argus.Schema.OwnedResources do
         excluded. The resource remains owned until the process exits \
         (`Argus.Extractors.Handles`).
         """
-      },
-      %{
-        name: :socket_active,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "instruction ID of the connect or setopts call"},
-          {:func, :func_id, "containing function ID"},
-          {:transport, :symbol,
-           ~s(the socket's messages: "tcp", "ssl", "inet" (:inet.setopts/2, a TCP or UDP socket\) or "any" (a setopts/2 through a module in a variable\))},
-          {:mode, :symbol,
-           ~s(the literal :active value: "true" | "once" | "n" | "false"; "default" for a connect whose literal options leave it out, "unset" for such a setopts, "param", "dynamic", or "dynamic_active" for options joined with ++ a literal part of which asks for an active mode)},
-          {:param, :number, "the 0-based parameter the options come from, for \"param\"; else -1"}
-        ],
-        doc: """
-        A socket open or options call and its literal `:active` mode. Active sockets \
-        deliver data and close messages to their controlling process. Runtime-built \
-        options use `dynamic`.
-        """
-      },
-      %{
-        name: :socket_options_arg,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "instruction ID of the call"},
-          {:caller, :func_id, "calling function ID"},
-          {:callee, :func_id, "callee function ID (mod:func/arity)"},
-          {:pos, :number, "0-based argument position"},
-          {:mode, :symbol, "the :active value: true | once | n | false"}
-        ],
-        doc: """
-        A literal options argument containing `:active`, used to resolve a wrapper's \
-        `socket_active` mode `param`.
-        """
-      },
-      %{
-        name: :socket_wait,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "instruction ID of the call"},
-          {:func, :func_id, "containing function ID"},
-          {:api, :symbol, "the call, spelled :gen_tcp.recv/2"},
-          {:timeout, :symbol,
-           ~s("infinity" (the arity leaves it out, or :infinity is passed\), "bounded", "param" or "dynamic")},
-          {:param, :number,
-           "the 0-based parameter the timeout comes from, for \"param\"; else -1"}
-        ],
-        doc: """
-        A blocking socket receive, connect, or TLS handshake and its timeout. \
-        `:gen_tcp.connect/3` relies on the operating system's connect timeout.
-        """
       }
     ])
   end
