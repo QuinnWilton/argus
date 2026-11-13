@@ -3,6 +3,7 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
   alias Argus.Extractors.ErrorHandling
   alias Argus.Pipeline.Disassemble
+  alias Argus.Test.Calls
 
   defp disassemble(mod) do
     {:ok, data} = BeamSpy.BeamFile.disassemble(to_string(:code.which(mod)))
@@ -355,7 +356,7 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
   describe "extract/1 — trap_exit" do
     test "names the call, so a rule can ask what runs after it" do
-      facts = Argus.Test.Calls.facts(Argus.Test.Fixtures.TrapExitModule)
+      facts = Calls.facts(Argus.Test.Fixtures.TrapExitModule)
 
       assert [[id, func, _mod]] = facts[:trap_exit]
       assert func =~ "init/1"
@@ -363,7 +364,7 @@ defmodule Argus.Extractors.ErrorHandlingTest do
     end
 
     test "a literal false is a clear, a computed flag is neither" do
-      facts = Argus.Test.Calls.facts(Argus.Test.Fixtures.TrapScopedModule)
+      facts = Calls.facts(Argus.Test.Fixtures.TrapScopedModule)
       mod = "Argus.Test.Fixtures.TrapScopedModule"
 
       # restore/1's flag is computed: it is in neither relation, and is
@@ -382,7 +383,7 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
   describe "extract/1 — exit calls" do
     test "Process.exit/2 names its target, :erlang.exit/1 exits the caller" do
-      facts = Argus.Test.Calls.facts(Argus.Test.Fixtures.ExitCaller)
+      facts = Calls.facts(Argus.Test.Fixtures.ExitCaller)
 
       assert by_function(facts[:exit_call]) == [
                ["exit_self/0", "self"],

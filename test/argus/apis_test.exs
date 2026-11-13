@@ -9,6 +9,7 @@ defmodule Argus.ApisTest do
   use ExUnit.Case, async: true
 
   alias Argus.Apis
+  alias Argus.Extractor.GenStarts
 
   # A table's facts as `{module, function, arity}` with the rest of the
   # columns, read as `Argus.Apis` reads them.
@@ -112,8 +113,8 @@ defmodule Argus.ApisTest do
   describe "the starts Argus.Extractor.GenStarts reads" do
     test "a module's own start names the behaviour the table gives it" do
       {:ok, data} = BeamSpy.BeamFile.disassemble(to_string(:code.which(:bless_statem)))
-      assert Argus.Extractor.GenStarts.own_behaviours(data) == [:gen_statem]
-      assert {:bless_statem, :gen_statem} in Argus.Extractor.GenStarts.callback_modules(data)
+      assert GenStarts.own_behaviours(data) == [:gen_statem]
+      assert {:bless_statem, :gen_statem} in GenStarts.callback_modules(data)
     end
   end
 end
