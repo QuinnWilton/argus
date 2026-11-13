@@ -1286,15 +1286,15 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule target_maybe_old(s) do
     monitor_answer(id: s, call: c)
     call_origin(site: c, origin: o)
-    not starts_process(o)
+    not process_starting_call(o)
   end
 
   @doc "The call at `site` starts a process and answers it."
-  relation starts_process(site: instr_id)
+  relation process_starting_call(site: instr_id)
 
-  rule starts_process(o), do: process_start(id: o)
+  rule process_starting_call(o), do: process_start(id: o)
 
-  rule starts_process(o) do
+  rule process_starting_call(o) do
     remote_call(id: o, mod: m, func: name)
     not program_module(m)
     # Named like a start: `start*`, `spawn*`, or a client library's `open`

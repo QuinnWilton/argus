@@ -134,9 +134,9 @@ defmodule Argus.Rules.Analyses.Blocking do
   Map request tags to matching handler clauses, including catch-alls. An unknown
   request tag may enter every clause.
   """
-  relation enters(mod: symbol, request: symbol, clause: symbol)
+  relation enters_clause(mod: symbol, request: symbol, clause: symbol)
 
-  rule enters(m, request, clause) do
+  rule enters_clause(m, request, clause) do
     requested(m, request)
     clause_dependency(mod: m, clause: clause)
     (request = clause) or (clause = "any") or (request = "any")
@@ -160,7 +160,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   # `call_cycle` reports separately.
   rule request_chain(from: from, clause: clause, to: to, depth: d + 1) do
     clause_dependency(mod: from, clause: clause, to: mid, request: request)
-    enters(mid, request, mid_clause)
+    enters_clause(mid, request, mid_clause)
     not chain_cycle_clause(mid, mid_clause)
     request_chain(from: mid, clause: mid_clause, to: to, depth: d)
     from != to
@@ -172,7 +172,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule clause_step(mod: m, clause: c, to: to, to_clause: tc) do
     clause_dependency(mod: m, clause: c, to: to, request: request)
-    enters(to, request, tc)
+    enters_clause(to, request, tc)
   end
 
   relation clause_reach(mod: symbol, clause: symbol, to: symbol, to_clause: symbol)
@@ -260,7 +260,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule request_chain_inferred(from, clause, to) do
     clause_dependency(mod: from, clause: clause, to: mid, request: request)
-    enters(mid, request, mid_clause)
+    enters_clause(mid, request, mid_clause)
     not chain_cycle_clause(mid, mid_clause)
     request_chain(from: mid, clause: mid_clause, to: to)
     from != to
@@ -298,7 +298,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     id != ""
     site_clause(h, id, clause)
     request_chain(from: from, clause: clause, to: to, depth: d)
-    enters(mid, request, mid_clause)
+    enters_clause(mid, request, mid_clause)
     not chain_cycle_clause(mid, mid_clause)
     request_chain(from: mid, clause: mid_clause, to: to, depth: dm)
     d = dm + 1
@@ -1077,20 +1077,21 @@ defmodule Argus.Rules.Analyses.Blocking do
   A start through a supervisor runs the module's own start function,
   whose start decides the name.
   """
-  relation child_start(site: instr_id)
+  relation supervisor_start_call(site: instr_id)
 
-  rule child_start(id) do
+  rule supervisor_start_call(id) do
     remote_call(id: id, mod: "DynamicSupervisor", func: "start_child", arity: 2)
   end
 
-  rule child_start(id), do: remote_call(id: id, mod: "Supervisor", func: "start_child", arity: 2)
+  rule supervisor_start_call(id),
+    do: remote_call(id: id, mod: "Supervisor", func: "start_child", arity: 2)
 
   relation may_run_shared(server: symbol)
 
   rule may_run_shared(m) do
     process_start(id: id, kind: "server", runs: m)
     not starts_an_instance(m, id)
-    not child_start(id)
+    not supervisor_start_call(id)
   end
 
   rule may_run_shared(m), do: named_process(mod: m)

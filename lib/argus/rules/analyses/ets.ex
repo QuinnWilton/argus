@@ -50,7 +50,7 @@ defmodule Argus.Rules.Analyses.Ets do
   # what the spawn ends with (linked_by, below).
   rule ets_reach.seed(f, f), do: spawn_call(caller: f, variant: "spawn_link")
   # An export of a module that makes a table: which process runs it says
-  # whether its callers are in view (called_from_outside, below).
+  # whether its callers are in view (reader_called_from_outside, below).
   rule ets_reach.seed(e, e) do
     api_export(e)
     function_def(func: e, mod: m)
@@ -839,7 +839,7 @@ defmodule Argus.Rules.Analyses.Ets do
   rule reader_outlives(reader, p, owner) do
     read_owner(p, owner, reader)
     not application_lifetime(p)
-    called_from_outside(reader)
+    reader_called_from_outside(reader)
   end
 
   rule reader_outlives(reader, p, owner) do
@@ -869,16 +869,16 @@ defmodule Argus.Rules.Analyses.Ets do
   unused client API of the owner's module. Process-root functions are excluded. Such
   callers may not appear among the analyzed process roots.
   """
-  relation called_from_outside(func: func_id)
+  relation reader_called_from_outside(func: func_id)
 
-  rule called_from_outside(f) do
+  rule reader_called_from_outside(f) do
     read_owner(reader: f)
     library_face(e)
     not process_root(root: e)
     ets_reach.reaches(e, f)
   end
 
-  rule called_from_outside(f) do
+  rule reader_called_from_outside(f) do
     read_owner(owner: owner, reader: f)
     api_export(e)
     function_def(func: e, mod: owner)

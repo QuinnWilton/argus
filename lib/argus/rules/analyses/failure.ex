@@ -1440,20 +1440,20 @@ defmodule Argus.Rules.Analyses.Failure do
     ets_key(w, "literal", k)
     not conditional_call(w)
     init_always_runs(m, g)
-    not removes_row(t, k)
+    not removes_literal_key(t, k)
   end
 
-  relation removes_row(table: symbol, key: symbol)
+  relation removes_literal_key(table: symbol, key: symbol)
 
   # A key may be removed explicitly, through an unknown key, or by clearing the table.
   # Clearing covers every literal key in that table.
-  rule removes_row(t, k) do
+  rule removes_literal_key(t, k) do
     ets_operation(id: w, table_ref: t, operation: op, kind: "write")
     ets_key(w, "literal", k)
     ets_removal_operation(op)
   end
 
-  rule removes_row(t, k) do
+  rule removes_literal_key(t, k) do
     ets_operation(id: w, table_ref: t, operation: op, kind: "write")
     ets_key(id: w, source: ks)
     ks != "literal"
@@ -1462,7 +1462,7 @@ defmodule Argus.Rules.Analyses.Failure do
     ets_key(w2, "literal", k)
   end
 
-  rule removes_row(t, k) do
+  rule removes_literal_key(t, k) do
     ets_operation(table_ref: t, operation: op, kind: "write")
     ets_removes_every_key(op)
     ets_operation(id: w2, table_ref: t)

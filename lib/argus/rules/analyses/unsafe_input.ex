@@ -1842,7 +1842,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation unbounded_request_child(supervisor: symbol, child: symbol, via: func_id, kind: symbol)
 
   rule unbounded_request_child(supervisor: sup, child: child, via: via, kind: kind) do
-    starts_child(via, sup, child)
+    dynamic_child(sup, child, via)
     uncapped_supervisor(sup)
     started_by_request(via, kind)
     not disabled_transport(sup)
@@ -1861,11 +1861,6 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule unbounded_children_from_request(supervisor: sup, child: child, via: via, kind: kind) do
     unbounded_request_child(supervisor: sup, child: child, via: via, kind: kind)
   end
-
-  @doc "`via` starts a `child` under the dynamic supervisor `sup`."
-  relation starts_child(via: func_id, supervisor: symbol, child: symbol)
-
-  rule starts_child(via, sup, child), do: dynamic_child(sup, child, via)
 
   @doc """
   A supervisor with no known finite or dynamic max_children cap: a DynamicSupervisor's
