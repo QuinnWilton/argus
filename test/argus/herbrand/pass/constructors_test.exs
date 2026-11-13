@@ -371,7 +371,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert {"both", [:int32]} = boundary.outputs["both"]
     end
 
-    test "says where each statement came from, unless instances were made" do
+    test "says where each statement came from, an instance's where the instance is made" do
       program = Link.link!(Chain)
       {lowered, sources} = Constructors.lower(program)
       assert length(sources) == length(lowered.statements)
@@ -394,7 +394,22 @@ defmodule Herbrand.Pass.ConstructorsTest do
         end
       end
 
-      assert {_lowered, nil} = Constructors.lower(Link.link!(Cases.Instances))
+      # What an instance declares and derives came from its `instance`
+      # line; no statement came from a component.
+      program = Link.link!(Cases.Instances)
+      {lowered, sources} = Constructors.lower(program)
+      assert length(sources) == length(lowered.statements)
+
+      for {statement, source} <- Enum.zip(lowered.statements, sources) do
+        written = Enum.at(program.statements, source)
+        refute is_struct(written, IR.Component)
+
+        case statement do
+          %IR.Relation{name: "one__" <> _} -> assert %IR.Init{name: "one"} = written
+          %IR.Rule{heads: [%IR.Atom{relation: "one__" <> _} | _]} -> assert is_struct(written)
+          _other -> :ok
+        end
+      end
     end
 
     test "is a program the checker accepts, with no value left in it" do

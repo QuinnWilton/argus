@@ -97,32 +97,44 @@ defmodule Herbrand.Pass.Inline do
 
     env = env(statements)
 
-    statements =
-      Enum.flat_map(statements, fn
-        %IR.Relation{name: name, inline: true} = relation ->
-          if env[key(name)].kept?, do: [%{relation | inline: false}], else: []
-
-        %IR.Fact{relation: name} = fact ->
-          if gone?(name, env), do: [], else: [fact]
-
-        %IR.Rule{heads: heads, body: body} = rule ->
-          case Enum.reject(heads, &gone?(&1.relation, env)) do
-            [] ->
-              []
-
-            heads ->
-              rule = %{rule | heads: heads}
-
-              if reads?(body, env),
-                do: for({literals, _paths} <- written(rule, env), do: %{rule | body: literals}),
-                else: [rule]
-          end
-
-        other ->
-          [other]
+    # What a statement becomes stands where the statement stood: a
+    # reader's rules, each with an inline relation's rule written in,
+    # are the reader's.
+    {statements, sources} =
+      statements
+      |> Enum.with_index()
+      |> Enum.flat_map(fn {statement, index} ->
+        Enum.map(lowered(statement, env), &{&1, index})
       end)
+      |> Enum.unzip()
 
-    {%IR.Program{statements: statements}, nil}
+    {%IR.Program{statements: statements}, sources}
+  end
+
+  defp lowered(statement, env) do
+    case statement do
+      %IR.Relation{name: name, inline: true} = relation ->
+        if env[key(name)].kept?, do: [%{relation | inline: false}], else: []
+
+      %IR.Fact{relation: name} = fact ->
+        if gone?(name, env), do: [], else: [fact]
+
+      %IR.Rule{heads: heads, body: body} = rule ->
+        case Enum.reject(heads, &gone?(&1.relation, env)) do
+          [] ->
+            []
+
+          heads ->
+            rule = %{rule | heads: heads}
+
+            if reads?(body, env),
+              do: for({literals, _paths} <- written(rule, env), do: %{rule | body: literals}),
+              else: [rule]
+        end
+
+      other ->
+        [other]
+    end
   end
 
   # Whether a relation is an inline one that nothing reads as a relation.

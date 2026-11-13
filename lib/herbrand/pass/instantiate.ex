@@ -51,11 +51,11 @@ defmodule Herbrand.Pass.Instantiate do
 
   @doc """
   The program with its components instantiated under dotted names
-  (`run!/2`), as a pass of `Herbrand.Pass`. Instantiation moves
-  statements, so it answers no sources.
+  (`run!/2`), as a pass of `Herbrand.Pass`, with where each statement
+  came from (`traced!/2`).
   """
   @impl true
-  def lower(%IR.Program{} = program), do: {run!(program), nil}
+  def lower(%IR.Program{} = program), do: traced!(program)
 
   @typedoc """
   Options of `run/2`:
@@ -76,6 +76,21 @@ defmodule Herbrand.Pass.Instantiate do
   @doc "The program with its components instantiated (`run/2`), raising `Herbrand.Program.Error`."
   @spec run!(IR.Program.t(), [option()]) :: IR.Program.t()
   def run!(%IR.Program{} = program, opts \\ []) do
+    {flat, _sources} = traced!(program, opts)
+    flat
+  end
+
+  @doc """
+  The program with its components instantiated (`run!/2`), and for each
+  of its statements the index of the top-level statement it was made
+  from: a top-level statement's own, and for what an instance declares
+  or derives the `Herbrand.IR.Init` that made the instance (the
+  outermost one, for an instance made inside a component). A component
+  is the source of nothing: what it holds stands where it is
+  instantiated.
+  """
+  @spec traced!(IR.Program.t(), [option()]) :: {IR.Program.t(), Herbrand.Pass.sources()}
+  def traced!(%IR.Program{statements: written} = program, opts \\ []) do
     separator = Keyword.get(opts, :separator, ".")
 
     if used?(program) do
@@ -85,22 +100,21 @@ defmodule Herbrand.Pass.Instantiate do
       statements =
         for {statement, origin} <-
               flat.rules ++ flat.facts ++ flat.inputs ++ flat.outputs ++ flat.limits do
-          {place(origin), statement(statement, rename)}
+          {statement(statement, rename), place(origin)}
         end
 
-      flat_statements =
-        Enum.map(flat.types, fn {decl, _origin} -> type_decl(decl, rename) end) ++
-          Enum.map(flat.relations, &relation(&1, rename)) ++
-          (statements
-           # Stable: what one instance makes of a kind stays in the order
-           # it was made in.
-           |> Enum.sort_by(fn {place, _statement} -> place end)
-           |> Enum.map(fn {_place, statement} -> statement end))
+      # Stable: what one instance makes of a kind stays in the order
+      # it was made in.
+      placed =
+        Enum.map(flat.types, fn {decl, origin} -> {type_decl(decl, rename), place(origin)} end) ++
+          Enum.map(flat.relations, &{relation(&1, rename), place(&1)}) ++
+          Enum.sort_by(statements, fn {_statement, place} -> place end)
 
+      {flat_statements, sources} = Enum.unzip(placed)
       distinct!(flat_statements)
-      %IR.Program{statements: flat_statements}
+      {%IR.Program{statements: flat_statements}, sources}
     else
-      program
+      {program, Enum.to_list(0..(length(written) - 1)//1)}
     end
   end
 

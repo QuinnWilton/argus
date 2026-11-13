@@ -19,7 +19,8 @@ defmodule Herbrand.Pass.InlineTest do
 
   defp lowered(text, inline) do
     program = Conformance.mark(Answers.parse(@inputs <> text), inline: inline)
-    {lowered, nil} = Inline.lower(program)
+    {lowered, sources} = Inline.lower(program)
+    assert length(sources) == length(lowered.statements)
     refute Inline.used?(lowered)
     lowered |> Emit.emit() |> String.replace_prefix(@inputs, "")
   end

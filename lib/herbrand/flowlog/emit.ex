@@ -95,6 +95,15 @@ defmodule Herbrand.FlowLog.Emit do
   component none of them instantiates is left out, as the linker leaves
   it out.
 
+  A lowered program is written where its statements came from
+  (`Herbrand.Pass`, "Where a lowered statement came from"). Where a pass
+  had to instantiate a program's components (for an inline relation or
+  a `range`, and for a union or list type), the file of the module that
+  makes an instance holds what the instance declares and derives, in
+  the place of its `.init`, and an inline relation's module says nothing
+  of it. Two programs one of which is lowered so link such a module two
+  ways, and it is written once for each (below).
+
   ## A module that links two ways
 
   A shared relation (`Herbrand.Rules`) is a derived relation in the
@@ -281,8 +290,11 @@ defmodule Herbrand.FlowLog.Emit do
           {_statement, %{^index => linked}} ->
             Enum.map(linked, &{&1, index})
 
-          # Only a component nothing instantiates is in no program.
-          {%IR.Component{}, _left_out} ->
+          # What no program holds is written by none: a component
+          # nothing instantiates, or one a pass instantiated where its
+          # instance is made, and an inline relation with its rules,
+          # written into their readers.
+          {_statement, _left_out} ->
             []
         end
       end)

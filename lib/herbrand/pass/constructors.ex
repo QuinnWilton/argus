@@ -255,15 +255,16 @@ defmodule Herbrand.Pass.Constructors do
 
   @doc """
   The program with no union or list type, and where each of its
-  statements came from (`nil` when the program had components, which
-  are instantiated). Raises `ArgumentError` for a program
+  statements came from: what an instance of a component declares or
+  derives came from the statement that made the instance
+  (`Herbrand.Pass.Instantiate.traced!/2`). Raises `ArgumentError` for a program
   `Herbrand.Check` refuses.
   """
   @spec lower(IR.Program.t(), [option()]) :: {IR.Program.t(), Pass.sources() | nil}
   def lower(%IR.Program{} = program, opts) do
     plan = plan(program, opts)
     {statements, sources} = plan |> statements() |> Enum.unzip()
-    {%IR.Program{statements: statements}, if(plan.moved?, do: nil, else: sources)}
+    {%IR.Program{statements: statements}, Enum.map(sources, &elem(plan.placed, &1))}
   end
 
   @doc """
@@ -323,7 +324,7 @@ defmodule Herbrand.Pass.Constructors do
   # ---------------------------------------------------------------------------
 
   defp plan(program, opts) do
-    {flat, moved?, written} = flat(program)
+    {flat, placed, written} = flat(program)
     schema = Schema.new(flat)
 
     relations =
@@ -412,7 +413,7 @@ defmodule Herbrand.Pass.Constructors do
 
     %{
       flat: flat,
-      moved?: moved?,
+      placed: placed,
       written: written,
       schema: schema,
       relations: relations,
@@ -443,12 +444,13 @@ defmodule Herbrand.Pass.Constructors do
 
   defp usort(levels), do: levels |> Enum.uniq() |> Enum.sort()
 
-  # The program without components, and the names its instances'
-  # relations had with a dot.
+  # The program without components, the statement of the program as
+  # given that each of its statements came from, and the names its
+  # instances' relations had with a dot.
   defp flat(program) do
     if Instantiate.used?(program) do
       dotted = Instantiate.run!(program)
-      flat = Instantiate.run!(program, separator: "__")
+      {flat, sources} = Instantiate.traced!(program, separator: "__")
 
       written =
         for {%IR.Relation{name: name}, %IR.Relation{name: with_dot}} <-
@@ -457,9 +459,9 @@ defmodule Herbrand.Pass.Constructors do
             into: %{},
             do: {name, with_dot}
 
-      {flat, true, written}
+      {flat, List.to_tuple(sources), written}
     else
-      {program, false, %{}}
+      {program, List.to_tuple(Enum.to_list(0..(length(program.statements) - 1)//1)), %{}}
     end
   end
 

@@ -204,24 +204,36 @@ defmodule Herbrand.Pass.Range do
       read_by: read_by(statements)
     }
 
-    {statements, state} =
-      Enum.flat_map_reduce(statements, %{next: 0, powers: %{}, made: %{}}, fn
-        %IR.Rule{body: body} = rule, state ->
+    # What a rule becomes, and the relations made for its ranges, stand
+    # where the rule stood.
+    {placed, state} =
+      statements
+      |> Enum.with_index()
+      |> Enum.flat_map_reduce(%{next: 0, powers: %{}, made: %{}, at: 0}, fn
+        {%IR.Rule{body: body} = rule, index}, state ->
           if Enum.any?(body, &ranged?/1) do
-            rule
-            |> Pass.conjunctive()
-            |> Enum.map(&named/1)
-            |> Enum.flat_map_reduce(state, &rule(&1, &2, ctx))
+            {made, state} =
+              rule
+              |> Pass.conjunctive()
+              |> Enum.map(&named/1)
+              |> Enum.flat_map_reduce(%{state | at: index}, &rule(&1, &2, ctx))
+
+            {Enum.map(made, &{&1, index}), state}
           else
-            {[rule], state}
+            {[{rule, index}], state}
           end
 
-        other, state ->
-          {[other], state}
+        {other, index}, state ->
+          {[{other, index}], state}
       end)
 
-    powers = state.powers |> Map.keys() |> Enum.sort() |> Enum.flat_map(&powers_of/1)
-    {%IR.Program{statements: powers ++ statements}, nil}
+    # A type's powers of two are read by every range of the type, and
+    # stand with the first rule that needs them.
+    powers =
+      for {type, index} <- Enum.sort(state.powers), made <- powers_of(type), do: {made, index}
+
+    {statements, sources} = Enum.unzip(powers ++ placed)
+    {%IR.Program{statements: statements}, sources}
   end
 
   # ---------------------------------------------------------------------------
@@ -309,7 +321,8 @@ defmodule Herbrand.Pass.Range do
     count < 1 <<< if(signed?, do: bits - 1, else: bits)
   end
 
-  defp need(state, type), do: %{state | powers: Map.put(state.powers, type, true)}
+  defp need(state, type),
+    do: %{state | powers: Map.put_new(state.powers, type, state.at)}
 
   # An end an atom can hold as it is: a constant, or a variable of the
   # range's own type that a column gave its value.

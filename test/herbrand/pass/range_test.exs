@@ -17,7 +17,8 @@ defmodule Herbrand.Pass.RangeTest do
   @inputs RangeCases.declarations()
 
   defp lowered(text) do
-    {lowered, nil} = Range.lower(Answers.parse(@inputs <> text))
+    {lowered, sources} = Range.lower(Answers.parse(@inputs <> text))
+    assert length(sources) == length(lowered.statements)
     refute Range.used?(lowered)
     Emit.emit(lowered)
   end

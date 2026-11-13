@@ -57,13 +57,28 @@ defmodule Herbrand.Pass do
 
   ## Where a lowered statement came from
 
-  The witness and preference passes work a statement at a time: what
-  replaces a top-level statement stands where it stood. Lowering a
-  linked program (`Herbrand.Link.Linked`) therefore keeps each
-  statement's module, and the lowered program can still be written as
-  its modules' files (`Herbrand.FlowLog.Emit.files/2`). Instantiation
-  moves statements, and a linked program lowered through it has no
-  origins.
+  Every pass says, for each statement it leaves, which top-level
+  statement of the program it was given that one was made from.
+  Lowering a linked program (`Herbrand.Link.Linked`) therefore keeps
+  each statement's module, and the lowered program can still be written
+  as its modules' files (`Herbrand.FlowLog.Emit.files/2`):
+
+    * what replaces a statement stands where it stood: a relation and
+      the relations a witness or a preference makes for it, a rule and
+      the rules it becomes with an inline relation written in;
+    * what an instance of a component declares and derives stands where
+      the instance is made (its `instance` line), in that module, and
+      the component is left where no instance needs it;
+    * a relation made for a range stands with the rule that holds the
+      range, and a type's powers of two with the first such rule;
+    * an inline relation nothing reads as a relation is gone, with its
+      rules, and its module's file says nothing of it.
+
+  A linked program's statements are left in the order of what they came
+  from, so the lowered program is the program its modules' files spell
+  when read in order. A program that is not linked keeps the order its
+  passes give it, which for instantiated components is every
+  declaration ahead of the rules.
 
   ## Generated names
 
@@ -114,9 +129,9 @@ defmodule Herbrand.Pass do
 
   @doc """
   The program without the feature, and where each of its top-level
-  statements came from, or `nil` when the pass moves statements.
+  statements came from.
   """
-  @callback lower(IR.Program.t()) :: {IR.Program.t(), sources() | nil}
+  @callback lower(IR.Program.t()) :: {IR.Program.t(), sources()}
 
   # In the order they run.
   @passes [Instantiate, Inline, Range, Witness, Prefer, Constructors]
@@ -174,11 +189,35 @@ defmodule Herbrand.Pass do
     end)
   end
 
-  def lower(%Linked{} = linked, held, opts) when is_list(held) do
-    Enum.reduce(needed(linked.program, held), linked, fn pass, linked ->
-      {lowered, sources} = run(pass, linked.program, opts, held)
-      %{linked | program: lowered, origins: origins(linked.origins, sources)}
-    end)
+  def lower(%Linked{program: %IR.Program{statements: written}} = linked, held, opts)
+      when is_list(held) do
+    # Each statement beside the index of the written statement it came from.
+    start = Enum.to_list(0..(length(written) - 1)//1)
+
+    {lowered, from} =
+      Enum.reduce(needed(linked.program, held), {linked.program, start}, fn pass,
+                                                                            {program, from} ->
+        {lowered, sources} = run(pass, program, opts, held)
+        from = List.to_tuple(from)
+        {lowered, Enum.map(sources, &elem(from, &1))}
+      end)
+
+    # A pass that instantiates components declares what the instances
+    # hold ahead of the rules. Put back in the order of what each
+    # statement came from, the program is its modules' files read in
+    # order (`Herbrand.FlowLog.Emit.files/2`); what one statement
+    # became keeps the order its pass gave it.
+    {statements, from} =
+      lowered.statements
+      |> Enum.zip(from)
+      |> Enum.sort_by(fn {_statement, index} -> index end)
+      |> Enum.unzip()
+
+    %{
+      linked
+      | program: %{lowered | statements: statements},
+        origins: origins(linked.origins, from)
+    }
   end
 
   @doc """
@@ -264,7 +303,7 @@ defmodule Herbrand.Pass do
   # no relation with a dot.
   defp run(Instantiate, program, _opts, held) do
     if :components in held,
-      do: {Instantiate.run!(program, separator: @flat_separator), nil},
+      do: Instantiate.traced!(program, separator: @flat_separator),
       else: Instantiate.lower(program)
   end
 
@@ -283,10 +322,11 @@ defmodule Herbrand.Pass do
        else: needed
   end
 
-  defp origins(%Origins{statements: statements} = origins, sources) when is_list(sources),
+  defp origins(%Origins{statements: statements} = origins, sources),
     do: %{origins | statements: sources |> Enum.map(&elem(statements, &1)) |> List.to_tuple()}
 
-  defp origins(_origins, _sources), do: nil
+  # A program linked from no module (a file's) has no origins to keep.
+  defp origins(nil, _sources), do: nil
 
   # The helpers below are the passes' own (`@doc false`).
 
