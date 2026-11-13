@@ -204,8 +204,7 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   rule sync_site(f, m, id) do
     named_target_site(func: f, site: id, kind: "call", target: m)
-    m != ":dynamic"
-    not match("via:.*", m)
+    not unresolved_target(m)
   end
 
   @doc """
@@ -464,8 +463,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   # A literal target handed to a wrapper: at the call into it.
   rule sync_request_at(func: f, site: id, mod: m, tag: "any") do
     named_target_site(func: f, site: id, kind: "call", target: m)
-    m != ":dynamic"
-    not match("via:.*", m)
+    not unresolved_target(m)
   end
 
   # A points-to-resolved call carries its message tag, or "any" when no sync_call_site
@@ -524,8 +522,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   # A literal target handed to a wrapper: at the call into it.
   rule async_request_at(func: f, site: id, mod: m, tag: "any") do
     named_target_site(func: f, site: id, kind: "cast", target: m)
-    m != ":dynamic"
-    not match("via:.*", m)
+    not unresolved_target(m)
   end
 
   # A cast points-to resolves: tagged as its site's message is, or "any"
