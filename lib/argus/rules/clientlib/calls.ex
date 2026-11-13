@@ -160,9 +160,7 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   rule sync_dependency(f, m) do
     sync_call(f, m)
-    m != "dynamic"
-    m != ":dynamic"
-    not match("via:.*", m)
+    not unresolved_target(m)
   end
 
   rule sync_dependency(f, m) do
@@ -188,9 +186,7 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   rule sync_site(f, m, id) do
     sync_call_site(id: id, caller_func: f, callee_mod: m)
-    m != "dynamic"
-    m != ":dynamic"
-    not match("via:.*", m)
+    not unresolved_target(m)
   end
 
   rule sync_site(f, m, id) do
@@ -220,9 +216,7 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   rule async_dependency(f, m) do
     async_cast(f, m)
-    m != "dynamic"
-    m != ":dynamic"
-    not match("via:.*", m)
+    not unresolved_target(m)
   end
 
   rule async_dependency(f, m) do
@@ -239,11 +233,12 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   @doc """
-  Target inference from message tags
-
-  Attribute an unresolved call when exactly one eligible server handles its tag.
-  `callback_tag` over-approximates handlers, so extra matches create ambiguity and
-  suppress attribution. Same-module cases are handled by resolved_calls.dl.
+  A target spelling that names no server module: the unknown target, as
+  the extractors write it, and a `via:` registry name. Every rule that
+  reads a spelled target as a module asks this. The `via:` spellings are
+  taken from sync_call and async_cast, which hold the target of every
+  site (sync_call_site, sync_call_timeout and async_cast_site are their
+  rows with more columns) and of every wrapper's literal (named_target).
   """
   relation unresolved_target(target: symbol)
 
@@ -259,6 +254,13 @@ defmodule Argus.Rules.Clientlib.Calls do
     match("via:.*", t)
   end
 
+  @doc """
+  Target inference from message tags
+
+  Attribute an unresolved call when exactly one eligible server handles its tag.
+  `callback_tag` over-approximates handlers, so extra matches create ambiguity and
+  suppress attribution. Same-module cases are handled by resolved_calls.dl.
+  """
   relation tag_handler(mod: symbol, kind: symbol, tag: symbol)
 
   rule tag_handler(mod, "call", tag) do
@@ -446,9 +448,7 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   rule sync_request_at(func: f, site: id, mod: m, tag: tag) do
     sync_call_site(id: id, caller_func: f, callee_mod: m)
-    m != "dynamic"
-    m != ":dynamic"
-    not match("via:.*", m)
+    not unresolved_target(m)
     sent_tag(id, f, tag)
   end
 
@@ -456,9 +456,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   # literal-target wrapper anchors it.
   rule sync_request_at(func: f, site: "", mod: m, tag: "any") do
     sync_call(f, m)
-    m != "dynamic"
-    m != ":dynamic"
-    not match("via:.*", m)
+    not unresolved_target(m)
     not sync_call_site(caller_func: f, callee_mod: m)
     not named_target_site(func: f, kind: "call", target: m)
   end
@@ -510,9 +508,7 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   rule async_request_at(func: f, site: id, mod: m, tag: tag) do
     async_cast_site(id, f, m)
-    m != "dynamic"
-    m != ":dynamic"
-    not match("via:.*", m)
+    not unresolved_target(m)
     cast_sent_tag(id, f, tag)
   end
 
@@ -520,9 +516,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   # as gen_event notifications.
   rule async_request_at(func: f, site: "", mod: m, tag: "any") do
     async_cast(f, m)
-    m != "dynamic"
-    m != ":dynamic"
-    not match("via:.*", m)
+    not unresolved_target(m)
     not async_cast_site(caller_func: f, callee_mod: m)
     not named_target_site(func: f, kind: "cast", target: m)
   end
@@ -838,9 +832,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   # A spelled target, as sync_dependency's (a via or dynamic one names no module).
   rule sync_dependency_timeout(f, m, ms) do
     sync_call_timeout(f, m, ms)
-    m != "dynamic"
-    m != ":dynamic"
-    not match("via:.*", m)
+    not unresolved_target(m)
   end
 
   # The timeout of the very call the tag attributes, not of any unresolved
