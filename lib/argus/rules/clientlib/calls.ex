@@ -371,7 +371,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   backwards like reaches_sync_dependency, so a consumer can mark an inferred
   edge for the reader.
   """
-  relation tag_dependency(func: func_id, mod: symbol)
+  relation tag_dependency(func: func_id, mod: symbol), inline: true
 
   rule tag_dependency(f, m), do: tag_attributed_call(func: f, mod: m)
 
@@ -940,7 +940,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   Asked only of a module some supervisor starts (coupling's siblings,
   the one consumer of stateful_module_dependency), so only those are targets.
   """
-  relation module_dependency_target(mod: symbol)
+  relation module_dependency_target(mod: symbol), inline: true
 
   rule module_dependency_target(m), do: child_subtree(mod: m)
 

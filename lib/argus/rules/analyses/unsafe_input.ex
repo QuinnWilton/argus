@@ -389,7 +389,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   @doc "The argument a decoding sink reads its bytes from."
-  relation decoded_input(id: instr_id, func: func_id, pos: number)
+  relation decoded_input(id: instr_id, func: func_id, pos: number), inline: true
 
   rule decoded_input(id, func, 0), do: unsafe_deserialization(id: id, func: func)
   rule decoded_input(id, func, pos), do: unsafe_decompression(id: id, func: func, data_pos: pos)
@@ -474,7 +474,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   The argument a decompression reads: the compressed data, not the
   zstream `inflate/2` takes first (which lives in the handler's state).
   """
-  relation sink_data_arg(id: instr_id, func: func_id, pos: number)
+  relation sink_data_arg(id: instr_id, func: func_id, pos: number), inline: true
 
   rule sink_data_arg(id, func, pos), do: unsafe_decompression(id: id, func: func, data_pos: pos)
 
@@ -980,7 +980,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   An exported function reaches `func` on its calls: one an outside party may call, not
   a callback the build runs on what its own code's authors wrote (build_callback).
   """
-  relation called_from_api(func: symbol)
+  relation called_from_api(func: symbol), inline: true
 
   rule called_from_api(func), do: export_reach.reaches(func)
 

@@ -121,7 +121,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The BIF at `probe`, in `prober`, acts on a process of this node only,
   and raises badarg on another node's pid (process_probe_var, remote_pids.dl).
   """
-  relation probes_local_process(probe: instr_id, prober: func_id)
+  relation probes_local_process(probe: instr_id, prober: func_id), inline: true
 
   rule probes_local_process(probe, prober), do: process_probe_var(id: probe, func: prober)
 
@@ -129,7 +129,8 @@ defmodule Argus.Rules.Analyses.Failure do
   `func` passes a possibly remote PID from origin to a BIF, directly or through
   remote_probe. `anchor` is the BIF or the call into its helper.
   """
-  relation hands_remote_pid(func: func_id, anchor: instr_id, probe: instr_id, origin: symbol)
+  relation hands_remote_pid(func: func_id, anchor: instr_id, probe: instr_id, origin: symbol),
+    inline: true
 
   rule hands_remote_pid(func: func, anchor: anchor, probe: probe, origin: origin) do
     remote_probe(func: func, anchor: anchor, site: probe, origin: origin)
@@ -211,7 +212,7 @@ defmodule Argus.Rules.Analyses.Failure do
   Assumes the same release on every node. Unseen modules cannot establish a missing RPC
   target; `defines` already implies visibility for private-target checks.
   """
-  relation code_is_known(module: symbol)
+  relation code_is_known(module: symbol), inline: true
 
   rule code_is_known(module), do: program_module(module)
 
@@ -255,7 +256,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The call at `open`, in `func`, opens a file, socket or port that some
   path from it drops (handle_dropped).
   """
-  relation opens_handle(open: instr_id, func: func_id)
+  relation opens_handle(open: instr_id, func: func_id), inline: true
 
   rule opens_handle(open, func), do: handle_dropped(id: open, func: func)
 
@@ -263,7 +264,7 @@ defmodule Argus.Rules.Analyses.Failure do
   A returning path drops the opened handle without closing, returning, storing or
   transferring it. Reads, writes, sends and tests alone do not release it.
   """
-  relation loses_handle(open: instr_id, drop: instr_id)
+  relation loses_handle(open: instr_id, drop: instr_id), inline: true
 
   rule loses_handle(open, drop), do: handle_dropped(id: open, drop: drop)
 
@@ -345,7 +346,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The try at `try` catches every exception without filtering or
   re-raising (bare_rescue).
   """
-  relation discards_every_exception(try: instr_id, func: func_id)
+  relation discards_every_exception(try: instr_id, func: func_id), inline: true
 
   rule discards_every_exception(try, func), do: bare_rescue(id: try, func: func)
 
@@ -457,7 +458,7 @@ defmodule Argus.Rules.Analyses.Failure do
   exit/1, represented by target self: it raises locally and remains visible to
   supervision; and a `:normal` reason, which stops no process that does not trap exits.
   """
-  relation sends_exit_signal(exit: instr_id, func: func_id, target: symbol)
+  relation sends_exit_signal(exit: instr_id, func: func_id, target: symbol), inline: true
 
   rule sends_exit_signal(exit, func, target), do: stopping_exit(exit, func, target)
 
@@ -530,7 +531,7 @@ defmodule Argus.Rules.Analyses.Failure do
   A clause of the handler takes an error tagged :exception: the remote
   function raised, and :erpc re-raises it here.
   """
-  relation unwraps_remote_exception(try: instr_id, func: func_id)
+  relation unwraps_remote_exception(try: instr_id, func: func_id), inline: true
 
   rule unwraps_remote_exception(try, func) do
     catch_tag(id: try, func: func, class: "error", tag: ":exception")
@@ -547,7 +548,7 @@ defmodule Argus.Rules.Analyses.Failure do
   After comparing :exception the handler reaches a case with no clause
   for some reason: the one it did not name raises there.
   """
-  relation falls_through_after_exception(try: instr_id, func: func_id)
+  relation falls_through_after_exception(try: instr_id, func: func_id), inline: true
 
   rule falls_through_after_exception(try, func), do: catch_falls_through(try, func, ":exception")
 
@@ -627,7 +628,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The answer is matched by shape in a function that compares nothing to
   :badrpc and has a clause-less exit (rpc_result "case").
   """
-  relation matched_by_shape(rpc: instr_id, func: func_id)
+  relation matched_by_shape(rpc: instr_id, func: func_id), inline: true
 
   rule matched_by_shape(rpc, func), do: rpc_result(rpc, func, "case")
 
@@ -653,7 +654,7 @@ defmodule Argus.Rules.Analyses.Failure do
   end
 
   @doc "An :erpc call that waits for its answer."
-  relation erpc_call(rpc: instr_id, func: func_id)
+  relation erpc_call(rpc: instr_id, func: func_id), inline: true
 
   rule erpc_call(rpc, func), do: rpc_call(id: rpc, func: func, variant: "erpc")
 
@@ -661,7 +662,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The erpc exception can escape its function and callers under `Escape`. Only covering
   error/erpc handlers count; unrelated tries do not.
   """
-  relation erpc_raise_escapes(rpc: instr_id, func: func_id)
+  relation erpc_raise_escapes(rpc: instr_id, func: func_id), inline: true
 
   rule erpc_raise_escapes(rpc, func), do: erpc_raise.escapes(rpc, func, "erpc")
 
@@ -777,7 +778,8 @@ defmodule Argus.Rules.Analyses.Failure do
   The caller matches the wrapper's result, got at `call`, by shape, in a
   function with a clause-less exit (result_tested "case").
   """
-  relation matches_result_by_shape(call: instr_id, caller: func_id, wrapper: func_id)
+  relation matches_result_by_shape(call: instr_id, caller: func_id, wrapper: func_id),
+    inline: true
 
   rule matches_result_by_shape(call, caller, wrapper) do
     result_tested(id: call, func: caller, callee: wrapper, how: "case")
@@ -918,7 +920,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The Process.whereis at `lookup` looks up the literal `name`, and its
   result is used without a test against nil (name_lookup "unchecked").
   """
-  relation used_untested(lookup: instr_id, func: func_id, name: symbol)
+  relation used_untested(lookup: instr_id, func: func_id, name: symbol), inline: true
 
   rule used_untested(lookup, func, name) do
     name_lookup(
@@ -1021,7 +1023,7 @@ defmodule Argus.Rules.Analyses.Failure do
   A spawn with variant `spawn`, excluding linked or monitored starts. `spawn_call`
   already records its caller, avoiding an `instruction` join.
   """
-  relation bare_spawn(spawn: instr_id, func: func_id)
+  relation bare_spawn(spawn: instr_id, func: func_id), inline: true
 
   rule bare_spawn(spawn, func), do: spawn_call(id: spawn, caller: func, variant: "spawn")
 
@@ -1029,7 +1031,7 @@ defmodule Argus.Rules.Analyses.Failure do
   A proc_lib.start waits for init_ack but leaves subsequent work unlinked and
   unmonitored. A successful acknowledgement does not supervise the continuing process.
   """
-  relation proc_lib_start(start: instr_id, func: func_id)
+  relation proc_lib_start(start: instr_id, func: func_id), inline: true
 
   rule proc_lib_start(start, func), do: spawn_call(id: start, caller: func, variant: "start")
 
@@ -1536,7 +1538,7 @@ defmodule Argus.Rules.Analyses.Failure do
   rule called_internally(g), do: closure_def(closure_func: g)
 
   @doc "The classes the program's sites raise: what the walk asks about."
-  relation raised_class(class: symbol)
+  relation raised_class(class: symbol), inline: true
 
   rule raised_class(class), do: call_result(raises: class)
 
@@ -1604,7 +1606,8 @@ defmodule Argus.Rules.Analyses.Failure do
   end
 
   @doc "How each site stands with each belief, and on what target."
-  relation stance(site: instr_id, callee: func_id, belief: symbol, side: symbol, target: symbol)
+  relation stance(site: instr_id, callee: func_id, belief: symbol, side: symbol, target: symbol),
+    inline: true
 
   rule stance(site: site, callee: c, belief: "result_checked", side: "agree", target: t) do
     program_site(site: site, callee: c, fate: "used", target: t)
@@ -1626,7 +1629,7 @@ defmodule Argus.Rules.Analyses.Failure do
   A scope some of whose sites agree: a deviant in it is judged by its
   own.
   """
-  relation own_convention(callee: func_id, belief: symbol, scope: symbol)
+  relation own_convention(callee: func_id, belief: symbol, scope: symbol), inline: true
 
   rule own_convention(c, b, t), do: stance(callee: c, belief: b, side: "agree", target: t)
 
@@ -1666,7 +1669,7 @@ defmodule Argus.Rules.Analyses.Failure do
     not covered_on_every_way_in(f)
   end
 
-  relation deviant_site(site: instr_id)
+  relation deviant_site(site: instr_id), inline: true
 
   rule deviant_site(site), do: bare_where_most_are_guarded(site: site)
 

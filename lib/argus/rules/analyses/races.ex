@@ -112,7 +112,7 @@ defmodule Argus.Rules.Analyses.Races do
     name_release(id: a, func: f, source: ks, key: k)
   end
 
-  relation name_act(act: instr_id, func: func_id, api: symbol)
+  relation name_act(act: instr_id, func: func_id, api: symbol), inline: true
 
   rule name_act(a, f, api), do: creating_operation(id: a, func: f, api: api)
   rule name_act(a, f, api), do: name_release(id: a, func: f, api: api)
@@ -280,7 +280,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule runs.seed(g), do: claims_name(func: g)
 
-  relation pair_scope(func: func_id, act: instr_id, scope: symbol)
+  relation pair_scope(func: func_id, act: instr_id, scope: symbol), inline: true
 
   rule pair_scope(f, a, scope), do: names.meets(f: f, a: a, rs: "literal", r: scope)
 
@@ -834,12 +834,12 @@ defmodule Argus.Rules.Analyses.Races do
   are excluded. A rival alone is insufficient; the next section requires a harm
   witness.
   """
-  relation rival_table(table: EtsTable)
+  relation rival_table(table: EtsTable), inline: true
 
   rule rival_table(table), do: contended(table: table)
 
   @doc "The tables a pair, or a delete by key after a read or a kill (below), is on in `func`."
-  relation contended(func: func_id, table: EtsTable)
+  relation contended(func: func_id, table: EtsTable), inline: true
 
   rule contended(f, table), do: reads_then_writes(func: f, table: table)
   rule contended(f, table), do: broad_delete(func: f, table: table)
@@ -1152,7 +1152,7 @@ defmodule Argus.Rules.Analyses.Races do
   table it is on.
   The keys keys_apart is asked about: a pair's, and a broad delete's.
   """
-  relation key_asked(key_kind: symbol, key: symbol)
+  relation key_asked(key_kind: symbol, key: symbol), inline: true
 
   rule key_asked(ks, k), do: pair_key(key_kind: ks, key: k)
   rule key_asked(ks, k), do: broad_delete(key_kind: ks, key: k)
@@ -1815,7 +1815,7 @@ defmodule Argus.Rules.Analyses.Races do
     not ets_operation(id: s)
   end
 
-  relation shared_write(site: instr_id)
+  relation shared_write(site: instr_id), inline: true
 
   rule shared_write(s), do: ets_operation(id: s, kind: "write")
   rule shared_write(s), do: mnesia_operation(id: s, kind: "write")
@@ -2370,7 +2370,7 @@ defmodule Argus.Rules.Analyses.Races do
   Group later writes with the reported write. Anchor at the first write and report the
   strongest harm across the group.
   """
-  relation same_race(func: func_id, write: instr_id, other: instr_id)
+  relation same_race(func: func_id, write: instr_id, other: instr_id), inline: true
 
   rule same_race(f, w, w), do: ets_writes.reported(func: f, write: w)
   rule same_race(f, w, w2), do: ets_writes.also_writes(w, w2, f)
@@ -2715,7 +2715,7 @@ defmodule Argus.Rules.Analyses.Races do
     function_def(func: g)
   end
 
-  relation object_insert(w: instr_id, func: func_id)
+  relation object_insert(w: instr_id, func: func_id), inline: true
 
   rule object_insert(w, f), do: ets_operation(id: w, func: f, operation: "insert", kind: "write")
 
@@ -3526,7 +3526,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   @doc "The table parameters a check/act meeting point or a write names its table by."
-  relation record_table_needed(func: func_id, pos: symbol)
+  relation record_table_needed(func: func_id, pos: symbol), inline: true
 
   rule record_table_needed(f, p), do: records.meets(f: f, rs: "param", r: p)
 
@@ -3779,7 +3779,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   @doc "A writer that writes the record back from a read, or counts in it."
-  relation record_counts_in(write: instr_id)
+  relation record_counts_in(write: instr_id), inline: true
 
   rule record_counts_in(w), do: record_made.stores(w)
   rule record_counts_in(w), do: mnesia_operation(id: w, operation: "dirty_update_counter")
@@ -3884,7 +3884,7 @@ defmodule Argus.Rules.Analyses.Races do
     records.carries(f: g, kind: kind, source: src, c: r)
   end
 
-  relation record_decision_sends(meet: func_id, read: instr_id)
+  relation record_decision_sends(meet: func_id, read: instr_id), inline: true
 
   rule record_decision_sends(f, r), do: record_sends.sends(f, r)
 

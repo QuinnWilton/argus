@@ -103,7 +103,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     fresh_return(h, x)
   end
 
-  relation fresh_base(object: symbol, base: symbol)
+  relation fresh_base(object: symbol, base: symbol), inline: true
 
   rule fresh_base(t, b), do: start_term(t, b)
   rule fresh_base(b, b), do: process_start(process: b)
@@ -554,7 +554,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     not term_update_overwrites(o, sel)
   end
 
-  relation field_selector(term: symbol, field: symbol)
+  relation field_selector(term: symbol, field: symbol), inline: true
 
   rule field_selector(o, sel), do: field_points_to(term: o, field: sel)
 
@@ -577,7 +577,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   @doc "A term's kind: a map, a tuple or a list."
-  relation term_kind(term: symbol, kind: symbol)
+  relation term_kind(term: symbol, kind: symbol), inline: true
 
   rule term_kind(o, kind), do: term_shape(term: o, kind: kind)
 
@@ -1070,7 +1070,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     not runs_elsewhere(f, g)
   end
 
-  relation reads_self(func: func_id)
+  relation reads_self(func: func_id), inline: true
 
   rule reads_self(f), do: call_arg_var(caller: f, var_kind: "self")
   rule reads_self(f), do: return_var(func: f, var_kind: "self")

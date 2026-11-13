@@ -109,7 +109,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     clause_event(func: h, tag: t, type: ":internal")
   end
 
-  relation node_tag(kind: symbol, tag: symbol)
+  relation node_tag(kind: symbol, tag: symbol), inline: true
 
   rule node_tag(k, t), do: clause_node(kind: k, tag: t)
 

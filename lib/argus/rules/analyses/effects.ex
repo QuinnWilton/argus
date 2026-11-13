@@ -143,7 +143,7 @@ defmodule Argus.Rules.Analyses.Effects do
   Transaction work includes the body, same-process callees, and tasks it awaits.
   Awaited external requests hold the transaction and connection until completion.
   """
-  relation runs_in_transaction(body: symbol, via: symbol)
+  relation runs_in_transaction(body: symbol, via: symbol), inline: true
 
   rule runs_in_transaction(body, via), do: body_reach.reaches(body, via)
 
@@ -187,7 +187,7 @@ defmodule Argus.Rules.Analyses.Effects do
   work are covered by the start finding and are not reported again. Call-graph reach
   alone does not establish when a stored fun runs.
   """
-  relation runs_from_transaction(body: symbol, via: symbol)
+  relation runs_from_transaction(body: symbol, via: symbol), inline: true
 
   rule runs_from_transaction(body, via), do: started_reach.reaches(body, via)
 

@@ -19,7 +19,7 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   rule is_init(f), do: init_function(func: f)
 
   @doc "terminate/2 of a module whose behaviour runs one."
-  relation is_terminate(func: func_id, mod: symbol)
+  relation is_terminate(func: func_id, mod: symbol), inline: true
 
   rule is_terminate(f, m), do: terminate_callback(func: f, mod: m)
 
@@ -81,7 +81,7 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   A :global call with infinite or unknown retries, treated as waiting until the lock is
   granted. See lock_until_granted.
   """
-  relation retries_until_locked(lock: instr_id)
+  relation retries_until_locked(lock: instr_id), inline: true
 
   rule retries_until_locked(lock), do: lock_until_granted(site: lock)
 
@@ -89,7 +89,7 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   A :global call that retries a bounded number of times, then gives up
   (bounded_lock).
   """
-  relation gives_up_after_retries(lock: instr_id)
+  relation gives_up_after_retries(lock: instr_id), inline: true
 
   rule gives_up_after_retries(lock), do: bounded_lock(site: lock)
 

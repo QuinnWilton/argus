@@ -51,7 +51,7 @@ defmodule Argus.Rules.Analyses.Coverage do
   rule coverage_supervisor_no_children(sup), do: supervisor_without_known_children(sup)
 
   @doc "The supervision extractor recorded a strategy for `sup`."
-  relation recognised_supervisor(supervisor: symbol)
+  relation recognised_supervisor(supervisor: symbol), inline: true
 
   rule recognised_supervisor(sup), do: supervisor(mod: sup)
 

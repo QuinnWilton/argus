@@ -65,7 +65,7 @@ defmodule Argus.Rules.Clientlib.SqlInjection do
   The implementation and default-argument shims remain query APIs. Their
   callers are checked using their own statement bytes, not bound parameters.
   """
-  relation generated_sql_api(func: func_id)
+  relation generated_sql_api(func: func_id), inline: true
   rule generated_sql_api(func), do: generated_sql_delegate(func: func)
 
   rule generated_sql_delegate(id, func) do

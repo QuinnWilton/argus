@@ -8,7 +8,7 @@ defmodule Argus.Rules.Clientlib.Replies do
 
   use Herbrand.Rules
 
-  relation answers_calls(mod: symbol, func: func_id)
+  relation answers_calls(mod: symbol, func: func_id), inline: true
 
   rule answers_calls(mod, func), do: handle_call_function(mod, func)
 

@@ -68,7 +68,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   Handlers accepting badarg/ArgumentError: general error handlers, matching reason
   tags, or Erlang catch expressions. A rescue for another error type does not qualify.
   """
-  relation rescues_argument_error(func: func_id)
+  relation rescues_argument_error(func: func_id), inline: true
 
   rule rescues_argument_error(f), do: catches_class(f, "error")
   rule rescues_argument_error(f), do: catch_tag(func: f, class: "error", tag: "ArgumentError")

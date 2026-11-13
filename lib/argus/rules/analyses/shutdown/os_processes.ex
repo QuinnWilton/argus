@@ -14,7 +14,7 @@ defmodule Argus.Rules.Analyses.Shutdown.OsProcesses do
   use Herbrand.Rules
 
   @doc "A call that runs an external program through a port."
-  relation port_program_call(id: instr_id, func: func_id, api: symbol)
+  relation port_program_call(id: instr_id, func: func_id, api: symbol), inline: true
 
   rule port_program_call(id, f, "System.cmd") do
     remote_call(id: id, caller: f, mod: "System", func: "cmd")

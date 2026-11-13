@@ -78,7 +78,7 @@ defmodule Argus.Rules.Clientlib.Receive do
   A call linking the current process to another process or port: link, spawn_link,
   start_link or port creation.
   """
-  relation link_site(site: instr_id, func: func_id)
+  relation link_site(site: instr_id, func: func_id), inline: true
 
   rule link_site(id, f), do: spawn_call(id: id, caller: f, variant: "spawn_link")
 

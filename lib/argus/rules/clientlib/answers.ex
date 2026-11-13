@@ -16,7 +16,7 @@ defmodule Argus.Rules.Clientlib.Answers do
   Follow only return wrappers needed by a requested call. Keep every return path,
   including paths deeper than the payload bound: they can make an answer opaque.
   """
-  relation answer_demand(site: instr_id, func: func_id)
+  relation answer_demand(site: instr_id, func: func_id), inline: true
   relation wrapper_demand(func: func_id)
 
   rule wrapper_demand(g) do

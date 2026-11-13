@@ -10,7 +10,7 @@ defmodule Argus.Rules.Clientlib.TestCode do
 
   use Herbrand.Rules
 
-  relation test_module(mod: symbol)
+  relation test_module(mod: symbol), inline: true
 
   rule test_module(m), do: tooling(mod: m, basis: "test_support")
 

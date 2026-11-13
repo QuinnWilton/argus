@@ -427,7 +427,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   A strategy under which a child's crash makes the supervisor terminate
   the children started after it.
   """
-  relation restarts_later_siblings(supervisor: symbol)
+  relation restarts_later_siblings(supervisor: symbol), inline: true
 
   rule restarts_later_siblings(sup), do: supervisor(sup, "rest_for_one")
   rule restarts_later_siblings(sup), do: supervisor(sup, "one_for_all")

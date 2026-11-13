@@ -30,7 +30,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   gen_statem uses state functions or handle_event/4 and must not be checked for
   handle_info.
   """
-  relation hands_exits_to_handle_info(mod: symbol)
+  relation hands_exits_to_handle_info(mod: symbol), inline: true
 
   rule hands_exits_to_handle_info(mod), do: gen_server_like(mod)
 

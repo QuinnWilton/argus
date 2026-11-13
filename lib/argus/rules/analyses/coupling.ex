@@ -56,7 +56,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   excluded. Restarting either side alone can lose the relationship or leave an old
   registration.
   """
-  relation registers_with(caller: symbol, keeper: symbol)
+  relation registers_with(caller: symbol, keeper: symbol), inline: true
 
   rule registers_with(caller, keeper), do: holds_in(a: caller, b: keeper)
 
@@ -509,7 +509,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   @doc "`name` is a child of sup's module or registered name."
-  relation child_named(supervisor: symbol, name: symbol)
+  relation child_named(supervisor: symbol, name: symbol), inline: true
 
   rule child_named(sup, name), do: supervisor_child(supervisor: sup, child_mod: name)
   rule child_named(sup, name), do: supervisor_child_name(supervisor: sup, name: name)
@@ -573,7 +573,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   @doc "func calls or casts to a pid the extractor could not name."
-  relation calls_unknown_pid(func: func_id)
+  relation calls_unknown_pid(func: func_id), inline: true
 
   rule calls_unknown_pid(func), do: sync_call(func, "dynamic")
   rule calls_unknown_pid(func), do: async_cast(func, "dynamic")
@@ -645,7 +645,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   children after it, not the ones before (shutdown's
   restarts_later_siblings also holds of one_for_all).
   """
-  relation restarts_only_later_children(supervisor: symbol)
+  relation restarts_only_later_children(supervisor: symbol), inline: true
 
   rule restarts_only_later_children(sup), do: supervisor(sup, "rest_for_one")
 
@@ -735,7 +735,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   @doc "sup's child at `pos` is `mod`."
-  relation child_at(supervisor: symbol, pos: number, mod: symbol)
+  relation child_at(supervisor: symbol, pos: number, mod: symbol), inline: true
 
   rule child_at(sup, pos, mod) do
     supervisor_child(supervisor: sup, position: pos, child_mod: mod)

@@ -50,7 +50,7 @@ defmodule Argus.Rules.Analyses.Structure do
   The module declares the Supervisor behaviour (behaves_as, so Erlang's
   -behaviour(supervisor) counts).
   """
-  relation is_supervisor(mod: symbol)
+  relation is_supervisor(mod: symbol), inline: true
 
   rule is_supervisor(mod), do: behaves_as(mod, "Supervisor")
 
@@ -124,7 +124,7 @@ defmodule Argus.Rules.Analyses.Structure do
   end
 
   @doc "The module declares the ConsumerSupervisor behaviour."
-  relation is_consumer_supervisor(mod: symbol)
+  relation is_consumer_supervisor(mod: symbol), inline: true
 
   rule is_consumer_supervisor(mod), do: behaves_as(mod, "ConsumerSupervisor")
 
@@ -192,7 +192,7 @@ defmodule Argus.Rules.Analyses.Structure do
   :global.register_name/2 or /3 at `register`, the registration
   instruction, in `func`.
   """
-  relation registers_globally(register: instr_id, func: func_id, name: symbol)
+  relation registers_globally(register: instr_id, func: func_id, name: symbol), inline: true
 
   rule registers_globally(register, func, name) do
     global_register(id: register, func: func, name: name)

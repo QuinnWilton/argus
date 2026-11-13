@@ -132,7 +132,7 @@ defmodule Argus.Rules.Analyses.Startup do
   stack, before it acknowledges its start (init_dependency "call",
   clientlib/entries.dl).
   """
-  relation calls_during_init(mod: symbol, peer: symbol)
+  relation calls_during_init(mod: symbol, peer: symbol), inline: true
 
   rule calls_during_init(mod, peer), do: init_dependency(mod: mod, to_mod: peer, kind: "call")
 
@@ -392,7 +392,7 @@ defmodule Argus.Rules.Analyses.Startup do
   GenServer.call into a supervisor (supervisor_management_call,
   clientlib/supervision.dl).
   """
-  relation manages_supervisor(call: instr_id)
+  relation manages_supervisor(call: instr_id), inline: true
 
   rule manages_supervisor(call), do: supervisor_management_call(id: call)
 
@@ -505,7 +505,7 @@ defmodule Argus.Rules.Analyses.Startup do
   An infinite socket read timeout, omitted by arity, given literally, or forwarded
   through a wrapper parameter (infinity_into_receive).
   """
-  relation reads_socket_without_timeout(func: func_id)
+  relation reads_socket_without_timeout(func: func_id), inline: true
 
   rule reads_socket_without_timeout(f) do
     call_arg(caller: f, callee: ":gen_tcp:recv/3", arg_pos: 2, value: ":infinity")
@@ -713,7 +713,7 @@ defmodule Argus.Rules.Analyses.Startup do
   A socket read or a receive an init/1 of mod waits in ("recv", "receive"
   or "down").
   """
-  relation reported_wait(mod: symbol, api: symbol)
+  relation reported_wait(mod: symbol, api: symbol), inline: true
 
   rule reported_wait(mod, r), do: init_effect(mod: mod, kind: "recv", api: r)
   rule reported_wait(mod, r), do: init_effect(mod: mod, kind: "receive", api: r)
@@ -758,7 +758,7 @@ defmodule Argus.Rules.Analyses.Startup do
   A connect reached on the function's own process stack. Do not stop at init_ack: a
   post-ack connection failure can still crash-loop the newly started child.
   """
-  relation connects_in_process(func: symbol, api: symbol)
+  relation connects_in_process(func: symbol, api: symbol), inline: true
 
   rule connects_in_process(f, api), do: connect_reach.reaches(f, api)
 
@@ -850,7 +850,13 @@ defmodule Argus.Rules.Analyses.Startup do
   or in the subsequent startup window (init_window_dependency). `witness` makes the
   dependency.
   """
-  relation depends_during_startup(mod: symbol, dependency: symbol, kind: symbol, witness: func_id)
+  relation depends_during_startup(
+             mod: symbol,
+             dependency: symbol,
+             kind: symbol,
+             witness: func_id
+           ),
+           inline: true
 
   rule depends_during_startup(mod: mod, dependency: dep, kind: kind, witness: witness) do
     init_dependency(mod: mod, to_mod: dep, kind: kind, witness: witness)
@@ -864,7 +870,7 @@ defmodule Argus.Rules.Analyses.Startup do
   `later` starts after `earlier` under `sup`, in another branch of its
   child list (boots_before, clientlib/supervision.dl).
   """
-  relation starts_after(later: symbol, earlier: symbol, supervisor: symbol)
+  relation starts_after(later: symbol, earlier: symbol, supervisor: symbol), inline: true
 
   rule starts_after(later, earlier, sup) do
     boots_before(supervisor: sup, earlier: earlier, later: later)
@@ -875,7 +881,7 @@ defmodule Argus.Rules.Analyses.Startup do
   finding anchors there, and a supervisor with no known site is not
   reported.
   """
-  relation tree_defined_at(supervisor: symbol, site: symbol)
+  relation tree_defined_at(supervisor: symbol, site: symbol), inline: true
 
   rule tree_defined_at(sup, site), do: supervisor_site(sup, site)
 
@@ -943,7 +949,7 @@ defmodule Argus.Rules.Analyses.Startup do
   end
 
   @doc "The module is in the tree sup starts (boot_subtree)."
-  relation in_tree(mod: symbol, supervisor: symbol)
+  relation in_tree(mod: symbol, supervisor: symbol), inline: true
 
   rule in_tree(mod, sup), do: boot_subtree(supervisor: sup, mod: mod)
 
@@ -962,7 +968,7 @@ defmodule Argus.Rules.Analyses.Startup do
   mod's init/1 holds its start on a synchronous call to `dep`, made in
   `witness` (init_dependency "call"; calls_during_init without the witness).
   """
-  relation calls_during_init_by(mod: symbol, dependency: symbol, witness: func_id)
+  relation calls_during_init_by(mod: symbol, dependency: symbol, witness: func_id), inline: true
 
   rule calls_during_init_by(mod, dep, witness) do
     init_dependency(mod: mod, to_mod: dep, kind: "call", witness: witness)
@@ -1017,7 +1023,7 @@ defmodule Argus.Rules.Analyses.Startup do
   `call` (continue_wait, clientlib/entries.dl; `call` empty when the
   site is not known).
   """
-  relation continue_calls(worker: symbol, target: symbol, call: instr_id)
+  relation continue_calls(worker: symbol, target: symbol, call: instr_id), inline: true
 
   rule continue_calls(worker, target, call), do: continue_wait(worker, target, call)
 
@@ -1281,7 +1287,7 @@ defmodule Argus.Rules.Analyses.Startup do
   end
 
   @doc "The callback returns a timeout at `site` (callback_timeout \"init\")."
-  relation returns_timeout(init: func_id, site: instr_id)
+  relation returns_timeout(init: func_id, site: instr_id), inline: true
 
   rule returns_timeout(init, site), do: callback_timeout(id: site, func: init, callback: "init")
 
@@ -1489,7 +1495,7 @@ defmodule Argus.Rules.Analyses.Startup do
   After Supervisor.start_link returns, `func` calls `callee` at `call`
   (post_start_call).
   """
-  relation calls_after_tree_starts(func: func_id, call: instr_id, callee: func_id)
+  relation calls_after_tree_starts(func: func_id, call: instr_id, callee: func_id), inline: true
 
   rule calls_after_tree_starts(func, call, callee), do: post_start_call(func, call, callee)
 
@@ -1497,7 +1503,7 @@ defmodule Argus.Rules.Analyses.Startup do
   The callee writes shared configuration through persistent_term, ETS or application
   environment, directly or through config_writer helpers.
   """
-  relation writes_shared_state(callee: symbol)
+  relation writes_shared_state(callee: symbol), inline: true
 
   rule writes_shared_state(callee), do: config_write_api(callee)
   rule writes_shared_state(callee), do: config_reach.reaches(callee)
@@ -1552,7 +1558,7 @@ defmodule Argus.Rules.Analyses.Startup do
   The function calls `callee`, which returns a tagged tuple, and does not
   match the result (ignored_error_result).
   """
-  relation ignores_result(func: func_id, callee: symbol)
+  relation ignores_result(func: func_id, callee: symbol), inline: true
 
   rule ignores_result(func, callee), do: ignored_error_result(func: func, callee: callee)
 

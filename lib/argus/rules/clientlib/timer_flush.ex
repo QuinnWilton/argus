@@ -43,7 +43,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
   The cancel_timer call at `cancel` (Process.cancel_timer/1,2 inline to
   it).
   """
-  relation cancels_timer(cancel: instr_id)
+  relation cancels_timer(cancel: instr_id), inline: true
 
   rule cancels_timer(cancel), do: remote_call(id: cancel, mod: ":erlang", func: "cancel_timer")
 

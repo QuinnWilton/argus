@@ -260,7 +260,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   end
 
   @doc "The DynamicSupervisor.start_child call in `func`."
-  relation dynamic_start_site(func: func_id, id: instr_id)
+  relation dynamic_start_site(func: func_id, id: instr_id), inline: true
 
   rule dynamic_start_site(f, id) do
     call_site(id: id, caller: f, callee_mod: "DynamicSupervisor", callee_func: "start_child")

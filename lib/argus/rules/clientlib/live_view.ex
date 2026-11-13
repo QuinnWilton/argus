@@ -36,7 +36,7 @@ defmodule Argus.Rules.Clientlib.LiveView do
     function_def(func: f, mod: m, name: "on_mount", arity: 4, exported: 1)
   end
 
-  relation endpoint_module(mod: symbol)
+  relation endpoint_module(mod: symbol), inline: true
 
   rule endpoint_module(m), do: function_def(mod: m, name: "__sockets__", arity: 0)
 

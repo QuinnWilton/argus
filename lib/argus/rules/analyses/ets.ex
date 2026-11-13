@@ -747,7 +747,7 @@ defmodule Argus.Rules.Analyses.Ets do
   helpers, or at every call to the reader (`Escape`). Closures require coverage of
   every call receiving them. Unrelated rescues do not qualify.
   """
-  relation read_rescued(site: instr_id, func: func_id)
+  relation read_rescued(site: instr_id, func: func_id), inline: true
 
   rule read_rescued(site, reader), do: table_miss.rescued(site, reader, "badarg")
 
@@ -773,7 +773,7 @@ defmodule Argus.Rules.Analyses.Ets do
   qualify. This leaves a check/read race window; reader-created tables still receive
   ownership checks.
   """
-  relation read_when_present(site: instr_id)
+  relation read_when_present(site: instr_id), inline: true
 
   rule read_when_present(site), do: ets_read_when_present(read: site)
 

@@ -152,7 +152,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   # ── Does the server trap while its callbacks run ────────────────────
 
   @doc "mod's server traps exits while its callbacks run (module_traps)."
-  relation server_traps(mod: symbol)
+  relation server_traps(mod: symbol), inline: true
 
   rule server_traps(mod), do: module_traps(mod: mod)
 

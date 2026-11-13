@@ -204,7 +204,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   Existing redaction indicates a deliberate distinction: the schema hides some fields
   but still exposes this secret. Preserve that context in the finding.
   """
-  relation schema_redacts_something(mod: symbol)
+  relation schema_redacts_something(mod: symbol), inline: true
 
   rule schema_redacts_something(mod), do: hidden_from_inspect(mod: mod)
 
@@ -446,7 +446,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   facts client_connect_api: [{":ssl.connect/3"}, {":ssl.connect/4"}]
 
   @doc "A TLS connect through `api` whose options are a literal list in the call."
-  relation literal_connect(connect: instr_id, func: func_id, api: symbol)
+  relation literal_connect(connect: instr_id, func: func_id, api: symbol), inline: true
 
   rule literal_connect(connect, func, api) do
     tls_connect(id: connect, func: func, api: api, options: "literal")
@@ -476,7 +476,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   rule relies_on_default_verification(func, id, api), do: unstated_verification(func, id, api)
 
   @doc "The options at `connect` in `func` never mention `verify`."
-  relation leaves_out_verify(connect: instr_id, func: func_id)
+  relation leaves_out_verify(connect: instr_id, func: func_id), inline: true
 
   rule leaves_out_verify(connect, func), do: tls_verification(connect, func, "absent")
 end

@@ -124,7 +124,8 @@ defmodule Argus.Rules.Clientlib.Supervision do
   or the function that calls start_child) gets from child's own
   child_spec/1 (own_field).
   """
-  relation own_restart(supervisor: symbol, child: symbol, at: symbol, restart: symbol)
+  relation own_restart(supervisor: symbol, child: symbol, at: symbol, restart: symbol),
+    inline: true
 
   rule own_restart(supervisor: sup, child: child, at: at, restart: restart) do
     own_field(supervisor: sup, child: child, at: at, field: "restart", value: restart)
@@ -374,7 +375,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   Walk backward from dynamic child-start functions to all callers, restricting
   traversal to code that can reach those starts.
   """
-  relation reaches_child_start(func: symbol, start: symbol)
+  relation reaches_child_start(func: symbol, start: symbol), inline: true
 
   rule reaches_child_start(f, start), do: child_start_reach.reaches(f, start)
 

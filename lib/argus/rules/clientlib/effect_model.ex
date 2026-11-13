@@ -78,7 +78,7 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   application env. As the function that performs one, and as the
   callee string a post_start_call carries.
   """
-  relation config_writer(func: func_id)
+  relation config_writer(func: func_id), inline: true
 
   rule config_writer(f) do
     remote_call(caller: f, mod: ":persistent_term", func: "put", arity: 2)
@@ -191,7 +191,7 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   Message sends from a BEAM send instruction or :erlang.send/2,3 and Process.send/3
   calls.
   """
-  relation sends_message(site: instr_id, func: func_id)
+  relation sends_message(site: instr_id, func: func_id), inline: true
 
   rule sends_message(id, f), do: send_message(id, f)
   rule sends_message(id, f), do: remote_call(id: id, caller: f, mod: ":erlang", func: "send")

@@ -39,7 +39,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   The drain returns a state with `key` reset to nil (field_reset,
   vocabulary.dl): the value the fetch's clause asks for.
   """
-  relation clears_field(drain: func_id, key: symbol)
+  relation clears_field(drain: func_id, key: symbol), inline: true
 
   rule clears_field(drain, key), do: field_reset(func: drain, key: key, value: "nil")
 

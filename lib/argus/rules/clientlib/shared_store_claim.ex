@@ -499,7 +499,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
 
   rule runs.seed(f), do: shared_claim.meets(f: f)
 
-  relation shared_claim_concurrent(func: symbol)
+  relation shared_claim_concurrent(func: symbol), inline: true
   rule shared_claim_concurrent(f), do: runs.outside_reaches(f)
   rule shared_claim_concurrent(f), do: runs.second_process(f)
 

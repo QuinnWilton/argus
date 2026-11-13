@@ -266,7 +266,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     clause_tag_dependency(from, clause, mid) or request_chain_inferred(mid, mid_clause, to)
   end
 
-  relation timeout_chain_inferred(from: symbol, to: symbol)
+  relation timeout_chain_inferred(from: symbol, to: symbol), inline: true
 
   rule timeout_chain_inferred(from, to), do: request_chain_inferred(from: from, to: to)
 
@@ -360,7 +360,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "`handler` is `mod`'s handle_cast/2."
-  relation handles_casts(mod: symbol, handler: func_id)
+  relation handles_casts(mod: symbol, handler: func_id), inline: true
 
   rule handles_casts(mod, h), do: handle_cast_function(mod, h)
 
@@ -368,7 +368,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The handler waits on another module's server, on its own stack or in
   a task it awaits (handler_dependency's "call" kind, clientlib/entries.dl).
   """
-  relation waits_on_server(handler: func_id, to: symbol)
+  relation waits_on_server(handler: func_id, to: symbol), inline: true
 
   rule waits_on_server(h, to) do
     handler_dependency(callback: "handle_cast", to_mod: to, kind: "call", witness: h)
@@ -378,7 +378,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The handler can reach this wait through clauses selected by its literal arguments.
   Uses `site_request`; `reaches_sync_dependency` does not distinguish dispatcher clauses.
   """
-  relation requests_through_a_clause_it_enters(handler: func_id, to: symbol)
+  relation requests_through_a_clause_it_enters(handler: func_id, to: symbol), inline: true
 
   rule requests_through_a_clause_it_enters(h, to), do: site_request(func: h, mod: to)
 
@@ -497,7 +497,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "The handle_call/3's wait on the server has an :infinity timeout."
-  relation handle_call_waits_forever_on(mod: symbol, to: symbol)
+  relation handle_call_waits_forever_on(mod: symbol, to: symbol), inline: true
 
   rule handle_call_waits_forever_on(mod, to), do: handle_call_waits_on(mod, to, -1)
 
@@ -570,7 +570,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   be busy or blocked in another callback. Unlike startup's `handler_blocks`,
   suppression requires proof that no unbounded wait is added.
   """
-  relation infinity_target(mod: symbol)
+  relation infinity_target(mod: symbol), inline: true
 
   rule infinity_target(m), do: handle_call_waits_forever_on(to: m)
 
@@ -845,7 +845,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A handle_continue/2 that init/1 continues to waits on another module's
   server at `w` (continue_dependency, clientlib/entries.dl).
   """
-  relation continues_into_wait_on(mod: symbol, to: symbol, w: func_id)
+  relation continues_into_wait_on(mod: symbol, to: symbol, w: func_id), inline: true
 
   rule continues_into_wait_on(mod, to, w), do: continue_dependency(mod, to, w)
 
@@ -868,7 +868,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   this module's processes. The gen API exits with `:calling_self`. These one-process
   cycles are separate from multi-module rings.
   """
-  relation call_to_self(func: func_id, call: instr_id)
+  relation call_to_self(func: func_id, call: instr_id), inline: true
 
   rule call_to_self(func, call), do: self_call(func, call)
 
@@ -1481,7 +1481,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "The receive in `func` has an `after`: it can end without its message."
-  relation waits_with_timeout(receive: instr_id, func: func_id)
+  relation waits_with_timeout(receive: instr_id, func: func_id), inline: true
 
   rule waits_with_timeout(receive, func) do
     receive_start(id: receive, caller: func, blocking: 0)
@@ -1651,7 +1651,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "An :rpc call a function makes, and which of the rpc functions it is."
-  relation makes_rpc(func: func_id, call: instr_id, variant: symbol)
+  relation makes_rpc(func: func_id, call: instr_id, variant: symbol), inline: true
 
   rule makes_rpc(f, call, variant), do: rpc_call(id: call, func: f, variant: variant)
 
@@ -1659,7 +1659,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   An RPC waits indefinitely when its timeout is omitted, explicitly :infinity, or
   passed as :infinity through a parameter.
   """
-  relation no_timeout(call: instr_id)
+  relation no_timeout(call: instr_id), inline: true
 
   rule no_timeout(call), do: rpc_call(id: call, timeout: -1)
   rule no_timeout(call), do: rpc_infinity_caller(call: call)
@@ -1879,7 +1879,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Outgoing calls to other modules, restricted to functions reached by an RPC closure or
   a server's handle_call/3.
   """
-  relation asked_about(func: symbol)
+  relation asked_about(func: symbol), inline: true
 
   rule asked_about(f), do: rpc_fun.reaches(func: f)
   rule asked_about(f), do: answer_reach.reaches(func: f)
@@ -2033,7 +2033,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A handle_call, handle_cast, handle_info or handle_continue of a
   server (handler_function, clientlib/callbacks.dl).
   """
-  relation handles_messages(func: func_id)
+  relation handles_messages(func: func_id), inline: true
 
   rule handles_messages(func), do: handler_function(func: func)
 
@@ -2094,7 +2094,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "A :global.set_lock or :global.trans call `func` makes."
-  relation takes_global_lock(func: func_id, lock: instr_id)
+  relation takes_global_lock(func: func_id, lock: instr_id), inline: true
 
   rule takes_global_lock(func, lock), do: global_operation(id: lock, func: func)
 
@@ -2165,7 +2165,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "A handler of the try takes the exit :noproc: the peer may not exist."
-  relation catches_noproc(try: instr_id, func: func_id)
+  relation catches_noproc(try: instr_id, func: func_id), inline: true
 
   rule catches_noproc(try, func) do
     catch_tag(id: try, func: func, class: "exit", tag: ":noproc")
@@ -2198,7 +2198,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A catch matching every tuple exit reason also handles a peer stopping mid-call,
   including {:shutdown, {GenServer, :call, _}}.
   """
-  relation catches_any_tuple_exit(id: instr_id, func: func_id)
+  relation catches_any_tuple_exit(id: instr_id, func: func_id), inline: true
 
   rule catches_any_tuple_exit(id, f) do
     catch_tuple_tag(id: id, func: f, class: "exit", tag: "*")

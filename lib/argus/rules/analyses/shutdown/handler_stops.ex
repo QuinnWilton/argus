@@ -55,7 +55,7 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
   `func` stops a process with GenServer.stop, `target` the module it
   names.
   """
-  relation stops_process(func: func_id, target: symbol)
+  relation stops_process(func: func_id, target: symbol), inline: true
 
   rule stops_process(f, target) do
     supervisor_call(func: f, api: "GenServer", operation: "stop", target: target)

@@ -61,7 +61,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   end
 
   @doc "A stop of a process: a supervisor's terminate_child, GenServer.stop."
-  relation kill_call(site: instr_id, func: func_id)
+  relation kill_call(site: instr_id, func: func_id), inline: true
 
   rule kill_call(x, g), do: supervisor_call(id: x, func: g, operation: "terminate_child")
   rule kill_call(x, g), do: remote_call(id: x, caller: g, mod: "GenServer", func: "stop")
