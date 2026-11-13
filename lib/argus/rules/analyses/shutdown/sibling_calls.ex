@@ -64,11 +64,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
     fm != m
   end
 
-  rule wait_site(f, m, id) do
-    tag_resolved_site(id: id, func: f, kind: "call", mod: m)
-    sync_call_site(id: id, caller_func: f, callee_mod: t)
-    unresolved_target(t)
-  end
+  rule wait_site(f, m, id), do: tag_attributed_call(id: id, func: f, mod: m)
 
   @doc """
   Shutdown call paths

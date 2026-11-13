@@ -221,9 +221,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule handler_inferred(h, id, to) do
     handle_call_function(func: h)
-    tag_resolved_site(id: id, func: h, kind: "call", mod: to)
-    sync_call_site(id: id, caller_func: h, callee_mod: t)
-    unresolved_target(t)
+    tag_attributed_call(id: id, func: h, mod: to)
   end
 
   # Direct call instructions run on h's stack. Site-less closure/fun edges do too unless
@@ -532,9 +530,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule timed_wait_site(mod: mod, target: t, ms: ms, site: id) do
     handle_call_waits_on(mod, t, ms)
     handle_call_function(mod, h)
-    tag_resolved_site(id: id, func: h, kind: "call", mod: t)
-    sync_call_site(id: id, caller_func: h, callee_mod: u, timeout_ms: ms)
-    unresolved_target(u)
+    tag_attributed_call(id: id, func: h, mod: t, timeout_ms: ms)
   end
 
   rule timed_wait_site(mod: mod, target: t, ms: ms, site: anchor) do

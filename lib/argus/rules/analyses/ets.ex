@@ -99,8 +99,7 @@ defmodule Argus.Rules.Analyses.Ets do
   end
 
   rule process_root(root: c, process: "app " <> m, mod: m, kind: "app") do
-    behaves_as(m, "Application")
-    function_def(func: c, mod: m, name: "start", arity: 2)
+    application_start(m, c)
   end
 
   rule process_root(root: f, process: "behaviour " <> m, mod: m, kind: "behaviour") do
@@ -172,10 +171,7 @@ defmodule Argus.Rules.Analyses.Ets do
     fun_sink(h, "start")
   end
 
-  rule known_root(c) do
-    behaves_as(m, "Application")
-    function_def(func: c, mod: m, name: "start", arity: 2)
-  end
+  rule known_root(c), do: application_start(func: c)
 
   relation known_reaches(func: symbol)
 

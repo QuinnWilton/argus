@@ -373,9 +373,17 @@ defmodule Argus.Rules.Clientlib.Calls do
   """
   relation tag_dependency(func: func_id, mod: symbol)
 
-  rule tag_dependency(f, m) do
+  rule tag_dependency(f, m), do: tag_attributed_call(func: f, mod: m)
+
+  @doc """
+  The sync call at `id` in `func` spells a target that names no module,
+  and its message tag attributes it to `mod`. `timeout_ms` is the call's.
+  """
+  relation tag_attributed_call(id: instr_id, func: func_id, mod: symbol, timeout_ms: int64)
+
+  rule tag_attributed_call(id: id, func: f, mod: m, timeout_ms: ms) do
     tag_resolved_site(id: id, func: f, kind: "call", mod: m)
-    sync_call_site(id: id, caller_func: f, callee_mod: t)
+    sync_call_site(id: id, caller_func: f, callee_mod: t, timeout_ms: ms)
     unresolved_target(t)
   end
 
@@ -395,11 +403,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     reaches_tag_dependency(g, m)
   end
 
-  rule sync_dependency(f, m) do
-    tag_resolved_site(id: id, func: f, kind: "call", mod: m)
-    sync_call_site(id: id, caller_func: f, callee_mod: t)
-    unresolved_target(t)
-  end
+  rule sync_dependency(f, m), do: tag_dependency(f, m)
 
   rule async_dependency(f, m) do
     tag_resolved_call(f, "cast", m)
@@ -486,9 +490,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   rule sync_request_at(func: f, site: id, mod: m, tag: tag) do
-    tag_resolved_site(id: id, func: f, kind: "call", mod: m)
-    sync_call_site(id: id, caller_func: f, callee_mod: t)
-    unresolved_target(t)
+    tag_attributed_call(id: id, func: f, mod: m)
     call_tag(id: id, caller: f, kind: "call", tag: tag)
   end
 
@@ -840,9 +842,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   # The timeout of the very call the tag attributes, not of any unresolved
   # call in the same function.
   rule sync_dependency_timeout(f, m, ms) do
-    tag_resolved_site(id: id, func: f, kind: "call", mod: m)
-    sync_call_site(id: id, caller_func: f, callee_mod: t, timeout_ms: ms)
-    unresolved_target(t)
+    tag_attributed_call(func: f, mod: m, timeout_ms: ms)
   end
 
   # A call points-to resolves, with its own timeout: the helper's

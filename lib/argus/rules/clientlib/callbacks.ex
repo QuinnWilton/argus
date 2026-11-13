@@ -178,6 +178,14 @@ defmodule Argus.Rules.Clientlib.Callbacks do
     process_behaviour_module(mod)
   end
 
+  @doc "start/2 of an Application module: what the application's start runs."
+  relation application_start(mod: symbol, func: func_id)
+
+  rule application_start(m, f) do
+    behaves_as(m, "Application")
+    function_def(func: f, mod: m, name: "start", arity: 2)
+  end
+
   @doc """
   Process callbacks root execution on the server's own stack. Client-only APIs run in
   callers. Consumers of statem_event_clause add gen_statem state entries separately.

@@ -51,8 +51,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     end
 
     rule entry_reaches(m, t) do
-      behaves_as(m, "Application")
-      function_def(func: c, mod: m, name: "start", arity: 2)
+      application_start(m, c)
       walk.reaches(c, t)
     end
 
@@ -681,8 +680,5 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     callback_function(callback: "init", func: c)
   end
 
-  rule startup_callback(c) do
-    behaves_as(m, "Application")
-    function_def(func: c, mod: m, name: "start", arity: 2)
-  end
+  rule startup_callback(c), do: application_start(func: c)
 end
