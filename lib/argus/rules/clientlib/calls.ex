@@ -790,16 +790,15 @@ defmodule Argus.Rules.Clientlib.Calls do
   The first-argument tag the clause holding `site` serves: clause_call's,
   or "any" for a call every clause shares, or a hop with no site.
   """
-  relation site_clause(func: func_id, site: instr_id, tag: symbol)
+  relation site_clause(func: func_id, site: instr_id, tag: symbol), prefer: [by: [:func, :site]]
 
   rule site_clause(f, id, tag) do
     site_request(func: f, site: id)
     clause_call(id, f, tag)
   end
 
-  rule site_clause(f, id, "any") do
+  rule site_clause(f, id, "any"), tier: 1 do
     site_request(func: f, site: id)
-    not clause_call(id: id, func: f)
   end
 
   @doc """

@@ -69,15 +69,14 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
   The first-argument tag the clause holding `call` serves, or "any" for
   a call every clause shares, or a hop with no call.
   """
-  relation clause_of(func: func_id, call: instr_id, tag: symbol)
+  relation clause_of(func: func_id, call: instr_id, tag: symbol), prefer: [by: [:func, :call]]
 
   rule clause_of(g, s, tag) do
     global_path(func: g, call: s)
     clause_call(s, g, tag)
   end
 
-  rule clause_of(g, s, "any") do
+  rule clause_of(g, s, "any"), tier: 1 do
     global_path(func: g, call: s)
-    not clause_call(id: s, func: g)
   end
 end
