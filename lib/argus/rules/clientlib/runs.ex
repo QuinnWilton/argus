@@ -28,22 +28,22 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   rule clause_callback(m, h, "info") do
     otp_callback(func: h, mod: m, callback: "handle_info")
-    function_def(func: h, mod: m, name: "handle_info", arity: 2)
+    callback_function(m, "handle_info", h)
   end
 
   rule clause_callback(m, h, "cast") do
     otp_callback(func: h, mod: m, callback: "handle_cast")
-    function_def(func: h, mod: m, name: "handle_cast", arity: 2)
+    callback_function(m, "handle_cast", h)
   end
 
   rule clause_callback(m, h, "continue") do
     otp_callback(func: h, mod: m, callback: "handle_continue")
-    function_def(func: h, mod: m, name: "handle_continue", arity: 2)
+    callback_function(m, "handle_continue", h)
   end
 
   rule clause_callback(m, h, "async") do
     otp_callback(func: h, mod: m, callback: "handle_async")
-    function_def(func: h, mod: m, name: "handle_async", arity: 3)
+    callback_function(m, "handle_async", h)
   end
 
   rule clause_callback(m, h, "internal"), do: statem_event_clause(mod: m, func: h)

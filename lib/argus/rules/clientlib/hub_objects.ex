@@ -488,7 +488,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
 
   rule field_insensitive_returns_read(h) do
     stage_mode("selective")
-    function_def(func: h, name: "handle_call", arity: 3)
+    callback_function(callback: "handle_call", func: h)
   end
 
   @doc """
@@ -599,7 +599,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
        ) do
     field_insensitive_call_site_target(id: id, func: f, api_kind: "call", process: p)
     server_process(p, m)
-    function_def(func: h, mod: m, name: "handle_call", arity: 3)
+    callback_function(m, "handle_call", h)
     field_insensitive_return_all(h, reach_1, x)
     reach_1 = {reach_1_tag, reach_1_at}
     reach_1_at = {reach_1_at_sel, reach_1_at_kind, reach_1_at_tag, _}
@@ -618,7 +618,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
        ) do
     field_insensitive_call_site_target(id: id, func: f, api_kind: "call", process: p)
     server_process(p, m)
-    function_def(func: h, mod: m, name: "handle_call", arity: 3)
+    callback_function(m, "handle_call", h)
     field_insensitive_return_all(h, reach_1, x)
     reach_1 = {reach_1_tag, reach_1_at}
     reach_1_at = {reach_1_at_sel, reach_1_at_kind, reach_1_at_tag, _}
@@ -637,7 +637,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
        ) do
     field_insensitive_call_site_target(id: id, func: f, api_kind: "call", process: p)
     server_process(p, m)
-    function_def(func: h, mod: m, name: "handle_call", arity: 3)
+    callback_function(m, "handle_call", h)
     field_insensitive_return_all(h, reach_1, x)
     reach_1 = {"deep", {"", "", "", ""}}
   end

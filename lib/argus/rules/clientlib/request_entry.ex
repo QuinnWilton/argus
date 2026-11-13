@@ -129,12 +129,12 @@ defmodule Argus.Rules.Clientlib.RequestEntry do
   # handle_params/3: the params and the uri.
   rule request_param(func, 0) do
     request_entry(func, "live_view")
-    function_def(func: func, name: "handle_params", arity: 3)
+    callback_function(callback: "handle_params", func: func)
   end
 
   rule request_param(func, 1) do
     request_entry(func, "live_view")
-    function_def(func: func, name: "handle_params", arity: 3)
+    callback_function(callback: "handle_params", func: func)
   end
 
   # mount/3: the params. The session (position 1) is server-written.

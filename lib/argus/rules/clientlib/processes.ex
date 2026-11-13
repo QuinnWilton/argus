@@ -359,7 +359,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule var_points_to(func: f, var_kind: "reply", var: id, object: x) do
     message_target(id: id, func: f, api_kind: "call", process: p)
     server_process(p, m)
-    function_def(func: h, mod: m, name: "handle_call", arity: 3)
+    callback_function(m, "handle_call", h)
     returns_all(h, t)
     term_shape(term: t, kind: "tuple", tag: ":reply")
     field_points_to(t, "{1}", x)
@@ -1116,7 +1116,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   rule state_out(m, f) do
     behaves_as(m, "GenServer")
-    function_def(func: f, mod: m, name: "init", arity: 1)
+    callback_function(m, "init", f)
   end
 
   # terminate/2's return goes nowhere: no callback is called with it.
@@ -1127,7 +1127,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   rule state_in(m, f, "2") do
     behaves_as(m, "GenServer")
-    function_def(func: f, mod: m, name: "handle_call", arity: 3)
+    callback_function(m, "handle_call", f)
   end
 
   rule state_in(m, f, "1") do
@@ -1399,7 +1399,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   rule statem_data_out(m, f) do
     statem_process(m)
-    function_def(func: f, mod: m, name: "init", arity: 1)
+    callback_function(m, "init", f)
   end
 
   rule statem_data_out(m, f), do: statem_event_clause(mod: m, func: f)

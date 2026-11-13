@@ -181,7 +181,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   rule module_traps(func, mod) do
     behaves_as(mod, b)
     behaviour_traps_exits(b)
-    function_def(func: func, mod: mod, name: "init", arity: 1)
+    callback_function(mod, "init", func)
   end
 
   @doc """

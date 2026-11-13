@@ -355,7 +355,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule serves_after(site: s, callback: c, entry: m, tag: t) do
       sole_report(entry: m, tag: t)
       server_root(m, c)
-      function_def(func: c, mod: m, name: "handle_info", arity: 2)
+      callback_function(m, "handle_info", c)
       clause_call(s, c, t)
       not other_clause(s, c, t)
     end
@@ -402,7 +402,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule report_clause(func: c, clause: t, mod: m, tag: t) do
       sole_report(entry: m, tag: t)
-      function_def(func: c, mod: m, name: "handle_info", arity: 2)
+      callback_function(m, "handle_info", c)
     end
 
     # A site that never runs at all runs after anything: one in clauses of
@@ -604,12 +604,12 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule request_clause(c, m, "call") do
       process_entry(m, c)
-      function_def(func: c, mod: m, name: "handle_call", arity: 3)
+      callback_function(m, "handle_call", c)
     end
 
     rule request_clause(c, m, "cast") do
       process_entry(m, c)
-      function_def(func: c, mod: m, name: "handle_cast", arity: 2)
+      callback_function(m, "handle_cast", c)
     end
 
     relation requested_at(site: instr_id, callback: func_id, mod: symbol, kind: symbol)
@@ -640,7 +640,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   relation starts_at(mod: symbol, key: symbol, value: symbol)
 
   rule starts_at(m, k, v) do
-    function_def(func: i, mod: m, name: "init", arity: 1)
+    callback_function(m, "init", i)
     state_return(func: i, key: k, value: v)
     not starts_elsewhere(m, k, v)
   end
@@ -648,7 +648,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   relation starts_elsewhere(mod: symbol, key: symbol, value: symbol)
 
   rule starts_elsewhere(m, k, v) do
-    function_def(func: i, mod: m, name: "init", arity: 1)
+    callback_function(m, "init", i)
     state_return(func: i, key: k, value: v)
     state_return(func: i, key: k, value: v2)
     v2 != v
@@ -678,7 +678,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
   rule startup_callback(c) do
     process_entry(func: c)
-    function_def(func: c, name: "init", arity: 1)
+    callback_function(callback: "init", func: c)
   end
 
   rule startup_callback(c) do

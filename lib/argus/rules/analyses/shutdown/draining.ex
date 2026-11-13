@@ -83,7 +83,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   relation demand_reaches(mod: symbol, func: symbol)
 
   rule demand_reaches(mod, func) do
-    function_def(func: h, mod: mod, name: "handle_demand", arity: 2)
+    callback_function(mod, "handle_demand", h)
     demand_reach.reaches(h, func)
   end
 
@@ -91,7 +91,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
 
   rule demand_reach.root(f, f) do
     behaves_as(m, "Broadway.Producer")
-    function_def(func: f, mod: m, name: "handle_demand", arity: 2)
+    callback_function(m, "handle_demand", f)
   end
 
   rule drain_keeps_fetching(mod: mod, drain: drain, gate: gate, key: key) do

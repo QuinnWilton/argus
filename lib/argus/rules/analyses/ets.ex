@@ -146,7 +146,7 @@ defmodule Argus.Rules.Analyses.Ets do
     process_start(func: s, kind: kind, runs: g)
     kind != "server"
     behaves_as(m, ":supervisor_bridge")
-    function_def(func: s, mod: m, name: "init", arity: 1)
+    callback_function(m, "init", s)
     function_def(func: g, mod: m)
   end
 

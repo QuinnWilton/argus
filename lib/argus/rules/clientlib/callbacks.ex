@@ -66,6 +66,39 @@ defmodule Argus.Rules.Clientlib.Callbacks do
         ]
 
   @doc """
+  The arity a behaviour calls each of these callbacks with. Only callbacks
+  some rule names, and only those with one arity whatever the behaviour:
+  mount, terminate, handle_event and handle_in are called with two, by
+  different behaviours, and a rule that means one of them says which.
+  """
+  relation callback_arity(name: symbol, arity: number)
+
+  facts callback_arity: [
+          {"init", 1},
+          {"handle_call", 3},
+          {"handle_cast", 2},
+          {"handle_info", 2},
+          {"handle_continue", 2},
+          {"handle_demand", 2},
+          {"handle_params", 3},
+          {"handle_async", 3},
+          {"join", 3},
+          {"code_change", 3}
+        ]
+
+  @doc """
+  `func` is `mod`'s function of a callback's name and arity
+  (callback_arity). The module need not be of a behaviour that calls it:
+  a rule that needs one asks for that beside this.
+  """
+  relation callback_function(mod: symbol, callback: symbol, func: func_id)
+
+  rule callback_function(mod, name, func) do
+    callback_arity(name, arity)
+    function_def(func: func, mod: mod, name: name, arity: arity)
+  end
+
+  @doc """
   A loop callback and its canonical behaviour. This relation matches names at any
   arity; consumers needing precision must check function_def arity. Same-name helpers
   can otherwise count as server code.
@@ -136,7 +169,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   relation init_function(mod: symbol, func: func_id)
 
   rule init_function(mod, func) do
-    function_def(func: func, mod: mod, name: "init", arity: 1)
+    callback_function(mod, "init", func)
     process_behaviour_module(mod)
   end
 
@@ -163,14 +196,14 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   relation handle_call_function(mod: symbol, func: func_id)
 
   rule handle_call_function(mod, func) do
-    function_def(func: func, mod: mod, name: "handle_call", arity: 3)
+    callback_function(mod, "handle_call", func)
     gen_server_like(mod)
   end
 
   relation handle_cast_function(mod: symbol, func: func_id)
 
   rule handle_cast_function(mod, func) do
-    function_def(func: func, mod: mod, name: "handle_cast", arity: 2)
+    callback_function(mod, "handle_cast", func)
     gen_server_like(mod)
   end
 
@@ -187,7 +220,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
 
   rule gen_server_like(mod) do
     unlisted_server(mod)
-    function_def(mod: mod, name: "handle_call", arity: 3)
+    callback_function(mod: mod, callback: "handle_call")
   end
 
   @doc "Any message handler of such a server: what runs once the server is up."
@@ -237,7 +270,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
 
   rule start_callback(mod, f) do
     otp_callback(func: f, mod: mod, callback: "join")
-    function_def(func: f, mod: mod, name: "join", arity: 3)
+    callback_function(mod, "join", f)
   end
 
   rule start_callback(mod, f) do
@@ -255,10 +288,17 @@ defmodule Argus.Rules.Clientlib.Callbacks do
 
   rule state_setter(m, f) do
     behaves_as(m, "GenServer")
-    function_def(func: f, mod: m, name: n, arity: a)
-
-    ((n = "handle_call") and (a = 3)) or ((n = "handle_cast") and (a = 2)) or
-      ((n = "handle_info") and (a = 2)) or ((n = "handle_continue") and (a = 2)) or
-      ((n = "code_change") and (a = 3))
+    state_setting_callback(n)
+    callback_function(m, n, f)
   end
+
+  relation state_setting_callback(name: symbol)
+
+  facts state_setting_callback: [
+          {"handle_call"},
+          {"handle_cast"},
+          {"handle_info"},
+          {"handle_continue"},
+          {"code_change"}
+        ]
 end

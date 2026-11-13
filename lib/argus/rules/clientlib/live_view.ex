@@ -19,7 +19,7 @@ defmodule Argus.Rules.Clientlib.LiveView do
 
   rule static_render_callback(m, f) do
     behaves_as(m, "Phoenix.LiveView")
-    function_def(func: f, mod: m, name: "handle_params", arity: 3)
+    callback_function(m, "handle_params", f)
   end
 
   rule static_render_callback(m, f) do

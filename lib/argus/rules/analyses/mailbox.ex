@@ -357,7 +357,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule server_has_clause_for(cancel, message) do
     timer_cancel(id: cancel, func: c)
     in_module(c, mod)
-    function_def(func: h, mod: mod, name: "handle_info", arity: 2)
+    callback_function(mod, "handle_info", h)
     callback_tag(h, "handle_info", message)
   end
 
@@ -854,21 +854,21 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule reply_taken(f) do
     starts_linked_task(func: f)
     function_def(func: f, mod: m)
-    function_def(func: h, mod: m, name: "handle_info", arity: 2)
+    callback_function(m, "handle_info", h)
     callback_ref_head(h, "handle_info")
   end
 
   rule reply_taken(f) do
     starts_linked_task(func: f)
     function_def(func: f, mod: m)
-    function_def(func: h, mod: m, name: "handle_info", arity: 2)
+    callback_function(m, "handle_info", h)
     collects_a_task(h)
   end
 
   rule reply_taken(f) do
     starts_linked_task(func: f)
     task_runs_in(m, f)
-    function_def(func: h, mod: m, name: "handle_info", arity: 2)
+    callback_function(m, "handle_info", h)
     takes_task_reply(h)
   end
 
@@ -3064,14 +3064,14 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # alone cannot classify a mixed handler as generated.
   rule info_fallback(mod: m, message: msg, handler: h, fallback: "catch_all") do
     info_message(server: m, message: msg)
-    function_def(func: h, mod: m, name: "handle_info", arity: 2)
+    callback_function(m, "handle_info", h)
     callback_drops(h, "handle_info")
     not macro_written(h)
   end
 
   rule info_fallback(mod: m, message: msg, handler: h, fallback: "default") do
     info_message(server: m, message: msg)
-    function_def(func: h, mod: m, name: "handle_info", arity: 2)
+    callback_function(m, "handle_info", h)
     callback_drops(h, "handle_info")
     macro_written(h)
   end
@@ -3432,7 +3432,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule looping_server(mod, h) do
     otp_callback(func: h, mod: mod, callback: "handle_info", behaviour: b)
-    function_def(func: h, mod: mod, name: "handle_info", arity: 2)
+    callback_function(mod, "handle_info", h)
     b != "GenStateMachine"
     b != "Supervisor"
   end

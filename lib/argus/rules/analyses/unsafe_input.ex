@@ -1227,13 +1227,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule message_param(f, to_string(p), h) do
     call_arg_param(id: id, func: f, arg_pos: 1, param_pos: p)
     site_server(id: id, func: f, kind: "call", mod: m)
-    function_def(func: h, mod: m, name: "handle_call", arity: 3)
+    callback_function(m, "handle_call", h)
   end
 
   rule message_param(f, to_string(p), h) do
     call_arg_param(id: id, func: f, arg_pos: 1, param_pos: p)
     site_server(id: id, func: f, kind: "cast", mod: m)
-    function_def(func: h, mod: m, name: "handle_cast", arity: 2)
+    callback_function(m, "handle_cast", h)
   end
 
   # A message sent to a server's pid or name, which its handle_info/2 takes first: a
@@ -1242,7 +1242,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule message_param(f, to_string(p), h) do
     sent_param(id, f, p)
     site_server(id: id, func: f, kind: "info", mod: m)
-    function_def(func: h, mod: m, name: "handle_info", arity: 2)
+    callback_function(m, "handle_info", h)
   end
 
   relation sent_param(id: instr_id, func: func_id, param: number)

@@ -23,13 +23,13 @@ defmodule Argus.Rules.Clientlib.RequestSocket do
   rule request_entry(func, "raw_socket") do
     socket_activation(func: opener)
     function_def(func: opener, mod: mod)
-    function_def(func: func, mod: mod, name: "handle_info", arity: 2)
+    callback_function(mod, "handle_info", func)
   end
 
   rule request_entry(func, "raw_socket") do
     socket_active(func: opener, mode: "dynamic_active")
     function_def(func: opener, mod: mod)
-    function_def(func: func, mod: mod, name: "handle_info", arity: 2)
+    callback_function(mod, "handle_info", func)
   end
 
   # The message delivered to handle_info/2; its `{tcp|udp|ssl, _, Data}` shape

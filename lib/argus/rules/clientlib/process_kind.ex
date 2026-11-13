@@ -32,7 +32,7 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
   relation partial_handle_info(mod: symbol, func: func_id)
 
   rule partial_handle_info(mod, func) do
-    function_def(func: func, mod: mod, name: "handle_info", arity: 2)
+    callback_function(mod, "handle_info", func)
     not callback_total(func, "handle_info")
   end
 
