@@ -100,9 +100,12 @@ defmodule Herbrand.Rules do
   are not a lattice and rows of one tier never compete, so a group may
   hold several rows.
 
-  A relation with a preference is not derived inside a recursion, has
-  no lattice column and is no input (`Herbrand.Check`, `H070` to
-  `H074`). `Herbrand.Pass.Prefer` lowers it to negations for an engine
+  A relation with a preference has no lattice column and is no input,
+  and is derived inside a recursion only where what decides it lies
+  below the recursion: the fallback's body is in the good way's body,
+  and what the good way asks beside it reads nothing the recursion
+  derives (`Herbrand.Check`, `H070` to `H074`;
+  `docs/herbrand/semantics.md`, "Preference"). `Herbrand.Pass.Prefer` lowers it to negations for an engine
   that does not hold preferences.
 
   ## Witnesses

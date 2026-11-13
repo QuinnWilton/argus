@@ -444,9 +444,9 @@ defmodule Herbrand.CheckDiagnosticsTest do
           relation heir(table: symbol, owner: symbol), prefer: [by: [:table]]
           output heir
 
-          rule heir(tab, p), do: ets_new(tab, p)
+          rule heir(tab, p), tier: 1, do: ets_new(tab, p)
 
-          rule heir(tab, p), tier: 1 do
+          rule heir(tab, p) do
             heir(other, p)
             ets_new(table: tab, owner: other)
           end
@@ -457,9 +457,9 @@ defmodule Herbrand.CheckDiagnosticsTest do
      error[H074]: `heir` has a preference and is derived inside a recursion
         ╭─[lib/rules/ets/heirs.ex:11:8]
         │
-      9 │   rule heir(tab, p), do: ets_new(tab, p)
+      9 │   rule heir(tab, p), tier: 1, do: ets_new(tab, p)
      10 │
-     11 │   rule heir(tab, p), tier: 1 do
+     11 │   rule heir(tab, p) do
         •        ─┬──
         •         ╰── this rule reads what is derived from `heir`
      12 │     heir(other, p)
@@ -468,6 +468,8 @@ defmodule Herbrand.CheckDiagnosticsTest do
         ╰─────
           note: which rows of `heir` stand is decided from tiers that are complete, and a recursion through `heir` is not complete until `heir` is
           note: a `min` or `max` column chooses among rows inside a recursion
+          note: inside a recursion a preference stands only where what decides it lies below the recursion: each earlier rule's body is literals the later rule's body holds too and a condition that reads nothing the recursion derives
+          note: of a rule of tier 1 and one of tier 0: the earlier rule reads `heir`, which is derived inside the recursion, where the later rule does not read it of the same values
      """},
     {"a witness joined on inside the recursion that derives it", Oldest,
      [

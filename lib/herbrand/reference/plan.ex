@@ -36,6 +36,7 @@ defmodule Herbrand.Reference.Plan do
 
   alias Herbrand.Check.Normal
   alias Herbrand.IR
+  alias Herbrand.Pass.Decided
   alias Herbrand.Pass.Inline
   alias Herbrand.Pass.Instantiate
   alias Herbrand.Program
@@ -176,7 +177,9 @@ defmodule Herbrand.Reference.Plan do
             "the program still includes #{inspect(unit)}; the reference evaluates a whole program"
     end
 
-    %IR.Program{statements: statements} = instantiated = program |> instantiate() |> inlined()
+    %IR.Program{statements: statements} =
+      instantiated = program |> instantiate() |> inlined() |> decided()
+
     schema = Schema.new(instantiated)
     types = types(statements, schema)
     relations = relations(statements, types)
@@ -239,6 +242,15 @@ defmodule Herbrand.Reference.Plan do
   rescue
     error in ArgumentError ->
       reraise Error, [kind: :unstratified, message: Exception.message(error)], __STACKTRACE__
+  end
+
+  # A preference inside a recursion that what lies below it decides
+  # means the negations it is read as (`Herbrand.Pass.Decided`), and
+  # that is how the program is read. Any other is refused where its
+  # stratum is solved.
+  defp decided(program) do
+    {read, _sources} = Decided.rewrite(program)
+    read
   end
 
   defp instantiate(program) do

@@ -97,7 +97,7 @@ defmodule Herbrand.CheckFeaturesTest do
      reach(x, y) :- e(x, y).
      reach(x, y) :- step(x, y).
      step(x, z) :- reach(x, y), e(y, z).
-     """, [prefer: %{"reach" => ["x"]}, tiers: %{"reach" => [0, 1]}]},
+     """, [prefer: %{"reach" => ["x"]}, tiers: %{"reach" => [1, 0]}]},
     {"a preference read by a recursion after it", ~w[],
      """
      .decl first(x: symbol, y: symbol)

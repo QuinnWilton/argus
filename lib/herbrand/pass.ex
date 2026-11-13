@@ -15,7 +15,7 @@ defmodule Herbrand.Pass do
   | `:inline` | `Herbrand.Pass.Inline` | each inline relation's rules, written into its readers |
   | `:range` | `Herbrand.Pass.Range` | a relation of each range's numbers |
   | `:witness` | `Herbrand.Pass.Witness` | lattice relations of one column, joined after their fixpoint |
-  | `:prefer` | `Herbrand.Pass.Prefer` | a negation in the next stratum |
+  | `:prefer` | `Herbrand.Pass.Prefer` | a negation in the next stratum, or of what decides a recursive one below it |
   | `:constructors` | `Herbrand.Pass.Constructors` | ids, and a relation for each constructor |
 
   The reference engine (`Herbrand.Reference`) holds every feature: it
@@ -325,10 +325,12 @@ defmodule Herbrand.Pass do
 
     # A pass that reads a flat program has the components instantiated
     # first, whether or not the engine holds them.
-    if Enum.any?(needed, &(&1 in @flat)) and Instantiate not in needed and
-         Instantiate.used?(program),
-       do: [Instantiate | needed],
-       else: needed
+    # So has a preference derived inside a recursion.
+    flat? = Enum.any?(needed, &(&1 in @flat)) or (Prefer in needed and Prefer.recursive?(program))
+
+    if flat? and Instantiate not in needed and Instantiate.used?(program),
+      do: [Instantiate | needed],
+      else: needed
   end
 
   defp origins(%Origins{statements: statements} = origins, sources),

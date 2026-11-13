@@ -2136,7 +2136,44 @@ defmodule Herbrand.Conformance.Cases do
         marks: [prefer: %{"site" => ["f"]}, tiers: %{"here.site" => [1]}]
       ),
       c(
-        "a relation with a preference derived inside a recursion is refused",
+        "a preference inside a recursion stands where what decides it lies below the recursion",
+        ~w[prefer.decided],
+        [:prefer, :recursion, :negation],
+        """
+        .decl start(f: symbol, s: symbol) mutable
+        .input start
+        .decl clause(s: symbol, t: symbol) mutable
+        .input clause
+        .decl next(t: symbol, f: symbol, s: symbol) mutable
+        .input next
+        .decl asked(f: symbol, s: symbol)
+        asked(f, s) :- start(f, s).
+        asked(f, s) :- site(_, _, t), next(t, f, s).
+        .decl site(f: symbol, s: symbol, t: symbol)
+        .output site
+        site(f, s, t) :- asked(f, s), clause(s, t).
+        site(f, s, "any") :- asked(f, s).
+        """,
+        %{
+          "start" => [["f", "s1"], ["f", "s2"]],
+          "clause" => [["s1", "a"], ["s1", "b"], ["s3", "c"]],
+          "next" => [["a", "g", "s3"], ["any", "h", "s4"], ["c", "k", "s5"], ["z", "no", "s6"]]
+        },
+        {:ok,
+         %{
+           "site" => [
+             ["f", "s1", "a"],
+             ["f", "s1", "b"],
+             ["f", "s2", "any"],
+             ["g", "s3", "c"],
+             ["h", "s4", "any"],
+             ["k", "s5", "any"]
+           ]
+         }},
+        marks: [prefer: %{"site" => ["f", "s"]}, tiers: %{"site" => [0, 1]}]
+      ),
+      c(
+        "a preference inside a recursion that the recursion itself decides is refused",
         ~w[prefer.refused],
         [:prefer, :recursion],
         @graph <>
@@ -2148,7 +2185,7 @@ defmodule Herbrand.Conformance.Cases do
           """,
         %{"edge" => [["a", "b"]]},
         {:rejected, "H074"},
-        marks: [prefer: %{"reach" => ["x"]}, tiers: %{"reach" => [0, 1]}]
+        marks: [prefer: %{"reach" => ["x"]}, tiers: %{"reach" => [1, 0]}]
       ),
       c(
         "a preference on a lattice relation is refused",

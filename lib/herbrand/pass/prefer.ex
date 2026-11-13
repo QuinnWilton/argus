@@ -44,6 +44,13 @@ defmodule Herbrand.Pass.Prefer do
   # anything. A relation whose rules are all in one tier keeps every row:
   # only its `prefer:` goes.
   #
+  # A relation with a preference that is derived inside a recursion has
+  # no complete tier to decide from. Where what decides it lies below
+  # the recursion it is read as the negations of that
+  # (`Herbrand.Pass.Decided`), before anything above, and has no
+  # `r__tier<n>`: `r__decided<k>` holds the groups an earlier rule's
+  # condition holds of.
+  #
   # What the pass makes stands where the relation was declared, in its
   # component when it has one, and a rule keeps its place. A relation
   # declared in a component is given every tier some instance's rules
@@ -53,6 +60,7 @@ defmodule Herbrand.Pass.Prefer do
 
   alias Herbrand.IR
   alias Herbrand.Pass
+  alias Herbrand.Pass.Decided
   alias Herbrand.Program
 
   @impl true
@@ -85,7 +93,31 @@ defmodule Herbrand.Pass.Prefer do
   defp any(name, tier), do: "#{name}__any#{tier}"
 
   @impl true
-  def lower(%IR.Program{} = program) do
+  def lower(%IR.Program{statements: statements} = program) do
+    # A preference inside a recursion is read as negations of what
+    # decides it below the recursion (`Herbrand.Pass.Decided`), in a
+    # flat program: `Herbrand.Pass` instantiates one that has such a
+    # relation and components both.
+    if Enum.any?(statements, &is_struct(&1, IR.Component)) do
+      tiered(program)
+    else
+      {read, from} = Decided.rewrite(program)
+      {lowered, sources} = tiered(read)
+      from = List.to_tuple(from)
+      {lowered, Enum.map(sources, &elem(from, &1))}
+    end
+  end
+
+  @doc """
+  Whether the program has a preference derived inside a recursion,
+  which is lowered in a program with no component.
+  """
+  @spec recursive?(IR.Program.t()) :: boolean()
+  def recursive?(%IR.Program{} = program) do
+    used?(program) and program |> Pass.Instantiate.run!() |> Decided.recursive?()
+  end
+
+  defp tiered(%IR.Program{} = program) do
     resolutions = Program.resolutions(program)
     tiers = tiers(program, resolutions)
 

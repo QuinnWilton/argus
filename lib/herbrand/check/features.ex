@@ -23,7 +23,8 @@ defmodule Herbrand.Check.Features do
   #   * `H073` — a rule in a later tier whose relation has no preference;
   #   * `H074` — a relation with a preference that is derived inside a
   #     recursion: which rows stand is decided from tiers that are
-  #     complete.
+  #     complete. `Herbrand.Check` lifts it where what decides the
+  #     preference lies below the recursion (`Herbrand.Pass.Decided`).
   #
   # ## Witnesses
   #
@@ -360,8 +361,7 @@ defmodule Herbrand.Check.Features do
           [{String.t(), Types.fault()}]
   def generated(relations, tiers) do
     for {key, %{name: name, prefer: by, columns: columns} = relation} <- Enum.sort(relations),
-        made <- made(name, by, columns, Map.get(tiers, key, [])),
-        taken = String.downcase(made),
+        taken <- taken(name, by, columns, Map.get(tiers, key, []), relations),
         %{name: other} <- [Map.get(relations, taken)] do
       fault = %{
         code: "H090",
@@ -377,6 +377,18 @@ defmodule Herbrand.Check.Features do
 
       {taken, fault}
     end
+  end
+
+  # The keys of the declared relations named as lowering `name` names
+  # its parts: a tier's, a witness's, and a relation of what decides a
+  # preference inside a recursion, of whatever number.
+  defp taken(name, by, columns, tiers, relations) do
+    decided =
+      if by != nil and match?([_, _ | _], Enum.uniq(tiers)),
+        do: for({key, %{name: other}} <- relations, Pass.Decided.made?(other, name), do: key),
+        else: []
+
+    Enum.map(made(name, by, columns, tiers), &String.downcase/1) ++ Enum.sort(decided)
   end
 
   defp made(name, by, columns, tiers) do
