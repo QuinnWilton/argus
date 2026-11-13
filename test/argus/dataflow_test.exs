@@ -39,7 +39,7 @@ defmodule Argus.DataflowTest do
 
     branches =
       for {{_op, _d, _u, {:branch, n}}, idx} <- rows,
-          do: %{id: iid(func, idx), fail: n, reserved: 0}
+          do: %{id: iid(func, idx), fail: n}
 
     jumps =
       for {{_op, _d, _u, {:jump, n}}, idx} <- rows,

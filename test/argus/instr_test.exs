@@ -372,7 +372,7 @@ defmodule Argus.InstrTest do
   defp label_columns do
     [
       {:jump, fn [_id, target] -> target end},
-      {:branch, fn [_id, fail, _] -> fail end},
+      {:branch, fn [_id, fail] -> fail end},
       {:select_branch, fn [_id, _val, target] -> target end},
       {:bif_call, fn [_id, _func, _mod, _name, _arity, fail] -> fail end},
       {:bs_start, fn [_id, fail] -> fail end},

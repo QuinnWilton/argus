@@ -131,8 +131,7 @@ defmodule Argus.Schema.Bytecode do
         in_process: true,
         fields: [
           {:id, :instr_id, "instruction ID"},
-          {:fail, :label, "the branch's label edge; falls through otherwise"},
-          {:reserved, :number, "always 0 (kept for arity stability)"}
+          {:fail, :label, "the branch's label edge; falls through otherwise"}
         ],
         doc:
           "Conditional two-way control transfer: the label edge plus fallthrough. " <>

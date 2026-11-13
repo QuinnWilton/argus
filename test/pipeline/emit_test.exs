@@ -496,7 +496,7 @@ defmodule Argus.Pipeline.EmitTest do
 
     test "emits branch for test" do
       facts = emit_func([{:test, :is_atom, {:f, 3}, [{:x, 0}]}])
-      assert [[_id, "3", "0"]] = facts[:branch]
+      assert [[_id, "3"]] = facts[:branch]
     end
 
     test "emits select_branch for select_val" do
@@ -642,7 +642,7 @@ defmodule Argus.Pipeline.EmitTest do
 
     test "still emits the generic branch fact alongside type_test" do
       facts = emit_func([{:test, :is_tuple, {:f, 6}, [{:x, 0}]}])
-      assert [[_id, "6", "0"]] = facts[:branch]
+      assert [[_id, "6"]] = facts[:branch]
       assert [[_id2, "is_tuple", "x0", "6"]] = facts[:type_test]
     end
   end

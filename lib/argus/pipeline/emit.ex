@@ -522,27 +522,27 @@ defmodule Argus.Pipeline.Emit do
   # Test instructions (conditional branches).
   defp emit_control(facts, id, {:test, test_name, {:f, fail}, args}) when is_list(args) do
     facts
-    |> add_fact(:branch, [id, to_string(fail), "0"])
+    |> add_fact(:branch, [id, to_string(fail)])
     |> maybe_emit_type_test(id, test_name, args, fail)
   end
 
   # 5-element test form: {:test, name, fail, src_reg, {:list, fields}} (e.g. has_map_fields).
   defp emit_control(facts, id, {:test, _test_name, {:f, fail}, _src, {:list, _fields}}) do
-    add_fact(facts, :branch, [id, to_string(fail), "0"])
+    add_fact(facts, :branch, [id, to_string(fail)])
   end
 
   # 5-element test form with live count: {:test, name, fail, live, args}.
   defp emit_control(facts, id, {:test, test_name, {:f, fail}, _live, args})
        when is_list(args) do
     facts
-    |> add_fact(:branch, [id, to_string(fail), "0"])
+    |> add_fact(:branch, [id, to_string(fail)])
     |> maybe_emit_type_test(id, test_name, args, fail)
   end
 
   # 6-element test form: {:test, name, fail, live, args, dst} (e.g. bs_start_match3, bs_get_binary2).
   defp emit_control(facts, id, {:test, _test_name, {:f, fail}, _live, args, _dst})
        when is_list(args) do
-    add_fact(facts, :branch, [id, to_string(fail), "0"])
+    add_fact(facts, :branch, [id, to_string(fail)])
   end
 
   # OTP 29's native-record tests (`Argus.Instr`), which name their
@@ -561,7 +561,7 @@ defmodule Argus.Pipeline.Emit do
   # receive can block forever means following the fail label to another
   # instruction, which a per-instruction emitter cannot see.
   defp emit_control(facts, id, {:loop_rec, {:f, fail}, _dst}) do
-    add_fact(facts, :branch, [id, to_string(fail), "0"])
+    add_fact(facts, :branch, [id, to_string(fail)])
   end
 
   defp emit_control(facts, id, {:loop_rec_end, {:f, label}}) do
@@ -573,7 +573,7 @@ defmodule Argus.Pipeline.Emit do
   end
 
   defp emit_control(facts, id, {:wait_timeout, {:f, label}, _timeout}) do
-    add_fact(facts, :branch, [id, to_string(label), "0"])
+    add_fact(facts, :branch, [id, to_string(label)])
   end
 
   # Binary matching.
@@ -602,7 +602,7 @@ defmodule Argus.Pipeline.Emit do
   defp record_test?(_instr), do: false
 
   defp maybe_branch(facts, id, {:f, fail}) when is_integer(fail) and fail != 0,
-    do: add_fact(facts, :branch, [id, to_string(fail), "0"])
+    do: add_fact(facts, :branch, [id, to_string(fail)])
 
   defp maybe_branch(facts, _id, _fail), do: facts
 

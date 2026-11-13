@@ -34,7 +34,7 @@ defmodule Argus.Rules.Base do
   input block_flow
 
   @doc "Conditional two-way control transfer: the label edge plus fallthrough. For test instructions the label is the fail edge; for receive-loop control (loop_rec, wait_timeout) it is the empty-mailbox/loop-again edge."
-  relation branch(id: instr_id, fail: label, reserved: number), mode: :mutable
+  relation branch(id: instr_id, fail: label), mode: :mutable
   input branch
 
   @doc "Start of binary matching."

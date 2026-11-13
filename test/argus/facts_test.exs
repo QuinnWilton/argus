@@ -41,7 +41,7 @@ defmodule Argus.FactsTest do
       assert is_integer(idx) and is_binary(op)
 
       assert Enum.all?(typed[:jump], fn row -> is_integer(row.target) end)
-      assert Enum.all?(typed[:branch], fn row -> row.reserved == 0 end)
+      assert Enum.all?(typed[:branch], fn row -> is_integer(row.fail) end)
     end
 
     test "an instruction ID decodes the same in every relation that names it" do

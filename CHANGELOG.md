@@ -105,6 +105,9 @@ which a change appeared; older names and APIs may have changed since then.
 - The values stage no longer publishes `arg_complete`. No program read it and
   nothing in argus did; `param_complete` says of a parameter what it said of
   one caller's argument.
+- `branch` has two columns, `id` and `fail`. Its third, `reserved`, was always
+  0 and nothing read it. The relation is read in process only, so no facts
+  file changes.
 - `Argus.FlowLog.solve/3` runs a Herbrand program on FlowLog in one call and
   answers as the program was written, in the shape
   `Herbrand.Reference.solve/3` answers in: `{:ok, rows}` with every output's
