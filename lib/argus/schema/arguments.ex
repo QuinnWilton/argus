@@ -7,7 +7,7 @@ defmodule Argus.Schema.Arguments do
   `Argus.Schema`.
   """
 
-  @kinds ~s("atom" (its value as `inspect/1` spells it\), "int" (decimal digits, an integer of at most 64 bits\), "bigint" (the digits of a larger one\), "float", "binary", "list" (a proper list\), "improper", "tuple", "map", "fun" (an external fun\), "call_field" (an element of a call's result\), "other", or "unknown" for a part no path agrees on)
+  @kinds ~s("atom" (its value as `inspect/1` spells it\), "int" (decimal digits, an integer of at most 64 bits\), "bigint" (the digits of a larger one\), "float", "binary" (its spelling\), "list" (a proper list\), "improper", "tuple", "map", "fun" (an external fun\), "call_field" (an element of a call's result\), "other", or "unknown" for a part no path agrees on)
 
   @doc "The relations, in the order `Argus.Schema.all/0` lists them."
   @spec relations() :: [Argus.Schema.declaration()]
@@ -21,7 +21,7 @@ defmodule Argus.Schema.Arguments do
           {:pos, :number, "0-based argument position"},
           {:kind, :symbol, "what the term is: " <> @kinds},
           {:value, :symbol,
-           "an atom's or a number's spelling; for every other kind the term's name in term_element, term_size, term_tail and term_fun"}
+           "an atom's, a number's or a binary's spelling; for every other kind the term's name in term_element, term_size, term_tail and term_fun"}
         ],
         doc: """
         A call argument that is one term on every path that reaches the call: a \
@@ -68,6 +68,81 @@ defmodule Argus.Schema.Arguments do
         A call argument that is a list of the same number of elements on every path \
         that reaches the call, whatever the elements are: a literal list, or cells \
         the function conses onto a list of known length.
+        """
+      },
+      %{
+        name: :arg_field,
+        layer: 2,
+        fields: [
+          {:id, :instr_id, "instruction ID of the call"},
+          {:pos, :number, "0-based argument position"},
+          {:key, :symbol, "the map key, as `inspect/1` spells it"}
+        ],
+        doc: """
+        A call argument that was read from a map under a literal key on every path \
+        that reaches the call (`state.ref`, a `%{ref: ref}` pattern), or that is the \
+        key matched out of a row a read found when the read was asked for such a \
+        value. Only an argument that is no parameter and no atom, number or binary.
+        """
+      },
+      %{
+        name: :arg_element,
+        layer: 2,
+        fields: [
+          {:id, :instr_id, "instruction ID of the call"},
+          {:pos, :number, "0-based argument position"},
+          {:param, :number, "0-based parameter of the calling function"},
+          {:index, :number, "0-based position of the element in that parameter's tuple"}
+        ],
+        doc: """
+        A call argument that is an element of the calling function's parameter on \
+        every path that reaches the call (`elem(record, 1)`), under the conditions of \
+        `arg_field`.
+        """
+      },
+      %{
+        name: :arg_row_key,
+        layer: 2,
+        fields: [
+          {:id, :instr_id, "instruction ID of the call"},
+          {:pos, :number, "0-based argument position"},
+          {:value, :symbol,
+           "the key the read was asked for, as arg_term spells an atom, a number or a binary"}
+        ],
+        doc: """
+        A call argument that is the key matched out of a row a read found \
+        (`:ets.lookup/2`'s element 0, `:mnesia.dirty_read`'s element 1), where the read \
+        was asked for a literal: the argument is that literal, though no instruction \
+        says so.
+        """
+      },
+      %{
+        name: :arg_tuple,
+        layer: 2,
+        fields: [
+          {:id, :instr_id, "instruction ID of the call"},
+          {:pos, :number, "0-based argument position"},
+          {:index, :number, "0-based position of the element in the tuple (0 or 1)"},
+          {:source, :symbol, "literal | param | field | element N"},
+          {:value, :symbol,
+           "the literal's spelling, the parameter's position, the map key, or for `element N` the parameter whose element N it is"}
+        ],
+        doc: """
+        What one of the first two elements of a tuple argument is: a tuple the \
+        function builds, a literal one, a record updated in place, or one taken from \
+        a row a read found. Only an argument that is no parameter and no atom, number \
+        or binary, and only an element that is named.
+        """
+      },
+      %{
+        name: :runtime_module,
+        layer: 2,
+        fields: [
+          {:mod, :symbol, "the module, as remote_call spells it"}
+        ],
+        doc: """
+        A module a local or remote call names that belongs to the runtime every \
+        program runs on (ERTS, Kernel, STDLIB, Elixir, Logger) and not to the program.
         """
       },
       %{

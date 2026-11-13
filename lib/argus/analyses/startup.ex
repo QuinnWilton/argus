@@ -57,7 +57,6 @@ defmodule Argus.Analyses.Startup do
       Argus.Extractors.CallVerdicts,
       Argus.Extractors.Supervision,
       Argus.Extractors.CallbackTag,
-      Argus.Extractors.CallArgs,
       Argus.Extractors.Purity,
       Argus.Extractors.ErrorHandling,
       Argus.Extractors.GenStatem,

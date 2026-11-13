@@ -9,23 +9,6 @@ defmodule Argus.Schema.CallValues do
   def relations do
     Argus.Schema.Reads.record("relations #{__MODULE__}", [
       %{
-        name: :call_arg,
-        layer: 2,
-        # Keyed by caller rather than instruction ID: consumers need argument values per
-        # function, and body edits can renumber call sites.
-        fields: [
-          {:caller, :func_id, "calling function ID"},
-          {:callee, :func_id, "callee function ID (mod:func/arity)"},
-          {:arg_pos, :number, "0-based argument position"},
-          {:value, :symbol,
-           "resolved value: a literal atom, binary or integer as key identities spell it, or 'dynamic'"}
-        ],
-        doc: """
-        A resolved call argument. The values stage (`values.dl`) propagates these \
-        literals through wrappers; forwarded parameters use `call_arg_forward` instead.
-        """
-      },
-      %{
         name: :call_arg_derived,
         layer: 2,
         fields: [
@@ -71,99 +54,6 @@ defmodule Argus.Schema.CallValues do
         message is derived from a parameter of the sending function, with \
         call_arg_param's data-flow semantics. A send through a call \
         (`Process.send/3`) has call_arg_param rows instead.
-        """
-      },
-      %{
-        name: :call_arg_field,
-        layer: 2,
-        fields: [
-          {:caller, :func_id, "calling function ID"},
-          {:callee, :func_id, "called function ID"},
-          {:arg_pos, :number, "argument position (0-based)"},
-          {:key, :symbol, "the inspected map key the argument was read from"}
-        ],
-        doc: """
-        A call argument read from a literal map key in the caller, such as `state.ref`. \
-        Emitted only when `call_arg` reports `dynamic`.
-        """
-      },
-      %{
-        name: :call_arg_element,
-        layer: 2,
-        fields: [
-          {:caller, :func_id, "calling function ID"},
-          {:callee, :func_id, "called function ID"},
-          {:arg_pos, :number, "argument position (0-based)"},
-          {:param_pos, :number, "the caller's parameter the element is taken from (0-based)"},
-          {:index, :number, "the element's position in that tuple (0-based)"}
-        ],
-        doc: """
-        A call argument taken from element `index` of a caller parameter. Covers tuple \
-        extraction instructions and `element/2`. Emitted only when `call_arg` reports \
-        `dynamic`.
-        """
-      },
-      %{
-        name: :call_arg_tuple,
-        layer: 2,
-        fields: [
-          {:caller, :func_id, "calling function ID"},
-          {:callee, :func_id, "called function ID"},
-          {:arg_pos, :number, "argument position (0-based)"},
-          {:index, :number, "the element's position in the tuple (0 or 1)"},
-          {:source, :symbol, "literal | param | field | element N"},
-          {:value, :symbol, "the element, in the vocabulary of key_identity"}
-        ],
-        doc: """
-        Element `index` of a tuple argument constructed by the caller, expressed as \
-        `(source, value)` in `key_identity` vocabulary. Identifies record tables and \
-        keys or ETS object keys. Unresolved elements are omitted.
-        """
-      },
-      %{
-        name: :mfa_arg,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "instruction ID of the call"},
-          {:caller, :func_id, "calling function ID"},
-          {:callee, :func_id, "called function ID"},
-          {:pos, :number, "0-based position of the module argument"},
-          {:mod, :symbol, "the module, inspected as function_def spells it"},
-          {:target, :func_id, "the function the three name, `Mod:fun/arity`"}
-        ],
-        doc: """
-        A literal module and function plus a list of known length, passed at consecutive \
-        positions starting at `pos`. Identifies an MFA in `function_def` format for \
-        RPC-wrapper resolution, anchored to the call site.
-        """
-      },
-      %{
-        name: :infinity_arg,
-        layer: 2,
-        fields: [
-          {:caller, :func_id, "calling function ID"},
-          {:callee, :func_id, "callee function ID (mod:func/arity)"},
-          {:arg_pos, :number, "0-based argument position"}
-        ],
-        doc: """
-        A literal `:infinity` argument at any position. Complements `call_arg`, which \
-        records only the first four positions and can miss timeout arguments.
-        """
-      },
-      %{
-        name: :call_arg_forward,
-        layer: 2,
-        fields: [
-          {:caller, :func_id, "calling function ID"},
-          {:callee, :func_id, "callee function ID (mod:func/arity)"},
-          {:arg_pos, :number, "0-based argument position at the call site"},
-          {:forward_pos, :number,
-           "0-based position of the caller's own parameter being forwarded"}
-        ],
-        doc: """
-        A caller parameter passed unchanged to a callee argument. Used for \
-        interprocedural constant propagation. Positions are numeric columns to avoid \
-        partial string functors, which a solver may evaluate before their guards.
         """
       },
       %{

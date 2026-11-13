@@ -141,8 +141,9 @@ defmodule Argus.Extractors.OTPTest do
       :supervisor_call
     ]
 
-    # What stage 0 publishes beside the known calls: the call graph, and
-    # where a call's argument could not be read.
+    # What stage 0 publishes beside the known calls: the call graph,
+    # where a call's argument could not be read, and what any call hands
+    # its callee.
     @call_graph_relations [
       :call_edge,
       :call_site,
@@ -151,7 +152,14 @@ defmodule Argus.Extractors.OTPTest do
       :call_tag_arity,
       :fun_handed_to,
       :fun_built,
-      :call_imprecision
+      :call_imprecision,
+      :call_arg,
+      :call_arg_forward,
+      :call_arg_field,
+      :call_arg_element,
+      :call_arg_tuple,
+      :infinity_arg,
+      :mfa_arg
     ]
 
     # A module's process calls, one row per call: [func, "call", target,

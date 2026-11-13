@@ -69,7 +69,6 @@ defmodule Argus.Analyses.Shutdown do
       Argus.Extractors.ErrorHandling,
       Argus.Extractors.Supervision,
       Argus.Extractors.CallbackTag,
-      Argus.Extractors.CallArgs,
       Argus.Extractors.GenStatem,
       Argus.Extractors.Monitor,
       Argus.Extractors.Reply,

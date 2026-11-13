@@ -267,4 +267,94 @@ defmodule Argus.Rules.Staged.Stage0 do
   """
   relation call_imprecision(category: symbol, func: func_id, relation: symbol, reason: symbol),
     shared: true
+
+  # What each call hands its callee, by caller and callee
+  # (`Argus.Rules.Clientlib.CallArguments`): read off the argument facts.
+  # Keyed by the pair and not by the call's instruction, which any edit
+  # to the caller renumbers: a consumer asks which function passes which
+  # argument.
+
+  @doc """
+  A resolved call argument: a literal atom, binary or integer as key
+  identities spell it, or `dynamic`. The values stage
+  (`Argus.Rules.Values`) propagates these literals through wrappers;
+  forwarded parameters use `call_arg_forward` instead. The first four
+  positions of a call only.
+  """
+  relation call_arg(caller: func_id, callee: func_id, arg_pos: number, value: symbol),
+    shared: true
+
+  @doc """
+  A caller parameter passed unchanged to a callee argument. Used for
+  interprocedural constant propagation. The first four positions of a
+  call only.
+  """
+  relation call_arg_forward(
+             caller: func_id,
+             callee: func_id,
+             arg_pos: number,
+             forward_pos: number
+           ),
+           shared: true
+
+  @doc """
+  A call argument read from a literal map key in the caller, such as
+  `state.ref`: the inspected key. Only where `call_arg` reports
+  `dynamic`.
+  """
+  relation call_arg_field(caller: func_id, callee: func_id, arg_pos: number, key: symbol),
+    shared: true
+
+  @doc """
+  A call argument taken from element `index` of the caller's parameter
+  `param_pos`. Covers tuple extraction instructions and `element/2`.
+  Only where `call_arg` reports `dynamic`.
+  """
+  relation call_arg_element(
+             caller: func_id,
+             callee: func_id,
+             arg_pos: number,
+             param_pos: number,
+             index: number
+           ),
+           shared: true
+
+  @doc """
+  Element `index` (0 or 1) of a tuple argument constructed by the
+  caller, as `(source, value)` in the vocabulary of key identities:
+  `literal`, `param`, `field` or `element N`. Identifies record tables
+  and keys or ETS object keys. Unresolved elements are omitted.
+  """
+  relation call_arg_tuple(
+             caller: func_id,
+             callee: func_id,
+             arg_pos: number,
+             index: number,
+             source: symbol,
+             value: symbol
+           ),
+           shared: true
+
+  @doc """
+  A literal module and function plus a list of known length, passed at
+  consecutive positions starting at `pos` to a function that is not the
+  runtime's. Identifies an MFA (`target`, `Mod:fun/arity`) for
+  RPC-wrapper resolution, anchored to the call site.
+  """
+  relation mfa_arg(
+             id: instr_id,
+             caller: func_id,
+             callee: func_id,
+             pos: number,
+             mod: symbol,
+             target: func_id
+           ),
+           shared: true
+
+  @doc """
+  A literal `:infinity` argument at any position. Complements
+  `call_arg`, which records only the first four positions and can miss
+  timeout arguments.
+  """
+  relation infinity_arg(caller: func_id, callee: func_id, arg_pos: number), shared: true
 end

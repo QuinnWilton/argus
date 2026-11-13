@@ -39,7 +39,7 @@ defmodule Argus.RunFactsTest do
       e <- module.extractors(),
       do: e
     )
-    |> then(&Enum.uniq([Argus.Extractors.CallArgs | &1]))
+    |> then(&Enum.uniq([Argus.Extractors.Arguments | &1]))
   end
 
   for analyses <- [[:startup, :races], [:coverage], [:mailbox, :ets, :effects]] do

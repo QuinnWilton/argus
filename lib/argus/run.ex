@@ -351,15 +351,16 @@ defmodule Argus.Run do
     end
   end
 
-  # The producers `analyses` read: the base, the call-argument extractor
-  # every analysis reads through, and each built-in's own.
+  # The producers `analyses` read: the base, the argument facts stage 0
+  # derives what a call hands its callee from, which every analysis reads
+  # through, and each built-in's own.
   defp producers(analyses) do
     extractors =
       for {:ok, module} <- Enum.map(analyses, &analysis_module/1),
           extractor <- module.extractors(),
           do: extractor
 
-    Enum.uniq([:base, Argus.Extractors.CallArgs | extractors])
+    Enum.uniq([:base, Argus.Extractors.Arguments | extractors])
   end
 
   defp analysis_module({:custom, _path}), do: :error

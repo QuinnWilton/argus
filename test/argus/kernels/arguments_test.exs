@@ -48,6 +48,18 @@ defmodule Argus.Kernels.ArgumentsTest do
         def applied(mod, socket), do: mod.setopts(socket, active: :once)
         def joined(flag), do: helper(if(flag, do: [:a], else: [:b]), 9_999_999_999_999_999_999_999)
         def agreed(a, b, flag), do: helper(if(flag, do: [a], else: [b]), 0)
+        def field(%{ref: ref}), do: helper(ref, 1)
+        def element(record), do: helper(elem(record, 1), 2)
+        def tuple(a, %{table: table}), do: helper({:users, a}, {table, 7, a})
+
+        def row_key(table) do
+          case :ets.lookup(table, :config) do
+            [{key, _value}] -> helper(key, 3)
+            _none -> nil
+          end
+        end
+
+        def text, do: helper("#{String.duplicate("long ", 30)}", 4)
         def helper(x, y), do: {x, y}
       end
       """)
@@ -159,6 +171,49 @@ defmodule Argus.Kernels.ArgumentsTest do
       # unknown element.
       assert {0, "list", "[:dynamic]"} in of(rows, :arg_term, "agreed/3")
       assert {"[:dynamic]", 0, "unknown", ""} in rows.term_element
+    end
+  end
+
+  describe "what names an argument" do
+    test "a map key it was read from, and an element of a parameter", %{rows: rows} do
+      assert of(rows, :arg_field, "field/1") == [{0, ":ref"}]
+      assert of(rows, :arg_element, "element/1") == [{0, 0, 1}]
+    end
+
+    test "the first two elements of a tuple the function builds", %{rows: rows} do
+      assert Enum.sort(of(rows, :arg_tuple, "tuple/2")) == [
+               {0, 0, "literal", ":users"},
+               {0, 1, "param", "0"},
+               {1, 0, "field", ":table"},
+               {1, 1, "literal", "7"}
+             ]
+    end
+
+    test "the key matched out of a row is the literal the read was asked for", %{rows: rows} do
+      assert of(rows, :arg_row_key, "row_key/1") == [{0, ":config"}]
+      refute Enum.any?(of(rows, :arg_term, "row_key/1"), &match?({0, _kind, _value}, &1))
+    end
+
+    test "an atom, a number, a binary and a parameter are named by nothing else", %{rows: rows} do
+      # `term/1` hands on a parameter, a tuple and an atom; `text/0` a
+      # binary and an integer.
+      for relation <- [:arg_field, :arg_element, :arg_row_key, :arg_tuple],
+          {function, positions} <- [{"term/1", [0, 2]}, {"text/0", [0, 1]}],
+          row <- of(rows, relation, function) do
+        refute elem(row, 0) in positions
+      end
+    end
+
+    test "a binary is its whole spelling, however long", %{rows: rows} do
+      spelled = inspect(String.duplicate("long ", 30))
+      assert String.length(spelled) > 96
+      assert {0, "binary", spelled} in of(rows, :arg_term, "text/0")
+    end
+
+    test "a called module of the runtime is said to be one, the program's is not", %{rows: rows} do
+      assert {"GenServer"} in rows.runtime_module
+      assert {":ets"} in rows.runtime_module
+      refute {"Argus.Kernels.ArgumentsTest.Calls"} in rows.runtime_module
     end
   end
 

@@ -193,6 +193,17 @@ defmodule Argus.Rules.Stage0 do
   output distributed_store_operation, file: "distributed_store_operation.facts"
   output call_imprecision, file: "call_imprecision.facts"
 
+  # What each call hands its callee, by caller and callee.
+  include Argus.Rules.Clientlib.CallArguments
+
+  output call_arg, file: "call_arg.facts"
+  output call_arg_forward, file: "call_arg_forward.facts"
+  output call_arg_field, file: "call_arg_field.facts"
+  output call_arg_element, file: "call_arg_element.facts"
+  output call_arg_tuple, file: "call_arg_tuple.facts"
+  output mfa_arg, file: "mfa_arg.facts"
+  output infinity_arg, file: "infinity_arg.facts"
+
   include Argus.Rules.Clientlib.SocketCalls
 
   output socket_active, file: "socket_active.facts"

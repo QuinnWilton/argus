@@ -21,7 +21,6 @@ defmodule Argus.Graph.Functions do
 
   @local [
     Argus.Extractors.Arguments,
-    Argus.Extractors.CallArgs,
     Argus.Extractors.CallVerdicts,
     Argus.Extractors.CallbackTag,
     Argus.Extractors.Dependence,

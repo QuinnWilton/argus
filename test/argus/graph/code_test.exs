@@ -18,7 +18,7 @@ defmodule Argus.Graph.CodeTest do
         mod.extractors()
       end)
 
-    [:base | Enum.uniq([Argus.Extractors.CallArgs | extractors])]
+    [:base | Enum.uniq([Argus.Extractors.Arguments | extractors])]
   end
 
   test "an extractor's closure is its own code and the base's; the solver and stores are in none" do

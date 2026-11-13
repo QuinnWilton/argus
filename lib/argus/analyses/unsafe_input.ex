@@ -152,8 +152,6 @@ defmodule Argus.Analyses.UnsafeInput do
       Argus.Extractors.Dependence,
       # A process that makes a socket active (socket_active): its
       # handle_info/2 takes a peer's bytes, no runtime callback.
-      # Literal and forwarded call arguments: a render naming its template.
-      Argus.Extractors.CallArgs,
       Argus.Extractors.Tooling,
       # Exports the docs hide (doc_hidden): no way in for a caller's data.
       Argus.Extractors.Docs,

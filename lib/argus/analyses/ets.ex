@@ -57,7 +57,9 @@ defmodule Argus.Analyses.Ets do
       Argus.Extractors.Supervision,
       Argus.Extractors.ErrorHandling,
       Argus.Extractors.GenStatem,
-      Argus.Extractors.CallArgs,
+      # What a call hands its callee (call_arg and its siblings, which
+      # stage 0 derives): a table's name passed to a helper.
+      Argus.Extractors.Arguments,
       # Where a process starts (process_start): the same-process walk of
       # ets_created_in_start sets aside what a start runs (runs_elsewhere).
       Argus.Extractors.TermFlow,

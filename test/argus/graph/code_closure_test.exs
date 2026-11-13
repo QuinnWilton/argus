@@ -74,7 +74,7 @@ defmodule Argus.Graph.CodeClosureTest do
       {:module_facts, key},
       {:module_semantic, key},
       {:program_relations, program},
-      {:relation, {program, :call_arg}},
+      {:relation, {program, :arg_term}},
       {:program_files, @analysis},
       {:program_io, @analysis},
       {:program_digest, @analysis},
@@ -88,7 +88,7 @@ defmodule Argus.Graph.CodeClosureTest do
       {:line_table, key},
       {:declaration_line, key},
       {:located, {program, @analysis}},
-      {:schema_entry, "columns call_arg"},
+      {:schema_entry, "columns arg_term"},
       {:installed_specs, GenServer},
       {:producer_code, :all},
       {:analysis_code, @analysis}

@@ -65,6 +65,20 @@ defmodule Argus.Rules.Layer2 do
   input arg_cells
 
   @doc """
+  A call argument that is an element of the calling function's parameter on every path that reaches the call (`elem(record, 1)`), under the conditions of `arg_field`.
+
+  """
+  relation arg_element(id: instr_id, pos: number, param: number, index: number), mode: :mutable
+  input arg_element
+
+  @doc """
+  A call argument that was read from a map under a literal key on every path that reaches the call (`state.ref`, a `%{ref: ref}` pattern), or that is the key matched out of a row a read found when the read was asked for such a value. Only an argument that is no parameter and no atom, number or binary.
+
+  """
+  relation arg_field(id: instr_id, pos: number, key: symbol), mode: :mutable
+  input arg_field
+
+  @doc """
   A call argument that is the calling function's own parameter on every path that reaches the call, through copies.
 
   """
@@ -79,11 +93,27 @@ defmodule Argus.Rules.Layer2 do
   input arg_result
 
   @doc """
+  A call argument that is the key matched out of a row a read found (`:ets.lookup/2`'s element 0, `:mnesia.dirty_read`'s element 1), where the read was asked for a literal: the argument is that literal, though no instruction says so.
+
+  """
+  relation arg_row_key(id: instr_id, pos: number, value: symbol), mode: :mutable
+  input arg_row_key
+
+  @doc """
   A call argument that is one term on every path that reaches the call: a literal, or a tuple, list or map the function builds, whose parts no path agrees on are `unknown`. Every argument of every local and remote call, and of an `apply` (`apply_site`). An argument with no row here is no one term.
 
   """
   relation arg_term(id: instr_id, pos: number, kind: symbol, value: symbol), mode: :mutable
   input arg_term
+
+  @doc """
+  What one of the first two elements of a tuple argument is: a tuple the function builds, a literal one, a record updated in place, or one taken from a row a read found. Only an argument that is no parameter and no atom, number or binary, and only an element that is named.
+
+  """
+  relation arg_tuple(id: instr_id, pos: number, index: number, source: symbol, value: symbol),
+    mode: :mutable
+
+  input arg_tuple
 
   @doc """
   The text of an atom an argument is: `inspect/1` spells `:run` and `Mod`, a function ID spells `run` and a module's name `Elixir.Mod`.
@@ -109,15 +139,6 @@ defmodule Argus.Rules.Layer2 do
   """
   relation boundary_function(func: func_id), mode: :mutable
   input boundary_function
-
-  @doc """
-  A resolved call argument. The values stage (`values.dl`) propagates these literals through wrappers; forwarded parameters use `call_arg_forward` instead.
-
-  """
-  relation call_arg(caller: func_id, callee: func_id, arg_pos: number, value: symbol),
-    mode: :mutable
-
-  input call_arg
 
   @doc """
   Every call from caller to callee passes a literal list at this position. Compiled module attributes count as literals. Any nonliteral argument at that position removes the function-level row.
@@ -165,44 +186,6 @@ defmodule Argus.Rules.Layer2 do
   input call_arg_derived
 
   @doc """
-  A call argument taken from element `index` of a caller parameter. Covers tuple extraction instructions and `element/2`. Emitted only when `call_arg` reports `dynamic`.
-
-  """
-  relation call_arg_element(
-             caller: func_id,
-             callee: func_id,
-             arg_pos: number,
-             param_pos: number,
-             index: number
-           ),
-           mode: :mutable
-
-  input call_arg_element
-
-  @doc """
-  A call argument read from a literal map key in the caller, such as `state.ref`. Emitted only when `call_arg` reports `dynamic`.
-
-  """
-  relation call_arg_field(caller: func_id, callee: func_id, arg_pos: number, key: symbol),
-    mode: :mutable
-
-  input call_arg_field
-
-  @doc """
-  A caller parameter passed unchanged to a callee argument. Used for interprocedural constant propagation. Positions are numeric columns to avoid partial string functors, which a solver may evaluate before their guards.
-
-  """
-  relation call_arg_forward(
-             caller: func_id,
-             callee: func_id,
-             arg_pos: number,
-             forward_pos: number
-           ),
-           mode: :mutable
-
-  input call_arg_forward
-
-  @doc """
   Parameter provenance at one concrete call site, with the same data-flow semantics as call_arg_derived. Distinguishes multiple calls to the same callee, so safety at one cannot be applied to another. Includes every argument position of direct local and remote calls.
 
   """
@@ -240,22 +223,6 @@ defmodule Argus.Rules.Layer2 do
            mode: :mutable
 
   input call_arg_runtime
-
-  @doc """
-  Element `index` of a tuple argument constructed by the caller, expressed as `(source, value)` in `key_identity` vocabulary. Identifies record tables and keys or ETS object keys. Unresolved elements are omitted.
-
-  """
-  relation call_arg_tuple(
-             caller: func_id,
-             callee: func_id,
-             arg_pos: number,
-             index: number,
-             source: symbol,
-             value: symbol
-           ),
-           mode: :mutable
-
-  input call_arg_tuple
 
   @doc """
   The argument at `arg_pos` of a project call, or a server start's init argument, may hold a value no `call_arg_var` row names: a write reaching it made nothing term-flow follows (a call it does not model, a literal it does not spell such as nil, a boolean or a float).
@@ -1014,13 +981,6 @@ defmodule Argus.Rules.Layer2 do
   input impure_call
 
   @doc """
-  A literal `:infinity` argument at any position. Complements `call_arg`, which records only the first four positions and can miss timeout arguments.
-
-  """
-  relation infinity_arg(caller: func_id, callee: func_id, arg_pos: number), mode: :mutable
-  input infinity_arg
-
-  @doc """
   A call that every continuing path through a `handle_info/2` clause for atom `tag` must execute. Excludes `{:stop, ...}` returns. Distinguishes timers rearmed on every iteration from retries rearmed on only some branches. Computed for atom tags only.
 
   """
@@ -1096,22 +1056,6 @@ defmodule Argus.Rules.Layer2 do
   """
   relation matches_down(func: func_id), mode: :mutable
   input matches_down
-
-  @doc """
-  A literal module and function plus a list of known length, passed at consecutive positions starting at `pos`. Identifies an MFA in `function_def` format for RPC-wrapper resolution, anchored to the call site.
-
-  """
-  relation mfa_arg(
-             id: instr_id,
-             caller: func_id,
-             callee: func_id,
-             pos: number,
-             mod: symbol,
-             target: func_id
-           ),
-           mode: :mutable
-
-  input mfa_arg
 
   @doc """
   A Mnesia dirty operation's table and key, outside transaction serialization. Single-argument forms derive both from `{table, key}` or the first two record elements.
@@ -1551,6 +1495,13 @@ defmodule Argus.Rules.Layer2 do
   """
   relation rpc_result(id: instr_id, func: func_id, handling: symbol), mode: :mutable
   input rpc_result
+
+  @doc """
+  A module a local or remote call names that belongs to the runtime every program runs on (ERTS, Kernel, STDLIB, Elixir, Logger) and not to the program.
+
+  """
+  relation runtime_module(mod: symbol), mode: :mutable
+  input runtime_module
 
   @doc """
   An Ecto field and its type from `__schema__/1,2`. Datalog rules do not read the type; `Argus.Priors.Questions.Sensitivity` uses it to classify the field.

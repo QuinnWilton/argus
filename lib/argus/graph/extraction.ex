@@ -21,7 +21,6 @@ defmodule Argus.Graph.Extraction do
 
     ([
        Argus.Extractors.Arguments,
-       Argus.Extractors.CallArgs,
        Argus.Extractors.CallVerdicts,
        Argus.Extractors.ETS
      ] ++

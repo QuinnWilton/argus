@@ -16,7 +16,14 @@ defmodule Argus.Kernels.Arguments do
   A term is named by its spelling (`Argus.Extractor.Terms.spell/1`, cut
   short with a digest of the whole term past a width), so one term has
   one name in every function and every module, and a row that mentions
-  it joins with the rows that take it apart.
+  it joins with the rows that take it apart. A binary has no parts and
+  is its whole spelling, as an atom and a number are: the text every
+  other fact column holds for it.
+
+  An argument that is neither a parameter nor an atom, a number or a
+  binary is also asked what names it (`Argus.Extractor.Identity`): the
+  map key it was read from, the element of a parameter it is, and what
+  the first two elements of the tuple it is are.
 
   A part of a tuple or list that no path agrees on is an element of
   kind `unknown`. `Resolve` spells that part as the atom `:dynamic`, so
@@ -27,7 +34,9 @@ defmodule Argus.Kernels.Arguments do
   @behaviour Argus.Kernel
 
   alias Argus.Extractor.Helpers
+  alias Argus.Extractor.Identity
   alias Argus.Extractor.Resolve
+  alias Argus.Extractor.Runtime
   alias Argus.Extractor.Terms
   alias Argus.Instr.Reaching
   alias Argus.InstrId
@@ -40,6 +49,10 @@ defmodule Argus.Kernels.Arguments do
 
   # A name longer than this is its first characters and a digest.
   @name_width 96
+
+  # The elements of a tuple argument that are asked what names them: a
+  # record's table and key, a stored object's key.
+  @tuple_elements [0, 1]
 
   # Where the walk keeps the names of the terms it has taken apart, among
   # the rows it gathers: no relation's name.
@@ -76,8 +89,10 @@ defmodule Argus.Kernels.Arguments do
     |> Enum.with_index()
     |> Enum.reduce(%{}, fn {instr, idx}, rows ->
       case site(instr) do
-        {:call, count} ->
-          arguments(rows, instrs, idx, InstrId.mint(func, idx), count)
+        {:call, mod, count} ->
+          rows
+          |> runtime(mod)
+          |> arguments(instrs, idx, InstrId.mint(func, idx), count)
 
         {:apply, count} ->
           id = InstrId.mint(func, idx)
@@ -108,8 +123,13 @@ defmodule Argus.Kernels.Arguments do
          :none <- Helpers.match_local_call(instr) do
       :none
     else
-      {:ok, _mod, _name, arity} -> {:call, arity}
+      {:ok, mod, _name, arity} -> {:call, mod, arity}
     end
+  end
+
+  # A called module that is the runtime's and not the program's.
+  defp runtime(rows, mod) do
+    if Runtime.module?(mod), do: add(rows, :runtime_module, {inspect(mod)}), else: rows
   end
 
   defp arguments(rows, _instrs, _idx, _id, 0), do: rows
@@ -144,14 +164,53 @@ defmodule Argus.Kernels.Arguments do
           if kind == "atom", do: add(rows, :atom_name, {name, Atom.to_string(value)}), else: rows
 
         rows = add(rows, :arg_term, {id, pos, kind, name})
-        if is_list(value), do: cells(rows, instrs, idx, id, pos, register), else: rows
+        rows = if is_list(value), do: cells(rows, instrs, idx, id, pos, register), else: rows
+        if spelled?(value), do: rows, else: named(rows, instrs, idx, id, pos, register)
 
       :dynamic ->
         case Resolve.arg_position(instrs, idx, register) do
-          {:ok, param} -> add(rows, :arg_param, {id, pos, param})
-          :no -> result(rows, instrs, idx, id, pos, register)
+          {:ok, param} ->
+            add(rows, :arg_param, {id, pos, param})
+
+          :no ->
+            rows
+            |> result(instrs, idx, id, pos, register)
+            |> named(instrs, idx, id, pos, register)
         end
     end
+  end
+
+  # A term whose spelling is its name everywhere a value is named.
+  defp spelled?(value), do: is_atom(value) or is_binary(value) or is_integer(value)
+
+  # What names an argument that is no parameter and no spelled term: a
+  # map key, an element of a parameter, or the literal key a read was
+  # asked for, when the argument is the key matched out of the row the
+  # read found. And what the first elements of the tuple it is are
+  # named, when it is a tuple the function builds, updates or was
+  # handed.
+  defp named(rows, instrs, idx, id, pos, register) do
+    rows =
+      case Identity.key_identity(instrs, idx, register) do
+        {"field", key} ->
+          add(rows, :arg_field, {id, pos, key})
+
+        {"element " <> index, param} ->
+          add(rows, :arg_element, {id, pos, String.to_integer(param), String.to_integer(index)})
+
+        {"literal", value} ->
+          add(rows, :arg_row_key, {id, pos, value})
+
+        _other ->
+          rows
+      end
+
+    Enum.reduce(@tuple_elements, rows, fn index, rows ->
+      case Identity.tuple_element_identity(instrs, idx, register, index, nil) do
+        {"dynamic", _} -> rows
+        {source, value} -> add(rows, :arg_tuple, {id, pos, index, source, value})
+      end
+    end)
   end
 
   defp result(rows, instrs, idx, id, pos, register) do
@@ -185,7 +244,7 @@ defmodule Argus.Kernels.Arguments do
 
   defp term(n, rows) when is_integer(n), do: {{"bigint", Integer.to_string(n)}, rows}
   defp term(float, rows) when is_float(float), do: {{"float", Terms.spell(float)}, rows}
-  defp term(binary, rows) when is_binary(binary), do: {{"binary", name(binary)}, rows}
+  defp term(binary, rows) when is_binary(binary), do: {{"binary", Terms.spell(binary)}, rows}
   defp term([], rows), do: composite("list", [], rows, &list/3)
 
   defp term([_ | _] = list, rows) do

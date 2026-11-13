@@ -32,7 +32,6 @@ defmodule Argus.Extractors.OddLiteralsTest do
   # of a module with none.
   @every_function [
     Argus.Extractors.Arguments,
-    Argus.Extractors.CallArgs,
     Argus.Extractors.ClauseCall,
     Argus.Extractors.Dependence,
     Argus.Extractors.Docs,

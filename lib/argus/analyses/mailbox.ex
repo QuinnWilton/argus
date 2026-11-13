@@ -83,7 +83,6 @@ defmodule Argus.Analyses.Mailbox do
     do: [
       Argus.Extractors.ErrorHandling,
       Argus.Extractors.OTP,
-      Argus.Extractors.CallArgs,
       Argus.Extractors.Arguments,
       Argus.Extractors.CallVerdicts,
       Argus.Extractors.CallbackTag,

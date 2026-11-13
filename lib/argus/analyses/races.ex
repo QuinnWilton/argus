@@ -149,7 +149,6 @@ defmodule Argus.Analyses.Races do
       Argus.Extractors.Supervision,
       Argus.Extractors.ErrorHandling,
       Argus.Extractors.GenStatem,
-      Argus.Extractors.CallArgs,
       Argus.Extractors.Dependence,
       Argus.Extractors.Specs,
       # Which calls mint a value (a random API, a unique integer, a ref):

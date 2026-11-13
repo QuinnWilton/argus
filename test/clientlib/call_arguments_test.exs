@@ -1,14 +1,33 @@
-defmodule Argus.Extractors.CallArgsTest do
+defmodule Argus.Clientlib.CallArgumentsTest do
   use ExUnit.Case, async: true
 
-  alias Argus.Extractors.CallArgs
-  alias Argus.Pipeline.Disassemble
+  # What a call hands its callee, as stage 0 derives it from the
+  # argument facts (`Argus.Rules.Clientlib.CallArguments`).
+  defp extract(module), do: Argus.Test.Calls.facts(module)
 
-  defp extract(module) do
-    {:ok, data} =
-      BeamSpy.BeamFile.disassemble(to_string(:code.which(module)))
+  # A module whose calls hand on what only a name describes.
+  setup_all do
+    [{_mod, bin}] =
+      Code.compile_string("""
+      defmodule Argus.CallArgsTest.Named do
+        def field(%{ref: ref}), do: helper(ref, 1)
+        def element(record), do: helper(elem(record, 1), 2)
+        def tuple(a, %{table: table}), do: helper({:users, a}, {table, 7, a})
 
-    CallArgs.extract(data)
+        def row_key(table) do
+          case :ets.lookup(table, :config) do
+            [{key, _value}] -> helper(key, 3)
+            _none -> nil
+          end
+        end
+
+        def far(a, b, c, d, %{ref: ref}), do: wide(a, b, c, d, ref)
+        def helper(x, y), do: {x, y}
+        def wide(a, b, c, d, e), do: {a, b, c, d, e}
+      end
+      """)
+
+    %{facts: extract(bin)}
   end
 
   defp call_args_for(facts, callee_pattern) do
@@ -70,8 +89,7 @@ defmodule Argus.Extractors.CallArgsTest do
         end
         """)
 
-      {:ok, data} = Disassemble.disassemble_path(bin)
-      facts = CallArgs.extract(data)
+      facts = extract(bin)
 
       values = for [_caller, ":ets:lookup/2", "1", value] <- facts[:call_arg], do: value
       assert Enum.sort(values) == [~s("users"), "42"]
@@ -256,6 +274,70 @@ defmodule Argus.Extractors.CallArgsTest do
     end
   end
 
+  describe "what names a dynamic argument" do
+    defp from(facts, relation, function) do
+      for [caller, _callee | rest] <- facts[relation],
+          String.ends_with?(caller, ":" <> function),
+          do: rest
+    end
+
+    test "a map key, beside the row that says dynamic", %{facts: facts} do
+      assert from(facts, :call_arg_field, "field/1") == [["0", ":ref"]]
+      assert ["0", "dynamic"] in from(facts, :call_arg, "field/1")
+    end
+
+    test "an element of the caller's parameter", %{facts: facts} do
+      assert from(facts, :call_arg_element, "element/1") == [["0", "0", "1"]]
+      assert ["0", "dynamic"] in from(facts, :call_arg, "element/1")
+    end
+
+    test "the first two elements of a tuple the caller builds", %{facts: facts} do
+      assert Enum.sort(from(facts, :call_arg_tuple, "tuple/2")) == [
+               ["0", "0", "literal", ":users"],
+               ["0", "1", "param", "0"],
+               ["1", "0", "field", ":table"],
+               ["1", "1", "literal", "7"]
+             ]
+    end
+
+    test "the key matched out of a row a read found is the literal the read was asked for",
+         %{facts: facts} do
+      # The table is a forwarded parameter; `:config` is handed to the
+      # read at 1 and, as the found row's key, to the helper at 0.
+      assert Enum.sort(from(facts, :call_arg, "row_key/1")) ==
+               [["0", ":config"], ["1", "3"], ["1", ":config"]]
+
+      assert from(facts, :call_arg_tuple, "row_key/1") == []
+    end
+
+    test "nothing past the fourth position", %{facts: facts} do
+      assert from(facts, :call_arg_field, "far/5") == []
+
+      assert Enum.sort(from(facts, :call_arg_forward, "far/5")) ==
+               [["0", "0"], ["1", "1"], ["2", "2"], ["3", "3"]]
+    end
+  end
+
+  describe "mfa_arg" do
+    test "a module, a function and a list in a row, handed to a function of the program" do
+      [{_mod, bin}] =
+        Code.compile_string("""
+        defmodule Argus.CallArgsTest.Mfa do
+          def wrapped(node, x), do: remote(node, Argus.Tsv, :encode, [x], 5000)
+          def runtime(node, x), do: :erpc.call(node, Argus.Tsv, :encode, [x])
+          def remote(node, m, f, a, timeout), do: :erpc.call(node, m, f, a, timeout)
+        end
+        """)
+
+      assert [[id, caller, callee, "1", "Argus.Tsv", "Argus.Tsv:encode/1"]] =
+               extract(bin)[:mfa_arg]
+
+      assert String.starts_with?(id, caller <> "#")
+      assert caller == "Argus.CallArgsTest.Mfa:wrapped/2"
+      assert callee == "Argus.CallArgsTest.Mfa:remote/5"
+    end
+  end
+
   describe "infinity_arg" do
     # A wrapper's `timeout \\ :infinity` compiles to a clause of the
     # lower arity that calls the full one with :infinity — here the fifth
@@ -271,8 +353,7 @@ defmodule Argus.Extractors.CallArgsTest do
         end
         """)
 
-      {:ok, data} = Disassemble.disassemble_path(bin)
-      rows = Enum.sort(CallArgs.extract(data)[:infinity_arg] || [])
+      rows = Enum.sort(extract(bin)[:infinity_arg] || [])
 
       assert rows == [
                [

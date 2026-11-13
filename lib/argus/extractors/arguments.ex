@@ -16,6 +16,11 @@ defmodule Argus.Extractors.Arguments do
   - `arg_term`, `arg_param`, `arg_result`, `arg_cells`: an argument
     that is one term, the caller's parameter, an earlier call's result,
     a list of known length
+  - `arg_field`, `arg_element`, `arg_row_key`, `arg_tuple`: an argument
+    read from a map under a key, taken out of a parameter, matched out
+    of a row a read found, and what a tuple argument's first elements
+    are
+  - `runtime_module`: a called module that belongs to the runtime
   - `apply_site`: an `apply`, whose module and function are arguments
   - `term_element`, `term_size`, `term_tail`, `term_fun`, `atom_name`,
     `integer_text`: the terms arguments hold, taken apart
@@ -34,13 +39,18 @@ defmodule Argus.Extractors.Arguments do
     [
       :apply_site,
       :arg_cells,
+      :arg_element,
+      :arg_field,
       :arg_param,
       :arg_result,
+      :arg_row_key,
       :arg_term,
+      :arg_tuple,
       :atom_name,
       :closure_param,
       :closure_param_origin,
       :integer_text,
+      :runtime_module,
       :term_element,
       :term_fun,
       :term_size,

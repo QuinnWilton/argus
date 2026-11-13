@@ -428,7 +428,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   @doc """
   Every call the program makes to `func` hands its parameter `param` a literal, and there
-  is at least one. CallArgs resolves the first four arguments only.
+  is at least one. `call_arg` holds the first four arguments only.
   """
   relation literal_fed(func: func_id, param: symbol)
 

@@ -94,7 +94,7 @@ defmodule Argus.Graph.Reads do
   end
 
   # One entry of the schema, by the name its accessor recorded it under
-  # (`"columns call_arg"`, `"fetch supervisor"`): the digest of what the
+  # (`"columns arg_term"`, `"fetch supervisor"`): the digest of what the
   # entry is now. Versioned by the schema's code, as nothing else here is.
   defquery :schema_entry, key: read, returns: String.t() do
     entry_digest(read)

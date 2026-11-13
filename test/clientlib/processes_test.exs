@@ -101,8 +101,7 @@ defmodule Argus.Clientlib.ProcessesTest do
           Argus.Extractors.ProcessRegistry,
           Argus.Extractors.Supervision,
           Argus.Extractors.GenStatem,
-          Argus.Extractors.TermFlow,
-          Argus.Extractors.CallArgs
+          Argus.Extractors.TermFlow
         ]
       )
 

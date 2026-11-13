@@ -77,9 +77,6 @@ defmodule Argus.Analyses.Blocking do
       # The clause of a handle_call/3, or of a guarded dispatcher, each
       # call runs in: a chain follows the clause a request enters.
       Argus.Extractors.ClauseCall,
-      # The sync_call rows the chains follow are partly derived through
-      # call_arg and call_arg_forward: a target forwarded through a wrapper.
-      Argus.Extractors.CallArgs,
       Argus.Extractors.ErrorHandling,
       # A receive that takes the :DOWN of a monitor its function took ends
       # no later than the monitored process (receive_down).

@@ -92,7 +92,6 @@ defmodule Argus.Analyses.Failure do
       Argus.Extractors.Arguments,
       Argus.Extractors.CallVerdicts,
       Argus.Extractors.CallbackTag,
-      Argus.Extractors.CallArgs,
       Argus.Extractors.ProcessRegistry,
       Argus.Extractors.Specs,
       Argus.Extractors.Generated,

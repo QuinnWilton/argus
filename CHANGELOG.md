@@ -46,6 +46,24 @@ which a change appeared; older names and APIs may have changed since then.
   Host code asks the tables through `Argus.Apis`, generated from the same
   facts (`sink?/1`, `atom_sink?/1`, `process_call_kind/1`, `element_call/1`),
   and the command walk is `Argus.Extractor.Commands`.
+- What a call hands its callee is derived by stage 0 from the argument facts.
+  `Argus.Extractors.CallArgs` is gone; `call_arg`, `call_arg_forward`,
+  `call_arg_field`, `call_arg_element`, `call_arg_tuple`, `infinity_arg` and
+  `mfa_arg` keep their names, columns and rows and are outputs of stage 0
+  (`Argus.Rules.Clientlib.CallArguments`), not facts: an `extractors:` list
+  that named the extractor names `Argus.Extractors.Arguments`, and a facts
+  directory read by a program of your own needs stage 0 derived first.
+  `Argus.Extractors.Arguments` writes five more relations for it, by call
+  instruction and for every position: `arg_field` (the argument was read from a
+  map under a literal key), `arg_element` (it is an element of the caller's
+  parameter), `arg_tuple` (what the first two elements of a tuple argument
+  are), `arg_row_key` (it is the key matched out of a row a read found, and the
+  read was asked for a literal) and `runtime_module` (a called module that
+  belongs to ERTS, Kernel, STDLIB, Elixir or Logger). In `arg_term` and
+  `term_element` a binary is now its whole spelling, as an atom and a number
+  are, where a long one was a name cut short with a digest. That `call_arg`
+  and its siblings answer for the first four positions of a call only is now
+  the table `tracked_position` of the rules.
 - `Argus.FlowLog.solve/3` runs a Herbrand program on FlowLog in one call and
   answers as the program was written, in the shape
   `Herbrand.Reference.solve/3` answers in: `{:ok, rows}` with every output's
