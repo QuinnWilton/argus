@@ -1,4 +1,4 @@
-defmodule Argus.Rules.Clientlib.EtfAllocation do
+defmodule Argus.Rules.Analyses.UnsafeInput.EtfAllocation do
   @moduledoc """
   Compressed ETF materializes its entire output before safe/non-executable term
   checks run. Encoded-input size limits do not bound that output. Only a proof

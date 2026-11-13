@@ -5,7 +5,7 @@ defmodule Argus.Rules.Clientlib.CryptoTables do
   (`Argus.Extractors.VerificationGate`).
 
   The signature verifications that answer a boolean are
-  `verification_boolean_api` (`Argus.Rules.Clientlib.Verification`),
+  `verification_boolean_api` (`Argus.Rules.Analyses.UnsafeInput.Verification`),
   which the rules read and the walk reads too. The walk reads its
   tables when argus is compiled, and a fact a package adds does not
   reach it.

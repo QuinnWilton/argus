@@ -1,4 +1,4 @@
-defmodule Argus.Rules.Clientlib.CodeInjection do
+defmodule Argus.Rules.Analyses.UnsafeInput.CodeInjection do
   @moduledoc """
   Template source is code; assigns and bindings are data. Runtime callback origins
   are independent of attacker-input taint and therefore keep a warning severity.

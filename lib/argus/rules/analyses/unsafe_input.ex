@@ -26,12 +26,12 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   include Argus.Rules.Clientlib.Supervision
   include Argus.Rules.Clientlib.Tooling
   include Argus.Rules.Clientlib.ToolingTables
-  include Argus.Rules.Clientlib.EtfAllocation
-  include Argus.Rules.Clientlib.Verification
-  include Argus.Rules.Clientlib.CodeInjection
+  include Argus.Rules.Analyses.UnsafeInput.EtfAllocation
+  include Argus.Rules.Analyses.UnsafeInput.Verification
+  include Argus.Rules.Analyses.UnsafeInput.CodeInjection
   include Argus.Rules.Clientlib.SqlInjection
-  include Argus.Rules.Clientlib.HtmlInjection
-  include Argus.Rules.Clientlib.PathTraversal
+  include Argus.Rules.Analyses.UnsafeInput.HtmlInjection
+  include Argus.Rules.Analyses.UnsafeInput.PathTraversal
 
   # A finding in code only developers' tools or tests run steps down a
   # level (clientlib/tooling.dl, Argus.Findings.Tooling).
@@ -260,7 +260,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   @doc """
   The bytes are an authenticated decryption's or MAC check's success payload
-  (clientlib/verification.dl): only a holder of the server's key could have written
+  (analyses/unsafe_input/verification.dl): only a holder of the server's key could have written
   them, so the term decoded is one the server encoded, wherever the ciphertext came
   from. The payload is decoded where it is checked, or handed to a private function
   whose every caller hands it one at that parameter (one hop; a capture or a fun

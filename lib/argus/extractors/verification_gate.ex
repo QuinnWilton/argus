@@ -6,7 +6,7 @@ defmodule Argus.Extractors.VerificationGate do
   A decode behind such a gate is not wide open: the bytes that reach it carried a
   signature or MAC the function checked against a server-held secret, so only a
   party with that secret can supply bytes that pass. This is weaker than an
-  authenticated-payload API (clientlib/verification.dl), whose key management and
+  authenticated-payload API (analyses/unsafe_input/verification.dl), whose key management and
   constant-time comparison the library guarantees; a hand-rolled gate leaves the
   secret's strength, the comparison, and whether the gate covers these exact bytes
   unproven. The finding is therefore re-ranked below an ungated decode, never
@@ -58,7 +58,7 @@ defmodule Argus.Extractors.VerificationGate do
   # Boolean-returning signature verifications: the rules'
   # `verification_boolean_api`, each spelled `Mod:fun/arity`.
   @verify_apis Enum.map(
-                 Argus.Tables.rows(Argus.Rules.Clientlib.Verification)[
+                 Argus.Tables.rows(Argus.Rules.Analyses.UnsafeInput.Verification)[
                    "verification_boolean_api"
                  ],
                  fn [api] ->

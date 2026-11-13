@@ -1,4 +1,4 @@
-defmodule Argus.Rules.Clientlib.PathTraversal do
+defmodule Argus.Rules.Analyses.UnsafeInput.PathTraversal do
   @moduledoc """
   A browser-provided upload filename controls a filesystem path. Joining it to
   a chosen directory does not exclude separators or parent components. The

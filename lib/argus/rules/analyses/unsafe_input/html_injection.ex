@@ -1,4 +1,4 @@
-defmodule Argus.Rules.Clientlib.HtmlInjection do
+defmodule Argus.Rules.Analyses.UnsafeInput.HtmlInjection do
   @moduledoc """
   Render assigns carry stored labels as well as reflected request data. Follow
   actual parameter provenance from an exported API, rather than requiring an HTTP

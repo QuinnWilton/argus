@@ -1,5 +1,5 @@
 # Deserialization of bytes an authenticated decryption or MAC check
-# returned (clientlib/verification.dl's authenticated_payload_api): only
+# returned (analyses/unsafe_input/verification.dl's authenticated_payload_api): only
 # a holder of the server's secret could have written them, so the term is
 # one the server encoded. Shaped like attesto_phoenix's
 # RefreshSuccessorCipher, which decodes `MessageEncryptor.decrypt/4`'s

@@ -1,4 +1,4 @@
-defmodule Argus.Rules.Clientlib.Verification do
+defmodule Argus.Rules.Analyses.UnsafeInput.Verification do
   @moduledoc """
   JOSE returns a verdict alongside a payload even when signature verification
   fails. OTP's verification APIs return a boolean. These contracts are documented
