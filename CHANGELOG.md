@@ -98,6 +98,10 @@ which a change appeared; older names and APIs may have changed since then.
   predicate from them at compile time (`rows/1`, `module/1`, `call/1`,
   `call_pattern/1`); `Argus.Apis` and `Argus.EffectModel` are generated
   through it. `Argus.Apis.process_signal?/1` and `monitor_target/1` are new.
+- The values stage no longer publishes `values_mode`. No program read it and
+  nothing in argus did: which of the stage's two programs ran is what the
+  stage's log line says, and a run of the unknown one publishes no row in any
+  of the stage's relations.
 - `Argus.FlowLog.solve/3` runs a Herbrand program on FlowLog in one call and
   answers as the program was written, in the shape
   `Herbrand.Reference.solve/3` answers in: `{:ok, rows}` with every output's

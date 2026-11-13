@@ -53,11 +53,4 @@ defmodule Argus.Rules.Staged.Values do
              value: symbol
            ),
            shared: true
-
-  @doc """
-  Which values program wrote the relations: "full", or "unknown" when
-  the full one outgrew its budget and none of the relations above has a
-  row.
-  """
-  relation values_mode(mode: symbol), shared: true
 end

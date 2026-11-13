@@ -390,15 +390,6 @@ defmodule Argus.Rules.Values do
 
   output values_overflow, file: "values_overflow.csv"
 
-  # values_mode.
-  rule values_mode("full") do
-    values_program("full")
-    not values_program("unknown")
-  end
-
-  rule values_mode("unknown"), do: values_program("unknown")
-
-  output values_mode, file: "values_mode.facts"
   output param_value, file: "param_value.facts"
   output param_complete, file: "param_complete.facts"
   output arg_value, file: "arg_value.facts"

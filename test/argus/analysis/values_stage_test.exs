@@ -62,7 +62,6 @@ defmodule Argus.Analysis.ValuesStageTest do
       assert values(dir, Values.Chain, :deepest, 2, "0") == [":alpha", ":beta"]
       assert values(dir, Values.Chain, :deepest, 2, "1") == ["1"]
       assert complete?(dir, Values.Chain, :deepest, 2, "0")
-      assert rows(dir, "values_mode") == [["full"]]
     end
 
     test "what a caller hands is its own, not every caller's", %{dir: dir} do
@@ -169,7 +168,6 @@ defmodule Argus.Analysis.ValuesStageTest do
     log = capture_log(fn -> assert :ok = Analysis.derive_values(dir, opts) end)
 
     assert log =~ "values: the stage outgrew its budget"
-    assert rows(dir, "values_mode") == [["unknown"]]
     assert rows(dir, "param_value") == []
     assert rows(dir, "param_complete") == []
     assert rows(dir, "arg_value") == []
