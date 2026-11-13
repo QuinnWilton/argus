@@ -30,7 +30,9 @@ defmodule Herbrand.IR do
     * `[3, {:head, 1}]` is the second head of the rule at `[3]`;
     * `[3, {:body, 2}]` is its third body literal, and
       `[3, {:body, 2}, {:alt, 0}, {:body, 1}]` the second literal of the
-      first alternative of the disjunction there.
+      first alternative of the disjunction there;
+    * `[3, {:bind, 0}]` is the rule that the first binding of the
+      instance at `[3]` stands for (`Herbrand.IR.Init`).
 
   ## Normal forms
 
@@ -57,9 +59,10 @@ defmodule Herbrand.IR do
 
   @typedoc """
   A node's path from the program's root: statement indexes (through
-  components), then steps into a rule's heads and body.
+  components), then steps into a rule's heads and body, or to the rule
+  a binding of an instance stands for.
   """
-  @type id :: [non_neg_integer() | {:head | :body | :alt, non_neg_integer()}]
+  @type id :: [non_neg_integer() | {:head | :body | :alt | :bind, non_neg_integer()}]
 
   @typedoc "A primitive column type, by FlowLog's canonical name."
   @type primitive ::
@@ -330,10 +333,22 @@ defmodule Herbrand.IR do
   end
 
   defmodule Init do
-    @moduledoc "An instantiation (`.init name = Component`), at the top level or in a component."
+    @moduledoc """
+    An instantiation (`.init name = Component`), at the top level or in a
+    component. `bindings` gives members of the component to relations of
+    the scope the instance is made in, each as the member's name and the
+    relation's as spelled: `{"edge", "calls"}` on an instance `walk`
+    means the rule `walk.edge(from, to) :- calls(from, to)`, with a
+    variable for each of the member's columns, named as the column is. FlowLog's text has no word for it.
+    """
     @enforce_keys [:name, :component]
-    defstruct [:name, :component]
-    @type t :: %__MODULE__{name: String.t(), component: String.t()}
+    defstruct [:name, :component, bindings: []]
+
+    @type t :: %__MODULE__{
+            name: String.t(),
+            component: String.t(),
+            bindings: [{member :: String.t(), relation :: String.t()}]
+          }
   end
 
   defmodule Atom do

@@ -387,6 +387,9 @@ defmodule Herbrand.FlowLog.Emit do
   defp statement(%IR.Limit{relation: relation, rows: rows}, _id, indent, _docs),
     do: [indent, ".limitsize ", relation, "(n=", Integer.to_string(rows), ")\n"]
 
+  defp statement(%IR.Init{name: name, bindings: [_ | _]}, _id, _indent, _docs),
+    do: unlowered!("the instance `#{name}` gives its members relations")
+
   defp statement(%IR.Init{name: name, component: component}, _id, indent, _docs),
     do: [indent, ".init ", name, " = ", component, "\n"]
 

@@ -35,7 +35,11 @@ relation `walk.reach`. <a id="component.scope"></a>A component's statements foll
 it inherits. Inside a component a name is the component's own relation if it
 declares one, else a relation of an enclosing instance, else a global one. A
 program means what it means with every instance written out
-(`Herbrand.Pass.Instantiate`). <a id="names.case"></a>Names match without regard to case.
+(`Herbrand.Pass.Instantiate`). <a id="component.bind"></a>An instance may give a member of its component a
+relation of the scope the instance is made in (`instance walk = Reach, edge:
+calls`), which means the rule `walk.edge(from, to) :- calls(from, to)`, with a
+variable for each column of the member: the member holds the relation's rows,
+beside whatever other rules derive for it. <a id="names.case"></a>Names match without regard to case.
 
 <a id="solve.reached"></a>A solve computes the relations some output depends on, through any atom of a
 rule's body. A relation no output depends on is not computed, its inputs are

@@ -34,13 +34,16 @@ defmodule Herbrand.Conformance.Case do
     * `tiers:` — the tier of each of a relation's rules, in the order
       the rules are written (rules of the relation alone);
     * `witness:` — the columns of each relation that are witnesses;
-    * `inline:` — the relations that are inline.
+    * `inline:` — the relations that are inline;
+    * `binds:` — by instance, as its `.init` names it, the members it
+      gives relations, each with the relation.
   """
   @type marks :: [
           prefer: %{String.t() => [String.t()]},
           tiers: %{String.t() => [non_neg_integer()]},
           witness: %{String.t() => [String.t()]},
-          inline: [String.t()]
+          inline: [String.t()],
+          binds: %{String.t() => [{String.t(), String.t()}]}
         ]
 
   @typedoc """

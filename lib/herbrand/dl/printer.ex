@@ -681,6 +681,9 @@ defmodule Herbrand.Dl.Printer do
       name(ctx, entry.start, name, "an instance"),
       " = ",
       component_name(component, ctx, entry.start),
+      for {member, relation} <- init.bindings do
+        [", ", member, ": ", reference(ctx, entry.start, relation)]
+      end,
       "\n"
     ]
 

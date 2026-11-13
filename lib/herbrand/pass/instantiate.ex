@@ -28,6 +28,20 @@ defmodule Herbrand.Pass.Instantiate do
   # (`:duplicate_relation`, `:duplicate_type`): a separator must be chosen
   # that no name of the program already holds.
   #
+  # ## Bindings
+  #
+  # A member an instance gives a relation (`instance walk = Reach, edge:
+  # calls`) is the rule `walk.edge(from, to) :- calls(from, to)`, and `run/2`
+  # leaves that rule. With `bindings: :read` the instance reads `calls`
+  # itself wherever the rule is all `walk.edge` has: no other rule and
+  # no fact derives it, it is no input, no output and has no limit, and
+  # neither relation has a lattice or witness column or a preference.
+  # `walk.edge` then holds exactly the rows of `calls` in every solve,
+  # so an atom of one is an atom of the other wherever it stands, under
+  # `not` and in an aggregate too. The rule and the member's declaration
+  # are gone from such a program, and nothing can ask for `walk.edge` by
+  # name. Any other binding keeps its rule.
+  #
   # ## Order
   #
   # The flat program declares its types and then its relations, the top
@@ -52,18 +66,24 @@ defmodule Herbrand.Pass.Instantiate do
   @doc """
   The program with its components instantiated under dotted names
   (`run!/2`), as a pass of `Herbrand.Pass`, with where each statement
-  came from (`traced!/2`).
+  came from (`traced!/2`). A member that a binding alone fills is read
+  as the relation it is given (`bindings: :read`).
   """
   @impl true
-  def lower(%IR.Program{} = program), do: traced!(program)
+  def lower(%IR.Program{} = program), do: traced!(program, bindings: :read)
 
   @typedoc """
   Options of `run/2`:
 
     * `:separator` — what joins an instance's name to its member's
-      (default `"."`).
+      (default `"."`);
+    * `:bindings` — what becomes of a member an instance gives a
+      relation (`Herbrand.IR.Init`): `:rules` (the default) leaves the
+      rule the binding stands for, and `:read` has the instance read
+      the relation in the member's place wherever that rule is all the
+      member has (see "Bindings" above).
   """
-  @type option :: {:separator, String.t()}
+  @type option :: {:separator, String.t()} | {:bindings, :rules | :read}
 
   @doc "The program with its components instantiated, or why its names do not resolve."
   @spec run(IR.Program.t(), [option()]) :: {:ok, IR.Program.t()} | {:error, Program.Error.t()}
@@ -94,7 +114,7 @@ defmodule Herbrand.Pass.Instantiate do
     separator = Keyword.get(opts, :separator, ".")
 
     if used?(program) do
-      flat = Program.instantiate(program)
+      flat = program |> Program.instantiate() |> read(Keyword.get(opts, :bindings, :rules))
       rename = &String.replace(&1, ".", separator)
 
       statements =
@@ -116,6 +136,89 @@ defmodule Herbrand.Pass.Instantiate do
     else
       {program, Enum.to_list(0..(length(written) - 1)//1)}
     end
+  end
+
+  # The flat program with each member that a binding alone fills read
+  # as the relation it is given ("Bindings" above).
+  defp read(flat, :rules), do: flat
+
+  defp read(flat, :read) do
+    given = given(flat)
+
+    if given == %{} do
+      flat
+    else
+      # A member may be given a member that is given a relation in turn.
+      target = fn name -> follow(name, given) end
+      gone? = fn name -> is_map_key(given, String.downcase(name)) end
+
+      rules =
+        for {%IR.Rule{heads: heads} = rule, origin} <- flat.rules,
+            not Enum.any?(heads, &gone?.(&1.relation)) do
+          {Program.rename(rule, target), origin}
+        end
+
+      %{
+        flat
+        | relations: Enum.reject(flat.relations, &is_map_key(given, &1.key)),
+          rules: rules
+      }
+    end
+  end
+
+  defp follow(name, given) do
+    case given[String.downcase(name)] do
+      nil -> name
+      next -> follow(next, given)
+    end
+  end
+
+  # The members a binding alone fills, each by its key with the
+  # relation it is given.
+  defp given(flat) do
+    plain = Map.new(flat.relations, &{&1.key, plain?(&1)})
+
+    heads =
+      for {%IR.Rule{heads: heads}, _origin} <- flat.rules,
+          %IR.Atom{relation: relation} <- heads,
+          do: String.downcase(relation)
+
+    stated =
+      for {%{relation: relation}, _origin} <-
+            flat.facts ++ flat.inputs ++ flat.outputs ++ flat.limits,
+          do: String.downcase(relation)
+
+    derived = Enum.frequencies(heads)
+    stated = Map.from_keys(stated, true)
+
+    given =
+      for %{bound: bound, to: to} <- flat.bindings,
+          key = String.downcase(bound),
+          plain[key] == true,
+          plain[String.downcase(to)] == true,
+          derived[key] == 1,
+          not is_map_key(stated, key),
+          into: %{},
+          do: {key, to}
+
+    # Members given one another in a ring hold no row and keep their
+    # rules, which say so.
+    Map.reject(given, fn {key, _to} -> ring?(key, given, []) end)
+  end
+
+  defp ring?(key, given, seen) do
+    case given do
+      %{^key => to} -> key in seen or ring?(String.downcase(to), given, [key | seen])
+      _ -> false
+    end
+  end
+
+  defp plain?(%{fields: fields, prefer: prefer}) do
+    prefer == nil and
+      Enum.all?(fields, fn
+        %IR.Field{type: {lattice, _type}} when lattice in [:min, :max, :witness] -> false
+        %IR.Field{} -> true
+      end)
   end
 
   # Where a statement stands at the top level: its own index, or that of

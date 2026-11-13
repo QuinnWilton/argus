@@ -282,6 +282,56 @@ defmodule Herbrand.Conformance.Dialect do
         inline: ["same", "other"]
       ),
       c(
+        "a member an instance gives a relation holds that relation's rows, beside the member's own rules",
+        ~w[component.bind component.instance],
+        [:component, :bind, :recursion, :negation, :count],
+        @graph <>
+          """
+          .decl skip(x: symbol, y: symbol) mutable
+          .input skip
+          .comp Walk {
+            .decl step(x: symbol, y: symbol)
+            .decl cut(x: symbol, y: symbol)
+            .decl seed(x: symbol)
+            .decl reaches(x: symbol)
+            .decl fan(x: symbol, n: number)
+            reaches(x) :- seed(x).
+            reaches(y) :- reaches(x), step(x, y), !cut(x, y).
+            fan(x, count : { step(x, _) }) :- reaches(x).
+          }
+          .comp Twice {
+            .decl step(x: symbol, y: symbol)
+            .decl seed(x: symbol)
+            .decl none(x: symbol, y: symbol)
+            .init inner = Walk
+          }
+          .init walk = Walk
+          walk.seed("a").
+          .init again = Twice
+          again.seed(x) :- walk.reaches(x), x != "a".
+          .decl o(x: symbol, n: number)
+          .output o
+          o(x, n) :- walk.fan(x, n).
+          .decl p(x: symbol, n: number)
+          .output p
+          p(x, n) :- again.inner.fan(x, n).
+          """,
+        %{
+          "edge" => [["a", "b"], ["b", "c"], ["b", "d"], ["d", "e"]],
+          "skip" => [["b", "d"]]
+        },
+        {:ok,
+         %{
+           "o" => [["a", 1], ["b", 1], ["c", 0]],
+           "p" => [["b", 1], ["c", 0], ["d", 1], ["e", 0]]
+         }},
+        binds: %{
+          "walk" => [{"step", "edge"}, {"cut", "skip"}],
+          "again" => [{"step", "edge"}],
+          "inner" => [{"step", "step"}, {"seed", "seed"}, {"cut", "none"}]
+        }
+      ),
+      c(
         "a reader that gives an inline rule's variable no value is refused",
         ~w[inline.reader],
         [:inline],

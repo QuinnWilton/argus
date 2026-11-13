@@ -20,6 +20,7 @@
     facts: 1,
     component: 2,
     component: 3,
-    instance: 1
+    instance: 1,
+    instance: 2
   ]
 ]

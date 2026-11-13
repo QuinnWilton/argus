@@ -11,6 +11,7 @@ defmodule Herbrand.Pass do
   | Feature | Pass | What is left |
   | --- | --- | --- |
   | `:components` | `Herbrand.Pass.Instantiate` | every instance's statements, at the top level |
+  | `:bindings` | `Herbrand.Pass.Bind` | the rule each binding of an instance stands for |
   | `:inline` | `Herbrand.Pass.Inline` | each inline relation's rules, written into its readers |
   | `:range` | `Herbrand.Pass.Range` | a relation of each range's numbers |
   | `:witness` | `Herbrand.Pass.Witness` | lattice relations of one column, joined after their fixpoint |
@@ -20,7 +21,12 @@ defmodule Herbrand.Pass do
   The reference engine (`Herbrand.Reference`) holds every feature: it
   evaluates each from its definition in `docs/herbrand/semantics.md`,
   not through a pass, so that a pass is held to the definition by
-  running a program both ways. FlowLog holds components. An inline
+  running a program both ways. FlowLog holds components, and not what
+  an instance gives its members (`Herbrand.IR.Init`): where its
+  components are left as written, each binding is left as its rule,
+  and where a pass instantiates them, a member that a binding alone
+  fills is read as the relation it is given and is gone from the
+  program, so nothing can ask for it by name. An inline
   relation is the one feature whose definition is the rewriting
   itself, so the reference engine reads a program with its inline
   relations written in, by `Herbrand.Pass.Inline` too: that pass is
@@ -67,8 +73,9 @@ defmodule Herbrand.Pass do
       the relations a witness or a preference makes for it, a rule and
       the rules it becomes with an inline relation written in;
     * what an instance of a component declares and derives stands where
-      the instance is made (its `instance` line), in that module, and
-      the component is left where no instance needs it;
+      the instance is made (its `instance` line), in that module, as
+      do the rules its bindings stand for, and the component is left
+      where no instance needs it;
     * a relation made for a range stands with the rule that holds the
       range, and a type's powers of two with the first such rule;
     * an inline relation nothing reads as a relation is gone, with its
@@ -102,6 +109,7 @@ defmodule Herbrand.Pass do
   alias Herbrand.IR
   alias Herbrand.Link.Linked
   alias Herbrand.Link.Origins
+  alias Herbrand.Pass.Bind
   alias Herbrand.Pass.Constructors
   alias Herbrand.Pass.Inline
   alias Herbrand.Pass.Instantiate
@@ -110,7 +118,8 @@ defmodule Herbrand.Pass do
   alias Herbrand.Pass.Witness
 
   @typedoc "A feature of the language that a pass lowers."
-  @type feature :: :components | :inline | :range | :witness | :prefer | :constructors
+  @type feature ::
+          :components | :bindings | :inline | :range | :witness | :prefer | :constructors
 
   @typedoc "An engine whose features are known here."
   @type engine :: :reference | :flowlog
@@ -134,7 +143,7 @@ defmodule Herbrand.Pass do
   @callback lower(IR.Program.t()) :: {IR.Program.t(), sources()}
 
   # In the order they run.
-  @passes [Instantiate, Inline, Range, Witness, Prefer, Constructors]
+  @passes [Instantiate, Bind, Inline, Range, Witness, Prefer, Constructors]
 
   # The passes that read a program with no component in it.
   @flat [Inline, Range]
@@ -144,7 +153,7 @@ defmodule Herbrand.Pass do
   @flat_separator "__"
 
   @engines %{
-    reference: [:components, :inline, :range, :witness, :prefer, :constructors],
+    reference: [:components, :bindings, :inline, :range, :witness, :prefer, :constructors],
     flowlog: [:components]
   }
 
@@ -303,7 +312,7 @@ defmodule Herbrand.Pass do
   # no relation with a dot.
   defp run(Instantiate, program, _opts, held) do
     if :components in held,
-      do: Instantiate.traced!(program, separator: @flat_separator),
+      do: Instantiate.traced!(program, separator: @flat_separator, bindings: :read),
       else: Instantiate.lower(program)
   end
 

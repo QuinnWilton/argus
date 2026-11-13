@@ -14,7 +14,7 @@ defmodule Herbrand.FlowLog.ConformanceTest do
   # What the generic engine holds. A feature a new case needs is run
   # here once it is named here.
   @features ~w[
-    aggregate arithmetic binding bitwise boolean component contains conversions count
+    aggregate arithmetic bind binding bitwise boolean component contains conversions count
     disjunction extends_input extrema facts floats hash head_expression inline inputs
     integer_types lattice lattice_read limit lists match max min multiple_heads negation
     nominal_type overflow partial prefer range recursion strings sum tuple values witness

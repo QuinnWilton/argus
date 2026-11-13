@@ -92,6 +92,15 @@ defmodule Herbrand.Check do
       (`Herbrand.Pass.Inline`), and a fault that makes is at the atom
       that reads the relation.
 
+    * **What an instance gives its members** — `H140` a member the
+      instance's component does not declare; `H141` a relation given
+      to a member that is not declared; `H142` a member and the
+      relation it is given of different numbers of columns; `H143` a
+      member given a relation that the component derives itself. A
+      binding that passes these is the rule it stands for
+      (`Herbrand.IR.Init`) and is checked as that rule, at the
+      instance.
+
     * **Names the engine cannot take** (`Herbrand.FlowLog.Names`), asked
       of a program an engine is to host (`interface: true`) — `H060` a
       relation, a column, a type or a variable that FlowLog's text
@@ -358,6 +367,9 @@ defmodule Herbrand.Check do
   defp flat(flat, ctx) do
     {types, type_faults} = types(flat.types, ctx)
     {relations, broken, relation_faults} = relations(flat.relations, types, ctx)
+    {flat, binding_faults} = bindings(flat, relations, ctx)
+    # A fault of the rule a binding stands for says which binding.
+    ctx = Map.put(ctx, :bindings, Map.new(flat.bindings, &{{&1.id, &1.via}, &1}))
 
     env = %{
       relations: relations,
@@ -394,6 +406,7 @@ defmodule Herbrand.Check do
       bounds(flat.types, ctx) ++
       reserved(flat, types, ctx) ++
       relation_faults ++
+      binding_faults ++
       directive_faults ++
       inline_faults ++
       rule_faults ++
@@ -1201,6 +1214,127 @@ defmodule Herbrand.Check do
 
       {key, diagnostic(:error, fault, entry.origin, ctx)}
     end
+  end
+
+  # ---------------------------------------------------------------------------
+  # What an instance gives its members
+  # ---------------------------------------------------------------------------
+
+  # A binding of an instance is the rule it stands for
+  # (`Herbrand.IR.Init`), and that rule is checked as any other, at the
+  # instance. What is wrong with the binding itself is said of the
+  # binding: a member the component does not declare, a relation that
+  # is not declared, the two of different widths, and a member the
+  # component derives itself. The rule of a binding at fault in one of
+  # the first three ways is not checked: it would say the same again as
+  # a fault of a rule nobody wrote.
+  defp bindings(%{bindings: []} = flat, _relations, _ctx), do: {flat, []}
+
+  defp bindings(flat, relations, ctx) do
+    derived = derived_inside(flat)
+
+    {skipped, faults} =
+      Enum.reduce(flat.bindings, {MapSet.new(), []}, fn binding, {skipped, faults} ->
+        origin = %{id: binding.id, via: binding.via}
+
+        case binding_fault(binding, relations, derived) do
+          nil ->
+            {skipped, faults}
+
+          %{code: "H143"} = fault ->
+            {skipped, [diagnostic(:error, fault, origin, ctx) | faults]}
+
+          fault ->
+            {MapSet.put(skipped, origin), [diagnostic(:error, fault, origin, ctx) | faults]}
+        end
+      end)
+
+    rules = Enum.reject(flat.rules, fn {_rule, origin} -> MapSet.member?(skipped, origin) end)
+    {%{flat | rules: rules}, Enum.reverse(faults)}
+  end
+
+  defp binding_fault(binding, relations, derived) do
+    %{instance: instance, component: component, member: member, relation: relation} = binding
+    bound = relations[String.downcase(binding.bound)]
+    to = relations[String.downcase(binding.to)]
+
+    cond do
+      bound == nil ->
+        prefix = String.downcase(String.replace_suffix(binding.bound, member, ""))
+
+        members =
+          for {key, %{name: name}} <- relations,
+              String.starts_with?(key, prefix),
+              local = String.slice(name, String.length(prefix)..-1//1),
+              not String.contains?(local, "."),
+              do: local
+
+        %{
+          code: "H140",
+          message: "the component `#{component}` declares no relation `#{member}`",
+          at: {[], member},
+          label: "the instance `#{instance}` gives `#{member}` a relation",
+          help: Types.nearest(member, members)
+        }
+
+      to == nil ->
+        %{
+          code: "H141",
+          message: "no relation is named `#{relation}`",
+          at: {[], relation},
+          label: "the instance `#{instance}` gives its `#{member}` this relation",
+          help: Types.nearest(relation, for({_key, %{name: declared}} <- relations, do: declared))
+        }
+
+      length(bound.columns) != length(to.columns) ->
+        %{
+          code: "H142",
+          message:
+            "`#{member}` of the component `#{component}` has #{width(length(bound.columns))} " <>
+              "and `#{relation}` has #{width(length(to.columns))}",
+          at: {[], relation},
+          label: "the instance `#{instance}` gives its `#{member}` this relation",
+          notes: [
+            "a member takes a relation column for column; a rule " <>
+              "`#{instance}.#{member}(...)` says which columns it takes otherwise"
+          ]
+        }
+
+      is_map_key(derived, {String.downcase(binding.bound), binding.inside}) ->
+        %{
+          code: "H143",
+          message: "the component `#{component}` derives its `#{member}` itself",
+          at: {[], member},
+          label: "the instance `#{instance}` gives `#{member}` a relation",
+          notes: [
+            "an instance gives a relation to a member its component only reads; a rule " <>
+              "`#{instance}.#{member}(...)` adds rows to one the component derives"
+          ]
+        }
+
+      true ->
+        nil
+    end
+  end
+
+  defp width(1), do: "1 column"
+  defp width(count), do: "#{count} columns"
+
+  # Each relation a component's own statement derives or reads as an
+  # input, with every chain of instances such a statement is made in.
+  defp derived_inside(flat) do
+    heads =
+      for {%IR.Rule{heads: heads}, origin} <- flat.rules,
+          %IR.Atom{relation: relation} <- heads,
+          do: {relation, origin}
+
+    stated =
+      for {%{relation: relation}, origin} <- flat.facts ++ flat.inputs, do: {relation, origin}
+
+    for {relation, %{via: via}} <- heads ++ stated,
+        depth <- 1..length(via)//1,
+        into: %{},
+        do: {{String.downcase(relation), Enum.take(via, depth)}, true}
   end
 
   # The relations on a path from `next` back to `target`, or `nil`.
@@ -2337,10 +2471,28 @@ defmodule Herbrand.Check do
       span: span,
       label: fault[:label],
       labels: if(span, do: labels ++ instances(origin, ctx), else: []),
-      notes: Map.get(fault, :notes, []),
+      notes: Map.get(fault, :notes, []) ++ bound(origin, ctx),
       help: fault[:help]
     }
   end
+
+  # A fault in the rule a binding of an instance stands for is in a
+  # rule nobody wrote: the note writes it.
+  defp bound(%{id: id, via: via}, %{bindings: bindings}) do
+    case bindings do
+      %{{^id, ^via} => %{instance: instance, member: member, relation: relation}} ->
+        [
+          "the instance `#{instance}` gives its `#{member}` the relation `#{relation}`, " <>
+            "which is the rule `#{instance}.#{member}(...) :- #{relation}(...)` with a " <>
+            "variable for each column of `#{member}`, named as the column is"
+        ]
+
+      _other ->
+        []
+    end
+  end
+
+  defp bound(_origin, _ctx), do: []
 
   defp located({%{} = origin, path, token}, _origin), do: {origin, path, token}
   defp located({path, token}, origin), do: {origin, path, token}

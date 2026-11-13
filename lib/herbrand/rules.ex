@@ -230,6 +230,41 @@ defmodule Herbrand.Rules do
   (`Herbrand.Check`, `H130` to `H132`). `Herbrand.Pass.Inline` writes
   the rules in for an engine.
 
+  ## Giving an instance its relations
+
+  A component reads relations it leaves to whoever instantiates it: the
+  edges a walk follows, the nodes it starts from. An instance gives
+  them where it is made:
+
+      component Reach do
+        relation edge(from: symbol, to: symbol)
+        relation seed(node: symbol)
+        relation reaches(node: symbol)
+        rule reaches(n), do: seed(n)
+
+        rule reaches(t) do
+          reaches(f)
+          edge(f, t)
+        end
+      end
+
+      instance walk = Reach, edge: calls, seed: entry
+
+  `edge: calls` means the rule `rule walk.edge(from, to), do:
+  calls(from, to)`, column for column, and is checked as that rule: the
+  two have as many columns, of types a rule could copy. The relation is
+  one of the scope the instance is made in, another instance's
+  (`seed: other.reaches`) or, inside a component, the component's own.
+  A member takes rows from rules as well (`rule walk.seed(n), do: ...`),
+  and a member that takes other columns, or only some rows, is given
+  them by a rule. An instance gives relations only to members its
+  component reads and does not derive (`Herbrand.Check`, `H140` to
+  `H143`).
+
+  A binding costs nothing where the program's instances are made for
+  the engine (`Herbrand.Pass`): a member that a binding alone fills is
+  not kept, and the instance reads the relation itself.
+
   ## Aggregates
 
   An aggregate is a value over the matches of a body of its own: atoms,
@@ -294,6 +329,8 @@ defmodule Herbrand.Rules do
       ... end` hold relations, types, rules, facts and instances.
       `instance walk = Name` instantiates one, and its relations are
       `walk.reaches(f, t)`, nested `runs.walk.reaches(e, h)`.
+      `instance walk = Name, edge: calls` gives the component's `edge`
+      the rows of `calls` (see "Giving an instance its relations").
 
   ## Atoms
 
@@ -378,7 +415,8 @@ defmodule Herbrand.Rules do
     facts: 1,
     component: 2,
     component: 3,
-    instance: 1
+    instance: 1,
+    instance: 2
   ]
 
   @primitives %{
@@ -735,8 +773,11 @@ defmodule Herbrand.Rules do
     push(%IR.Limit{relation: reference(relation, env), rows: rows}, env)
   end
 
-  @doc "Instantiates a component: `instance walk = Reach`."
-  defmacro instance(binding) do
+  @doc """
+  Instantiates a component: `instance walk = Reach`, or with members
+  given to relations, `instance walk = Reach, edge: calls, seed: entry`.
+  """
+  defmacro instance(binding, bindings \\ []) do
     env = __CALLER__
 
     case binding do
@@ -744,7 +785,8 @@ defmodule Herbrand.Rules do
         push(
           %IR.Init{
             name: identifier(name, env, "an instance"),
-            component: component_name(component, env)
+            component: component_name(component, env),
+            bindings: bindings(bindings, env)
           },
           env
         )
@@ -755,6 +797,25 @@ defmodule Herbrand.Rules do
           "an instance is made `instance name = Component`, not `#{Macro.to_string(other)}`"
         )
     end
+  end
+
+  # What an instance gives its members: `member: relation`, each member once.
+  defp bindings(bindings, env) do
+    if not Keyword.keyword?(bindings),
+      do:
+        fail(
+          env,
+          "an instance gives its members relations as `member: relation`, not " <>
+            "`#{Macro.to_string(bindings)}`"
+        )
+
+    for {member, _relations} <-
+          Enum.group_by(bindings, &elem(&1, 0)) |> Enum.filter(&match?({_, [_, _ | _]}, &1)) do
+      fail(env, "an instance gives the member `#{member}` a relation twice")
+    end
+
+    for {member, relation} <- bindings,
+        do: {identifier(member, env, "a member"), reference(relation, env)}
   end
 
   @doc "Defines a component: `component Name do ... end`."

@@ -469,7 +469,28 @@ defmodule Herbrand.Program do
           facts: [{IR.Fact.t(), origin()}],
           inputs: [{IR.Input.t(), origin()}],
           outputs: [{IR.Output.t(), origin()}],
-          limits: [{IR.Limit.t(), origin()}]
+          limits: [{IR.Limit.t(), origin()}],
+          bindings: [binding()]
+        }
+
+  @typedoc """
+  A member an instance gives a relation (`Herbrand.IR.Init`): the
+  instance and its component, the member and the relation as written,
+  the names the two have in the flat program (`bound`, `to`), the id of
+  the rule the binding stands for and the instances it is made through
+  (as an `t:origin/0`), and the instances a statement of the component
+  is made through in this instance (`inside`).
+  """
+  @type binding :: %{
+          instance: String.t(),
+          component: String.t(),
+          member: String.t(),
+          relation: String.t(),
+          bound: String.t(),
+          to: String.t(),
+          id: IR.id(),
+          via: [IR.id()],
+          inside: [IR.id()]
         }
 
   @doc """
@@ -500,12 +521,15 @@ defmodule Herbrand.Program do
       facts: for({%IR.Fact{}, _origin} = entry <- renamed, do: entry),
       inputs: for({%IR.Input{}, _origin} = entry <- renamed, do: entry),
       outputs: for({%IR.Output{}, _origin} = entry <- renamed, do: entry),
-      limits: for({%IR.Limit{}, _origin} = entry <- renamed, do: entry)
+      limits: for({%IR.Limit{}, _origin} = entry <- renamed, do: entry),
+      bindings: Enum.reverse(state.bindings)
     }
   end
 
   # A statement with every relation reference rewritten by `resolve`.
-  defp rename(%IR.Rule{heads: heads, body: body} = rule, resolve) do
+  @doc false
+  @spec rename(IR.statement(), (String.t() -> String.t())) :: IR.statement()
+  def rename(%IR.Rule{heads: heads, body: body} = rule, resolve) do
     %{
       rule
       | heads: Enum.map(heads, &rename_head(&1, resolve)),
@@ -513,7 +537,7 @@ defmodule Herbrand.Program do
     }
   end
 
-  defp rename(%{relation: relation} = statement, resolve),
+  def rename(%{relation: relation} = statement, resolve),
     do: %{statement | relation: resolve.(relation)}
 
   # A head's own relation, and those an aggregate among its arguments reads.
@@ -667,6 +691,7 @@ defmodule Herbrand.Program do
       limits: [],
       refs: [],
       statements: [],
+      bindings: [],
       type_decls:
         for({%IR.TypeDecl{} = decl, index} <- Enum.reverse(indexed), do: {decl, [index], []}),
       types: for(%IR.TypeDecl{name: name, type: type} <- statements, into: %{}, do: {name, type})
@@ -693,7 +718,9 @@ defmodule Herbrand.Program do
         %{state | top: [relation | state.top]}
 
       {%IR.Init{} = init, index}, state ->
-        instantiate(state, "", instances, %{}, {init, [index]}, [])
+        state
+        |> instantiate("", instances, %{}, {init, [index]}, [])
+        |> bind(init, [index], [], & &1)
 
       {%IR.Component{}, _index}, state ->
         state
@@ -912,8 +939,8 @@ defmodule Herbrand.Program do
       {%IR.TypeDecl{}, _id}, state ->
         state
 
-      {%IR.Init{}, _id}, state ->
-        state
+      {%IR.Init{} = nested, id}, state ->
+        bind(state, nested, id, via, &scoped_relation(&1, scope))
 
       {%IR.Component{}, _id}, state ->
         state
@@ -921,6 +948,84 @@ defmodule Herbrand.Program do
       {statement, id}, state ->
         reference(state, statement, {id, via}, &scoped_relation(&1, scope))
     end)
+  end
+
+  # What an instance's bindings mean: a rule for each, among the
+  # statements of the scope the instance is made in, at the instance.
+  defp bind(state, %IR.Init{bindings: []}, _id, _via, _resolve), do: state
+
+  defp bind(state, %IR.Init{} = init, id, via, resolve) do
+    made =
+      for {{member, relation}, at} <- Enum.with_index(init.bindings) do
+        %{
+          instance: init.name,
+          component: init.component,
+          member: member,
+          relation: relation,
+          # The names the two have in the flat program.
+          bound: resolve.(init.name <> "." <> member),
+          to: resolve.(relation),
+          id: id ++ [{:bind, at}],
+          via: via,
+          # The instances a statement of the component is made through.
+          inside: via ++ [id]
+        }
+      end
+
+    state = %{state | bindings: Enum.reverse(made) ++ state.bindings}
+
+    init
+    |> binding_rules(members_of(state.components, init, id))
+    |> Enum.reduce(state, fn {rule, at}, state ->
+      reference(state, rule, {id ++ [{:bind, at}], via}, resolve)
+    end)
+  rescue
+    error in Error -> reraise %{error | id: error.id || id}, __STACKTRACE__
+  end
+
+  @doc """
+  The rules an instance's bindings stand for, each with its binding's
+  place among them: `walk.edge(from, to) :- calls(from, to)` for `edge:
+  calls`, a variable for each column the component's `members` declare
+  for the relation, named as the column is. A binding of a member the component does not
+  declare stands for no rule (`Herbrand.Check`, `H140`).
+  """
+  @spec binding_rules(IR.Init.t(), [{IR.statement(), IR.id()}]) ::
+          [{IR.Rule.t(), non_neg_integer()}]
+  def binding_rules(%IR.Init{name: instance, bindings: bindings}, members) do
+    columns =
+      for {%IR.Relation{name: name, fields: fields}, _id} <- members,
+          into: %{},
+          do: {key(name), Enum.map(fields, & &1.name)}
+
+    for {{member, relation}, at} <- Enum.with_index(bindings),
+        names = columns[key(member)] do
+      vars = Enum.map(names, &%IR.Var{name: &1})
+
+      rule = %IR.Rule{
+        heads: [%IR.Atom{relation: instance <> "." <> member, args: vars}],
+        body: [%IR.Atom{relation: relation, args: vars}]
+      }
+
+      {rule, at}
+    end
+  end
+
+  @doc """
+  Every component's statements as an instance of it holds them, each
+  with its id (its parent's first), by the component's name: what
+  `binding_rules/2` reads a member's columns from.
+  """
+  @spec component_members(IR.Program.t()) :: %{String.t() => [{IR.statement(), IR.id()}]}
+  def component_members(%IR.Program{statements: statements}) do
+    components =
+      for {%IR.Component{} = component, index} <- Enum.with_index(statements), into: %{} do
+        {component.name, {component, index}}
+      end
+
+    for {name, _component} <- components, into: %{} do
+      {name, body(components, name, [])}
+    end
   end
 
   defp members_of(components, init, init_id) do
