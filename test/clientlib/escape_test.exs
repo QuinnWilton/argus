@@ -31,7 +31,47 @@ defmodule Argus.Clientlib.EscapeTest do
     Escape.ErpcCaughtAsExit
   ]
 
-  defp dl_root, do: Argus.Dl.root()
+  defmodule Rules do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Argus.Rules.Clientlib.Imports
+    include Argus.Rules.Clientlib.Otp
+    include Argus.Rules.Clientlib.Escape
+
+    instance escape = Escape
+
+    relation raise_site(site: instr_id, func: func_id, raise: symbol)
+
+    rule raise_site(s, g, "badarg"),
+      do: remote_call(id: s, caller: g, mod: ":ets", func: "update_counter", arity: 3)
+
+    rule raise_site(s, g, "erpc"),
+      do: remote_call(id: s, caller: g, mod: ":erpc", func: "call", arity: 4)
+
+    rule escape.asked(site: s, site_func: g, func: f, raise: r) do
+      raise_site(s, g, r)
+      function_def(func: f, mod: m, name: "root")
+      enclosing_function(g, o)
+      function_def(func: o, mod: m)
+    end
+
+    relation escapes(mod: symbol, raise: symbol)
+    output escapes
+
+    rule escapes(m, r) do
+      escape.escapes(func: f, raise: r)
+      function_def(func: f, mod: m)
+    end
+
+    relation asked(mod: symbol, raise: symbol)
+    output asked
+
+    rule asked(m, r) do
+      escape.asked(func: f, raise: r)
+      function_def(func: f, mod: m)
+    end
+  end
 
   setup_all do
     tmp_dir = Path.join(System.tmp_dir!(), "escape_test_#{System.unique_integer([:positive])}")
@@ -45,37 +85,7 @@ defmodule Argus.Clientlib.EscapeTest do
     {:ok, _} = Pipeline.run(@modules, facts_dir, extractors: extractors)
     # imports.dl reads the staged call graph and processes.
     Argus.Test.Stages.derive!(facts_dir)
-    rules_path = Path.join(tmp_dir, "escape.dl")
-
-    File.write!(rules_path, """
-    .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
-    .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
-    .include "#{Path.join(dl_root(), "clientlib/escape.dl")}"
-
-    .init escape = Escape
-
-    .decl raise_site(site: instr_id, func: func_id, raise: symbol)
-    raise_site(s, g, "badarg") :- remote_call(s, g, ":ets", "update_counter", 3).
-    raise_site(s, g, "erpc") :- remote_call(s, g, ":erpc", "call", 4).
-
-    escape.asked(s, g, f, r) :-
-      raise_site(s, g, r),
-      function_def(f, m, "root", _, _),
-      enclosing_function(g, o),
-      function_def(o, m, _, _, _).
-
-    .decl escapes(mod: symbol, raise: symbol)
-    .output escapes
-    escapes(m, r) :- escape.escapes(_, f, r), function_def(f, m, _, _, _).
-
-    .decl asked(mod: symbol, raise: symbol)
-    .output asked
-    asked(m, r) :- escape.asked(_, _, f, r), function_def(f, m, _, _, _).
-    """)
-
-    out = Path.join(tmp_dir, "out")
-    File.mkdir_p!(out)
-    {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path, output_dir: out)
+    {:ok, results} = Argus.FlowLog.solve(Herbrand.Link.link!(Rules), {:facts, facts_dir})
 
     short = fn m -> m |> String.split(".") |> List.last() end
     rows = fn name -> MapSet.new(results[name], fn [m, r] -> {short.(m), r} end) end

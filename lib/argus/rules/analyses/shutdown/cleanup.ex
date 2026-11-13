@@ -45,7 +45,8 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   # Limit cleanup evidence to three calls from terminate: the direct shutdown call plus
   # two further hops. This captures nearby cleanup APIs without attributing deep
   # client-library internals to the terminating module.
-  instance terminate_reach = ForwardBoundedCallReach
+  instance terminate_reach = Bounded
+  rule terminate_reach.edge(f, g), do: call_edge(f, g)
 
   rule terminate_reach.root(t, g), do: runs_on_shutdown(t, g)
   fact terminate_reach.limit(2)

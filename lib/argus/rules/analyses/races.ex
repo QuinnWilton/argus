@@ -1183,7 +1183,8 @@ defmodule Argus.Rules.Analyses.Races do
   # external callers. Init-only writes are assumed ordered before the pair's process
   # starts. Known limit: later-sibling initialization and isolated restarts can overlap
   # the pair but are not modeled here.
-  instance writer_walk = SameProcessReach
+  instance writer_walk = Backward
+  rule writer_walk.edge(f, g), do: own_stack_edge(f, g)
 
   rule writer_walk.seed(h, h), do: rival_write(func: h)
 
@@ -1755,10 +1756,14 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   # What the helper runs in its caller's process.
-  instance decision_reach = ForwardSameProcessReachCut
+  instance decision_reach = Forward
+
+  rule decision_reach.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
 
   rule decision_reach.root(h, h), do: decision_hands(helper: h)
-  rule decision_reach.cut(f, g), do: side_call(f, g)
 
   @doc "changes_table(func, table): func writes the ETS table `table`."
   relation changes_table(func: func_id, table: EtsTable)

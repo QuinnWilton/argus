@@ -5,7 +5,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   `single_process`. Functions with no process entry are caller-run APIs.
   Spawned/task/agent bodies have separate roots; repeatable starts imply multiple
   instances.
-  SameProcessReach keeps work on its execution stack. `beside_single_process` identifies
+  A walk over own_stack_edge keeps work on its execution stack. `beside_single_process` identifies
   other processes unless a proven handoff orders their work. External entries use ways_in.dl:
   exports of library-facing modules count, but unused exports of modules with visible
   clients do not. This can miss APIs a library both uses and exposes.
@@ -20,7 +20,8 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   component RunsConcurrently do
     relation seed(func: func_id)
 
-    instance walk = SameProcessReach
+    instance walk = Backward
+    rule walk.edge(f, g), do: own_stack_edge(f, g)
     rule walk.seed(t, t), do: seed(t)
 
     @doc """

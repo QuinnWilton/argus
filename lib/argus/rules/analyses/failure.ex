@@ -463,7 +463,8 @@ defmodule Argus.Rules.Analyses.Failure do
 
   # A message handler of a server runs the exit, itself or in what it runs
   # in its own process.
-  instance exit_reach = SameProcessReach
+  instance exit_reach = Backward
+  rule exit_reach.edge(f, g), do: own_stack_edge(f, g)
 
   rule exit_reach.seed(func, exit), do: sends_exit_signal(exit: exit, func: func)
 
@@ -1359,7 +1360,8 @@ defmodule Argus.Rules.Analyses.Failure do
   # private code or owner callbacks, reached by no other module's process. The owner must
   # create the table on every init path and never delete it. Conditional or later
   # creation cannot prove presence.
-  instance own = SameProcessReach
+  instance own = Backward
+  rule own.edge(f, g), do: own_stack_edge(f, g)
 
   rule own.seed(f, f) do
     ets_new(func: f, name: t)

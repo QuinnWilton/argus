@@ -270,16 +270,18 @@ every output is the same rows, naming each one that is not.
 
 The call graph can lead through a function handed to a spawned process. That
 function's actions do not necessarily happen in the caller's process. When
-writing a rule, choose the reachability component that answers your question:
+writing a rule, choose the edge that answers your question, and walk it with a
+reachability component (`Backward`, `Forward`, their `Set` forms, `Bounded`):
 
-| What you want to follow | Component |
+| What you want to follow | Edge |
 | --- | --- |
-| The shared call graph, including references to functions | `CallReach` |
-| Work on the same process's stack | `SameProcessReach` |
-| Same-process work and tasks the caller awaits | `HoldingReach` |
+| The shared call graph, including references to functions | `call_edge` |
+| Work on the same process's stack | `own_stack_edge` |
+| Same-process work and tasks the caller awaits | `holding_edge` |
 
 A **component** is a reusable collection of Datalog relations and rules.
-`instance` creates an instance; its `seed` or `root` rows tell it where to start.
+`instance` creates an instance; a rule for its `edge` says what it walks, and
+its `seed` or `root` rows tell it where to start.
 There is a small executable example in `examples/contributor/reachability.exs`:
 
 ```sh
@@ -310,9 +312,9 @@ MIX_ENV=test mix argus.debug capture shutdown tmp/loops-tour \
   --module Argus.Test.Fixtures.LeaksEnteringLoop \
   --module Argus.Test.Fixtures.LeaksBesideAnotherLoop \
   --module Argus.Test.Fixtures.OtherLoop
-mix argus.debug source tmp/loops-tour SameProcessReach
-mix argus.debug solve tmp/loops-tour --probe enters_loop_of.reaches
-mix argus.debug rows tmp/loops-tour enters_loop_of.reaches
+mix argus.debug source tmp/loops-tour enters_loop_of__reaches
+mix argus.debug solve tmp/loops-tour --probe enters_loop_of__reaches
+mix argus.debug rows tmp/loops-tour enters_loop_of__reaches
 ```
 
 The rows pair each function with the server whose loop it enters. The safe

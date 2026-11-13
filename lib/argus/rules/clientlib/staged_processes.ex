@@ -52,4 +52,26 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
     private_process(process: p, func: f)
     function_def(func: f, mod: m)
   end
+
+  # ── The edges a walk follows that wait for a task (reach.dl) ─────────
+  #
+  # Inline, as the edges of runs_elsewhere.dl are, which these extend.
+
+  @doc """
+  `func` does not return before `callee` has: its own stack, and a task it waits
+  for (awaits_task).
+  """
+  relation holding_edge(func: symbol, callee: symbol), inline: true
+
+  rule holding_edge(f, g), do: own_stack_edge(f, g)
+  rule holding_edge(f, g), do: awaits_task(func: f, runs: g)
+
+  @doc "`holding_edge` inside one module: what holds a function up until it returns."
+  relation same_module_holding_edge(func: symbol, callee: symbol), inline: true
+
+  rule same_module_holding_edge(f, g) do
+    holding_edge(f, g)
+    function_def(func: f, mod: m)
+    function_def(func: g, mod: m)
+  end
 end

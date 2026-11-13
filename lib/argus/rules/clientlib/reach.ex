@@ -1,14 +1,24 @@
 defmodule Argus.Rules.Clientlib.Reach do
   @moduledoc """
-  Seeded call-graph reachability components. Backward variants find callers of relevant
-  sites; forward variants find work reached from selected entries. Seeds reach
-  themselves; seed the first caller hop to exclude the source function.
-  Plain reach follows call, closure, and fun-reference edges. SameProcess excludes
-  detached/deferred execution and requires runs_elsewhere.dl. IntraModule restricts
-  traversal to one module. Each variant traverses call_edge directly rather than
-  copying the graph per instance.
-  Instantiate the needed component, populate seed/root, and read reaches. Indented
-  component declarations are not schema relations and add no inputs.
+  Seeded call-graph reachability components. Backward components find the callers of
+  relevant sites; forward components find the work reached from selected entries.
+  Seeds reach themselves; seed the first caller hop to exclude the source function.
+
+  A component walks an `edge` its instance names, an inline relation: the instance's
+  rule for it is written into the walk, so an edge costs no relation.
+
+      instance own = Backward
+      rule own.edge(f, g), do: own_stack_edge(f, g)
+      rule own.seed(f, site), do: blocking_site(f, site)
+
+  The edges analyses share are named once: `call_edge` itself (call, closure and
+  fun-reference edges); in runs_elsewhere.dl `own_stack_edge` (less detached and
+  deferred execution) and `same_module_edge`; in staged_processes.dl `holding_edge`
+  (and the tasks a caller awaits); and the `same_module_` forms of each. An instance that leaves some edges out says so in its rule
+  (`not side_call(f, g)`), and one that follows more gives `edge` a second rule.
+
+  Instantiate the needed component, give it `edge` and `seed` or `root`, and read
+  `reaches`. A component's relations are not schema relations and add no inputs.
   """
 
   # A program outside argus instantiates these over relations of its own
@@ -19,61 +29,13 @@ defmodule Argus.Rules.Clientlib.Reach do
   # ── Backward: which functions reach a seeded (func, target) ──────────
 
   component Backward do
+    relation edge(func: symbol, callee: symbol), inline: true
     relation seed(func: symbol, target: symbol)
     relation reaches(func: symbol, target: symbol)
     rule reaches(f, t), do: seed(f, t)
-  end
-
-  component CallReach, extends: Backward do
-    rule reaches(f, t) do
-      call_edge(f, g)
-      reaches(g, t)
-    end
-  end
-
-  # Follow the caller's own work. Exclude functions started in another process; retain
-  # inline closures, such as those passed to Enum.each.
-  component SameProcessReach, extends: Backward do
-    rule reaches(f, t) do
-      call_edge(f, g)
-      not runs_elsewhere(f, g)
-      reaches(g, t)
-    end
-  end
-
-  # SameProcessReach with instance-defined cut edges excluded. Use cuts to bound a phase,
-  # such as init before acknowledgement, or to exclude side paths.
-  component SameProcessReachCut, extends: Backward do
-    relation cut(func: symbol, callee: symbol)
 
     rule reaches(f, t) do
-      call_edge(f, g)
-      not runs_elsewhere(f, g)
-      not cut(f, g)
-      reaches(g, t)
-    end
-  end
-
-  # Work the caller waits for: its own stack plus tasks it awaits. See awaits_task in
-  # runs_elsewhere.dl.
-  component HoldingReach, extends: Backward do
-    rule reaches(f, t) do
-      call_edge(f, g)
-      not runs_elsewhere(f, g)
-      reaches(g, t)
-    end
-
-    rule reaches(f, t) do
-      awaits_task(func: f, runs: g)
-      reaches(g, t)
-    end
-  end
-
-  component IntraModuleReach, extends: Backward do
-    rule reaches(f, t) do
-      call_edge(f, g)
-      function_def(func: f, mod: m)
-      function_def(func: g, mod: m)
+      edge(f, g)
       reaches(g, t)
     end
   end
@@ -119,35 +81,13 @@ defmodule Argus.Rules.Clientlib.Reach do
   # ── Backward, as a set: which functions reach any seed ───────────────
 
   component BackwardSet do
+    relation edge(func: symbol, callee: symbol), inline: true
     relation seed(func: symbol)
     relation reaches(func: symbol)
     rule reaches(f), do: seed(f)
-  end
-
-  component CallReachSet, extends: BackwardSet do
-    rule reaches(f) do
-      call_edge(f, g)
-      reaches(g)
-    end
-  end
-
-  component SameProcessReachSet, extends: BackwardSet do
-    rule reaches(f) do
-      call_edge(f, g)
-      not runs_elsewhere(f, g)
-      reaches(g)
-    end
-  end
-
-  # The same, less the edges the instance names `cut` (another phase's,
-  # or a side path's, as SameProcessReachCut).
-  component SameProcessReachSetCut, extends: BackwardSet do
-    relation cut(func: symbol, callee: symbol)
 
     rule reaches(f) do
-      call_edge(f, g)
-      not runs_elsewhere(f, g)
-      not cut(f, g)
+      edge(f, g)
       reaches(g)
     end
   end
@@ -155,122 +95,37 @@ defmodule Argus.Rules.Clientlib.Reach do
   # ── Forward: what each root reaches ──────────────────────────────────
 
   component Forward do
+    relation edge(func: symbol, callee: symbol), inline: true
     relation root(root: symbol, func: symbol)
     relation reaches(root: symbol, func: symbol)
     rule reaches(r, f), do: root(r, f)
-  end
-
-  component ForwardCallReach, extends: Forward do
-    rule reaches(r, h) do
-      reaches(r, g)
-      call_edge(g, h)
-    end
-  end
-
-  # ForwardCallReach, less the edges the instance names `cut` (effects:
-  # the edge into what a start runs in a new process).
-  component ForwardCallReachCut, extends: Forward do
-    relation cut(func: symbol, callee: symbol)
 
     rule reaches(r, h) do
       reaches(r, g)
-      call_edge(g, h)
-      not cut(g, h)
-    end
-  end
-
-  # Forward same-process reachability, excluding instance-defined cut edges such as side
-  # paths.
-  component ForwardSameProcessReachCut, extends: Forward do
-    relation cut(func: symbol, callee: symbol)
-
-    rule reaches(r, h) do
-      reaches(r, g)
-      call_edge(g, h)
-      not runs_elsewhere(g, h)
-      not cut(g, h)
-    end
-  end
-
-  # Forward, staying inside the root's module: a server's own stack.
-  component ForwardIntraModuleReach, extends: Forward do
-    rule reaches(r, h) do
-      reaches(r, g)
-      call_edge(g, h)
-      function_def(func: g, mod: m)
-      function_def(func: h, mod: m)
-    end
-  end
-
-  # Forward reach within the root's module and process. Exclude closures handed to tasks,
-  # spawns or registrars (runs_elsewhere); their receives and monitors belong to other
-  # execution contexts.
-  component ForwardIntraModuleSameProcessReach, extends: Forward do
-    rule reaches(r, h) do
-      reaches(r, g)
-      call_edge(g, h)
-      not runs_elsewhere(g, h)
-      function_def(func: g, mod: m)
-      function_def(func: h, mod: m)
-    end
-  end
-
-  # ForwardIntraModuleSameProcessReach, less the edges the instance names
-  # `cut` (mailbox: a call back into the server's handle_info/2).
-  component ForwardIntraModuleSameProcessReachCut, extends: Forward do
-    relation cut(func: symbol, callee: symbol)
-
-    rule reaches(r, h) do
-      reaches(r, g)
-      call_edge(g, h)
-      not runs_elsewhere(g, h)
-      not cut(g, h)
-      function_def(func: g, mod: m)
-      function_def(func: h, mod: m)
-    end
-  end
-
-  # The same, and a task the process waits for (awaits_task,
-  # runs_elsewhere.dl): what holds the root up until it returns.
-  component ForwardIntraModuleHoldingReach, extends: ForwardIntraModuleSameProcessReach do
-    rule reaches(r, h) do
-      reaches(r, g)
-      awaits_task(func: g, runs: h)
-      function_def(func: g, mod: m)
-      function_def(func: h, mod: m)
+      edge(g, h)
     end
   end
 
   component ForwardSet do
+    relation edge(func: symbol, callee: symbol), inline: true
     relation root(func: symbol)
     relation reaches(func: symbol)
     rule reaches(f), do: root(f)
-  end
-
-  component ForwardCallReachSet, extends: ForwardSet do
-    rule reaches(h) do
-      reaches(g)
-      call_edge(g, h)
-    end
-  end
-
-  # Functions reached on any root's own stack, excluding detached work and
-  # instance-defined cut edges.
-  component ForwardSameProcessReachSetCut, extends: ForwardSet do
-    relation cut(func: symbol, callee: symbol)
 
     rule reaches(h) do
       reaches(g)
-      call_edge(g, h)
-      not runs_elsewhere(g, h)
-      not cut(g, h)
+      edge(g, h)
     end
   end
 
   # Depth-bounded reachability for nearby dependencies. For example, limit(3) covers
   # terminate, its cleanup helper and that helper's API call. `calls` holds the functions
-  # one call or more from a root, at the fewest calls; `reaches` adds the roots.
-  component ForwardBoundedCallReach do
+  # one edge or more from a root, at the fewest edges; `reaches` adds the roots. Over
+  # `call_edge` as it stands the walk is forward; over the same edge turned round
+  # (`rule near.edge(h, g), do: call_edge(g, h)`) it runs from a few interesting
+  # functions to the callers that reach them within `limit` calls.
+  component Bounded do
+    relation edge(func: symbol, callee: symbol), inline: true
     relation root(root: symbol, func: symbol)
     relation limit(calls: number)
     relation calls(root: symbol, func: symbol, depth: min(number))
@@ -280,14 +135,14 @@ defmodule Argus.Rules.Clientlib.Reach do
       root(r, g)
       limit(n)
       n > 0
-      call_edge(g, h)
+      edge(g, h)
     end
 
     rule calls(r, h, d + 1) do
       calls(r, g, d)
       limit(n)
       d < n
-      call_edge(g, h)
+      edge(g, h)
     end
 
     rule reaches(r, f), do: root(r, f)
@@ -383,31 +238,5 @@ defmodule Argus.Rules.Clientlib.Reach do
       not call_instr(func: f, callee: h)
       not fun_handed(caller: f, callee: h)
     end
-  end
-
-  # The same, walked against the edges: from a few interesting functions
-  # to the callers that reach them within `limit` calls.
-  component BackwardBoundedCallReach do
-    relation root(root: symbol, func: symbol)
-    relation limit(calls: number)
-    relation calls(root: symbol, func: symbol, depth: min(number))
-    relation reaches(root: symbol, func: symbol)
-
-    rule calls(r, g, 1) do
-      root(r, h)
-      limit(n)
-      n > 0
-      call_edge(g, h)
-    end
-
-    rule calls(r, g, d + 1) do
-      calls(r, h, d)
-      limit(n)
-      d < n
-      call_edge(g, h)
-    end
-
-    rule reaches(r, f), do: root(r, f)
-    rule reaches(r, f), do: calls(root: r, func: f)
   end
 end

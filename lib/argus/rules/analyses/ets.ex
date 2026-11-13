@@ -30,7 +30,7 @@ defmodule Argus.Rules.Analyses.Ets do
   #
   # The process executing :ets.new/2 owns the table. Roots identify server processes,
   # separately spawned processes, application processes, and framework-run behaviour
-  # callbacks. SameProcessReach follows each root's stack across modules; client APIs run
+  # callbacks. own_stack_edge follows each root's stack across modules; client APIs run
   # in the caller's process.
   # Named tables created by helpers count as shared state. Unnamed tables returned by
   # another module or a behaviour are treated as caller-owned data. Assumption: returned
@@ -41,7 +41,8 @@ defmodule Argus.Rules.Analyses.Ets do
   # keys.
   # Traverse backward from creators and readers so reachability is limited to relevant
   # table functions.
-  instance ets_reach = SameProcessReach
+  instance ets_reach = Backward
+  rule ets_reach.edge(f, g), do: own_stack_edge(f, g)
 
   rule ets_reach.seed(f, f), do: ets_new(func: f)
   rule ets_reach.seed(f, f), do: ets_operation(func: f, kind: "read")
@@ -1052,7 +1053,8 @@ defmodule Argus.Rules.Analyses.Ets do
     not child_spec_restart(m, "temporary")
   end
 
-  instance start_side = SameProcessReach
+  instance start_side = Backward
+  rule start_side.edge(f, g), do: own_stack_edge(f, g)
 
   rule start_side.seed(f, f) do
     ets_new(id: n, func: f)

@@ -32,15 +32,16 @@ from the rules it evaluates.
 functions passed to calls. It deliberately over-approximates execution. An unresolved
 apply can also omit a real edge.
 
-Choose the reach component that matches the question:
+Choose the edge that matches the question, and walk it with a reach component
+(`Backward`, `Forward`, their `Set` forms, `Bounded`):
 
-| Concept | Use |
+| Edge | Use |
 |---|---|
-| `CallReach` and forward variants | Work reachable through the shared call graph. |
-| `SameProcessReach` | Work on one process's own stack. |
-| `HoldingReach` | Same-process work plus tasks the caller awaits. |
-| Intra-module variants | Restrict traversal to the relevant module. |
-| Cut variants | Exclude phase boundaries or side paths. |
+| `call_edge` | Work reachable through the shared call graph. |
+| `own_stack_edge` | Work on one process's own stack. |
+| `holding_edge` | Same-process work plus tasks the caller awaits. |
+| `same_module_` forms | Restrict traversal to the relevant module. |
+| A rule that leaves edges out (`not side_call(f, g)`) | Exclude phase boundaries or side paths. |
 | Guarded variants | Follow paths lacking a specified handler or condition. |
 
 `runs_elsewhere` identifies detached or deferred function execution. `side_call`

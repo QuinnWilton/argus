@@ -17,13 +17,49 @@ defmodule Argus.Clientlib.OrderTest do
 
   @modules [Order, GenServer, :gen_server]
 
+  defmodule Rules do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Argus.Rules.Base
+    include Argus.Rules.Clientlib.Order
+
+    instance order = RunsAfter
+    rule order.asked(a), do: site_block(id: a, kind: "call")
+    rule order.asked(a), do: site_block(id: a, kind: "receive")
+
+    relation runs_after(before: symbol, after: symbol)
+    output runs_after
+    rule runs_after(a, z), do: order.runs_after(a, z)
+
+    relation site(id: symbol, kind: symbol)
+    output site
+    rule site(a, k), do: site_block(id: a, kind: k)
+
+    # Every instruction of the kinds site_block holds, emitted or not.
+    relation instruction_of(id: symbol, kind: symbol)
+    output instruction_of
+    rule instruction_of(id, "call"), do: local_call(id: id)
+    rule instruction_of(id, "call"), do: remote_call(id: id)
+    rule instruction_of(id, "receive"), do: receive_start(id: id)
+    rule instruction_of(id, "branch"), do: branch(id, _)
+
+    relation callee(id: symbol, func: symbol)
+    output callee
+
+    rule callee(id, func),
+      do: remote_call(id: id, mod: "Argus.Test.Fixtures.Order.Steps", func: func)
+
+    relation receive_site(id: symbol)
+    output receive_site
+    rule receive_site(id), do: site_block(id: id, kind: "receive")
+  end
+
   # One solve every test reads: the shapes are the fixture's own rows,
   # which the library modules beside it do not move.
   setup_all do
     %{results: runs_after(@modules, Files.tmp_dir!("argus_order"))}
   end
-
-  defp dl_root, do: Argus.Dl.root()
 
   # Every call and receive is asked about (a branch is never asked of),
   # so the rows are the whole relation.
@@ -31,44 +67,7 @@ defmodule Argus.Clientlib.OrderTest do
     facts_dir = Path.join(tmp_dir, "facts")
     {:ok, _} = Pipeline.run(modules, facts_dir)
 
-    rules_path = Path.join(tmp_dir, "order.dl")
-
-    File.write!(rules_path, """
-    .include "#{Path.join(dl_root(), "base.dl")}"
-    .include "#{Path.join(dl_root(), "clientlib/order.dl")}"
-
-    .init order = RunsAfter
-    order.asked(a) :- site_block(a, "call", _, _).
-    order.asked(a) :- site_block(a, "receive", _, _).
-
-    .decl runs_after(before: symbol, after: symbol)
-    .output runs_after
-    runs_after(a, z) :- order.runs_after(a, z).
-
-    .decl site(id: symbol, kind: symbol)
-    .output site
-    site(a, k) :- site_block(a, k, _, _).
-
-    // Every instruction of the kinds site_block holds, emitted or not.
-    .decl instruction_of(id: symbol, kind: symbol)
-    .output instruction_of
-    instruction_of(id, "call") :- local_call(id, _, _, _).
-    instruction_of(id, "call") :- remote_call(id, _, _, _, _).
-    instruction_of(id, "receive") :- receive_start(id, _, _, _).
-    instruction_of(id, "branch") :- branch(id, _).
-
-    .decl callee(id: symbol, func: symbol)
-    .output callee
-    callee(id, func) :- remote_call(id, _, "Argus.Test.Fixtures.Order.Steps", func, _).
-
-    .decl receive(id: symbol)
-    .output receive
-    receive(id) :- site_block(id, "receive", _, _).
-    """)
-
-    out = Path.join(tmp_dir, "out")
-    File.mkdir_p!(out)
-    {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path, output_dir: out)
+    {:ok, results} = Argus.FlowLog.solve(Herbrand.Link.link!(Rules), {:facts, facts_dir})
     results
   end
 
@@ -113,7 +112,7 @@ defmodule Argus.Clientlib.OrderTest do
 
     test "a receive's clause and what follows it run after the receive, not before",
          %{results: results, name: name} do
-      [[recv]] = Enum.filter(results["receive"], fn [id] -> id =~ "Order:waits/0#" end)
+      [[recv]] = Enum.filter(results["receive_site"], fn [id] -> id =~ "Order:waits/0#" end)
 
       after_recv = for [^recv, z] <- results["runs_after"], Map.has_key?(name, z), do: name[z]
       assert Enum.sort(after_recv) == ["after_receive", "in_clause"]

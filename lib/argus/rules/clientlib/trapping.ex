@@ -16,9 +16,10 @@ defmodule Argus.Rules.Clientlib.Trapping do
 
   # ── Where the flag is set, and cleared ──────────────────────────────
 
-  # Functions whose own stack sets the flag somewhere (SameProcessReach):
+  # Functions whose own stack sets the flag somewhere (own_stack_edge):
   # the calls into them are where a caller sets it.
-  instance trap_below = SameProcessReachSet
+  instance trap_below = BackwardSet
+  rule trap_below.edge(f, g), do: own_stack_edge(f, g)
 
   rule trap_below.seed(f), do: trap_exit(func: f)
 
@@ -198,7 +199,8 @@ defmodule Argus.Rules.Clientlib.Trapping do
     unread_trap_reach.reaches(entry)
   end
 
-  instance unread_trap_reach = SameProcessReachSet
+  instance unread_trap_reach = BackwardSet
+  rule unread_trap_reach.edge(f, g), do: own_stack_edge(f, g)
 
   rule unread_trap_reach.seed(func), do: trap_flag_unread(func: func)
 
@@ -213,7 +215,8 @@ defmodule Argus.Rules.Clientlib.Trapping do
     process_trap_reach.reaches(entry, func)
   end
 
-  instance process_trap_reach = SameProcessReach
+  instance process_trap_reach = Backward
+  rule process_trap_reach.edge(f, g), do: own_stack_edge(f, g)
 
   rule process_trap_reach.seed(func, func) do
     trap_exit(func: func)
@@ -249,7 +252,8 @@ defmodule Argus.Rules.Clientlib.Trapping do
     enters_loop_of.reaches(f, mod)
   end
 
-  instance enters_loop_of = SameProcessReach
+  instance enters_loop_of = Backward
+  rule enters_loop_of.edge(f, g), do: own_stack_edge(f, g)
 
   rule enters_loop_of.seed(g, mod) do
     call_arg(caller: g, callee: callee, arg_pos: 0, value: mod)

@@ -577,7 +577,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     atoms_fed_back(f)
   end
 
-  instance atoms_reach = CallReach
+  instance atoms_reach = Backward
+  rule atoms_reach.edge(f, g), do: call_edge(f, g)
 
   rule atoms_reach.seed(f, f), do: sink_arg_bounded(func: f, arg_pos: 0, list_param: "atoms")
 
@@ -715,7 +716,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   # Walk backward from sink functions to request entries, avoiding unrelated code
   # reachable from those entries.
-  instance sink_func_reach = CallReach
+  instance sink_func_reach = Backward
+  rule sink_func_reach.edge(f, g), do: call_edge(f, g)
 
   rule sink_func_reach.seed(func, func), do: sink(func: func)
 
@@ -982,7 +984,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule called_from_api(func), do: export_reach.reaches(func)
 
-  instance export_reach = ForwardCallReachSet
+  instance export_reach = ForwardSet
+  rule export_reach.edge(f, g), do: call_edge(f, g)
 
   rule export_reach.root(func) do
     api_export(func)
@@ -1706,7 +1709,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   # Nearby exported callers provide evidence of public reachability. An exported sink
   # function already serves as its own anchor.
-  instance sink_callers = BackwardBoundedCallReach
+  instance sink_callers = Bounded
+  rule sink_callers.edge(h, g), do: call_edge(g, h)
 
   rule sink_callers.root(func, func), do: exposed_sink(func: func)
   fact sink_callers.limit(6)
@@ -1813,7 +1817,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   output sink_endpoint
 
   # Callers only: the function holding the sink is not itself an endpoint.
-  instance sink_reach = CallReach
+  instance sink_reach = Backward
+  rule sink_reach.edge(f, g), do: call_edge(f, g)
 
   rule sink_reach.seed(f, sink) do
     call_edge(f, g)
@@ -1934,7 +1939,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # The request reaches the stream through detached or stored-fun execution, or the
   # streaming function starts a fun that may enumerate it. Known limit: a returned stream
   # later enumerated by another process appears to run in the request.
-  instance detach_reach = CallReach
+  instance detach_reach = Backward
+  rule detach_reach.edge(f, g), do: call_edge(f, g)
 
   rule detach_reach.seed(f, via) do
     task_supervisor_start(func: via, operation: op)

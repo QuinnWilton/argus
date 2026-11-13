@@ -183,7 +183,9 @@ A module's statements, in the order written:
   holds relations and rules to be instantiated; `instance walk = Name` makes
   an instance, whose relations are `walk.reaches(f, t)`. An includer gives an
   instance its starting rows with rules of its own (`rule walk.seed(f, t), do:
-  ...`).
+  ...`). In the shipped FlowLog text, and to `mix argus.debug`, an instance's
+  relation is `walk__reaches`: the programs are written with their instances
+  made (`Herbrand.Pass`).
 
 An atom names its fields, `spawn_call(caller: f, kind: "spawn_link")`, and a
 field left out matches anything. A relation of at most three columns may be

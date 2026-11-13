@@ -742,9 +742,12 @@ defmodule Argus.Rules.Analyses.Mailbox do
     takes_message(recv, msg)
   end
 
-  instance flush_scope = ForwardSameProcessReachCut
+  instance flush_scope = Forward
 
-  rule flush_scope.cut(f, g), do: side_call(f, g)
+  rule flush_scope.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
 
   rule flush_scope.root(h, h) do
     after_cancel.runs_after(after: call)
@@ -836,7 +839,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule collects_a_task(func), do: await_reach.reaches(func)
 
-  instance await_reach = CallReachSet
+  instance await_reach = BackwardSet
+  rule await_reach.edge(f, g), do: call_edge(f, g)
 
   rule await_reach.seed(func) do
     remote_call(caller: func, mod: "Task", func: w)
@@ -1225,9 +1229,12 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   # Same-process work excluding logging and telemetry. For unhandled_info, any reachable
   # demonitor with :flush can consume the monitor's DOWN.
-  instance flush = SameProcessReachSetCut
+  instance flush = BackwardSet
 
-  rule flush.cut(f, g), do: side_call(f, g)
+  rule flush.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
 
   rule flush.seed(func), do: demonitor_call(func: func, flush: "flush")
 
@@ -1399,9 +1406,13 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # A reachable receive accepts :DOWN, but some returning path leaves the monitor active:
   # a timeout, another clause, or a path skipping the receive. If the monitor reference
   # is tail-returned, the wait may belong to the caller.
-  instance down_wait = SameProcessReachSetCut
+  instance down_wait = BackwardSet
 
-  rule down_wait.cut(f, g), do: side_call(f, g)
+  rule down_wait.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
+
   rule down_wait.seed(f), do: receive_takes_down(func: f)
 
   relation waits_for_down(monitor: instr_id)
@@ -1720,9 +1731,13 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   # Treat removal as releasing the monitor if its clause or helper demonitors or stops
   # the target process, including supervisor termination and exit signals.
-  instance release_reach = SameProcessReachSetCut
+  instance release_reach = BackwardSet
 
-  rule release_reach.cut(f, g), do: side_call(f, g)
+  rule release_reach.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
+
   rule release_reach.seed(g), do: demonitor_call(func: g)
   rule release_reach.seed(g), do: stop_site(func: g)
 
@@ -2214,9 +2229,12 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   # What the process runs: the spawned function and what it calls in its
   # own process.
-  instance spawned_reach = ForwardSameProcessReachCut
+  instance spawned_reach = Forward
 
-  rule spawned_reach.cut(f, g), do: side_call(f, g)
+  rule spawned_reach.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
 
   rule spawned_reach.root(r, r), do: sends_to_spawned(runs: r)
 
@@ -2672,9 +2690,12 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   # A monitor its own function waits on, in a receive or behind a
   # demonitor with :flush, is consumed where it is taken.
-  instance receive_reach = SameProcessReachSetCut
+  instance receive_reach = BackwardSet
 
-  rule receive_reach.cut(f, g), do: side_call(f, g)
+  rule receive_reach.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
 
   rule receive_reach.seed(f), do: receive_pattern(func: f)
 
@@ -2804,9 +2825,13 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # its selective pattern and remain queued. Check the receive's message shape against
   # the server handler. Exclude after-0 polls and gen calls using deactivated aliases.
   # Report crashes only; a catch-all may intentionally discard late replies.
-  instance subscribe_reach = SameProcessReachSetCut
+  instance subscribe_reach = BackwardSet
 
-  rule subscribe_reach.cut(f, g), do: side_call(f, g)
+  rule subscribe_reach.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
+
   rule subscribe_reach.seed(f), do: mailbox_writer(func: f, kind: "pubsub")
 
   relation late_wait(receive: instr_id, func: func_id, message: symbol)
@@ -2905,7 +2930,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
     port_handoff.reaches(owner)
   end
 
-  instance port_handoff = SameProcessReachSet
+  instance port_handoff = BackwardSet
+  rule port_handoff.edge(f, g), do: own_stack_edge(f, g)
 
   rule port_handoff.seed(f) do
     remote_call(caller: f, mod: ":erlang", func: "port_connect", arity: 2)
@@ -2954,7 +2980,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
     socket_handoff.reaches(owner)
   end
 
-  instance socket_handoff = SameProcessReachSet
+  instance socket_handoff = BackwardSet
+  rule socket_handoff.edge(f, g), do: own_stack_edge(f, g)
 
   rule socket_handoff.seed(f) do
     remote_call(caller: f, mod: ":gen_tcp", func: "controlling_process", arity: 2)
@@ -3470,7 +3497,12 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # arm reached only once a call failed (`{:error, _} -> retry(state)`) is
   # a retry, armed again only while the work keeps failing
   # (attesto_phoenix's signal sweeper, astarte's reconnect).
-  instance tick_path = ForwardIntraModuleSameProcessReachCut
+  instance tick_path = Forward
+
+  rule tick_path.edge(f, g) do
+    same_module_own_stack_edge(f, g)
+    not off_working_path(f, g)
+  end
 
   rule tick_path.root(c, g) do
     looping_server(mod, h)
@@ -3480,7 +3512,11 @@ defmodule Argus.Rules.Analyses.Mailbox do
     not error_branch_call(c, h)
   end
 
-  rule tick_path.cut(g, h) do
+  # A call of a looping server's function that is made only on an error
+  # branch: the tick's path does not follow it.
+  relation off_working_path(func: func_id, callee: symbol)
+
+  rule off_working_path(g, h) do
     looping_server(mod: mod)
     function_def(func: g, mod: mod)
     call_edge(g, h)
@@ -3550,18 +3586,18 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # Follow same-module, same-process callback work without re-entering handle_info
   # wholesale. Calls forwarding the loop's literal message are checked separately as
   # explicit dispatch to that clause.
-  instance arm_path = ForwardIntraModuleSameProcessReachCut
+  instance arm_path = Forward
+
+  rule arm_path.edge(f, g) do
+    same_module_own_stack_edge(f, g)
+    not looping_server(handler: g)
+  end
 
   rule arm_path.root(c, g) do
     loop_arm(mod: mod)
     rearm_entry(mod, e)
     call_instr(e, g, c)
     not looping_server(mod, g)
-  end
-
-  rule arm_path.cut(g, h) do
-    looping_server(handler: h)
-    call_edge(g, h)
   end
 
   @doc """
@@ -3938,7 +3974,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule reached_every_run(e, id), do: repeat_reach.reaches(e, id)
 
-  instance subscription_reach = SameProcessReach
+  instance subscription_reach = Backward
+  rule subscription_reach.edge(f, g), do: own_stack_edge(f, g)
 
   rule subscription_reach.seed(f, id), do: subscription_call(site: id, func: f)
 

@@ -5,8 +5,10 @@ defmodule Argus.Debug do
   `capture!/4` writes all bytecode and domain facts, the shared stages, a copy
   of the rules, and raw outputs to a new directory. `solve!/2` reruns that copy
   without extracting again. Add `probes: ["traps_elsewhere",
-  "enters_loop_of.reaches"]` to output intermediate relations in a private
-  wrapper, leaving the production rules untouched.
+  "enters_loop_of__reaches"]` to output intermediate relations in a private
+  wrapper, leaving the production rules untouched. An instance's relation is
+  named as the shipped text names it, with two underscores where a rule writes
+  a dot (`enters_loop_of.reaches`).
 
   This opt-in path uses the existing pipeline and shared stages. It deliberately
   retains the instruction-level relations normal graph solves omit. It does not

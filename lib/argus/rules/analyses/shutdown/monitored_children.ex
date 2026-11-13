@@ -52,7 +52,8 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
 
   # Same-module work the server's callbacks other than terminate cause, spawned closures
   # included.
-  instance live_server_reach = ForwardIntraModuleReach
+  instance live_server_reach = Forward
+  rule live_server_reach.edge(f, g), do: same_module_edge(f, g)
 
   rule live_server_reach.root(mod, func) do
     process_entry(mod, func)

@@ -1,7 +1,8 @@
 defmodule Argus.DlComponentsTest do
   @moduledoc """
   The reachability components in `Argus.Rules.Clientlib.Reach`, run over a
-  hand-written call graph: each variant's step is what its name says.
+  hand-written call graph: each walk follows the edge its instance names,
+  and each named edge is what its name says.
 
       a -> b -> c -> sink        (b -> c is a closure a spawn runs: call_edge
                                   holds every closure_def, as stage 0
@@ -13,81 +14,121 @@ defmodule Argus.DlComponentsTest do
   use ExUnit.Case, async: true
   @moduletag :flowlog
 
-  @moduletag :tmp_dir
+  defmodule Rules do
+    @moduledoc false
+    use Herbrand.Rules
 
-  @program ~S"""
-  .decl call_edge(a: symbol, b: symbol) mutable
-  .decl closure_def(a: symbol, b: symbol) mutable
-  .decl runs_elsewhere(a: symbol, b: symbol) mutable
-  .decl function_def(func: symbol, mod: symbol, name: symbol, arity: number, exported: number) mutable
-  .input call_edge
-  .input closure_def
-  .input runs_elsewhere
-  .input function_def
-  .include "reach.dl"
+    relation call_edge(caller: symbol, callee: symbol), mode: :mutable
+    input call_edge
+    relation runs_elsewhere(func: symbol, callee: symbol), mode: :mutable
+    input runs_elsewhere
+    relation function_def(func: symbol, mod: symbol), mode: :mutable
+    input function_def
 
-  .init call = CallReach
-  .init same = SameProcessReach
-  .init intra = IntraModuleReach
-  .init call_set = CallReachSet
-  .init forward = ForwardCallReach
-  .init forward_intra = ForwardIntraModuleReach
-  .init forward_set = ForwardCallReachSet
-  .init forward_same = ForwardSameProcessReachCut
-  .init forward_cut = ForwardSameProcessReachCut
-  .init bounded = ForwardBoundedCallReach
+    include Argus.Rules.Clientlib.Reach
 
-  call.seed(f, "x") :- call_edge(f, "sink").
-  same.seed(f, "x") :- call_edge(f, "sink").
-  intra.seed("c", "c").
-  call_set.seed(f) :- call_edge(f, "sink").
-  forward.root("a", "a").
-  forward_intra.root("a", "a").
-  forward_set.root("a").
-  forward_same.root("a", "a").
-  forward_cut.root("e", "e").
-  forward_cut.cut("k", "sink").
-  bounded.root("a", "a").
-  bounded.limit(1).
+    # The named edges as runs_elsewhere.dl writes them, over this
+    # program's own relations.
+    relation own_stack_edge(func: symbol, callee: symbol), inline: true
 
-  .decl out(kind: symbol, f: symbol)
-  .output out
-  out("call", f) :- call.reaches(f, "x").
-  out("same", f) :- same.reaches(f, "x").
-  out("intra", f) :- intra.reaches(f, "c").
-  out("call_set", f) :- call_set.reaches(f).
-  out("forward", f) :- forward.reaches("a", f).
-  out("forward_intra", f) :- forward_intra.reaches("a", f).
-  out("forward_set", f) :- forward_set.reaches(f).
-  out("forward_same", f) :- forward_same.reaches("a", f).
-  out("forward_cut", f) :- forward_cut.reaches("e", f).
-  out("bounded", f) :- bounded.reaches("a", f).
-  """
+    rule own_stack_edge(f, g) do
+      call_edge(f, g)
+      not runs_elsewhere(f, g)
+    end
 
-  setup %{tmp_dir: dir} do
-    facts = Path.join(dir, "facts")
-    File.mkdir_p!(facts)
+    relation same_module_edge(func: symbol, callee: symbol), inline: true
 
-    File.write!(
-      Path.join(facts, "call_edge.facts"),
-      "a\tb\nb\tc\nc\tsink\nk\tsink\ne\tk\nother\tc\nr\tc\n"
-    )
+    rule same_module_edge(f, g) do
+      call_edge(f, g)
+      function_def(func: f, mod: m)
+      function_def(func: g, mod: m)
+    end
 
-    File.write!(Path.join(facts, "closure_def.facts"), "b\tc\ne\tk\n")
-    File.write!(Path.join(facts, "runs_elsewhere.facts"), "b\tc\n")
+    instance call = Backward
+    rule call.edge(f, g), do: call_edge(f, g)
+    rule call.seed(f, "x"), do: call_edge(f, "sink")
 
-    File.write!(
-      Path.join(facts, "function_def.facts"),
-      Enum.map_join(~w(a b c sink k e r), "", &"#{&1}\tM\t#{&1}\t0\t1\n") <>
-        "other\tN\tother\t0\t1\n"
-    )
+    instance same = Backward
+    rule same.edge(f, g), do: own_stack_edge(f, g)
+    rule same.seed(f, "x"), do: call_edge(f, "sink")
 
-    reach = Argus.Dl.path("clientlib/reach.dl")
-    File.cp!(reach, Path.join(dir, "reach.dl"))
-    program = Path.join(dir, "components.dl")
-    File.write!(program, @program)
+    instance intra = Backward
+    rule intra.edge(f, g), do: same_module_edge(f, g)
+    fact intra.seed("c", "c")
 
-    {:ok, %{"out" => rows}} = Argus.FlowLog.run(facts, program)
+    instance call_set = BackwardSet
+    rule call_set.edge(f, g), do: call_edge(f, g)
+    rule call_set.seed(f), do: call_edge(f, "sink")
+
+    instance forward = Forward
+    rule forward.edge(f, g), do: call_edge(f, g)
+    fact forward.root("a", "a")
+
+    instance forward_intra = Forward
+    rule forward_intra.edge(f, g), do: same_module_edge(f, g)
+    fact forward_intra.root("a", "a")
+
+    instance forward_set = ForwardSet
+    rule forward_set.edge(f, g), do: call_edge(f, g)
+    fact forward_set.root("a")
+
+    instance forward_same = Forward
+    rule forward_same.edge(f, g), do: own_stack_edge(f, g)
+    fact forward_same.root("a", "a")
+
+    relation cut(func: symbol, callee: symbol)
+    fact cut("k", "sink")
+
+    instance forward_cut = Forward
+
+    rule forward_cut.edge(f, g) do
+      own_stack_edge(f, g)
+      not cut(f, g)
+    end
+
+    fact forward_cut.root("e", "e")
+
+    instance bounded = Bounded
+    rule bounded.edge(f, g), do: call_edge(f, g)
+    fact bounded.root("a", "a")
+    fact bounded.limit(1)
+
+    instance bounded_back = Bounded
+    rule bounded_back.edge(g, f), do: call_edge(f, g)
+    fact bounded_back.root("c", "c")
+    fact bounded_back.limit(1)
+
+    relation out(kind: symbol, f: symbol)
+    output out
+    rule out("call", f), do: call.reaches(f, "x")
+    rule out("same", f), do: same.reaches(f, "x")
+    rule out("intra", f), do: intra.reaches(f, "c")
+    rule out("call_set", f), do: call_set.reaches(f)
+    rule out("forward", f), do: forward.reaches("a", f)
+    rule out("forward_intra", f), do: forward_intra.reaches("a", f)
+    rule out("forward_set", f), do: forward_set.reaches(f)
+    rule out("forward_same", f), do: forward_same.reaches("a", f)
+    rule out("forward_cut", f), do: forward_cut.reaches("e", f)
+    rule out("bounded", f), do: bounded.reaches("a", f)
+    rule out("bounded_back", f), do: bounded_back.reaches("c", f)
+  end
+
+  @inputs %{
+    "call_edge" => [
+      ["a", "b"],
+      ["b", "c"],
+      ["c", "sink"],
+      ["k", "sink"],
+      ["e", "k"],
+      ["other", "c"],
+      ["r", "c"]
+    ],
+    "runs_elsewhere" => [["b", "c"]],
+    "function_def" => Enum.map(~w(a b c sink k e r), &[&1, "M"]) ++ [["other", "N"]]
+  }
+
+  setup_all do
+    {:ok, %{"out" => rows}} = Argus.FlowLog.solve(Herbrand.Link.link!(Rules), @inputs)
 
     {:ok,
      out:
@@ -96,7 +137,7 @@ defmodule Argus.DlComponentsTest do
        |> Map.new(fn {k, v} -> {k, Enum.sort(v)} end)}
   end
 
-  test "backward variants differ only in the step they take", %{out: out} do
+  test "backward walks differ only in the edge they follow", %{out: out} do
     # Callers of sink: c and k directly, b, other and r through c, a
     # through b, e through k.
     assert out["call"] == ~w(a b c e k other r)
@@ -109,16 +150,17 @@ defmodule Argus.DlComponentsTest do
     assert out["call_set"] == ~w(a b c e k other r)
   end
 
-  test "forward variants walk from the root", %{out: out} do
+  test "forward walks follow their edge from the root", %{out: out} do
     assert out["forward"] == ~w(a b c sink)
     assert out["forward_intra"] == ~w(a b c sink)
     assert out["forward_set"] == ~w(a b c sink)
-    # The edge into what the spawn runs, b -> c, is not followed (an
-    # instance that cuts nothing).
+    # The edge into what the spawn runs, b -> c, is not followed.
     assert out["forward_same"] == ~w(a b)
     # e's closure k runs in e's process; the instance cuts k -> sink.
     assert out["forward_cut"] == ~w(e k)
-    # One hop past the root.
+    # One hop past the root, and one hop back from it over the edge
+    # turned round.
     assert out["bounded"] == ~w(a b)
+    assert out["bounded_back"] == ~w(b c other r)
   end
 end

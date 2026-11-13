@@ -36,7 +36,8 @@ defmodule Argus.Rules.Clientlib.InitPhase do
 
   # init/1 functions that explicitly acknowledge startup before returning. Most GenServer
   # init callbacks instead acknowledge through their return.
-  instance ack_reach = SameProcessReachSet
+  instance ack_reach = BackwardSet
+  rule ack_reach.edge(f, g), do: own_stack_edge(f, g)
 
   rule ack_reach.seed(f), do: acked_edge(func: f)
 
@@ -49,11 +50,18 @@ defmodule Argus.Rules.Clientlib.InitPhase do
 
   # Walk forward from explicitly acknowledging init functions, excluding post-ack edges
   # and side paths. Other init functions retain their full reachable phase.
-  instance before_ack = ForwardSameProcessReachCut
+  relation before_ack_edge(func: symbol, callee: symbol), inline: true
+
+  rule before_ack_edge(f, g) do
+    own_stack_edge(f, g)
+    not acked_edge(f, g)
+    not side_call(f, g)
+  end
+
+  instance before_ack = Forward
+  rule before_ack.edge(f, g), do: before_ack_edge(f, g)
 
   rule before_ack.root(i, i), do: acks_in_init(i)
-  rule before_ack.cut(f, g), do: acked_edge(f, g)
-  rule before_ack.cut(f, g), do: side_call(f, g)
 
   @doc """
   `init` is a process module's init/1. The RPC at `site` runs on its
@@ -63,11 +71,10 @@ defmodule Argus.Rules.Clientlib.InitPhase do
   relation rpc_during_init(init: func_id, site: symbol)
 
   # Walk backward from startup waits through same-process calls before acknowledgement.
-  # Exclude side_call and acked_edge. Each instance seeds its own sites; startup's
+  # Exclude side_call and acked_edge (before_ack_edge). Each instance seeds its own sites; startup's
   # own_stack uses the same walk.
-  component OwnStackBeforeAck, extends: SameProcessReachCut do
-    rule cut(f, g), do: side_call(f, g)
-    rule cut(f, g), do: acked_edge(f, g)
+  component OwnStackBeforeAck, extends: Backward do
+    rule edge(f, g), do: before_ack_edge(f, g)
   end
 
   instance init_rpc_reach = OwnStackBeforeAck

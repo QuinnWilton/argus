@@ -48,9 +48,13 @@ defmodule Argus.Rules.Clientlib.Entries do
   """
   relation init_window_dependency(mod: symbol, to_mod: symbol, kind: symbol, witness: func_id)
 
-  instance init_window = ForwardCallReachCut
+  instance init_window = Forward
 
-  rule init_window.cut(f, g), do: side_call(f, g)
+  rule init_window.edge(f, g) do
+    call_edge(f, g)
+    not side_call(f, g)
+  end
+
   rule init_window.root(i, i), do: init_function(func: i)
 
   rule init_window_dependency(mod: mod, to_mod: to, kind: "cast", witness: i) do

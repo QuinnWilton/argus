@@ -6,8 +6,8 @@ defmodule Herbrand.SurfaceGateTest do
 
     * **Linked.** Each program's committed entry module links, and is
       lowered for FlowLog (`Herbrand.Pass`), to the IR its file of the
-      tree parses to, less the components nothing in the program
-      instantiates (the linker leaves those out), and FlowLog plans the
+      tree parses to (its instances made, since the rules read inline
+      relations), and FlowLog plans the
       program so linked and lowered, written as one file, as pinned.
     * **Printed.** Every file of the tree prints as a rule module, and
       the formatter leaves each as printed.
@@ -42,10 +42,12 @@ defmodule Herbrand.SurfaceGateTest do
   defp without_unused_components(program), do: Surface.without_unused_components(program)
 
   # A committed module's program as its file holds it: lowered for
-  # FlowLog, and without what only a rule module says.
+  # FlowLog with each statement where it came from (a linked program
+  # keeps that order, `Herbrand.Pass`), and without what only a rule
+  # module says.
   defp unmarked(module) do
-    with {:ok, linked} <- Link.link(module),
-         do: {:ok, Surface.unmarked(Pass.lower(linked, :flowlog))}
+    with {:ok, linked} <- Link.trace(module),
+         do: {:ok, Surface.unmarked(Pass.lower(linked, :flowlog).program)}
   end
 
   setup_all do
@@ -148,14 +150,19 @@ defmodule Herbrand.SurfaceGateTest do
     |> Enum.find({length(linked), length(expected)}, fn {one, other} -> one != other end)
   end
 
-  test "leaving out unused components is the only difference, and is one for most programs" do
-    pruned =
-      for {_name, path} <- programs() do
-        program = Parser.parse_file!(path).program
-        length(program.statements) - length(without_unused_components(program).statements)
-      end
+  # The rules read inline relations (the edges of clientlib/reach.dl),
+  # which are lowered in a program with its instances made: the tree
+  # holds every instance's relations where the instance is made, and no
+  # component is left for a file to hold.
+  test "no file of the tree holds a component or an instance" do
+    held =
+      for {name, path} <- programs(),
+          statement <- Parser.parse_file!(path).program.statements,
+          is_struct(statement, IR.Component) or is_struct(statement, IR.Init),
+          uniq: true,
+          do: name
 
-    assert Enum.count(pruned, &(&1 > 0)) > div(length(pruned), 2)
+    assert held == []
   end
 
   @tag :flowlog

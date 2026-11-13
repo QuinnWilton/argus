@@ -8,10 +8,10 @@ defmodule Mix.Tasks.Argus.Debug do
       mix argus.debug capture path/to/custom.dl tmp/custom --beam path/to/module.beam
       mix argus.debug relations tmp/shutdown
       mix argus.debug describe tmp/shutdown trap_exit
-      mix argus.debug solve tmp/shutdown --probe traps_elsewhere --probe enters_loop_of.reaches
+      mix argus.debug solve tmp/shutdown --probe traps_elsewhere --probe enters_loop_of__reaches
       mix argus.debug rows tmp/shutdown cleanup_defect --where kind=never_runs --limit 10
       mix argus.debug locate tmp/shutdown 'MyApp.Server:init/1#4'
-      mix argus.debug source tmp/shutdown SameProcessReach
+      mix argus.debug source tmp/shutdown enters_loop_of__reaches
       mix argus.debug explore tmp/shutdown
 
   `capture` compiles the current Mix project and accepts repeated `--beam`,

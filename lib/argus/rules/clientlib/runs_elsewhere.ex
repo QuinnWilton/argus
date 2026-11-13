@@ -183,4 +183,42 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
 
   rule task_collect(w), do: task_wait(w)
   fact task_collect("shutdown")
+
+  # ── The edges a walk follows (reach.dl) ──────────────────────────────
+  #
+  # Each is inline: a walk over one reads the relations below directly, and
+  # none is a relation of its own.
+
+  @doc """
+  `func` runs `callee` on its own stack: a call, closure or fun-reference edge that
+  does not leave the process (runs_elsewhere).
+  """
+  relation own_stack_edge(func: symbol, callee: symbol), inline: true
+
+  rule own_stack_edge(f, g) do
+    call_edge(f, g)
+    not runs_elsewhere(f, g)
+  end
+
+  @doc "A call-graph edge between two functions of one module."
+  relation same_module_edge(func: symbol, callee: symbol), inline: true
+
+  rule same_module_edge(f, g) do
+    call_edge(f, g)
+    function_def(func: f, mod: m)
+    function_def(func: g, mod: m)
+  end
+
+  @doc """
+  `own_stack_edge` inside one module: a server's own stack, without the closures it
+  hands to tasks, spawns or registrars, whose receives and monitors belong to other
+  execution contexts.
+  """
+  relation same_module_own_stack_edge(func: symbol, callee: symbol), inline: true
+
+  rule same_module_own_stack_edge(f, g) do
+    own_stack_edge(f, g)
+    function_def(func: f, mod: m)
+    function_def(func: g, mod: m)
+  end
 end

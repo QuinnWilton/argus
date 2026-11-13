@@ -62,7 +62,8 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
   end
 
   # What reaches a function that stops a process.
-  instance stop_reach = CallReach
+  instance stop_reach = Backward
+  rule stop_reach.edge(f, g), do: call_edge(f, g)
 
   rule stop_reach.seed(f, f), do: stops_process(func: f)
 

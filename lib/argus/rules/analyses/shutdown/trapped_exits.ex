@@ -77,7 +77,8 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   end
 
   # Functions whose own stack may make a link.
-  instance link_below = SameProcessReachSet
+  instance link_below = BackwardSet
+  rule link_below.edge(f, g), do: own_stack_edge(f, g)
 
   rule link_below.seed(f), do: may_link(f)
 
@@ -170,13 +171,18 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
 
   # Find loops reached on the same stack after trapping setup, including loops in spawned
   # entry functions.
-  instance trap_loop_caller = SameProcessReach
+  instance trap_loop_caller = Backward
+  rule trap_loop_caller.edge(f, g), do: own_stack_edge(f, g)
 
   rule trap_loop_caller.seed(f, f), do: trap_loop_candidate(f)
 
-  instance trap_loop = ForwardSameProcessReachCut
+  instance trap_loop = Forward
 
-  rule trap_loop.cut(f, g), do: side_call(f, g)
+  rule trap_loop.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
+
   rule trap_loop.root(f, f), do: trap_loop_candidate(f)
 
   rule trap_loop.root(f, r) do

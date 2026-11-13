@@ -228,7 +228,8 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   end
 
   # What terminate/2 reaches within three calls, whatever its reason.
-  instance teardown_reach = ForwardBoundedCallReach
+  instance teardown_reach = Bounded
+  rule teardown_reach.edge(f, g), do: call_edge(f, g)
 
   rule teardown_reach.root(func, func), do: terminate_callback(func: func)
   fact teardown_reach.limit(3)

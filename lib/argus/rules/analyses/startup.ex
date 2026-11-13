@@ -468,9 +468,12 @@ defmodule Argus.Rules.Analyses.Startup do
     sync_call_site(id: site, caller_func: h, timeout_ms: -1)
   end
 
-  instance infinite_call_reach = SameProcessReachCut
+  instance infinite_call_reach = Backward
 
-  rule infinite_call_reach.cut(f, g), do: side_call(f, g)
+  rule infinite_call_reach.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
 
   rule infinite_call_reach.seed(g, site) do
     sync_call_site(id: site, caller_func: g, timeout_ms: -1)
@@ -759,9 +762,12 @@ defmodule Argus.Rules.Analyses.Startup do
 
   rule connects_in_process(f, api), do: connect_reach.reaches(f, api)
 
-  instance connect_reach = SameProcessReachCut
+  instance connect_reach = Backward
 
-  rule connect_reach.cut(f, g), do: side_call(f, g)
+  rule connect_reach.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
 
   rule connect_reach.seed(f, api) do
     impure_call(caller: f, api: api, category: "network")
@@ -1203,9 +1209,12 @@ defmodule Argus.Rules.Analyses.Startup do
     supervisor_management_call(id: call, func: g, api: api, operation: op, target: sup)
   end
 
-  instance after_ack = ForwardSameProcessReachCut
+  instance after_ack = Forward
 
-  rule after_ack.cut(f, g), do: side_call(f, g)
+  rule after_ack.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
 
   rule after_ack.root(i, g) do
     before_ack.reaches(i, f)
@@ -1493,7 +1502,8 @@ defmodule Argus.Rules.Analyses.Startup do
   rule writes_shared_state(callee), do: config_write_api(callee)
   rule writes_shared_state(callee), do: config_reach.reaches(callee)
 
-  instance config_reach = CallReachSet
+  instance config_reach = BackwardSet
+  rule config_reach.edge(f, g), do: call_edge(f, g)
 
   rule config_reach.seed(f), do: config_writer(f)
 

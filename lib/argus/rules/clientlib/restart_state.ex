@@ -114,7 +114,8 @@ defmodule Argus.Rules.Clientlib.RestartState do
 
   # What a handler's call enters: the helpers of the handler's module, on
   # its stack.
-  instance handler_reach = ForwardIntraModuleSameProcessReach
+  instance handler_reach = Forward
+  rule handler_reach.edge(f, g), do: same_module_own_stack_edge(f, g)
 
   rule handler_reach.root(c, g) do
     request_handler(handler: h)

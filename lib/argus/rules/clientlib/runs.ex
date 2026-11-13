@@ -454,7 +454,8 @@ defmodule Argus.Rules.Clientlib.Runs do
   # ── Where each producer runs ─────────────────────────────────────────
   #
   # The functions that reach a producer on their own stack.
-  instance message_reach = SameProcessReach
+  instance message_reach = Backward
+  rule message_reach.edge(f, g), do: own_stack_edge(f, g)
 
   rule message_reach.seed(p, p), do: self_message(func: p)
   rule message_reach.seed(p, p), do: repeated_message(func: p)
@@ -619,7 +620,8 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   rule opaque_call(f), do: protocol_dispatch(caller: f)
 
-  instance opaque_reach = SameProcessReachSet
+  instance opaque_reach = BackwardSet
+  rule opaque_reach.edge(f, g), do: own_stack_edge(f, g)
 
   rule opaque_reach.seed(f), do: opaque_call(f)
 
@@ -962,9 +964,12 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   # A start callback's own steps are on its walk already; rooting them
   # too keeps once_code what the steps reach.
-  instance once_reach = ForwardSameProcessReachCut
+  instance once_reach = Forward
 
-  rule once_reach.cut(f, g), do: side_call(f, g)
+  rule once_reach.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+  end
 
   rule once_reach.root(m, s) do
     start_callback(m, s)
@@ -1029,23 +1034,22 @@ defmodule Argus.Rules.Clientlib.Runs do
   end
 
   # A receive loop's way back to itself, on its own stack.
-  instance loop_back = SameProcessReach
+  instance loop_back = Backward
+  rule loop_back.edge(f, g), do: own_stack_edge(f, g)
 
   rule loop_back.seed(f, f), do: receives(f)
 
   # Reach from repeatable roots and clause sites not proven once-only. Do not enter
   # another clause function through ordinary call propagation; classify its clauses from
   # their message producers.
-  instance again_reach = ForwardSameProcessReachSetCut
+  instance again_reach = ForwardSet
 
-  rule again_reach.cut(f, g), do: side_call(f, g)
-
-  rule again_reach.cut(f, g) do
-    call_edge(f, g)
-    clause_fn(func: g)
+  rule again_reach.edge(f, g) do
+    own_stack_edge(f, g)
+    not side_call(f, g)
+    not gated_edge(f, g)
+    not clause_fn(func: g)
   end
-
-  rule again_reach.cut(f, g), do: gated_edge(f, g)
 
   rule again_reach.root(f) do
     again_root(func: f)

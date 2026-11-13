@@ -4,7 +4,7 @@
 #
 # The rules are an Elixir module (`Herbrand.Rules`), as argus's own are
 # under `lib/argus/rules/`. The script links the module with what it
-# includes, writes the program as the FlowLog text an engine reads, and
+# includes, lowers it, writes the program as the FlowLog text an engine reads, and
 # solves it over the facts in `reachability/`.
 
 defmodule Argus.Examples.Reachability do
@@ -40,9 +40,25 @@ defmodule Argus.Examples.Reachability do
   # `component` defines reusable relations and rules; `instance` creates
   # an instance. Backward seed(func, target) finds callers of that
   # function. Each instance has its own seed and reaches relations.
-  instance calls = CallReach
-  instance own = SameProcessReach
-  instance held = HoldingReach
+  instance calls = Backward
+  instance own = Backward
+  instance held = Backward
+
+  # Each walk follows the edge its instance names. An edge is an inline
+  # relation: its rule is written into the walk, and it is no relation of
+  # the solved program. argus's own analyses read these two from
+  # clientlib/runs_elsewhere.dl and clientlib/staged_processes.dl.
+  relation own_stack_edge(func: symbol, callee: symbol), inline: true
+
+  rule own_stack_edge(f, g) do
+    call_edge(f, g)
+    not runs_elsewhere(f, g)
+  end
+
+  rule calls.edge(f, g), do: call_edge(f, g)
+  rule own.edge(f, g), do: own_stack_edge(f, g)
+  rule held.edge(f, g), do: own_stack_edge(f, g)
+  rule held.edge(f, g), do: awaits_task(func: f, runs: g)
   rule calls.seed(f, t), do: asked(f, t)
   rule own.seed(f, t), do: asked(f, t)
   rule held.seed(f, t), do: asked(f, t)
@@ -55,7 +71,8 @@ defmodule Argus.Examples.Reachability do
 
   # Forward root(root_identity, first_function) enumerates reached functions.
   # The root reaches itself.
-  instance forward = ForwardCallReach
+  instance forward = Forward
+  rule forward.edge(f, g), do: call_edge(f, g)
   fact forward.root("entry", "entry")
 
   # An instance's relation is read through a relation of the program's own.
@@ -70,7 +87,11 @@ File.mkdir_p!(out)
 # Linking splices the included modules in and puts every named argument
 # at its field's position; a rule that does not resolve fails here, at
 # its own line.
-program = Herbrand.Link.link!(Argus.Examples.Reachability)
+# Lowering writes what FlowLog's text has no words for: here the inline
+# edges, written into the walks that read them.
+program =
+  Argus.Examples.Reachability |> Herbrand.Link.link!() |> Herbrand.Pass.lower(:flowlog)
+
 path = Path.join(out, "reachability.dl")
 File.write!(path, Herbrand.FlowLog.Emit.emit(program))
 

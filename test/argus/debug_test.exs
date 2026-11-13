@@ -54,7 +54,7 @@ defmodule Argus.DebugTest do
 
     root =
       Debug.capture!(modules, :shutdown, Path.join(tmp, "bundle"),
-        probes: ["traps_elsewhere", "enters_own_loop", "enters_loop_of.reaches"]
+        probes: ["traps_elsewhere", "enters_own_loop", "enters_loop_of__reaches"]
       )
 
     assert {:ok, expected} = Memo.analyze(modules, :shutdown)
@@ -85,11 +85,15 @@ defmodule Argus.DebugTest do
     assert [
              "Argus.Test.Fixtures.LeaksBesideAnotherLoop:run_other/1",
              "Argus.Test.Fixtures.OtherLoop"
-           ] in Debug.rows!(root, "enters_loop_of.reaches").rows
+           ] in Debug.rows!(root, "enters_loop_of__reaches").rows
 
-    description = Debug.describe!(root, "enters_loop_of.reaches")
+    description = Debug.describe!(root, "enters_loop_of__reaches")
     assert Enum.map(description.fields, & &1["name"]) == ["func", "target"]
-    assert Enum.any?(description.sources, &String.contains?(&1.text, ".comp SameProcessReach"))
+
+    assert Enum.any?(
+             description.sources,
+             &String.contains?(&1.text, ".decl enters_loop_of__reaches")
+           )
 
     assert Enum.any?(
              Debug.describe!(root, "ignored_error_result").producers,
