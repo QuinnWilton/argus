@@ -141,7 +141,23 @@ defmodule Argus.FindingHeadsTest do
     |> sources(Argus.Dl.root(), MapSet.new())
     |> Enum.map(&heads_in/1)
     |> Enum.reduce(%{}, &Map.merge(&2, &1, fn _k, a, b -> a ++ b end))
+    |> written()
     |> Map.new(fn {name, shapes} -> {name, Enum.uniq(shapes)} end)
+  end
+
+  # A relation with a preference is written out as one relation a tier
+  # (`name__tier0`, `Herbrand.Pass.Prefer`), which hold the heads its
+  # rules wrote, and the relation itself only copies their rows through
+  # variables. The shapes of its rows are the tiers' heads.
+  defp written(heads) do
+    tiers =
+      for {name, shapes} <- heads,
+          [_, relation] <- [Regex.run(~r/^(.+)__tier[0-9]+$/, name)],
+          reduce: %{} do
+        acc -> Map.update(acc, relation, shapes, &(&1 ++ shapes))
+      end
+
+    Map.merge(heads, tiers)
   end
 
   defp sources(relative, dir, seen) do
