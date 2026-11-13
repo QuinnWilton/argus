@@ -840,10 +840,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # passes (Argus.Rules.Clientlib.Passes): a parameter is handed on by a
   # call, which runs in the caller's process.
-  rule passes(g, j) do
-    return_var(g, "result", c)
-    call_result_var(c, g, h)
-    passes(h, i)
+  rule handed_parameter(site: c, caller: g, callee: h, pos: i, param: j) do
     call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", var_kind: "param", var: j)
   end
 

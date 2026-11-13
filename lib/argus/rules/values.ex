@@ -246,10 +246,7 @@ defmodule Argus.Rules.Values do
 
   # passes (Argus.Rules.Clientlib.Passes): a parameter is handed on by
   # anything `hands` holds, an entry a start runs included.
-  rule passes(g, k) do
-    return_var(g, "result", c)
-    call_result_var(c, g, h)
-    passes(h, i)
+  rule handed_parameter(site: c, caller: g, callee: h, pos: i, param: k) do
     hands(site: c, caller: g, callee: h, pos: i, var_kind: "param", var: k)
   end
 

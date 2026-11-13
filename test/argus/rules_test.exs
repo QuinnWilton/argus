@@ -124,7 +124,7 @@ defmodule Argus.RulesTest do
       end
     end
 
-    test "holds a second file only for a module of shared declarations" do
+    test "holds a second file only for shared declarations and a rule written out a stage" do
       own = MapSet.new(Argus.Rules.modules(), &Argus.Rules.path/1)
 
       twice =
@@ -136,10 +136,15 @@ defmodule Argus.RulesTest do
       # A declaration module is a derived relation's in its stage's
       # programs and an input's in every other: two texts. Nothing that
       # includes one is included by both kinds of program, so no other
-      # module has two.
+      # module has two for that reason.
       assert [_ | _] = twice
 
-      for module <- twice do
+      # `passes` is stepped through a callee by one rule that reads an
+      # inline relation each stage gives its own rule (handed_parameter),
+      # so the rule is written out once for each stage.
+      assert Argus.Rules.Clientlib.Passes in twice
+
+      for module <- twice -- [Argus.Rules.Clientlib.Passes] do
         assert ["Argus", "Rules", "Staged", _] = Module.split(module)
         assert Enum.all?(module.__herbrand__(:ir).statements, &match?(%{shared: true}, &1))
       end
