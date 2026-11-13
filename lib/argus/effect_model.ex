@@ -55,17 +55,7 @@ defmodule Argus.EffectModel do
   effects — a function that raises still computes a value or fails and
   leaves nothing behind.
   """
-  # The tables, by relation: each fact's columns as a list.
-  tables =
-    Argus.Rules.Clientlib.EffectTables.__herbrand__(:ir).statements
-    |> Enum.flat_map(fn
-      %Herbrand.IR.Fact{relation: relation, args: args} ->
-        [{relation, Enum.map(args, & &1.value)}]
-
-      _other ->
-        []
-    end)
-    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  tables = Argus.Tables.rows(Argus.Rules.Clientlib.EffectTables)
 
   @impure_modules Map.new(tables["impure_module"], fn [mod, category] ->
                     {mod, String.to_atom(category)}

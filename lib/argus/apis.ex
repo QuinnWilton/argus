@@ -13,30 +13,8 @@ defmodule Argus.Apis do
 
   alias Argus.Extractor.CallSites
 
-  # The tables, by relation: each fact's columns as a list.
-  table =
-    Argus.Rules.Clientlib.ApiTables.__herbrand__(:ir).statements
-    |> Enum.flat_map(fn
-      %Herbrand.IR.Fact{relation: relation, args: args} ->
-        [{relation, Enum.map(args, & &1.value)}]
-
-      _other ->
-        []
-    end)
-    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
-
-  # A module as the tables spell it, `inspect/1`'s way, read back.
-  module = fn
-    ":" <> erlang -> String.to_atom(erlang)
-    elixir -> Module.concat([elixir])
-  end
-
-  # A row's call as a pattern over `{module, function, arity}`: an
-  # arity of -1 is every arity.
-  pattern = fn [mod, name, arity | _columns] ->
-    arity = if arity == -1, do: quote(do: _), else: arity
-    quote(do: {unquote(module.(mod)), unquote(String.to_atom(name)), unquote(arity)})
-  end
+  table = Argus.Tables.rows(Argus.Rules.Clientlib.ApiTables)
+  pattern = &Argus.Tables.call_pattern/1
 
   atom_sinks = Enum.map(table["atom_creation_api"], pattern)
   decoders = Enum.map(table["deserialization_api"], pattern)

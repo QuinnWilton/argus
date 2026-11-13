@@ -1,0 +1,67 @@
+defmodule Argus.Tables do
+  @moduledoc """
+  A table of the rules as host code reads it: the facts a rule module
+  states, by relation.
+
+  What argus knows by name (which call is a sink, which starts a
+  process, what a call does to the world) is stated once, as facts of
+  relations the rules join and a package extends. Host code that walks
+  bytecode asks the same questions of one call at a time, so its
+  predicates are generated from those facts when argus is compiled
+  (`Argus.Apis`, `Argus.EffectModel`): a module reads a table here, in
+  its body, and defines a clause for each row.
+
+  A fact a package adds reaches the rules and not these clauses, which
+  are argus's own compiled code.
+  """
+
+  @typedoc "A fact's columns, in the order its relation declares them."
+  @type row :: [String.t() | integer()]
+
+  @doc """
+  The facts `module` states, by relation: each fact's columns as a list,
+  in the order the module states them.
+  """
+  @spec rows(module()) :: %{String.t() => [row()]}
+  def rows(module) when is_atom(module) do
+    module.__herbrand__(:ir).statements
+    |> Enum.flat_map(fn
+      %Herbrand.IR.Fact{relation: relation, args: args} ->
+        [{relation, Enum.map(args, & &1.value)}]
+
+      _other ->
+        []
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
+  @doc """
+  The module a table names, read back from how `inspect/1` spells it and
+  every fact column holds it.
+
+      iex> Argus.Tables.module(":gen_server")
+      :gen_server
+
+      iex> Argus.Tables.module("Task.Supervisor")
+      Task.Supervisor
+  """
+  @spec module(String.t()) :: module()
+  def module(":" <> erlang), do: String.to_atom(erlang)
+  def module(elixir) when is_binary(elixir), do: Module.concat([elixir])
+
+  @doc """
+  The call a row names in its first three columns (module, function,
+  arity) as a quoted pattern over `{module, function, arity}`: an arity
+  of -1 is every arity.
+  """
+  @spec call_pattern(row()) :: Macro.t()
+  def call_pattern([mod, name, arity | _columns]) do
+    arity = if arity == -1, do: quote(do: _), else: arity
+    quote(do: {unquote(module(mod)), unquote(String.to_atom(name)), unquote(arity)})
+  end
+
+  @doc "The call a row names in its first three columns, as a value: no row of every arity."
+  @spec call(row()) :: mfa()
+  def call([mod, name, arity | _columns]) when is_integer(arity) and arity >= 0,
+    do: {module(mod), String.to_atom(name), arity}
+end
