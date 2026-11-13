@@ -128,30 +128,19 @@ defmodule Argus.Rules.PointsTo do
   output call_site_target, file: "call_site_target.facts"
   output self_call, file: "self_call.facts"
 
-  @doc """
-  The calls, casts and sends, and apart from them the exit signals,
-  monitors and links, which only signals.dl reads. Written to
-  `process_call.facts`: an analysis reads these rows as `process_call`
-  (`Argus.Rules.Staged.PointsTo` says why the name differs here).
-  """
-  relation staged_process_call(
-             func: func_id,
-             anchor: instr_id,
-             site: instr_id,
-             api_kind: symbol,
-             process: symbol
-           )
-
-  rule staged_process_call(func: f, anchor: a, site: id, api_kind: kind, process: p) do
-    process_call(func: f, anchor: a, site: id, api_kind: kind, process: p)
+  # process_call and process_signal: the stage resolves every use of a pid
+  # in one relation (pid_target) and publishes it in two, the calls, casts
+  # and sends apart from the exit signals, monitors and links, which only
+  # signals.dl reads.
+  rule process_call(func: f, anchor: a, site: id, api_kind: kind, process: p) do
+    pid_target(func: f, anchor: a, site: id, kind: kind, process: p)
     process_call_var(id: id, api_kind: kind)
   end
 
-  output staged_process_call, file: "process_call.facts"
+  output process_call, file: "process_call.facts"
 
-  # process_signal.
   rule process_signal(func: f, anchor: a, site: id, signal: kind, process: p) do
-    process_call(func: f, anchor: a, site: id, api_kind: kind, process: p)
+    pid_target(func: f, anchor: a, site: id, kind: kind, process: p)
     process_signal_var(id: id, signal: kind)
   end
 

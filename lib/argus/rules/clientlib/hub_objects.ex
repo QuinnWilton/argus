@@ -879,7 +879,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   end
 
   @doc """
-  What a use may reach: process_call's rules, read through the
+  What a use may reach: pid_target's rules, read through the
   field-insensitive pass.
   """
   relation field_insensitive_process_use(
@@ -1043,7 +1043,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   end
 
   # A hub object's targets and names are the field-insensitive pass's.
-  rule process_call(func: f, anchor: a, site: id, api_kind: kind, process: p) do
+  rule pid_target(func: f, anchor: a, site: id, kind: kind, process: p) do
     field_insensitive_process_use(func: f, anchor: a, site: id, api_kind: kind, process: p)
     hub_object(p)
   end

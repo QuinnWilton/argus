@@ -13,17 +13,17 @@ defmodule Argus.Rules.Staged.PointsTo do
   `Argus.Rules.Clientlib.Sends` and `Argus.Rules.Clientlib.Signals`
   extend those without recomputing the fixpoint.
 
-  ## process_call
+  ## process_call and process_signal
 
-  `process_call` is one relation with two extents. In the stage it is
-  every use of a pid: a call, cast, send, exit, monitor, link or unlink.
-  The stage writes it in two parts: the calls, casts and sends, which it
-  derives as `staged_process_call` and writes to `process_call.facts`,
-  and the signals, as `process_signal`. An analysis therefore reads
-  `process_call` holding the calls, casts and sends alone, and one that
-  asks about signals includes `Argus.Rules.Clientlib.Signals`, whose
-  rule adds `process_signal`'s rows back (`extends_input: true`).
-  FlowLog prunes `process_signal` from an analysis that does not.
+  The stage resolves every use of a pid (a call, cast, send, exit,
+  monitor, link or unlink) in one relation, `pid_target`
+  (`Argus.Rules.Clientlib.PidUse`), and publishes it in two:
+  `process_call`, the calls, casts and sends, and `process_signal`, the
+  signals. Each holds the same rows in the stage and in an analysis. An
+  analysis that asks about every use reads `pid_target` again, which
+  `Argus.Rules.Clientlib.StagedProcesses` derives from `process_call`
+  and `Argus.Rules.Clientlib.Signals` from `process_signal`. FlowLog
+  prunes `process_signal` from an analysis that does not include it.
   """
 
   use Herbrand.Rules
@@ -62,10 +62,6 @@ defmodule Argus.Rules.Staged.PointsTo do
   A use of a pid targeting proc: `func` calls, casts or sends info to proc at
   `site`, directly or through a PID-receiving helper. `site` is the actual use;
   `anchor` is func's call into the helper, or the site itself.
-
-  In the stage, an exit, monitor, link or unlink is one too. The stage exports
-  calls/casts/sends as process_call and signals as process_signal, staged
-  separately; signals.dl combines them (see the module's note).
   """
   relation process_call(
              func: func_id,

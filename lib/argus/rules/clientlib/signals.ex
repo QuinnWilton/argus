@@ -1,8 +1,8 @@
 defmodule Argus.Rules.Clientlib.Signals do
   @moduledoc """
   Signal targets resolved by the points-to stage, including caller-specific helper
-  parameters. Rejoin staged process_signal with call/use views here so call-only
-  consumers need not read signals. Requires imports.dl and otp.dl.
+  parameters. Rejoin staged process_signal with the use views (pid_use, pid_target)
+  here so call-only consumers need not read signals. Requires imports.dl and otp.dl.
   """
 
   use Herbrand.Rules
@@ -15,11 +15,9 @@ defmodule Argus.Rules.Clientlib.Signals do
   include Argus.Rules.Staged.PointsTo
 
   # The stage publishes the calls, casts and sends as process_call and
-  # the signals apart (Argus.Rules.Staged.PointsTo). An analysis that asks
-  # about signals reads both as one relation again, so this rule adds to
-  # an input on purpose.
-  rule process_call(func: f, anchor: a, site: id, api_kind: signal, process: p),
-    extends_input: true do
+  # the signals apart (Argus.Rules.Staged.PointsTo). A rule that asks
+  # about every use of a pid reads both as pid_target.
+  rule pid_target(func: f, anchor: a, site: id, kind: signal, process: p) do
     process_signal(func: f, anchor: a, site: id, signal: signal, process: p)
   end
 

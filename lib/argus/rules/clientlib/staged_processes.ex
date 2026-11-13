@@ -30,7 +30,12 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
 
   # ── Derived here, over the staged rows ─────────────────────────────
 
-  @doc "`func` calls or casts to `proc`, itself or through a helper."
+  # pid_target, for a rule that asks about every kind of use.
+  rule pid_target(func: f, anchor: a, site: id, kind: kind, process: p) do
+    process_call(func: f, anchor: a, site: id, api_kind: kind, process: p)
+  end
+
+  @doc "`func` calls, casts or sends to `proc`, itself or through a helper."
   relation call_target(func: func_id, api_kind: symbol, process: symbol)
 
   rule call_target(f, kind, p), do: process_call(func: f, api_kind: kind, process: p)

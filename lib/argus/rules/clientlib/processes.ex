@@ -1224,10 +1224,11 @@ defmodule Argus.Rules.Clientlib.Processes do
     reads_field(o, sel, x)
   end
 
-  # process_call: here, every use of a pid, signals among them.
+  # pid_target (Argus.Rules.Clientlib.PidUse): every use of a pid, signals
+  # among them, resolved in the stage's fixpoint.
 
   # A target `func` resolves itself.
-  rule process_call(func: f, anchor: id, site: id, api_kind: kind, process: p) do
+  rule pid_target(func: f, anchor: id, site: id, kind: kind, process: p) do
     pid_use(id: id, func: f, kind: kind, var_kind: sk, var: s)
     sk != "param"
     sk != "load"
@@ -1235,7 +1236,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     process(p)
   end
 
-  rule process_call(func: f, anchor: id, site: id, api_kind: kind, process: p) do
+  rule pid_target(func: f, anchor: id, site: id, kind: kind, process: p) do
     pid_use(id: id, func: f, kind: kind, var_kind: "load", var: l)
     not param_load(f, l)
     var_points_to(func: f, var_kind: "load", var: l, object: p)
@@ -1243,7 +1244,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   # A field read from a source other than a parameter.
-  rule process_call(func: f, anchor: id, site: id, api_kind: kind, process: p) do
+  rule pid_target(func: f, anchor: id, site: id, kind: kind, process: p) do
     pid_use(id: id, func: f, kind: kind, var_kind: "load", var: l)
     field_load(func: f, load: l, var_kind: bk)
     bk != "param"
@@ -1253,13 +1254,13 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   # An entry's own parameter, or a field of it.
-  rule process_call(func: f, anchor: id, site: id, api_kind: kind, process: p) do
+  rule pid_target(func: f, anchor: id, site: id, kind: kind, process: p) do
     pid_use(id: id, func: f, kind: kind, var_kind: "param", var: k)
     entry_points_to(f, k, p)
     process(p)
   end
 
-  rule process_call(func: f, anchor: id, site: id, api_kind: kind, process: p) do
+  rule pid_target(func: f, anchor: id, site: id, kind: kind, process: p) do
     pid_use(id: id, func: f, kind: kind, var_kind: "load", var: l)
     field_load(func: f, load: l, field: sel, var_kind: "param", var: k)
     entry_points_to(f, k, o)
@@ -1269,7 +1270,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   # A helper's parameter, resolved at the caller that knows the pid.
-  rule process_call(func: f, anchor: a, site: id, api_kind: kind, process: p) do
+  rule pid_target(func: f, anchor: a, site: id, kind: kind, process: p) do
     call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", var_kind: sk, var: s)
     sk != "param"
     targets_param(func: g, pos: k, api_kind: kind, site: id)
@@ -1277,7 +1278,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     process(p)
   end
 
-  rule process_call(func: f, anchor: a, site: id, api_kind: kind, process: p) do
+  rule pid_target(func: f, anchor: a, site: id, kind: kind, process: p) do
     call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", var_kind: "param", var: j)
     targets_param(func: g, pos: k, api_kind: kind, site: id)
     entry_points_to(f, j, p)
@@ -1285,7 +1286,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   # A helper reading a field of its parameter: the caller's term's field.
-  rule process_call(func: f, anchor: a, site: id, api_kind: kind, process: p) do
+  rule pid_target(func: f, anchor: a, site: id, kind: kind, process: p) do
     call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", var_kind: sk, var: s)
     sk != "param"
     targets_field(func: g, pos: k, field: sel, api_kind: kind, site: id)
@@ -1293,7 +1294,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     process(p)
   end
 
-  rule process_call(func: f, anchor: a, site: id, api_kind: kind, process: p) do
+  rule pid_target(func: f, anchor: a, site: id, kind: kind, process: p) do
     call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", var_kind: "param", var: j)
     targets_field(func: g, pos: k, field: sel, api_kind: kind, site: id)
     entry_points_to(f, j, o)
@@ -1303,7 +1304,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # call_site_target.
   rule call_site_target(id: id, func: g, api_kind: kind, process: p) do
-    process_call(site: id, api_kind: kind, process: p)
+    pid_target(site: id, kind: kind, process: p)
     process_call_var(id: id, func: g, api_kind: kind)
   end
 
