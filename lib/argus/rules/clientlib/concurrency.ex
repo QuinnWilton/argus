@@ -20,8 +20,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   component RunsConcurrently do
     relation seed(func: func_id)
 
-    instance walk = Backward
-    rule walk.edge(f, g), do: own_stack_edge(f, g)
+    instance walk = Backward, edge: own_stack_edge
     rule walk.seed(t, t), do: seed(t)
 
     @doc """

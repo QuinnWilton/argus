@@ -839,8 +839,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule collects_a_task(func), do: await_reach.reaches(func)
 
-  instance await_reach = BackwardSet
-  rule await_reach.edge(f, g), do: call_edge(f, g)
+  instance await_reach = BackwardSet, edge: call_edge
 
   rule await_reach.seed(func) do
     remote_call(caller: func, mod: "Task", func: w)
@@ -1435,14 +1434,12 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # A repeatable root reaches a dropped-reference monitor without a state-dependent call
   # guarding it. Repeated registration of the same process can add monitors. Whether the
   # protocol actually repeats the pid is unknown, so this is informational.
-  instance unasked = BackwardUnguardedSameProcess
+  instance unasked = BackwardUnguardedSameProcess, guarded: state_decided
 
   rule unasked.seed(f, s) do
     monitor_ref_dropped(s, f)
     not state_decided(s)
   end
-
-  rule unasked.guarded(c), do: state_decided(c)
 
   # A call in a clause that runs once is no way from code that runs again
   # (once_site, runs.dl).
@@ -2934,8 +2931,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     port_handoff.reaches(owner)
   end
 
-  instance port_handoff = BackwardSet
-  rule port_handoff.edge(f, g), do: own_stack_edge(f, g)
+  instance port_handoff = BackwardSet, edge: own_stack_edge
 
   rule port_handoff.seed(f) do
     remote_call(caller: f, mod: ":erlang", func: "port_connect", arity: 2)
@@ -2984,8 +2980,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     socket_handoff.reaches(owner)
   end
 
-  instance socket_handoff = BackwardSet
-  rule socket_handoff.edge(f, g), do: own_stack_edge(f, g)
+  instance socket_handoff = BackwardSet, edge: own_stack_edge
 
   rule socket_handoff.seed(f) do
     remote_call(caller: f, mod: ":gen_tcp", func: "controlling_process", arity: 2)
@@ -3978,8 +3973,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule reached_every_run(e, id), do: repeat_reach.reaches(e, id)
 
-  instance subscription_reach = Backward
-  rule subscription_reach.edge(f, g), do: own_stack_edge(f, g)
+  instance subscription_reach = Backward, edge: own_stack_edge
 
   rule subscription_reach.seed(f, id), do: subscription_call(site: id, func: f)
 

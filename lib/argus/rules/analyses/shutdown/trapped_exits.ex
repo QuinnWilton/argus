@@ -77,10 +77,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   end
 
   # Functions whose own stack may make a link.
-  instance link_below = BackwardSet
-  rule link_below.edge(f, g), do: own_stack_edge(f, g)
-
-  rule link_below.seed(f), do: may_link(f)
+  instance link_below = BackwardSet, edge: own_stack_edge, seed: may_link
 
   @doc """
   `func` makes a call that may link its caller: a link, a start or spawn with `link` in
@@ -171,8 +168,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
 
   # Find loops reached on the same stack after trapping setup, including loops in spawned
   # entry functions.
-  instance trap_loop_caller = Backward
-  rule trap_loop_caller.edge(f, g), do: own_stack_edge(f, g)
+  instance trap_loop_caller = Backward, edge: own_stack_edge
 
   rule trap_loop_caller.seed(f, f), do: trap_loop_candidate(f)
 

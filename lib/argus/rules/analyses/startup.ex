@@ -1508,10 +1508,7 @@ defmodule Argus.Rules.Analyses.Startup do
   rule writes_shared_state(callee), do: config_write_api(callee)
   rule writes_shared_state(callee), do: config_reach.reaches(callee)
 
-  instance config_reach = BackwardSet
-  rule config_reach.edge(f, g), do: call_edge(f, g)
-
-  rule config_reach.seed(f), do: config_writer(f)
+  instance config_reach = BackwardSet, edge: call_edge, seed: config_writer
 
   relation post_start_initialization(
              func: func_id,

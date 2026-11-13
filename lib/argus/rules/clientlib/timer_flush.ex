@@ -106,9 +106,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
     not waits_for_other(id)
   end
 
-  instance after_cancel_timer = RunsAfter
-
-  rule after_cancel_timer.asked(cancel), do: cancels_timer(cancel)
+  instance after_cancel_timer = RunsAfter, asked: cancels_timer
 
   # Prerequisites: include clientlib/imports.dl (for the staged values), otp.dl and
   # order.dl (RunsAfter) before this file.

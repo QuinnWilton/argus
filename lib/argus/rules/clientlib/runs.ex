@@ -454,8 +454,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   # ── Where each producer runs ─────────────────────────────────────────
   #
   # The functions that reach a producer on their own stack.
-  instance message_reach = Backward
-  rule message_reach.edge(f, g), do: own_stack_edge(f, g)
+  instance message_reach = Backward, edge: own_stack_edge
 
   rule message_reach.seed(p, p), do: self_message(func: p)
   rule message_reach.seed(p, p), do: repeated_message(func: p)
@@ -620,10 +619,7 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   rule opaque_call(f), do: protocol_dispatch(caller: f)
 
-  instance opaque_reach = BackwardSet
-  rule opaque_reach.edge(f, g), do: own_stack_edge(f, g)
-
-  rule opaque_reach.seed(f), do: opaque_call(f)
+  instance opaque_reach = BackwardSet, edge: own_stack_edge, seed: opaque_call
 
   relation opaque_stack(mod: symbol)
 
@@ -1034,8 +1030,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   end
 
   # A receive loop's way back to itself, on its own stack.
-  instance loop_back = Backward
-  rule loop_back.edge(f, g), do: own_stack_edge(f, g)
+  instance loop_back = Backward, edge: own_stack_edge
 
   rule loop_back.seed(f, f), do: receives(f)
 

@@ -191,8 +191,7 @@ defmodule Argus.Rules.Analyses.Effects do
 
   rule runs_from_transaction(body, via), do: started_reach.reaches(body, via)
 
-  instance started_reach = Forward
-  rule started_reach.edge(f, g), do: call_edge(f, g)
+  instance started_reach = Forward, edge: call_edge
 
   rule started_reach.root(body, body), do: transaction_body(body: body)
 

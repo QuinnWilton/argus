@@ -576,8 +576,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # Work that blocks the handler: its same-module stack and tasks it awaits. Exclude
   # detached closures.
-  instance answer_reach = Forward
-  rule answer_reach.edge(f, g), do: same_module_holding_edge(f, g)
+  instance answer_reach = Forward, edge: same_module_holding_edge
 
   rule answer_reach.root(h, h) do
     infinity_target(m)
@@ -742,8 +741,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # `holds.reaches(f, w)`: f runs the witness w while it runs, on its own
   # stack or in a task it waits for.
-  instance holds = Backward
-  rule holds.edge(f, g), do: holding_edge(f, g)
+  instance holds = Backward, edge: holding_edge
 
   rule holds.seed(w, w) do
     cycle_candidate(a, b)
@@ -1178,8 +1176,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # The handler's own stack, in its module: where it starts the process it
   # hands the request to.
-  instance handoff = Forward
-  rule handoff.edge(f, g), do: same_module_own_stack_edge(f, g)
+  instance handoff = Forward, edge: same_module_own_stack_edge
 
   rule handoff.root(h, h) do
     handle_call_function(m, h)
@@ -1831,10 +1828,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # What the closure runs: its module's functions it reaches, a process
   # it spawns included (louder, never quieter).
-  instance rpc_fun = Forward
-  rule rpc_fun.edge(f, g), do: same_module_edge(f, g)
-
-  rule rpc_fun.root(call, g), do: rpc_closure(call, g)
+  instance rpc_fun = Forward, edge: same_module_edge, root: rpc_closure
 
   @doc """
   The RPC closure may wait if it reaches an unbounded receive, opaque call, or unvetted

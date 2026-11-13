@@ -36,8 +36,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
 
   # init/1 functions that explicitly acknowledge startup before returning. Most GenServer
   # init callbacks instead acknowledge through their return.
-  instance ack_reach = BackwardSet
-  rule ack_reach.edge(f, g), do: own_stack_edge(f, g)
+  instance ack_reach = BackwardSet, edge: own_stack_edge
 
   rule ack_reach.seed(f), do: acked_edge(func: f)
 
@@ -58,8 +57,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
     not side_call(f, g)
   end
 
-  instance before_ack = Forward
-  rule before_ack.edge(f, g), do: before_ack_edge(f, g)
+  instance before_ack = Forward, edge: before_ack_edge
 
   rule before_ack.root(i, i), do: acks_in_init(i)
 

@@ -379,8 +379,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
 
   rule reaches_child_start(f, start), do: child_start_reach.reaches(f, start)
 
-  instance child_start_reach = Backward
-  rule child_start_reach.edge(f, g), do: call_edge(f, g)
+  instance child_start_reach = Backward, edge: call_edge
 
   rule child_start_reach.seed(start, start), do: dynamic_child(caller_func: start)
 

@@ -41,8 +41,7 @@ defmodule Argus.Rules.Analyses.Ets do
   # keys.
   # Traverse backward from creators and readers so reachability is limited to relevant
   # table functions.
-  instance ets_reach = Backward
-  rule ets_reach.edge(f, g), do: own_stack_edge(f, g)
+  instance ets_reach = Backward, edge: own_stack_edge
 
   rule ets_reach.seed(f, f), do: ets_new(func: f)
   rule ets_reach.seed(f, f), do: ets_operation(func: f, kind: "read")
@@ -1053,8 +1052,7 @@ defmodule Argus.Rules.Analyses.Ets do
     not child_spec_restart(m, "temporary")
   end
 
-  instance start_side = Backward
-  rule start_side.edge(f, g), do: own_stack_edge(f, g)
+  instance start_side = Backward, edge: own_stack_edge
 
   rule start_side.seed(f, f) do
     ets_new(id: n, func: f)

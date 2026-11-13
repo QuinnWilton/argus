@@ -1183,8 +1183,7 @@ defmodule Argus.Rules.Analyses.Races do
   # external callers. Init-only writes are assumed ordered before the pair's process
   # starts. Known limit: later-sibling initialization and isolated restarts can overlap
   # the pair but are not modeled here.
-  instance writer_walk = Backward
-  rule writer_walk.edge(f, g), do: own_stack_edge(f, g)
+  instance writer_walk = Backward, edge: own_stack_edge
 
   rule writer_walk.seed(h, h), do: rival_write(func: h)
 
@@ -1313,12 +1312,11 @@ defmodule Argus.Rules.Analyses.Races do
   # The first four require a row-changing rival. The remaining cases require a rival
   # making the same decision, except `guarded`, which accepts any rival. Without a harm
   # witness, duplicate default writes, refills, deletes, and markers are not reported.
-  instance ets_carried = PairCarries
+  instance ets_carried = PairCarries, fresh: fill_source
 
   rule ets_carried.pair(f, r, w), do: reads_then_writes(func: f, read: r, write: w)
   rule ets_carried.read_in(r, g), do: ets_operation(id: r, func: g, kind: "read")
   rule ets_carried.write_in(w, h), do: ets_operation(id: w, func: h, kind: "write")
-  rule ets_carried.fresh(kind, src), do: fill_source(kind, src)
 
   @doc "A write of a value, and the writes that make a row."
   relation value_write(w: instr_id)
@@ -3828,12 +3826,10 @@ defmodule Argus.Rules.Analyses.Races do
   rule searches(r), do: mnesia_operation(id: r, kind: "read", key_source: "any")
 
   # Made of this pair's read (PairCarries, clientlib/check_then_act.dl).
-  instance record_carried = PairCarries
+  instance record_carried = PairCarries, pair: racing_record_pair, fresh: fill_source
 
-  rule record_carried.pair(f, r, w), do: racing_record_pair(f, r, w)
   rule record_carried.read_in(r, g), do: mnesia_operation(id: r, func: g, kind: "read")
   rule record_carried.write_in(w, h), do: records.act(site: w, func: h)
-  rule record_carried.fresh(kind, src), do: fill_source(kind, src)
 
   @doc """
   The decision a pair makes leaves the function, as decision_escapes
@@ -4123,11 +4119,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   # One finding per write (OnePerWrite): at its strongest kind, then the
   # least read, then the least function.
-  instance record_writes = OnePerWrite
-
-  rule record_writes.race(func: f, read: r, write: w, kind: k, rank: n) do
-    ranked_race(func: f, read: r, write: w, kind: k, rank: n)
-  end
+  instance record_writes = OnePerWrite, race: ranked_race
 
   rule record_writes.write_in(w, h) do
     ranked_race(write: w)

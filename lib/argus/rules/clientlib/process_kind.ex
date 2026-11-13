@@ -47,10 +47,7 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
   # Both start from process_entry. Client APIs run in their callers and are not
   # automatically server code; detached monitors belong to their new process even when
   # detached effects are server-caused.
-  instance server_reach = Forward
-  rule server_reach.edge(f, g), do: same_module_own_stack_edge(f, g)
-
-  rule server_reach.root(mod, func), do: process_entry(mod, func)
+  instance server_reach = Forward, edge: same_module_own_stack_edge, root: process_entry
 
   relation server_side(mod: symbol, func: symbol)
 

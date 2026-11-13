@@ -412,8 +412,7 @@ defmodule Argus.Rules.Analyses.Coupling do
     stateful_module_dependency(child, sibling, w)
   end
 
-  instance teardown_reach = Backward
-  rule teardown_reach.edge(f, g), do: call_edge(f, g)
+  instance teardown_reach = Backward, edge: call_edge
 
   rule teardown_reach.seed(w, w), do: sibling_witness(w)
 
@@ -825,8 +824,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   # Follow same-module helpers for starts, monitors, and :DOWN matching, including
   # gen_statem helpers. Seed traversal only at relevant start and monitor functions to
   # avoid materializing every intra-module path.
-  instance module_reach = Backward
-  rule module_reach.edge(f, g), do: same_module_edge(f, g)
+  instance module_reach = Backward, edge: same_module_edge
 
   rule module_reach.seed(s, s), do: dynamic_child(caller_func: s)
   rule module_reach.seed(m, m), do: monitors_started_child(func: m)

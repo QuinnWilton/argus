@@ -4,18 +4,17 @@ defmodule Argus.Rules.Clientlib.Reach do
   relevant sites; forward components find the work reached from selected entries.
   Seeds reach themselves; seed the first caller hop to exclude the source function.
 
-  A component walks an `edge` its instance names, an inline relation: the instance's
-  rule for it is written into the walk, so an edge costs no relation.
+  A component walks an `edge` its instance gives it, an inline relation: what the
+  instance gives is written into the walk, so an edge costs no relation, and neither
+  does a `seed` or a `root` given whole.
 
-      instance own = Backward
-      rule own.edge(f, g), do: own_stack_edge(f, g)
-      rule own.seed(f, site), do: blocking_site(f, site)
+      instance own = Backward, edge: own_stack_edge, seed: blocking_site
 
   The edges analyses share are named once: `call_edge` itself (call, closure and
   fun-reference edges); in runs_elsewhere.dl `own_stack_edge` (less detached and
   deferred execution) and `same_module_edge`; in staged_processes.dl `holding_edge`
-  (and the tasks a caller awaits); and the `same_module_` forms of each. An instance that leaves some edges out says so in its rule
-  (`not side_call(f, g)`), and one that follows more gives `edge` a second rule.
+  (and the tasks a caller awaits); and the `same_module_` forms of each. An instance that leaves some edges out gives `edge` a rule
+  that says so (`not side_call(f, g)`), and one that follows more gives it a second.
 
   Instantiate the needed component, give it `edge` and `seed` or `root`, and read
   `reaches`. A component's relations are not schema relations and add no inputs.
