@@ -9,32 +9,6 @@ defmodule Argus.Schema.Monitors do
   def relations do
     Argus.Schema.Reads.record("relations #{__MODULE__}", [
       %{
-        name: :monitor_call,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "the call site"},
-          {:func, :func_id, "the monitoring function"},
-          {:target, :symbol, "the monitored name when literal, or 'dynamic'"}
-        ],
-        doc: """
-        A `Process.monitor/1` or `:erlang.monitor/2` call. Unless cancelled, a process \
-        monitor delivers `{:DOWN, ref, :process, object, reason}` when its target exits.
-        """
-      },
-      %{
-        name: :monitor_type,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "the monitor_call site"},
-          {:type, :symbol, "'process' | 'port' | 'time_offset', or 'dynamic'"}
-        ],
-        doc: """
-        The monitor's target type and resulting message: process or port monitors send \
-        `:DOWN`; `:time_offset` sends `:CHANGE`. Unresolved type arguments use \
-        `dynamic`.
-        """
-      },
-      %{
         name: :monitor_ref_dropped,
         layer: 2,
         fields: [

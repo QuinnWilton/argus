@@ -88,14 +88,16 @@ which a change appeared; older names and APIs may have changed since then.
   are outputs of stage 0 (`Argus.Rules.Clientlib.ProcessCalls`), read off the
   argument facts and four new tables of `Argus.Rules.Clientlib.ApiTables`:
   `process_flag_api`, `exit_api`, `link_api`, and `start_api` with
-  `gen_start_api` and `gen_start_behaviour`. Their `imprecision` rows are rows
-  of `call_imprecision`. A facts directory that reads one of them needs
+  `gen_start_api` and `gen_start_behaviour`. `monitor_call` and `monitor_type`
+  (`Argus.Extractors.Monitor`) follow, from `monitor_api`. Their `imprecision`
+  rows are rows of `call_imprecision`. A facts directory that reads one of them
+  needs
   `Argus.Extractors.Arguments` among its extractors and stage 0 derived.
   `Argus.Extractor.GenStarts` reads its starts from the same facts.
 - `Argus.Tables` reads a rule module's facts for host code that generates a
   predicate from them at compile time (`rows/1`, `module/1`, `call/1`,
   `call_pattern/1`); `Argus.Apis` and `Argus.EffectModel` are generated
-  through it. `Argus.Apis.process_signal?/1` is new.
+  through it. `Argus.Apis.process_signal?/1` and `monitor_target/1` are new.
 - `Argus.FlowLog.solve/3` runs a Herbrand program on FlowLog in one call and
   answers as the program was written, in the shape
   `Herbrand.Reference.solve/3` answers in: `{:ok, rows}` with every output's

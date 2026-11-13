@@ -166,4 +166,16 @@ defmodule Argus.Apis do
   end
 
   def process_signal?({_mod, _fun, _arity}), do: false
+
+  @doc """
+  The argument of a concrete `{mod, fun, arity}` that names what the
+  call monitors, for the calls that take a monitor (`monitor_api`), or
+  `nil`.
+  """
+  @spec monitor_target({module(), atom(), arity()}) :: non_neg_integer() | nil
+  for [_m, _n, _a, target, _type] = row <- table["monitor_api"] do
+    def monitor_target(unquote(pattern.(row))), do: unquote(target)
+  end
+
+  def monitor_target({_mod, _fun, _arity}), do: nil
 end

@@ -4,9 +4,12 @@ defmodule Argus.Extractors.MonitorTest do
   alias Argus.Extractors.Monitor
   alias Argus.Test.Fixtures.MonitorLeak, as: M
 
+  # The extractor's rows, and beside them the monitor calls themselves,
+  # which stage 0 derives (`monitor_call`, `monitor_type`).
   defp extract(mod) do
     {:ok, data} = BeamSpy.BeamFile.disassemble(to_string(:code.which(mod)))
-    Monitor.extract(data)
+    staged = Argus.Test.Calls.facts(mod)
+    data |> Monitor.extract() |> Map.merge(Map.take(staged, [:monitor_call, :monitor_type]))
   end
 
   describe "monitor_ref_dropped" do

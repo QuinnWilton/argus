@@ -162,7 +162,6 @@ defmodule Argus.Extractors.Monitor do
   import Argus.Instr, only: [register: 1]
 
   import Argus.Extractor.Facts, only: [add_fact: 3]
-  import Argus.Extractor.Resolve, only: [resolve_atom: 3]
   import Argus.Extractor.Terms, only: [list_elements: 1]
 
   @impl true
@@ -171,12 +170,10 @@ defmodule Argus.Extractors.Monitor do
       :awaits_child_exit,
       :demonitor_call,
       :matches_down,
-      :monitor_call,
       :monitor_ref_dropped,
       :monitor_released_after,
       :monitor_answer,
       :monitor_kept,
-      :monitor_type,
       :receive_down,
       :receive_flush,
       :receive_signal,
@@ -442,42 +439,27 @@ defmodule Argus.Extractors.Monitor do
 
   defp tracked?(operand, tracked), do: MapSet.member?(tracked, register(operand))
 
-  # Process.monitor/1 takes the pid in x0 and monitors a process;
-  # :erlang.monitor/2 takes the type in x0 and the pid in x1.
-  defp handle(facts, ctx, {Process, :monitor, 1}, data),
-    do: monitor(facts, ctx, {:x, 0}, data) |> emit_monitor_type(ctx, "process")
-
-  defp handle(facts, ctx, {:erlang, :monitor, 2}, data) do
-    type =
-      case resolve_atom(ctx.instrs, ctx.idx, {:x, 0}) do
-        ":" <> atom -> atom
-        _dynamic -> "dynamic"
-      end
-
-    facts |> monitor(ctx, {:x, 1}, data) |> emit_monitor_type(ctx, type)
-  end
-
   defp handle(facts, ctx, {Process, :demonitor, arity}, _data) when arity in [1, 2],
     do: demonitor(facts, ctx, arity)
 
   defp handle(facts, ctx, {:erlang, :demonitor, arity}, _data) when arity in [1, 2],
     do: demonitor(facts, ctx, arity)
 
-  defp handle(facts, _ctx, _mfa, _data), do: facts
+  # A call that takes a monitor (`monitor_api`): what became of the
+  # monitor and of what it watches. The call itself, its target and its
+  # type are derived by rules (`Argus.Rules.Clientlib.ProcessCalls`).
+  defp handle(facts, ctx, mfa, data) do
+    case Argus.Apis.monitor_target(mfa) do
+      nil -> facts
+      position -> monitor(facts, ctx, {:x, position}, data)
+    end
+  end
 
-  # What the monitor watches, and so what it sends: a process's or a
-  # port's `:DOWN`, a clock service's `{:CHANGE, …}`.
-  defp emit_monitor_type(facts, ctx, type),
-    do: add_fact(facts, :monitor_type, [InstrId.mint(ctx.func_id, ctx.idx), type])
-
-  # The target column: the monitored name when it is a literal, else
-  # "dynamic". Whether the pid is one a start answered is the rules':
-  # monitor_answer names the call it came from, and clientlib/answers.dl
-  # follows that call through the program's wrappers to its origin.
+  # Whether the pid is one a start answered is the rules': monitor_answer
+  # names the call it came from, and clientlib/answers.dl follows that
+  # call through the program's wrappers to its origin.
   defp monitor(facts, ctx, pid_reg, module_data) do
     id = InstrId.mint(ctx.func_id, ctx.idx)
-    target = resolve_atom(ctx.instrs, ctx.idx, pid_reg)
-    facts = add_fact(facts, :monitor_call, [id, ctx.func_id, target])
 
     facts =
       ctx.instrs

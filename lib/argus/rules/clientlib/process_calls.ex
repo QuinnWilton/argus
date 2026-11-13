@@ -3,7 +3,7 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
   The calls that act on a process, read off the tables of calls
   (`Argus.Rules.Clientlib.ApiTables`) and the argument facts: a
   `trap_exit` flag set or cleared, an exit signal sent, a link made, a
-  behaviour started. Stage 0 publishes them for the analyses
+  monitor taken, a behaviour started. Stage 0 publishes them for the analyses
   (`Argus.Rules.Staged.Stage0`).
 
   An argument a row reads is an atom the caller's code holds, or the
@@ -103,6 +103,54 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
   rule process_link(from, "dynamic") do
     link_site(i, _, from)
     not arg_term(id: i, pos: 0, kind: "atom")
+  end
+
+  # ── Monitors ───────────────────────────────────────────────────────
+
+  @doc "A call that takes a monitor, with the arguments holding what it monitors and of what kind."
+  relation monitor_site(id: instr_id, func: func_id, target: number, type: number)
+
+  rule monitor_site(id: i, func: f, target: t, type: k) do
+    remote_call(id: i, caller: f, mod: m, func: n, arity: a)
+    monitor_api(mod: m, name: n, arity: a, target: t, type: k)
+  end
+
+  # The monitored name when it is a literal. Whether a pid is one a
+  # start answered is said by `monitor_answer`.
+  rule monitor_call(i, f, target) do
+    monitor_site(id: i, func: f, target: p)
+    arg_term(id: i, pos: p, kind: "atom", value: target)
+  end
+
+  rule monitor_call(i, f, "dynamic") do
+    monitor_site(id: i, func: f, target: p)
+    not arg_term(id: i, pos: p, kind: "atom")
+  end
+
+  # What the monitor watches, and so what it sends: a process's or a
+  # port's `:DOWN`, a clock service's `{:CHANGE, …}`. The kind is an
+  # Erlang atom, by its own text.
+  rule monitor_type(i, "process"), do: monitor_site(id: i, type: -1)
+
+  rule monitor_type(i, type) do
+    monitor_site(id: i, type: p)
+    arg_term(id: i, pos: p, kind: "atom", value: kind)
+    match(":.*", kind)
+    atom_name(kind, type)
+  end
+
+  rule monitor_type(i, "dynamic") do
+    monitor_site(id: i, type: p)
+    p >= 0
+    not erlang_atom_arg(i, p)
+  end
+
+  @doc "An argument that is an atom `inspect/1` spells with a colon: no module of Elixir's, no `nil` or boolean."
+  relation erlang_atom_arg(id: instr_id, pos: number)
+
+  rule erlang_atom_arg(i, p) do
+    arg_term(id: i, pos: p, kind: "atom", value: v)
+    match(":.*", v)
   end
 
   # ── Behaviour starts ───────────────────────────────────────────────

@@ -450,4 +450,19 @@ defmodule Argus.Rules.Staged.Stage0 do
   excluded.
   """
   relation started_as(mod: symbol, behaviour: symbol), shared: true
+
+  @doc """
+  A `Process.monitor/1` or `:erlang.monitor/2` call, with the monitored
+  name when it is a literal, or `dynamic`. Unless cancelled, a process
+  monitor delivers `{:DOWN, ref, :process, object, reason}` when its
+  target exits.
+  """
+  relation monitor_call(id: instr_id, func: func_id, target: symbol), shared: true
+
+  @doc """
+  The monitor's target type and resulting message: `process` or `port`
+  monitors send `:DOWN`; `time_offset` sends `:CHANGE`. Unresolved type
+  arguments use `dynamic`.
+  """
+  relation monitor_type(id: instr_id, type: symbol), shared: true
 end

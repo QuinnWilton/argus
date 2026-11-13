@@ -103,6 +103,12 @@ defmodule Argus.ApisTest do
     end
   end
 
+  test "a call that takes a monitor answers where what it monitors sits" do
+    assert Apis.monitor_target({Process, :monitor, 1}) == 0
+    assert Apis.monitor_target({:erlang, :monitor, 2}) == 1
+    assert Apis.monitor_target({:erlang, :demonitor, 1}) == nil
+  end
+
   describe "the starts Argus.Extractor.GenStarts reads" do
     test "a module's own start names the behaviour the table gives it" do
       {:ok, data} = BeamSpy.BeamFile.disassemble(to_string(:code.which(:bless_statem)))

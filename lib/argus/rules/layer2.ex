@@ -1076,13 +1076,6 @@ defmodule Argus.Rules.Layer2 do
   input monitor_answer
 
   @doc """
-  A `Process.monitor/1` or `:erlang.monitor/2` call. Unless cancelled, a process monitor delivers `{:DOWN, ref, :process, object, reason}` when its target exits.
-
-  """
-  relation monitor_call(id: instr_id, func: func_id, target: symbol), mode: :mutable
-  input monitor_call
-
-  @doc """
   Where a monitor reference or monitored pid is stored: a returned state `field`, an ETS operation (`table`), or a returned value (`returned`, optionally a tuple element). `holds` distinguishes a stored reference from a pid-only record. Pid storage requires the whole pid, not another part of its source message. `returns_from` and `returned_field_from` trace storage through helpers.
 
   """
@@ -1104,13 +1097,6 @@ defmodule Argus.Rules.Layer2 do
   """
   relation monitor_released_after(func: func_id, call: instr_id), mode: :mutable
   input monitor_released_after
-
-  @doc """
-  The monitor's target type and resulting message: process or port monitors send `:DOWN`; `:time_offset` sends `:CHANGE`. Unresolved type arguments use `dynamic`.
-
-  """
-  relation monitor_type(id: instr_id, type: symbol), mode: :mutable
-  input monitor_type
 
   @doc """
   A process-name lookup, its name identity, and whether the result is checked for `nil` or `[]` before use. Joins creating operations on the same name. `Process.registered/0` and `:erlang.registered/0` use source `any`.

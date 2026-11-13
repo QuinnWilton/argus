@@ -168,7 +168,9 @@ defmodule Argus.Extractors.OTPTest do
       :exit_call,
       :exit_reason,
       :process_link,
-      :started_as
+      :started_as,
+      :monitor_call,
+      :monitor_type
     ]
 
     # A module's process calls, one row per call: [func, "call", target,

@@ -461,6 +461,16 @@ defmodule Argus.Rules.Clientlib.ApiTables do
           {":erlang", "exit", 1, -1, -1}
         ]
 
+  @doc """
+  A call that takes a monitor: the argument naming what is monitored,
+  and the one saying what kind of thing that is (`:process`, `:port`,
+  `:time_offset`), or -1 where the call monitors a process and nothing
+  else.
+  """
+  relation monitor_api(mod: symbol, name: symbol, arity: number, target: number, type: number)
+
+  facts monitor_api: [{"Process", "monitor", 1, 0, -1}, {":erlang", "monitor", 2, 1, 0}]
+
   @doc "A call that links the calling process to the one its first argument names."
   relation link_api(mod: symbol, name: symbol, arity: number)
 

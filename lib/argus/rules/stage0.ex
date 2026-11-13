@@ -222,6 +222,8 @@ defmodule Argus.Rules.Stage0 do
   output exit_reason, file: "exit_reason.facts"
   output process_link, file: "process_link.facts"
   output started_as, file: "started_as.facts"
+  output monitor_call, file: "monitor_call.facts"
+  output monitor_type, file: "monitor_type.facts"
 
   include Argus.Rules.Clientlib.SocketCalls
 
