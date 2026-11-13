@@ -106,10 +106,6 @@ defmodule Argus.Analyses.Mailbox do
       # The rows a server writes and deletes (ets_operation): a monitored process's
       # record in a table, dropped while its monitor stays (monitor_leak).
       Argus.Extractors.ETS,
-      # A protocol's dispatch (protocol_dispatch): a call the call graph
-      # does not follow, through which code no known root reaches can run
-      # on a process's stack (clientlib/runs.dl, opaque_stack).
-      Argus.Extractors.Purity,
       # Where a handler runs only while a field of its state says it has
       # not yet, and what the returns set the field to (state_gate,
       # gate_closed, state_return): a site that runs once by the state

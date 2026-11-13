@@ -177,7 +177,7 @@ defmodule Argus.Graph.FunctionsTest do
       session = open(dir)
       db = session.db
       set_beam(db, :fixture, compile(1))
-      key = {{:fixture, {:numeric, 1}}, Argus.Extractors.Purity}
+      key = {{:fixture, {:numeric, 1}}, Argus.Extractors.Reply}
       expected = Runtime.query(db, :extraction_local, key)
       events = :ets.new(:extraction_events, [:public, :bag])
       handler = make_ref()

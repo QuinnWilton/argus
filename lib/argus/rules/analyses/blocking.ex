@@ -1151,6 +1151,12 @@ defmodule Argus.Rules.Analyses.Blocking do
     tail_call(id)
   end
 
+  rule may_answer_in_handler(h) do
+    handle_call_function(func: h)
+    dispatch_call(id: id, caller: h)
+    tail_call(id)
+  end
+
   @doc """
   A call that raises, throws or exits its caller, and so answers nothing:
   a handler's tail call to one is its error path (Elixir 1.19 compiles
@@ -1858,9 +1864,8 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc """
-  Opaque dynamic-call kinds emitted for fun calls and apply. Treat effect-model
-  dot_dispatch as its classified call instead, so results do not depend on which
-  extractors ran.
+  Opaque dynamic-call kinds emitted for fun calls and apply. A call that runs what
+  it is handed (`dispatch_call`) is not one: it is its classified call.
   """
   relation unseen_call(kind: symbol)
 

@@ -64,7 +64,7 @@ defmodule Argus.Graph.PreparedTest do
             verified_at: now
         })
 
-        producers = [Argus.Extractors.ETS, Argus.Extractors.Purity]
+        producers = [Argus.Extractors.ETS, Argus.Extractors.Reply]
 
         {:ok, fresh} =
           Argus.Pipeline.extract_module(beam, producers: producers, trace_imprecision: true)

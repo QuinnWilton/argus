@@ -85,7 +85,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   `func` makes a call that may link its caller: a link, a start or spawn with `link` in
   its name, a linked task, a port or socket (owned ports and sockets are linked), a
   file opened through an io server, a call into code the program does not hold, or a
-  call through a fun or a computed MFA (not a field access, `dot_dispatch`).
+  call through a fun or a computed MFA (not a field access, which is a `dispatch_call`).
   """
   relation may_link(func: func_id)
 

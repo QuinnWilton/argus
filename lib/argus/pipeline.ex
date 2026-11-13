@@ -37,7 +37,7 @@ defmodule Argus.Pipeline do
   input order, and within a module producer by producer — `:base`
   first, then the extractors in the order `extractors:` names them.
   Nearly every relation has one producer; the few with several are
-  `extraction_error`, `imprecision` and `dynamic_call`.
+  `extraction_error` and `imprecision`.
 
   A module's failures stay with the module: an extractor that raises, or
   a module that outlives the per-module `:timeout`, is recorded as an

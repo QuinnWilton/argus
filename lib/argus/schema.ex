@@ -99,7 +99,6 @@ defmodule Argus.Schema do
     Argus.Schema.Arguments,
     Argus.Schema.Processes,
     Argus.Schema.Dependence,
-    Argus.Schema.Effects,
     Argus.Schema.Coverage,
     Argus.Schema.Priors,
     Argus.Schema.Project

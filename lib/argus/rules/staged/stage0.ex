@@ -357,4 +357,49 @@ defmodule Argus.Rules.Staged.Stage0 do
   timeout arguments.
   """
   relation infinity_arg(caller: func_id, callee: func_id, arg_pos: number), shared: true
+
+  # What each call does to the world outside its function, by the effect
+  # model (`Argus.Rules.Clientlib.EffectCalls`).
+
+  @doc """
+  A known observable call effect. `api` is the call as `Mod.fun/arity`;
+  `category` is `io`, `logging`, `process`, `process_dict`, `ets`,
+  `port`, `node`, `time`, `random`, `network` or `code_loading`; `mode`
+  is `read` (observes state) or `write` (changes it). Transaction checks
+  report only writes, since a read leaves a rollback nothing to undo. A
+  guard BIF's instruction is a site too (`self/0`, `node/0`).
+  """
+  relation impure_call(
+             id: instr_id,
+             caller: func_id,
+             api: symbol,
+             category: symbol,
+             mode: symbol
+           ),
+           shared: true
+
+  @doc """
+  A protocol-dispatched call whose target depends on the argument type.
+  Unlike a missing effect-model entry, this has no single target:
+  implementations may contain arbitrary effects.
+  """
+  relation protocol_dispatch(id: instr_id, caller: func_id, api: symbol), shared: true
+
+  @doc """
+  A call classified as neither pure nor impure by the effect model, with
+  the callee as a function ID to join `function_def`. Each rule decides
+  what an unknown effect means for it.
+  """
+  relation unknown_call(id: instr_id, caller: func_id, api: symbol, callee: func_id),
+    shared: true
+
+  @doc """
+  A call that runs the function it is handed (`:timer.tc/2`), or the
+  one a dot without parentheses may turn out to name (`x.field`, which
+  calls `x.field()` when `x` is a module): what happens there is not the
+  callee's doing. `dynamic_call` holds the calls through a fun value or
+  a computed module and function; a reader that means any call whose
+  target the site does not name reads both.
+  """
+  relation dispatch_call(id: instr_id, caller: func_id, api: symbol), shared: true
 end

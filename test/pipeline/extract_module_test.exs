@@ -63,19 +63,24 @@ defmodule Argus.Pipeline.ExtractModuleTest do
   describe "run/3" do
     test "a relation with several producers keeps each module's rows by producer",
          %{tmp_dir: tmp} do
-      # `dynamic_call`: in each module, the emitter's `call_fun`/`apply`
-      # rows, then Purity's `dot_dispatch` ones.
+      # `imprecision`: in each module, each extractor's rows, in the order
+      # `extractors:` names the extractors.
+      extractors = [Argus.Extractors.ETS, Argus.Extractors.Supervision]
+      options = [extractors: extractors, trace_imprecision: true]
       modules = Argus.Test.FixtureSpread.spread()
-      {:ok, _} = Pipeline.run(modules, tmp, extractors: [Argus.Extractors.Purity])
-      rows = tmp |> Path.join("dynamic_call.facts") |> File.read!() |> Argus.Tsv.decode()
-      assert Enum.any?(rows, &(List.last(&1) == "dot_dispatch"))
+      {:ok, _} = Pipeline.run(modules, tmp, options)
+      rows = tmp |> Path.join("imprecision.facts") |> File.read!() |> Argus.Tsv.decode()
+
+      for relation <- ["ets_operation", "supervisor_child"] do
+        assert Enum.any?(rows, &(Enum.at(&1, 2) == relation)), "no imprecision of #{relation}"
+      end
 
       # Each module's rows in input order, as extracting it alone gives
-      # them: the emitter's first, then Purity's.
+      # them.
       each =
         for module <- modules do
-          {:ok, facts} = Pipeline.extract([module], extractors: [Argus.Extractors.Purity])
-          facts |> Map.get(:dynamic_call, []) |> Enum.reverse()
+          {:ok, facts} = Pipeline.extract([module], options)
+          facts |> Map.get(:imprecision, []) |> Enum.reverse()
         end
 
       assert rows == Enum.concat(each)

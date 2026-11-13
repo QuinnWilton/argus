@@ -62,7 +62,6 @@ defmodule Argus.Analyses.Shutdown do
   @impl true
   def extractors,
     do: [
-      Argus.Extractors.Purity,
       Argus.Extractors.OTP,
       Argus.Extractors.Arguments,
       Argus.Extractors.CallVerdicts,

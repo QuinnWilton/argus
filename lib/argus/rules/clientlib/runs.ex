@@ -612,6 +612,11 @@ defmodule Argus.Rules.Clientlib.Runs do
     not resolved_apply(id: id, caller: f)
   end
 
+  rule opaque_call(f) do
+    dispatch_call(id: id, caller: f)
+    not resolved_apply(id: id, caller: f)
+  end
+
   rule opaque_call(f), do: protocol_dispatch(caller: f)
 
   instance opaque_reach = SameProcessReachSet

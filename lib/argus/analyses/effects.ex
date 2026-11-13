@@ -32,8 +32,10 @@ defmodule Argus.Analyses.Effects do
   @impl true
   def extractors,
     do: [
-      # impure_call: the effect model's classification of every call.
-      Argus.Extractors.Purity,
+      # impure_call: the effect model's classification of every call, which
+      # stage 0 derives; an apply's and a captured function's it reads off
+      # the argument facts.
+      Argus.Extractors.Arguments,
       # implements_behaviour: which modules are an Ecto.Repo.
       Argus.Extractors.OTP,
       # Where a transaction's body starts a process (process_start):

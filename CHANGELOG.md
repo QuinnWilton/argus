@@ -64,6 +64,23 @@ which a change appeared; older names and APIs may have changed since then.
   are, where a long one was a name cut short with a digest. That `call_arg`
   and its siblings answer for the first four positions of a call only is now
   the table `tracked_position` of the rules.
+- The effect model is a table of facts, and classifying a call by it is rules.
+  `Argus.Extractors.Purity` is gone. The model's entries are the facts of
+  `Argus.Rules.Clientlib.EffectTables` (`impure_module`, `impure_function`,
+  `pure_function`, `pure_module`, `pure_arity`, `read_function`,
+  `dispatch_function`, `protocol_function`, `protocol_module`), which a package
+  extends by stating facts of the same relations, and stage 0 classifies every
+  remote call, BIF, apply of a known function and function handed to a
+  higher-order call with them (`Argus.Rules.Clientlib.EffectCalls`).
+  `impure_call`, `unknown_call` and `protocol_dispatch` keep their names,
+  columns and rows and are outputs of stage 0, not facts.
+  `Argus.EffectModel.classify/2,3` and `mode/2` answer as before, from the same
+  facts, read when argus is compiled. One relation is split: `dynamic_call`
+  holds only the emitter's rows (`call_fun`, `apply`), and the rows of kind
+  `dot_dispatch` the extractor added are `dispatch_call(id, caller, api)`,
+  which stage 0 publishes. A rule of your own that read `dynamic_call` for any
+  kind reads both; an `extractors:` list that named the extractor names
+  `Argus.Extractors.Arguments`.
 - `Argus.FlowLog.solve/3` runs a Herbrand program on FlowLog in one call and
   answers as the program was written, in the shape
   `Herbrand.Reference.solve/3` answers in: `{:ok, rows}` with every output's

@@ -966,21 +966,6 @@ defmodule Argus.Rules.Layer2 do
   input imprecision
 
   @doc """
-  A known observable call effect (`Argus.EffectModel`). Category identifies the effect; mode distinguishes reads from writes. Transaction checks report only writes, since a read leaves a rollback nothing to undo.
-
-  """
-  relation impure_call(
-             id: instr_id,
-             caller: func_id,
-             api: symbol,
-             category: symbol,
-             mode: symbol
-           ),
-           mode: :mutable
-
-  input impure_call
-
-  @doc """
   A call that every continuing path through a `handle_info/2` clause for atom `tag` must execute. Excludes `{:stop, ...}` returns. Distinguishes timers rearmed on every iteration from retries rearmed on only some branches. Computed for atom tags only.
 
   """
@@ -1315,13 +1300,6 @@ defmodule Argus.Rules.Layer2 do
            mode: :mutable
 
   input process_start
-
-  @doc """
-  A protocol-dispatched call whose target depends on the argument type. Unlike a missing effect-model entry, this has no single target: implementations may contain arbitrary effects.
-
-  """
-  relation protocol_dispatch(id: instr_id, caller: func_id, api: symbol), mode: :mutable
-  input protocol_dispatch
 
   @doc """
   A subscription, unsubscription, group join, or group leave. Includes PubSub and `:pg` APIs, module subscription wrappers (`via`), and dynamic module calls (`apply`), as recognized by `Argus.Extractors.LiveView`.
@@ -2352,15 +2330,6 @@ defmodule Argus.Rules.Layer2 do
   """
   relation try_wrapper_call(id: instr_id, func: func_id, call: instr_id), mode: :mutable
   input try_wrapper_call
-
-  @doc """
-  A call classified as neither pure nor impure by the effect model. Each rule decides what an unknown effect means for it.
-
-  """
-  relation unknown_call(id: instr_id, caller: func_id, api: symbol, callee: func_id),
-    mode: :mutable
-
-  input unknown_call
 
   @doc """
   A source handed where value flow does not follow it: an argument of a library call `Argus.Extractors.TermFlow.Library` does not model (a send, `:ets.insert/2`, `Agent.update/2`, `Enum.chunk_while/4`, a call running a fun the table does not know), or of a dynamic `fun.(...)` or `apply`. What holds it may be kept, sent or dropped where no summary says.

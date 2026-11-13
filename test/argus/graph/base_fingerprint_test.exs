@@ -87,7 +87,7 @@ defmodule Argus.Graph.BaseFingerprintTest do
     Peer.run(peer, fn ->
       session = open(dir)
       key = {:fixture, {:run, 2}}
-      producer_key = {key, Argus.Extractors.Purity}
+      producer_key = {key, Argus.Extractors.Reply}
 
       try do
         set_beam(session.db, :fixture, compile(1))
@@ -128,7 +128,7 @@ defmodule Argus.Graph.BaseFingerprintTest do
 
   defp results(db, module) do
     {fingerprints(db, module),
-     Runtime.query(db, :extraction_local, {{module, {:run, 2}}, Argus.Extractors.Purity}),
+     Runtime.query(db, :extraction_local, {{module, {:run, 2}}, Argus.Extractors.Reply}),
      Runtime.query(db, :extraction_module_producer, {module, Argus.Extractors.ETS})}
   end
 

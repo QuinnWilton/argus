@@ -28,6 +28,7 @@ defmodule Argus.Rules.Clientlib.Receive do
   relation hides_receives(func: func_id)
 
   rule hides_receives(g), do: dynamic_call(caller: g)
+  rule hides_receives(g), do: dispatch_call(caller: g)
 
   rule hides_receives(g) do
     remote_call(caller: g, mod: m, func: "enter_loop")

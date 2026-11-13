@@ -369,7 +369,9 @@ defmodule Argus.Schema.Bytecode do
         doc: """
         A call through a fun value or computed module/function whose target is not \
         statically known. Unresolved calls limit reachability analysis and prevent \
-        claims that require knowing every callee, such as proving a function pure.
+        claims that require knowing every callee, such as proving a function pure. A \
+        call that runs a function it is handed (`:timer.tc/2`) is a `dispatch_call`, \
+        which stage 0 derives.
         """
       },
       %{

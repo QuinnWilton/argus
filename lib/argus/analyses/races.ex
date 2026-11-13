@@ -151,9 +151,6 @@ defmodule Argus.Analyses.Races do
       Argus.Extractors.GenStatem,
       Argus.Extractors.Dependence,
       Argus.Extractors.Specs,
-      # Which calls mint a value (a random API, a unique integer, a ref):
-      # a fill of one each racer returns is not both racers' answer.
-      Argus.Extractors.Purity,
       # :global.trans, whose closures a cluster lock serializes.
       Argus.Extractors.Arguments,
       Argus.Extractors.CallVerdicts,

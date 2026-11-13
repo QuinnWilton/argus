@@ -204,6 +204,14 @@ defmodule Argus.Rules.Stage0 do
   output mfa_arg, file: "mfa_arg.facts"
   output infinity_arg, file: "infinity_arg.facts"
 
+  # What each call does, by the effect model.
+  include Argus.Rules.Clientlib.EffectCalls
+
+  output impure_call, file: "impure_call.facts"
+  output protocol_dispatch, file: "protocol_dispatch.facts"
+  output unknown_call, file: "unknown_call.facts"
+  output dispatch_call, file: "dispatch_call.facts"
+
   include Argus.Rules.Clientlib.SocketCalls
 
   output socket_active, file: "socket_active.facts"
