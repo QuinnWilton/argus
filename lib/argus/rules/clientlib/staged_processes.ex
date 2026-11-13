@@ -13,6 +13,9 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   # stage and for its readers.
   include Argus.Rules.Staged.PointsTo
 
+  # pid_use: the calls, casts and sends; signals.dl adds the signals.
+  include Argus.Rules.Clientlib.PidUse
+
   @doc """
   `func` waits on the task started at `start`, which runs `runs`: an await, yield or
   await_many it makes is handed that task (see runs_elsewhere.dl).
@@ -26,16 +29,6 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   end
 
   # ── Derived here, over the staged rows ─────────────────────────────
-
-  @doc """
-  Everything that goes to a process: a call, cast or send; signals.dl
-  adds the signals.
-  """
-  relation pid_use(id: instr_id, func: func_id, kind: symbol, var_kind: symbol, var: symbol)
-
-  rule pid_use(id: id, func: f, kind: kind, var_kind: sk, var: s) do
-    process_call_var(id: id, func: f, api_kind: kind, var_kind: sk, var: s)
-  end
 
   @doc "`func` calls or casts to `proc`, itself or through a helper."
   relation call_target(func: func_id, api_kind: symbol, process: symbol)

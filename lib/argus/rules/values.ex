@@ -56,6 +56,8 @@ defmodule Argus.Rules.Values do
   # means, there, and derived and written here.
   include Argus.Rules.Staged.Values
 
+  include Argus.Rules.Clientlib.Passes
+
   @doc """
   Which program runs: "full" for the stage as it runs by default;
   values_unknown.dl adds "unknown".
@@ -242,14 +244,8 @@ defmodule Argus.Rules.Values do
     var_value(func: g, var_kind: sk, var: s, value: v)
   end
 
-  @doc """
-  `func` may return its parameter `pos` as it was handed: directly, or as
-  a callee's result that hands back what `func` handed it there.
-  """
-  relation passes(func: func_id, pos: symbol)
-
-  rule passes(g, k), do: return_var(g, "param", k)
-
+  # passes (Argus.Rules.Clientlib.Passes): a parameter is handed on by
+  # anything `hands` holds, an entry a start runs included.
   rule passes(g, k) do
     return_var(g, "result", c)
     call_result_var(c, g, h)

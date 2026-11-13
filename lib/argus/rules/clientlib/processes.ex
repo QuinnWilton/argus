@@ -22,6 +22,9 @@ defmodule Argus.Rules.Clientlib.Processes do
   # in this module's file.
   include Argus.Rules.Staged.PointsTo
 
+  include Argus.Rules.Clientlib.Passes
+  include Argus.Rules.Clientlib.PidUse
+
   # ── Processes ───────────────────────────────────────────────────────
 
   # server_process.
@@ -835,14 +838,8 @@ defmodule Argus.Rules.Clientlib.Processes do
     var_points_to(func: g, var_kind: sk, var: s, object: x)
   end
 
-  @doc """
-  `func` may return its parameter `pos` as it was passed: directly, or
-  as a callee's result that hands back what `func` passed it there.
-  """
-  relation passes(func: func_id, pos: symbol)
-
-  rule passes(g, j), do: return_var(g, "param", j)
-
+  # passes (Argus.Rules.Clientlib.Passes): a parameter is handed on by a
+  # call, which runs in the caller's process.
   rule passes(g, j) do
     return_var(g, "result", c)
     call_result_var(c, g, h)
@@ -1178,16 +1175,8 @@ defmodule Argus.Rules.Clientlib.Processes do
              site: instr_id
            )
 
-  @doc """
-  Everything that goes to a process: a call, cast or send (process_call_var),
-  an exit signal, a monitor or a link (process_signal_var).
-  """
-  relation pid_use(id: instr_id, func: func_id, kind: symbol, var_kind: symbol, var: symbol)
-
-  rule pid_use(id: id, func: f, kind: kind, var_kind: sk, var: s) do
-    process_call_var(id: id, func: f, api_kind: kind, var_kind: sk, var: s)
-  end
-
+  # pid_use (Argus.Rules.Clientlib.PidUse): the stage resolves the signals
+  # with the calls, casts and sends.
   rule pid_use(id: id, func: f, kind: kind, var_kind: sk, var: s) do
     process_signal_var(id: id, func: f, signal: kind, var_kind: sk, var: s)
   end
