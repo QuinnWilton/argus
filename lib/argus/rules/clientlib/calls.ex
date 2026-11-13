@@ -239,24 +239,14 @@ defmodule Argus.Rules.Clientlib.Calls do
   @doc """
   A target spelling that names no server module: the unknown target, as
   the extractors write it, and a `via:` registry name. Every rule that
-  reads a spelled target as a module asks this. The `via:` spellings are
-  taken from sync_call and async_cast, which hold the target of every
-  site (sync_call_site, sync_call_timeout and async_cast_site are their
-  rows with more columns) and of every wrapper's literal (named_target).
+  reads a spelled target as a module asks this. It is a test of the
+  spelling alone, so it is inline: a rule that asks it, or its negation,
+  reads the comparisons below and no relation.
   """
-  relation unresolved_target(target: symbol)
+  relation unresolved_target(target: symbol), inline: true
 
-  facts unresolved_target: [{"dynamic"}, {":dynamic"}]
-
-  rule unresolved_target(t) do
-    sync_call(callee_mod: t)
-    match("via:.*", t)
-  end
-
-  rule unresolved_target(t) do
-    async_cast(callee_mod: t)
-    match("via:.*", t)
-  end
+  rule unresolved_target(t), do: (t = "dynamic") or (t = ":dynamic")
+  rule unresolved_target(t), do: match("via:.*", t)
 
   @doc """
   Target inference from message tags
