@@ -8,6 +8,11 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
 
   use Herbrand.Rules
 
+  @doc "The :ets operations that write a whole row under its key."
+  relation ets_insert_operation(operation: symbol)
+
+  facts ets_insert_operation: [{"insert"}, {"insert_new"}]
+
   @doc "init/1 of a behaviour module: the callback its supervisor waits on."
   relation is_init(func: func_id)
 

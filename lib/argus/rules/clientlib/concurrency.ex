@@ -572,7 +572,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule requested(m, kind, "*") do
       server_process(mod: m)
-      (kind = "call") or (kind = "cast")
+      request_kind(kind)
       not called_by_other_module(m)
       not offers_requests(m)
     end

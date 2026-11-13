@@ -1437,7 +1437,7 @@ defmodule Argus.Rules.Analyses.Failure do
   rule seeded_row(t, k) do
     always_holds_table(t, m)
     ets_operation(id: w, func: g, table_ref: t, operation: op, kind: "write")
-    (op = "insert") or (op = "insert_new")
+    ets_insert_operation(op)
     ets_key(w, "literal", k)
     not conditional_call(w)
     init_always_runs(m, g)

@@ -533,7 +533,7 @@ defmodule Argus.Rules.Analyses.Ets do
 
   rule grows_outside_init(create) do
     ets_operation(id: id, func: f, operation: op, kind: "write")
-    (op = "insert") or (op = "insert_new")
+    ets_insert_operation(op)
     touches_made_table(id, create)
     function_def(func: f, name: fname)
     fname != "init"

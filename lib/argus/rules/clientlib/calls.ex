@@ -25,9 +25,14 @@ defmodule Argus.Rules.Clientlib.Calls do
   """
   relation wrapper_target_param(func: func_id, pos: symbol, kind: symbol)
 
+  @doc "The kinds of request a server is sent through its behaviour's API."
+  relation request_kind(kind: symbol)
+
+  facts request_kind: [{"call"}, {"cast"}]
+
   rule wrapper_target_param(w, k, kind) do
     process_call_var(func: w, api_kind: kind, var_kind: "param", var: k)
-    (kind = "call") or (kind = "cast")
+    request_kind(kind)
   end
 
   @doc """
@@ -883,7 +888,7 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   rule private_dependency(f, m) do
     call_target(f, kind, p)
-    (kind = "call") or (kind = "cast")
+    request_kind(kind)
     server_process(p, m)
     private_process(process: p)
     not shared_dependency(f, m)
@@ -893,7 +898,7 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   rule shared_dependency(f, m) do
     call_target(f, kind, p)
-    (kind = "call") or (kind = "cast")
+    request_kind(kind)
     server_process(p, m)
     not private_process(process: p)
   end

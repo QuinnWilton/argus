@@ -18,9 +18,15 @@ defmodule Argus.Rules.Clientlib.Exceptions do
     class != "*"
   end
 
-  rule site_catches_class(id, func, "error"), do: catch_total(id, func, "*")
-  rule site_catches_class(id, func, "exit"), do: catch_total(id, func, "*")
-  rule site_catches_class(id, func, "throw"), do: catch_total(id, func, "*")
+  rule site_catches_class(id, func, class) do
+    catch_total(id, func, "*")
+    exception_class(class)
+  end
+
+  @doc "The classes an exception is raised with."
+  relation exception_class(class: symbol)
+
+  facts exception_class: [{"error"}, {"exit"}, {"throw"}]
 
   @doc """
   A call in this try's protected region whose handler accepts every reason of `class`.
@@ -36,7 +42,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
 
   rule covered_by_catch(call: call, func: f, try_site: t, class: class) do
     try_covers(id: t, func: f, call: call, kind: "catch")
-    (class = "error") or (class = "exit") or (class = "throw")
+    exception_class(class)
   end
 
   @doc """
@@ -53,7 +59,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
 
   rule try_takes(id, class) do
     catch_class(id: id, class: "*")
-    (class = "error") or (class = "exit") or (class = "throw")
+    exception_class(class)
   end
 
   rule try_takes(id, "*"), do: catch_class(id: id)

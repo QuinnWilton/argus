@@ -130,10 +130,15 @@ defmodule Argus.Rules.Clientlib.Callbacks do
 
   relation unlisted_server(mod: symbol)
 
+  @doc "The handlers whose presence makes a module of an unlisted behaviour a server."
+  relation server_handler_name(name: symbol)
+
+  facts server_handler_name: [{"handle_call"}, {"handle_cast"}, {"handle_info"}]
+
   rule unlisted_server(mod) do
     behaves_as(mod: mod)
     function_def(mod: mod, name: h)
-    (h = "handle_call") or (h = "handle_cast") or (h = "handle_info")
+    server_handler_name(h)
     not loop_module(mod)
   end
 
@@ -159,7 +164,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   rule process_behaviour_module(mod) do
     behaves_as(mod: mod)
     function_def(mod: mod, name: h)
-    (h = "handle_call") or (h = "handle_cast") or (h = "handle_info")
+    server_handler_name(h)
   end
 
   @doc """

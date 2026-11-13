@@ -682,7 +682,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule keyed_past_zero(op, v) do
     ets_operation(id: op, operation: o, kind: "write")
-    (o = "insert") or (o = "insert_new")
+    ets_insert_operation(o)
     ets_table(op, tk, t)
     site_table(n, tk, t)
     ets_option(n, "keypos", v)
@@ -1416,7 +1416,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule stores_counters(w) do
     ets_operation(id: w, operation: op, kind: "write")
-    (op = "insert") or (op = "insert_new")
+    ets_insert_operation(op)
     ets_value(id: w, source: "local", value: made)
     remote_call(id: made, mod: m, func: "new", arity: 2)
     (m = ":atomics") or (m = ":counters")
@@ -2508,7 +2508,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule own_row_write(w, op) do
     ets_operation(id: w, operation: op, kind: "write")
-    (op = "insert") or (op = "insert_new")
+    ets_insert_operation(op)
     ets_value(id: w, source: "self")
   end
 
