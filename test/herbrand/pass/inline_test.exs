@@ -46,6 +46,55 @@ defmodule Herbrand.Pass.InlineTest do
            """
   end
 
+  test "a column neither the reader nor the rule reads is `_` in the rule's atom" do
+    assert lowered(
+             """
+             .decl from(x: number, y: number)
+             from(x, y) :- e(x, y).
+             .decl twice(x: number, y: number)
+             twice(x, y) :- e(x, y), e(y, _).
+             .decl o(a: number)
+             .output o
+             o(a) :- from(a, _), twice(a, _).
+             """,
+             ["from", "twice"]
+           ) == """
+           .decl o(a: number)
+           .output o
+
+           o(a) :-
+             e(a, _),
+             e(a, y_2),
+             e(y_2, _).
+           """
+  end
+
+  test "a variable only one alternative of the reader read is `_` in the others" do
+    assert lowered(
+             """
+             .decl from(x: number, y: number)
+             from(x, y) :- e(x, y).
+             .decl o(a: number)
+             .output o
+             o(a) :- from(a, b), e(a, c), (a = 1 ; c = b).
+             """,
+             ["from"]
+           ) == """
+           .decl o(a: number)
+           .output o
+
+           o(a) :-
+             e(a, _),
+             e(a, _),
+             a = 1.
+
+           o(a) :-
+             e(a, b),
+             e(a, c),
+             c = b.
+           """
+  end
+
   test "a relation of several rules makes a rule for each, and a head's value an equality" do
     assert lowered(
              """

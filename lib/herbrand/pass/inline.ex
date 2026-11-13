@@ -128,13 +128,46 @@ defmodule Herbrand.Pass.Inline do
             rule = %{rule | heads: heads}
 
             if reads?(body, env),
-              do: for({literals, _paths} <- written(rule, env), do: %{rule | body: literals}),
+              do:
+                for(
+                  {literals, _paths} <- written(rule, env),
+                  do: unnamed(%{rule | body: literals})
+                ),
               else: [rule]
         end
 
       other ->
         [other]
     end
+  end
+
+  # A written rule with `_` for each variable it names once, as an
+  # argument of a positive atom. Writing a rule out takes its
+  # disjunctions apart, and an alternative may leave a variable that
+  # only another alternative read: the same rule to an engine, and a
+  # variable named once to whoever reads the lowered program back.
+  defp unnamed(%IR.Rule{body: body} = rule) do
+    counts = rule |> Herbrand.Pass.variables() |> Enum.frequencies()
+
+    body =
+      Enum.map(body, fn
+        %IR.Atom{args: args} = atom ->
+          args =
+            Enum.map(args, fn
+              %IR.Var{name: name} = var ->
+                if counts[name] == 1, do: %IR.Wildcard{}, else: var
+
+              other ->
+                other
+            end)
+
+          %{atom | args: args}
+
+        other ->
+          other
+      end)
+
+    %{rule | body: body}
   end
 
   # Whether a relation is an inline one that nothing reads as a relation.
@@ -299,12 +332,29 @@ defmodule Herbrand.Pass.Inline do
     state = %{state | next: n + 1}
     occurrences = Enum.frequencies(Enum.flat_map(body, &literal_vars/1))
     outside = Map.from_keys(Enum.flat_map(body, &outer_vars/1), true)
+    in_head = Enum.frequencies(Enum.flat_map(head, &all_vars/1))
+
+    # The variables the rule names once in its head and once in its
+    # body, there as an argument of a positive atom.
+    unread =
+      for %IR.Atom{args: args} <- body,
+          %IR.Var{name: var} <- args,
+          occurrences[var] == 1 and in_head[var] == 1,
+          into: %{},
+          do: {var, true}
 
     # A head's variable is the atom's argument, wherever the rule names it.
     {given, equalities, guards, state} =
       args
       |> Enum.zip(head)
       |> Enum.reduce({%{}, [], [], state}, fn
+        # A column the reader does not read, which the rule only takes
+        # from one atom, is a column of that atom nothing reads either:
+        # `_` there, not a variable named once.
+        {%IR.Wildcard{}, %IR.Var{name: var}}, {given, equalities, guards, state}
+        when not is_map_key(given, var) and is_map_key(unread, var) ->
+          {Map.put(given, var, %IR.Wildcard{}), equalities, guards, state}
+
         {%IR.Wildcard{}, %IR.Var{name: var}}, {given, equalities, guards, state}
         when not is_map_key(given, var) ->
           {name, state} = fresh(var, n, state)
