@@ -75,7 +75,8 @@ defmodule Argus.Rules.Analyses.Blocking do
              caller_ms: int64,
              downstream_ms: int64,
              site: instr_id
-           )
+           ),
+           prefer: [by: [:from, :to, :kind]]
 
   relation wait_found(
              func: symbol,
@@ -314,7 +315,8 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule chain_at(from, to, ""), tier: 1, do: nested_call_chain(from: from, to: to)
 
   # Each chain at its first call, "tag" when a hop on it exists only by
-  # tag attribution, "static" otherwise.
+  # tag attribution, "static" otherwise: the second tier of the chain's
+  # rows. The casts and budgets below are rows of other kinds.
   rule chain_found(
          from: from,
          to: to,
@@ -339,9 +341,9 @@ defmodule Argus.Rules.Analyses.Blocking do
          caller_ms: 0,
          downstream_ms: 0,
          site: site
-       ) do
+       ),
+       tier: 1 do
     nested_call_chain(from, to, depth)
-    not timeout_chain_inferred(from, to)
     chain_at(from, to, site)
   end
 
@@ -918,7 +920,8 @@ defmodule Argus.Rules.Analyses.Blocking do
              witness: func_id,
              how: symbol,
              site: instr_id
-           )
+           ),
+           prefer: [by: [:witness, :to_mod]]
 
   output call_cycle_path
 
@@ -944,9 +947,9 @@ defmodule Argus.Rules.Analyses.Blocking do
          witness: witness,
          how: "static",
          site: site
-       ) do
+       ),
+       tier: 1 do
     ring_edge(a: a, b: b, from_mod: from_mod, to_mod: to_mod, witness: witness)
-    not reaches_tag_dependency(witness, to_mod)
     sync_site_or_empty(witness, to_mod, site)
   end
 
@@ -1191,17 +1194,14 @@ defmodule Argus.Rules.Analyses.Blocking do
   can give up ("bounded"): a finite or default timeout, or one the bytecode
   does not show.
   """
-  relation fan_in_waits(server: symbol, waits: symbol)
+  relation fan_in_waits(server: symbol, waits: symbol), prefer: [by: [:server]]
 
   rule fan_in_waits(m, "bounded") do
     serialization_bottleneck(server: m)
     may_give_up(m)
   end
 
-  rule fan_in_waits(m, "infinity") do
-    serialization_bottleneck(server: m)
-    not may_give_up(m)
-  end
+  rule fan_in_waits(m, "infinity"), tier: 1, do: serialization_bottleneck(server: m)
 
   relation may_give_up(server: symbol)
 

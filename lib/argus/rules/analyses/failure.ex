@@ -1244,16 +1244,17 @@ defmodule Argus.Rules.Analyses.Failure do
              fate: symbol,
              guard: symbol,
              target: symbol
-           )
+           ),
+           prefer: [by: [:site]]
 
   rule program_site(site: site, func: f, callee: callee, fate: fate, guard: "try", target: t) do
     program_call(site: site, func: f, callee: callee, fate: fate, target: t)
     guarded_site(site)
   end
 
-  rule program_site(site: site, func: f, callee: callee, fate: fate, guard: "bare", target: t) do
+  rule program_site(site: site, func: f, callee: callee, fate: fate, guard: "bare", target: t),
+    tier: 1 do
     program_call(site: site, func: f, callee: callee, fate: fate, target: t)
-    not guarded_site(site)
   end
 
   relation program_call(
@@ -1726,12 +1727,14 @@ defmodule Argus.Rules.Analyses.Failure do
              guard: symbol,
              guard_end: symbol,
              target: symbol
-           )
+           ),
+           prefer: [by: [:site, :belief]]
 
   output handling_site
 
   # `guard` is "here" for a try in the site's own function, with the
-  # handler's end, and "callers" for a site its callers guard.
+  # handler's end, and "callers" for a site its callers guard: one with
+  # no try of its own.
   rule handling_site(
          callee: callee,
          belief: "exception_guarded",
@@ -1754,10 +1757,10 @@ defmodule Argus.Rules.Analyses.Failure do
          guard: "callers",
          guard_end: "",
          target: t
-       ) do
+       ),
+       tier: 1 do
     inconsistent_handling(callee: callee, belief: "exception_guarded", target: t)
     program_site(site: site, func: f, callee: callee, guard: "try", target: t)
-    not guarded_here(site: site)
   end
 
   rule handling_site(

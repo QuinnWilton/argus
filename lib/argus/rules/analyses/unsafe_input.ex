@@ -676,32 +676,33 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
              entry: func_id,
              kind: symbol,
              evidence: symbol
-           )
+           ),
+           prefer: [by: [:id]]
 
   rule reached_by_request(id: id, func: func, entry: entry, kind: kind, evidence: "flow") do
     sink(id: id, func: func)
     request_data_reaches(id, entry, kind)
   end
 
-  rule reached_by_request(id: id, func: func, entry: entry, kind: kind, evidence: "rendered") do
+  rule reached_by_request(id: id, func: func, entry: entry, kind: kind, evidence: "rendered"),
+    tier: 1 do
     sink(id: id, func: func)
     request_reaches(entry: entry, kind: kind, func: func)
-    not request_data_reaches(id: id)
     rendered_from_assigns(id)
   end
 
-  rule reached_by_request(id: id, func: func, entry: entry, kind: kind, evidence: proximity) do
+  rule reached_by_request(id: id, func: func, entry: entry, kind: kind, evidence: proximity),
+    tier: 2 do
     sink(id: id, func: func)
     request_reaches(entry: entry, kind: kind, func: func, proximity: proximity)
-    not request_data_reaches(id: id)
-    not rendered_from_assigns(id)
   end
 
   @doc """
   Reachability from a request entry: direct at the entry, adjacent one call away, or
   transitive further away. Transitive reachability does not prove data flow.
   """
-  relation request_reaches(entry: func_id, kind: symbol, func: symbol, proximity: symbol)
+  relation request_reaches(entry: func_id, kind: symbol, func: symbol, proximity: symbol),
+    prefer: [by: [:entry, :kind, :func]]
 
   rule request_reaches(entry: entry, kind: kind, func: entry, proximity: "direct") do
     request_entry(entry, kind)
@@ -718,11 +719,9 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule sink_func_reach.seed(func, func), do: sink(func: func)
 
-  rule request_reaches(entry: entry, kind: kind, func: func, proximity: "transitive") do
+  rule request_reaches(entry: entry, kind: kind, func: func, proximity: "transitive"), tier: 1 do
     request_entry(entry, kind)
     sink_func_reach.reaches(entry, func)
-    not call_edge(entry, func)
-    func != entry
   end
 
   # ── Proven flow ──────────────────────────────────────────────────
@@ -894,23 +893,21 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   classified as reading stored data at confidence at least 0.7. Proven flow and
   rendered-assigns evidence are not regraded.
   """
-  relation graded_by_reads(func: func_id, evidence: symbol, source: symbol, permille: number)
+  relation graded_by_reads(func: func_id, evidence: symbol, source: symbol, permille: number),
+    prefer: [by: [:func, :evidence]]
 
   rule graded_by_reads(func: func, evidence: evidence, source: "", permille: 0) do
     request_reached_sink(func: func, evidence: evidence)
     proven_reach(evidence)
   end
 
-  rule graded_by_reads(func: func, evidence: evidence, source: source, permille: p) do
+  rule graded_by_reads(func: func, evidence: evidence, source: source, permille: p), tier: 1 do
     request_reached_sink(func: func, evidence: evidence)
-    not proven_reach(evidence)
     sink_function_reads(func, source, p)
   end
 
-  rule graded_by_reads(func: func, evidence: evidence, source: "", permille: 0) do
+  rule graded_by_reads(func: func, evidence: evidence, source: "", permille: 0), tier: 2 do
     request_reached_sink(func: func, evidence: evidence)
-    not proven_reach(evidence)
-    not sink_function_reads(func: func)
   end
 
   @doc "Evidence that the request's data, not only its path, reaches the sink."
@@ -1001,7 +998,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
              source: symbol,
              permille: number,
              safety: symbol
-           )
+           ),
+           prefer: [by: [:id, :func, :sink]]
 
   output sink_without_request_path
 
@@ -1030,9 +1028,9 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
          source: "",
          permille: 0,
          safety: safety
-       ) do
+       ),
+       tier: 1 do
     exposed_sink(id: id, func: func, api: api, sink: s, safety: safety)
-    not sink_value(func: func, sink: s)
     not decoded_origin(id: id, func: func)
     not code_fed(id)
     not option_atom(id)
@@ -1083,7 +1081,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
              source: symbol,
              permille: number,
              safety: symbol
-           )
+           ),
+           prefer: [by: [:id, :func]]
 
   output code_caller_fed
 
@@ -1109,10 +1108,10 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
          source: "",
          permille: 0,
          safety: safety
-       ) do
+       ),
+       tier: 1 do
     exposed_sink(id: id, func: func, api: api, sink: "code", safety: safety)
     caller_input(id)
-    not sink_value(func: func, sink: "code")
   end
 
   @doc """

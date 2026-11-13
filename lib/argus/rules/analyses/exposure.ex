@@ -251,7 +251,8 @@ defmodule Argus.Rules.Analyses.Exposure do
              aware: symbol,
              via: symbol,
              anchor: symbol
-           )
+           ),
+           prefer: [by: [:mod]]
 
   output unredacted_secret
 
@@ -276,9 +277,9 @@ defmodule Argus.Rules.Analyses.Exposure do
          aware: "unaware",
          via: via,
          anchor: anchor
-       ) do
+       ),
+       tier: 1 do
     printed_secret(mod, field, kind)
-    not schema_redacts_something(mod)
     hides_via(mod, via)
     schema_anchor(mod, anchor)
   end
@@ -328,7 +329,8 @@ defmodule Argus.Rules.Analyses.Exposure do
              via: symbol,
              permille: number,
              anchor: symbol
-           )
+           ),
+           prefer: [by: [:mod]]
 
   output unredacted_secret_inferred
 
@@ -355,9 +357,9 @@ defmodule Argus.Rules.Analyses.Exposure do
          via: via,
          permille: p,
          anchor: anchor
-       ) do
+       ),
+       tier: 1 do
     printed_inferred_secret(mod: mod, field: field, kind: kind, permille: p)
-    not schema_redacts_something(mod)
     hides_via(mod, via)
     schema_anchor(mod, anchor)
   end

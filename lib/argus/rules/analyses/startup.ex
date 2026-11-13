@@ -293,29 +293,19 @@ defmodule Argus.Rules.Analyses.Startup do
     reaches_sync_dependency(g, callee)
   end
 
-  relation init_waits_unconditionally_at(mod: symbol, callee: symbol)
-
-  rule init_waits_unconditionally_at(mod, callee) do
-    init_wait_site(mod, callee, id)
-    not conditional_call(id)
-  end
-
-  relation init_wait(mod: symbol, callee: symbol, site: instr_id)
+  @doc """
+  Where init waits on `callee`: at its unconditional sites when it has
+  any, else at every site, else at no site (the empty one).
+  """
+  relation init_wait(mod: symbol, callee: symbol, site: instr_id), prefer: [by: [:mod, :callee]]
 
   rule init_wait(mod, callee, id) do
     init_wait_site(mod, callee, id)
     not conditional_call(id)
   end
 
-  rule init_wait(mod, callee, id) do
-    init_wait_site(mod, callee, id)
-    not init_waits_unconditionally_at(mod, callee)
-  end
-
-  rule init_wait(mod, callee, "") do
-    calls_during_init(mod, callee)
-    not init_wait_site(mod: mod, callee: callee)
-  end
+  rule init_wait(mod, callee, id), tier: 1, do: init_wait_site(mod, callee, id)
+  rule init_wait(mod, callee, ""), tier: 2, do: calls_during_init(mod, callee)
 
   # ── The report ─────────────────────────────────────────────────────────
 
