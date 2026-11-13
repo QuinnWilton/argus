@@ -607,67 +607,6 @@ defmodule Argus.Schema.ErrorHandling do
         """
       },
       %{
-        name: :trap_exit,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "the call"},
-          {:func, :func_id, "containing function ID"},
-          {:mod, :symbol, "module name"}
-        ],
-        doc: """
-        A literal `trap_exit: true` process-flag call. Later sites can be ordered with \
-        `site_block` and `clientlib/trapping.dl`. Computed flag values have no row.
-        """
-      },
-      %{
-        name: :untrap_exit,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "the call"},
-          {:func, :func_id, "containing function ID"},
-          {:mod, :symbol, "module name"}
-        ],
-        doc: """
-        A literal `trap_exit: false` process-flag call. Computed values, including \
-        restoration of an earlier flag value, use `trap_flag_unread` instead.
-        """
-      },
-      %{
-        name: :trap_flag_unread,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "the call"},
-          {:func, :func_id, "containing function ID"},
-          {:mod, :symbol, "module name"}
-        ],
-        doc: """
-        A process-flag call with unresolved `trap_exit` value. Establishes `may_trap` \
-        but does not prove trapping is enabled, so unknown values cannot be treated as \
-        defaults.
-        """
-      },
-      %{
-        name: :exit_call,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "instruction ID"},
-          {:func, :func_id, "containing function ID"},
-          {:target, :symbol, "exit target (pid or dynamic)"}
-        ],
-        doc: "Explicit Process.exit/2 or :erlang.exit/1,2 call."
-      },
-      %{
-        name: :exit_reason,
-        layer: 2,
-        fields: [
-          {:id, :instr_id, "instruction ID of the exit_call"},
-          {:reason, :symbol, "the reason sent: an inspected atom (`:normal`, `:kill`) or dynamic"}
-        ],
-        doc:
-          "The reason a Process.exit/2 or :erlang.exit/2 call sends: `:normal` stops no " <>
-            "process that does not trap exits."
-      },
-      %{
         name: :ignored_error_result,
         layer: 2,
         fields: [

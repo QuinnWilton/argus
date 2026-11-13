@@ -91,4 +91,23 @@ defmodule Argus.ApisTest do
     assert Apis.node_list_position({:global, :trans, 4}) == 2
     assert Apis.node_list_position({:global, :sync, 0}) == nil
   end
+
+  describe "process_signal?/1" do
+    test "a process flag set and an exit signal sent, and nothing else" do
+      assert Apis.process_signal?({Process, :flag, 2})
+      assert Apis.process_signal?({:erlang, :process_flag, 2})
+      assert Apis.process_signal?({Process, :exit, 2})
+      assert Apis.process_signal?({:erlang, :exit, 1})
+      refute Apis.process_signal?({Process, :link, 1})
+      refute Apis.process_signal?({Process, :flag, 3})
+    end
+  end
+
+  describe "the starts Argus.Extractor.GenStarts reads" do
+    test "a module's own start names the behaviour the table gives it" do
+      {:ok, data} = BeamSpy.BeamFile.disassemble(to_string(:code.which(:bless_statem)))
+      assert Argus.Extractor.GenStarts.own_behaviours(data) == [:gen_statem]
+      assert {:bless_statem, :gen_statem} in Argus.Extractor.GenStarts.callback_modules(data)
+    end
+  end
 end

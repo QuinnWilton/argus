@@ -92,7 +92,7 @@ defmodule Argus.DebugTest do
     assert Enum.any?(description.sources, &String.contains?(&1.text, ".comp SameProcessReach"))
 
     assert Enum.any?(
-             Debug.describe!(root, "trap_exit").producers,
+             Debug.describe!(root, "ignored_error_result").producers,
              &(&1["module"] == "Argus.Extractors.ErrorHandling")
            )
 

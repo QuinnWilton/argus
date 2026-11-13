@@ -16,15 +16,8 @@ defmodule Argus.Extractors.ErrorHandling do
   ## Emitted facts
 
   - `bare_rescue(id, func)` — catch-all rescue without filtering or reraising
-  - `trap_exit(id, func, mod)` — `Process.flag(:trap_exit, true)` call site
-  - `untrap_exit(id, func, mod)` — `Process.flag(:trap_exit, false)` call site
-  - `trap_flag_unread(id, func, mod)` — a `Process.flag(:trap_exit, value)`
-    whose value the extractor cannot read: it may set the flag or clear it
-  - `exit_call(id, func, target)` — explicit `Process.exit/2` or `:erlang.exit/1,2`
   - `error_branch_call(id, func)` — a call made only once a value matched an
     error (`ErrorBranch`)
-  - `exit_reason(id, reason)` — the reason a `Process.exit/2` or `:erlang.exit/2`
-    sends (an inspected atom, or `dynamic`)
   - `call_result(id, func, callee, fate, raises, target)` — every call to a process
     or OTP API (and every `start_link`/`start`/`start_child`), with what
     became of its result (`used`, `ignored`, `returned` for a tail call,
@@ -173,7 +166,7 @@ defmodule Argus.Extractors.ErrorHandling do
 
   import Argus.Instr, only: [register: 1]
 
-  import Argus.Extractor.Facts, only: [add_fact: 3, track_dynamic: 5, track_imprecision: 5]
+  import Argus.Extractor.Facts, only: [add_fact: 3, track_imprecision: 5]
   import Argus.Extractor.Identity, only: [key_identity: 4]
 
   import Argus.Extractor.Resolve,
@@ -181,7 +174,6 @@ defmodule Argus.Extractors.ErrorHandling do
       arg_position: 3,
       call_result_origin: 3,
       map_field_of: 3,
-      resolve_atom: 3,
       resolve_register: 3
     ]
 
@@ -234,8 +226,6 @@ defmodule Argus.Extractors.ErrorHandling do
       :catch_tuple_tag,
       :catch_inner_tag,
       :compares_exit,
-      :exit_call,
-      :exit_reason,
       :ignored_error_result,
       :result_lost,
       :mailbox_writer,
@@ -258,9 +248,6 @@ defmodule Argus.Extractors.ErrorHandling do
       :field_value_test,
       :timer_dropped,
       :timer_tag,
-      :trap_exit,
-      :trap_flag_unread,
-      :untrap_exit,
       :try_call,
       :try_boundary,
       :try_releases,
@@ -279,7 +266,6 @@ defmodule Argus.Extractors.ErrorHandling do
   @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
   def extract(module_data) do
     mod = module_data.module
-    mod_str = inspect(mod)
     line_table = Map.get(module_data, :line_table, %{})
 
     rescues =
@@ -311,7 +297,7 @@ defmodule Argus.Extractors.ErrorHandling do
         |> Map.put(:origins, {origins, ctx.func_id})
 
       facts
-      |> error_handling_call(mod_str, ctx, mfa)
+      |> error_handling_call(ctx, mfa)
       |> maybe_result_lost(module_data, ctx, mfa)
       |> maybe_mailbox_writer(ctx, mfa, module_data.functions)
       |> maybe_rpc_result(ctx, mfa)
@@ -2133,79 +2119,14 @@ defmodule Argus.Extractors.ErrorHandling do
     end)
   end
 
-  # Handle remote calls relevant to error-handling: trap_exit, exit calls,
-  # and ignored error results from known {ok, _} | {error, _} APIs.
-  defp error_handling_call(facts, mod_str, ctx, mfa) do
-    case mfa do
-      {Process, :flag, 2} ->
-        maybe_trap_exit(facts, ctx, mod_str)
-
-      {:erlang, :process_flag, 2} ->
-        maybe_trap_exit(facts, ctx, mod_str)
-
-      {Process, :exit, 2} ->
-        facts
-        |> emit_exit_call(ctx, resolve_atom(ctx.instrs, ctx.idx, {:x, 0}))
-        |> emit_exit_reason(ctx)
-
-      {:erlang, :exit, 1} ->
-        emit_exit_call(facts, ctx, "self")
-
-      {:erlang, :exit, 2} ->
-        facts
-        |> emit_exit_call(ctx, resolve_atom(ctx.instrs, ctx.idx, {:x, 0}))
-        |> emit_exit_reason(ctx)
-
-      {mod, func, arity} ->
-        maybe_ignored_result(facts, ctx, mod, func, arity)
-    end
-  end
-
-  defp emit_exit_call(facts, ctx, target) do
-    id = InstrId.mint(ctx.func_id, ctx.idx)
-
-    facts
-    |> track_dynamic(target, ctx, :exit_call_target, :exit_call)
-    |> add_fact(:exit_call, [id, ctx.func_id, target])
-  end
-
-  # What an exit signal to another process carries: `:normal` stops none
-  # that does not trap exits.
-  defp emit_exit_reason(facts, ctx) do
-    id = InstrId.mint(ctx.func_id, ctx.idx)
-    add_fact(facts, :exit_reason, [id, resolve_atom(ctx.instrs, ctx.idx, {:x, 1})])
-  end
-
-  defp maybe_trap_exit(facts, ctx, mod_str) do
-    case resolve_register(ctx.instrs, ctx.idx, {:x, 0}) do
-      {:ok, :trap_exit} ->
-        case resolve_register(ctx.instrs, ctx.idx, {:x, 1}) do
-          {:ok, true} ->
-            add_fact(facts, :trap_exit, [InstrId.mint(ctx.func_id, ctx.idx), ctx.func_id, mod_str])
-
-          {:ok, false} ->
-            add_fact(facts, :untrap_exit, [
-              InstrId.mint(ctx.func_id, ctx.idx),
-              ctx.func_id,
-              mod_str
-            ])
-
-          # A value the reader cannot read may set the flag or clear it:
-          # unknown, never the default, false (issue #4).
-          _ ->
-            facts
-            |> track_imprecision(ctx, :trap_exit_unresolved, :trap_exit, :skipped)
-            |> add_fact(:trap_flag_unread, [
-              InstrId.mint(ctx.func_id, ctx.idx),
-              ctx.func_id,
-              mod_str
-            ])
-        end
-
-      _ ->
-        # Not a trap_exit call (e.g. Process.flag(:priority, :high)).
-        facts
-    end
+  # An ignored error result of a known {ok, _} | {error, _} API. A call
+  # that sets a process flag or sends an exit signal answers nothing of
+  # the kind: what those are is said by rules
+  # (`Argus.Rules.Clientlib.ProcessCalls`).
+  defp error_handling_call(facts, ctx, {mod, func, arity} = mfa) do
+    if Argus.Apis.process_signal?(mfa),
+      do: facts,
+      else: maybe_ignored_result(facts, ctx, mod, func, arity)
   end
 
   # Check if the result of a call is ignored — if the instruction after the

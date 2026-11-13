@@ -5,15 +5,13 @@ defmodule Argus.Extractors.OTP do
   Detects OTP behaviour implementations, process links, and the
   init/handle_continue handshake from module attributes and bytecode.
   The call facts (`sync_call`, `async_cast`, `supervisor_call`) come from
-  the rules of stage 0 (`Argus.Rules.Clientlib.ApiCalls`).
+  the rules of stage 0 (`Argus.Rules.Clientlib.ApiCalls`), as do the
+  links and the behaviours a start names a module the callback module of
+  (`process_link`, `started_as`: `Argus.Rules.Clientlib.ProcessCalls`).
 
   ## Emitted facts
 
   - `implements_behaviour(mod, behaviour)` — module implements a behaviour
-  - `started_as(mod, behaviour)` — a start or an `enter_loop` in the
-    module's code names `mod` the callback module of `behaviour`
-    (`Argus.Extractor.GenStarts`), declared or not
-  - `process_link(from_mod, to_mod)` — Process.link / :erlang.link call
   - `init_continues_to(mod, tag)` — module's init/1 returns `{:continue, tag}`
   - `handle_continue_clause(mod, tag, func_id)` — handle_continue/2 clause matching `tag`
   - `continue_return(id, func, clause, tag)` — the return at `id` hands the
@@ -43,16 +41,15 @@ defmodule Argus.Extractors.OTP do
 
   alias Argus.Cfg.Walk
   alias Argus.Extractor.Dispatch
-  alias Argus.Extractor.GenStarts
   alias Argus.Extractor.Helpers
   alias Argus.Extractor.Resolve
   alias Argus.Instr
   alias Argus.Instr.Reaching
   alias Argus.InstrId
 
-  import Argus.Extractor.Helpers, only: [cfg: 3, each_remote_call: 3, get_behaviours: 1]
-  import Argus.Extractor.Facts, only: [add_fact: 3, track_dynamic: 5]
-  import Argus.Extractor.Resolve, only: [arg_position: 3, resolve_callee: 1]
+  import Argus.Extractor.Helpers, only: [cfg: 3, get_behaviours: 1]
+  import Argus.Extractor.Facts, only: [add_fact: 3]
+  import Argus.Extractor.Resolve, only: [arg_position: 3]
   import Argus.Extractor.Shapes, only: [return_shapes: 1]
 
   @impl true
@@ -62,10 +59,8 @@ defmodule Argus.Extractors.OTP do
       :handle_continue_clause,
       :implements_behaviour,
       :init_continues_to,
-      :process_link,
       :last_send,
       :start_acked,
-      :started_as,
       :timeout_return
     ]
 
@@ -78,8 +73,6 @@ defmodule Argus.Extractors.OTP do
 
     %{}
     |> extract_behaviours(mod_str, module_data.attributes)
-    |> extract_started_as(module_data)
-    |> extract_link_calls(mod_str, module_data)
     |> extract_continue_facts(mod, mod_str, functions)
     |> extract_loop_asks(mod, functions)
     |> extract_start_acked(module_data)
@@ -473,38 +466,6 @@ defmodule Argus.Extractors.OTP do
       add_fact(acc, :implements_behaviour, [mod_str, inspect(behaviour)])
     end)
   end
-
-  defp extract_started_as(facts, module_data) do
-    module_data
-    |> GenStarts.callback_modules()
-    |> Enum.reduce(facts, fn {mod, behaviour}, acc ->
-      add_fact(acc, :started_as, [inspect(mod), inspect(behaviour)])
-    end)
-  end
-
-  defp extract_link_calls(facts, mod_str, module_data) do
-    each_remote_call(module_data, facts, fn acc, ctx, mfa ->
-      handle_link(acc, mod_str, ctx, mfa)
-    end)
-  end
-
-  defp handle_link(facts, mod_str, ctx, {Process, :link, 1}) do
-    callee = resolve_callee(ctx)
-
-    facts
-    |> track_dynamic(callee, ctx, :process_link_target, :process_link)
-    |> add_fact(:process_link, [mod_str, callee])
-  end
-
-  defp handle_link(facts, mod_str, ctx, {:erlang, :link, 1}) do
-    callee = resolve_callee(ctx)
-
-    facts
-    |> track_dynamic(callee, ctx, :process_link_target, :process_link)
-    |> add_fact(:process_link, [mod_str, callee])
-  end
-
-  defp handle_link(facts, _mod_str, _ctx, _mfa), do: facts
 
   # Resolve a timeout argument to its string representation for facts.
   # Positive integer → milliseconds, :infinity → "-1", anything else → "0" (dynamic).

@@ -832,14 +832,6 @@ defmodule Argus.Rules.Layer2 do
   relation ets_written_when_found(read: instr_id, write: instr_id), mode: :mutable
   input ets_written_when_found
 
-  @doc "Explicit Process.exit/2 or :erlang.exit/1,2 call."
-  relation exit_call(id: instr_id, func: func_id, target: symbol), mode: :mutable
-  input exit_call
-
-  @doc "The reason a Process.exit/2 or :erlang.exit/2 call sends: `:normal` stops no process that does not trap exits."
-  relation exit_reason(id: instr_id, reason: symbol), mode: :mutable
-  input exit_reason
-
   @doc """
   A comparison between tuple element `pos` of one source and data derived from another. Comparisons with untracked values have no row. Function-level.
 
@@ -1196,10 +1188,6 @@ defmodule Argus.Rules.Layer2 do
            mode: :mutable
 
   input process_call_var
-
-  @doc "Process link between modules."
-  relation process_link(from_mod: symbol, to_mod: symbol), mode: :mutable
-  input process_link
 
   @doc """
   A possible source for a call, cast, or send message. Flows to the corresponding handler of the server resolved by the same site's `process_call_var` rows.
@@ -1881,13 +1869,6 @@ defmodule Argus.Rules.Layer2 do
   input start_timer_arm
 
   @doc """
-  A literal callback module named by a behaviour start or `enter_loop` (`Argus.Extractor.GenStarts`). Identifies behaviour implementations even without an explicit declaration. `proc_lib` starts name functions and are excluded.
-
-  """
-  relation started_as(mod: symbol, behaviour: symbol), mode: :mutable
-  input started_as
-
-  @doc """
   A GenServer handler call or send unreachable when input state field `key` equals atom `value`, but reachable for another value (`Argus.Extractors.StateGate`).
 
   """
@@ -2254,20 +2235,6 @@ defmodule Argus.Rules.Layer2 do
   input tooling_module
 
   @doc """
-  A literal `trap_exit: true` process-flag call. Later sites can be ordered with `site_block` and `clientlib/trapping.dl`. Computed flag values have no row.
-
-  """
-  relation trap_exit(id: instr_id, func: func_id, mod: symbol), mode: :mutable
-  input trap_exit
-
-  @doc """
-  A process-flag call with unresolved `trap_exit` value. Establishes `may_trap` but does not prove trapping is enabled, so unknown values cannot be treated as defaults.
-
-  """
-  relation trap_flag_unread(id: instr_id, func: func_id, mod: symbol), mode: :mutable
-  input trap_flag_unread
-
-  @doc """
   A try protecting only external-state operations and non-raising instructions, or only log construction and emission. A catch-all here handles peer, port, registration, or logging failures rather than errors in arbitrary application code (`Argus.Extractors.ErrorHandling.Boundary`).
 
   """
@@ -2339,13 +2306,6 @@ defmodule Argus.Rules.Layer2 do
     mode: :mutable
 
   input unmodeled_use
-
-  @doc """
-  A literal `trap_exit: false` process-flag call. Computed values, including restoration of an earlier flag value, use `trap_flag_unread` instead.
-
-  """
-  relation untrap_exit(id: instr_id, func: func_id, mod: symbol), mode: :mutable
-  input untrap_exit
 
   @doc """
   Every modeled occurrence of this filename in this operation's path has passed through basename and remains the final path component, with no unknown reaching alternative. Only file-leaf operations qualify: a final dot or dot-dot names a directory and those operations fail. This is not a general path-containment or symlink proof, and does not clear operations accepting directories, appended suffixes, or arbitrary path normalization.

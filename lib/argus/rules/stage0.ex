@@ -212,6 +212,17 @@ defmodule Argus.Rules.Stage0 do
   output unknown_call, file: "unknown_call.facts"
   output dispatch_call, file: "dispatch_call.facts"
 
+  # The calls that act on a process.
+  include Argus.Rules.Clientlib.ProcessCalls
+
+  output trap_exit, file: "trap_exit.facts"
+  output untrap_exit, file: "untrap_exit.facts"
+  output trap_flag_unread, file: "trap_flag_unread.facts"
+  output exit_call, file: "exit_call.facts"
+  output exit_reason, file: "exit_reason.facts"
+  output process_link, file: "process_link.facts"
+  output started_as, file: "started_as.facts"
+
   include Argus.Rules.Clientlib.SocketCalls
 
   output socket_active, file: "socket_active.facts"

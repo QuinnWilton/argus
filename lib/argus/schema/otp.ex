@@ -18,15 +18,6 @@ defmodule Argus.Schema.Otp do
         doc: "Named process registration detected in code."
       },
       %{
-        name: :process_link,
-        layer: 2,
-        fields: [
-          {:from_mod, :symbol, "linking module"},
-          {:to_mod, :symbol, "linked module"}
-        ],
-        doc: "Process link between modules."
-      },
-      %{
         name: :implements_behaviour,
         layer: 2,
         fields: [
@@ -36,19 +27,6 @@ defmodule Argus.Schema.Otp do
         doc: """
         A declared behaviour in `inspect/1` format. Rules use `behaves_as` in \
         `behaviours.dl`, which also incorporates `started_as`.
-        """
-      },
-      %{
-        name: :started_as,
-        layer: 2,
-        fields: [
-          {:mod, :symbol, "the callback module a start names"},
-          {:behaviour, :symbol, "the behaviour of the start, as implements_behaviour spells it"}
-        ],
-        doc: """
-        A literal callback module named by a behaviour start or `enter_loop` \
-        (`Argus.Extractor.GenStarts`). Identifies behaviour implementations even without \
-        an explicit declaration. `proc_lib` starts name functions and are excluded.
         """
       },
       %{

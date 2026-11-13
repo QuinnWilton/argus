@@ -154,4 +154,16 @@ defmodule Argus.Apis do
   end
 
   def element_call({_mod, _fun, _arity}), do: :error
+
+  @doc """
+  Whether a concrete `{mod, fun, arity}` sets a flag of the calling
+  process or sends an exit signal (`process_flag_api`, `exit_api`): a
+  call made for what it does, whose result is no answer to check.
+  """
+  @spec process_signal?({module(), atom(), arity()}) :: boolean()
+  for row <- table["process_flag_api"] ++ table["exit_api"] do
+    def process_signal?(unquote(pattern.(row))), do: true
+  end
+
+  def process_signal?({_mod, _fun, _arity}), do: false
 end

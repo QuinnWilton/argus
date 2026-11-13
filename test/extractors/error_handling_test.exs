@@ -355,7 +355,7 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
   describe "extract/1 — trap_exit" do
     test "names the call, so a rule can ask what runs after it" do
-      facts = ErrorHandling.extract(disassemble(Argus.Test.Fixtures.TrapExitModule))
+      facts = Argus.Test.Calls.facts(Argus.Test.Fixtures.TrapExitModule)
 
       assert [[id, func, _mod]] = facts[:trap_exit]
       assert func =~ "init/1"
@@ -363,23 +363,33 @@ defmodule Argus.Extractors.ErrorHandlingTest do
     end
 
     test "a literal false is a clear, a computed flag is neither" do
-      facts = ErrorHandling.extract(disassemble(Argus.Test.Fixtures.TrapScopedModule))
+      facts = Argus.Test.Calls.facts(Argus.Test.Fixtures.TrapScopedModule)
       mod = "Argus.Test.Fixtures.TrapScopedModule"
 
-      # restore/1's flag is computed: it is in neither relation.
+      # restore/1's flag is computed: it is in neither relation, and is
+      # recorded as a flag nobody could read.
       assert by_function(facts[:trap_exit]) == [["with_trap/1", mod]]
       assert by_function(facts[:untrap_exit]) == [["with_trap/1", mod]]
+      assert by_function(facts[:trap_flag_unread]) == [["restore/1", mod]]
+
+      assert [_ | _] =
+               Enum.filter(
+                 facts[:call_imprecision],
+                 &match?(["trap_exit_unresolved", _func, "trap_exit", "skipped"], &1)
+               )
     end
   end
 
   describe "extract/1 — exit calls" do
     test "Process.exit/2 names its target, :erlang.exit/1 exits the caller" do
-      facts = ErrorHandling.extract(disassemble(Argus.Test.Fixtures.ExitCaller))
+      facts = Argus.Test.Calls.facts(Argus.Test.Fixtures.ExitCaller)
 
       assert by_function(facts[:exit_call]) == [
                ["exit_self/0", "self"],
                ["kill/1", "dynamic"]
              ]
+
+      assert [[_id, ":kill"]] = facts[:exit_reason]
     end
   end
 

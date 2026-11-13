@@ -67,10 +67,8 @@ defmodule Argus.Extractors.OTPTest do
   end
 
   describe "extract/1 — started_as" do
-    defp started_as(mod) do
-      {:ok, data} = BeamSpy.BeamFile.disassemble(to_string(:code.which(mod)))
-      data |> OTP.extract() |> Map.get(:started_as, []) |> Enum.sort()
-    end
+    # Stage 0 derives it from the starts the tables of calls name.
+    defp started_as(mod), do: mod |> Calls.facts() |> Map.fetch!(:started_as) |> Enum.sort()
 
     test "a start of its own names a module that declares no behaviour" do
       assert started_as(:bless_server) == [[":bless_server", ":gen_server"]]
@@ -163,7 +161,14 @@ defmodule Argus.Extractors.OTPTest do
       :impure_call,
       :unknown_call,
       :protocol_dispatch,
-      :dispatch_call
+      :dispatch_call,
+      :trap_exit,
+      :untrap_exit,
+      :trap_flag_unread,
+      :exit_call,
+      :exit_reason,
+      :process_link,
+      :started_as
     ]
 
     # A module's process calls, one row per call: [func, "call", target,
@@ -252,13 +257,12 @@ defmodule Argus.Extractors.OTPTest do
 
   describe "extract/1 — link detection" do
     test "Process.link and :erlang.link are links; monitors are not" do
-      {:ok, data} =
-        BeamSpy.BeamFile.disassemble(
-          to_string(:code.which(Argus.Test.Fixtures.LinkMonitorModule))
-        )
-
       mod = "Argus.Test.Fixtures.LinkMonitorModule"
-      assert OTP.extract(data)[:process_link] == [[mod, "dynamic"], [mod, "dynamic"]]
+      facts = Calls.facts(Argus.Test.Fixtures.LinkMonitorModule)
+      assert facts.process_link == [[mod, "dynamic"]]
+
+      assert [["process_link_target", _, "process_link", "dynamic"] | _] =
+               Enum.filter(facts.call_imprecision, &(Enum.at(&1, 2) == "process_link"))
     end
   end
 

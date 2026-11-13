@@ -24,54 +24,27 @@ defmodule Argus.Extractor.GenStarts do
   alias Argus.Extractor.CallSites
   alias Argus.Extractor.Resolve
 
+  # The starts are data, the facts of `start_api`, `gen_start_api` and
+  # `gen_start_behaviour` (`Argus.Rules.Clientlib.ApiTables`), which the
+  # rules of stage 0 derive `started_as` from: read here when argus is
+  # compiled, for the extractors that ask about a module's own starts.
+  tables = Argus.Tables.rows(Argus.Rules.Clientlib.ApiTables)
+
   # {module, function, arity} => {behaviour, the register holding the
   # callback module}. The behaviour is the one the module would declare.
-  @starts %{
-    {:gen_server, :start, 3} => {:gen_server, 0},
-    {:gen_server, :start, 4} => {:gen_server, 1},
-    {:gen_server, :start_link, 3} => {:gen_server, 0},
-    {:gen_server, :start_link, 4} => {:gen_server, 1},
-    {:gen_server, :start_monitor, 3} => {:gen_server, 0},
-    {:gen_server, :start_monitor, 4} => {:gen_server, 1},
-    {:gen_server, :enter_loop, 3} => {:gen_server, 0},
-    {:gen_server, :enter_loop, 4} => {:gen_server, 0},
-    {:gen_server, :enter_loop, 5} => {:gen_server, 0},
-    {:gen_statem, :start, 3} => {:gen_statem, 0},
-    {:gen_statem, :start, 4} => {:gen_statem, 1},
-    {:gen_statem, :start_link, 3} => {:gen_statem, 0},
-    {:gen_statem, :start_link, 4} => {:gen_statem, 1},
-    {:gen_statem, :start_monitor, 3} => {:gen_statem, 0},
-    {:gen_statem, :start_monitor, 4} => {:gen_statem, 1},
-    {:gen_statem, :enter_loop, 4} => {:gen_statem, 0},
-    {:gen_statem, :enter_loop, 5} => {:gen_statem, 0},
-    {:gen_statem, :enter_loop, 6} => {:gen_statem, 0},
-    {:supervisor, :start_link, 2} => {:supervisor, 0},
-    {:supervisor, :start_link, 3} => {:supervisor, 1},
-    {:supervisor_bridge, :start_link, 2} => {:supervisor_bridge, 0},
-    {:supervisor_bridge, :start_link, 3} => {:supervisor_bridge, 1},
-    {GenServer, :start, 2} => {GenServer, 0},
-    {GenServer, :start, 3} => {GenServer, 0},
-    {GenServer, :start_link, 2} => {GenServer, 0},
-    {GenServer, :start_link, 3} => {GenServer, 0},
-    {GenStateMachine, :start, 2} => {GenStateMachine, 0},
-    {GenStateMachine, :start, 3} => {GenStateMachine, 0},
-    {GenStateMachine, :start_link, 2} => {GenStateMachine, 0},
-    {GenStateMachine, :start_link, 3} => {GenStateMachine, 0},
-    {GenStage, :start, 2} => {GenStage, 0},
-    {GenStage, :start, 3} => {GenStage, 0},
-    {GenStage, :start_link, 2} => {GenStage, 0},
-    {GenStage, :start_link, 3} => {GenStage, 0},
-    {Supervisor, :start_link, 2} => {Supervisor, 0},
-    {Supervisor, :start_link, 3} => {Supervisor, 0},
-    {DynamicSupervisor, :start_link, 2} => {DynamicSupervisor, 0},
-    {DynamicSupervisor, :start_link, 3} => {DynamicSupervisor, 0}
-  }
+  @starts Map.new(tables["start_api"], fn [_mod, _name, _arity, behaviour, callback] = row ->
+            {Argus.Tables.call(row), {Argus.Tables.module(behaviour), callback}}
+          end)
 
   # gen:start(GenMod, LinkP, Mod, Args, Opts) and
   # gen:start(GenMod, LinkP, Name, Mod, Args, Opts): the register holding
   # the callback module; GenMod, in x0, is the behaviour.
-  @gen_start %{{:gen, :start, 5} => 2, {:gen, :start, 6} => 3}
-  @gen_behaviours [:gen_server, :gen_statem]
+  @gen_start Map.new(tables["gen_start_api"], fn [_mod, _name, _arity, callback] = row ->
+               {Argus.Tables.call(row), callback}
+             end)
+  @gen_behaviours Enum.map(tables["gen_start_behaviour"], fn [behaviour] ->
+                    Argus.Tables.module(behaviour)
+                  end)
 
   @typedoc "A callback module and the behaviour a start names it for."
   @type started :: {module(), module()}

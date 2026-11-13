@@ -81,6 +81,21 @@ which a change appeared; older names and APIs may have changed since then.
   which stage 0 publishes. A rule of your own that read `dynamic_call` for any
   kind reads both; an `extractors:` list that named the extractor names
   `Argus.Extractors.Arguments`.
+- The calls that act on a process are tables and rules too. `trap_exit`,
+  `untrap_exit`, `trap_flag_unread`, `exit_call` and `exit_reason`
+  (`Argus.Extractors.ErrorHandling` wrote them) and `process_link` and
+  `started_as` (`Argus.Extractors.OTP`) keep their names, columns and rows and
+  are outputs of stage 0 (`Argus.Rules.Clientlib.ProcessCalls`), read off the
+  argument facts and four new tables of `Argus.Rules.Clientlib.ApiTables`:
+  `process_flag_api`, `exit_api`, `link_api`, and `start_api` with
+  `gen_start_api` and `gen_start_behaviour`. Their `imprecision` rows are rows
+  of `call_imprecision`. A facts directory that reads one of them needs
+  `Argus.Extractors.Arguments` among its extractors and stage 0 derived.
+  `Argus.Extractor.GenStarts` reads its starts from the same facts.
+- `Argus.Tables` reads a rule module's facts for host code that generates a
+  predicate from them at compile time (`rows/1`, `module/1`, `call/1`,
+  `call_pattern/1`); `Argus.Apis` and `Argus.EffectModel` are generated
+  through it. `Argus.Apis.process_signal?/1` is new.
 - `Argus.FlowLog.solve/3` runs a Herbrand program on FlowLog in one call and
   answers as the program was written, in the shape
   `Herbrand.Reference.solve/3` answers in: `{:ok, rows}` with every output's

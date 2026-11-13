@@ -97,19 +97,19 @@ defmodule Argus.PipelineTest do
   end
 
   describe "extract/2 imprecision tracing" do
-    # The module links to a pid it is handed: resolve_callee returns
-    # "dynamic", which the OTP extractor records as :process_link_target
+    # The module makes a table under a name it is handed: the name reads
+    # "dynamic", which the ETS extractor records as :ets_table_name_new
     # imprecision.
     test "is off by default, on when asked, and off again in the next run" do
       [{_module, beam}] =
         Code.compile_string("""
-        defmodule Argus.PipelineTest.Linker do
-          def watch(pid), do: Process.link(pid)
+        defmodule Argus.PipelineTest.Tables do
+          def make(name), do: :ets.new(name, [:set])
         end
         """)
 
       extract = fn opts ->
-        {:ok, facts} = Pipeline.extract([beam], [extractors: [Argus.Extractors.OTP]] ++ opts)
+        {:ok, facts} = Pipeline.extract([beam], [extractors: [Argus.Extractors.ETS]] ++ opts)
         facts[:imprecision] || []
       end
 
@@ -118,7 +118,7 @@ defmodule Argus.PipelineTest do
 
       assert Enum.any?(
                extract.(trace_imprecision: true),
-               &match?(["process_link_target", _func, "process_link", "dynamic"], &1)
+               &match?(["ets_table_name_new", _func, "ets_new", "dynamic"], &1)
              )
 
       # The worker's flag is cleared after a traced run.

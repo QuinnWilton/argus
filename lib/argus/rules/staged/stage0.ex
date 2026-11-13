@@ -402,4 +402,52 @@ defmodule Argus.Rules.Staged.Stage0 do
   target the site does not name reads both.
   """
   relation dispatch_call(id: instr_id, caller: func_id, api: symbol), shared: true
+
+  # The calls that act on a process (`Argus.Rules.Clientlib.ProcessCalls`).
+
+  @doc """
+  A literal `trap_exit: true` process-flag call, in a function of module
+  `mod`. Later sites can be ordered with `site_block` and
+  `clientlib/trapping.dl`. Computed flag values have no row.
+  """
+  relation trap_exit(id: instr_id, func: func_id, mod: symbol), shared: true
+
+  @doc """
+  A literal `trap_exit: false` process-flag call. Computed values,
+  including restoration of an earlier flag value, use `trap_flag_unread`
+  instead.
+  """
+  relation untrap_exit(id: instr_id, func: func_id, mod: symbol), shared: true
+
+  @doc """
+  A process-flag call with unresolved `trap_exit` value. Establishes
+  `may_trap` but does not prove trapping is enabled, so unknown values
+  cannot be treated as defaults.
+  """
+  relation trap_flag_unread(id: instr_id, func: func_id, mod: symbol), shared: true
+
+  @doc """
+  Explicit Process.exit/2 or :erlang.exit/1,2 call: the process the
+  signal is sent to as an inspected atom, `self` for the calling
+  process, or `dynamic`.
+  """
+  relation exit_call(id: instr_id, func: func_id, target: symbol), shared: true
+
+  @doc """
+  The reason a Process.exit/2 or :erlang.exit/2 call sends, an inspected
+  atom (`:normal`, `:kill`) or `dynamic`: `:normal` stops no process
+  that does not trap exits.
+  """
+  relation exit_reason(id: instr_id, reason: symbol), shared: true
+
+  @doc "Process link between modules: the linking module, and the linked one or `dynamic`."
+  relation process_link(from_mod: symbol, to_mod: symbol), shared: true
+
+  @doc """
+  A literal callback module named by a behaviour start or `enter_loop`
+  (`start_api`). Identifies behaviour implementations even without an
+  explicit declaration. `proc_lib` starts name functions and are
+  excluded.
+  """
+  relation started_as(mod: symbol, behaviour: symbol), shared: true
 end

@@ -88,7 +88,9 @@ defmodule Argus.Clientlib.OtpTest do
         :bless_plain
       ]
 
-      {:ok, _} = Pipeline.run(modules, facts_dir, extractors: [Argus.Extractors.OTP])
+      # The starts are read off the argument facts, in stage 0.
+      extractors = [Argus.Extractors.OTP, Argus.Extractors.Arguments]
+      {:ok, _} = Pipeline.run(modules, facts_dir, extractors: extractors)
       :ok = Argus.Analysis.derive_stage0(facts_dir)
 
       rules = """

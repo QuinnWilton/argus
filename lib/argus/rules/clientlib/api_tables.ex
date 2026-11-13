@@ -436,4 +436,106 @@ defmodule Argus.Rules.Clientlib.ApiTables do
           {":lists", "foldl", 3, 2, 0},
           {":lists", "foldr", 3, 2, 0}
         ]
+
+  # ── Calls that act on a process ───────────────────────────────────
+
+  @doc """
+  A call that sets a flag of the calling process: the flag is its first
+  argument and the value its second.
+  """
+  relation process_flag_api(mod: symbol, name: symbol, arity: number)
+
+  facts process_flag_api: [{"Process", "flag", 2}, {":erlang", "process_flag", 2}]
+
+  @doc """
+  A call that sends an exit signal: the argument naming the process it
+  is sent to, and the one holding the reason. A `target` of -1 is the
+  calling process itself, whose reason is the exit's own and is not
+  read.
+  """
+  relation exit_api(mod: symbol, name: symbol, arity: number, target: number, reason: number)
+
+  facts exit_api: [
+          {"Process", "exit", 2, 0, 1},
+          {":erlang", "exit", 2, 0, 1},
+          {":erlang", "exit", 1, -1, -1}
+        ]
+
+  @doc "A call that links the calling process to the one its first argument names."
+  relation link_api(mod: symbol, name: symbol, arity: number)
+
+  facts link_api: [{"Process", "link", 1}, {":erlang", "link", 1}]
+
+  @doc """
+  A start of a behaviour, or an `enter_loop` that turns the running
+  process into one: the behaviour, as a module that declares it would
+  name it, and the argument holding the callback module. The
+  behaviour's machinery calls that module's callbacks whether or not it
+  declares the behaviour. `Supervisor.start_link/2` and
+  `DynamicSupervisor.start_link/2` count only when the argument is a
+  module, not a child list or options.
+  """
+  relation start_api(
+             mod: symbol,
+             name: symbol,
+             arity: number,
+             behaviour: symbol,
+             callback: number
+           )
+
+  facts start_api: [
+          {":gen_server", "start", 3, ":gen_server", 0},
+          {":gen_server", "start", 4, ":gen_server", 1},
+          {":gen_server", "start_link", 3, ":gen_server", 0},
+          {":gen_server", "start_link", 4, ":gen_server", 1},
+          {":gen_server", "start_monitor", 3, ":gen_server", 0},
+          {":gen_server", "start_monitor", 4, ":gen_server", 1},
+          {":gen_server", "enter_loop", 3, ":gen_server", 0},
+          {":gen_server", "enter_loop", 4, ":gen_server", 0},
+          {":gen_server", "enter_loop", 5, ":gen_server", 0},
+          {":gen_statem", "start", 3, ":gen_statem", 0},
+          {":gen_statem", "start", 4, ":gen_statem", 1},
+          {":gen_statem", "start_link", 3, ":gen_statem", 0},
+          {":gen_statem", "start_link", 4, ":gen_statem", 1},
+          {":gen_statem", "start_monitor", 3, ":gen_statem", 0},
+          {":gen_statem", "start_monitor", 4, ":gen_statem", 1},
+          {":gen_statem", "enter_loop", 4, ":gen_statem", 0},
+          {":gen_statem", "enter_loop", 5, ":gen_statem", 0},
+          {":gen_statem", "enter_loop", 6, ":gen_statem", 0},
+          {":supervisor", "start_link", 2, ":supervisor", 0},
+          {":supervisor", "start_link", 3, ":supervisor", 1},
+          {":supervisor_bridge", "start_link", 2, ":supervisor_bridge", 0},
+          {":supervisor_bridge", "start_link", 3, ":supervisor_bridge", 1},
+          {"GenServer", "start", 2, "GenServer", 0},
+          {"GenServer", "start", 3, "GenServer", 0},
+          {"GenServer", "start_link", 2, "GenServer", 0},
+          {"GenServer", "start_link", 3, "GenServer", 0},
+          {"GenStateMachine", "start", 2, "GenStateMachine", 0},
+          {"GenStateMachine", "start", 3, "GenStateMachine", 0},
+          {"GenStateMachine", "start_link", 2, "GenStateMachine", 0},
+          {"GenStateMachine", "start_link", 3, "GenStateMachine", 0},
+          {"GenStage", "start", 2, "GenStage", 0},
+          {"GenStage", "start", 3, "GenStage", 0},
+          {"GenStage", "start_link", 2, "GenStage", 0},
+          {"GenStage", "start_link", 3, "GenStage", 0},
+          {"Supervisor", "start_link", 2, "Supervisor", 0},
+          {"Supervisor", "start_link", 3, "Supervisor", 0},
+          {"DynamicSupervisor", "start_link", 2, "DynamicSupervisor", 0},
+          {"DynamicSupervisor", "start_link", 3, "DynamicSupervisor", 0}
+        ]
+
+  @doc """
+  `gen:start/5,6`, the start under a behaviour's own: the behaviour is
+  its first argument, where that is one of `gen_start_behaviour`, and
+  the callback module the argument named here. A `proc_lib` start names
+  a function to run, not a behaviour, and is none.
+  """
+  relation gen_start_api(mod: symbol, name: symbol, arity: number, callback: number)
+
+  facts gen_start_api: [{":gen", "start", 5, 2}, {":gen", "start", 6, 3}]
+
+  @doc "The behaviours whose start `gen:start/5,6` is."
+  relation gen_start_behaviour(behaviour: symbol)
+
+  facts gen_start_behaviour: [{":gen_server"}, {":gen_statem"}]
 end
