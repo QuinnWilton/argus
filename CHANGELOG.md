@@ -102,6 +102,9 @@ which a change appeared; older names and APIs may have changed since then.
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any
   of the stage's relations.
+- The values stage no longer publishes `arg_complete`. No program read it and
+  nothing in argus did; `param_complete` says of a parameter what it said of
+  one caller's argument.
 - `Argus.FlowLog.solve/3` runs a Herbrand program on FlowLog in one call and
   answers as the program was written, in the shape
   `Herbrand.Reference.solve/3` answers in: `{:ok, rows}` with every output's

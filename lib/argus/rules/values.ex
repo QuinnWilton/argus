@@ -344,12 +344,6 @@ defmodule Argus.Rules.Values do
     not param_unknown(g, k)
   end
 
-  # arg_complete.
-  rule arg_complete(f, g, k) do
-    arg_value(caller: f, callee: g, pos: k)
-    not arg_unknown(f, g, k)
-  end
-
   @doc """
   ── The budget ──────────────────────────────────────────────────────
 
@@ -393,6 +387,5 @@ defmodule Argus.Rules.Values do
   output param_value, file: "param_value.facts"
   output param_complete, file: "param_complete.facts"
   output arg_value, file: "arg_value.facts"
-  output arg_complete, file: "arg_complete.facts"
   output param_origin, file: "param_origin.facts"
 end

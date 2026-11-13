@@ -194,7 +194,7 @@ the function supplying it reads the second, so callers' values do not mix.
 before any chain of callers hands it on unchanged: the caller a rule credits the
 value to, as a call's target is that caller's dependency, not its wrappers'.
 
-**Complete** (`param_complete`, `arg_complete`). Every value a parameter may hold
+**Complete** (`param_complete`). Every value a parameter may hold
 is a known literal: every caller is seen and passes a literal or a complete
 parameter. An export, a function captured as a fun, an `apply`, a computed
 argument, or a callee's result handed on makes a set incomplete. A rule that

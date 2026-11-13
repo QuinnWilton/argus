@@ -33,9 +33,6 @@ defmodule Argus.Rules.Staged.Values do
   """
   relation arg_value(caller: func_id, callee: func_id, pos: symbol, value: symbol), shared: true
 
-  @doc "Every value `caller` hands `callee` at `pos` is an arg_value."
-  relation arg_complete(caller: func_id, callee: func_id, pos: symbol), shared: true
-
   @doc """
   Literal `value` reaches parameter `pos` of `func` from the call at
   `site` in `caller`, which hands it on from no parameter of its own:

@@ -71,8 +71,6 @@ defmodule Argus.Analysis.ValuesStageTest do
       assert [[^run_a, ^wrap, "0", ":alpha"]] =
                for([^run_a | _] = row <- rows(dir, "arg_value"), do: row)
 
-      assert [run_a, wrap, "0"] in rows(dir, "arg_complete")
-
       # A wrapper hands on what its own parameter holds.
       inner = func(Values.Chain, :inner, 2)
       handed = for [^wrap, ^inner, "0", value] <- rows(dir, "arg_value"), do: value
