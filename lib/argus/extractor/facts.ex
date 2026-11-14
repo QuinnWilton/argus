@@ -16,10 +16,19 @@ defmodule Argus.Extractor.Facts do
   defguard is_int64(n)
            when is_integer(n) and n >= -0x8000_0000_0000_0000 and n <= 0x7FFF_FFFF_FFFF_FFFF
 
+  @typedoc """
+  A row as an extractor hands it: text, and the value where the column
+  is declared of a union type (`{:at, site}`; `Argus.Values`).
+  """
+  @type row :: [String.t() | Argus.Values.value()]
+
+  @typedoc "An extractor's rows by relation."
+  @type facts :: %{atom() => [row()]}
+
   @doc """
   Prepend a row to the given relation in a facts map.
   """
-  @spec add_fact(Argus.Pipeline.Emit.facts(), atom(), [String.t()]) :: Argus.Pipeline.Emit.facts()
+  @spec add_fact(facts(), atom(), row()) :: facts()
   def add_fact(facts, relation, row) do
     Map.update(facts, relation, [row], &[row | &1])
   end

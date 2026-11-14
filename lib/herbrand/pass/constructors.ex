@@ -428,14 +428,7 @@ defmodule Herbrand.Pass.Constructors do
     # Lowered once to learn which constructors a recursion takes apart
     # (`apart/3`), and again where a value was built ahead of its rule
     # for a constructor that none does.
-    statements = Enum.with_index(flat.statements)
-    first = lower_statements(statements, live, Map.put(ctx, :apart, :every))
-    apart = apart(statements, first, recursive)
-
-    lowered =
-      if Enum.all?(hoisted_constructors(first), &MapSet.member?(apart, &1)),
-        do: first,
-        else: lower_statements(statements, live, Map.put(ctx, :apart, apart))
+    lowered = lower_program(Enum.with_index(flat.statements), live, ctx, recursive)
 
     builders =
       for {_index, made} <- lowered,
@@ -665,6 +658,18 @@ defmodule Herbrand.Pass.Constructors do
 
   defp plain({kind, type}) when kind in [:min, :max, :witness], do: type
   defp plain(type), do: type
+
+  # The statements lowered: with every value that can be built ahead of
+  # its rule built so, and again, for the constructors a recursion takes
+  # apart alone, where that built one ahead for another.
+  defp lower_program(statements, live, ctx, recursive) do
+    first = lower_statements(statements, live, Map.put(ctx, :apart, :every))
+    apart = apart(statements, first, recursive)
+
+    if Enum.all?(hoisted_constructors(first), &MapSet.member?(apart, &1)),
+      do: first,
+      else: lower_statements(statements, live, Map.put(ctx, :apart, apart))
+  end
 
   # Every statement lowered, each with its place in the program.
   defp lower_statements(statements, live, ctx) do
