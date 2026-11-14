@@ -14,7 +14,8 @@ defmodule Herbrand.Check.Normal do
   #      fresh variable, placed before the literal it came from (after the
   #      body, for a head's);
   #   3. each `_` of a comparison or a head becomes a variable nothing else
-  #      names;
+  #      names, but for those of a constructor's term that `!=` holds a
+  #      value apart from (below);
   #   4. an equality of two tuples is one equality per component;
   #   5. an equality that gives an unbound variable its value is removed
   #      and the value written wherever the variable was, and an equality
@@ -37,7 +38,11 @@ defmodule Herbrand.Check.Normal do
   #   * an equality of a value that is bound with a term that names a
   #     variable nothing has bound yet, or holds `_`, is a match: the
   #     comparison `:unify`, which binds the term's variables as a
-  #     positive atom binds its own (step 5).
+  #     positive atom binds its own (step 5);
+  #   * `value != term`, where the term is a constructor's and holds `_`
+  #     and the value holds none, says the value is none the term spells
+  #     (`apart?/2`). It stays the comparison `:ne` with the term's `_`
+  #     left in it: they are no variables, and nothing need bind them.
   #
   # `range` gives many values where every other function gives one, and
   # is no FlowLog function at all (`Herbrand.Pass.Range`): a value held
@@ -333,9 +338,13 @@ defmodule Herbrand.Check.Normal do
         {atom, counter}
 
       {:compare, op, left, right, path}, counter ->
-        {left, counter} = name(left, counter)
-        {right, counter} = name(right, counter)
-        {{:compare, op, left, right, path}, counter}
+        if op == :ne and (apart?(left, right) or apart?(right, left)) do
+          {{:compare, op, left, right, path}, counter}
+        else
+          {left, counter} = name(left, counter)
+          {right, counter} = name(right, counter)
+          {{:compare, op, left, right, path}, counter}
+        end
 
       {:aggregate, var, op, target, body, path}, counter ->
         {target, counter} = if target, do: name(target, counter), else: {nil, counter}
@@ -343,6 +352,34 @@ defmodule Herbrand.Check.Normal do
         {{:aggregate, var, op, target, body, path}, counter}
     end)
   end
+
+  @doc """
+  Whether `value != pattern` holds a value apart from a constructor's
+  term with `_` in it: the pattern is a constructor's term, each `_` of
+  it stands as a field of a constructor or a component of a record
+  there (at any depth, and not inside a list), and the value holds no
+  `_`. Such a comparison holds where the value is none the term spells.
+  """
+  @spec apart?(IR.expr(), IR.expr()) :: boolean()
+  def apart?(value, %IR.Construct{} = pattern),
+    do: wild?(pattern) and shaped?(pattern) and not wild?(value)
+
+  def apart?(_value, _pattern), do: false
+
+  @doc "Whether `_` stands anywhere in a value."
+  @spec wild?(IR.expr()) :: boolean()
+  def wild?(%IR.Wildcard{}), do: true
+  def wild?(%IR.Aggregate{}), do: false
+  def wild?(value), do: value |> IR.parts() |> Enum.any?(&wild?/1)
+
+  # Every `_` is reached through constructors' fields and records'
+  # components alone.
+  defp shaped?(%IR.Wildcard{}), do: true
+
+  defp shaped?(%struct{} = term) when struct in [IR.Construct, IR.Tuple],
+    do: term |> IR.parts() |> Enum.all?(&shaped?/1)
+
+  defp shaped?(other), do: not wild?(other)
 
   defp name(%IR.Wildcard{}, counter), do: {%IR.Var{name: "@_#{counter}"}, counter + 1}
 

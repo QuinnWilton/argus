@@ -152,7 +152,11 @@ defmodule Herbrand.Check.Safety do
             code: "H033",
             message: "`_` stands in a value that #{reader} reads",
             at: {path, "_"},
-            notes: ["`_` skips an atom's column or a component of a tuple that is taken apart"]
+            notes: [
+              "`_` skips an atom's column or a component of a tuple that is taken apart",
+              "`value != {:constructor, _}` holds where the value is none the term spells: " <>
+                "the term is a constructor's, its `_` stand as fields, and the value holds none"
+            ]
           },
           else: %{
             code: "H031",

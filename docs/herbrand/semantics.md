@@ -138,6 +138,17 @@ spells. <a id="match.negated"></a>A term in a negated atom binds nothing: every 
 its value from elsewhere (`H104`), `_` there matches any value, and the atom
 holds when its relation has no row the arguments spell.
 
+<a id="match.apart"></a>**Apart.** `value != term`, where the term is a constructor's and holds `_`,
+holds when the value is none the term spells: it is of another constructor,
+or of the term's own with a field that is not what the term gives it. So
+`s != {:param, _}` says `s` is no `param`, and `s != {:part, site, _}` that it
+is no part of `site`. Nothing is bound, and nothing is negated: the test
+reads no relation, and stands inside a recursion. The `_` are fields of
+constructors and components of records in the term, at any depth; the value
+holds none. Anywhere else a `_` beside `!=` is a value nothing gives (`H033`):
+in a list, in a record that stands alone, on both sides. With no `_` the
+comparison is the plain one, of two values.
+
 ### Ranges
 
 <a id="range.values"></a>`x = range(a, b)` holds for each whole number `x` from `a` toward `b`, and

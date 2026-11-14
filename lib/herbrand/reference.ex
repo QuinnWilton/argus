@@ -786,6 +786,17 @@ defmodule Herbrand.Reference do
     end
   end
 
+  # A value held apart from a term: it holds where the value is none the
+  # term spells, and binds nothing.
+  defp run([{:apart, pattern, expr} | rest], binding, env, acc, found) do
+    with value when value != :none <- value(expr, binding, env),
+         :no <- unify(pattern, value, binding, env) do
+      run(rest, binding, env, acc, found)
+    else
+      _spelled_or_no_value -> acc
+    end
+  end
+
   # A range holds for each whole number from `low` toward `high`, and not
   # for `high`: it gives its variable each, or tests the value it has.
   defp run([{:range, target, low, high, type} | rest], binding, env, acc, found) do

@@ -321,6 +321,70 @@ defmodule Herbrand.Conformance.Values do
     output unseen
   end
 
+  defmodule Apart do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Values.Made
+
+    relation round(tag: symbol)
+    relation other(tag: symbol, x: number)
+    relation walk(to: symbol, path: path)
+    relation deep(to: symbol)
+
+    # Of no such constructor, whatever its field holds.
+    rule round(t) do
+      made(t, shape)
+      shape != {:square, _}
+      {:dot} != shape
+    end
+
+    # Of the constructor, with another field than the one given.
+    rule other(t, x) do
+      made(t, shape)
+      n(x)
+      shape != {:circle, x}
+      shape != {:dot}
+    end
+
+    rule walk(a, {:here}), do: edge(a, _)
+
+    # Inside the recursion that builds the value it tests, where a
+    # negated relation would not stratify.
+    rule walk(b, {:via, b, path}) do
+      walk(a, path)
+      edge(a, b)
+      path != {:via, _, {:via, _, _}}
+    end
+
+    rule deep(to), do: walk(to, {:via, _, {:via, _, _}})
+
+    output round
+    output other
+    output walk
+    output deep
+  end
+
+  defmodule ApartList do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Values.Base
+
+    relation held(names: names)
+    relation full(k: number)
+
+    rule held(["x"]), do: n(_)
+
+    rule full(k) do
+      n(k)
+      held(names)
+      names != [_ | _]
+    end
+
+    output full
+  end
+
   defmodule Unbound do
     @moduledoc false
     use Herbrand.Rules
@@ -1139,6 +1203,37 @@ defmodule Herbrand.Conformance.Values do
            "lone" => [["c"], ["d"]],
            "unseen" => [[1], [2], [3]]
          }}
+      ),
+      c(
+        "a value is apart from a term with `_` in it where the term does not spell it",
+        ~w[match.apart match.wildcard],
+        [:recursion],
+        Apart,
+        %{"n" => [[1], [2]], "edge" => [["a", "b"], ["b", "c"], ["c", "d"]]},
+        {:ok,
+         %{
+           "round" => [["c"]],
+           "other" => [["c", 1], ["c", 2], ["s", 1], ["s", 2]],
+           "walk" => [
+             ["a", {:here}],
+             ["b", {:here}],
+             ["b", {:via, "b", {:here}}],
+             ["c", {:here}],
+             ["c", {:via, "c", {:here}}],
+             ["c", {:via, "c", {:via, "b", {:here}}}],
+             ["d", {:via, "d", {:here}}],
+             ["d", {:via, "d", {:via, "c", {:here}}}]
+           ],
+           "deep" => [["c"], ["d"]]
+         }}
+      ),
+      c(
+        "`_` in a list that `!=` compares is still a value nothing gives",
+        ~w[match.apart],
+        [:lists],
+        ApartList,
+        @numbers,
+        {:rejected, "H033"}
       ),
       c(
         "a term of a negated atom has no computed field",

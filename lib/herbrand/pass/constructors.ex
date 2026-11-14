@@ -57,6 +57,12 @@ defmodule Herbrand.Pass.Constructors do
   #     one id.
   #   * **Only compared**: any other term on a side of `!=`. It is its
   #     hash, and no relation is read.
+  #   * **Held apart**: a constructor's term with `_` in it on a side of
+  #     `!=` says the other side is none the term spells. A union is
+  #     closed, so that is a disjunction of matches (`unspelled/2`): the
+  #     value is of another constructor, or of the term's own with one
+  #     field apart from the term's. Each is a term taken apart, and
+  #     nothing is negated.
   #   * **In a negated atom or an aggregate**, where an engine takes
   #     variables and constants: the atom is read through a relation made
   #     for it, `herbrand__where<n>`, which holds the atom's variables for
@@ -650,13 +656,116 @@ defmodule Herbrand.Pass.Constructors do
                 "an atom names its arguments; a pass lowers a linked program (`Herbrand.Link`)"
         end
 
-        rule
-        |> Pass.conjunctive()
-        |> Enum.filter(fn %IR.Rule{heads: [head]} -> is_map_key(live, key(head.relation)) end)
-        |> Enum.flat_map_reduce(helpers, fn conjunctive, helpers ->
-          at = Map.fetch!(ctx.level, key(hd(conjunctive.heads).relation))
-          conjunction(conjunctive, at, helpers, ctx)
-        end)
+        case rule |> unspelled(ctx.schema) |> Pass.conjunctive() do
+          # A value held apart from a term that spells every value of
+          # its type: the rule derives nothing.
+          [] ->
+            {Enum.flat_map(heads, &held(&1.relation, ctx)), helpers}
+
+          conjunctions ->
+            conjunctions
+            |> Enum.filter(fn %IR.Rule{heads: [head]} -> is_map_key(live, key(head.relation)) end)
+            |> Enum.flat_map_reduce(helpers, fn conjunctive, helpers ->
+              at = Map.fetch!(ctx.level, key(hd(conjunctive.heads).relation))
+              conjunction(conjunctive, at, helpers, ctx)
+            end)
+        end
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # A value that is none a term spells
+  # ---------------------------------------------------------------------------
+
+  # `value != term`, where the term holds `_` (`Normal.apart?/2`), holds
+  # where the value is none the term spells. A union is closed, so that
+  # is one of a few ways to be some other value, each a match: the value
+  # is of another constructor of the term's type, or of the term's own
+  # with one field apart from what the term gives it. The comparison is
+  # the disjunction of them, and what is left is terms taken apart, as
+  # any are. Nothing is negated, so the test stands inside a recursion.
+  #
+  #     s != {:param, _}       s = {:result, _} or s = {:load, _} or ...
+  #     s != {:part, site, _}  s = {:alloc, _} or ... or (s = {:part, site1, _} and site1 != site)
+  defp unspelled(%IR.Rule{body: body} = rule, schema) do
+    {body, _taken} = unspelled_body(body, rule, [], schema)
+    %{rule | body: body}
+  end
+
+  defp unspelled_body(body, rule, taken, schema) do
+    Enum.map_reduce(body, taken, fn
+      %IR.Or{alternatives: alternatives} = disjunction, taken ->
+        {alternatives, taken} =
+          Enum.map_reduce(alternatives, taken, &unspelled_body(&1, rule, &2, schema))
+
+        {%{disjunction | alternatives: alternatives}, taken}
+
+      %IR.Compare{op: :ne, left: left, right: right} = compare, taken ->
+        cond do
+          Normal.apart?(left, right) -> unspelled(left, right, rule, taken, schema)
+          Normal.apart?(right, left) -> unspelled(right, left, rule, taken, schema)
+          true -> {compare, taken}
+        end
+
+      literal, taken ->
+        {literal, taken}
+    end)
+  end
+
+  defp unspelled(value, pattern, rule, taken, schema) do
+    name = Pass.fresh("apart", rule, taken)
+    field = %IR.Var{name: name}
+
+    alternatives =
+      for {spelled, given} <- other(pattern, field, schema) do
+        match = %IR.Compare{op: :eq, left: value, right: spelled}
+
+        if given == nil,
+          do: [match],
+          else: [match, %IR.Compare{op: :ne, left: field, right: given}]
+      end
+
+    {%IR.Or{alternatives: alternatives}, [name | taken]}
+  end
+
+  # Each way to be a value the pattern does not spell: a term that
+  # matches such values, and, where the term reads one field into
+  # `field`, what that field must differ from.
+  defp other(%IR.Wildcard{}, _field, _schema), do: []
+
+  defp other(%IR.Construct{constructor: name, args: args} = term, field, schema) do
+    case Schema.constructor(schema, name) do
+      {:ok, %{type: type, fields: fields}} when length(fields) == length(args) ->
+        others =
+          for %{name: other, fields: fields} <- Schema.constructors(schema, type),
+              String.downcase(other) != String.downcase(name) do
+            {%IR.Construct{
+               constructor: other,
+               args: Enum.map(fields, fn _ -> %IR.Wildcard{} end)
+             }, nil}
+          end
+
+        others ++ within(args, field, schema, &%{term | args: &1})
+
+      _other ->
+        raise ArgumentError,
+              "`:#{name}` is no constructor of #{length(args)} fields: the program does not " <>
+                "check (`Herbrand.Check`, H101)"
+    end
+  end
+
+  defp other(%IR.Tuple{elements: elements} = tuple, field, schema),
+    do: within(elements, field, schema, &%{tuple | elements: &1})
+
+  defp other(given, field, _schema), do: [{field, given}]
+
+  # The ways one part differs, each with every other part left open.
+  defp within(parts, field, schema, put) do
+    open = Enum.map(parts, fn _ -> %IR.Wildcard{} end)
+
+    for {part, at} <- Enum.with_index(parts),
+        {spelled, given} <- other(part, field, schema) do
+      {put.(List.replace_at(open, at, spelled)), given}
     end
   end
 

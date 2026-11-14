@@ -188,6 +188,14 @@ defmodule Herbrand.Rules do
 
       rule second(list, x), do: named(list, [_, x | _])
 
+  A value held apart from a constructor's term with `_` in it is none
+  the term spells, which is how a rule says "not of this constructor":
+
+      rule moves(site, source) do
+        reads(site, source)
+        source != {:param, _}
+      end
+
   Values compare with `=` and `!=` only, and the term of a negated atom
   names no variable of its own. A negated atom and a counted one take
   what a positive atom gives: no computed field in their terms, and no

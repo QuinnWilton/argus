@@ -110,6 +110,7 @@ defmodule Herbrand.Reference.Plan do
           | {:string, :contains, boolean(), expr(), expr()}
           | {:string, :match, boolean(), Value.pattern() | expr(), expr()}
           | {:unify, pattern(), expr()}
+          | {:apart, pattern(), expr()}
           | {:range, {:bind, String.t()} | {:test, expr()}, expr(), expr(), Value.int_type()}
           | {:aggregate, String.t(), IR.aggregate_op(), expr() | nil, [step()], [String.t()],
              Value.int_type() | Value.float_type()}
@@ -1057,6 +1058,21 @@ defmodule Herbrand.Reference.Plan do
     type = type_of(left, ctx.types) || type_of(right, ctx.types)
 
     case {op, bound?(left, bound), bound?(right, bound)} do
+      # A value held apart from a term with `_` in it: none the term spells.
+      {:ne, true, true} when is_struct(right, IR.Construct) or is_struct(left, IR.Construct) ->
+        cond do
+          Normal.apart?(left, right) ->
+            {pattern, bound} = pattern(right, bound, ctx, type)
+            {{:apart, pattern, expr(left, ctx, type)}, bound}
+
+          Normal.apart?(right, left) ->
+            {pattern, bound} = pattern(left, bound, ctx, type)
+            {{:apart, pattern, expr(right, ctx, type)}, bound}
+
+          true ->
+            {{:test, op, expr(left, ctx, type), expr(right, ctx, type)}, bound}
+        end
+
       {_op, true, true} ->
         {{:test, op, expr(left, ctx, type), expr(right, ctx, type)}, bound}
 

@@ -88,6 +88,18 @@ defmodule Herbrand.ValuesPropertyTest do
         end)
       end)
 
+    aparts =
+      count.(fn rule ->
+        Enum.any?(rule.body, fn
+          %IR.Compare{op: :ne, left: left, right: right} ->
+            Herbrand.Check.Normal.apart?(left, right)
+
+          _other ->
+            false
+        end)
+      end)
+
+    assert aparts > 20
     assert builds > 250
     assert matches > 180
     assert negates > 60

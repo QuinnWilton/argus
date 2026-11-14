@@ -32,7 +32,8 @@ defmodule Herbrand.Test.GenerateValues do
     * terms as arguments of positive atoms, with variables that bind,
       variables that are bound, constants, `_` and terms inside;
     * a value matched by `=`, a variable given a term by `=`, values and
-      terms compared by `=` and `!=`;
+      terms compared by `=` and `!=`, and a value held apart from a
+      term with `_` in it (`v != {:wrap, _}`);
     * terms of constants in atoms, comparisons, heads and facts;
     * negated atoms and counts over relations of earlier layers, their
       arguments terms of bound variables, constants and `_`;
@@ -63,6 +64,7 @@ defmodule Herbrand.Test.GenerateValues do
   relation's limit.
   """
 
+  alias Herbrand.Check.Normal
   alias Herbrand.IR
 
   @symbols ~w[a b c]
@@ -585,6 +587,29 @@ defmodule Herbrand.Test.GenerateValues do
      }, st}
   end
 
+  # A term for `!=` to hold a value apart from: a list with `_` in it
+  # is `_` whole, and a term that came out with no `_` is given one, in
+  # its last field or inside its only one, so that what stands before
+  # it is still held to.
+  defp open(%IR.Construct{args: args} = term) do
+    args = Enum.map(args, &open_part/1)
+
+    cond do
+      Enum.any?(args, &wild?/1) -> %{term | args: args}
+      args == [] -> term
+      match?([%IR.Construct{args: [_ | _]}], args) -> %{term | args: [open(hd(args))]}
+      true -> %{term | args: List.replace_at(args, -1, %IR.Wildcard{})}
+    end
+  end
+
+  defp open_part(%IR.Construct{args: args} = term),
+    do: %{term | args: Enum.map(args, &open_part/1)}
+
+  defp open_part(%IR.Tuple{elements: elements} = tuple),
+    do: %{tuple | elements: Enum.map(elements, &open_part/1)}
+
+  defp open_part(other), do: if(wild?(other), do: %IR.Wildcard{}, else: other)
+
   defp wild?(%IR.Wildcard{}), do: true
   defp wild?(value), do: value |> IR.parts() |> Enum.any?(&wild?/1)
 
@@ -615,11 +640,11 @@ defmodule Herbrand.Test.GenerateValues do
 
     Enum.flat_map_reduce(List.duplicate(nil, count), {vars, st}, fn _, {vars, st} ->
       valued = Enum.filter(vars, &is_map_key(@types, &1.type))
-      {kind, st} = choose(st, [:match, :give, :differ, :same, :match])
+      {kind, st} = choose(st, [:match, :give, :differ, :same, :match, :apart])
       # A variable given a list says nothing of which list type it is,
       # so only a union value is given: its constructor names its type.
       items = Enum.filter(valued, &(&1.type == :item))
-      kind = if kind == :give and items == [], do: :match, else: kind
+      kind = if kind in [:give, :apart] and items == [], do: :match, else: kind
 
       case {kind, valued} do
         {_kind, []} ->
@@ -671,6 +696,19 @@ defmodule Herbrand.Test.GenerateValues do
           {subject, st} = choose(st, valued)
           {value, _vars, st} = term(subject.type, 2, {:build, false}, vars, st)
           {[%IR.Compare{op: :ne, left: %IR.Var{name: subject.name}, right: value}], {vars, st}}
+
+        # A value held apart from a term with `_` in it: none the term
+        # spells. A term whose `_` stands inside a list is none `!=`
+        # takes, and is left out.
+        {:apart, _valued} ->
+          {subject, st} = choose(st, items)
+          {pattern, _vars, st} = made(:item, 2, {:test, false}, vars, st)
+          pattern = open(pattern)
+          left = %IR.Var{name: subject.name}
+
+          if Normal.apart?(left, pattern),
+            do: {[%IR.Compare{op: :ne, left: left, right: pattern}], {vars, st}},
+            else: {[], {vars, st}}
 
         {:same, valued} ->
           {subject, st} = choose(st, valued)

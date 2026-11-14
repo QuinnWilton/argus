@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- A rule can say a value is not of a constructor. `s != {:param, _}` holds
+  where `s` is none the term spells: of another constructor, or of the
+  term's own with a field that is not what the term gives it
+  (`s != {:part, site, _}`). The term is a constructor's, its `_` stand as
+  fields of constructors and components of records at any depth, and the
+  other side holds none; `H033` is still a `_` beside `!=` anywhere else (in
+  a list, on both sides) and now says so. The reference engine reads the
+  test from that definition; lowered for FlowLog it is the disjunction of
+  the matches that say it (a union is closed), so nothing is negated and the
+  test stands inside a recursion (`docs/herbrand/semantics.md`, "Terms").
 - An instance of a component can be given relations for its members where it
   is made: `instance walk = Reach, edge: calls, seed: entry`
   (`Herbrand.Rules.instance/2`, `Herbrand.IR.Init`'s `bindings`). A binding
