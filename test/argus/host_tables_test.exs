@@ -8,7 +8,12 @@ defmodule Argus.HostTablesTest do
 
   use ExUnit.Case, async: true
 
+  alias Argus.Extractor.Commands
+  alias Argus.Extractors.SharedStore
+  alias Argus.Instr
+  alias Argus.Relations.Semantics
   alias Argus.Rules.Clientlib
+  alias Argus.Schema
   alias Argus.Tables
 
   @modules [
@@ -189,11 +194,11 @@ defmodule Argus.HostTablesTest do
 
     test "a modeled cache's operations are shared-store sites" do
       for call <- Tables.calls(Clientlib.StoreTables, "shared_store_api") do
-        assert Argus.Extractors.SharedStore.site?(call)
+        assert SharedStore.site?(call)
       end
 
-      refute Argus.Extractors.SharedStore.site?({ConCache, :get, 3})
-      refute Argus.Extractors.SharedStore.site?({:ets, :lookup, 2})
+      refute SharedStore.site?({ConCache, :get, 3})
+      refute SharedStore.site?({:ets, :lookup, 2})
     end
   end
 
@@ -215,7 +220,7 @@ defmodule Argus.HostTablesTest do
 
     test "an Ecto schema key names a relation of the schema" do
       for [_key, relation] <- Tables.rows(Clientlib.ToolingTables)["ecto_schema_key"] do
-        assert {:ok, _columns} = Argus.Schema.columns(String.to_atom(relation))
+        assert {:ok, _columns} = Schema.columns(String.to_atom(relation))
       end
     end
   end
@@ -225,19 +230,19 @@ defmodule Argus.HostTablesTest do
       commands = Tables.rows(Clientlib.CommandTables)
       assert commands["posix_shell"] -- commands["interpreter"] == [["mksh"], ["yash"]]
       assert ["mix"] in commands["interpreter"]
-      assert Argus.Extractor.Commands.runs_arguments?("bash")
-      refute Argus.Extractor.Commands.runs_arguments?("git")
+      assert Commands.runs_arguments?("bash")
+      refute Commands.runs_arguments?("git")
     end
   end
 
   describe "instructions" do
     test "the equality tests and guard BIFs are the semantics table's" do
-      rows = Tables.rows(Argus.Relations.Semantics)["sem_equality"]
-      assert Argus.Instr.equality_tests() == for(["test", name] <- rows, do: String.to_atom(name))
-      assert Argus.Instr.equality_bifs() == for(["bif", name] <- rows, do: String.to_atom(name))
-      assert :is_eq_exact in Argus.Instr.equality_tests()
-      assert :"=/=" in Argus.Instr.equality_bifs()
-      refute :is_lt in Argus.Instr.equality_tests()
+      rows = Tables.rows(Semantics)["sem_equality"]
+      assert Instr.equality_tests() == for(["test", name] <- rows, do: String.to_atom(name))
+      assert Instr.equality_bifs() == for(["bif", name] <- rows, do: String.to_atom(name))
+      assert :is_eq_exact in Instr.equality_tests()
+      assert :"=/=" in Instr.equality_bifs()
+      refute :is_lt in Instr.equality_tests()
     end
   end
 end
