@@ -183,6 +183,8 @@ defmodule Argus.Extractors.ErrorHandling do
   # be checked. Only widely-used stdlib functions are included.
   @ok_error_apis MapSet.new(Argus.Starts.checked_results(:ignored))
 
+  @equality_tests Argus.Instr.equality_tests()
+
   @impl true
   def relations,
     do: [
@@ -953,7 +955,7 @@ defmodule Argus.Extractors.ErrorHandling do
   end
 
   defp nil_tested(instrs, idx, {:test, op, _fail, [a, b]})
-       when op in [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne] do
+       when op in @equality_tests do
     cond do
       empty?(a) -> field_key(instrs, idx, b)
       empty?(b) -> field_key(instrs, idx, a)
@@ -989,7 +991,7 @@ defmodule Argus.Extractors.ErrorHandling do
   end
 
   defp value_tested(instrs, idx, {:test, op, _fail, [a, b]})
-       when op in [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne] do
+       when op in @equality_tests do
     case {literal_value(a), literal_value(b)} do
       {"dynamic", "dynamic"} -> []
       {"dynamic", value} -> for key <- field_key(instrs, idx, a), do: {key, value}

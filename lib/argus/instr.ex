@@ -71,6 +71,22 @@ defmodule Argus.Instr do
     end)
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
 
+  @doc """
+  The tests that compare two operands for equality or its negation
+  (`sem_equality`), as a `test` instruction names them.
+  """
+  @spec equality_tests() :: [atom()]
+  def equality_tests,
+    do: unquote(for ["test", name] <- table["sem_equality"], do: String.to_atom(name))
+
+  @doc """
+  The guard BIFs that compare two operands for equality or its negation
+  (`sem_equality`), as a `bif` instruction names them.
+  """
+  @spec equality_bifs() :: [atom()]
+  def equality_bifs,
+    do: unquote(for ["bif", name] <- table["sem_equality"], do: String.to_atom(name))
+
   # The bs_match commands that extract a segment, naming the destination
   # last; the rest only test or skip.
   @bs_extractors for [command, "extract"] <- table["sem_bs"], do: String.to_atom(command)

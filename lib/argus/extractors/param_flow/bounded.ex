@@ -219,6 +219,8 @@ defmodule Argus.Extractors.ParamFlow.Bounded do
                  {call, {says, read.key, read.container}}
                end)
 
+  @equality_tests Argus.Instr.equality_tests()
+
   @doc """
   The state before each instruction at `idxs` in the function: `%{idx =>
   %{reg => bound}}`, the bounded registers there. An index the analysis
@@ -325,7 +327,7 @@ defmodule Argus.Extractors.ParamFlow.Bounded do
   # A disjunct keeps exact literal information from earlier tests. Reject
   # an edge only when every value still represented contradicts it.
   defp possible_edge?({:test, op, _fail, [a, b]}, {_succ, kind}, state)
-       when op in [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne] and
+       when op in @equality_tests and
               kind in [:branch_pass, :branch_fail] do
     equal? = op in [:is_eq_exact, :is_eq] == (kind == :branch_pass)
 

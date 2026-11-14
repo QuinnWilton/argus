@@ -13,6 +13,8 @@ defmodule Argus.Extractor.Dispatch do
   alias Argus.Instr
   import Argus.Instr, only: [slot: 1]
 
+  @equality_tests Argus.Instr.equality_tests()
+
   @doc """
   The label of the function's `func_info` instruction, or `nil`: the
   label before it, past the line marker between them. OTP 29's
@@ -678,7 +680,7 @@ defmodule Argus.Extractor.Dispatch do
   end
 
   defp fixed_step({:test, op, {:f, fail}, [a, b]} = instr, idx, held, labels, value)
-       when op in [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne] do
+       when op in @equality_tests do
     other =
       cond do
         held?(a, held) -> {:ok, b}

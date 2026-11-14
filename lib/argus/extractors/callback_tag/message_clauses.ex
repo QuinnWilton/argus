@@ -66,7 +66,7 @@ defmodule Argus.Extractors.CallbackTag.MessageClauses do
   @reporters for [mod] <- Argus.Tables.rows(Argus.Rules.Clientlib.LogTables)["reporter_module"],
                  do: Argus.Tables.module(mod)
 
-  @value_tests [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne]
+  @value_tests Argus.Instr.equality_tests()
   @tuple_tests [:is_tuple, :test_arity, :is_tagged_tuple]
 
   # Type tests no tuple passes. On a path that has found the message a

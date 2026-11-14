@@ -229,4 +229,15 @@ defmodule Argus.HostTablesTest do
       refute Argus.Extractor.Commands.runs_arguments?("git")
     end
   end
+
+  describe "instructions" do
+    test "the equality tests and guard BIFs are the semantics table's" do
+      rows = Tables.rows(Argus.Relations.Semantics)["sem_equality"]
+      assert Argus.Instr.equality_tests() == for(["test", name] <- rows, do: String.to_atom(name))
+      assert Argus.Instr.equality_bifs() == for(["bif", name] <- rows, do: String.to_atom(name))
+      assert :is_eq_exact in Argus.Instr.equality_tests()
+      assert :"=/=" in Argus.Instr.equality_bifs()
+      refute :is_lt in Argus.Instr.equality_tests()
+    end
+  end
 end

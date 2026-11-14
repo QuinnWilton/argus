@@ -105,7 +105,7 @@ defmodule Argus.Extractors.Tls do
   @tls_containers ~w(transport_options thousand_island_options socket_opts options)a
   @client_auth ~w(cacerts cacertfile verify_fun fail_if_no_peer_cert)a
 
-  @comparisons [:"=:=", :==, :"=/=", :"/="]
+  @comparisons Argus.Instr.equality_bifs()
 
   # Calls that build an option list of their arguments: a value handed to
   # one is in what it returns.

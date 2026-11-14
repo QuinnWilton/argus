@@ -86,7 +86,7 @@ defmodule Argus.Extractors.StateGate do
   # holds no state to keep (-1 names no parameter).
   @setting Argus.CallbackTable.callbacks(:state_setting)
 
-  @eq_ops [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne]
+  @eq_ops Argus.Instr.equality_tests()
 
   # Calls that answer a value no atom is: a reference, a pid, a number,
   # a tuple. What a gate's field is set to from one of these is outside

@@ -77,6 +77,8 @@ defmodule Argus.Extractors.VerificationGate do
   # digest: the hand-rolled HMAC gate.
   @mac_apis Argus.Tables.calls(Argus.Rules.Clientlib.CryptoTables, "mac_api")
 
+  @equality_tests Argus.Instr.equality_tests()
+
   @impl true
   def relations, do: [:verification_gated]
 
@@ -161,7 +163,7 @@ defmodule Argus.Extractors.VerificationGate do
     |> Enum.with_index()
     |> Enum.flat_map(fn
       {{:test, op, _fail, [left, right]}, at}
-      when op in [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne] ->
+      when op in @equality_tests ->
         test_gate(instrs, at, op, left, right, verdicts, macs)
 
       # `if verified`/`case verified` on a boolean compiles to a select_val on the

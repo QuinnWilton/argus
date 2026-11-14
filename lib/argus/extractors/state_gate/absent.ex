@@ -56,7 +56,7 @@ defmodule Argus.Extractors.StateGate.Absent do
           {call, {read.key, read.container, absent}}
         end)
 
-  @eq_ops [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne]
+  @eq_ops Argus.Instr.equality_tests()
 
   @doc "The rows of the function `instrs`, of `arity` parameters."
   @spec rows([Instr.instr()], non_neg_integer()) :: [row()]

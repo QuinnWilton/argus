@@ -281,6 +281,10 @@ which a change appeared; older names and APIs may have changed since then.
 - `ParamFlow.Bounded`'s calls that run a fun on each element for what it does
   are `each_call_api` (`Argus.Rules.Clientlib.PropagatorTables`), with the
   positions read from `element_call_api`.
+- The tests and guard BIFs that compare for equality are facts of the
+  instruction table, `sem_equality` (`Argus.Relations.Semantics`), read
+  through `Argus.Instr.equality_tests/0` and `equality_bifs/0`. The walks
+  each wrote the four tests out, and two of them the four BIFs.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

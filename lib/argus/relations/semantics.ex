@@ -66,6 +66,25 @@ defmodule Argus.Relations.Semantics do
   @doc "A `bs_match` command: one that extracts a segment into its last field, or a check."
   relation sem_bs(cmd: symbol, role: symbol)
 
+  @doc """
+  A comparison of two operands for equality or its negation, exact or
+  not: the name of a `test` instruction, or of a guard BIF a `bif`
+  instruction names (`role`). A walk that asks what a branch decided
+  about a value asks first whether the branch compares it.
+  """
+  relation sem_equality(role: symbol, name: symbol)
+
+  facts sem_equality: [
+          {"test", "is_eq_exact"},
+          {"test", "is_ne_exact"},
+          {"test", "is_eq"},
+          {"test", "is_ne"},
+          {"bif", "=="},
+          {"bif", "/="},
+          {"bif", "=:="},
+          {"bif", "=/="}
+        ]
+
   facts sem_form: [
           {"label"},
           {"line"},

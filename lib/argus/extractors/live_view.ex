@@ -49,7 +49,7 @@ defmodule Argus.Extractors.LiveView do
 
   @asks Argus.MessageTable.live_view_asks()
 
-  @decides [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne]
+  @decides Argus.Instr.equality_tests()
 
   # Subscriptions and their undoing, by the call's spelling: through
   # Phoenix.PubSub, or through an endpoint's own subscribe/1,2 and

@@ -582,8 +582,8 @@ defmodule Argus.Extractors.ProcessRegistry do
   # pid lookup (`:pid`) is never the empty list: comparing one with it
   # checks nothing.
   @nil_atoms [{:atom, nil}, {:atom, :undefined}]
-  @equality_tests [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne]
-  @equality_bifs [:==, :"/=", :"=:=", :"=/="]
+  @equality_tests Argus.Instr.equality_tests()
+  @equality_bifs Argus.Instr.equality_bifs()
   @type_tests [:is_atom, :is_pid, :is_port, :is_list, :is_nonempty_list]
   @type_bifs [:is_atom, :is_pid, :is_port, :is_list]
 
