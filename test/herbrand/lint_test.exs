@@ -237,4 +237,126 @@ defmodule Herbrand.LintTest do
       assert Lint.identity(Herbrand.LintTest.Nowhere) == nil
     end
   end
+
+  describe "copies/1" do
+    defmodule Copies do
+      @moduledoc false
+      use Herbrand.Rules
+
+      relation edge(from: symbol, to: symbol), mode: :mutable
+      input edge
+      relation limited(node: symbol)
+
+      # Only copies, and is read.
+      relation step(from: symbol, to: symbol)
+      rule step(a, b), do: edge(a, b)
+
+      relation self_loop(node: symbol)
+      rule self_loop(a), do: edge(a, a)
+      rule self_loop("root"), do: edge("root", _)
+
+      # Copies, and is not one: each for its own reason.
+      relation filtered(from: symbol, to: symbol)
+      rule filtered(a, b), do: edge(a, b) and a != b
+
+      relation joined(from: symbol, to: symbol)
+      rule joined(a, c), do: edge(a, b) and edge(b, c)
+
+      relation made(from: symbol, to: symbol)
+      rule made(a, a <> "!"), do: edge(a, _)
+
+      relation absent(node: symbol)
+      rule absent(a), do: edge(a, _)
+
+      relation counted(node: symbol)
+      rule counted(a), do: edge(a, _)
+
+      relation unread(node: symbol)
+      rule unread(a), do: edge(a, _)
+
+      relation kept(node: symbol), library: true
+      rule kept(a), do: edge(a, _)
+
+      relation written(node: symbol), inline: true
+      rule written(a), do: edge(a, _)
+
+      relation given(node: symbol)
+      rule given(a), do: edge(a, _)
+      fact given("root")
+
+      relation later(node: symbol), prefer: [by: [:node]]
+      rule later(a), tier: 1, do: edge(a, _)
+
+      relation nearest(node: symbol, depth: min(number))
+      rule nearest(a, 0), do: edge(a, _)
+
+      # A ring of copies is no copy of anything.
+      relation ring_a(node: symbol)
+      relation ring_b(node: symbol)
+      rule ring_a(a), do: ring_b(a)
+      rule ring_b(a), do: ring_a(a)
+
+      rule limited(a), do: edge(a, _)
+      limit limited, 10
+
+      relation out(from: symbol, to: symbol)
+
+      rule out(a, b) do
+        step(a, b)
+        self_loop(a)
+        filtered(a, _)
+        joined(a, _)
+        made(a, _)
+        not absent(b)
+        0 < count(counted(a))
+        kept(a)
+        written(a)
+        given(a)
+        later(a)
+        nearest(a, _)
+        ring_a(a)
+        limited(a)
+      end
+
+      output out
+    end
+
+    test "names the relations that only copy, with what each copies" do
+      linked = Link.trace!(Copies)
+
+      assert [
+               %{relation: "step", from: ["edge"], index: step},
+               %{relation: "self_loop", from: ["edge"]}
+             ] = Lint.copies(linked)
+
+      assert %IR.Relation{name: "step"} = Enum.at(linked.program.statements, step)
+      assert Lint.copies(linked.program) == Lint.copies(linked)
+    end
+
+    test "each is a relation the checker takes as inline, and the program answers the same" do
+      linked = Link.trace!(Copies)
+      names = for copy <- Lint.copies(linked), do: copy.relation
+
+      inlined = %{
+        linked.program
+        | statements:
+            Enum.map(linked.program.statements, fn
+              %IR.Relation{name: name} = relation ->
+                %{relation | inline: name in names or relation.inline}
+
+              other ->
+                other
+            end)
+      }
+
+      errors = &(&1 |> Herbrand.Check.check() |> Enum.filter(fn d -> Diagnostic.error?(d) end))
+      assert errors.(linked.program) == []
+      assert errors.(inlined) == []
+
+      rows = %{"edge" => [["a", "a"], ["a", "b"], ["root", "root"], ["b", "c"]]}
+
+      assert Herbrand.Reference.solve(inlined, rows) ==
+               Herbrand.Reference.solve(linked.program, rows)
+    end
+  end
 end

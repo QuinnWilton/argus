@@ -190,6 +190,144 @@ defmodule Herbrand.Lint do
 
   defp expr_calls(_other), do: []
 
+  @typedoc """
+  A relation that only copies: its name as declared, the index of its
+  declaration among the program's statements, and the relations its
+  rules copy, by their names in lower case.
+  """
+  @type copy :: %{relation: String.t(), index: non_neg_integer(), from: [String.t()]}
+
+  @doc """
+  The relations of a linked program that only copy: each could be
+  declared `inline: true` and no reader would be the wiser
+  (`Herbrand.Rules`, "Inline relations"), where as declared an engine
+  computes and keeps it. A lint of a project that wants none kept, or a
+  report of them, starts here.
+
+  A relation is one when it is declared at the top level, plainly (no
+  input, output, limit or fact of it; not `shared`, `library` or
+  `inline`; no preference, lattice or witness column, and no column of
+  a record written in place); when every rule that derives it is of
+  the earliest tier and of one positive atom of another relation, whose
+  arguments are variables, constants and `_`, with a head of that
+  atom's variables and constants; when no rule of a component derives
+  it; when nothing reads it under a negation or in an aggregate; and
+  when something reads it at all. A relation whose copies lead back to
+  itself through relations that only copy is none.
+
+  That is of one program. A rule module that several programs include
+  declares a relation `inline: true` for all of them, so a project asks
+  each program that links the module and takes a relation every one of
+  them answers.
+  """
+  @spec copies(Linked.t() | IR.Program.t()) :: [copy()]
+  def copies(%Linked{program: program}), do: copies(program)
+
+  def copies(%IR.Program{statements: statements}) do
+    key = &String.downcase/1
+    inner = for %IR.Component{body: body} <- statements, member <- body, do: member
+    rules = for %IR.Rule{} = rule <- statements, do: rule
+    inner_rules = for %IR.Rule{} = rule <- inner, do: rule
+
+    barred =
+      for %struct{relation: relation} <- statements ++ inner,
+          struct in [IR.Input, IR.Output, IR.Limit, IR.Fact],
+          into: MapSet.new(),
+          do: key.(relation)
+
+    references =
+      for %IR.Rule{heads: heads, body: body} <- rules ++ inner_rules,
+          reference <- IR.body_references(body) ++ IR.head_references(heads),
+          do: reference
+
+    tested = for {how, name} <- references, how != :positive, into: MapSet.new(), do: key.(name)
+    read = for {:positive, name} <- references, into: MapSet.new(), do: key.(name)
+
+    foreign =
+      for %IR.Rule{heads: heads} <- inner_rules,
+          head <- heads,
+          into: MapSet.new(),
+          do: key.(head.relation)
+
+    derived =
+      Enum.group_by(
+        for(
+          %IR.Rule{heads: heads} = rule <- rules,
+          head <- heads,
+          do: {key.(head.relation), {rule, head}}
+        ),
+        &elem(&1, 0),
+        &elem(&1, 1)
+      )
+
+    candidates =
+      for {%IR.Relation{name: name} = relation, index} <- Enum.with_index(statements),
+          name = key.(name),
+          plain_relation?(relation),
+          not MapSet.member?(barred, name),
+          not MapSet.member?(tested, name),
+          not MapSet.member?(foreign, name),
+          MapSet.member?(read, name),
+          from = Enum.map(Map.get(derived, name, []), &copied(&1, name)),
+          from != [] and :no not in from,
+          into: %{} do
+        {name, %{relation: relation.name, index: index, from: Enum.uniq(from)}}
+      end
+
+    candidates
+    |> acyclic()
+    |> Map.values()
+    |> Enum.sort_by(& &1.index)
+  end
+
+  defp plain_relation?(%IR.Relation{} = relation) do
+    relation.mode == nil and not relation.library and not relation.shared and
+      relation.prefer == nil and not relation.inline and
+      Enum.all?(relation.fields, fn %IR.Field{type: type} ->
+        not is_tuple(type) or elem(type, 0) == :named
+      end)
+  end
+
+  # The relation a rule copies into `name`, or `:no` for a rule that
+  # does more than copy.
+  defp copied(
+         {%IR.Rule{heads: [_one], body: [%IR.Atom{relation: from, args: args}], tier: 0}, head},
+         name
+       )
+       when is_list(args) do
+    bound = for %IR.Var{name: var} <- args, into: MapSet.new(), do: var
+    constant? = &(is_struct(&1, IR.Str) or is_struct(&1, IR.Int))
+
+    copies? =
+      is_list(head.args) and String.downcase(from) != name and
+        Enum.all?(args, &(is_struct(&1, IR.Var) or is_struct(&1, IR.Wildcard) or constant?.(&1))) and
+        Enum.all?(head.args, fn
+          %IR.Var{name: var} -> MapSet.member?(bound, var)
+          other -> constant?.(other)
+        end)
+
+    if copies?, do: String.downcase(from), else: :no
+  end
+
+  defp copied(_rule, _name), do: :no
+
+  # Without the relations whose copies lead back to themselves through
+  # relations that only copy.
+  defp acyclic(candidates) do
+    looped =
+      for {name, _copy} <- candidates, loops?(name, name, candidates, MapSet.new()), do: name
+
+    Map.drop(candidates, looped)
+  end
+
+  defp loops?(name, target, candidates, seen) do
+    Enum.any?(candidates[name].from, fn from ->
+      from == target or
+        (is_map_key(candidates, from) and not MapSet.member?(seen, from) and
+           loops?(from, target, candidates, MapSet.put(seen, from)))
+    end)
+  end
+
   @doc """
   The identity a lint's results are kept under: its module's compiled
   code and its `c:fingerprint/0`, if it has one. `nil` for a module that

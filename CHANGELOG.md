@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `Herbrand.Lint.copies/1` names the relations of a linked program that only
+  copy another's rows: each could be declared `inline: true` with no reader
+  the wiser, where as declared an engine computes and keeps it. A project's
+  lint, or a report, starts from it. Nothing is made inline unasked: an
+  inline relation cannot be asked for by name, which is its author's to
+  choose.
 - `Herbrand.Values.encode/2` computes a value's id once for each different
   value of a type the inputs hold, where it hashed the value again in every
   row it stood in. The answer is the same, byte for byte; an input of 550
