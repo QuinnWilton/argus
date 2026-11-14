@@ -362,6 +362,10 @@ defmodule Herbrand.FlowLog.Emit do
   defp statement(%IR.Relation{name: name, inline: true}, _id, _indent, _docs),
     do: unlowered!("the relation `#{name}` is inline")
 
+  defp statement(%IR.Relation{name: name, demand: demand}, _id, _indent, _docs)
+       when demand != nil,
+       do: unlowered!("the relation `#{name}` is demanded")
+
   defp statement(%IR.Relation{name: name, fields: fields, mode: mode}, _id, indent, _docs) do
     fields = Enum.map_intersperse(fields, ", ", &[&1.name, ": ", column_type(&1.type)])
     [indent, ".decl ", name, "(", fields, ")", mode(mode), "\n"]

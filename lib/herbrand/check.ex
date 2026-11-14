@@ -100,6 +100,21 @@ defmodule Herbrand.Check do
       (`Herbrand.Check.Types`); `H151` a closed type that is not a
       subtype of `symbol`, or lists no member, a member that is not a
       string, or one twice.
+    * **Demand** (`Herbrand.Check.Demand`) — `H170` a `demand:` that
+      names no relation of the scope its relation is declared in;
+      `H171` a key that is not the demand relation's: a column the
+      relation does not have, more or fewer columns than the demand
+      relation has, or a column of another kind of value; `H172` a
+      demanded relation that is an input, demands itself or keys a
+      lattice or witness column, a demand relation that has such a
+      column, a preference or is inline, and a demanded member that an
+      instance gives a relation; `H173` a rule that cannot be read
+      with its guard: one of several heads that take different
+      guards, and a component's rule of a demanded relation its
+      component does not declare. A rule or a fact of a demanded
+      relation is checked with the guard in its body
+      (`Herbrand.Pass.Demand`), and a fault in the guard is at the
+      rule, with a note that writes the guard.
     * **A project's programs together** — `H160` a relation name two
       rule modules of a project declare, where no program includes
       both for the linker to see (`Herbrand.Program.declared_twice/1`,
@@ -158,6 +173,8 @@ defmodule Herbrand.Check do
       own modules declare (`Mix.Tasks.Compile.Herbrand`);
     * `H052` — a rule that derives an input relation, which FlowLog
       accepts, unless the rule says it means to (`extends_input: true`);
+    * `H174` — a rule of a demanded relation that writes the
+      relation's guard itself;
     * `H110` — a rule of a recursion that builds a union value or a
       list around one the recursion gave it, of types that bound
       neither a list's length (`max:`) nor their values (`limit:`): a
@@ -171,6 +188,7 @@ defmodule Herbrand.Check do
   modules or include each other in a circle.
   """
 
+  alias Herbrand.Check.Demand
   alias Herbrand.Check.Features
   alias Herbrand.Check.Growth
   alias Herbrand.Check.Monotone
@@ -396,6 +414,14 @@ defmodule Herbrand.Check do
     }
 
     {io, directive_faults} = directives(flat, relations, ctx)
+    demand = Demand.check(flat, relations, io.inputs)
+    broken = Enum.reduce(demand.broken, broken, &Map.put(&2, &1, true))
+    # A fault in the guard a rule is read with says where the guard is from.
+    ctx = Map.put(ctx, :guards, demand.guards)
+
+    demand_faults =
+      for {severity, fault, origin} <- demand.faults, do: diagnostic(severity, fault, origin, ctx)
+
     {inline, broken, inline_faults} = inline(flat, relations, io, env, broken, ctx)
     {entries, rule_faults} = rules(flat.rules, env, broken, inline, ctx)
     {facts, fact_faults} = facts(flat.facts, env, broken, ctx)
@@ -423,6 +449,7 @@ defmodule Herbrand.Check do
       relation_faults ++
       binding_faults ++
       directive_faults ++
+      demand_faults ++
       inline_faults ++
       rule_faults ++
       fact_faults ++
@@ -1808,7 +1835,8 @@ defmodule Herbrand.Check do
   defp decided(faults, entries, ctx) do
     verdicts =
       try do
-        flat = Pass.Instantiate.run!(ctx.program)
+        {read, _sources} = Pass.Demand.lower(ctx.program)
+        flat = Pass.Instantiate.run!(read)
 
         {written, _sources} =
           if Pass.Inline.used?(flat), do: Pass.Inline.lower(flat), else: {flat, []}
@@ -2577,7 +2605,7 @@ defmodule Herbrand.Check do
       span: span,
       label: fault[:label],
       labels: if(span, do: labels ++ instances(origin, ctx), else: []),
-      notes: Map.get(fault, :notes, []) ++ bound(origin, ctx),
+      notes: Map.get(fault, :notes, []) ++ bound(origin, ctx) ++ guarded(fault, origin, ctx),
       help: fault[:help]
     }
   end
@@ -2599,6 +2627,25 @@ defmodule Herbrand.Check do
   end
 
   defp bound(_origin, _ctx), do: []
+
+  # A fault in the guard a demanded relation's rule is read with is in
+  # literals nobody wrote: the note writes them.
+  defp guarded(fault, origin, %{guards: guards}) do
+    case guards do
+      %{^origin => %{from: from, note: note}} ->
+        paths = [
+          elem(fault.at, 0)
+          | for({{path, _token}, _message} <- Map.get(fault, :labels, []), do: path)
+        ]
+
+        if Enum.any?(paths, &match?([{:body, at} | _] when at >= from, &1)), do: [note], else: []
+
+      _unguarded ->
+        []
+    end
+  end
+
+  defp guarded(_fault, _origin, _ctx), do: []
 
   defp located({%{} = origin, path, token}, _origin), do: {origin, path, token}
   defp located({path, token}, origin), do: {origin, path, token}

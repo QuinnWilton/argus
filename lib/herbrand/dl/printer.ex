@@ -625,8 +625,17 @@ defmodule Herbrand.Dl.Printer do
 
     inline = if relation.inline, do: ", inline: true", else: []
 
+    demand =
+      case relation.demand do
+        nil -> []
+        {asked, key} -> [", demand: ", asked, "(", Enum.intersperse(key, ", "), ")"]
+      end
+
     {relation,
-     ["relation ", name, "(", columns, ")", mode, library, shared, inline, prefer, "\n"], []}
+     [
+       ["relation ", name, "(", columns, ")", mode, library, shared, inline, prefer],
+       [demand, "\n"]
+     ], []}
   end
 
   defp statement(%IR.TypeDecl{name: name, kind: kind, type: type} = decl, entry, ctx) do

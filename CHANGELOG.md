@@ -5,6 +5,33 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- A relation can be declared demanded: `relation site_request(func: func_id,
+  site: instr_id), demand: site_demand(func)` derives `site_request` only for
+  the functions `site_demand` holds (`Herbrand.IR.Relation`'s `demand`). It
+  means every rule of the relation read with the demand relation's atom in
+  its body, over the head's values in the key columns; a head's value that
+  is neither a variable nor a constant is asked for through a variable and an
+  equality, and a fact holds where its key is asked for. The demand relation
+  is an ordinary relation of the same scope (the top level, or one
+  component, where each instance has its own), and nothing is asked for that
+  no rule asks for: no rule is made for it. The checker, the reference
+  engine and everything else that reads a program's names
+  (`Herbrand.Program.instantiate/1`, `manifest/1`) read the rules with their
+  guards; lowered for FlowLog the atom is written ahead of each rule's body
+  (`Herbrand.Pass.Demand`, feature `:demand`, the first pass), which is the
+  rule an author wrote by hand. New diagnostics: `H170` a demand relation
+  that is not declared in the relation's scope; `H171` a key that is not the
+  demand relation's (a column the relation does not have, the wrong number,
+  another kind of value); `H172` a demanded input, a relation that demands
+  itself, a lattice or witness key, a demand relation with such a column, a
+  preference or `inline: true`, and a demanded member that an instance gives
+  a relation; `H173` a rule that cannot be read with its guard (several
+  heads that take different guards, a component's rule of a relation the
+  component does not declare); and the warning `H174`, a rule that writes
+  its relation's guard itself. A rule module's own checks leave a key's
+  variable to the guard: a head variable that only a key column names is
+  neither unbound nor used once. `Herbrand.Program.instantiate/1` answers
+  two more things: each relation's `demand`, and `unguarded`.
 - `Herbrand.Lint.copies/1` names the relations of a linked program that only
   copy another's rows: each could be declared `inline: true` with no reader
   the wiser, where as declared an engine computes and keeps it. A project's

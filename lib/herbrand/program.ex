@@ -504,7 +504,10 @@ defmodule Herbrand.Program do
   @typedoc """
   A relation of the flat program: its declaration under the name it has
   there (`key` is the name in lower case), with the id of the statement
-  that declares it and the instances it was made through.
+  that declares it and the instances it was made through. `demand` is
+  the relation's demand (`Herbrand.IR.Relation`), the demand relation
+  under the name it has in the flat program and as the declaration
+  spells it, or `nil`.
   """
   @type declared :: %{
           key: String.t(),
@@ -515,6 +518,7 @@ defmodule Herbrand.Program do
           shared: boolean(),
           prefer: [String.t()] | nil,
           inline: boolean(),
+          demand: %{relation: String.t(), spelled: String.t(), columns: [String.t()]} | nil,
           id: IR.id(),
           via: [IR.id()]
         }
@@ -524,6 +528,13 @@ defmodule Herbrand.Program do
   under the name it has in the flat program (`instance.relation`), and
   every rule, fact and directive of the top level and of each instance
   with its relation references rewritten to those names.
+
+  A rule or a fact of a demanded relation is read with its guard
+  written after its body (`Herbrand.Pass.Demand`), a fact as the rule
+  that makes it. `unguarded` holds the rules that derive a demanded
+  relation and could not be read so: a rule of several heads, a
+  component's rule of a relation its component does not declare, and
+  the rule a binding of an instance stands for.
   """
   @type instantiated :: %{
           relations: [declared()],
@@ -533,7 +544,8 @@ defmodule Herbrand.Program do
           inputs: [{IR.Input.t(), origin()}],
           outputs: [{IR.Output.t(), origin()}],
           limits: [{IR.Limit.t(), origin()}],
-          bindings: [binding()]
+          bindings: [binding()],
+          unguarded: [{IR.Rule.t(), origin()}]
         }
 
   @typedoc """
@@ -576,8 +588,10 @@ defmodule Herbrand.Program do
         {rename(statement, resolve), %{id: id, via: via}}
       end
 
+    relations = Enum.reverse(state.top) ++ Enum.reverse(state.instantiated)
+
     %{
-      relations: Enum.reverse(state.top) ++ Enum.reverse(state.instantiated),
+      relations: relations,
       types:
         for({decl, id, via} <- Enum.reverse(state.type_decls), do: {decl, %{id: id, via: via}}),
       rules: for({%IR.Rule{}, _origin} = entry <- renamed, do: entry),
@@ -585,8 +599,24 @@ defmodule Herbrand.Program do
       inputs: for({%IR.Input{}, _origin} = entry <- renamed, do: entry),
       outputs: for({%IR.Output{}, _origin} = entry <- renamed, do: entry),
       limits: for({%IR.Limit{}, _origin} = entry <- renamed, do: entry),
-      bindings: Enum.reverse(state.bindings)
+      bindings: Enum.reverse(state.bindings),
+      unguarded: unguarded(renamed, relations, state.guarded)
     }
+  end
+
+  # The rules that derive a demanded relation and were not read with
+  # its guard.
+  defp unguarded(renamed, relations, guarded) do
+    demanded = for %{demand: %{}} = relation <- relations, into: %{}, do: {relation.key, true}
+
+    if demanded == %{} do
+      []
+    else
+      for {%IR.Rule{heads: heads}, %{id: id}} = entry <- renamed,
+          not MapSet.member?(guarded, id),
+          Enum.any?(heads, &is_map_key(demanded, key(&1.relation))),
+          do: entry
+    end
   end
 
   # A statement with every relation reference rewritten by `resolve`.
@@ -738,6 +768,9 @@ defmodule Herbrand.Program do
   # top-level relations, each instance's, and every rule, fact and
   # directive with its references renamed to the flat program's names.
   defp flatten(statements) do
+    # A demanded relation's rules are read with their guard, here and so
+    # by everything that reads a program's names.
+    {statements, guarded} = Herbrand.Pass.Demand.read(statements)
     indexed = Enum.with_index(statements)
 
     state = %{
@@ -755,6 +788,7 @@ defmodule Herbrand.Program do
       refs: [],
       statements: [],
       bindings: [],
+      guarded: guarded,
       type_decls:
         for({%IR.TypeDecl{} = decl, index} <- Enum.reverse(indexed), do: {decl, [index], []}),
       types: for(%IR.TypeDecl{name: name, type: type} <- statements, into: %{}, do: {name, type})
@@ -774,6 +808,7 @@ defmodule Herbrand.Program do
           shared: declared.shared,
           prefer: declared.prefer,
           inline: declared.inline,
+          demand: demand(declared.demand, ""),
           id: [index],
           via: []
         }
@@ -988,6 +1023,7 @@ defmodule Herbrand.Program do
             shared: false,
             prefer: declared.prefer,
             inline: declared.inline,
+            demand: demand(declared.demand, prefix),
             id: id,
             via: via
           }
@@ -1192,6 +1228,12 @@ defmodule Herbrand.Program do
 
   defp scoped_type({:list, element, max}, scope), do: {:list, scoped_type(element, scope), max}
   defp scoped_type(primitive, _scope) when is_atom(primitive), do: primitive
+
+  # A demand relation is one of the scope that declares the relation.
+  defp demand(nil, _prefix), do: nil
+
+  defp demand({relation, columns}, prefix),
+    do: %{relation: qualify(prefix, relation), spelled: relation, columns: columns}
 
   defp qualify("", name), do: name
   defp qualify(prefix, name), do: prefix <> "." <> name

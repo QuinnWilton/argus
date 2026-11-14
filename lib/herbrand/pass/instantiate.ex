@@ -238,6 +238,8 @@ defmodule Herbrand.Pass.Instantiate do
       shared: relation.shared,
       prefer: relation.prefer,
       inline: relation.inline
+      # No `demand`: the flat program's rules are read with their guards
+      # (`Herbrand.Program.instantiate/1`), so they hold them here.
     }
   end
 

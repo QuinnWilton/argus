@@ -36,14 +36,17 @@ defmodule Herbrand.Conformance.Case do
     * `witness:` — the columns of each relation that are witnesses;
     * `inline:` — the relations that are inline;
     * `binds:` — by instance, as its `.init` names it, the members it
-      gives relations, each with the relation.
+      gives relations, each with the relation;
+    * `demand:` — by relation, its demand relation and the columns that
+      are its key.
   """
   @type marks :: [
           prefer: %{String.t() => [String.t()]},
           tiers: %{String.t() => [non_neg_integer()]},
           witness: %{String.t() => [String.t()]},
           inline: [String.t()],
-          binds: %{String.t() => [{String.t(), String.t()}]}
+          binds: %{String.t() => [{String.t(), String.t()}]},
+          demand: %{String.t() => {String.t(), [String.t()]}}
         ]
 
   @typedoc """

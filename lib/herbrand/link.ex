@@ -422,12 +422,15 @@ defmodule Herbrand.Link do
                 {[entry], computed}
 
               # The module marks it itself: only the mode is the linker's.
+              # An input has no rule for a demand to guard: the program
+              # that derived its rows held them to what was asked.
               MapSet.member?(given, key(name)) ->
-                {[{%{relation | mode: :mutable}, origin}], [name | computed]}
+                {[{%{relation | mode: :mutable, demand: nil}, origin}], [name | computed]}
 
               true ->
                 input = {%IR.Input{relation: name}, origin}
-                {[{%{relation | mode: :mutable}, origin}, input], [name | computed]}
+
+                {[{%{relation | mode: :mutable, demand: nil}, origin}, input], [name | computed]}
             end
 
           entry, computed ->

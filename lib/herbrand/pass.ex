@@ -10,6 +10,7 @@ defmodule Herbrand.Pass do
 
   | Feature | Pass | What is left |
   | --- | --- | --- |
+  | `:demand` | `Herbrand.Pass.Demand` | each demanded relation's rules with the demand relation's atom ahead of their bodies |
   | `:components` | `Herbrand.Pass.Instantiate` | every instance's statements, at the top level |
   | `:bindings` | `Herbrand.Pass.Bind` | the rule each binding of an instance stands for |
   | `:inline` | `Herbrand.Pass.Inline` | each inline relation's rules, written into its readers |
@@ -32,7 +33,12 @@ defmodule Herbrand.Pass do
   itself, so the reference engine reads a program with its inline
   relations written in, by `Herbrand.Pass.Inline` too: that pass is
   held instead to the program with `inline:` taken off, which means
-  the same wherever every inline relation stands alone.
+  the same wherever every inline relation stands alone. A demanded
+  relation is defined by rewriting too (`demand:`, `Herbrand.Pass.Demand`):
+  every reader of a program, the checker and the reference engine
+  among them, reads its rules with their guard written in, and the
+  pass is held to the reference engine's answer for the program with
+  the guards written by hand.
 
   The passes for inline relations and ranges read a program with no
   component, and a program with both has its components instantiated
@@ -113,6 +119,7 @@ defmodule Herbrand.Pass do
   alias Herbrand.Pass.Bind
   alias Herbrand.Pass.Closed
   alias Herbrand.Pass.Constructors
+  alias Herbrand.Pass.Demand
   alias Herbrand.Pass.Inline
   alias Herbrand.Pass.Instantiate
   alias Herbrand.Pass.Prefer
@@ -121,7 +128,8 @@ defmodule Herbrand.Pass do
 
   @typedoc "A feature of the language that a pass lowers."
   @type feature ::
-          :components
+          :demand
+          | :components
           | :bindings
           | :inline
           | :range
@@ -152,7 +160,7 @@ defmodule Herbrand.Pass do
   @callback lower(IR.Program.t()) :: {IR.Program.t(), sources()}
 
   # In the order they run.
-  @passes [Instantiate, Bind, Inline, Range, Witness, Prefer, Constructors, Closed]
+  @passes [Demand, Instantiate, Bind, Inline, Range, Witness, Prefer, Constructors, Closed]
 
   # The passes that read a program with no component in it.
   @flat [Inline, Range]
@@ -163,6 +171,7 @@ defmodule Herbrand.Pass do
 
   @engines %{
     reference: [
+      :demand,
       :components,
       :bindings,
       :inline,

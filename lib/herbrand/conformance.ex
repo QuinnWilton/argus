@@ -105,7 +105,7 @@ defmodule Herbrand.Conformance do
   A program with the features put on it that FlowLog's text does not
   spell (`t:Herbrand.Conformance.Case.marks/0`): a relation's preference,
   its rules' tiers, which of its columns are witnesses, which
-  relations are inline, and what an instance gives its members. A relation is
+  relations are inline, which are demanded, and what an instance gives its members. A relation is
   named as its declaration names it, in a component or out of one, and a
   rule is a relation's when its first head, as spelled, is that name.
   """
@@ -118,6 +118,7 @@ defmodule Herbrand.Conformance do
     {statements, left} = mark(statements, prefer, witness, Keyword.get(marks, :tiers, %{}))
     statements = inline(statements, Keyword.get(marks, :inline, []))
     statements = binds(statements, Keyword.get(marks, :binds, %{}))
+    statements = demand(statements, Keyword.get(marks, :demand, %{}))
 
     case for({name, [_ | _]} <- left, do: name) do
       [] -> %IR.Program{statements: statements}
@@ -131,6 +132,16 @@ defmodule Herbrand.Conformance do
     Enum.map(statements, fn
       %IR.Component{body: body} = component -> %{component | body: binds(body, binds)}
       %IR.Init{name: name} = init -> %{init | bindings: Map.get(binds, name, [])}
+      other -> other
+    end)
+  end
+
+  defp demand(statements, demand) when demand == %{}, do: statements
+
+  defp demand(statements, demand) do
+    Enum.map(statements, fn
+      %IR.Component{body: body} = component -> %{component | body: demand(body, demand)}
+      %IR.Relation{name: name} = relation -> %{relation | demand: Map.get(demand, name)}
       other -> other
     end)
   end

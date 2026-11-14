@@ -1,0 +1,438 @@
+defmodule Herbrand.Check.Demand do
+  @moduledoc false
+
+  # What a relation's `demand:` asks of the program around it.
+  #
+  # A demanded relation's rules are read with the demand relation's atom
+  # in their bodies (`Herbrand.Pass.Demand`), and the checker reads them
+  # so: types, safety and stratification are the guarded rule's. Here is
+  # what is said of the declaration and of the rules before that:
+  #
+  #   * `H170` — the demand relation is not one of the scope the
+  #     relation is declared in;
+  #   * `H171` — the key is not the demand relation's: a key column the
+  #     relation does not have, more or fewer of them than the demand
+  #     relation has columns, or a column whose values are of another
+  #     kind than the demand relation's (two nominal types of one kind
+  #     are the guarded rule's to refuse, as in any rule);
+  #   * `H172` — a relation that cannot be demanded, or cannot be a
+  #     demand relation: an input, whose rows no guard holds back; a key
+  #     column that is a lattice's or a witness; a demand relation with
+  #     such a column, with a preference, or inline; a relation that
+  #     demands itself; and a demanded member that an instance gives a
+  #     relation;
+  #   * `H173` — a rule that cannot be read with its guard: one of
+  #     several heads that take different guards, and a component's
+  #     rule of a demanded relation the component does not declare;
+  #   * `H174`, a warning — a rule that writes its relation's guard
+  #     itself.
+  #
+  # A fact of a demanded relation is no fault: it is the rule whose body
+  # is the guard, and holds where its key is asked for.
+
+  alias Herbrand.Check.Types
+  alias Herbrand.IR
+  alias Herbrand.Program
+
+  @typedoc "A fault, with how grave it is and the statement it is in."
+  @type found :: {:error | :warning, map(), Program.origin()}
+
+  @typedoc """
+  What the check answers: the faults; the keys of the relations whose
+  declarations are at fault in a way that leaves their rules unread;
+  and, for each rule read with a guard, where in its body the guard
+  starts and a note that says so.
+  """
+  @type t :: %{
+          faults: [found()],
+          broken: [String.t()],
+          guards: %{Program.origin() => %{from: non_neg_integer(), note: String.t()}}
+        }
+
+  @doc """
+  The faults of a flat program's demands. `relations` holds each
+  relation by its key with its resolved columns, as `Herbrand.Check`
+  keeps them, and `inputs` the keys of the relations given from
+  outside.
+  """
+  @spec check(Program.instantiated(), %{String.t() => map()}, %{String.t() => term()}) :: t()
+  def check(flat, relations, inputs) do
+    flat_relations = Map.new(flat.relations, &{&1.key, &1})
+
+    declared =
+      for %{demand: %{}} = relation <- flat.relations,
+          entry = relations[relation.key],
+          # A relation declared twice is read as its first declaration.
+          entry != nil and entry.origin == origin(relation),
+          do: {relation, entry}
+
+    verdicts =
+      for {relation, entry} <- declared do
+        {relation, entry, declaration(relation, entry, relations, flat_relations, inputs)}
+      end
+
+    # A relation whose guard the rules were read with.
+    sound =
+      for {relation, entry, {verdict, _faults}} <- verdicts,
+          verdict != :unread,
+          into: %{},
+          do: {relation.key, {relation, entry}}
+
+    unguarded = Map.new(flat.unguarded, fn {_rule, origin} -> {origin, true} end)
+
+    guards =
+      for {%IR.Rule{heads: [head | _], body: body}, origin} <- flat.rules,
+          not is_map_key(unguarded, origin),
+          {relation, entry} <- List.wrap(sound[key(head.relation)]),
+          from = guard_at(head, body, relation, entry),
+          from != nil,
+          into: %{} do
+        {origin, %{from: from, note: note(relation, Enum.at(body, from))}}
+      end
+
+    %{
+      faults:
+        for({relation, _entry, {_verdict, faults}} <- verdicts, fault <- faults) do
+          {:error, fault, origin(relation)}
+        end ++
+          unguarded(flat, sound) ++
+          by_hand(flat.rules, guards, sound),
+      broken:
+        for({relation, _entry, {verdict, _faults}} <- verdicts, verdict != :ok, do: relation.key),
+      guards: guards
+    }
+  end
+
+  defp origin(%{id: id, via: via}), do: %{id: id, via: via}
+
+  # ---------------------------------------------------------------------------
+  # The declaration
+  # ---------------------------------------------------------------------------
+
+  # `:unread` for a declaration the rules were not read with, `:mistyped`
+  # for one whose guard is of the wrong types, `:ok` for any other, with
+  # the declaration's faults.
+  defp declaration(relation, entry, relations, flat_relations, inputs) do
+    %{relation: demand, spelled: spelled, columns: columns} = relation.demand
+    held = relations[key(demand)]
+    names = Enum.map(entry.columns, & &1.name)
+    said = "#{spelled}(#{Enum.join(columns, ", ")})"
+
+    cond do
+      String.contains?(spelled, ".") ->
+        fault = %{
+          code: "H170",
+          message: "`#{relation.name}` demands `#{spelled}`, a relation of another scope",
+          at: {[], last(spelled)},
+          notes: [same_scope()],
+          help:
+            "declare a relation beside `#{last(relation.name)}`, and derive it from " <>
+              "`#{spelled}` by a rule"
+        }
+
+        {:unread, [fault]}
+
+      held == nil ->
+        prefix = String.replace_suffix(relation.key, key(last(relation.name)), "")
+
+        beside =
+          for {key, %{name: name}} <- relations,
+              String.starts_with?(key, prefix),
+              local = String.slice(name, String.length(prefix)..-1//1),
+              not String.contains?(local, "."),
+              do: local
+
+        fault = %{
+          code: "H170",
+          message: "no relation is named `#{spelled}`",
+          at: {[], spelled},
+          label: "`#{last(relation.name)}` is declared `demand: #{said}`",
+          notes: [same_scope()],
+          help: Types.nearest(spelled, beside)
+        }
+
+        {:unread, [fault]}
+
+      key(demand) == relation.key ->
+        fault = %{
+          code: "H172",
+          message: "`#{last(relation.name)}` demands itself",
+          at: {[], spelled},
+          notes: [
+            "every rule of a demanded relation is read with its demand relation's atom in " <>
+              "its body: a relation that demands itself holds no row"
+          ]
+        }
+
+        {:unread, [fault]}
+
+      (missing = Enum.find(columns, &(&1 not in names))) != nil ->
+        fault = %{
+          code: "H171",
+          message: "`#{last(relation.name)}` has no column `#{missing}`",
+          at: {[], missing},
+          label: "`#{last(relation.name)}` is declared `demand: #{said}`",
+          notes: ["a demand names the columns of its relation that are the key asked for"],
+          help: Types.nearest(missing, names)
+        }
+
+        {:unread, [fault]}
+
+      length(columns) != length(held.columns) ->
+        fault = %{
+          code: "H171",
+          message:
+            "`demand: #{said}` names #{count(length(columns), "key column")}, and " <>
+              "`#{spelled}` has #{count(length(held.columns), "column")}",
+          at: {[], spelled},
+          notes: [
+            "a demand gives its relation's key columns in the order of the demand " <>
+              "relation's columns, one for each"
+          ]
+        }
+
+        {:unread, [fault]}
+
+      true ->
+        mistyped = mistyped(relation, entry, held, said)
+
+        plain =
+          plain(relation, entry, held, flat_relations[key(demand)], inputs)
+          |> Enum.map(&Map.put(&1, :at, {[], last(relation.name)}))
+
+        {if(mistyped == [], do: :ok, else: :mistyped), mistyped ++ plain}
+    end
+  end
+
+  defp same_scope do
+    "a demand relation is declared in the scope its relation is declared in: both at the " <>
+      "top level, or both in one component, where an instance may give it a relation"
+  end
+
+  defp mistyped(relation, entry, held, said) do
+    %{spelled: spelled, columns: columns} = relation.demand
+    by_name = Map.new(entry.columns, &{&1.name, &1})
+
+    for {column, asked} <- Enum.zip(columns, held.columns),
+        own = Map.fetch!(by_name, column),
+        own.data != asked.data do
+      %{
+        code: "H171",
+        message:
+          "the key column `#{column}` of `#{last(relation.name)}` is #{type(own.tid)}, and " <>
+            "`#{spelled}` holds #{type(asked.tid)} in `#{asked.name}`",
+        at: {[], column},
+        label: "`#{last(relation.name)}` is declared `demand: #{said}`",
+        notes: [
+          "the guard `#{spelled}(...)` is read over the head's values in the key columns, " <>
+            "so each is of the type of the demand relation's column"
+        ]
+      }
+    end
+  end
+
+  defp type(tid), do: "`#{Types.name(tid)}`"
+
+  # What can be neither side of a demand.
+  defp plain(relation, entry, held, held_flat, inputs) do
+    %{spelled: spelled, columns: columns} = relation.demand
+    name = last(relation.name)
+
+    input =
+      if is_map_key(inputs, relation.key) do
+        [
+          %{
+            code: "H172",
+            message: "the input relation `#{name}` is demanded",
+            notes: [
+              "a demand guards the rules that derive a relation; an input's rows are given " <>
+                "whole, asked for or not"
+            ],
+            help: "demand a relation the program derives from `#{name}`"
+          }
+        ]
+      else
+        []
+      end
+
+    keyed =
+      for %{name: column} = held_column <- entry.columns,
+          column in columns,
+          held_column.lattice != nil or held_column.witness do
+        %{
+          code: "H172",
+          message: "the key column `#{column}` of `#{name}` is a lattice's or a witness",
+          notes: ["a key is asked for as it is, and a lattice value changes as a solve goes"]
+        }
+      end
+
+    why =
+      cond do
+        Enum.any?(held.columns, &(&1.lattice != nil or &1.witness)) ->
+          "has a lattice or witness column"
+
+        held.prefer != nil ->
+          "has a preference"
+
+        held_flat.inline ->
+          "is inline"
+
+        true ->
+          nil
+      end
+
+    demand =
+      if why do
+        [
+          %{
+            code: "H172",
+            message: "the demand relation `#{spelled}` #{why}",
+            notes: ["a demand relation holds the keys asked for, and is a relation of rows"]
+          }
+        ]
+      else
+        []
+      end
+
+    input ++ keyed ++ demand
+  end
+
+  # ---------------------------------------------------------------------------
+  # Rules that take no guard
+  # ---------------------------------------------------------------------------
+
+  defp unguarded(flat, sound) do
+    bindings = Map.new(flat.bindings, &{%{id: &1.id, via: &1.via}, &1})
+
+    for {%IR.Rule{heads: heads}, origin} <- flat.unguarded,
+        {%IR.Atom{relation: name, args: args}, index} <- Enum.with_index(heads),
+        {relation, entry} <- List.wrap(sound[key(name)]),
+        # A head of the wrong width is said so, and takes no guard.
+        length(args) == length(entry.columns) do
+      %{spelled: spelled, columns: columns} = relation.demand
+      said = "demand: #{spelled}(#{Enum.join(columns, ", ")})"
+
+      fault =
+        case bindings do
+          %{^origin => binding} ->
+            %{
+              code: "H172",
+              message:
+                "the instance `#{binding.instance}` gives the demanded relation " <>
+                  "`#{binding.member}` a relation",
+              at: {[], binding.member},
+              notes: [
+                "`#{binding.member}` is declared `#{said}`: a binding gives a member " <>
+                  "every row of a relation, asked for or not"
+              ],
+              help:
+                "write the rule `rule #{binding.instance}.#{binding.member}(...), do: " <>
+                  "#{binding.relation}(...)`, which is read with the guard"
+            }
+
+          _rule when length(heads) > 1 ->
+            %{
+              code: "H173",
+              message: "a rule of several heads derives the demanded relation `#{name}`",
+              at: {[{:head, index}], last(name)},
+              notes: [
+                "`#{last(name)}` is declared `#{said}`: each rule of it is read with " <>
+                  "`#{spelled}(...)` over its head's key, which the rule's other heads do " <>
+                  "not share"
+              ],
+              help: "write the rule once for each head"
+            }
+
+          _rule ->
+            %{
+              code: "H173",
+              message:
+                "a component's rule derives the demanded relation `#{name}`, which the " <>
+                  "component does not declare",
+              at: {[{:head, index}], last(name)},
+              notes: [
+                "`#{last(name)}` is declared `#{said}`, and a rule is read with that guard " <>
+                  "where its own scope names the relation: here another instance of the " <>
+                  "component may derive another relation"
+              ],
+              help: "derive `#{last(name)}` in the scope that declares it"
+            }
+        end
+
+      {:error, fault, origin}
+    end
+    |> Enum.uniq()
+  end
+
+  # ---------------------------------------------------------------------------
+  # Rules read with a guard
+  # ---------------------------------------------------------------------------
+
+  # Where the guard a rule was read with starts in its body: after
+  # everything the rule's author wrote.
+  defp guard_at(%IR.Atom{args: args}, body, relation, entry)
+       when length(args) == length(entry.columns) do
+    at =
+      entry.columns
+      |> Enum.with_index()
+      |> Map.new(fn {column, index} -> {column.name, index} end)
+
+    computed =
+      Enum.count(relation.demand.columns, fn column ->
+        %struct{} = Enum.at(args, Map.fetch!(at, column))
+        struct not in [IR.Var, IR.Int, IR.Str, IR.Float, IR.Bool]
+      end)
+
+    from = length(body) - 1 - computed
+
+    case Enum.at(body, max(from, 0)) do
+      %IR.Atom{relation: name} when from >= 0 ->
+        if key(name) == key(relation.demand.relation), do: from
+
+      _other ->
+        nil
+    end
+  end
+
+  defp guard_at(_head, _body, _relation, _entry), do: nil
+
+  defp note(relation, %IR.Atom{args: args}) do
+    %{spelled: spelled, columns: columns} = relation.demand
+    values = Enum.map_join(args, ", ", &(Types.spelled(&1) || "..."))
+
+    "`#{last(relation.name)}` is declared `demand: #{spelled}(#{Enum.join(columns, ", ")})`, " <>
+      "so this rule is read with `#{spelled}(#{values})` in its body"
+  end
+
+  # A rule that writes the atom its relation's guard already is.
+  defp by_hand(rules, guards, sound) do
+    for {%IR.Rule{heads: [head | _], body: body}, origin} <- rules,
+        %{from: from} <- List.wrap(guards[origin]),
+        {relation, _entry} = Map.fetch!(sound, key(head.relation)),
+        %IR.Atom{relation: guard, args: asked} = Enum.at(body, from),
+        {%IR.Atom{relation: name, args: ^asked}, index} <-
+          body |> Enum.take(from) |> Enum.with_index(),
+        key(name) == key(guard) do
+      %{spelled: spelled, columns: columns} = relation.demand
+
+      fault = %{
+        code: "H174",
+        message: "this rule writes the guard of `#{last(relation.name)}` itself",
+        at: {[{:body, index}], last(name)},
+        notes: [
+          "`#{last(relation.name)}` is declared `demand: #{spelled}(#{Enum.join(columns, ", ")})`, " <>
+            "so every rule of it is read with this literal already"
+        ],
+        help: "drop the literal"
+      }
+
+      {:warning, fault, origin}
+    end
+  end
+
+  defp count(1, what), do: "1 #{what}"
+  defp count(n, what), do: "#{n} #{what}s"
+
+  defp last(name), do: name |> String.split(".") |> List.last()
+  defp key(name), do: String.downcase(name)
+end

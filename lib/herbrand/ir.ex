@@ -207,6 +207,12 @@ defmodule Herbrand.IR do
     says the relation is never computed: a rule that reads it means
     what it would with the relation's rules written in its place
     (`Herbrand.Pass.Inline`); FlowLog's text has no word for it either.
+    `demand` names a relation of the same scope and the columns that are
+    its key, or is `nil`: the relation is derived only for the keys the
+    demand relation holds, which is every rule and fact of it read with
+    the demand relation's atom in its body, over the head's values in
+    those columns (`Herbrand.Pass.Demand`); FlowLog's text has no word
+    for it.
     """
     @enforce_keys [:name, :fields]
     defstruct [
@@ -216,7 +222,8 @@ defmodule Herbrand.IR do
       library: false,
       shared: false,
       prefer: nil,
-      inline: false
+      inline: false,
+      demand: nil
     ]
 
     @type t :: %__MODULE__{
@@ -226,7 +233,8 @@ defmodule Herbrand.IR do
             library: boolean(),
             shared: boolean(),
             prefer: [String.t()] | nil,
-            inline: boolean()
+            inline: boolean(),
+            demand: {relation :: String.t(), columns :: [String.t()]} | nil
           }
   end
 

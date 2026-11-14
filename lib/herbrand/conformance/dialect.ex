@@ -1,13 +1,15 @@
 defmodule Herbrand.Conformance.Dialect do
   @moduledoc false
 
-  # The conformance cases of ranges, inline relations, floats and the
-  # functions between numeric types (`docs/herbrand/semantics.md`:
-  # "Ranges", "Inline relations", "Floats", "Numbers of two types").
+  # The conformance cases of ranges, inline relations, demand, floats
+  # and the functions between numeric types
+  # (`docs/herbrand/semantics.md`: "Ranges", "Inline relations",
+  # "Demand", "Floats", "Numbers of two types").
   #
   # A program is FlowLog text, as the cases of `Herbrand.Conformance.Cases`
   # are. FlowLog's text spells no inline relation, so a case says which of
-  # its relations are inline beside its text (`marks: [inline: [...]]`).
+  # its relations are inline beside its text (`marks: [inline: [...]]`),
+  # and which are demanded (`marks: [demand: %{...}]`).
   # A float in a row is an Elixir float, or `:infinity`, `:neg_infinity`
   # or `:nan` (`Herbrand.Reference.Value`).
 
@@ -49,7 +51,7 @@ defmodule Herbrand.Conformance.Dialect do
 
   @doc "Every case, in the order of the semantics."
   @spec all() :: [Case.t()]
-  def all, do: ranges() ++ inline() ++ floats() ++ conversions()
+  def all, do: ranges() ++ inline() ++ demand() ++ floats() ++ conversions()
 
   # ---------------------------------------------------------------------------
   # Ranges
@@ -500,6 +502,143 @@ defmodule Herbrand.Conformance.Dialect do
         %{"n" => [[1]]},
         {:rejected, "H131"},
         inline: ["even", "odd"]
+      )
+    ]
+  end
+
+  # ---------------------------------------------------------------------------
+  # Demand
+  # ---------------------------------------------------------------------------
+
+  defp demand do
+    [
+      c(
+        "a demanded relation holds a row only where its demand relation holds the row's key, through a recursion that asks as it goes",
+        ~w[demand.guard demand.ordinary],
+        [:demand, :recursion],
+        @graph <>
+          """
+          .decl want(x: symbol) mutable
+          .input want
+          .decl asked(x: symbol)
+          asked(x) :- want(x).
+          asked(y) :- asked(x), edge(x, y).
+          .decl reaches(x: symbol, y: symbol)
+          .output reaches
+          reaches(x, y) :- edge(x, y).
+          reaches(x, z) :- edge(x, y), reaches(y, z).
+          """,
+        %{
+          "edge" => [["a", "b"], ["b", "c"], ["c", "d"], ["e", "f"]],
+          "want" => [["b"]]
+        },
+        {:ok, %{"reaches" => [["b", "c"], ["b", "d"], ["c", "d"]]}},
+        demand: %{"reaches" => {"asked", ["x"]}}
+      ),
+      c(
+        "a fact of a demanded relation holds where its key is asked for, and a computed key is asked for by its value",
+        ~w[demand.fact demand.value],
+        [:demand, :facts, :head_expression, :arithmetic],
+        @numbers <>
+          """
+          .decl asked(kind: symbol, x: number)
+          asked("square", x) :- n(x).
+          .decl sq(x: number, kind: symbol, y: number)
+          .output sq
+          sq(x + 1, "square", x * x) :- n(x).
+          sq(x, "cube", x * x * x) :- n(x).
+          sq(7, "square", 49).
+          sq(100, "square", 0).
+          """,
+        %{"n" => [[1], [2], [7]]},
+        {:ok, %{"sq" => [[2, "square", 1], [7, "square", 49]]}},
+        demand: %{"sq" => {"asked", ["kind", "x"]}}
+      ),
+      c(
+        "each instance of a component asks for its own keys, and a rule of an instance's member is read with that instance's demand relation",
+        ~w[demand.scope component.instance],
+        [:demand, :component, :recursion],
+        @graph <>
+          """
+          .comp Walk {
+            .decl asked(x: symbol)
+            .decl hop(x: symbol, y: symbol)
+            hop(x, y) :- edge(x, y).
+            hop(x, z) :- hop(x, y), edge(y, z).
+          }
+          .init near = Walk
+          .init far = Walk
+          near.asked("a").
+          far.asked(x) :- edge(_, x).
+          far.hop(x, x) :- edge(x, _).
+          .decl o(which: symbol, x: symbol, y: symbol)
+          .output o
+          o("near", x, y) :- near.hop(x, y).
+          o("far", x, y) :- far.hop(x, y).
+          """,
+        %{"edge" => [["a", "b"], ["b", "c"]]},
+        {:ok,
+         %{
+           "o" => [
+             ["far", "b", "b"],
+             ["far", "b", "c"],
+             ["near", "a", "b"],
+             ["near", "a", "c"]
+           ]
+         }},
+        demand: %{"hop" => {"asked", ["x"]}}
+      ),
+      c(
+        "a negation of a demanded relation holds wherever its key is not asked for, and a preference chooses among the rows that are",
+        ~w[demand.read demand.guard],
+        [:demand, :negation, :prefer],
+        @numbers <>
+          """
+          .decl asked(x: number)
+          asked(x) :- n(x), x < 3.
+          .decl half(x: number, how: symbol)
+          half(x, "even") :- n(x), x % 2 = 0.
+          half(x, "any") :- n(x).
+          .decl o(x: number, how: symbol)
+          .output o
+          o(x, how) :- half(x, how).
+          o(x, "none") :- n(x), !half(x, _).
+          """,
+        %{"n" => [[1], [2], [3], [4]]},
+        {:ok, %{"o" => [[1, "any"], [2, "even"], [3, "none"], [4, "none"]]}},
+        demand: %{"half" => {"asked", ["x"]}},
+        prefer: %{"half" => ["x"]},
+        tiers: %{"half" => [0, 1]}
+      ),
+      c(
+        "a demand that names no relation of its relation's scope is refused",
+        ~w[demand.refused],
+        [:demand],
+        @numbers <>
+          """
+          .decl o(x: number)
+          .output o
+          o(x) :- n(x).
+          """,
+        %{"n" => [[1]]},
+        {:rejected, "H170"},
+        demand: %{"o" => {"asked", ["x"]}}
+      ),
+      c(
+        "a demanded input is refused",
+        ~w[demand.refused],
+        [:demand],
+        @numbers <>
+          """
+          .decl asked(x: number)
+          asked(1).
+          .decl o(x: number)
+          .output o
+          o(x) :- n(x).
+          """,
+        %{"n" => [[1]]},
+        {:rejected, "H172"},
+        demand: %{"n" => {"asked", ["x"]}}
       )
     ]
   end

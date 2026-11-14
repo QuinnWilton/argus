@@ -37,6 +37,7 @@ defmodule Herbrand.Reference.Plan do
   alias Herbrand.Check.Normal
   alias Herbrand.IR
   alias Herbrand.Pass.Decided
+  alias Herbrand.Pass.Demand
   alias Herbrand.Pass.Inline
   alias Herbrand.Pass.Instantiate
   alias Herbrand.Program
@@ -179,7 +180,7 @@ defmodule Herbrand.Reference.Plan do
     end
 
     %IR.Program{statements: statements} =
-      instantiated = program |> instantiate() |> inlined() |> decided()
+      instantiated = program |> demanded() |> instantiate() |> inlined() |> decided()
 
     schema = Schema.new(instantiated)
     types = types(statements, schema)
@@ -229,6 +230,14 @@ defmodule Herbrand.Reference.Plan do
         bound.max != nil or bound.limit != nil,
         into: %{},
         do: {name, bound}
+  end
+
+  # A demanded relation means its rules with the demand relation's atom
+  # in their bodies, and that is how the program is read
+  # (`Herbrand.Pass.Demand`).
+  defp demanded(program) do
+    {written, _sources} = Demand.lower(program)
+    written
   end
 
   # An inline relation means its rules written into its readers, and

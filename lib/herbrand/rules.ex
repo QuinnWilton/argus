@@ -241,6 +241,39 @@ defmodule Herbrand.Rules do
   (`Herbrand.Check`, `H130` to `H132`). `Herbrand.Pass.Inline` writes
   the rules in for an engine.
 
+  ## Demand
+
+  A relation that is costly to derive whole, and is read only for some
+  keys, says so where it is declared:
+
+      relation site_demand(func: func_id)
+
+      relation site_request(func: func_id, site: instr_id, mod: symbol),
+        demand: site_demand(func)
+
+      rule site_request(f, s, m), do: call_site(f, s, m)
+
+  `site_request` is derived only for the functions `site_demand`
+  holds: each of its rules is read with `site_demand(f)` in its body,
+  `f` what the rule's head has in the key column `func`, and a fact of
+  it holds where its key is asked for. The demand names one key column
+  for each column of the demand relation, in that relation's order.
+
+  The demand relation is a relation as any other, of the scope its
+  relation is declared in. An analysis asks by a rule of it (`rule
+  site_demand(h), do: handler(h)`); a recursion asks for what it reads
+  next by a rule that reads the demand relation itself; an instance of
+  a component is asked through its own (`rule walk.asked(n), do:
+  entry(n)`, or a binding); and several relations may name one demand
+  relation. Nothing is asked for that no rule asks for.
+
+  A rule that reads a demanded relation at a key nothing asked for
+  reads no row, so `not site_request(f, _, _)` holds there. A rule of
+  the relation leaves the guard to the declaration (`H174` warns of one
+  that writes it), and may leave a key's variable to it: the guard
+  binds it. `Herbrand.Check` holds a demand to `H170` to `H173`, and
+  `Herbrand.Pass.Demand` writes the guards in for an engine.
+
   ## Giving an instance its relations
 
   A component reads relations it leaves to whoever instantiates it: the
@@ -315,7 +348,9 @@ defmodule Herbrand.Rules do
       a column typed `witness(type)` is carried with the relation's
       lattice value (see "Preference" and "Witnesses" below).
       `inline: true` says the relation is written into the rules that
-      read it (see "Inline relations" above). An `@doc` just before it
+      read it (see "Inline relations" above). `demand: asked(key, ...)`
+      says the relation is derived only for the keys the relation
+      `asked` holds (see "Demand" above). An `@doc` just before it
       is the relation's, not a function's.
     * `type Name :: record(field: type, ...)` — a named type. A name is
       written as the program declares it: `EtsTable`, or `ets_table`.
@@ -536,7 +571,9 @@ defmodule Herbrand.Rules do
 
     Module.delete_attribute(env.module, :herbrand_frames)
     Module.delete_attribute(env.module, :herbrand_library)
-    bound_heads!(statements, inline_relations(statements), env.file)
+    demanded = demanded(statements)
+    lone_heads(statements, demanded, env)
+    bound_heads!(statements, {inline_relations(statements), demanded}, env.file)
     {spans, docs} = tables(statements, [], {%{}, %{}})
     program = %IR.Program{statements: Enum.map(statements, & &1.statement)}
     file = Path.relative_to_cwd(env.file)
@@ -673,14 +710,16 @@ defmodule Herbrand.Rules do
   :mutable` for an input that changes between solves, `library: true`
   for one declared for programs outside the project to read, and
   `shared: true` for one a program derives and other programs read as
-  an input.
+  an input, `prefer: [by: [...]]` for a preference, `inline: true` for
+  one written into its readers, and `demand: asked(column, ...)` for
+  one derived only for the keys another relation holds.
   """
   defmacro relation(declaration, opts \\ []) do
     env = __CALLER__
 
     {mode, library?, shared?, inline?} =
       with true <- Keyword.keyword?(opts),
-           [] <- Keyword.keys(opts) -- [:mode, :library, :shared, :prefer, :inline],
+           [] <- Keyword.keys(opts) -- [:mode, :library, :shared, :prefer, :inline, :demand],
            true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
            mode when mode in [nil, :mutable, :static, :append] <- Keyword.get(opts, :mode),
            library? when is_boolean(library?) <- Keyword.get(opts, :library, false),
@@ -692,7 +731,8 @@ defmodule Herbrand.Rules do
           fail(
             env,
             "a relation's options are `mode: :mutable` (or `:static`, `:append`), " <>
-              "`library: true`, `shared: true`, `inline: true` and `prefer: [by: [...]]`, not " <>
+              "`library: true`, `shared: true`, `inline: true`, `prefer: [by: [...]]` and " <>
+              "`demand: relation(column, ...)`, not " <>
               "`#{Macro.to_string(opts)}`"
           )
       end
@@ -714,6 +754,33 @@ defmodule Herbrand.Rules do
             env,
             "a preference is written `prefer: [by: [:column, ...]]`, not " <>
               "`prefer: #{Macro.to_string(other)}`"
+          )
+      end
+
+    demand =
+      case Keyword.fetch(opts, :demand) do
+        :error ->
+          nil
+
+        {:ok, {name, _meta, columns}} when is_atom(name) and is_list(columns) ->
+          if not Enum.all?(
+               columns,
+               &match?({column, _, context} when is_atom(column) and is_atom(context), &1)
+             ) do
+            fail(
+              env,
+              "a demand names its key columns, as `demand: #{name}(func, site)`, not " <>
+                "`#{Macro.to_string({name, [], columns})}`"
+            )
+          end
+
+          {relation_name(name, env), Enum.map(columns, &field_name(elem(&1, 0), env))}
+
+        {:ok, other} ->
+          fail(
+            env,
+            "a demand is written `demand: relation(column, ...)`, the demand relation over " <>
+              "the columns that are its key, not `demand: #{Macro.to_string(other)}`"
           )
       end
 
@@ -752,7 +819,8 @@ defmodule Herbrand.Rules do
             library: library?,
             shared: shared?,
             prefer: prefer,
-            inline: inline?
+            inline: inline?,
+            demand: demand
           },
           env,
           doc: true
@@ -1706,22 +1774,59 @@ defmodule Herbrand.Rules do
     end)
   end
 
+  # Every relation the module declares with a demand, in a component
+  # or out of one, with its columns and those that are its key.
+  defp demanded(entries) do
+    entries
+    |> Enum.flat_map(fn
+      %{statement: %IR.Relation{name: name, fields: fields, demand: {_relation, columns}}} ->
+        [{name, {Enum.map(fields, & &1.name), columns}}]
+
+      %{statement: %IR.Component{}, members: members} ->
+        Map.to_list(demanded(members))
+
+      _other ->
+        []
+    end)
+    |> Map.new()
+  end
+
+  # The variables a head's key columns hold, which the guard of a
+  # demanded relation binds (`Herbrand.Pass.Demand`).
+  defp asked(%IR.Atom{relation: relation, args: args}, demanded) do
+    case demanded do
+      %{^relation => {fields, columns}} ->
+        values =
+          case args do
+            {:named, named} -> for {field, value} <- named, field in columns, do: value
+            args -> for {value, field} <- Enum.zip(args, fields), field in columns, do: value
+          end
+
+        for %IR.Var{name: name} <- values, do: name
+
+      _plain ->
+        []
+    end
+  end
+
   # A head's variable has its value from the body, unless the head is of
-  # an inline relation, whose reader may give it one. Only the module's
-  # own declarations say which relations those are, so this waits for
-  # all of them.
-  defp bound_heads!(entries, inline, file) do
+  # an inline relation, whose reader may give it one, or the variable
+  # is a key of a demanded relation, which the relation's guard binds.
+  # Only the module's own declarations say which relations those are,
+  # so this waits for all of them.
+  defp bound_heads!(entries, {inline, demanded} = declared, file) do
     Enum.each(entries, fn
       %{statement: %IR.Component{}, members: members} ->
-        bound_heads!(members, inline, file)
+        bound_heads!(members, declared, file)
 
       %{statement: %IR.Rule{heads: heads, body: body}, lines: lines} ->
         bound = Map.from_keys(bindable(body), true)
 
-        for %IR.Atom{relation: relation, args: args} <- heads,
+        for %IR.Atom{relation: relation, args: args} = head <- heads,
             relation not in inline,
             name <- args |> IR.values() |> Enum.flat_map(&vars/1) |> Enum.uniq(),
-            not is_map_key(bound, name) do
+            not is_map_key(bound, name),
+            name not in asked(head, demanded) do
           {[], line} = List.keyfind(lines, [], 0)
           fail_at(file, line, "the head's variable `#{name}` is bound by no literal of the body")
         end
@@ -1737,17 +1842,47 @@ defmodule Herbrand.Rules do
 
     # A variable inside a `count` is one of the bindings it counts, so
     # naming it once there means something; anywhere else it reads nothing.
+    # One a head alone names waits for the module's declarations
+    # (`lone_heads/3`).
     uses = Enum.frequencies(head ++ outer)
     inside = Map.from_keys(counted, true)
 
-    for {name, 1} <- Enum.sort(uses), not is_map_key(inside, name) do
-      IO.warn(
-        "the variable `#{name}` is used once in this rule; write `_`, or leave the field out",
-        Macro.Env.stacktrace(env)
-      )
+    for {name, 1} <- Enum.sort(uses), not is_map_key(inside, name), name not in head do
+      IO.warn(lone(name), Macro.Env.stacktrace(env))
     end
 
     :ok
+  end
+
+  defp lone(name),
+    do: "the variable `#{name}` is used once in this rule; write `_`, or leave the field out"
+
+  # A variable that a rule names once, in a head, reads nothing, unless
+  # it is a key of a demanded relation: the relation's guard names it
+  # again (`Herbrand.Pass.Demand`). Only the module's own declarations
+  # say which relations are demanded, so this waits for all of them.
+  defp lone_heads(entries, demanded, env) do
+    Enum.each(entries, fn
+      %{statement: %IR.Component{}, members: members} ->
+        lone_heads(members, demanded, env)
+
+      %{statement: %IR.Rule{heads: heads, body: body}, lines: lines} ->
+        {outer, _counted} = body_vars(body)
+        asked = Enum.flat_map(heads, &asked(&1, demanded))
+
+        named =
+          Enum.flat_map(heads, fn atom -> atom.args |> IR.values() |> Enum.flat_map(&vars/1) end)
+
+        uses = Enum.frequencies(named ++ outer)
+        {[], line} = List.keyfind(lines, [], 0)
+
+        for name <- named |> Enum.uniq() |> Enum.sort(), uses[name] == 1, name not in asked do
+          IO.warn(lone(name), Macro.Env.stacktrace(%{env | line: line}))
+        end
+
+      _other ->
+        :ok
+    end)
   end
 
   # The variables a body can bind: those of its positive atoms and of
