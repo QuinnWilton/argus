@@ -59,8 +59,17 @@ defmodule Argus.Graph.Sites do
   defp table({:error, _} = error), do: error
 
   defquery :site_fences, key: program, returns: [{Sites.fence(), term()}] do
-    for key <- Runtime.input(db, :program, program, default: []),
-        {:ok, table} <- [Runtime.query(db, :site_table, key)],
+    keys = Runtime.input(db, :program, program, default: [])
+
+    # Side by side: a table's bounds are found by minting every ID of
+    # its module, which on a large program is a second and a half in
+    # one process.
+    tables =
+      Runtime.parallel(db, Enum.map(keys, &{:site_table, &1}),
+        max_concurrency: System.schedulers_online()
+      )
+
+    for {key, {:ok, table}} <- Enum.zip(keys, tables),
         fence = Sites.fence(table),
         fence != nil,
         do: {fence, key}
