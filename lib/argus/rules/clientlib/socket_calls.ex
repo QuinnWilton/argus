@@ -405,9 +405,9 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   # ── Waits ──────────────────────────────────────────────────────────
 
   @doc "A call that waits on a socket, with where its timeout sits."
-  relation wait_site(id: instr_id, func: func_id, api: symbol, timeout: number)
+  relation socket_wait_site(id: instr_id, func: func_id, api: symbol, timeout: number)
 
-  rule wait_site(id: i, func: f, api: m <> "." <> n <> "/" <> to_string(a), timeout: t) do
+  rule socket_wait_site(id: i, func: f, api: m <> "." <> n <> "/" <> to_string(a), timeout: t) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     socket_wait_api(mod: m, name: n, arity: a, timeout: t)
   end
@@ -416,40 +416,40 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   relation wait_arg(id: instr_id, pos: number)
 
   rule wait_arg(i, p) do
-    wait_site(id: i, timeout: p)
+    socket_wait_site(id: i, timeout: p)
     p >= 0
   end
 
   rule wait_arg(i, 2) do
-    wait_site(id: i, timeout: -2)
+    socket_wait_site(id: i, timeout: -2)
     upgrade_form(i)
   end
 
   # `:ssl.handshake(socket, timeout)`, its second argument being no
   # literal list of options.
   rule wait_arg(i, 1) do
-    wait_site(id: i, timeout: -3)
+    socket_wait_site(id: i, timeout: -3)
     not arg_term(id: i, pos: 1, kind: "list")
   end
 
   @doc "How long a socket call waits, and the parameter its timeout is."
   relation waits(id: instr_id, timeout: symbol, param: number)
 
-  rule waits(i, "infinity", -1), do: wait_site(id: i, timeout: -1)
+  rule waits(i, "infinity", -1), do: socket_wait_site(id: i, timeout: -1)
 
   rule waits(i, "infinity", -1) do
-    wait_site(id: i, timeout: -2)
+    socket_wait_site(id: i, timeout: -2)
     host_form(i)
   end
 
   rule waits(i, "dynamic", -1) do
-    wait_site(id: i, timeout: -2)
+    socket_wait_site(id: i, timeout: -2)
     not host_form(i)
     not upgrade_form(i)
   end
 
   rule waits(i, "infinity", -1) do
-    wait_site(id: i, timeout: -3)
+    socket_wait_site(id: i, timeout: -3)
     arg_term(id: i, pos: 1, kind: "list")
   end
 
@@ -486,7 +486,7 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   end
 
   rule socket_wait(id: i, func: f, api: api, timeout: t, param: k) do
-    wait_site(id: i, func: f, api: api)
+    socket_wait_site(id: i, func: f, api: api)
     waits(i, t, k)
   end
 end

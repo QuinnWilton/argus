@@ -78,7 +78,9 @@ defmodule Argus.StartsTest do
   end
 
   test "a process module raises one class, and :erlang counts by its listed BIFs" do
-    modules = for [mod, _scope, _raises] <- Tables.rows(StartTables)["process_module"], do: mod
+    modules =
+      for [mod, _scope, _raises] <- Tables.rows(StartTables)["process_api_module"], do: mod
+
     assert modules == Enum.uniq(modules)
 
     assert Enum.sort(Starts.raising_modules(:exit) ++ Starts.raising_modules(:error)) ==

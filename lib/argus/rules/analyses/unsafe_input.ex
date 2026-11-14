@@ -25,6 +25,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   include Argus.Rules.Clientlib.StagedProcesses
   include Argus.Rules.Clientlib.Supervision
   include Argus.Rules.Clientlib.Tooling
+  include Argus.Rules.Clientlib.ToolingTables
   include Argus.Rules.Clientlib.EtfAllocation
   include Argus.Rules.Clientlib.Verification
   include Argus.Rules.Clientlib.CodeInjection
@@ -1358,15 +1359,12 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # A compiler hook, which the compiler calls on the module being compiled: an
   # `@on_definition` hook, handed each definition's body (a story module's own code, in
   # phoenix_storybook's validators), and an `@after_compile` or `@after_verify` one.
-  # (`__before_compile__` is a macro, which no export reaches anyway.)
+  # (`__before_compile__` is a macro, which no export reaches anyway.) The hooks are
+  # the tooling table's (`compiler_hook`), which the Tooling walk reads too.
   rule build_callback(m, n, a) do
     compiler_hook(n, a)
     function_def(mod: m, name: n, arity: a)
   end
-
-  relation compiler_hook(name: symbol, arity: number)
-
-  facts compiler_hook: [{"on_definition", 6}, {"__after_compile__", 2}, {"__after_verify__", 1}]
 
   relation build_behaviour_callback(behaviour: symbol, name: symbol, arity: number)
 
@@ -1433,12 +1431,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule unlisted_behaviour(m) do
     behaves_as(m, b)
-    not build_behaviour(b)
+    not build_callback_behaviour(b)
   end
 
-  relation build_behaviour(behaviour: symbol)
+  @doc "A behaviour whose callbacks the Tooling walk lists (`build_behaviour_callback`)."
+  relation build_callback_behaviour(behaviour: symbol)
 
-  rule build_behaviour(b), do: build_behaviour_callback(behaviour: b)
+  rule build_callback_behaviour(b), do: build_behaviour_callback(behaviour: b)
 
   # A `__name__` hook (the convention for what generated code calls, not a user) that
   # only the top of code a macro returns calls: it runs where the macro expands, as

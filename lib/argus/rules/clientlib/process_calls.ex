@@ -87,21 +87,21 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
   # ── Links ──────────────────────────────────────────────────────────
 
   @doc "A call that links the calling process to the one its first argument names."
-  relation link_site(id: instr_id, func: func_id, mod: symbol)
+  relation link_api_site(id: instr_id, func: func_id, mod: symbol)
 
-  rule link_site(i, f, mod) do
+  rule link_api_site(i, f, mod) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     link_api(m, n, a)
     function_def(func: f, mod: mod)
   end
 
   rule process_link(from, to) do
-    link_site(i, _, from)
+    link_api_site(i, _, from)
     arg_term(id: i, pos: 0, kind: "atom", value: to)
   end
 
   rule process_link(from, "dynamic") do
-    link_site(i, _, from)
+    link_api_site(i, _, from)
     not arg_term(id: i, pos: 0, kind: "atom")
   end
 
@@ -220,7 +220,7 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
          relation: "process_link",
          reason: "dynamic"
        ) do
-    link_site(i, f, _)
+    link_api_site(i, f, _)
     not arg_term(id: i, pos: 0, kind: "atom")
   end
 end

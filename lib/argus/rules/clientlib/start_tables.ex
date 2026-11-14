@@ -219,9 +219,9 @@ defmodule Argus.Rules.Clientlib.StartTables do
   of the module counts, and `listed` for `:erlang`, which is every BIF
   there is: only its functions in `process_bif` count.
   """
-  relation process_module(mod: symbol, scope: symbol, raises: symbol)
+  relation process_api_module(mod: symbol, scope: symbol, raises: symbol)
 
-  facts process_module: [
+  facts process_api_module: [
           {"GenServer", "all", "exit"},
           {"Supervisor", "all", "exit"},
           {"DynamicSupervisor", "all", "exit"},

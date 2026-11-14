@@ -159,7 +159,7 @@ which a change appeared; older names and APIs may have changed since then.
   beside `start_api`, which still says the callback module's argument), what a
   spawn runs (`spawn_api`), a start through a supervisor (`child_start_api`),
   the results to check (`checked_result_api`), the process modules and the
-  class a failing call into each raises (`process_module`, `process_bif`,
+  class a failing call into each raises (`process_api_module`, `process_bif`,
   `start_function_name`), and the behaviours a child spec starts through
   (`starting_behaviour`). `TermFlow`, `ErrorHandling` and `Supervision` held
   them as lists of their own. The starts `TermFlow` follows are a part of

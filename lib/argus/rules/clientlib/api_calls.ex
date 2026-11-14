@@ -69,14 +69,14 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   The process such an argument names: a module atom, or `via:Registry`
   for a via tuple naming a registry.
   """
-  relation named_target(id: instr_id, pos: number, target: symbol)
+  relation named_target_arg(id: instr_id, pos: number, target: symbol)
 
-  rule named_target(i, p, t) do
+  rule named_target_arg(i, p, t) do
     target_arg(i, p)
     arg_term(id: i, pos: p, kind: "atom", value: t)
   end
 
-  rule named_target(i, p, "via:" <> registry) do
+  rule named_target_arg(i, p, "via:" <> registry) do
     target_arg(i, p)
     arg_term(id: i, pos: p, kind: "tuple", value: via)
     term_size(via, 3)
@@ -89,11 +89,11 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   @doc "The process such an argument names, `dynamic` when it names none."
   relation target(id: instr_id, pos: number, target: symbol)
 
-  rule target(i, p, t), do: named_target(i, p, t)
+  rule target(i, p, t), do: named_target_arg(i, p, t)
 
   rule target(i, p, "dynamic") do
     target_arg(i, p)
-    not named_target(i, p, _)
+    not named_target_arg(i, p, _)
   end
 
   # ── Timeouts ───────────────────────────────────────────────────────

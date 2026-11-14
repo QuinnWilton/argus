@@ -104,22 +104,22 @@ defmodule Argus.Starts do
   end
 
   @doc """
-  The modules of process and OTP APIs (`process_module`) every function
+  The modules of process and OTP APIs (`process_api_module`) every function
   of which counts.
   """
   @spec process_modules() :: [module()]
   def process_modules do
-    unquote(for [mod, "all", _raises] <- tables["process_module"], do: Tables.module(mod))
+    unquote(for [mod, "all", _raises] <- tables["process_api_module"], do: Tables.module(mod))
   end
 
   @doc """
-  The modules of `process_module` a failing call into which raises
+  The modules of `process_api_module` a failing call into which raises
   `class`.
   """
   @spec raising_modules(:exit | :error) :: [module()]
   for class <- ["exit", "error"] do
     def raising_modules(unquote(String.to_atom(class))) do
-      unquote(for [mod, _scope, ^class] <- tables["process_module"], do: Tables.module(mod))
+      unquote(for [mod, _scope, ^class] <- tables["process_api_module"], do: Tables.module(mod))
     end
   end
 
