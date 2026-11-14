@@ -5,6 +5,38 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **The host answers for the values a checked program is given.** A program
+  lowered `given: :checked` does not look for two given values under one id,
+  so whoever gives it rows does, once, where each program that held a value
+  read every constructor's rows to look:
+  - on the query graph, the new query `values_checked({program, type})` holds
+    each given relation of a type the facts declare to one row for each id
+    (`Argus.Values.collided/1`), and a solve of a program whose plan lists the
+    type (`t:Argus.FlowLog.Values.plan/0`'s new `checked`,
+    `Argus.FlowLog.Values.checked/1`) demands it before it reads a row,
+    whether or not it reads a given relation. Such a program is also held to
+    the facts' salt and width where it reads none of their given rows;
+  - rows of one constructor that two stages each wrote are held to one row for
+    each id where a program reads both stages, also when it reads neither's
+    rows of it;
+  - over a facts directory, `Argus.FlowLog.run/3` checks the directory's given
+    relations before each solve of such a program
+    (`Argus.FlowLog.Values.check_dir/2`).
+
+  Each answers `{:error, {:value_collision, type, {salt, bits}}}`, as a solve
+  that looked does. `Argus.Rules.tree/1` lowers the shipped programs
+  `given: :checked` and writes no sidecar for a program that declares a type
+  and holds no value of it (`Argus.FlowLog.Values.holds?/1`); nothing shipped
+  holds a value yet, so the shipped tree is the same bytes. **A sidecar
+  written before is to be written again**: `Argus.FlowLog.Values.read/1`
+  requires the plan's `checked`.
+- A facts directory holds union values whole. `Argus.Analysis.extract_facts/3`
+  writes the given relations of the schema's types beside the schema's
+  relations and checks them first; a stage's solve into a directory, from the
+  graph (`Argus.Run`) and over the directory itself (`Argus.Analysis.derive_*`),
+  hands the rows of the values it publishes on with them
+  (`Argus.FlowLog.Values.hand_on/3`, which now also takes a function from a
+  constructor's relation to the rows written of it).
 - `Argus.FlowLog.write/3` and `Argus.FlowLog.solve/3` take a rule module
   (`Herbrand.Rules`) where they took a linked program: the module is the
   program linked from it, so a caller's own program is `Argus.FlowLog.write(

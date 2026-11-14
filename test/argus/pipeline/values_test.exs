@@ -198,4 +198,58 @@ defmodule Argus.Pipeline.ValuesTest do
     assert Map.new(answer, fn {name, rows} -> {name, Enum.sort(rows)} end) ==
              Map.new(World.reference(inputs), fn {name, rows} -> {name, Enum.sort(rows)} end)
   end
+
+  @tag :flowlog
+  test "a program that takes its given values as checked is solved only over a directory whose values are apart",
+       %{tmp_dir: dir} do
+    checked = fn name, values ->
+      {:ok, path} =
+        Argus.FlowLog.write(World.Joined, Path.join(dir, name <> ".dl"),
+          values: [given: :checked] ++ values
+        )
+
+      path
+    end
+
+    # At full width the directory's values are apart, and the program,
+    # which reads no constructor's rows, answers as it is written.
+    facts = Path.join(dir, "facts")
+    {:ok, _} = Argus.Pipeline.run(World.modules(), facts, extractors: [Extractor])
+    wide = checked.("wide", [])
+    {:ok, plan} = Plan.read(wide)
+    assert plan.given == %{}
+    assert Plan.check_dir(plan, facts) == :ok
+    assert {:ok, answer} = Argus.FlowLog.run(facts, wide)
+    {:ok, expected} = World.solve(World.Joined, World.expected(raw(facts)))
+    assert Enum.sort(answer["same_target"]) == Enum.sort(expected["same_target"])
+
+    # At one bit every `at` target shares its id. The solve would join
+    # them as one value; the directory's check refuses before it runs.
+    narrow_facts = Path.join(dir, "narrow")
+
+    {:ok, _} =
+      Argus.Pipeline.run(World.modules(), narrow_facts,
+        extractors: [Extractor],
+        values: [bits: 1]
+      )
+
+    narrow = checked.("narrow", bits: 1)
+    {:ok, narrow_plan} = Plan.read(narrow)
+    assert {:error, {:value_collision, type, {0, 1}}} = Plan.check_dir(narrow_plan, narrow_facts)
+    assert type in ["callee", "target"]
+    assert {:error, {:value_collision, ^type, {0, 1}}} = Argus.FlowLog.run(narrow_facts, narrow)
+
+    # A directory made by hand is held to it too: a second row under an
+    # id the full-width facts hold.
+    file = Path.join(facts, "callee__erlang__given.facts")
+    [[id | _fields] | _rows] = file |> File.read!() |> Argus.Tsv.decode()
+    File.write!(file, Argus.Tsv.encode([[id, "another_name"]]), [:append])
+    assert {:error, {:value_collision, "callee", {0, 64}}} = Argus.FlowLog.run(facts, wide)
+
+    # A program that looks for itself is not checked for.
+    {:ok, unchecked} = Argus.FlowLog.write(World.Joined, Path.join(dir, "unchecked.dl"))
+    {:ok, unchecked_plan} = Plan.read(unchecked)
+    assert unchecked_plan.checked == []
+    assert Plan.check_dir(unchecked_plan, facts) == :ok
+  end
 end

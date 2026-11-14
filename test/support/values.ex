@@ -231,6 +231,122 @@ defmodule Argus.Test.Values do
     rule from_erlang(f, n), do: reach(f, {:from, _, {:erlang, n}})
   end
 
+  defmodule Joined do
+    @moduledoc """
+    Joins the facts' relations on a value and takes none apart: lowered
+    to take its given values as checked, it reads no constructor's rows,
+    and two values under one id would be one value to it.
+    """
+    use Herbrand.Rules
+
+    include Argus.Test.Values.Facts
+
+    relation same_target(caller: func_id, other: func_id)
+    output same_target
+
+    rule same_target(f, g) do
+      value_call(f, t)
+      value_call(g, t)
+      f != g
+    end
+  end
+
+  defmodule Passed do
+    @moduledoc """
+    A stage that hands a value on whole: it publishes `StageA`'s `hop`s
+    under another name, builds none and takes none apart.
+    """
+    use Herbrand.Rules
+
+    include Argus.Test.Values.FromA
+
+    relation kept(caller: func_id, hop: hop)
+    output kept, file: "kept.facts"
+
+    rule kept(f, h), do: reach(f, h)
+  end
+
+  defmodule FromPassed do
+    @moduledoc "What `Passed` publishes, as a later program reads it."
+    use Herbrand.Rules
+
+    include Argus.Test.Values.Types
+
+    relation kept(caller: func_id, hop: hop), mode: :mutable
+    input kept
+  end
+
+  defmodule PassedReader do
+    @moduledoc """
+    Reads `Passed` alone and takes its values apart: values `StageA`
+    built, which only `StageA` holds the rows of.
+    """
+    use Herbrand.Rules
+
+    include Argus.Test.Values.FromPassed
+
+    relation via(caller: func_id, callee: callee)
+    output via
+
+    rule via(f, c), do: kept(f, {:direct, c})
+  end
+
+  defmodule Mint do
+    @moduledoc "A type two stages each build a value of, and what they publish."
+    use Herbrand.Rules
+
+    include Argus.Rules.Base
+
+    type mint :: coin(name: symbol)
+  end
+
+  defmodule MintA do
+    @moduledoc "Builds `coin(\"a\")`, which shares its one-bit id with `coin(\"b\")`."
+    use Herbrand.Rules
+
+    include Argus.Test.Values.Mint
+
+    relation minted_a(coin: mint)
+    output minted_a, file: "minted_a.facts"
+
+    rule minted_a({:coin, "a"}), do: function_def(func: _)
+  end
+
+  defmodule MintB do
+    @moduledoc "Builds `coin(\"b\")`, and reads nothing of `MintA`."
+    use Herbrand.Rules
+
+    include Argus.Test.Values.Mint
+
+    relation minted_b(coin: mint)
+    output minted_b, file: "minted_b.facts"
+
+    rule minted_b({:coin, "b"}), do: function_def(func: _)
+  end
+
+  defmodule MintReader do
+    @moduledoc """
+    Joins what the two stages publish on the value: no row as the
+    program is written, since the two coins differ.
+    """
+    use Herbrand.Rules
+
+    include Argus.Test.Values.Mint
+
+    relation minted_a(coin: mint), mode: :mutable
+    input minted_a
+    relation minted_b(coin: mint), mode: :mutable
+    input minted_b
+
+    relation shared(found: symbol)
+    output shared
+
+    rule shared("one coin") do
+      minted_a(c)
+      minted_b(c)
+    end
+  end
+
   defmodule TextExtractor do
     @moduledoc """
     `Extractor`'s facts as a producer wrote them before the column was a

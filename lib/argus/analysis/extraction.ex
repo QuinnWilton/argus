@@ -76,7 +76,14 @@ defmodule Argus.Analysis.Extraction do
       with {:ok, _results, aside} <-
              solve_aside(facts_dir, Keyword.get(opts, :rules_path, stage0_rules_path()), opts) do
         try do
-          publish(aside, facts_dir, Staged.relations(:stage0), Keyword.get(opts, :keep, false))
+          rules_path = Keyword.get(opts, :rules_path, stage0_rules_path())
+
+          publish(
+            {aside, rules_path},
+            facts_dir,
+            Staged.relations(:stage0),
+            Keyword.get(opts, :keep, false)
+          )
         after
           File.rm_rf(aside)
         end
@@ -118,7 +125,12 @@ defmodule Argus.Analysis.Extraction do
                opts
              ) do
         try do
-          publish(aside, facts_dir, Staged.relations(:arguments), Keyword.get(opts, :keep, false))
+          publish(
+            {aside, Keyword.get(opts, :rules_path, arguments_rules_path())},
+            facts_dir,
+            Staged.relations(:arguments),
+            Keyword.get(opts, :keep, false)
+          )
         after
           File.rm_rf(aside)
         end
@@ -169,19 +181,36 @@ defmodule Argus.Analysis.Extraction do
   # them (`{:missing_output, "points_to_overflow"}`).
   #
   # With `keep?`, a file `facts_dir` already has stays as it is.
-  defp publish(aside, facts_dir, required, keep? \\ false) do
+  #
+  # A stage whose program holds union values (the one at `rules_path`
+  # has a sidecar, `Argus.FlowLog.Values`) publishes ids, and hands the
+  # rows of the values they stand for on with them: each constructor's
+  # rows it wrote, put with the given rows `facts_dir` holds
+  # (`Argus.FlowLog.Values.hand_on/3`), where the programs after it are
+  # given them from.
+  defp publish({aside, rules_path}, facts_dir, required, keep? \\ false) do
     with {:ok, names} <- File.ls(aside) do
       written = names |> Enum.filter(&String.ends_with?(&1, ".facts")) |> Enum.sort()
 
       case Enum.reject(required, &("#{&1}.facts" in written)) do
         [] ->
-          written
-          |> Enum.reject(&(keep? and File.exists?(Path.join(facts_dir, &1))))
-          |> rename_each(aside, facts_dir)
+          with :ok <- hand_on(rules_path, aside, facts_dir) do
+            written
+            |> Enum.reject(&(keep? and File.exists?(Path.join(facts_dir, &1))))
+            |> rename_each(aside, facts_dir)
+          end
 
         [missing | _] ->
           {:error, {:missing_output, missing}}
       end
+    end
+  end
+
+  defp hand_on(rules_path, aside, facts_dir) do
+    case Argus.FlowLog.Values.read(rules_path) do
+      {:ok, plan} -> Argus.FlowLog.Values.hand_on(plan, aside, facts_dir)
+      :none -> :ok
+      {:error, _} = error -> error
     end
   end
 
@@ -290,7 +319,7 @@ defmodule Argus.Analysis.Extraction do
     # are discarded with it.
     solve = fn rules_path, {dir, asides} ->
       with {:ok, results, aside} <- solve_aside(dir, rules_path, opts),
-           do: {:ok, results, {dir, [aside | asides]}}
+           do: {:ok, results, {dir, [{aside, rules_path} | asides]}}
     end
 
     {result, asides} =
@@ -305,14 +334,14 @@ defmodule Argus.Analysis.Extraction do
                points_to_field_insensitive_rules_path()
              )
            ) do
-        {:ok, {_dir, [aside | _] = asides}, _mode} ->
-          {publish(aside, facts_dir, Staged.relations(:points_to)), asides}
+        {:ok, {_dir, [ran | _] = asides}, _mode} ->
+          {publish(ran, facts_dir, Staged.relations(:points_to)), asides}
 
         {:error, reason, {_dir, asides}} ->
           {{:error, reason}, asides}
       end
 
-    Enum.each(asides, &File.rm_rf/1)
+    Enum.each(asides, fn {aside, _rules_path} -> File.rm_rf(aside) end)
 
     case result do
       :ok -> :ok
@@ -373,7 +402,7 @@ defmodule Argus.Analysis.Extraction do
   def derive_values(facts_dir, opts \\ []) do
     solve = fn rules_path, {dir, asides} ->
       with {:ok, results, aside} <- solve_aside(dir, rules_path, opts),
-           do: {:ok, results, {dir, [aside | asides]}}
+           do: {:ok, results, {dir, [{aside, rules_path} | asides]}}
     end
 
     {result, asides} =
@@ -383,14 +412,14 @@ defmodule Argus.Analysis.Extraction do
              Keyword.get(opts, :rules_path, values_rules_path()),
              Keyword.get(opts, :unknown_rules_path, values_unknown_rules_path())
            ) do
-        {:ok, {_dir, [aside | _] = asides}, _mode} ->
-          {publish(aside, facts_dir, Staged.relations(:values)), asides}
+        {:ok, {_dir, [ran | _] = asides}, _mode} ->
+          {publish(ran, facts_dir, Staged.relations(:values)), asides}
 
         {:error, reason, {_dir, asides}} ->
           {{:error, reason}, asides}
       end
 
-    Enum.each(asides, &File.rm_rf/1)
+    Enum.each(asides, fn {aside, _rules_path} -> File.rm_rf(aside) end)
 
     case result do
       :ok -> :ok

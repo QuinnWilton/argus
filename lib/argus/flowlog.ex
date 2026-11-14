@@ -460,7 +460,11 @@ defmodule Argus.FlowLog do
   A program that holds union values (one with a sidecar,
   `Argus.FlowLog.Values`) answers as it was written: each id read back
   as its value, the relations its lowering added left out, and `{:error,
-  {:value_collision, type, ids}}` when two values were given one id.
+  {:value_collision, type, ids}}` when two values were given one id. A
+  program lowered to take its given values as checked, as the shipped
+  ones are, leaves the given ones to whoever gives them: the directory's
+  are checked here before each solve
+  (`Argus.FlowLog.Values.check_dir/2`).
 
   ## Options
 
@@ -481,7 +485,8 @@ defmodule Argus.FlowLog do
     opts = if opts[:profile], do: Keyword.put(opts, :engine, :generic), else: opts
 
     with {:ok, built} <- engine(rules_path, opts),
-         {:ok, inputs} <- facts_inputs(facts_dir, built.manifest) do
+         {:ok, inputs} <- facts_inputs(facts_dir, built.manifest),
+         :ok <- given_checked(facts_dir, rules_path) do
       out = scratch_dir()
       bytes = inputs |> Map.values() |> Enum.map(&input_size/1) |> Enum.sum()
       opts = Keyword.put(opts, :workers, workers(Keyword.get(opts, :workers, :auto), bytes))
@@ -504,6 +509,18 @@ defmodule Argus.FlowLog do
       after
         File.rm_rf(out)
       end
+    end
+  end
+
+  # A program that takes the values it is given as checked
+  # (`Argus.Rules.tree/1` lowers the shipped ones so) is solved over a
+  # directory whose given values were: checked here, before each solve
+  # (`Argus.FlowLog.Values.check_dir/2`).
+  defp given_checked(facts_dir, rules_path) do
+    case Values.read(rules_path) do
+      {:ok, plan} -> Values.check_dir(plan, facts_dir)
+      :none -> :ok
+      {:error, _} = error -> error
     end
   end
 

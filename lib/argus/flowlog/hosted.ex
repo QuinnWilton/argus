@@ -107,8 +107,24 @@ defmodule Argus.FlowLog.Hosted do
       given:
         Map.new(boundary.given, fn {constructor, relation} ->
           {relation, {constructor.type, constructor.name, declared(schema, constructor)}}
-        end)
+        end),
+      checked: checked(boundary)
     }
+  end
+
+  # The types whose given values the program takes as checked: every
+  # union or list type a value in an input it reads may be of, at any
+  # depth, for a program lowered so (`t:Herbrand.Values.given_option/0`).
+  defp checked(%Herbrand.Values.Boundary{checked: false}), do: []
+
+  defp checked(%Herbrand.Values.Boundary{schema: schema, inputs: inputs}) do
+    for {_name, {_relation, types, true}} <- inputs,
+        type <- types,
+        reached <- Schema.reached(schema, type),
+        uniq: true do
+      reached
+    end
+    |> Enum.sort()
   end
 
   # What each column of a constructor's relation after the id is

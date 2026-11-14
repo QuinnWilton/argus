@@ -301,8 +301,13 @@ defmodule Argus.Run do
     in_process = Argus.Schema.in_process_only()
     traced? = :coverage in analyses
 
+    # The rows of each constructor the facts' values are of: what a
+    # program over the directory is given them from (`Argus.Values`).
+    given = for %{name: name} <- Argus.Values.given(Argus.Schema.types()), do: name
+
     with {:ok, read} <- in_process_read(analyses, in_process) do
-      materialize(db, analyses, opts, (Argus.Schema.names() -- in_process) ++ read, traced?)
+      extracted = (Argus.Schema.names() -- in_process) ++ read ++ given
+      materialize(db, analyses, opts, extracted, traced?)
     end
   end
 
@@ -319,7 +324,8 @@ defmodule Argus.Run do
           {[{relation, Graph.Relations.relation(db, {@program, relation})} | relations], empty}
       end)
 
-    with {:ok, work} <- work_dir(),
+    with :ok <- values_checked(db),
+         {:ok, work} <- work_dir(),
          dir = Path.join(work, "facts"),
          :ok <- File.mkdir_p(dir),
          {:ok, files} <-
@@ -386,9 +392,21 @@ defmodule Argus.Run do
     end)
   end
 
+  # The directory's programs take the values they are given as checked
+  # (`Argus.Rules.tree/1`): the facts' are, of every type the schema
+  # declares, before a file of them is written.
+  defp values_checked(db) do
+    Enum.reduce_while(Argus.Schema.types(), :ok, fn %{name: type}, :ok ->
+      case Graph.Solve.values_checked(db, {@program, Atom.to_string(type)}) do
+        :ok -> {:cont, :ok}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+  end
+
   defp stage(db, stage, dir) do
     case Graph.Solve.stage(db, {@program, stage}) do
-      {:ok, %{outputs: outputs}} ->
+      {:ok, %{outputs: outputs} = staged} ->
         outputs
         |> Enum.filter(fn {file, _} -> Path.extname(file) == ".facts" end)
         |> Enum.reduce_while(:ok, fn {file, digest}, :ok ->
@@ -400,6 +418,7 @@ defmodule Argus.Run do
             {:error, reason} -> {:halt, {:error, {stage, {:link_failed, file, reason}}}}
           end
         end)
+        |> handed_on(db, stage, staged, dir)
 
       {:error, {:points_to, _}} = error ->
         error
@@ -411,6 +430,25 @@ defmodule Argus.Run do
         {:error, {stage, reason}}
     end
   end
+
+  # A stage that publishes ids hands the rows of the values they stand
+  # for on with them: each constructor's rows it wrote, put with the
+  # given rows the directory holds (`Argus.FlowLog.Values.hand_on/3`).
+  defp handed_on(:ok, db, stage, %{outputs: outputs, values: %{plan: plan, files: files}}, dir) do
+    written = fn relation ->
+      with {:ok, file} <- Map.fetch(files, relation),
+           {:ok, digest} <- Map.fetch(outputs, file) do
+        Roux.Blob.get(db.blob, digest)
+      else
+        :error -> {:ok, ""}
+      end
+    end
+
+    with {:error, reason} <- Argus.FlowLog.Values.hand_on(plan, written, dir),
+         do: {:error, {stage, reason}}
+  end
+
+  defp handed_on(result, _db, _stage, _staged, _dir), do: result
 
   defp points_to(db, analyses, dir, opts) do
     if Keyword.get(opts, :points_to, :derive) == :derive and

@@ -78,7 +78,13 @@ defmodule Argus.FlowLog.Values do
       as (`t:declared/0`);
     * `given` — each input that is given a constructor's rows, by name,
       with the type, the constructor and what its columns after the id
-      are declared as.
+      are declared as;
+    * `checked` — the types whose given values the program takes as
+      checked, by name: every type a value in an input it reads may be
+      of, for a program lowered with `given: :checked`
+      (`t:Herbrand.Values.given_option/0`), and none for any other. A
+      solve of such a program does not look for two given values under
+      one id, so whoever gives it its inputs has (`checked/1`).
   """
   @type plan :: %{
           salt: non_neg_integer(),
@@ -99,7 +105,8 @@ defmodule Argus.FlowLog.Values do
               ]
             }
           },
-          given: %{String.t() => {String.t(), String.t(), [declared()]}}
+          given: %{String.t() => {String.t(), String.t(), [declared()]}},
+          checked: [String.t()]
         }
 
   @doc """
@@ -136,8 +143,16 @@ defmodule Argus.FlowLog.Values do
   defp unpack(path, content) do
     with {:ok, bytes} <- Base.decode64(String.trim(content)),
          {:ok,
-          %{salt: _, bits: _, collision: _, bound: _, outputs: %{}, types: %{}, given: %{}} = plan} <-
-           term(bytes) do
+          %{
+            salt: _,
+            bits: _,
+            collision: _,
+            bound: _,
+            outputs: %{},
+            types: %{},
+            given: %{},
+            checked: _
+          } = plan} <- term(bytes) do
       {:ok, plan}
     else
       _ -> {:error, {:unreadable_values, path, :malformed}}
@@ -151,6 +166,24 @@ defmodule Argus.FlowLog.Values do
   rescue
     ArgumentError -> :error
   end
+
+  @doc """
+  Whether a plan's program holds a value at all: an output or an input
+  of it has a column of a union or list type. A program that only
+  declares such a type (it includes the types' module and reads no
+  relation with a column of one) holds none, and has no sidecar
+  (`Argus.Rules.tree/1`).
+  """
+  @spec holds?(plan()) :: boolean()
+  def holds?(%{types: types, given: given, checked: checked, collision: collision, bound: bound}),
+    do: types != %{} or given != %{} or checked != [] or collision != nil or bound != nil
+
+  @doc """
+  The types whose given values the plan's program takes as checked
+  (`t:plan/0`'s `checked`).
+  """
+  @spec checked(plan()) :: [String.t()]
+  def checked(%{checked: checked}), do: checked
 
   @doc """
   How the plan's program computes ids: the salt and the width it was
@@ -216,20 +249,27 @@ defmodule Argus.FlowLog.Values do
   answer (`refused/2`); `Argus.FlowLog.run/3` writes nothing for one
   that had none.
   """
-  @spec hand_on(plan(), Path.t(), Path.t()) :: :ok | {:error, term()}
-  def hand_on(%{types: types}, out_dir, facts_dir) do
+  @spec hand_on(plan(), Path.t() | (String.t() -> {:ok, String.t()} | {:error, term()}), Path.t()) ::
+          :ok | {:error, term()}
+  def hand_on(plan, out_dir, facts_dir) when is_binary(out_dir) do
+    hand_on(plan, &read_file(Path.join(out_dir, &1 <> ".csv")), facts_dir)
+  end
+
+  # `written` answers the rows the solve wrote of a constructor's
+  # relation, as text, for a solve whose outputs are not files of one
+  # directory (the query graph's, kept by digest).
+  def hand_on(%{types: types}, written, facts_dir) when is_function(written, 1) do
     relations =
       for {_type, %{constructors: constructors}} <- types,
           %{relation: relation} when relation != nil <- constructors,
           do: relation
 
     Enum.reduce_while(relations, :ok, fn relation, :ok ->
-      from = Path.join(out_dir, relation <> ".csv")
       to = Path.join(facts_dir, relation <> "__given.facts")
 
-      with {:ok, written} <- read_rows(from),
-           {:ok, held} <- read_rows(to),
-           :ok <- replace(to, :lists.usort(written ++ held)) do
+      with {:ok, written} <- written.(relation),
+           {:ok, held} <- read_file(to),
+           :ok <- replace(to, :lists.usort(rows(written) ++ rows(held))) do
         {:cont, :ok}
       else
         {:error, reason} -> {:halt, {:error, {:hand_on_failed, relation, reason}}}
@@ -237,13 +277,46 @@ defmodule Argus.FlowLog.Values do
     end)
   end
 
-  # A file's lines, none for a file that is not there: an output nothing
+  defp rows(content), do: String.split(content, "\n", trim: true)
+
+  # A file's text, none for a file that is not there: an output nothing
   # derived, a given relation nothing gave yet.
-  defp read_rows(path) do
+  defp read_file(path) do
     case File.read(path) do
-      {:ok, content} -> {:ok, String.split(content, "\n", trim: true)}
-      {:error, :enoent} -> {:ok, []}
+      {:ok, content} -> {:ok, content}
+      {:error, :enoent} -> {:ok, ""}
       {:error, _} = error -> error
+    end
+  end
+
+  @doc """
+  Holds a facts directory's given values to one row for each id, for a
+  program that takes them as checked (`t:plan/0`'s `checked`): each
+  given relation of each such type (`type__constructor__given.facts`)
+  is read, and two different rows of one under one id are `{:error,
+  {:value_collision, type, {salt, bits}}}`, the answer a solve that
+  looked would give.
+
+  `Argus.FlowLog.run/3` asks before every solve of such a program, so a
+  directory made by hand is checked as one argus wrote is, and one that
+  a stage's values were handed on into (`hand_on/3`) is checked with
+  them. Nothing is kept of the answer: the directory is its files, and
+  the check is a sort of the given rows.
+  """
+  @spec check_dir(plan(), Path.t()) ::
+          :ok | {:error, {:value_collision, String.t(), {non_neg_integer(), 1..64}}}
+  def check_dir(%{checked: types} = plan, facts_dir) do
+    collided =
+      Enum.find(types, fn type ->
+        [facts_dir, type <> "__*__given.facts"]
+        |> Path.join()
+        |> Path.wildcard()
+        |> Enum.any?(&(Argus.Values.collided([File.read!(&1)]) != nil))
+      end)
+
+    case collided do
+      nil -> :ok
+      type -> {:error, {:value_collision, type, {plan.salt, plan.bits}}}
     end
   end
 

@@ -147,6 +147,23 @@ defmodule Argus.FlowLog.ValuesTest do
              plan.given["shape__named__given"]
   end
 
+  test "a plan says which types' given values its program takes as checked" do
+    program = Herbrand.Link.link!(Shapes)
+    {:ok, unchecked} = Herbrand.FlowLog.prepare(program)
+    {:ok, checked} = Herbrand.FlowLog.prepare(program, values: [given: :checked])
+
+    assert Values.checked(Hosted.plan(unchecked.boundary)) == []
+    assert Values.checked(Hosted.plan(checked.boundary)) == ["corners", "names", "shape"]
+    assert Values.holds?(Hosted.plan(checked.boundary))
+
+    # A sidecar written before a plan said so is to be written again.
+    path = Path.join(System.tmp_dir!(), "argus_values_#{System.unique_integer([:positive])}.dl")
+    old = unchecked.boundary |> Hosted.plan() |> Map.delete(:checked)
+    File.write!(Values.sidecar(path), Values.pack(old))
+    on_exit(fn -> File.rm(Values.sidecar(path)) end)
+    assert {:error, {:unreadable_values, _path, :malformed}} = Values.read(path)
+  end
+
   test "a collision or a bound refuses, a collision first", %{plan: plan} do
     assert Values.refused(plan, %{"herbrand__collision" => []}) == :ok
 

@@ -467,6 +467,46 @@ defmodule Argus.Values do
     end)
   end
 
+  # ── Two values under one id ─────────────────────────────────────────
+
+  @doc ~S"""
+  The first id that two different rows of one constructor's given
+  relation hold, or `nil`: two values under one id, which a program
+  that takes its given values as checked does not look for
+  (`Argus.Rules.tree/1`). `contents` are the relation's rows as the text
+  of each place that holds some (a fact file, a stage's output of the
+  constructor's rows), a row a line, the id its first column; a row two
+  of them hold is one row.
+
+  An id says its value's constructor (`Herbrand.Values`, "Ids"), so two
+  constructors of a type share none, and a type's values are checked a
+  constructor at a time.
+
+      iex> Argus.Values.collided(["7\ta\n9\tb\n", "7\ta\n"])
+      nil
+
+      iex> Argus.Values.collided(["7\ta\n9\tb\n", "7\tc\n"])
+      "7"
+  """
+  @spec collided([String.t()]) :: String.t() | nil
+  def collided(contents) when is_list(contents) do
+    contents
+    |> Enum.flat_map(&String.split(&1, "\n", trim: true))
+    |> :lists.usort()
+    |> shared(nil)
+  end
+
+  # Sorted, the rows of one id are neighbours: each begins with the id
+  # and a tab, and a tab sorts before any digit.
+  defp shared([], _id), do: nil
+
+  defp shared([line | rest], id) do
+    case :binary.split(line, "\t") do
+      [^id | _columns] -> id
+      [next | _columns] -> shared(rest, next)
+    end
+  end
+
   # ── Text to values ──────────────────────────────────────────────────
 
   @typedoc "Each type's values by id, as text: the constructor and its fields' columns."
