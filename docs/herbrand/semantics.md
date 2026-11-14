@@ -677,15 +677,53 @@ while the recursion still runs. The first is an output: a later commit that
 takes the too-long list away answers rows again. The second stops the engine
 as any limit does.
 
-Two values under one id ("Identity") make such a solve derive rows the
-definition does not: a join on the shared id holds for a pair it should not,
-and the values those rows build would be counted. So the relation that counts
-a type's values holds nothing in a solve that finds a collision: that solve
-ends and answers `collision`, and never a bound that only the collision
-reached. Two stops cannot wait for that answer, and say nothing of it: the
-limit on the relation a recursion builds a limited type's values into, and a
-relation's own limit ("Limits"). A solve that one of them stops has stopped
-before it could look, at 64 bits with the chances "Identity" gives.
+**A limit and two values under one id.** Two values under one id
+("Identity") make a solve derive rows the definition does not: a join on the
+shared id holds for a pair it should not, and those rows, and the values they
+build, count toward a limit as any others do. One rule decides every such
+solve: a solve in which two values share an id answers `collision`, whatever
+else it reaches, and a limit or a bound is answered only by a solve that
+found no two values under one id. A limit or a bound answered so is the
+definition's: with every value under an id of its own, the rows counted are
+rows of the definition. Neither a limit nor a bound is ever answered because
+of a collision, and no rows are.
+
+How each stop keeps to the rule:
+
+- A list past its `max:` is an output, read beside the output of collisions,
+  and the collision is read first.
+- The relation that counts a type's values holds nothing in a solve that
+  finds a collision, so its limit is passed only in a solve that found none.
+- The limit on the relation a recursion builds a limited type's values into,
+  and a relation's own limit ("Limits"), are counted by the engine while it
+  solves, and stop it: that is what ends a recursion that would not end. An
+  engine that stops writes no output, the output of collisions among them, so
+  the stop alone is provisional: it says a relation passed its limit, and not
+  whether the rows that passed it were the definition's.
+
+A provisional stop is confirmed by solving the program again with its limits
+gated (`Herbrand.FlowLog.confirm/3`, `Herbrand.FlowLog.Gate`). In the gated
+program no engine counts anything: a limited relation is derived only for the
+rows an input allows it, and the rows its rules would derive are an output.
+Such a solve always ends and writes every output. It is solved with nothing
+allowed, then with what the last solve wanted, and so on, until a solve finds
+a collision (the answer is `collision`), a relation holds more rows than its
+limit in a solve that found none (the limit or the bound, now the
+definition's), or no relation wants a row more (the program ends within its
+limits after all, and the rows are its answer). A rule that reads a relation
+as complete (it negates or counts it, or reads a lattice's final value) is
+held back in a gated solve until every limited relation that one depends on
+wants nothing more, so every row of a gated solve that found no collision is
+a row of the definition.
+
+A host that reads a stop without confirming it (`Herbrand.FlowLog.answer/2`)
+answers the limit or the bound the stop names. That answer is wrong only
+where two values shared an id and the rows they made passed the limit: at 64
+bits, with the chances "Identity" gives. Confirming costs a solve for each
+layer of rows a limited relation gains below its limit. An engine that, on
+passing a limit, ended its loops and wrote its outputs over what it had
+derived would let one solve answer: the output of collisions would be there
+to read beside the stop.
 
 ## Identity
 

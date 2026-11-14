@@ -228,9 +228,12 @@ defmodule Herbrand.Pass.Constructors do
   # would be the answer where the definition is within it. `type__ids`
   # therefore holds nothing in a solve that finds a collision
   # (`counted/4`), so that solve ends and answers the collision. The
-  # relation a recursion builds into cannot wait for that answer, and a
-  # relation's own limit is no matter of values: a solve stopped at
-  # either says nothing of whether two values shared an id.
+  # relation a recursion builds into cannot wait for that answer, and
+  # neither can a relation's own limit: an engine counts both as it
+  # solves, and a solve stopped at either has written no output. Such a
+  # stop is provisional, and is confirmed by solving the lowered program
+  # with its limits gated (`Herbrand.FlowLog.Gate`,
+  # `Herbrand.FlowLog.confirm/3`), where a collision is always read.
   #
   # The values counted are those of rows a rule derives. So in a rule
   # that builds a value of a type with a bound, a head's computed value

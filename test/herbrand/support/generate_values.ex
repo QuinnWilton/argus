@@ -69,8 +69,9 @@ defmodule Herbrand.Test.GenerateValues do
   ## What it does not
 
   Components (a hand-written case has them); witnesses; a field
-  computed by a partial function; nominal subtypes in fields; a
-  relation's limit.
+  computed by a partial function; nominal subtypes in fields.
+  `limited/0` makes the same programs with a limit in every one, a
+  relation's own among them.
   """
 
   alias Herbrand.Check.Normal
@@ -123,6 +124,49 @@ defmodule Herbrand.Test.GenerateValues do
     StreamData.integer(0..255)
     |> StreamData.list_of(length: 120)
     |> StreamData.map(&build_comparing/1)
+  end
+
+  @doc """
+  A generator of programs that always hold something to a number: a
+  type's `limit:`, of one to four values, in two programs of three, and
+  in the third a limit of nought to three rows on one of the relations
+  the program derives. Everything else is `program/0`'s, so at ids of a
+  few bits a solve often has two values under one id and a limit to
+  pass in the same solve: the limit sits on a relation a recursion
+  builds values into, on the relation that counts a type's values, or
+  on a relation of the program's own, with a preference or a lattice
+  among them.
+  """
+  @spec limited() :: StreamData.t(generated())
+  def limited do
+    StreamData.integer(0..255)
+    |> StreamData.list_of(length: 500)
+    |> StreamData.map(&build_limited/1)
+  end
+
+  @doc "The program of `limited/0` a list of choices makes."
+  @spec build_limited([non_neg_integer()]) :: generated()
+  def build_limited(choices) do
+    {rest, [kind, which, size]} = Enum.split(choices, -3)
+
+    if rem(kind, 3) == 0 do
+      %{program: %IR.Program{statements: statements} = program} =
+        made = build(rest ++ [0, which, size])
+
+      derived =
+        for %IR.Rule{heads: [%IR.Atom{relation: name} | _]} <- statements, uniq: true, do: name
+
+      limit = %IR.Limit{
+        relation: Enum.at(derived, rem(which, length(derived))),
+        rows: rem(size, 4)
+      }
+
+      %{made | program: %{program | statements: statements ++ [limit]}}
+    else
+      # `bound/1` reads a kind of 3 as a type's limit, of one more than
+      # the size's remainder.
+      build(rest ++ [3, which, rem(size, 4)])
+    end
   end
 
   @typedoc """

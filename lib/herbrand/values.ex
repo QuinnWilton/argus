@@ -175,7 +175,9 @@ defmodule Herbrand.Values do
   says the first in an output of its own, which `decode/2` reads, and
   the second by stopping at a limit on a relation that counts the
   type's values, which `Herbrand.Pass.refusal/4` reads back as the
-  type.
+  type. A solve in which two values share an id answers the collision
+  and never a bound: an engine's stop is read so by
+  `Herbrand.FlowLog.confirm/3`.
 
   ## Stability
 

@@ -5,6 +5,34 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Herbrand: a limit a solve stops at is confirmed, and a collision is never
+  answered as a limit or a bound.** The rule is now one
+  (`docs/herbrand/semantics.md`, "Bounds"): a solve in which two values share
+  an id answers `{:collision, type}`, whatever else it reaches, and a limit
+  or a bound is answered only by a solve that found none. The two stops the
+  entry below left open are closed: the limit on the relation a recursion
+  builds a limited type's values into, and a relation's own `limit`. An
+  engine counts both as it solves and writes nothing once it stops, so the
+  stop alone cannot say; it is settled by solves of the program with its
+  limits gated. New surface:
+  - `Herbrand.FlowLog.confirm/3` reads what an engine did as `answer/2` does,
+    and for a stop that may be a collision's (`provisional?/2`) calls the
+    host's function to solve the gated program until it has the answer;
+  - `Herbrand.FlowLog.Gate` (`gate/1`, `settle/2`) is the gated program: no
+    `.limitsize`, each limited relation derived only for the rows an input
+    allows (`relation__allowed`), the rows it wants and holds written out
+    (`relation__wanted`, `relation__held`), and a rule that reads a relation
+    as complete held back until the limited relations below it want nothing
+    more (`herbrand__done`).
+
+  `Argus.FlowLog.solve/3` confirms. `Herbrand.FlowLog.answer/2` is unchanged
+  and reads a stop as the limit it names, which is what the query graph does
+  for an analysis that outgrows a row budget: wrong only where two values of
+  64-bit ids collide and the rows they make pass the budget. No lowered text
+  changes. Found by `Herbrand.ValuesGivenTest`'s property at seed 707060;
+  `Herbrand.Test.GenerateValues.limited/0` generates a limit in every
+  program, a relation's own among them, and `Herbrand.ValuesLimitsTest` holds
+  the three places a limit sits.
 - **Breaking: a site that may be none is a `where`.** A column that held an
   instruction's ID or a marker word (`""` where there is no instruction to
   point at, `"dynamic"` where a supervisor's tree is not found in the

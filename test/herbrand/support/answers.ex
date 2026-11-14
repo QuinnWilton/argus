@@ -94,6 +94,56 @@ defmodule Herbrand.Test.Answers do
   def written(answer, _program, _values), do: answer
 
   @doc """
+  The written program's answer from its lowered program, solved by the
+  reference engine in an engine's place: lowered for FlowLog with
+  `values`, given its inputs as ids, and read back as
+  `Herbrand.FlowLog.confirm/3` reads an engine, so that a limit the
+  solve stops at is confirmed by solves of the gated program
+  (`Herbrand.FlowLog.Gate`). `edit` changes each lowered program before
+  it is solved, for a test of what a rule of the lowering is worth.
+  """
+  @spec confirmed(IR.Program.t(), Reference.rows(), keyword(), (IR.Program.t() -> IR.Program.t())) ::
+          answer()
+  def confirmed(%IR.Program{} = program, inputs, values \\ [], edit \\ & &1) do
+    {:ok, prepared} = Herbrand.FlowLog.prepare(program, values: values)
+
+    with {:ok, given} <- given(inputs, prepared.boundary) do
+      solve = fn gated, files -> solved(gated, given, files, edit) end
+
+      prepared
+      |> Herbrand.FlowLog.confirm(solve.(prepared, %{}), solve)
+      |> comparable()
+    end
+  end
+
+  # The reference engine's solve of a prepared program's lowered
+  # program, as an engine's (`t:Herbrand.FlowLog.solved/0`): `given` is
+  # the inputs' rows typed, `files` rows of text for more inputs by file.
+  defp solved(prepared, given, files, edit) do
+    manifest = prepared.manifest
+
+    more =
+      for %{name: name, file: file, columns: columns} <- manifest.inputs,
+          is_map_key(files, file),
+          into: %{},
+          do: {name, Enum.map(files[file], &Herbrand.FlowLog.typed(&1, columns))}
+
+    case Reference.solve(edit.(prepared.lowered), Map.merge(given, more), check: false) do
+      {:ok, rows} ->
+        {:ok,
+         Map.new(manifest.outputs, fn %{name: name, file: file} ->
+           {file, rows |> Map.get(name, []) |> Enum.map(&Herbrand.FlowLog.text/1)}
+         end)}
+
+      {:limit, exceeded} ->
+        {:limit, exceeded}
+
+      {:error, error} ->
+        {:error, error}
+    end
+  end
+
+  @doc """
   The program with every relation an output depends on made an output
   too, where its columns can be written (no tuple): what two engines
   agree on is then every relation they compute, not the program's

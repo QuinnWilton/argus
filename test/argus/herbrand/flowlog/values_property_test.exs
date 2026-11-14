@@ -150,4 +150,57 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
                {:ok, %{"r" => [["a"]]}}
     end
   end
+
+  # A limit and two values under one id in one solve: the engine stops
+  # at the limit and writes nothing, and the stop is confirmed by solves
+  # of the gated program (`Herbrand.FlowLog.confirm/3`, which
+  # `Argus.FlowLog.solve/3` reads its engine through).
+  @tag :flowlog
+  @tag timeout: @flowlog_timeout
+  property "FlowLog answers a limited program's answer or a collision, and never another limit" do
+    check all(
+            %{program: program, inputs: inputs} <- GenerateValues.limited(),
+            given <- StreamData.member_of([:checked, :unchecked]),
+            bits <- StreamData.member_of([1, 2, 3, 4, 5, 64]),
+            salt <- StreamData.integer(0..50),
+            max_runs: Property.runs(40)
+          ) do
+      reference = Answers.reference(program, inputs, check: false)
+      values = [given: given, bits: bits, salt: salt]
+      flowlog = Engines.flowlog(program, inputs, timeout: 30_000, values: values)
+
+      assert flowlog == reference or (bits < 64 and match?({:collision, _type}, flowlog)),
+             """
+             given: #{given}, bits: #{bits}, salt: #{salt}
+             #{Property.show(program, :values)}
+             inputs: #{inspect(inputs, limit: :infinity)}
+             reference: #{inspect(reference, limit: :infinity)}
+             flowlog: #{inspect(flowlog, limit: :infinity)}
+             """
+    end
+  end
+
+  for name <- Herbrand.Test.LimitCases.names() do
+    @tag :flowlog
+    test "a limit only two values under one id pass is a collision on FlowLog: #{name}" do
+      alias Herbrand.Test.LimitCases
+
+      name = unquote(name)
+      program = LimitCases.program(name)
+      {:ok, rows} = Answers.reference(program, LimitCases.rows(name))
+
+      for given <- [:checked, :unchecked] do
+        values = [given: given] ++ LimitCases.values(name)
+
+        assert Engines.flowlog(program, LimitCases.rows(name), values: values) ==
+                 {:collision, LimitCases.collides(name)}
+
+        assert Engines.flowlog(program, LimitCases.rows(name), values: [given: given]) ==
+                 {:ok, rows}
+
+        assert Engines.flowlog(program, LimitCases.past(name), values: [given: given]) ==
+                 LimitCases.passed(name)
+      end
+    end
+  end
 end

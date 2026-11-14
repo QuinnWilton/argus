@@ -32,17 +32,11 @@ defmodule Argus.FlowLog.Hosted do
 
       try do
         with {:ok, facts} <- solve_facts(prepared, inputs, dir) do
-          path = Path.join(dir, "program.dl")
-          out = Path.join(dir, "out")
-          File.write!(path, prepared.text)
-          File.mkdir_p!(out)
-
-          solved =
-            facts
-            |> FlowLog.run(path, Keyword.put(opts, :output_dir, out))
-            |> solved(prepared, out)
-
-          Herbrand.FlowLog.answer(prepared, solved)
+          # A limit the engine stops at is confirmed by solves of the
+          # program with its limits gated, over the same facts and the
+          # gates' files (`Herbrand.FlowLog.confirm/3`).
+          again = fn gated, files -> run(gated, gated_facts(facts, files, dir), dir, opts) end
+          Herbrand.FlowLog.confirm(prepared, run(prepared, facts, dir, opts), again)
         end
       after
         File.rm_rf(dir)
@@ -239,6 +233,35 @@ defmodule Argus.FlowLog.Hosted do
       for {file, rows} <- files, do: File.write!(Path.join(dir, file), Argus.Tsv.encode(rows))
       {:ok, dir}
     end
+  end
+
+  # One solve of a prepared program over a directory of facts, in a
+  # directory of its own under the scratch one.
+  defp run(prepared, facts, scratch, opts) do
+    dir = Path.join(scratch, "solve_#{System.unique_integer([:positive])}")
+    path = Path.join(dir, "program.dl")
+    out = Path.join(dir, "out")
+    File.mkdir_p!(out)
+    File.write!(path, prepared.text)
+
+    facts
+    |> FlowLog.run(path, Keyword.put(opts, :output_dir, out))
+    |> solved(prepared, out)
+  end
+
+  # The facts of the first solve with the gates' files beside them: the
+  # first solve's files are linked, since the directory may be a
+  # caller's.
+  defp gated_facts(facts, files, scratch) do
+    dir = Path.join(scratch, "gated_#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+
+    for file <- File.ls!(facts), not is_map_key(files, file) do
+      File.ln_s!(Path.expand(Path.join(facts, file)), Path.join(dir, file))
+    end
+
+    for {file, rows} <- files, do: File.write!(Path.join(dir, file), Argus.Tsv.encode(rows))
+    dir
   end
 
   # What the engine did, in Herbrand's words (`t:Herbrand.FlowLog.solved/0`).

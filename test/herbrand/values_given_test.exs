@@ -314,17 +314,8 @@ defmodule Herbrand.ValuesGivenTest do
   # The answer of the program lowered with `values`, its lowered form
   # solved by the reference engine: the inputs encoded, which may answer
   # for them, then the solve's.
-  defp answer(program, inputs, values, edit \\ & &1) do
-    {:ok, lowered, boundary} = Answers.lowered(program, values)
-
-    with {:ok, given} <- Answers.given(inputs, boundary) do
-      lowered
-      |> edit.()
-      |> Answers.reference(given, check: false)
-      |> Answers.decoded(boundary)
-      |> Answers.written(program, values)
-    end
-  end
+  defp answer(program, inputs, values, edit \\ & &1),
+    do: Answers.confirmed(program, inputs, values, edit)
 
   # A lowered program without the rules that hold compared terms apart
   # from the values a solve holds: those that read a relation of them.

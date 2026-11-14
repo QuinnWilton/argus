@@ -557,7 +557,11 @@ defmodule Argus.FlowLog do
   was written (`t:Herbrand.FlowLog.answer/0`): every output's rows,
   typed and sorted, with ids read back as values, or the limit or bound
   the solve reached, named as the program names it. It is the answer
-  `Herbrand.Reference.solve/3` gives, from the engine.
+  `Herbrand.Reference.solve/3` gives, from the engine. A limit the
+  engine stops at in a program that holds values is confirmed before
+  it is answered (`Herbrand.FlowLog.confirm/3`): the program is solved
+  again with its limits gated, over the same inputs, so the answer is
+  the collision where two values under one id made the stop.
 
   `program` is a rule module (`Herbrand.Rules`), which is the program
   linked from it, a whole program (what `Herbrand.Link.link!/1` or
