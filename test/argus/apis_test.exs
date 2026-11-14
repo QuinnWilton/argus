@@ -179,8 +179,10 @@ defmodule Argus.ApisTest do
       assert call in sync
     end
 
+    assert Apis.reply_call?({GenStage, :call, 2})
     refute Apis.reply_call?({:gen_statem, :call, 2})
     refute Apis.reply_call?({Agent, :get, 2})
+    refute Apis.reply_call?({GenServer, :multi_call, 3})
   end
 
   test "a guarded call is a synchronous call or an rpc of the tables, and each is one" do

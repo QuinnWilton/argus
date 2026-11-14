@@ -272,4 +272,49 @@ defmodule Argus.Test.Fixtures.TableDecisions do
       :exit, _reason -> nil
     end
   end
+
+  defmodule StageReply do
+    @moduledoc """
+    A stage whose `handle_call/3` replies a pid it holds, and a client
+    that signals what a `GenStage.call/2` answered: the reply is
+    followed to the call's result, as a `GenServer.call/2`'s is.
+    """
+
+    @compile {:no_warn_undefined, [GenStage]}
+
+    @doc false
+    def init(worker), do: {:producer, %{worker: worker}}
+
+    @doc false
+    def handle_call(:worker, _from, state), do: {:reply, state.worker, [], state}
+
+    @doc false
+    def handle_demand(_demand, state), do: {:noreply, [], state}
+
+    @doc "Stops the worker the stage answers with."
+    @spec stop_worker(GenServer.server()) :: true
+    def stop_worker(stage) do
+      worker = GenStage.call(stage, :worker)
+      Process.exit(worker, :shutdown)
+    end
+  end
+
+  defmodule ServerReply do
+    @moduledoc "The same shape through a GenServer, whose reply was followed before."
+
+    use GenServer
+
+    @impl true
+    def init(worker), do: {:ok, %{worker: worker}}
+
+    @impl true
+    def handle_call(:worker, _from, state), do: {:reply, state.worker, state}
+
+    @doc "Stops the worker the server answers with."
+    @spec stop_worker(GenServer.server()) :: true
+    def stop_worker(server) do
+      worker = GenServer.call(server, :worker)
+      Process.exit(worker, :shutdown)
+    end
+  end
 end

@@ -329,6 +329,10 @@ which a change appeared; older names and APIs may have changed since then.
   (`try_call`): around an Agent's or a GenStage's call, a `multi_call`, and
   every rpc, as around the calls `ErrorHandling` listed. The list is
   `sync_call_api` and `rpc_api` now and `guarded_call_api` is gone.
+- What a `GenStage.call/2,3` answers is the stage's reply: `TermFlow` follows
+  it to the call's result as it follows a `GenServer.call`'s
+  (`reply_call_api`). A `multi_call` is still not followed: it answers a list
+  of each node's reply, not a reply.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

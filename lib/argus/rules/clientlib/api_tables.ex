@@ -72,9 +72,10 @@ defmodule Argus.Rules.Clientlib.ApiTables do
   (`Argus.Extractors.TermFlow`).
 
   Each is a row of `sync_call_api`. The rows of that table that are not
-  here are not followed: a `gen_statem` call, whose reply is a state
-  function's action; an Agent call, which returns what its fun does; a
-  `GenStage` call and a `multi_call`, which `handle_call/3` does answer.
+  here answer something else: a `gen_statem` call, whose reply is a
+  state function's action; an Agent call, which returns what its fun
+  does; and a `multi_call`, which answers a list of each node's reply
+  beside the nodes that did not answer, and not a reply.
   """
   relation reply_call_api(mod: symbol, name: symbol, arity: number)
 
@@ -82,7 +83,9 @@ defmodule Argus.Rules.Clientlib.ApiTables do
           {"GenServer", "call", 2},
           {"GenServer", "call", 3},
           {":gen_server", "call", 2},
-          {":gen_server", "call", 3}
+          {":gen_server", "call", 3},
+          {"GenStage", "call", 2},
+          {"GenStage", "call", 3}
         ]
 
   @doc "A cast to the process its first argument names."

@@ -10,6 +10,7 @@ defmodule Argus.TableDecisionsTest do
   alias Argus.Extractors.ErrorHandling
   alias Argus.Extractors.GenStatem
   alias Argus.Extractors.Monitor
+  alias Argus.Extractors.TermFlow
   alias Argus.Instr
   alias Argus.Test.Calls
   alias Argus.Test.Fixtures.TableDecisions, as: Fixture
@@ -152,6 +153,20 @@ defmodule Argus.TableDecisionsTest do
                "block/1" => ":rpc:block_call/4",
                "call/1" => "GenServer:call/2"
              }
+    end
+  end
+
+  describe "what a GenStage.call answers" do
+    test "is the stage's reply, as what a GenServer.call answers is the server's" do
+      for mod <- [Fixture.StageReply, Fixture.ServerReply] do
+        signals =
+          for [_id, func, signal, kind, _origin] <-
+                TermFlow.extract(data(mod))[:process_signal_var],
+              String.ends_with?(func, ":stop_worker/1"),
+              do: {signal, kind}
+
+        assert signals == [{"exit", "reply"}], inspect(mod)
+      end
     end
   end
 
