@@ -98,11 +98,6 @@ defmodule Argus.Extractors.VerificationGate do
     {:crypto, :hmac, 4}
   ]
 
-  @decode_apis [
-    {:erlang, :binary_to_term, 1},
-    {:erlang, :binary_to_term, 2}
-  ]
-
   @impl true
   def relations, do: [:verification_gated]
 
@@ -123,7 +118,7 @@ defmodule Argus.Extractors.VerificationGate do
   end
 
   defp gated_in(facts, func, calls, module_data, name, arity, instrs) do
-    decodes = for site <- calls, member?(@decode_apis, site.mfa), do: site.idx
+    decodes = for site <- calls, Argus.Apis.raw_decoder?(site.mfa), do: site.idx
     macs = idx_set(calls, @mac_apis)
     encodings = idx_set(calls, @encodings)
 

@@ -117,4 +117,38 @@ defmodule Argus.ApisTest do
       assert {:bless_statem, :gen_statem} in GenStarts.callback_modules(data)
     end
   end
+
+  test "a raw decoder is a decoder that validates nothing" do
+    for {call, [safety]} <- facts("deserialization_api"), call <- concrete(call) do
+      assert Apis.raw_decoder?(call) == (safety != "validated"), inspect(call)
+    end
+
+    refute Apis.raw_decoder?({:erlang, :term_to_binary, 1})
+  end
+
+  test "the decoders whose allocation is bounded are named by their call" do
+    decoders = Apis.allocation_decoders()
+
+    assert Enum.sort(Map.keys(decoders)) ==
+             Enum.sort(for {call, []} <- facts("allocation_decoder_api"), do: call)
+
+    assert decoders[{Plug.Crypto, :safe_binary_to_term, 2}] == "Plug.Crypto.safe_binary_to_term/2"
+    assert decoders[{:erlang, :binary_to_term, 1}] == ":erlang.binary_to_term/1"
+  end
+
+  test "an allocation decoder is a deserialization call at an arity it has, or Ash's wrapper" do
+    listed = for {call, _} <- facts("deserialization_api"), do: call
+
+    unlisted =
+      for {{mod, name, _arity} = call, []} <- facts("allocation_decoder_api"),
+          call not in listed and {mod, name, -1} not in listed,
+          do: call
+
+    # The difference the table's doc states: kept, and here so that it
+    # is not widened unnoticed.
+    assert Enum.sort(unlisted) == [
+             {Ash.Helpers, :non_executable_binary_to_term, 1},
+             {Ash.Helpers, :non_executable_binary_to_term, 2}
+           ]
+  end
 end

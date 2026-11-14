@@ -117,6 +117,15 @@ which a change appeared; older names and APIs may have changed since then.
   raise at any arity, `erlang:exit/2` among them). `Argus.Raises.counted?/2`
   and `spelled?/4` are generated from the facts. No walk answers differently
   than it did.
+- The decoders of the external term format are read from the facts by every
+  walk that asks. `Argus.Apis.raw_decoder?/1` (the rows of
+  `deserialization_api` that validate nothing) replaces the lists
+  `DecodedOrigin` and `VerificationGate` held, and
+  `Argus.Apis.allocation_decoders/0` reads the new table
+  `allocation_decoder_api`, which `EtfAllocation`'s list became. That list and
+  `deserialization_api` differ (`Ash.Helpers.non_executable_binary_to_term` is
+  a row of the first alone), and the difference is kept and stated in the
+  table's doc.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

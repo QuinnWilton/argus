@@ -76,6 +76,35 @@ defmodule Argus.Apis do
   def deserialization_sink?({_mod, _fun, _arity}), do: false
 
   @doc """
+  Whether a concrete `{mod, fun, arity}` decodes the external term format
+  and validates nothing of what it decodes: the rows of
+  `deserialization_api` that are not `validated`. What such a call
+  returns is whatever the bytes said.
+  """
+  @spec raw_decoder?({module(), atom(), arity()}) :: boolean()
+  for [_m, _n, _a, safety] = row <- table["deserialization_api"], safety != "validated" do
+    def raw_decoder?(unquote(pattern.(row))), do: true
+  end
+
+  def raw_decoder?({_mod, _fun, _arity}), do: false
+
+  @doc """
+  The decoders whose allocation the host bounds (`allocation_decoder_api`),
+  each with the name a finding calls it by: `Mod.fun/arity`.
+  """
+  @spec allocation_decoders() :: %{mfa() => String.t()}
+  def allocation_decoders do
+    unquote(
+      Macro.escape(
+        Map.new(table["allocation_decoder_api"], fn row ->
+          {mod, fun, arity} = call = Argus.Tables.call(row)
+          {call, "#{inspect(mod)}.#{fun}/#{arity}"}
+        end)
+      )
+    )
+  end
+
+  @doc """
   Whether a concrete `{mod, fun, arity}` is a sink whose facts read none
   of its arguments' values: not one that a literal command or a literal
   template makes harmless.

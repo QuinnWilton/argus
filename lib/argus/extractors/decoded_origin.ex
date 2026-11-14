@@ -130,8 +130,6 @@ defmodule Argus.Extractors.DecodedOrigin do
     {:lists, :sort, 2} => [1]
   }
 
-  @decoders [{:erlang, :binary_to_term, 1}, {:erlang, :binary_to_term, 2}]
-
   # What these write comes from outside the function's registers.
   @fresh_ops [:loop_rec, :try_case, :build_stacktrace]
 
@@ -145,7 +143,7 @@ defmodule Argus.Extractors.DecodedOrigin do
       for {:function, name, arity, _entry, instrs} <- functions,
           {instr, idx} <- Enum.with_index(instrs),
           {:ok, m, f, a} <- [Helpers.match_remote_call(instr)],
-          {m, f, a} in @decoders,
+          Argus.Apis.raw_decoder?({m, f, a}),
           do: {InstrId.func_id(mod, name, arity), idx}
 
     with [_ | _] <- decodes,

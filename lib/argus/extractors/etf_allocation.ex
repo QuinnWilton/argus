@@ -20,15 +20,9 @@ defmodule Argus.Extractors.EtfAllocation do
 
   import Argus.Extractor.Facts, only: [add_fact: 3]
 
-  @apis for {mod, fun, arities} <- [
-              {:erlang, :binary_to_term, [1, 2]},
-              {Plug.Crypto, :non_executable_binary_to_term, [1, 2]},
-              {Plug.Crypto, :safe_binary_to_term, [1, 2]},
-              {Ash.Helpers, :non_executable_binary_to_term, [1, 2]}
-            ],
-            arity <- arities,
-            into: %{},
-            do: {{mod, fun, arity}, "#{inspect(mod)}.#{fun}/#{arity}"}
+  # The decoders, each with the name a finding calls it by: the facts of
+  # `allocation_decoder_api`.
+  @apis Argus.Apis.allocation_decoders()
 
   @impl true
   def relations, do: [:etf_decode_site, :etf_compression_rejected]

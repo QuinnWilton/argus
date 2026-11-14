@@ -163,6 +163,31 @@ defmodule Argus.Rules.Clientlib.ApiTables do
         ]
 
   @doc """
+  A decoder whose allocation the host bounds before it decodes
+  (`Argus.Extractors.EtfAllocation`), at each arity the function has.
+
+  It is `deserialization_api` read another way, and the two lists
+  differ. `Ash.Helpers.non_executable_binary_to_term` is here and is no
+  row of `deserialization_api`, so no `unsafe_deserialization` row says
+  it decodes; and a row of that table at every arity is here at the two
+  arities the function has. Each is kept as it was found: adding Ash's
+  wrapper to `deserialization_api` would report it, which is the
+  owner's to decide.
+  """
+  relation allocation_decoder_api(mod: symbol, name: symbol, arity: number)
+
+  facts allocation_decoder_api: [
+          {":erlang", "binary_to_term", 1},
+          {":erlang", "binary_to_term", 2},
+          {"Plug.Crypto", "non_executable_binary_to_term", 1},
+          {"Plug.Crypto", "non_executable_binary_to_term", 2},
+          {"Plug.Crypto", "safe_binary_to_term", 1},
+          {"Plug.Crypto", "safe_binary_to_term", 2},
+          {"Ash.Helpers", "non_executable_binary_to_term", 1},
+          {"Ash.Helpers", "non_executable_binary_to_term", 2}
+        ]
+
+  @doc """
   One-shot decompression: the whole output of an input with no bound on
   its size, with the compressed data's position (`inflate(Z, Data)`
   takes it second). The streaming forms that hand back a bounded chunk
