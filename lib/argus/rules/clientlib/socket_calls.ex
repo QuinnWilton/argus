@@ -33,7 +33,7 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   include Argus.Rules.Base
   include Argus.Rules.Layer2
   include Argus.Rules.Clientlib.SocketTables
-  include Argus.Rules.Staged.Stage0
+  include Argus.Rules.Staged.Arguments
 
   # ── The two forms of `:ssl.connect/3` ──────────────────────────────
 

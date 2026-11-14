@@ -1,6 +1,6 @@
 defmodule Argus.Extractors.CallVerdicts do
   @moduledoc """
-  The verdicts about a call's arguments that the rules of stage 0 take
+  The verdicts about a call's arguments that the rules of the arguments stage take
   from host code, because the argument facts
   (`Argus.Extractors.Arguments`) cannot say them.
 

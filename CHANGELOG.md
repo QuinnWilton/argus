@@ -14,26 +14,26 @@ which a change appeared; older names and APIs may have changed since then.
   `atom_name`, `integer_text`) and a closure's captured parameters
   (`closure_param`, `closure_param_origin`). The tables are the facts of
   `Argus.Rules.Clientlib.ApiTables` and `Argus.Rules.Clientlib.SocketTables`,
-  which a package extends by stating facts of the same relations, and stage 0
+  which a package extends by stating facts of the same relations, and the arguments stage
   joins the two (`Argus.Rules.Clientlib.ApiCalls`,
   `Argus.Rules.Clientlib.SocketCalls`). The relations the two extractors wrote
-  keep their names, columns and rows, and are now outputs of stage 0, not
+  keep their names, columns and rows, and are now outputs of the arguments stage, not
   facts: `sync_call`, `sync_call_timeout`, `sync_call_site`, `async_cast`,
   `async_cast_site`, `supervisor_call`, `unsafe_atom_creation`,
   `unsafe_deserialization`, `unsafe_decompression`, `code_execution`,
   `rpc_call`, `rpc_target`, `rpc_timeout_param`, `rpc_arity`, `rpc_callee`,
   `rpc_mfa_param`, `global_register`, `global_operation`, `node_operation`,
   `distributed_store_operation`, `socket_active`, `socket_options_arg` and
-  `socket_wait`. A facts directory read by a program of your own needs stage 0
-  derived before it reads one of them (`Argus.Analysis.derive_stage0/2`), and
+  `socket_wait`. A facts directory read by a program of your own needs the arguments stage
+  derived before it reads one of them (`Argus.Analysis.derive_arguments/2`), and
   an `extractors:` list that named either extractor names
   `Argus.Extractors.Arguments` and `Argus.Extractors.CallVerdicts` instead. A
   directory built by hand that states one of these relations itself keeps what
   it states: `Argus.Analysis.run_rules/3` derives only the stage's relations
-  the directory has no file for (`derive_stage0/2` with `keep: true`).
+  the directory has no file for (`derive_arguments/2` with `keep: true`).
   Three things differ:
   - Where one of these relations says `dynamic` or leaves a value unknown, the
-    `imprecision` row it recorded is a row of `call_imprecision`, which stage 0
+    `imprecision` row it recorded is a row of `call_imprecision`, which the arguments stage
     publishes with the same columns. The coverage analysis reads both.
   - `socket_options_arg` has a row only where the last deciding element of the
     list is an `:active` entry of a known value. The extractor also wrote a
@@ -46,13 +46,13 @@ which a change appeared; older names and APIs may have changed since then.
   Host code asks the tables through `Argus.Apis`, generated from the same
   facts (`sink?/1`, `atom_sink?/1`, `process_call_kind/1`, `element_call/1`),
   and the command walk is `Argus.Extractor.Commands`.
-- What a call hands its callee is derived by stage 0 from the argument facts.
+- What a call hands its callee is derived by the arguments stage from the argument facts.
   `Argus.Extractors.CallArgs` is gone; `call_arg`, `call_arg_forward`,
   `call_arg_field`, `call_arg_element`, `call_arg_tuple`, `infinity_arg` and
-  `mfa_arg` keep their names, columns and rows and are outputs of stage 0
+  `mfa_arg` keep their names, columns and rows and are outputs of the arguments stage
   (`Argus.Rules.Clientlib.CallArguments`), not facts: an `extractors:` list
   that named the extractor names `Argus.Extractors.Arguments`, and a facts
-  directory read by a program of your own needs stage 0 derived first.
+  directory read by a program of your own needs the arguments stage derived first.
   `Argus.Extractors.Arguments` writes five more relations for it, by call
   instruction and for every position: `arg_field` (the argument was read from a
   map under a literal key), `arg_element` (it is an element of the caller's
@@ -69,35 +69,45 @@ which a change appeared; older names and APIs may have changed since then.
   `Argus.Rules.Clientlib.EffectTables` (`impure_module`, `impure_function`,
   `pure_function`, `pure_module`, `pure_arity`, `read_function`,
   `dispatch_function`, `protocol_function`, `protocol_module`), which a package
-  extends by stating facts of the same relations, and stage 0 classifies every
+  extends by stating facts of the same relations, and the arguments stage classifies every
   remote call, BIF, apply of a known function and function handed to a
   higher-order call with them (`Argus.Rules.Clientlib.EffectCalls`).
   `impure_call`, `unknown_call` and `protocol_dispatch` keep their names,
-  columns and rows and are outputs of stage 0, not facts.
+  columns and rows and are outputs of the arguments stage, not facts.
   `Argus.EffectModel.classify/2,3` and `mode/2` answer as before, from the same
   facts, read when argus is compiled. One relation is split: `dynamic_call`
   holds only the emitter's rows (`call_fun`, `apply`), and the rows of kind
   `dot_dispatch` the extractor added are `dispatch_call(id, caller, api)`,
-  which stage 0 publishes. A rule of your own that read `dynamic_call` for any
+  which the arguments stage publishes. A rule of your own that read `dynamic_call` for any
   kind reads both; an `extractors:` list that named the extractor names
   `Argus.Extractors.Arguments`.
 - The calls that act on a process are tables and rules too. `trap_exit`,
   `untrap_exit`, `trap_flag_unread`, `exit_call` and `exit_reason`
   (`Argus.Extractors.ErrorHandling` wrote them) and `process_link` and
   `started_as` (`Argus.Extractors.OTP`) keep their names, columns and rows and
-  are outputs of stage 0 (`Argus.Rules.Clientlib.ProcessCalls`), read off the
+  are outputs of the arguments stage (`Argus.Rules.Clientlib.ProcessCalls`), read off the
   argument facts and four new tables of `Argus.Rules.Clientlib.ApiTables`:
   `process_flag_api`, `exit_api`, `link_api`, and `start_api` with
   `gen_start_api` and `gen_start_behaviour`. `monitor_call` and `monitor_type`
   (`Argus.Extractors.Monitor`) follow, from `monitor_api`. Their `imprecision`
   rows are rows of `call_imprecision`. A facts directory that reads one of them
   needs
-  `Argus.Extractors.Arguments` among its extractors and stage 0 derived.
+  `Argus.Extractors.Arguments` among its extractors and the arguments stage derived.
   `Argus.Extractor.GenStarts` reads its starts from the same facts.
 - `Argus.Tables` reads a rule module's facts for host code that generates a
   predicate from them at compile time (`rows/1`, `module/1`, `call/1`,
   `call_pattern/1`); `Argus.Apis` and `Argus.EffectModel` are generated
   through it. `Argus.Apis.process_signal?/1` and `monitor_target/1` are new.
+- The relations derived from the argument facts are a stage of their own, the
+  arguments stage (`Argus.Rules.Arguments`, `arguments.dl`; its relations are
+  declared in `Argus.Rules.Staged.Arguments`), and stage 0 is the call graph
+  alone again, with the inputs and the plan it had before it took them. The
+  two read none of each other's outputs, and share only the calls among their
+  inputs: an edit that moves the inputs of one alone solves that one alone.
+  `Argus.Analysis.derive_arguments/2`, `arguments_rules_path/0` and
+  `arguments_relations/0` are new; `Argus.Analysis.run_rules/3` derives the
+  stage when a directory lacks it; a debug bundle's `:restage` derives it from
+  the bundle's `rules/arguments.dl`.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

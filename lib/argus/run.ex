@@ -90,7 +90,8 @@ defmodule Argus.Run do
   file for every relation of the schema, each with the rows of the
   producers `analyses` run, as `Argus.Pipeline.run/3` writes them (the
   same rows, in an order of the graph's own; `line_info` included, the
-  imprecision trace only for `:coverage`), stage 0's call graph, and —
+  imprecision trace only for `:coverage`), stage 0's call graph, the
+  arguments stage's relations, and —
   unless `points_to: :deferred`, and when an analysis reads it — the
   points-to stage, each a hard link into the store. The relations only
   the in-process passes read (`Argus.Schema.in_process_only/0`) have a
@@ -326,6 +327,7 @@ defmodule Argus.Run do
          :ok <- link_all(db, files, dir),
          :ok <- empty_files(empty, dir),
          :ok <- stage(db, :stage0, dir),
+         :ok <- stage(db, :arguments, dir),
          :ok <- points_to(db, analyses, dir, opts),
          :ok <- values(db, analyses, dir) do
       {:ok, dir}
@@ -351,8 +353,8 @@ defmodule Argus.Run do
     end
   end
 
-  # The producers `analyses` read: the base, the argument facts stage 0
-  # derives what a call hands its callee from, which every analysis reads
+  # The producers `analyses` read: the base, the argument facts the
+  # arguments stage derives what a call hands its callee from, which every analysis reads
   # through, and each built-in's own.
   defp producers(analyses) do
     extractors =

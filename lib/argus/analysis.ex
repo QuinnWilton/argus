@@ -31,7 +31,8 @@ defmodule Argus.Analysis do
   - `run/3` (`Argus.analyze/3`) runs one analysis and returns its raw
     rows.
   - `extract_facts/3`, then `run_rules/3` per analysis, is the same run
-    in two steps, for a caller that keeps the facts directory; `derive_stage0/2`, `derive_points_to/2`,
+    in two steps, for a caller that keeps the facts directory;
+    `derive_stage0/2`, `derive_arguments/2`, `derive_points_to/2`,
     `input_relations/1` and `filter_to_outputs/2` serve incremental
     consumers that project a directory per analysis.
 
@@ -40,7 +41,7 @@ defmodule Argus.Analysis do
   resolves), `Argus.Analysis.Catalog` (discovering the built-in modules
   from the `:argus_beam` application's module list, and their rules
   paths) and `Argus.Analysis.Extraction` (the facts directory: the
-  pipeline, stage 0, priors).
+  pipeline, the stages, priors).
 
   ## Defining a custom analysis
 
@@ -236,8 +237,8 @@ defmodule Argus.Analysis do
   @doc """
   Extracts facts from the given modules once, for one or more analyses,
   into a directory of their own (`Argus.Run.extract_facts/3`): every
-  relation the analyses' producers write, stage 0's call graph, and the
-  points-to stage when one of them reads it. The directory feeds
+  relation the analyses' producers write, stage 0's call graph, the
+  arguments stage's relations, and the points-to stage when one of them reads it. The directory feeds
   `run_rules/3` for each of the analyses without re-extraction; the
   caller removes it (and its parent) when done.
   """
@@ -261,6 +262,22 @@ defmodule Argus.Analysis do
   @doc "The relations stage 0 writes."
   @spec stage0_relations() :: [String.t()]
   defdelegate stage0_relations(), to: Extraction
+
+  @doc """
+  Derives the arguments stage's relations (what the argument facts say
+  of each call) into an existing facts directory: see
+  `Argus.Analysis.Extraction.derive_arguments/2`.
+  """
+  @spec derive_arguments(Path.t(), keyword()) :: :ok | {:error, term()}
+  defdelegate derive_arguments(facts_dir, opts \\ []), to: Extraction
+
+  @doc "The path to the arguments stage's rules file."
+  @spec arguments_rules_path() :: Path.t()
+  defdelegate arguments_rules_path(), to: Extraction
+
+  @doc "The relations the arguments stage writes."
+  @spec arguments_relations() :: [String.t()]
+  defdelegate arguments_relations(), to: Extraction
 
   @doc """
   Derives the points-to stage (which process a pid can be) into a facts
@@ -358,6 +375,7 @@ defmodule Argus.Analysis do
   def run_rules(facts_dir, analysis, opts \\ []) do
     with {:ok, rules_path} <- Catalog.rules_path(analysis),
          :ok <- Extraction.ensure_stage0(facts_dir, opts),
+         :ok <- Extraction.ensure_arguments(facts_dir, opts),
          :ok <- Extraction.ensure_points_to(facts_dir, [analysis], opts),
          :ok <- Extraction.ensure_values(facts_dir, [analysis], opts) do
       Argus.FlowLog.run(facts_dir, rules_path, opts)

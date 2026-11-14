@@ -108,7 +108,7 @@ another in every program that reads them (`staged/stage0.dl`).
 
 ## Staged relations
 
-A stage (`Argus.Rules.stages/0`: stage 0, points-to, values) derives relations
+A stage (`Argus.Rules.stages/0`: stage 0, arguments, points-to, values) derives relations
 once and writes them to `.facts` files, which every later program reads as
 inputs. Such a relation is declared once, in a module under
 `Argus.Rules.Staged` that the stage and its readers both include:

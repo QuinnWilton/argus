@@ -21,11 +21,12 @@
   "analyses/structure.dl" => "e961463bc926612f1128b518262ccf6fd03abb3730f4e157c1fada13468c08c1",
   "analyses/unsafe_input.dl" =>
     "5ab5a6a6bfb98a31e0226cd0c33c3cb7f308e4c7e9797467e4f7999e6d4707ce",
+  "arguments.dl" => "c260186d6e15175e5433532405fb42314207cab9f838a54f056692655af4423d",
   "points_to.dl" => "e106a7decc342387fd23daad42cc8c7646c638f51649b06da905b60fa5f97327",
   "points_to_field_insensitive.dl" =>
     "ba1c92d6cb7b9df5355209512c5394fb599ebaf16a7861eca4c3fd718cd3bb86",
   "points_to_selective.dl" => "46568f623e9e1c7d7258fb075ee8c93ce0490e1709def831278fc18fab110cd9",
-  "stage0.dl" => "cb6f4f36cda685aeb7c8e26c4320e32175b1672503d8c14e1a07fe47d794241c",
+  "stage0.dl" => "50661e6dc936e7790787d3aa50dc2507f723695ae00e7b0137517acaa5ccd640",
   "values.dl" => "dc875251dcc9c00de01c369ddfd248ad1aefa47bf008ece2375e4e1fc436ecfe",
   "values_unknown.dl" => "a05c7dae9027f4adbe203fe4f64fefecfec157b12f576f7c853776f34c005991"
 }

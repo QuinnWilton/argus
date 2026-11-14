@@ -58,6 +58,7 @@ defmodule Argus.RunFactsTest do
       try do
         derived =
           Analysis.stage0_relations() ++
+            Analysis.arguments_relations() ++
             Analysis.points_to_relations() ++ Analysis.values_relations()
 
         differing =

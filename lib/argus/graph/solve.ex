@@ -1,9 +1,15 @@
 defmodule Argus.Graph.Solve do
   @moduledoc """
-  The solves: the three shared stages, and one per analysis.
+  The solves: the shared stages, and one per analysis.
 
     * `stage({program, :stage0})` — the call graph (`Argus.Rules.Stage0`),
       derived once for every analysis that reads it.
+    * `stage({program, :arguments})` — what the argument facts say of
+      each call (`Argus.Rules.Arguments`): the calls argus knows by
+      name, what a call hands its callee, what it does. It reads none of
+      stage 0's outputs, and stage 0 none of its inputs but the calls
+      themselves: an edit that moves the inputs of one of the two alone
+      solves that one alone.
     * `stage({program, :points_to})` — points-to, the full
       program or, when it outgrows its budget, the selective one, or the
       field-insensitive one when that does too (`Argus.Stages`), over stage 0's
@@ -57,6 +63,11 @@ defmodule Argus.Graph.Solve do
     case stage do
       :stage0 ->
         with {:ok, outputs} <- solve_program(db, program, :stage0) do
+          {:ok, %{outputs: outputs, mode: nil}}
+        end
+
+      :arguments ->
+        with {:ok, outputs} <- solve_program(db, program, :arguments) do
           {:ok, %{outputs: outputs, mode: nil}}
         end
 
@@ -143,8 +154,10 @@ defmodule Argus.Graph.Solve do
   defp stage_input(db, program, stage, file) do
     case {stage, Runtime.query(db, :stage_output, {program, stage, file})} do
       {_stage, {:ok, digest}} -> {:ok, {:cas, digest}}
-      # Every analysis degrades with the call graph's own reason.
+      # Every analysis degrades with the call graph's own reason, and
+      # with the arguments stage's, which nearly every one reads too.
       {:stage0, {:error, reason}} -> {:error, reason}
+      {:arguments, {:error, reason}} -> {:error, reason}
       {stage, {:error, {stage, _}} = error} -> error
       {stage, {:error, reason}} -> {:error, {stage, reason}}
     end
@@ -192,7 +205,7 @@ defmodule Argus.Graph.Solve do
   end
 
   # A stage's program solved over the program's relations and, for the
-  # points-to stage, stage 0's call graph.
+  # points-to and values stages, what the stages before them publish.
   defp solve_program(db, program, stage_program) do
     with {:ok, digest} <- Runtime.query(db, :program_digest, stage_program),
          {:ok, io} <- Runtime.query(db, :program_io, stage_program),

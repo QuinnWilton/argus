@@ -1,23 +1,23 @@
 defmodule Argus.Test.Calls do
   @moduledoc """
-  The relations stage 0 derives for the calls argus knows by name
-  (`Argus.Rules.Clientlib.ApiCalls`, `Argus.Rules.Clientlib.SocketCalls`),
-  for a test's modules: their argument facts extracted and stage 0
-  solved over them, as a run derives them.
+  The relations the arguments stage derives (the calls argus knows by
+  name, `Argus.Rules.Clientlib.ApiCalls` and its siblings), for a test's
+  modules: their argument facts extracted and the stage solved over
+  them, as a run derives them.
   """
 
   alias Argus.Analysis
   alias Argus.Pipeline
 
   @doc """
-  The argument extractors: what a test that extracts facts for stage 0
-  lists beside its own.
+  The argument extractors: what a test that extracts facts for the
+  arguments stage lists beside its own.
   """
   @spec extractors() :: [module()]
   def extractors, do: [Argus.Extractors.Arguments, Argus.Extractors.CallVerdicts]
 
   @doc """
-  Every relation stage 0 publishes for `modules` (module atoms, beam
+  Every relation the arguments stage publishes for `modules` (module atoms, beam
   paths or binaries, or loaded modules as disassembled), by name, each
   as rows of strings. Solved once for each list of modules and kept for the test
   run.
@@ -42,7 +42,8 @@ defmodule Argus.Test.Calls do
   @doc """
   The facts of `modules` as a question or another reader outside the
   rules takes them (`Argus.Facts.decode/1`): what `extractors` and the
-  argument extractors write, and beside them what stage 0 derives.
+  argument extractors write, and beside them what the arguments stage
+  derives.
   """
   @spec typed([Pipeline.Disassemble.module_input()], [module()]) :: Argus.Facts.t()
   def typed(modules, extractors) do
@@ -59,9 +60,9 @@ defmodule Argus.Test.Calls do
 
     try do
       {:ok, _} = Pipeline.run(modules, dir, extractors: extractors(), trace_imprecision: true)
-      :ok = Analysis.derive_stage0(dir)
+      :ok = Analysis.derive_arguments(dir)
 
-      Map.new(Argus.Staged.relations(:stage0), fn relation ->
+      Map.new(Argus.Staged.relations(:arguments), fn relation ->
         rows = dir |> Path.join(relation <> ".facts") |> File.read!() |> Argus.Tsv.decode()
         {String.to_atom(relation), rows}
       end)

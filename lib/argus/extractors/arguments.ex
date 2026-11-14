@@ -7,7 +7,7 @@ defmodule Argus.Extractors.Arguments do
   function at a time, and the captured parameters of the closures the
   module builds (`Argus.Extractor.Captures`). They say what the code
   does. No table of calls is read here and no row means anything to one
-  analysis alone: the rules of stage 0 join them with the tables of
+  analysis alone: the rules of the arguments stage join them with the tables of
   calls (`Argus.Rules.Clientlib.ApiCalls`,
   `Argus.Rules.Clientlib.SocketCalls`).
 

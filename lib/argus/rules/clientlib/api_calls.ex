@@ -10,8 +10,8 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   call's result. The rules here are the meaning in between: that a
   server argument holding a module atom names that module, that a
   timeout of `:infinity` is -1, that an argument list of three known
-  terms is an arity of three. They derive the relations stage 0
-  publishes for the analyses (`Argus.Rules.Staged.Stage0`).
+  terms is an arity of three. They derive the relations the arguments
+  stage publishes for the analyses (`Argus.Rules.Staged.Arguments`).
 
   A table row that reads no argument is also asked of a function handed
   by name to a higher-order call that runs it on each element
@@ -27,7 +27,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   include Argus.Rules.Base
   include Argus.Rules.Layer2
   include Argus.Rules.Clientlib.ApiTables
-  include Argus.Rules.Staged.Stage0
+  include Argus.Rules.Staged.Arguments
 
   # ── Sites ──────────────────────────────────────────────────────────
 

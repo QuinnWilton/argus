@@ -3,8 +3,8 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
   The calls that act on a process, read off the tables of calls
   (`Argus.Rules.Clientlib.ApiTables`) and the argument facts: a
   `trap_exit` flag set or cleared, an exit signal sent, a link made, a
-  monitor taken, a behaviour started. Stage 0 publishes them for the analyses
-  (`Argus.Rules.Staged.Stage0`).
+  monitor taken, a behaviour started. The arguments stage publishes
+  them for the analyses (`Argus.Rules.Staged.Arguments`).
 
   An argument a row reads is an atom the caller's code holds, or the
   row says `dynamic` and records where it could not read
@@ -16,7 +16,7 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
   include Argus.Rules.Base
   include Argus.Rules.Layer2
   include Argus.Rules.Clientlib.ApiTables
-  include Argus.Rules.Staged.Stage0
+  include Argus.Rules.Staged.Arguments
 
   # ── The trap_exit flag ─────────────────────────────────────────────
 

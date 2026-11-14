@@ -66,8 +66,8 @@ defmodule Argus.Graph.Priors do
   end
 
   # A relation a question reads: the program's facts, or what a stage
-  # derives from them (a call the tables of stage 0 name). A stage that
-  # failed has no rows, and the analyses degrade with it.
+  # derives from them (a call the tables of the arguments stage name).
+  # A stage that failed has no rows, and the analyses degrade with it.
   defp rows(db, program, relation) do
     case Argus.Staged.stage_of(Atom.to_string(relation)) do
       {:ok, stage} ->

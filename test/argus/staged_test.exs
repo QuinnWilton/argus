@@ -10,7 +10,7 @@ defmodule Argus.StagedTest do
 
   test "the stages are the rules' stages, in the order they run" do
     assert Staged.stages() == Keyword.keys(Argus.Rules.stages())
-    assert Staged.stages() == [:stage0, :points_to, :values]
+    assert Staged.stages() == [:stage0, :arguments, :points_to, :values]
   end
 
   test "a stage's programs are its entries, each by its name and its file" do
@@ -37,6 +37,8 @@ defmodule Argus.StagedTest do
   test "a relation's stage is the one that publishes it, and a fact relation has none" do
     assert Staged.stage_of("call_edge") == {:ok, :stage0}
     assert Staged.stage_of("fun_built") == {:ok, :stage0}
+    assert Staged.stage_of("call_arg") == {:ok, :arguments}
+    assert Staged.stage_of("sync_call") == {:ok, :arguments}
     assert Staged.stage_of("param_value") == {:ok, :values}
 
     # Read under the name the readers declare, not the one the stage

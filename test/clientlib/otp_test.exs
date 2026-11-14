@@ -92,6 +92,7 @@ defmodule Argus.Clientlib.OtpTest do
       extractors = [Argus.Extractors.OTP, Argus.Extractors.Arguments]
       {:ok, _} = Pipeline.run(modules, facts_dir, extractors: extractors)
       :ok = Argus.Analysis.derive_stage0(facts_dir)
+      :ok = Argus.Analysis.derive_arguments(facts_dir)
 
       rules = """
       .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"

@@ -85,7 +85,7 @@ defmodule Argus.Debug do
   Rerun the bundle's editable rules. Publish the latest run only on success.
 
   `:probes` replaces the last run's probe list; omit it to retain that list.
-  `:restage` recomputes stage 0 and points-to over the retained extracted facts
+  `:restage` recomputes stage 0, the arguments stage and points-to over the retained extracted facts
   using the bundle's own rules. Old run directories remain available for
   comparison, including after a failed compile or solve.
   """
@@ -113,7 +113,18 @@ defmodule Argus.Debug do
           "derive stage 0"
         )
 
-        stages = Program.columns!(stage0, run, "stage0.relations.json")
+        arguments = Path.join(run, "rules/arguments.dl")
+
+        unwrap!(
+          Analysis.Extraction.derive_arguments(facts, [rules_path: arguments] ++ solver_opts),
+          "derive the arguments stage"
+        )
+
+        stages =
+          Map.merge(
+            Program.columns!(stage0, run, "stage0.relations.json"),
+            Program.columns!(arguments, run, "arguments.relations.json")
+          )
 
         stages =
           if Analysis.Extraction.reads_points_to?({:custom, path}, solver_opts) do

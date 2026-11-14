@@ -10,6 +10,10 @@ defmodule Argus.Analysis.Extraction do
     so no analysis
     re-derives it and the volatile instruction-level relations stay out of
     every analysis's input set.
+  - **Arguments** (`Argus.Rules.Arguments`) derives what the argument
+    facts say of each call (`arguments_relations/0`: the calls argus
+    knows by name, what a call hands its callee, what it does) once,
+    beside stage 0 and over the facts alone (`derive_arguments/2`).
   - **Points-to** (`Argus.Rules.PointsTo`), when an analysis reads it,
     derives which objects a variable can hold (`points_to_relations/0`)
     once: the fixpoint is most of a solve over a large program, and it
@@ -21,8 +25,9 @@ defmodule Argus.Analysis.Extraction do
     which literals each parameter may hold (`values_relations/0`) once
     (`derive_values/2`).
 
-  `Argus.Analysis` delegates `derive_stage0/2`, `derive_points_to/2`,
-  `derive_values/2`, their rules paths and relation lists here.
+  `Argus.Analysis` delegates `derive_stage0/2`, `derive_arguments/2`,
+  `derive_points_to/2`, `derive_values/2`, their rules paths and
+  relation lists here.
 
   What each stage writes is not listed here: it is read off the stage's
   program (`Argus.Staged`), so a relation a stage newly outputs to a
@@ -61,9 +66,7 @@ defmodule Argus.Analysis.Extraction do
 
   `keep: true` leaves a relation's file as it is where the directory
   already has one, and writes only the others: a directory built by hand
-  that states some of the stage's relations itself (a call's `sync_call`
-  row, written where the rules would have derived it from the call's
-  arguments) keeps what it states.
+  that states some of the stage's relations itself keeps what it states.
   """
   @spec derive_stage0(Path.t(), keyword()) :: :ok | {:error, term()}
   def derive_stage0(facts_dir, opts \\ []) do
@@ -82,6 +85,48 @@ defmodule Argus.Analysis.Extraction do
     case result do
       :ok -> :ok
       {:error, reason} -> {:error, {:stage0, reason}}
+    end
+  end
+
+  @doc """
+  Derives the arguments stage's relations into an existing facts
+  directory: what the argument facts say of each call
+  (`arguments_relations/0`).
+
+  The stage reads the facts alone, none of stage 0's outputs, so it is
+  derived before or after stage 0. `Argus.Analysis.run_rules/3` derives
+  it when a directory lacks it (`ensure_arguments/2`). It writes its
+  files as `derive_stage0/2` does: aside, each renamed into place whole,
+  none when it fails.
+
+  `:rules_path` selects an editable copy of the stage program, as it
+  does for stage 0.
+
+  `keep: true` leaves a relation's file as it is where the directory
+  already has one, and writes only the others: a directory built by hand
+  that states some of the stage's relations itself (a call's `sync_call`
+  row, written where the rules would have derived it from the call's
+  arguments) keeps what it states.
+  """
+  @spec derive_arguments(Path.t(), keyword()) :: :ok | {:error, term()}
+  def derive_arguments(facts_dir, opts \\ []) do
+    result =
+      with {:ok, _results, aside} <-
+             solve_aside(
+               facts_dir,
+               Keyword.get(opts, :rules_path, arguments_rules_path()),
+               opts
+             ) do
+        try do
+          publish(aside, facts_dir, Staged.relations(:arguments), Keyword.get(opts, :keep, false))
+        after
+          File.rm_rf(aside)
+        end
+      end
+
+    case result do
+      :ok -> :ok
+      {:error, reason} -> {:error, {:arguments, reason}}
     end
   end
 
@@ -159,6 +204,17 @@ defmodule Argus.Analysis.Extraction do
   """
   @spec stage0_relations() :: [String.t()]
   def stage0_relations, do: Staged.relations(:stage0)
+
+  @doc "The path to the arguments stage's rules file."
+  @spec arguments_rules_path() :: Path.t()
+  def arguments_rules_path, do: Argus.Dl.path("arguments.dl")
+
+  @doc """
+  The relations the arguments stage writes
+  (`Argus.Staged.relations/1`).
+  """
+  @spec arguments_relations() :: [String.t()]
+  def arguments_relations, do: Staged.relations(:arguments)
 
   @doc """
   Derives the points-to stage into an existing facts directory that
@@ -458,6 +514,29 @@ defmodule Argus.Analysis.Extraction do
       # A relation of the stage the directory states itself is kept.
       true ->
         derive_stage0(facts_dir, Keyword.put(opts, :keep, true))
+    end
+  end
+
+  @doc """
+  Derives the arguments stage into `facts_dir` unless it is already
+  there, as `ensure_stage0/2` does stage 0, and with the same opt-out
+  (`stage0: :provided`). A relation of the stage the directory states
+  itself is kept.
+  """
+  @spec ensure_arguments(Path.t(), keyword()) :: :ok | {:error, term()}
+  def ensure_arguments(facts_dir, opts) do
+    cond do
+      Keyword.get(opts, :stage0, :auto) == :provided ->
+        :ok
+
+      Enum.all?(
+        Staged.relations(:arguments),
+        &File.exists?(Path.join(facts_dir, "#{&1}.facts"))
+      ) ->
+        :ok
+
+      true ->
+        derive_arguments(facts_dir, Keyword.put(opts, :keep, true))
     end
   end
 end

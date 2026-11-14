@@ -46,6 +46,7 @@ defmodule Argus.Clientlib.HubObjectsTest do
       )
 
     :ok = Analysis.derive_stage0(facts_dir)
+    :ok = Analysis.derive_arguments(facts_dir)
 
     full = solve(dir, facts_dir, "full", Analysis.points_to_rules_path())
 

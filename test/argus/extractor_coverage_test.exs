@@ -45,9 +45,14 @@ defmodule Argus.ExtractorCoverageTest do
         do: {extractor, MapSet.new(extractor.relations())}
   end
 
-  # What stage 0 publishes: derived from layer-1 relations by its
-  # rules, not emitted by any extractor (`Argus.Staged`).
-  defp derived, do: MapSet.new(Argus.Staged.relations(:stage0), &String.to_atom/1)
+  # What stage 0 and the arguments stage publish: derived from the
+  # facts by their rules, not emitted by any extractor (`Argus.Staged`).
+  defp derived do
+    MapSet.new(
+      Argus.Staged.relations(:stage0) ++ Argus.Staged.relations(:arguments),
+      &String.to_atom/1
+    )
+  end
 
   # `track_imprecision(facts, ctx, category, relation, reason)` names the
   # relation in its FOURTH argument, after a category atom — so a

@@ -20,7 +20,9 @@ defmodule Argus.ReferenceAgreementTest do
   @moduletag :flowlog
   @moduletag timeout: 3_600_000
 
-  @stages ~w[stage0 points_to points_to_selective points_to_field_insensitive values values_unknown]
+  @stages ~w[
+    stage0 arguments points_to points_to_selective points_to_field_insensitive values values_unknown
+  ]
 
   # Fixture modules that between them give every stage and analysis rows
   # to derive: processes and the calls between them, supervisors, tables,

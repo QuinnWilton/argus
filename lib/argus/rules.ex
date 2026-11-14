@@ -51,6 +51,7 @@ defmodule Argus.Rules do
   # when that outgrows its budget.
   @stages [
     stage0: [Argus.Rules.Stage0],
+    arguments: [Argus.Rules.Arguments],
     points_to: [
       Argus.Rules.PointsTo,
       Argus.Rules.PointsToSelective,
@@ -60,7 +61,7 @@ defmodule Argus.Rules do
   ]
 
   @typedoc "A shared stage: a solve whose outputs later programs read as facts."
-  @type stage :: :stage0 | :points_to | :values
+  @type stage :: :stage0 | :arguments | :points_to | :values
 
   @doc """
   The entry module of every program argus ships: the built-in analyses',

@@ -54,8 +54,9 @@ layer 2 facts about it (`Argus.Extractor`). Extractors are intraprocedural or
 module-local; whole-program questions are answered in Datalog.
 
 **Stage.** A Datalog program whose outputs every analysis that needs them reads as
-facts, derived once per run: stage 0 (the call graph), the points-to stage and
-the values stage.
+facts, derived once per run: stage 0 (the call graph), the arguments stage (what
+each call is handed and what that makes it), the points-to stage and the
+values stage.
 
 **Analysis.** A Datalog program (`lib/argus/rules/analyses/`) and the Elixir module that
 turns its output rows into findings (`lib/argus/analyses/`).

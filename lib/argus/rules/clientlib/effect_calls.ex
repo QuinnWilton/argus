@@ -2,8 +2,8 @@ defmodule Argus.Rules.Clientlib.EffectCalls do
   @moduledoc """
   What each call does to the world outside its function, by the effect
   model: `impure_call`, `unknown_call`, `protocol_dispatch` and
-  `dispatch_call`, which stage 0 publishes for the analyses
-  (`Argus.Rules.Staged.Stage0`).
+  `dispatch_call`, which the arguments stage publishes for the analyses
+  (`Argus.Rules.Staged.Arguments`).
 
   The model is the tables of `Argus.Rules.Clientlib.EffectTables`. A
   call is classified by the most specific statement the tables make of
@@ -24,7 +24,7 @@ defmodule Argus.Rules.Clientlib.EffectCalls do
   include Argus.Rules.Layer2
   include Argus.Rules.Clientlib.EffectTables
   include Argus.Rules.Clientlib.ApiCalls
-  include Argus.Rules.Staged.Stage0
+  include Argus.Rules.Staged.Arguments
 
   # ── The model's verdict ────────────────────────────────────────────
 

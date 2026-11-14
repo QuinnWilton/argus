@@ -25,6 +25,7 @@ defmodule Argus.Clientlib.CallbacksTest do
       # A module is a server by the behaviour it declares or a start names
       # it for (started_as), which stage 0 derives.
       :ok = Argus.Analysis.derive_stage0(facts_dir)
+      :ok = Argus.Analysis.derive_arguments(facts_dir)
 
       rules = """
       .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"

@@ -2,7 +2,8 @@ defmodule Argus.Graph.Programs do
   @moduledoc """
   The Datalog programs the graph solves, as a solve reads them.
 
-  A program is the call graph's (`:stage0`), the points-to stage's three
+  A program is the call graph's (`:stage0`), the arguments stage's
+  (`:arguments`), the points-to stage's three
   (`:points_to`; `:points_to_selective`, which it runs in place of the
   full one when that outgrows its budget; and
   `:points_to_field_insensitive`, in place of the selective one), the
@@ -42,6 +43,7 @@ defmodule Argus.Graph.Programs do
   @typedoc "A program the graph solves."
   @type program ::
           :stage0
+          | :arguments
           | :points_to
           | :points_to_selective
           | :points_to_field_insensitive

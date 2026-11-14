@@ -23,7 +23,9 @@ defmodule Herbrand.GateTest do
 
   defp root, do: Path.expand(Argus.Dl.shipped())
 
-  @stages ~w[stage0 points_to points_to_selective points_to_field_insensitive values values_unknown]
+  @stages ~w[
+    stage0 arguments points_to points_to_selective points_to_field_insensitive values values_unknown
+  ]
 
   # The entry points: every analysis's program and the stages'. Any other
   # file is a fragment one of them includes.

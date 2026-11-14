@@ -31,6 +31,10 @@ defmodule Argus.Rules.Clientlib.Imports do
   # declared once for the stage and its readers.
   include Argus.Rules.Staged.Stage0
 
+  # What the arguments stage publishes: the calls argus knows by name,
+  # what each call hands its callee and what it does.
+  include Argus.Rules.Staged.Arguments
+
   # Which literals each parameter may hold, as the values stage publishes
   # them. FlowLog prunes them from a program that reads none, and only an
   # analysis that reads one waits on the stage.

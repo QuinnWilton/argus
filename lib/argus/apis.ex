@@ -4,7 +4,7 @@ defmodule Argus.Apis do
   a synchronous call, a call that runs a fun on each element.
 
   The tables are data, the facts of `Argus.Rules.Clientlib.ApiTables`,
-  which the rules of stage 0 join with every call
+  which the rules of the arguments stage join with every call
   (`Argus.Rules.Clientlib.ApiCalls`). The clauses here are generated
   from the same facts when argus is compiled, so an extractor that
   follows a value to a sink and a rule that reports the sink read one

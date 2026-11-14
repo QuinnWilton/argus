@@ -11,7 +11,7 @@ defmodule Argus.EffectModel do
   standard library and common dependencies.
 
   The table is data: the facts of `Argus.Rules.Clientlib.EffectTables`,
-  where each entry is explained. The rules of stage 0 classify every
+  where each entry is explained. The rules of the arguments stage classify every
   remote call and effectful BIF with it
   (`Argus.Rules.Clientlib.EffectCalls`), as the `impure_call`,
   `unknown_call`, `protocol_dispatch` and `dispatch_call` relations. A
