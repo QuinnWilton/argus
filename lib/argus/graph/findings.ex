@@ -48,15 +48,29 @@ defmodule Argus.Graph.Findings do
   @doc """
   An analysis's solved output rows, restricted to the relations it
   declares (`Argus.Analysis.filter_to_outputs/2`), by relation name:
-  what `Argus.analyze/3` returns. Depends on the analysis's solve when
+  what `Argus.analyze/3` returns. A column of a union type holds the
+  value (`t:Herbrand.Values.value/0`), not the id an engine held it as. Depends on the analysis's solve when
   called in a query.
   """
   @spec results(Roux.Database.t(), term(), Argus.Analysis.analysis()) ::
           {:ok, Argus.Analysis.result()} | {:error, term()}
   def results(db, program, analysis) do
     with {:ok, outputs} <- Runtime.query(db, :solve, {program, analysis}),
-         {:ok, rows} <- Solve.read_outputs(db, outputs, :csv) do
+         {:ok, rows} <- Solve.read_outputs(db, outputs, :csv),
+         {:ok, rows} <- written(db, analysis, rows) do
       {:ok, Argus.Analysis.filter_to_outputs(rows, analysis)}
+    end
+  end
+
+  # The rows as the program as written answers them: for a program that
+  # holds union values as ids, each id read back as its value
+  # (`Argus.FlowLog.Values.decode/2`), and the relations the lowering
+  # added left out.
+  defp written(db, analysis, rows) do
+    case Runtime.query(db, :program_io, analysis) do
+      {:ok, %{values: plan}} -> Argus.FlowLog.Values.decode(plan, rows)
+      {:ok, _no_values} -> {:ok, rows}
+      {:error, _} = error -> error
     end
   end
 

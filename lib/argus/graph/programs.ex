@@ -38,6 +38,7 @@ defmodule Argus.Graph.Programs do
 
   alias Argus.Analysis.Catalog
   alias Argus.Dl.Program
+  alias Argus.FlowLog.Values
   alias Roux.Runtime
 
   @typedoc "A program the graph solves."
@@ -163,7 +164,7 @@ defmodule Argus.Graph.Programs do
          {:ok, path} <- rules_path(program) do
       # Kept in the VM, and in the store for a fresh one.
       Roux.Stamp.memo(
-        {__MODULE__, :io, files, solver.version},
+        io_key(files, solver.version, path),
         [],
         fn -> io(path) end,
         store: db.blob
@@ -171,15 +172,40 @@ defmodule Argus.Graph.Programs do
     end
   end
 
+  # A program's sidecar is written with its text, by the same lowering,
+  # and is no file of the tree's digests: its content is in the key, for
+  # the programs that have one.
+  defp io_key(files, version, path) do
+    case File.read(Values.sidecar(path)) do
+      {:ok, content} -> {__MODULE__, :io, files, version, sha(content)}
+      {:error, _} -> {__MODULE__, :io, files, version}
+    end
+  end
+
   # The manifest in the shape a solve reads it: each relation by its name
   # and the file it is read from or written to.
+  #
+  # A program that holds union values has a `values`: its plan
+  # (`Argus.FlowLog.Values`), by which a solve of it is refused or read
+  # back. A program without a sidecar has no such key, as every manifest
+  # kept before there were sidecars has none.
   defp io(path) do
-    with {:ok, manifest} <- Argus.FlowLog.manifest(path) do
-      {:ok,
-       %{
-         inputs: Enum.map(manifest.inputs, &{&1.name, &1.file}),
-         outputs: Enum.map(manifest.outputs, &{&1.name, &1.file})
-       }}
+    with {:ok, manifest} <- Argus.FlowLog.manifest(path),
+         {:ok, values} <- values(path) do
+      io = %{
+        inputs: Enum.map(manifest.inputs, &{&1.name, &1.file}),
+        outputs: Enum.map(manifest.outputs, &{&1.name, &1.file})
+      }
+
+      {:ok, if(values, do: Map.put(io, :values, values), else: io)}
+    end
+  end
+
+  defp values(path) do
+    case Values.read(path) do
+      {:ok, plan} -> {:ok, plan}
+      :none -> {:ok, nil}
+      {:error, _} = error -> error
     end
   end
 

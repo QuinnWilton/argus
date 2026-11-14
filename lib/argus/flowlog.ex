@@ -26,6 +26,7 @@ defmodule Argus.FlowLog do
   alias Argus.FlowLog.Native
   alias Argus.FlowLog.Program
   alias Argus.FlowLog.Toolchain
+  alias Argus.FlowLog.Values
 
   @type result :: %{String.t() => [[String.t()]]}
 
@@ -156,6 +157,15 @@ defmodule Argus.FlowLog do
     do: "#{path} does not compile:\n#{diagnostic}"
 
   def describe_error(:flowlog_timeout), do: "the engine did not finish within the solve's timeout"
+
+  def describe_error({:value_collision, type, {salt, bits}}),
+    do:
+      "two values of the type `#{type}` were given one id (salt #{salt}, #{bits} bits), so no " <>
+        "row of the solve means anything: lower the program, and the values its inputs " <>
+        "hold, again with another salt (`values: [salt: #{salt + 1}]`)"
+
+  def describe_error({:value_bound, type}),
+    do: "the solve would have built a list of the type `#{type}` past its `max:`"
 
   def describe_error({:flowlog_error, kind, message}),
     do: "the engine refused the commit (#{kind}): #{message}"
@@ -429,6 +439,11 @@ defmodule Argus.FlowLog do
   missing one is an `Argus.MissingRelationError`, never an empty
   relation.
 
+  A program that holds union values (one with a sidecar,
+  `Argus.FlowLog.Values`) answers as it was written: each id read back
+  as its value, the relations its lowering added left out, and `{:error,
+  {:value_collision, type, ids}}` when two values were given one id.
+
   ## Options
 
     * `:timeout` — milliseconds the solve may run (default five minutes);
@@ -459,7 +474,8 @@ defmodule Argus.FlowLog do
             timeout = Keyword.get(opts, :timeout, @default_timeout)
 
             with {:ok, _report} <- Engine.commit(engine, out, inputs, %{}, timeout),
-                 {:ok, result} <- read_outputs(out, built.manifest) do
+                 {:ok, result} <- read_outputs(out, built.manifest),
+                 {:ok, result} <- written(rules_path, result) do
               copy_outputs(out, built.manifest, Keyword.get(opts, :output_dir))
               {:ok, result}
             end
@@ -470,6 +486,17 @@ defmodule Argus.FlowLog do
       after
         File.rm_rf(out)
       end
+    end
+  end
+
+  # A program with a sidecar holds union values as ids
+  # (`Argus.FlowLog.Values`): its rows are the written program's, each
+  # id read back as its value, or the solve has no answer.
+  defp written(rules_path, result) do
+    case Values.read(rules_path) do
+      {:ok, plan} -> Values.decode(plan, result)
+      :none -> {:ok, result}
+      {:error, _} = error -> error
     end
   end
 
@@ -517,6 +544,30 @@ defmodule Argus.FlowLog do
     # remote call.
     hosted = Module.concat(__MODULE__, "Hosted")
     hosted.solve(program, inputs, opts)
+  end
+
+  @doc """
+  Writes a Herbrand program where the query graph reads a program of a
+  caller's own: its FlowLog text at `path`, and, when it holds union
+  values or lists, its sidecar beside it (`Argus.FlowLog.Values`), by
+  which the graph refuses a solve that found two values under one id
+  and reads the others' ids back as values. `{:custom, path}` then names
+  the program to `Argus.analyze/3` and to `Argus.run_analyses/2`.
+
+  The program is a whole one (`Herbrand.Link.link!/1`, or `trace!/1`),
+  or one already prepared (`Herbrand.FlowLog.prepare/2`). `:values` is
+  how its values are lowered to ids (`t:Herbrand.FlowLog.option/0`). A
+  program the lowering refuses is `{:error, {:unlowered, message}}`.
+  """
+  @spec write(
+          Herbrand.IR.Program.t() | Herbrand.Link.Linked.t() | Herbrand.FlowLog.Prepared.t(),
+          Path.t(),
+          keyword()
+        ) :: {:ok, Path.t()} | {:error, term()}
+  def write(program, path, opts \\ []) do
+    # Named at run time, as in `solve/3`.
+    hosted = Module.concat(__MODULE__, "Hosted")
+    hosted.write(program, path, opts)
   end
 
   @doc """

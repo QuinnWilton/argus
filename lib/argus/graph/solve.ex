@@ -39,8 +39,9 @@ defmodule Argus.Graph.Solve do
       or the exit of the process that opened it).
 
   A solve that fails — the engine's error or timeout, a stage it reads
-  failing, an output the engine did not write — is a value, `{:error,
-  reason}`, and a transient one: it is not kept in a manifest, and
+  failing, an output the engine did not write, two union values that
+  were given one id (`Argus.FlowLog.Values.refused/2`) — is a value,
+  `{:error, reason}`, and a transient one: it is not kept in a manifest, and
   neither is anything that read it, so the next run solves again. A
   failed call graph degrades every analysis with the stage's reason, a
   failed points-to stage the analyses reading it with
@@ -53,6 +54,7 @@ defmodule Argus.Graph.Solve do
     around: {Argus.Graph.Reads, :around}
 
   alias Argus.FlowLog.Solve
+  alias Argus.FlowLog.Values
   alias Argus.Graph.{Programs, Relations}
   alias Argus.Staged
   alias Argus.Stages
@@ -264,10 +266,43 @@ defmodule Argus.Graph.Solve do
         timeout: Map.get(solver, :timeout, Argus.FlowLog.default_timeout())
       )
 
-    with {:ok, written} <- result do
+    with {:ok, written} <- result,
+         :ok <- answered(db, io, written) do
       Runtime.hold(Map.values(written))
       {:ok, written}
     end
+  end
+
+  # A solve of a program that holds union values as ids has an answer
+  # only when its collision output is empty (`Argus.FlowLog.Values`): two
+  # values under one id make every row of it mean nothing, so the solve
+  # fails, and so does everything that reads it, before a row is read.
+  defp answered(db, io, written) do
+    case Map.get(io, :values) do
+      nil ->
+        :ok
+
+      plan ->
+        files = Map.new(io.outputs)
+
+        refusals =
+          for relation <- Values.refusal_outputs(plan),
+              file = Map.get(files, relation),
+              digest = file && Map.get(written, file),
+              digest != nil,
+              do: {relation, file, digest}
+
+        with {:ok, rows} <- refusal_rows(db, refusals), do: Values.refused(plan, rows)
+    end
+  end
+
+  defp refusal_rows(db, refusals) do
+    Enum.reduce_while(refusals, {:ok, %{}}, fn {relation, file, digest}, {:ok, rows} ->
+      case Solve.rows(db.blob, file, digest) do
+        {:ok, found} -> {:cont, {:ok, Map.put(rows, relation, found)}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
   end
 
   defp identity({:cas, digest}), do: {:cas, digest}

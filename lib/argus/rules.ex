@@ -25,6 +25,7 @@ defmodule Argus.Rules do
   relations plainly, and the readers', which declares them as inputs.
   """
 
+  alias Argus.FlowLog.Values
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Link
   alias Herbrand.Pass
@@ -173,14 +174,32 @@ defmodule Argus.Rules do
   preference or a witness column becomes stands in the file of the
   module that wrote it.
 
+  A program that holds union values or lists has a second file beside
+  its entry's, its sidecar (`Argus.FlowLog.Values.sidecar/1`): what
+  reads a solve of it back. `values` is how such programs' values are
+  lowered to ids (`t:Herbrand.Values.id_option/0`): every program of one
+  tree with the same salt, so that an id one writes is the id another
+  reads.
+
   Raises `Herbrand.Link.Error` when a program does not link; the
   `:herbrand` compiler reports the same fault at the rule's own line.
   """
-  @spec tree() :: [{Path.t(), String.t()}]
-  def tree do
-    entries()
-    |> Enum.map(&(&1 |> Link.trace!() |> Pass.lower(:flowlog)))
-    |> Emit.files(path: &path/1, header: &header/1)
+  @spec tree([Herbrand.Values.id_option()]) :: [{Path.t(), String.t()}]
+  def tree(values \\ []) do
+    linked = Enum.map(entries(), &Link.trace!/1)
+
+    files =
+      linked
+      |> Enum.map(&Pass.lower(&1, :flowlog, values))
+      |> Emit.files(path: &path/1, header: &header/1)
+
+    sidecars =
+      for %Link.Linked{entry: entry, program: program} <- linked,
+          boundary = Pass.boundary(program, :flowlog, values),
+          boundary != nil,
+          do: {Values.sidecar(path(entry)), Values.pack(Argus.FlowLog.Hosted.plan(boundary))}
+
+    Enum.sort(files ++ sidecars)
   end
 
   defp header(module) do

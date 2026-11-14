@@ -16,6 +16,7 @@ defmodule Argus.FlowLog.Hosted do
 
   alias Argus.FlowLog
   alias Herbrand.FlowLog.Prepared
+  alias Herbrand.Values.Schema
 
   @doc "See `Argus.FlowLog.solve/3`."
   @spec solve(
@@ -46,6 +47,115 @@ defmodule Argus.FlowLog.Hosted do
       after
         File.rm_rf(dir)
       end
+    end
+  end
+
+  @doc "See `Argus.FlowLog.write/3`."
+  @spec write(
+          Herbrand.IR.Program.t() | Herbrand.Link.Linked.t() | Prepared.t(),
+          Path.t(),
+          keyword()
+        ) :: {:ok, Path.t()} | {:error, term()}
+  def write(program, path, opts \\ []) do
+    with {:ok, prepared} <- prepared(program, Keyword.take(opts, [:values])) do
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, prepared.text)
+      sidecar = FlowLog.Values.sidecar(path)
+
+      case prepared.boundary do
+        nil -> File.rm(sidecar)
+        boundary -> File.write!(sidecar, FlowLog.Values.pack(plan(boundary)))
+      end
+
+      {:ok, path}
+    end
+  end
+
+  @doc """
+  What reads a solve of a lowered program back, as plain data
+  (`t:Argus.FlowLog.Values.plan/0`), from the program's boundary. Made
+  here, where a program is lowered, so that the code that reads a solve
+  back reaches none of Herbrand's.
+  """
+  @spec plan(Herbrand.Values.Boundary.t()) :: FlowLog.Values.plan()
+  def plan(%Herbrand.Values.Boundary{schema: schema} = boundary) do
+    %{
+      salt: boundary.salt,
+      bits: boundary.bits,
+      collision: boundary.collision,
+      bound: boundary.bound,
+      outputs:
+        Map.new(boundary.outputs, fn {name, {relation, types}} ->
+          {name, {relation, Enum.map(types, &top_column(schema, &1))}}
+        end),
+      types:
+        Map.new(boundary.constructors, fn {type, constructors} ->
+          {type,
+           %{
+             list: match?({:list, _, _}, Schema.kind(schema, {:named, type})),
+             constructors:
+               for %{constructor: constructor, relation: relation} <- constructors do
+                 %{
+                   name: constructor.name,
+                   relation: relation,
+                   fields: shapes(schema, constructor)
+                 }
+               end
+           }}
+        end),
+      given:
+        Map.new(boundary.given, fn {constructor, relation} ->
+          {relation, {constructor.type, constructor.name}}
+        end)
+    }
+  end
+
+  # A column of an output: a value by its id, or the text the engine
+  # wrote, which is what a reader of rows has always been given.
+  defp top_column(schema, type) do
+    case Schema.value(schema, type) do
+      nil -> :text
+      name -> {:value, name}
+    end
+  end
+
+  # Each field of a constructor from the columns of its relation
+  # (`Herbrand.Values.Schema.columns/2`, a record laid flat).
+  defp shapes(schema, constructor) do
+    columns = Schema.columns(schema, constructor)
+
+    at =
+      Map.new(Enum.with_index(columns), fn {%{path: path, type: type}, index} ->
+        {path, {index, type}}
+      end)
+
+    for {{_field, type}, index} <- Enum.with_index(constructor.fields),
+        do: shape(schema, type, [index], at)
+  end
+
+  defp shape(schema, type, path, at) do
+    case Schema.kind(schema, type) do
+      {:tuple, fields} ->
+        {:record,
+         for {{_name, type}, index} <- Enum.with_index(fields) do
+           shape(schema, type, path ++ [index], at)
+         end}
+
+      _leaf ->
+        {index, type} = Map.fetch!(at, path)
+        {:leaf, index, inner_column(schema, type)}
+    end
+  end
+
+  # A column inside a value: typed, as a value's field is.
+  defp inner_column(schema, type) do
+    case Schema.kind(schema, type) do
+      {kind, name, _} when kind in [:union, :list] -> {:value, name}
+      {:scalar, :symbol} -> :text
+      {:scalar, :bool} -> :bool
+      {:scalar, float} when float in [:f32, :f64] -> :text
+      {:scalar, _integer} -> :number
+      _other -> :text
     end
   end
 

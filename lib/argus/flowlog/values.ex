@@ -1,0 +1,241 @@
+defmodule Argus.FlowLog.Values do
+  @moduledoc """
+  A program's union values at an engine's files: what stands between a
+  solve that holds each value as an id and the rows argus reads.
+
+  A Herbrand program with a union or list type is lowered to FlowLog
+  text in which a value is a 64-bit id, each constructor a relation of
+  the values built with it, and one output, `herbrand__collision`, says
+  that two values were given one id (`Herbrand.Pass.Constructors`).
+  What reads such a solve back is written beside the program's text as
+  its *sidecar*: the file of the program's name with the extension
+  `.values` (`sidecar/1`), by whoever lowers the program
+  (`Argus.Rules.tree/1` for the shipped ones, `Argus.FlowLog.write/3`
+  for a caller's). A program with no sidecar holds no value, and nothing
+  here touches its rows.
+
+  The sidecar holds a *plan* (`t:plan/0`): plain data, made from the
+  program's boundary where the program is lowered
+  (`Argus.FlowLog.Hosted.plan/1`). So this module, which every solve's
+  code reaches, reads a solve back with no code of Herbrand's: a query
+  of the graph is versioned by the code it reaches, and Herbrand's is
+  not to be in it (`Herbrand.BoundaryTest`).
+
+  For a program that has a plan:
+
+    * `refused/2` reads the collision and bound outputs of a solve: a
+      solve that answers a row of either has no other answer, and the
+      query graph fails it (`Argus.Graph.Solve`) before any row of it is
+      read or handed on;
+    * `decode/2` reads a solve's outputs back as the program's as
+      written: each id as the value it stands for (a tuple of the
+      constructor's name, as an atom, and its fields; a list for a list;
+      a tuple of its fields for a record; an integer for a number inside
+      a value), every other column the text the engine wrote.
+  """
+
+  @typedoc "A solve's rows of text by relation name."
+  @type rows :: %{String.t() => [[String.t()]]}
+
+  @typedoc "A value read back (see the moduledoc)."
+  @type value :: String.t() | integer() | boolean() | tuple() | [value()]
+
+  @typedoc "What a column of a relation holds: text as it is, or a value of a type by its id."
+  @type column :: :text | :number | :bool | {:value, String.t()}
+
+  @typedoc """
+  How a constructor's field is made of its relation's columns after the
+  id: one column, or a record of fields.
+  """
+  @type shape :: {:leaf, non_neg_integer(), column()} | {:record, [shape()]}
+
+  @typedoc """
+  What reads a solve of a program back:
+
+    * `salt`, `bits` — how the program's ids were computed;
+    * `collision`, `bound` — the outputs that say a solve has no answer,
+      or `nil`;
+    * `outputs` — each output of the program as written, by name: the
+      relation that holds its rows, and what each column holds;
+    * `types` — each union or list type an output holds, by name:
+      whether it is a list, and its constructors, each with the relation
+      that holds its rows (`nil` for one nothing builds) and its fields'
+      shapes;
+    * `given` — each input that is given a constructor's rows, by name,
+      with the type and the constructor.
+  """
+  @type plan :: %{
+          salt: non_neg_integer(),
+          bits: 1..64,
+          collision: String.t() | nil,
+          bound: String.t() | nil,
+          outputs: %{String.t() => {String.t(), [column()]}},
+          types: %{
+            String.t() => %{
+              list: boolean(),
+              constructors: [
+                %{name: String.t(), relation: String.t() | nil, fields: [shape()]}
+              ]
+            }
+          },
+          given: %{String.t() => {String.t(), String.t()}}
+        }
+
+  @doc """
+  The sidecar of the program at `rules_path`.
+
+      iex> Argus.FlowLog.Values.sidecar("rules/analyses/races.dl")
+      "rules/analyses/races.values"
+  """
+  @spec sidecar(Path.t()) :: Path.t()
+  def sidecar(rules_path), do: Path.rootname(rules_path) <> ".values"
+
+  @doc "A plan as a sidecar's content."
+  @spec pack(plan()) :: String.t()
+  def pack(%{outputs: _, types: _} = plan) do
+    plan |> :erlang.term_to_binary([:deterministic]) |> Base.encode64()
+  end
+
+  @doc """
+  The plan of the program at `rules_path`, read from its sidecar:
+  `:none` for a program without one, `{:error, {:unreadable_values,
+  path, reason}}` for a sidecar that is not one.
+  """
+  @spec read(Path.t()) :: {:ok, plan()} | :none | {:error, term()}
+  def read(rules_path) do
+    path = sidecar(rules_path)
+
+    case File.read(path) do
+      {:ok, content} -> unpack(path, content)
+      {:error, :enoent} -> :none
+      {:error, reason} -> {:error, {:unreadable_values, path, reason}}
+    end
+  end
+
+  defp unpack(path, content) do
+    with {:ok, bytes} <- Base.decode64(String.trim(content)),
+         {:ok,
+          %{salt: _, bits: _, collision: _, bound: _, outputs: %{}, types: %{}, given: %{}} = plan} <-
+           term(bytes) do
+      {:ok, plan}
+    else
+      _ -> {:error, {:unreadable_values, path, :malformed}}
+    end
+  end
+
+  # A plan's atoms are this module's own (`t:column/0`, `t:shape/0`, the
+  # keys above), so a term that names any other is no plan.
+  defp term(bytes) do
+    {:ok, :erlang.binary_to_term(bytes, [:safe])}
+  rescue
+    ArgumentError -> :error
+  end
+
+  @doc """
+  The outputs of a solve that say it has no answer, by relation name:
+  the collision output, and the bound output when the program has one.
+  """
+  @spec refusal_outputs(plan()) :: [String.t()]
+  def refusal_outputs(%{collision: collision, bound: bound}),
+    do: Enum.reject([collision, bound], &is_nil/1)
+
+  @doc """
+  Whether a solve has an answer: `:ok`, or the reason it has none, from
+  the rows of its `refusal_outputs/1`.
+
+    * `{:error, {:value_collision, type, {salt, bits}}}` — two values of
+      `type` were given one id under the salt and width the program was
+      lowered with. No row of the solve means anything; the program and
+      its inputs' values are to be lowered again with another salt.
+    * `{:error, {:value_bound, type}}` — the solve would have built a
+      list of `type` past its `max:`.
+  """
+  @spec refused(plan(), rows()) ::
+          :ok
+          | {:error, {:value_collision, String.t(), {non_neg_integer(), 1..64}}}
+          | {:error, {:value_bound, String.t()}}
+  def refused(%{collision: collision, bound: bound} = plan, rows) when is_map(rows) do
+    case {collision && Map.get(rows, collision, []), bound && Map.get(rows, bound, [])} do
+      {[[type | _] | _], _reached} -> {:error, {:value_collision, type, {plan.salt, plan.bits}}}
+      {_none, [[type | _] | _]} -> {:error, {:value_bound, type}}
+      _neither -> :ok
+    end
+  end
+
+  @doc """
+  A solve's outputs as the written program's: each output the program
+  declares, by its name, with every id read back as its value and every
+  other column left the text it is. The relations that hold the
+  constructors' rows and the refusals are the lowering's, and are not
+  in the answer.
+
+  `rows` holds the outputs read, by relation name, the constructors'
+  among them; an output of the program that is not among them is not
+  answered. Raises `ArgumentError` for an id no constructor's row
+  holds: the solve's outputs do not hold the value it stands for.
+  """
+  @spec decode(plan(), rows()) :: {:ok, %{String.t() => [[value()]]}} | {:error, term()}
+  def decode(%{outputs: outputs} = plan, rows) when is_map(rows) do
+    with :ok <- refused(plan, rows) do
+      tables = tables(plan, rows)
+
+      {:ok,
+       for {name, {relation, columns}} <- outputs, is_map_key(rows, relation), into: %{} do
+         {name,
+          for row <- Map.fetch!(rows, relation) do
+            Enum.zip_with(row, columns, &column(&1, &2, plan, tables))
+          end}
+       end}
+    end
+  end
+
+  # Each type's rows by id (as the text the engine wrote): the
+  # constructor and the row's columns after the id.
+  defp tables(plan, rows) do
+    Map.new(plan.types, fn {type, %{constructors: constructors}} ->
+      {type,
+       for %{relation: relation} = constructor <- constructors,
+           relation != nil,
+           [id | columns] <- Map.get(rows, relation, []),
+           into: %{} do
+         {id, {constructor, columns}}
+       end}
+    end)
+  end
+
+  defp column(text, :text, _plan, _tables), do: text
+  defp column(text, :number, _plan, _tables), do: String.to_integer(text)
+  defp column("true", :bool, _plan, _tables), do: true
+  defp column("false", :bool, _plan, _tables), do: false
+
+  defp column(id, {:value, type}, plan, tables) do
+    %{list: list?} = Map.fetch!(plan.types, type)
+
+    case {list?, id, tables[type]} do
+      # The empty list of every list type is the id 0.
+      {true, "0", _rows} ->
+        []
+
+      {_list?, _id, %{^id => {constructor, columns}}} ->
+        fields = Enum.map(constructor.fields, &field(&1, columns, plan, tables))
+
+        if list? do
+          [head, tail] = fields
+          [head | tail]
+        else
+          List.to_tuple([String.to_atom(constructor.name) | fields])
+        end
+
+      _missing ->
+        raise ArgumentError,
+              "the id #{id} of type `#{type}` has no constructor row: the solve's outputs " <>
+                "do not hold the value it stands for"
+    end
+  end
+
+  defp field({:leaf, index, kind}, columns, plan, tables),
+    do: column(Enum.at(columns, index), kind, plan, tables)
+
+  defp field({:record, shapes}, columns, plan, tables),
+    do: shapes |> Enum.map(&field(&1, columns, plan, tables)) |> List.to_tuple()
+end

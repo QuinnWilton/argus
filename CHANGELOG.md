@@ -5,6 +5,28 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- A program that holds union values or lists can be solved on the query
+  graph and over a facts directory. `Argus.FlowLog.write/3` writes a Herbrand
+  program where `{:custom, path}` names it: its FlowLog text, and beside it
+  its *sidecar* (`Argus.FlowLog.Values.sidecar/1`, the program's name with
+  the extension `.values`), which holds what reads a solve of it back as
+  plain data (`t:Argus.FlowLog.Values.plan/0`), so that no query of the
+  graph reaches Herbrand's code to read one. `Argus.Rules.tree/1` writes the same file
+  for a shipped program that holds values, and takes how values are lowered
+  to ids (`values:`, a salt for every program of the tree); no shipped
+  program holds one, and the shipped tree is byte for byte what it was. For
+  a program with a sidecar, `Argus.analyze/3`, `Argus.Analysis.run_rules/3`
+  and `Argus.FlowLog.run/3` answer the program as it was written: a column
+  of a union type holds the value (a tuple of the constructor's name and
+  its fields), not the id the engine held, and the relations the lowering
+  added (each constructor's rows, `herbrand__collision`) are not answered.
+  A solve whose `herbrand__collision` output holds a row has no answer:
+  `{:error, {:value_collision, type, {salt, bits}}}`, on the graph a failed
+  solve like any other (not kept, and everything that reads it fails with
+  it), described by `Argus.FlowLog.describe_error/1`. Nothing lowers again
+  on its own: the remedy is another salt (`values: [salt: n]`), which the
+  message names. `{:error, {:value_bound, type}}` is a list built past its
+  type's `max:`.
 - `Herbrand.Values.handed/2` says what one lowered program's solve hands
   another's that reads its outputs as inputs: for each constructor the
   reader is given rows of, the output of the first program that holds that
