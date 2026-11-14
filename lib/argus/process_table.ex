@@ -22,30 +22,37 @@ defmodule Argus.ProcessTable do
     end)
   end
 
+  # A call into a process by its module and function, at every arity.
+  named = fn rows ->
+    Enum.uniq(for [mod, name | _] <- rows, do: {Tables.module(mod), String.to_atom(name)})
+  end
+
+  # What the tables the rules join already say of a call on a process
+  # that is not there: a synchronous call exits (a `multi_call` names
+  # nodes first, and is none), a cast and a monitor do not fail.
+  known = %{
+    "error" => [],
+    "exit" =>
+      named.(for [_m, name | _] = row <- apis["sync_call_api"], name != "multi_call", do: row),
+    "none" => named.(apis["async_cast_api"]) ++ named.(apis["monitor_api"])
+  }
+
   @doc """
   The calls that fail in the way `fails` when the process they are
-  handed is `nil` (`nil_target_api`, and for `:none` the calls that
-  take a monitor, `monitor_api`), each a module and a function at
-  every arity.
+  handed is `nil`, each a module and a function at every arity: for
+  `:exit` the synchronous calls (`sync_call_api`), for `:none` the
+  casts and the calls that take a monitor (`async_cast_api`,
+  `monitor_api`), and with each the calls `nil_target_api` adds.
   """
   @spec nil_targets(:error | :exit | :none) :: [{module(), atom()}]
   for fails <- ["error", "exit", "none"] do
     def nil_targets(unquote(String.to_atom(fails))) do
       unquote(
-        for(
-          [mod, name, ^fails] <- tables["nil_target_api"],
-          do: {Tables.module(mod), String.to_atom(name)}
-        ) ++
-          if fails == "none" do
-            # A monitor of nothing answers with a :DOWN: the calls that
-            # take one are `monitor_api`'s.
-            Enum.uniq(
-              for [mod, name | _] <- apis["monitor_api"],
-                  do: {Tables.module(mod), String.to_atom(name)}
-            )
-          else
-            []
-          end
+        Map.fetch!(known, fails) ++
+          for(
+            [mod, name, ^fails] <- tables["nil_target_api"],
+            do: {Tables.module(mod), String.to_atom(name)}
+          )
       )
     end
   end

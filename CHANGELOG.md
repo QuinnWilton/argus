@@ -333,6 +333,11 @@ which a change appeared; older names and APIs may have changed since then.
   it to the call's result as it follows a `GenServer.call`'s
   (`reply_call_api`). A `multi_call` is still not followed: it answers a list
   of each node's reply, not a reply.
+- A `GenStage.call` handed a `nil` process exits and a `GenStage.cast` drops
+  its message, to `ProcessRegistry` as the other behaviours' do (`nil_use`).
+  The walk reads the synchronous calls and the casts from `sync_call_api` and
+  `async_cast_api`, and `nil_target_api` states only what those tables do not:
+  the BIFs, the stops, `:gen.call`, the `:sys` calls and `Agent.cast`.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

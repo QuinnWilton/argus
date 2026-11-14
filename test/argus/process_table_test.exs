@@ -39,6 +39,7 @@ defmodule Argus.ProcessTableTest do
     named = for [mod, name, _fails] <- @tables["nil_target_api"], do: {mod, name}
     assert named == Enum.uniq(named)
     assert {GenServer, :call} in ProcessTable.nil_targets(:exit)
+    assert Enum.uniq(ProcessTable.nil_targets(:exit)) == ProcessTable.nil_targets(:exit)
     # A monitor is named by the table of monitors, not here.
     assert {Process, :monitor} in ProcessTable.nil_targets(:none)
     assert {:erlang, :monitor} in ProcessTable.nil_targets(:none)
@@ -46,16 +47,34 @@ defmodule Argus.ProcessTableTest do
     assert {:erlang, :send} in ProcessTable.nil_targets(:error)
   end
 
-  test "the calls that exit on a nil process hold no GenStage call, which sync_call_api has" do
+  test "a synchronous call exits on a nil process, and a cast or a monitor does not fail" do
     sync =
       for {mod, name, _arity} <- calls("sync_call_api", ApiTables),
           name != :multi_call,
           do: {mod, name}
 
-    assert Enum.uniq(sync) -- ProcessTable.nil_targets(:exit) == [{GenStage, :call}]
-
     casts = for {mod, name, _arity} <- calls("async_cast_api", ApiTables), do: {mod, name}
-    assert Enum.uniq(casts) -- ProcessTable.nil_targets(:none) == [{GenStage, :cast}]
+
+    assert Enum.uniq(sync) -- ProcessTable.nil_targets(:exit) == []
+    assert Enum.uniq(casts) -- ProcessTable.nil_targets(:none) == []
+    assert {GenStage, :call} in ProcessTable.nil_targets(:exit)
+    assert {GenStage, :cast} in ProcessTable.nil_targets(:none)
+    refute {GenServer, :multi_call} in ProcessTable.nil_targets(:exit)
+
+    # What the table adds to those: the stops, `:gen.call`, the `:sys`
+    # calls, and the one cast `async_cast_api` does not hold.
+    assert Enum.sort(ProcessTable.nil_targets(:exit) -- sync) == [
+             {GenServer, :stop},
+             {:gen, :call},
+             {:gen_server, :stop},
+             {:gen_statem, :stop},
+             {:proc_lib, :stop},
+             {:sys, :get_state},
+             {:sys, :get_status}
+           ]
+
+    others = ProcessTable.nil_targets(:none) -- casts
+    assert others -- [{Process, :monitor}, {:erlang, :monitor}] == [{Agent, :cast}]
   end
 
   test "a task's operations are the functions the rules collect a task with, and ignore" do

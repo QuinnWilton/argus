@@ -21,18 +21,18 @@ defmodule Argus.Rules.Clientlib.ProcessTables do
 
   @doc """
   How a call fails when the process it is handed is `nil`, the answer
-  of a lookup that found no name (`Argus.Extractors.ProcessRegistry`):
-  a BIF given it raises (`error`: badarg, and Elixir's `Process`
-  functions a FunctionClauseError), a synchronous call exits with
-  `:noproc` (`exit`), a cast drops the message (`none`). A monitor
-  answers with a `:DOWN` and fails in no way either: the calls that
-  take one are `monitor_api`'s, and are not repeated here. A call is named by its module and function
-  at every arity.
+  of a lookup that found no name (`Argus.Extractors.ProcessRegistry`),
+  for the calls the other tables do not say it of: a BIF given it
+  raises (`error`: badarg, and Elixir's `Process` functions a
+  FunctionClauseError), and a stop or a `:sys` call exits with
+  `:noproc` (`exit`), as `:gen.call` under every behaviour's does. A
+  call is named by its module and function at every arity.
 
-  The `exit` and `none` rows are a list of the synchronous calls and
-  the casts beside `sync_call_api` and `async_cast_api`: it names
-  `:gen.call`, the stops and `:sys` calls those do not hold, and holds
-  no `GenStage` call or cast.
+  The synchronous calls exit so too, the casts drop the message and a
+  monitor answers with a `:DOWN`: those are the calls of
+  `sync_call_api`, `async_cast_api` and `monitor_api`, read from
+  there. `Agent.cast` drops its message (`none`) and is stated here:
+  `async_cast_api` does not hold it.
   """
   relation nil_target_api(mod: symbol, name: symbol, fails: symbol)
 
@@ -56,24 +56,13 @@ defmodule Argus.Rules.Clientlib.ProcessTables do
           {"Process", "alive?", "error"},
           {"Process", "group_leader", "error"},
           {"Process", "register", "error"},
-          {"GenServer", "call", "exit"},
           {"GenServer", "stop", "exit"},
-          {":gen_server", "call", "exit"},
           {":gen_server", "stop", "exit"},
-          {":gen_statem", "call", "exit"},
           {":gen_statem", "stop", "exit"},
-          {"GenStateMachine", "call", "exit"},
           {":gen", "call", "exit"},
           {":proc_lib", "stop", "exit"},
           {":sys", "get_state", "exit"},
           {":sys", "get_status", "exit"},
-          {"Agent", "get", "exit"},
-          {"Agent", "update", "exit"},
-          {"Agent", "get_and_update", "exit"},
-          {"GenServer", "cast", "none"},
-          {":gen_server", "cast", "none"},
-          {":gen_statem", "cast", "none"},
-          {"GenStateMachine", "cast", "none"},
           {"Agent", "cast", "none"}
         ]
 

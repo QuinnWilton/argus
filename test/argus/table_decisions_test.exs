@@ -10,6 +10,7 @@ defmodule Argus.TableDecisionsTest do
   alias Argus.Extractors.ErrorHandling
   alias Argus.Extractors.GenStatem
   alias Argus.Extractors.Monitor
+  alias Argus.Extractors.ProcessRegistry
   alias Argus.Extractors.TermFlow
   alias Argus.Instr
   alias Argus.Test.Calls
@@ -167,6 +168,18 @@ defmodule Argus.TableDecisionsTest do
 
         assert signals == [{"exit", "reply"}], inspect(mod)
       end
+    end
+  end
+
+  describe "a looked-up name used unchecked" do
+    test "exits in a GenStage call and drops a GenStage cast, as a GenServer's" do
+      uses =
+        for [_lookup, func, _use, fails] <-
+              ProcessRegistry.extract(data(Fixture.UsesLookedUpStage))[:nil_use],
+            into: %{},
+            do: {func |> String.split(":") |> List.last(), fails}
+
+      assert uses == %{"ask/1" => "exit", "tell/1" => "none", "call/1" => "exit"}
     end
   end
 

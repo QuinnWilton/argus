@@ -317,4 +317,26 @@ defmodule Argus.Test.Fixtures.TableDecisions do
       Process.exit(worker, :shutdown)
     end
   end
+
+  defmodule UsesLookedUpStage do
+    @moduledoc """
+    Looks a name up and uses the answer unchecked, in a call and a
+    cast to a stage beside a call to a server: on an unregistered name
+    a call exits and a cast drops its message, whichever behaviour's.
+    """
+
+    @compile {:no_warn_undefined, [GenStage]}
+
+    @doc "Asks the stage registered under `name`."
+    @spec ask(atom()) :: term()
+    def ask(name), do: GenStage.call(Process.whereis(name), :ask)
+
+    @doc "Tells the stage registered under `name`."
+    @spec tell(atom()) :: :ok
+    def tell(name), do: GenStage.cast(Process.whereis(name), :go)
+
+    @doc "Asks the server registered under `name`."
+    @spec call(atom()) :: term()
+    def call(name), do: GenServer.call(Process.whereis(name), :ask)
+  end
 end
