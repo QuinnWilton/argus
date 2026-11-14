@@ -17,6 +17,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
   @batched [
     C.HelperCache,
     C.CachedTwice,
+    C.CheckedTwice,
     C.PublicCache,
     C.LaterBranchKey,
     C.InsertNewCache,
@@ -422,6 +423,40 @@ defmodule Argus.Analyses.EtsCheckActTest do
                )
 
       assert short(other) == "store/2"
+    end
+
+    # One write, two reads of its row that decide it, at one rank. The
+    # read reported is the earlier instruction of the function: the
+    # first check is where the window opens, and the one a reader of the
+    # finding has to move. Ordered as text, the two IDs choose the later
+    # read, since "#9" sorts after "#17" (and did, before the choice was
+    # by the read's index in its function, which an ID's text does not
+    # order by).
+    test "a write two reads decide at one rank is reported at the earlier read", ctx do
+      {:ok, results} = solve(ctx, [C.CheckedTwice])
+
+      assert [[_mod, func, ":checked_twice", _key, read, write, _kind]] =
+               results["ets_check_then_act"]
+
+      assert short(func) == "claim/1"
+      {:ok, %{idx: chosen}} = Argus.InstrId.parse(read)
+      {:ok, %{idx: written}} = Argus.InstrId.parse(write)
+
+      # The two lookups, from the function's own instructions.
+      {:ok, facts} = Argus.Pipeline.extract([C.CheckedTwice])
+
+      lookups =
+        for [id, f, ":ets", "lookup", "2"] <- facts.remote_call, f == func do
+          {:ok, %{idx: idx}} = Argus.InstrId.parse(id)
+          idx
+        end
+
+      assert [first, second] = Enum.sort(lookups)
+      assert first < second and second < written
+      assert chosen == first
+
+      # The fixture is one the two orders disagree on.
+      assert Integer.to_string(second) < Integer.to_string(first)
     end
 
     test "a pair that meets in a helper is not reported again in its caller", ctx do

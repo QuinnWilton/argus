@@ -2550,4 +2550,40 @@ defmodule Argus.Test.Fixtures.CheckThenAct do
       if counter > serial(), do: set_serial(counter + 1), else: :ignore
     end
   end
+
+  defmodule CheckedTwice do
+    @moduledoc """
+    One insert that two lookups of its key decide, at one rank: the write
+    has two reads to be reported at. The second lookup's index in the
+    function has a digit more than the first's (claim/1 takes one
+    argument to keep the first under ten), so the two IDs order one way
+    as text and the other way as instructions.
+    """
+    use GenServer
+
+    def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+    @impl true
+    def init(state) do
+      :ets.new(:checked_twice, [:named_table, :public, :set])
+      {:ok, state}
+    end
+
+    def claim(key) do
+      case :ets.lookup(:checked_twice, key) do
+        [] ->
+          log(key)
+
+          case :ets.lookup(:checked_twice, key) do
+            [] -> :ets.insert(:checked_twice, {key, :held})
+            _ -> false
+          end
+
+        _ ->
+          false
+      end
+    end
+
+    defp log(key), do: send(self(), {:absent, key})
+  end
 end

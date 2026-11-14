@@ -5,6 +5,20 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A write that several reads decide at one rank is reported at the earliest
+  read.** `OnePerWrite` (`Argus.Rules.Clientlib.CheckThenAct`: the ETS and
+  Mnesia check-then-act findings) reports one finding a write: its lowest
+  rank, then the least read, then the least meeting function. "Least" was by
+  the IDs' text, in which `M:f/1#17` comes before `M:f/1#9` and a module's
+  name before a longer one whatever follows. It is now by the read's
+  function (module, name, arity) and its index in that function, and the
+  meeting function by module, name and arity. Where two reads of one function
+  tie, the finding points at the earlier one: the first check is where the
+  window opens. `strongest`'s witnesses are those parts (not an output). On
+  the fixtures, Bandit, Sequin and Ash no finding's read changes: one write
+  of the four sets has several reads at its lowest rank, and both orders
+  choose the same one for it. `CheckThenAct.CheckedTwice` is a fixture where
+  they differ.
 - **Breaking: what a function acts through is a `via`.** Two fact relations
   held a callee's ID or a marker word in one column of text (`"self"` for the
   function's own code, `"dynamic"` for a call whose callee the bytecode does

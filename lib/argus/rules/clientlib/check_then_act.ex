@@ -535,25 +535,59 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
     @doc """
     A write's lowest rank, and of the races that have it the least read, and of
-    those the least meeting function.
+    those the least meeting function. A read is least by its function's module,
+    name and arity and then its index in the function (`instr_at`), and a
+    function by its module, name and arity: an ID's text says nothing of either.
     """
     relation strongest(
                write: instr_id,
                rank: min(number),
-               read: witness(instr_id),
-               func: witness(func_id)
+               read_mod: witness(symbol),
+               read_name: witness(symbol),
+               read_arity: witness(number),
+               read_index: witness(number),
+               func_mod: witness(symbol),
+               func_name: witness(symbol),
+               func_arity: witness(number)
              )
 
-    rule strongest(write: w, rank: n, read: r, func: f) do
+    rule strongest(
+           write: w,
+           rank: n,
+           read_mod: rm,
+           read_name: rn,
+           read_arity: ra,
+           read_index: i,
+           func_mod: fm,
+           func_name: fname,
+           func_arity: fa
+         ) do
       race(func: f, read: r, write: w, rank: n)
+      instr_at(id: r, func: g, index: i)
+      function_def(func: g, mod: rm, name: rn, arity: ra)
+      function_def(func: f, mod: fm, name: fname, arity: fa)
     end
 
     @doc "The pair a write is reported at, with each kind it has at that rank."
     relation chosen(func: func_id, read: instr_id, write: instr_id, kind: symbol)
 
     rule chosen(func: f, read: r, write: w, kind: k) do
-      strongest(write: w, rank: n, read: r, func: f)
+      strongest(
+        write: w,
+        rank: n,
+        read_mod: rm,
+        read_name: rn,
+        read_arity: ra,
+        read_index: i,
+        func_mod: fm,
+        func_name: fname,
+        func_arity: fa
+      )
+
       race(func: f, read: r, write: w, kind: k, rank: n)
+      instr_at(id: r, func: g, index: i)
+      function_def(func: g, mod: rm, name: rn, arity: ra)
+      function_def(func: f, mod: fm, name: fname, arity: fa)
     end
 
     @doc "`write` is a later branch of the race `first` is reported for."
