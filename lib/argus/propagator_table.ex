@@ -107,6 +107,16 @@ defmodule Argus.PropagatorTable do
     )
   end
 
+  @doc """
+  The higher-order calls that run their fun on each element for what
+  it does (`each_call_api`): the collection's and the fun's positions
+  (`element_call_api`).
+  """
+  @spec each_calls() :: %{mfa() => {non_neg_integer(), non_neg_integer()}}
+  def each_calls do
+    unquote(Macro.escape(Map.new(calls.("each_call_api"), &{&1, Map.fetch!(elements, &1)})))
+  end
+
   @doc "The modules a call into which is a function of its arguments alone (`argument_only_module`)."
   @spec argument_only_modules() :: [module()]
   def argument_only_modules,

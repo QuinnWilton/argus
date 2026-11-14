@@ -369,6 +369,17 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
         ]
 
   @doc """
+  A higher-order call that runs its fun on each element of a
+  collection for what the fun does, and answers nothing of it. Each is
+  a row of `element_call_api`, which says where the collection and the
+  fun sit. A validator run so bounds every element of the list
+  (`Argus.Extractors.ParamFlow.Bounded`).
+  """
+  relation each_call_api(mod: symbol, name: symbol, arity: number)
+
+  facts each_call_api: [{"Enum", "each", 2}, {":lists", "foreach", 2}]
+
+  @doc """
   A module whose functions take no fun and read nothing but their
   arguments, so that a call into it is a function of its arguments
   alone (`Argus.Extractors.ParamFlow.Bounded`). Not `:erlang`, whose

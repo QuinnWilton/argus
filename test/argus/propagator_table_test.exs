@@ -38,6 +38,8 @@ defmodule Argus.PropagatorTableTest do
     assert calls("fun_result_api") -- elements == []
     assert PropagatorTable.fun_results()[{:lists, :foldl, 3}] == {0, [2, 1], [1]}
     assert PropagatorTable.fun_results()[{Enum, :map, 2}] == {1, [0], []}
+    assert calls("each_call_api") -- elements == []
+    assert PropagatorTable.each_calls()[{:lists, :foreach, 2}] == {1, 0}
   end
 
   test "the narrower tables hold calls the propagators do not, as their docs say" do

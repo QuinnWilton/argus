@@ -278,6 +278,9 @@ which a change appeared; older names and APIs may have changed since then.
   or append lists are facts (`Argus.Rules.Clientlib.CommandTables`), which
   `Argus.Extractor.Commands`, `Argv` and `ShellScript` read when argus is
   compiled.
+- `ParamFlow.Bounded`'s calls that run a fun on each element for what it does
+  are `each_call_api` (`Argus.Rules.Clientlib.PropagatorTables`), with the
+  positions read from `element_call_api`.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

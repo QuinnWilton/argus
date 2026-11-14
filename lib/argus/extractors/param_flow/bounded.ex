@@ -693,7 +693,7 @@ defmodule Argus.Extractors.ParamFlow.Bounded do
   # one of a set: the copies of the argument that outlive the call are
   # bounded past it. `Enum.each/2` and `:lists.foreach/2` running one on
   # each element bound every element of the list.
-  @element_runs %{{Enum, :each, 2} => {0, 1}, {:lists, :foreach, 2} => {1, 0}}
+  @element_runs Argus.PropagatorTable.each_calls()
 
   defp put_validated(state, instr, before) do
     case call_target(instr) do
