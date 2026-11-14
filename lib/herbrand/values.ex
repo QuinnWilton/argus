@@ -138,6 +138,14 @@ defmodule Herbrand.Values do
   the ones a rule computes for the same contents, so given values and
   built ones are in one id space.
 
+  ## Values handed from one program to the next
+
+  Where one program's outputs are another's inputs, the ids in them are
+  handed on with the rows of the values they stand for: `handed/2` names
+  the outputs of the first that hold those rows for each input of the
+  second that is given them. `refused/2` says whether the first solve
+  has an answer to hand on at all.
+
   ## Bounds
 
   A solve that would build a list past its type's `max:`, or more
@@ -421,30 +429,127 @@ defmodule Herbrand.Values do
           | {:collision, String.t()}
           | {:bound, String.t()}
   def decode(rows, %Boundary{} = boundary) when is_map(rows) do
+    with :ok <- refused(rows, boundary) do
+      tables = tables(rows, boundary)
+
+      {:ok,
+       Map.new(boundary.outputs, fn {name, {relation, types}} ->
+         # An output nothing derives is one an engine may not write.
+         decoded =
+           for row <- Map.get(rows, relation, []) do
+             for {value, type} <- Enum.zip(row, types),
+                 do: decoded(value, type, tables, boundary)
+           end
+
+         {name, Enum.sort(decoded)}
+       end)}
+    end
+  end
+
+  @doc """
+  Whether a solve of the lowered program has an answer at all: `:ok`,
+  or `{:collision, type}` or `{:bound, type}` as `decode/2` answers
+  them, read from the two outputs that say so and no other row. For a
+  host that reads a solve's outputs one file at a time and must not
+  hand any of them on before it knows.
+  """
+  @spec refused(%{String.t() => [[value()]]}, Boundary.t()) ::
+          :ok | {:collision, String.t()} | {:bound, String.t()}
+  def refused(rows, %Boundary{} = boundary) when is_map(rows) do
     collided = boundary.collision && Map.get(rows, boundary.collision, [])
     reached = boundary.bound && Map.get(rows, boundary.bound, [])
 
     case {collided, reached} do
-      {[[type | _] | _], _reached} ->
-        {:collision, type}
+      {[[type | _] | _], _reached} -> {:collision, type}
+      {_none, [[type | _] | _]} -> {:bound, type}
+      _neither -> :ok
+    end
+  end
 
-      {_none, [[type | _] | _]} ->
-        {:bound, type}
+  # ---------------------------------------------------------------------------
+  # From one program to the next
+  # ---------------------------------------------------------------------------
 
-      _neither ->
-        tables = tables(rows, boundary)
+  @doc """
+  What a solve of one lowered program hands a solve of another that
+  reads its outputs as inputs: for each constructor the reader is given
+  rows of (`given`), the output of `from` that holds that constructor's
+  rows, by the reader's input's name.
 
-        {:ok,
-         Map.new(boundary.outputs, fn {name, {relation, types}} ->
-           # An output nothing derives is one an engine may not write.
-           decoded =
-             for row <- Map.get(rows, relation, []) do
-               for {value, type} <- Enum.zip(row, types),
-                   do: decoded(value, type, tables, boundary)
-             end
+      {:ok, %{"where__at__given" => "where__at"}}
 
-           {name, Enum.sort(decoded)}
-         end)}
+  A relation of ids that `from` writes means nothing to a reader without
+  the rows of the values the ids stand for. `from` writes those rows
+  too, one output for each constructor its outputs' types reach, with
+  the columns the reader's input has: the id, then the constructor's
+  fields. An id is computed from the type's name, the constructor's and
+  the contents, so the rows serve the reader as they are written, and a
+  value the reader builds or is given elsewhere with the same contents
+  is the same row. Where the reader is given the same constructor's
+  rows from several places (the facts, two earlier programs) its input
+  is all of them together.
+
+  A constructor nothing in `from` builds has no output and is left out,
+  as is one whose type no output of `from` holds: `from` hands no value
+  of it.
+
+  The two programs must compute ids alike and declare the type alike:
+
+    * `{:error, {:ids, from, to}}` — they were lowered with another
+      salt or another number of bits (`t:id_option/0`), each given as
+      `{salt, bits}`: an id of one is no id of the other;
+    * `{:error, {:declared, type}}` — the constructor's columns differ
+      between the two, so a row of one is no row of the other.
+  """
+  @spec handed(Boundary.t(), Boundary.t()) ::
+          {:ok, %{String.t() => String.t()}}
+          | {:error,
+             {:ids, {non_neg_integer(), 1..64}, {non_neg_integer(), 1..64}}
+             | {:declared, String.t()}}
+  def handed(%Boundary{} = from, %Boundary{} = to) do
+    if {from.salt, from.bits} == {to.salt, to.bits} do
+      written =
+        for {_type, constructors} <- from.constructors,
+            %{constructor: constructor, relation: relation} <- constructors,
+            into: %{},
+            do: {constructor_key(constructor), {constructor, relation}}
+
+      Enum.reduce_while(to.given, {:ok, %{}}, fn {constructor, given}, {:ok, handed} ->
+        case Map.get(written, constructor_key(constructor)) do
+          nil ->
+            {:cont, {:ok, handed}}
+
+          {theirs, relation} ->
+            cond do
+              column_types(from.schema, theirs) != column_types(to.schema, constructor) ->
+                {:halt, {:error, {:declared, constructor.type}}}
+
+              relation == nil ->
+                {:cont, {:ok, handed}}
+
+              true ->
+                {:cont, {:ok, Map.put(handed, given, relation)}}
+            end
+        end
+      end)
+    else
+      {:error, {:ids, {from.salt, from.bits}, {to.salt, to.bits}}}
+    end
+  end
+
+  # By the names as declared: a type's name is hashed into its values'
+  # ids as it is written, so a type of another case is another type.
+  defp constructor_key(%{type: type, name: name}), do: {type, name}
+
+  # What each column of a constructor's relation holds: a scalar's kind,
+  # or the name of the union or list type whose ids it holds.
+  defp column_types(schema, constructor) do
+    for %{type: type} <- Schema.columns(schema, constructor) do
+      case Schema.kind(schema, type) do
+        {kind, name, _} when kind in [:union, :list] -> {:value, name}
+        {:scalar, primitive} -> primitive
+        other -> other
+      end
     end
   end
 

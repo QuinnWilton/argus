@@ -5,6 +5,17 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `Herbrand.Values.handed/2` says what one lowered program's solve hands
+  another's that reads its outputs as inputs: for each constructor the
+  reader is given rows of, the output of the first program that holds that
+  constructor's rows. The rows serve the reader as they are written (an id
+  is computed from the type's name, the constructor's and the contents), and
+  a property holds a reader solved over them to the same reader solved, as
+  written, over the values themselves. Two programs lowered with another
+  salt or width, or that declare a constructor apart, are refused
+  (`{:ids, from, to}`, `{:declared, type}`). `Herbrand.Values.refused/2`
+  reads a solve's collision and bound outputs alone and says whether the
+  solve has an answer to hand on; `decode/2` answers as it did.
 - An instruction ID is opaque past the extractors, and the findings no longer
   read one's text. `Argus.Sites` is where an instruction is looked up: a
   module's table (`Argus.Sites.table/2`: each function and how many
