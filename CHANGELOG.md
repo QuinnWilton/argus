@@ -74,6 +74,16 @@ which a change appeared; older names and APIs may have changed since then.
   Programs whose text moves have their plan pins recorded again: the nine
   analyses that hold a `where` (`blocking`, `coupling`, `ets`, `failure`,
   `mailbox`, `races`, `shutdown`, `startup`, `structure`).
+- **What makes a message is a `step_from`.** `produced` and `enters`
+  (`clientlib/runs`) held a clause function's ID in `from`, or the word
+  `"start"` or `"again"`. The column is a union declared beside them,
+  `step_from :: from(func: func_id) | again() | start()`, and a rule that
+  reads the function matches `{:from, h}`. No fact relation and no output
+  holds one, and no row of either moves. A rule module of a caller's own that
+  reads `produced` or `enters` matches the constructor, and names no
+  constructor of its own `from`, `again` or `start`. The plan pins of
+  `coupling` and `mailbox`, the two programs that reach the relations, are
+  recorded again.
 - **`mix argus.facts diff` reads a column as text where a directory holds no
   value of its type.** A directory was taken to hold values as soon as it
   had any given relation, so one written after a source was a value and

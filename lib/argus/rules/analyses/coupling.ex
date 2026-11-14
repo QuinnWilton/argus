@@ -141,7 +141,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   rule clause_remakes(caller: a, handler: h, tag: tag, func: g) do
-    enters(from: h, part: tag, mod: a, func: h2, tag: tag2)
+    enters(from: {:from, h}, part: tag, mod: a, func: h2, tag: tag2)
     clause_remakes(caller: a, handler: h2, tag: tag2, func: g)
   end
 
