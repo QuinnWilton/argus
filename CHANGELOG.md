@@ -126,6 +126,14 @@ which a change appeared; older names and APIs may have changed since then.
   `deserialization_api` differ (`Ash.Helpers.non_executable_binary_to_term` is
   a row of the first alone), and the difference is kept and stated in the
   table's doc.
+- Which reads answer rows that hold what they were asked for is a table of
+  facts, `row_read_api` (`Argus.Rules.Clientlib.RowReads`): `:ets.lookup/2`
+  and `:mnesia.dirty_read/1,2`, each with the element of a row and the
+  argument it is. `Argus.Extractor.Identity` held it as three clauses and
+  reads it through `row_read/2`, generated from the facts.
+  `Argus.Kernels.Arguments.tables/0` names the table: `arg_row_key`, and an
+  answer of `arg_field`, `arg_element` or `arg_tuple` that passes through
+  such a read, is the host's verdict from it.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

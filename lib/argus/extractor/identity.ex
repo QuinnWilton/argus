@@ -453,29 +453,41 @@ defmodule Argus.Extractor.Identity do
   # Element n of a row or record a read found, in the read's own terms:
   # a Mnesia record's table and key are what `dirty_read` was asked for
   # (`dirty_read(t, k)`, or the `{t, k}` it was handed); an ETS row's key
-  # is what `lookup` was asked for. Its other elements are the store's,
-  # and name nothing.
+  # is what `lookup` was asked for (`row_read/2`). Its other elements are
+  # the store's, and name nothing.
   defp row_element(instrs, at, list, n, origins) do
     Resolve.trace(instrs, at, list, @dynamic_identity, fn
       {call_at, instr}, _follow ->
-        case {Helpers.match_remote_call(instr), n} do
-          {{:ok, :mnesia, :dirty_read, 2}, n} when n in [0, 1] ->
-            identify(instrs, call_at, {:x, n}, origins)
-
-          {{:ok, :mnesia, :dirty_read, 1}, n} when n in [0, 1] ->
-            identify_element(instrs, call_at, {:x, 0}, n, origins)
-
-          {{:ok, :ets, :lookup, 2}, 0} ->
-            identify(instrs, call_at, {:x, 1}, origins)
-
-          _ ->
-            @dynamic_identity
+        with {:ok, mod, name, arity} <- Helpers.match_remote_call(instr),
+             {:ok, {arg, part}} <- row_read({mod, name, arity}, n) do
+          if part < 0,
+            do: identify(instrs, call_at, {:x, arg}, origins),
+            else: identify_element(instrs, call_at, {:x, arg}, part, origins)
+        else
+          _ -> @dynamic_identity
         end
 
       _writer, _follow ->
         @dynamic_identity
     end)
   end
+
+  @doc """
+  Where a read keeps element `element` of a row it found, for the reads
+  whose rows hold what they were asked for
+  (`Argus.Rules.Clientlib.RowReads`): `{:ok, {arg, part}}`, the read's
+  argument `arg` when `part` is -1 and otherwise element `part` of the
+  tuple that argument holds; `:error` for any other call or element.
+  Generated from the table's facts.
+  """
+  @spec row_read(mfa(), non_neg_integer()) :: {:ok, {non_neg_integer(), integer()}} | :error
+  for [_mod, _name, _arity, element, arg, part] = row <-
+        Argus.Tables.rows(Argus.Rules.Clientlib.RowReads)["row_read_api"] do
+    def row_read(unquote(Argus.Tables.call_pattern(row)), unquote(element)),
+      do: {:ok, {unquote(arg), unquote(part)}}
+  end
+
+  def row_read({_mod, _name, _arity}, _element), do: :error
 
   defp element_identity(_instrs, _idx, {:atom, atom}, _origins), do: {"literal", inspect(atom)}
   defp element_identity(_instrs, _idx, {:integer, n}, _origins), do: {"literal", inspect(n)}

@@ -6,10 +6,13 @@ defmodule Argus.Extractors.Arguments do
   The rows are the arguments kernel's (`Argus.Kernels.Arguments`), one
   function at a time, and the captured parameters of the closures the
   module builds (`Argus.Extractor.Captures`). They say what the code
-  does. No table of calls is read here and no row means anything to one
-  analysis alone: the rules of the arguments stage join them with the tables of
-  calls (`Argus.Rules.Clientlib.ApiCalls`,
-  `Argus.Rules.Clientlib.SocketCalls`).
+  does. No row means anything to one analysis alone: the rules of the
+  arguments stage join them with the tables of calls
+  (`Argus.Rules.Clientlib.ApiCalls`, `Argus.Rules.Clientlib.SocketCalls`).
+  One table is read on the way, the reads whose rows hold what they were
+  asked for (`row_read_api`), by the walk that names a value matched out
+  of such a row (`arg_row_key`, and the answers of `arg_field`,
+  `arg_element` and `arg_tuple` that pass through one).
 
   ## Emitted facts
 

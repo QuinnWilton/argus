@@ -25,6 +25,13 @@ defmodule Argus.Kernels.Arguments do
   map key it was read from, the element of a parameter it is, and what
   the first two elements of the tuple it is are.
 
+  That walk reads one table, and its rows are the one place a row here
+  rests on what a call means: a value matched out of a row a read found
+  is named by what the read was asked for, and which calls are such
+  reads is `row_read_api` (`Argus.Rules.Clientlib.RowReads`, `tables/0`).
+  `arg_row_key` is that verdict, and so is a row of `arg_field`,
+  `arg_element` or `arg_tuple` whose answer passes through such a read.
+
   A part of a tuple or list that no path agrees on is an element of
   kind `unknown`. `Resolve` spells that part as the atom `:dynamic`, so
   a literal `:dynamic` inside a structure reads as unknown too, as it
@@ -67,8 +74,10 @@ defmodule Argus.Kernels.Arguments do
   @impl Argus.Kernel
   def requires, do: [Argus.Kernels.Reaching]
 
+  # Read through `Argus.Extractor.Identity`, whose clauses are generated
+  # from the table's facts when argus is compiled.
   @impl Argus.Kernel
-  def tables, do: []
+  def tables, do: [:row_read_api]
 
   @doc "The argument rows of a function's calls."
   @impl Argus.Kernel

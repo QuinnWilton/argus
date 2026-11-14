@@ -103,4 +103,5 @@ defmodule Argus.Rules.Arguments do
   # that a rule which comes to ask the same question reads the same
   # facts.
   include Argus.Rules.Clientlib.RaiseTables
+  include Argus.Rules.Clientlib.RowReads
 end

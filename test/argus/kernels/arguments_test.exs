@@ -78,10 +78,17 @@ defmodule Argus.Kernels.ArgumentsTest do
   end
 
   describe "the contract" do
-    test "a function-grained kernel over reaching definitions that reads no table" do
+    test "a function-grained kernel over reaching definitions that reads the row reads" do
       assert Arguments.grain() == :function
       assert Arguments.requires() == [Argus.Kernels.Reaching]
-      assert Arguments.tables() == []
+      # The one table a row of the kernel rests on, and a table of facts.
+      assert Arguments.tables() == [:row_read_api]
+
+      assert Map.has_key?(
+               Argus.Tables.rows(Argus.Rules.Clientlib.RowReads),
+               Atom.to_string(hd(Arguments.tables()))
+             )
+
       assert Code.ensure_loaded?(Arguments.relations())
     end
 

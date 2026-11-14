@@ -110,10 +110,13 @@ defmodule Argus.Schema.Arguments do
            "the key the read was asked for, as arg_term spells an atom, a number or a binary"}
         ],
         doc: """
-        A call argument that is the key matched out of a row a read found \
-        (`:ets.lookup/2`'s element 0, `:mnesia.dirty_read`'s element 1), where the read \
-        was asked for a literal: the argument is that literal, though no instruction \
-        says so.
+        A call argument that is the key matched out of a row a read found, where the \
+        read was asked for a literal: the argument is that literal, though no \
+        instruction says so. Which calls are such reads, and which element of a row \
+        is which argument, is the table `row_read_api` \
+        (`Argus.Rules.Clientlib.RowReads`: `:ets.lookup/2`'s element 0, \
+        `:mnesia.dirty_read`'s elements 0 and 1). The row is the host's verdict from \
+        that table, not a fact about the call alone.
         """
       },
       %{
