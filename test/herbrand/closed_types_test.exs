@@ -41,6 +41,19 @@ defmodule Herbrand.ClosedTypesTest do
     output out
   end
 
+  defmodule Plain do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type restart :: one_of("permanent", "transient", "temporary")
+
+    relation spec(name: symbol, restart: restart), mode: :mutable
+    input spec
+    relation out(name: symbol)
+    rule out(n), do: spec(n, "permanent")
+    output out
+  end
+
   # The base's statements and the rules a source spells, as a program.
   defp program(source) do
     name = Module.concat(__MODULE__, "Case#{System.unique_integer([:positive])}")
@@ -186,6 +199,53 @@ defmodule Herbrand.ClosedTypesTest do
 
       assert text =~ ".type restart <: symbol"
       refute text =~ "transient"
+    end
+
+    test "lowered for FlowLog the program is the one its text spells: no type lists members" do
+      program = Link.link!(Plain)
+      assert Pass.used(program) == [:closed]
+
+      lowered = Pass.lower(program, :flowlog)
+      assert :closed not in Pass.used(lowered)
+
+      # Nothing but the members is different, and what the checker held
+      # of the written program it has no more to hold of this one.
+      restore = fn statements ->
+        Enum.map(statements, fn
+          %IR.TypeDecl{} = decl -> %{decl | members: nil}
+          other -> other
+        end)
+      end
+
+      assert lowered.statements == restore.(program.statements)
+      assert errors(lowered) == []
+
+      text = lowered |> Emit.emit() |> IO.iodata_to_binary()
+      assert Herbrand.Dl.Parser.parse_string!(text).program == lowered
+
+      # The reference engine holds closed types, and is given the program as written.
+      assert Pass.lower(program, :reference) == program
+    end
+
+    test "a linked program lowered keeps each statement's module" do
+      name = Module.concat(__MODULE__, "Linked#{System.unique_integer([:positive])}")
+
+      [{module, _binary}] =
+        Code.compile_string("""
+        defmodule #{inspect(name)} do
+          use Herbrand.Rules
+          include Herbrand.ClosedTypesTest.Base
+          rule out(n), do: spec(n, "permanent")
+        end
+        """)
+
+      # Base holds a union too, which is lowered beside the closed type.
+      linked = Link.trace!(module)
+      assert :closed in Pass.used(linked.program)
+      lowered = Pass.lower(linked, [:components, :constructors])
+
+      assert length(lowered.program.statements) == length(linked.program.statements)
+      assert lowered.origins == linked.origins
     end
 
     test "an input's rows are not held to the members, and a rule reads them as strings" do

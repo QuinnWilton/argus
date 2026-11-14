@@ -17,6 +17,7 @@ defmodule Herbrand.Pass do
   | `:witness` | `Herbrand.Pass.Witness` | lattice relations of one column, joined after their fixpoint |
   | `:prefer` | `Herbrand.Pass.Prefer` | a negation in the next stratum, or of what decides a recursive one below it |
   | `:constructors` | `Herbrand.Pass.Constructors` | ids, and a relation for each constructor |
+  | `:closed` | `Herbrand.Pass.Closed` | a closed type as the subtype of `symbol` it is, its members left out |
 
   The reference engine (`Herbrand.Reference`) holds every feature: it
   evaluates each from its definition in `docs/herbrand/semantics.md`,
@@ -110,6 +111,7 @@ defmodule Herbrand.Pass do
   alias Herbrand.Link.Linked
   alias Herbrand.Link.Origins
   alias Herbrand.Pass.Bind
+  alias Herbrand.Pass.Closed
   alias Herbrand.Pass.Constructors
   alias Herbrand.Pass.Inline
   alias Herbrand.Pass.Instantiate
@@ -119,7 +121,14 @@ defmodule Herbrand.Pass do
 
   @typedoc "A feature of the language that a pass lowers."
   @type feature ::
-          :components | :bindings | :inline | :range | :witness | :prefer | :constructors
+          :components
+          | :bindings
+          | :inline
+          | :range
+          | :witness
+          | :prefer
+          | :constructors
+          | :closed
 
   @typedoc "An engine whose features are known here."
   @type engine :: :reference | :flowlog
@@ -143,7 +152,7 @@ defmodule Herbrand.Pass do
   @callback lower(IR.Program.t()) :: {IR.Program.t(), sources()}
 
   # In the order they run.
-  @passes [Instantiate, Bind, Inline, Range, Witness, Prefer, Constructors]
+  @passes [Instantiate, Bind, Inline, Range, Witness, Prefer, Constructors, Closed]
 
   # The passes that read a program with no component in it.
   @flat [Inline, Range]
@@ -153,7 +162,16 @@ defmodule Herbrand.Pass do
   @flat_separator "__"
 
   @engines %{
-    reference: [:components, :bindings, :inline, :range, :witness, :prefer, :constructors],
+    reference: [
+      :components,
+      :bindings,
+      :inline,
+      :range,
+      :witness,
+      :prefer,
+      :constructors,
+      :closed
+    ],
     flowlog: [:components]
   }
 

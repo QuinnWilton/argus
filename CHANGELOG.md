@@ -31,9 +31,10 @@ which a change appeared; older names and APIs may have changed since then.
   names the nearest one: `H150`, in an atom, a head, a fact, a term, a
   record, under a cast to the type, or compared with a value of it. `H151`
   is a closed type that is not declared whole. Nothing changes after the
-  check: the type is a subtype to every pass and `.type restart <: symbol`
-  in FlowLog's text, so no row changes, and an input's rows are not held to
-  the members. A plain `symbol` variable reaches a column of the type
+  check: lowered for FlowLog the type is declared without its members
+  (`Herbrand.Pass.Closed`, feature `:closed`), which is `.type restart <:
+  symbol` in the text, so the lowered program is the one its text spells, no
+  row changes, and an input's rows are not held to the members. A plain `symbol` variable reaches a column of the type
   through `as`, as for any subtype.
 - A positive atom of a rule's body takes a record pattern where its relation
   holds a record: `decides_write(row: {table, _, key})`, nested too. It is
