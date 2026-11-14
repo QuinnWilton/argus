@@ -364,6 +364,26 @@ defmodule Herbrand.Dl.PrinterTest do
              """
     end
 
+    test "a bit operation is a call of two values, by FlowLog's word for it" do
+      source =
+        @declarations <>
+          """
+          .decl bits(x: number, y: number)
+          bits(a band 15 bor 1, (a bxor b) bshl 2) :- bits(a, b), a bshr 1 != b bshru 1.
+          """
+
+      printed = printed(source)
+
+      assert printed.source =~ """
+               rule bits(bor(band(a, 15), 1), bshl(bxor(a, b), 2)) do
+                 bits(a, b)
+                 bshr(a, 1) != bshru(b, 1)
+               end
+             """
+
+      assert_faithful(printed, source)
+    end
+
     test "concatenation nests to the right bare and to the left in parentheses" do
       assert rules("""
              out(cat("p", cat(a, b)), cat(cat(a, "-"), to_string(b))) :- edge(a, b).

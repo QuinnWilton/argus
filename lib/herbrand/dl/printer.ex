@@ -119,6 +119,9 @@ defmodule Herbrand.Dl.Printer do
   # Binding strength of the value operators, as Elixir groups them.
   @operators %{add: {"+", 2}, sub: {"-", 2}, mul: {"*", 3}}
 
+  # The value operators a rule module writes as a call of two values.
+  @bit_operators [:band, :bor, :bxor, :bshl, :bshr, :bshru]
+
   @typedoc "A file's atoms resolved: by statement id, then by reference, the relation's field names."
   @type declarations :: %{IR.id() => %{String.t() => [String.t()]}}
 
@@ -1044,6 +1047,13 @@ defmodule Herbrand.Dl.Printer do
     ]
 
     grouped(text, strength, floor)
+  end
+
+  # A bit operation is a function of two values in a rule module, by
+  # FlowLog's own word for it (`Herbrand.Rules`, "Expressions").
+  defp expr(%IR.BinOp{op: op, left: left, right: right}, _floor, ctx, line)
+       when op in @bit_operators do
+    [Atom.to_string(op), "(", expr(left, 0, ctx, line), ", ", expr(right, 0, ctx, line), ")"]
   end
 
   defp expr(%IR.Aggregate{op: :count, target: nil, body: [%IR.Atom{} = atom]}, _floor, ctx, line),

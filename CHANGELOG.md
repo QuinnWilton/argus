@@ -5,6 +5,10 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `Herbrand.Dl.Printer` writes a bit operation as a rule module spells one
+  (`band(a, 15)`, `bor`, `bxor`, `bshl`, `bshr`, `bshru`), where it refused a
+  file that held one ("no spelling for this BinOp"). A lowered program that
+  computes ids with them prints back as rule modules.
 - Union values can travel from a producer through fact files and the stage
   graph. Nothing argus ships hands one: no relation of `Argus.Schema` has a
   column of a union type, and no fact, row or finding moved. The design is
