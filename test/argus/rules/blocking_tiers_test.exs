@@ -1,0 +1,58 @@
+defmodule Argus.Rules.BlockingTiersTest do
+  @moduledoc """
+  `call_cycle_path`, a preference by witness and module whose first
+  tier marks an edge found through a message tag, and fires on no saved
+  fact set: both tiers on the reference engine, each in a group of its
+  own.
+
+  The program is the analysis with the relations the tiers read given
+  rows directly, from inputs of the test's own.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Argus.Test.Idioms
+
+  defmodule Seeded do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Argus.Rules.Analyses.Blocking
+
+    relation given_edge(from_mod: symbol, to_mod: symbol, witness: func_id), mode: :mutable
+    input given_edge
+    relation given_tag(witness: func_id, to_mod: symbol), mode: :mutable
+    input given_tag
+    relation given_site(witness: func_id, to_mod: symbol, site: instr_id), mode: :mutable
+    input given_site
+
+    rule ring_edge(a: "A", b: "B", from_mod: from, to_mod: to, witness: w) do
+      given_edge(from, to, w)
+    end
+
+    rule reaches_tag_dependency(w, to), do: given_tag(w, to)
+    rule sync_site_or_empty(w, to, site), do: given_site(w, to, site)
+  end
+
+  test "an edge of a cycle is by tag where the witness reaches the module through one, and static otherwise" do
+    rows =
+      Idioms.solve(Seeded, %{
+        "given_edge" => [
+          [from_mod: "A", to_mod: "B", witness: "A:ask/0"],
+          [from_mod: "B", to_mod: "A", witness: "B:ask/0"]
+        ],
+        "given_tag" => [[witness: "A:ask/0", to_mod: "B"]],
+        "given_site" => [
+          [witness: "A:ask/0", to_mod: "B", site: "A:ask/0#3"],
+          [witness: "B:ask/0", to_mod: "A", site: "B:ask/0#5"]
+        ]
+      })
+
+    # One row a witness and module: the tag tier's where a tag
+    # attributes the call, with no static row beside it.
+    assert rows["call_cycle_path"] == [
+             ["A", "B", "A", "B", "A:ask/0", "tag", "A:ask/0#3"],
+             ["A", "B", "B", "A", "B:ask/0", "static", "B:ask/0#5"]
+           ]
+  end
+end
