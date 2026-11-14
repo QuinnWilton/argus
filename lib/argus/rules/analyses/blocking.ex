@@ -50,14 +50,14 @@ defmodule Argus.Rules.Analyses.Blocking do
              downstream_ms: int64,
              peer: symbol,
              permille: number,
-             site: instr_id
+             site: where
            )
 
   output call_chain
 
   relation unbounded_wait(
              func: symbol,
-             site: instr_id,
+             site: where,
              kind: symbol,
              api: symbol,
              detail: symbol,
@@ -80,13 +80,13 @@ defmodule Argus.Rules.Analyses.Blocking do
              inferred: symbol,
              caller_ms: int64,
              downstream_ms: int64,
-             site: instr_id
+             site: where
            ),
            prefer: [by: [:from, :to, :kind]]
 
   relation wait_found(
              func: symbol,
-             site: instr_id,
+             site: where,
              kind: symbol,
              api: symbol,
              detail: symbol,
@@ -223,22 +223,22 @@ defmodule Argus.Rules.Analyses.Blocking do
   Call chains containing a hop inferred from tag attribution. These inferred hops are
   weaker evidence than directly resolved calls.
   """
-  relation handler_inferred(h: func_id, site: instr_id, to: symbol)
+  relation handler_inferred(h: func_id, site: where, to: symbol)
 
-  rule handler_inferred(h, id, to) do
+  rule handler_inferred(h, {:at, id}, to) do
     handle_call_function(func: h)
     tag_attributed_call(id: id, func: h, mod: to)
   end
 
   # Direct call instructions run on h's stack. Site-less closure/fun edges do too unless
   # `runs_elsewhere` identifies detached or deferred execution.
-  rule handler_inferred(h, id, to) do
+  rule handler_inferred(h, {:at, id}, to) do
     handle_call_function(func: h)
     call_instr(h, g, id)
     reaches_tag_dependency(g, to)
   end
 
-  rule handler_inferred(h, "", to) do
+  rule handler_inferred(h, {:nowhere}, to) do
     handle_call_function(func: h)
     call_edge(h, g)
     not call_instr(func: h, callee: g)
@@ -296,9 +296,9 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule chain_site(from: from, to: to, depth: d, index: i, site: id) do
     nested_call_chain(from, to, d)
     handle_call_function(from, h)
-    site_request(func: h, site: id, mod: mid, tag: request)
+    site_request(func: h, site: {:at, id}, mod: mid, tag: request)
     instr_at(id: id, index: i)
-    site_clause(h, id, clause)
+    site_clause(h, {:at, id}, clause)
     request_chain(from: from, clause: clause, to: to, depth: d)
     enters_clause(mid, request, mid_clause)
     not chain_cycle_clause(mid, mid_clause)
@@ -310,10 +310,10 @@ defmodule Argus.Rules.Analyses.Blocking do
   Anchor a chain at the call instruction that starts it. If the first edge has no
   instruction, such as a passed closure, anchor at the function.
   """
-  relation chain_at(from: symbol, to: symbol, site: instr_id), prefer: [by: [:from, :to]]
+  relation chain_at(from: symbol, to: symbol, site: where), prefer: [by: [:from, :to]]
 
-  rule chain_at(from, to, id), do: chain_site(from: from, to: to, site: id)
-  rule chain_at(from, to, ""), tier: 1, do: nested_call_chain(from: from, to: to)
+  rule chain_at(from, to, {:at, id}), do: chain_site(from: from, to: to, site: id)
+  rule chain_at(from, to, {:nowhere}), tier: 1, do: nested_call_chain(from: from, to: to)
 
   # Each chain at its first call, "tag" when a hop on it exists only by
   # tag attribution, "static" otherwise: the second tier of the chain's
@@ -395,8 +395,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule cast_call_site(mod, to, id) do
     blocking_cast_handler(mod, h, to)
-    site_request(func: h, site: id, mod: to)
-    id != ""
+    site_request(func: h, site: {:at, id}, mod: to)
   end
 
   @doc """
@@ -404,10 +403,10 @@ defmodule Argus.Rules.Analyses.Blocking do
   handed on makes has no site of its own, and is anchored at the handler, the site
   empty.
   """
-  relation cast_at(mod: symbol, to: symbol, site: instr_id), prefer: [by: [:mod, :to]]
+  relation cast_at(mod: symbol, to: symbol, site: where), prefer: [by: [:mod, :to]]
 
-  rule cast_at(mod, to, id), do: cast_call_site(mod, to, id)
-  rule cast_at(mod, to, ""), tier: 1, do: blocking_cast_handler(mod: mod, to: to)
+  rule cast_at(mod, to, {:at, id}), do: cast_call_site(mod, to, id)
+  rule cast_at(mod, to, {:nowhere}), tier: 1, do: blocking_cast_handler(mod: mod, to: to)
 
   rule chain_found(
          from: mod,
@@ -553,14 +552,14 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "A handler's timed wait at each of its sites, or once with an empty site when it has none."
-  relation timed_wait(mod: symbol, target: symbol, ms: int64, site: instr_id),
+  relation timed_wait(mod: symbol, target: symbol, ms: int64, site: where),
     prefer: [by: [:mod, :target, :ms]]
 
-  rule timed_wait(mod: mod, target: t, ms: ms, site: id) do
+  rule timed_wait(mod: mod, target: t, ms: ms, site: {:at, id}) do
     timed_wait_site(mod: mod, target: t, ms: ms, site: id)
   end
 
-  rule timed_wait(mod: mod, target: t, ms: ms, site: ""), tier: 1 do
+  rule timed_wait(mod: mod, target: t, ms: ms, site: {:nowhere}), tier: 1 do
     handle_call_waits_on(mod, t, ms)
   end
 
@@ -646,8 +645,8 @@ defmodule Argus.Rules.Analyses.Blocking do
              witness_a: func_id,
              witness_b: func_id,
              phase: symbol,
-             site_a: instr_id,
-             site_b: instr_id
+             site_a: where,
+             site_b: where
            )
 
   output call_cycle
@@ -879,8 +878,8 @@ defmodule Argus.Rules.Analyses.Blocking do
          witness_a: func,
          witness_b: func,
          phase: "self",
-         site_a: call,
-         site_b: call
+         site_a: {:at, call},
+         site_b: {:at, call}
        ) do
     call_to_self(func, call)
     function_def(func: func, mod: m)
@@ -890,19 +889,19 @@ defmodule Argus.Rules.Analyses.Blocking do
   The witness's own call or call into the target's client API. Empty when another
   callee makes the dependency and no site in the witness identifies it.
   """
-  relation sync_site_or_empty(func: func_id, mod: symbol, site: instr_id),
+  relation sync_site_or_empty(func: func_id, mod: symbol, site: where),
     prefer: [by: [:func, :mod]]
 
-  rule sync_site_or_empty(f, m, id), do: sync_site(f, m, id)
+  rule sync_site_or_empty(f, m, {:at, id}), do: sync_site(f, m, id)
 
   # With no such site, each call of the witness into the other module.
-  rule sync_site_or_empty(f, m, id), tier: 1 do
+  rule sync_site_or_empty(f, m, {:at, id}), tier: 1 do
     module_sync_dependency(to_mod: m, witness: f)
     call_instr(f, g, id)
     function_def(func: g, mod: m)
   end
 
-  rule sync_site_or_empty(f, m, ""), tier: 2 do
+  rule sync_site_or_empty(f, m, {:nowhere}), tier: 2 do
     module_sync_dependency(to_mod: m, witness: f)
   end
 
@@ -918,7 +917,7 @@ defmodule Argus.Rules.Analyses.Blocking do
              to_mod: symbol,
              witness: func_id,
              how: symbol,
-             site: instr_id
+             site: where
            ),
            prefer: [by: [:witness, :to_mod]]
 
@@ -1554,7 +1553,14 @@ defmodule Argus.Rules.Analyses.Blocking do
     not receive_during_init(site)
   end
 
-  rule wait_found(func: func, site: site, kind: "socket", api: api, detail: server, nodes: "") do
+  rule wait_found(
+         func: func,
+         site: {:at, site},
+         kind: "socket",
+         api: api,
+         detail: server,
+         nodes: ""
+       ) do
     socket_wait_in_callback(site: site, func: func, api: api, server: server)
   end
 
@@ -1640,12 +1646,19 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # One row per RPC instruction `call`; findings deduplicate by (func, variant). `detail`
   # is "caller" for a forwarded :infinity timeout, otherwise empty.
-  rule wait_found(func: func, site: call, kind: "rpc", api: variant, detail: "", nodes: "") do
+  rule wait_found(func: func, site: {:at, call}, kind: "rpc", api: variant, detail: "", nodes: "") do
     rpc_without_timeout(func, call, variant)
     rpc_call(id: call, timeout: -1)
   end
 
-  rule wait_found(func: func, site: call, kind: "rpc", api: variant, detail: "caller", nodes: "") do
+  rule wait_found(
+         func: func,
+         site: {:at, call},
+         kind: "rpc",
+         api: variant,
+         detail: "caller",
+         nodes: ""
+       ) do
     rpc_without_timeout(func, call, variant)
     rpc_infinity_caller(func: func, call: call)
   end
@@ -2039,7 +2052,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   # `rpc_without_timeout` still reports unbounded RPC sites.
   rule wait_found(
          func: func,
-         site: call,
+         site: {:at, call},
          kind: "rpc_in_callback",
          api: variant,
          detail: "",
@@ -2098,12 +2111,26 @@ defmodule Argus.Rules.Analyses.Blocking do
   # A global lock site with retry count and node scope. Cluster scope can stall on
   # partitions; local scope waits only on local holders. Builders deduplicate by
   # function, operation, retries, and nodes.
-  rule wait_found(func: func, site: lock, kind: "global", api: op, detail: retries, nodes: nodes) do
+  rule wait_found(
+         func: func,
+         site: {:at, lock},
+         kind: "global",
+         api: op,
+         detail: retries,
+         nodes: nodes
+       ) do
     unbounded_lock_wait(func, lock)
     global_operation(id: lock, func: func, operation: op, retries: retries, nodes: nodes)
   end
 
-  rule wait_found(func: func, site: lock, kind: "global", api: op, detail: retries, nodes: nodes) do
+  rule wait_found(
+         func: func,
+         site: {:at, lock},
+         kind: "global",
+         api: op,
+         detail: retries,
+         nodes: nodes
+       ) do
     bounded_lock_wait(func, lock)
     global_operation(id: lock, func: func, operation: op, retries: retries, nodes: nodes)
   end

@@ -55,7 +55,7 @@ defmodule Argus.Findings.Rows do
     rows
     |> Enum.group_by(row_key(relation))
     |> Enum.map(fn {_key, group} -> representative(relation, group) end)
-    |> Enum.sort()
+    |> sort()
   end
 
   def dedupe(_relation, rows), do: rows
@@ -94,17 +94,35 @@ defmodule Argus.Findings.Rows do
 
   defp representative(%{earliest: column} = relation, group) do
     at = position(relation, column)
-    Enum.min_by(group, fn row -> {instr_rank(Enum.at(row, at)), row} end)
+    Enum.min_by(group, fn row -> {instr_rank(Enum.at(row, at)), spelled(row)} end)
   end
 
-  defp representative(_relation, group), do: Enum.min(group)
+  defp representative(_relation, group), do: Enum.min_by(group, &spelled/1)
 
-  defp instr_rank(id) do
+  @doc """
+  Rows in the order findings are built in: by their columns as text. A
+  column that holds a value orders as the text it stood for before it
+  was one (`{:nowhere}` as `""`), so a row's place does not move with
+  the type of its columns.
+
+      iex> Argus.Findings.Rows.sort([["M", {:at, "M:f/1#2"}], ["M", {:nowhere}], ["A", "x"]])
+      [["A", "x"], ["M", {:nowhere}], ["M", {:at, "M:f/1#2"}]]
+  """
+  @spec sort([[term()]]) :: [[term()]]
+  def sort(rows) when is_list(rows), do: Enum.sort_by(rows, &spelled/1)
+
+  defp spelled(row), do: Enum.map(row, &text/1)
+
+  defp instr_rank({:at, id}), do: instr_rank(id)
+
+  defp instr_rank(id) when is_binary(id) do
     case Scope.fetch(id) do
       {:ok, %InstrId{idx: idx}} -> {0, idx}
       :error -> {1, 0}
     end
   end
+
+  defp instr_rank(none) when none in [{:nowhere}, {:somewhere}], do: {1, 0}
 
   @doc """
   The position of `column` among a relation's fields. A column the
@@ -129,6 +147,16 @@ defmodule Argus.Findings.Rows do
   def raw_columns(relation, row) do
     relation.fields
     |> Enum.zip(row)
-    |> Enum.map_join(", ", fn {{name, _kind, _doc}, value} -> "#{name}=#{value}" end)
+    |> Enum.map_join(", ", fn {{name, _kind, _doc}, value} -> "#{name}=#{text(value)}" end)
   end
+
+  # A column as text, for the generic rendering and for order: text as it
+  # is, a `where` as the instruction's ID or the word the column held
+  # before it was a value, any other value as its constructor's term.
+  defp text(value) when is_binary(value), do: value
+  defp text({:at, id}) when is_binary(id), do: id
+  defp text({:nowhere}), do: ""
+  defp text({:somewhere}), do: "dynamic"
+  defp text(value) when is_tuple(value), do: Argus.Values.spell(value)
+  defp text(other), do: other
 end

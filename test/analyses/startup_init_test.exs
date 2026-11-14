@@ -49,7 +49,7 @@ defmodule Argus.Analyses.StartupInitTest do
       assert {:ok, results} =
                Memo.analyze([Argus.Test.Fixtures.StartsChildrenInInit], :startup)
 
-      assert [[mod, "Argus.Test.Fixtures.PoolSup", site, "DynamicSupervisor.start_child"]] =
+      assert [[mod, "Argus.Test.Fixtures.PoolSup", {:at, site}, "DynamicSupervisor.start_child"]] =
                Rows.where(results, :startup, "blocks_on_peer",
                  kind: "sup",
                  drop: [:phase, :kind, :ordering, :supervisor]
@@ -72,7 +72,7 @@ defmodule Argus.Analyses.StartupInitTest do
       assert {:ok, results} =
                Memo.analyze([Argus.Test.Fixtures.StartupCalledCapture], :startup)
 
-      assert [[mod, "dynamic", site, "DynamicSupervisor.start_child"]] =
+      assert [[mod, "dynamic", {:at, site}, "DynamicSupervisor.start_child"]] =
                Rows.where(results, :startup, "blocks_on_peer",
                  kind: "sup",
                  drop: [:phase, :kind, :ordering, :supervisor]
@@ -117,7 +117,7 @@ defmodule Argus.Analyses.StartupInitTest do
              end)
 
       # ...and the blocking handler is what makes it a finding anyway.
-      assert [[mod, dep, op_site, handler]] = blocking_servers(results)
+      assert [[mod, dep, {:at, op_site}, handler]] = blocking_servers(results)
       assert mod == "Argus.Test.Fixtures.WatchedPool"
       assert dep == "Argus.Test.Fixtures.BlockingWatcher"
       assert handler =~ "BlockingWatcher:handle_info/2"
@@ -137,7 +137,7 @@ defmodule Argus.Analyses.StartupInitTest do
 
       # The handler calls WorkerA with the default timeout and WorkerB
       # with :infinity; only the second call blocks it.
-      assert [[_mod, _dep, op_site, _handler]] = blocking_servers(results)
+      assert [[_mod, _dep, {:at, op_site}, _handler]] = blocking_servers(results)
 
       [call_b] =
         for [id, _, "Argus.Test.Fixtures.WorkerB", "-1"] <- sync_call_sites(modules), do: id
@@ -155,7 +155,7 @@ defmodule Argus.Analyses.StartupInitTest do
 
       assert {:ok, results} = Memo.analyze(modules, :startup)
 
-      assert [[mod, dep, op_site, _handler]] = blocking_servers(results)
+      assert [[mod, dep, {:at, op_site}, _handler]] = blocking_servers(results)
       assert mod == "Argus.Test.Fixtures.StatemCallWatchedPool"
       assert dep == "Argus.Test.Fixtures.StatemCallWatcher"
 

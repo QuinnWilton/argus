@@ -58,7 +58,7 @@ defmodule Argus.Facts.DiffValuesTest do
       # or gained.
       assert result.one_sided == {[], []}
       assert Diff.lost(result) == []
-      assert "target__at__given" in result.given
+      assert "target__aimed__given" in result.given
 
       assert Enum.any?(Diff.render(result, a, b), &(&1 =~ "given relation(s) read"))
     end
@@ -71,7 +71,7 @@ defmodule Argus.Facts.DiffValuesTest do
 
     # The value is shown as it is spelled by default.
     [%{first: {_text, [[_caller, spelled] | _]}} | _] = result.differing
-    assert spelled =~ ~r/^at\(".*", (known|erlang)\(/
+    assert spelled =~ ~r/^aimed\(".*", (known|erlang)\(/
   end
 
   test "ids under another salt are the same values", %{tmp_dir: dir} = ctx do
@@ -137,11 +137,11 @@ defmodule Argus.Facts.DiffValuesTest do
   end
 
   test "an id whose given row is gone, or stands for two values, is an error naming it", ctx do
-    [first | _] = lines(ctx.values, :target__at__given)
+    [first | _] = lines(ctx.values, :target__aimed__given)
     [id | _] = String.split(first, "\t")
 
     seeded =
-      seeded(ctx.values, "values-lost", :target__at__given, fn lines ->
+      seeded(ctx.values, "values-lost", :target__aimed__given, fn lines ->
         Enum.reject(lines, &String.starts_with?(&1, id <> "\t"))
       end)
 
@@ -149,7 +149,7 @@ defmodule Argus.Facts.DiffValuesTest do
     assert why =~ "the id #{id} of the type target has no given row"
 
     seeded =
-      seeded(ctx.values, "values-twice", :target__nowhere__given, fn lines ->
+      seeded(ctx.values, "values-twice", :target__idle__given, fn lines ->
         [id <> "\tSeeded:f/0#0\t1" | lines]
       end)
 
@@ -168,8 +168,8 @@ defmodule Argus.Facts.DiffValuesTest do
 
     %{
       target: fn
-        {:at, site, c} -> ["at", site | callee.(c)]
-        {:nowhere} -> ["nowhere", "", "", "", "", ""]
+        {:aimed, site, c} -> ["at", site | callee.(c)]
+        {:idle} -> ["nowhere", "", "", "", "", ""]
       end,
       callee: callee
     }

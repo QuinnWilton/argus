@@ -71,14 +71,14 @@ defmodule Argus.Rules.Clientlib.RestartState do
   rule once_request(a: a, b: b, kind: "call", tag: tag, func: h) do
     once_phase_site(a, h, id)
     child_subtree(mod: a)
-    sync_request_at(func: h, site: id, mod: b, tag: tag)
+    sync_request_at(func: h, site: {:at, id}, mod: b, tag: tag)
     a != b
   end
 
   rule once_request(a: a, b: b, kind: "cast", tag: tag, func: h) do
     once_phase_site(a, h, id)
     child_subtree(mod: a)
-    async_request_at(func: h, site: id, mod: b, tag: tag)
+    async_request_at(func: h, site: {:at, id}, mod: b, tag: tag)
     a != b
   end
 

@@ -246,7 +246,7 @@ defmodule Argus.FlowLog.ValuesTest do
       assert handed["hop__direct__given"] == "hop__direct"
       assert handed["callee__erlang__given"] == "callee__erlang"
       # The stage's outputs hold no `target`: it reads one and hands none on.
-      refute is_map_key(handed, "target__at__given")
+      refute is_map_key(handed, "target__aimed__given")
     end
 
     test "another salt, another width and another declaration are refused" do

@@ -40,7 +40,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation task_result_defect(func: func_id, site: instr_id, kind: symbol)
   output task_result_defect
 
-  relation reply_defect(mod: symbol, func: func_id, site: instr_id, kind: symbol, tag: symbol)
+  relation reply_defect(mod: symbol, func: func_id, site: where, kind: symbol, tag: symbol)
   output reply_defect
 
   # Cancelled timers with stale messages
@@ -1875,7 +1875,13 @@ defmodule Argus.Rules.Analyses.Mailbox do
     not open_to_request(handler, kind, request)
   end
 
-  rule reply_defect(mod: mod, func: sender, site: "", kind: "unhandled_" <> kind, tag: tag) do
+  rule reply_defect(
+         mod: mod,
+         func: sender,
+         site: {:nowhere},
+         kind: "unhandled_" <> kind,
+         tag: tag
+       ) do
     unhandled_own_request(request, kind, tag)
     call_tag(id: request, caller: sender, kind: kind, tag: tag)
     function_def(func: sender, mod: mod)
@@ -2064,7 +2070,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     callback_drops_from(return, func)
   end
 
-  rule reply_defect(mod: mod, func: func, site: return, kind: "dropped_from", tag: "") do
+  rule reply_defect(mod: mod, func: func, site: {:at, return}, kind: "dropped_from", tag: "") do
     unsendable_reply(func, return)
     defers_reply(mod, func, return)
   end
@@ -2133,7 +2139,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # Find call clauses whose returns neither reply, postpone, nor retain from. The default
   # infinity call timeout can leave callers waiting indefinitely. A state whose every
   # enter call stops the machine handles no call.
-  rule reply_defect(mod: mod, func: func, site: site, kind: "statem_unreplied", tag: tag) do
+  rule reply_defect(mod: mod, func: func, site: {:at, site}, kind: "statem_unreplied", tag: tag) do
     statem_call_unreplied(mod: mod, func: func, site: site, tag: tag)
     not statem_enter_stops(mod, func)
   end

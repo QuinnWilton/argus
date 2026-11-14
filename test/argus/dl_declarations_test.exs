@@ -95,7 +95,7 @@ defmodule Argus.DlDeclarationsTest do
       module = Rules.targets()[:types]
 
       unions = for %{name: name} <- Schema.types(), do: [".type #{name} <: uint64"]
-      assert unions == [[".type source <: uint64"]]
+      assert unions == [[".type source <: uint64"], [".type where <: uint64"]]
       schema_types = types.(Schema.datalog_types()) ++ unions
 
       assert [_ | _] = types.(Schema.datalog_types())

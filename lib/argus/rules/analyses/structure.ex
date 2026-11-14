@@ -107,7 +107,7 @@ defmodule Argus.Rules.Analyses.Structure do
   relation consumer_supervisor_permanent_child(
              supervisor: symbol,
              child: symbol,
-             supervisor_site: symbol
+             supervisor_site: where
            )
 
   output consumer_supervisor_permanent_child

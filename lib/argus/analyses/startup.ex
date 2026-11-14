@@ -86,9 +86,9 @@ defmodule Argus.Analyses.Startup do
            "call | cast | window_call | sup | blocking_server | parent | global | global_assumed | global_bounded | remote"},
           {:ordering, :symbol, "later | earlier | parent | unknown, or empty"},
           {:supervisor, :symbol, "the supervisor placing both, when the ordering is known"},
-          {:site, :symbol,
+          {:site, {:value, :where},
            "the tree definition for init/1's later sibling, else the call site (for a " <>
-             "continue, the call in handle_continue/2 on the way to the wait, or empty)"},
+             "continue, the call in handle_continue/2 on the way to the wait, or `nowhere()`)"},
           {:detail, :symbol,
            "conditional | unconditional for a call, api.op for sup, the handler for blocking_server, the op for global and remote"}
         ],
@@ -117,8 +117,8 @@ defmodule Argus.Analyses.Startup do
           {:kind, :symbol, "recv | receive | down | enter_loop | connect"},
           {:api, :symbol,
            "the receiving function, the function entering the loop, or the connect call"},
-          {:site, :symbol,
-           "the socket recv or the receive, when the instruction is known; else empty"},
+          {:site, {:value, :where},
+           "the socket recv or the receive, when the instruction is known; else `nowhere()`"},
           {:peer, :symbol,
            "for receive and down, 'local' when a prior is sure what the receive waits on " <>
              "answers from inside the node; else empty"},
@@ -144,8 +144,8 @@ defmodule Argus.Analyses.Startup do
         fields: [
           {:mod, :symbol, "module whose init/1 reaches the receive"},
           {:api, :symbol, "the receiving function"},
-          {:call, :symbol,
-           "the call in init/1 that starts its path there, else empty (init/1 receives itself)"}
+          {:call, {:value, :where},
+           "the call in init/1 that starts its path there, else `nowhere()` (init/1 receives itself)"}
         ],
         key: [:mod, :api],
         earliest: :call,
@@ -157,7 +157,8 @@ defmodule Argus.Analyses.Startup do
         fields: [
           {:init, :symbol, "the init/1 that reaches the lock"},
           {:lock, :symbol, "the :global call, in a helper"},
-          {:call, :symbol, "the call in init/1 that starts its path there, else empty"}
+          {:call, {:value, :where},
+           "the call in init/1 that starts its path there, else `nowhere()`"}
         ],
         key: [:init, :lock],
         earliest: :call,
@@ -169,7 +170,7 @@ defmodule Argus.Analyses.Startup do
         fields: [
           {:mod, :symbol, "the module"},
           {:kind, :symbol, "init_timeout | continue_catch"},
-          {:site, :symbol, "the init return, for init_timeout"},
+          {:site, {:value, :where}, "the init return, for init_timeout"},
           {:detail, :symbol, "the timeout in ms, or the supervisor for continue_catch"}
         ],
         key: [:mod, :kind, :site, :detail],
@@ -181,7 +182,7 @@ defmodule Argus.Analyses.Startup do
           {:func, :symbol, "function that started the tree"},
           {:site, :symbol, "the call after Supervisor.start_link"},
           {:callee, :symbol, "what the call reaches that writes shared state"},
-          {:start, :symbol, "the Supervisor.start_link call, else empty"}
+          {:start, {:value, :where}, "the Supervisor.start_link call, else `nowhere()`"}
         ],
         key: [:func, :site],
         doc: "Shared state written after Supervisor.start_link returned."
@@ -484,7 +485,7 @@ defmodule Argus.Analyses.Startup do
         "#{callee} is alive when the call lands is a boot-time race — it " <>
         "works on the fast machine and fails in CI.",
       at:
-        if(site == "",
+        if(site == {:nowhere},
           do: Findings.at_mfa(caller, :handle_continue, 2),
           else: Findings.at_site(site, caller)
         ),
@@ -512,7 +513,7 @@ defmodule Argus.Analyses.Startup do
         "its mailbox. The worker blocks until the rest of the child list is " <>
         "up — and if any later child waits on #{worker}, startup deadlocks.",
       at:
-        if(site == "",
+        if(site == {:nowhere},
           do: Findings.at_mfa(worker, :handle_continue, 2),
           else: Findings.at_site(site, worker)
         ),
@@ -654,7 +655,7 @@ defmodule Argus.Analyses.Startup do
       "Distributed operation in init/1",
       "#{func} performs #{op} during init, while the supervisor's start " <>
         "sequence waits. A slow or partitioned peer stalls local startup.",
-      at: Findings.at_instr(site),
+      at: Findings.at_where(site),
       at_label: "remote operation during init/1",
       help: ["defer remote work to handle_continue/2 so the tree boots without the network"]
     )
@@ -671,7 +672,7 @@ defmodule Argus.Analyses.Startup do
       at: Findings.at_site_in_func(site, func),
       at_label: "the tree is already running here",
       related:
-        if(start == "",
+        if(start == {:nowhere},
           do: [],
           else: [Findings.related("the tree starts here", Findings.at_site_in_func(start, func))]
         ),
@@ -700,7 +701,7 @@ defmodule Argus.Analyses.Startup do
   # call instruction. A lock in init/1 itself has no row: the anchor
   # already says so.
   @impl true
-  def evidence(:init_lock_path, [init, _lock, ""]) do
+  def evidence(:init_lock_path, [init, _lock, {:nowhere}]) do
     Findings.related("init/1 reaches it from here", Findings.at_func(init))
   end
 
@@ -708,7 +709,7 @@ defmodule Argus.Analyses.Startup do
     Findings.related("init/1 reaches it from here", Findings.at_site_in_func(call, init))
   end
 
-  def evidence(:init_reaches_receive, [mod, _api, ""]) do
+  def evidence(:init_reaches_receive, [mod, _api, {:nowhere}]) do
     Findings.related("reached from #{mod}.init/1", Findings.at_mfa(mod, :init, 1))
   end
 

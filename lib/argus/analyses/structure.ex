@@ -77,7 +77,7 @@ defmodule Argus.Analyses.Structure do
         fields: [
           {:supervisor, :symbol, "the ConsumerSupervisor"},
           {:child, :symbol, "the child template module"},
-          {:supervisor_site, :symbol, "where the template is declared"}
+          {:supervisor_site, {:value, :where}, "where the template is declared"}
         ],
         doc: "A ConsumerSupervisor child template with restart :permanent."
       },

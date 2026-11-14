@@ -1994,7 +1994,7 @@ defmodule Argus.Rules.Layer2 do
   input supervisor_max_children
 
   @doc "Anchor site of a supervisor's tree definition — positional."
-  relation supervisor_site(mod: symbol, site: symbol), mode: :mutable
+  relation supervisor_site(mod: symbol, site: where), mode: :mutable
   input supervisor_site
 
   @doc """

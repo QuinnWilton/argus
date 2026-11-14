@@ -19,10 +19,11 @@ defmodule Argus.Extractors.Supervision do
 
   ## Emitted facts
 
-  - `supervisor(mod, strategy, site)` — module is a supervisor with given
-    strategy; `site` is the instruction ID of the call (or literal) that
-    defines the tree — the strategy line — or `"dynamic"` when no such
-    instruction was found
+  - `supervisor(mod, strategy)` — module is a supervisor with given
+    strategy
+  - `supervisor_site(mod, site)` — the call (or literal) that defines the
+    tree, the strategy line, as a `where`: `{:at, id}`, or `{:somewhere}`
+    when no such instruction was found
   - `child_spec_restart(mod, restart)` — the restart the module's own
     child_spec/1 declares
   - `child_spec_type(mod, type)` — the type the module's own child_spec/1
@@ -729,7 +730,7 @@ defmodule Argus.Extractors.Supervision do
           :missing
         )
         |> add_fact(:supervisor, [mod_str, "unknown"])
-        |> add_fact(:supervisor_site, [mod_str, "dynamic"])
+        |> add_fact(:supervisor_site, [mod_str, {:somewhere}])
 
       instrs ->
         extract_from_instructions(%{}, mod_str, "init/1", instrs, module_data.functions)
@@ -751,7 +752,7 @@ defmodule Argus.Extractors.Supervision do
   defp extract_dynamic_supervisor(mod_str, module_data) do
     {strategy, site, max_children} =
       case find_function(module_data.functions, :init, 1) do
-        nil -> {:one_for_one, "dynamic", nil}
+        nil -> {:one_for_one, {:somewhere}, nil}
         instrs -> detect_dynamic_strategy(mod_str, instrs, module_data.functions)
       end
 
@@ -876,10 +877,10 @@ defmodule Argus.Extractors.Supervision do
 
     case strategy_idx do
       {strategy, idx, max_children} ->
-        {strategy, InstrId.mint(InstrId.func_id(mod_str, "init/1"), idx), max_children}
+        {strategy, {:at, InstrId.mint(InstrId.func_id(mod_str, "init/1"), idx)}, max_children}
 
       nil ->
-        {:one_for_one, "dynamic", nil}
+        {:one_for_one, {:somewhere}, nil}
     end
   end
 
@@ -1728,8 +1729,11 @@ defmodule Argus.Extractors.Supervision do
   # helpers, and this scan all number the same raw instruction list.
   defp detect_strategy(mod_str, func_label, instrs) do
     case detect_strategy_call(instrs) || detect_strategy_literal(instrs) do
-      {strategy, idx} -> {strategy, InstrId.mint(InstrId.func_id(mod_str, func_label), idx)}
-      nil -> {:unknown, "dynamic"}
+      {strategy, idx} ->
+        {strategy, {:at, InstrId.mint(InstrId.func_id(mod_str, func_label), idx)}}
+
+      nil ->
+        {:unknown, {:somewhere}}
     end
   end
 

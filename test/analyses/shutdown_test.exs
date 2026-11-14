@@ -90,7 +90,7 @@ defmodule Argus.Analyses.ShutdownTest do
         |> rows("terminate_calls_sibling")
         |> Enum.map(fn [_mod, _sib, _via, _sup, _handler, site, sup_site] -> {site, sup_site} end)
 
-      assert Enum.all?(sites, fn {site, sup_site} ->
+      assert Enum.all?(sites, fn {{:at, site}, {:at, sup_site}} ->
                match?({:ok, _}, Argus.InstrId.parse(site)) and
                  match?({:ok, _}, Argus.InstrId.parse(sup_site))
              end)
@@ -229,7 +229,7 @@ defmodule Argus.Analyses.ShutdownTest do
       mod = "Argus.Test.Fixtures.SiblingGuard.TryElsewhere"
       terminate = mod <> ":terminate/2"
 
-      [[^terminate, via, call]] =
+      [[^terminate, via, {:at, call}]] =
         r |> Map.get("terminate_path", []) |> Enum.filter(&(hd(&1) == terminate))
 
       # The helper is the sibling's API; the path starts at terminate/2's

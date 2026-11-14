@@ -39,4 +39,10 @@ defmodule Argus.Rules.Types do
          | dictionary(key: symbol)
          | self()
          | remote(site: instr_id)
+
+  # The instruction a row points at; or none, where nothing of the kind is there to
+  # point at (a path's first edge that is no instruction of its function, a
+  # finding with only its function or its module to go by); or one that is there
+  # and was not found in the bytecode (a supervisor whose tree is built at run time).
+  type where :: at(site: instr_id) | nowhere() | somewhere()
 end

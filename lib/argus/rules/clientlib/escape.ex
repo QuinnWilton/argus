@@ -18,7 +18,7 @@ defmodule Argus.Rules.Clientlib.Escape do
 
   component Escape do
     relation asked(site: instr_id, site_func: func_id, func: func_id, raise: symbol)
-    relation escapes_through(site: instr_id, func: func_id, raise: symbol, first: instr_id)
+    relation escapes_through(site: instr_id, func: func_id, raise: symbol, first: where)
     relation escapes(site: instr_id, func: func_id, raise: symbol)
     relation rescued(site: instr_id, func: func_id, raise: symbol)
 
@@ -92,17 +92,17 @@ defmodule Argus.Rules.Clientlib.Escape do
                root: func_id,
                raise: symbol,
                callee: symbol,
-               first: instr_id,
+               first: where,
                depth: min(number)
              )
 
-    rule reaches(root: f, raise: r, callee: g, first: call, depth: 1) do
+    rule reaches(root: f, raise: r, callee: g, first: {:at, call}, depth: 1) do
       root(f, r)
       call_instr(f, g, call)
       not site_takes(call, f, r)
     end
 
-    rule reaches(root: f, raise: r, callee: g, first: "", depth: 1) do
+    rule reaches(root: f, raise: r, callee: g, first: {:nowhere}, depth: 1) do
       root(f, r)
       open_fun_edge(f, g, r)
     end
@@ -179,7 +179,7 @@ defmodule Argus.Rules.Clientlib.Escape do
 
     # ── The answer ──
 
-    rule escapes_through(site: s, func: f, raise: r, first: s) do
+    rule escapes_through(site: s, func: f, raise: r, first: {:at, s}) do
       asked(site: s, site_func: f, func: f, raise: r)
       not site_takes(s, f, r)
       not callers_take(f, r)

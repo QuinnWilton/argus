@@ -4,6 +4,9 @@ defmodule Argus.Analysis.CatalogTest do
   alias Argus.Analysis
   alias Argus.Analysis.Catalog
 
+  # A column of a union type the schema declares.
+  @values for(%{name: name} <- Argus.Schema.types(), do: {:value, name})
+
   test "the names are the modules' names, in the same order" do
     assert Catalog.names() == Enum.map(Catalog.modules(), & &1.name())
     assert Catalog.names() == Enum.sort(Catalog.names())
@@ -42,8 +45,8 @@ defmodule Argus.Analysis.CatalogTest do
       for field <- rel.fields do
         assert match?(
                  {name, type, doc}
-                 when is_atom(name) and type in [:symbol, :number] and
-                        is_binary(doc),
+                 when is_atom(name) and is_binary(doc) and
+                        (type in [:symbol, :number] or type in @values),
                  field
                ),
                inspect({mod, rel.name, field})

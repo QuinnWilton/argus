@@ -25,6 +25,10 @@ defmodule Argus.FindingHeadsTest do
   # renders under at least one of them.
   @fillers ["M:f/1#3", "M:f/1", "M", "", "dynamic", "3"]
 
+  # The values a free column of the `where` type takes, each with every
+  # filler: an instruction, none, and one the bytecode did not show.
+  @wheres [{:at, "M:f/1#3"}, {:nowhere}, {:somewhere}]
+
   for mod <- Analysis.builtin_analysis_modules(),
       function_exported?(mod, :rules_file, 0),
       function_exported?(mod, :finding, 2) do
@@ -67,8 +71,14 @@ defmodule Argus.FindingHeadsTest do
 
   defp assert_renders(mod, relation, row_template) do
     attempts =
-      for filler <- @fillers do
-        row = Enum.map(row_template, fn value -> if value == :free, do: filler, else: value end)
+      for filler <- @fillers, where <- @wheres do
+        row =
+          Enum.map(row_template, fn
+            :free -> filler
+            :where -> where
+            value -> value
+          end)
+
         {row, render(mod, relation, row)}
       end
 
@@ -115,11 +125,24 @@ defmodule Argus.FindingHeadsTest do
     relation.fields
     |> Enum.zip(shape)
     |> Enum.map(fn
+      # A head writes a `where` as the id the lowering computed: a number
+      # for a constructor with no field, a variable for an instruction.
+      {{_name, {:value, :where}, _doc}, {:lit, id}} -> [where(id)]
+      {{_name, {:value, :where}, _doc}, :free} -> [:where]
       {_field, {:lit, value}} -> [value]
       {{_name, :number, _doc}, :free} -> ["3"]
       {{_name, _kind, doc}, :free} -> alternatives(doc) || [:free]
     end)
     |> cartesian()
+  end
+
+  defp where(id) do
+    declared = Argus.Values.declared([])
+
+    Enum.find(@wheres, :where, fn value ->
+      is_tuple(value) and tuple_size(value) == 1 and
+        Integer.to_string(Argus.Values.id(value, :where, declared)) == id
+    end)
   end
 
   defp cartesian([]), do: [[]]

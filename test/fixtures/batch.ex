@@ -81,12 +81,18 @@ defmodule Argus.Test.Batch do
   defp owned?(row, owner, names) do
     named =
       for column <- row,
-          [_, name] <- Regex.scan(owner, column),
+          text <- texts(column),
+          [_, name] <- Regex.scan(owner, text),
           uniq: true,
           do: name
 
     named != [] and Enum.all?(named, &MapSet.member?(names, &1))
   end
+
+  # The text a column holds: itself, or each field of the value it is.
+  defp texts(column) when is_binary(column), do: [column]
+  defp texts(value) when is_tuple(value), do: value |> Tuple.to_list() |> Enum.flat_map(&texts/1)
+  defp texts(_other), do: []
 
   # A set solved through the suite's blob store.
   defp solve_set(analysis, modules), do: Argus.analyze(modules, analysis)

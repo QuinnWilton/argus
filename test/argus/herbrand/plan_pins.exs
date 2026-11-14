@@ -5,20 +5,20 @@
 # `HERBRAND_RECORD_PLANS=1 mix test test/argus/herbrand/plan_pins_test.exs`;
 # do not edit.
 %{
-  "analyses/blocking.dl" => "8c60cd565681d4d93016149acb2a58d438b03f8e5c309e646e9329ecde68ba8e",
-  "analyses/coupling.dl" => "6fa1cdee65acde1d29b2096345779f6d76d3259f854280c4f4bf09d99ee1d13b",
+  "analyses/blocking.dl" => "0f8ad621d15658fd154f602e1ef537cb83cb50fc0b581f45283d83e1c5df2b32",
+  "analyses/coupling.dl" => "14db6bfe2572b1341fa4bdd6a02cb0ba87eddf4d1b9cc93b54f4f8ca4f8e6def",
   "analyses/coverage.dl" => "b19d11335bfe1c12679e4609ebe2dcbc402f19f16b9f883283c28e70fa63bbce",
   "analyses/effects.dl" => "4b9e033b78ca1d48439e3a209cfa216beaa44da1d6c81aa46114cf9a70604680",
-  "analyses/ets.dl" => "4667f4d68565c68f3c30126c0a7de8eeeb4bb3581a76d1d049b148630507b7c7",
+  "analyses/ets.dl" => "44c9ffeb857d99663146df41f826ef699c02bd84175a03762e1419b0b8804115",
   "analyses/exposure.dl" => "09f20bcaec4d05d41a62715ec2b4e543c8c2b39d28274123f60e218fbbdc1fc1",
-  "analyses/failure.dl" => "554da4e388b747281d87d34eb199bcafdd835a10bff73c090d024a495da013c2",
-  "analyses/mailbox.dl" => "a5d38b0b4bccc56ba21814053a2b797840a0af644c59b6bd45407d720f5a99c8",
-  "analyses/races.dl" => "64a6e7d00201de23009bdfe037e4c47d703aaec5d55040be9a498a1aaf8c472b",
-  "analyses/shutdown.dl" => "515535312c63ed7589f5e0f71d8442ad70afddc6b49833c03d7f2334c011802f",
-  "analyses/startup.dl" => "562aea5b538de64ccb6efd2e19f54083fe027ced74717da872c3c828dd9da2c3",
+  "analyses/failure.dl" => "3be7d7a670cd8d33603858cd9294ad58f0673da782a45c85b0b18da161b330a0",
+  "analyses/mailbox.dl" => "f05f60a8b1c2b4a534ee8bbc7a590e32ba259b1066ce30a488ade6aaafdf57b8",
+  "analyses/races.dl" => "f9a9ddfce41fc8c86227305ccca72c23b72b1ec2733af68e7b6fc54c380a019a",
+  "analyses/shutdown.dl" => "c45b293ef6e9eacc177c3b0f21b9ed109a82fc4dcdcc889ddf042001729541b4",
+  "analyses/startup.dl" => "ef1b795c67ff428b190b8dce4f41b12c5c26c96261ec8a4fd62281a2ab2e6fb3",
   "analyses/state_machine.dl" =>
     "8db4632cae29eaa1911295a7c339c1c2c6cd7ab760d40e43c46a024a91ee1e70",
-  "analyses/structure.dl" => "f309a1f95d86d4a2010a2eb403760621f59e922f507b53194299862f8f193ba2",
+  "analyses/structure.dl" => "7b8c1dbdc10bbad14b45b90c76abb30d30c6711cdbdb6822a6bee5c97ac47789",
   "analyses/unsafe_input.dl" =>
     "cbd482a741ad746c66dc934b1663bf3e2b2ddea0ab144541c44945fc356d4200",
   "arguments.dl" => "23156e910a498fde1210135b5f3a86646d8c070c05d36bf79de0233cfca711d8",

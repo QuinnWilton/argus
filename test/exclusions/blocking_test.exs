@@ -122,7 +122,7 @@ defmodule Argus.Exclusions.BlockingTest do
 
     # blocking.dl, chain_site: !chain_cycle_clause(mid, mid_clause).
     test "is anchored only at the call that starts its static path", ctx do
-      sites = for {"Gateway", "Ledger", _, site} <- chains(ctx, @cycle_on_path), do: site
+      sites = for {"Gateway", "Ledger", _, {:at, site}} <- chains(ctx, @cycle_on_path), do: site
 
       assert lines(@cycle_on_path, sites) ==
                [fixture_line("price = GenServer.call(Excl.Blocking.CycleOnPath.Pricing, :price)")]
@@ -132,7 +132,7 @@ defmodule Argus.Exclusions.BlockingTest do
   describe "a call chain whose callee is also handed as a capture" do
     # calls.dl, site_request: !call_instr(f, g, _).
     test "is anchored only at the direct call", ctx do
-      sites = for {"Cart", "Catalog", _, site} <- chains(ctx, @called_and_handed), do: site
+      sites = for {"Cart", "Catalog", _, {:at, site}} <- chains(ctx, @called_and_handed), do: site
       assert lines(@called_and_handed, sites) == [fixture_line("first = Catalog.price(headline)")]
     end
   end

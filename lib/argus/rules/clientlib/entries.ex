@@ -141,18 +141,17 @@ defmodule Argus.Rules.Clientlib.Entries do
 
   rule continue_site(f, to, id) do
     continue_dependency(to_mod: to, witness: f)
-    site_request(func: f, site: id, mod: to)
-    id != ""
+    site_request(func: f, site: {:at, id}, mod: to)
   end
 
-  relation continue_wait(mod: symbol, to: symbol, site: instr_id)
+  relation continue_wait(mod: symbol, to: symbol, site: where)
 
-  rule continue_wait(mod, to, id) do
+  rule continue_wait(mod, to, {:at, id}) do
     continue_dependency(mod, to, f)
     continue_site(f, to, id)
   end
 
-  rule continue_wait(mod, to, "") do
+  rule continue_wait(mod, to, {:nowhere}) do
     continue_dependency(mod, to, f)
     not continue_site(func: f, to: to)
   end

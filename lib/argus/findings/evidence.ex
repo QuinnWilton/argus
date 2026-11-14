@@ -91,10 +91,10 @@ defmodule Argus.Findings.Evidence do
       for {of, {evidence_name, positions}} <- joins,
           evidence = Map.fetch!(relations, Atom.to_string(evidence_name)),
           row <-
-            Rows.dedupe(evidence, Enum.sort(Map.get(results, Atom.to_string(evidence_name), []))),
+            Rows.dedupe(evidence, Rows.sort(Map.get(results, Atom.to_string(evidence_name), []))),
           reduce: {%{}, []} do
         {acc, failures} ->
-          key = {of, Enum.map(positions, fn {at, _} -> Enum.at(row, at) end)}
+          key = {of, Enum.map(positions, fn {at, _} -> joined(Enum.at(row, at)) end)}
           limit = Map.get(evidence.evidence, :limit)
 
           case Map.get(acc, key, {0, []}) do
@@ -119,13 +119,19 @@ defmodule Argus.Findings.Evidence do
   def for_row(frames, joins, relation, row) do
     case Map.fetch(joins, relation.name) do
       {:ok, {_evidence_name, positions}} ->
-        join = Enum.map(positions, fn {_, at} -> Enum.at(row, at) end)
+        join = Enum.map(positions, fn {_, at} -> joined(Enum.at(row, at)) end)
         Map.get(frames, {relation.name, join}, [])
 
       :error ->
         []
     end
   end
+
+  # What a column joins on: an instruction, whether the column is its ID
+  # or a `where` that holds it (an evidence row names the instruction its
+  # finding's `site` is at); any other value as it is.
+  defp joined({:at, id}) when is_binary(id), do: id
+  defp joined(value), do: value
 
   defp evidence_column({column, _finding_column}), do: column
   defp evidence_column(column) when is_atom(column), do: column

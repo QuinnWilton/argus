@@ -95,7 +95,7 @@ defmodule Argus.Exclusions.StartupTest do
     # startup.dl, init_wait_site: !start_acked(id, f), the rule for a call
     # its tag attributes.
     test "made to a pid handed in after the ack holds the server, not the start", ctx do
-      sites = for {_, _, _, site} <- peers(ctx, @tag_after_ack), do: site
+      sites = for {_, _, _, {:at, site}} <- peers(ctx, @tag_after_ack), do: site
       assert lines(@tag_after_ack, sites) == [fixture_line("      register(registry)")]
     end
 
@@ -103,7 +103,7 @@ defmodule Argus.Exclusions.StartupTest do
     # the waiting call itself and in the rule for a call into the client
     # API that makes it.
     test "made by name after the ack holds the server, not the start", ctx do
-      sites = for {_, _, _, site} <- peers(ctx, @call_after_ack), do: site
+      sites = for {_, _, _, {:at, site}} <- peers(ctx, @call_after_ack), do: site
       assert lines(@call_after_ack, sites) == [fixture_line("pool = Config.fetch(:pool_size)")]
     end
 
@@ -118,7 +118,7 @@ defmodule Argus.Exclusions.StartupTest do
     # startup.dl, init_receive_step: !acked_edge(f, g), for a socket read.
     test "a socket read after the ack holds the server, not the start", ctx do
       calls =
-        for [call] <-
+        for [{:at, call}] <-
               Rows.where(results(ctx, [S.WaitAfterAck.Wire]), :startup, "init_reaches_receive",
                 drop: [:mod, :api]
               ),
@@ -130,7 +130,7 @@ defmodule Argus.Exclusions.StartupTest do
     # startup.dl, init_receive_step: !acked_edge(f, g), for a receive.
     test "a receive after the ack holds the server, not the start", ctx do
       calls =
-        for [call] <-
+        for [{:at, call}] <-
               Rows.where(results(ctx, [S.WaitAfterAck.Helper]), :startup, "init_reaches_receive",
                 drop: [:mod, :api]
               ),

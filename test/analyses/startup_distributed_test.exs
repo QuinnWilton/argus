@@ -30,7 +30,7 @@ defmodule Argus.Analyses.StartupDistributedTest do
       results = analyze([Argus.Test.Fixtures.RpcViaHelperInInit])
       rows = remote(results)
 
-      assert [["Argus.Test.Fixtures.RpcViaHelperInInit:init/1", site, "rpc"]] = rows
+      assert [["Argus.Test.Fixtures.RpcViaHelperInInit:init/1", {:at, site}, "rpc"]] = rows
       assert site =~ "RpcViaHelperInInit:fetch/1#"
     end
 

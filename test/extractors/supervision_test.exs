@@ -16,7 +16,7 @@ defmodule Argus.Extractors.SupervisionTest do
       %{
         supervisor: Map.get(facts, :supervisor, []),
         site:
-          for [sup, site] <- Map.get(facts, :supervisor_site, []) do
+          for [sup, {:at, site}] <- Map.get(facts, :supervisor_site, []) do
             [sup, String.replace(site, ~r/#\d+$/, "#_")]
           end,
         children: facts |> Map.get(:supervisor_child, []) |> Enum.sort()

@@ -11,7 +11,7 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
 
   use Herbrand.Rules
 
-  relation global_path(func: func_id, call: instr_id, site: instr_id)
+  relation global_path(func: func_id, call: where, site: instr_id)
 
   @doc """
   A :global call on init/1's stack holds up supervisor startup. This complements RPC
@@ -24,7 +24,7 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
     global_path(func: init, site: site)
   end
 
-  rule global_path(f, site, site) do
+  rule global_path(f, {:at, site}, site) do
     global_operation(id: site, func: f)
     not start_acked(site, f)
   end
@@ -32,7 +32,7 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
   # Direct calls stay on f's stack. Site-less edges, such as closures, stay only when
   # runs_elsewhere does not classify them as detached.
 
-  rule global_path(f, id, site) do
+  rule global_path(f, {:at, id}, site) do
     call_instr(f, g, id)
     not side_call(f, g)
     not acked_edge(f, g)
@@ -40,7 +40,7 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
     not literal_first(func: f, callee: g)
   end
 
-  rule global_path(f, id, site) do
+  rule global_path(f, {:at, id}, site) do
     call_instr(f, g, id)
     not side_call(f, g)
     not acked_edge(f, g)
@@ -50,7 +50,7 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
     (c = a) or (c = "any") or clause_event(func: g, tag: c, type: a)
   end
 
-  rule global_path(f, "", site) do
+  rule global_path(f, {:nowhere}, site) do
     call_edge(f, g)
     not call_instr(func: f, callee: g)
     not runs_elsewhere(f, g)
@@ -59,7 +59,7 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
     global_path(func: g, site: site)
   end
 
-  rule global_path(f, id, site) do
+  rule global_path(f, {:at, id}, site) do
     awaits_task(f, id, g)
     not start_acked(id, f)
     global_path(func: g, site: site)
@@ -69,11 +69,11 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
   The first-argument tag the clause holding `call` serves, or "any" for
   a call every clause shares, or a hop with no call.
   """
-  relation clause_of(func: func_id, call: instr_id, tag: symbol), prefer: [by: [:func, :call]]
+  relation clause_of(func: func_id, call: where, tag: symbol), prefer: [by: [:func, :call]]
 
   rule clause_of(g, s, tag) do
     global_path(func: g, call: s)
-    clause_call(s, g, tag)
+    clause_at(s, g, tag)
   end
 
   rule clause_of(g, s, "any"), tier: 1 do

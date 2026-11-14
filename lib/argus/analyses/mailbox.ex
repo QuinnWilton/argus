@@ -298,7 +298,7 @@ defmodule Argus.Analyses.Mailbox do
         fields: [
           {:mod, :symbol, "the module"},
           {:func, :symbol, "the sender, the handle_call/3, or the state function"},
-          {:site, :symbol, "the return site, empty for a self message"},
+          {:site, {:value, :where}, "the return site, `nowhere()` for a self message"},
           {:kind, :symbol, "unhandled_call | unhandled_cast | dropped_from | statem_unreplied"},
           {:tag, :symbol,
            "the message tag, for a self message; for statem_unreplied, the literal " <>
@@ -746,7 +746,7 @@ defmodule Argus.Analyses.Mailbox do
         "timeout and then exits. The exit is raised in the caller, in another " <>
         "module, with a message that names neither this function nor this clause, " <>
         "and under load it is indistinguishable from overload.",
-      at: Findings.at_instr(id),
+      at: Findings.at_where(id),
       to_block: :clause,
       at_label: "{:noreply, _} without keeping `from`",
       help: [

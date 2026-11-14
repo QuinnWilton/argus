@@ -132,8 +132,8 @@ defmodule Argus.Graph.ValueStagesTest do
     assert {:union, [{:relation, :callee__erlang__given, _}, {:stage, ^a, _}, {:stage, ^b, _}]} =
              sources["callee__erlang__given"]
 
-    assert {:union, [{:relation, :target__nowhere__given, _}, {:stage, ^b, _}]} =
-             sources["target__nowhere__given"]
+    assert {:union, [{:relation, :target__idle__given, _}, {:stage, ^b, _}]} =
+             sources["target__idle__given"]
   end
 
   test "a stage of argus's own hands no value, and its value is as it was", %{tmp_dir: dir} do

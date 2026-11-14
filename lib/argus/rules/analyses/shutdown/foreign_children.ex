@@ -12,8 +12,8 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
              mod: symbol,
              supervisor: symbol,
              via: func_id,
-             site: instr_id,
-             supervisor_site: symbol
+             site: where,
+             supervisor_site: where
            )
 
   output foreign_dynamic_children
@@ -249,7 +249,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   Each process whose callback `entry` reaches a reported start: one finding per start,
   every process that makes it named beside it.
   """
-  relation foreign_children_starter(via: func_id, site: instr_id, mod: symbol, entry: func_id)
+  relation foreign_children_starter(via: func_id, site: where, mod: symbol, entry: func_id)
   output foreign_children_starter
 
   rule foreign_children_starter(via: start, site: site, mod: mod, entry: c) do
@@ -269,8 +269,8 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   A start with no DynamicSupervisor.start_child instruction (a
   Task.Supervisor start) anchors at its function, the site empty.
   """
-  relation dynamic_start_site_or_empty(func: func_id, site: instr_id), prefer: [by: [:func]]
+  relation dynamic_start_site_or_empty(func: func_id, site: where), prefer: [by: [:func]]
 
-  rule dynamic_start_site_or_empty(f, id), do: dynamic_start_site(f, id)
-  rule dynamic_start_site_or_empty(f, ""), tier: 1, do: dynamic_child(caller_func: f)
+  rule dynamic_start_site_or_empty(f, {:at, id}), do: dynamic_start_site(f, id)
+  rule dynamic_start_site_or_empty(f, {:nowhere}), tier: 1, do: dynamic_child(caller_func: f)
 end

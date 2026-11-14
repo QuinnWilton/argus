@@ -5,6 +5,75 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Breaking: a site that may be none is a `where`.** A column that held an
+  instruction's ID or a marker word (`""` where there is no instruction to
+  point at, `"dynamic"` where a supervisor's tree is not found in the
+  bytecode) says so in its type, the second union argus ships
+  (`Argus.Schema.Types`, `Argus.Rules.Types`):
+
+  ```elixir
+  type where :: at(site: instr_id) | nowhere() | somewhere()
+  ```
+
+  A rule reads it by pattern (`site: {:at, id}`, `site: {:nowhere}`) where it
+  compared the column with `""`, and a column of it joins no column of
+  instructions without the pattern. No finding and no finding's text moves.
+
+  **Public rows whose column changes type.** Before, each column below held
+  text: the ID, `""` or `"dynamic"`. After, it holds a `where`: `{:at, id}`,
+  `{:nowhere}` or `{:somewhere}` in a decoded row, and its id in a row of text.
+
+  | Relation | Column |
+  |---|---|
+  | `supervisor_site` (fact relation; its `"dynamic"` is `somewhere()`) | `site` |
+  | `call_chain`, `unbounded_wait`, `call_cycle_path` (blocking) | `site` |
+  | `call_cycle` (blocking) | `site_a`, `site_b` |
+  | `sibling_dependency` (coupling) | `supervisor_site` |
+  | `dual_restart_authority` (coupling) | `start_site` |
+  | `exit_target_owner` (failure) | `supervisor_site` |
+  | `reply_defect` (mailbox) | `site` |
+  | `teardown_touches_sibling`, `foreign_dynamic_children` (shutdown) | `site`, `supervisor_site` |
+  | `foreign_children_starter` (shutdown) | `site` |
+  | `permanent_child_stops_normally` (shutdown) | `supervisor_site` |
+  | `terminate_path` (shutdown) | `call` |
+  | `blocks_on_peer`, `deferral_defect`, `unbounded_effect_in_init` (startup) | `site` |
+  | `init_lock_path`, `init_reaches_receive` (startup) | `call` |
+  | `post_start_initialization` (startup) | `start` |
+  | `consumer_supervisor_permanent_child` (structure) | `supervisor_site` |
+
+  `Argus.Schema.columns(:supervisor_site)` answers `site: {:value, :where}`, a
+  facts directory holds `where__at__given`, `where__nowhere__given` and
+  `where__somewhere__given` beside the `source`'s given relations, and each
+  analysis above declares the column `{:value, :where}`
+  (`c:Argus.Analysis.output_relations/0`). Before: `["Sup", "Sup:init/1#3"]`
+  and `["Dyn", "dynamic"]` in `supervisor_site`. After, decoded
+  (`Argus.Facts.decode/2`): `%{mod: "Sup", site: {:at, "Sup:init/1#3"}}` and
+  `%{mod: "Dyn", site: {:somewhere}}`. Among the rules' own relations the
+  request sites of `clientlib/calls` (`sync_request_at`, `async_request_at`,
+  `site_request`, `site_clause`), `global_path`, an `Escape`'s `first` and
+  each analysis's `*_or_empty` relation hold one too.
+
+  **For a reader of rows.** `Argus.analyze/3`, `Argus.FlowLog.run/3` and a
+  `finding/2` or `evidence/2` callback are handed the value.
+  `Argus.Findings.at_site/2` and `at_site_in_func/3` take a `where` beside the
+  text they took and match its constructor (an instruction anchors there,
+  none at the fallback), `at_where/1` is the anchor of a `where` alone, and
+  `Argus.Findings.Rows.sort/1` orders rows as their text ordered them. An
+  evidence relation joins a finding's `where` by the instruction it holds
+  (`rpc_infinity_caller`'s `site`, `init_lock_path`'s `lock`). The generic
+  rendering of a row shows a `where` as the text it stood for.
+
+  **What to change.** A program that reads one of these columns matches the
+  constructor; one that declares a union of its own names no constructor
+  `at`, `nowhere` or `somewhere` once it includes argus's rules (a
+  constructor's name is one type's in a program). A facts directory made
+  before holds text where an id is read: extract it again, or compare the two
+  with `mix argus.facts diff --renaming` and a `where` spelled as the text it
+  was (`fn {:at, site} -> [site]; {:nowhere} -> [""]; {:somewhere} ->
+  ["dynamic"] end`).
+  Programs whose text moves have their plan pins recorded again: the nine
+  analyses that hold a `where` (`blocking`, `coupling`, `ets`, `failure`,
+  `mailbox`, `races`, `shutdown`, `startup`, `structure`).
 - **Breaking: a *source* is one column that holds a union value.** Where a
   value comes from inside one function was two columns of text in every
   relation that named one, a kind and a payload (`var_kind`, `var`). It is one

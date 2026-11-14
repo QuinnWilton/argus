@@ -76,7 +76,7 @@ defmodule Argus.Analyses.MailboxReplyTest do
   end
 
   test "a deferral is anchored at its return site, inside the function it names", ctx do
-    assert [[mod, func, id]] =
+    assert [[mod, func, {:at, id}]] =
              results(ctx)
              |> never_replies()
              |> Enum.filter(&(hd(&1) == inspect(R.Forgets)))

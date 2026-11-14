@@ -26,10 +26,9 @@ defmodule Argus.Schema.Supervision do
         layer: 2,
         fields: [
           {:mod, :symbol, "supervisor module"},
-          {:site, :symbol,
-           "instruction ID of the Supervisor.init/start_link call (or Erlang-style " <>
-             "flags literal) that defines the tree — the strategy line; 'dynamic' " <>
-             "when not statically found"}
+          {:site, {:value, :where},
+           "the Supervisor.init/start_link call (or Erlang-style flags literal) that " <>
+             "defines the tree — the strategy line; `somewhere()` when not statically found"}
         ],
         doc: "Anchor site of a supervisor's tree definition — positional."
       },

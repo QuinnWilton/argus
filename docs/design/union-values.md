@@ -9,7 +9,11 @@ The first value argus ships is a `source`: where a value comes from inside one
 function (`param(pos) | result(call) | load(load) | ... | self()`), which the
 term-flow relations of `Argus.Schema.Processes` hold in one column, the
 points-to stage follows, and its published `var_process` and `var_table` hold.
-The machinery below is what it travels on.
+The second is a `where`: the instruction a row points at or none (`at(site) |
+nowhere() | somewhere()`), which `supervisor_site` holds and an analysis's
+output holds where its row may have no instruction to point at; a finding
+builder is handed the value and matches its constructor
+(`Argus.Findings.Anchor`). The machinery below is what they travel on.
 
 ## A type, and a column of it
 
@@ -250,8 +254,9 @@ builds a value, decide its text. So:
 ## What is not reached yet
 
 - **The base producer's rows hold no value.** `:base` (the emitter and its
-  derivations) writes text only; `Argus.Extractors.TermFlow` is the one shipped
-  producer that hands values. The base's rows pass through the same
+  derivations) writes text only; `Argus.Extractors.TermFlow` and
+  `Argus.Extractors.Supervision` are the shipped producers that hand values.
+  The base's rows pass through the same
   `Argus.Values.encode/3` as an extractor's, and its key names `value_ids` as
   theirs do, but only the path with no type has run for it.
 - **A relation the values stage publishes holds none.** One shipped stage hands

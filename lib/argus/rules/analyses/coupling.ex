@@ -219,13 +219,11 @@ defmodule Argus.Rules.Analyses.Coupling do
   relation request_site(func: func_id, site: instr_id, mod: symbol, tag: symbol)
 
   rule request_site(func: func, site: site, mod: mod, tag: tag) do
-    sync_request_at(func: func, site: site, mod: mod, tag: tag)
-    site != ""
+    sync_request_at(func: func, site: {:at, site}, mod: mod, tag: tag)
   end
 
   rule request_site(func: func, site: site, mod: mod, tag: tag) do
-    async_request_at(func: func, site: site, mod: mod, tag: tag)
-    site != ""
+    async_request_at(func: func, site: {:at, site}, mod: mod, tag: tag)
   end
 
   relation holds_site(caller: symbol, keeper: symbol, site: symbol, how: symbol, store: symbol),
@@ -301,7 +299,7 @@ defmodule Argus.Rules.Analyses.Coupling do
              callee: symbol,
              reason: symbol,
              detail: symbol,
-             supervisor_site: symbol,
+             supervisor_site: where,
              witness: symbol,
              site: symbol,
              basis: symbol,
@@ -950,7 +948,7 @@ defmodule Argus.Rules.Analyses.Coupling do
              supervisor: symbol,
              child: symbol,
              via: func_id,
-             start_site: instr_id,
+             start_site: where,
              monitor_site: instr_id,
              handler: func_id
            )
@@ -975,16 +973,16 @@ defmodule Argus.Rules.Analyses.Coupling do
   The start_child call `via` reaches for this child, and the monitor it
   reaches; empty when the function is known but not the instruction.
   """
-  relation start_site_of(via: func_id, supervisor: symbol, child: symbol, site: instr_id)
+  relation start_site_of(via: func_id, supervisor: symbol, child: symbol, site: where)
 
-  rule start_site_of(via: via, supervisor: sup, child: child, site: id) do
+  rule start_site_of(via: via, supervisor: sup, child: child, site: {:at, id}) do
     starts_and_monitors(supervisor: sup, child: child, via: via)
     module_reach.reaches(via, s)
     dynamic_child(sup, child, s)
     call_site(id: id, caller: s, callee_mod: "DynamicSupervisor", callee_func: "start_child")
   end
 
-  rule start_site_of(via: via, supervisor: sup, child: child, site: "") do
+  rule start_site_of(via: via, supervisor: sup, child: child, site: {:nowhere}) do
     starts_and_monitors(supervisor: sup, child: child, via: via)
     not start_site_of_known(via, sup, child)
   end

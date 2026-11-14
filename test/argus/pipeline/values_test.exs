@@ -37,11 +37,11 @@ defmodule Argus.Pipeline.ValuesTest do
     for [_caller, id] <- raw.value_call, do: assert(id =~ ~r/^\d+$/)
 
     # A file for every constructor, the one no value was built with too.
-    for name <- ~w[target__at__given target__nowhere__given callee__known__given
+    for name <- ~w[target__aimed__given target__idle__given callee__known__given
                    callee__erlang__given]a,
         do: assert(is_map_key(raw, name))
 
-    assert [[_id]] = Enum.uniq(raw.target__nowhere__given)
+    assert [[_id]] = Enum.uniq(raw.target__idle__given)
 
     decoded = Argus.Facts.decode(raw, [Extractor])
 
@@ -49,8 +49,8 @@ defmodule Argus.Pipeline.ValuesTest do
     assert Enum.sort(values(decoded, :value_idle, [:func, :target])) == expected["value_idle"]
 
     # A given relation's row decodes to the value and its fields.
-    for %{id: id, site: site, callee: callee} <- decoded.target__at__given,
-        do: assert(id == {:at, Argus.InstrId.format(site), callee})
+    for %{id: id, site: site, callee: callee} <- decoded.target__aimed__given,
+        do: assert(id == {:aimed, Argus.InstrId.format(site), callee})
 
     # The schema's own relations decode as they did.
     assert [%{id: %Argus.InstrId{}} | _] = decoded.remote_call
@@ -61,7 +61,7 @@ defmodule Argus.Pipeline.ValuesTest do
     {:ok, facts} = Argus.Pipeline.extract(World.modules(), extractors: [Extractor])
     raw = raw(dir)
 
-    for relation <- [:value_call, :value_idle, :target__at__given, :callee__known__given] do
+    for relation <- [:value_call, :value_idle, :target__aimed__given, :callee__known__given] do
       assert Enum.sort(Enum.uniq(Map.fetch!(facts, relation))) ==
                Enum.sort(Enum.uniq(Map.fetch!(raw, relation)))
     end

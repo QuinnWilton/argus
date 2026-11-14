@@ -180,8 +180,14 @@ defmodule Argus.Test.BatchProperty do
 
   defp owners(row) do
     for column <- row,
-        [_, name] <- Regex.scan(@case_function, column),
+        text <- texts(column),
+        [_, name] <- Regex.scan(@case_function, text),
         uniq: true,
         do: name
   end
+
+  # The text a column holds: itself, or each field of the value it is.
+  defp texts(column) when is_binary(column), do: [column]
+  defp texts(value) when is_tuple(value), do: value |> Tuple.to_list() |> Enum.flat_map(&texts/1)
+  defp texts(_other), do: []
 end

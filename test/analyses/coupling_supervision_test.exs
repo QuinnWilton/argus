@@ -68,7 +68,7 @@ defmodule Argus.Analyses.CouplingSupervisionTest do
       %{
         supervisor: [["Sup", "one_for_one"]],
         # The anchor site is a relation separate from `supervisor`.
-        supervisor_site: [["Sup", "Sup:init/1#3"]],
+        supervisor_site: [["Sup", {:at, "Sup:init/1#3"}]],
         supervisor_child: [
           ["Sup", "0", "P", "permanent", "worker"],
           ["Sup", "1", "S", sibling_restart, "worker"]
@@ -221,7 +221,7 @@ defmodule Argus.Analyses.CouplingSupervisionTest do
 
       # The finding points at the start_child and the monitor, and names
       # the handler that starts the child again.
-      for [mod, _sup, _child, _via, start_site, monitor_site, handler] <- rows do
+      for [mod, _sup, _child, _via, {:at, start_site}, monitor_site, handler] <- rows do
         assert {:ok, _} = Argus.InstrId.parse(start_site)
         assert {:ok, _} = Argus.InstrId.parse(monitor_site)
         assert String.starts_with?(handler, mod <> ":")

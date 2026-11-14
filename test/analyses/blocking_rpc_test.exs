@@ -66,7 +66,7 @@ defmodule Argus.Analyses.BlockingRpcTest do
       attrs =
         Blocking.finding(:unbounded_wait, [
           "M:f/1",
-          "M:f/1#3",
+          {:at, "M:f/1#3"},
           "rpc",
           "rpc",
           "",
@@ -89,7 +89,7 @@ defmodule Argus.Analyses.BlockingRpcTest do
       [help] =
         Blocking.finding(:unbounded_wait, [
           "M:f/1",
-          "M:f/1#3",
+          {:at, "M:f/1#3"},
           "rpc",
           variant,
           "",
@@ -132,7 +132,7 @@ defmodule Argus.Analyses.BlockingRpcTest do
         attrs =
           Blocking.finding(:unbounded_wait, [
             "M:f/1",
-            "M:f/1#3",
+            {:at, "M:f/1#3"},
             "rpc",
             variant,
             "",
@@ -269,7 +269,7 @@ defmodule Argus.Analyses.BlockingRpcTest do
     test "flags RPC directly inside handle_call", ctx do
       results = analyze(ctx, [Argus.Test.Fixtures.RpcInCallback])
 
-      assert Enum.any?(waits(results, "rpc_in_callback"), fn [func, site, _variant] ->
+      assert Enum.any?(waits(results, "rpc_in_callback"), fn [func, {:at, site}, _variant] ->
                # Anchored at the rpc itself, not at the callback's head.
                String.contains?(func, "RpcInCallback:handle_call/3") and
                  site =~ "RpcInCallback:handle_call/3#"

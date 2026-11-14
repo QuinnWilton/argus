@@ -39,7 +39,7 @@ defmodule Argus.ValuesRulesTest do
     assert types =~
              "type callee :: known(mod: symbol, name: symbol, arity: number) | erlang(name: symbol)"
 
-    assert types =~ "type target :: at(site: instr_id, callee: callee) | nowhere()"
+    assert types =~ "type target :: aimed(site: instr_id, callee: callee) | idle()"
     assert types =~ "# Where a function calls out, or nowhere."
 
     layer = Rules.print(@layer_text, module: @layer, types: @types, file: "written/layer.ex")
@@ -66,7 +66,7 @@ defmodule Argus.ValuesRulesTest do
       relation site_of(caller: func_id, site: instr_id)
       output site_of
 
-      rule site_of(f, s), do: value_call(f, {:at, s, _})
+      rule site_of(f, s), do: value_call(f, {:aimed, s, _})
     end
 
     # What the lowered program is given is what the facts hold
@@ -76,7 +76,7 @@ defmodule Argus.ValuesRulesTest do
     assert prepared.boundary.given |> Map.values() |> Enum.sort() ==
              declared |> Argus.Values.given() |> Enum.map(&to_string(&1.name)) |> Enum.sort()
 
-    value = {:at, "M:f/0#1", {:erlang, "self"}}
+    value = {:aimed, "M:f/0#1", {:erlang, "self"}}
 
     assert {:ok, %{"site_of" => [["M:f/0", "M:f/0#1"]]}} =
              Herbrand.Reference.solve(Herbrand.Link.link!(Reads), %{
@@ -84,12 +84,12 @@ defmodule Argus.ValuesRulesTest do
              })
   end
 
-  test "the generated modules are the schema's: one union, source, which a layer's column names" do
+  test "the generated modules are the schema's: its unions, which a layer's column names" do
     rendered = Rules.render(:types)
 
-    # The types' module declares the schema's one union, each constructor
+    # The types' module declares the schema's unions, each constructor
     # with its fields in the schema's order, after the nominal types.
-    [source] = Argus.Schema.types()
+    [source, where] = Argus.Schema.types()
 
     union =
       Enum.map_join(source.constructors, " | ", fn %{name: name, fields: fields} ->
@@ -99,14 +99,22 @@ defmodule Argus.ValuesRulesTest do
 
     assert union =~ "param(pos: symbol) | result(call: instr_id)"
     assert union =~ "| self() |"
-    assert String.replace(rendered, ~r/\s+/, " ") =~ "type source :: #{union} end"
+    assert String.replace(rendered, ~r/\s+/, " ") =~ "type source :: #{union} #"
 
     assert Regex.scan(~r/^  type (\w+) ::/m, rendered) |> Enum.map(&List.last/1) ==
-             ["func_id", "instr_id", "label", "source"]
+             ["func_id", "instr_id", "label", "source", "where"]
 
-    # The committed module is that text compiled: it declares the union
-    # as the rules read it, and no other.
-    assert [%Herbrand.IR.TypeDecl{name: "source", kind: :alias, type: {:union, constructors}}] =
+    assert String.replace(rendered, ~r/\s+/, " ") =~
+             "type where :: at(site: instr_id) | nowhere() | somewhere() end"
+
+    assert Enum.map(where.constructors, & &1.name) == [:at, :nowhere, :somewhere]
+
+    # The committed module is that text compiled: it declares the unions
+    # as the rules read them, and no other.
+    assert [
+             %Herbrand.IR.TypeDecl{name: "source", kind: :alias, type: {:union, constructors}},
+             %Herbrand.IR.TypeDecl{name: "where", kind: :alias, type: {:union, _}}
+           ] =
              for(
                %Herbrand.IR.TypeDecl{type: {kind, _}} = type <-
                  Argus.Rules.Types.__herbrand__(:ir).statements,
@@ -141,6 +149,11 @@ defmodule Argus.ValuesRulesTest do
         String.to_atom(relation)
       end
 
-    assert Enum.sort(named) == Argus.Schema.valued() |> Map.keys() |> Enum.sort()
+    sourced =
+      for {relation, columns} <- Argus.Schema.valued(),
+          Enum.any?(columns, &match?({_field, {:value, :source}}, &1)),
+          do: relation
+
+    assert Enum.sort(named) == Enum.sort(sourced)
   end
 end

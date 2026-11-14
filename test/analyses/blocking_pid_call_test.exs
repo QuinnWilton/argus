@@ -19,7 +19,7 @@ defmodule Argus.Analyses.BlockingPidCallTest do
   test "an :infinity call through a pid the server started is an unbounded hop" do
     # Waiter keeps the Slow it started in its state; the call's target is
     # the pid, which points-to follows back to Slow's start.
-    assert [[func, site, "infinity", slow, "", ""]] =
+    assert [[func, {:at, site}, "infinity", slow, "", ""]] =
              Rows.where(analyze(), :blocking, "unbounded_wait",
                kind: "infinity",
                drop: [:peer, :permille]

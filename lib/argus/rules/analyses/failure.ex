@@ -108,7 +108,7 @@ defmodule Argus.Rules.Analyses.Failure do
   rule local_bif_on_remote_pid(func: func, anchor: anchor, probe: probe, origin: origin) do
     probes_local_process(probe: probe)
     hands_remote_pid(func: func, anchor: anchor, probe: probe, origin: origin)
-    probe_raise_escapes(probe, func, anchor)
+    probe_raise_escapes(probe, func, {:at, anchor})
   end
 
   rule remote_pid_probe(func: func, anchor: anchor, site: probe, bif: bif, api: api, kind: kind) do
@@ -141,7 +141,7 @@ defmodule Argus.Rules.Analyses.Failure do
   blocks every path to the probe or every caller of `func`. Reachability is not
   pid-flow-specific: an unguarded alternate path also counts.
   """
-  relation probe_raise_escapes(probe: instr_id, func: func_id, anchor: instr_id)
+  relation probe_raise_escapes(probe: instr_id, func: func_id, anchor: where)
 
   rule probe_raise_escapes(probe, func, anchor) do
     probe_raise.escapes_through(site: probe, func: func, raise: "badarg", first: anchor)
@@ -442,7 +442,7 @@ defmodule Argus.Rules.Analyses.Failure do
              func: func_id,
              target: symbol,
              supervisor: symbol,
-             supervisor_site: symbol
+             supervisor_site: where
            )
 
   output exit_target_owner

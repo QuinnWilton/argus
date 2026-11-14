@@ -139,14 +139,14 @@ defmodule Argus.Graph.ValuesTest do
   # The programs of the shipped tree that read no relation with a column
   # of a union type, and so hold no value.
   @valueless ~w(
-    analyses/effects.dl analyses/exposure.dl analyses/structure.dl analyses/unsafe_input.dl
+    analyses/effects.dl analyses/exposure.dl analyses/unsafe_input.dl
     arguments.dl stage0.dl
   )
 
   # The programs that publish a relation with such a column.
   @publishing ~w(points_to.dl points_to_field_insensitive.dl points_to_selective.dl)
 
-  test "a shipped program has a sidecar when it reads a relation that holds a source, and only then" do
+  test "a shipped program has a sidecar when it reads a relation that holds a value, and only then" do
     tree = Map.new(Argus.Rules.tree())
     {sidecars, programs} = tree |> Map.keys() |> Enum.split_with(&(Path.extname(&1) == ".values"))
 
@@ -197,9 +197,9 @@ defmodule Argus.Graph.ValuesTest do
         assert tree[Values.sidecar(program)] == Values.pack(plan)
 
         # Lowered as the facts' ids are computed, and its given values
-        # taken as checked: all of `source`.
+        # taken as checked: all of the types it holds.
         assert Values.ids(plan) == Argus.Values.default_ids()
-        assert Values.checked(plan) == ["source"]
+        assert Values.checked(plan) != [] and Values.checked(plan) -- ["source", "where"] == []
         assert plan.bound == nil
 
         # It is given the rows of the constructors it reads, and of no other.
@@ -207,12 +207,13 @@ defmodule Argus.Graph.ValuesTest do
         assert MapSet.size(read_given) > 0
 
         for {relation, {type, constructor, _columns}} <- plan.given do
-          assert type == "source"
-          assert relation == "source__#{constructor}__given"
+          assert type in ["source", "where"]
+          assert relation == "#{type}__#{constructor}__given"
         end
 
-        # A solve's answer holds a value only where the program publishes
-        # one: the points-to stage's two relations.
+        # A solve's answer holds a source only where the program publishes
+        # one, the points-to stage's two relations, and no other value
+        # but a `where`: the site an analysis's row points at.
         valued =
           for {name, {_relation, columns}} <- plan.outputs,
               Enum.any?(columns, &(&1 != :text)),
@@ -225,10 +226,13 @@ defmodule Argus.Graph.ValuesTest do
                  ]
 
           assert Map.keys(plan.types) == ["source"]
-          assert MapSet.size(read_given) == MapSet.size(given)
+          assert read_given == MapSet.filter(given, &String.starts_with?(&1, "source__"))
         else
-          assert valued == []
-          assert plan.types == %{}
+          for {_name, columns} <- valued, column <- columns, column != :text do
+            assert column == {:value, "where"}
+          end
+
+          assert Map.keys(plan.types) -- ["where"] == []
         end
       end
     end

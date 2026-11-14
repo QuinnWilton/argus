@@ -202,7 +202,7 @@ defmodule Argus.Analyses.CouplingTest do
       # made again on its next use.
       once = %{
         supervisor: [["Sup", "one_for_one"]],
-        supervisor_site: [["Sup", "Sup:init/1#3"]],
+        supervisor_site: [["Sup", {:at, "Sup:init/1#3"}]],
         supervisor_child: [
           ["Sup", "0", "B", "permanent", "worker"],
           ["Sup", "1", "A", "permanent", "worker"]
@@ -274,7 +274,7 @@ defmodule Argus.Analyses.CouplingTest do
       # its sibling keeps and is never inferred from reach.)
       base = %{
         supervisor: [["Sup", "one_for_one"]],
-        supervisor_site: [["Sup", "Sup:init/1#3"]],
+        supervisor_site: [["Sup", {:at, "Sup:init/1#3"}]],
         supervisor_child: [
           ["Sup", "0", "A", "permanent", "worker"],
           ["Sup", "1", "B", "temporary", "worker"]
@@ -321,7 +321,7 @@ defmodule Argus.Analyses.CouplingTest do
         "B",
         "restart_policy",
         "temporary",
-        "Sup:init/1#3",
+        {:at, "Sup:init/1#3"},
         "A:h/0",
         "A:h/0",
         "doubted",
@@ -352,7 +352,7 @@ defmodule Argus.Analyses.CouplingTest do
         "B",
         "restart_isolation",
         "handed",
-        "Sup:init/1#3",
+        {:at, "Sup:init/1#3"},
         "B:handle_call/3#7",
         "A:init/1#2",
         "inferred",
@@ -388,7 +388,7 @@ defmodule Argus.Analyses.CouplingTest do
     defp registered do
       %{
         supervisor: [["Sup", "one_for_one"]],
-        supervisor_site: [["Sup", "Sup:init/1#3"]],
+        supervisor_site: [["Sup", {:at, "Sup:init/1#3"}]],
         supervisor_child: [
           ["Sup", "0", "B", "permanent", "worker"],
           ["Sup", "1", "A", "permanent", "worker"]
@@ -405,7 +405,10 @@ defmodule Argus.Analyses.CouplingTest do
     end
 
     defp coupling_rows(facts) do
-      assert {:ok, results} = Argus.Test.Memo.run_rules(facts, :coupling)
+      # A value is written as extraction writes it: its id in the column,
+      # its row in the constructor's given relation.
+      raw = Argus.Values.encode(facts, Argus.Values.declared())
+      assert {:ok, results} = Argus.Test.Memo.run_rules(raw, :coupling)
       results["sibling_dependency"] || []
     end
   end

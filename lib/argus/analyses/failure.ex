@@ -274,7 +274,7 @@ defmodule Argus.Analyses.Failure do
           {:func, :symbol, "the callback sending the exit"},
           {:target, :symbol, "the supervised child's module"},
           {:supervisor, :symbol, "the supervisor that owns it"},
-          {:supervisor_site, :symbol, "where the supervisor defines its children"}
+          {:supervisor_site, {:value, :where}, "where the supervisor defines its children"}
         ],
         key: [:func, :target, :supervisor],
         evidence: %{of: :orphan_process, on: [:func, :target]},

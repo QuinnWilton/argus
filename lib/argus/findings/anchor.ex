@@ -5,8 +5,10 @@ defmodule Argus.Findings.Anchor do
   The facts spell locations as strings — an instruction ID
   (`"Mod:fun/2#7"`), a function ID (`"Mod:fun/2"`), a module as
   `inspect/1` prints it (`"MyApp.Cache"`, `":lists"`) — and a column that
-  could not be resolved says `"dynamic"`. An anchor is the most precise
-  of these a row allows, with the coarser fields filled in from it:
+  could not be resolved says `"dynamic"`. A column that holds an
+  instruction or none is a value that says which (`t:where/0`), and is
+  matched, not parsed. An anchor is the most precise of these a row
+  allows, with the coarser fields filled in from it:
 
   - `instr` — an `Argus.InstrId` when the row carries an instruction ID.
   - `mfa` — `{module, function, arity}` when the row carries a function
@@ -80,6 +82,28 @@ defmodule Argus.Findings.Anchor do
 
   defp anchored(:error), do: empty()
 
+  @typedoc """
+  A column that holds an instruction or none (the facts' `where`,
+  `Argus.Schema.Types`): `{:at, id}`, `{:nowhere}` where there is none to
+  point at, `{:somewhere}` where there is one the bytecode did not show.
+  """
+  @type where :: {:at, String.t()} | {:nowhere} | {:somewhere}
+
+  @doc """
+  Anchor for a `where`: the instruction's, and the empty anchor for
+  none.
+
+      iex> Argus.Findings.Anchor.at_where({:at, "M:f/1#3"}).instr.idx
+      3
+
+      iex> Argus.Findings.Anchor.at_where({:nowhere})
+      %{module: nil, mfa: nil, instr: nil}
+  """
+  @spec at_where(where()) :: t()
+  def at_where({:at, id}) when is_binary(id), do: at_instr(id)
+  def at_where({:nowhere}), do: empty()
+  def at_where({:somewhere}), do: empty()
+
   @doc "Anchor for a function ID string (`\"Mod:func/arity\"`)."
   @spec at_func(String.t()) :: t()
   def at_func(func_id) when is_binary(func_id) do
@@ -123,8 +147,15 @@ defmodule Argus.Findings.Anchor do
   The second argument is a module string (`"MyApp.Cache"`, `":lists"`).
   When the row names the function the site is in, use
   `at_site_in_func/3`, which falls back to that function instead.
+
+  A column typed `where` says which it holds, and nothing is tried: an
+  instruction anchors there (at the module, when the table does not hold
+  it), and none anchors at the module.
+
+      iex> Argus.Findings.Anchor.at_site({:nowhere}, "M")
+      %{module: M, mfa: nil, instr: nil}
   """
-  @spec at_site(String.t(), String.t()) :: t()
+  @spec at_site(String.t() | where(), String.t()) :: t()
   def at_site(id, module_string)
       when is_binary(id) and is_binary(module_string) do
     with %{instr: nil} <- at_instr(id),
@@ -132,6 +163,16 @@ defmodule Argus.Findings.Anchor do
       at_module(module_string)
     end
   end
+
+  def at_site({:at, id}, module_string) when is_binary(id) and is_binary(module_string) do
+    with %{instr: nil} <- at_instr(id), do: at_module(module_string)
+  end
+
+  def at_site({:nowhere}, module_string) when is_binary(module_string),
+    do: at_module(module_string)
+
+  def at_site({:somewhere}, module_string) when is_binary(module_string),
+    do: at_module(module_string)
 
   @doc """
   Anchor for a site ID inside a known function, falling back to that
@@ -151,14 +192,43 @@ defmodule Argus.Findings.Anchor do
 
       iex> Argus.Findings.Anchor.at_site_in_func("", "dynamic", "M").module
       M
+
+  A column typed `where` says which it holds: an instruction anchors
+  there, and none (or an instruction the table does not hold) at the
+  function.
+
+      iex> Argus.Findings.Anchor.at_site_in_func({:nowhere}, ":lists:map/2").mfa
+      {:lists, :map, 2}
+
+      iex> Argus.Findings.Anchor.at_site_in_func({:at, "M:f/1#3"}, "M:f/1").instr.idx
+      3
   """
-  @spec at_site_in_func(String.t(), String.t(), String.t() | nil) :: t()
+  @spec at_site_in_func(String.t() | where(), String.t(), String.t() | nil) :: t()
   def at_site_in_func(site, func_id, module_string \\ nil)
+
+  def at_site_in_func(site, func_id, module_string)
       when is_binary(site) and is_binary(func_id) and
              (is_nil(module_string) or is_binary(module_string)) do
     with %{instr: nil} <- at_instr(site),
          %{mfa: nil} <- at_func(site),
          %{mfa: nil} <- at_func(func_id) do
+      if module_string, do: at_module(module_string), else: empty()
+    end
+  end
+
+  def at_site_in_func({:at, site}, func_id, module_string)
+      when is_binary(site) and is_binary(func_id) and
+             (is_nil(module_string) or is_binary(module_string)) do
+    with %{instr: nil} <- at_instr(site), do: in_func(func_id, module_string)
+  end
+
+  def at_site_in_func(none, func_id, module_string)
+      when none in [{:nowhere}, {:somewhere}] and is_binary(func_id) and
+             (is_nil(module_string) or is_binary(module_string)),
+      do: in_func(func_id, module_string)
+
+  defp in_func(func_id, module_string) do
+    with %{mfa: nil} <- at_func(func_id) do
       if module_string, do: at_module(module_string), else: empty()
     end
   end
@@ -178,18 +248,24 @@ defmodule Argus.Findings.Anchor do
   @spec from_row([String.t()]) :: t()
   def from_row(row) when is_list(row) do
     Enum.find_value(row, empty(), fn value ->
-      case at_instr(value) do
-        %{instr: nil} ->
-          case at_func(value) do
-            %{mfa: nil} -> nil
-            anchor -> anchor
-          end
-
-        anchor ->
-          anchor
+      case from_value(value) do
+        %{instr: nil} -> from_func(value)
+        anchor -> anchor
       end
     end)
   end
+
+  defp from_func(value) when is_binary(value) do
+    with %{mfa: nil} <- at_func(value), do: nil
+  end
+
+  defp from_func(_value), do: nil
+
+  # A column's anchor as an instruction: text that is an instruction's
+  # ID, a `where` that holds one, and nothing for any other value.
+  defp from_value(value) when is_binary(value), do: at_instr(value)
+  defp from_value({:at, id}) when is_binary(id), do: at_instr(id)
+  defp from_value(_value), do: empty()
 
   @doc """
   Converts an `inspect/1`-rendered module string back to the module atom.

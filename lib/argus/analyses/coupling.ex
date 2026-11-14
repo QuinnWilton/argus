@@ -97,7 +97,7 @@ defmodule Argus.Analyses.Coupling do
           {:detail, :symbol,
            "for restart_isolation how the sibling keeps what the child registers (table | monitor | state | dict | handed), " <>
              "the sibling's restart policy for restart_policy, empty for cached_pid"},
-          {:supervisor_site, :symbol, "instruction ID of the tree definition"},
+          {:supervisor_site, {:value, :where}, "instruction ID of the tree definition"},
           {:witness, :symbol,
            "restart_isolation: the sibling's instruction or function that keeps it; " <>
              "otherwise the function in the caller carrying the dependency"},
@@ -136,7 +136,7 @@ defmodule Argus.Analyses.Coupling do
           {:supervisor, :symbol, "the DynamicSupervisor that also restarts it"},
           {:child, :symbol, "the child module"},
           {:via, :symbol, "function that starts and monitors it"},
-          {:start_site, :symbol, "the start_child call, else empty"},
+          {:start_site, {:value, :where}, "the start_child call, else `nowhere()`"},
           {:monitor_site, :symbol, "the monitor call"},
           {:handler, :symbol, "the :DOWN handler that starts it again"}
         ],

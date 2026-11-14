@@ -21,8 +21,8 @@ defmodule Argus.Findings do
 
   - `new/4` (finding attributes), `related/3` (a frame), `heuristic/3`
     (marks attributes as resting on a prior).
-  - `at_instr/1`, `at_func/1`, `at_mfa/3`, `at_module/1`, `at_site/2`,
-    `at_site_in_func/3` and `module_atom/1` make anchors of the IDs a
+  - `at_instr/1`, `at_where/1`, `at_func/1`, `at_mfa/3`, `at_module/1`,
+    `at_site/2`, `at_site_in_func/3` and `module_atom/1` make anchors of the IDs a
     row carries (`Argus.Findings.Anchor`); an instruction's ID is looked
     up in the build's table (`Argus.Sites`), never read as text.
   - `call_name/1`, `elsewhere/2` and `rpc_api/1` write the facts'
@@ -494,6 +494,10 @@ defmodule Argus.Findings do
 
   # ── Anchors (Argus.Findings.Anchor) ────────────────────────────────
 
+  @doc "Anchor for a column that holds an instruction or none: `Argus.Findings.Anchor.at_where/1`."
+  @spec at_where(Anchor.where()) :: anchor()
+  defdelegate at_where(where), to: Anchor
+
   @doc "Anchor for an instruction ID string: `Argus.Findings.Anchor.at_instr/1`."
   @spec at_instr(String.t()) :: anchor()
   defdelegate at_instr(id), to: Anchor
@@ -514,14 +518,14 @@ defmodule Argus.Findings do
   Anchor for a site ID of either precision, falling back to a module:
   `Argus.Findings.Anchor.at_site/2`.
   """
-  @spec at_site(String.t(), String.t()) :: anchor()
+  @spec at_site(String.t() | Anchor.where(), String.t()) :: anchor()
   defdelegate at_site(id, module_string), to: Anchor
 
   @doc """
   Anchor for a site ID inside a known function, falling back to that
   function: `Argus.Findings.Anchor.at_site_in_func/3`.
   """
-  @spec at_site_in_func(String.t(), String.t(), String.t() | nil) :: anchor()
+  @spec at_site_in_func(String.t() | Anchor.where(), String.t(), String.t() | nil) :: anchor()
   defdelegate at_site_in_func(site, func_id, module_string \\ nil), to: Anchor
 
   @doc """

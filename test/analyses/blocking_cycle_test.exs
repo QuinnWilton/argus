@@ -191,8 +191,7 @@ defmodule Argus.Analyses.BlockingCycleTest do
       # builds the closure, keeps an empty site.)
       sites =
         for [_, _, witness_a, witness_b, "call", site_a, site_b] <- rows,
-            {witness, site} <- [{witness_a, site_a}, {witness_b, site_b}],
-            site != "",
+            {witness, {:at, site}} <- [{witness_a, site_a}, {witness_b, site_b}],
             do: {witness, site}
 
       assert {closure, push} =

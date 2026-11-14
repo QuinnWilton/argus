@@ -128,8 +128,10 @@ defmodule Argus.Analyses.Shutdown do
           {:via, :symbol, "function performing the call or stop"},
           {:supervisor, :symbol, "the supervisor both sit under, where their branches meet"},
           {:handler, :symbol, "the callback of mod the row belongs to"},
-          {:site, :symbol, "the call that makes the dependency, when direct; else empty"},
-          {:supervisor_site, :symbol, "where the supervisor places both, else empty"}
+          {:site, {:value, :where},
+           "the call that makes the dependency, when direct; else `nowhere()`"},
+          {:supervisor_site, {:value, :where},
+           "where the supervisor places both, else `nowhere()`"}
         ],
         key: [:mod, :sibling, :phase],
         doc:
@@ -140,7 +142,8 @@ defmodule Argus.Analyses.Shutdown do
         fields: [
           {:handler, :symbol, "the terminate/2 that reaches the helper"},
           {:via, :symbol, "the helper that calls the sibling"},
-          {:call, :symbol, "the call in terminate/2 that starts its path there, else empty"}
+          {:call, {:value, :where},
+           "the call in terminate/2 that starts its path there, else `nowhere()`"}
         ],
         key: [:handler, :via],
         earliest: :call,
@@ -154,8 +157,9 @@ defmodule Argus.Analyses.Shutdown do
           {:supervisor, :symbol,
            "the supervisor they are started under (a DynamicSupervisor or a Task.Supervisor)"},
           {:via, :symbol, "function that calls start_child"},
-          {:site, :symbol, "the start_child call, else empty"},
-          {:supervisor_site, :symbol, "where the other tree defines the supervisor, else empty"}
+          {:site, {:value, :where}, "the start_child call, else `nowhere()`"},
+          {:supervisor_site, {:value, :where},
+           "where the other tree defines the supervisor, else `nowhere()`"}
         ],
         key: [:supervisor, :via, :site],
         doc:
@@ -166,7 +170,7 @@ defmodule Argus.Analyses.Shutdown do
         name: :foreign_children_starter,
         fields: [
           {:via, :symbol, "the function that starts the children"},
-          {:site, :symbol, "the start_child call, else empty"},
+          {:site, {:value, :where}, "the start_child call, else `nowhere()`"},
           {:mod, :symbol, "a process that makes the start"},
           {:entry, :symbol, "the callback of mod that reaches it"}
         ],
@@ -201,7 +205,7 @@ defmodule Argus.Analyses.Shutdown do
           {:child, :symbol, "the permanent child"},
           {:reason, :symbol, "the literal stop reason: ':normal' or ':shutdown'"},
           {:site, :symbol, "the {:stop, ...} return site in the child"},
-          {:supervisor_site, :symbol, "the instruction that defines the tree"}
+          {:supervisor_site, {:value, :where}, "the instruction that defines the tree"}
         ],
         key: [:supervisor, :child],
         doc:
@@ -529,7 +533,7 @@ defmodule Argus.Analyses.Shutdown do
     Findings.related("#{mod}'s process starts them from here", Findings.at_func(entry))
   end
 
-  def evidence(:terminate_path, [handler, _via, ""]) do
+  def evidence(:terminate_path, [handler, _via, {:nowhere}]) do
     Findings.related("terminate/2 reaches it from here", Findings.at_func(handler))
   end
 
@@ -582,7 +586,7 @@ defmodule Argus.Analyses.Shutdown do
 
   # A terminate/2 row's two may sit in branches under sup rather than be
   # its children: sup is where their branches meet.
-  defp placed_by(_sup, "", _label), do: []
+  defp placed_by(_sup, {:nowhere}, _label), do: []
 
   defp placed_by(sup, sup_site, label),
     do: [Findings.related(label, Findings.at_site(sup_site, sup))]

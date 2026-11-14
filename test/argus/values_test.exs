@@ -47,8 +47,8 @@ defmodule Argus.ValuesTest do
 
   defp target do
     one_of([
-      map(tuple({text(), callee()}), fn {site, callee} -> {:at, site, callee} end),
-      constant({:nowhere})
+      map(tuple({text(), callee()}), fn {site, callee} -> {:aimed, site, callee} end),
+      constant({:idle})
     ])
   end
 
@@ -109,12 +109,14 @@ defmodule Argus.ValuesTest do
     assert extractors == given(Extractor.declarations().types)
     assert map_size(extractors) == 4
 
-    assert sources == given(Argus.Schema.types())
+    assert sources == given(Enum.filter(Argus.Schema.types(), &(&1.name == :source)))
     assert Enum.all?(Map.keys(sources), &match?({"source", _constructor}, &1))
 
-    # What a run with the extractor declares is the two together.
-    assert given(declared.types) == Map.merge(extractors, sources)
-    assert map_size(given(declared.types)) == map_size(extractors) + map_size(sources)
+    # What a run with the extractor declares is the extractor's with the schema's.
+    assert given(declared.types) == Map.merge(extractors, given(Argus.Schema.types()))
+
+    assert map_size(given(declared.types)) ==
+             map_size(extractors) + map_size(given(Argus.Schema.types()))
   end
 
   property "ids and given rows are those Herbrand computes for the same values" do
@@ -157,7 +159,7 @@ defmodule Argus.ValuesTest do
 
   test "a value's id does not depend on the rows around it" do
     declared = Values.declared([Extractor])
-    value = {:at, "M:f/0#1", {:known, "M", "g", 1}}
+    value = {:aimed, "M:f/0#1", {:known, "M", "g", 1}}
 
     [[_, id]] = Values.encode(%{value_call: [["M:f/0", value]]}, declared).value_call
     assert id == Integer.to_string(Values.id(value, :target, declared))
@@ -166,7 +168,7 @@ defmodule Argus.ValuesTest do
     # type's two constructors the value is of.
     assert Values.id(value, :target, declared, {0, 3}) < 16
     assert rem(Values.id(value, :target, declared), 2) == 0
-    assert rem(Values.id({:nowhere}, :target, declared), 2) == 1
+    assert rem(Values.id({:idle}, :target, declared), 2) == 1
   end
 
   test "a term that is no value of its column's type is refused, naming it" do
@@ -177,11 +179,11 @@ defmodule Argus.ValuesTest do
     end
 
     assert_raise ArgumentError, ~r/is no value of the type callee/, fn ->
-      Values.encode(%{value_call: [["M:f/0", {:at, "s", {:unknown}}]]}, declared)
+      Values.encode(%{value_call: [["M:f/0", {:aimed, "s", {:unknown}}]]}, declared)
     end
 
     assert_raise ArgumentError, ~r/"1" is no number/, fn ->
-      Values.encode(%{value_call: [["M:f/0", {:at, "s", {:known, "M", "g", "1"}}]]}, declared)
+      Values.encode(%{value_call: [["M:f/0", {:aimed, "s", {:known, "M", "g", "1"}}]]}, declared)
     end
 
     assert_raise ArgumentError, ~r/expects 2 fields/, fn ->
@@ -224,6 +226,9 @@ defmodule Argus.ValuesTest do
     end
   end
 
+  # The relations with a column of the `where` type.
+  @placed [:supervisor_site]
+
   @sourced [
     :call_arg_var,
     :return_var,
@@ -242,8 +247,15 @@ defmodule Argus.ValuesTest do
     :unmodeled_use
   ]
 
-  test "the schema declares one type, source, and the relations that hold one" do
-    assert [%{name: :source, constructors: constructors}] = Argus.Schema.types()
+  test "the schema declares its types, source and where, and the relations that hold one" do
+    assert [%{name: :source, constructors: constructors}, %{name: :where, constructors: where}] =
+             Argus.Schema.types()
+
+    assert Enum.map(where, &{&1.name, &1.fields}) == [
+             at: [site: :instr_id],
+             nowhere: [],
+             somewhere: []
+           ]
 
     assert Enum.map(constructors, &{&1.name, &1.fields}) == [
              param: [pos: :symbol],
@@ -261,23 +273,26 @@ defmodule Argus.ValuesTest do
            ]
 
     # The valued relations are term-flow's, each with one column that
-    # holds a value: its `source`.
+    # holds a value, its `source`, and the supervisor's site, a `where`.
     valued = Argus.Schema.valued()
-    assert valued |> Map.keys() |> Enum.sort() == Enum.sort(@sourced)
+    assert valued |> Map.keys() |> Enum.sort() == Enum.sort(@sourced ++ @placed)
 
     processes = MapSet.new(Argus.Schema.Processes.relations(), & &1.name)
 
     for {relation, columns} <- valued do
       assert {:ok, ^columns} = Argus.Schema.columns(relation)
+      held = for({_, {:value, _}} = column <- columns, do: column)
 
-      assert [{:source, {:value, :source}}] =
-               for({_, {:value, _}} = column <- columns, do: column)
-
-      assert MapSet.member?(processes, relation)
+      if relation in @placed do
+        assert held == [site: {:value, :where}]
+      else
+        assert held == [source: {:value, :source}]
+        assert MapSet.member?(processes, relation)
+      end
     end
 
     # No other relation of the schema has a column of a union type.
-    for %{name: name, fields: fields} <- Argus.Schema.all(), name not in @sourced do
+    for %{name: name, fields: fields} <- Argus.Schema.all(), name not in (@sourced ++ @placed) do
       assert for({_, {:value, _}, _doc} = field <- fields, do: field) == [], inspect(name)
     end
 
@@ -286,10 +301,11 @@ defmodule Argus.ValuesTest do
     declared = Values.declared()
     assert Values.any?(declared)
     assert declared.columns == valued
-    assert Map.keys(declared.types) == [:source]
+    assert Enum.sort(Map.keys(declared.types)) == [:source, :where]
 
     assert Enum.map(Values.given(declared.types), & &1.name) ==
-             for(%{name: constructor} <- constructors, do: :"source__#{constructor}__given")
+             for(%{name: constructor} <- constructors, do: :"source__#{constructor}__given") ++
+               for(%{name: constructor} <- where, do: :"where__#{constructor}__given")
 
     assert Values.any?(Values.declared([Extractor]))
   end

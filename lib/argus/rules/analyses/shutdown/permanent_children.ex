@@ -15,7 +15,7 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
              child: symbol,
              reason: symbol,
              site: instr_id,
-             supervisor_site: symbol
+             supervisor_site: where
            )
 
   output permanent_child_stops_normally

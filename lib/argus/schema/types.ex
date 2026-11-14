@@ -40,6 +40,20 @@ defmodule Argus.Schema.Types do
           %{name: :self, fields: []},
           %{name: :remote, fields: [site: :instr_id]}
         ]
+      },
+      %{
+        name: :where,
+        doc: """
+        The instruction a row points at; or none, where nothing of the kind is there to
+        point at (a path's first edge that is no instruction of its function, a
+        finding with only its function or its module to go by); or one that is there
+        and was not found in the bytecode (a supervisor whose tree is built at run time).
+        """,
+        constructors: [
+          %{name: :at, fields: [site: :instr_id]},
+          %{name: :nowhere, fields: []},
+          %{name: :somewhere, fields: []}
+        ]
       }
     ])
   end

@@ -19,7 +19,7 @@ defmodule Argus.Test.Values do
   defmodule Extractor do
     @moduledoc """
     Each remote call of a module as a value: `value_call(caller,
-    at(site, callee))`, and `value_idle(func, nowhere())` for a function
+    aimed(site, callee))`, and `value_idle(func, idle())` for a function
     that makes none.
     """
 
@@ -44,8 +44,8 @@ defmodule Argus.Test.Values do
             name: :target,
             doc: "Where a function calls out, or nowhere.",
             constructors: [
-              %{name: :at, fields: [site: :instr_id, callee: {:value, :callee}]},
-              %{name: :nowhere, fields: []}
+              %{name: :aimed, fields: [site: :instr_id, callee: {:value, :callee}]},
+              %{name: :idle, fields: []}
             ]
           }
         ],
@@ -64,13 +64,13 @@ defmodule Argus.Test.Values do
       %{
         value_call:
           for %{func_id: func, idx: idx, mfa: {m, f, a}} <- remote do
-            [func, {:at, InstrId.mint(func, idx), Argus.Test.Values.callee(inspect(m), f, a)}]
+            [func, {:aimed, InstrId.mint(func, idx), Argus.Test.Values.callee(inspect(m), f, a)}]
           end,
         value_idle:
           for {:function, name, arity, _entry, _instrs} <- functions,
               func = InstrId.func_id(module, name, arity),
               not MapSet.member?(calling, func) do
-            [func, {:nowhere}]
+            [func, {:idle}]
           end
       }
     end
@@ -88,7 +88,7 @@ defmodule Argus.Test.Values do
     include Argus.Rules.Types
 
     type callee :: known(mod: symbol, name: symbol, arity: number) | erlang(name: symbol)
-    type target :: at(site: instr_id, callee: callee) | nowhere()
+    type target :: aimed(site: instr_id, callee: callee) | idle()
     type hop :: direct(callee: callee) | from(func: func_id, callee: callee)
   end
 
@@ -119,8 +119,8 @@ defmodule Argus.Test.Values do
     relation wrapped(caller: func_id, hop: hop)
     output wrapped
 
-    rule callee_of(f, c), do: value_call(f, {:at, _, c})
-    rule idle(f), do: value_idle(f, {:nowhere})
+    rule callee_of(f, c), do: value_call(f, {:aimed, _, c})
+    rule idle(f), do: value_idle(f, {:idle})
     rule whole(f, t), do: value_call(f, t)
     rule wrapped(f, {:direct, c}), do: callee_of(f, c)
   end
@@ -139,7 +139,7 @@ defmodule Argus.Test.Values do
     relation reach(caller: func_id, hop: hop)
     output reach, file: "reach.facts"
 
-    rule called(f, s, c), do: value_call(f, {:at, s, c})
+    rule called(f, s, c), do: value_call(f, {:aimed, s, c})
     rule reach(f, {:direct, c}), do: called(f, _, c)
 
     rule reach(f, {:from, f, c}) do
@@ -183,7 +183,7 @@ defmodule Argus.Test.Values do
     end
 
     rule idle_target(f, t), do: value_idle(f, t)
-    rule idle_target(f, {:at, s, c}), do: called(f, s, c)
+    rule idle_target(f, {:aimed, s, c}), do: called(f, s, c)
   end
 
   defmodule FromB do
@@ -223,7 +223,7 @@ defmodule Argus.Test.Values do
       value_call(f, t)
     end
 
-    rule idle(f), do: idle_target(f, {:nowhere})
+    rule idle(f), do: idle_target(f, {:idle})
 
     rule rebuilt(f, t) do
       idle_target(f, t)
@@ -460,8 +460,8 @@ defmodule Argus.Test.Values do
 
   @doc "A target as columns of text."
   @spec target(tuple()) :: [String.t()]
-  def target({:at, site, callee}), do: ["at", site | callee(callee)]
-  def target({:nowhere}), do: ["nowhere", "", "", "", "", ""]
+  def target({:aimed, site, callee}), do: ["at", site | callee(callee)]
+  def target({:idle}), do: ["nowhere", "", "", "", "", ""]
 
   @doc "A callee as columns of text."
   @spec callee(tuple()) :: [String.t()]
@@ -481,7 +481,7 @@ defmodule Argus.Test.Values do
   def expected(facts) do
     calls =
       for [id, caller, mod, func, arity] <- Map.get(facts, :remote_call, []), uniq: true do
-        [caller, {:at, id, callee(mod, func, String.to_integer(arity))}]
+        [caller, {:aimed, id, callee(mod, func, String.to_integer(arity))}]
       end
 
     calling = MapSet.new(calls, &hd/1)
@@ -490,7 +490,7 @@ defmodule Argus.Test.Values do
       for [func | _] <- Map.get(facts, :function_def, []),
           not MapSet.member?(calling, func),
           uniq: true,
-          do: [func, {:nowhere}]
+          do: [func, {:idle}]
 
     %{"value_call" => Enum.sort(calls), "value_idle" => Enum.sort(idle)}
   end

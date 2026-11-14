@@ -75,9 +75,9 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   (`fun_site`); use function-wide catches only when no such site exists. Spawned funs
   are outside terminate's exception scope. Funs enter without a tracked reason.
   """
-  relation stop_path(terminate: func_id, func: symbol, pos: number, first: instr_id)
+  relation stop_path(terminate: func_id, func: symbol, pos: number, first: where)
 
-  rule stop_path(terminate: t, func: t, pos: 0, first: ""), do: is_terminate(func: t)
+  rule stop_path(terminate: t, func: t, pos: 0, first: {:nowhere}), do: is_terminate(func: t)
 
   rule stop_path(terminate: t, func: f, pos: pos, first: first) do
     stop_step(terminate: t, func: f, pos: pos, first: first)
@@ -88,16 +88,16 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
              terminate: func_id,
              func: symbol,
              pos: number,
-             first: instr_id,
+             first: where,
              depth: min(number)
            )
 
-  rule stop_step(terminate: t, func: g, pos: arg, first: call, depth: 1) do
+  rule stop_step(terminate: t, func: g, pos: arg, first: {:at, call}, depth: 1) do
     is_terminate(func: t)
     stop_call_edge(func: t, pos: 0, callee: g, arg: arg, call: call)
   end
 
-  rule stop_step(terminate: t, func: g, pos: -1, first: "", depth: 1) do
+  rule stop_step(terminate: t, func: g, pos: -1, first: {:nowhere}, depth: 1) do
     is_terminate(func: t)
     stop_fun_edge(t, 0, g)
   end
@@ -167,9 +167,9 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   only a function-level dependency is available and no exit catch exists there.
   Reason-aware client APIs count only if their :shutdown path waits.
   """
-  relation stop_wait(terminate: func_id, func: func_id, mod: symbol, site: instr_id)
+  relation stop_wait(terminate: func_id, func: func_id, mod: symbol, site: where)
 
-  rule stop_wait(terminate: t, func: f, mod: m, site: id) do
+  rule stop_wait(terminate: t, func: f, mod: m, site: {:at, id}) do
     stop_path(terminate: t, func: f, pos: pos)
     waits_on(f, m)
     wait_site(f, m, id)
@@ -178,7 +178,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
     not api_handed(func: f, pos: pos, id: id, mod: m)
   end
 
-  rule stop_wait(terminate: t, func: f, mod: m, site: id) do
+  rule stop_wait(terminate: t, func: f, mod: m, site: {:at, id}) do
     stop_path(terminate: t, func: f, pos: pos)
     waits_on(f, m)
     wait_site(f, m, id)
@@ -188,7 +188,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
     api_waits_holding(g, arg, m)
   end
 
-  rule stop_wait(terminate: t, func: f, mod: m, site: "") do
+  rule stop_wait(terminate: t, func: f, mod: m, site: {:nowhere}) do
     stop_path(terminate: t, func: f)
     waits_on(f, m)
     not wait_site(func: f, mod: m)
@@ -295,8 +295,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
              via: func_id,
              supervisor: symbol,
              handler: func_id,
-             site: instr_id,
-             supervisor_site: symbol
+             site: where,
+             supervisor_site: where
            )
 
   output teardown_touches_sibling
@@ -540,7 +540,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   instruction, use terminate itself unless the anonymous helper's location already
   supplies the anchor.
   """
-  relation terminate_path(handler: func_id, via: func_id, call: instr_id),
+  relation terminate_path(handler: func_id, via: func_id, call: where),
     prefer: [by: [:handler, :via]]
 
   output terminate_path
@@ -549,13 +549,12 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
 
   rule terminate_step(t, via, call) do
     teardown_touches_sibling(phase: "terminate", via: via, handler: t)
-    stop_path(terminate: t, func: via, first: call)
-    call != ""
+    stop_path(terminate: t, func: via, first: {:at, call})
   end
 
-  rule terminate_path(t, via, call), do: terminate_step(t, via, call)
+  rule terminate_path(t, via, {:at, call}), do: terminate_step(t, via, call)
 
-  rule terminate_path(t, via, ""), tier: 1 do
+  rule terminate_path(t, via, {:nowhere}), tier: 1 do
     teardown_touches_sibling(phase: "terminate", via: via, handler: t)
     via != t
     not closure_in_terminate(t, via)
@@ -577,10 +576,10 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   A supervisor the facts place without the instruction that defines its
   tree anchors with an empty site: every rule's `sup` has a row here.
   """
-  relation supervisor_site_or_empty(supervisor: symbol, site: symbol),
+  relation supervisor_site_or_empty(supervisor: symbol, site: where),
     prefer: [by: [:supervisor]]
 
   rule supervisor_site_or_empty(sup, site), do: supervisor_site(sup, site)
-  rule supervisor_site_or_empty(sup, ""), tier: 1, do: sibling(supervisor: sup)
-  rule supervisor_site_or_empty(sup, ""), tier: 1, do: dynamic_child(supervisor: sup)
+  rule supervisor_site_or_empty(sup, {:nowhere}), tier: 1, do: sibling(supervisor: sup)
+  rule supervisor_site_or_empty(sup, {:nowhere}), tier: 1, do: dynamic_child(supervisor: sup)
 end

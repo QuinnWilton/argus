@@ -116,10 +116,10 @@ defmodule Argus.Analyses.Blocking do
            "for a cast, 'local' when a prior is sure the server called answers from inside " <>
              "the node; else empty"},
           {:permille, :number, "the prior's probability in thousandths, else 0"},
-          {:site, :symbol,
+          {:site, {:value, :where},
            "the call in the handler that starts the path: in handle_cast/2 for a cast, " <>
              "the first hop of a shortest chain, the timed call for a budget; the wait " <>
-             "itself or the call into the helper that makes it; empty when none"}
+             "itself or the call into the helper that makes it; `nowhere()` when none"}
         ],
         # One chain finding per (from, to) pair: the depth relation is
         # recursive with only a `from != to` guard, so a genuine cycle
@@ -142,10 +142,10 @@ defmodule Argus.Analyses.Blocking do
           {:phase, :symbol,
            "call (their processes, from their callbacks) | continue (both from handle_continue/2) | " <>
              "self (a process calling itself; mod_a = mod_b)"},
-          {:site_a, :symbol,
+          {:site_a, {:value, :where},
            "the call in witness_a, when direct (for continue, the call on the way to the " <>
-             "wait, a helper's included); else empty"},
-          {:site_b, :symbol, "the call in witness_b, as site_a"}
+             "wait, a helper's included); else `nowhere()`"},
+          {:site_b, {:value, :where}, "the call in witness_b, as site_a"}
         ],
         # A self-call is one finding per call site.
         key: {:phase, %{"self" => [:witness_a, :site_a], default: [:mod_a, :mod_b, :phase]}},
@@ -161,7 +161,7 @@ defmodule Argus.Analyses.Blocking do
           {:to_mod, :symbol, "target module of the edge"},
           {:witness, :symbol, "function in from_mod carrying the dependency"},
           {:how, :symbol, "'tag' when the edge is attributed by message tag, else 'static'"},
-          {:site, :symbol, "the call in the witness, when direct; else empty"}
+          {:site, {:value, :where}, "the call in the witness, when direct; else `nowhere()`"}
         ],
         key: [:mod_a, :mod_b, :from_mod, :to_mod],
         evidence: %{of: :call_cycle, on: [:mod_a, :mod_b]},
@@ -211,9 +211,9 @@ defmodule Argus.Analyses.Blocking do
         name: :unbounded_wait,
         fields: [
           {:func, :symbol, "the waiting function (the handle_call/3, for infinity)"},
-          {:site, :symbol,
+          {:site, {:value, :where},
            "instruction ID of the call; for infinity, the call in handle_call/3 on the " <>
-             "way to it, or empty"},
+             "way to it, or `nowhere()`"},
           {:kind, :symbol, "infinity | rpc | rpc_in_callback | global | socket"},
           {:api, :symbol, "the call target, rpc variant, or :global operation"},
           {:detail, :symbol,
@@ -273,7 +273,7 @@ defmodule Argus.Analyses.Blocking do
 
   # The call in the handler that starts the path, or the handler itself
   # when the rule found none.
-  defp handler_site("", mod, fun, arity), do: Findings.at_mfa(mod, fun, arity)
+  defp handler_site({:nowhere}, mod, fun, arity), do: Findings.at_mfa(mod, fun, arity)
   defp handler_site(site, mod, _fun, _arity), do: Findings.at_site(site, mod)
 
   @impl true
@@ -523,7 +523,7 @@ defmodule Argus.Analyses.Blocking do
         "`timeout \\\\ :infinity`, does this). Through that caller, a peer that " <>
         "stays connected but never answers holds this process forever. A node " <>
         "that goes away is noticed only after net_ticktime, about a minute by default.",
-      at: Findings.at_instr(site),
+      at: Findings.at_where(site),
       at_label: "a caller passes :infinity as this timeout",
       help: [rpc_timeout_help(variant) <> ", and give the parameter a finite default"]
     )
@@ -539,7 +539,7 @@ defmodule Argus.Analyses.Blocking do
         "waiting on something that never comes, holds this process forever. " <>
         "A node that goes away is noticed only after net_ticktime, about a " <>
         "minute by default.",
-      at: Findings.at_instr(site),
+      at: Findings.at_where(site),
       at_label: "no timeout bounds this call",
       help: [rpc_timeout_help(variant)]
     )
@@ -568,7 +568,7 @@ defmodule Argus.Analyses.Blocking do
         "process answers nothing: its callers wait out their own timeouts, a " <>
         "gen_statem's timeouts cannot fire, and a peer that stops answering holds the " <>
         "process for as long as it likes.",
-      at: Findings.at_instr(site),
+      at: Findings.at_where(site),
       at_label: "waits with no timeout of its own",
       help: [
         "pass a finite timeout (`:gen_tcp.recv/3`, `:gen_tcp.connect/4`, " <>
@@ -589,7 +589,7 @@ defmodule Argus.Analyses.Blocking do
         "node holds the lock, and a lock taken this way is held until its " <>
         "holder calls :global.del_lock or exits: a holder that goes on along a " <>
         "path that never releases it keeps every waiter here.",
-      at: Findings.at_instr(site),
+      at: Findings.at_where(site),
       at_label: "lock on this node alone, retried until it is free",
       help: [
         "take the lock with `:global.trans/4`, which releases it as its function " <>
@@ -608,7 +608,7 @@ defmodule Argus.Analyses.Blocking do
         ":global operations serialize across the whole cluster — fine when " <>
         "deliberate, but every caller shares one distributed lock, and " <>
         "partition recovery stalls them all.",
-      at: Findings.at_instr(site),
+      at: Findings.at_where(site),
       at_label: nodes_label(nodes, "cluster-wide operation"),
       help: ["bound `retries` so a partition fails this caller instead of holding it"]
     )
@@ -623,7 +623,7 @@ defmodule Argus.Analyses.Blocking do
         "8 s of backoff between tries, but each try asks every node in the " <>
         "list: a node that is partitioned and not yet declared down holds the " <>
         "try, and the caller with it.",
-      at: Findings.at_instr(site),
+      at: Findings.at_where(site),
       at_label: nodes_label(nodes, "bounded cluster-wide lock"),
       help: [
         "lock over `[node()]` when the lock guards only this node's state, " <>

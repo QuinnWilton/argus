@@ -127,8 +127,8 @@ defmodule Argus.FlowLog.BenchValuesTest do
       output wrapped
 
       # `Direct`, but for the callees of :erlang.
-      rule callee_of(f, {:known, m, n, a}), do: value_call(f, {:at, _, {:known, m, n, a}})
-      rule idle(f), do: value_idle(f, {:nowhere})
+      rule callee_of(f, {:known, m, n, a}), do: value_call(f, {:aimed, _, {:known, m, n, a}})
+      rule idle(f), do: value_idle(f, {:idle})
       rule whole(f, t), do: value_call(f, t)
       rule wrapped(f, {:direct, c}), do: callee_of(f, c)
     end
@@ -160,8 +160,8 @@ defmodule Argus.FlowLog.BenchValuesTest do
 
     %{
       "target" => fn
-        {:at, site, c} -> ["at", site | callee.(c)]
-        {:nowhere} -> ["nowhere", "", "", "", "", ""]
+        {:aimed, site, c} -> ["at", site | callee.(c)]
+        {:idle} -> ["nowhere", "", "", "", "", ""]
       end,
       "callee" => callee,
       "hop" => fn {:direct, c} -> ["direct" | callee.(c)] end

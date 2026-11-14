@@ -28,7 +28,7 @@ defmodule Argus.Analyses.StartupContinueTest do
 
       # Cycle should pair the two cycle servers (lexicographic order from
       # the dedup constraint), each side at its call in handle_continue/2.
-      assert Enum.any?(cycles, fn [a, b, _wa, _wb, "continue", site_a, site_b] ->
+      assert Enum.any?(cycles, fn [a, b, _wa, _wb, "continue", {:at, site_a}, {:at, site_b}] ->
                a == "Argus.Test.Fixtures.ContinueCycleServerA" and
                  b == "Argus.Test.Fixtures.ContinueCycleServerB" and
                  site_a =~ "ContinueCycleServerA:handle_continue/2#" and
@@ -91,7 +91,7 @@ defmodule Argus.Analyses.StartupContinueTest do
                [
                  "Argus.Test.Fixtures.ContinueParentCallerServer",
                  sup,
-                 site,
+                 {:at, site},
                  "Supervisor.which_children"
                ]
              ] =
@@ -188,7 +188,7 @@ defmodule Argus.Analyses.StartupContinueTest do
                  :startup
                )
 
-      assert [[mod, site, "0"]] =
+      assert [[mod, {:at, site}, "0"]] =
                Rows.where(results, :startup, "deferral_defect",
                  kind: "init_timeout",
                  drop: [:kind]

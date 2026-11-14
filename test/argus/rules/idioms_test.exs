@@ -107,15 +107,15 @@ defmodule Argus.Rules.IdiomsTest do
       assert rows["sync_dependency"] == [["F:f/0", "Srv"], ["G:g/0", "Other"]]
       assert rows["async_dependency"] == [["F:f/0", "Srv"]]
       assert rows["sync_dependency_timeout"] == [["F:f/0", "Srv", 5000]]
-      assert rows["async_request_at"] == [["F:f/0", "F:f/0#0", "Srv", "any"]]
+      assert rows["async_request_at"] == [["F:f/0", {:at, "F:f/0#0"}, "Srv", "any"]]
     end
 
     test "is none where a wrapper's caller spells it either", %{rows: rows} do
       assert rows["sync_site"] == [["F:f/0", "Srv", "F:f/0#0"], ["G:g/0", "Other", "G:g/0#0"]]
 
       assert rows["sync_request_at"] == [
-               ["F:f/0", "F:f/0#0", "Srv", "any"],
-               ["G:g/0", "G:g/0#0", "Other", "any"]
+               ["F:f/0", {:at, "F:f/0#0"}, "Srv", "any"],
+               ["G:g/0", {:at, "G:g/0#0"}, "Other", "any"]
              ]
     end
   end
@@ -156,14 +156,14 @@ defmodule Argus.Rules.IdiomsTest do
 
     test "is every tag of its clause, and \"any\" only where it is in none", %{rows: rows} do
       assert rows["site_clause"] == [
-               ["F:asks/0", "F:asks/0#1", "ping"],
-               ["F:asks/0", "F:asks/0#2", "any"]
+               ["F:asks/0", {:at, "F:asks/0#1"}, "ping"],
+               ["F:asks/0", {:at, "F:asks/0#2"}, "any"]
              ]
 
       assert rows["clause_of"] == [
-               ["G:init/1", "G:init/1#1", "any"],
-               ["G:init/1", "G:init/1#2", "again"],
-               ["G:init/1", "G:init/1#2", "sync"]
+               ["G:init/1", {:at, "G:init/1#1"}, "any"],
+               ["G:init/1", {:at, "G:init/1#2"}, "again"],
+               ["G:init/1", {:at, "G:init/1#2"}, "sync"]
              ]
     end
   end
