@@ -40,28 +40,21 @@ defmodule Argus.Extractors.StateGate.Absent do
   @type row :: {non_neg_integer(), integer(), String.t(), non_neg_integer()}
 
   # {module, function, arity} => {key position, store position, absent}.
-  @asks %{
-    {:maps, :is_key, 2} => {0, 1, {:atom, false}},
-    {MapSet, :member?, 2} => {1, 0, {:atom, false}},
-    {:sets, :is_element, 2} => {0, 1, {:atom, false}},
-    {:ordsets, :is_element, 2} => {0, 1, {:atom, false}},
-    {:gb_sets, :is_element, 2} => {0, 1, {:atom, false}},
-    {:gb_sets, :is_member, 2} => {0, 1, {:atom, false}},
-    {:lists, :member, 2} => {0, 1, {:atom, false}},
-    {:lists, :keymember, 3} => {0, 2, {:atom, false}},
-    {Enum, :member?, 2} => {1, 0, {:atom, false}},
-    {Keyword, :has_key?, 2} => {1, 0, {:atom, false}},
-    {:ets, :member, 2} => {1, 0, {:atom, false}},
-    {Map, :get, 2} => {1, 0, {:atom, nil}},
-    {Keyword, :get, 2} => {1, 0, {:atom, nil}},
-    {Map, :get, 3} => {1, 0, {:default, 2}},
-    {:maps, :get, 3} => {0, 1, {:default, 2}},
-    {:proplists, :get_value, 2} => {0, 1, {:atom, :undefined}},
-    {Map, :fetch, 2} => {1, 0, {:atom, :error}},
-    {:maps, :find, 2} => {0, 1, {:atom, :error}},
-    {:lists, :keyfind, 3} => {0, 2, {:missing, false}},
-    {:ets, :lookup, 2} => {1, 0, :empty_list}
-  }
+  # What each answer of a keyed read says when the key is absent.
+  @asks Map.new(Argus.KeyedReads.reads(:absent), fn {call, read} ->
+          absent =
+            case read.answer do
+              :boolean -> {:atom, false}
+              :value -> {:atom, nil}
+              :undefined -> {:atom, :undefined}
+              :default -> {:default, read.default}
+              :ok_or_error -> {:atom, :error}
+              :tuple_or_false -> {:missing, false}
+              :rows -> :empty_list
+            end
+
+          {call, {read.key, read.container, absent}}
+        end)
 
   @eq_ops [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne]
 

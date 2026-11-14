@@ -49,13 +49,7 @@ defmodule Argus.Extractors.OptionValues do
   ]
 
   # Keyed lookups: the position of the key among the call's arguments.
-  @lookups %{
-    {:proplists, :get_value, 2} => 0,
-    {:proplists, :get_value, 3} => 0,
-    {Keyword, :get, 2} => 1,
-    {Keyword, :get, 3} => 1,
-    {Keyword, :fetch!, 2} => 1
-  }
+  @lookups Map.new(Argus.KeyedReads.reads(:option_values), fn {call, read} -> {call, read.key} end)
 
   @impl true
   def relations, do: [:option_value]

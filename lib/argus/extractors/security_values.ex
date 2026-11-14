@@ -31,6 +31,10 @@ defmodule Argus.Extractors.SecurityValues do
   @max_depth 48
   @properties ["html_text", "path_basename"]
 
+  # The read of a map an identity passes through: the field under a
+  # literal key is the map's.
+  @map_reads Argus.KeyedReads.reads(:security_values)
+
   @impl true
   def relations do
     [
@@ -202,12 +206,11 @@ defmodule Argus.Extractors.SecurityValues do
     do: identify_bif(instrs, at, name, args, seen)
 
   defp identify_made(instrs, at, instr, reg, seen) do
-    case Helpers.match_remote_call(instr) do
-      {:ok, :maps, :get, 2} ->
-        map_get_identity(instrs, at, {:x, 0}, {:x, 1}, seen)
-
-      _ ->
-        if Instr.call?(instr), do: {:call, at}, else: {:local, at, reg}
+    with {:ok, mod, name, arity} <- Helpers.match_remote_call(instr),
+         {:ok, read} <- Map.fetch(@map_reads, {mod, name, arity}) do
+      map_get_identity(instrs, at, {:x, read.key}, {:x, read.container}, seen)
+    else
+      _ -> if Instr.call?(instr), do: {:call, at}, else: {:local, at, reg}
     end
   end
 

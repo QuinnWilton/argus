@@ -82,27 +82,18 @@ defmodule Argus.Extractors.TermFlow do
   # Library calls that read a field of a term: {term position, key
   # position}. The wrapped ones return `{:ok, value}`; the compiler's
   # slow path for `map.key` is one of them.
-  @field_reads %{
-    {Map, :get, 2} => {0, 1},
-    {Map, :get, 3} => {0, 1},
-    {Map, :fetch!, 2} => {0, 1},
-    {:maps, :get, 2} => {1, 0},
-    {:maps, :get, 3} => {1, 0},
-    {Access, :get, 2} => {0, 1},
-    {Access, :get, 3} => {0, 1}
-  }
+  @field_reads for {call, read} <- Argus.KeyedReads.reads(:field_read),
+                   read.answer != :ok_or_error,
+                   into: %{},
+                   do: {call, {read.container, read.key}}
 
-  @wrapped_field_reads %{
-    {Map, :fetch, 2} => {0, 1},
-    {:maps, :find, 2} => {1, 0},
-    {:elixir_erl_pass, :no_parens_remote, 2} => {0, 1}
-  }
+  @wrapped_field_reads for {call, read} <- Argus.KeyedReads.reads(:field_read),
+                           read.answer == :ok_or_error,
+                           into: %{},
+                           do: {call, {read.container, read.key}}
 
   # Library calls that set a field: {term, key, value} positions.
-  @field_writes %{
-    {Map, :put, 3} => {0, 1, 2},
-    {:maps, :put, 3} => {2, 0, 1}
-  }
+  @field_writes Argus.KeyedReads.writes()
 
   # Calls whose answer may be a pid of another node, and how it holds
   # them: the pid itself, a `{pid, meta}` pair, or a list of either. A

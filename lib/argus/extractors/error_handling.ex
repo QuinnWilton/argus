@@ -776,13 +776,9 @@ defmodule Argus.Extractors.ErrorHandling do
   # of the key: Erlang's `maps:get(tref, State, undefined)`, Elixir's
   # `Map.get(state, :timer)`. The ref they hand back is the field's, as a
   # `state.timer` read is.
-  @map_readers %{
-    {:maps, :get, 2} => 0,
-    {:maps, :get, 3} => 0,
-    {Map, :get, 2} => 1,
-    {Map, :get, 3} => 1,
-    {Map, :fetch!, 2} => 1
-  }
+  @map_readers Map.new(Argus.KeyedReads.reads(:timer_field), fn {call, read} ->
+                 {call, read.key}
+               end)
 
   defp map_read_key(instrs, idx) do
     with {:ok, mfa, at} <- Resolve.call_result_origin(instrs, idx, {:x, 0}),

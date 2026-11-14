@@ -165,6 +165,15 @@ which a change appeared; older names and APIs may have changed since then.
   them as lists of their own. The starts `TermFlow` follows are a part of
   `start_api`'s, and a map child spec reads one behaviour fewer than a tuple
   spec: both differences are kept and stated in the tables' docs.
+- Which calls read a map, a keyword list, a set or a table by a key, where the
+  container and the key sit and how the call answers, is one table of facts,
+  `keyed_read_api` (`Argus.Rules.Clientlib.KeyedReads`), with the calls that
+  set a field in `keyed_write_api`. `ErrorHandling`, `OptionValues`,
+  `ParamFlow.Bounded`, `ParamFlow.Cookies`, `TermFlow`, `StateGate.Absent` and
+  `SecurityValues` each held a list, with the positions in an order of its
+  own; each is a reader of the table now (`keyed_read_reader`, read through
+  `Argus.KeyedReads.reads/1`). The asks of absence did not hold
+  `Enum.__in__/2` or `Map.has_key?/2`: `keyed_read_uncounted` keeps that.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

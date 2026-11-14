@@ -26,17 +26,9 @@ defmodule Argus.Extractors.ParamFlow.Cookies do
   alias Argus.Instr.Reaching
   alias Argus.InstrId
   # A lookup of a map under a key: {map position, key position}.
-  @lookups %{
-    {Access, :get, 2} => {0, 1},
-    {Access, :get, 3} => {0, 1},
-    {Map, :get, 2} => {0, 1},
-    {Map, :get, 3} => {0, 1},
-    {Map, :fetch, 2} => {0, 1},
-    {Map, :fetch!, 2} => {0, 1},
-    {:maps, :get, 2} => {1, 0},
-    {:maps, :get, 3} => {1, 0},
-    {:maps, :find, 2} => {1, 0}
-  }
+  @lookups Map.new(Argus.KeyedReads.reads(:cookies), fn {call, read} ->
+             {call, {read.container, read.key}}
+           end)
 
   @doc """
   The writes that read a verified cookie: `{instr_id, register}` pairs,

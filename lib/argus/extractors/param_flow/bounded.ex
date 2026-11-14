@@ -226,11 +226,9 @@ defmodule Argus.Extractors.ParamFlow.Bounded do
   # list position}. Elixir compiles `x in list` over a list known only at
   # run time to Enum.member?/2 up to 1.19, and to Enum.__in__/2, the
   # element first, from 1.20.
-  @members %{
-    {:lists, :member, 2} => {0, 1},
-    {Enum, :member?, 2} => {1, 0},
-    {Enum, :__in__, 2} => {0, 1}
-  }
+  @members Map.new(Argus.KeyedReads.reads(:bounded_member), fn {call, read} ->
+             {call, {read.key, read.container}}
+           end)
 
   # The key lookups: {module, function, arity} => {what the result says,
   # key position, map position}. A key the map holds is one of its keys,
@@ -242,14 +240,15 @@ defmodule Argus.Extractors.ParamFlow.Bounded do
   # it returns. Elixir inlines `Map.fetch/2` to `:maps.find/2`,
   # `Map.fetch!/2` to the `map_get` BIF, and `Map.has_key?/2` and
   # `is_map_key/2` to a `has_map_fields` test or the `is_map_key` BIF.
-  @key_lookups %{
-    {:maps, :find, 2} => {:found, 0, 1},
-    {Map, :fetch, 2} => {:found, 1, 0},
-    {:maps, :is_key, 2} => {:truthy, 0, 1},
-    {Map, :has_key?, 2} => {:truthy, 1, 0},
-    {:maps, :get, 2} => {:raises, 0, 1},
-    {Map, :fetch!, 2} => {:raises, 1, 0}
-  }
+  @key_lookups Map.new(Argus.KeyedReads.reads(:bounded_key), fn {call, read} ->
+                 says =
+                   Map.fetch!(
+                     %{ok_or_error: :found, boolean: :truthy, raises: :raises},
+                     read.answer
+                   )
+
+                 {call, {says, read.key, read.container}}
+               end)
 
   @doc """
   The state before each instruction at `idxs` in the function: `%{idx =>
