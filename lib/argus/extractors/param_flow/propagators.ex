@@ -24,118 +24,7 @@ defmodule Argus.Extractors.ParamFlow.Propagators do
   # OTP and Elixir signatures' — `:maps.get(Key, Map)` carries its map,
   # position 1 — and `Argus.Extractors.ParamFlow.PropagatorsTest` checks
   # every entry against the documented argument names.
-  @spec_table [
-    {:erlang,
-     ~w(binary_to_list list_to_binary iolist_to_binary tuple_to_list list_to_tuple binary_part
-        split_binary atom_to_binary atom_to_list term_to_binary hd tl)a, :any, [0]},
-    # An existing atom's lookup answers the atom its string names: the
-    # caller's string, as an atom (`String.to_existing_atom/1` compiles to
-    # the first). ParamFlow also marks what it returns as the caller's
-    # choice among the atoms that exist.
-    {:erlang, ~w(binary_to_existing_atom list_to_existing_atom)a, :any, [0]},
-    {Atom, ~w(to_string to_charlist)a, 1, [0]},
-    {:erlang, ~w(element map_get)a, :any, [1]},
-    {:erlang, [:++], 2, [0, 1]},
-    {:maps, [:get], 2, [1]},
-    {:maps, [:get], 3, [1, 2]},
-    {:maps, ~w(keys values to_list from_list)a, :any, [0]},
-    {:maps, [:find], 2, [1]},
-    {:maps, [:put], 3, [1, 2]},
-    {:maps, [:merge], 2, [0, 1]},
-    {:maps, [:update], 3, [1, 2]},
-    {:maps, ~w(take remove with without filter map)a, :any, [1]},
-    {:lists, ~w(reverse append flatten sort usort concat last droplast sublist)a, 1, [0]},
-    {:lists, ~w(sublist)a, :any, [0]},
-    {:lists, ~w(reverse append flatten)a, 2, [0, 1]},
-    {:lists, ~w(sort usort nthtail nth)a, 2, [1]},
-    {:lists, [:keyfind], 3, [2]},
-    {:lists, [:zip], 2, [0, 1]},
-    {:lists, [:join], 2, [0, 1]},
-    {:lists, [:split], 2, [1]},
-    # The pairs of an enumeration carry its elements; their counters are
-    # no argument's data (`ParamFlow.Counters`).
-    {:lists, [:enumerate], 1, [0]},
-    {:lists, [:enumerate], 2, [1]},
-    {:lists, [:enumerate], 3, [2]},
-    {:binary, :any, :any, [0]},
-    {:binary, [:replace], :any, [0, 2]},
-    {:string, :any, :any, [0]},
-    {:string, [:replace], :any, [0, 2]},
-    # A match's captures, a split's pieces and a replacement's result are
-    # made of the subject (and of the replacement): akkoma's ConfigDB
-    # evaluated a pattern it read out of `Regex.named_captures/2`.
-    {:re, ~w(run split)a, :any, [0]},
-    {:re, [:replace], :any, [0, 2]},
-    {Regex, ~w(run scan named_captures split)a, :any, [1]},
-    {Regex, [:replace], :any, [1, 2]},
-    {:unicode, :any, :any, [0]},
-    {Access, ~w(get fetch fetch!)a, :any, [0]},
-    {:elixir_erl_pass, [:no_parens_remote], 2, [0]},
-    {String, :any, :any, [0]},
-    {String, ~w(replace pad_leading pad_trailing)a, :any, [0, 2]},
-    {Enum, ~w(at fetch fetch! filter reject take drop reverse sort sort_by uniq uniq_by concat
-        to_list slice split chunk_every with_index group_by frequencies min max
-        find)a, :any, [0]},
-    {Enum, ~w(zip join)a, :any, [0, 1]},
-    {Stream, [:with_index], :any, [0]},
-    {Enum, [:into], 2, [0, 1]},
-    {Enum, ~w(into map_join)a, 3, [1]},
-    {Enum, [:reduce], 2, [0]},
-    {Enum, [:reduce], 3, [1]},
-    {List,
-     ~w(first last flatten to_string to_charlist wrap delete to_tuple zip keyfind to_existing_atom)a,
-     :any, [0]},
-    {List, ~w(insert_at replace_at)a, 3, [0, 2]},
-    {List, [:update_at], 3, [0]},
-    {Map, ~w(get fetch fetch! keys values to_list take drop split pop from_struct filter reject
-        update!)a, :any, [0]},
-    {Map, [:new], 1, [0]},
-    {Map, [:get], 3, [0, 2]},
-    {Map, ~w(put put_new)a, 3, [0, 2]},
-    {Map, [:merge], :any, [0, 1]},
-    {Map, [:update], 4, [0, 2]},
-    {Keyword, ~w(get fetch fetch! keys values take drop delete pop)a, :any, [0]},
-    {Keyword, [:get], 3, [0, 2]},
-    {Keyword, [:put], 3, [0, 2]},
-    {Keyword, [:merge], 2, [0, 1]},
-    {Tuple, ~w(to_list delete_at)a, :any, [0]},
-    {Tuple, [:insert_at], 3, [0, 2]},
-    {Tuple, [:append], 2, [0, 1]},
-    {String.Chars, [:to_string], 1, [0]},
-    {List.Chars, [:to_charlist], 1, [0]},
-    {Kernel, ~w(inspect get_in then)a, :any, [0]},
-    {Kernel, ~w(struct struct!)a, 2, [0, 1]},
-    {Kernel, [:put_in], 3, [0, 2]},
-    {Jason, ~w(decode decode! encode encode!)a, :any, [0]},
-    {JSON, ~w(decode decode!)a, :any, [0]},
-    {:json, [:decode], :any, [0]},
-    {Base, ~w(decode64 decode64! url_decode64 url_decode64! encode64 decode16 decode16!)a, :any,
-     [0]},
-    {URI, ~w(decode decode_www_form decode_query parse new)a, :any, [0]},
-    # Encoding preserves content provenance; context-specific safety is modeled
-    # separately (HTML text escaping does not make script/URL interpolation safe).
-    {Plug.HTML, [:html_escape], 1, [0]},
-    {Phoenix.HTML, ~w(html_escape safe_to_string raw)a, 1, [0]},
-    {Plug.Conn.Query, [:decode], :any, [0]},
-    {Plug.Conn, ~w(get_req_header fetch_query_params read_body)a, :any, [0]},
-    # The conn fetch_cookies/2 returns carries every cookie the client
-    # sent. The ones its `signed:` and `encrypted:` options name are the
-    # server's own once read out of it (firezone's session cookies,
-    # decoded with binary_to_term): ParamFlow.Cookies cuts those reads,
-    # not the conn.
-    {Plug.Conn, [:fetch_cookies], :any, [0]},
-    {Plug.Conn.Utils, :any, :any, [0]},
-    # `@scope` in an EEx template: the assign's value, read out of the
-    # assigns the template is rendered with.
-    {Phoenix.HTML.Engine, [:fetch_assign!], 2, [0]},
-    {Phoenix.Component, [:assign], 2, [0, 1]},
-    {Phoenix.Component, [:assign], 3, [0, 2]},
-    {Phoenix.LiveView, [:assign], 2, [0, 1]},
-    {Phoenix.LiveView, [:assign], 3, [0, 2]},
-    # The HEEx comprehension compiler marks the collection consumable before
-    # traversing it; the entries are unchanged (including LiveStream inserts).
-    {Phoenix.LiveView.LiveStream, [:mark_consumable], 1, [0]}
-  ]
+  @spec_table Argus.PropagatorTable.propagators()
 
   # The enumerations that pair each element with its position: {the
   # counter's field in each pair, the argument positions that must be
@@ -143,15 +32,7 @@ defmodule Argus.Extractors.ParamFlow.Propagators do
   # step, both literals, so it is made of no argument's data. A fun in
   # Enum.with_index/2's offset position makes the elements its results
   # instead, which is why the offset must be a literal.
-  @counted_calls %{
-    {Enum, :with_index, 1} => {1, []},
-    {Enum, :with_index, 2} => {1, [1]},
-    {Stream, :with_index, 1} => {1, []},
-    {Stream, :with_index, 2} => {1, [1]},
-    {:lists, :enumerate, 1} => {0, []},
-    {:lists, :enumerate, 2} => {0, [0]},
-    {:lists, :enumerate, 3} => {0, [0, 1]}
-  }
+  @counted_calls Argus.PropagatorTable.counted_calls()
 
   @doc """
   The collection and fun positions of a higher-order call that runs its
@@ -174,20 +55,12 @@ defmodule Argus.Extractors.ParamFlow.Propagators do
   The table: `{module, functions, arities, positions}`, where `functions`
   and `arities` are lists or `:any`.
   """
-  @spec entries() :: [{module(), [atom()] | :any, [arity()] | arity() | :any, positions()}]
+  @spec entries() :: [Argus.PropagatorTable.entry()]
   def entries, do: @spec_table
 
   # `element/2` and `hd/1` and friends compile to BIF instructions rather
   # than calls, with their operands in the signature's order.
-  @bifs %{
-    {"element", 2} => [1],
-    {"map_get", 2} => [1],
-    {"hd", 1} => [0],
-    {"tl", 1} => [0],
-    {"binary_part", 2} => [0],
-    {"binary_part", 3} => [0],
-    {"++", 2} => [0, 1]
-  }
+  @bifs Argus.PropagatorTable.bifs()
 
   # Indexed as the facts spell the callee: an inspected module and a
   # function name, both strings.

@@ -29,21 +29,7 @@ defmodule Argus.Extractors.ParamFlow.Returns do
   # {fun position, callback arguments' source positions, result's other
   # source positions}. Predicate callbacks do not contribute their return
   # data to filter/find/sort_by, and are deliberately absent here.
-  @callbacks %{
-    {Enum, :map, 2} => {1, [0], []},
-    {Enum, :flat_map, 2} => {1, [0], []},
-    {Enum, :map_join, 2} => {1, [0], []},
-    {Enum, :map_join, 3} => {2, [0], [1]},
-    {Enum, :into, 3} => {2, [0], [1]},
-    {Enum, :group_by, 2} => {1, [0], [0]},
-    {Enum, :reduce, 2} => {1, [0, 0], [0]},
-    {Enum, :reduce, 3} => {2, [0, 1], [1]},
-    {Map, :new, 2} => {1, [0], []},
-    {:lists, :map, 2} => {0, [1], []},
-    {:lists, :flatmap, 2} => {0, [1], []},
-    {:lists, :foldl, 3} => {0, [2, 1], [1]},
-    {:lists, :foldr, 3} => {0, [2, 1], [1]}
-  }
+  @callbacks Argus.PropagatorTable.fun_results()
 
   # Calls to a function defined in this module use its actual summary,
   # including remote self-calls. Nothing depends on which other modules

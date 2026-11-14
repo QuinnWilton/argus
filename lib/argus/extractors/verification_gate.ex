@@ -70,24 +70,7 @@ defmodule Argus.Extractors.VerificationGate do
   ]
 
   # Encodings a digest goes through before it is compared.
-  @encodings [
-    {Base, :encode16, 1},
-    {Base, :encode16, 2},
-    {Base, :encode64, 1},
-    {Base, :encode64, 2},
-    {Base, :url_encode64, 1},
-    {Base, :url_encode64, 2},
-    {Base, :decode16!, 1},
-    {Base, :decode16!, 2},
-    {Base, :decode64!, 1},
-    {Base, :decode64!, 2},
-    {Base, :url_decode64!, 1},
-    {Base, :url_decode64!, 2},
-    {:binary, :encode_hex, 1},
-    {:binary, :encode_hex, 2},
-    {:base64, :encode, 1},
-    {:base64, :decode, 1}
-  ]
+  @encodings Argus.PropagatorTable.digest_encodings()
 
   # Digest producers whose result an equality check compares against the supplied
   # digest: the hand-rolled HMAC gate.

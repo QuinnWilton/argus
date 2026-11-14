@@ -179,48 +179,17 @@ defmodule Argus.Extractors.ParamFlow.Bounded do
   # funs of any code (`make_fun/3`), nor `:binary`, which can answer how a
   # binary is stored (`referenced_byte_size/1`), nor Enum, Map or Keyword,
   # which dispatch Enumerable and Collectable on a struct.
-  @pure_modules MapSet.new([
-                  String,
-                  :string,
-                  :unicode,
-                  Integer,
-                  Float,
-                  Atom,
-                  List,
-                  :lists,
-                  Tuple,
-                  Base,
-                  :base64
-                ])
+  @pure_modules MapSet.new(Argus.PropagatorTable.argument_only_modules())
 
   # Functions outside those modules whose result is a function of their
   # arguments alone. `Module.split/1` takes an `"Elixir."` binary as well
   # as an atom, so it reads no existing atom's name: its result is bounded
   # by its argument's bound, not by the atoms that exist.
-  @conversions MapSet.new([
-                 {:erlang, :integer_to_binary, 1},
-                 {:erlang, :integer_to_binary, 2},
-                 {:erlang, :integer_to_list, 1},
-                 {:erlang, :integer_to_list, 2},
-                 {:erlang, :binary_to_list, 1},
-                 {:erlang, :list_to_binary, 1},
-                 {:erlang, :iolist_to_binary, 1},
-                 {:erlang, :++, 2},
-                 {Macro, :underscore, 1},
-                 {Macro, :camelize, 1},
-                 {Macro, :unescape_string, 1},
-                 {Module, :split, 1}
-               ])
+  @conversions MapSet.new(Argus.PropagatorTable.bounded_calls(:conversion))
 
   # What an atom's name is read out with: whatever the argument, the
   # result is an existing atom's name, since anything else raises.
-  @atom_names MapSet.new([
-                {Atom, :to_string, 1},
-                {Atom, :to_charlist, 1},
-                {:erlang, :atom_to_binary, 1},
-                {:erlang, :atom_to_binary, 2},
-                {:erlang, :atom_to_list, 1}
-              ])
+  @atom_names MapSet.new(Argus.PropagatorTable.bounded_calls(:atom_name))
 
   # The membership tests: {module, function, arity} => {element position,
   # list position}. Elixir compiles `x in list` over a list known only at

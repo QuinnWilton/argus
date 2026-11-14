@@ -91,46 +91,7 @@ defmodule Argus.Extractors.StateGate do
   # Calls that answer a value no atom is: a reference, a pid, a number,
   # a tuple. What a gate's field is set to from one of these is outside
   # any atom the gate admits.
-  @nonatom_calls MapSet.new(
-                   [
-                     {:erlang, :make_ref, 0},
-                     {:erlang, :monitor, 2},
-                     {:erlang, :monitor, 3},
-                     {:erlang, :send_after, 3},
-                     {:erlang, :send_after, 4},
-                     {:erlang, :start_timer, 3},
-                     {:erlang, :start_timer, 4},
-                     {:erlang, :self, 0},
-                     {:erlang, :open_port, 2},
-                     {:erlang, :system_time, 0},
-                     {:erlang, :system_time, 1},
-                     {:erlang, :monotonic_time, 0},
-                     {:erlang, :monotonic_time, 1},
-                     {:erlang, :unique_integer, 0},
-                     {:erlang, :unique_integer, 1},
-                     {:erlang, :timestamp, 0},
-                     {Process, :monitor, 1},
-                     {Process, :monitor, 2},
-                     {Process, :send_after, 3},
-                     {Process, :send_after, 4},
-                     {System, :monotonic_time, 0},
-                     {System, :monotonic_time, 1},
-                     {System, :system_time, 0},
-                     {System, :system_time, 1},
-                     {System, :os_time, 0},
-                     {System, :os_time, 1},
-                     {System, :unique_integer, 0},
-                     {System, :unique_integer, 1},
-                     {:os, :timestamp, 0},
-                     {:os, :system_time, 0},
-                     {:os, :system_time, 1}
-                   ] ++
-                     for(
-                       f <- [:spawn, :spawn_link, :spawn_monitor, :spawn_opt],
-                       a <- 1..5,
-                       do: {:erlang, f, a}
-                     )
-                 )
+  @nonatom_calls MapSet.new(Argus.PropagatorTable.nonatom_calls())
 
   # Guard BIFs that answer a number.
   @number_bifs [

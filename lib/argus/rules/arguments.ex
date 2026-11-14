@@ -107,4 +107,5 @@ defmodule Argus.Rules.Arguments do
   include Argus.Rules.Clientlib.StartTables
   include Argus.Rules.Clientlib.KeyedReads
   include Argus.Rules.Clientlib.CallbackTables
+  include Argus.Rules.Clientlib.PropagatorTables
 end

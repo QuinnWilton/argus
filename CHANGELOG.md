@@ -180,6 +180,19 @@ which a change appeared; older names and APIs may have changed since then.
   `Reply` and `StateGate` each held a list and are readers of it
   (`callback_reader`, through `Argus.CallbackTable.callbacks/1`);
   `GenStatem`'s names that are no state function are `statem_callback_name`.
+- The calls whose result is made of their arguments are facts
+  (`Argus.Rules.Clientlib.PropagatorTables`), read through
+  `Argus.PropagatorTable`: `ParamFlow`'s propagators (`propagator_api`,
+  `propagator_bif`, `counted_call_api`), the higher-order calls whose result
+  is their fun's returns (`fun_result_api`, beside `element_call_api`, which
+  says where the collection and the fun sit), the calls a bound passes
+  through (`argument_only_module`, `bounded_call_api`), and the lists of
+  `SqlInjection`, `VerificationGate`, `DecodedOrigin` and `StateGate`
+  (`text_conversion_api`, `digest_encoding_api`, `byte_transform_api`,
+  `selection_api`, `nonatom_call_api`). The narrower lists hold calls the
+  propagators do not; each table's doc names them and a test holds them.
+  `Argus.Extractors.ParamFlow.Propagators.entries/0` answers one entry for
+  each module, function and arity.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

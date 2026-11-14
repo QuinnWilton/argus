@@ -48,16 +48,7 @@ defmodule Argus.Extractors.SqlInjection do
   @variants 24
   @query_modules [Postgrex, Mariaex, MyXQL, Exqlite.Sqlite3, Ecto.Adapters.SQL]
   @query_functions [:query, :query!, :prepare, :prepare!, :prepare_execute, :prepare_execute!]
-  @conversions [
-    {String.Chars, :to_string, 1},
-    {IO, :iodata_to_binary, 1},
-    {:erlang, :iolist_to_binary, 1},
-    {List, :to_string, 1},
-    {:maps, :keys, 1},
-    {:maps, :values, 1},
-    {Map, :keys, 1},
-    {Map, :values, 1}
-  ]
+  @conversions Argus.PropagatorTable.text_conversions()
 
   @impl true
   def relations, do: [:sql_input, :sql_input_safe, :sql_call_input, :sql_call_input_safe]

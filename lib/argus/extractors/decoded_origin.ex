@@ -104,31 +104,12 @@ defmodule Argus.Extractors.DecodedOrigin do
 
   # Byte transformations whose output is made of their input alone, which
   # the effect model leaves unclassified.
-  @transforms [
-    {:zlib, :uncompress, 1},
-    {:zlib, :gunzip, 1},
-    {:zlib, :unzip, 1}
-  ]
+  @transforms Argus.PropagatorTable.byte_transforms()
 
   # Calls that hand back elements of a collection a fun only chooses or
   # orders: the result is made of the collection (and a default), not of
   # what the fun captured. {mfa => the positions the result is made of}.
-  @selections %{
-    {Enum, :filter, 2} => [0],
-    {Enum, :reject, 2} => [0],
-    {Enum, :split_with, 2} => [0],
-    {Enum, :sort, 2} => [0],
-    {Enum, :sort_by, 2} => [0],
-    {Enum, :sort_by, 3} => [0],
-    {Enum, :uniq_by, 2} => [0],
-    {Enum, :dedup_by, 2} => [0],
-    {Enum, :take_while, 2} => [0],
-    {Enum, :drop_while, 2} => [0],
-    {Enum, :find, 2} => [0],
-    {Enum, :find, 3} => [0, 1],
-    {:lists, :filter, 2} => [1],
-    {:lists, :sort, 2} => [1]
-  }
+  @selections Argus.PropagatorTable.selections()
 
   # What these write comes from outside the function's registers.
   @fresh_ops [:loop_rec, :try_case, :build_stacktrace]
