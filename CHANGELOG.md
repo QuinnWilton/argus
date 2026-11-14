@@ -205,6 +205,11 @@ which a change appeared; older names and APIs may have changed since then.
   list of their own: they are the calls of `exit_api`, `monitor_api`,
   `monitor_options_api` and `link_api`, with the stops and unlinks those do
   not hold (`process_stop_api`, `unlink_api`).
+- The calls that open a handle, use it and release it are facts
+  (`Argus.Rules.Clientlib.HandleTables`: `handle_open_api`, `handle_use_api`,
+  `release_api`, `release_name`), which `Handles` and `ErrorHandling.Release`
+  read when argus is compiled. `Argus.Tables.calls/2` and `by_call/2` read a
+  relation's facts as calls.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

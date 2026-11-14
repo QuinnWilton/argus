@@ -40,31 +40,13 @@ defmodule Argus.Extractors.ErrorHandling.Release do
   alias Argus.Instr.Reaching
   import Argus.Instr, only: [slot: 1]
 
-  @release_calls MapSet.new([
-                   {:ets, :delete, 1},
-                   {:dets, :close, 1},
-                   {:gen_tcp, :close, 1},
-                   {:gen_udp, :close, 1},
-                   {:gen_sctp, :close, 1},
-                   {:ssl, :close, 1},
-                   {:ssl, :close, 2},
-                   {:socket, :close, 1},
-                   {:inet, :close, 1},
-                   {:file, :close, 1},
-                   {:file, :delete, 1},
-                   {:file, :del_dir, 1},
-                   {:disk_log, :close, 1},
-                   {:zlib, :close, 1},
-                   {:erlang, :cancel_timer, 1},
-                   {:erlang, :cancel_timer, 2},
-                   {:timer, :cancel, 1},
-                   {File, :close, 1},
-                   {File, :rm!, 1},
-                   {File, :rm_rf!, 1},
-                   {Port, :close, 1}
-                 ])
+  # The releases are data, the facts of `release_api` and `release_name`
+  # (`Argus.Rules.Clientlib.HandleTables`), read when argus is compiled.
+  @release_calls MapSet.new(Argus.Tables.calls(Argus.Rules.Clientlib.HandleTables, "release_api"))
 
-  @release_names [:close, :stop, :shutdown, :delete, :cancel, :release, :disconnect]
+  @release_names for [name] <-
+                       Argus.Tables.rows(Argus.Rules.Clientlib.HandleTables)["release_name"],
+                     do: String.to_atom(name)
 
   @doc """
   What the region `visited` (instruction indices into `table`, the

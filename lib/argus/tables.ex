@@ -64,4 +64,20 @@ defmodule Argus.Tables do
   @spec call(row()) :: mfa()
   def call([mod, name, arity | _columns]) when is_integer(arity) and arity >= 0,
     do: {module(mod), String.to_atom(name), arity}
+
+  @doc """
+  The calls a relation of `module` names in the first three columns of
+  its facts, in the order the module states them.
+  """
+  @spec calls(module(), String.t()) :: [mfa()]
+  def calls(module, relation) when is_atom(module) and is_binary(relation),
+    do: Enum.map(Map.fetch!(rows(module), relation), &call/1)
+
+  @doc """
+  The facts of a relation of `module` by the call each names in its
+  first three columns: the call, and the fact's other columns.
+  """
+  @spec by_call(module(), String.t()) :: [{mfa(), row()}]
+  def by_call(module, relation) when is_atom(module) and is_binary(relation),
+    do: Enum.map(Map.fetch!(rows(module), relation), &{call(&1), Enum.drop(&1, 3)})
 end
