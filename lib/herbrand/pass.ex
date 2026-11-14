@@ -355,8 +355,10 @@ defmodule Herbrand.Pass do
     # So has a preference derived inside a recursion.
     flat? = Enum.any?(needed, &(&1 in @flat)) or (Prefer in needed and Prefer.recursive?(program))
 
+    # In the passes' order: a demanded relation's guards are written
+    # before the instances are made.
     if flat? and Instantiate not in needed and Instantiate.used?(program),
-      do: [Instantiate | needed],
+      do: Enum.filter(@passes, &(&1 == Instantiate or &1 in needed)),
       else: needed
   end
 

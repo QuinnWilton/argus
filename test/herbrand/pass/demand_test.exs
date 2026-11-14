@@ -484,6 +484,41 @@ defmodule Herbrand.Pass.DemandTest do
       assert Answers.reference(lowered, @inputs, check: false) ==
                Answers.reference(by_hand.program, @inputs)
 
+      # An engine that holds components is given them instantiated
+      # where the program has an inline relation, and the guards are
+      # written first all the same: ahead of each body.
+      {a, b} = {%IR.Var{name: "a"}, %IR.Var{name: "b"}}
+      symbol = &%IR.Field{name: &1, type: :symbol}
+
+      inlined = %IR.Program{
+        statements:
+          walks.program.statements ++
+            [
+              %IR.Relation{name: "twin", fields: [symbol.("a"), symbol.("b")], inline: true},
+              %IR.Rule{
+                heads: [%IR.Atom{relation: "twin", args: [a, b]}],
+                body: [%IR.Compare{op: :eq, left: a, right: b}]
+              },
+              %IR.Rule{
+                heads: [%IR.Atom{relation: "out", args: [%IR.Str{value: "twin"}, a, b]}],
+                body: [
+                  %IR.Atom{relation: "edge", args: [a, %IR.Wildcard{}]},
+                  %IR.Atom{relation: "twin", args: [a, b]}
+                ]
+              }
+            ]
+      }
+
+      for_flowlog = Pass.lower(inlined, :flowlog)
+      refute Enum.any?(for_flowlog.statements, &is_struct(&1, IR.Component))
+
+      guards =
+        for %IR.Rule{heads: [%IR.Atom{relation: "far__hop"}], body: [first | _]} <-
+              for_flowlog.statements,
+            do: first.relation
+
+      assert guards == List.duplicate("far__asked", 4)
+
       # Instantiated with the demand still declared, each rule holds
       # its guard, after its body.
       flat = Pass.Instantiate.run!(walks.program)
