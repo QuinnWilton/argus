@@ -12,7 +12,29 @@ defmodule Argus.Facts.Diff do
 
   This is the gate of a change that moves who writes a relation, or how,
   and must not move a row: `mix argus.facts diff A B`.
+
+  ## Values
+
+  A directory may hold union values (`Argus.Values`): ids in the columns
+  declared of a union type, and each constructor's rows in its given
+  relation. An id says nothing to a reader and is another number under
+  another salt, so a relation with such a column is compared as the
+  values it holds, each spelled as text by a *renaming*
+  (`Argus.Values.Renaming`): the columns that stand where the value
+  stood. A directory holds a type's values when it has a file for one
+  of the type's given relations; a directory written before the column
+  was a value's has none, and its rows are compared as they are. So the
+  gate of a change that makes a column a value's is the same command
+  with the renaming that says how the old rows spelled the value: the
+  rows are to be equal after it.
+
+  The given relations are read for the values and are not compared.
+  Which columns hold values is what the schema declares
+  (`Argus.Schema.valued/0`) and what the `extractors:` named declare of
+  their own.
   """
+
+  alias Argus.Values.Renaming
 
   @typedoc """
   One relation whose rows differ: how many rows each side holds, how many
@@ -32,9 +54,11 @@ defmodule Argus.Facts.Diff do
   its rows.
   """
   @type t :: %{
-          compared: [String.t()],
-          differing: [difference()],
-          one_sided: {[{String.t(), non_neg_integer()}], [{String.t(), non_neg_integer()}]}
+          required(:compared) => [String.t()],
+          required(:differing) => [difference()],
+          required(:one_sided) =>
+            {[{String.t(), non_neg_integer()}], [{String.t(), non_neg_integer()}]},
+          optional(:given) => [String.t()]
         }
 
   @shown 5
@@ -43,6 +67,11 @@ defmodule Argus.Facts.Diff do
   Compares the relations of `left` and `right`: every relation both
   hold a file for, or those of them `only:` names. `shown:` is how many
   rows of each side's own a difference carries (default #{@shown}).
+  `renaming:` says how values are spelled (`Argus.Values.Renaming`,
+  default each as `Argus.Values.spell/1` writes it) and `extractors:`
+  names the extractors whose own relations and types the directories
+  hold; the result's `given` lists the given relations read for values
+  and left out of the comparison.
 
   A relation only one directory holds a file for is not compared: it is
   named apart, with its rows (`one_sided`). A change that writes new
@@ -50,22 +79,34 @@ defmodule Argus.Facts.Diff do
   says which of the first directory's are gone with rows in them.
 
   Returns `{:error, reason}` when a directory cannot be listed, a file
-  cannot be read, or `only:` names a relation neither directory holds.
+  cannot be read, `only:` names a relation neither directory holds, or
+  a relation's values cannot be spelled (`{:unspelled, relation,
+  why}`: an id whose given row the directory does not hold, a renaming
+  that answers no text), or a directory's given rows hold one id for two
+  values (`{:values_collide, dir, why}`).
   """
-  @spec compare(Path.t(), Path.t(), only: [String.t()], shown: non_neg_integer()) ::
-          {:ok, t()} | {:error, term()}
+  @spec compare(Path.t(), Path.t(),
+          only: [String.t()],
+          shown: non_neg_integer(),
+          renaming: Renaming.t(),
+          extractors: [module()]
+        ) :: {:ok, t()} | {:error, term()}
   def compare(left, right, opts \\ []) do
     shown = Keyword.get(opts, :shown, @shown)
+    values = values(Keyword.get(opts, :extractors, []), Keyword.get(opts, :renaming, %{}))
 
     with {:ok, in_left} <- relations(left),
          {:ok, in_right} <- relations(right),
+         given = Enum.filter(values.given, &(&1 in in_left or &1 in in_right)),
+         {in_left, in_right} = {in_left -- given, in_right -- given},
+         {:ok, held} <- held(left, right, values),
          {:ok, names} <- selected(in_left, in_right, Keyword.get(opts, :only, [])),
          {both, only_left} = Enum.split_with(names -- (in_right -- in_left), &(&1 in in_right)),
          only_right = Enum.filter(names, &(&1 not in in_left)),
          {:ok, left_rows} <- counted(left, only_left),
          {:ok, right_rows} <- counted(right, only_right) do
       both
-      |> Task.async_stream(&relation(&1, left, right, shown),
+      |> Task.async_stream(&relation(&1, left, right, shown, {values, held}),
         ordered: true,
         timeout: :infinity,
         max_concurrency: min(System.schedulers_online(), 4)
@@ -77,12 +118,13 @@ defmodule Argus.Facts.Diff do
       end)
       |> case do
         {:ok, differing} ->
-          {:ok,
-           %{
-             compared: both,
-             differing: Enum.reverse(differing),
-             one_sided: {left_rows, right_rows}
-           }}
+          result = %{
+            compared: both,
+            differing: Enum.reverse(differing),
+            one_sided: {left_rows, right_rows}
+          }
+
+          {:ok, if(given == [], do: result, else: Map.put(result, :given, Enum.sort(given)))}
 
         {:error, _} = error ->
           error
@@ -128,7 +170,14 @@ defmodule Argus.Facts.Diff do
 
     {only_left, only_right} = Map.get(result, :one_sided, {[], []})
 
+    given =
+      case Map.get(result, :given, []) do
+        [] -> []
+        given -> ["#{length(given)} given relation(s) read for their values, not compared"]
+      end
+
     [summary] ++
+      given ++
       render_one_sided(only_left, left) ++
       render_one_sided(only_right, right) ++
       Enum.flat_map(differing, &render_difference(&1, left, right))
@@ -177,18 +226,127 @@ defmodule Argus.Facts.Diff do
     end
   end
 
-  defp relation(name, left, right, shown) do
+  defp relation(name, left, right, shown, {values, {held_left, held_right}}) do
     with {:ok, a} <- read(left, name),
          {:ok, b} <- read(right, name) do
-      # Equal bytes are equal sets, and most relations of an unchanged
-      # tree are equal bytes: only the rest are split into rows.
-      if a == b, do: :same, else: rows_differ(name, a, b, shown)
+      case Map.get(values.columns, name) do
+        # Equal bytes are equal sets, and most relations of an unchanged
+        # tree are equal bytes: only the rest are split into rows.
+        nil ->
+          if a == b, do: :same, else: rows_differ(name, rows(a), rows(b), shown)
+
+        # A relation that holds values: each side's rows as the values
+        # it holds spell them, where the side holds values at all.
+        kinds ->
+          try do
+            rows_differ(
+              name,
+              spelled(a, kinds, held_left, values.renaming),
+              spelled(b, kinds, held_right, values.renaming),
+              shown
+            )
+          rescue
+            # An id no given row holds, or a renaming that answers no text.
+            error in ArgumentError -> {:error, {:unspelled, name, Exception.message(error)}}
+          end
+      end
     end
   end
 
-  defp rows_differ(name, a, b, shown) do
-    rows_a = rows(a)
-    rows_b = rows(b)
+  # What the comparison knows of values: each valued relation's columns
+  # by name (the type a column holds, or nil), the given relations'
+  # names, and the renaming.
+  defp values(extractors, renaming) do
+    declared = Argus.Values.declared(extractors)
+
+    if Argus.Values.any?(declared) do
+      %{
+        declared: declared,
+        renaming: Renaming.new!(renaming),
+        given: Enum.map(Argus.Values.given(declared.types), &Atom.to_string(&1.name)),
+        columns:
+          for {relation, fields} <- declared.columns,
+              Enum.any?(fields, &match?({_field, {:value, _type}}, &1)),
+              into: %{} do
+            {Atom.to_string(relation),
+             Enum.map(fields, fn
+               {_field, {:value, type}} -> type
+               {_field, _text} -> nil
+             end)}
+          end
+      }
+    else
+      %{declared: declared, renaming: %{}, given: [], columns: %{}}
+    end
+  end
+
+  # Each directory's values by id (`Argus.Values.tables/2`), or nil for
+  # a directory that holds no given relation: one written before any
+  # column was a value's.
+  defp held(left, right, values) do
+    with {:ok, held_left} <- held(left, values),
+         {:ok, held_right} <- held(right, values),
+         do: {:ok, {held_left, held_right}}
+  end
+
+  defp held(_dir, %{given: []}), do: {:ok, nil}
+
+  defp held(dir, %{declared: declared, given: given}) do
+    given
+    |> Enum.filter(&File.regular?(Path.join(dir, &1 <> ".facts")))
+    |> Enum.reduce_while({:ok, %{}}, fn name, {:ok, raw} ->
+      case read(dir, name) do
+        {:ok, bytes} ->
+          {:cont, {:ok, Map.put(raw, String.to_existing_atom(name), Argus.Tsv.decode(bytes))}}
+
+        {:error, _} = error ->
+          {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, raw} when raw == %{} -> {:ok, nil}
+      {:ok, raw} -> tables(dir, raw, declared)
+      error -> error
+    end
+  end
+
+  defp tables(dir, raw, declared) do
+    {:ok, Argus.Values.tables(raw, declared)}
+  rescue
+    # An id that two different given rows hold.
+    error in ArgumentError -> {:error, {:values_collide, dir, Exception.message(error)}}
+  end
+
+  # A side's rows as lines, each id spelled as the value it stands for.
+  # A side that holds no value, and a row that is not as wide as the
+  # relation is declared (written before the column was a value's), is
+  # as it is.
+  defp spelled(bytes, _kinds, nil, _renaming), do: rows(bytes)
+
+  defp spelled(bytes, kinds, tables, renaming) do
+    width = length(kinds)
+
+    bytes
+    |> Argus.Tsv.decode()
+    |> MapSet.new(fn row ->
+      row =
+        if length(row) == width do
+          values =
+            Enum.zip_with(row, kinds, fn
+              column, nil -> column
+              id, type -> Argus.Values.value(id, type, tables)
+            end)
+
+          Renaming.row(values, kinds, renaming)
+        else
+          row
+        end
+
+      row |> Argus.Tsv.encode_row() |> IO.iodata_to_binary() |> String.trim_trailing("\n")
+    end)
+  end
+
+  defp rows_differ(name, rows_a, rows_b, shown) do
     only_a = MapSet.difference(rows_a, rows_b)
     only_b = MapSet.difference(rows_b, rows_a)
 

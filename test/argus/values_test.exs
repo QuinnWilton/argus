@@ -110,11 +110,14 @@ defmodule Argus.ValuesTest do
       facts = %{value_call: calls, value_idle: idles, other: [["kept", "as it is"]]}
       encoded = Values.encode(facts, declared, ids)
 
-      # At a width of a few bits two values share an id, and what is
-      # read back is one of them: a solve refuses such facts, and a
-      # reader of the files alone cannot.
-      if elem(ids, 1) >= 16 do
+      # At a width of a few bits two values may share an id: a reader of
+      # the rows refuses them then, as a solve over them does.
+      try do
         assert Values.decode(encoded, declared) == facts
+      rescue
+        error in ArgumentError ->
+          assert elem(ids, 1) < 16
+          assert Exception.message(error) =~ "stands for two values"
       end
 
       assert Map.fetch!(encoded, :other) == [["kept", "as it is"]]

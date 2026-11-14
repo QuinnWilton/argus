@@ -231,6 +231,125 @@ defmodule Argus.Test.Values do
     rule from_erlang(f, n), do: reach(f, {:from, _, {:erlang, n}})
   end
 
+  defmodule TextExtractor do
+    @moduledoc """
+    `Extractor`'s facts as a producer wrote them before the column was a
+    value's: the same relations, the value laid out in columns of text
+    (`Argus.Test.Values.renaming/0` says how).
+    """
+
+    @behaviour Argus.Extractor
+
+    @impl true
+    def relations, do: [:value_call, :value_idle]
+
+    @impl true
+    def extract(data) do
+      for {relation, rows} <- Extractor.extract(data), into: %{} do
+        {relation, for([func, target] <- rows, do: [func | Argus.Test.Values.target(target)])}
+      end
+    end
+  end
+
+  defmodule TextDirect do
+    @moduledoc "`Direct` over `TextExtractor`'s facts: the same rules, the values as text."
+    use Herbrand.Rules
+
+    include Argus.Rules.Types
+
+    relation value_call(
+               caller: func_id,
+               kind: symbol,
+               site: symbol,
+               callee: symbol,
+               mod: symbol,
+               name: symbol,
+               arity: symbol
+             ),
+             mode: :mutable
+
+    input value_call
+
+    relation value_idle(
+               func: func_id,
+               kind: symbol,
+               site: symbol,
+               callee: symbol,
+               mod: symbol,
+               name: symbol,
+               arity: symbol
+             ),
+             mode: :mutable
+
+    input value_idle
+
+    relation callee_of(caller: func_id, callee: symbol, mod: symbol, name: symbol, arity: symbol)
+    output callee_of
+    relation idle(func: func_id)
+    output idle
+
+    relation whole(
+               caller: func_id,
+               kind: symbol,
+               site: symbol,
+               callee: symbol,
+               mod: symbol,
+               name: symbol,
+               arity: symbol
+             )
+
+    output whole
+
+    relation wrapped(
+               caller: func_id,
+               hop: symbol,
+               callee: symbol,
+               mod: symbol,
+               name: symbol,
+               arity: symbol
+             )
+
+    output wrapped
+
+    rule callee_of(caller: f, callee: c, mod: m, name: n, arity: a) do
+      value_call(caller: f, kind: "at", callee: c, mod: m, name: n, arity: a)
+    end
+
+    rule idle(f), do: value_idle(func: f, kind: "nowhere")
+
+    rule whole(caller: f, kind: k, site: s, callee: c, mod: m, name: n, arity: a) do
+      value_call(caller: f, kind: k, site: s, callee: c, mod: m, name: n, arity: a)
+    end
+
+    rule wrapped(caller: f, hop: "direct", callee: c, mod: m, name: n, arity: a) do
+      callee_of(caller: f, callee: c, mod: m, name: n, arity: a)
+    end
+  end
+
+  @doc """
+  How the values were spelled as text before they were values
+  (`Argus.Values.Renaming`): what `TextExtractor` writes and
+  `TextDirect` answers.
+  """
+  @spec renaming() :: Argus.Values.Renaming.t()
+  def renaming do
+    %{
+      "target" => &target/1,
+      "callee" => &callee/1,
+      "hop" => fn {:direct, callee} -> ["direct" | callee(callee)] end
+    }
+  end
+
+  @doc "A target as columns of text."
+  @spec target(tuple()) :: [String.t()]
+  def target({:at, site, callee}), do: ["at", site | callee(callee)]
+  def target({:nowhere}), do: ["nowhere", "", "", "", "", ""]
+
+  @doc "A callee as columns of text."
+  @spec callee(tuple()) :: [String.t()]
+  def callee({:known, mod, name, arity}), do: ["known", mod, name, Integer.to_string(arity)]
+  def callee({:erlang, name}), do: ["erlang", ":erlang", name, ""]
+
   @doc "The fixture modules the value tests extract."
   @spec modules() :: [module()]
   def modules, do: [Argus.Test.Fixtures.PidFlow.Hub, Argus.Test.Fixtures.PidFlow.Listener]

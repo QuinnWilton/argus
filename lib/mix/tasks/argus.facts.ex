@@ -7,6 +7,7 @@ defmodule Mix.Tasks.Argus.Facts do
 
       mix argus.facts diff A B              # every relation either holds
       mix argus.facts diff A B --only REL   # these relations (repeatable)
+      mix argus.facts diff A B --renaming FILE [--extractor MODULE]...
 
   Prints the relations whose rows differ, each with the first few rows
   only one side holds, and exits 1 when any does. A relation only one
@@ -18,26 +19,55 @@ defmodule Mix.Tasks.Argus.Facts do
   It is the gate of a change to extraction that must not move a row:
   write the facts before (`mix argus.flowlog facts`, or
   `Argus.Pipeline.run/3`) and after, and compare.
+
+  A relation that holds union values is compared as the values spell,
+  not as their ids (`Argus.Facts.Diff`, "Values"). `--renaming FILE`
+  names a file of Elixir that evaluates to how each type's values are
+  spelled (`Argus.Values.Renaming`): the gate of a change that makes a
+  column a value's, whose rows are to be equal to the rows before once
+  the values are spelled as those rows spelled them. `--extractor
+  MODULE` (repeatable) names an extractor whose own relations and types
+  the directories hold.
   """
 
   use Mix.Task
 
   alias Argus.Facts.Diff
 
-  @usage "usage: mix argus.facts diff A B [--only RELATION]..."
+  @usage "usage: mix argus.facts diff A B [--only RELATION]... [--renaming FILE] " <>
+           "[--extractor MODULE]..."
 
   @impl Mix.Task
   def run(["diff" | args]) do
-    case OptionParser.parse(args, strict: [only: :keep]) do
-      {opts, [left, right], []} -> diff(left, right, Keyword.get_values(opts, :only))
-      _ -> Mix.raise(@usage)
+    switches = [only: :keep, renaming: :string, extractor: :keep]
+
+    case OptionParser.parse(args, strict: switches) do
+      {opts, [left, right], []} ->
+        if opts[:extractor], do: Mix.Task.run("app.config")
+
+        diff(left, right,
+          only: Keyword.get_values(opts, :only),
+          renaming: renaming(opts[:renaming]),
+          extractors: for(name <- Keyword.get_values(opts, :extractor), do: Module.concat([name]))
+        )
+
+      _ ->
+        Mix.raise(@usage)
     end
   end
 
   def run(_args), do: Mix.raise(@usage)
 
-  defp diff(left, right, only) do
-    case Diff.compare(left, right, only: only) do
+  defp renaming(nil), do: %{}
+
+  defp renaming(path) do
+    Argus.Values.Renaming.read!(Path.expand(path))
+  rescue
+    error in [ArgumentError, Code.LoadError] -> Mix.raise("argus: " <> Exception.message(error))
+  end
+
+  defp diff(left, right, opts) do
+    case Diff.compare(left, right, opts) do
       {:ok, result} ->
         result |> Diff.render(left, right) |> Enum.each(&info/1)
 
@@ -60,6 +90,12 @@ defmodule Mix.Tasks.Argus.Facts do
 
       {:error, {:no_such_relation, names}} ->
         Mix.raise("argus: neither directory holds #{Enum.join(names, ", ")}")
+
+      {:error, {:values_collide, dir, why}} ->
+        Mix.raise("argus: the values of #{dir} cannot be read: #{why}")
+
+      {:error, {:unspelled, relation, why}} ->
+        Mix.raise("argus: the values of #{relation} cannot be spelled: #{why}")
 
       {:error, {:read_failed, path, reason}} ->
         Mix.raise("argus: cannot read #{path} (#{:file.format_error(reason)})")

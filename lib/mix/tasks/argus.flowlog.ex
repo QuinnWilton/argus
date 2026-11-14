@@ -18,6 +18,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
                                          # every fact and stage output argus's programs read
       mix argus.flowlog bench FACTS_DIR [PROGRAM...] [--runs N] [--edits N]
                               [--save FILE] [--against FILE] [--engine generic|compiled]
+                              [--renaming FILE]
                                          # time, memory and outputs of solves over FACTS_DIR
       mix argus.flowlog clean            # remove the toolchains and bundles this argus no longer uses
       mix argus.flowlog bundle OUT_DIR   # this platform's prebuilt engines, for a release
@@ -56,7 +57,12 @@ defmodule Mix.Tasks.Argus.Flowlog do
   change in time and memory, and whether every output is the same rows,
   naming the relations that are not. Save before a change to an engine
   or a rule meant only to make it faster, and compare after: the rows
-  must not move.
+  must not move. A program that holds union values is measured as it
+  was written, its values spelled as text; `--renaming FILE` names a
+  file of Elixir that says how (`Argus.Values.Renaming`), so that a
+  change that makes a column a value's can be held to the run saved
+  before it: the same rows, once the values are spelled as those rows
+  spelled them.
 
   `build` compiles engines, a large program's taking minutes; the
   analyses then run in them instead of the generic engine. Run it in CI
@@ -146,7 +152,8 @@ defmodule Mix.Tasks.Argus.Flowlog do
       edits: :integer,
       save: :string,
       against: :string,
-      engine: :string
+      engine: :string,
+      renaming: :string
     ]
 
     case OptionParser.parse(args, strict: switches) do
@@ -361,7 +368,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
 
     measure_opts =
       [runs: Keyword.get(opts, :runs, 1), edits: Keyword.get(opts, :edits, 3)] ++
-        engine_option(opts[:engine])
+        engine_option(opts[:engine]) ++ renaming_option(opts[:renaming])
 
     measures =
       for program <- ready do
@@ -409,6 +416,14 @@ defmodule Mix.Tasks.Argus.Flowlog do
           "  "
         )
     )
+  end
+
+  defp renaming_option(nil), do: []
+
+  defp renaming_option(path) do
+    [renaming: Argus.Values.Renaming.read!(Path.expand(path))]
+  rescue
+    error in [ArgumentError, Code.LoadError] -> Mix.raise("argus: " <> Exception.message(error))
   end
 
   defp engine_option(nil), do: []

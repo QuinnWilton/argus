@@ -23,10 +23,24 @@ defmodule Argus.FlowLog.Bench do
 
   Results are plain data (`t:measure/0`), kept as JSON by `write!/2` and
   compared by `compare/2`.
+
+  ## Values
+
+  A program that holds union values (one with a sidecar,
+  `Argus.FlowLog.Values`) is measured as it was written: its outputs are
+  the written program's, each id read back as its value and spelled as
+  text by the `:renaming` (`Argus.Values.Renaming`), and the relations
+  the lowering added are not among them. So a rule change that makes a
+  column a value's is compared with the run saved before it under the
+  renaming that says how the old rows spelled the value: the outputs
+  are to be the same rows. A solve that gave two values one id is
+  measured as failed.
   """
 
   alias Argus.FlowLog
   alias Argus.FlowLog.Engine
+  alias Argus.FlowLog.Values
+  alias Argus.Values.Renaming
 
   @typedoc "One program's measure."
   @type measure :: %{
@@ -69,15 +83,20 @@ defmodule Argus.FlowLog.Bench do
   Measures `program` over `facts_dir`. Options: `:runs` (default 1),
   `:edits` (default 3), `:timeout` per commit in milliseconds (default an
   hour), `:workers` (a count, or `:auto` as a solve chooses them:
-  `Argus.FlowLog.workers/2`), and `:engine` as `Argus.FlowLog.engine/2`
-  takes it.
+  `Argus.FlowLog.workers/2`), `:engine` as `Argus.FlowLog.engine/2`
+  takes it, and `:renaming`, how the values of a program that holds
+  them are spelled (`Argus.Values.Renaming`; default each as
+  `Argus.Values.spell/1` writes it).
   """
   @spec measure(Path.t(), Path.t(), keyword()) :: {:ok, measure()} | {:error, term()}
   def measure(facts_dir, program, opts \\ []) do
     runs = Keyword.get(opts, :runs, 1)
     edits = Keyword.get(opts, :edits, 3)
 
-    with {:ok, built} <- FlowLog.engine(program, Keyword.take(opts, [:engine, :progress])) do
+    with {:ok, built} <- FlowLog.engine(program, Keyword.take(opts, [:engine, :progress])),
+         {:ok, plan} <- plan(program) do
+      opts = Keyword.put(opts, :values, {plan, Renaming.new!(Keyword.get(opts, :renaming, %{}))})
+
       inputs =
         Map.new(built.manifest.inputs, fn %{name: name, file: file} ->
           {name, Path.join(facts_dir, file)}
@@ -97,6 +116,16 @@ defmodule Argus.FlowLog.Bench do
       after
         File.rm_rf(scratch)
       end
+    end
+  end
+
+  # What reads the program's solve back, or nil for a program that holds
+  # no value.
+  defp plan(program) do
+    case Values.read(program) do
+      {:ok, plan} -> {:ok, plan}
+      :none -> {:ok, nil}
+      {:error, _} = error -> error
     end
   end
 
@@ -136,9 +165,22 @@ defmodule Argus.FlowLog.Bench do
     case committed do
       {:ok, _} ->
         usage = usage(engine)
-        outputs = outputs(out, built.manifest)
-        edit_ms = edit(engine, inputs, scratch, edits, timeout)
-        %{outcome: "ok", cold_ms: micros / 1000, usage: usage, outputs: outputs, edits: edit_ms}
+
+        case outputs(out, built.manifest, Keyword.fetch!(opts, :values)) do
+          {:ok, outputs} ->
+            edit_ms = edit(engine, inputs, scratch, edits, timeout)
+
+            %{
+              outcome: "ok",
+              cold_ms: micros / 1000,
+              usage: usage,
+              outputs: outputs,
+              edits: edit_ms
+            }
+
+          {:error, reason} ->
+            failed(reason, micros / 1000)
+        end
 
       {:error, {:limitsize, relation, rows, limit}} ->
         %{
@@ -196,14 +238,61 @@ defmodule Argus.FlowLog.Bench do
 
   # Every output's rows and a digest of them, in order, whatever order
   # the engine wrote them in.
-  defp outputs(dir, manifest) do
-    Map.new(manifest.outputs, fn %{name: name, file: file} ->
-      rows =
-        dir |> Path.join(file) |> File.read!() |> String.split("\n", trim: true) |> Enum.sort()
+  defp outputs(dir, manifest, {nil, _renaming}) do
+    {:ok,
+     Map.new(manifest.outputs, fn %{name: name, file: file} ->
+       rows =
+         dir |> Path.join(file) |> File.read!() |> String.split("\n", trim: true) |> Enum.sort()
 
-      digest = :crypto.hash(:sha256, Enum.intersperse(rows, "\n")) |> Base.encode16(case: :lower)
-      {name, %{rows: length(rows), digest: binary_part(digest, 0, 16)}}
-    end)
+       {name, digested(rows)}
+     end)}
+  end
+
+  # A program that holds values: the outputs of the program as written,
+  # each id read back as its value and spelled by the renaming, as the
+  # lines a program that held the spelling would have written.
+  defp outputs(dir, manifest, {plan, renaming}) do
+    rows =
+      Map.new(manifest.outputs, fn %{name: name, file: file} ->
+        {name, dir |> Path.join(file) |> File.read!() |> FlowLog.decode_output()}
+      end)
+
+    with {:ok, written} <- Values.decode(plan, rows) do
+      {:ok,
+       Map.new(written, fn {name, rows} ->
+         {_relation, columns} = Map.fetch!(plan.outputs, name)
+
+         kinds =
+           Enum.map(columns, fn
+             {:value, type} -> type
+             _text -> nil
+           end)
+
+         lines =
+           rows
+           |> Enum.map(fn row ->
+             row
+             |> Enum.map(&text/1)
+             |> Renaming.row(kinds, renaming)
+             |> Argus.Tsv.encode_row()
+             |> IO.iodata_to_binary()
+             |> String.trim_trailing("\n")
+           end)
+           |> Enum.sort()
+
+         {name, digested(lines)}
+       end)}
+    end
+  end
+
+  # A column outside a value as the text the engine wrote.
+  defp text(column) when is_integer(column), do: Integer.to_string(column)
+  defp text(column) when is_boolean(column), do: Atom.to_string(column)
+  defp text(column), do: column
+
+  defp digested(lines) do
+    digest = :crypto.hash(:sha256, Enum.intersperse(lines, "\n")) |> Base.encode16(case: :lower)
+    %{rows: length(lines), digest: binary_part(digest, 0, 16)}
   end
 
   defp summarize(program, built, workers, [first | _] = runs) do

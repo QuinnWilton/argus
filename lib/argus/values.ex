@@ -454,18 +454,42 @@ defmodule Argus.Values do
 
   @doc """
   Each declared type's values by id, read from the given relations
-  among `rows` (by relation name, each row as text).
+  among `rows` (by relation name, each row as text). Raises
+  `ArgumentError` for an id that two different rows hold.
   """
   @spec tables(%{atom() => [[String.t()]]}, declared()) :: tables()
   def tables(rows, %{types: types}) when is_map(rows) do
     Map.new(types, fn {name, %{constructors: constructors}} ->
-      {name,
-       for constructor <- constructors,
-           [id | columns] <- Map.get(rows, given_name(name, constructor.name), []),
-           into: %{} do
-         {id, {constructor, columns}}
-       end}
+      held =
+        for constructor <- constructors,
+            [id | columns] <- Map.get(rows, given_name(name, constructor.name), []),
+            reduce: %{} do
+          held -> hold(held, name, id, {constructor, columns})
+        end
+
+      {name, held}
     end)
+  end
+
+  # A value two producers give is one row twice. An id with two
+  # different rows is two values under one id: a collision, which a
+  # solve over these facts refuses, and so does a reader of them.
+  defp hold(held, type, id, value) do
+    case held do
+      %{^id => ^value} ->
+        held
+
+      %{^id => {other, columns}} ->
+        {constructor, mine} = value
+
+        raise ArgumentError,
+              "the id #{id} of the type #{type} stands for two values " <>
+                "(#{other.name} #{inspect(columns)} and #{constructor.name} #{inspect(mine)}): " <>
+                "the facts' values collide under the salt and width they were written with"
+
+      _new ->
+        Map.put(held, id, value)
+    end
   end
 
   @doc """
@@ -533,7 +557,9 @@ defmodule Argus.Values do
   @doc ~S"""
   A value as text, for a reader: the constructor and its fields in
   parentheses, a string quoted. Where a tool shows a value and nothing
-  says how its type is to be spelled, this is how.
+  says how its type is to be spelled (`Argus.Values.Renaming`), this is
+  how. A list, a record and a boolean inside a value a solve answers
+  (`Argus.FlowLog.Values`) are spelled too.
 
       iex> Argus.Values.spell({:of_site, {:at, "M:f/1#3"}})
       "of_site(at(\"M:f/1#3\"))"
@@ -541,12 +567,20 @@ defmodule Argus.Values do
       iex> Argus.Values.spell({:nowhere})
       "nowhere()"
   """
-  @spec spell(value() | String.t() | integer()) :: String.t()
-  def spell(value) when is_tuple(value) do
-    [tag | fields] = Tuple.to_list(value)
-    "#{tag}(" <> Enum.map_join(fields, ", ", &spell/1) <> ")"
-  end
-
+  @spec spell(term()) :: String.t()
+  def spell(value) when is_boolean(value), do: Atom.to_string(value)
   def spell(value) when is_binary(value), do: inspect(value)
   def spell(value) when is_integer(value), do: Integer.to_string(value)
+  def spell(value) when is_list(value), do: "[" <> Enum.map_join(value, ", ", &spell/1) <> "]"
+
+  def spell(value) when is_tuple(value) do
+    case Tuple.to_list(value) do
+      # A union's value is named by its constructor; a record is its fields.
+      [tag | fields] when is_atom(tag) and not is_boolean(tag) ->
+        "#{tag}(" <> Enum.map_join(fields, ", ", &spell/1) <> ")"
+
+      fields ->
+        "{" <> Enum.map_join(fields, ", ", &spell/1) <> "}"
+    end
+  end
 end
