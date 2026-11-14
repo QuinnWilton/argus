@@ -16,20 +16,29 @@ defmodule Argus.Lines do
   """
 
   alias Argus.InstrId
+  alias Argus.Sites
 
-  @typedoc "Line tables: exact per-instruction plus first-line per function."
+  @typedoc """
+  Line tables: exact per-instruction plus first-line per function, and
+  the table an instruction's function is looked up in (`Argus.Sites`).
+  """
   @type t :: %{
           by_instr: %{String.t() => pos_integer()},
-          by_func: %{String.t() => pos_integer()}
+          by_func: %{String.t() => pos_integer()},
+          sites: Sites.t()
         }
 
   @doc """
   Builds line tables from an extracted facts map (raw string rows, as
   returned by `Argus.Pipeline.extract/2` with the default format).
+
+  `sites` says which function an instruction is in. A facts map holds
+  no table of its instructions, so the default reads each ID as it is
+  spelled (`Argus.Sites.spelled/0`).
   """
-  @spec from_facts(%{atom() => [[String.t()]]}) :: t()
-  def from_facts(facts) when is_map(facts) do
-    facts |> Map.get(:line_info, []) |> build()
+  @spec from_facts(%{atom() => [[String.t()]]}, Sites.t()) :: t()
+  def from_facts(facts, sites \\ Sites.spelled()) when is_map(facts) do
+    facts |> Map.get(:line_info, []) |> build(sites)
   end
 
   @doc """
@@ -45,24 +54,30 @@ defmodule Argus.Lines do
 
     case File.read(path) do
       {:ok, contents} ->
-        contents |> Argus.Tsv.decode() |> build()
+        contents |> Argus.Tsv.decode() |> build(Sites.spelled())
 
       {:error, reason} ->
         raise Argus.MissingRelationError, relation: "line_info", path: path, reason: reason
     end
   end
 
-  # One pass: each instruction's line, and each function's least (the
-  # function of `"Mod:func/arity#idx"` is what precedes the first `#`).
-  defp build(rows) do
+  # One pass: each instruction's line, and each function's least. An
+  # instruction the table does not hold has a line and no function.
+  defp build(rows, sites) do
     {by_instr, by_func} =
       Enum.reduce(rows, {%{}, %{}}, fn [id, line], {by_instr, by_func} ->
         line = String.to_integer(line)
-        [func | _] = :binary.split(id, "#")
-        {Map.put(by_instr, id, line), Map.update(by_func, func, line, &min(&1, line))}
+
+        by_func =
+          case Sites.func_of(sites, id) do
+            {:ok, func} -> Map.update(by_func, func, line, &min(&1, line))
+            :error -> by_func
+          end
+
+        {Map.put(by_instr, id, line), by_func}
       end)
 
-    %{by_instr: by_instr, by_func: by_func}
+    %{by_instr: by_instr, by_func: by_func, sites: sites}
   end
 
   @doc """
@@ -99,9 +114,9 @@ defmodule Argus.Lines do
   # that instruction) still names its function — fall back to its first
   # line rather than nothing.
   defp instr_func_fallback(lines, id) do
-    case String.split(id, "#", parts: 2) do
-      [func, _idx] -> Map.get(Map.fetch!(lines, :by_func), func)
-      _ -> nil
+    case Sites.func_of(Map.fetch!(lines, :sites), id) do
+      {:ok, func} -> Map.get(Map.fetch!(lines, :by_func), func)
+      :error -> nil
     end
   end
 

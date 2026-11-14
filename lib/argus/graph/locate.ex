@@ -5,7 +5,9 @@ defmodule Argus.Graph.Locate do
 
     * `line_table(beam_key)` — a module's lines: each instruction's, and
       each function's first, from its `line_info` rows (kept as they
-      are written, an instruction's line found in them when asked).
+      are written, an instruction's line found in them when asked) and
+      its site table, which says which function an instruction is in
+      (`Argus.Graph.Sites`).
     * `declaration_line(beam_key)` — the line a module is declared on,
       for an anchor that names the module alone (line 1 is another
       module's in a file that defines several), read from the beam's
@@ -37,40 +39,47 @@ defmodule Argus.Graph.Locate do
     returns:
       {:ok, %{chunk: binary(), by_func: %{optional(String.t()) => pos_integer()}}}
       | {:error, term()} do
-    case Runtime.query(db, :module_facts, beam_key) do
-      {:ok, %{pack: pack}} ->
-        # Kept in the store's action cache by the pack and the code
-        # that reads it: a session placing findings in a module whose
-        # facts it found again reads the table back, not the pack.
-        Roux.Blob.cached(db.blob, {__MODULE__, :line_table, table_code(), pack}, fn ->
-          case Pack.read_chunks(db, :module_facts, beam_key, pack, [:line_info]) do
-            {:ok, chunks} -> {:ok, table(Map.get(chunks, :line_info, ""))}
-            {:error, _} = error -> error
-          end
-        end)
-
-      {:error, _} = error ->
-        error
+    with {:ok, %{pack: pack}} <- Runtime.query(db, :module_facts, beam_key),
+         {:ok, sites} <- Runtime.query(db, :site_table, beam_key) do
+      # Kept in the store's action cache by the pack and the code
+      # that reads it: a session placing findings in a module whose
+      # facts it found again reads the table back, not the pack.
+      Roux.Blob.cached(db.blob, {__MODULE__, :line_table, table_code(), pack}, fn ->
+        case Pack.read_chunks(db, :module_facts, beam_key, pack, [:line_info]) do
+          {:ok, chunks} -> {:ok, table(Map.get(chunks, :line_info, ""), sites)}
+          {:error, _} = error -> error
+        end
+      end)
     end
   end
 
   # The code a line table is made by: an edit to it makes tables anew.
-  defp table_code,
-    do: for(module <- [__MODULE__, Pack, Argus.Tsv, Argus.Lines], do: module.module_info(:md5))
+  defp table_code do
+    for module <- [__MODULE__, Pack, Argus.Tsv, Argus.Lines, Argus.Sites, InstrId],
+        do: module.module_info(:md5)
+  end
 
   # A module's lines: its `line_info` rows as written (an instruction's
   # line is found in them when a finding asks, `instr_line/2`), and each
   # function's first line. Kept whole, a table was a map of every
   # instruction, and reading one back cost more than every other part of
   # a warm run's placing.
-  defp table(chunk) do
+  #
+  # Which function a row's instruction is in is the module's site table's
+  # to say (`Argus.Sites`), not the ID's text: each function's
+  # instructions are asked for their lines, and the least is kept.
+  defp table(chunk, sites) do
+    lines =
+      for [id, line] <- Argus.Tsv.decode(chunk), into: %{}, do: {id, String.to_integer(line)}
+
     by_func =
-      chunk
-      |> Argus.Tsv.decode()
-      |> Enum.reduce(%{}, fn [id, line], acc ->
-        [func | _] = :binary.split(id, "#")
-        line = String.to_integer(line)
-        Map.update(acc, func, line, &min(&1, line))
+      sites
+      |> Argus.Sites.instructions()
+      |> Enum.reduce(%{}, fn {id, func}, acc ->
+        case lines do
+          %{^id => line} -> Map.update(acc, func, line, &min(&1, line))
+          _ -> acc
+        end
       end)
 
     %{chunk: chunk, by_func: by_func}
