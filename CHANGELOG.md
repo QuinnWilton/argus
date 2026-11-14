@@ -301,6 +301,13 @@ which a change appeared; older names and APIs may have changed since then.
   read as returning what the raise was handed: `answers_call` and
   `returns_from` lose those rows, and `statem_returns_call` the rows of a
   state function's clause that ends in a NIF stub.
+- `erlang:exit/2` is a raise to no walk. `ClauseCall`, `Monitor`,
+  `ErrorHandling` and the derivation of `conditional_call` compared a call's
+  name and not its arity, so `exit(pid, reason)`, which sends a signal and
+  returns, ended the path it was on. They compare the arity now, and
+  `raising_call_assumed` is gone. A call on a path that ends in `exit/2` in
+  tail position is no longer conditional for that, and a call on another path
+  of the same function is no longer unconditional for it.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

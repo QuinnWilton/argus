@@ -13,10 +13,9 @@ defmodule Argus.Raises do
   calls = tables["raising_call"]
   classes = Enum.group_by(tables["raising_call_reader"], &hd/1, fn [_reader, class] -> class end)
   uncounted = Enum.group_by(tables["raising_call_uncounted"], &hd/1, &tl/1)
-  assumed = Enum.group_by(tables["raising_call_assumed"], &hd/1, &tl/1)
-  readers = Enum.uniq(Map.keys(classes) ++ Map.keys(assumed))
+  readers = Map.keys(classes)
 
-  @typedoc "A walk that asks, as `raising_call_reader` and `raising_call_assumed` name it."
+  @typedoc "A walk that asks, as `raising_call_reader` names it."
   @type reader :: unquote(Enum.reduce(Enum.map(readers, &String.to_atom/1), &{:|, [], [&1, &2]}))
 
   @doc """
@@ -25,14 +24,6 @@ defmodule Argus.Raises do
   """
   @spec counted?(reader(), {module(), atom(), arity()}) :: boolean()
   for reader <- readers do
-    for [mod, name] <- Map.get(assumed, reader, []) do
-      def counted?(
-            unquote(String.to_atom(reader)),
-            {unquote(Argus.Tables.module(mod)), unquote(String.to_atom(name)), _arity}
-          ),
-          do: true
-    end
-
     for [mod, name, arity, class] <- calls,
         class in Map.get(classes, reader, []),
         [mod, name, arity] not in Map.get(uncounted, reader, []) do
@@ -49,12 +40,12 @@ defmodule Argus.Raises do
       do: false
 
   @doc """
-  The calls `reader` counts as raising, where the reader takes no name
-  at every arity: `raising_call`'s rows of the reader's classes, but
-  for the ones `raising_call_uncounted` takes out.
+  The calls `reader` counts as raising: `raising_call`'s rows of the
+  reader's classes, but for the ones `raising_call_uncounted` takes
+  out.
   """
   @spec calls(reader()) :: [mfa()]
-  for reader <- readers, not Map.has_key?(assumed, reader) do
+  for reader <- readers do
     def calls(unquote(String.to_atom(reader))) do
       unquote(
         Macro.escape(
@@ -77,10 +68,6 @@ defmodule Argus.Raises do
     do: spelled?(reader, mod, name, String.to_integer(arity))
 
   for reader <- readers do
-    for [mod, name] <- Map.get(assumed, reader, []) do
-      def spelled?(unquote(String.to_atom(reader)), unquote(mod), unquote(name), _arity), do: true
-    end
-
     for [mod, name, arity, class] <- calls,
         class in Map.get(classes, reader, []),
         [mod, name, arity] not in Map.get(uncounted, reader, []) do

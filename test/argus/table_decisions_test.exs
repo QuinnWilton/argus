@@ -64,6 +64,25 @@ defmodule Argus.TableDecisionsTest do
     end
   end
 
+  describe "erlang:exit/2 sends a signal and returns" do
+    test "a path that ends in it completes, where a path that ends in exit/1 does not" do
+      {:ok, facts} = Argus.Pipeline.extract([Fixture.SendsExitSignal])
+      conditional = facts[:conditional_call] |> List.flatten() |> MapSet.new()
+
+      exits =
+        for [id, _func, ":erlang", "exit", arity] <- facts[:remote_call], into: %{} do
+          [function, _idx] = id |> String.split(":") |> List.last() |> String.split("#")
+          {{function, arity}, MapSet.member?(conditional, id)}
+        end
+
+      # The signal is sent whenever the lookup answers: the call is on
+      # the one path that completes.
+      assert exits[{"stop/1", "2"}] == false
+      # A path that ends in exit/1 completes nothing, as before.
+      assert exits[{"leave_for/1", "1"}] == true
+    end
+  end
+
   # The callee of a tail call that `Argus.Instr` reads as one that raises.
   defp tail_callee(instr) do
     if Instr.raising_tail_call?(instr) do

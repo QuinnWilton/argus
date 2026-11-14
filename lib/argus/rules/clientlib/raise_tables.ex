@@ -6,15 +6,12 @@ defmodule Argus.Rules.Clientlib.RaiseTables do
   A call that raises hands its caller no value: a path that ends in one
   returns nothing, and control does not fall into what the compiler laid
   after it. Many walks ask that of a call, and each held a list of its
-  own. `raising_call` is the one list. The lists differed, so each walk
-  is a reader with a name, and the relations beside the list say
-  exactly what it counts: the classes of raise it asks about
-  (`raising_call_reader`), the calls of those classes it leaves out
-  (`raising_call_uncounted`), and the names it takes for a raise at any
-  arity (`raising_call_assumed`). A row of `raising_call_uncounted` or
-  `raising_call_assumed` is a difference from the table that nothing
-  explains: each is kept so that no walk answers differently than it
-  did, and is there to be removed.
+  own. `raising_call` is the one list. Each walk is a reader with a
+  name, and the relations beside the list say what it counts: the
+  classes of raise it asks about (`raising_call_reader`), and the calls
+  of those classes it leaves out (`raising_call_uncounted`). Every
+  reader compares the arity: `erlang:exit/2` sends a signal and
+  returns, and is a raise to none.
 
   A package that knows another call that never returns states it as a
   fact of `raising_call`. The host's predicate (`Argus.Raises`) is
@@ -95,6 +92,26 @@ defmodule Argus.Rules.Clientlib.RaiseTables do
           {"instr", "throw"},
           {"instr", "raise"},
           {"instr", "nif_error"},
+          {"clause_call", "error"},
+          {"clause_call", "exit"},
+          {"clause_call", "throw"},
+          {"clause_call", "raise"},
+          {"clause_call", "nif_error"},
+          {"monitor", "error"},
+          {"monitor", "exit"},
+          {"monitor", "throw"},
+          {"monitor", "raise"},
+          {"monitor", "nif_error"},
+          {"error_handling", "error"},
+          {"error_handling", "exit"},
+          {"error_handling", "throw"},
+          {"error_handling", "raise"},
+          {"error_handling", "nif_error"},
+          {"raising_tail_blocks", "error"},
+          {"raising_tail_blocks", "exit"},
+          {"raising_tail_blocks", "throw"},
+          {"raising_tail_blocks", "raise"},
+          {"raising_tail_blocks", "nif_error"},
           {"term_flow_library", "error"},
           {"term_flow_library", "exit"},
           {"term_flow_library", "raise"},
@@ -117,35 +134,5 @@ defmodule Argus.Rules.Clientlib.RaiseTables do
   facts raising_call_uncounted: [
           {"term_validation", ":erlang", "error", 2},
           {"term_validation", ":erlang", "error", 3}
-        ]
-
-  @doc """
-  A name a reader takes for a raise at every arity: it compares the
-  function's name and not its arity. `erlang:exit/2` is so counted, and
-  it sends a signal and returns.
-  """
-  relation raising_call_assumed(reader: symbol, mod: symbol, name: symbol)
-
-  facts raising_call_assumed: [
-          {"clause_call", ":erlang", "error"},
-          {"clause_call", ":erlang", "exit"},
-          {"clause_call", ":erlang", "throw"},
-          {"clause_call", ":erlang", "raise"},
-          {"clause_call", ":erlang", "nif_error"},
-          {"monitor", ":erlang", "error"},
-          {"monitor", ":erlang", "exit"},
-          {"monitor", ":erlang", "throw"},
-          {"monitor", ":erlang", "raise"},
-          {"monitor", ":erlang", "nif_error"},
-          {"error_handling", ":erlang", "error"},
-          {"error_handling", ":erlang", "exit"},
-          {"error_handling", ":erlang", "throw"},
-          {"error_handling", ":erlang", "raise"},
-          {"error_handling", ":erlang", "nif_error"},
-          {"raising_tail_blocks", ":erlang", "error"},
-          {"raising_tail_blocks", ":erlang", "exit"},
-          {"raising_tail_blocks", ":erlang", "throw"},
-          {"raising_tail_blocks", ":erlang", "raise"},
-          {"raising_tail_blocks", ":erlang", "nif_error"}
         ]
 end

@@ -13,22 +13,16 @@ defmodule Argus.RaisesTest do
 
   defp rows(relation), do: Map.get(Argus.Tables.rows(RaiseTables), relation, [])
 
-  defp readers do
-    Enum.uniq(
-      Enum.map(rows("raising_call_reader"), &hd/1) ++
-        Enum.map(rows("raising_call_assumed"), &hd/1)
-    )
-  end
+  defp readers, do: Enum.uniq(Enum.map(rows("raising_call_reader"), &hd/1))
 
   # What the facts say `reader` counts `call` as, read here a second way.
   defp expected?(reader, {mod, name, arity}) do
     spelled = [inspect(mod), Atom.to_string(name)]
     classes = for [^reader, class] <- rows("raising_call_reader"), do: class
 
-    [reader | spelled] in rows("raising_call_assumed") or
-      (Enum.any?(rows("raising_call"), fn [m, n, a, class] ->
-         [m, n] == spelled and a == arity and class in classes
-       end) and [reader | spelled ++ [arity]] not in rows("raising_call_uncounted"))
+    Enum.any?(rows("raising_call"), fn [m, n, a, class] ->
+      [m, n] == spelled and a == arity and class in classes
+    end) and [reader | spelled ++ [arity]] not in rows("raising_call_uncounted")
   end
 
   test "every reader counts what the facts say of it, at every arity of every named call" do
@@ -52,17 +46,15 @@ defmodule Argus.RaisesTest do
     end
   end
 
-  test "erlang:exit/2 returns, and only a reader that takes the name counts it" do
-    assumed = for [reader, ":erlang", "exit"] <- rows("raising_call_assumed"), do: reader
-    assert assumed != []
-
+  test "erlang:exit/2 returns, and no reader counts it" do
     for reader <- readers() do
-      assert Raises.counted?(String.to_atom(reader), {:erlang, :exit, 2}) == reader in assumed
+      refute Raises.counted?(String.to_atom(reader), {:erlang, :exit, 2}), reader
+      assert Raises.counted?(String.to_atom(reader), {:erlang, :exit, 1}), reader
     end
   end
 
   test "a reader's calls are the ones it counts" do
-    for reader <- readers(), reader not in Enum.map(rows("raising_call_assumed"), &hd/1) do
+    for reader <- readers() do
       reader = String.to_atom(reader)
       assert Enum.all?(Raises.calls(reader), &Raises.counted?(reader, &1))
     end

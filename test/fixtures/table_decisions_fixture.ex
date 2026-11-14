@@ -92,4 +92,62 @@ defmodule Argus.Test.Fixtures.TableDecisions do
     def busy(:cast, :stop, data), do: {:next_state, :idle, data}
     def busy(_type, _event, _data), do: :erlang.error(:busy)
   end
+
+  defmodule SendsExitSignal do
+    @moduledoc """
+    A server that sends another process an exit signal with `exit/2`,
+    which returns: the path through it goes on, where a path through
+    `exit/1` ends.
+    """
+
+    use GenServer
+
+    @impl true
+    def init(worker), do: {:ok, %{worker: worker, stopped: false}}
+
+    @impl true
+    def handle_cast(:stop_worker, state) do
+      Process.exit(state.worker, :shutdown)
+      {:noreply, %{state | stopped: true}}
+    end
+
+    def handle_cast(:give_up, _state), do: exit(:gave_up)
+
+    @impl true
+    def handle_info({:replace, worker}, state) do
+      if state.stopped, do: signal(worker), else: note(worker)
+      {:noreply, %{state | worker: worker}}
+    end
+
+    @doc "Sends the signal: its answer is `true`."
+    @spec signal(pid()) :: true
+    def signal(pid), do: :erlang.exit(pid, :kill)
+
+    @doc "Ends the calling process."
+    @spec leave(term()) :: no_return()
+    def leave(reason), do: exit(reason)
+
+    @doc "Kills the process registered under `name`: the signal is sent whenever the lookup answers."
+    @spec stop(atom()) :: true
+    def stop(name) do
+      {:ok, pid} = lookup(name)
+      :erlang.exit(pid, :kill)
+    end
+
+    @doc "Ends the calling process with the pid registered under `name`."
+    @spec leave_for(atom()) :: no_return()
+    def leave_for(name) do
+      {:ok, pid} = lookup(name)
+      exit({:left_for, pid})
+    end
+
+    defp lookup(name) do
+      case Process.whereis(name) do
+        nil -> :error
+        pid -> {:ok, pid}
+      end
+    end
+
+    defp note(worker), do: send(self(), {:noted, worker})
+  end
 end
