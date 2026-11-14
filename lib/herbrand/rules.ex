@@ -739,52 +739,8 @@ defmodule Herbrand.Rules do
           )
       end
 
-    prefer =
-      case Keyword.fetch(opts, :prefer) do
-        :error ->
-          nil
-
-        {:ok, [by: by]} when is_list(by) ->
-          if not Enum.all?(by, &is_atom/1) do
-            fail(env, "`by:` names columns, as `by: [:from, :to]`, not `#{Macro.to_string(by)}`")
-          end
-
-          Enum.map(by, &field_name(&1, env))
-
-        {:ok, other} ->
-          fail(
-            env,
-            "a preference is written `prefer: [by: [:column, ...]]`, not " <>
-              "`prefer: #{Macro.to_string(other)}`"
-          )
-      end
-
-    demand =
-      case Keyword.fetch(opts, :demand) do
-        :error ->
-          nil
-
-        {:ok, {name, _meta, columns}} when is_atom(name) and is_list(columns) ->
-          if not Enum.all?(
-               columns,
-               &match?({column, _, context} when is_atom(column) and is_atom(context), &1)
-             ) do
-            fail(
-              env,
-              "a demand names its key columns, as `demand: #{name}(func, site)`, not " <>
-                "`#{Macro.to_string({name, [], columns})}`"
-            )
-          end
-
-          {relation_name(name, env), Enum.map(columns, &field_name(elem(&1, 0), env))}
-
-        {:ok, other} ->
-          fail(
-            env,
-            "a demand is written `demand: relation(column, ...)`, the demand relation over " <>
-              "the columns that are its key, not `demand: #{Macro.to_string(other)}`"
-          )
-      end
+    prefer = relation_prefer(Keyword.fetch(opts, :prefer), env)
+    demand = relation_demand(Keyword.fetch(opts, :demand), env)
 
     if shared? and mode != nil do
       fail(
@@ -834,6 +790,53 @@ defmodule Herbrand.Rules do
           "a relation is declared `relation name(field: type, ...)`, not `#{Macro.to_string(other)}`"
         )
     end
+  end
+
+  # A relation's `prefer:` as the columns it groups by, `nil` without one.
+  defp relation_prefer(:error, _env), do: nil
+
+  defp relation_prefer({:ok, [by: by]}, env) when is_list(by) do
+    if not Enum.all?(by, &is_atom/1) do
+      fail(env, "`by:` names columns, as `by: [:from, :to]`, not `#{Macro.to_string(by)}`")
+    end
+
+    Enum.map(by, &field_name(&1, env))
+  end
+
+  defp relation_prefer({:ok, other}, env) do
+    fail(
+      env,
+      "a preference is written `prefer: [by: [:column, ...]]`, not " <>
+        "`prefer: #{Macro.to_string(other)}`"
+    )
+  end
+
+  # A relation's `demand:` as the demand relation and its key columns,
+  # `nil` without one.
+  defp relation_demand(:error, _env), do: nil
+
+  defp relation_demand({:ok, {name, _meta, columns}}, env)
+       when is_atom(name) and is_list(columns) do
+    if not Enum.all?(
+         columns,
+         &match?({column, _, context} when is_atom(column) and is_atom(context), &1)
+       ) do
+      fail(
+        env,
+        "a demand names its key columns, as `demand: #{name}(func, site)`, not " <>
+          "`#{Macro.to_string({name, [], columns})}`"
+      )
+    end
+
+    {relation_name(name, env), Enum.map(columns, &field_name(elem(&1, 0), env))}
+  end
+
+  defp relation_demand({:ok, other}, env) do
+    fail(
+      env,
+      "a demand is written `demand: relation(column, ...)`, the demand relation over " <>
+        "the columns that are its key, not `demand: #{Macro.to_string(other)}`"
+    )
   end
 
   @doc "Marks a relation as read from outside the program."

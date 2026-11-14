@@ -685,7 +685,7 @@ defmodule Herbrand.Check do
       message: "the closed type `#{declaring}` #{why}",
       at: {[], declaring},
       notes: [
-        "a closed type is `type name :: one_of(\"a\", \"b\")`: a subtype of `symbol` and the " <>
+        ~s|a closed type is `type name :: one_of("a", "b")`: a subtype of `symbol` and the | <>
           "strings a program may write where it is held"
       ]
     }

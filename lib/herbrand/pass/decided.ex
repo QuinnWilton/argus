@@ -223,13 +223,11 @@ defmodule Herbrand.Pass.Decided do
   defp reaches?([next | rest], target, reads, seen) do
     read = Map.get(reads, next, MapSet.new())
 
-    cond do
-      MapSet.member?(read, target) ->
-        true
-
-      true ->
-        new = read |> MapSet.difference(seen) |> MapSet.to_list()
-        reaches?(new ++ rest, target, reads, MapSet.union(seen, read))
+    if MapSet.member?(read, target) do
+      true
+    else
+      new = read |> MapSet.difference(seen) |> MapSet.to_list()
+      reaches?(new ++ rest, target, reads, MapSet.union(seen, read))
     end
   end
 
@@ -394,7 +392,9 @@ defmodule Herbrand.Pass.Decided do
     shared = common |> Enum.flat_map(&literal_vars/1) |> Enum.uniq()
     bound = for %IR.Atom{} = atom <- rest, name <- literal_vars(atom), uniq: true, do: name
 
-    if (named -- (named -- shared)) -- group == [] and named -- bound == [] do
+    in_common = named -- (named -- shared)
+
+    if in_common -- group == [] and named -- bound == [] do
       # The grouping variables the condition names, each once, in the
       # order of their columns.
       said =
