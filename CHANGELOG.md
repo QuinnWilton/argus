@@ -290,6 +290,10 @@ which a change appeared; older names and APIs may have changed since then.
   The argument is rewritten to name every way a value enters a solve
   (`docs/herbrand/semantics.md`, "Identity"; `Herbrand.Pass.Constructors`,
   "Given values checked ahead of the solve").
+  `Herbrand.Test.GenerateValues` writes such terms in two programs of three,
+  and `comparing/0` makes programs that do nothing else, for which
+  `Herbrand.ValuesGivenTest` shows that each place a term stands in is told
+  from an unheld one at ids of one to three bits.
 - Union values can travel from a producer through fact files and the stage
   graph. Nothing argus ships hands one: no relation of `Argus.Schema` has a
   column of a union type, and no fact, row or finding moved. The design is

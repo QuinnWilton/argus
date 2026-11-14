@@ -10,7 +10,8 @@ defmodule Herbrand.ValuesGivenTest do
 
   A term a rule writes and only compares is a value the solve holds
   too, checked or not: each place one stands in has a program here in
-  which it shares an id with a given value.
+  which it shares an id with a given value, and generated programs
+  that only compare are held to the same answer.
   """
 
   use ExUnit.Case, async: true
@@ -284,15 +285,33 @@ defmodule Herbrand.ValuesGivenTest do
   # The answer of the program lowered with `values`, its lowered form
   # solved by the reference engine: the inputs encoded, which may answer
   # for them, then the solve's.
-  defp answer(program, inputs, values) do
+  defp answer(program, inputs, values, edit \\ & &1) do
     {:ok, lowered, boundary} = Answers.lowered(program, values)
 
     with {:ok, given} <- Answers.given(inputs, boundary) do
       lowered
+      |> edit.()
       |> Answers.reference(given, check: false)
       |> Answers.decoded(boundary)
       |> Answers.written(program, values)
     end
+  end
+
+  # A lowered program without the rules that hold compared terms apart
+  # from the values a solve holds: those that read a relation of them.
+  defp unheld(%IR.Program{statements: statements} = program) do
+    compared? = fn
+      %IR.Atom{relation: relation} -> String.ends_with?(relation, "__compared")
+      _other -> false
+    end
+
+    kept =
+      Enum.reject(statements, fn
+        %IR.Rule{body: body} -> Enum.any?(body, compared?)
+        _other -> false
+      end)
+
+    %{program | statements: kept}
   end
 
   # The least salt at which `collide` share an id at `bits` bits and no
@@ -620,6 +639,74 @@ defmodule Herbrand.ValuesGivenTest do
       assert Map.get(counts, :given, 0) > 20
       assert Map.get(counts, :built, 0) > 5
       assert Map.get(counts, :none, 0) > 5
+    end
+
+    property "a program that only compares answers as the definition does at 64 bits" do
+      check all(
+              %{program: program, inputs: inputs} <- GenerateValues.comparing(),
+              given <- StreamData.member_of([:checked, :unchecked]),
+              max_runs: Property.runs(100)
+            ) do
+        direct = Answers.reference(program, inputs, check: false)
+
+        assert answer(program, inputs, given: given) == direct,
+               "#{Property.show(program, :values)}\ninputs: #{inspect(inputs, limit: :infinity)}"
+      end
+    end
+
+    property "a program that only compares answers the definition's rows or a collision at a few bits" do
+      check all(
+              %{program: program, inputs: inputs} <- GenerateValues.comparing(),
+              bits <- StreamData.integer(1..6),
+              salt <- StreamData.integer(0..50),
+              max_runs: Property.runs(300)
+            ) do
+        direct = Answers.reference(program, inputs, check: false)
+
+        for given <- [:checked, :unchecked] do
+          lowered = answer(program, inputs, given: given, bits: bits, salt: salt)
+
+          assert match?({:collision, _type}, lowered) or lowered == direct,
+                 """
+                 given: #{given}, bits: #{bits}, salt: #{salt}
+                 #{Property.show(program, :values)}
+                 inputs: #{inspect(inputs, limit: :infinity)}
+                 definition: #{inspect(direct, limit: :infinity)}
+                 lowered: #{inspect(lowered, limit: :infinity)}
+                 """
+        end
+      end
+    end
+
+    # What the property above is worth: the same programs, lowered, with
+    # the rules that hold a compared term apart taken out again. For
+    # each place a compared term stands in, some of them then answer
+    # rows the definition does not give, at each of these widths; so a
+    # lowering that left a place unheld would not pass the property by
+    # the luck of a seed.
+    test "without the rules that hold compared terms apart, every place one stands in answers other rows" do
+      for place <- GenerateValues.comparisons() do
+        :rand.seed(:exsss, {7, 8, 9})
+        choices = fn -> for _ <- 1..120, do: :rand.uniform(256) - 1 end
+        made = for _ <- 1..150, do: GenerateValues.build_comparing(choices.(), [place])
+
+        for bits <- [1, 2, 3] do
+          answers =
+            for {%{program: program, inputs: inputs}, salt} <- Enum.with_index(made) do
+              direct = Answers.reference(program, inputs, check: false)
+              values = [given: :checked, bits: bits, salt: salt]
+              right? = &(match?({:collision, _type}, &1) or &1 == direct)
+
+              {right?.(answer(program, inputs, values)),
+               right?.(answer(program, inputs, values, &unheld/1))}
+            end
+
+          assert Enum.all?(answers, &elem(&1, 0)), "#{place} at #{bits} bits"
+
+          assert Enum.count(answers, &(not elem(&1, 1))) > 0,
+                 "no program of #{place} at #{bits} bits tells a lowering that leaves it unheld"
+        end
+      end
     end
   end
 end

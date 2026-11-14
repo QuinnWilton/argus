@@ -21,6 +21,7 @@ defmodule Herbrand.ValuesPropertyTest do
   use ExUnitProperties
 
   alias Herbrand.Check
+  alias Herbrand.Check.Normal
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Test.Answers
@@ -184,6 +185,52 @@ defmodule Herbrand.ValuesPropertyTest do
 
     assert Enum.count(encoded, &(is_list(&1) and length(&1) > 5)) > 150
     assert Enum.count(encoded, &match?({:bound, _type}, &1)) > 5
+
+    # Terms a rule writes and only compares, in each place one stands:
+    # a term of constants as a positive, a negated or a counted atom's
+    # argument, and a term that is no pattern on a side of `!=`, of
+    # constants or computed.
+    constant? = &(IR.term?(&1) and not is_struct(&1, IR.Nil) and Normal.ground?(&1))
+    holds? = fn args -> Enum.any?(args, constant?) end
+
+    assert count.(fn rule ->
+             Enum.any?(rule.body, &(is_struct(&1, IR.Atom) and holds?.(&1.args)))
+           end) > 150
+
+    assert count.(fn rule ->
+             Enum.any?(
+               rule.body,
+               &match?(%IR.Not{literal: %IR.Atom{args: args}} when is_list(args), &1)
+             ) and
+               Enum.any?(rule.body, fn
+                 %IR.Not{literal: %IR.Atom{args: args}} -> holds?.(args)
+                 _other -> false
+               end)
+           end) > 60
+
+    assert count.(fn rule ->
+             Enum.any?(rule.body, fn
+               %IR.Compare{right: %IR.Aggregate{body: [%IR.Atom{args: args}]}} -> holds?.(args)
+               _other -> false
+             end)
+           end) > 40
+
+    differs = fn pick ->
+      count.(fn rule ->
+        Enum.any?(rule.body, fn
+          %IR.Compare{op: :ne, left: left, right: right} ->
+            not Normal.apart?(left, right) and IR.term?(right) and
+              not is_struct(right, IR.Nil) and pick.(left, right)
+
+          _other ->
+            false
+        end)
+      end)
+    end
+
+    assert differs.(fn _left, right -> Normal.ground?(right) end) > 60
+    assert differs.(fn _left, right -> not Normal.ground?(right) end) > 60
+    assert differs.(fn left, _right -> IR.term?(left) end) > 20
   end
 
   property "a generated program checks, and lowered it checks and holds no value" do

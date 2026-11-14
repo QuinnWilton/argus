@@ -55,7 +55,16 @@ defmodule Herbrand.Test.GenerateValues do
 
     * in half of the programs one bound: a list type's `max:` or a
       type's `limit:`, small enough that some solves reach it and
-      answer the bound.
+      answer the bound;
+
+    * in two programs of three, rules that hold an input's values to
+      terms they only compare (`compares/3`): a term of constants as a
+      positive, a negated or a counted atom's argument, inside a
+      pattern, and on a side of `!=`, and a term computed from the
+      rule's variables on a side of `!=`. The constants are values the
+      inputs give or values one field away from them, so that at ids
+      of a few bits a compared term and a given value of its
+      constructor often share one.
 
   ## What it does not
 
@@ -100,19 +109,74 @@ defmodule Herbrand.Test.GenerateValues do
     |> StreamData.map(&build/1)
   end
 
-  @doc "The program a list of choices makes."
-  @spec build([non_neg_integer()]) :: generated()
-  def build(choices) do
-    st = %{choices: choices, fresh: 0}
-    {inputs, st} = inputs(st)
+  @doc """
+  A generator of programs that only compare: the inputs, and rules that
+  hold the inputs' values to terms the rules write and build nowhere
+  (`compares/3`). Such a program builds no value, so at ids of a few
+  bits the only values that can share one are the given ones, which
+  whoever encodes them answers for, and a compared term with a given
+  value, which is the solve's to find. In a program of `program/0`
+  that pair is rarely the only one under one id.
+  """
+  @spec comparing() :: StreamData.t(generated())
+  def comparing do
+    StreamData.integer(0..255)
+    |> StreamData.list_of(length: 120)
+    |> StreamData.map(&build_comparing/1)
+  end
 
-    base = [
+  @typedoc """
+  Where a rule holds a term it only compares: a term of constants as a
+  positive atom's argument, a negated one's, on a side of `!=`, as a
+  counted atom's argument or inside a pattern; a computed term on a
+  side of `!=`; two computed terms on its two sides.
+  """
+  @type comparison :: :positive | :negated | :differ | :counted | :inside | :computed | :terms
+
+  @comparisons [:positive, :negated, :differ, :counted, :inside, :computed, :terms]
+
+  @doc "The places a rule of `comparing/0` holds a compared term in."
+  @spec comparisons() :: [comparison()]
+  def comparisons, do: @comparisons
+
+  @doc """
+  The program of compared terms a list of choices makes, its rules'
+  terms in the places `kinds` names.
+  """
+  @spec build_comparing([non_neg_integer()], [comparison()]) :: generated()
+  def build_comparing(choices, kinds \\ @comparisons) do
+    {inputs, _st} = inputs(%{choices: choices, fresh: 0})
+    layer = compares(inputs, choices, kinds)
+
+    statements =
+      types(nil) ++
+        Enum.flat_map(base(), fn relation ->
+          [declaration(relation), %IR.Input{relation: relation.name}]
+        end) ++
+        Enum.map(layer.relations, &declaration/1) ++
+        layer.statements ++
+        for(relation <- layer.relations, do: %IR.Output{relation: relation.name})
+
+    %{program: %IR.Program{statements: statements}, inputs: inputs}
+  end
+
+  defp base do
+    [
       %{name: "in_n", types: [:int32], layer: 0, kind: :input},
       %{name: "in_s", types: [:symbol], layer: 0, kind: :input},
       %{name: "in_e", types: [:symbol, :symbol], layer: 0, kind: :input},
       %{name: "in_v", types: [:item, :items], layer: 0, kind: :input},
       %{name: "in_l", types: [:symbol, :names, :recs], layer: 0, kind: :input}
     ]
+  end
+
+  @doc "The program a list of choices makes."
+  @spec build([non_neg_integer()]) :: generated()
+  def build(choices) do
+    st = %{choices: choices, fresh: 0}
+    {inputs, st} = inputs(st)
+
+    base = base()
 
     {count, st} = pick(st, 5)
 
@@ -130,7 +194,7 @@ defmodule Herbrand.Test.GenerateValues do
       body: [%IR.Atom{relation: "in_s", args: [%IR.Var{name: "x"}]}]
     }
 
-    layers = layers ++ [%{relations: [last], statements: [reads]}]
+    layers = layers ++ [%{relations: [last], statements: [reads]}, compares(inputs, choices, nil)]
     relations = Enum.flat_map(layers, & &1.relations)
 
     statements =
@@ -161,6 +225,251 @@ defmodule Herbrand.Test.GenerateValues do
 
       _none ->
         nil
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Terms a rule only compares
+  # ---------------------------------------------------------------------------
+
+  # Relations whose rules read the inputs of values and hold them to a
+  # term the rule writes and builds nowhere: no row holds such a term,
+  # and an engine that holds values as ids compares its id. Their
+  # choices are read from the end of the choices, before the bound's,
+  # so the rest of the program is the one the same choices made before
+  # these were. A program of nothing else names the places its terms
+  # stand in (`kinds`), and always has the rules.
+  defp compares(inputs, choices, kinds) do
+    st = %{choices: choices |> Enum.drop(-3) |> Enum.take(-60), fresh: 0}
+    {some, st} = pick(st, 3)
+
+    if some == 0 and kinds == nil do
+      %{relations: [], statements: []}
+    else
+      {made, _st} =
+        Enum.map_reduce(0..2, st, fn at, st ->
+          {kind, st} = choose(st, kinds || @comparisons)
+
+          compare(kind, "k#{at}", inputs, st)
+        end)
+
+      %{
+        relations: Enum.map(made, &elem(&1, 0)),
+        statements: Enum.map(made, &elem(&1, 1))
+      }
+    end
+  end
+
+  # The inputs' columns of values: the relation, its width, the
+  # column's place and its type.
+  @valued [
+    {"in_v", 2, 0, :item},
+    {"in_v", 2, 1, :items},
+    {"in_l", 3, 1, :names},
+    {"in_l", 3, 2, :recs}
+  ]
+
+  defp compare(kind, name, inputs, st) do
+    x = %IR.Var{name: "x"}
+    v = %IR.Var{name: "v"}
+    plain = %{name: name, types: [:symbol], layer: 0, kind: :plain}
+    reads = %IR.Atom{relation: "in_s", args: [x]}
+
+    at = fn {relation, width, place, _type}, arg ->
+      args = for column <- 0..(width - 1), do: if(column == place, do: arg, else: %IR.Wildcard{})
+      %IR.Atom{relation: relation, args: args}
+    end
+
+    rule = fn relation, body ->
+      head = [x | if(length(relation.types) == 2, do: [%IR.Var{name: "n"}], else: [])]
+      {relation, %IR.Rule{heads: [%IR.Atom{relation: name, args: head}], body: body}}
+    end
+
+    case kind do
+      :positive ->
+        {column, st} = choose(st, @valued)
+        {constant, st} = constant(column, inputs, st)
+        {rule.(plain, [reads, at.(column, constant)]), st}
+
+      :negated ->
+        {column, st} = choose(st, @valued)
+        {constant, st} = constant(column, inputs, st)
+        {rule.(plain, [reads, %IR.Not{literal: at.(column, constant)}]), st}
+
+      :differ ->
+        {column, st} = choose(st, @valued)
+        {constant, st} = constant(column, inputs, st)
+        differs = %IR.Compare{op: :ne, left: v, right: constant}
+        {rule.(plain, [reads, at.(column, v), differs]), st}
+
+      :counted ->
+        {column, st} = choose(st, @valued)
+        {constant, st} = constant(column, inputs, st)
+
+        counted = %IR.Compare{
+          op: :eq,
+          left: %IR.Var{name: "n"},
+          right: %IR.Aggregate{op: :count, body: [at.(column, constant)]}
+        }
+
+        {rule.(%{plain | types: [:symbol, :int32]}, [reads, counted]), st}
+
+      # A term of constants inside a pattern that binds or skips the
+      # rest.
+      :inside ->
+        {constant, st} = constant(hd(@valued), inputs, st)
+
+        {pattern, st} =
+          choose(st, [
+            %IR.Construct{constructor: "wrap", args: [constant]},
+            %IR.Construct{constructor: "pair", args: [constant, %IR.Wildcard{}]},
+            %IR.Construct{constructor: "pair", args: [constant, %IR.Var{name: "l"}]}
+          ])
+
+        {rule.(plain, [reads, at.(hd(@valued), pattern)]), st}
+
+      # A term computed from the rule's variables, held apart from a
+      # value an input gives.
+      :computed ->
+        n = %IR.Var{name: "n"}
+        leaf = %IR.Construct{constructor: "leaf", args: [n]}
+        numbered = %IR.Atom{relation: "in_n", args: [n]}
+
+        {{column, term, binds}, st} =
+          choose(st, [
+            {Enum.at(@valued, 0), %IR.Construct{constructor: "tag", args: [x]}, []},
+            {Enum.at(@valued, 0), leaf, [numbered]},
+            {Enum.at(@valued, 0), %IR.Construct{constructor: "wrap", args: [leaf]}, [numbered]},
+            {Enum.at(@valued, 2), %IR.Cons{head: x, tail: %IR.Nil{}}, []},
+            {Enum.at(@valued, 1), %IR.Cons{head: leaf, tail: %IR.Nil{}}, [numbered]}
+          ])
+
+        differs = %IR.Compare{op: :ne, left: v, right: term}
+        {rule.(plain, [reads] ++ binds ++ [at.(column, v), differs]), st}
+
+      # Two computed terms held apart from each other: neither is a
+      # value any row holds.
+      :terms ->
+        y = %IR.Var{name: "y"}
+        tag = &%IR.Construct{constructor: "tag", args: [&1]}
+
+        {{left, right}, st} =
+          choose(st, [
+            {tag.(x), tag.(y)},
+            {%IR.Construct{constructor: "wrap", args: [tag.(x)]},
+             %IR.Construct{constructor: "wrap", args: [tag.(y)]}}
+          ])
+
+        differs = %IR.Compare{op: :ne, left: left, right: right}
+        {rule.(plain, [reads, %IR.Atom{relation: "in_s", args: [y]}, differs]), st}
+    end
+  end
+
+  # A term of constants for a column: a value the column's input gives,
+  # that value one field away, or one of the contents the inputs are
+  # made from.
+  defp constant({relation, _width, place, type}, inputs, st) do
+    given = for row <- Map.fetch!(inputs, relation), do: Enum.at(row, place)
+    {roll, st} = pick(st, 5)
+
+    {value, st} =
+      cond do
+        given == [] or roll == 0 ->
+          given_value(st, type, 2)
+
+        roll == 1 ->
+          choose(st, given)
+
+        true ->
+          {value, st} = choose(st, given)
+          nearby(value, type, st)
+      end
+
+    {spelled(value, type), st}
+  end
+
+  # A value one field away from `value`: a number or a string changed,
+  # at the first place that holds one, or, where none does, a list a
+  # cell longer or the unit wrapped.
+  defp nearby(value, :int32, st) do
+    {step, st} = pick(st, 3)
+    {rem(value + step + 1, 4), st}
+  end
+
+  defp nearby(value, :symbol, st) do
+    {other, st} = choose(st, @symbols -- [value])
+    {other, st}
+  end
+
+  defp nearby({:unit}, :item, st), do: {{:wrap, {:unit}}, st}
+
+  defp nearby({:leaf, n}, :item, st) do
+    {n, st} = nearby(n, :int32, st)
+    {{:leaf, n}, st}
+  end
+
+  defp nearby({:tag, s}, :item, st) do
+    {s, st} = nearby(s, :symbol, st)
+    {{:tag, s}, st}
+  end
+
+  defp nearby({:wrap, inner}, :item, st) do
+    {inner, st} = nearby(inner, :item, st)
+    {{:wrap, inner}, st}
+  end
+
+  defp nearby({:pair, inner, rest}, :item, st) do
+    {inner, st} = nearby(inner, :item, st)
+    {{:pair, inner, rest}, st}
+  end
+
+  defp nearby({n, names}, :rec, st) do
+    {n, st} = nearby(n, :int32, st)
+    {{n, names}, st}
+  end
+
+  defp nearby([], list, st) when list in [:items, :names, :recs] do
+    {:list, element} = @types[list]
+    {head, st} = given_value(st, element, 0)
+    {[head], st}
+  end
+
+  defp nearby([head | tail], list, st) when list in [:items, :names, :recs] do
+    {:list, element} = @types[list]
+    {head, st} = nearby(head, element, st)
+    {[head | tail], st}
+  end
+
+  # A value as a rule spells it.
+  defp spelled(value, :int32), do: %IR.Int{value: value}
+  defp spelled(value, :symbol), do: %IR.Str{value: value}
+
+  defp spelled(value, type) do
+    case Map.fetch!(@types, type) do
+      {:union, constructors} ->
+        [name | fields] = Tuple.to_list(value)
+        name = Atom.to_string(name)
+        {^name, types} = List.keyfind(constructors, name, 0)
+
+        %IR.Construct{
+          constructor: name,
+          args:
+            fields |> Enum.zip(types) |> Enum.map(fn {field, type} -> spelled(field, type) end)
+        }
+
+      {:list, element} ->
+        List.foldr(value, %IR.Nil{}, fn head, tail ->
+          %IR.Cons{head: spelled(head, element), tail: tail}
+        end)
+
+      {:tuple, types} ->
+        %IR.Tuple{
+          elements:
+            value
+            |> Tuple.to_list()
+            |> Enum.zip(types)
+            |> Enum.map(fn {field, type} -> spelled(field, type) end)
+        }
     end
   end
 

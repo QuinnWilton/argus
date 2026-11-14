@@ -4,9 +4,10 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
   (`Herbrand.Test.GenerateValues`) after `Herbrand.Pass.Constructors`,
   given its inputs as ids and constructor rows and its ids read back,
   held to the reference engine, which evaluates values from their
-  definition; and the same with ids of a few bits in a program lowered
-  to take its given values as checked, where an answer is the
-  definition's or a collision.
+  definition; and the same with ids of a few bits, where an answer is
+  the definition's or a collision: in a program lowered to take its
+  given values as checked, and in programs that only compare the values
+  they are given with terms they write, checked or not.
 
   What needs no engine of these programs is held in `Herbrand.ValuesPropertyTest`.
   """
@@ -56,17 +57,48 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
   property "FlowLog answers a checked program's rows or a collision, and never other rows" do
     check all(
             %{program: program, inputs: inputs} <- GenerateValues.program(),
-            bits <- StreamData.member_of([2, 5, 64]),
+            bits <- StreamData.member_of([1, 2, 3, 5, 64]),
+            salt <- StreamData.integer(0..50),
             max_runs: Property.runs(40)
           ) do
       reference = Answers.reference(program, inputs, check: false)
-
-      flowlog =
-        Engines.flowlog(program, inputs, timeout: 30_000, values: [given: :checked, bits: bits])
+      values = [given: :checked, bits: bits, salt: salt]
+      flowlog = Engines.flowlog(program, inputs, timeout: 30_000, values: values)
 
       assert flowlog == reference or (bits < 64 and match?({:collision, _type}, flowlog)),
              """
-             bits: #{bits}
+             bits: #{bits}, salt: #{salt}
+             #{Property.show(program, :values)}
+             inputs: #{inspect(inputs, limit: :infinity)}
+             reference: #{inspect(reference, limit: :infinity)}
+             flowlog: #{inspect(flowlog, limit: :infinity)}
+             """
+    end
+  end
+
+  # Programs that build no value and hold the ones they are given to
+  # terms they write (`Herbrand.Test.GenerateValues.comparing/0`): the
+  # only values under one id that the solve is to find are a compared
+  # term and a given value, which in a program of every layer is rarely
+  # the only pair (`Herbrand.ValuesGivenTest` counts what these programs
+  # tell apart).
+  @tag :flowlog
+  @tag timeout: @flowlog_timeout
+  property "FlowLog answers a comparing program's rows or a collision, and never other rows" do
+    check all(
+            %{program: program, inputs: inputs} <- GenerateValues.comparing(),
+            given <- StreamData.member_of([:checked, :unchecked]),
+            bits <- StreamData.member_of([1, 2, 3, 4, 5, 64]),
+            salt <- StreamData.integer(0..50),
+            max_runs: Property.runs(80)
+          ) do
+      reference = Answers.reference(program, inputs, check: false)
+      values = [given: given, bits: bits, salt: salt]
+      flowlog = Engines.flowlog(program, inputs, timeout: 30_000, values: values)
+
+      assert flowlog == reference or (bits < 64 and match?({:collision, _type}, flowlog)),
+             """
+             given: #{given}, bits: #{bits}, salt: #{salt}
              #{Property.show(program, :values)}
              inputs: #{inspect(inputs, limit: :infinity)}
              reference: #{inspect(reference, limit: :infinity)}
