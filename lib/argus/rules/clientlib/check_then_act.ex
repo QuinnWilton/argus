@@ -521,8 +521,8 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
   # Select one finding per write: lowest rank, then least read and meeting function.
   # Later writes decided the same way by the same read in one function become related
-  # branches. `write_in` supplies functions; within a function, shorter unpadded
-  # instruction IDs sort earlier. ETS and Mnesia instantiate this component.
+  # branches. `write_in` supplies functions; within a function, the write of the
+  # lesser index (`instr_at`) is the earlier. ETS and Mnesia instantiate this component.
   component OnePerWrite do
     @doc """
     In `func`, `read` decides or feeds `write`, a race of `kind` ranked
@@ -565,7 +565,9 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       w1 != w2
       write_in(w1, h)
       write_in(w2, h)
-      strlen(w1) < strlen(w2) or (strlen(w1) == strlen(w2) and w1 < w2)
+      instr_at(id: w1, index: i1)
+      instr_at(id: w2, index: i2)
+      i1 < i2
     end
 
     @doc "The pairs that are findings."

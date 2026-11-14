@@ -5,7 +5,7 @@
 # `HERBRAND_RECORD_PLANS=1 mix test test/argus/herbrand/plan_pins_test.exs`;
 # do not edit.
 %{
-  "analyses/blocking.dl" => "26b3164238f43285a3584913ce9de48f5281f4f03508cf8c33252c63c38da925",
+  "analyses/blocking.dl" => "606fadb31772cb215147449fd332ce3f28807dce4759159c3080009747db9b16",
   "analyses/coupling.dl" => "c852cd289dac69136a090b7a98ffeec3327a8f735fb7744fd790d5f2f7aceb1d",
   "analyses/coverage.dl" => "6d8f33746fc22d6f576302be70975e8b26f968b050d174658ff10313dbcf8d1b",
   "analyses/effects.dl" => "4b9e033b78ca1d48439e3a209cfa216beaa44da1d6c81aa46114cf9a70604680",
@@ -13,7 +13,7 @@
   "analyses/exposure.dl" => "09f20bcaec4d05d41a62715ec2b4e543c8c2b39d28274123f60e218fbbdc1fc1",
   "analyses/failure.dl" => "888be561d2a8fa60eb2a50600a9748b01b08c5ca800452bbd59980225d781972",
   "analyses/mailbox.dl" => "2c4b902d9aa14b07516d4e04bf92d9682a268637f10f502ea8b701ad0874e0b2",
-  "analyses/races.dl" => "6fc03384c826841c63ac401b9495f4505b2492127d94747e332c5c9c541b6b73",
+  "analyses/races.dl" => "8982aa8a7797abb7b43cc3b8db2cab0d37a6b7773d8a87ffc5ebe8444d8edb4d",
   "analyses/shutdown.dl" => "d2dd27c4d643e1e341cdc4d2782476ddf26dc1d2600d82431ebe7ede65531e80",
   "analyses/startup.dl" => "6471b95abec5b91416b9328c2d0ffba46d65a8db42a05ea3b4b995efef13eb7e",
   "analyses/state_machine.dl" =>

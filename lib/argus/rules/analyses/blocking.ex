@@ -281,26 +281,23 @@ defmodule Argus.Rules.Analyses.Blocking do
   pair, the earliest in the function of the calls that start one. Anchor at the call
   site rather than the shared function head.
 
-  An instruction's ID is its function's and its index in the function
-  (`"M:f/a#idx"`), and an index is written without padding, so of the sites of one
-  function the shorter ID is the earlier and two of one length are in the order of
-  their text. `len` and `site` are the witnesses in that order. (The index as a
-  number is `instruction`'s, which no rule program reads, and `site_block`'s, which
-  has a row for some of these calls only.)
+  A site's place in its function is `instr_at`'s `index`: an instruction's ID says
+  nothing of it. `index` and `site` are the witnesses in that order, so of the sites
+  of one function the earliest is kept.
   """
   relation chain_site(
              from: symbol,
              to: symbol,
              depth: min(number),
-             len: witness(number),
+             index: witness(number),
              site: witness(instr_id)
            )
 
-  rule chain_site(from: from, to: to, depth: d, len: strlen(id), site: id) do
+  rule chain_site(from: from, to: to, depth: d, index: i, site: id) do
     nested_call_chain(from, to, d)
     handle_call_function(from, h)
     site_request(func: h, site: id, mod: mid, tag: request)
-    id != ""
+    instr_at(id: id, index: i)
     site_clause(h, id, clause)
     request_chain(from: from, clause: clause, to: to, depth: d)
     enters_clause(mid, request, mid_clause)
