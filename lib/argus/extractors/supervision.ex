@@ -875,8 +875,11 @@ defmodule Argus.Extractors.Supervision do
       end)
 
     case strategy_idx do
-      {strategy, idx, max_children} -> {strategy, "#{mod_str}:init/1##{idx}", max_children}
-      nil -> {:one_for_one, "dynamic", nil}
+      {strategy, idx, max_children} ->
+        {strategy, InstrId.mint(InstrId.func_id(mod_str, "init/1"), idx), max_children}
+
+      nil ->
+        {:one_for_one, "dynamic", nil}
     end
   end
 
