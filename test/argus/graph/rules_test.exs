@@ -3,7 +3,7 @@ defmodule Argus.Graph.RulesTest do
   What a warm graph runs again when argus moves and no beam does — the
   recompute sets of the plan's incrementality table:
 
-    * a rule edit solves again only the programs that include the file
+    * a rule edit solves again only the program whose file it is
       (`dl_tree` → `program_files`), and extracts nothing;
     * a stage's rule edit derives the stage again, and nothing reading
       it runs when its outputs come out the same;

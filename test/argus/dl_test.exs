@@ -11,10 +11,13 @@ defmodule Argus.DlTest do
 
   @moduletag :tmp_dir
 
+  # Some file of the tree: a program's.
+  @program "stage0.dl"
+
   test "the rules are the tree the code carries, unpacked under the store" do
     assert Argus.Dl.shipped() == Path.join(Argus.Dirs.dl(), Embedded.digest())
-    assert File.regular?(Path.join(Argus.Dl.root(), "base.dl"))
-    assert Argus.Dl.path("stage0.dl") == Path.join(Argus.Dl.root(), "stage0.dl")
+    assert File.regular?(Path.join(Argus.Dl.root(), @program))
+    assert Argus.Dl.path(@program) == Path.join(Argus.Dl.root(), @program)
 
     for {relative, content} <- Embedded.files() do
       assert File.read!(Path.join(Argus.Dl.shipped(), relative)) == content
@@ -40,9 +43,9 @@ defmodule Argus.DlTest do
     end
 
     # A second unpack finds it there and writes nothing.
-    stat = File.stat!(Path.join(target, "base.dl"))
+    stat = File.stat!(Path.join(target, @program))
     assert Embedded.unpack!(dir) == target
-    assert File.stat!(Path.join(target, "base.dl")) == stat
+    assert File.stat!(Path.join(target, @program)) == stat
 
     # No staging directory is left behind.
     assert File.ls!(dir) == [Embedded.digest()]
@@ -58,6 +61,6 @@ defmodule Argus.DlTest do
     assert targets == [Path.join(dir, Embedded.digest())]
     assert File.ls!(dir) == [Embedded.digest()]
 
-    assert {"base.dl", File.read!(Path.join(hd(targets), "base.dl"))} in Embedded.files()
+    assert {@program, File.read!(Path.join(hd(targets), @program))} in Embedded.files()
   end
 end

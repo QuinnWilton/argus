@@ -84,6 +84,11 @@ defmodule Argus.Analysis.PointsToBudgetTest do
     File.write!(Path.join(dir, relation <> ".facts"), Argus.Tsv.encode(rows))
   end
 
+  # The stage's programs. Each one's file holds its program whole, so
+  # what all three are held to (the budget, the hub threshold, the full
+  # stage's rules) stands in each of the three.
+  @stage_programs ~w(points_to.dl points_to_selective.dl points_to_field_insensitive.dl)
+
   # A copy of argus's rules under `dir`, its stage programs edited by
   # `edit` (`%{relative_path => fun(text) -> text}`): what an engine
   # built for them answers.
@@ -93,11 +98,18 @@ defmodule Argus.Analysis.PointsToBudgetTest do
 
     for {file, edit} <- edits do
       path = Path.join(root, file)
-      File.write!(path, edit.(File.read!(path)))
+      text = File.read!(path)
+      edited = edit.(text)
+      # An edit replaces text: one that finds none to replace edits nothing.
+      assert edited != text, "the edit of #{file} changed nothing"
+      File.write!(path, edited)
     end
 
     root
   end
+
+  # One edit of what every program of the stage holds, for each of them.
+  defp every_stage_program(edit), do: Map.new(@stage_programs, &{&1, edit})
 
   # Both stages held to `@budget` rows, as the paths a derivation takes.
   defp budgeted!(tmp) do
@@ -107,10 +119,14 @@ defmodule Argus.Analysis.PointsToBudgetTest do
     # An object is a hub past a thousand holders, as many as these heaps
     # hold in all: the copy scales that down with the budget.
     rules =
-      rules_copy!(dir, %{
-        "points_to.dl" => &String.replace(&1, "100000", "#{@budget}"),
-        "clientlib/hub_objects.dl" => &String.replace(&1, "n > 1000,", "n > 20,")
-      })
+      rules_copy!(
+        dir,
+        every_stage_program(fn text ->
+          text
+          |> String.replace("100000", "#{@budget}")
+          |> String.replace("n > 1000,", "n > 20,")
+        end)
+      )
 
     paths(rules)
   end
@@ -129,7 +145,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   defp tiny_budget(text), do: String.replace(text, "100000", "10")
 
   # The full stage says it outgrew its budget, whatever it found; the
-  # selective one (which includes it) runs as it would.
+  # selective one (which holds the same rule) runs as it would.
   defp full_overflows(text) do
     text <>
       """
@@ -235,7 +251,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   test "a program that outgrows the budget even selective runs field-insensitive",
        %{tmp_dir: tmp} do
     dir = merged_heap!(Path.join(tmp, "over-selective"), @within)
-    copies = paths(rules_copy!(tmp, %{"points_to.dl" => &tiny_budget/1}))
+    copies = paths(rules_copy!(tmp, every_stage_program(&tiny_budget/1)))
 
     log = capture_log(fn -> assert :ok = Analysis.derive_points_to(dir, copies) end)
 
@@ -254,12 +270,15 @@ defmodule Argus.Analysis.PointsToBudgetTest do
        %{tmp_dir: tmp} do
     copies =
       paths(
-        rules_copy!(tmp, %{
-          "points_to.dl" => &tiny_budget/1,
-          "points_to_field_insensitive.dl" =>
-            &(&1 <>
+        rules_copy!(
+          tmp,
+          Map.put(
+            every_stage_program(&tiny_budget/1),
+            "points_to_field_insensitive.dl",
+            &(tiny_budget(&1) <>
                 ~s|\npoints_to_overflow("field_points_to", 11, 10) :- stage_mode("field_insensitive").\n|)
-        })
+          )
+        )
       )
 
     log =
@@ -300,7 +319,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
       Application.put_env(
         :argus_beam,
         :dl_root,
-        rules_copy!(tmp, %{"points_to.dl" => &full_overflows/1})
+        rules_copy!(tmp, every_stage_program(&full_overflows/1))
       )
 
       try do

@@ -3,7 +3,8 @@ defmodule Argus.FindingHeadsTest do
   Every row shape a rule can emit renders through a real builder clause.
 
   The shapes are read off the Datalog programs argus ships
-  (`Argus.Dl.root/0`), not listed by hand: each
+  (`Argus.Dl.path/1`: an analysis's file is its program whole, the
+  library's rules with its own), not listed by hand: each
   rule head of an output relation fixes some columns to literals
   (`blocks_on_peer(mod, "init", callee, "call", "unknown", "", "",
   "conditional")`), and every combination of those literals — with the
@@ -138,9 +139,9 @@ defmodule Argus.FindingHeadsTest do
 
   defp heads(mod) do
     mod.rules_file()
-    |> sources(Argus.Dl.root(), MapSet.new())
-    |> Enum.map(&heads_in/1)
-    |> Enum.reduce(%{}, &Map.merge(&2, &1, fn _k, a, b -> a ++ b end))
+    |> Argus.Dl.path()
+    |> File.read!()
+    |> heads_in()
     |> written()
     |> Map.new(fn {name, shapes} -> {name, Enum.uniq(shapes)} end)
   end
@@ -158,22 +159,6 @@ defmodule Argus.FindingHeadsTest do
       end
 
     Map.merge(heads, tiers)
-  end
-
-  defp sources(relative, dir, seen) do
-    path = Path.expand(relative, dir)
-
-    if MapSet.member?(seen, path) do
-      []
-    else
-      text = File.read!(path)
-
-      includes =
-        for [_, inc] <- Regex.scan(~r/^\.include "([^"]+)"/m, text),
-            do: sources(inc, Path.dirname(path), MapSet.put(seen, path))
-
-      [text | List.flatten(includes)]
-    end
   end
 
   defp heads_in(source) do

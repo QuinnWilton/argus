@@ -131,8 +131,10 @@ output merely to make a failure disappear.
   programs is declared `library: true` (a whole module of them, `use
   Herbrand.Rules, library: true`) and keeps its declared types, and a rule
   that means to add rows to an input says `extends_input: true`. FlowLog reads `.dl` files, so
-  a build writes each rule module as one (`Argus.Rules.tree/0`) and ships the
-  tree (`Argus.Dl.root/0`); nothing there is edited by hand.
+  a build writes each program as one, whole (`Argus.Rules.tree/1`), and ships the
+  tree (`Argus.Dl.root/0`); nothing there is edited by hand, and nothing there is
+  a library to include: a program that uses the library is a rule module
+  (`{:rules, Module}`, `Argus.FlowLog.write/3`).
   `mix argus.flowlog solve PROGRAM FACTS_DIR` runs a program over a facts
   directory, a shipped one by its path in that tree (`analyses/blocking.dl`).
 - `test/argus/herbrand/plan_pins.exs` pins FlowLog's plan of every program. A rule

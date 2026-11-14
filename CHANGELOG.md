@@ -5,6 +5,69 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Breaking: the shipped `.dl` tree is one self-contained file for each
+  program, and is the engine's input only.** `Argus.Rules.tree/1`, and so
+  `Argus.Dl.root/0` and `Argus.Dl.Embedded.files/0`, hold `analyses/<name>.dl`
+  for each built-in analysis and a file for each stage program
+  (`stage0.dl`, `arguments.dl`, `points_to.dl`, `points_to_selective.dl`,
+  `points_to_field_insensitive.dl`, `values.dl`, `values_unknown.dl`): the
+  program linked and lowered whole, written as one text that includes nothing.
+  The files of library modules are gone (`base.dl`, `layer2.dl`, `priors.dl`,
+  `project.dl`, `types.dl`, `clientlib/*.dl`, `staged/*.dl`, an analysis's
+  parts), and with them `staged/stage0.for_stage0.dl` and its like;
+  `Argus.Rules.module/1` answers for a program's file alone.
+
+  Why: a program that holds union values is lowered whole. Which of a type's
+  constructors a program reads, and where it builds a value, decide the text
+  of every module it links, so a library module has no one text for another
+  program to `.include`.
+
+  **What to change.** A `.dl` file of your own that includes a file of
+  argus's tree no longer finds it. Write the program as a rule module that
+  includes argus's rule modules, and hand argus the module:
+
+  ```elixir
+  defmodule MyApp.Rules.Unused do
+    use Herbrand.Rules
+
+    include Argus.Rules.Clientlib.Imports
+
+    relation unused(func: func_id)
+    output unused
+
+    rule unused(f) do
+      function_def(func: f, exported: 0)
+      not call_edge(_, f)
+    end
+  end
+
+  Argus.analyze(modules, {:rules, MyApp.Rules.Unused})
+  ```
+
+  `{:rules, module}` is taken wherever `{:custom, path}` is
+  (`Argus.analyze/3`, `Argus.Analysis.run_rules/3`, `extract_facts/3`,
+  `input_relations/2`, `Argus.Debug.capture!/4`, and `mix argus.debug capture
+  MyApp.Rules.Unused DIR`): the module's program is lowered whole and written
+  under the blob store, once for each text of it
+  (`Argus.Analysis.Catalog.written/1`), and the graph gives it its rows from
+  the facts and from the stages it reads, union values among them.
+  `Argus.FlowLog.write/3` writes the same file where you name it.
+
+  A `.dl` text file is still a program (`{:custom, path}`) when it is
+  self-contained: it declares the relations it reads itself (`.decl
+  function_def(func: symbol, ...) mutable` and `.input function_def`, the
+  columns as `Argus.Schema.columns/1` lists them). It cannot read a relation
+  that holds union values: a solve of one answers `{:error, {:valued_relation,
+  relation, path}}`, which says to write a rule module
+  (`Argus.Analysis.valued?/1`).
+- `Argus.Dl.Program.declared_digest/2` counts the declaration of an input
+  relation only where the program loads it, in any file of the program
+  (`Argus.Dl.Program.inputs/1`), where it did so for a file of declarations
+  alone: a shipped program's file declares every fact relation itself now.
+  A relation added to the schema still moves no program's digest. The digest
+  of every program moves once with this (the files are other files), so
+  engines are built and solves run again once; no FlowLog plan moved. A
+  caller's `.dl` file that declares its own inputs is counted so too.
 - **The host answers for the values a checked program is given.** A program
   lowered `given: :checked` does not look for two given values under one id,
   so whoever gives it rows does, once, where each program that held a value

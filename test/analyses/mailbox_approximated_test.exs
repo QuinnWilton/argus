@@ -34,16 +34,23 @@ defmodule Argus.Analyses.MailboxApproximatedTest do
   defp field_insensitive(tmp, fun) do
     root = Path.join(tmp, "dl")
     File.cp_r!(Argus.Dl.root(), root)
-    path = Path.join(root, "points_to.dl")
 
-    File.write!(
-      path,
-      String.replace(
-        File.read!(path),
-        ~s|stage_mode("full").|,
-        ~s|stage_mode("full").\nstage_mode("selective").\nstage_mode("field_insensitive").|
+    # Each of the stage's programs holds the full stage's rules itself,
+    # its mode with them: the copy gives each the modes.
+    for program <- ~w(points_to.dl points_to_selective.dl points_to_field_insensitive.dl) do
+      path = Path.join(root, program)
+      text = File.read!(path)
+      assert text =~ ~s|stage_mode("full").|
+
+      File.write!(
+        path,
+        String.replace(
+          text,
+          ~s|stage_mode("full").|,
+          ~s|stage_mode("full").\nstage_mode("selective").\nstage_mode("field_insensitive").|
+        )
       )
-    )
+    end
 
     Application.put_env(:argus_beam, :dl_root, root)
 

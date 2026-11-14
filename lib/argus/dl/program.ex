@@ -5,13 +5,14 @@ defmodule Argus.Dl.Program do
   an include, relative to the including file), and digests of them
   that name what decides a solve's outputs.
 
-  `declared_digest/2` counts a file of declarations alone (argus's
-  generated `base.dl`, `layer2.dl`, `priors.dl`, `project.dl`) only by the
-  declarations of the relations the program loads: FlowLog prunes an
-  input no rule that reaches an output reads before it plans anything,
-  so a relation added to the schema, or another relation's prose,
-  moves no program's digest, and builds no engine again. The query graph
-  keys each program on it (`Argus.Graph.Programs`, `Argus.FlowLog.program_digest/2`).
+  `declared_digest/2` counts the declaration of an input relation only
+  when the program loads the relation. A program argus ships is one
+  file that declares every fact relation of the schema and loads the
+  few its rules read, and FlowLog prunes an input no rule that reaches
+  an output reads before it plans anything: so a relation added to the
+  schema, or another relation's columns, moves no program's digest, and
+  builds no engine again. The query graph keys each program on it
+  (`Argus.Graph.Programs`, `Argus.FlowLog.program_digest/2`).
   """
 
   # How long `stamped/2` trusts its files without a look, and the size
@@ -61,10 +62,10 @@ defmodule Argus.Dl.Program do
   @doc """
   A digest of a Datalog program as a solve loading `relations` reads it
   (`:all`: as any solve of it does): its own source and every file it
-  includes, transitively, as `program_digest/1` names them — except
-  that a file of declarations alone, as the generated rule modules are
-  written (`declarations/1`), counts only by the declarations of
-  `relations`, in order, and not by its comments.
+  includes, transitively, as `program_digest/1` names them, each
+  without its comments (`uncommented/1`) — except that the declaration
+  of an input relation (`inputs/1`; in a file of declarations alone,
+  `declarations/1`) counts only for the relations in `relations`.
 
   FlowLog prunes an input relation no rule that reaches an output
   reads, before it plans anything: a declaration it prunes decides
@@ -96,15 +97,24 @@ defmodule Argus.Dl.Program do
         hash_parts(hash, ["text", spelled, digest])
 
       {:declarations, spelled, blocks}, hash ->
-        kept =
-          for {relation, block} <- blocks,
-              keep == :all or MapSet.member?(keep, relation),
-              part <- [relation, block],
-              do: part
+        hash_parts(hash, ["declarations", spelled | kept(blocks, keep)])
 
-        hash_parts(hash, ["declarations", spelled, Integer.to_string(length(kept)) | kept])
+      {:program, spelled, digest, blocks}, hash ->
+        hash_parts(hash, ["program", spelled, digest | kept(blocks, keep)])
     end)
     |> :crypto.hash_final()
+  end
+
+  # The declarations among `blocks` that count: their number, then each
+  # relation and its lines.
+  defp kept(blocks, keep) do
+    kept =
+      for {relation, block} <- blocks,
+          keep == :all or MapSet.member?(keep, relation),
+          part <- [relation, block],
+          do: part
+
+    [Integer.to_string(length(kept)) | kept]
   end
 
   defp hash_parts(hash, parts) do
@@ -114,7 +124,8 @@ defmodule Argus.Dl.Program do
   end
 
   # Each file of the program, in `program_files/1`'s order: a file of
-  # declarations alone as its declarations, any other by its content.
+  # declarations alone as its declarations, any other by its content,
+  # apart from the declarations of its inputs (`inputs/1`).
   defp program_parts(path) do
     files = program_files(path)
 
@@ -122,9 +133,12 @@ defmodule Argus.Dl.Program do
       Enum.map(files, fn {spelled, file} ->
         content = Argus.RawFile.read!(file)
 
-        case declarations(content) do
+        with :error <- declarations(content),
+             {text, [_ | _] = blocks} <- inputs(content) do
+          {:program, spelled, :crypto.hash(:sha256, text), blocks}
+        else
           {:ok, blocks} -> {:declarations, spelled, blocks}
-          :error -> {:text, spelled, :crypto.hash(:sha256, uncommented(content))}
+          {text, []} -> {:text, spelled, :crypto.hash(:sha256, text)}
         end
       end)
 
@@ -165,6 +179,61 @@ defmodule Argus.Dl.Program do
     case String.trim_leading(line) do
       "//" <> comment -> not String.contains?(comment, ["/*", "*/"])
       _code -> false
+    end
+  end
+
+  @doc ~S"""
+  A program file's text as a solve reads it (`uncommented/1`), apart
+  from the declarations of its input relations: `{text, [{relation,
+  lines}]}`, each input's `.decl` and `.input` lines in the order the
+  file first names it, and the rest of the file as `text`.
+
+  A program argus ships is one file that declares every fact relation
+  of the schema, as its entry module includes them, and loads the few
+  its rules read. An input's declaration is the two lines the rules
+  are written as (`declarations/1`'s `.decl` and `.input`), wherever in
+  the file they stand; a relation with an `.input` this does not read
+  so stays text. A file kept as given by `uncommented/1` has no input
+  set apart.
+
+      iex> Argus.Dl.Program.inputs(
+      ...>   ".decl a(x: symbol) mutable\n.decl b(x: symbol)\n.input a\nb(x) :- a(x).\n"
+      ...> )
+      {".decl b(x: symbol)\nb(x) :- a(x).", [{"a", ".decl a(x: symbol) mutable\n.input a"}]}
+  """
+  @spec inputs(String.t()) :: {String.t(), [{String.t(), String.t()}]}
+  def inputs(content) do
+    if String.contains?(content, ["\\\n", "\\\r", "??/"]) do
+      {content, []}
+    else
+      lines =
+        content |> uncommented() |> String.split("\n") |> Enum.map(&{declaration_line(&1), &1})
+
+      declared = for {{:decl, relation}, _line} <- lines, into: MapSet.new(), do: relation
+
+      read =
+        for {{:input, relation}, _line} <- lines,
+            MapSet.member?(declared, relation),
+            into: MapSet.new(),
+            do: relation
+
+      {text, blocks} =
+        Enum.reduce(lines, {[], []}, fn
+          {{kind, relation}, line}, {text, blocks} when kind in [:decl, :input] ->
+            if MapSet.member?(read, relation),
+              do: {text, [{relation, line} | blocks]},
+              else: {[line | text], blocks}
+
+          {_other, line}, {text, blocks} ->
+            {[line | text], blocks}
+        end)
+
+      blocks = Enum.reverse(blocks)
+
+      {text |> Enum.reverse() |> Enum.join("\n"),
+       for relation <- blocks |> Enum.map(&elem(&1, 0)) |> Enum.uniq() do
+         {relation, Enum.join(for({^relation, line} <- blocks, do: line), "\n")}
+       end}
     end
   end
 

@@ -95,16 +95,24 @@ module declares a relation of `Argus.Schema` by hand. Each is reported at the
 rule, like the checker's own. `Argus.Lints.Closure` checks that the programs
 fit together (below).
 
-FlowLog, the engine, reads program text from files. A build writes each module
-as one `.dl` file (`Argus.Rules.Clientlib.Calls` is `clientlib/calls.dl`,
-`include` an `.include`) and ships that tree; `Argus.Dl.root/0` is where it is
-unpacked. Tests, debug bundles and `mix argus.flowlog` name programs by their
-path in it (`analyses/blocking.dl`). Nothing there is edited: change the
-module, and the next compile ships another tree. A module of staged relations
-is written twice: FlowLog takes no `mutable` on a relation rules derive, and
-the engine takes no input that is not `mutable`, so the declarations are one
-text in the stage that derives them (`staged/stage0.for_stage0.dl`) and
-another in every program that reads them (`staged/stage0.dl`).
+FlowLog, the engine, reads program text from files. A build writes each
+program as one `.dl` file, whole: the program linked from its entry module
+(`Argus.Rules.Analyses.Blocking` is `analyses/blocking.dl`) and lowered for
+FlowLog, every statement of every module it includes in one text that includes
+nothing. The build ships that tree; `Argus.Dl.root/0` is where it is unpacked.
+Tests, debug bundles and `mix argus.flowlog` name programs by their path in it.
+Nothing there is edited: change the module, and the next compile ships another
+tree.
+
+The tree is the engine's input and nothing else. A library module
+(`Argus.Rules.Clientlib.Calls`) has no file of its own in it, because it has no
+one text: a program that holds union values is lowered whole, and which of a
+type's constructors the program reads, and where it builds a value, decide how
+every module it links is written. So a module of staged relations is declared
+once and written as each program needs it (FlowLog takes no `mutable` on a
+relation rules derive, and the engine takes no input that is not `mutable`):
+plainly in the stage that derives the relations, as inputs in every program that
+reads them.
 
 ## Staged relations
 
@@ -251,9 +259,39 @@ What the engine does with them:
   counts `r`'s rows as it derives them, so a fixpoint past the budget stops
   as it grows rather than once it is done.
 
-A program of a caller's own (`{:custom, path}`) is FlowLog text, a `.dl` file:
-`examples/contributor/clock.dl` is one, and the shipped tree shows how any
-statement above is written in it.
+A program of a caller's own is a rule module, written as argus's are, that
+includes the library modules it uses:
+
+```elixir
+defmodule MyApp.Rules.Unused do
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+
+  relation unused(func: func_id)
+  output unused
+
+  rule unused(f) do
+    function_def(func: f, exported: 0)
+    not call_edge(_, f)
+  end
+end
+```
+
+`Argus.analyze(modules, {:rules, MyApp.Rules.Unused})` solves it on the graph:
+the module's program is lowered whole, as a shipped one is, and given its rows
+from the facts and from the stages it reads, union values among them
+(`Argus.Analysis.Catalog.written/1`). `Argus.FlowLog.write/3` writes it to a
+file of the caller's choosing, and `Argus.FlowLog.solve/3` solves it once over
+rows or a facts directory.
+
+FlowLog text still runs as a program (`{:custom, path}`) when it is
+self-contained: it declares the relations it reads itself, as
+`examples/contributor/clock.dl` does, since the shipped tree holds nothing to
+include. It cannot read a relation that holds union values (`call_arg_var`'s
+`source`, the points-to stage's `var_process`): those rows hold ids, the
+values' own rows are another relation's, and text declares no union type. A
+solve of such a text answers `{:error, {:valued_relation, relation, path}}`.
 
 `mix argus.flowlog solve PROGRAM FACTS_DIR` runs a program over a directory of
 `<relation>.facts` files; `PROGRAM` is a `.dl` file, or one of argus's own by

@@ -11,7 +11,8 @@ defmodule Argus.DlDeclarationsTest do
   held to it here.
 
   The other checks read the rules as the tree of FlowLog files argus
-  ships (`Argus.Dl.root/0`), which the rule modules are written as.
+  ships (`Argus.Dl.root/0`): one file for each program, which declares
+  the layers its entry module includes itself.
 
   What used to be read here from the tree's text with regular
   expressions (no hand-written declaration of a schema relation, no
@@ -37,31 +38,80 @@ defmodule Argus.DlDeclarationsTest do
       end
     end
 
-    # What a solve reads is the file each module is written as: it
-    # declares the schema's relations, each with the schema's columns in
-    # the schema's order, and nothing else.
-    test "each shipped declaration file holds the schema's declarations" do
+    # What a solve reads of a generated module is what the module is
+    # written as: it declares the schema's relations, each with the
+    # schema's columns in the schema's order, and nothing else but the
+    # types it includes.
+    test "each generated module is written as the schema's declarations" do
       for {layer, module} <- Rules.targets(), layer != :types do
-        shipped = File.read!(Argus.Dl.path(Argus.Rules.path(module)))
-
-        assert {:ok, [_ | _] = declarations} = Program.declarations(shipped)
-        assert {:ok, ^declarations} = Program.declarations(Schema.datalog_decls(layer))
+        assert {:ok, [_ | _] = declarations} = Program.declarations(Schema.datalog_decls(layer))
+        assert {rest, ^declarations} = Program.inputs(written(module))
+        assert rest == written(Rules.targets()[:types])
       end
     end
 
-    # The types are declared once, in the file every layer includes.
-    test "the shipped types file holds the schema's types, and every layer includes it" do
+    # A shipped program's file is the program whole, so each declares
+    # the layers its entry includes itself: every relation of each, as
+    # the schema has it and in the schema's order, and no schema
+    # relation of another layer.
+    test "each shipped program declares the layers it includes as the schema has them" do
+      schema = MapSet.new(Schema.names(), &Atom.to_string/1)
+
+      for entry <- Argus.Rules.entries() do
+        {_text, inputs} =
+          entry |> Argus.Rules.path() |> Argus.Dl.path() |> File.read!() |> Program.inputs()
+
+        inputs =
+          Enum.filter(inputs, fn {relation, _lines} -> MapSet.member?(schema, relation) end)
+
+        included = closure(entry)
+
+        layers =
+          for {layer, module} <- Rules.targets(),
+              layer != :types,
+              MapSet.member?(included, module) do
+            {:ok, declarations} = Program.declarations(Schema.datalog_decls(layer))
+            names = MapSet.new(declarations, &elem(&1, 0))
+
+            assert Enum.filter(inputs, fn {relation, _lines} -> relation in names end) ==
+                     declarations,
+                   "#{inspect(entry)}'s file does not declare #{layer} as the schema has it"
+
+            declarations
+          end
+
+        assert [_ | _] = layers
+        assert length(inputs) == length(Enum.concat(layers))
+      end
+    end
+
+    # The types are declared once, in the module every layer includes,
+    # and so once in each shipped program's file.
+    test "the types module holds the schema's types, and every layer includes it" do
       types = fn text -> Regex.scan(~r/^\.type .*$/m, text) end
-      shipped = File.read!(Argus.Dl.path(Argus.Rules.path(Rules.targets()[:types])))
+      module = Rules.targets()[:types]
 
-      assert [_ | _] = types.(shipped)
-      assert types.(shipped) == types.(Schema.datalog_types())
-      assert Argus.Rules.path(Rules.targets()[:types]) == Schema.types_file()
+      assert [_ | _] = types.(written(module))
+      assert types.(written(module)) == types.(Schema.datalog_types())
+      assert Argus.Rules.path(module) == Schema.types_file()
 
-      for {layer, module} <- Rules.targets(), layer != :types do
-        shipped = File.read!(Argus.Dl.path(Argus.Rules.path(module)))
-        assert shipped =~ ~s(.include "#{Schema.types_file()}"\n)
-        assert types.(shipped) == []
+      for {layer, generated} <- Rules.targets(), layer != :types do
+        assert generated.__herbrand__(:includes) == [module]
+
+        assert for(
+                 %Herbrand.IR.TypeDecl{} = type <- generated.__herbrand__(:ir).statements,
+                 do: type
+               ) ==
+                 []
+      end
+
+      for entry <- Argus.Rules.entries() do
+        shipped = types.(File.read!(Argus.Dl.path(Argus.Rules.path(entry))))
+
+        for type <- types.(Schema.datalog_types()) do
+          assert Enum.count(shipped, &(&1 == type)) == 1,
+                 "#{inspect(entry)}'s file does not declare #{inspect(type)} once"
+        end
       end
     end
 
@@ -94,6 +144,25 @@ defmodule Argus.DlDeclarationsTest do
 
       assert Enum.sort(declared) == Enum.sort(Schema.names())
       assert length(Enum.uniq(declared)) == length(declared), "a relation is declared twice"
+    end
+  end
+
+  # A rule module as FlowLog writes it: linked with what it includes and
+  # lowered as the shipped programs are, as one text.
+  defp written(module) do
+    module
+    |> Herbrand.Link.trace!()
+    |> Herbrand.Pass.lower(:flowlog, given: :checked)
+    |> then(&Herbrand.FlowLog.Emit.emit(&1.program))
+    |> String.trim_trailing("\n")
+  end
+
+  # A rule module and what it includes, transitively.
+  defp closure(module, seen \\ MapSet.new()) do
+    if MapSet.member?(seen, module) do
+      seen
+    else
+      Enum.reduce(module.__herbrand__(:includes), MapSet.put(seen, module), &closure/2)
     end
   end
 

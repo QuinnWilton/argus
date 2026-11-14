@@ -48,16 +48,46 @@ defmodule Argus.ExtractorRelationsTest do
     end
   end
 
+  # The rules of every program argus ships, without its directives. A
+  # program's file is the program whole: it declares every fact relation
+  # its entry module includes, read or not, so a relation's name in a
+  # declaration says nothing of a rule that reads it.
   defp rules_source do
-    root = Argus.Dl.root()
+    Enum.map_join(Argus.Rules.entries(), "\n", fn entry ->
+      entry |> Argus.Rules.path() |> Argus.Dl.path() |> File.read!() |> rules_of()
+    end)
+  end
 
-    [
-      Path.join(root, "stage0.dl"),
-      Path.join(root, "points_to.dl"),
-      Path.join(root, "values.dl")
-      | Path.wildcard(Path.join(root, "{analyses,clientlib}/**/*.dl"))
-    ]
-    |> Enum.map_join("\n", &File.read!/1)
+  defp rules_of(text) do
+    text
+    |> String.split("\n")
+    |> Enum.reject(&String.starts_with?(&1, "."))
+    |> Enum.join("\n")
+  end
+
+  defp read?(rules, relation), do: Regex.match?(~r/(?<![\w.])#{relation}\(/, rules)
+
+  # The checks below have teeth: a relation is not read for being
+  # declared and loaded, and the rules read are every program's.
+  test "a relation is read by a rule that names it, not by its declaration" do
+    rules =
+      rules_of("""
+      .decl declared(x: symbol) mutable
+      .input declared
+      .decl out(x: symbol)
+      out(x) :-
+        named(x).
+      .output out
+      """)
+
+    refute read?(rules, :declared)
+    assert read?(rules, :named)
+
+    shipped = rules_source()
+    assert File.read!(Argus.Dl.path("stage0.dl")) =~ ~r/^\.decl remote_call\(/m
+    refute shipped =~ ~r/^\s*\.[a-z]/m
+    assert shipped =~ ~r/^[a-z_][a-z0-9_]*\(.*\) :-$/m
+    assert read?(shipped, :remote_call)
   end
 
   # A prior relation has no extractor; the questions fill it. The same
@@ -72,7 +102,7 @@ defmodule Argus.ExtractorRelationsTest do
            "questions fill #{inspect(filled)}, the schema declares #{inspect(declared)}"
 
     for relation <- declared do
-      assert Regex.match?(~r/(?<![\w.])#{relation}\(/, rules), "no rule reads #{relation}"
+      assert read?(rules, relation), "no rule reads #{relation}"
     end
   end
 
@@ -91,7 +121,7 @@ defmodule Argus.ExtractorRelationsTest do
     unread =
       for extractor <- extractors(),
           relation <- extractor.relations(),
-          not Regex.match?(~r/(?<![\w.])#{relation}\(/, rules),
+          not read?(rules, relation),
           do: {extractor, relation}
 
     assert unread == [],

@@ -13,16 +13,17 @@ defmodule Argus.Rules do
 
   FlowLog reads a program from a file, and everything downstream of the
   rules (digests, the manifest, the query graph, debug bundles) reads a
-  tree of `.dl` files. `tree/0` writes that tree from the modules: one
-  file for each module, at the path its name gives (`path/1`), each
-  `include` an `.include` of the included module's file. `Argus.Dl`
-  ships it.
+  tree of `.dl` files. `tree/1` writes that tree from the modules: one
+  file for each program, the program whole, at the path its entry's
+  name gives (`path/1`). `Argus.Dl` ships it. It is the engine's input:
+  nothing in it is a library to include, and a program of a caller's
+  own that uses argus's library is a rule module that includes the
+  library's modules (`Argus.FlowLog.write/3`).
 
   The relations a stage publishes are declared once, in the modules
   under `Argus.Rules.Staged`, for the stage that derives them and the
-  programs that read them as facts. Those modules alone have more than
-  one file in the tree (`module/1`): the stage's, which declares the
-  relations plainly, and the readers', which declares them as inputs.
+  programs that read them as facts: derived relations in the stage's
+  file, inputs in a reader's.
   """
 
   alias Argus.FlowLog.Values
@@ -129,8 +130,10 @@ defmodule Argus.Rules do
   end
 
   @doc """
-  The file a rule module is written as, relative to the tree's root: the
-  parts of its name under `Argus.Rules`, in snake case.
+  The file a program is written as, relative to the tree's root, by its
+  entry module: the parts of its name under `Argus.Rules`, in snake
+  case. A library module has no file in the tree; its path is where its
+  source is under `lib/argus/rules/` (`mix argus.gen.rules`).
 
       iex> Argus.Rules.path(Argus.Rules.Clientlib.CallGraph)
       "clientlib/call_graph.dl"
@@ -145,43 +148,48 @@ defmodule Argus.Rules do
   end
 
   @doc """
-  The rule module a file of the tree is written from: `path/1`'s
-  inverse. A module that declares shared relations is written once for
-  each way it links (`Herbrand.FlowLog.Emit.files/2`), the others beside
-  its own file and named for a program that reads them; each is that
-  module's.
+  The entry module a file of the tree is written from: `path/1`'s
+  inverse.
 
       iex> Argus.Rules.module("analyses/state_machine.dl")
       Argus.Rules.Analyses.StateMachine
 
-      iex> Argus.Rules.module("staged/stage0.for_stage0.dl")
-      Argus.Rules.Staged.Stage0
+      iex> Argus.Rules.module("points_to_selective.dl")
+      Argus.Rules.PointsToSelective
   """
   @spec module(Path.t()) :: module()
   def module(relative) when is_binary(relative) do
-    [name | dirs] = relative |> Path.rootname() |> Path.split() |> Enum.reverse()
-    [name | _for_a_program] = String.split(name, ".for_", parts: 2)
-    parts = Enum.map(Enum.reverse([name | dirs]), &Macro.camelize/1)
+    parts = relative |> Path.rootname() |> Path.split() |> Enum.map(&Macro.camelize/1)
     Module.concat([__MODULE__ | parts])
   end
 
   @doc """
-  The rules as the tree of FlowLog files argus ships: `{path, text}` for
-  every rule module, and for each further way a module of shared
-  relations links, sorted by path (`Herbrand.FlowLog.Emit.files/2`).
-  Each file opens with a comment naming the module it was written from.
-  A program is written as lowered for FlowLog (`Herbrand.Pass`): what a
-  preference or a witness column becomes stands in the file of the
-  module that wrote it.
+  The rules as the tree of FlowLog files argus ships: `{path, text}`,
+  sorted by path, one file for each program at its entry module's path
+  (`path/1`). A file is its program whole, linked and lowered for
+  FlowLog (`Herbrand.Pass`), each statement where its module wrote it,
+  and written as one text that includes nothing
+  (`Herbrand.FlowLog.Emit.emit/2`), as `Argus.FlowLog.write/3` writes a
+  caller's program. It opens with a comment naming the module it was
+  written from.
+
+  The tree is the engine's input and nothing else. A library module
+  (`Argus.Rules.Clientlib.*`, the fact declarations) has no file of its
+  own in it: how a module is lowered depends on the program it is
+  linked into (which of a union type's constructors the program reads,
+  where it builds a value), so there is no one text of it for another
+  program to include. A program that uses the library is a rule module
+  that includes its modules, lowered whole in its turn
+  (`Argus.FlowLog.write/3`, `{:rules, module}`).
 
   A program that holds union values or lists has a second file beside
-  its entry's, its sidecar (`Argus.FlowLog.Values.sidecar/1`): what
-  reads a solve of it back. A program that declares such a type and
-  holds no value of it (it includes the types and reads no relation
-  with a column of one) has none. `values` is how such programs' values
-  are lowered to ids (`t:Herbrand.Values.id_option/0`): every program of
-  one tree with the same salt, so that an id one writes is the id
-  another reads.
+  its own, its sidecar (`Argus.FlowLog.Values.sidecar/1`): what reads a
+  solve of it back. A program that declares such a type and holds no
+  value of it (it includes the types and reads no relation with a
+  column of one) has none. `values` is how such programs' values are
+  lowered to ids (`t:Herbrand.Values.id_option/0`): every program of one
+  tree with the same salt, so that an id one writes is the id another
+  reads.
 
   The shipped programs take the values they are given as checked
   (`t:Herbrand.Values.given_option/0`): the host answers for two given
@@ -196,26 +204,29 @@ defmodule Argus.Rules do
           [{Path.t(), String.t()}]
   def tree(values \\ []) do
     values = Keyword.put_new(values, :given, :checked)
-    linked = Enum.map(entries(), &Link.trace!/1)
 
-    files =
-      linked
-      |> Enum.map(&Pass.lower(&1, :flowlog, values))
-      |> Emit.files(path: &path/1, header: &header/1)
+    entries()
+    |> Enum.flat_map(fn entry ->
+      linked = Link.trace!(entry)
+      # Lowered with each statement where its module wrote it (a traced
+      # program keeps that order, `Herbrand.Pass`): FlowLog plans by it.
+      lowered = Pass.lower(linked, :flowlog, values)
+      program = {path(entry), header(entry) <> Emit.emit(lowered.program)}
 
-    sidecars =
-      for %Link.Linked{entry: entry, program: program} <- linked,
-          boundary = Pass.boundary(program, :flowlog, values),
-          boundary != nil,
-          plan = Argus.FlowLog.Hosted.plan(boundary),
-          Values.holds?(plan),
-          do: {Values.sidecar(path(entry)), Values.pack(plan)}
-
-    Enum.sort(files ++ sidecars)
+      with %Herbrand.Values.Boundary{} = boundary <-
+             Pass.boundary(linked.program, :flowlog, values),
+           plan = Argus.FlowLog.Hosted.plan(boundary),
+           true <- Values.holds?(plan) do
+        [program, {Values.sidecar(path(entry)), Values.pack(plan)}]
+      else
+        _holds_no_value -> [program]
+      end
+    end)
+    |> Enum.sort()
   end
 
   defp header(module) do
-    "Written from #{inspect(module)} (#{module.__herbrand__(:file)}). Do not edit:\n" <>
-      "edit the module, and the next compile ships another tree."
+    "// Written from #{inspect(module)} (#{module.__herbrand__(:file)}) and the modules it\n" <>
+      "// includes. Do not edit: edit the modules, and the next compile ships another tree.\n\n"
   end
 end

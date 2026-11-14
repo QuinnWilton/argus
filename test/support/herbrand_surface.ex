@@ -2,25 +2,84 @@ defmodule Herbrand.Test.Surface do
   @moduledoc """
   argus's rules three ways, for the tests that hold them to one another:
   the rule modules argus commits (`Argus.Rules`), the tree of FlowLog
-  files they are written as and argus ships (`Argus.Dl.root/0`), and
-  that tree printed back as rule modules (`Herbrand.Dl.Printer`) under a
-  namespace of their own and compiled into this VM, once for the whole
-  run.
+  files they are written as, one file for each module
+  (`Herbrand.FlowLog.Emit.files/2`), and that tree printed back as rule
+  modules (`Herbrand.Dl.Printer`) under a namespace of their own and
+  compiled into this VM, once for the whole run.
 
-  Nothing printed is kept: those modules' sources live in a temporary
-  directory until the suite ends.
+  argus ships no such tree: a program it ships is one file that includes
+  nothing (`Argus.Rules.tree/1`). So the tree of the modules' files is
+  written here, into a temporary root, from the programs as the shipped
+  tree lowers them.
+
+  Nothing written or printed is kept: the files and those modules'
+  sources live in temporary directories until the suite ends.
   """
 
   import ExUnit.Assertions
 
   alias Herbrand.Dl.Printer
+  alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
+  alias Herbrand.Link
+  alias Herbrand.Pass
 
   @prefix Herbrand.Test.Printed
 
-  @doc "The directory of the rule files argus ships."
+  @doc """
+  The rules as the tree of their modules' files: `{path, text}` for
+  every rule module at the path its name gives (`Argus.Rules.path/1`),
+  and for each further way a module of shared relations links, each
+  `include` an `.include` of the included module's file. The programs
+  are lowered as the tree argus ships is (`Argus.Rules.tree/1`: the
+  values a program is given taken as checked).
+  """
+  @spec tree() :: [{Path.t(), String.t()}]
+  def tree do
+    Argus.Rules.entries()
+    |> Enum.map(&Link.trace!/1)
+    |> Enum.map(&Pass.lower(&1, :flowlog, given: :checked))
+    |> Emit.files(path: &Argus.Rules.path/1, header: &header/1)
+  end
+
+  defp header(module) do
+    "Written from #{inspect(module)} (#{module.__herbrand__(:file)}). Do not edit:\n" <>
+      "edit the module."
+  end
+
+  @doc """
+  The directory `tree/0` is written under. The first caller writes it;
+  the others wait for it and take the one it made.
+  """
   @spec root() :: Path.t()
-  def root, do: Path.expand(Argus.Dl.shipped())
+  def root, do: once(:root, &write_tree/0)
+
+  defp write_tree do
+    name = "herbrand-surface-dl-#{System.unique_integer([:positive])}"
+    root = Path.expand(Path.join(System.tmp_dir!(), name))
+    ExUnit.after_suite(fn _result -> File.rm_rf!(root) end)
+
+    for {relative, text} <- tree() do
+      file = Path.join(root, relative)
+      File.mkdir_p!(Path.dirname(file))
+      File.write!(file, text)
+    end
+
+    root
+  end
+
+  # A value made once for the whole run, by whichever caller is first.
+  defp once(name, make) do
+    key = {__MODULE__, name}
+
+    :global.trans({key, self()}, fn ->
+      with nil <- :persistent_term.get(key, nil) do
+        made = make.()
+        :persistent_term.put(key, made)
+        made
+      end
+    end)
+  end
 
   @doc "The programs' entry files: each one's path under the root, and its path."
   @spec programs() :: [{String.t(), Path.t()}]
@@ -45,17 +104,7 @@ defmodule Herbrand.Test.Surface do
   others wait for it and take what it made.
   """
   @spec compiled() :: %{printed: [map()], compiled: [map()]}
-  def compiled do
-    key = {__MODULE__, :compiled}
-
-    :global.trans({key, self()}, fn ->
-      with nil <- :persistent_term.get(key, nil) do
-        made = compile_all()
-        :persistent_term.put(key, made)
-        made
-      end
-    end)
-  end
+  def compiled, do: once(:compiled, &compile_all/0)
 
   defp compile_all do
     dir = Path.join(System.tmp_dir!(), "herbrand-surface-#{System.unique_integer([:positive])}")

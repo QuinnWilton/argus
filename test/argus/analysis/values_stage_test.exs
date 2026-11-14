@@ -156,7 +156,14 @@ defmodule Argus.Analysis.ValuesStageTest do
     root = Path.join(tmp, "dl")
     File.cp_r!(Argus.Dl.root(), root)
     path = Path.join(root, "values.dl")
-    File.write!(path, String.replace(File.read!(path), "500000", "2"))
+
+    # Each of the stage's programs holds the budget itself: both are
+    # held to the one this copy sets.
+    for file <- [path, Path.join(root, "values_unknown.dl")] do
+      text = File.read!(file)
+      assert text =~ "500000"
+      File.write!(file, String.replace(text, "500000", "2"))
+    end
 
     opts = [
       rules_path: path,

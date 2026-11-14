@@ -27,8 +27,8 @@ defmodule Herbrand.GateTest do
     stage0 arguments points_to points_to_selective points_to_field_insensitive values values_unknown
   ]
 
-  # The entry points: every analysis's program and the stages'. Any other
-  # file is a fragment one of them includes.
+  # The entry points: every analysis's program and the stages'. The tree
+  # holds no other file: a program's file is the program whole.
   defp programs do
     root = root()
     analyses = Path.wildcard(Path.join(root, "analyses/*.dl"))
@@ -70,11 +70,40 @@ defmodule Herbrand.GateTest do
     assert MapSet.difference(all, read) == MapSet.new()
   end
 
+  # A program argus ships includes nothing, so the walk is held over the
+  # same programs written as the tree of their modules' files, each
+  # `include` an `.include` (`Herbrand.Test.Surface`).
   test "includes are walked as argus walks them" do
+    walked =
+      Herbrand.Test.Surface.programs()
+      |> Task.async_stream(
+        fn {name, path} ->
+          mine = Parser.parse_file!(path).files
+          theirs = for {_spelled, file} <- Argus.Dl.Program.program_files(path), do: file
+          {name, mine, theirs}
+        end,
+        timeout: 120_000,
+        ordered: true
+      )
+      |> Enum.map(fn {:ok, walked} -> walked end)
+
+    assert [_ | _] = walked
+
+    assert for(
+             {name, mine, theirs} <- walked,
+             mine != theirs,
+             do: {name, mine -- theirs, theirs -- mine}
+           ) ==
+             []
+
+    # The check has teeth: every program does include files to walk.
+    assert for({name, [_alone], _theirs} <- walked, do: name) == []
+
+    # And the shipped programs are walked as files that include nothing.
     assert failures(fn path ->
              mine = Parser.parse_file!(path).files
              theirs = for {_spelled, file} <- Argus.Dl.Program.program_files(path), do: file
-             if mine == theirs, do: :ok, else: {mine -- theirs, theirs -- mine}
+             if mine == theirs and mine == [path], do: :ok, else: {mine, theirs}
            end) == []
   end
 

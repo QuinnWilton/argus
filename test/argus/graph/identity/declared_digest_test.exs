@@ -1,17 +1,17 @@
 defmodule Argus.Graph.Identity.DeclaredDigestTest do
   @moduledoc """
   A solve is keyed on the program as it reads it (`Argus.Graph.Programs`,
-  through `Argus.Dl.Program.declared_digest/2`): of the generated
-  declaration files, only the declarations of the relations FlowLog
-  loads for it. The same digest names the engine built for it, so a
-  program whose digest holds runs an engine built from another version
-  of its files. This checks that claim against FlowLog, for every
-  shipped program: in a copy of the shipped tree whose generated files have
-  every other declaration changed — fields renamed, prose rewritten, and
-  where no rule names it retyped and widened; a relation added — the
-  program loads the same relations, FlowLog generates the same dataflow
-  for it, byte for byte (so the engine built for either is the other's),
-  and its digest does not move.
+  through `Argus.Dl.Program.declared_digest/2`): of the declarations of
+  its file's input relations (`Argus.Dl.Program.inputs/1`), only those
+  of the relations FlowLog loads for it. The same digest names the
+  engine built for it, so a program whose digest holds runs an engine
+  built from another version of its file. This checks that claim
+  against FlowLog, for every shipped program: in a copy of the program's
+  file with every other input's declaration changed — fields renamed,
+  prose rewritten, and where no rule names it retyped and widened; a
+  relation added — the program loads the same relations, FlowLog
+  generates the same dataflow for it, byte for byte (so the engine built
+  for either is the other's), and its digest does not move.
   A declaration a pruned rule names, retyped, no longer compiles, and
   resolving the program's inputs says so before any solve is keyed (so
   no kept solve stands in for the failure). And a change to a
@@ -26,8 +26,6 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
   @moduletag :identity_verify
   # Minutes under a full suite's load.
   @moduletag timeout: 600_000
-
-  @generated ~w(base.dl layer2.dl priors.dl project.dl)
 
   setup_all do
     {:ok, analyses} = Argus.Analysis.set(:all)
@@ -50,9 +48,22 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
     %{facts: facts, dl: dl, programs: programs}
   end
 
-  test "the generated files hold declarations alone", %{dl: dl} do
-    for file <- @generated do
-      assert {:ok, [_ | _]} = Program.declarations(File.read!(Path.join(dl, file))), file
+  # A shipped program is one file, its rules and every declaration:
+  # what the digest sets apart is each input's declaration, and FlowLog
+  # loads none that is not one of them. Some it does not load, or the
+  # tests below would change nothing.
+  test "each program's file declares the inputs it loads, and more that it does not",
+       %{programs: programs} do
+    for program <- programs do
+      content = File.read!(program)
+      assert Program.declarations(content) == :error, program
+      assert {_text, [_ | _] = blocks} = Program.inputs(content)
+
+      {:ok, kept} = Argus.FlowLog.input_relations(program)
+      declared = Enum.map(blocks, &elem(&1, 0))
+
+      assert kept -- declared == [], program
+      assert [_ | _] = declared -- kept, program
     end
   end
 
@@ -92,16 +103,18 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
         {:ok, kept} = Argus.FlowLog.input_relations(program)
         relative = Path.relative_to(program, dl)
 
-        program
+        {text, blocks} = Program.inputs(File.read!(program))
+
+        text
         |> named()
-        |> Enum.filter(&(&1 not in kept and generated?(dl, &1)))
+        |> Enum.filter(&(&1 not in kept and List.keymember?(blocks, &1, 0)))
         |> Enum.sort()
         |> Enum.find_value(fn relation ->
           root = Path.join([tmp, Path.basename(program, ".dl"), relation])
 
           broken =
             Path.join(
-              perturb(root, dl, program, &(&1 == relation), fn _, d -> retype(d) end),
+              perturb(root, dl, program, &(&1 == relation), fn _, d, types -> retype(d, types) end),
               relative
             )
 
@@ -119,18 +132,29 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
     {:ok, kept} = Argus.FlowLog.input_relations(program)
     original = generated(program)
     digest = Program.declared_digest(program, kept)
+    {text, blocks} = Program.inputs(File.read!(program))
 
     # Every declaration it does not load renamed and reworded — retyped
     # and widened too where no rule names it — and one relation added:
     # the program is the same program.
-    named = named(program)
+    named = named(text)
 
-    change = fn relation, decl ->
-      if relation in named, do: rename(decl), else: decl |> rename() |> retype()
+    change = fn relation, decl, types ->
+      if relation in named, do: rename(decl), else: decl |> rename() |> retype(types)
     end
 
     root = perturb(Path.join([tmp, name, "perturbed"]), dl, program, &(&1 not in kept), change)
     perturbed = Path.join(root, relative)
+
+    # The check has teeth: each declaration the program does not load is
+    # another in the copy, and each it loads is the one it was.
+    {_text, changed} = Program.inputs(File.read!(perturbed))
+    assert [_ | _] = for({relation, _block} <- blocks, relation not in kept, do: relation), name
+
+    for {relation, block} <- blocks do
+      assert {^relation, now} = List.keyfind(changed, relation, 0)
+      assert now == block == relation in kept, "#{name}: #{relation}"
+    end
 
     assert Program.declared_digest(perturbed, kept) == digest, name
     refute Program.declared_digest(perturbed, :all) == Program.declared_digest(program, :all)
@@ -138,19 +162,11 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
     assert generated(perturbed) == original, name
 
     # A declaration it loads moves its key.
-    if loaded = Enum.find(kept, &generated?(dl, &1)) do
-      rewrite_declarations(root, dl, &(&1 == loaded), &rename/2)
-      refute Program.declared_digest(perturbed, kept) == digest, name
-    end
+    assert loaded = Enum.find(kept, &List.keymember?(blocks, &1, 0)), name
+    root = perturb(Path.join([tmp, name, "loaded"]), dl, program, &(&1 == loaded), &rename/3)
+    refute Program.declared_digest(Path.join(root, relative), kept) == digest, name
 
     :ok
-  end
-
-  defp generated?(dl, relation) do
-    Enum.any?(@generated, fn file ->
-      {:ok, blocks} = Program.declarations(File.read!(Path.join(dl, file)))
-      List.keymember?(blocks, relation, 0)
-    end)
   end
 
   # The dataflow FlowLog generates for the program: what its engine is
@@ -171,24 +187,25 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
     end
   end
 
-  # The relations a program's own rules name (its files other than the
-  # generated ones, without their comments).
-  defp named(program) do
-    for {_spelled, file} <- Program.program_files(program),
-        Path.basename(file) not in @generated,
-        code = file |> File.read!() |> String.replace(~r{/\*.*?\*/|//[^\n]*}s, ""),
-        [_, relation] <- Regex.scan(~r/\b([a-z_][a-z0-9_]*)\s*\(/, code),
+  # The relations a program's own rules name: what its text names apart
+  # from the declarations of its inputs (`Program.inputs/1`'s text, which
+  # has no comment).
+  defp named(text) do
+    for [_, relation] <- Regex.scan(~r/\b([a-z_][a-z0-9_]*)\s*\(/, text),
         into: MapSet.new(),
         do: relation
   end
 
-  # Copy the program's complete include tree, not every other analysis's
-  # rules too. The generated files retain all declarations, including
-  # the ones the program never loads: those are what this test changes.
+  # Copy the program's files (its own, and its sidecar where it has
+  # one), not every other program's too. The file declares every input
+  # its entry module includes, the ones the program never loads among
+  # them: those are what this test changes.
   defp perturb(root, dl, program, change?, change) do
+    sidecar = Argus.FlowLog.Values.sidecar(program)
+
     files =
       Enum.map(Program.program_files(program), &elem(&1, 1)) ++
-        Enum.map(@generated, &Path.join(dl, &1))
+        if(File.regular?(sidecar), do: [sidecar], else: [])
 
     for file <- Enum.uniq(files) do
       target = Path.join(root, Path.relative_to(file, dl))
@@ -196,33 +213,47 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
       File.cp!(file, target)
     end
 
-    rewrite_declarations(root, dl, change?, change)
+    rewrite_declarations(Path.join(root, Path.relative_to(program, dl)), change?, change)
     root
   end
 
-  defp rewrite_declarations(root, dl, change?, change) do
-    for file <- @generated do
-      path = Path.join(root, file)
-      {:ok, blocks} = Program.declarations(File.read!(Path.join(dl, file)))
+  # The program's file with another header, prose above each input's
+  # declaration, the declarations `change?` picks changed where they
+  # stand, and one more input declared.
+  defp rewrite_declarations(path, change?, change) do
+    content = File.read!(path)
+    {_text, blocks} = Program.inputs(content)
+    inputs = MapSet.new(blocks, &elem(&1, 0))
 
-      body =
-        Enum.map_join(blocks, "\n", fn {relation, block} ->
-          [decl, input] = String.split(block, "\n")
-          decl = if change?.(relation), do: change.(relation, decl), else: decl
-          "// Perturbed prose for #{relation}.\n//\n#{decl}\n#{input}\n"
-        end)
+    types =
+      for [_, type, parent] <- Regex.scan(~r/^\.type (\w+) <: (\w+)$/m, content),
+          into: %{},
+          do: {type, parent}
 
-      probe = "probe_#{Path.rootname(file)}"
+    body =
+      content
+      |> String.split("\n")
+      |> Enum.drop_while(&String.starts_with?(&1, "//"))
+      |> Enum.map_join("\n", fn line ->
+        with [_, relation] <- Regex.run(~r/^\.decl (\w+)\(/, line),
+             true <- MapSet.member?(inputs, relation) do
+          decl = if change?.(relation), do: change.(relation, line, types), else: line
+          "// Perturbed prose for #{relation}.\n//\n#{decl}"
+        else
+          _not_an_input -> line
+        end
+      end)
 
-      File.write!(
-        path,
-        "// Perturbed header.\n\n.include \"types.dl\"\n#{body}\n// A relation no program reads.\n" <>
-          ".decl #{probe}(x: symbol) mutable\n.input #{probe}\n"
-      )
-    end
+    probe = "probe_#{Path.basename(path, ".dl")}"
+
+    File.write!(
+      path,
+      "// Perturbed header.\n#{body}\n// A relation no program reads.\n" <>
+        ".decl #{probe}(x: symbol) mutable\n.input #{probe}\n"
+    )
   end
 
-  defp rename(_relation, decl), do: rename(decl)
+  defp rename(_relation, decl, _types), do: rename(decl)
 
   defp rename(decl) do
     [_, name, fields, qualifier] =
@@ -239,7 +270,10 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
     ".decl #{name}(#{fields})#{qualifier}"
   end
 
-  defp retype(decl) do
+  # Each column given a type of the other kind: `types` is each
+  # subtype's parent, as the program's file declares them. A column of
+  # any other type (a record's) is a number's.
+  defp retype(decl, types) do
     [_, name, fields, qualifier] =
       Enum.take(Regex.run(~r/^\.decl (\w+)\((.*)\)( mutable)?$/, decl) ++ [""], 4)
 
@@ -247,13 +281,18 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
       fields
       |> String.split(", ", trim: true)
       |> Enum.map(fn field ->
-        case String.split(field, ": ") do
-          [f, symbol] when symbol in ~w(symbol func_id instr_id) -> "#{f}: number"
-          [f, number] when number in ~w(number label) -> "#{f}: symbol"
-          [f, "int64"] -> "#{f}: symbol"
+        [f, type] = String.split(field, ": ")
+
+        case primitive(type, types) do
+          "number" -> "#{f}: symbol"
+          "int64" -> "#{f}: symbol"
+          _symbol_or_record -> "#{f}: number"
         end
       end)
 
     ".decl #{name}(#{Enum.join(fields ++ ["widened: number"], ", ")})#{qualifier}"
   end
+
+  defp primitive(type, types) when is_map_key(types, type), do: primitive(types[type], types)
+  defp primitive(type, _types), do: type
 end

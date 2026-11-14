@@ -2,13 +2,17 @@ defmodule Herbrand.SurfaceGateTest do
   @moduledoc """
   The gate for writing argus's rules as rule modules: the modules argus
   commits under `Argus.Rules`, the tree of FlowLog files they are written
-  as, and that tree printed back as rule modules are one set of programs.
+  as, one file for each module (`Herbrand.FlowLog.Emit.files/2`, written
+  to a temporary root: `Herbrand.Test.Surface`), and that tree printed
+  back as rule modules are one set of programs. The files argus ships,
+  each a program whole, are held to the same programs.
 
     * **Linked.** Each program's committed entry module links, and is
       lowered for FlowLog (`Herbrand.Pass`), to the IR its file of the
       tree parses to (its instances made, since the rules read inline
-      relations), and FlowLog plans the
-      program so linked and lowered, written as one file, as pinned.
+      relations), and to the IR the file argus ships for it parses to;
+      and FlowLog plans the program so linked and lowered, written as
+      one file, as pinned.
     * **Printed.** Every file of the tree prints as a rule module, and
       the formatter leaves each as printed.
     * **Compiled.** Every printed module compiles before any module it
@@ -72,7 +76,7 @@ defmodule Herbrand.SurfaceGateTest do
     assert length(printed) == length(Path.wildcard(Path.join(Surface.root(), "**/*.dl")))
     # A file for each module, and one more for each further way a
     # module links (a shared relation's declaration).
-    assert length(printed) == length(Argus.Rules.tree())
+    assert length(printed) == length(Surface.tree())
     assert length(printed) >= length(Argus.Rules.modules())
     assert for(unit <- printed, unit.renamed != [], do: {unit.file, unit.renamed}) == []
 
@@ -124,6 +128,21 @@ defmodule Herbrand.SurfaceGateTest do
              expected = without_unused_components(Parser.parse_file!(path).program)
 
              # A file holds what FlowLog reads, which a module's marks are not.
+             case unmarked(entry_module(name)) do
+               {:ok, ^expected} -> :ok
+               {:ok, linked} -> {:differs, first_difference(linked, expected)}
+               {:error, error} -> {:error, Exception.message(error)}
+             end
+           end) == []
+  end
+
+  # What argus ships for a program is one file, the program whole: it
+  # parses to the same program, with nothing to include.
+  test "each program links to the IR the file argus ships for it parses to" do
+    assert failures(fn name, _path ->
+             parsed = Parser.parse_file!(Argus.Dl.path(name), includes: :keep).program
+             expected = without_unused_components(parsed)
+
              case unmarked(entry_module(name)) do
                {:ok, ^expected} -> :ok
                {:ok, linked} -> {:differs, first_difference(linked, expected)}

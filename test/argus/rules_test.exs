@@ -1,7 +1,7 @@
 defmodule Argus.RulesTest do
   @moduledoc """
   `Argus.Rules`: which rule modules there are, which of them a program is
-  linked from, and where each is written in the tree of FlowLog files.
+  linked from, and the tree of FlowLog files the programs are written as.
   """
 
   use ExUnit.Case, async: true
@@ -87,80 +87,154 @@ defmodule Argus.RulesTest do
   end
 
   describe "the tree" do
-    test "holds one file for each rule module, each naming where it was written from" do
-      tree = Argus.Rules.tree()
-      paths = Enum.map(tree, &elem(&1, 0))
-      own = Enum.map(Argus.Rules.modules(), &Argus.Rules.path/1)
+    test "holds one file for each program, each whole and naming where it was written from" do
+      programs = for {relative, text} <- Argus.Rules.tree(), dl?(relative), do: {relative, text}
 
-      assert own -- paths == []
-      assert Enum.uniq(paths) == paths
+      assert Enum.map(programs, &elem(&1, 0)) ==
+               Enum.sort(Enum.map(Argus.Rules.entries(), &Argus.Rules.path/1))
 
-      for {relative, text} <- tree do
+      for {relative, text} <- programs do
         module = Argus.Rules.module(relative)
-        assert module in Argus.Rules.modules()
-        assert String.starts_with?(text, "// Written from #{inspect(module)} (lib/argus/rules/")
+        assert module in Argus.Rules.entries()
+
+        assert String.starts_with?(
+                 text,
+                 "// Written from #{inspect(module)} (#{module.__herbrand__(:file)}) and the modules it\n"
+               )
+
+        # The program is in the file whole: FlowLog reads no other.
+        refute text =~ ~r/^\s*\.include\b/m, "#{relative} includes a file"
       end
     end
 
-    test "holds a second file only for shared declarations and a rule written out a stage" do
-      own = MapSet.new(Argus.Rules.modules(), &Argus.Rules.path/1)
+    # The tree is the engine's input: a library module is written into
+    # each program that includes it and has no file of its own.
+    test "holds nothing else: no library module's file, a second file only as a sidecar" do
+      tree = Argus.Rules.tree()
+      paths = MapSet.new(tree, &elem(&1, 0))
 
-      twice =
-        for {relative, _text} <- Argus.Rules.tree(),
-            not MapSet.member?(own, relative),
-            uniq: true,
-            do: Argus.Rules.module(relative)
+      libraries = Argus.Rules.modules() -- Argus.Rules.entries()
+      assert [_ | _] = libraries
+      assert for(module <- libraries, Argus.Rules.path(module) in paths, do: module) == []
 
-      # A declaration module is a derived relation's in its stage's
-      # programs and an input's in every other: two texts. Nothing that
-      # includes one is included by both kinds of program, so no other
-      # module has two for that reason.
-      assert [_ | _] = twice
+      for {relative, _text} <- tree, not dl?(relative) do
+        program = Path.rootname(relative) <> ".dl"
+        assert relative == Argus.FlowLog.Values.sidecar(program)
+        assert program in paths, "#{relative} is beside no program"
+      end
+    end
 
-      # `passes` is stepped through a callee by one rule that reads an
-      # inline relation each stage gives its own rule (handed_parameter),
-      # so the rule is written out once for each stage.
-      assert Argus.Rules.Clientlib.Passes in twice
+    # What a library module's rule is written as depends on the program
+    # it is linked into, so no one text of the module would do for both.
+    # `passes` is stepped through a callee by one rule that reads an
+    # inline relation each stage gives its own rule (handed_parameter), so
+    # the rule is written out once for each stage, each with that
+    # stage's in it.
+    test "writes a library module's rule as each program that includes it links it" do
+      tree = Map.new(Argus.Rules.tree())
+      passes = fn file -> rules_of(tree[file], "passes") end
 
-      for module <- twice -- [Argus.Rules.Clientlib.Passes] do
+      for file <- ["points_to.dl", "values.dl"] do
+        assert Argus.Rules.Clientlib.Passes in closure(Argus.Rules.module(file))
+        assert [_base, _step] = passes.(file)
+      end
+
+      assert passes.("points_to.dl") != passes.("values.dl")
+      assert Enum.at(passes.("points_to.dl"), 1) =~ "\n  call_arg_var("
+      assert Enum.at(passes.("values.dl"), 1) =~ "\n  hands("
+      refute Enum.at(passes.("values.dl"), 1) =~ "call_arg_var("
+    end
+
+    # The relations a stage publishes are declared once, shared, in the
+    # modules under `Argus.Rules.Staged`: a derived relation's in the
+    # programs of its stage, an input's in every other. Nothing else
+    # declares a relation two ways.
+    test "declares a stage's relations in shared declarations, in the staged modules alone" do
+      shared =
+        for module <- Argus.Rules.modules(),
+            Enum.any?(module.__herbrand__(:ir).statements, &match?(%{shared: true}, &1)),
+            do: module
+
+      assert [_ | _] = shared
+
+      for module <- shared do
         assert ["Argus", "Rules", "Staged", _] = Module.split(module)
         assert Enum.all?(module.__herbrand__(:ir).statements, &match?(%{shared: true}, &1))
       end
+
+      declared =
+        for module <- shared,
+            %Herbrand.IR.Relation{name: name} <- module.__herbrand__(:ir).statements,
+            do: name
+
+      published = Enum.flat_map(Argus.Staged.stages(), &Argus.Staged.relations/1)
+      assert published -- declared == []
     end
 
     test "writes a stage's declarations plainly for the stage, and as inputs for a reader" do
       tree = Map.new(Argus.Rules.tree())
 
-      assert tree["staged/stage0.dl"] =~
+      assert tree["stage0.dl"] =~ ".decl call_edge(caller: func_id, callee: symbol)\n"
+      refute tree["stage0.dl"] =~ ".input call_edge\n"
+
+      assert tree["points_to.dl"] =~
                ".decl call_edge(caller: func_id, callee: symbol) mutable\n.input call_edge\n"
 
-      assert tree["staged/stage0.for_stage0.dl"] =~
-               ".decl call_edge(caller: func_id, callee: symbol)\n"
+      # Every relation a stage publishes, in every program: declared
+      # once where it is declared at all, never as an input of the stage
+      # that derives it, always as one of a program that only reads it.
+      for stage <- Argus.Staged.stages(),
+          own = Argus.Staged.program_files(stage),
+          relation <- Argus.Staged.relations(stage),
+          {relative, text} <- tree,
+          dl?(relative),
+          declarations = Regex.scan(~r/^\.decl #{relation}\(.*$/m, text),
+          declarations != [] do
+        assert [[declaration]] = declarations, "#{relative} declares #{relation} twice"
+        input? = text =~ ~r/^\.input #{relation}$/m
 
-      refute tree["staged/stage0.for_stage0.dl"] =~ ".input"
-      assert tree["stage0.dl"] =~ ~s(.include "staged/stage0.for_stage0.dl"\n)
-      assert tree["clientlib/imports.dl"] =~ ~s(.include "../staged/stage0.dl"\n)
+        if relative in own do
+          refute input?, "#{relative} derives #{relation} and reads it as an input"
+          refute String.ends_with?(declaration, " mutable")
+        else
+          assert input?, "#{relative} reads #{relation} and does not load it"
+          assert String.ends_with?(declaration, " mutable")
+        end
+      end
+
+      # Each stage's programs do declare what the stage publishes.
+      for stage <- Argus.Staged.stages(),
+          file <- Argus.Staged.program_files(stage),
+          relation <- Argus.Staged.relations(stage) do
+        assert tree[file] =~ ~r/^\.decl #{relation}\(/m, "#{file} does not declare #{relation}"
+      end
 
       # A module of rules for a stage's relations declares none of them.
-      refute tree["stage0.dl"] =~ ".decl call_edge"
-      refute tree["clientlib/callgraph_rules.dl"] =~ ".decl"
-      refute tree["clientlib/processes.dl"] =~ ".decl server_process"
+      refute "call_edge" in declared(Argus.Rules.Stage0)
+      assert declared(Argus.Rules.Clientlib.CallgraphRules) == []
+      refute "server_process" in declared(Argus.Rules.Clientlib.Processes)
     end
+  end
 
-    test "spells each include relative to the file that holds it" do
-      tree = Map.new(Argus.Rules.tree())
+  defp dl?(relative), do: Path.extname(relative) == ".dl"
 
-      assert tree["analyses/blocking.dl"] =~ ~s(.include "../clientlib/imports.dl"\n)
-      assert tree["clientlib/imports.dl"] =~ ~s(.include "../base.dl"\n)
-      assert tree["stage0.dl"] =~ ~s(.include "base.dl"\n)
+  # The relations a rule module declares itself.
+  defp declared(module) do
+    for %Herbrand.IR.Relation{name: name} <- module.__herbrand__(:ir).statements, do: name
+  end
 
-      for {relative, text} <- tree,
-          [_, spelled] <- Regex.scan(~r/^\.include "([^"]+)"$/m, text) do
-        included = relative |> Path.dirname() |> Path.join(spelled) |> Path.expand("/")
-
-        assert is_map_key(tree, Path.relative_to(included, "/")),
-               "#{relative} includes #{spelled}"
-      end
+  # A module and what it includes, transitively.
+  defp closure(module, seen \\ MapSet.new()) do
+    if MapSet.member?(seen, module) do
+      seen
+    else
+      Enum.reduce(module.__herbrand__(:includes), MapSet.put(seen, module), &closure/2)
     end
+  end
+
+  # The rules of a program's text whose head is `relation`, each as
+  # written: from its head to the period that ends it.
+  defp rules_of(text, relation) do
+    for [rule] <- Regex.scan(~r/^#{relation}\([^\n]*\) :-\n(?:  [^\n]*\n)+/m, text), do: rule
   end
 end

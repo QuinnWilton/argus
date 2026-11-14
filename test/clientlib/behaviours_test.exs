@@ -22,35 +22,68 @@ defmodule Argus.Clientlib.BehavioursTest do
 
   use ExUnit.Case, async: true
 
-  @canonical_dl "clientlib/behaviours.dl"
+  alias Argus.Rules.Clientlib.Behaviours
+  alias Herbrand.IR
 
-  defp dl_root, do: Argus.Dl.root()
+  # Every rule module but the one that defines `behaves_as`, each with
+  # the atoms its own statements hold: which module asks what is said by
+  # the modules, where a shipped program's file is every module's rules
+  # at once.
+  defp asking do
+    for module <- Argus.Rules.modules(), module != Behaviours do
+      {module, atoms(module.__herbrand__(:ir).statements)}
+    end
+  end
+
+  defp atoms(%IR.Atom{} = atom), do: [atom | atoms(atom.args)]
+  defp atoms(%_{} = node), do: node |> Map.from_struct() |> Map.values() |> atoms()
+  defp atoms(nodes) when is_list(nodes), do: Enum.flat_map(nodes, &atoms/1)
+  defp atoms(node) when is_tuple(node), do: node |> Tuple.to_list() |> atoms()
+  defp atoms(_leaf), do: []
+
+  # An atom's argument for one column, by position or by field; `nil`
+  # for a field left out.
+  defp argument(%IR.Atom{args: {:named, named}}, _index, field) do
+    case List.keyfind(named, field, 0) do
+      {^field, expr} -> expr
+      nil -> nil
+    end
+  end
+
+  defp argument(%IR.Atom{args: args}, index, _field), do: Enum.at(args, index)
+
+  # A rule module and what it includes, transitively.
+  defp closure(module, seen \\ MapSet.new()) do
+    if MapSet.member?(seen, module) do
+      seen
+    else
+      Enum.reduce(module.__herbrand__(:includes), MapSet.put(seen, module), &closure/2)
+    end
+  end
 
   describe "every rule asks the canonical question" do
     # Static, so it holds without an engine and without a corpus.
     test "no rule matches a declared behaviour string directly" do
+      declared = fn atoms ->
+        for %IR.Atom{relation: "implements_behaviour"} = atom <- atoms,
+            do: argument(atom, 1, "behaviour")
+      end
+
+      # The check has teeth: the one module that may read the relation
+      # is seen to, and only by a variable it canonicalises.
+      assert [_ | _] = canonical = declared.(atoms(Behaviours.__herbrand__(:ir).statements))
+      assert Enum.all?(canonical, &match?(%IR.Var{}, &1))
+
       offenders =
-        dl_root()
-        |> Path.join("{analyses,clientlib}/**/*.dl")
-        |> Path.wildcard()
-        |> Enum.reject(&(Path.basename(&1) == "behaviours.dl"))
-        |> Enum.flat_map(fn path ->
-          path
-          |> File.read!()
-          |> String.split("\n")
-          |> Enum.with_index(1)
-          |> Enum.reject(fn {line, _} -> String.starts_with?(String.trim(line), "//") end)
-          |> Enum.filter(fn {line, _} -> line =~ ~r/implements_behaviour\(\w+,\s*"/ end)
-          |> Enum.map(fn {line, n} ->
-            "#{Path.relative_to(path, dl_root())}:#{n}  #{String.trim(line)}"
-          end)
-        end)
+        for {module, atoms} <- asking(),
+            %IR.Str{value: name} <- declared.(atoms),
+            do: "#{inspect(module)}: implements_behaviour(_, #{inspect(name)})"
 
       assert offenders == [],
              "these rules match a declared behaviour name and so see only " <>
                "Elixir modules:\n" <>
                Enum.join(offenders, "\n") <>
-               "\n\nUse behaves_as/2 from #{@canonical_dl} instead."
+               "\n\nUse behaves_as/2 from #{inspect(Behaviours)} instead."
     end
 
     test "no rule asks behaves_as for a name the alias table rewrites" do
@@ -60,27 +93,29 @@ defmodule Argus.Clientlib.BehavioursTest do
       # the alias maps it away. Two rules matched ":gen_statem" this way
       # and stopped matching anything the moment the indirection landed.
       aliased =
-        dl_root()
-        |> Path.join(@canonical_dl)
-        |> File.read!()
-        |> then(&Regex.scan(~r/behaviour_alias\("([^"]+)",\s*"([^"]+)"\)/, &1))
-        |> Enum.reject(fn [_, declared, canonical] -> declared == canonical end)
-        |> Enum.map(fn [_, declared, _] -> declared end)
-        |> MapSet.new()
+        for %IR.Fact{
+              relation: "behaviour_alias",
+              args: [%IR.Str{value: declared}, %IR.Str{value: canonical}]
+            } <- Behaviours.__herbrand__(:ir).statements,
+            declared != canonical,
+            into: MapSet.new(),
+            do: declared
+
+      assert MapSet.member?(aliased, ":gen_statem")
+
+      asked =
+        for {module, atoms} <- asking(),
+            %IR.Atom{relation: "behaves_as"} = atom <- atoms,
+            %IR.Str{value: name} <- [argument(atom, 1, "canonical")],
+            do: {module, name}
+
+      # The check has teeth: rules that ask for a name are seen.
+      assert {Argus.Rules.Clientlib.Concurrency, "GenServer"} in asked
 
       offenders =
-        dl_root()
-        |> Path.join("{analyses,clientlib}/**/*.dl")
-        |> Path.wildcard()
-        |> Enum.reject(&(Path.basename(&1) == "behaviours.dl"))
-        |> Enum.flat_map(fn path ->
-          ~r/behaves_as\(\w+,\s*"([^"]+)"\)/
-          |> Regex.scan(File.read!(path))
-          |> Enum.filter(fn [_, name] -> MapSet.member?(aliased, name) end)
-          |> Enum.map(fn [_, name] ->
-            "#{Path.basename(path)}: behaves_as(_, #{inspect(name)})"
-          end)
-        end)
+        for {module, name} <- asked,
+            MapSet.member?(aliased, name),
+            do: "#{inspect(module)}: behaves_as(_, #{inspect(name)})"
 
       assert offenders == [],
              "these ask for a spelling the alias table rewrites, so they " <>
@@ -89,21 +124,34 @@ defmodule Argus.Clientlib.BehavioursTest do
                "\n\nAsk for the canonical name instead."
     end
 
-    test "every analysis using behaves_as includes the file defining it" do
+    test "every analysis using behaves_as includes the module defining it" do
+      asks? = fn atoms -> Enum.any?(atoms, &match?(%IR.Atom{relation: "behaves_as"}, &1)) end
+      asking = for {module, atoms} <- asking(), asks?.(atoms), do: module
+
+      # An analysis whose own rules ask says so itself: it includes the
+      # module, or the one that gathers the OTP library around it.
+      analyses = Enum.filter(Argus.Rules.analyses(), &(&1 in asking))
+      assert [_ | _] = analyses
+
       offenders =
-        dl_root()
-        |> Path.join("analyses/*.dl")
-        |> Path.wildcard()
-        |> Enum.filter(fn path ->
-          src = File.read!(path)
-
-          src =~ ~r/behaves_as\(/ and
-            not String.contains?(src, @canonical_dl <> "\"") and
-            not String.contains?(src, "clientlib/otp.dl\"")
+        Enum.reject(analyses, fn module ->
+          includes = module.__herbrand__(:includes)
+          Behaviours in includes or Argus.Rules.Clientlib.Otp in includes
         end)
-        |> Enum.map(&Path.basename/1)
 
-      assert offenders == [], "missing the behaviours.dl include: #{inspect(offenders)}"
+      assert offenders == [], "missing the Behaviours include: #{inspect(offenders)}"
+      assert Behaviours in Argus.Rules.Clientlib.Otp.__herbrand__(:includes)
+
+      # And every program a module that asks is linked into holds the
+      # definition, whichever of its modules includes it.
+      unlinked =
+        for entry <- Argus.Rules.entries(),
+            included = closure(entry),
+            Enum.any?(asking, &MapSet.member?(included, &1)),
+            not MapSet.member?(included, Behaviours),
+            do: entry
+
+      assert unlinked == []
     end
   end
 
