@@ -70,7 +70,7 @@ defmodule Argus.Rules.Values do
 
   @doc """
   The call at `site` in `caller` hands the program's function `callee`
-  the variable (var_kind, var) at `pos`: a call, or an entry a start,
+  the variable `source` at `pos`: a call, or an entry a start,
   spawn or closure runs.
   """
   relation hands(
@@ -78,12 +78,11 @@ defmodule Argus.Rules.Values do
              caller: func_id,
              callee: func_id,
              pos: symbol,
-             var_kind: symbol,
-             var: symbol
+             source: source
            )
 
-  rule hands(site: c, caller: f, callee: g, pos: k, var_kind: sk, var: s) do
-    call_arg_var(id: c, caller: f, callee: g, arg_pos: k, var_kind: sk, var: s)
+  rule hands(site: c, caller: f, callee: g, pos: k, source: s) do
+    call_arg_var(id: c, caller: f, callee: g, arg_pos: k, source: s)
     function_def(func: g)
   end
 
@@ -101,18 +100,18 @@ defmodule Argus.Rules.Values do
            )
 
   rule forwards(site: c, caller: f, callee: g, pos: k, forward_pos: m) do
-    call_arg_var(id: c, caller: f, callee: g, arg_pos: k, via: "call", var_kind: "param", var: m)
+    call_arg_var(id: c, caller: f, callee: g, arg_pos: k, via: "call", source: {:param, m})
     function_def(func: g)
   end
 
   # What a callee hands back of the parameter `caller` handed it is that
   # parameter, handed on: `call(resolve(server), :ping)` forwards `server`.
   rule forwards(site: c, caller: f, callee: g, pos: k, forward_pos: m) do
-    call_arg_var(id: c, caller: f, callee: g, arg_pos: k, via: "call", var_kind: "result", var: r)
+    call_arg_var(id: c, caller: f, callee: g, arg_pos: k, via: "call", source: {:result, r})
     function_def(func: g)
     call_result_var(r, f, h)
     passes(h, i)
-    hands(site: r, caller: f, callee: h, pos: i, var_kind: "param", var: m)
+    hands(site: r, caller: f, callee: h, pos: i, source: {:param, m})
   end
 
   @doc "The call at `site` in `caller` to the program's function `callee`."
@@ -169,21 +168,34 @@ defmodule Argus.Rules.Values do
 
   # ── Values ──────────────────────────────────────────────────────────
 
-  @doc "The literals variable (var_kind, var) of `func` may hold."
-  relation var_value(func: func_id, var_kind: symbol, var: symbol, value: symbol)
+  @doc """
+  The literals the variable `source` of `func` may hold, for a variable
+  `func` hands a callee: every rule that reads one reads it of what a
+  call hands.
+  """
+  relation var_value(func: func_id, source: source, value: symbol)
 
-  rule var_value(func: f, var_kind: "literal", var: v, value: v) do
-    hands(caller: f, var_kind: "literal", var: v)
+  rule var_value(func: f, source: {:literal, v}, value: v) do
+    hands(caller: f, source: {:literal, v})
     not values_program("unknown")
   end
 
-  rule var_value(func: f, var_kind: "param", var: k, value: v), do: param_value(f, k, v)
-  rule var_value(func: f, var_kind: "result", var: c, value: v), do: result_value(c, f, v)
+  # The source is the one `hands` holds, spelled again: none is built
+  # for a parameter or a result that no call hands on.
+  rule var_value(func: f, source: {:param, k}, value: v) do
+    hands(caller: f, source: {:param, k})
+    param_value(f, k, v)
+  end
+
+  rule var_value(func: f, source: {:result, c}, value: v) do
+    hands(caller: f, source: {:result, c})
+    result_value(c, f, v)
+  end
 
   # param_value.
   rule param_value(g, k, v) do
-    hands(caller: f, callee: g, pos: k, var_kind: sk, var: s)
-    var_value(func: f, var_kind: sk, var: s, value: v)
+    hands(caller: f, callee: g, pos: k, source: s)
+    var_value(func: f, source: s, value: v)
   end
 
   @doc """
@@ -200,20 +212,20 @@ defmodule Argus.Rules.Values do
   rule result_value(c, f, v) do
     call_result_var(c, f, g)
     passes(g, k)
-    hands(site: c, caller: f, callee: g, pos: k, var_kind: sk, var: s)
-    var_value(func: f, var_kind: sk, var: s, value: v)
+    hands(site: c, caller: f, callee: g, pos: k, source: s)
+    var_value(func: f, source: s, value: v)
   end
 
   @doc "A literal `func` returns, or a result it returns of a call it makes."
   relation returns_value(func: func_id, value: symbol)
 
   rule returns_value(g, v) do
-    return_var(g, "literal", v)
+    return_var(g, {:literal, v})
     not values_program("unknown")
   end
 
   rule returns_value(g, v) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     result_value(c, g, v)
   end
 
@@ -225,51 +237,51 @@ defmodule Argus.Rules.Values do
   relation returns_own(func: func_id, value: symbol)
 
   rule returns_own(g, v) do
-    return_var(g, "literal", v)
+    return_var(g, {:literal, v})
     not values_program("unknown")
   end
 
   rule returns_own(g, v) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     returns_own(h, v)
   end
 
   rule returns_own(g, v) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     passes(h, i)
-    hands(site: c, caller: g, callee: h, pos: i, var_kind: sk, var: s)
-    sk != "param"
-    var_value(func: g, var_kind: sk, var: s, value: v)
+    hands(site: c, caller: g, callee: h, pos: i, source: s)
+    s != {:param, _}
+    var_value(func: g, source: s, value: v)
   end
 
   # passes (Argus.Rules.Clientlib.Passes): a parameter is handed on by
   # anything `hands` holds, an entry a start runs included.
   rule handed_parameter(site: c, caller: g, callee: h, pos: i, param: k) do
-    hands(site: c, caller: g, callee: h, pos: i, var_kind: "param", var: k)
+    hands(site: c, caller: g, callee: h, pos: i, source: {:param, k})
   end
 
   # arg_value.
   rule arg_value(caller: f, callee: g, pos: k, value: v) do
-    hands(caller: f, callee: g, pos: k, var_kind: sk, var: s)
-    var_value(func: f, var_kind: sk, var: s, value: v)
+    hands(caller: f, callee: g, pos: k, source: s)
+    var_value(func: f, source: s, value: v)
   end
 
   # param_origin.
   rule param_origin(func: g, pos: k, caller: f, site: c, value: v) do
-    call_arg_var(id: c, caller: f, callee: g, arg_pos: k, via: "call", var_kind: sk, var: s)
-    sk != "param"
-    sk != "result"
+    call_arg_var(id: c, caller: f, callee: g, arg_pos: k, via: "call", source: s)
+    s != {:param, _}
+    s != {:result, _}
     function_def(func: g)
-    var_value(func: f, var_kind: sk, var: s, value: v)
+    var_value(func: f, source: s, value: v)
   end
 
   # A result is spelled where its callee spells it: the literals it
   # returns of its own, not those it hands back of `caller`'s parameter,
   # which are `caller`'s callers' (a forward, above).
   rule param_origin(func: g, pos: k, caller: f, site: c, value: v) do
-    call_arg_var(id: c, caller: f, callee: g, arg_pos: k, via: "call", var_kind: "result", var: r)
+    call_arg_var(id: c, caller: f, callee: g, arg_pos: k, via: "call", source: {:result, r})
     function_def(func: g)
     call_result_var(r, f, h)
     returns_own(h, v)
@@ -300,14 +312,16 @@ defmodule Argus.Rules.Values do
   rule arg_unknown(f, g, k), do: call_arg_untracked(caller: f, callee: g, arg_pos: k)
 
   rule arg_unknown(f, g, k) do
-    hands(caller: f, callee: g, pos: k, var_kind: sk)
-    not traced_kind(sk)
+    hands(caller: f, callee: g, pos: k, source: s)
+    s != {:literal, _}
+    s != {:param, _}
+    s != {:result, _}
   end
 
-  rule arg_unknown(f, g, k), do: hands(caller: f, callee: g, pos: k, var_kind: "result")
+  rule arg_unknown(f, g, k), do: hands(caller: f, callee: g, pos: k, source: {:result, _})
 
   rule arg_unknown(f, g, k) do
-    hands(caller: f, callee: g, pos: k, var_kind: "param", var: m)
+    hands(caller: f, callee: g, pos: k, source: {:param, m})
     param_unknown(f, m)
   end
 
@@ -315,11 +329,6 @@ defmodule Argus.Rules.Values do
     hands(caller: f, callee: g, pos: k)
     values_program("unknown")
   end
-
-  @doc "The variable kinds whose literals the stage follows."
-  relation traced_kind(var_kind: symbol)
-
-  facts traced_kind: [{"literal"}, {"param"}, {"result"}]
 
   @doc "Parameter `pos` of `func` may hold a value no literal names."
   relation param_unknown(func: func_id, pos: symbol)

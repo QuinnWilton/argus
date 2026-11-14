@@ -1727,7 +1727,7 @@ defmodule Argus.Extractors.TermFlow do
           acc
 
         name ->
-          add_fact(acc, :process_register_var, [id, fun.func_id, name, "process", start.proc])
+          add_fact(acc, :process_register_var, [id, fun.func_id, name, {:process, start.proc}])
       end
     end)
   end
@@ -2134,8 +2134,8 @@ defmodule Argus.Extractors.TermFlow do
 
       facts
       |> add_fact(:process_remote_var, [id, at.fun.func_id, spell(mfa)])
-      |> add_fact(:call_arg_var, [id, at.fun.func_id, resolver, "1", "resolver", "remote", id])
-      |> add_fact(:call_arg_var, [id, at.fun.func_id, resolver, "2", "resolver", "remote", id])
+      |> add_fact(:call_arg_var, [id, at.fun.func_id, resolver, "1", "resolver", {:remote, id}])
+      |> add_fact(:call_arg_var, [id, at.fun.func_id, resolver, "2", "resolver", {:remote, id}])
     else
       _ -> facts
     end
@@ -2502,8 +2502,8 @@ defmodule Argus.Extractors.TermFlow do
   defp literal_token?(_token), do: false
 
   defp emit_rows(facts, relation, prefix, converted) do
-    Enum.reduce(converted, facts, fn {kind, src}, acc ->
-      emit_row(acc, relation, prefix ++ [kind, src])
+    Enum.reduce(converted, facts, fn source, acc ->
+      emit_row(acc, relation, prefix ++ [source])
     end)
   end
 
@@ -2535,50 +2535,56 @@ defmodule Argus.Extractors.TermFlow do
     end
   end
 
+  # Each token as the `source` value its row holds (`Argus.Schema.Types`).
   defp convert(ctx, value) do
     value
     |> Enum.flat_map(fn
       {:proc, proc} ->
-        [{"process", proc}]
+        [{:process, proc}]
 
       {:table, table} ->
-        [{"table", table}]
+        [{:table, table}]
 
       {:param, k} ->
-        [{"param", Integer.to_string(k)}]
+        [{:param, Integer.to_string(k)}]
 
       {:result, idx} ->
-        [{"result", site(ctx.fun, idx)}]
+        [{:result, site(ctx.fun, idx)}]
 
       {:reply, idx} ->
-        [{"reply", site(ctx.fun, idx)}]
+        [{:reply, site(ctx.fun, idx)}]
 
       {:remote, idx} ->
-        [{"remote", site(ctx.fun, idx)}]
+        [{:remote, site(ctx.fun, idx)}]
 
       {:name, name} ->
-        [{"name", name}]
+        [{:name, name}]
 
       {:literal, spelled} ->
-        [{"literal", spelled}]
+        [{:literal, spelled}]
 
       {:dict, key} ->
-        [{"dictionary", key}]
+        [{:dictionary, key}]
 
       :self ->
-        [{"self", "self"}]
+        [{:self}]
 
       {:load, id} ->
-        [{"load", id}]
+        [{:load, id}]
 
       {:obj, key} ->
-        if Map.has_key?(ctx.live, key), do: [{"term", obj_id(ctx.fun, key)}], else: []
+        if Map.has_key?(ctx.live, key), do: [{:term, obj_id(ctx.fun, key)}], else: []
 
       {:fun, _closure} ->
         []
     end)
-    |> Enum.sort()
+    |> Enum.sort_by(&spelled/1)
   end
+
+  # A source as the pair of its kind and its payload: the order rows of
+  # one site are written in.
+  defp spelled({:self}), do: {"self", "self"}
+  defp spelled({kind, payload}), do: {Atom.to_string(kind), payload}
 
   # One literal add_fact per relation, so the relation list stays
   # checkable against the source.

@@ -64,26 +64,57 @@ defmodule Argus.ValuesTest do
     end
   end
 
+  defmodule Returned do
+    @moduledoc "A program that reads a relation of the schema's that holds a `source`."
+    use Herbrand.Rules
+
+    include Argus.Rules.Layer2
+
+    relation returned(func: func_id, source: source)
+    output returned
+
+    rule returned(f, s), do: return_var(f, s)
+  end
+
+  # Each constructor a lowered program is given rows of: its type and
+  # name, and the given relation's name and width.
+  defp given(%Herbrand.Values.Boundary{} = boundary) do
+    for {constructor, relation} <- boundary.given, into: %{} do
+      width = 1 + length(Herbrand.Values.Schema.columns(boundary.schema, constructor))
+      {{constructor.type, constructor.name}, {relation, width}}
+    end
+  end
+
+  defp given(types) do
+    for %{name: name, type: type, constructor: constructor, columns: columns} <-
+          Values.given(types),
+        into: %{} do
+      {{to_string(type), to_string(constructor)}, {to_string(name), length(columns)}}
+    end
+  end
+
   test "a constructor's given relation is named and laid out as the lowering reads it" do
     declared = Values.declared([Extractor])
-    boundary = boundary([])
 
-    ours =
-      for %{name: name, type: type, constructor: constructor, columns: columns} <-
-            Values.given(declared.types),
-          into: %{} do
-        {{to_string(type), to_string(constructor)}, {to_string(name), length(columns)}}
-      end
-
-    theirs =
-      for {constructor, relation} <- boundary.given, into: %{} do
-        width = 1 + length(Herbrand.Values.Schema.columns(boundary.schema, constructor))
-        {{constructor.type, constructor.name}, {relation, width}}
-      end
+    # A program is given the constructors of the types its inputs hold:
+    # the extractor's two for one that reads the extractor's relations,
+    # the schema's `source` for one that reads a relation with a column
+    # of it.
+    theirs = given(boundary([]))
+    {:ok, returned} = Herbrand.FlowLog.prepare(Herbrand.Link.link!(Returned))
+    sources = given(returned.boundary)
 
     # The rules declare one type more than the extractor, which no fact holds.
-    assert Map.drop(theirs, [{"hop", "direct"}, {"hop", "from"}]) == ours
-    assert map_size(ours) == 4
+    extractors = Map.drop(theirs, [{"hop", "direct"}, {"hop", "from"}])
+    assert extractors == given(Extractor.declarations().types)
+    assert map_size(extractors) == 4
+
+    assert sources == given(Argus.Schema.types())
+    assert Enum.all?(Map.keys(sources), &match?({"source", _constructor}, &1))
+
+    # What a run with the extractor declares is the two together.
+    assert given(declared.types) == Map.merge(extractors, sources)
+    assert map_size(given(declared.types)) == map_size(extractors) + map_size(sources)
   end
 
   property "ids and given rows are those Herbrand computes for the same values" do
@@ -193,10 +224,73 @@ defmodule Argus.ValuesTest do
     end
   end
 
-  test "the schema declares no type and no valued relation yet" do
-    assert Argus.Schema.types() == []
-    assert Argus.Schema.valued() == %{}
-    refute Values.any?(Values.declared())
+  @sourced [
+    :call_arg_var,
+    :return_var,
+    :process_call_var,
+    :process_message_var,
+    :process_register_var,
+    :process_send_var,
+    :process_signal_var,
+    :process_probe_var,
+    :field_store,
+    :field_load,
+    :term_update_base,
+    :table_use,
+    :dictionary_put,
+    :task_operation_var,
+    :unmodeled_use
+  ]
+
+  test "the schema declares one type, source, and the relations that hold one" do
+    assert [%{name: :source, constructors: constructors}] = Argus.Schema.types()
+
+    assert Enum.map(constructors, &{&1.name, &1.fields}) == [
+             param: [pos: :symbol],
+             result: [call: :instr_id],
+             reply: [call: :instr_id],
+             load: [load: :symbol],
+             term: [term: :symbol],
+             process: [process: :symbol],
+             table: [table: :symbol],
+             name: [name: :symbol],
+             literal: [value: :symbol],
+             dictionary: [key: :symbol],
+             self: [],
+             remote: [site: :instr_id]
+           ]
+
+    # The valued relations are term-flow's, each with one column that
+    # holds a value: its `source`.
+    valued = Argus.Schema.valued()
+    assert valued |> Map.keys() |> Enum.sort() == Enum.sort(@sourced)
+
+    processes = MapSet.new(Argus.Schema.Processes.relations(), & &1.name)
+
+    for {relation, columns} <- valued do
+      assert {:ok, ^columns} = Argus.Schema.columns(relation)
+
+      assert [{:source, {:value, :source}}] =
+               for({_, {:value, _}} = column <- columns, do: column)
+
+      assert MapSet.member?(processes, relation)
+    end
+
+    # No other relation of the schema has a column of a union type.
+    for %{name: name, fields: fields} <- Argus.Schema.all(), name not in @sourced do
+      assert for({_, {:value, _}, _doc} = field <- fields, do: field) == [], inspect(name)
+    end
+
+    # So a run with no extractor of a caller's own holds values, and its
+    # facts a given relation for each constructor.
+    declared = Values.declared()
+    assert Values.any?(declared)
+    assert declared.columns == valued
+    assert Map.keys(declared.types) == [:source]
+
+    assert Enum.map(Values.given(declared.types), & &1.name) ==
+             for(%{name: constructor} <- constructors, do: :"source__#{constructor}__given")
+
     assert Values.any?(Values.declared([Extractor]))
   end
 end

@@ -35,7 +35,6 @@ defmodule Herbrand.SurfaceGateTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Link
-  alias Herbrand.Pass
   alias Herbrand.Test.Oracle
   alias Herbrand.Test.Plan
   alias Herbrand.Test.Surface
@@ -46,12 +45,12 @@ defmodule Herbrand.SurfaceGateTest do
   defp without_unused_components(program), do: Surface.without_unused_components(program)
 
   # A committed module's program as its file holds it: lowered for
-  # FlowLog with each statement where it came from (a linked program
-  # keeps that order, `Herbrand.Pass`), and without what only a rule
-  # module says.
+  # FlowLog as the tree is (`Surface.lower/1`), with each statement where
+  # it came from (a linked program keeps that order, `Herbrand.Pass`),
+  # and without what only a rule module says.
   defp unmarked(module) do
     with {:ok, linked} <- Link.trace(module),
-         do: {:ok, Surface.unmarked(Pass.lower(linked, :flowlog).program)}
+         do: {:ok, Surface.unmarked(Surface.lower(linked).program)}
   end
 
   setup_all do
@@ -195,7 +194,7 @@ defmodule Herbrand.SurfaceGateTest do
       # Lowered with each statement where it came from, as the tree is
       # written: a pass that makes the instances declares what they hold
       # ahead of the rules otherwise, and FlowLog plans that order apart.
-      lowered = Pass.lower(Link.trace!(entry_module(name)), :flowlog)
+      lowered = Surface.lower(Link.trace!(entry_module(name)))
       File.write!(file, Emit.emit(lowered.program))
     end
 

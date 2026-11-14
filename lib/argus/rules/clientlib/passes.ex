@@ -20,7 +20,7 @@ defmodule Argus.Rules.Clientlib.Passes do
   """
   relation passes(func: func_id, pos: symbol)
 
-  rule passes(g, k), do: return_var(g, "param", k)
+  rule passes(g, k), do: return_var(g, {:param, k})
 
   @doc """
   The call at `site` in `caller` hands `callee`, at `pos`, the caller's
@@ -36,7 +36,7 @@ defmodule Argus.Rules.Clientlib.Passes do
            inline: true
 
   rule passes(g, k) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     passes(h, i)
     handed_parameter(site: c, caller: g, callee: h, pos: i, param: k)

@@ -38,9 +38,20 @@ defmodule Herbrand.Test.Surface do
   def tree do
     Argus.Rules.entries()
     |> Enum.map(&Link.trace!/1)
-    |> Enum.map(&Pass.lower(&1, :flowlog, given: :checked))
+    |> Enum.map(&lower/1)
     |> Emit.files(path: &Argus.Rules.path/1, header: &header/1)
   end
+
+  @doc """
+  A linked program lowered for FlowLog as the tree argus ships lowers
+  it (`Argus.Rules.tree/1`): the values it is given taken as checked,
+  their ids computed with no salt at every bit. A program that holds a
+  union value is other statements lowered otherwise (it looks for two
+  given values under one id itself), so whatever is held to a file of
+  the tree, or to one argus ships, is lowered here.
+  """
+  @spec lower(Link.Linked.t()) :: Link.Linked.t()
+  def lower(linked), do: Pass.lower(linked, :flowlog, given: :checked)
 
   defp header(module) do
     "Written from #{inspect(module)} (#{module.__herbrand__(:file)}). Do not edit:\n" <>

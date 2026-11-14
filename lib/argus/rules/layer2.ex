@@ -243,8 +243,7 @@ defmodule Argus.Rules.Layer2 do
              callee: func_id,
              arg_pos: symbol,
              via: symbol,
-             var_kind: symbol,
-             var: symbol
+             source: source
            ),
            mode: :mutable
 
@@ -625,14 +624,8 @@ defmodule Argus.Rules.Layer2 do
   A source stored under `key` in the running process's dictionary. Reads of the same `dict` source in that process may resolve to it (`clientlib/processes.dl`).
 
   """
-  relation dictionary_put(
-             id: instr_id,
-             func: func_id,
-             key: symbol,
-             var_kind: symbol,
-             var: symbol
-           ),
-           mode: :mutable
+  relation dictionary_put(id: instr_id, func: func_id, key: symbol, source: source),
+    mode: :mutable
 
   input dictionary_put
 
@@ -859,9 +852,7 @@ defmodule Argus.Rules.Layer2 do
   A load reading selector `sel` from a source, including field access, tuple extraction, pattern matching, and `Map.get/2`.
 
   """
-  relation field_load(func: func_id, load: symbol, field: symbol, var_kind: symbol, var: symbol),
-    mode: :mutable
-
+  relation field_load(func: func_id, load: symbol, field: symbol, source: source), mode: :mutable
   input field_load
 
   @doc """
@@ -879,9 +870,7 @@ defmodule Argus.Rules.Layer2 do
   input field_nil_test
 
   @doc "The field `sel` of `obj` may hold the source."
-  relation field_store(func: func_id, term: symbol, field: symbol, var_kind: symbol, var: symbol),
-    mode: :mutable
-
+  relation field_store(func: func_id, term: symbol, field: symbol, source: source), mode: :mutable
   input field_store
 
   @doc """
@@ -1173,14 +1162,8 @@ defmodule Argus.Rules.Layer2 do
   A possible target source or literal name for a call, cast, or info send. Resolves targets recorded as `dynamic` by `sync_call`.
 
   """
-  relation process_call_var(
-             id: instr_id,
-             func: func_id,
-             api_kind: symbol,
-             var_kind: symbol,
-             var: symbol
-           ),
-           mode: :mutable
+  relation process_call_var(id: instr_id, func: func_id, api_kind: symbol, source: source),
+    mode: :mutable
 
   input process_call_var
 
@@ -1188,14 +1171,8 @@ defmodule Argus.Rules.Layer2 do
   A possible source for a call, cast, or send message. Flows to the corresponding handler of the server resolved by the same site's `process_call_var` rows.
 
   """
-  relation process_message_var(
-             id: instr_id,
-             func: func_id,
-             api_kind: symbol,
-             var_kind: symbol,
-             var: symbol
-           ),
-           mode: :mutable
+  relation process_message_var(id: instr_id, func: func_id, api_kind: symbol, source: source),
+    mode: :mutable
 
   input process_message_var
 
@@ -1203,14 +1180,8 @@ defmodule Argus.Rules.Layer2 do
   A local-only process operation receiving a possible source; remote pids can raise `badarg`. Includes such BIFs passed as per-element funs to `Enum` or `:lists`. Excludes sites restricted to the branch where `node(pid)` matches the compared node; other branches and joined paths remain.
 
   """
-  relation process_probe_var(
-             id: instr_id,
-             func: func_id,
-             bif: symbol,
-             var_kind: symbol,
-             var: symbol
-           ),
-           mode: :mutable
+  relation process_probe_var(id: instr_id, func: func_id, bif: symbol, source: source),
+    mode: :mutable
 
   input process_probe_var
 
@@ -1221,14 +1192,8 @@ defmodule Argus.Rules.Layer2 do
   input process_register
 
   @doc "The call at `id` registers the source under `name` (Process.register/2, :erlang.register/2)."
-  relation process_register_var(
-             id: instr_id,
-             func: func_id,
-             name: symbol,
-             var_kind: symbol,
-             var: symbol
-           ),
-           mode: :mutable
+  relation process_register_var(id: instr_id, func: func_id, name: symbol, source: source),
+    mode: :mutable
 
   input process_register_var
 
@@ -1243,14 +1208,8 @@ defmodule Argus.Rules.Layer2 do
   A send target variable: a pid's, a literal name (`literal`), or a name no literal spells (`name`). Keyed by send site for finding anchors.
 
   """
-  relation process_send_var(
-             id: instr_id,
-             func: func_id,
-             message: symbol,
-             var_kind: symbol,
-             var: symbol
-           ),
-           mode: :mutable
+  relation process_send_var(id: instr_id, func: func_id, message: symbol, source: source),
+    mode: :mutable
 
   input process_send_var
 
@@ -1258,14 +1217,8 @@ defmodule Argus.Rules.Layer2 do
   A target source for an exit signal, monitor, link, unlink, or process stop, including supervisor termination by pid.
 
   """
-  relation process_signal_var(
-             id: instr_id,
-             func: func_id,
-             signal: symbol,
-             var_kind: symbol,
-             var: symbol
-           ),
-           mode: :mutable
+  relation process_signal_var(id: instr_id, func: func_id, signal: symbol, source: source),
+    mode: :mutable
 
   input process_signal_var
 
@@ -1403,7 +1356,7 @@ defmodule Argus.Rules.Layer2 do
   input result_tested
 
   @doc "`func` may return the source, directly or by a tail call."
-  relation return_var(func: func_id, var_kind: symbol, var: symbol), mode: :mutable
+  relation return_var(func: func_id, source: source), mode: :mutable
   input return_var
 
   @doc """
@@ -2055,21 +2008,15 @@ defmodule Argus.Rules.Layer2 do
   An ETS operation's table source, resolved to possible allocations by `clientlib/tables.dl`.
 
   """
-  relation table_use(id: instr_id, func: func_id, var_kind: symbol, var: symbol), mode: :mutable
+  relation table_use(id: instr_id, func: func_id, source: source), mode: :mutable
   input table_use
 
   @doc """
   A possible source for the task, or the term holding the tasks, a Task operation is handed, including one the library runs on each element of a list (`Enum.map(tasks, &Task.await/1)`).
 
   """
-  relation task_operation_var(
-             id: instr_id,
-             func: func_id,
-             operation: symbol,
-             var_kind: symbol,
-             var: symbol
-           ),
-           mode: :mutable
+  relation task_operation_var(id: instr_id, func: func_id, operation: symbol, source: source),
+    mode: :mutable
 
   input task_operation_var
 
@@ -2132,9 +2079,7 @@ defmodule Argus.Rules.Layer2 do
   An object's base source. Fields absent from `term_update_overwrites` retain the source's values; a cons cell's base is its tail.
 
   """
-  relation term_update_base(func: func_id, term: symbol, var_kind: symbol, var: symbol),
-    mode: :mutable
-
+  relation term_update_base(func: func_id, term: symbol, source: source), mode: :mutable
   input term_update_base
 
   @doc "The update `obj` sets `sel`, shadowing its base's field."
@@ -2297,9 +2242,7 @@ defmodule Argus.Rules.Layer2 do
   A source handed where value flow does not follow it: an argument of a library call `Argus.Extractors.TermFlow.Library` does not model (a send, `:ets.insert/2`, `Agent.update/2`, `Enum.chunk_while/4`, a call running a fun the table does not know), or of a dynamic `fun.(...)` or `apply`. What holds it may be kept, sent or dropped where no summary says.
 
   """
-  relation unmodeled_use(id: instr_id, func: func_id, var_kind: symbol, var: symbol),
-    mode: :mutable
-
+  relation unmodeled_use(id: instr_id, func: func_id, source: source), mode: :mutable
   input unmodeled_use
 
   @doc """

@@ -443,21 +443,21 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule request_tag(func: f, site: id, kind: kind, tag: tag) do
       request(id, f, kind)
-      process_message_var(id: id, func: f, api_kind: kind, var_kind: "term", var: o)
+      process_message_var(id: id, func: f, api_kind: kind, source: {:term, o})
       term_allocation(func: f, term: o, shape: "tuple", tag: tag)
       tag != ""
     end
 
     rule request_tag(func: c, site: id, kind: kind, tag: tag) do
       request(id, f, kind)
-      process_message_var(id: id, func: f, api_kind: kind, var_kind: "param", var: q)
+      process_message_var(id: id, func: f, api_kind: kind, source: {:param, q})
       call_arg_tuple(caller: c, callee: f, arg_pos: n, index: 0, source: "literal", value: tag)
       q = to_string(n)
     end
 
     rule request_tag(func: c, site: id, kind: kind, tag: tag) do
       request(id, f, kind)
-      process_message_var(id: id, func: f, api_kind: kind, var_kind: "param", var: q)
+      process_message_var(id: id, func: f, api_kind: kind, source: {:param, q})
       call_arg(caller: c, callee: f, arg_pos: n, value: tag)
       match(":.*", tag)
       q = to_string(n)
@@ -470,7 +470,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule request_tag(func: c, site: id, kind: kind, tag: "*") do
       request(id, f, kind)
-      process_message_var(id: id, func: f, api_kind: kind, var_kind: "param", var: q)
+      process_message_var(id: id, func: f, api_kind: kind, source: {:param, q})
       untold_arg(c, f, q)
     end
 
@@ -487,7 +487,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule told_request(id, f, kind) do
       request(id, f, kind)
-      process_message_var(id: id, func: f, api_kind: kind, var_kind: "term", var: o)
+      process_message_var(id: id, func: f, api_kind: kind, source: {:term, o})
       term_allocation(func: f, term: o, shape: "tuple", tag: tag)
       tag != ""
       not untold_object(id, f, kind)
@@ -495,7 +495,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule told_request(id, f, kind) do
       request(id, f, kind)
-      process_message_var(id: id, func: f, api_kind: kind, var_kind: "param", var: q)
+      process_message_var(id: id, func: f, api_kind: kind, source: {:param, q})
       not untold_param(f, q)
       not untold_object(id, f, kind)
     end
@@ -508,16 +508,16 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule untold_object(id, f, kind) do
       request(id, f, kind)
-      process_message_var(id: id, func: f, api_kind: kind, var_kind: "term", var: o)
+      process_message_var(id: id, func: f, api_kind: kind, source: {:term, o})
       term_allocation(func: f, term: o, tag: "")
     end
 
     rule untold_object(id, f, kind) do
       request(id, f, kind)
-      process_message_var(id: id, func: f, api_kind: kind, var_kind: sk)
-      sk != "term"
-      sk != "param"
-      sk != "literal"
+      process_message_var(id: id, func: f, api_kind: kind, source: s)
+      s != {:term, _}
+      s != {:param, _}
+      s != {:literal, _}
     end
 
     relation untold_param(func: func_id, pos: symbol)
@@ -525,7 +525,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule untold_param(f, q) do
       request(id, f, kind)
-      process_message_var(id: id, func: f, api_kind: kind, var_kind: "param", var: q)
+      process_message_var(id: id, func: f, api_kind: kind, source: {:param, q})
       outside_caller(f)
     end
 
@@ -537,7 +537,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule untold_arg(c, f, q) do
       request(id, f, kind)
-      process_message_var(id: id, func: f, api_kind: kind, var_kind: "param", var: q)
+      process_message_var(id: id, func: f, api_kind: kind, source: {:param, q})
       call_edge(c, f)
       not spelled_arg(c, f, q)
     end

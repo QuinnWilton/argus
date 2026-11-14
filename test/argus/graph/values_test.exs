@@ -107,6 +107,18 @@ defmodule Argus.Graph.ValuesTest do
     assert Argus.FlowLog.describe_error(reason) =~ "another salt"
   end
 
+  defmodule Plain do
+    @moduledoc "A program that declares no union: it includes none of argus's layers."
+    use Herbrand.Rules
+
+    relation edge(from: symbol, to: symbol)
+    input edge
+    relation reached(from: symbol, to: symbol)
+    output reached
+
+    rule reached(a, b), do: edge(a, b)
+  end
+
   test "a program with no union has no sidecar, and one written over a program that had one removes it",
        %{dir: dir} do
     path = write!(dir, "callees")
@@ -114,7 +126,9 @@ defmodule Argus.Graph.ValuesTest do
 
     assert {:ok, %{collision: "herbrand__collision", salt: 0, bits: 64}} = Values.read(path)
 
-    {:ok, ^path} = Argus.FlowLog.write(Herbrand.Link.trace!(Argus.Rules.Stage0), path)
+    # Not a shipped program: each includes the schema's types, and so
+    # declares a union (`source`) whether or not it holds a value.
+    {:ok, ^path} = Argus.FlowLog.write(Herbrand.Link.trace!(Plain), path)
     refute File.exists?(sidecar)
     assert Values.read(path) == :none
 
@@ -122,7 +136,101 @@ defmodule Argus.Graph.ValuesTest do
     assert {:error, {:unreadable_values, ^sidecar, :malformed}} = Values.read(path)
   end
 
-  test "the shipped tree's programs hold no union, and none has a sidecar" do
-    for {path, _content} <- Argus.Rules.tree(), do: assert(Path.extname(path) == ".dl")
+  # The programs of the shipped tree that read no relation with a column
+  # of a union type, and so hold no value.
+  @valueless ~w(
+    analyses/effects.dl analyses/exposure.dl analyses/structure.dl analyses/unsafe_input.dl
+    arguments.dl stage0.dl
+  )
+
+  # The programs that publish a relation with such a column.
+  @publishing ~w(points_to.dl points_to_field_insensitive.dl points_to_selective.dl)
+
+  test "a shipped program has a sidecar when it reads a relation that holds a source, and only then" do
+    tree = Map.new(Argus.Rules.tree())
+    {sidecars, programs} = tree |> Map.keys() |> Enum.split_with(&(Path.extname(&1) == ".values"))
+
+    assert Enum.all?(programs, &(Path.extname(&1) == ".dl"))
+
+    assert Enum.sort(programs) ==
+             Argus.Rules.entries() |> Enum.map(&Argus.Rules.path/1) |> Enum.sort()
+
+    assert Enum.sort(programs -- Enum.map(sidecars, &(Path.rootname(&1) <> ".dl"))) == @valueless
+
+    # Every program declares the one union, since every layer includes
+    # the types; a relation with a column of it is one of the schema's
+    # valued relations or one the points-to stage publishes.
+    published =
+      for stage <- Argus.Staged.stages(),
+          relation <- Argus.Staged.relations(stage),
+          {:ok, columns} = Argus.Staged.columns(relation),
+          Enum.any?(columns, &match?({_name, {:value, :source}}, &1)),
+          do: {stage, relation}
+
+    assert published == [points_to: "var_process", points_to: "var_table"]
+
+    sourced =
+      MapSet.new(
+        Enum.map(Map.keys(Argus.Schema.valued()), &Atom.to_string/1) ++
+          Enum.map(published, &elem(&1, 1))
+      )
+
+    given = MapSet.new(Argus.Values.given(Argus.Schema.types()), &Atom.to_string(&1.name))
+
+    for program <- programs do
+      path = Argus.Dl.path(program)
+      assert tree[program] =~ ".type source <: uint64"
+
+      # What the engine loads, after FlowLog prunes what no output reaches.
+      {:ok, manifest} = Argus.FlowLog.manifest(path)
+      read = MapSet.new(manifest.inputs, &Path.rootname(&1.file))
+      read_given = MapSet.intersection(read, given)
+
+      if MapSet.disjoint?(read, sourced) do
+        assert program in @valueless
+        assert Values.read(path) == :none
+        refute Map.has_key?(tree, Values.sidecar(program))
+        assert MapSet.size(read_given) == 0
+      else
+        refute program in @valueless
+        assert {:ok, plan} = Values.read(path)
+        assert tree[Values.sidecar(program)] == Values.pack(plan)
+
+        # Lowered as the facts' ids are computed, and its given values
+        # taken as checked: all of `source`.
+        assert Values.ids(plan) == Argus.Values.default_ids()
+        assert Values.checked(plan) == ["source"]
+        assert plan.bound == nil
+
+        # It is given the rows of the constructors it reads, and of no other.
+        assert plan.given |> Map.keys() |> MapSet.new() == read_given
+        assert MapSet.size(read_given) > 0
+
+        for {relation, {type, constructor, _columns}} <- plan.given do
+          assert type == "source"
+          assert relation == "source__#{constructor}__given"
+        end
+
+        # A solve's answer holds a value only where the program publishes
+        # one: the points-to stage's two relations.
+        valued =
+          for {name, {_relation, columns}} <- plan.outputs,
+              Enum.any?(columns, &(&1 != :text)),
+              do: {name, columns}
+
+        if program in @publishing do
+          assert Enum.sort(valued) == [
+                   {"var_process", [:text, {:value, "source"}, :text]},
+                   {"var_table", [:text, {:value, "source"}, :text]}
+                 ]
+
+          assert Map.keys(plan.types) == ["source"]
+          assert MapSet.size(read_given) == MapSet.size(given)
+        else
+          assert valued == []
+          assert plan.types == %{}
+        end
+      end
+    end
   end
 end

@@ -20,4 +20,23 @@ defmodule Argus.Rules.Types do
 
   # A BEAM label's number within its function; 0 conventionally means none.
   type label :: subtype(number)
+
+  # Where a value comes from, as seen inside one function: its own parameter, the
+  # result of a call it makes, the reply to a call it sends, a field it loads, a
+  # term it builds, a process or a table it allocates, a name or a literal it
+  # spells, a key of the process dictionary, the process running it, or a call
+  # that may answer a pid of another node.
+  type source ::
+         param(pos: symbol)
+         | result(call: instr_id)
+         | reply(call: instr_id)
+         | load(load: symbol)
+         | term(term: symbol)
+         | process(process: symbol)
+         | table(table: symbol)
+         | name(name: symbol)
+         | literal(value: symbol)
+         | dictionary(key: symbol)
+         | self()
+         | remote(site: instr_id)
 end

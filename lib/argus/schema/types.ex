@@ -8,12 +8,39 @@ defmodule Argus.Schema.Types do
   rows beside it (`Argus.Values`). `mix argus.gen.rules` declares each
   in `Argus.Rules.Types`, where the rules read it by pattern.
 
-  No fact relation is declared with one yet, so there is none: the
-  first is the step of the structured-names migration that types a
-  column.
+  `source` is the first: where a value comes from inside one function,
+  which term-flow's relations (`Argus.Schema.Processes`) hold in one
+  column and the points-to stage follows.
   """
 
   @doc "The types, in the order `Argus.Schema.types/0` lists them."
   @spec types() :: [Argus.Values.type()]
-  def types, do: Argus.Schema.Reads.record("types #{__MODULE__}", [])
+  def types do
+    Argus.Schema.Reads.record("types #{__MODULE__}", [
+      %{
+        name: :source,
+        doc: """
+        Where a value comes from, as seen inside one function: its own parameter, the
+        result of a call it makes, the reply to a call it sends, a field it loads, a
+        term it builds, a process or a table it allocates, a name or a literal it
+        spells, a key of the process dictionary, the process running it, or a call
+        that may answer a pid of another node.
+        """,
+        constructors: [
+          %{name: :param, fields: [pos: :symbol]},
+          %{name: :result, fields: [call: :instr_id]},
+          %{name: :reply, fields: [call: :instr_id]},
+          %{name: :load, fields: [load: :symbol]},
+          %{name: :term, fields: [term: :symbol]},
+          %{name: :process, fields: [process: :symbol]},
+          %{name: :table, fields: [table: :symbol]},
+          %{name: :name, fields: [name: :symbol]},
+          %{name: :literal, fields: [value: :symbol]},
+          %{name: :dictionary, fields: [key: :symbol]},
+          %{name: :self, fields: []},
+          %{name: :remote, fields: [site: :instr_id]}
+        ]
+      }
+    ])
+  end
 end

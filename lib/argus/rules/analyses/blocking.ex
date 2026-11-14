@@ -1054,7 +1054,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule starts_an_instance(m, id) do
     process_start(id: id, func: f, process: p, kind: "server", runs: m)
     creating_operation(id: id, func: f, api: "start_via")
-    not process_register_var(id: id, func: f, var: p)
+    not process_register_var(id: id, func: f, source: {:process, p})
   end
 
   @doc "The server starts that take no name."

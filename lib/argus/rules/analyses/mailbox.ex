@@ -151,12 +151,12 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule handed_toward(func: w, pos: wp, to: a, to_pos: p) do
     timer_arm(func: a, target: "self", message: "param")
     returns_call(w, a)
-    call_arg_var(caller: w, callee: a, arg_pos: p, via: "call", var_kind: "param", var: wp)
+    call_arg_var(caller: w, callee: a, arg_pos: p, via: "call", source: {:param, wp})
   end
 
   rule handed_toward(func: w, pos: wp, to: a, to_pos: p) do
     returns_call(w, x)
-    call_arg_var(caller: w, callee: x, arg_pos: xp, via: "call", var_kind: "param", var: wp)
+    call_arg_var(caller: w, callee: x, arg_pos: xp, via: "call", source: {:param, wp})
     handed_toward(func: x, pos: xp, to: a, to_pos: p)
   end
 
@@ -2028,8 +2028,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule names_other_server(id) do
     call_tag(id: id, caller: f, kind: kind)
-    process_call_var(id: id, func: f, api_kind: kind, var_kind: sk, var: n)
-    (sk = "name") or (sk = "literal")
+    process_call_var(id: id, func: f, api_kind: kind, source: s)
+    (s = {:name, n}) or (s = {:literal, n})
     function_def(func: f, mod: mod)
     n != mod
     not named_process(mod, n)
@@ -3586,7 +3586,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation self_arm(site: instr_id, func: func_id, literal: symbol), inline: true
 
   rule self_arm(b, g, lit), do: armed_literal(site: b, func: g, target: "self", message: lit)
-  rule self_arm(b, g, lit), do: process_send_var(id: b, func: g, message: lit, var_kind: "self")
+  rule self_arm(b, g, lit), do: process_send_var(id: b, func: g, message: lit, source: {:self})
 
   # Follow same-module, same-process callback work without re-entering handle_info
   # wholesale. Calls forwarding the loop's literal message are checked separately as

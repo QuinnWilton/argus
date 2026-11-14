@@ -1294,7 +1294,7 @@ defmodule Argus.Rules.Analyses.Failure do
   # A target a local helper returns: what that helper builds.
   rule site_scope(site, "what " <> g <> " returns") do
     call_result(id: site, func: f, raises: "exit", target: "")
-    process_call_var(id: site, func: f, var_kind: "result", var: r)
+    process_call_var(id: site, func: f, source: {:result, r})
     local_call(id: r, caller: f, target: g)
   end
 

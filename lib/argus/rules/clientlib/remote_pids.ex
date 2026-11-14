@@ -42,32 +42,32 @@ defmodule Argus.Rules.Clientlib.RemotePids do
 
   rule remote_origin(f, "syn resolve_registry_conflict/4", "resolver"), do: syn_resolver(f)
 
-  @doc "`func`'s variable (var_kind, var) may be another node's pid, from `origin`."
-  relation remote_value(func: func_id, var_kind: symbol, var: symbol, origin: symbol)
+  @doc "`func`'s variable `source` may be another node's pid, from `origin`."
+  relation remote_value(func: func_id, source: source, origin: symbol)
 
-  rule remote_value(func: f, var_kind: "remote", var: s, origin: s) do
+  rule remote_value(func: f, source: {:remote, s}, origin: s) do
     process_remote_var(id: s, func: f)
   end
 
   # A parameter the runtime fills with one: a resolver's pids, the
   # element a fun is run on (call_arg_var's `resolver` and `element` rows).
-  rule remote_value(func: g, var_kind: "param", var: k, origin: o) do
-    call_arg_var(callee: g, arg_pos: k, via: via, var_kind: "remote", var: o)
+  rule remote_value(func: g, source: {:param, k}, origin: o) do
+    call_arg_var(callee: g, arg_pos: k, via: via, source: {:remote, o})
     via != "call"
   end
 
-  rule remote_value(func: f, var_kind: "load", var: l, origin: f) do
+  rule remote_value(func: f, source: {:load, l}, origin: f) do
     syn_resolver(f)
-    field_load(func: f, load: l, field: "{0}", var_kind: "param", var: "2")
+    field_load(func: f, load: l, field: "{0}", source: {:param, "2"})
   end
 
-  rule remote_value(func: f, var_kind: "load", var: l, origin: f) do
+  rule remote_value(func: f, source: {:load, l}, origin: f) do
     syn_resolver(f)
-    field_load(func: f, load: l, field: "{0}", var_kind: "param", var: "3")
+    field_load(func: f, load: l, field: "{0}", source: {:param, "3"})
   end
 
   # A callee's result: what the callee returns.
-  rule remote_value(func: f, var_kind: "result", var: c, origin: o) do
+  rule remote_value(func: f, source: {:result, c}, origin: o) do
     call_result_var(c, f, g)
     returns_remote(g, o)
   end
@@ -75,8 +75,8 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   relation returns_remote(func: func_id, origin: symbol)
 
   rule returns_remote(g, o) do
-    return_var(g, sk, s)
-    remote_value(func: g, var_kind: sk, var: s, origin: o)
+    return_var(g, s)
+    remote_value(func: g, source: s, origin: o)
   end
 
   @doc """
@@ -85,22 +85,22 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   """
   relation probes_param(func: func_id, pos: symbol, site: instr_id)
 
-  rule probes_param(g, k, id), do: process_probe_var(id: id, func: g, var_kind: "param", var: k)
+  rule probes_param(g, k, id), do: process_probe_var(id: id, func: g, source: {:param, k})
 
   rule probes_param(f, j, id) do
-    call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", var_kind: "param", var: j)
+    call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", source: {:param, j})
     probes_param(g, k, id)
   end
 
   relation probes_field(func: func_id, pos: symbol, field: symbol, site: instr_id)
 
   rule probes_field(func: g, pos: k, field: sel, site: id) do
-    process_probe_var(id: id, func: g, var_kind: "load", var: l)
-    field_load(func: g, load: l, field: sel, var_kind: "param", var: k)
+    process_probe_var(id: id, func: g, source: {:load, l})
+    field_load(func: g, load: l, field: sel, source: {:param, k})
   end
 
   rule probes_field(func: f, pos: j, field: sel, site: id) do
-    call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", var_kind: "param", var: j)
+    call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", source: {:param, j})
     probes_field(func: g, pos: k, field: sel, site: id)
   end
 
@@ -111,20 +111,20 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   relation remote_probe(func: func_id, anchor: instr_id, site: instr_id, origin: symbol)
 
   rule remote_probe(func: f, anchor: id, site: id, origin: o) do
-    process_probe_var(id: id, func: f, var_kind: sk, var: s)
-    remote_value(func: f, var_kind: sk, var: s, origin: o)
+    process_probe_var(id: id, func: f, source: s)
+    remote_value(func: f, source: s, origin: o)
   end
 
   rule remote_probe(func: f, anchor: a, site: id, origin: o) do
-    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", var_kind: sk, var: s)
+    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", source: s)
     probes_param(g, k, id)
-    remote_value(func: f, var_kind: sk, var: s, origin: o)
+    remote_value(func: f, source: s, origin: o)
   end
 
   rule remote_probe(func: f, anchor: a, site: id, origin: o) do
-    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", var_kind: "term", var: t)
+    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", source: {:term, t})
     probes_field(func: g, pos: k, field: sel, site: id)
-    field_store(func: f, term: t, field: sel, var_kind: sk, var: s)
-    remote_value(func: f, var_kind: sk, var: s, origin: o)
+    field_store(func: f, term: t, field: sel, source: s)
+    remote_value(func: f, source: s, origin: o)
   end
 end

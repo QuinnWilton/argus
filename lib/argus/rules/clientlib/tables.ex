@@ -220,8 +220,8 @@ defmodule Argus.Rules.Clientlib.Tables do
   # Points-to table identities for an operand. Field-insensitive results of a selective stage are
   # supersets, so they cannot establish a specific table identity.
   rule known_table(id, k, t) do
-    table_use(id: id, func: f, var_kind: sk, var: s)
-    var_table(func: f, var_kind: sk, var: s, table: x)
+    table_use(id: id, func: f, source: s)
+    var_table(func: f, source: s, table: x)
     not approximated_table(x)
     table_allocation(id: n, table: x)
     site_table(n, k, t)

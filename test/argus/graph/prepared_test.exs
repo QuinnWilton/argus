@@ -66,8 +66,7 @@ defmodule Argus.Graph.PreparedTest do
 
         producers = [Argus.Extractors.ETS, Argus.Extractors.Reply]
 
-        {:ok, fresh} =
-          Argus.Pipeline.extract_module(beam, producers: producers, trace_imprecision: true)
+        {:ok, fresh} = Argus.Pipeline.extract_module(beam, fresh_opts(producers))
 
         for producer <- producers do
           {:ok, actual} = Runtime.query(db, :extraction_producer, {module, producer})
@@ -113,11 +112,7 @@ defmodule Argus.Graph.PreparedTest do
         [{first, first_beam}, {second, second_beam}] = Enum.sort(beams)
         producers = Extraction.extractors()
 
-        {:ok, fresh} =
-          Argus.Pipeline.extract_module(first_beam,
-            producers: producers,
-            trace_imprecision: true
-          )
+        {:ok, fresh} = Argus.Pipeline.extract_module(first_beam, fresh_opts(producers))
 
         for {producer, index} <- Enum.with_index(producers) do
           # Alternate tracked module queries with an external base restore.
@@ -137,6 +132,14 @@ defmodule Argus.Graph.PreparedTest do
         Session.close(session)
       end
     end)
+  end
+
+  # A producer run as the graph runs it: a value it hands written as its
+  # id, with the session's salt and width (none set here, so the
+  # default), and its constructor's given row among the producer's own.
+  defp fresh_opts(producers) do
+    {salt, bits} = Argus.Values.default_ids()
+    [producers: producers, trace_imprecision: true, values: [salt: salt, bits: bits]]
   end
 
   defp rows(facts) do

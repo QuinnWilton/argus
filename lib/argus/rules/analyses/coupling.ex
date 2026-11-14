@@ -534,7 +534,7 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   rule cached_field(mod, name, field) do
     caches_pid(mod, init, name)
-    field_store(func: init, field: field, var_kind: "name", var: name)
+    field_store(func: init, field: field, source: {:name, name})
   end
 
   @doc """
@@ -551,15 +551,15 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   rule targets_cached_field(mod: mod, handler: h, anchor: a, site: site, name: name) do
     pid_target(func: h, anchor: a, site: site)
-    pid_use(id: site, func: h, var_kind: "load", var: ld)
+    pid_use(id: site, func: h, source: {:load, ld})
     field_load(func: h, load: ld, field: field)
     cached_field(mod, name, field)
   end
 
   rule targets_cached_field(mod: mod, handler: h, anchor: a, site: site, name: name) do
     pid_target(func: h, anchor: a, site: site)
-    pid_use(id: site, func: g, var_kind: "param", var: k)
-    call_arg_var(id: a, caller: h, callee: g, arg_pos: k, via: "call", var_kind: "load", var: ld)
+    pid_use(id: site, func: g, source: {:param, k})
+    call_arg_var(id: a, caller: h, callee: g, arg_pos: k, via: "call", source: {:load, ld})
     field_load(func: h, load: ld, field: field)
     cached_field(mod, name, field)
   end

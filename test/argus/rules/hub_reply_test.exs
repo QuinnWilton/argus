@@ -48,7 +48,7 @@ defmodule Argus.Rules.HubReplyTest do
     relation reply_holds(func: symbol, call: symbol, reach: symbol, object: symbol)
 
     rule reply_holds(func: f, call: id, reach: t, object: x) do
-      field_insensitive_points_to(func: f, var_kind: "reply", var: id, reach: {t, _}, object: x)
+      field_insensitive_points_to(func: f, source: {:reply, id}, reach: {t, _}, object: x)
     end
 
     output reply_holds

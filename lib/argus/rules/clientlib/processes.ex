@@ -50,7 +50,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule start_term(t, b) do
     process_start(id: t, process: b)
     term_allocation(term: t, shape: "tuple", tag: ":ok", arity: "2")
-    field_store(term: t, field: "{1}", var_kind: "process", var: b)
+    field_store(term: t, field: "{1}", source: {:process, b})
   end
 
   @doc """
@@ -88,17 +88,17 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule fresh_return(g, o), do: outside_object(g, o)
 
   rule fresh_return(g, t) do
-    return_var(g, "term", t)
+    return_var(g, {:term, t})
     start_term(term: t)
   end
 
   rule fresh_return(g, b) do
-    return_var(g, "process", b)
+    return_var(g, {:process, b})
     process_start(func: g, process: b)
   end
 
   rule fresh_return(g, x) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     fresh_return(h, x)
   end
@@ -114,7 +114,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule kept_fresh(c, f, x) do
     call_result_var(c, f, g)
     fresh_return(g, x)
-    not return_var(f, "result", c)
+    not return_var(f, {:result, c})
   end
 
   # instance.
@@ -173,7 +173,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   relation field_points_to(term: symbol, field: symbol, object: symbol)
 
   @doc "A source, as seen from inside `func`, may point to `x`."
-  relation var_points_to(func: symbol, var_kind: symbol, var: symbol, object: symbol)
+  relation var_points_to(func: symbol, source: source, object: symbol)
 
   @doc """
   The names each function reads, so the rules resolving them are bound by
@@ -185,66 +185,61 @@ defmodule Argus.Rules.Clientlib.Processes do
   value-flow.md), and a name inside one goes unread. One that names no
   process points to none.
   """
-  relation reads_name(func: func_id, var_kind: symbol, name: symbol)
+  relation reads_name(func: func_id, source: source, name: symbol)
 
-  rule reads_name(f, sk, n) do
-    call_arg_var(caller: f, var_kind: sk, var: n)
-    name_kind(sk)
+  rule reads_name(f, s, n) do
+    call_arg_var(caller: f, source: s)
+    (s = {:name, n}) or (s = {:literal, n})
   end
 
-  rule reads_name(f, sk, n) do
-    return_var(f, sk, n)
-    name_kind(sk)
+  rule reads_name(f, s, n) do
+    return_var(f, s)
+    (s = {:name, n}) or (s = {:literal, n})
   end
 
-  rule reads_name(f, sk, n) do
-    process_call_var(func: f, var_kind: sk, var: n)
-    name_kind(sk)
+  rule reads_name(f, s, n) do
+    process_call_var(func: f, source: s)
+    (s = {:name, n}) or (s = {:literal, n})
   end
 
-  rule reads_name(f, sk, n) do
-    process_message_var(func: f, var_kind: sk, var: n)
-    name_kind(sk)
+  rule reads_name(f, s, n) do
+    process_message_var(func: f, source: s)
+    (s = {:name, n}) or (s = {:literal, n})
   end
 
-  rule reads_name(f, sk, n) do
-    process_register_var(func: f, var_kind: sk, var: n)
-    name_kind(sk)
+  rule reads_name(f, s, n) do
+    process_register_var(func: f, source: s)
+    (s = {:name, n}) or (s = {:literal, n})
   end
 
-  rule reads_name(f, sk, n) do
-    field_store(func: f, var_kind: sk, var: n)
-    name_kind(sk)
+  rule reads_name(f, s, n) do
+    field_store(func: f, source: s)
+    (s = {:name, n}) or (s = {:literal, n})
   end
 
-  rule reads_name(f, sk, n) do
-    term_update_base(func: f, var_kind: sk, var: n)
-    name_kind(sk)
+  rule reads_name(f, s, n) do
+    term_update_base(func: f, source: s)
+    (s = {:name, n}) or (s = {:literal, n})
   end
 
-  rule reads_name(f, sk, n) do
-    process_signal_var(func: f, var_kind: sk, var: n)
-    name_kind(sk)
+  rule reads_name(f, s, n) do
+    process_signal_var(func: f, source: s)
+    (s = {:name, n}) or (s = {:literal, n})
   end
 
-  rule reads_name(f, sk, n) do
-    task_operation_var(func: f, var_kind: sk, var: n)
-    name_kind(sk)
+  rule reads_name(f, s, n) do
+    task_operation_var(func: f, source: s)
+    (s = {:name, n}) or (s = {:literal, n})
   end
 
-  rule reads_name(f, sk, n) do
-    dictionary_put(func: f, var_kind: sk, var: n)
-    name_kind(sk)
+  rule reads_name(f, s, n) do
+    dictionary_put(func: f, source: s)
+    (s = {:name, n}) or (s = {:literal, n})
   end
 
-  rule reads_name(f, "name", n), do: unmodeled_use(func: f, var_kind: "name", var: n)
+  rule reads_name(f, {:name, n}, n), do: unmodeled_use(func: f, source: {:name, n})
 
-  @doc "The variable kinds a registered name may be read as."
-  relation name_kind(var_kind: symbol)
-
-  facts name_kind: [{"name"}, {"literal"}]
-
-  rule var_points_to(func: f, var_kind: "process", var: p, object: p) do
+  rule var_points_to(func: f, source: {:process, p}, object: p) do
     process_start(func: f, process: p)
     not hub_object(p)
   end
@@ -252,7 +247,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   # Follow only terms containing a process or table object, directly or through another
   # term. Every field_points_to row points to such an object or term, so it also proves
   # that its containing term is relevant.
-  rule var_points_to(func: f, var_kind: "term", var: o, object: o) do
+  rule var_points_to(func: f, source: {:term, o}, object: o) do
     term_allocation(func: f, term: o)
     holds_object(o)
   end
@@ -261,10 +256,10 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   rule holds_object(o), do: field_points_to(term: o)
 
-  rule var_points_to(func: f, var_kind: "param", var: k, object: x), do: param_points_to(f, k, x)
+  rule var_points_to(func: f, source: {:param, k}, object: x), do: param_points_to(f, k, x)
   # A callee's result; a factory's fresh value, and a term the callee builds, are
   # renamed where they are kept.
-  rule var_points_to(func: f, var_kind: "result", var: c, object: x) do
+  rule var_points_to(func: f, source: {:result, c}, object: x) do
     call_result_var(c, f, g)
     return_points_to(g, x)
     not fresh_return(g, x)
@@ -273,18 +268,18 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # A callee that hands its parameter back returns, at this call, what
   # this call passed it (see "Returns" below).
-  rule var_points_to(func: f, var_kind: "result", var: c, object: x) do
+  rule var_points_to(func: f, source: {:result, c}, object: x) do
     call_result_var(c, f, g)
     passes(g, j)
-    call_arg_var(id: c, caller: f, callee: g, arg_pos: j, via: "call", var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: x)
+    call_arg_var(id: c, caller: f, callee: g, arg_pos: j, via: "call", source: s)
+    var_points_to(func: f, source: s, object: x)
     not fresh_return(g, x)
   end
 
-  rule var_points_to(func: f, var_kind: "result", var: c, object: x) do
+  rule var_points_to(func: f, source: {:result, c}, object: x) do
     call_result_var(c, f, g)
     fresh_return(g, x)
-    return_var(f, "result", c)
+    return_var(f, {:result, c})
     not hub_object(x)
   end
 
@@ -292,14 +287,14 @@ defmodule Argus.Rules.Clientlib.Processes do
   # fun answers, its parameters included: they are the elements and accumulator this call
   # hands it, and captures, both entries of the fun (returns_all), not a caller's
   # arguments to resolve per call.
-  rule var_points_to(func: f, var_kind: "result", var: c, object: x) do
+  rule var_points_to(func: f, source: {:result, c}, object: x) do
     element_fun(id: c, caller: f, fun: g)
     call_result_var(c, f, g)
     returns_all(g, x)
     not fresh_return(g, x)
   end
 
-  rule var_points_to(func: f, var_kind: "result", var: c, object: i) do
+  rule var_points_to(func: f, source: {:result, c}, object: i) do
     kept_fresh(c, f, x)
     process_start(process: x)
     kept_instance(c, i)
@@ -309,7 +304,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   # A kept `{:ok, pid}` is a term only while it holds its instance: one the
   # selective stage resolves field-insensitively (hub_objects.dl) is left to
   # that pass, as the field below is.
-  rule var_points_to(func: f, var_kind: "result", var: c, object: r) do
+  rule var_points_to(func: f, source: {:result, c}, object: r) do
     kept_fresh(c, f, x)
     start_term(term: x)
     kept_result(c, r)
@@ -317,31 +312,31 @@ defmodule Argus.Rules.Clientlib.Processes do
     not hub_object(i)
   end
 
-  rule var_points_to(func: f, var_kind: "result", var: c, object: i) do
+  rule var_points_to(func: f, source: {:result, c}, object: i) do
     built_call(call: c, func: f, inst: i)
     holds_object(i)
   end
 
-  rule var_points_to(func: f, var_kind: sk, var: n, object: p) do
-    reads_name(f, sk, n)
+  rule var_points_to(func: f, source: s, object: p) do
+    reads_name(f, s, n)
     named_pid(n, p)
     not hub_object(p)
   end
 
-  rule var_points_to(func: f, var_kind: "dictionary", var: k, object: x) do
-    dictionary_read(func: f, key: k, putter: g, var_kind: sk, var: s)
-    var_points_to(func: g, var_kind: sk, var: s, object: x)
+  rule var_points_to(func: f, source: {:dictionary, k}, object: x) do
+    dictionary_read(func: f, key: k, putter: g, source: s)
+    var_points_to(func: g, source: s, object: x)
   end
 
   # A helper returning a dictionary entry returns the value held by the caller's process
   # at that call.
-  rule var_points_to(func: f, var_kind: "result", var: c, object: x) do
+  rule var_points_to(func: f, source: {:result, c}, object: x) do
     call_result_var(c, f, g)
     returns_key(g, k)
-    var_points_to(func: f, var_kind: "dictionary", var: k, object: x)
+    var_points_to(func: f, source: {:dictionary, k}, object: x)
   end
 
-  rule var_points_to(func: f, var_kind: "self", var: "self", object: p) do
+  rule var_points_to(func: f, source: {:self}, object: p) do
     self_pid(f, p)
     not hub_object(p)
   end
@@ -349,14 +344,14 @@ defmodule Argus.Rules.Clientlib.Processes do
   # ETS tables are allocated objects named "table <site>". They are neither processes nor
   # field-bearing terms. tables.dl uses these identities to track tables allocated by
   # :ets.new/2.
-  rule var_points_to(func: f, var_kind: "table", var: t, object: t) do
+  rule var_points_to(func: f, source: {:table, t}, object: t) do
     table_allocation(func: f, table: t)
     not hub_object(t)
   end
 
   # GenServer.call may return the reply field of any {:reply, reply, state} from the
   # server's handle_call/3, without filtering by request clause.
-  rule var_points_to(func: f, var_kind: "reply", var: id, object: x) do
+  rule var_points_to(func: f, source: {:reply, id}, object: x) do
     message_target(id: id, func: f, api_kind: "call", process: p)
     server_process(p, m)
     callback_function(m, "handle_call", h)
@@ -366,7 +361,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   # A load reads a field of whatever its base points to.
-  rule var_points_to(func: f, var_kind: "load", var: l, object: x) do
+  rule var_points_to(func: f, source: {:load, l}, object: x) do
     load_base(func: f, load: l, field: sel, term: o)
     reads_field(o, sel, x)
   end
@@ -378,8 +373,8 @@ defmodule Argus.Rules.Clientlib.Processes do
   relation load_base(func: func_id, load: symbol, field: symbol, term: symbol)
 
   rule load_base(func: f, load: l, field: sel, term: o) do
-    field_load(func: f, load: l, field: sel, var_kind: bk, var: bs)
-    var_points_to(func: f, var_kind: bk, var: bs, object: o)
+    field_load(func: f, load: l, field: sel, source: bs)
+    var_points_to(func: f, source: bs, object: o)
     not shaped_load(l)
   end
 
@@ -390,9 +385,9 @@ defmodule Argus.Rules.Clientlib.Processes do
   # holds there, and a cycle through them can join every term's fields
   # (Phoenix LiveView's full stage held 566,000 field rows; 125,000 so).
   rule load_base(func: f, load: l, field: sel, term: o) do
-    field_load(func: f, load: l, field: sel, var_kind: bk, var: bs)
+    field_load(func: f, load: l, field: sel, source: bs)
     field_load_match(l, tag, n)
-    var_points_to(func: f, var_kind: bk, var: bs, object: o)
+    var_points_to(func: f, source: bs, object: o)
     fits_match(o, tag, n)
   end
 
@@ -426,8 +421,8 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   rule field_read(o, sel) do
     targets_field(func: g, field: sel)
-    call_arg_var(caller: f, callee: g, via: "call", var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: o)
+    call_arg_var(caller: f, callee: g, via: "call", source: s)
+    var_points_to(func: f, source: s, object: o)
   end
 
   rule reads_field(o, sel, x) do
@@ -476,10 +471,10 @@ defmodule Argus.Rules.Clientlib.Processes do
   relation keyed_pair_load(func: func_id, load: symbol, map: symbol, field: symbol)
 
   rule keyed_pair_load(func: f, load: l, map: o, field: tag) do
-    field_load(func: f, load: l, field: "{1}", var_kind: bk, var: bs)
+    field_load(func: f, load: l, field: "{1}", source: bs)
     field_load_match(l, tag, "2")
     tag != ""
-    var_points_to(func: f, var_kind: bk, var: bs, object: p)
+    var_points_to(func: f, source: bs, object: p)
     pair_map(p, o)
   end
 
@@ -491,19 +486,19 @@ defmodule Argus.Rules.Clientlib.Processes do
     term_shape(term: o, kind: "map")
   end
 
-  rule var_points_to(func: f, var_kind: "load", var: l, object: x) do
+  rule var_points_to(func: f, source: {:load, l}, object: x) do
     keyed_pair_load(func: f, load: l, map: o, field: sel)
     field_points_to(o, sel, x)
   end
 
-  rule var_points_to(func: f, var_kind: "load", var: l, object: x) do
+  rule var_points_to(func: f, source: {:load, l}, object: x) do
     keyed_pair_load(func: f, load: l, map: o)
     field_points_to(o, "*", x)
   end
 
   rule field_points_to(o, sel, x) do
-    field_store(func: f, term: o, field: sel, var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: x)
+    field_store(func: f, term: o, field: sel, source: s)
+    var_points_to(func: f, source: s, object: x)
   end
 
   # A kept `{:ok, pid}` holds its own instance.
@@ -570,8 +565,8 @@ defmodule Argus.Rules.Clientlib.Processes do
   relation update_base(term: symbol, base: symbol)
 
   rule update_base(o, b) do
-    term_update_base(func: f, term: o, var_kind: bk, var: bs)
-    var_points_to(func: f, var_kind: bk, var: bs, object: b)
+    term_update_base(func: f, term: o, source: bs)
+    var_points_to(func: f, source: bs, object: b)
     term_allocation(func: f, term: o, shape: kind)
     term_kind(b, kind)
   end
@@ -606,7 +601,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   relation built_return(func: func_id, term: symbol)
 
   rule built_return(g, o) do
-    return_var(g, "term", o)
+    return_var(g, {:term, o})
     not start_term(term: o)
     not process_start(id: o)
   end
@@ -615,7 +610,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   # term: the library hands the fun nothing a call site of this function
   # passed, so an instance per call would hold nothing.
   rule built_return(g, o) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     not element_fun(id: c, caller: g, fun: h)
     built_return(h, o)
@@ -632,40 +627,39 @@ defmodule Argus.Rules.Clientlib.Processes do
              term: symbol,
              field: symbol,
              home: func_id,
-             var_kind: symbol,
-             var: symbol
+             source: source
            )
 
   rule built_param(func: g, term: o, field: sel, pos: j) do
     built_return(g, o)
-    field_store(func: g, term: o, field: sel, var_kind: "param", var: j)
+    field_store(func: g, term: o, field: sel, source: {:param, j})
   end
 
   rule built_param(func: g, term: o, field: sel, pos: j) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     built_param(func: h, term: o, field: sel, pos: i)
-    call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", var_kind: "param", var: j)
+    call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", source: {:param, j})
   end
 
-  rule built_local(func: g, term: o, field: sel, home: g, var_kind: sk, var: s) do
+  rule built_local(func: g, term: o, field: sel, home: g, source: s) do
     built_return(g, o)
-    field_store(func: g, term: o, field: sel, var_kind: sk, var: s)
-    sk != "param"
+    field_store(func: g, term: o, field: sel, source: s)
+    s != {:param, _}
   end
 
-  rule built_local(func: g, term: o, field: sel, home: g, var_kind: sk, var: s) do
-    return_var(g, "result", c)
+  rule built_local(func: g, term: o, field: sel, home: g, source: s) do
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     built_param(func: h, term: o, field: sel, pos: i)
-    call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", var_kind: sk, var: s)
-    sk != "param"
+    call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", source: s)
+    s != {:param, _}
   end
 
-  rule built_local(func: g, term: o, field: sel, home: home, var_kind: sk, var: s) do
-    return_var(g, "result", c)
+  rule built_local(func: g, term: o, field: sel, home: home, source: s) do
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
-    built_local(func: h, term: o, field: sel, home: home, var_kind: sk, var: s)
+    built_local(func: h, term: o, field: sel, home: home, source: s)
   end
 
   @doc """
@@ -678,40 +672,39 @@ defmodule Argus.Rules.Clientlib.Processes do
              func: func_id,
              term: symbol,
              home: func_id,
-             var_kind: symbol,
-             var: symbol
+             source: source
            )
 
   rule built_base_param(g, o, j) do
     built_return(g, o)
-    term_update_base(func: g, term: o, var_kind: "param", var: j)
+    term_update_base(func: g, term: o, source: {:param, j})
   end
 
   rule built_base_param(g, o, j) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     built_base_param(h, o, i)
-    call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", var_kind: "param", var: j)
+    call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", source: {:param, j})
   end
 
-  rule built_base_local(func: g, term: o, home: g, var_kind: sk, var: s) do
+  rule built_base_local(func: g, term: o, home: g, source: s) do
     built_return(g, o)
-    term_update_base(func: g, term: o, var_kind: sk, var: s)
-    sk != "param"
+    term_update_base(func: g, term: o, source: s)
+    s != {:param, _}
   end
 
-  rule built_base_local(func: g, term: o, home: g, var_kind: sk, var: s) do
-    return_var(g, "result", c)
+  rule built_base_local(func: g, term: o, home: g, source: s) do
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     built_base_param(h, o, i)
-    call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", var_kind: sk, var: s)
-    sk != "param"
+    call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", source: s)
+    s != {:param, _}
   end
 
-  rule built_base_local(func: g, term: o, home: home, var_kind: sk, var: s) do
-    return_var(g, "result", c)
+  rule built_base_local(func: g, term: o, home: home, source: s) do
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
-    built_base_local(func: h, term: o, home: home, var_kind: sk, var: s)
+    built_base_local(func: h, term: o, home: home, source: s)
   end
 
   @doc """
@@ -725,7 +718,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule built_call(call: c, func: f, callee: g, term: o, inst: "built " <> c <> " " <> o) do
     call_result_var(c, f, g)
     built_return(g, o)
-    not return_var(f, "result", c)
+    not return_var(f, {:result, c})
     not element_fun(id: c, caller: f, fun: g)
   end
 
@@ -736,14 +729,14 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule field_points_to(i, sel, x) do
     built_call(call: c, func: f, callee: g, term: o, inst: i)
     built_param(func: g, term: o, field: sel, pos: j)
-    call_arg_var(id: c, caller: f, callee: g, arg_pos: j, via: "call", var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: x)
+    call_arg_var(id: c, caller: f, callee: g, arg_pos: j, via: "call", source: s)
+    var_points_to(func: f, source: s, object: x)
   end
 
   rule field_points_to(i, sel, x) do
     built_call(callee: g, term: o, inst: i)
-    built_local(func: g, term: o, field: sel, home: h, var_kind: sk, var: s)
-    var_points_to(func: h, var_kind: sk, var: s, object: x)
+    built_local(func: g, term: o, field: sel, home: h, source: s)
+    var_points_to(func: h, source: s, object: x)
   end
 
   @doc """
@@ -755,16 +748,16 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule built_base(i, o, b) do
     built_call(call: c, func: f, callee: g, term: o, inst: i)
     built_base_param(g, o, j)
-    call_arg_var(id: c, caller: f, callee: g, arg_pos: j, via: "call", var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: b)
+    call_arg_var(id: c, caller: f, callee: g, arg_pos: j, via: "call", source: s)
+    var_points_to(func: f, source: s, object: b)
     term_allocation(func: g, term: o, shape: kind)
     term_kind(b, kind)
   end
 
   rule built_base(i, o, b) do
     built_call(callee: g, term: o, inst: i)
-    built_base_local(func: g, term: o, home: h, var_kind: sk, var: s)
-    var_points_to(func: h, var_kind: sk, var: s, object: b)
+    built_base_local(func: g, term: o, home: h, source: s)
+    var_points_to(func: h, source: s, object: b)
     term_allocation(func: g, term: o, shape: kind)
     term_kind(b, kind)
   end
@@ -800,15 +793,15 @@ defmodule Argus.Rules.Clientlib.Processes do
   # argument. `return_points_to` contains other values. Split forwarded callee results the
   # same way to avoid mixing one caller's argument into every other's result.
   rule return_points_to(g, x) do
-    return_var(g, k, s)
-    k != "param"
-    k != "result"
-    k != "dictionary"
-    var_points_to(func: g, var_kind: k, var: s, object: x)
+    return_var(g, s)
+    s != {:param, _}
+    s != {:result, _}
+    s != {:dictionary, _}
+    var_points_to(func: g, source: s, object: x)
   end
 
   rule return_points_to(g, x) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     return_points_to(h, x)
   end
@@ -816,32 +809,32 @@ defmodule Argus.Rules.Clientlib.Processes do
   # Returning what a library call running a fun answers returns what that call resolves
   # to here, the fun's parameters included (var_points_to above).
   rule return_points_to(g, x) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     element_fun(id: c, caller: g)
-    var_points_to(func: g, var_kind: "result", var: c, object: x)
+    var_points_to(func: g, source: {:result, c}, object: x)
   end
 
   # What the callee allocated while it ran (fresh_return) is the caller's
   # result by whichever of these rules it also arrives.
   rule return_points_to(g, x) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     fresh_return(h, x)
   end
 
   rule return_points_to(g, x) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     passes(h, i)
-    call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", var_kind: sk, var: s)
-    sk != "param"
-    var_points_to(func: g, var_kind: sk, var: s, object: x)
+    call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", source: s)
+    s != {:param, _}
+    var_points_to(func: g, source: s, object: x)
   end
 
   # passes (Argus.Rules.Clientlib.Passes): a parameter is handed on by a
   # call, which runs in the caller's process.
   rule handed_parameter(site: c, caller: g, callee: h, pos: i, param: j) do
-    call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", var_kind: "param", var: j)
+    call_arg_var(id: c, caller: g, callee: h, arg_pos: i, via: "call", source: {:param, j})
   end
 
   @doc """
@@ -859,7 +852,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   rule returns_all(g, x) do
     returns_key(g, k)
-    var_points_to(func: g, var_kind: "dictionary", var: k, object: x)
+    var_points_to(func: g, source: {:dictionary, k}, object: x)
   end
 
   @doc """
@@ -871,33 +864,33 @@ defmodule Argus.Rules.Clientlib.Processes do
   relation entry_points_to(func: func_id, pos: symbol, object: symbol)
 
   rule entry_points_to(g, k, x) do
-    entry_arg(caller: f, func: g, pos: k, var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: x)
+    entry_arg(caller: f, func: g, pos: k, source: s)
+    var_points_to(func: f, source: s, object: x)
   end
 
   @doc """
   Process-start arguments passed to entry functions. Keep these non-call call_arg_var rows
   separate from ordinary call arguments.
   """
-  relation entry_arg(caller: func_id, func: func_id, pos: symbol, var_kind: symbol, var: symbol)
+  relation entry_arg(caller: func_id, func: func_id, pos: symbol, source: source)
 
-  rule entry_arg(caller: f, func: g, pos: k, var_kind: sk, var: s) do
-    call_arg_var(caller: f, callee: g, arg_pos: k, via: via, var_kind: sk, var: s)
+  rule entry_arg(caller: f, func: g, pos: k, source: s) do
+    call_arg_var(caller: f, callee: g, arg_pos: k, via: via, source: s)
     via != "call"
   end
 
   rule param_points_to(g, k, x), do: entry_points_to(g, k, x)
 
   rule param_points_to(g, k, x) do
-    call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: x)
+    call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", source: s)
+    var_points_to(func: f, source: s, object: x)
   end
 
   # A registration (register/2, :global.register_name/2, Registry.register/3,
   # or a start with a literal name) stores the pid it resolves to.
   rule named_pid(n, p) do
-    process_register_var(func: f, name: n, var_kind: k, var: s)
-    var_points_to(func: f, var_kind: k, var: s, object: p)
+    process_register_var(func: f, name: n, source: s)
+    var_points_to(func: f, source: s, object: p)
     process(p)
   end
 
@@ -946,29 +939,28 @@ defmodule Argus.Rules.Clientlib.Processes do
   """
   relation returns_key(func: func_id, key: symbol)
 
-  rule returns_key(g, k), do: return_var(g, "dictionary", k)
+  rule returns_key(g, k), do: return_var(g, {:dictionary, k})
 
   rule returns_key(g, k) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     call_result_var(c, g, h)
     returns_key(h, k)
   end
 
   @doc """
   A dictionary read of `key` in `func`, and each put of it the same
-  process may make, in `putter`, of the source (sk, s).
+  process may make, in `putter`, of the source `source`.
   """
   relation dictionary_read(
              func: func_id,
              key: symbol,
              putter: func_id,
-             var_kind: symbol,
-             var: symbol
+             source: source
            )
 
-  rule dictionary_read(func: f, key: k, putter: g, var_kind: sk, var: s) do
+  rule dictionary_read(func: f, key: k, putter: g, source: s) do
     reads_dictionary(f, k)
-    dictionary_put(func: g, key: k, var_kind: sk, var: s)
+    dictionary_put(func: g, key: k, source: s)
     shares_dictionary(f, g)
   end
 
@@ -978,19 +970,19 @@ defmodule Argus.Rules.Clientlib.Processes do
   """
   relation reads_dictionary(func: func_id, key: symbol)
 
-  rule reads_dictionary(f, k), do: call_arg_var(caller: f, var_kind: "dictionary", var: k)
-  rule reads_dictionary(f, k), do: return_var(f, "dictionary", k)
-  rule reads_dictionary(f, k), do: process_call_var(func: f, var_kind: "dictionary", var: k)
-  rule reads_dictionary(f, k), do: process_message_var(func: f, var_kind: "dictionary", var: k)
-  rule reads_dictionary(f, k), do: process_register_var(func: f, var_kind: "dictionary", var: k)
-  rule reads_dictionary(f, k), do: field_store(func: f, var_kind: "dictionary", var: k)
-  rule reads_dictionary(f, k), do: term_update_base(func: f, var_kind: "dictionary", var: k)
-  rule reads_dictionary(f, k), do: process_signal_var(func: f, var_kind: "dictionary", var: k)
-  rule reads_dictionary(f, k), do: field_load(func: f, var_kind: "dictionary", var: k)
-  rule reads_dictionary(f, k), do: table_use(func: f, var_kind: "dictionary", var: k)
-  rule reads_dictionary(f, k), do: dictionary_put(func: f, var_kind: "dictionary", var: k)
-  rule reads_dictionary(f, k), do: task_operation_var(func: f, var_kind: "dictionary", var: k)
-  rule reads_dictionary(f, k), do: unmodeled_use(func: f, var_kind: "dictionary", var: k)
+  rule reads_dictionary(f, k), do: call_arg_var(caller: f, source: {:dictionary, k})
+  rule reads_dictionary(f, k), do: return_var(f, {:dictionary, k})
+  rule reads_dictionary(f, k), do: process_call_var(func: f, source: {:dictionary, k})
+  rule reads_dictionary(f, k), do: process_message_var(func: f, source: {:dictionary, k})
+  rule reads_dictionary(f, k), do: process_register_var(func: f, source: {:dictionary, k})
+  rule reads_dictionary(f, k), do: field_store(func: f, source: {:dictionary, k})
+  rule reads_dictionary(f, k), do: term_update_base(func: f, source: {:dictionary, k})
+  rule reads_dictionary(f, k), do: process_signal_var(func: f, source: {:dictionary, k})
+  rule reads_dictionary(f, k), do: field_load(func: f, source: {:dictionary, k})
+  rule reads_dictionary(f, k), do: table_use(func: f, source: {:dictionary, k})
+  rule reads_dictionary(f, k), do: dictionary_put(func: f, source: {:dictionary, k})
+  rule reads_dictionary(f, k), do: task_operation_var(func: f, source: {:dictionary, k})
+  rule reads_dictionary(f, k), do: unmodeled_use(func: f, source: {:dictionary, k})
 
   rule reads_dictionary(f, k) do
     call_result_var(func: f, callee: g)
@@ -1071,14 +1063,14 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   relation reads_self(func: func_id), inline: true
 
-  rule reads_self(f), do: call_arg_var(caller: f, var_kind: "self")
-  rule reads_self(f), do: return_var(func: f, var_kind: "self")
-  rule reads_self(f), do: process_call_var(func: f, var_kind: "self")
-  rule reads_self(f), do: process_message_var(func: f, var_kind: "self")
-  rule reads_self(f), do: process_register_var(func: f, var_kind: "self")
-  rule reads_self(f), do: field_store(func: f, var_kind: "self")
-  rule reads_self(f), do: term_update_base(func: f, var_kind: "self")
-  rule reads_self(f), do: process_signal_var(func: f, var_kind: "self")
+  rule reads_self(f), do: call_arg_var(caller: f, source: {:self})
+  rule reads_self(f), do: return_var(func: f, source: {:self})
+  rule reads_self(f), do: process_call_var(func: f, source: {:self})
+  rule reads_self(f), do: process_message_var(func: f, source: {:self})
+  rule reads_self(f), do: process_register_var(func: f, source: {:self})
+  rule reads_self(f), do: field_store(func: f, source: {:self})
+  rule reads_self(f), do: term_update_base(func: f, source: {:self})
+  rule reads_self(f), do: process_signal_var(func: f, source: {:self})
 
   relation self_relevant(func: func_id)
 
@@ -1174,26 +1166,26 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # pid_use (Argus.Rules.Clientlib.PidUse): the stage resolves the signals
   # with the calls, casts and sends.
-  rule pid_use(id: id, func: f, kind: kind, var_kind: sk, var: s) do
-    process_signal_var(id: id, func: f, signal: kind, var_kind: sk, var: s)
+  rule pid_use(id: id, func: f, kind: kind, source: s) do
+    process_signal_var(id: id, func: f, signal: kind, source: s)
   end
 
   rule targets_param(func: g, pos: k, api_kind: kind, site: id) do
-    pid_use(id: id, func: g, kind: kind, var_kind: "param", var: k)
+    pid_use(id: id, func: g, kind: kind, source: {:param, k})
   end
 
   rule targets_param(func: f, pos: j, api_kind: kind, site: id) do
-    call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", var_kind: "param", var: j)
+    call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", source: {:param, j})
     targets_param(func: g, pos: k, api_kind: kind, site: id)
   end
 
   rule targets_field(func: g, pos: k, field: sel, api_kind: kind, site: id) do
-    pid_use(id: id, func: g, kind: kind, var_kind: "load", var: l)
-    field_load(func: g, load: l, field: sel, var_kind: "param", var: k)
+    pid_use(id: id, func: g, kind: kind, source: {:load, l})
+    field_load(func: g, load: l, field: sel, source: {:param, k})
   end
 
   rule targets_field(func: f, pos: j, field: sel, api_kind: kind, site: id) do
-    call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", var_kind: "param", var: j)
+    call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", source: {:param, j})
     targets_field(func: g, pos: k, field: sel, api_kind: kind, site: id)
   end
 
@@ -1203,21 +1195,20 @@ defmodule Argus.Rules.Clientlib.Processes do
   """
   relation param_load(func: func_id, load: symbol)
 
-  rule param_load(f, l), do: field_load(func: f, load: l, var_kind: "param")
+  rule param_load(f, l), do: field_load(func: f, load: l, source: {:param, _})
 
   @doc "A field of what a source points to, a map's unknown-key field included."
   relation var_field_points_to(
              func: func_id,
-             var_kind: symbol,
-             var: symbol,
+             source: source,
              field: symbol,
              object: symbol
            )
 
-  rule var_field_points_to(func: f, var_kind: sk, var: s, field: sel, object: x) do
+  rule var_field_points_to(func: f, source: s, field: sel, object: x) do
     targets_field(func: g, field: sel)
-    call_arg_var(caller: f, callee: g, via: "call", var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: o)
+    call_arg_var(caller: f, callee: g, via: "call", source: s)
+    var_points_to(func: f, source: s, object: o)
     reads_field(o, sel, x)
   end
 
@@ -1226,25 +1217,25 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # A target `func` resolves itself.
   rule pid_target(func: f, anchor: id, site: id, kind: kind, process: p) do
-    pid_use(id: id, func: f, kind: kind, var_kind: sk, var: s)
-    sk != "param"
-    sk != "load"
-    var_points_to(func: f, var_kind: sk, var: s, object: p)
+    pid_use(id: id, func: f, kind: kind, source: s)
+    s != {:param, _}
+    s != {:load, _}
+    var_points_to(func: f, source: s, object: p)
     process(p)
   end
 
   rule pid_target(func: f, anchor: id, site: id, kind: kind, process: p) do
-    pid_use(id: id, func: f, kind: kind, var_kind: "load", var: l)
+    pid_use(id: id, func: f, kind: kind, source: {:load, l})
     not param_load(f, l)
-    var_points_to(func: f, var_kind: "load", var: l, object: p)
+    var_points_to(func: f, source: {:load, l}, object: p)
     process(p)
   end
 
   # A field read from a source other than a parameter.
   rule pid_target(func: f, anchor: id, site: id, kind: kind, process: p) do
-    pid_use(id: id, func: f, kind: kind, var_kind: "load", var: l)
-    field_load(func: f, load: l, var_kind: bk)
-    bk != "param"
+    pid_use(id: id, func: f, kind: kind, source: {:load, l})
+    field_load(func: f, load: l, source: b)
+    b != {:param, _}
     load_base(func: f, load: l, field: sel, term: o)
     reads_field(o, sel, p)
     process(p)
@@ -1252,14 +1243,14 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # An entry's own parameter, or a field of it.
   rule pid_target(func: f, anchor: id, site: id, kind: kind, process: p) do
-    pid_use(id: id, func: f, kind: kind, var_kind: "param", var: k)
+    pid_use(id: id, func: f, kind: kind, source: {:param, k})
     entry_points_to(f, k, p)
     process(p)
   end
 
   rule pid_target(func: f, anchor: id, site: id, kind: kind, process: p) do
-    pid_use(id: id, func: f, kind: kind, var_kind: "load", var: l)
-    field_load(func: f, load: l, field: sel, var_kind: "param", var: k)
+    pid_use(id: id, func: f, kind: kind, source: {:load, l})
+    field_load(func: f, load: l, field: sel, source: {:param, k})
     entry_points_to(f, k, o)
     load_base(func: f, load: l, field: sel, term: o)
     reads_field(o, sel, p)
@@ -1268,15 +1259,15 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # A helper's parameter, resolved at the caller that knows the pid.
   rule pid_target(func: f, anchor: a, site: id, kind: kind, process: p) do
-    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", var_kind: sk, var: s)
-    sk != "param"
+    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", source: s)
+    s != {:param, _}
     targets_param(func: g, pos: k, api_kind: kind, site: id)
-    var_points_to(func: f, var_kind: sk, var: s, object: p)
+    var_points_to(func: f, source: s, object: p)
     process(p)
   end
 
   rule pid_target(func: f, anchor: a, site: id, kind: kind, process: p) do
-    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", var_kind: "param", var: j)
+    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", source: {:param, j})
     targets_param(func: g, pos: k, api_kind: kind, site: id)
     entry_points_to(f, j, p)
     process(p)
@@ -1284,15 +1275,15 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # A helper reading a field of its parameter: the caller's term's field.
   rule pid_target(func: f, anchor: a, site: id, kind: kind, process: p) do
-    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", var_kind: sk, var: s)
-    sk != "param"
+    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", source: s)
+    s != {:param, _}
     targets_field(func: g, pos: k, field: sel, api_kind: kind, site: id)
-    var_field_points_to(func: f, var_kind: sk, var: s, field: sel, object: p)
+    var_field_points_to(func: f, source: s, field: sel, object: p)
     process(p)
   end
 
   rule pid_target(func: f, anchor: a, site: id, kind: kind, process: p) do
-    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", var_kind: "param", var: j)
+    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", source: {:param, j})
     targets_field(func: g, pos: k, field: sel, api_kind: kind, site: id)
     entry_points_to(f, j, o)
     reads_field(o, sel, p)
@@ -1317,13 +1308,13 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # self_call.
   rule self_call(f, id) do
-    process_call_var(id: id, func: f, api_kind: "call", var_kind: "self", var: "self")
+    process_call_var(id: id, func: f, api_kind: "call", source: {:self})
   end
 
   # self() handed to a helper that calls its parameter: the call into the
   # helper, in the function that owns the self().
   rule self_call(f, a) do
-    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", var_kind: "self")
+    call_arg_var(id: a, caller: f, callee: g, arg_pos: k, via: "call", source: {:self})
     targets_param(func: g, pos: k, api_kind: "call")
   end
 
@@ -1343,8 +1334,8 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   rule self_call(f, id) do
-    process_call_var(id: id, func: f, api_kind: "call", var_kind: sk, var: n)
-    name_kind(sk)
+    process_call_var(id: id, func: f, api_kind: "call", source: s)
+    (s = {:name, n}) or (s = {:literal, n})
     process_entry(m, f)
     named_module(n, m)
     not named_otherwise(n, m)
@@ -1365,8 +1356,8 @@ defmodule Argus.Rules.Clientlib.Processes do
         ]
 
   rule entry_points_to(h, "0", x) do
-    process_message_var(id: id, func: f, api_kind: kind, var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: x)
+    process_message_var(id: id, func: f, api_kind: kind, source: s)
+    var_points_to(func: f, source: s, object: x)
     message_target(id: id, func: f, api_kind: kind, process: p)
     server_process(p, m)
     message_handler(kind, name, arity)
@@ -1441,8 +1432,8 @@ defmodule Argus.Rules.Clientlib.Processes do
   # A call, cast or send to a gen_statem is an event: its message is the
   # state function's content, the second parameter.
   rule entry_points_to(h, "1", x) do
-    process_message_var(id: id, func: f, api_kind: kind, var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: x)
+    process_message_var(id: id, func: f, api_kind: kind, source: s)
+    var_points_to(func: f, source: s, object: x)
     message_target(id: id, func: f, api_kind: kind, process: p)
     server_process(p, m)
     statem_event_clause(mod: m, func: h)

@@ -304,6 +304,18 @@ defmodule Argus.Graph.RulesTest do
     :ok
   end
 
+  # `codes` (`producer_code`) with `producer`'s code digest edited. A
+  # producer that hands union values is named by its digest with how the
+  # session writes their ids, which an edit to its code leaves as it is.
+  # A code without them names a producer that hands no value: run so, a
+  # producer that hands one fails its step, and its rows are other rows.
+  defp recoded(codes, producer, digest) do
+    Map.update!(codes, producer, fn
+      {_digest, {_salt, _bits} = ids} -> {digest, ids}
+      was when is_binary(was) -> digest
+    end)
+  end
+
   # The code digests these edits make up are no build's: in the suite's
   # store, the variants and bases they keep would push out the real ones
   # each module's trace keeps (four of each producer's, two bases), and a
@@ -318,7 +330,7 @@ defmodule Argus.Graph.RulesTest do
       relations = relations!(db)
       {:ok, %{value: codes}} = Memo.get(db, {:producer_code, :all})
       edited = "edited #{System.unique_integer([:positive])} #{System.os_time()}"
-      :ok = came_out!(db, {:producer_code, :all}, %{codes | Argus.Extractors.ETS => edited})
+      :ok = came_out!(db, {:producer_code, :all}, recoded(codes, Argus.Extractors.ETS, edited))
 
       extracted = extracted(fn -> relations!(db) end)
 
@@ -336,7 +348,7 @@ defmodule Argus.Graph.RulesTest do
 
       # The next edit too.
       again = "#{edited} again"
-      :ok = came_out!(db, {:producer_code, :all}, %{codes | Argus.Extractors.ETS => again})
+      :ok = came_out!(db, {:producer_code, :all}, recoded(codes, Argus.Extractors.ETS, again))
       extracted = extracted(fn -> relations!(db) end)
 
       assert extracted |> Enum.map(&elem(&1, 1)) |> Enum.uniq() == [[Argus.Extractors.ETS]]
@@ -344,7 +356,7 @@ defmodule Argus.Graph.RulesTest do
 
       # Undone, the edit finds the rows the code made before, and runs
       # nothing.
-      :ok = came_out!(db, {:producer_code, :all}, %{codes | Argus.Extractors.ETS => edited})
+      :ok = came_out!(db, {:producer_code, :all}, recoded(codes, Argus.Extractors.ETS, edited))
       assert extracted(fn -> relations!(db) end) == []
     end)
   end
@@ -359,7 +371,14 @@ defmodule Argus.Graph.RulesTest do
       # As an edit to `Argus.Pipeline` or to code it reaches moves every
       # producer's digest: digests no run has seen.
       run = "#{System.unique_integer([:positive])} #{System.os_time()}"
-      :ok = came_out!(db, {:producer_code, :all}, Map.new(codes, &{elem(&1, 0), "edited #{run}"}))
+      edited = "edited #{run}"
+
+      :ok =
+        came_out!(
+          db,
+          {:producer_code, :all},
+          Enum.reduce(Map.keys(codes), codes, &recoded(&2, &1, edited))
+        )
 
       extracted = extracted(fn -> relations!(db) end)
 

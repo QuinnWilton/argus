@@ -177,14 +177,14 @@ defmodule Argus.Rules.Analyses.StateMachine do
 
   rule unknown_handed_target(mod, c, h) do
     statem_target_param(mod, h, k)
-    call_arg_var(caller: c, callee: h, arg_pos: k, via: "call", var_kind: sk)
-    sk != "literal"
-    sk != "param"
+    call_arg_var(caller: c, callee: h, arg_pos: k, via: "call", source: s)
+    s != {:literal, _}
+    s != {:param, _}
   end
 
   rule unknown_handed_target(mod, c, h) do
     statem_target_param(mod, h, k)
-    call_arg_var(caller: c, callee: h, arg_pos: k, via: "call", var_kind: "param", var: j)
+    call_arg_var(caller: c, callee: h, arg_pos: k, via: "call", source: {:param, j})
     not statem_target_param(mod, c, j)
   end
 

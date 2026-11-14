@@ -27,6 +27,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   import ExUnit.CaptureLog
 
   alias Argus.Analysis
+  alias Argus.Test.Facts
   alias Argus.Test.Files
   alias Argus.Test.Fixtures.PidFlow
 
@@ -53,35 +54,22 @@ defmodule Argus.Analysis.PointsToBudgetTest do
 
     merge = "M:merge/1"
 
-    write!(dir, "process_start", [["s0", "M:start/0", @proc, "spawn", "M:loop/0"]])
-    write!(dir, "process_register_var", [["r0", "M:start/0", "reg", "process", @proc]])
+    # The term-flow rows hold a source, written as extraction writes it:
+    # the value's id in the column, its row in the constructor's given
+    # relation beside it.
+    Facts.write!(dir, %{
+      process_start: [["s0", "M:start/0", @proc, "spawn", "M:loop/0"]],
+      process_register_var: [["r0", "M:start/0", "reg", {:process, @proc}]],
+      term_allocation: for(i <- 1..callers, do: ["M:c#{i}/0", "o#{i}", "tuple", "", "1"]),
+      field_store: for(i <- 1..callers, do: ["M:c#{i}/0", "o#{i}", "{0}", {:name, "reg"}]),
+      call_arg_var:
+        for(i <- 1..callers, do: ["a#{i}", "M:c#{i}/0", merge, "0", "call", {:term, "o#{i}"}]) ++
+          for(j <- 1..helpers, do: ["b#{j}", merge, "M:h#{j}/1", "0", "call", {:param, "0"}]),
+      field_load: [[merge, "l0", "{0}", {:param, "0"}]],
+      process_call_var: [["k0", merge, "call", {:load, "l0"}]]
+    })
 
-    write!(
-      dir,
-      "term_allocation",
-      for(i <- 1..callers, do: ["M:c#{i}/0", "o#{i}", "tuple", "", "1"])
-    )
-
-    write!(
-      dir,
-      "field_store",
-      for(i <- 1..callers, do: ["M:c#{i}/0", "o#{i}", "{0}", "name", "reg"])
-    )
-
-    write!(
-      dir,
-      "call_arg_var",
-      for(i <- 1..callers, do: ["a#{i}", "M:c#{i}/0", merge, "0", "call", "term", "o#{i}"]) ++
-        for(j <- 1..helpers, do: ["b#{j}", merge, "M:h#{j}/1", "0", "call", "param", "0"])
-    )
-
-    write!(dir, "field_load", [[merge, "l0", "{0}", "param", "0"]])
-    write!(dir, "process_call_var", [["k0", merge, "call", "load", "l0"]])
     dir
-  end
-
-  defp write!(dir, relation, rows) do
-    File.write!(Path.join(dir, relation <> ".facts"), Argus.Tsv.encode(rows))
   end
 
   # The stage's programs. Each one's file holds its program whole, so

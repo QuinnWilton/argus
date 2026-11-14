@@ -3,7 +3,7 @@ defmodule Argus.Schema.Processes do
   Layer-2 value provenance and process operations from `Argus.Extractors.TermFlow`.
   Its summaries (`call_arg_var`, `return_var`, the term relations) are composed
   across functions by the shared Datalog stages.
-  Variables are `(var_kind, var)` pairs. Exposed through `Argus.Schema`.
+  A variable is a `source` value (`Argus.Schema.Types`). Exposed through `Argus.Schema`.
   """
 
   @doc "The relations, in the order `Argus.Schema.all/0` lists them."
@@ -50,10 +50,7 @@ defmodule Argus.Schema.Processes do
           {:callee, :func_id, "function whose parameter receives the value"},
           {:arg_pos, :symbol, "0-based parameter position, as a symbol"},
           {:via, :symbol, "call, init, spawn, child, closure, resolver or element"},
-          {:var_kind, :symbol,
-           "where the value comes from: process, param, result, name, literal, self, term, load, reply, remote, dictionary or table"},
-          {:var, :symbol,
-           "the process, the parameter position, the call site, the name, the literal, self, the term, the load, the call site replied to, the site that answered a pid of another node or the dictionary key"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """
         A possible source for callee parameter `arg_pos`: project call, init argument, \
@@ -68,10 +65,7 @@ defmodule Argus.Schema.Processes do
         layer: 2,
         fields: [
           {:func, :func_id, "function returning"},
-          {:var_kind, :symbol,
-           "where the value comes from: process, param, result, name, literal, self, term, load, reply, remote, dictionary or table"},
-          {:var, :symbol,
-           "the process, the parameter position, the call site, the name, the literal, self, the term, the load, the call site replied to, the site that answered a pid of another node or the dictionary key"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: "`func` may return the source, directly or by a tail call."
       },
@@ -83,10 +77,7 @@ defmodule Argus.Schema.Processes do
           {:func, :func_id, "function making the call"},
           {:api_kind, :symbol,
            "call or cast (the sync_call/async_cast table), or info for a send"},
-          {:var_kind, :symbol,
-           "where the value comes from: process, param, result, name, literal, self, term, load, reply, remote, dictionary or table"},
-          {:var, :symbol,
-           "the process, the parameter position, the call site, the name, the literal, self, the term, the load, the call site replied to, the site that answered a pid of another node or the dictionary key"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """
         A possible target source or literal name for a call, cast, or info send. \
@@ -100,10 +91,7 @@ defmodule Argus.Schema.Processes do
           {:id, :instr_id, "instruction ID of the call, cast or send"},
           {:func, :func_id, "function making the call, cast or send"},
           {:api_kind, :symbol, "call, cast or info (a send)"},
-          {:var_kind, :symbol,
-           "where the value comes from: process, param, result, name, literal, self, term, load, reply, remote, dictionary or table"},
-          {:var, :symbol,
-           "the process, the parameter position, the call site, the name, the literal, self, the term, the load, the call site replied to, the site that answered a pid of another node or the dictionary key"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """
         A possible source for a call, cast, or send message. Flows to the corresponding \
@@ -117,10 +105,7 @@ defmodule Argus.Schema.Processes do
           {:id, :instr_id, "instruction ID of the registration"},
           {:func, :func_id, "function registering"},
           {:name, :symbol, "the literal name"},
-          {:var_kind, :symbol,
-           "where the value comes from: process, param, result, name, literal, self, term, load, reply, remote, dictionary or table"},
-          {:var, :symbol,
-           "the process, the parameter position, the call site, the name, the literal, self, the term, the load, the call site replied to, the site that answered a pid of another node or the dictionary key"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc:
           "The call at `id` registers the source under `name` (Process.register/2, :erlang.register/2)."
@@ -133,10 +118,7 @@ defmodule Argus.Schema.Processes do
           {:func, :func_id, "function sending"},
           {:message, :symbol,
            "literal atom, {:tag, …} for a tuple with a literal atom tag, or dynamic"},
-          {:var_kind, :symbol,
-           "where the value comes from: process, param, result, name, literal, self, term, load, reply, remote, dictionary or table"},
-          {:var, :symbol,
-           "the process, the parameter position, the call site, the name, the literal, self, the term, the load, the call site replied to, the site that answered a pid of another node or the dictionary key"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """
         A send target variable: a pid's, a literal name (`literal`), or a name no \
@@ -160,10 +142,7 @@ defmodule Argus.Schema.Processes do
           {:id, :instr_id, "instruction ID of the call"},
           {:func, :func_id, "function making it"},
           {:signal, :symbol, "exit, monitor, link, unlink or stop"},
-          {:var_kind, :symbol,
-           "where the value comes from: process, param, result, name, literal, self, term, load, reply, remote, dictionary or table"},
-          {:var, :symbol,
-           "the process, the parameter position, the call site, the name, the literal, self, the term, the load, the call site replied to, the site that answered a pid of another node or the dictionary key"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """
         A target source for an exit signal, monitor, link, unlink, or process stop, \
@@ -203,10 +182,7 @@ defmodule Argus.Schema.Processes do
           {:term, :symbol, "the term"},
           {:field, :symbol,
            "a map key (inspected), {i} for tuple position i (0-based), [] for a list's elements, * for an unknown map key"},
-          {:var_kind, :symbol,
-           "where the value comes from: process, param, result, name, literal, self, term, load, reply, remote, dictionary or table"},
-          {:var, :symbol,
-           "the process, the parameter position, the call site, the name, the literal, self, the term, the load, the call site replied to, the site that answered a pid of another node or the dictionary key"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: "The field `sel` of `obj` may hold the source."
       },
@@ -216,10 +192,7 @@ defmodule Argus.Schema.Processes do
         fields: [
           {:func, :func_id, "function building the term"},
           {:term, :symbol, "the term"},
-          {:var_kind, :symbol,
-           "where the value comes from: process, param, result, name, literal, self, term, load, reply, remote, dictionary or table"},
-          {:var, :symbol,
-           "the process, the parameter position, the call site, the name, the literal, self, the term, the load, the call site replied to, the site that answered a pid of another node or the dictionary key"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """
         An object's base source. Fields absent from `term_update_overwrites` retain the source's \
@@ -242,10 +215,7 @@ defmodule Argus.Schema.Processes do
           {:func, :func_id, "function reading"},
           {:load, :symbol, "the load: the reading instruction's ID and the field"},
           {:field, :symbol, "the field read, as in field_store"},
-          {:var_kind, :symbol,
-           "where the value comes from: process, param, result, name, literal, self, term, load, reply, remote, dictionary or table"},
-          {:var, :symbol,
-           "the process, the parameter position, the call site, the name, the literal, self, the term, the load, the call site replied to, the site that answered a pid of another node or the dictionary key"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """
         A load reading selector `sel` from a source, including field access, tuple \
@@ -288,9 +258,8 @@ defmodule Argus.Schema.Processes do
           {:id, :instr_id, "instruction ID of the call"},
           {:func, :func_id, "function containing it"},
           {:bif, :symbol, "the call, as `:erlang.is_process_alive/1` spells it"},
-          {:var_kind, :symbol, "where the pid comes from: remote, param, result or load"},
-          {:var, :symbol,
-           "the site that answered it, the parameter position, the call site or the load"}
+          {:source, {:value, :source},
+           "where the pid comes from: a remote, param, result or load source"}
         ],
         doc: """
         A local-only process operation receiving a possible source; remote pids can \
@@ -318,8 +287,7 @@ defmodule Argus.Schema.Processes do
         fields: [
           {:id, :instr_id, "instruction ID of the :ets call"},
           {:func, :func_id, "function containing it"},
-          {:var_kind, :symbol, "as in call_arg_var, or table"},
-          {:var, :symbol, "as in call_arg_var, or the table"}
+          {:source, {:value, :source}, "where the table comes from"}
         ],
         doc: """
         An ETS operation's table source, resolved to possible allocations by \
@@ -347,8 +315,7 @@ defmodule Argus.Schema.Processes do
           {:id, :instr_id, "instruction ID of the put"},
           {:func, :func_id, "function containing it"},
           {:key, :symbol, "the literal key"},
-          {:var_kind, :symbol, "as in call_arg_var"},
-          {:var, :symbol, "as in call_arg_var"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """
         A source stored under `key` in the running process's dictionary. Reads of the \
@@ -382,8 +349,7 @@ defmodule Argus.Schema.Processes do
           {:id, :instr_id, "instruction ID of the Task call"},
           {:func, :func_id, "function making it"},
           {:operation, :symbol, "await, await_many, yield, yield_many, shutdown or ignore"},
-          {:var_kind, :symbol, "as in call_arg_var"},
-          {:var, :symbol, "as in call_arg_var"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """
         A possible source for the task, or the term holding the tasks, a Task operation \
@@ -397,8 +363,7 @@ defmodule Argus.Schema.Processes do
         fields: [
           {:id, :instr_id, "instruction ID of the call or send"},
           {:func, :func_id, "function making it"},
-          {:var_kind, :symbol, "as in call_arg_var"},
-          {:var, :symbol, "as in call_arg_var"}
+          {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """
         A source handed where value flow does not follow it: an argument of a library \

@@ -91,7 +91,7 @@ defmodule Argus.Rules.PointsTo do
 
   rule points_to_overflow("var_points_to", n, b) do
     points_to_budget(b)
-    n = count(var_points_to(func: f, var_kind: k, var: s, object: x))
+    n = count(var_points_to(func: f, source: s, object: x))
     n >= b
   end
 
@@ -147,17 +147,17 @@ defmodule Argus.Rules.PointsTo do
   output process_signal, file: "process_signal.facts"
 
   # var_process.
-  rule var_process(func: h, var_kind: sk, var: s, process: p) do
+  rule var_process(func: h, source: s, process: p) do
     handler_function(func: h)
-    call_arg_var(caller: h, arg_pos: "0", via: "call", var_kind: sk, var: s)
-    var_points_to(func: h, var_kind: sk, var: s, object: p)
+    call_arg_var(caller: h, arg_pos: "0", via: "call", source: s)
+    var_points_to(func: h, source: s, object: p)
     process(p)
   end
 
-  rule var_process(func: h, var_kind: sk, var: s, process: p) do
+  rule var_process(func: h, source: s, process: p) do
     handler_function(func: h)
-    call_arg_var(caller: h, arg_pos: "0", via: "call", var_kind: sk, var: s)
-    field_insensitive_points_to(func: h, var_kind: sk, var: s, reach: r, object: p)
+    call_arg_var(caller: h, arg_pos: "0", via: "call", source: s)
+    field_insensitive_points_to(func: h, source: s, reach: r, object: p)
     reach_top(r)
     hub_object(p)
   end
@@ -165,15 +165,15 @@ defmodule Argus.Rules.PointsTo do
   output var_process, file: "var_process.facts"
 
   # var_table.
-  rule var_table(func: f, var_kind: sk, var: s, table: t) do
-    table_use(func: f, var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: t)
+  rule var_table(func: f, source: s, table: t) do
+    table_use(func: f, source: s)
+    var_points_to(func: f, source: s, object: t)
     table_allocation(table: t)
   end
 
-  rule var_table(func: f, var_kind: sk, var: s, table: t) do
-    table_use(func: f, var_kind: sk, var: s)
-    field_insensitive_points_to(func: f, var_kind: sk, var: s, reach: r, object: t)
+  rule var_table(func: f, source: s, table: t) do
+    table_use(func: f, source: s)
+    field_insensitive_points_to(func: f, source: s, reach: r, object: t)
     reach_top(r)
     hub_object(t)
     table_allocation(table: t)
@@ -183,8 +183,8 @@ defmodule Argus.Rules.PointsTo do
 
   # kept_in_dictionary.
   rule kept_in_dictionary(t) do
-    dictionary_put(func: g, var_kind: sk, var: s)
-    var_points_to(func: g, var_kind: sk, var: s, object: t)
+    dictionary_put(func: g, source: s)
+    var_points_to(func: g, source: s, object: t)
     table_allocation(table: t)
     not leaves_process(t)
   end
@@ -197,17 +197,17 @@ defmodule Argus.Rules.PointsTo do
   end
 
   rule leaves_process(t) do
-    call_arg_var(caller: f, via: via, var_kind: sk, var: s)
+    call_arg_var(caller: f, via: via, source: s)
     via != "call"
     via != "closure"
-    var_points_to(func: f, var_kind: sk, var: s, object: t)
+    var_points_to(func: f, source: s, object: t)
     table_allocation(table: t)
   end
 
   rule leaves_process(t) do
-    call_arg_var(caller: f, callee: g, via: "closure", var_kind: sk, var: s)
+    call_arg_var(caller: f, callee: g, via: "closure", source: s)
     runs_elsewhere(callee: g)
-    var_points_to(func: f, var_kind: sk, var: s, object: t)
+    var_points_to(func: f, source: s, object: t)
     table_allocation(table: t)
   end
 

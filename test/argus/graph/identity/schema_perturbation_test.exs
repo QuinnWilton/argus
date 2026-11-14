@@ -6,10 +6,12 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
   records what it returns; this checks the claim itself, whatever path
   the data took: each producer runs over every fixture
   (`Argus.Test.FixtureSpread.all/0`) in a VM of its own whose schema has
-  every entry it did not read changed — its fields renamed and retyped,
-  a field added, its documentation, its in-process flag and its layer
-  changed, relations reordered, one removed and one added — and its rows
-  must come out byte for byte as they do here. A producer that read the
+  every entry it did not read changed — its fields renamed and retyped
+  (a column of a union type to a string's, so that the relation holds no
+  value), a field added, its documentation, its in-process flag and its
+  layer changed, relations reordered, one removed and one added, the
+  union types' constructors reordered, their fields renamed and one
+  added — and its rows must come out byte for byte as they do here. A producer that read the
   schema some way that records nothing (memoized it, smuggled it out of
   a module attribute, read it in another process) fails here.
 
@@ -64,6 +66,7 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
     # The perturbed schema is the one the peer answers with.
     names = for {_mod, _read, rels} <- perturbation.modules, rel <- rels, do: rel.name
     assert Enum.sort(Peer.run(peer, &Argus.Schema.names/0)) == Enum.sort(names)
+    assert Peer.run(peer, &Argus.Schema.types/0) == perturbation.types
 
     there = Peer.run(peer, fn -> extract(beams, group) end)
 
@@ -89,11 +92,31 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
         :ok
 
       "columns " <> name = read ->
-        changed = perturbed(reads, String.to_existing_atom(name))
+        relation = String.to_existing_atom(name)
+        changed = perturbed(reads, relation)
         :ok = Peer.run(peer, fn -> install!(changed) end)
         moved = Peer.run(peer, fn -> digests(reads) end)
-        assert moved[read] != digests[read]
-        assert Map.delete(moved, read) == Map.delete(digests, read)
+
+        # The columns of a relation that holds a value are in the valued
+        # relations too, for a producer that read those.
+        with_it =
+          if is_map_key(Argus.Schema.valued(), relation) and "valued" in reads,
+            do: [read, "valued"],
+            else: [read]
+
+        for read <- with_it, do: assert(moved[read] != digests[read])
+        assert Map.drop(moved, with_it) == Map.drop(digests, with_it)
+    end
+
+    # So does a union type changed, for a producer that read the types
+    # (one that hands a value: its ids are computed from them).
+    if "types" in reads do
+      changed = perturbed(reads, :types)
+      assert changed.types != perturbation.types
+      :ok = Peer.run(peer, fn -> install!(changed) end)
+      moved = Peer.run(peer, fn -> digests(reads) end)
+      assert moved["types"] != digests["types"]
+      assert Map.delete(moved, "types") == Map.delete(digests, "types")
     end
   end
 
@@ -107,10 +130,21 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
 
   # ── In the peer ─────────────────────────────────────────────────────
 
-  # Installs the perturbed concern modules and compiles `Argus.Schema`
-  # again over them.
-  defp install!(%{modules: concerns}) do
+  # Installs the perturbed concern modules and the perturbed types, and
+  # compiles `Argus.Schema` again over them.
+  defp install!(%{modules: concerns, types: types}) do
     Code.put_compiler_option(:ignore_module_conflict, true)
+
+    if Argus.Schema.Types.types() != types do
+      Code.compile_quoted(
+        quote do
+          defmodule Argus.Schema.Types do
+            def types,
+              do: Argus.Schema.Reads.record("types #{__MODULE__}", unquote(Macro.escape(types)))
+          end
+        end
+      )
+    end
 
     # Most concerns are unchanged when the final check moves one column.
     # Keep their installed definitions; Schema still recompiles over the
@@ -140,7 +174,13 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
       |> Task.async_stream(
         fn beam ->
           {:ok, %{status: :ok} = extraction} =
-            Argus.Pipeline.extract_module(beam, producers: producers, trace_imprecision: true)
+            Argus.Pipeline.extract_module(beam,
+              producers: producers,
+              trace_imprecision: true,
+              # As the graph runs a producer once the schema has a column of
+              # a union type (`producer_code`): its values written as ids.
+              values: []
+            )
 
           rows =
             Map.new(extraction.facts, fn {producer, rows} ->
@@ -169,10 +209,16 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
 
   # Every concern module with its relations changed wherever `reads`
   # leaves them free — and, when `also` names a relation, its columns
-  # too: `%{modules: [{mod, read, relations}]}`.
+  # too — and the union types changed when `reads` leaves them free or
+  # `also` is `:types`: `%{modules: [{mod, read, relations}], types: types}`.
   defp perturbed(reads, also \\ nil) do
     cover = coverage(reads)
     cover = %{cover | columns: MapSet.delete(cover.columns, also)}
+
+    types =
+      if cover.types and also != :types,
+        do: Argus.Schema.Types.types(),
+        else: retyped(Argus.Schema.Types.types())
 
     modules =
       for mod <- concerns() do
@@ -194,7 +240,20 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
       end)
 
     assert probe? or cover.membership, "the perturbation added no relation"
-    %{modules: modules}
+    %{modules: modules, types: types}
+  end
+
+  # Every type with its constructors reversed (a value's id says its
+  # constructor's place), their fields renamed and a constructor added.
+  defp retyped(types) do
+    for type <- Enum.reverse(types) do
+      constructors =
+        for %{fields: fields} = constructor <- Enum.reverse(type.constructors) do
+          %{constructor | fields: for({name, kind} <- fields, do: {:"#{name}_perturbed", kind})}
+        end
+
+      %{type | constructors: constructors ++ [%{name: :perturbed, fields: []}]}
+    end
   end
 
   defp concerns do
@@ -207,14 +266,15 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
 
   # What the reads hold still: whole relations, relations' columns, the
   # set and order of the relations, the in-process flags, whole concern
-  # modules.
+  # modules, the union types.
   defp coverage(reads) do
     base = %{
       whole: MapSet.new(),
       columns: MapSet.new(),
       membership: false,
       flags: false,
-      concerns: MapSet.new()
+      concerns: MapSet.new(),
+      types: false
     }
 
     Enum.reduce(reads, base, fn read, cover ->
@@ -224,6 +284,15 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
 
         ["in_process_only"] ->
           %{cover | flags: true, membership: true}
+
+        ["types"] ->
+          %{cover | types: true}
+
+        # The relations with a column of a union type, each with its
+        # columns: theirs are held, and no other relation gains such a
+        # column, since no retyping makes one.
+        ["valued"] ->
+          %{cover | columns: Enum.into(Map.keys(Argus.Schema.valued()), cover.columns)}
 
         ["all"] ->
           whole(%{cover | membership: true}, Argus.Schema.all())
@@ -305,6 +374,8 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
   defp retype(:instr_id), do: :label
   defp retype(:label), do: :instr_id
   defp retype(:func_id), do: :number
+  # The relation holds no value then, and is none of the valued ones.
+  defp retype({:value, _type}), do: :symbol
 
   # Reversed, the last relation no read names removed, and a relation
   # added — unless a read holds the set of relations still.

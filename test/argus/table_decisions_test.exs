@@ -256,12 +256,12 @@ defmodule Argus.TableDecisionsTest do
     test "is the stage's reply, as what a GenServer.call answers is the server's" do
       for mod <- [Fixture.StageReply, Fixture.ServerReply] do
         signals =
-          for [_id, func, signal, kind, _origin] <-
+          for [_id, func, signal, source] <-
                 TermFlow.extract(data(mod))[:process_signal_var],
               String.ends_with?(func, ":stop_worker/1"),
-              do: {signal, kind}
+              do: {signal, elem(source, 0)}
 
-        assert signals == [{"exit", "reply"}], inspect(mod)
+        assert signals == [{"exit", :reply}], inspect(mod)
       end
     end
   end

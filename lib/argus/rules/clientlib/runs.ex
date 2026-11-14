@@ -150,13 +150,13 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   # A send to self(): the atom, or the tuple tagged by it.
   rule self_message(site: id, func: f, kind: "info", tag: t) do
-    process_send_var(id: id, func: f, message: msg, var_kind: "self")
+    process_send_var(id: id, func: f, message: msg, source: {:self})
     node_tag("info", t)
     (msg = t) or (msg = "{" <> t <> ", …}")
   end
 
   rule self_message(site: id, func: f, kind: "info", tag: "*") do
-    process_send_var(id: id, func: f, message: "dynamic", var_kind: "self")
+    process_send_var(id: id, func: f, message: "dynamic", source: {:self})
   end
 
   # A one-shot timer armed for the process (an interval is below).
@@ -264,12 +264,12 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   # A cast to self().
   rule self_message(site: id, func: f, kind: "cast", tag: t) do
-    process_call_var(id: id, func: f, api_kind: "cast", var_kind: "self")
+    process_call_var(id: id, func: f, api_kind: "cast", source: {:self})
     call_tag(id: id, caller: f, kind: "cast", tag: t)
   end
 
   rule self_message(site: id, func: f, kind: "cast", tag: "*") do
-    process_call_var(id: id, func: f, api_kind: "cast", var_kind: "self")
+    process_call_var(id: id, func: f, api_kind: "cast", source: {:self})
     not call_tag(id: id, caller: f, kind: "cast")
   end
 
@@ -350,8 +350,8 @@ defmodule Argus.Rules.Clientlib.Runs do
   relation outside_message(kind: run_kind, tag: symbol)
 
   rule outside_message("info", t) do
-    process_send_var(message: msg, var_kind: src)
-    src != "self"
+    process_send_var(message: msg, source: src)
+    src != {:self}
     node_tag("info", t)
     (msg = t) or (msg = "{" <> t <> ", …}")
   end
@@ -363,7 +363,7 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   rule outside_message("cast", t) do
     call_tag(id: id, caller: f, kind: "cast", tag: t)
-    not process_call_var(id: id, func: f, api_kind: "cast", var_kind: "self")
+    not process_call_var(id: id, func: f, api_kind: "cast", source: {:self})
   end
 
   @doc """

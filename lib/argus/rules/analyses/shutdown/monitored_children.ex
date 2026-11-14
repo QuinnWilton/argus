@@ -119,19 +119,19 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
 
   rule monitor_beyond_init_arg(m, f) do
     init_function(func: f)
-    process_signal_var(id: m, func: f, signal: "monitor", var_kind: sk, var: s)
-    not init_arg_var(f, sk, s)
+    process_signal_var(id: m, func: f, signal: "monitor", source: s)
+    not init_arg_var(f, s)
   end
 
   @doc "A variable init/1 reads from its argument: the argument, or a field of it at any depth."
-  relation init_arg_var(func: func_id, var_kind: symbol, var: symbol)
+  relation init_arg_var(func: func_id, source: source)
 
-  rule init_arg_var(f, "param", "0"), do: init_function(func: f)
+  rule init_arg_var(f, {:param, "0"}), do: init_function(func: f)
 
-  rule init_arg_var(f, "load", l) do
+  rule init_arg_var(f, {:load, l}) do
     init_function(func: f)
-    field_load(func: f, load: l, var_kind: bk, var: bs)
-    init_arg_var(f, bk, bs)
+    field_load(func: f, load: l, source: bs)
+    init_arg_var(f, bs)
   end
 
   @doc "The kill may stop a process other than one `mod`'s server starts on its own stack."

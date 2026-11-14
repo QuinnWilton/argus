@@ -98,6 +98,10 @@ defmodule Argus.ClientlibTest do
       File.write!(Path.join(facts, "#{name}.facts"), "")
     end
 
+    # The given relations of the schema's union types among them: these
+    # facts hold no value, so each is empty.
+    Argus.Test.Facts.write!(facts, %{})
+
     # The call graph is stage 0's; here it is the local calls.
     call_edges = for [_, caller, callee, _] <- @facts["local_call"], do: [caller, callee]
 

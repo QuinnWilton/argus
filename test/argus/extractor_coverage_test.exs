@@ -38,11 +38,32 @@ defmodule Argus.ExtractorCoverageTest do
 
   # Which relations each extractor can emit, as it declares them; the
   # declaration is held to the source by Argus.ExtractorRelationsTest.
+  # An extractor that writes a column of a union type hands the values,
+  # so its rows are also the rows of that type's given relations, which
+  # a program reads the values from (`Argus.Values.encode/3`).
   defp extractor_outputs do
     for extractor <-
           Analysis.builtin_analysis_modules() |> Enum.flat_map(& &1.extractors()) |> Enum.uniq(),
-        into: %{},
-        do: {extractor, MapSet.new(extractor.relations())}
+        into: %{} do
+      relations = extractor.relations()
+      {extractor, MapSet.new(relations ++ given(relations))}
+    end
+  end
+
+  # The given relations of each union type that one of `relations` has a
+  # column of.
+  defp given(relations) do
+    held =
+      for relation <- relations,
+          {:ok, columns} <- [Schema.columns(relation)],
+          {_field, {:value, type}} <- columns,
+          into: MapSet.new(),
+          do: type
+
+    Schema.types()
+    |> Enum.filter(&MapSet.member?(held, &1.name))
+    |> Argus.Values.given()
+    |> Enum.map(& &1.name)
   end
 
   # What stage 0 and the arguments stage publish: derived from the

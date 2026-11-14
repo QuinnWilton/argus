@@ -161,10 +161,10 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   """
   relation answers_with_key(func: func_id, key: symbol)
 
-  rule answers_with_key(g, k), do: return_var(g, "dictionary", k)
+  rule answers_with_key(g, k), do: return_var(g, {:dictionary, k})
 
   rule answers_with_key(g, k) do
-    return_var(g, "result", c)
+    return_var(g, {:result, c})
     call_instr(g, h, c)
     answers_with_key(h, k)
   end

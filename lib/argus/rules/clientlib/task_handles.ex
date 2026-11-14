@@ -52,8 +52,8 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
 
   # task_handled.
   rule task_handled(func: f, site: id, operation: op, process: p) do
-    task_operation_var(id: id, func: f, operation: op, var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: x)
+    task_operation_var(id: id, func: f, operation: op, source: s)
+    var_points_to(func: f, source: s, object: x)
     task_handle(x, p)
   end
 
@@ -61,17 +61,17 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
 
   # task_escapes.
   rule task_escapes(p) do
-    unmodeled_use(func: f, var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: x)
+    unmodeled_use(func: f, source: s)
+    var_points_to(func: f, source: s, object: x)
     task_handle(x, p)
   end
 
   # A call into a function the program does not define: a module not
   # analyzed, or one only the runtime loads.
   rule task_escapes(p) do
-    call_arg_var(caller: f, callee: g, via: "call", var_kind: sk, var: s)
+    call_arg_var(caller: f, callee: g, via: "call", source: s)
     not function_def(func: g)
-    var_points_to(func: f, var_kind: sk, var: s, object: x)
+    var_points_to(func: f, source: s, object: x)
     task_handle(x, p)
   end
 
@@ -79,8 +79,8 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
   # the map's unknown-key field (processes.dl), so what it may return goes unfollowed.
   # TermFlow records the same for a map built where it is read (unmodeled_use).
   rule task_escapes(p) do
-    field_load(func: f, field: "*", var_kind: sk, var: s)
-    var_points_to(func: f, var_kind: sk, var: s, object: o)
+    field_load(func: f, field: "*", source: s)
+    var_points_to(func: f, source: s, object: o)
     term_shape(term: o, kind: "map")
     field_points_to(o, sel, x)
     sel != "*"

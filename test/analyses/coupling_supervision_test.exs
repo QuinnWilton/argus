@@ -159,7 +159,7 @@ defmodule Argus.Analyses.CouplingSupervisionTest do
             ["P:init/1#5", "P:init/1", "GenServer", "call", "2"],
             ["P:init/1#9", "P:init/1", "GenServer", "call", "2"]
           ],
-          process_call_var: [["P:init/1#9", "P:init/1", "call", "name", "S"]],
+          process_call_var: [["P:init/1#9", "P:init/1", "call", {:name, "S"}]],
           ets_operation: [["S:handle_call/3#4", "S:handle_call/3", "subs", "insert", "write"]]
         })
 
@@ -186,7 +186,10 @@ defmodule Argus.Analyses.CouplingSupervisionTest do
     end
 
     defp dependency_rows(facts, reason \\ "restart_policy") do
-      assert {:ok, results} = Argus.Test.Memo.run_rules(facts, :coupling)
+      # A source is written as extraction writes it: its id in the column,
+      # its row in the constructor's given relation.
+      raw = Argus.Values.encode(facts, Argus.Values.declared())
+      assert {:ok, results} = Argus.Test.Memo.run_rules(raw, :coupling)
 
       results
       |> Map.get("sibling_dependency", [])

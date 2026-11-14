@@ -122,7 +122,7 @@ defmodule Argus.Rules.Analyses.Ets do
     kind != "server"
     start_function(s, m)
     function_def(func: g, mod: m)
-    return_var(s, "term", id)
+    return_var(s, {:term, id})
   end
 
   rule own_start(g, m) do
@@ -130,7 +130,7 @@ defmodule Argus.Rules.Analyses.Ets do
     kind != "server"
     start_function(s, m)
     function_def(func: g, mod: m)
-    return_var(s, "process", p)
+    return_var(s, {:process, p})
   end
 
   rule own_start(g, m) do
@@ -227,20 +227,20 @@ defmodule Argus.Rules.Analyses.Ets do
 
   relation returns_table(func: func_id, table: symbol)
 
-  rule returns_table(f, t), do: return_var(f, "table", t)
+  rule returns_table(f, t), do: return_var(f, {:table, t})
 
   rule returns_table(f, t) do
     returned_term(f, o)
-    field_store(func: f, term: o, var_kind: "table", var: t)
+    field_store(func: f, term: o, source: {:table, t})
   end
 
   relation returned_term(func: func_id, term: symbol)
 
-  rule returned_term(f, o), do: return_var(f, "term", o)
+  rule returned_term(f, o), do: return_var(f, {:term, o})
 
   rule returned_term(f, o) do
     returned_term(f, p)
-    field_store(func: f, term: p, var_kind: "term", var: o)
+    field_store(func: f, term: p, source: {:term, o})
   end
 
   # ── A table that dies with its owner ──

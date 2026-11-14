@@ -97,10 +97,10 @@ defmodule Argus.Rules.Staged.PointsTo do
   var_points_to rows. A rule that asks about other variables adds them
   to the stage (`Argus.Rules.PointsTo`).
   """
-  relation var_process(func: func_id, var_kind: symbol, var: symbol, process: symbol),
+  relation var_process(func: func_id, source: source, process: symbol),
     shared: true
 
-  relation var_table(func: func_id, var_kind: symbol, var: symbol, table: symbol), shared: true
+  relation var_table(func: func_id, source: source, table: symbol), shared: true
 
   @doc """
   The tables the selective stage resolved field-insensitively (hub

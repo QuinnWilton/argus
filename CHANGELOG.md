@@ -5,6 +5,84 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Breaking: a *source* is one column that holds a union value.** Where a
+  value comes from inside one function was two columns of text in every
+  relation that named one, a kind and a payload (`var_kind`, `var`). It is one
+  column, `source`, of the first union type argus ships
+  (`Argus.Schema.Types`, `Argus.Rules.Types`):
+
+  ```elixir
+  type source ::
+         param(pos: symbol) | result(call: instr_id) | reply(call: instr_id)
+         | load(load: symbol) | term(term: symbol) | process(process: symbol)
+         | table(table: symbol) | name(name: symbol) | literal(value: symbol)
+         | dictionary(key: symbol) | self() | remote(site: instr_id)
+  ```
+
+  A rule reads it by pattern (`source: {:param, k}`), and a kind that is no
+  constructor is an error where it was a string no row had.
+
+  **Public rows that change shape.**
+
+  | Relation | Before | After |
+  |---|---|---|
+  | `var_process` (the points-to stage's) | `(func, var_kind, var, process)` | `(func, source, process)` |
+  | `var_table` (the points-to stage's) | `(func, var_kind, var, table)` | `(func, source, table)` |
+  | `call_arg_var` | `(id, caller, callee, arg_pos, via, var_kind, var)` | `(id, caller, callee, arg_pos, via, source)` |
+  | `return_var` | `(func, var_kind, var)` | `(func, source)` |
+  | `field_store`, `field_load`, `term_update_base`, `table_use`, `dictionary_put`, `unmodeled_use`, `task_operation_var`, and `process_call_var`, `process_message_var`, `process_register_var`, `process_send_var`, `process_signal_var`, `process_probe_var` | the last two columns `(…, var_kind, var)` | one column `(…, source)` |
+
+  `Argus.Schema.columns/1` and `Argus.Staged.columns/1` answer the column as
+  `{:value, :source}`. In a row of text (a `.facts` file, a program's raw
+  output, `Argus.Pipeline.extract/2`'s rows) the column holds the value's id, a
+  decimal number, and the rows the ids stand for are the twelve *given
+  relations* beside it, one for each constructor (`source__param__given(id,
+  pos)`, …, `source__self__given(id)`; `Argus.Values.given/1`). Before:
+  `["M:f/1", "param", "0"]`. After: `["M:f/1", "4606677714655083480"]` with
+  `["4606677714655083480", "0"]` in `source__param__given`, which
+  `Argus.Facts.decode/2` reads as `%{func: "M:f/1", source: {:param, "0"}}` and
+  `Argus.Values.decode/2` as `["M:f/1", {:param, "0"}]`. The old kind strings
+  are the constructors' names; `"self"` held the payload `"self"` and
+  `{:self}` holds none.
+
+  **What to change.** A reader of rows decodes them (`Argus.Facts.decode/2`,
+  with the given relations in the map it is handed) and matches the tuple. A
+  program that reads one of these relations is a rule module that includes
+  argus's own, so that the type is declared (`{:rules, module}`); `.dl` text
+  is refused the relation by name. A facts directory made before holds text
+  where an id is read: extract it again.
+
+  Derived relations inside the rules follow (`var_points_to`, `hands`,
+  `var_value` and the other relations of the points-to and values stages hold
+  one `source`); `reads_name` holds the source and the name it spells;
+  `name_kind` and `traced_kind`, the tables of kinds, are gone. One rule's
+  text is narrower and its rows the same: blocking's `starts_an_instance`
+  negates `process_register_var` at a start's own site for the `process`
+  source the start writes there, where it named the payload of any kind.
+
+  `Argus.Extractors.TermFlow` hands the values; the pipeline writes ids and
+  given rows as it does for any producer that hands one. Fifteen shipped
+  programs hold a `source` and have a sidecar (`points_to.values`, …); the
+  programs that read none (`stage0`, `arguments`, and the analyses `coverage`…
+  see `Argus.Rules.tree/1`) have none. Every program is lowered to take its
+  given values as checked, so a program that only passes a source on reads no
+  constructor's rows. No finding and no finding's text moves.
+- **Tools show and compare a source as its value.**
+  - `Argus.Facts.decode/2` decodes a stage's relation that holds a value
+    (`var_process`, `var_table`) as it does a fact relation.
+  - `Argus.Analysis.extract_facts/3`'s directory holds the given relations and,
+    with them, the rows of the values the points-to stage built, so a program
+    or a reader over the directory finds a row for every id.
+  - `mix argus.debug` and the explorer show a column that holds a value as its
+    constructor's term (`param("0")`, `self()`), for a fact relation, a
+    stage's relation, an output and an intermediate relation a probe exposes,
+    and `--where source='param("0")'` filters on it; `describe` names the
+    type. A bundle's `bundle.json` gains `values` (the valued columns of the
+    program's relations) and a field's `value`. A bundle's solve checks its
+    facts' values and refuses a collision as any solve does.
+  - `mix argus.facts diff` compares a stage's valued relation as its values
+    spell (`Argus.Facts.Diff`), and `mix argus.flowlog bench` checks a
+    directory's values before it measures a program that takes them as checked.
 - **Breaking: the shipped `.dl` tree is one self-contained file for each
   program, and is the engine's input only.** `Argus.Rules.tree/1`, and so
   `Argus.Dl.root/0` and `Argus.Dl.Embedded.files/0`, hold `analyses/<name>.dl`

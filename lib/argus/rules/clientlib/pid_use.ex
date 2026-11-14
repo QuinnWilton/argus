@@ -15,10 +15,10 @@ defmodule Argus.Rules.Clientlib.PidUse do
   (process_call_var), and, where the program asks about signals, an exit
   signal, a monitor or a link (process_signal_var).
   """
-  relation pid_use(id: instr_id, func: func_id, kind: symbol, var_kind: symbol, var: symbol)
+  relation pid_use(id: instr_id, func: func_id, kind: symbol, source: source)
 
-  rule pid_use(id: id, func: f, kind: kind, var_kind: sk, var: s) do
-    process_call_var(id: id, func: f, api_kind: kind, var_kind: sk, var: s)
+  rule pid_use(id: id, func: f, kind: kind, source: s) do
+    process_call_var(id: id, func: f, api_kind: kind, source: s)
   end
 
   @doc """

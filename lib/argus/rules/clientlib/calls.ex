@@ -34,7 +34,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   facts request_kind: [{"call"}, {"cast"}]
 
   rule wrapper_target_param(w, k, kind) do
-    process_call_var(func: w, api_kind: kind, var_kind: "param", var: k)
+    process_call_var(func: w, api_kind: kind, source: {:param, k})
     request_kind(kind)
   end
 

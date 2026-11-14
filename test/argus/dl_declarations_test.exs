@@ -86,13 +86,21 @@ defmodule Argus.DlDeclarationsTest do
     end
 
     # The types are declared once, in the module every layer includes,
-    # and so once in each shipped program's file.
+    # and so once in each shipped program's file. FlowLog's text spells
+    # no union: the schema's text declares the nominal types alone, and a
+    # written program each union after them as the 64-bit id its values
+    # are lowered to.
     test "the types module holds the schema's types, and every layer includes it" do
       types = fn text -> Regex.scan(~r/^\.type .*$/m, text) end
       module = Rules.targets()[:types]
 
-      assert [_ | _] = types.(written(module))
-      assert types.(written(module)) == types.(Schema.datalog_types())
+      unions = for %{name: name} <- Schema.types(), do: [".type #{name} <: uint64"]
+      assert unions == [[".type source <: uint64"]]
+      schema_types = types.(Schema.datalog_types()) ++ unions
+
+      assert [_ | _] = types.(Schema.datalog_types())
+      assert Enum.filter(types.(Schema.datalog_types()), &(hd(&1) =~ "uint64")) == []
+      assert types.(written(module)) == schema_types
       assert Argus.Rules.path(module) == Schema.types_file()
 
       for {layer, generated} <- Rules.targets(), layer != :types do
@@ -108,14 +116,18 @@ defmodule Argus.DlDeclarationsTest do
       for entry <- Argus.Rules.entries() do
         shipped = types.(File.read!(Argus.Dl.path(Argus.Rules.path(entry))))
 
-        for type <- types.(Schema.datalog_types()) do
+        for type <- schema_types do
           assert Enum.count(shipped, &(&1 == type)) == 1,
                  "#{inspect(entry)}'s file does not declare #{inspect(type)} once"
         end
       end
     end
 
+    # A column of a union type is declared by the type's name, which is
+    # one of the schema's.
     test "a column's type is its kind in the schema" do
+      unions = MapSet.new(Schema.types(), & &1.name)
+
       declared =
         for layer <- [:layer_1, :layer_2, :layer_3, :layer_4],
             [_, relation, fields] <-
@@ -127,7 +139,15 @@ defmodule Argus.DlDeclarationsTest do
       for relation <- Schema.all() do
         expected =
           for {name, kind, _doc} <- relation.fields do
-            [Atom.to_string(name), Atom.to_string(kind)]
+            case kind do
+              {:value, type} ->
+                assert MapSet.member?(unions, type)
+                [Atom.to_string(name), Atom.to_string(type)]
+
+              kind ->
+                refute MapSet.member?(unions, kind)
+                [Atom.to_string(name), Atom.to_string(kind)]
+            end
           end
 
         assert declared[Atom.to_string(relation.name)] == expected

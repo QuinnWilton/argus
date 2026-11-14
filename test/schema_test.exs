@@ -47,11 +47,20 @@ defmodule Argus.SchemaTest do
     end
 
     test "every field has valid structure" do
+      types = MapSet.new(Schema.types(), & &1.name)
+
       for rel <- Schema.all(), {fname, ftype, fdoc} <- rel.fields do
         assert is_atom(fname),
                "field name must be an atom: #{inspect(rel.name)}.#{inspect(fname)}"
 
-        assert ftype in [:symbol, :number, :int64, :instr_id, :func_id, :label],
+        # A kind, or a value of a union type the schema declares.
+        known? =
+          case ftype do
+            {:value, type} -> MapSet.member?(types, type)
+            kind -> kind in [:symbol, :number, :int64, :instr_id, :func_id, :label]
+          end
+
+        assert known?,
                "unknown field type #{inspect(ftype)}: #{inspect(rel.name)}.#{inspect(fname)}"
 
         assert is_binary(fdoc) and fdoc != "",

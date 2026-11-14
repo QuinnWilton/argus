@@ -7,8 +7,8 @@ defmodule Argus.Rules.Clientlib.Signals do
 
   use Herbrand.Rules
 
-  rule pid_use(id: id, func: f, kind: kind, var_kind: sk, var: s) do
-    process_signal_var(id: id, func: f, signal: kind, var_kind: sk, var: s)
+  rule pid_use(id: id, func: f, kind: kind, source: s) do
+    process_signal_var(id: id, func: f, signal: kind, source: s)
   end
 
   # The signals the stage publishes, an input here.

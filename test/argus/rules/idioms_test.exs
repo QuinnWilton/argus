@@ -95,7 +95,7 @@ defmodule Argus.Rules.IdiomsTest do
             Enum.map(sites, &Keyword.take(&1, [:id, :caller_func, :callee_mod])),
           "async_cast" => Enum.map(sites, &Keyword.take(&1, [:caller_func, :callee_mod])),
           "process_call_var" => [
-            [id: "W:w/1#0", func: "W:w/1", api_kind: "call", var_kind: "param", var: "0"]
+            [id: "W:w/1#0", func: "W:w/1", api_kind: "call", source: {:param, "0"}]
           ],
           "param_origin" => origins
         })
