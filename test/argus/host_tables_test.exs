@@ -17,7 +17,8 @@ defmodule Argus.HostTablesTest do
     Clientlib.FileTables,
     Clientlib.ConfigTables,
     Clientlib.LogTables,
-    Clientlib.SqlTables
+    Clientlib.SqlTables,
+    Clientlib.CryptoTables
   ]
 
   test "every relation states facts, and no fact twice" do
@@ -132,6 +133,17 @@ defmodule Argus.HostTablesTest do
       drivers = queries |> Enum.map(&hd/1) |> Enum.uniq()
       dialects = for [mod, _dialect] <- Tables.rows(Clientlib.SqlTables)["sql_dialect"], do: mod
       assert drivers -- dialects == ["Ecto.Adapters.SQL"]
+    end
+  end
+
+  describe "verification" do
+    test "the comparisons and the MACs are calls of the crypto modules" do
+      assert {:crypto, :hash_equals, 2} in Tables.calls(
+               Clientlib.CryptoTables,
+               "secure_compare_api"
+             )
+
+      assert {:crypto, :mac, 4} in Tables.calls(Clientlib.CryptoTables, "mac_api")
     end
   end
 end

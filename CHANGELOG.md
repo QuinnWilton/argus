@@ -247,6 +247,10 @@ which a change appeared; older names and APIs may have changed since then.
   argument, and the dialect each driver speaks, are facts
   (`Argus.Rules.Clientlib.SqlTables`: `sql_query_function`, `sql_dialect`).
   `SqlInjection` held two lists and a condition for the named prepares.
+- The comparisons and MACs of a hand-rolled verification are facts
+  (`Argus.Rules.Clientlib.CryptoTables`: `secure_compare_api`, `mac_api`),
+  and `VerificationGate` reads the signature verifications from the rules'
+  `verification_boolean_api`, which it held a second list of.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

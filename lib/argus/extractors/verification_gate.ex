@@ -55,31 +55,27 @@ defmodule Argus.Extractors.VerificationGate do
 
   import Argus.Extractor.Facts, only: [add_fact: 3]
 
-  # Boolean-returning signature verifications.
-  @verify_apis [
-    {:crypto, :verify, 5},
-    {:crypto, :verify, 6},
-    {:public_key, :verify, 4},
-    {:public_key, :verify, 5}
-  ]
+  # Boolean-returning signature verifications: the rules'
+  # `verification_boolean_api`, each spelled `Mod:fun/arity`.
+  @verify_apis Enum.map(
+                 Argus.Tables.rows(Argus.Rules.Clientlib.Verification)[
+                   "verification_boolean_api"
+                 ],
+                 fn [api] ->
+                   [_all, mod, name, arity] = Regex.run(~r{^(.+):([^:/]+)/(\d+)$}, api)
+                   {Argus.Tables.module(mod), String.to_atom(name), String.to_integer(arity)}
+                 end
+               )
 
   # Constant-time comparisons: a verdict only of a MAC digest.
-  @compare_apis [
-    {Plug.Crypto, :secure_compare, 2},
-    {:crypto, :hash_equals, 2}
-  ]
+  @compare_apis Argus.Tables.calls(Argus.Rules.Clientlib.CryptoTables, "secure_compare_api")
 
   # Encodings a digest goes through before it is compared.
   @encodings Argus.PropagatorTable.digest_encodings()
 
   # Digest producers whose result an equality check compares against the supplied
   # digest: the hand-rolled HMAC gate.
-  @mac_apis [
-    {:crypto, :mac, 3},
-    {:crypto, :mac, 4},
-    {:crypto, :hmac, 3},
-    {:crypto, :hmac, 4}
-  ]
+  @mac_apis Argus.Tables.calls(Argus.Rules.Clientlib.CryptoTables, "mac_api")
 
   @impl true
   def relations, do: [:verification_gated]
