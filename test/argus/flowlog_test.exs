@@ -1,3 +1,20 @@
+defmodule Argus.FlowLogTest.Paths do
+  @moduledoc "A program written as a rule module: the paths over `edge`."
+  use Herbrand.Rules
+
+  relation edge(from: symbol, to: symbol), mode: :mutable
+  input edge
+  relation path(from: symbol, to: symbol)
+  output path
+
+  rule path(a, b), do: edge(a, b)
+
+  rule path(a, c) do
+    path(a, b)
+    edge(b, c)
+  end
+end
+
 defmodule Argus.FlowLogTest do
   @moduledoc """
   argus's FlowLog engines on a small program of their own: what the tool
@@ -621,6 +638,27 @@ defmodule Argus.FlowLogTest do
       assert FlowLog.solve(written(), {:facts, facts}, engine: :generic) == expected
       assert FlowLog.solve(prepared, {:facts, facts}, engine: :generic) == expected
       assert FlowLog.solve(prepared, @inputs, engine: :generic) == expected
+    end
+
+    @tag :tmp_dir
+    test "takes a rule module, which is the program linked from it", %{tmp_dir: tmp} do
+      inputs = %{"edge" => [["a", "b"], ["b", "c"]]}
+      linked = Herbrand.Link.link!(__MODULE__.Paths)
+
+      assert {:ok, %{"path" => [["a", "b"], ["a", "c"], ["b", "c"]]}} =
+               answer = FlowLog.solve(__MODULE__.Paths, inputs, engine: :generic)
+
+      assert answer == Herbrand.Reference.solve(linked, inputs)
+
+      # Written, it is the file `write/3` writes of the linked program.
+      assert {:ok, path} = FlowLog.write(__MODULE__.Paths, Path.join(tmp, "paths.dl"))
+      assert {:ok, other} = FlowLog.write(linked, Path.join(tmp, "linked.dl"))
+      assert File.read!(path) == File.read!(other)
+
+      facts = facts!(Path.join(tmp, "facts"), edge: [["a", "b"], ["b", "c"]])
+
+      assert FlowLog.run(facts, path, engine: :generic) ==
+               {:ok, %{"path" => [["a", "b"], ["a", "c"], ["b", "c"]]}}
     end
 
     test "answers a limit as the reference engine does, with the rows the engine counted" do

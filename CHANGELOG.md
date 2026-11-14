@@ -5,6 +5,10 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `Argus.FlowLog.write/3` and `Argus.FlowLog.solve/3` take a rule module
+  (`Herbrand.Rules`) where they took a linked program: the module is the
+  program linked from it, so a caller's own program is `Argus.FlowLog.write(
+  MyApp.Rules.Unused, path)` with no call into the linker.
 - `Herbrand.Dl.Printer` writes a bit operation as a rule module spells one
   (`band(a, 15)`, `bor`, `bxor`, `bshl`, `bshr`, `bshru`), where it refused a
   file that held one ("no spelling for this BinOp"). A lowered program that

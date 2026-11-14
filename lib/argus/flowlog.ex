@@ -525,10 +525,11 @@ defmodule Argus.FlowLog do
   the solve reached, named as the program names it. It is the answer
   `Herbrand.Reference.solve/3` gives, from the engine.
 
-  `program` is a whole program (what `Herbrand.Link.link!/1` or
+  `program` is a rule module (`Herbrand.Rules`), which is the program
+  linked from it, a whole program (what `Herbrand.Link.link!/1` or
   `Herbrand.Link.trace!/1` gives), or one prepared already
   (`Herbrand.FlowLog.prepare/2`), which saves lowering it again for each
-  solve. `inputs` is the inputs' rows by relation,
+  solve. A rule module that does not link raises `Herbrand.Link.Error`. `inputs` is the inputs' rows by relation,
   typed as the reference engine takes them, or `{:facts, dir}` for a
   directory that already holds the file of every input the program
   reads (`mix argus.flowlog facts` writes one).
@@ -548,7 +549,10 @@ defmodule Argus.FlowLog do
   version follows.
   """
   @spec solve(
-          Herbrand.IR.Program.t() | Herbrand.Link.Linked.t() | Herbrand.FlowLog.Prepared.t(),
+          module()
+          | Herbrand.IR.Program.t()
+          | Herbrand.Link.Linked.t()
+          | Herbrand.FlowLog.Prepared.t(),
           Herbrand.Reference.rows() | {:facts, Path.t()},
           keyword()
         ) :: Herbrand.FlowLog.answer()
@@ -572,13 +576,17 @@ defmodule Argus.FlowLog do
   and reads the others' ids back as values. `{:custom, path}` then names
   the program to `Argus.analyze/3` and to `Argus.run_analyses/2`.
 
-  The program is a whole one (`Herbrand.Link.link!/1`, or `trace!/1`),
-  or one already prepared (`Herbrand.FlowLog.prepare/2`). `:values` is
+  The program is a rule module (`Herbrand.Rules`: the program linked
+  from it), a whole one (`Herbrand.Link.link!/1`, or `trace!/1`), or one
+  already prepared (`Herbrand.FlowLog.prepare/2`). `:values` is
   how its values are lowered to ids (`t:Herbrand.FlowLog.option/0`). A
   program the lowering refuses is `{:error, {:unlowered, message}}`.
   """
   @spec write(
-          Herbrand.IR.Program.t() | Herbrand.Link.Linked.t() | Herbrand.FlowLog.Prepared.t(),
+          module()
+          | Herbrand.IR.Program.t()
+          | Herbrand.Link.Linked.t()
+          | Herbrand.FlowLog.Prepared.t(),
           Path.t(),
           keyword()
         ) :: {:ok, Path.t()} | {:error, term()}

@@ -20,7 +20,7 @@ defmodule Argus.FlowLog.Hosted do
 
   @doc "See `Argus.FlowLog.solve/3`."
   @spec solve(
-          Herbrand.IR.Program.t() | Herbrand.Link.Linked.t() | Prepared.t(),
+          module() | Herbrand.IR.Program.t() | Herbrand.Link.Linked.t() | Prepared.t(),
           Herbrand.Reference.rows() | {:facts, Path.t()},
           keyword()
         ) :: Herbrand.FlowLog.answer()
@@ -52,7 +52,7 @@ defmodule Argus.FlowLog.Hosted do
 
   @doc "See `Argus.FlowLog.write/3`."
   @spec write(
-          Herbrand.IR.Program.t() | Herbrand.Link.Linked.t() | Prepared.t(),
+          module() | Herbrand.IR.Program.t() | Herbrand.Link.Linked.t() | Prepared.t(),
           Path.t(),
           keyword()
         ) :: {:ok, Path.t()} | {:error, term()}
@@ -181,6 +181,12 @@ defmodule Argus.FlowLog.Hosted do
   end
 
   defp prepared(%Prepared{} = prepared, _opts), do: {:ok, prepared}
+
+  # A rule module is the program linked from it. One that does not link
+  # raises `Herbrand.Link.Error`, as it does where it is compiled.
+  defp prepared(entry, opts) when is_atom(entry),
+    do: prepared(Herbrand.Link.trace!(entry), opts)
+
   defp prepared(program, opts), do: Herbrand.FlowLog.prepare(program, opts)
 
   defp solve_facts(_prepared, {:facts, dir}, _scratch) when is_binary(dir), do: {:ok, dir}
