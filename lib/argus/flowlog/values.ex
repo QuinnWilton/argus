@@ -23,6 +23,9 @@ defmodule Argus.FlowLog.Values do
 
   For a program that has a plan:
 
+    * `handed/2` says which outputs of one program's solve are the rows
+      another program is given for the ids it reads from it, so that the
+      query graph can route them (`Argus.Graph.Solve`);
     * `refused/2` reads the collision and bound outputs of a solve: a
       solve that answers a row of either has no other answer, and the
       query graph fails it (`Argus.Graph.Solve`) before any row of it is
@@ -50,6 +53,14 @@ defmodule Argus.FlowLog.Values do
   @type shape :: {:leaf, non_neg_integer(), column()} | {:record, [shape()]}
 
   @typedoc """
+  What a column of a constructor's relation is declared as: the name of
+  the union or list type whose ids it holds, or a primitive type's name.
+  Two programs hand a constructor's rows on only where these agree
+  (`handed/2`).
+  """
+  @type declared :: {:value, String.t()} | atom() | term()
+
+  @typedoc """
   What reads a solve of a program back:
 
     * `salt`, `bits` — how the program's ids were computed;
@@ -59,10 +70,12 @@ defmodule Argus.FlowLog.Values do
       relation that holds its rows, and what each column holds;
     * `types` — each union or list type an output holds, by name:
       whether it is a list, and its constructors, each with the relation
-      that holds its rows (`nil` for one nothing builds) and its fields'
-      shapes;
+      that holds its rows (`nil` for one nothing builds), its fields'
+      shapes and what its relation's columns after the id are declared
+      as;
     * `given` — each input that is given a constructor's rows, by name,
-      with the type and the constructor.
+      with the type, the constructor and what its columns after the id
+      are declared as.
   """
   @type plan :: %{
           salt: non_neg_integer(),
@@ -74,11 +87,16 @@ defmodule Argus.FlowLog.Values do
             String.t() => %{
               list: boolean(),
               constructors: [
-                %{name: String.t(), relation: String.t() | nil, fields: [shape()]}
+                %{
+                  name: String.t(),
+                  relation: String.t() | nil,
+                  fields: [shape()],
+                  columns: [declared()]
+                }
               ]
             }
           },
-          given: %{String.t() => {String.t(), String.t()}}
+          given: %{String.t() => {String.t(), String.t(), [declared()]}}
         }
 
   @doc """
@@ -129,6 +147,54 @@ defmodule Argus.FlowLog.Values do
     {:ok, :erlang.binary_to_term(bytes, [:safe])}
   rescue
     ArgumentError -> :error
+  end
+
+  @doc """
+  How the plan's program computes ids: the salt and the width it was
+  lowered with (`t:Argus.Values.ids/0`).
+  """
+  @spec ids(plan()) :: Argus.Values.ids()
+  def ids(%{salt: salt, bits: bits}), do: {salt, bits}
+
+  @doc """
+  What a solve of `from`'s program hands a solve of `to`'s that reads
+  its outputs as inputs: for each input of `to` that is given a
+  constructor's rows, the output of `from` that holds that
+  constructor's rows (`Herbrand.Values.handed/2`, over plans).
+
+      {:ok, %{"where__at__given" => "where__at"}}
+
+  A constructor `from` writes no rows of (nothing in it builds one, or
+  no output of it holds the type) is left out. The two must compute ids
+  alike and declare the constructor alike:
+
+    * `{:error, {:ids, from, to}}` — they were lowered with another salt
+      or width, each given as `{salt, bits}`;
+    * `{:error, {:declared, type}}` — the constructor's columns differ
+      between the two.
+  """
+  @spec handed(plan(), plan()) ::
+          {:ok, %{String.t() => String.t()}}
+          | {:error, {:ids, Argus.Values.ids(), Argus.Values.ids()} | {:declared, String.t()}}
+  def handed(%{types: types} = from, %{given: given} = to) do
+    if ids(from) == ids(to) do
+      written =
+        for {type, %{constructors: constructors}} <- types,
+            constructor <- constructors,
+            into: %{},
+            do: {{type, constructor.name}, constructor}
+
+      Enum.reduce_while(given, {:ok, %{}}, fn {input, {type, name, columns}}, {:ok, handed} ->
+        case Map.get(written, {type, name}) do
+          nil -> {:cont, {:ok, handed}}
+          %{columns: theirs} when theirs != columns -> {:halt, {:error, {:declared, type}}}
+          %{relation: nil} -> {:cont, {:ok, handed}}
+          %{relation: relation} -> {:cont, {:ok, Map.put(handed, input, relation)}}
+        end
+      end)
+    else
+      {:error, {:ids, ids(from), ids(to)}}
+    end
   end
 
   @doc """

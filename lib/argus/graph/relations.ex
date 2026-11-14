@@ -19,7 +19,8 @@ defmodule Argus.Graph.Relations do
       relation (a prior, `Argus.Priors`) is the `priors` input's text,
       a layer-4 one (`Argus.Schema.Project`) the `project` input's; one
       no module has rows for is the empty relation. Only a relation the
-      schema declares has a digest: any other name is an `ArgumentError`,
+      schema declares, or the session's extension
+      (`Argus.Graph.Extension`), has a digest: any other name is an `ArgumentError`,
       never an empty relation, since nothing would ever write its rows
       (`Argus.Graph.Solve` answers a program that reads one with an
       `Argus.MissingRelationError`).
@@ -77,7 +78,7 @@ defmodule Argus.Graph.Relations do
   defp module_digests(%{relations: relations}, :module_in_process), do: relations
 
   defquery :relation, key: {program, relation}, returns: String.t() do
-    case layer(relation) do
+    case layer(db, relation) do
       {:input, input} ->
         text = Runtime.input(db, input, {program, relation}, default: "")
         if text == "", do: @empty, else: "#{input}:" <> sha(text)
@@ -95,7 +96,7 @@ defmodule Argus.Graph.Relations do
   # fact's), or `:facts` for one the modules' extraction makes; reading
   # that relation's entry alone: the whole of a layer moves with any of
   # its relations' prose.
-  defp layer(relation) do
+  defp layer(db, relation) do
     case Argus.Schema.fetch(relation) do
       {:ok, %{layer: 3}} ->
         {:input, :priors}
@@ -107,9 +108,19 @@ defmodule Argus.Graph.Relations do
         :facts
 
       :error ->
-        raise ArgumentError,
-              "#{inspect(relation)} is not a relation of Argus.Schema: it has no rows to " <>
-                "read, and is not an empty relation either"
+        # A relation a producer of the session's own declares, or the
+        # given relation of a declared type's constructor
+        # (`Argus.Graph.Extension`): the modules' extraction makes its
+        # rows too.
+        case Argus.Graph.Extension.relation(db, relation) do
+          {:ok, ^relation} ->
+            :facts
+
+          _other ->
+            raise ArgumentError,
+                  "#{inspect(relation)} is not a relation of Argus.Schema: it has no rows to " <>
+                    "read, and is not an empty relation either"
+        end
     end
   end
 
@@ -224,7 +235,7 @@ defmodule Argus.Graph.Relations do
   # The relations set as an input's text (`relation/2`'s `{:input, _}`).
   defp input_files(db, program, relations) do
     Enum.reduce_while(relations, {:ok, %{}}, fn {relation, _digest}, {:ok, acc} ->
-      {:input, input} = layer(relation)
+      {:input, input} = layer(db, relation)
 
       text =
         Runtime.untracked(fn -> Runtime.input(db, input, {program, relation}, default: "") end)

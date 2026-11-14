@@ -17,6 +17,13 @@ defmodule Argus.Graph.Solve do
     * `stage({program, :values})` — which literals each parameter may
       hold (`Argus.Rules.Values`), or, past its budget, the program that
       knows none, over stage 0's call graph.
+    * `stage({program, {:custom, path}})` — a program of the session's
+      extension solved as a stage (`Argus.Graph.Extension`), over the
+      facts and what the extension's stages before it publish.
+    * `stage_values({program, stage})` — what a stage hands its readers
+      of the union values in what it publishes: the plan of the program
+      that ran (`Argus.FlowLog.Values`) and the file of each of its
+      outputs, or `nil` for a stage whose program holds no value.
     * `stage_output({program, stage, file})` — the digest of one file a
       stage wrote: the second and third cutoff seams. An edit that moves
       instructions but no call leaves the call graph byte-identical, and
@@ -30,6 +37,12 @@ defmodule Argus.Graph.Solve do
       of the schema from `relation` (`Argus.Graph.Relations`). An input
       that is neither is an `Argus.MissingRelationError`, as its missing
       file is to a solve over a facts directory, never an empty relation.
+      An input that is given a constructor's rows (a program that holds
+      union values, `Argus.FlowLog.Values`) is the facts' given relation
+      of that constructor together with the rows each stage the program
+      reads wrote of it (`Argus.FlowLog.Values.handed/2`): one source as
+      it is, several as one file of all their rows, none as the empty
+      relation.
     * `solve({program, analysis})` — the analysis's outputs, each file
       by its digest in the blob store: one `Argus.FlowLog.Solve`, keyed
       by the program's digest and its inputs', and committed (on a
@@ -40,7 +53,10 @@ defmodule Argus.Graph.Solve do
 
   A solve that fails — the engine's error or timeout, a stage it reads
   failing, an output the engine did not write, two union values that
-  were given one id (`Argus.FlowLog.Values.refused/2`) — is a value,
+  were given one id (`Argus.FlowLog.Values.refused/2`), values written
+  under another salt or width than the program's (`{:value_ids,
+  program, {source, theirs}}`) or declared otherwise than it declares
+  them (`{:value_declared, type, stage}`) — is a value,
   `{:error, reason}`, and a transient one: it is not kept in a manifest, and
   neither is anything that read it, so the next run solves again. A
   failed call graph degrades every analysis with the stage's reason, a
@@ -55,7 +71,7 @@ defmodule Argus.Graph.Solve do
 
   alias Argus.FlowLog.Solve
   alias Argus.FlowLog.Values
-  alias Argus.Graph.{Programs, Relations}
+  alias Argus.Graph.{Extension, Programs, Relations}
   alias Argus.Staged
   alias Argus.Stages
   alias Roux.Blob
@@ -63,21 +79,35 @@ defmodule Argus.Graph.Solve do
 
   defquery :stage, key: {program, stage}, store: :blob, transient: &match?({:error, _}, &1) do
     case stage do
-      :stage0 ->
-        with {:ok, outputs} <- solve_program(db, program, :stage0) do
-          {:ok, %{outputs: outputs, mode: nil}}
-        end
+      :stage0 -> single(db, program, :stage0)
+      :arguments -> single(db, program, :arguments)
+      :points_to -> points_to(db, program)
+      :values -> values(db, program)
+      {:custom, _path} = custom -> single(db, program, custom)
+    end
+  end
 
-      :arguments ->
-        with {:ok, outputs} <- solve_program(db, program, :arguments) do
-          {:ok, %{outputs: outputs, mode: nil}}
-        end
+  # A stage of one program.
+  defp single(db, program, stage_program) do
+    with {:ok, outputs} <- solve_program(db, program, stage_program) do
+      staged(db, stage_program, outputs, nil)
+    end
+  end
 
-      :points_to ->
-        points_to(db, program)
+  # A stage's value: its outputs and the mode it ran in, and, when the
+  # program that ran holds union values, what reads its ids
+  # (`stage_values`). A stage without values has no such key, as every
+  # stage kept before there were values has none.
+  defp staged(db, ran, outputs, mode) do
+    case Runtime.query(db, :program_io, ran) do
+      {:ok, %{values: plan} = io} ->
+        {:ok, %{outputs: outputs, mode: mode, values: %{plan: plan, files: Map.new(io.outputs)}}}
 
-      :values ->
-        values(db, program)
+      {:ok, _no_values} ->
+        {:ok, %{outputs: outputs, mode: mode}}
+
+      {:error, _} = error ->
+        error
     end
   end
 
@@ -89,14 +119,16 @@ defmodule Argus.Graph.Solve do
     programs = %{full => :values, unknown => :values_unknown}
 
     solve = fn rules_path, _previous ->
-      with {:ok, outputs} <- solve_program(db, program, Map.fetch!(programs, rules_path)),
+      ran = Map.fetch!(programs, rules_path)
+
+      with {:ok, outputs} <- solve_program(db, program, ran),
            {:ok, results} <- read_outputs(db, outputs, ["values_overflow.csv"]) do
-        {:ok, results, outputs}
+        {:ok, results, {ran, outputs}}
       end
     end
 
     case Stages.values(solve, nil, full, unknown) do
-      {:ok, outputs, mode} -> {:ok, %{outputs: outputs, mode: mode}}
+      {:ok, {ran, outputs}, mode} -> staged(db, ran, outputs, mode)
       {:error, reason, _outputs} -> Stages.values_failed(reason)
     end
   end
@@ -116,16 +148,25 @@ defmodule Argus.Graph.Solve do
     }
 
     solve = fn rules_path, _previous ->
-      with {:ok, outputs} <- solve_program(db, program, Map.fetch!(programs, rules_path)),
+      ran = Map.fetch!(programs, rules_path)
+
+      with {:ok, outputs} <- solve_program(db, program, ran),
            {:ok, results} <-
              read_outputs(db, outputs, ["points_to_overflow.csv", "hub_object.csv"]) do
-        {:ok, results, outputs}
+        {:ok, results, {ran, outputs}}
       end
     end
 
     case Stages.points_to(solve, nil, full, selective, field_insensitive) do
-      {:ok, outputs, mode} -> {:ok, %{outputs: outputs, mode: mode}}
+      {:ok, {ran, outputs}, mode} -> staged(db, ran, outputs, mode)
       {:error, reason, _outputs} -> Stages.failed(reason)
+    end
+  end
+
+  defquery :stage_values, key: {program, stage} do
+    case Runtime.query(db, :stage, {program, stage}) do
+      {:ok, staged} -> {:ok, Map.get(staged, :values)}
+      {:error, _} = error -> error
     end
   end
 
@@ -139,23 +180,28 @@ defmodule Argus.Graph.Solve do
 
   defquery :analysis_inputs, key: {program, analysis} do
     with {:ok, io} <- Runtime.query(db, :program_io, analysis) do
-      inputs(db, program, io.inputs)
+      inputs(db, program, analysis, io)
     end
   end
 
   # Where one input file of a program comes from, by its digest: the
   # stage that publishes it (`Argus.Staged`, read off the stages'
-  # programs), or the program's facts.
-  defp input(db, program, relation, file) do
-    case Staged.stage_of_file(file) do
+  # programs; for a session with stages of its own, one of those,
+  # `Argus.Graph.Extension`), or the program's facts.
+  defp input(db, program, reader, relation, file) do
+    case stage_of(db, reader, file) do
       {:ok, stage} -> stage_input(db, program, stage, file)
       :error -> relation_input(db, program, relation, file)
     end
   end
 
+  defp stage_of(db, reader, file) do
+    with :error <- Staged.stage_of_file(file), do: Extension.stage_of(db, reader, file)
+  end
+
   defp stage_input(db, program, stage, file) do
     case {stage, Runtime.query(db, :stage_output, {program, stage, file})} do
-      {_stage, {:ok, digest}} -> {:ok, {:cas, digest}}
+      {stage, {:ok, digest}} -> {:ok, {:stage, stage, digest}}
       # Every analysis degrades with the call graph's own reason, and
       # with the arguments stage's, which nearly every one reads too.
       {:stage0, {:error, reason}} -> {:error, reason}
@@ -177,7 +223,7 @@ defmodule Argus.Graph.Solve do
   # relation, and the rules reading it silently without rows. So it is
   # the same error.
   defp relation_input(db, program, name, file) do
-    case schema_relation(name) do
+    case schema_relation(db, name) do
       {:ok, relation} ->
         {:ok, {:relation, relation, Runtime.query(db, :relation, {program, relation})}}
 
@@ -186,13 +232,15 @@ defmodule Argus.Graph.Solve do
     end
   end
 
-  defp schema_relation(name) do
+  # The schema's relation of that name, or one the session's extension
+  # declares.
+  defp schema_relation(db, name) do
     relation = String.to_existing_atom(name)
 
     # Its columns alone: whether the schema has it reads none of its prose.
     case Argus.Schema.columns(relation) do
       {:ok, _columns} -> {:ok, relation}
-      :error -> :error
+      :error -> Extension.relation(db, name)
     end
   rescue
     ArgumentError -> :error
@@ -211,24 +259,119 @@ defmodule Argus.Graph.Solve do
   defp solve_program(db, program, stage_program) do
     with {:ok, digest} <- Runtime.query(db, :program_digest, stage_program),
          {:ok, io} <- Runtime.query(db, :program_io, stage_program),
-         {:ok, inputs} <- inputs(db, program, io.inputs) do
+         {:ok, inputs} <- inputs(db, program, stage_program, io) do
       run(db, program, stage_program, digest, io, inputs)
     end
   end
 
   # Analyses and stages resolve the same input sources and stop at the first
   # missing relation. Sort both so their solve keys are deterministic.
-  defp inputs(db, program, inputs) do
+  #
+  # An input that is given a constructor's rows (the plan's `given`) is
+  # resolved after the others: what it holds depends on the stages they
+  # were read from.
+  defp inputs(db, program, reader, io) do
+    given = io |> Map.get(:values, %{}) |> Map.get(:given, %{})
+    {given_inputs, plain} = Enum.split_with(io.inputs, &is_map_key(given, elem(&1, 0)))
+
+    with {:ok, plain} <- plain_inputs(db, program, reader, plain),
+         {:ok, given} <- given_inputs(db, program, Map.get(io, :values), given_inputs, plain) do
+      {:ok, Enum.sort(plain ++ given)}
+    end
+  end
+
+  defp plain_inputs(db, program, reader, inputs) do
     Enum.reduce_while(inputs, {:ok, []}, fn {relation, file}, {:ok, acc} ->
-      case input(db, program, relation, file) do
+      case input(db, program, reader, relation, file) do
         {:ok, source} -> {:cont, {:ok, [{relation, file, source} | acc]}}
         {:error, _} = error -> {:halt, error}
       end
     end)
-    |> case do
-      {:ok, inputs} -> {:ok, Enum.sort(inputs)}
-      error -> error
+  end
+
+  defp given_inputs(_db, _program, _plan, [], _plain), do: {:ok, []}
+
+  # Each given input's rows: the facts' given relation of its
+  # constructor, where the facts declare the type, and the rows of that
+  # constructor each stage the program reads wrote
+  # (`Argus.FlowLog.Values.handed/2`). An id is computed from the
+  # value's contents, so the rows of every source are rows of one
+  # relation, and a value two of them hold is one row twice.
+  defp given_inputs(db, program, plan, given, plain) do
+    stages = for {_relation, _file, {:stage, stage, _digest}} <- plain, uniq: true, do: stage
+
+    with {:ok, handed} <- handed(db, program, plan, Enum.sort(stages)),
+         {:ok, facts} <- given_facts(db, program, plan, given) do
+      {:ok,
+       for {relation, file} <- given do
+         sources = List.wrap(Map.get(facts, relation)) ++ Map.get(handed, relation, [])
+
+         source =
+           case sources do
+             [] -> :empty
+             [one] -> one
+             several -> {:union, several}
+           end
+
+         {relation, file, source}
+       end}
     end
+  end
+
+  # For each given input, the outputs of the stages that hold its
+  # constructor's rows, each by its digest.
+  defp handed(db, program, plan, stages) do
+    Enum.reduce_while(stages, {:ok, %{}}, fn stage, {:ok, acc} ->
+      with {:ok, %{plan: theirs, files: files}} <-
+             Runtime.query(db, :stage_values, {program, stage}),
+           {:ok, handed} <- hands(theirs, plan, stage),
+           {:ok, sources} <- handed_sources(db, program, stage, handed, files) do
+        {:cont, {:ok, Map.merge(acc, sources, fn _input, before, more -> before ++ more end)}}
+      else
+        # A stage whose program holds no value hands none.
+        {:ok, nil} -> {:cont, {:ok, acc}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp hands(theirs, plan, stage) do
+    case Values.handed(theirs, plan) do
+      {:ok, handed} -> {:ok, handed}
+      {:error, {:ids, from, to}} -> {:error, {:value_ids, to, {stage, from}}}
+      {:error, {:declared, type}} -> {:error, {:value_declared, type, stage}}
+    end
+  end
+
+  defp handed_sources(db, program, stage, handed, files) do
+    Enum.reduce_while(handed, {:ok, %{}}, fn {input, output}, {:ok, acc} ->
+      file = Map.fetch!(files, output)
+
+      case Runtime.query(db, :stage_output, {program, stage, file}) do
+        {:ok, digest} -> {:cont, {:ok, Map.put(acc, input, [{:stage, stage, digest}])}}
+        {:error, reason} -> {:halt, {:error, {stage, reason}}}
+      end
+    end)
+  end
+
+  # The facts' given relation of each given input's constructor that
+  # has rows. The facts' ids are written under the session's
+  # `value_ids`, and are the program's only when it was lowered alike.
+  defp given_facts(db, program, plan, given) do
+    Enum.reduce_while(given, {:ok, %{}}, fn {name, _file}, {:ok, acc} ->
+      with {:ok, relation} <- Extension.relation(db, name),
+           digest when digest != "empty" <- Runtime.query(db, :relation, {program, relation}) do
+        case {Values.ids(plan), Extension.value_ids(db)} do
+          {same, same} ->
+            {:cont, {:ok, Map.put(acc, name, {:relation, relation, digest})}}
+
+          {ours, theirs} ->
+            {:halt, {:error, {:value_ids, ours, {:facts, theirs}}}}
+        end
+      else
+        _no_rows -> {:cont, {:ok, acc}}
+      end
+    end)
   end
 
   # How long a commit may run and how many workers an engine has decide
@@ -305,8 +448,13 @@ defmodule Argus.Graph.Solve do
     end)
   end
 
-  defp identity({:cas, digest}), do: {:cas, digest}
+  # What an input's content goes by in a solve's key: a stage's output
+  # by its entry, a relation of the facts by its digest, and a given
+  # input of several sources by theirs.
+  defp identity({:stage, _stage, digest}), do: {:cas, digest}
   defp identity({:relation, _relation, digest}), do: {:relation, digest}
+  defp identity(:empty), do: :empty
+  defp identity({:union, sources}), do: {:union, Enum.map(sources, &identity/1)}
 
   # Each input as the engine reads it, by relation name with the
   # identity its content goes by: a stage's output by its entry, and
@@ -314,18 +462,82 @@ defmodule Argus.Graph.Solve do
   # one pass.
   defp placed(db, program, inputs) do
     relations =
-      for {_name, _file, {:relation, relation, digest}} <- inputs, do: {relation, digest}
+      for {_name, _file, source} <- inputs,
+          {:relation, relation, digest} <- sources(source),
+          uniq: true,
+          do: {relation, digest}
 
     with {:ok, files} <- Relations.files(db, program, relations) do
-      {:ok,
-       Enum.map(inputs, fn
-         {name, file, {:cas, digest} = source} ->
-           :ok = present!(db, program, file, digest)
-           {name, source, identity(source)}
+      Enum.reduce_while(Enum.reverse(inputs), {:ok, []}, fn {name, _file, source}, {:ok, acc} ->
+        case entry(db, program, source, files) do
+          {:ok, digest} -> {:cont, {:ok, [{name, {:cas, digest}, identity(source)} | acc]}}
+          {:error, _} = error -> {:halt, error}
+        end
+      end)
+    end
+  end
 
-         {name, _file, {:relation, relation, _digest} = source} ->
-           {name, {:cas, Map.fetch!(files, relation)}, identity(source)}
-       end)}
+  defp sources({:union, sources}), do: sources
+  defp sources(source), do: [source]
+
+  # The store's entry that holds a source's rows.
+  defp entry(db, program, {:stage, stage, digest}, _files) do
+    :ok = present!(db, program, stage, digest)
+    {:ok, digest}
+  end
+
+  defp entry(_db, _program, {:relation, relation, _digest}, files),
+    do: {:ok, Map.fetch!(files, relation)}
+
+  defp entry(db, _program, :empty, _files), do: Blob.put(db.blob, "")
+
+  defp entry(db, program, {:union, sources}, files) do
+    sources
+    |> Enum.reduce_while({:ok, []}, fn source, {:ok, acc} ->
+      case entry(db, program, source, files) do
+        {:ok, digest} -> {:cont, {:ok, [digest | acc]}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, digests} -> united(db.blob, Enum.reverse(digests))
+      {:error, _} = error -> error
+    end
+  end
+
+  # One file of the rows of several: each different row once, in order,
+  # so that it is one file whatever order its sources came in. Kept by
+  # its sources' digests.
+  defp united(store, digests) do
+    key = {__MODULE__, :united, Enum.sort(digests)}
+
+    with {:ok, kept} <- Blob.recall(store, key),
+         true <- Blob.member?(store, kept) do
+      {:ok, kept}
+    else
+      _ ->
+        with {:ok, lines} <- lines(store, digests),
+             {:ok, digest} <- Blob.put(store, lines) do
+          _ = Blob.remember(store, key, digest)
+          {:ok, digest}
+        end
+    end
+  end
+
+  defp lines(store, digests) do
+    Enum.reduce_while(digests, {:ok, []}, fn digest, {:ok, acc} ->
+      case Blob.get(store, digest) do
+        {:ok, content} -> {:cont, {:ok, [String.split(content, "\n", trim: true) | acc]}}
+        _missing -> {:halt, {:error, {:missing_entry, digest}}}
+      end
+    end)
+    |> case do
+      {:ok, lines} ->
+        rows = lines |> List.flatten() |> :lists.usort() |> Enum.map(&[&1, "\n"])
+        {:ok, IO.iodata_to_binary(rows)}
+
+      error ->
+        error
     end
   end
 
@@ -334,11 +546,10 @@ defmodule Argus.Graph.Solve do
   # derived again by reading the stage, whose value is then missing too
   # and computed again — solved again, as its solve's outputs are no
   # longer kept — with the same digests.
-  defp present!(db, program, file, digest) do
+  defp present!(db, program, stage, digest) do
     store = db.blob
 
     unless Blob.member?(store, digest) do
-      {:ok, stage} = Staged.stage_of_file(file)
       _ = Runtime.untracked(fn -> Runtime.query(db, :stage, {program, stage}) end)
 
       unless Blob.member?(store, digest) do

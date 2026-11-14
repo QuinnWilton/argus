@@ -164,6 +164,23 @@ defmodule Argus.FlowLog do
         "row of the solve means anything: lower the program, and the values its inputs " <>
         "hold, again with another salt (`values: [salt: #{salt + 1}]`)"
 
+  def describe_error({:value_ids, {salt, bits}, {source, {their_salt, their_bits}}}) do
+    whose =
+      case source do
+        :facts -> "the facts' values were"
+        stage -> "the values of the stage #{inspect(stage)} were"
+      end
+
+    "the program computes its values' ids with salt #{salt} at #{bits} bits, and #{whose} " <>
+      "written with salt #{their_salt} at #{their_bits} bits: an id of one is no id of the " <>
+      "other, so lower the two alike"
+  end
+
+  def describe_error({:value_declared, type, stage}),
+    do:
+      "the type `#{type}` is declared otherwise by the stage #{inspect(stage)} than by the " <>
+        "program that reads it: a row of one's constructor is no row of the other's"
+
   def describe_error({:value_bound, type}),
     do: "the solve would have built a list of the type `#{type}` past its `max:`"
 

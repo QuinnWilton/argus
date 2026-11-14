@@ -98,16 +98,30 @@ defmodule Argus.FlowLog.Hosted do
                  %{
                    name: constructor.name,
                    relation: relation,
-                   fields: shapes(schema, constructor)
+                   fields: shapes(schema, constructor),
+                   columns: declared(schema, constructor)
                  }
                end
            }}
         end),
       given:
         Map.new(boundary.given, fn {constructor, relation} ->
-          {relation, {constructor.type, constructor.name}}
+          {relation, {constructor.type, constructor.name, declared(schema, constructor)}}
         end)
     }
+  end
+
+  # What each column of a constructor's relation after the id is
+  # declared as (`t:Argus.FlowLog.Values.declared/0`), as
+  # `Herbrand.Values.handed/2` compares two programs' declarations.
+  defp declared(schema, constructor) do
+    for %{type: type} <- Schema.columns(schema, constructor) do
+      case Schema.kind(schema, type) do
+        {kind, name, _} when kind in [:union, :list] -> {:value, name}
+        {:scalar, primitive} -> primitive
+        other -> other
+      end
+    end
   end
 
   # A column of an output: a value by its id, or the text the engine

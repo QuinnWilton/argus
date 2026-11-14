@@ -1,0 +1,199 @@
+defmodule Argus.Graph.ValueStagesTest do
+  @moduledoc """
+  Union values through the stage graph: a producer of the session's own
+  that hands values, a stage that reads them and publishes values, a
+  second stage that reads the first's, and a program that reads all
+  three (`Argus.Test.Values`). Every solve is a real engine's, and the
+  program's answer is the reference engine's over the values themselves,
+  each program solved as it is written.
+
+  Nothing argus ships hands a value, so the producer and the stages are
+  an extension of the session's (`Argus.Graph.Extension`): the routing,
+  the solves and the reading back are the graph's own.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Argus.Graph.{Findings, Programs, Relations, Solve}
+  alias Argus.Test.Graph
+  alias Argus.Test.Values, as: World
+  alias Argus.Test.Values.{Direct, Extractor, Reader, StageA, StageB}
+
+  @moduletag :flowlog
+  @moduletag :tmp_dir
+  @moduletag timeout: 300_000
+
+  defp paths, do: Map.new(World.modules(), &{&1, &1 |> :code.which() |> List.to_string()})
+
+  defp write!(dir, module, values \\ []) do
+    name = module |> Module.split() |> List.last() |> Macro.underscore()
+
+    {:ok, path} =
+      Argus.FlowLog.write(Herbrand.Link.trace!(module), Path.join(dir, name <> ".dl"),
+        values: values
+      )
+
+    path
+  end
+
+  # A database of its own store, the producer and the two stages set.
+  # Its engines stop with the test's process, which opened it.
+  defp world(dir, values \\ []) do
+    programs = Map.new([StageA, StageB, Reader, Direct], &{&1, write!(dir, &1, values)})
+    db = Graph.new_db(paths(), store: :temporary)
+
+    assert Argus.Graph.extend(db,
+             producers: [Extractor],
+             stages: [programs[StageA], programs[StageB]]
+           )
+
+    if values != [], do: Argus.Graph.set_value_ids(db, values)
+    {db, programs}
+  end
+
+  defp expected do
+    {:ok, facts} = Argus.Pipeline.extract(World.modules(), extractors: [])
+    World.expected(facts)
+  end
+
+  defp sorted(rows), do: Map.new(rows, fn {name, rows} -> {name, Enum.sort(rows)} end)
+
+  test "a program over the facts and two stages answers as the reference engine", %{tmp_dir: dir} do
+    {db, programs} = world(dir)
+    inputs = expected()
+
+    assert {:ok, answer} = Findings.results(db, :test, {:custom, programs[Reader]})
+
+    reference = World.reference(inputs)
+    for {name, rows} <- reference, do: assert(rows != [], "#{name} has no rows to compare")
+    assert sorted(answer) == sorted(reference)
+
+    # The facts' values alone, read by pattern and whole.
+    assert {:ok, direct} = Findings.results(db, :test, {:custom, programs[Direct]})
+    {:ok, reference} = World.solve(Direct, inputs)
+    assert sorted(direct) == sorted(reference)
+  end
+
+  test "the producer's rows are in the graph's facts, as ids with their given rows",
+       %{tmp_dir: dir} do
+    {db, _programs} = world(dir)
+
+    raw =
+      for relation <- [:value_call, :value_idle | Enum.map(given(), & &1.name)], into: %{} do
+        {relation, Relations.rows(db, :test, relation)}
+      end
+
+    decoded = Argus.Facts.decode(raw, [Extractor])
+    inputs = expected()
+
+    assert decoded.value_call |> Enum.map(&[&1.caller, &1.target]) |> Enum.sort() ==
+             inputs["value_call"]
+
+    assert decoded.value_idle |> Enum.map(&[&1.func, &1.target]) |> Enum.sort() ==
+             inputs["value_idle"]
+  end
+
+  defp given, do: Argus.Values.given(Extractor.declarations().types)
+
+  test "a stage hands its readers the rows of the constructors it wrote", %{tmp_dir: dir} do
+    {db, programs} = world(dir)
+    a = {:custom, programs[StageA]}
+    b = {:custom, programs[StageB]}
+
+    assert {:ok, %{outputs: outputs, mode: nil, values: %{plan: plan, files: files}}} =
+             Solve.stage(db, {:test, a})
+
+    # What it publishes, and each constructor's rows beside it.
+    assert is_map_key(outputs, "reach.facts") and is_map_key(outputs, "hop__direct.csv")
+    assert files["hop__direct"] == "hop__direct.csv"
+    assert {:ok, %{plan: ^plan}} = Solve.stage_values(db, {:test, a})
+
+    # The second stage reads the first's published relations from it,
+    # and is given each constructor's rows from where they are: `hop`'s
+    # from the first stage alone, `callee`'s from the facts and the
+    # first stage together, `target`'s from the facts alone.
+    {:ok, io} = Programs.program_io(db, b)
+    {:ok, digest} = Programs.program_digest(db, b)
+    assert is_binary(digest)
+    assert {"reach", "reach.facts"} in io.inputs
+
+    assert {:ok, %{outputs: _}} = Solve.stage(db, {:test, b})
+    {:ok, inputs} = Solve.analysis_inputs(db, {:test, {:custom, programs[Reader]}})
+    sources = Map.new(inputs, fn {relation, _file, source} -> {relation, source} end)
+
+    assert {:stage, ^a, _} = sources["reach"]
+    assert {:stage, ^b, _} = sources["erlang_reach"]
+    assert {:relation, :value_call, _} = sources["value_call"]
+
+    assert {:union, [{:stage, ^a, _}, {:stage, ^b, _}]} = sources["hop__direct__given"]
+
+    assert {:union, [{:relation, :callee__erlang__given, _}, {:stage, ^a, _}, {:stage, ^b, _}]} =
+             sources["callee__erlang__given"]
+
+    assert {:union, [{:relation, :target__nowhere__given, _}, {:stage, ^b, _}]} =
+             sources["target__nowhere__given"]
+  end
+
+  test "a stage of argus's own hands no value, and its value is as it was", %{tmp_dir: dir} do
+    {db, _programs} = world(dir)
+    assert {:ok, %{outputs: _, mode: nil} = stage} = Solve.stage(db, {:test, :stage0})
+    refute is_map_key(stage, :values)
+    assert Solve.stage_values(db, {:test, :stage0}) == {:ok, nil}
+  end
+
+  test "under another salt the ids are others and the answer the same", %{tmp_dir: dir} do
+    {plain, programs} = world(Path.join(dir, "plain"))
+    {salted, salted_programs} = world(Path.join(dir, "salted"), salt: 11)
+
+    assert Relations.rows(plain, :test, :value_call) != Relations.rows(salted, :test, :value_call)
+
+    {:ok, answer} = Findings.results(plain, :test, {:custom, programs[Reader]})
+    {:ok, salted_answer} = Findings.results(salted, :test, {:custom, salted_programs[Reader]})
+    assert sorted(answer) == sorted(salted_answer)
+  end
+
+  test "a collision in a stage fails it and every program that reads it", %{tmp_dir: dir} do
+    # One bit: the facts' values share ids, and so do the stage's.
+    {db, programs} = world(dir, bits: 1)
+    a = {:custom, programs[StageA]}
+
+    assert {:error, {:value_collision, type, {0, 1}}} = Solve.stage(db, {:test, a})
+    assert type in ["callee", "target", "hop"]
+
+    assert {:error, {^a, {:value_collision, _type, {0, 1}}}} =
+             Findings.results(db, :test, {:custom, programs[Reader]})
+
+    assert {:error, {:value_collision, _type, {0, 1}}} =
+             Findings.results(db, :test, {:custom, programs[Direct]})
+  end
+
+  test "a program lowered otherwise than what it reads is refused, naming both", %{tmp_dir: dir} do
+    {db, programs} = world(dir)
+    a = {:custom, programs[StageA]}
+    other = Path.join(dir, "other")
+
+    # Against the facts.
+    direct = write!(other, Direct, salt: 7)
+
+    assert {:error, {:value_ids, {7, 64}, {:facts, {0, 64}}} = reason} =
+             Findings.results(db, :test, {:custom, direct})
+
+    assert Argus.FlowLog.describe_error(reason) =~ "the facts' values were written with salt 0"
+
+    # Against a stage.
+    reader = write!(other, Reader, bits: 32)
+
+    assert {:error, {:value_ids, {0, 32}, {^a, {0, 64}}} = reason} =
+             Findings.results(db, :test, {:custom, reader})
+
+    assert Argus.FlowLog.describe_error(reason) =~ "the values of the stage"
+  end
+
+  test "without the extension the producer's relations are nobody's to write", %{tmp_dir: dir} do
+    direct = write!(dir, Direct)
+    db = Graph.new_db(paths(), store: :temporary)
+
+    assert {:error, %Argus.MissingRelationError{reason: :unwritten}} =
+             Findings.results(db, :test, {:custom, direct})
+  end
+end

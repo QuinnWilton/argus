@@ -13,7 +13,8 @@ defmodule Argus.Graph.Code do
   cheap to compute again:
 
     * `producer_code(:all)` — every producer extraction runs
-      (`Argus.Graph.Extraction.producers/0`) and the digest of the code
+      (`Argus.Graph.Extraction.producers/0`, and the producers of the
+      session's extension, `Argus.Graph.Extension`) and the digest of the code
       it runs (`Argus.Pipeline`, and the extractor itself), the schema's
       modules left out: `module_facts` reads it, and finds each
       producer's rows by that digest (`Argus.Graph.Pack`). An extractor
@@ -24,10 +25,16 @@ defmodule Argus.Graph.Code do
       it. An edit to one analysis moves only its own.
   """
 
+  alias Argus.Graph.Extension
   alias Argus.Graph.Extraction
   alias Argus.Graph.Reads
 
-  use Roux.Query, code: [exclude: &Reads.schema_module?/1]
+  # `producer_code` reads the schema's types (which producers hand
+  # values): in a set of its own, as every query of the graph reads the
+  # schema. Read without one, the read was recorded by whichever query
+  # happened to run it first, and by none that found it kept, so a
+  # restored session's dependencies were not the ones it was kept with.
+  use Roux.Query, code: [exclude: &Reads.schema_module?/1], around: {Reads, :around}
 
   @doc false
   # Every module whose code these queries digest: the analyses, and the
@@ -58,8 +65,27 @@ defmodule Argus.Graph.Code do
     do: Roux.Code.closure(producer_roots(producer), exclude: &Reads.schema_module?/1)
 
   defquery :producer_code, key: :all, code: {__MODULE__, :roots, []} do
-    for producer <- Extraction.producers(), into: %{} do
-      {producer, digest(producer_roots(producer), db)}
+    shipped =
+      for producer <- Extraction.producers(), into: %{} do
+        {producer, digest(producer_roots(producer), db)}
+      end
+
+    # A producer of the session's own, by the digest its extension holds
+    # for it. One that hands union values is named with how they are
+    # written too (`value_ids`): its rows are other rows under another
+    # salt.
+    case Extension.get(db) do
+      nil ->
+        shipped
+
+      %{producers: producers} ->
+        for {producer, digest} <- producers, into: shipped do
+          declared = Argus.Values.declared([producer])
+
+          if Argus.Values.any?(declared),
+            do: {producer, {digest, Extension.value_ids(db)}},
+            else: {producer, digest}
+        end
     end
   end
 
@@ -70,9 +96,11 @@ defmodule Argus.Graph.Code do
     end
   end
 
+  @doc false
   # Code with no object code to read (compiled in memory) is named only
   # within the VM that loaded it: its digest never matches another VM's.
-  defp digest(roots, db) do
+  @spec digest([module()], Roux.Database.t()) :: term()
+  def digest(roots, db) do
     case Roux.Code.digest(roots, exclude: &Reads.schema_module?/1, store: db.blob) do
       {:ok, digest} -> digest
       {:error, reason} -> {:unversioned, reason, vm_token()}

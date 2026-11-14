@@ -399,22 +399,30 @@ defmodule Argus.Schema do
   @spec reread(Reads.read()) :: term()
   def reread(read) when is_binary(read) do
     case String.split(read, " ", parts: 2) do
-      ["all"] -> all()
-      ["layer_1"] -> layer_1()
-      ["layer_2"] -> layer_2()
-      ["layer_3"] -> layer_3()
-      ["layer_4"] -> layer_4()
-      ["names"] -> names()
-      ["in_process_only"] -> in_process_only()
-      ["types"] -> types()
-      ["valued"] -> valued()
-      ["types", "Elixir.Argus.Schema.Types"] -> Argus.Schema.Types.types()
+      [whole] -> reread_whole(read, whole)
       ["fetch", name] -> by_name(read, name, &fetch/1)
       ["columns", name] -> by_name(read, name, &columns/1)
       ["datalog_decls", layer] -> reread_decls(read, layer)
-      ["datalog_types"] -> datalog_types()
-      ["types_file"] -> types_file()
       ["relations", module] -> reread_concern(read, module)
+      ["types", "Elixir.Argus.Schema.Types"] -> Argus.Schema.Types.types()
+      _ -> {:unknown_read, read}
+    end
+  end
+
+  # A read of one word: an accessor of no argument.
+  defp reread_whole(read, whole) do
+    case whole do
+      "all" -> all()
+      "layer_1" -> layer_1()
+      "layer_2" -> layer_2()
+      "layer_3" -> layer_3()
+      "layer_4" -> layer_4()
+      "names" -> names()
+      "in_process_only" -> in_process_only()
+      "types" -> types()
+      "valued" -> valued()
+      "datalog_types" -> datalog_types()
+      "types_file" -> types_file()
       _ -> {:unknown_read, read}
     end
   end

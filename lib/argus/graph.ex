@@ -61,7 +61,8 @@ defmodule Argus.Graph do
   keeps nothing but the store.
   """
 
-  alias Argus.Graph.{Environment, Priors, Programs}
+  alias Argus.Graph.Code, as: GraphCode
+  alias Argus.Graph.{Environment, Extension, Priors, Programs}
   alias Roux.Blob
   alias Roux.Input
 
@@ -331,6 +332,51 @@ defmodule Argus.Graph do
   def hash(bytes) do
     :sha256 |> :crypto.hash(Roux.Code.canonical_beam(bytes)) |> Base.encode16(case: :lower)
   end
+
+  @doc """
+  Sets the session's extension (`Argus.Graph.Extension`): producers and
+  stages of the caller's own, beside what argus ships.
+
+    * `:producers` — extractor modules, run over every module; the
+      relations and union types each declares
+      (`c:Argus.Extractor.declarations/0`) become relations a program
+      may read;
+    * `:stages` — program files, solved in this order as stages: each
+      reads the facts and what the stages before it publish, and any
+      other program reads what they publish.
+
+  Also sets each stage's `dl_tree`. Returns whether anything moved.
+  Raises `ArgumentError` for declarations that cannot stand beside the
+  schema's.
+  """
+  @spec extend(Roux.Database.t(), producers: [module()], stages: [Path.t()]) :: boolean()
+  def extend(db, opts) do
+    extension =
+      Extension.new(
+        opts,
+        &GraphCode.digest(GraphCode.producer_roots(&1), db)
+      )
+
+    trees = Enum.map(extension.stages, &Programs.tree({:custom, &1}))
+
+    [
+      set(db, :extension, :all, extension)
+      | Enum.map(trees, &set(db, :dl_tree, &1, Programs.tree_digests(&1)))
+    ]
+    |> Enum.any?()
+  end
+
+  @doc """
+  Sets how the session's facts hold union values: the salt and the
+  width of their ids (`t:Argus.Values.ids/0`, or the options a lowering
+  takes). Every producer that hands a value writes its ids so, and a
+  program reads them only when it was lowered with the same: the tree
+  argus ships is lowered with no salt at every bit
+  (`Argus.Rules.tree/1`), so another setting is for a tree lowered to
+  match. Returns whether it moved.
+  """
+  @spec set_value_ids(Roux.Database.t(), Argus.Values.ids() | keyword()) :: boolean()
+  def set_value_ids(db, ids), do: set(db, :value_ids, :all, Argus.Values.ids(ids))
 
   @doc "Sets the program's priors (`Argus.Graph.Priors.sync/3`)."
   @spec set_priors(Roux.Database.t(), term(), Priors.config()) :: :ok

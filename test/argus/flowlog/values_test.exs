@@ -138,7 +138,11 @@ defmodule Argus.FlowLog.ValuesTest do
     refute inspect(plan, limit: :infinity, structs: false) =~ "__struct__"
     assert plan.types["corners"].list
     refute plan.types["shape"].list
-    assert plan.given["shape__circle__given"] == {"shape", "circle"}
+    # A record's fields are columns of their own.
+    assert plan.given["shape__circle__given"] == {"shape", "circle", [:int32, :int32, :int32]}
+
+    assert {"shape", "named", [{:value, "names"}, {:value, "shape"}, :bool]} =
+             plan.given["shape__named__given"]
   end
 
   test "a collision or a bound refuses, a collision first", %{plan: plan} do
@@ -165,6 +169,77 @@ defmodule Argus.FlowLog.ValuesTest do
   test "an id no constructor's row holds is refused", %{plan: plan} do
     assert_raise ArgumentError, ~r/no constructor row/, fn ->
       Values.decode(plan, %{"kept" => [["k", "12345", "1"]]})
+    end
+  end
+
+  describe "handed/2" do
+    alias Argus.Test.Values.{Direct, Reader, StageA, StageB}
+
+    defmodule OtherTypes do
+      use Herbrand.Rules
+
+      include Argus.Rules.Types
+
+      type callee :: known(mod: symbol, name: symbol) | erlang(name: symbol)
+      type hop :: direct(callee: callee) | from(func: func_id, callee: callee)
+    end
+
+    defmodule OtherReader do
+      use Herbrand.Rules
+
+      include Argus.FlowLog.ValuesTest.OtherTypes
+
+      relation reach(caller: func_id, hop: hop), mode: :mutable
+      input reach
+      relation names(caller: func_id, name: symbol)
+      output names
+
+      rule names(f, n), do: reach(f, {:direct, {:known, _, n}})
+    end
+
+    defp boundary(module, values \\ []) do
+      {:ok, prepared} = Herbrand.FlowLog.prepare(Herbrand.Link.link!(module), values: values)
+      prepared.boundary
+    end
+
+    # Herbrand's answer in the plan's words.
+    defp theirs(from, to) do
+      case Herbrand.Values.handed(from, to) do
+        {:ok, handed} -> {:ok, handed}
+        {:error, reason} -> {:error, reason}
+      end
+    end
+
+    test "names what Herbrand names, for every pair of programs and every way to lower them" do
+      modules = [StageA, StageB, Reader, Direct, OtherReader]
+      lowerings = [[], [salt: 3], [bits: 16]]
+
+      for from <- modules, to <- modules, from_values <- lowerings, to_values <- lowerings do
+        {from, to} = {boundary(from, from_values), boundary(to, to_values)}
+        assert Values.handed(Hosted.plan(from), Hosted.plan(to)) == theirs(from, to)
+      end
+    end
+
+    test "a stage hands a reader the constructors it wrote, and no other" do
+      {:ok, handed} = Values.handed(Hosted.plan(boundary(StageA)), Hosted.plan(boundary(Reader)))
+
+      assert handed["hop__direct__given"] == "hop__direct"
+      assert handed["callee__erlang__given"] == "callee__erlang"
+      # The stage's outputs hold no `target`: it reads one and hands none on.
+      refute is_map_key(handed, "target__at__given")
+    end
+
+    test "another salt, another width and another declaration are refused" do
+      from = Hosted.plan(boundary(StageA))
+
+      assert Values.handed(from, Hosted.plan(boundary(Reader, salt: 7))) ==
+               {:error, {:ids, {0, 64}, {7, 64}}}
+
+      assert Values.handed(from, Hosted.plan(boundary(Reader, bits: 12))) ==
+               {:error, {:ids, {0, 64}, {0, 12}}}
+
+      assert Values.handed(from, Hosted.plan(boundary(OtherReader))) ==
+               {:error, {:declared, "callee"}}
     end
   end
 end

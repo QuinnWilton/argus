@@ -128,12 +128,15 @@ defmodule Argus.Graph.Functions do
           ExtractionCache.fetch(db, elem(key, 0), :base, {code, data}, fn ->
             # The relations no program of argus's reads are not written
             # here: `extraction_base_rows` writes them for one that does.
-            Pipeline.extract_data(data,
-              producers: [:base],
-              keep_base: true,
-              trace_imprecision: true,
-              in_process: false,
-              on_prepared: on_prepared
+            Pipeline.extract_data(
+              data,
+              [
+                producers: [:base],
+                keep_base: true,
+                trace_imprecision: true,
+                in_process: false,
+                on_prepared: on_prepared
+              ] ++ value_ids(code)
             )
           end)
         end)
@@ -186,13 +189,13 @@ defmodule Argus.Graph.Functions do
       ExtractionCache.fetch(db, elem(key, 0), producer, {code, fingerprint, context}, fn ->
         case base_input(db, key, base) do
           {:unprepared, data} ->
-            Pipeline.extract_data(Map.merge(data, context), options(db, producer))
+            Pipeline.extract_data(Map.merge(data, context), options(db, producer, code))
 
           kept ->
             {module, function} = key
             prepared = %{base: kept, fingerprint: fingerprint}
             data = Prepared.function(db, module, function, prepared)
-            Pipeline.extract_prepared(Map.merge(data, context), options(db, producer))
+            Pipeline.extract_prepared(Map.merge(data, context), options(db, producer, code))
         end
       end)
       |> producer_rows(producer)
@@ -265,10 +268,14 @@ defmodule Argus.Graph.Functions do
               Prepared.assemble(metadata, parts)
             end)
 
-          Pipeline.extract_prepared(data, options(db, producer))
+          Pipeline.extract_prepared(data, options(db, producer, code))
         else
           {:ok, data} = R.query(db, :extraction_disassembly, module)
-          Pipeline.extract_data(with_chunks(db, module, producer, data), options(db, producer))
+
+          Pipeline.extract_data(
+            with_chunks(db, module, producer, data),
+            options(db, producer, code)
+          )
         end
       end)
       |> producer_rows(producer)
@@ -352,7 +359,7 @@ defmodule Argus.Graph.Functions do
     data = empty_data(R.query(db, :module_name, module)) |> Map.put(:attributes, attributes)
 
     ExtractionCache.fetch(db, module, producer, {code, data}, fn ->
-      Pipeline.extract_prepared(data, options(db, producer))
+      Pipeline.extract_prepared(data, options(db, producer, code))
     end)
     |> producer_rows(producer)
   end
@@ -365,7 +372,7 @@ defmodule Argus.Graph.Functions do
       code = R.query(db, :extraction_code, producer)
 
       ExtractionCache.fetch(db, module, producer, {code, data}, fn ->
-        Pipeline.extract_prepared(data, options(db, producer))
+        Pipeline.extract_prepared(data, options(db, producer, code))
       end)
       |> producer_rows(producer)
     end
@@ -441,9 +448,16 @@ defmodule Argus.Graph.Functions do
 
   defp with_chunks(_, _, _, data), do: data
 
-  defp options(db, producer) do
-    [producers: [producer], trace_imprecision: true, specs_source: Prepared.source(db)]
+  defp options(db, producer, code) do
+    [producers: [producer], trace_imprecision: true, specs_source: Prepared.source(db)] ++
+      value_ids(code)
   end
+
+  # How a producer that hands union values writes their ids: what its
+  # code is named with (`producer_code`, which the caller has read), for
+  # the producers that do.
+  defp value_ids({_digest, {salt, bits}}), do: [values: [salt: salt, bits: bits]]
+  defp value_ids(_digest), do: []
 
   defp producer_rows({:ok, extraction}, producer),
     do: {:ok, Map.fetch!(extraction.facts, producer)}
