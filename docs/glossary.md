@@ -15,6 +15,9 @@ its *function ID*, `Mod:name/arity` (`MyApp.Cache:put/2`), and an instruction by
 its *instruction ID*, the function ID with the instruction's index,
 `Mod:name/arity#idx` (`Argus.InstrId`). The index is an offset into the function's
 instruction list, so an edit to a function renumbers its instructions.
+An instruction ID is opaque: a rule reads a call's place in its function from
+`instr_at`, and the host looks an instruction up in a table (`Argus.Sites`);
+neither reads the ID's text.
 Columns named `func` hold a function ID and `mod` a module as `inspect/1`
 prints it; `id` and `site` hold an instruction ID.
 
