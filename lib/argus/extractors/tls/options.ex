@@ -46,20 +46,10 @@ defmodule Argus.Extractors.Tls.Options do
 
   # Calls that build an option list of their arguments: {positions of
   # lists merged} or {:put, list, key, value} positions.
-  @merges %{
-    {Keyword, :merge, 2} => {:merge, [0, 1]},
-    {:lists, :append, 2} => {:merge, [0, 1]},
-    {:erlang, :++, 2} => {:merge, [0, 1]},
-    {Enum, :concat, 2} => {:merge, [0, 1]},
-    {Map, :merge, 2} => {:merge, [0, 1]},
-    {:maps, :merge, 2} => {:merge, [0, 1]},
-    {Keyword, :put, 3} => {:put, 0, 1, 2},
-    {Keyword, :put_new, 3} => {:put, 0, 1, 2},
-    {Map, :put, 3} => {:put, 0, 1, 2},
-    {Map, :put_new, 3} => {:put, 0, 1, 2},
-    {:maps, :put, 3} => {:put, 2, 0, 1},
-    {:lists, :keystore, 4} => {:put, 2, 0, 3}
-  }
+  @merges Map.new(Argus.Tables.by_call(Argus.Rules.Clientlib.TlsTables, "option_merge_api"), fn
+            {call, ["merge", into, -1, from]} -> {call, {:merge, [into, from]}}
+            {call, ["put", into, key, from]} -> {call, {:put, into, key, from}}
+          end)
 
   @doc "The value `register` holds before instruction `idx`, as a tree."
   @spec tree([term()], non_neg_integer(), term()) :: tree()

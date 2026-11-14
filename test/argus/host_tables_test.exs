@@ -11,7 +11,7 @@ defmodule Argus.HostTablesTest do
   alias Argus.Rules.Clientlib
   alias Argus.Tables
 
-  @modules [Clientlib.HandleTables]
+  @modules [Clientlib.HandleTables, Clientlib.TlsTables]
 
   test "every relation states facts, and no fact twice" do
     for module <- @modules, {relation, rows} <- Tables.rows(module) do
@@ -39,6 +39,32 @@ defmodule Argus.HostTablesTest do
       calls = Enum.map(opens, &elem(&1, 0))
       assert calls -- Tables.calls(Clientlib.HandleTables, "handle_use_api") == calls
       assert calls -- Tables.calls(Clientlib.HandleTables, "release_api") == calls
+    end
+  end
+
+  describe "TLS" do
+    test "a put names a key and a merge none, and one merge is not followed" do
+      merges = Tables.by_call(Clientlib.TlsTables, "option_merge_api")
+
+      for {_call, [kind, _into, key, _from]} <- merges do
+        assert key >= 0 == (kind == "put")
+      end
+
+      unfollowed = Tables.calls(Clientlib.TlsTables, "option_merge_unfollowed")
+      assert unfollowed == [{Map, :put_new, 3}]
+      assert unfollowed -- Enum.map(merges, &elem(&1, 0)) == []
+    end
+
+    test "a handshake and a listen take options for both sides" do
+      sides =
+        Enum.group_by(Tables.by_call(Clientlib.TlsTables, "tls_api"), &elem(&1, 0), fn {_,
+                                                                                        [_, side]} ->
+          side
+        end)
+
+      assert sides[{:ssl, :handshake, 3}] == ["connect", "server"]
+      assert sides[{:ssl, :connect, 3}] == ["connect"]
+      assert sides[{Bandit, :start_link, 1}] == ["server"]
     end
   end
 end

@@ -88,32 +88,17 @@ defmodule Argus.Extractors.Tls do
 
   # Calls that establish a TLS session and take an option list. The arity
   # here is the position of the options argument, zero-based.
-  @tls_connects %{
-    {:ssl, :connect, 3} => 2,
-    {:ssl, :connect, 4} => 2,
-    {:ssl, :handshake, 2} => 1,
-    {:ssl, :handshake, 3} => 1,
-    {:ssl, :listen, 2} => 1
-  }
+  @tls_connects for {call, [options, "connect"]} <-
+                      Argus.Tables.by_call(Argus.Rules.Clientlib.TlsTables, "tls_api"),
+                    into: %{},
+                    do: {call, options}
 
   # The calls that configure a server, and the position of their options:
   # where `:verify_none` means "do not ask the client for a certificate".
-  @server_apis %{
-    {:ssl, :listen, 2} => 1,
-    {:ssl, :handshake, 2} => 1,
-    {:ssl, :handshake, 3} => 1,
-    {:ranch, :start_listener, 5} => 2,
-    {:ranch, :start_listener, 6} => 3,
-    {:ranch, :child_spec, 5} => 2,
-    {:ranch, :child_spec, 6} => 3,
-    {:cowboy, :start_tls, 3} => 1,
-    {Plug.Cowboy, :https, 3} => 2,
-    {Plug.Cowboy, :child_spec, 1} => 0,
-    {Bandit, :start_link, 1} => 0,
-    {Bandit, :child_spec, 1} => 0,
-    {ThousandIsland, :start_link, 1} => 0,
-    {ThousandIsland, :child_spec, 1} => 0
-  }
+  @server_apis for {call, [options, "server"]} <-
+                     Argus.Tables.by_call(Argus.Rules.Clientlib.TlsTables, "tls_api"),
+                   into: %{},
+                   do: {call, options}
 
   # The keys a server's TLS options sit under, and the options that say it
   # authenticates its clients.
@@ -124,19 +109,10 @@ defmodule Argus.Extractors.Tls do
 
   # Calls that build an option list of their arguments: a value handed to
   # one is in what it returns.
-  @merges MapSet.new([
-            {Keyword, :put, 3},
-            {Keyword, :put_new, 3},
-            {Keyword, :merge, 2},
-            {Map, :put, 3},
-            {Map, :merge, 2},
-            {Enum, :concat, 2},
-            {:lists, :append, 2},
-            {:lists, :keystore, 4},
-            {:erlang, :++, 2},
-            {:maps, :put, 3},
-            {:maps, :merge, 2}
-          ])
+  @merges MapSet.new(
+            Argus.Tables.calls(Argus.Rules.Clientlib.TlsTables, "option_merge_api") --
+              Argus.Tables.calls(Argus.Rules.Clientlib.TlsTables, "option_merge_unfollowed")
+          )
 
   # Instructions that build a value of what they read, or take one apart:
   # a value they read is in what they write.

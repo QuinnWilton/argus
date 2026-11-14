@@ -110,4 +110,5 @@ defmodule Argus.Rules.Arguments do
   include Argus.Rules.Clientlib.PropagatorTables
   include Argus.Rules.Clientlib.ProcessTables
   include Argus.Rules.Clientlib.HandleTables
+  include Argus.Rules.Clientlib.TlsTables
 end

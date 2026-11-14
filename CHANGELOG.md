@@ -210,6 +210,11 @@ which a change appeared; older names and APIs may have changed since then.
   `release_api`, `release_name`), which `Handles` and `ErrorHandling.Release`
   read when argus is compiled. `Argus.Tables.calls/2` and `by_call/2` read a
   relation's facts as calls.
+- The calls that take TLS options and the calls that build an option list are
+  facts (`Argus.Rules.Clientlib.TlsTables`: `tls_api`, `option_merge_api`),
+  which `TLS` and `TLS.Options` read when argus is compiled. The two walks'
+  lists of merges were one list but for `Map.put_new/3`, which `TLS` did not
+  hold: `option_merge_unfollowed` keeps that.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any
