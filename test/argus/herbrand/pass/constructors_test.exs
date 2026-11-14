@@ -854,9 +854,22 @@ defmodule Herbrand.Pass.ConstructorsTest do
       # Edges only run forward, so that a walk ends.
       nodes = ~w(a b c d e)
 
-      edge =
-        gen all(from <- integer(0..3), to <- integer((from + 1)..4)) do
-          [Enum.at(nodes, from), Enum.at(nodes, to)]
+      every_edge =
+        for from <- 0..3, to <- (from + 1)..4, do: [Enum.at(nodes, from), Enum.at(nodes, to)]
+
+      # Up to six different edges in any order: the first few of the edges
+      # sorted by a key drawn for each. Drawing edges one at a time until
+      # six differ can run out of tries, since there are only ten.
+      edges =
+        gen all(
+              count <- integer(0..6),
+              keys <- list_of(integer(), length: length(every_edge))
+            ) do
+          every_edge
+          |> Enum.zip(keys)
+          |> Enum.sort_by(&elem(&1, 1))
+          |> Enum.take(count)
+          |> Enum.map(&elem(&1, 0))
         end
 
       start = fn ->
@@ -886,7 +899,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       end
 
       check all(
-              steps <- list_of(uniq_list_of(edge, max_length: 6), min_length: 2, max_length: 5),
+              steps <- list_of(edges, min_length: 2, max_length: 5),
               max_runs: 15
             ) do
         run = Path.join(tmp, "run-#{System.unique_integer([:positive])}")
