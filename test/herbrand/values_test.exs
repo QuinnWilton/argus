@@ -362,6 +362,37 @@ defmodule Herbrand.ValuesTest do
       assert length(encoded["context__canonical__given"]) == 3
     end
 
+    test "answers the same for a value met again, with its id kept or computed anew", %{
+      boundary: boundary,
+      schema: schema
+    } do
+      id = fn value, type -> Values.id(value, Values.type(schema, type)) end
+      inner = {:called, "s", {:canonical, "f"}}
+      outer = {:called, "t", inner}
+      axes = [{{2, ["n"]}, "rows"}, {{3, []}, "cols"}]
+
+      # A value alone, inside another, and after the one that holds it;
+      # a list, its own tail, and the same list in another relation's row.
+      rows = %{
+        "at" => [[{:canonical, "f"}], [outer], [inner], [outer], [{:canonical, "f"}]],
+        "shaped" => [["m", axes], ["t", tl(axes)], ["again", axes]]
+      }
+
+      assert {:ok, encoded} = Values.encode(rows, boundary)
+      assert Values.encode(rows, boundary, memo: false) == {:ok, encoded}
+
+      assert Enum.map(encoded["at"], &hd/1) ==
+               Enum.map(
+                 [{:canonical, "f"}, outer, inner, outer, {:canonical, "f"}],
+                 &id.(&1, "Context")
+               )
+
+      # One row for each different value, however often it stands.
+      assert length(encoded["context__canonical__given"]) == 1
+      assert length(encoded["context__called__given"]) == 2
+      assert length(encoded["axes__cons__given"]) == 2
+    end
+
     test "answers the bound for a list longer than its type's" do
       program = Herbrand.Link.link!(Herbrand.Conformance.Bounds.GivenWalk)
       boundary = Herbrand.Pass.boundary(program)
@@ -373,6 +404,12 @@ defmodule Herbrand.ValuesTest do
 
       assert Values.encode(%{"from" => [["a", ["w", "x", "y", "z"]]]}, boundary) ==
                {:bound, "names"}
+
+      # The same with each id computed anew, and where the list that is
+      # too long is met after its own tail, which is not.
+      late = %{"from" => [["a", ["x", "y", "z"]], ["b", ["w", "x", "y", "z"]]]}
+      assert Values.encode(late, boundary) == {:bound, "names"}
+      assert Values.encode(late, boundary, memo: false) == {:bound, "names"}
     end
 
     test "refuses a term that is no value of its column's type", %{boundary: boundary} do

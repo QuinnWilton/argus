@@ -274,7 +274,29 @@ defmodule Herbrand.Values do
   # What a value is held as in one column: itself, or its id. `given`
   # is `nil`, or the rows of the constructors' inputs so far, each
   # value's row put with its id (`encode/2`).
-  defp column(term, type, context, given) do
+  #
+  # An encode sees a value many times over (a function's id in every
+  # row that names the function), and a value's id and rows are the
+  # same each time. Where `given` keeps a memo, a value of a union or
+  # list type met before is its id, looked up: nothing is hashed, and
+  # its rows, and those of every value inside it, are there already.
+  defp column(term, type, context, %{memo: memo} = given)
+       when is_tuple(term) or (is_list(term) and term != []) do
+    key = {type, term}
+
+    case memo do
+      %{^key => id} ->
+        {id, given}
+
+      _new ->
+        {id, given} = column_new(term, type, context, given)
+        {id, %{given | memo: Map.put(given.memo, key, id)}}
+    end
+  end
+
+  defp column(term, type, context, given), do: column_new(term, type, context, given)
+
+  defp column_new(term, type, context, given) do
     case {Schema.kind(context.schema, type), term} do
       {{:scalar, :symbol}, text} when is_binary(text) ->
         {text, given}
@@ -335,8 +357,9 @@ defmodule Herbrand.Values do
 
   defp put_given(nil, _constructor, _row), do: nil
 
-  defp put_given(given, constructor, row),
-    do: Map.update(given, constructor, %{row => true}, &Map.put(&1, row, true))
+  defp put_given(%{rows: rows} = given, constructor, row) do
+    %{given | rows: Map.update(rows, constructor, %{row => true}, &Map.put(&1, row, true))}
+  end
 
   @doc """
   The id a hash of a value's contents makes: the hash held to its low
@@ -517,16 +540,26 @@ defmodule Herbrand.Values do
   says such a list's length. A type's `limit:` is left to the solve,
   which counts given values with built ones.
 
+  A value's id is computed once for each different value of a type the
+  inputs hold, however many rows it stands in: the ids of values met
+  before are kept for the length of the call. `memo: false` computes
+  every id where the value stands, which answers the same and is what
+  the memo is held to.
+
   Raises `ArgumentError` for a term that is no value of its column's
   type.
   """
-  @spec encode(%{String.t() => [[value()]]}, Boundary.t()) ::
+  @spec encode(%{String.t() => [[value()]]}, Boundary.t(), memo: boolean()) ::
           {:ok, %{String.t() => [[value()]]}} | {:bound, String.t()}
-  def encode(rows, %Boundary{} = boundary) when is_map(rows) do
+  def encode(rows, %Boundary{} = boundary, opts \\ []) when is_map(rows) and is_list(opts) do
     context = %{schema: boundary.schema, salt: boundary.salt, bits: boundary.bits}
 
     inputs = Map.new(boundary.inputs, fn {name, input} -> {String.downcase(name), input} end)
     none = Map.new(boundary.given, fn {constructor, _relation} -> {constructor, %{}} end)
+
+    # The rows of the constructors' inputs so far, and, unless asked
+    # not to, the id of each value met.
+    none = if Keyword.get(opts, :memo, true), do: %{rows: none, memo: %{}}, else: %{rows: none}
 
     {encoded, given} =
       Enum.reduce(rows, {%{}, none}, fn {name, rows}, {encoded, given} ->
@@ -544,7 +577,7 @@ defmodule Herbrand.Values do
       end)
 
     {:ok,
-     Enum.reduce(given, encoded, fn {constructor, held}, encoded ->
+     Enum.reduce(given.rows, encoded, fn {constructor, held}, encoded ->
        Map.put(
          encoded,
          Map.fetch!(boundary.given, constructor),

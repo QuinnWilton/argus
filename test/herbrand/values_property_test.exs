@@ -197,6 +197,25 @@ defmodule Herbrand.ValuesPropertyTest do
     end
   end
 
+  property "an input's values are encoded the same with each value's id kept and without" do
+    check all(
+            %{program: program, inputs: inputs} <- GenerateValues.program(),
+            max_runs: runs(100)
+          ) do
+      {:ok, _lowered, boundary} = Answers.lowered(program)
+
+      # Every row twice over, and the relations' rows in two orders: a
+      # value is met again in its own relation and in another's.
+      doubled = Map.new(inputs, fn {name, rows} -> {name, rows ++ Enum.reverse(rows)} end)
+
+      for rows <- [inputs, doubled] do
+        plain = Herbrand.Values.encode(rows, boundary, memo: false)
+        assert Herbrand.Values.encode(rows, boundary) == plain, show(program)
+        assert Herbrand.Values.encode(rows, boundary, memo: true) == plain, show(program)
+      end
+    end
+  end
+
   property "the reference engine gives a program and its lowering the same rows" do
     check all(
             %{program: program, inputs: inputs} <- GenerateValues.program(),

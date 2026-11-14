@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `Herbrand.Values.encode/2` computes a value's id once for each different
+  value of a type the inputs hold, where it hashed the value again in every
+  row it stood in. The answer is the same, byte for byte; an input of 550
+  thousand rows over 26 thousand function-like values encodes in about two
+  fifths of the time. `encode/3` takes `memo: false`, which computes every
+  id where the value stands and is what the memo is held to.
 - The `:herbrand` compiler reports a relation name that two rule modules of
   a project declare at their top level (`H160`), at the later declaration
   with the first as a label, even where no program includes both modules and
