@@ -16,7 +16,8 @@ defmodule Argus.HostTablesTest do
     Clientlib.TlsTables,
     Clientlib.FileTables,
     Clientlib.ConfigTables,
-    Clientlib.LogTables
+    Clientlib.LogTables,
+    Clientlib.SqlTables
   ]
 
   test "every relation states facts, and no fact twice" do
@@ -119,6 +120,18 @@ defmodule Argus.HostTablesTest do
       emitters = for [":logger", name] <- logs["log_emit_function"], do: name
       assert Enum.sort(emitters) == Enum.sort(["log", "macro_log" | levels])
       assert ["Logger"] in logs["reporter_module"]
+    end
+  end
+
+  describe "SQL" do
+    test "a named prepare takes its statement after the name, but in Exqlite" do
+      queries = Tables.rows(Clientlib.SqlTables)["sql_query_function"]
+      assert ["Postgrex", "prepare", 2] in queries
+      assert ["Postgrex", "query", 1] in queries
+      assert ["Exqlite.Sqlite3", "prepare", 1] in queries
+      drivers = queries |> Enum.map(&hd/1) |> Enum.uniq()
+      dialects = for [mod, _dialect] <- Tables.rows(Clientlib.SqlTables)["sql_dialect"], do: mod
+      assert drivers -- dialects == ["Ecto.Adapters.SQL"]
     end
   end
 end

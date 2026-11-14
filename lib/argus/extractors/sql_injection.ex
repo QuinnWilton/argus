@@ -46,8 +46,21 @@ defmodule Argus.Extractors.SqlInjection do
 
   @depth 80
   @variants 24
-  @query_modules [Postgrex, Mariaex, MyXQL, Exqlite.Sqlite3, Ecto.Adapters.SQL]
-  @query_functions [:query, :query!, :prepare, :prepare!, :prepare_execute, :prepare_execute!]
+  # The drivers' functions that take a statement, and where
+  # (`sql_query_function`, `Argus.Rules.Clientlib.SqlTables`).
+  @queries Map.new(Argus.Tables.rows(Argus.Rules.Clientlib.SqlTables)["sql_query_function"], fn [
+                                                                                                  mod,
+                                                                                                  name,
+                                                                                                  statement
+                                                                                                ] ->
+             {{Argus.Tables.module(mod), String.to_atom(name)}, statement}
+           end)
+  @dialects Map.new(Argus.Tables.rows(Argus.Rules.Clientlib.SqlTables)["sql_dialect"], fn [
+                                                                                            mod,
+                                                                                            dialect
+                                                                                          ] ->
+              {Argus.Tables.module(mod), String.to_atom(dialect)}
+            end)
   @conversions Argus.PropagatorTable.text_conversions()
 
   @impl true
@@ -145,11 +158,9 @@ defmodule Argus.Extractors.SqlInjection do
 
   defp boundary(instr) do
     case Helpers.match_remote_call(instr) do
-      {:ok, mod, fun, arity}
-      when mod in @query_modules and fun in @query_functions and arity >= 2 ->
+      {:ok, mod, fun, arity} when is_map_key(@queries, {mod, fun}) and arity >= 2 ->
         # prepare(conn, name, statement, ...) uses the third argument.
-        named? = fun in [:prepare, :prepare!, :prepare_execute, :prepare_execute!]
-        pos = if named? and mod != Exqlite.Sqlite3, do: 2, else: 1
+        pos = Map.fetch!(@queries, {mod, fun})
         if arity > pos, do: {:statement, {:x, pos}, mod}
 
       _ ->
@@ -162,10 +173,7 @@ defmodule Argus.Extractors.SqlInjection do
     if Postgrex.SimpleConnection in behaviours, do: :postgres, else: :unknown
   end
 
-  defp dialect(Postgrex, _data), do: :postgres
-  defp dialect(Exqlite.Sqlite3, _data), do: :sqlite
-  defp dialect(mod, _data) when mod in [Mariaex, MyXQL], do: :mysql
-  defp dialect(_mod, _data), do: :unknown
+  defp dialect(mod, _data), do: Map.get(@dialects, mod, :unknown)
 
   defp sql_prefix?(tokens) do
     prefix = tokens |> Enum.take_while(&is_binary/1) |> Enum.join()

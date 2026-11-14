@@ -243,6 +243,10 @@ which a change appeared; older names and APIs may have changed since then.
   (`Argus.Rules.Clientlib.LogTables`: `reporter_module`, `log_level`,
   `log_emit_function`, `log_gate_api`), which `ErrorHandling.Boundary` and
   `CallbackTag.MessageClauses` read when argus is compiled.
+- Which functions of a database driver take a SQL statement, in which
+  argument, and the dialect each driver speaks, are facts
+  (`Argus.Rules.Clientlib.SqlTables`: `sql_query_function`, `sql_dialect`).
+  `SqlInjection` held two lists and a condition for the named prepares.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any
