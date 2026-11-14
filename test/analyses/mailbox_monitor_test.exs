@@ -207,6 +207,20 @@ defmodule Argus.Analyses.MailboxMonitorTest do
     end
   end
 
+  describe "a clause that drops the records" do
+    test "releases their monitors where a closure it hands to a call demonitors" do
+      # Supavisor's manager demonitors each waiter in a comprehension and
+      # then empties the list: the closure runs from the clause as a
+      # helper it calls would.
+      mods = [M.EachDemonitorsThenEmpties, M.ForDemonitorsThenEmpties, M.ForNotifiesThenEmpties]
+      solved = Memo.analyze(mods, :mailbox)
+
+      assert funcs(solved, "ended") == mods(["ForNotifiesThenEmpties:handle_cast/2"])
+      assert funcs(solved, "wait") == []
+      assert funcs(solved, "dropped") == []
+    end
+  end
+
   describe "beside the program's other code" do
     test "a wait in the logger's machinery is not the monitoring function's" do
       # With OTP's logger and gen in the program, :logger.error/1 reaches

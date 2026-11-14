@@ -1570,4 +1570,95 @@ defmodule Argus.Test.Fixtures.MonitorLeak do
       {:noreply, state}
     end
   end
+
+  # ── A clause that drops the records and demonitors in a closure ─────
+
+  defmodule EachDemonitorsThenEmpties do
+    @moduledoc """
+    The waiters are monitored and kept in a list; a notification
+    demonitors each in a closure handed to Enum.each, and empties the
+    list.
+    """
+    use GenServer
+
+    def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
+
+    @impl true
+    def init(_), do: {:ok, %{waiting: []}}
+
+    @impl true
+    def handle_cast({:wait, pid}, state) do
+      ref = Process.monitor(pid)
+      {:noreply, %{state | waiting: [{ref, pid} | state.waiting]}}
+    end
+
+    def handle_cast(:release, state) do
+      Enum.each(state.waiting, fn {ref, _pid} -> Process.demonitor(ref, [:flush]) end)
+      {:noreply, %{state | waiting: []}}
+    end
+
+    @impl true
+    def handle_info({:DOWN, ref, _, _, _}, state) do
+      {:noreply, %{state | waiting: Enum.reject(state.waiting, fn {r, _} -> r == ref end)}}
+    end
+  end
+
+  defmodule ForDemonitorsThenEmpties do
+    @moduledoc "The same release as a comprehension, which compiles to a closure too."
+    use GenServer
+
+    def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
+
+    @impl true
+    def init(_), do: {:ok, %{waiting: []}}
+
+    @impl true
+    def handle_cast({:wait, pid}, state) do
+      ref = Process.monitor(pid)
+      {:noreply, %{state | waiting: [{ref, pid} | state.waiting]}}
+    end
+
+    def handle_cast(:release, state) do
+      for {ref, pid} <- state.waiting do
+        Process.demonitor(ref, [:flush])
+        send(pid, :released)
+      end
+
+      {:noreply, %{state | waiting: []}}
+    end
+
+    @impl true
+    def handle_info({:DOWN, ref, _, _, _}, state) do
+      {:noreply, %{state | waiting: Enum.reject(state.waiting, fn {r, _} -> r == ref end)}}
+    end
+  end
+
+  defmodule ForNotifiesThenEmpties do
+    @moduledoc "The comprehension only notifies: the list goes, and every monitor stays."
+    use GenServer
+
+    def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
+
+    @impl true
+    def init(_), do: {:ok, %{waiting: []}}
+
+    @impl true
+    def handle_cast({:wait, pid}, state) do
+      ref = Process.monitor(pid)
+      {:noreply, %{state | waiting: [{ref, pid} | state.waiting]}}
+    end
+
+    def handle_cast(:release, state) do
+      for {_ref, pid} <- state.waiting do
+        send(pid, :released)
+      end
+
+      {:noreply, %{state | waiting: []}}
+    end
+
+    @impl true
+    def handle_info({:DOWN, ref, _, _, _}, state) do
+      {:noreply, %{state | waiting: Enum.reject(state.waiting, fn {r, _} -> r == ref end)}}
+    end
+  end
 end

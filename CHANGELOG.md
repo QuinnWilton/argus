@@ -355,6 +355,10 @@ which a change appeared; older names and APIs may have changed since then.
   `throw/1` and `raise/3` alike: the handler took what it caught and fails in
   a way of its own. A handler that raises the same value under the same
   class is still no catch.
+- A clause that drops a monitor's record releases the monitor when a closure
+  it hands to a call demonitors (`for {ref, _} <- waiting, do:
+  Process.demonitor(ref)` before the list is emptied), as when a helper it
+  calls does: `monitor_leak` reported such a clause as `ended`.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

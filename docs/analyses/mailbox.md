@@ -127,7 +127,8 @@ If registration checks a store for that PID, only removal from that store permit
 reacquisition. Clearing an unrelated index does not. A scalar reset must lose the
 last usable reference, or lose the PID record after the reference was discarded.
 Removing the dead target's record in a DOWN handler is normally safe; clearing other
-live targets' records is not.
+live targets' records is not. A clause that drops the records releases their monitors
+when it, a helper it calls, or a closure it hands to a call demonitors.
 
 Freshness must hold for every return origin. A get-or-start API that can return an
 existing PID is not a fresh start. Once-only sites and complete releases are excluded.

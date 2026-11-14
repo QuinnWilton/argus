@@ -1711,6 +1711,14 @@ defmodule Argus.Rules.Analyses.Mailbox do
     release_reach.reaches(g)
   end
 
+  # A closure the clause hands to a call (`for {ref, _} <- entries, do:
+  # Process.demonitor(ref)`, an `Enum.each/2`) is run from the clause as a helper is.
+  rule clause_releases(h, tag) do
+    fun_handed(id: c, caller: h, callee: g)
+    clause_call(c, h, tag)
+    release_reach.reaches(g)
+  end
+
   @doc """
   A callback or helper drops the consulted store or last monitor record while the
   target may live, without releasing the monitor in that function or clause.
