@@ -215,6 +215,12 @@ which a change appeared; older names and APIs may have changed since then.
   which `TLS` and `TLS.Options` read when argus is compiled. The two walks'
   lists of merges were one list but for `Map.put_new/3`, which `TLS` did not
   hold: `option_merge_unfollowed` keeps that.
+- The calls that read a file, a build artifact or a build directory, and the
+  `File` calls that act on a path with where the path sits, are facts
+  (`Argus.Rules.Clientlib.FileTables`: `file_read_api`, `artifact_read_api`,
+  `build_dir_api`, `path_argument_api`), which `DecodedOrigin` and
+  `PathTraversal` read when argus is compiled. `PathTraversal` held the last
+  as five clauses.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

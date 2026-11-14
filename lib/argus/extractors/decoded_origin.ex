@@ -82,25 +82,11 @@ defmodule Argus.Extractors.DecodedOrigin do
   @type origin ::
           {:param, non_neg_integer()} | :artifact | :build | {:file, String.t()} | :fresh
 
-  @artifact_reads [
-    {:beam_lib, :chunks, 2},
-    {:beam_lib, :chunks, 3},
-    {:beam_lib, :all_chunks, 1},
-    {:code, :get_object_code, 1}
-  ]
+  @artifact_reads Argus.Tables.calls(Argus.Rules.Clientlib.FileTables, "artifact_read_api")
 
-  @build_dirs [
-    {Mix.Project, :manifest_path, 0},
-    {Mix.Project, :manifest_path, 1},
-    {Mix.Project, :build_path, 0},
-    {Mix.Project, :build_path, 1},
-    {Mix.Project, :app_path, 0},
-    {Mix.Project, :app_path, 1},
-    {Mix.Project, :compile_path, 0},
-    {Mix.Project, :compile_path, 1}
-  ]
+  @build_dirs Argus.Tables.calls(Argus.Rules.Clientlib.FileTables, "build_dir_api")
 
-  @file_reads [{File, :read, 1}, {File, :read!, 1}, {:file, :read_file, 1}]
+  @file_reads Argus.Tables.calls(Argus.Rules.Clientlib.FileTables, "file_read_api")
 
   # Byte transformations whose output is made of their input alone, which
   # the effect model leaves unclassified.

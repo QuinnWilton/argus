@@ -11,7 +11,7 @@ defmodule Argus.HostTablesTest do
   alias Argus.Rules.Clientlib
   alias Argus.Tables
 
-  @modules [Clientlib.HandleTables, Clientlib.TlsTables]
+  @modules [Clientlib.HandleTables, Clientlib.TlsTables, Clientlib.FileTables]
 
   test "every relation states facts, and no fact twice" do
     for module <- @modules, {relation, rows} <- Tables.rows(module) do
@@ -65,6 +65,22 @@ defmodule Argus.HostTablesTest do
       assert sides[{:ssl, :handshake, 3}] == ["connect", "server"]
       assert sides[{:ssl, :connect, 3}] == ["connect"]
       assert sides[{Bandit, :start_link, 1}] == ["server"]
+    end
+  end
+
+  describe "files" do
+    test "a copy keeps both of its paths, and a recursive call reaches a tree" do
+      paths =
+        Enum.group_by(
+          Tables.by_call(Clientlib.FileTables, "path_argument_api"),
+          &elem(&1, 0),
+          &elem(&1, 1)
+        )
+
+      assert paths[{File, :cp, 2}] == [[0, "leaf"], [1, "leaf"]]
+      assert paths[{File, :rm_rf!, 1}] == [[0, "tree"]]
+      assert paths[{File, :write, 3}] == [[0, "leaf"]]
+      refute Map.has_key?(paths, {File, :read, 2})
     end
   end
 end

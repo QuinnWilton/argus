@@ -65,26 +65,15 @@ defmodule Argus.Extractors.PathTraversal do
         do: InstrId.func_id(mod, name, arity)
   end
 
-  # cp copies to a file, unlike cp_r; a directory destination fails. Keep both
-  # argument positions because an attacker-controlled source can disclose a file.
-  defp path_positions({File, fun, arity}) when fun in [:cp, :cp!] and arity in [2, 3],
-    do: [{0, true}, {1, true}]
+  # The `File` calls that act on a path and where the path sits
+  # (`path_argument_api`, `Argus.Rules.Clientlib.FileTables`): each
+  # position with whether a bare file name is safe there.
+  @path_positions Argus.Tables.by_call(Argus.Rules.Clientlib.FileTables, "path_argument_api")
+                  |> Enum.group_by(&elem(&1, 0), fn {_call, [arg, reach]} ->
+                    {arg, reach == "leaf"}
+                  end)
 
-  defp path_positions({File, fun, arity}) when fun in [:write, :write!] and arity in [2, 3],
-    do: [{0, true}]
-
-  defp path_positions({File, fun, 1}) when fun in [:read, :read!, :rm, :rm!],
-    do: [{0, true}]
-
-  defp path_positions({File, fun, arity})
-       when fun in [:cp_r, :cp_r!, :rename, :rename!] and arity in [2, 3],
-       do: [{0, false}, {1, false}]
-
-  defp path_positions({File, fun, 1})
-       when fun in [:rm_rf, :rm_rf!, :rmdir, :rmdir!, :mkdir, :mkdir!, :mkdir_p, :mkdir_p!],
-       do: [{0, false}]
-
-  defp path_positions(_mfa), do: []
+  defp path_positions(mfa), do: Map.get(@path_positions, mfa, [])
 
   defp emit(facts, site, values, unknown?) do
     id = InstrId.mint(site.func_id, site.idx)
