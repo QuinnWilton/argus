@@ -1,7 +1,8 @@
 # Glossary
 
 [Shared analysis model](design/analysis-model.md) · [Value flow](design/value-flow.md) ·
-[Writing rules](design/rule-style.md) · [Bug-class catalog](bug-classes.md)
+[Writing rules](design/rule-style.md) · [Union values](design/union-values.md) ·
+[Bug-class catalog](bug-classes.md)
 
 The terms Argus's code, rules and documentation use, with the standard term from
 the program-analysis literature where one exists. Names in the code follow these

@@ -5,6 +5,62 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- Union values can travel from a producer through fact files and the stage
+  graph. Nothing argus ships hands one: no relation of `Argus.Schema` has a
+  column of a union type, and no fact, row or finding moved. The design is
+  `docs/design/union-values.md`.
+  - **Types and columns.** `t:Argus.Schema.field_type/0` gains `{:value,
+    type}`; `Argus.Schema.types/0` (from `Argus.Schema.Types`, empty) and
+    `Argus.Schema.valued/0` list the schema's union types and the relations
+    with a column of one. `mix argus.gen.rules` declares a union type in
+    `Argus.Rules.Types` (`Mix.Tasks.Argus.Gen.Rules.print/2`).
+  - **Producers.** An extractor outside argus may declare relations and union
+    types of its own (the optional `c:Argus.Extractor.declarations/0`), and
+    hands a value (`{:at, site}`) where a column is declared of one. The
+    pipeline writes its id and its constructors' given rows
+    (`type__constructor__given`) among the extractor's rows
+    (`Argus.Values.encode/3`); `Argus.Pipeline.run/3`, `extract/2` and
+    `extract_module/2` take `values: [salt: n, bits: n]` (for `run/3` and
+    `extract/2` defaulted when the schema declares a type; for the calls
+    the graph makes for each module and function, asked for or not at all). `Argus.Values` is
+    the types, the ids, and the reading back; `Argus.Facts.decode/2` takes the
+    extractors whose declarations the facts hold and decodes a value column
+    to the value.
+  - **The graph.** A program that is given a constructor's rows is given the
+    facts' rows of it together with those each stage it reads wrote
+    (`Argus.FlowLog.Values.handed/2`; the new query `stage_values`). New
+    inputs: `value_ids`, the salt and width the facts' values are written
+    with (`Argus.Graph.set_value_ids/2`), and `extension`, producers and
+    stages of a session's own (`Argus.Graph.extend/2`,
+    `Argus.Graph.Extension`), which is what the tests of the routing run on.
+    A stage's value has a `values` key when its program holds values, and no
+    such key otherwise. New errors of a solve, described by
+    `Argus.FlowLog.describe_error/1`: `{:value_ids, {salt, bits}, {:facts |
+    stage, {salt, bits}}}` for a program lowered otherwise than what it
+    reads, and `{:value_declared, type, stage}` for a type two programs
+    declare apart. A collision is still an error and nothing lowers again on
+    its own; the design note says what that would take.
+  - **A facts directory.** `Argus.FlowLog.Values.hand_on/3` puts a solve's
+    constructor rows with the given rows a directory holds, for a chain of
+    programs solved over one directory.
+  - **Comparing.** `mix argus.facts diff` and `mix argus.flowlog bench
+    --against` compare a relation that holds values as the values spell, by
+    a renaming (`--renaming FILE`, `Argus.Values.Renaming`; `mix argus.facts
+    diff` also takes `--extractor MODULE`). `Argus.Facts.Diff.compare/3`
+    takes `renaming:` and `extractors:`, answers `given` (the given
+    relations read and not compared), and two new errors (`{:unspelled,
+    relation, why}`, `{:values_collide, dir, why}`); `Argus.FlowLog.Bench.measure/3`
+    takes `renaming:`, and measures a program with a sidecar as it was
+    written. Without values in a directory or a program, both answer as they
+    did.
+  - **A sidecar's plan** (`t:Argus.FlowLog.Values.plan/0`) holds what each
+    constructor's columns are declared as, for each constructor and each
+    given input: a sidecar written before this is written again by whoever
+    lowers its program.
+  - **Keys.** Every producer's code changed, so every module is extracted
+    again once. A producer's rows depend on `Argus.Schema.types/0` (the read
+    `types`) only where a run hands values (`values:`), or the producer
+    declares types of its own: no key of a run without them gained a read.
 - A program that holds union values or lists can be solved on the query
   graph and over a facts directory. `Argus.FlowLog.write/3` writes a Herbrand
   program where `{:custom, path}` names it: its FlowLog text, and beside it
