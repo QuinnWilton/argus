@@ -458,26 +458,7 @@ defmodule Herbrand.Pass.Constructors do
     # The constructors the program's own rules and facts build.
     made = Map.new(builders, fn {constructor, _levels} -> {constructor, true} end)
 
-    # The constructors a rule writes a term of that it only compares,
-    # and whether a rule compares two such terms with each other
-    # (`compared/3`).
-    compared =
-      for {_index, made} <- lowered, entry <- made, reduce: %{} do
-        acc ->
-          case entry do
-            {:compared, constructor, _row} ->
-              Map.put_new(acc, constructor, false)
-
-            {:rule, _at, %IR.Rule{heads: [%IR.Atom{relation: {:compare, constructor}}]}} ->
-              Map.put_new(acc, constructor, false)
-
-            {:mutual, constructor} ->
-              Map.put(acc, constructor, true)
-
-            _other ->
-              acc
-          end
-      end
+    compared = compared(lowered)
 
     # Given values that were checked ahead of the solve hold no two
     # under one id, so the solve reads a constructor's given rows only
@@ -542,6 +523,28 @@ defmodule Herbrand.Pass.Constructors do
       # of it, those it builds itself.
       collide: if(checked?, do: made, else: Map.new(builders, fn {c, _} -> {c, true} end))
     }
+  end
+
+  # The constructors a rule writes a term of that it only compares, and
+  # whether a rule compares two such terms with each other
+  # (`compared/3`).
+  defp compared(lowered) do
+    for {_index, made} <- lowered, entry <- made, reduce: %{} do
+      acc ->
+        case entry do
+          {:compared, constructor, _row} ->
+            Map.put_new(acc, constructor, false)
+
+          {:rule, _at, %IR.Rule{heads: [%IR.Atom{relation: {:compare, constructor}}]}} ->
+            Map.put_new(acc, constructor, false)
+
+          {:mutual, constructor} ->
+            Map.put(acc, constructor, true)
+
+          _other ->
+            acc
+        end
+    end
   end
 
   # ---------------------------------------------------------------------------

@@ -788,7 +788,7 @@ defmodule Herbrand.ValuesGivenTest do
 
           assert Enum.all?(answers, &elem(&1, 0)), "#{place} at #{bits} bits"
 
-          assert Enum.count(answers, &(not elem(&1, 1))) > 0,
+          assert Enum.any?(answers, &(not elem(&1, 1))),
                  "no program of #{place} at #{bits} bits tells a lowering that leaves it unheld"
         end
       end
