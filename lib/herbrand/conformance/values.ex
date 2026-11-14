@@ -939,6 +939,43 @@ defmodule Herbrand.Conformance.Values do
     output back
   end
 
+  defmodule Closed do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type restart :: one_of("permanent", "transient", "temporary")
+
+    relation spec(name: symbol, restart: restart), mode: :mutable
+    input spec
+    relation raw(name: symbol, text: symbol), mode: :mutable
+    input raw
+    relation lasting(name: symbol)
+    relation all(name: symbol, restart: restart)
+
+    rule lasting(n), do: spec(n, "permanent")
+    rule all(n, r), do: spec(n, r)
+    rule all(n, "temporary"), do: raw(n, "once")
+    rule all(n, as(t, restart)), do: raw(n, t) and t != "once"
+
+    output lasting
+    output all
+  end
+
+  defmodule Misspelt do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type restart :: one_of("permanent", "transient", "temporary")
+
+    relation spec(name: symbol, restart: restart), mode: :mutable
+    input spec
+    relation lasting(name: symbol)
+
+    rule lasting(n), do: spec(n, "permanet")
+
+    output lasting
+  end
+
   defmodule Read do
     @moduledoc false
     use Herbrand.Rules
@@ -1426,6 +1463,36 @@ defmodule Herbrand.Conformance.Values do
            ]
          }}
       ),
+      %Case{
+        name: "a closed type holds strings: its members are what a program may write there",
+        rules: ~w[value.closed],
+        features: [:nominal_type],
+        program: Closed,
+        inputs: %{
+          "spec" => [["a", "permanent"], ["b", "transient"], ["c", "given"]],
+          "raw" => [["d", "once"], ["e", "cast"]]
+        },
+        expect:
+          {:ok,
+           %{
+             "lasting" => [["a"]],
+             "all" => [
+               ["a", "permanent"],
+               ["b", "transient"],
+               ["c", "given"],
+               ["d", "temporary"],
+               ["e", "cast"]
+             ]
+           }}
+      },
+      %Case{
+        name: "a string that is no member of a closed type is refused where the type is held",
+        rules: ~w[value.closed],
+        features: [:nominal_type],
+        program: Misspelt,
+        inputs: %{"spec" => []},
+        expect: {:rejected, "H150"}
+      },
       c(
         "a field of a nominal subtype holds its values, and gives them back as that type",
         ~w[value.subtype value.union],

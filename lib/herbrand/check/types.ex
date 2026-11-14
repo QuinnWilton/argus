@@ -33,6 +33,17 @@ defmodule Herbrand.Check.Types do
   #   * `as(value, type)` gives a value the type named, between types of
   #     one representation only (`H029`).
   #
+  # ## Closed types
+  #
+  # `type restart :: one_of("permanent", "transient")` is a subtype of
+  # `symbol` that lists its members. A constant has no nominal type and
+  # fills any column of its representation, so a misspelt one would be a
+  # rule that never fires: the second pass holds every string written
+  # where a closed type (or a subtype of one) is held to the members
+  # (`H150`). A variable is held to the type as to any subtype: one that
+  # is a plain `symbol` reaches a column of the type only through `as`,
+  # which is where an author says the value is a member.
+  #
   # ## Union values and lists
   #
   # A union or a list type is known by its declared name, to both passes:
@@ -80,6 +91,7 @@ defmodule Herbrand.Check.Types do
           required(:relations) => %{String.t() => %{name: String.t(), columns: [column()]}},
           required(:tuples) => %{tid() => [tid()]},
           required(:parents) => %{tid() => tid()},
+          optional(:members) => %{tid() => [String.t()]},
           optional(:names) => %{String.t() => %{name: String.t(), data: data(), tid: tid()}},
           optional(:constructors) => %{String.t() => constructor()},
           optional(:lists) => %{data() => %{data: data(), tid: tid()}}
@@ -196,6 +208,8 @@ defmodule Herbrand.Check.Types do
             constant!(arg, column, name, [])
             pin_column!(arg, column, name, %{env: env}, [])
           end
+
+          member!(arg, column.tid, env, %{}, [])
         end
       end)
     end
@@ -1554,8 +1568,11 @@ defmodule Herbrand.Check.Types do
     bindings = name_matches(rule.body, env, bindings)
     bindings = name_extremes(rule.body, env, bindings)
     name_body(rule.body, env, bindings)
+    members_body(rule.body, env, bindings)
 
     for {arg, column} <- Enum.zip(rule.args, rule.columns) do
+      member!(arg, column.tid, env, bindings, rule.head)
+
       case widening(arg, column.tid, env, bindings) do
         nil ->
           :ok
@@ -1710,6 +1727,122 @@ defmodule Herbrand.Check.Types do
       _positive_atom ->
         :ok
     end)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Closed types
+  # ---------------------------------------------------------------------------
+
+  # Every string a body writes where a closed type is held: as an atom's
+  # argument, in a term or a record there, beside a value of the type in
+  # a comparison or a match, and under a cast to the type.
+  defp members_body(body, env, bindings) do
+    if map_size(Map.get(env, :members, %{})) > 0 do
+      Enum.each(body, fn
+        {:atom, _sign, relation, args, path} ->
+          %{columns: columns} = columns!(relation, env)
+
+          for {arg, column} <- Enum.zip(args, columns),
+              do: member!(arg, column.tid, env, bindings, path)
+
+        {:compare, op, left, right, path} when is_atom(op) ->
+          member!(right, single(left, env, bindings), env, bindings, path)
+          member!(left, single(right, env, bindings), env, bindings, path)
+
+        {:compare, _string_test, left, right, path} ->
+          member!(left, nil, env, bindings, path)
+          member!(right, nil, env, bindings, path)
+
+        {:aggregate, _var, _op, target, inner, path} ->
+          if target, do: member!(target, nil, env, bindings, path)
+          members_body(inner, env, bindings)
+      end)
+    end
+  end
+
+  # A value written where the type `tid` is held (`nil` where no named
+  # type is known): each string of it that stands where a closed type is
+  # held is one of the type's members. A cast says its own type.
+  defp member!(%IR.Str{value: value} = constant, tid, env, _bindings, path) do
+    with {type, members} <- closed_type(tid, env), false <- value in members do
+      fault(%{
+        code: "H150",
+        message: "#{inspect(value)} is no member of the closed type `#{name(type)}`",
+        at: {path, spelled(constant)},
+        label: "a `#{name(type)}` is held here",
+        notes: ["`#{name(type)}` is one of " <> Enum.map_join(members, ", ", &inspect/1)],
+        help: nearest(value, members)
+      })
+    else
+      _member_or_open -> :ok
+    end
+  end
+
+  defp member!(%IR.Cast{expr: inner, type: {:resolved, %{tid: tid}}}, _tid, env, bindings, path),
+    do: member!(inner, tid, env, bindings, path)
+
+  defp member!(%IR.Tuple{elements: elements}, tid, env, bindings, path) do
+    components =
+      case env.tuples do
+        %{^tid => components} when length(components) == length(elements) -> components
+        _unknown -> Enum.map(elements, fn _ -> nil end)
+      end
+
+    for {element, component} <- Enum.zip(elements, components),
+        do: member!(element, component, env, bindings, path)
+
+    :ok
+  end
+
+  defp member!(%IR.Construct{constructor: name, args: args}, _tid, env, bindings, path) do
+    fields =
+      case Map.get(Map.get(env, :constructors, %{}), String.downcase(name)) do
+        %{fields: fields} when length(fields) == length(args) -> Enum.map(fields, & &1.tid)
+        _unknown -> Enum.map(args, fn _ -> nil end)
+      end
+
+    for {arg, field} <- Enum.zip(args, fields), do: member!(arg, field, env, bindings, path)
+    :ok
+  end
+
+  defp member!(%IR.Cons{head: head, tail: tail}, tid, env, bindings, path) do
+    element =
+      with {:type, name} <- tid,
+           %{tid: element} <- Map.get(Map.get(env, :lists, %{}), {:list, name}) do
+        element
+      else
+        _unknown -> nil
+      end
+
+    member!(head, element, env, bindings, path)
+    member!(tail, tid, env, bindings, path)
+  end
+
+  # Anything else holds its strings in places of no named type; a cast
+  # inside it still says its own.
+  defp member!(%struct{} = value, _tid, env, bindings, path)
+       when struct in [IR.BinOp, IR.Call] do
+    for part <- IR.parts(value), do: member!(part, nil, env, bindings, path)
+    :ok
+  end
+
+  defp member!({:proj, _inner, _index}, _tid, _env, _bindings, _path), do: :ok
+  defp member!(_other, _tid, _env, _bindings, _path), do: :ok
+
+  # The closed type a named type is or descends from, with its members.
+  defp closed_type(nil, _env), do: nil
+
+  defp closed_type(tid, env) do
+    case Map.get(env, :members, %{}) do
+      %{^tid => members} ->
+        {tid, members}
+
+      _open ->
+        case env.parents do
+          %{^tid => parent} -> closed_type(parent, env)
+          _root -> nil
+        end
+    end
   end
 
   # The least or greatest of one value is one of the values, and has its

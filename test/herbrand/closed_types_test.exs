@@ -1,0 +1,201 @@
+defmodule Herbrand.ClosedTypesTest do
+  @moduledoc """
+  Closed types (`type restart :: one_of("permanent", "transient")`): a
+  subtype of `symbol` whose members the checker holds every written
+  string to (`H150`), in each place a rule or a fact can write one, and
+  which is a plain subtype to everything after the checker.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Herbrand.Check
+  alias Herbrand.Diagnostic
+  alias Herbrand.FlowLog.Emit
+  alias Herbrand.IR
+  alias Herbrand.Link
+  alias Herbrand.Pass
+  alias Herbrand.Reference
+
+  defmodule Base do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type restart :: one_of("permanent", "transient", "temporary")
+    type kept :: subtype(restart)
+    type child :: record(name: symbol, restart: restart)
+    type policy :: always(restart: restart) | never()
+
+    relation spec(name: symbol, restart: restart), mode: :mutable
+    input spec
+    relation raw(name: symbol, text: symbol), mode: :mutable
+    input raw
+
+    relation kept(name: symbol, restart: kept)
+    relation child(child: child)
+    relation policy(name: symbol, policy: policy)
+    relation default(restart: restart)
+    relation out(name: symbol)
+
+    fact default("permanent")
+
+    output out
+  end
+
+  # The base's statements and the rules a source spells, as a program.
+  defp program(source) do
+    name = Module.concat(__MODULE__, "Case#{System.unique_integer([:positive])}")
+
+    [{module, _binary}] =
+      Code.compile_string("""
+      defmodule #{inspect(name)} do
+        use Herbrand.Rules
+        include Herbrand.ClosedTypesTest.Base
+        #{source}
+      end
+      """)
+
+    Link.link!(module)
+  end
+
+  defp errors(program), do: program |> Check.check() |> Enum.filter(&Diagnostic.error?/1)
+  # The faults of the rules themselves: a program whose one rule is at
+  # fault has no output anything derives, which is said too (`H023`).
+  defp codes(source),
+    do: (source |> program() |> errors() |> Enum.map(& &1.code) |> Enum.uniq()) -- ["H023"]
+
+  describe "a member written where the type is held" do
+    test "checks, in every place" do
+      assert codes("""
+             rule out(n), do: spec(n, "permanent")
+             rule out(n), do: spec(n, r) and r != "temporary"
+             rule out(n), do: spec(n, r) and not default(r) and not spec(n, "transient")
+             rule kept(n, as("transient", kept)), do: raw(n, _)
+             rule child({n, "permanent"}), do: raw(n, _)
+             rule policy(n, {:always, "temporary"}), do: raw(n, _)
+             rule out(n), do: policy(n, {:always, "transient"})
+             rule out(n), do: policy(n, p) and p != {:always, "permanent"}
+             rule out(n), do: child(c) and (c = {n, "permanent"})
+             rule out(n), do: spec(n, r) and ((r = "permanent") or (r = "transient"))
+             rule out(n), do: raw(n, _) and 0 < count(spec(n, "permanent"))
+             fact default("transient")
+             """) == []
+    end
+
+    test "a string where no closed type is held is any string" do
+      assert codes("""
+             rule out(n), do: raw(n, "permanet")
+             rule out(n), do: raw(n, t) and t != "anything"
+             """) == []
+    end
+  end
+
+  describe "a string that is no member" do
+    test "in a positive atom, with the member it is nearest to" do
+      assert [%Diagnostic{code: "H150", message: message, help: help, notes: [note]}] =
+               errors(program(~s|rule out(n), do: spec(n, "permanet")|))
+
+      assert message == ~s|"permanet" is no member of the closed type `restart`|
+      assert help == "did you mean `permanent`?"
+      assert note == ~s|`restart` is one of "permanent", "transient", "temporary"|
+    end
+
+    test "in each place a rule or a fact writes one" do
+      for source <- [
+            ~s|rule out(n), do: spec(n, r) and (r = "permanet")|,
+            ~s|rule out(n), do: spec(n, r) and r != "permanet"|,
+            ~s|rule out(n), do: spec(n, r) and "permanet" != r|,
+            ~s|rule out(n), do: raw(n, _) and not spec(n, "permanet")|,
+            ~s|rule out(n), do: raw(n, _) and 0 < count(spec(n, "permanet"))|,
+            ~s|rule default("permanet"), do: raw(_, _)|,
+            ~s|fact default("permanet")|,
+            ~s|rule kept(n, as("permanet", kept)), do: raw(n, _)|,
+            ~s|rule out(n), do: kept(n, "permanet")|,
+            ~s|rule child({n, "permanet"}), do: raw(n, _)|,
+            ~s|rule out(n), do: child(c) and (c = {n, "permanet"})|,
+            ~s|rule out(n), do: child(child: {n, "permanet"})|,
+            ~s|rule policy(n, {:always, "permanet"}), do: raw(n, _)|,
+            ~s|rule out(n), do: policy(n, {:always, "permanet"})|,
+            ~s|rule out(n), do: policy(n, p) and p != {:always, "permanet"}|,
+            ~s|rule out(n), do: spec(n, r) and ((r = "permanent") or (r = "permanet"))|,
+            ~s|rule out(n), do: raw(n, t) and (as(t, restart) = "permanet")|
+          ] do
+        assert codes(source) == ["H150"], source
+      end
+    end
+  end
+
+  describe "a variable" do
+    test "of plain `symbol` reaches the type through a cast, as for any subtype" do
+      assert codes("rule default(t), do: raw(_, t)") == ["H028"]
+      assert codes("rule default(as(t, restart)), do: raw(_, t)") == []
+    end
+  end
+
+  describe "the declaration" do
+    test "is a subtype of `symbol` that holds its members" do
+      assert %IR.TypeDecl{kind: :subtype, type: :symbol, members: members} =
+               Enum.find(
+                 Base.__herbrand__(:ir).statements,
+                 &match?(%IR.TypeDecl{name: "restart"}, &1)
+               )
+
+      assert members == ["permanent", "transient", "temporary"]
+    end
+
+    test "says how it is written when it is not" do
+      for {source, message} <- [
+            {~s|type t :: one_of()|, "lists its members"},
+            {~s|type t :: one_of("a", 1)|, "lists its members"},
+            {~s|type t :: one_of("a", "a")|, ~s|lists `"a"` twice|}
+          ] do
+        assert_raise CompileError, ~r/#{Regex.escape(message)}/, fn ->
+          Code.compile_string("""
+          defmodule #{inspect(__MODULE__)}.Bad#{System.unique_integer([:positive])} do
+            use Herbrand.Rules
+            #{source}
+          end
+          """)
+        end
+      end
+    end
+
+    test "built as data, is held to the same" do
+      relation = %IR.Relation{name: "r", fields: [%IR.Field{name: "x", type: :symbol}]}
+
+      for {decl, why} <- [
+            {%IR.TypeDecl{name: "t", kind: :subtype, type: :int32, members: ["a"]},
+             "subtype of `number`"},
+            {%IR.TypeDecl{name: "t", kind: :subtype, type: :symbol, members: []},
+             "lists no members"},
+            {%IR.TypeDecl{name: "t", kind: :subtype, type: :symbol, members: ["a", "a"]}, "twice"}
+          ] do
+        program = %IR.Program{statements: [decl, relation, %IR.Input{relation: "r"}]}
+
+        assert [%Diagnostic{message: message}] =
+                 Enum.filter(errors(program), &(&1.code == "H151"))
+
+        assert message =~ why
+      end
+    end
+  end
+
+  describe "after the checker" do
+    test "the type is a `symbol`: FlowLog's text names it a subtype and no member" do
+      program = program(~s|rule out(n), do: spec(n, "permanent")|)
+      text = program |> Pass.lower(:flowlog) |> Emit.emit() |> IO.iodata_to_binary()
+
+      assert text =~ ".type restart <: symbol"
+      refute text =~ "transient"
+    end
+
+    test "an input's rows are not held to the members, and a rule reads them as strings" do
+      program =
+        program("""
+        rule out(n), do: spec(n, r) and r != "permanent"
+        """)
+
+      rows = %{"spec" => [["a", "permanent"], ["b", "whatever"]], "raw" => []}
+      assert {:ok, %{"out" => [["b"]]}} = Reference.solve(program, rows)
+    end
+  end
+end

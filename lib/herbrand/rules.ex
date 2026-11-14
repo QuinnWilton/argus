@@ -322,7 +322,12 @@ defmodule Herbrand.Rules do
       `type func_id :: subtype(symbol)` declares a nominal subtype: the
       same values as its parent's, and a type of its own. A column of
       one subtype never joins a column of another, and takes a value of
-      its parent only through `as/2`. `type shape :: circle(r: number) |
+      its parent only through `as/2`. `type restart ::
+      one_of("permanent", "transient", "temporary")` declares a closed
+      type: a subtype of `symbol` that lists its members, so that a
+      string written where the type is held and misspelt is an error of
+      the check (`H150`) and not a rule that never fires. Rows are as
+      they were: the type is a `symbol` to an engine. `type shape :: circle(r: number) |
       square(side: number)` declares a union and `type names ::
       list(symbol)` a list (see "Union values and lists" above).
     * `input name`, `output name`, `output name, file: "rows.csv"`,
@@ -598,9 +603,10 @@ defmodule Herbrand.Rules do
 
   @doc """
   Declares a named type: `type Name :: record(field: type, ...)`, a
-  nominal subtype (`type id :: subtype(symbol)`), a union of
-  constructors (`type shape :: circle(r: number) | square(side: number)`)
-  or a list (`type names :: list(symbol)`).
+  nominal subtype (`type id :: subtype(symbol)`), a closed type (`type
+  restart :: one_of("permanent", "transient", "temporary")`), a union
+  of constructors (`type shape :: circle(r: number) | square(side:
+  number)`) or a list (`type names :: list(symbol)`).
 
   A list may bound its length (`list(symbol, max: 6)`), and a union or
   a list may limit how many distinct values of it a solve builds
@@ -619,6 +625,18 @@ defmodule Herbrand.Rules do
             kind: :subtype,
             type: type_ref(type, env),
             limit: limit
+          },
+          env
+        )
+
+      {:"::", _meta, [name, {:one_of, _, members}]} when is_list(members) ->
+        push(
+          %IR.TypeDecl{
+            name: type_name(name, env),
+            kind: :subtype,
+            type: :symbol,
+            limit: limit,
+            members: members!(members, env)
           },
           env
         )
@@ -1213,6 +1231,22 @@ defmodule Herbrand.Rules do
   defp type_name(other, env),
     do: fail(env, "expected a type's name, not `#{Macro.to_string(other)}`")
 
+  # The members of a closed type: strings, at least one, each once.
+  defp members!(members, env) do
+    if members == [] or not Enum.all?(members, &is_binary/1) do
+      fail(
+        env,
+        "a closed type lists its members, each a string: " <>
+          "`type restart :: one_of(\"permanent\", \"transient\")`"
+      )
+    end
+
+    case members -- Enum.uniq(members) do
+      [] -> members
+      [twice | _] -> fail(env, "a closed type lists `#{inspect(twice)}` twice")
+    end
+  end
+
   defp column_type({lattice, _meta, [type]}, env) when lattice in [:min, :max],
     do: {lattice, type_ref(type, env)}
 
@@ -1289,8 +1323,9 @@ defmodule Herbrand.Rules do
   end
 
   defp constructor_name(name, env) do
-    if is_map_key(@primitives, name) or name in [true, false, nil, :list, :record, :subtype],
-      do: fail(env, "`#{name}` is not a name a constructor can have")
+    if is_map_key(@primitives, name) or
+         name in [true, false, nil, :list, :record, :subtype, :one_of],
+       do: fail(env, "`#{name}` is not a name a constructor can have")
 
     identifier(name, env, "a constructor")
   end

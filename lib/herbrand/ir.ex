@@ -243,15 +243,22 @@ defmodule Herbrand.IR do
     may build, or `nil` for any number: a solve that builds more
     answers that the bound was reached, as one does that builds a list
     longer than its type's `max` (`t:Herbrand.IR.type/0`).
+
+    `members` makes a subtype of `symbol` a closed one: the strings a
+    program may write where the type is held (`Herbrand.Check`,
+    `H150`), or `nil` for a type that takes any. It is a matter of the
+    checker alone: at run time the type is a `symbol`, and FlowLog's
+    text has no word for its members.
     """
     @enforce_keys [:name, :kind, :type]
-    defstruct [:name, :kind, :type, limit: nil]
+    defstruct [:name, :kind, :type, limit: nil, members: nil]
 
     @type t :: %__MODULE__{
             name: String.t(),
             kind: :alias | :subtype,
             type: Herbrand.IR.type(),
-            limit: integer() | nil
+            limit: integer() | nil,
+            members: [String.t()] | nil
           }
   end
 

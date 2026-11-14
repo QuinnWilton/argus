@@ -58,6 +58,13 @@ each column's type.
   their fields are.
 - <a id="value.subtype"></a>A subtype (`.type Id <: symbol`) has its parent's values. A cast changes no
   value.
+- <a id="value.closed"></a>A closed type (`type restart :: one_of("permanent", "transient")`) is a
+  subtype of `symbol` that lists its members. A program writes only members
+  where the type is held: a string there that is none is refused (`H150`), in
+  an atom, a head, a fact, a term, a record, under a cast to the type, or
+  compared with a value of it. Nothing else is different: a row holds the
+  string, an input's rows are whatever they are given, and a plain `symbol`
+  is read as the type through a cast, as for any subtype.
 - <a id="value.union"></a>A union type names its constructors, each with typed fields. A value of the
   type is one constructor and a value for each of its fields.
 - <a id="value.list"></a>A list of `t` is empty, or is a head of type `t` and a tail that is a list of

@@ -5,6 +5,17 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- A rule module can declare a closed type: `type restart ::
+  one_of("permanent", "transient", "temporary")`, a subtype of `symbol` that
+  lists its members (`Herbrand.IR.TypeDecl`'s `members`). The checker holds
+  every string a program writes where the type is held to the members, and
+  names the nearest one: `H150`, in an atom, a head, a fact, a term, a
+  record, under a cast to the type, or compared with a value of it. `H151`
+  is a closed type that is not declared whole. Nothing changes after the
+  check: the type is a subtype to every pass and `.type restart <: symbol`
+  in FlowLog's text, so no row changes, and an input's rows are not held to
+  the members. A plain `symbol` variable reaches a column of the type
+  through `as`, as for any subtype.
 - A positive atom of a rule's body takes a record pattern where its relation
   holds a record: `decides_write(row: {table, _, key})`, nested too. It is
   the variable and the equality an author wrote before (`decides_write(row:

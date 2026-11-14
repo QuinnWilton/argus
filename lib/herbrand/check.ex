@@ -93,6 +93,13 @@ defmodule Herbrand.Check do
       (`Herbrand.Pass.Inline`), and a fault that makes is at the atom
       that reads the relation.
 
+    * **Closed types** — `H150` a string written where a closed type
+      is held (`type restart :: one_of("permanent", "transient")`) that
+      is none of its members: in an atom, a head, a fact, a term, a
+      record, a cast, or compared with a value of the type
+      (`Herbrand.Check.Types`); `H151` a closed type that is not a
+      subtype of `symbol`, or lists no member, a member that is not a
+      string, or one twice.
     * **What an instance gives its members** — `H140` a member the
       instance's component does not declare; `H141` a relation given
       to a member that is not declared; `H142` a member and the
@@ -377,6 +384,7 @@ defmodule Herbrand.Check do
       relations: relations,
       tuples: types.tuples,
       parents: types.parents,
+      members: types.members,
       names: types.names,
       constructors: types.constructors,
       lists: types.lists
@@ -437,7 +445,16 @@ defmodule Herbrand.Check do
   # anything is resolved, since one may hold itself and a record may
   # hold one declared after it, and their fields are resolved last.
   defp types(decls, ctx) do
-    init = %{names: %{}, tuples: %{}, parents: %{}, constructors: %{}, lists: %{}, own: %{}}
+    init = %{
+      names: %{},
+      tuples: %{},
+      parents: %{},
+      members: %{},
+      constructors: %{},
+      lists: %{},
+      own: %{}
+    }
+
     {types, early} = Enum.reduce(decls, {init, []}, &declare_value(&1, &2, ctx))
 
     {types, faults} =
@@ -630,6 +647,18 @@ defmodule Herbrand.Check do
     }
   end
 
+  defp unknown_type({:closed, why}, declaring, _types) do
+    %{
+      code: "H151",
+      message: "the closed type `#{declaring}` #{why}",
+      at: {[], declaring},
+      notes: [
+        "a closed type is `type name :: one_of(\"a\", \"b\")`: a subtype of `symbol` and the " <>
+          "strings a program may write where it is held"
+      ]
+    }
+  end
+
   defp unknown_type({:subtype, parent}, declaring, _types) do
     %{
       code: "H100",
@@ -676,17 +705,47 @@ defmodule Herbrand.Check do
     end
   end
 
-  defp register(%IR.TypeDecl{name: name, kind: :subtype, type: type}, key, types) do
+  defp register(%IR.TypeDecl{name: name, kind: :subtype, type: type} = decl, key, types) do
     with {:ok, parent} <- resolve(type, types),
-         :ok <- no_value(parent) do
+         :ok <- no_value(parent),
+         :ok <- closed(decl, parent) do
       tid = {:type, name}
+
+      members =
+        if decl.members,
+          do: Map.put(types.members, tid, decl.members),
+          else: types.members
 
       {:ok,
        %{
          types
          | names: Map.put(types.names, key, %{name: name, tid: tid, data: parent.data}),
-           parents: Map.put(types.parents, tid, parent.tid)
+           parents: Map.put(types.parents, tid, parent.tid),
+           members: members
        }}
+    end
+  end
+
+  # A closed type lists strings, at least one and each once, and is a
+  # subtype of `symbol` itself: its members are what it adds.
+  defp closed(%IR.TypeDecl{members: nil}, _parent), do: :ok
+
+  defp closed(%IR.TypeDecl{members: members}, parent) do
+    cond do
+      parent.tid != :symbol ->
+        {:error,
+         {:closed,
+          "is a subtype of `#{Types.name(parent.tid)}`, and only a subtype of `symbol` lists its members"}}
+
+      not is_list(members) or members == [] or not Enum.all?(members, &is_binary/1) ->
+        {:error, {:closed, "lists no members, or one that is not a string"}}
+
+      members != Enum.uniq(members) ->
+        [twice | _] = members -- Enum.uniq(members)
+        {:error, {:closed, "lists `#{inspect(twice)}` twice"}}
+
+      true ->
+        :ok
     end
   end
 
