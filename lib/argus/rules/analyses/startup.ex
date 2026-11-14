@@ -64,8 +64,11 @@ defmodule Argus.Rules.Analyses.Startup do
 
   output unbounded_effect_in_init
 
+  # What an init does that may not end: a wait it starts with.
+  type init_effect_kind :: one_of("connect", "down", "enter_loop", "receive", "recv")
+
   @doc "What the rules below find, before a prior says whether the peer answers."
-  relation init_effect(mod: symbol, kind: symbol, api: symbol, site: instr_id)
+  relation init_effect(mod: symbol, kind: init_effect_kind, api: symbol, site: instr_id)
 
   relation deferral_defect(mod: symbol, kind: symbol, site: instr_id, detail: symbol)
   output deferral_defect
@@ -825,7 +828,7 @@ defmodule Argus.Rules.Analyses.Startup do
   relation later_sibling_dependency(
              child: symbol,
              dependency: symbol,
-             kind: symbol,
+             kind: dependency_kind,
              supervisor: symbol,
              supervisor_site: symbol,
              witness: func_id
@@ -853,7 +856,7 @@ defmodule Argus.Rules.Analyses.Startup do
   relation depends_during_startup(
              mod: symbol,
              dependency: symbol,
-             kind: symbol,
+             kind: dependency_kind,
              witness: func_id
            ),
            inline: true
@@ -1583,7 +1586,7 @@ defmodule Argus.Rules.Analyses.Startup do
     p >= 800
   end
 
-  relation answered_effect(kind: symbol, api: symbol)
+  relation answered_effect(kind: init_effect_kind, api: symbol)
 
   rule answered_effect(k, r) do
     init_effect(kind: k, api: r)

@@ -39,6 +39,9 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   # ── A sink a request reaches ─────────────────────────────────────
 
+  # How strongly a request is tied to what reaches a sink.
+  type evidence :: one_of("adjacent", "direct", "flow", "rendered", "transitive")
+
   @doc """
   An unbounded sink reached through request-data flow, template assigns, or a
   request-handler call path.
@@ -48,7 +51,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
              func: func_id,
              entry: func_id,
              kind: symbol,
-             evidence: symbol
+             evidence: evidence
            )
 
   rule request_reached_sink(id: id, func: func, entry: entry, kind: kind, evidence: evidence) do
@@ -66,7 +69,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   path is dropped (adjacent or transitive); a request's own data at the sink is a flow
   and stays, and a sink in the callback itself operates on the request.
   """
-  relation config_path(id: instr_id, evidence: symbol)
+  relation config_path(id: instr_id, evidence: evidence)
 
   rule config_path(id, evidence) do
     config_candidate(id, evidence)
@@ -74,7 +77,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     not other_source(id)
   end
 
-  relation config_candidate(id: instr_id, evidence: symbol)
+  relation config_candidate(id: instr_id, evidence: evidence)
 
   rule config_candidate(id, evidence) do
     sink(id: id, func: func, kind: kind)
@@ -675,7 +678,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
              func: func_id,
              entry: func_id,
              kind: symbol,
-             evidence: symbol
+             evidence: evidence
            ),
            prefer: [by: [:id]]
 
@@ -701,7 +704,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Reachability from a request entry: direct at the entry, adjacent one call away, or
   transitive further away. Transitive reachability does not prove data flow.
   """
-  relation request_reaches(entry: func_id, kind: symbol, func: symbol, proximity: symbol),
+  relation request_reaches(entry: func_id, kind: symbol, func: symbol, proximity: evidence),
     prefer: [by: [:entry, :kind, :func]]
 
   rule request_reaches(entry: entry, kind: kind, func: entry, proximity: "direct") do
@@ -893,7 +896,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   classified as reading stored data at confidence at least 0.7. Proven flow and
   rendered-assigns evidence are not regraded.
   """
-  relation graded_by_reads(func: func_id, evidence: symbol, source: symbol, permille: number),
+  relation graded_by_reads(func: func_id, evidence: evidence, source: symbol, permille: number),
     prefer: [by: [:func, :evidence]]
 
   rule graded_by_reads(func: func, evidence: evidence, source: "", permille: 0) do
@@ -911,7 +914,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   @doc "Evidence that the request's data, not only its path, reaches the sink."
-  relation proven_reach(evidence: symbol)
+  relation proven_reach(evidence: evidence)
 
   facts proven_reach: [{"flow"}, {"rendered"}]
 
@@ -1595,7 +1598,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   literals, and what the environment and the configuration answer (Dependence reads a
   lookup as made of nothing). No request data, and no other source, reaches what runs.
   """
-  relation fixed_command_path(id: instr_id, evidence: symbol)
+  relation fixed_command_path(id: instr_id, evidence: evidence)
 
   rule fixed_command_path(id, evidence) do
     sink(id: id, func: func, kind: "command")

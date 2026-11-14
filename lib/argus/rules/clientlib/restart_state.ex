@@ -19,11 +19,14 @@ defmodule Argus.Rules.Clientlib.RestartState do
 
   include Argus.Rules.Clientlib.Runs
 
+  # The two kinds of request a handler answers.
+  type handler_kind :: one_of("call", "cast")
+
   @doc """
   A call or cast from a's once code to b, with the site's request tag or `any`. Pair
   target and tag through calls.dl. Exclude requests to a's own process.
   """
-  relation once_request(a: symbol, b: symbol, kind: symbol, tag: symbol, func: func_id)
+  relation once_request(a: symbol, b: symbol, kind: handler_kind, tag: symbol, func: func_id)
 
   rule once_request(a: a, b: b, kind: "call", tag: tag, func: g) do
     once_code(a, g)
@@ -82,7 +85,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   # ── What b's handler keeps ───────────────────────────────────────────
 
   @doc "A handler a request of `kind` enters."
-  relation request_handler(mod: symbol, kind: symbol, handler: func_id)
+  relation request_handler(mod: symbol, kind: handler_kind, handler: func_id)
 
   rule request_handler(m, "call", h) do
     handle_call_function(m, h)

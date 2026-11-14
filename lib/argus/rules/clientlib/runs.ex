@@ -19,12 +19,16 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   use Herbrand.Rules
 
+  # What a clause runs for: a cast, an info message, a continue, an async result, or the
+  # process's own internal step.
+  type run_kind :: one_of("async", "cast", "continue", "info", "internal")
+
   @doc """
   Clause-aware callbacks: info and cast by message tag, continue by continuation tag,
   LiveView async by task name, and gen_statem internal events by combined type/content.
   Other statem event types are external inputs.
   """
-  relation clause_callback(mod: symbol, func: func_id, kind: symbol)
+  relation clause_callback(mod: symbol, func: func_id, kind: run_kind)
 
   rule clause_callback(m, h, "info") do
     otp_callback(func: h, mod: m, callback: "handle_info")
@@ -52,7 +56,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   clause_fn identifies message-dispatch functions for mod: its callback or a helper
   receiving the whole message through hands_on.
   """
-  relation clause_fn(mod: symbol, func: func_id, kind: symbol)
+  relation clause_fn(mod: symbol, func: func_id, kind: run_kind)
 
   rule clause_fn(m, h, k), do: clause_callback(m, h, k)
   rule clause_fn(m, g, k), do: hands_on(mod: m, callee: g, kind: k)
@@ -61,7 +65,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   hands_on forwards the whole message as the first argument to a same-name, same-arity
   callback, including defdelegate wrappers.
   """
-  relation hands_on(mod: symbol, func: func_id, callee: func_id, site: instr_id, kind: symbol)
+  relation hands_on(mod: symbol, func: func_id, callee: func_id, site: instr_id, kind: run_kind)
 
   rule hands_on(mod: m, func: h, callee: g, site: c, kind: k) do
     clause_fn(m, h, k)
@@ -88,7 +92,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   A tagged clause in mod's process, identified by an attributed call, return or
   inserted event.
   """
-  relation clause_node(mod: symbol, func: func_id, kind: symbol, tag: symbol)
+  relation clause_node(mod: symbol, func: func_id, kind: run_kind, tag: symbol)
 
   rule clause_node(mod: m, func: h, kind: k, tag: t) do
     clause_fn(m, h, k)
@@ -109,7 +113,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     clause_event(func: h, tag: t, type: ":internal")
   end
 
-  relation node_tag(kind: symbol, tag: symbol), inline: true
+  relation node_tag(kind: run_kind, tag: symbol), inline: true
 
   rule node_tag(k, t), do: clause_node(kind: k, tag: t)
 
@@ -142,7 +146,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   "*" means any tag. Attribute each producer to the start callbacks, clauses and roots
   that reach it on the same stack.
   """
-  relation self_message(site: symbol, func: func_id, kind: symbol, tag: symbol)
+  relation self_message(site: symbol, func: func_id, kind: run_kind, tag: symbol)
 
   # A send to self(): the atom, or the tuple tagged by it.
   rule self_message(site: id, func: f, kind: "info", tag: t) do
@@ -343,7 +347,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   outside_message(kind, tag) identifies possible messages from another process: sends,
   one-shot timers, casts to non-self targets, intervals and Phoenix.PubSub broadcasts.
   """
-  relation outside_message(kind: symbol, tag: symbol)
+  relation outside_message(kind: run_kind, tag: symbol)
 
   rule outside_message("info", t) do
     process_send_var(message: msg, var_kind: src)
@@ -464,7 +468,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   phase, or repeatable root; `part` identifies its clause, with `*` for unrestricted
   sites. Unknown process ownership also uses `*`.
   """
-  relation produced(from: func_id, part: symbol, mod: symbol, kind: symbol, tag: symbol)
+  relation produced(from: func_id, part: symbol, mod: symbol, kind: run_kind, tag: symbol)
 
   rule produced(from: h, part: t, mod: m, kind: k, tag: tag) do
     clause_fn(mod: m, func: h)

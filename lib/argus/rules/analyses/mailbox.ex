@@ -72,6 +72,9 @@ defmodule Argus.Rules.Analyses.Mailbox do
     returns_to_key(g, key)
   end
 
+  # What a server does with a message no clause names.
+  type fallback :: one_of("catch_all", "crash", "default", "state_crash")
+
   @doc """
   A literal message in a timer targeting self, supplied directly or through a caller's
   argument.
@@ -2082,8 +2085,11 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation unhandled_timeout(mod: symbol, state: symbol, kind: symbol)
   output unhandled_timeout
 
+  # The kinds of gen_statem timeout.
+  type timeout_kind :: one_of("event_timeout", "generic_timeout", "state_timeout")
+
   @doc "A state arms a timeout whose event no clause of the machine takes."
-  relation timeout_without_clause(mod: symbol, state: symbol, kind: symbol)
+  relation timeout_without_clause(mod: symbol, state: symbol, kind: timeout_kind)
 
   rule timeout_without_clause(mod, state, kind) do
     arms_timeout(mod: mod, state: state, kind: kind, event_type: event_type)
@@ -2096,7 +2102,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   Map an armed statem timeout to its delivered event type: timeout, state_timeout, or
   the tagged tuple `{:timeout, name}` for named timeouts.
   """
-  relation arms_timeout(mod: symbol, state: symbol, kind: symbol, event_type: symbol),
+  relation arms_timeout(mod: symbol, state: symbol, kind: timeout_kind, event_type: symbol),
     inline: true
 
   rule arms_timeout(mod: mod, state: state, kind: "event_timeout", event_type: "timeout") do
@@ -2312,7 +2318,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
              message: symbol,
              source: symbol,
              handler: func_id,
-             fallback: symbol
+             fallback: fallback
            )
 
   rule unhandled_message(
@@ -2372,7 +2378,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
              arm: instr_id,
              message: symbol,
              handler: func_id,
-             fallback: symbol
+             fallback: fallback
            )
 
   rule timer_shape_unhandled(
@@ -3079,7 +3085,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "Where the message goes instead of a clause of its own."
-  relation info_fallback(mod: symbol, message: symbol, handler: func_id, fallback: symbol)
+  relation info_fallback(mod: symbol, message: symbol, handler: func_id, fallback: fallback)
 
   rule info_fallback(mod: m, message: msg, handler: h, fallback: "crash") do
     info_message(server: m, message: msg)
@@ -3238,7 +3244,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rules. Dropping/default handlers are checked only for sends, timers, monitors, and
   socket closes.
   """
-  relation fallback_judged(source: symbol, fallback: symbol)
+  relation fallback_judged(source: symbol, fallback: fallback)
 
   facts fallback_judged: [
           {"send", "crash"},

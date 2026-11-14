@@ -25,8 +25,11 @@ defmodule Argus.Rules.Clientlib.Calls do
   """
   relation wrapper_target_param(func: func_id, pos: symbol, kind: symbol)
 
+  # The kinds of request a server is sent through its behaviour's API.
+  type call_kind :: one_of("call", "cast")
+
   @doc "The kinds of request a server is sent through its behaviour's API."
-  relation request_kind(kind: symbol)
+  relation request_kind(kind: call_kind)
 
   facts request_kind: [{"call"}, {"cast"}]
 

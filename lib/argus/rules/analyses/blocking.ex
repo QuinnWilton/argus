@@ -22,6 +22,9 @@ defmodule Argus.Rules.Analyses.Blocking do
   # level (clientlib/tooling.dl, Argus.Findings.Tooling).
   output tooling
 
+  # The part of a process's life its code runs in.
+  type phase :: one_of("run", "start")
+
   @doc """
   Outputs:
   `call_chain`: request chains (`chain`), synchronous waits from casts (`cast`), or
@@ -65,11 +68,14 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   output unbounded_wait
 
+  # What a reported chain of waits is: a chain of calls, one a cast feeds, or one past its budget.
+  type chain_kind :: one_of("budget", "cast", "chain")
+
   @doc "What the rules below find, before a prior says whether the peer answers."
   relation chain_found(
              from: symbol,
              to: symbol,
-             kind: symbol,
+             kind: chain_kind,
              depth: number,
              inferred: symbol,
              caller_ms: int64,
@@ -752,7 +758,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Classify process entries as startup ("start": init/1 or a channel's join/3) or normal
   operation ("run": other callbacks).
   """
-  relation process_code(mod: symbol, func: func_id, phase: symbol), prefer: [by: [:mod, :func]]
+  relation process_code(mod: symbol, func: func_id, phase: phase), prefer: [by: [:mod, :func]]
 
   relation start_code(mod: symbol, func: func_id)
 
@@ -766,7 +772,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule process_code(m, f, "run"), tier: 1, do: process_entry(m, f)
 
   @doc "a's process waits on b's at `w`, a function of a's it runs."
-  relation process_dependency(a: symbol, b: symbol, w: func_id, phase: symbol)
+  relation process_dependency(a: symbol, b: symbol, w: func_id, phase: phase)
 
   rule process_dependency(a: a, b: b, w: w, phase: phase) do
     cycle_candidate(a, b)
@@ -2224,7 +2230,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     p >= 800
   end
 
-  relation answered_chain(from: symbol, to: symbol, kind: symbol)
+  relation answered_chain(from: symbol, to: symbol, kind: chain_kind)
 
   rule answered_chain(f, t, "cast") do
     chain_found(from: f, to: t, kind: "cast")

@@ -8,8 +8,11 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
 
   use Herbrand.Rules
 
+  # The :ets operations that write a whole row under its key.
+  type ets_insert :: one_of("insert", "insert_new")
+
   @doc "The :ets operations that write a whole row under its key."
-  relation ets_insert_operation(operation: symbol)
+  relation ets_insert_operation(operation: ets_insert)
 
   facts ets_insert_operation: [{"insert"}, {"insert_new"}]
 

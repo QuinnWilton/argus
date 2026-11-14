@@ -1603,8 +1603,11 @@ defmodule Argus.Rules.Analyses.Failure do
     judged_in(site, "exception_guarded", scope)
   end
 
+  # How a function is believed to treat a failing call: by its result, or by an exception.
+  type belief :: one_of("exception_guarded", "result_checked")
+
   @doc "How each site stands with each belief, and on what target."
-  relation stance(site: instr_id, callee: func_id, belief: symbol, side: symbol, target: symbol),
+  relation stance(site: instr_id, callee: func_id, belief: belief, side: symbol, target: symbol),
     inline: true
 
   rule stance(site: site, callee: c, belief: "result_checked", side: "agree", target: t) do
@@ -1627,11 +1630,11 @@ defmodule Argus.Rules.Analyses.Failure do
   A scope some of whose sites agree: a deviant in it is judged by its
   own.
   """
-  relation own_convention(callee: func_id, belief: symbol, scope: symbol), inline: true
+  relation own_convention(callee: func_id, belief: belief, scope: symbol), inline: true
 
   rule own_convention(c, b, t), do: stance(callee: c, belief: b, side: "agree", target: t)
 
-  relation judged_in(site: instr_id, belief: symbol, scope: symbol)
+  relation judged_in(site: instr_id, belief: belief, scope: symbol)
 
   rule judged_in(site, b, t) do
     stance(site: site, callee: c, belief: b, side: "deviate", target: t)

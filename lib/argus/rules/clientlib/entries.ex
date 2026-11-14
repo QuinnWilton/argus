@@ -7,11 +7,26 @@ defmodule Argus.Rules.Clientlib.Entries do
 
   use Herbrand.Rules
 
+  # How one module waits on another while it starts.
+  type dependency_kind ::
+         one_of(
+           "blocking_server",
+           "call",
+           "cast",
+           "global",
+           "global_assumed",
+           "global_bounded",
+           "parent",
+           "remote",
+           "sup",
+           "window_call"
+         )
+
   @doc """
   A synchronous pre-ack init dependency holds startup. Post-ack calls do not. Keep
   same-module targets for consumers to classify rather than filtering them here.
   """
-  relation init_dependency(mod: symbol, to_mod: symbol, kind: symbol, witness: func_id)
+  relation init_dependency(mod: symbol, to_mod: symbol, kind: dependency_kind, witness: func_id)
 
   rule init_dependency(mod: mod, to_mod: to, kind: "call", witness: f) do
     init_function(mod, f)
@@ -46,7 +61,12 @@ defmodule Argus.Rules.Clientlib.Entries do
   race later siblings. Pre-ack synchronous waits belong to `init_dependency` as
   startup-blocking calls.
   """
-  relation init_window_dependency(mod: symbol, to_mod: symbol, kind: symbol, witness: func_id)
+  relation init_window_dependency(
+             mod: symbol,
+             to_mod: symbol,
+             kind: dependency_kind,
+             witness: func_id
+           )
 
   instance init_window = Forward
 

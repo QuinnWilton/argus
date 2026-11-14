@@ -23,8 +23,11 @@ defmodule Argus.Rules.Clientlib.Exceptions do
     exception_class(class)
   end
 
+  # The classes an exception is raised with.
+  type raise_class :: one_of("error", "exit", "throw")
+
   @doc "The classes an exception is raised with."
-  relation exception_class(class: symbol)
+  relation exception_class(class: raise_class)
 
   facts exception_class: [{"error"}, {"exit"}, {"throw"}]
 
