@@ -1,3 +1,13 @@
+defmodule Argus.Test.MemoTest.Probe do
+  @moduledoc "The module each function is defined in."
+  use Herbrand.Rules
+
+  include Argus.Rules.Base
+  relation probe(mod: symbol)
+  output probe
+  rule probe(m), do: function_def(mod: m)
+end
+
 defmodule Argus.Test.MemoTest do
   use ExUnit.Case, async: true
   @moduletag :flowlog
@@ -83,12 +93,5 @@ defmodule Argus.Test.MemoTest do
     assert Memo.analyze(@modules, {:custom, program}) == @answer
   end
 
-  defp write_program(path) do
-    File.write!(path, """
-    .include #{JSON.encode!(Argus.Dl.path("base.dl"))}
-    .decl probe(mod: symbol)
-    .output probe
-    probe(m) :- function_def(_, m, _, _, _).
-    """)
-  end
+  defp write_program(path), do: Argus.Test.Rules.write!(__MODULE__.Probe, path)
 end

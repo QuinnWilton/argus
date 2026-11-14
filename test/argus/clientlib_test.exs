@@ -1,9 +1,41 @@
+defmodule Argus.ClientlibTest.Rules do
+  @moduledoc "Each predicate of the vocabulary under a kind of its own, in one relation."
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Otp
+
+  relation out(kind: symbol, a: symbol, b: symbol)
+  output out
+  rule out("enclosing", f, o), do: enclosing_function(f, o)
+  rule out("sole", f, c), do: sole_closure(f, c)
+  rule out("blocking", f, ""), do: blocking_receive(f)
+  rule out("timed", f, ""), do: timed_receive(f)
+  rule out("takes", m, msg), do: receives_message(m, msg)
+  rule out("catches", f, c), do: catches_class(f, c)
+  rule out("site", id, c), do: site_catches_class(id: id, class: c)
+  rule out("process", m, ""), do: process_module(m)
+  rule out("statem", m, ""), do: statem_process(m)
+  rule out("partial", m, f), do: partial_handle_info(m, f)
+  rule out("sibling", a, b), do: sibling(a: a, b: b)
+  rule out("sup_op", f, op), do: supervisor_management_call(func: f, operation: op)
+  rule out("deferral", m, k), do: deferral_path(m, k)
+  rule out("init_dependency", m, to), do: init_dependency(mod: m, to_mod: to, kind: "call")
+
+  rule out("handler_dependency", m, to) do
+    handler_dependency(mod: m, callback: "handle_call", to_mod: to, kind: "call")
+  end
+
+  rule out("module_dep", m, to), do: module_sync_dependency(from_mod: m, to_mod: to)
+end
+
 defmodule Argus.ClientlibTest do
   @moduledoc """
   The vocabulary under `Argus.Rules.Clientlib`, run over hand-written
   facts: each predicate says what its name says.
 
-  The program includes the real `imports.dl` and `otp.dl`, so every
+  The program includes the real `Imports` and `Otp` modules, so every
   schema relation is declared as the analyses see it; the facts not
   named here are empty, and the points-to stage is derived from them.
   """
@@ -12,27 +44,6 @@ defmodule Argus.ClientlibTest do
 
   alias Argus.Schema
   alias Argus.Test.Files
-
-  @program ~S"""
-  .decl out(kind: symbol, a: symbol, b: symbol)
-  .output out
-  out("enclosing", f, o) :- enclosing_function(f, o).
-  out("sole", f, c) :- sole_closure(f, c).
-  out("blocking", f, "") :- blocking_receive(f).
-  out("timed", f, "") :- timed_receive(f).
-  out("takes", m, msg) :- receives_message(m, msg).
-  out("catches", f, c) :- catches_class(f, c).
-  out("site", id, c) :- site_catches_class(id, _, c).
-  out("process", m, "") :- process_module(m).
-  out("statem", m, "") :- statem_process(m).
-  out("partial", m, f) :- partial_handle_info(m, f).
-  out("sibling", a, b) :- sibling(_, a, b).
-  out("sup_op", f, op) :- supervisor_management_call(_, f, _, op, _).
-  out("deferral", m, k) :- deferral_path(m, k).
-  out("init_dependency", m, to) :- init_dependency(m, to, "call", _).
-  out("handler_dependency", m, to) :- handler_dependency(m, "handle_call", to, "call", _).
-  out("module_dep", m, to) :- module_sync_dependency(m, to, _).
-  """
 
   # M is a GenServer whose init and handle_call wait on W; W is a
   # GenServer; S a gen_statem; T a GenServer whose handle_info is total.
@@ -102,15 +113,7 @@ defmodule Argus.ClientlibTest do
     # derive them.
     Argus.Test.Stages.derive_over_stage0!(facts)
 
-    lib = Argus.Dl.path("clientlib")
-    program = Path.join(dir, "vocabulary.dl")
-
-    File.write!(
-      program,
-      ~s(.include "#{lib}/imports.dl"\n.include "#{lib}/otp.dl"\n) <> @program
-    )
-
-    {:ok, %{"out" => rows}} = Argus.FlowLog.run(facts, program)
+    {:ok, %{"out" => rows}} = Argus.Test.Rules.run(__MODULE__.Rules, facts)
 
     out =
       rows

@@ -1,3 +1,14 @@
+defmodule Argus.Clientlib.CallgraphRulesTest.Rules do
+  @moduledoc "The call graph rules over the base relations, with `call_edge` an output."
+  use Herbrand.Rules
+
+  include Argus.Rules.Base
+
+  relation call_edge(caller: symbol, callee: symbol)
+  output call_edge
+  include Argus.Rules.Clientlib.CallgraphRules
+end
+
 defmodule Argus.Clientlib.CallgraphRulesTest do
   use ExUnit.Case, async: true
   @moduletag :flowlog
@@ -6,27 +17,13 @@ defmodule Argus.Clientlib.CallgraphRulesTest do
 
   @moduletag :tmp_dir
 
-  defp dl_root, do: Argus.Dl.root()
-
   describe "callgraph_rules.dl" do
     @tag :tmp_dir
     test "derives call_edge from remote, BIF, and local calls", %{tmp_dir: tmp_dir} do
       facts_dir = Path.join(tmp_dir, "facts")
       {:ok, _} = Pipeline.run([Enum], facts_dir)
 
-      # Write a custom .dl that includes the clientlib and outputs call_edge.
-      rules = """
-      .include "#{Path.join(dl_root(), "base.dl")}"
-
-      .decl call_edge(caller: symbol, callee: symbol)
-      .output call_edge
-      .include "#{Path.join(dl_root(), "clientlib/callgraph_rules.dl")}"
-      """
-
-      rules_path = Path.join(tmp_dir, "test_callgraph.dl")
-      File.write!(rules_path, rules)
-
-      assert {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path)
+      assert {:ok, results} = Argus.Test.Rules.run(__MODULE__.Rules, facts_dir)
       assert Map.has_key?(results, "call_edge")
 
       edges = results["call_edge"]
@@ -45,18 +42,7 @@ defmodule Argus.Clientlib.CallgraphRulesTest do
       facts_dir = Path.join(tmp_dir, "facts")
       {:ok, _} = Pipeline.run([Argus.Test.Fixtures.ClosureModule], facts_dir)
 
-      rules = """
-      .include "#{Path.join(dl_root(), "base.dl")}"
-
-      .decl call_edge(caller: symbol, callee: symbol)
-      .output call_edge
-      .include "#{Path.join(dl_root(), "clientlib/callgraph_rules.dl")}"
-      """
-
-      rules_path = Path.join(tmp_dir, "test_closure_callgraph.dl")
-      File.write!(rules_path, rules)
-
-      assert {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path)
+      assert {:ok, results} = Argus.Test.Rules.run(__MODULE__.Rules, facts_dir)
       edges = results["call_edge"]
 
       # spans_telemetry/1 builds a closure pointing at a lifted body whose

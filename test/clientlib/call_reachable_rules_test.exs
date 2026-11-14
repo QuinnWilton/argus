@@ -1,3 +1,11 @@
+defmodule Argus.Clientlib.CallReachableRulesTest.Rules do
+  @moduledoc "The transitive call reachability the imports bundle."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  output call_reachable
+end
+
 defmodule Argus.Clientlib.CallReachableRulesTest do
   use ExUnit.Case, async: true
   @moduletag :flowlog
@@ -5,8 +13,6 @@ defmodule Argus.Clientlib.CallReachableRulesTest do
   alias Argus.Pipeline
 
   @moduletag :tmp_dir
-
-  defp dl_root, do: Argus.Dl.root()
 
   describe "call_reachable_rules.dl" do
     @tag :tmp_dir
@@ -17,15 +23,7 @@ defmodule Argus.Clientlib.CallReachableRulesTest do
       :ok = Argus.Analysis.derive_stage0(facts_dir)
 
       # Use imports.dl which bundles cfg + callgraph + call_reachable.
-      rules = """
-      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
-      .output call_reachable
-      """
-
-      rules_path = Path.join(tmp_dir, "test_reachable.dl")
-      File.write!(rules_path, rules)
-
-      assert {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path)
+      assert {:ok, results} = Argus.Test.Rules.run(__MODULE__.Rules, facts_dir)
       assert Map.has_key?(results, "call_reachable")
 
       reachable = results["call_reachable"]

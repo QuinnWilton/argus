@@ -1,3 +1,34 @@
+defmodule Argus.Clientlib.TablesTest.Rules do
+  @moduledoc "The tables each ETS operation may touch, and the table of each site."
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Otp
+  include Argus.Rules.Clientlib.Vocabulary
+  include Argus.Rules.Clientlib.Tables
+
+  relation op_table(func: symbol, op: symbol, kind: symbol, ident: symbol)
+  output op_table
+
+  rule op_table(func: f, op: o, kind: k, ident: t) do
+    ets_operation(id: id, func: f, operation: o)
+    ets_table(id, k, t)
+  end
+
+  relation op_any(func: symbol, op: symbol)
+  output op_any
+
+  rule op_any(f, o) do
+    ets_operation(id: id, func: f, operation: o)
+    may_touch_any_table(id)
+  end
+
+  relation site_of(site: symbol, kind: symbol, ident: symbol)
+  output site_of
+  rule site_of(n, k, t), do: site_table(n, k, t)
+end
+
 defmodule Argus.Clientlib.TablesTest do
   @moduledoc """
   clientlib/tables.dl's one table identity (EtsTable): which tables an
@@ -18,8 +49,6 @@ defmodule Argus.Clientlib.TablesTest do
     MissingRow.OwnPrivateTable
   ]
 
-  defp dl_root, do: Argus.Dl.root()
-
   setup_all do
     tmp_dir = Path.join(System.tmp_dir!(), "tables_test_#{System.unique_integer([:positive])}")
     on_exit(fn -> File.rm_rf!(tmp_dir) end)
@@ -29,38 +58,15 @@ defmodule Argus.Clientlib.TablesTest do
     Argus.Test.Stages.derive!(facts_dir)
 
     %{
-      full: solve(tmp_dir, facts_dir, "full"),
+      full: solve(facts_dir),
       approximated: solve_approximated(tmp_dir, facts_dir)
     }
   end
 
   # The words over every operation of the fixtures, keyed by the
   # operation's function.
-  defp solve(tmp_dir, facts_dir, name) do
-    rules_path = Path.join(tmp_dir, "#{name}.dl")
-
-    File.write!(rules_path, """
-    .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
-    .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
-    .include "#{Path.join(dl_root(), "clientlib/vocabulary.dl")}"
-    .include "#{Path.join(dl_root(), "clientlib/tables.dl")}"
-
-    .decl op_table(func: symbol, op: symbol, kind: symbol, ident: symbol)
-    .output op_table
-    op_table(f, o, k, t) :- ets_operation(id, f, _, o, _), ets_table(id, k, t).
-
-    .decl op_any(func: symbol, op: symbol)
-    .output op_any
-    op_any(f, o) :- ets_operation(id, f, _, o, _), may_touch_any_table(id).
-
-    .decl site_of(site: symbol, kind: symbol, ident: symbol)
-    .output site_of
-    site_of(n, k, t) :- site_table(n, k, t).
-    """)
-
-    out = Path.join(tmp_dir, "out-#{name}")
-    File.mkdir_p!(out)
-    {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path, output_dir: out)
+  defp solve(facts_dir) do
+    {:ok, results} = Argus.Test.Rules.run(__MODULE__.Rules, facts_dir)
     results
   end
 
@@ -80,7 +86,7 @@ defmodule Argus.Clientlib.TablesTest do
       |> Enum.map_join(&(List.last(&1) <> "\n"))
 
     File.write!(Path.join(approximated_dir, "approximated_table.facts"), tables)
-    solve(tmp_dir, approximated_dir, "approximated")
+    solve(approximated_dir)
   end
 
   defp tables(results, func_part, op) do

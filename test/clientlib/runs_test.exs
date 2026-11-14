@@ -1,3 +1,17 @@
+defmodule Argus.Clientlib.RunsTest.Rules do
+  @moduledoc "The :timeout messages a process sends itself, by the function that arms them."
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Otp
+  include Argus.Rules.Clientlib.Runs
+
+  relation timeout(func: symbol)
+  output timeout
+  rule timeout(f), do: self_message(func: f, kind: "info", tag: ":timeout")
+end
+
 defmodule Argus.Clientlib.RunsTest do
   @moduledoc """
   clientlib/runs.dl's messages a process sends itself, solved over
@@ -20,19 +34,7 @@ defmodule Argus.Clientlib.RunsTest do
     {:ok, _} = Pipeline.run(@modules, facts, extractors: Argus.Analyses.Mailbox.extractors())
     Argus.Test.Stages.derive!(facts)
 
-    lib = Argus.Dl.path("clientlib")
-    rules = Path.join(dir, "runs.dl")
-
-    File.write!(rules, """
-    .include "#{lib}/imports.dl"
-    .include "#{lib}/otp.dl"
-    .include "#{lib}/runs.dl"
-    .decl timeout(func: symbol)
-    .output timeout
-    timeout(f) :- self_message(_, f, "info", ":timeout").
-    """)
-
-    {:ok, results} = Argus.FlowLog.run(facts, rules)
+    {:ok, results} = Argus.Test.Rules.run(__MODULE__.Rules, facts)
     %{timeouts: results["timeout"] |> Enum.map(&hd/1) |> Enum.sort()}
   end
 

@@ -1,3 +1,25 @@
+defmodule Argus.DebugTest.Selected do
+  @moduledoc "The functions named `init`."
+  use Herbrand.Rules
+
+  include Argus.Rules.Base
+  relation selected(func: symbol)
+  rule selected(f), do: function_def(func: f, name: "init")
+  output selected
+end
+
+defmodule Argus.DebugTest.Probed do
+  @moduledoc "An output derived from a relation the program does not output."
+  use Herbrand.Rules
+
+  include Argus.Rules.Base
+  relation intermediate(func: symbol)
+  rule intermediate(f), do: function_def(func: f, name: "init")
+  relation result(func: symbol)
+  rule result(f), do: intermediate(f)
+  output result
+end
+
 defmodule Argus.DebugTest do
   use ExUnit.Case, async: true
   @moduletag :flowlog
@@ -14,19 +36,14 @@ defmodule Argus.DebugTest do
     def extract(_data), do: %{}
   end
 
-  defp custom_bundle(tmp, source \\ nil, opts \\ []) do
+  # A bundle of a program of the test's own: a rule module, or the text
+  # of a program whose files are the test's subject.
+  defp custom_bundle(tmp, program \\ __MODULE__.Selected, opts \\ []) do
     rules = Path.join(tmp, "custom.dl")
 
-    File.write!(
-      rules,
-      source ||
-        """
-        .include #{JSON.encode!(Argus.Dl.path("base.dl"))}
-        .decl selected(func: symbol)
-        selected(f) :- function_def(f, _, "init", _, _).
-        .output selected
-        """
-    )
+    if is_atom(program),
+      do: Argus.Test.Rules.write!(program, rules),
+      else: File.write!(rules, program)
 
     Debug.capture!(
       [Argus.Test.Fixtures.CleansUpEnteringLoop],
@@ -111,8 +128,24 @@ defmodule Argus.DebugTest do
   test "a moved bundle reruns copied custom includes after the original is deleted", %{
     tmp_dir: tmp
   } do
-    root = custom_bundle(tmp)
+    # The subject is the program's files, so it is text: a program that
+    # includes a file of its own, declaring the input as the base does.
+    File.write!(Path.join(tmp, "inputs.dl"), """
+    .type func_id <: symbol
+    .decl function_def(func: func_id, mod: symbol, name: symbol, arity: number, exported: number) mutable
+    .input function_def
+    """)
+
+    root =
+      custom_bundle(tmp, """
+      .include "inputs.dl"
+      .decl selected(func: symbol)
+      selected(f) :- function_def(f, _, "init", _, _).
+      .output selected
+      """)
+
     File.rm!(Path.join(tmp, "custom.dl"))
+    File.rm!(Path.join(tmp, "inputs.dl"))
     moved = Path.join(tmp, "moved")
     File.rename!(root, moved)
     before = Debug.rows!(moved, "selected").rows
@@ -241,18 +274,7 @@ defmodule Argus.DebugTest do
     tmp_dir: tmp
   } do
     root =
-      custom_bundle(
-        tmp,
-        """
-        .include #{JSON.encode!(Argus.Dl.path("base.dl"))}
-        .decl intermediate(func: symbol)
-        intermediate(f) :- function_def(f, _, "init", _, _).
-        .decl result(func: symbol)
-        result(f) :- intermediate(f).
-        .output result
-        """,
-        probes: ["intermediate"]
-      )
+      custom_bundle(tmp, __MODULE__.Probed, probes: ["intermediate"])
 
     assert [_ | _] = rows = Debug.rows!(root, "intermediate").rows
     assert Debug.rows!(root, "result").rows == rows

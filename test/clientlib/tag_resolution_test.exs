@@ -1,3 +1,16 @@
+defmodule Argus.Clientlib.TagResolutionTest.Rules do
+  @moduledoc "The tag-resolution relations of the OTP vocabulary, as outputs."
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Otp
+
+  output tag_resolved_call
+  output sync_dependency
+  output tag_handler
+end
+
 defmodule Argus.Clientlib.TagResolutionTest do
   use ExUnit.Case, async: true
   @moduletag :flowlog
@@ -6,8 +19,6 @@ defmodule Argus.Clientlib.TagResolutionTest do
   alias Argus.Test.Memo
 
   @moduletag :tmp_dir
-
-  defp dl_root, do: Argus.Dl.root()
 
   defp solve(tmp_dir, modules, outputs) do
     facts_dir = Path.join(tmp_dir, "facts")
@@ -24,17 +35,10 @@ defmodule Argus.Clientlib.TagResolutionTest do
 
     Argus.Test.Stages.derive!(facts_dir)
 
-    rules =
-      """
-      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
-      .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
-      #{Enum.map_join(outputs, "\n", &".output #{&1}")}
-      """
-
-    rules_path = Path.join(tmp_dir, "tags.dl")
-    File.write!(rules_path, rules)
-    {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path)
-    results
+    # One program outputs every relation the tests read: a relation's
+    # rows do not depend on which others are output.
+    {:ok, results} = Argus.Test.Rules.run(__MODULE__.Rules, facts_dir)
+    Map.take(results, outputs)
   end
 
   test "a dynamic-target call is attributed to the one module handling its tag",

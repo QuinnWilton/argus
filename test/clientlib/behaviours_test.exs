@@ -1,3 +1,12 @@
+defmodule Argus.Clientlib.BehavioursTest.Rules do
+  @moduledoc "The canonical behaviour names, over the staged imports."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Behaviours
+  output behaves_as
+end
+
 defmodule Argus.Clientlib.BehavioursTest do
   @moduledoc """
   Guards the canonicalisation of behaviour names across the two languages.
@@ -127,16 +136,7 @@ defmodule Argus.Clientlib.BehavioursTest do
         """
       )
 
-      rules = """
-      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
-      .include "#{Path.join(dl_root(), "clientlib/behaviours.dl")}"
-      .output behaves_as
-      """
-
-      rules_path = Path.join(tmp_dir, "beh.dl")
-      File.write!(rules_path, rules)
-
-      assert {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path)
+      assert {:ok, results} = Argus.Test.Rules.run(__MODULE__.Rules, facts_dir)
       rows = Map.get(results, "behaves_as", [])
 
       assert ["Elixir.A", "GenServer"] in rows

@@ -1,3 +1,16 @@
+defmodule Argus.Clientlib.CallbacksTest.Rules do
+  @moduledoc "The callback functions of the modules that behave as servers."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Behaviours
+
+  include Argus.Rules.Clientlib.Callbacks
+
+  output handle_call_function
+  output handle_cast_function
+end
+
 defmodule Argus.Clientlib.CallbacksTest do
   use ExUnit.Case, async: true
   @moduletag :flowlog
@@ -5,8 +18,6 @@ defmodule Argus.Clientlib.CallbacksTest do
   alias Argus.Pipeline
 
   @moduletag :tmp_dir
-
-  defp dl_root, do: Argus.Dl.root()
 
   describe "callbacks.dl" do
     @tag :tmp_dir
@@ -27,21 +38,7 @@ defmodule Argus.Clientlib.CallbacksTest do
       :ok = Argus.Analysis.derive_stage0(facts_dir)
       :ok = Argus.Analysis.derive_arguments(facts_dir)
 
-      rules = """
-      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
-      .include "#{Path.join(dl_root(), "clientlib/behaviours.dl")}"
-
-
-      .include "#{Path.join(dl_root(), "clientlib/callbacks.dl")}"
-
-      .output handle_call_function
-      .output handle_cast_function
-      """
-
-      rules_path = Path.join(tmp_dir, "test_callbacks.dl")
-      File.write!(rules_path, rules)
-
-      assert {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path)
+      assert {:ok, results} = Argus.Test.Rules.run(__MODULE__.Rules, facts_dir)
 
       # MyGenServer implements handle_call/3 and handle_cast/2.
       assert Map.has_key?(results, "handle_call_function")

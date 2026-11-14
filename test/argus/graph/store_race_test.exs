@@ -1,3 +1,29 @@
+# One rule per serialized schema relation, so the module is built from
+# the schema rather than spelled out.
+Module.create(
+  Argus.Graph.StoreRaceTest.Rules,
+  quote do
+    @moduledoc "Which serialized schema relations hold a row."
+    use Herbrand.Rules
+
+    include Argus.Rules.Base
+    include Argus.Rules.Layer2
+    include Argus.Rules.Priors
+    include Argus.Rules.Project
+    relation nonempty(relation: symbol)
+    output nonempty
+
+    unquote_splicing(
+      for relation <- Argus.Schema.all(), relation.name not in Argus.Schema.in_process_only() do
+        quote do
+          rule nonempty(unquote(to_string(relation.name))), do: unquote({relation.name, [], []})
+        end
+      end
+    )
+  end,
+  Macro.Env.location(__ENV__)
+)
+
 defmodule Argus.Graph.StoreRaceTest do
   @moduledoc """
   Analyses running side by side over one fresh blob store lose no
@@ -29,7 +55,7 @@ defmodule Argus.Graph.StoreRaceTest do
 
     sets = fixtures |> Enum.sort() |> Enum.chunk_every(4) |> Enum.take(16)
     store = Path.join(dir, "store")
-    rules = rules!(dir)
+    rules = Argus.Test.Rules.write!(__MODULE__.Rules, Path.join(dir, "store_race.dl"))
     priors = Enum.map(Argus.Priors.questions(), &Atom.to_string(&1.relation()))
 
     rounds =
@@ -50,28 +76,5 @@ defmodule Argus.Graph.StoreRaceTest do
 
     assert [cold, warm] = rounds
     assert warm == cold
-  end
-
-  defp rules!(dir) do
-    path = Path.join(dir, "store_race.dl")
-    in_process = Argus.Schema.in_process_only()
-
-    rules =
-      for relation <- Argus.Schema.all(), relation.name not in in_process do
-        args = Enum.map_join(relation.fields, ", ", fn _field -> "_" end)
-        "nonempty(\"#{relation.name}\") :- #{relation.name}(#{args})."
-      end
-
-    File.write!(path, """
-    .include "#{Argus.Dl.path("base.dl")}"
-    .include "#{Argus.Dl.path("layer2.dl")}"
-    .include "#{Argus.Dl.path("priors.dl")}"
-    .include "#{Argus.Dl.path("project.dl")}"
-    .decl nonempty(relation: symbol)
-    .output nonempty
-    #{Enum.join(rules, "\n")}
-    """)
-
-    path
   end
 end

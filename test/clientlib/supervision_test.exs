@@ -1,3 +1,15 @@
+defmodule Argus.Clientlib.SupervisionTest.Rules do
+  @moduledoc "The supervision relations of the OTP vocabulary, as outputs."
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Otp
+
+  output child_subtree
+  output starts_before
+end
+
 defmodule Argus.Clientlib.SupervisionTest do
   use ExUnit.Case, async: true
   @moduletag :flowlog
@@ -5,8 +17,6 @@ defmodule Argus.Clientlib.SupervisionTest do
   alias Argus.Pipeline
 
   @moduletag :tmp_dir
-
-  defp dl_root, do: Argus.Dl.root()
 
   describe "supervision.dl" do
     @tag :tmp_dir
@@ -32,20 +42,7 @@ defmodule Argus.Clientlib.SupervisionTest do
       # imports.dl reads the staged call graph rather than deriving it.
       Argus.Test.Stages.derive!(facts_dir)
 
-      rules = """
-      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
-
-
-      .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
-
-      .output child_subtree
-      .output starts_before
-      """
-
-      rules_path = Path.join(tmp_dir, "test_supervision.dl")
-      File.write!(rules_path, rules)
-
-      assert {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path)
+      assert {:ok, results} = Argus.Test.Rules.run(__MODULE__.Rules, facts_dir)
 
       # GoodSupervisor has WorkerA and WorkerB as children.
       assert Map.has_key?(results, "child_subtree")

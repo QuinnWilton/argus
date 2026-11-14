@@ -1,3 +1,38 @@
+defmodule Argus.Graph.UnknownInputTest.Unknown do
+  @moduledoc "A program that reads an input nobody writes, `call_edg`."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  relation call_edg(caller: symbol, callee: symbol), mode: :mutable
+  input call_edg
+
+  relation out(caller: symbol)
+  output out
+
+  rule out(f) do
+    function_def(func: f)
+    call_edg(caller: f)
+  end
+end
+
+defmodule Argus.Graph.UnknownInputTest.Empty do
+  @moduledoc "A program that reads a relation of the schema its modules have no rows for."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  relation out(caller: symbol)
+  output out
+
+  rule out(f) do
+    call_edge(caller: f)
+    ets_new(func: f)
+  end
+
+  relation seen(caller: symbol)
+  output seen
+  rule seen(f), do: call_edge(caller: f)
+end
+
 defmodule Argus.Graph.UnknownInputTest do
   @moduledoc """
   A program that reads an input nobody writes fails loudly, however it
@@ -24,34 +59,11 @@ defmodule Argus.Graph.UnknownInputTest do
 
   @modules [Argus.Test.Fixtures.PidFlow.Hub, Argus.Test.Fixtures.PidFlow.Listener]
 
-  defp program!(tmp, name, body) do
-    path = Path.join(tmp, name)
-    File.write!(path, ~s(.include "#{Argus.Dl.path("clientlib/imports.dl")}"\n) <> body)
-    path
-  end
-
   setup %{tmp_dir: tmp} do
-    unknown =
-      program!(tmp, "unknown.dl", """
-      .decl call_edg(caller: symbol, callee: symbol) mutable
-      .input call_edg
-
-      .decl out(caller: symbol)
-      .output out
-      out(f) :- function_def(f, _, _, _, _), call_edg(f, _).
-      """)
+    unknown = Argus.Test.Rules.write!(__MODULE__.Unknown, Path.join(tmp, "unknown.dl"))
 
     # `ets_new` is a relation of the schema, and these modules make no table.
-    empty =
-      program!(tmp, "empty.dl", """
-      .decl out(caller: symbol)
-      .output out
-      out(f) :- call_edge(f, _), ets_new(_, f, _).
-
-      .decl seen(caller: symbol)
-      .output seen
-      seen(f) :- call_edge(f, _).
-      """)
+    empty = Argus.Test.Rules.write!(__MODULE__.Empty, Path.join(tmp, "empty.dl"))
 
     # A store of its own: nothing here is found from another test.
     %{unknown: unknown, empty: empty, store: Path.join(tmp, "store")}

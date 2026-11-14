@@ -1,8 +1,56 @@
+defmodule Argus.Clientlib.ProcessesTest.Internal do
+  @moduledoc "The points-to program, with the relations it keeps to itself as outputs."
+
+  use Herbrand.Rules
+
+  include Argus.Rules.PointsTo
+
+  output field_points_to
+  output param_points_to
+  output return_points_to
+  output self_pid
+  output statem_data_points_to
+end
+
+defmodule Argus.Clientlib.ProcessesTest.Staged do
+  @moduledoc "The relations the points-to stage stages, as the analyses read them."
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Otp
+  include Argus.Rules.Clientlib.ProcessStatem
+  include Argus.Rules.Clientlib.Sends
+  include Argus.Rules.Clientlib.Signals
+
+  output async_dependency
+  output call_site_target
+  output call_target
+  output exit_to_own_process
+  output genserver_sync_api
+  output instance
+  output named_pid
+  output private_process
+  output process_call
+  output process_start
+  output reaches_sync_dependency
+  output self_call
+  output send_target
+  output server_process
+  output signal_target
+  output supervised_process
+  output sync_dependency
+  output sync_dependency_timeout
+  output sync_site
+  output tag_resolved_site
+  output watched_process
+end
+
 defmodule Argus.Clientlib.ProcessesTest do
   use ExUnit.Case, async: true
   @moduletag :flowlog
 
-  alias Argus.{Analysis, Pipeline}
+  alias Argus.Pipeline
   alias Argus.Test.Fixtures.PidFlow
 
   @modules [
@@ -71,20 +119,8 @@ defmodule Argus.Clientlib.ProcessesTest do
     PidFlow.Nested
   ]
 
-  defp dl_root, do: Argus.Dl.root()
-
-  # The relations of processes.dl the points-to stage does not stage.
+  # The relations of the points-to program the stage does not stage.
   @internal ~w(field_points_to param_points_to return_points_to self_pid statem_data_points_to)
-
-  # Every relation a test below reads. One extraction and one solve per
-  # program serve the module: the rows of a relation do not depend on
-  # which others a program outputs, and each test only reads them.
-  @outputs ~w(async_dependency call_site_target call_target exit_to_own_process field_points_to
-              genserver_sync_api instance named_pid param_points_to private_process process_call
-              process_start
-              reaches_sync_dependency return_points_to self_call self_pid send_target server_process
-              signal_target statem_data_points_to supervised_process sync_dependency sync_dependency_timeout
-              sync_site tag_resolved_site watched_process)
 
   setup_all do
     dir = Path.join(System.tmp_dir!(), "argus_processes_#{System.unique_integer([:positive])}")
@@ -108,22 +144,13 @@ defmodule Argus.Clientlib.ProcessesTest do
     Argus.Test.Stages.derive!(facts_dir)
 
     # What the stage keeps to itself is asked of its own program; what it
-    # stages, of the program the analyses include.
-    {internal, staged} = Enum.split_with(@outputs, &(&1 in @internal))
-
-    results =
-      Map.merge(
-        run(dir, facts_dir, "internal.dl", internal, """
-        .include "#{Analysis.points_to_rules_path()}"
-        """),
-        run(dir, facts_dir, "staged.dl", staged, """
-        .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
-        .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
-        .include "#{Path.join(dl_root(), "clientlib/process_statem.dl")}"
-        .include "#{Path.join(dl_root(), "clientlib/sends.dl")}"
-        .include "#{Path.join(dl_root(), "clientlib/signals.dl")}"
-        """)
-      )
+    # stages, of the program the analyses include. One extraction and one
+    # solve per program serve the module: the rows of a relation do not
+    # depend on which others a program outputs, and each test only reads
+    # them.
+    {:ok, internal} = Argus.Test.Rules.run(__MODULE__.Internal, facts_dir)
+    {:ok, staged} = Argus.Test.Rules.run(__MODULE__.Staged, facts_dir)
+    results = Map.merge(Map.take(internal, @internal), staged)
 
     %{
       results:
@@ -135,20 +162,9 @@ defmodule Argus.Clientlib.ProcessesTest do
 
   defp solve(%{results: results}, outputs) do
     for relation <- outputs, not Map.has_key?(results, relation) do
-      flunk("#{relation} is not solved: add it to @outputs")
+      flunk("#{relation} is not solved: add it to the outputs of a rule module above")
     end
 
-    Map.take(results, outputs)
-  end
-
-  defp run(dir, facts_dir, name, outputs, includes) do
-    rules_path = Path.join(dir, name)
-    File.write!(rules_path, includes <> Enum.map_join(outputs, "\n", &".output #{&1}"))
-    output_dir = Path.join(dir, Path.rootname(name))
-    File.mkdir_p!(output_dir)
-    # A program of its own output directory: the stage's `.output`s write
-    # files named like the facts, which must not land in facts_dir.
-    {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path, output_dir: output_dir)
     Map.take(results, outputs)
   end
 

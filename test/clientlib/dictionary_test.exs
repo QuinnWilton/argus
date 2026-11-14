@@ -1,3 +1,56 @@
+defmodule Argus.Clientlib.DictionaryTest.Rules do
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Otp
+  include Argus.Rules.Clientlib.Vocabulary
+  include Argus.Rules.Clientlib.Tables
+  include Argus.Rules.Clientlib.Order
+  include Argus.Rules.Clientlib.Dictionary
+
+  relation op_table(func: symbol, op: symbol, kind: symbol, ident: symbol)
+  output op_table
+
+  rule op_table(func: f, op: o, kind: k, ident: t) do
+    ets_operation(id: id, func: f, operation: o)
+    ets_table(id, k, t)
+  end
+
+  relation op_any(func: symbol, op: symbol)
+  output op_any
+
+  rule op_any(f, o) do
+    ets_operation(id: id, func: f, operation: o)
+    may_touch_any_table(id)
+  end
+
+  relation kept(func: symbol)
+  output kept
+
+  rule kept(f) do
+    kept_by_its_process("new", n)
+    ets_new(id: n, func: f)
+  end
+
+  relation public(func: symbol)
+  output public
+
+  rule public(f) do
+    table_public("new", n)
+    ets_new(id: n, func: f)
+  end
+
+  relation skipped(func: symbol, op_func: symbol, name: symbol)
+  output skipped
+
+  rule skipped(f, g, name) do
+    skips_default(f, op, table)
+    table = {kind, name}
+    kind = "named"
+    ets_operation(id: op, func: g)
+  end
+end
+
 defmodule Argus.Clientlib.DictionaryTest do
   @moduledoc """
   The process dictionary: a value put under a literal key and read back
@@ -22,8 +75,6 @@ defmodule Argus.Clientlib.DictionaryTest do
     Dictionary.ComputedKey
   ]
 
-  defp dl_root, do: Argus.Dl.root()
-
   setup_all do
     tmp_dir =
       Path.join(System.tmp_dir!(), "dictionary_test_#{System.unique_integer([:positive])}")
@@ -34,41 +85,7 @@ defmodule Argus.Clientlib.DictionaryTest do
     {:ok, _} = Pipeline.run(@modules, facts_dir, extractors: Argus.Analyses.Races.extractors())
     Argus.Test.Stages.derive!(facts_dir)
 
-    rules_path = Path.join(tmp_dir, "dictionary.dl")
-
-    File.write!(rules_path, """
-    .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
-    .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
-    .include "#{Path.join(dl_root(), "clientlib/vocabulary.dl")}"
-    .include "#{Path.join(dl_root(), "clientlib/tables.dl")}"
-    .include "#{Path.join(dl_root(), "clientlib/order.dl")}"
-    .include "#{Path.join(dl_root(), "clientlib/dictionary.dl")}"
-
-    .decl op_table(func: symbol, op: symbol, kind: symbol, ident: symbol)
-    .output op_table
-    op_table(f, o, k, t) :- ets_operation(id, f, _, o, _), ets_table(id, k, t).
-
-    .decl op_any(func: symbol, op: symbol)
-    .output op_any
-    op_any(f, o) :- ets_operation(id, f, _, o, _), may_touch_any_table(id).
-
-    .decl kept(func: symbol)
-    .output kept
-    kept(f) :- kept_by_its_process("new", n), ets_new(n, f, _).
-
-    .decl public(func: symbol)
-    .output public
-    public(f) :- table_public("new", n), ets_new(n, f, _).
-
-    .decl skipped(func: symbol, op_func: symbol, name: symbol)
-    .output skipped
-    skipped(f, g, name) :-
-      skips_default(f, op, table), table = (kind, name), kind = "named", ets_operation(op, g, _, _, _).
-    """)
-
-    out = Path.join(tmp_dir, "out")
-    File.mkdir_p!(out)
-    {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path, output_dir: out)
+    {:ok, results} = Argus.Test.Rules.run(__MODULE__.Rules, facts_dir)
     %{r: results}
   end
 

@@ -1,3 +1,29 @@
+defmodule Argus.Clientlib.HubObjectsTest.FullTerms do
+  @moduledoc "The full points-to stage, with what each variable points to an output."
+  use Herbrand.Rules
+
+  include Argus.Rules.PointsTo
+
+  output var_points_to
+end
+
+defmodule Argus.Clientlib.HubObjectsTest.Forced do
+  @moduledoc "The selective points-to stage with TargetA's instances made hub objects."
+  use Herbrand.Rules
+
+  include Argus.Rules.PointsToSelective
+
+  rule hub_object(p) do
+    stage_mode("selective")
+    instance(p, b)
+    process_start(process: b, kind: "server", runs: m)
+    m = "Argus.Test.Fixtures.PidFlow.TargetA"
+  end
+
+  output field_insensitive_process_use
+  output var_points_to
+end
+
 defmodule Argus.Clientlib.HubObjectsTest do
   @moduledoc """
   The selective points-to stage (`Argus.Rules.PointsToSelective` over
@@ -52,26 +78,14 @@ defmodule Argus.Clientlib.HubObjectsTest do
 
     # The full stage's terms: what each variable points to.
     full_terms =
-      program(dir, facts_dir, "full_terms", """
-      .include "#{Analysis.points_to_rules_path()}"
-
-      .output var_points_to
-      """)
+      program(dir, facts_dir, "full_terms", __MODULE__.FullTerms)
 
     selective = solve(dir, facts_dir, "selective", Analysis.points_to_selective_rules_path())
 
     # The selective stage with TargetA's instances made hub objects, and
     # its field-insensitive pass's own view of every use.
     forced =
-      program(dir, facts_dir, "forced", """
-      .include "#{Analysis.points_to_selective_rules_path()}"
-
-      hub_object(p) :- stage_mode("selective"), instance(p, b), process_start(_, _, b, "server", m),
-        m = "Argus.Test.Fixtures.PidFlow.TargetA".
-
-      .output field_insensitive_process_use
-      .output var_points_to
-      """)
+      program(dir, facts_dir, "forced", __MODULE__.Forced)
 
     %{
       dir: dir,
@@ -90,10 +104,8 @@ defmodule Argus.Clientlib.HubObjectsTest do
     Map.merge(results, read_staged(output_dir))
   end
 
-  defp program(dir, facts_dir, name, source) do
-    rules_path = Path.join(dir, name <> ".dl")
-    File.write!(rules_path, source)
-    solve(dir, facts_dir, name, rules_path)
+  defp program(dir, facts_dir, name, module) do
+    solve(dir, facts_dir, name, Argus.Test.Rules.write!(module, Path.join(dir, name <> ".dl")))
   end
 
   defp read_staged(dir) do

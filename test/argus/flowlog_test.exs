@@ -1,3 +1,13 @@
+defmodule Argus.FlowLogTest.Named do
+  @moduledoc "The name and arity of each function, for the query graph's test."
+  use Herbrand.Rules
+
+  include Argus.Rules.Base
+  relation named(name: symbol, arity: number)
+  rule named(n, a), do: function_def(name: n, arity: a)
+  output named
+end
+
 defmodule Argus.FlowLogTest.Paths do
   @moduledoc "A program written as a rule module: the paths over `edge`."
   use Herbrand.Rules
@@ -914,14 +924,7 @@ defmodule Argus.FlowLogTest do
     @describetag :tmp_dir
 
     test "reads a kept solve's rows back sorted", %{tmp_dir: tmp} do
-      program = Path.join(tmp, "functions.dl")
-
-      File.write!(program, """
-      .include "#{Argus.Dl.path("base.dl")}"
-      .decl named(name: symbol, arity: number)
-      named(n, a) :- function_def(_, _, n, a, _).
-      .output named
-      """)
+      program = Argus.Test.Rules.write!(__MODULE__.Named, Path.join(tmp, "functions.dl"))
 
       store = Path.join(tmp, "store")
       modules = [Argus.Test.Fixtures.Quiet]

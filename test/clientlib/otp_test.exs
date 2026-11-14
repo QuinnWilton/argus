@@ -1,3 +1,28 @@
+defmodule Argus.Clientlib.OtpTest.Api do
+  @moduledoc "The init functions, the synchronous API and the stateful dependencies."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+
+  include Argus.Rules.Clientlib.Otp
+
+  output init_function
+  output genserver_sync_api
+  output stateful_module_dependency
+end
+
+defmodule Argus.Clientlib.OtpTest.StartedAs do
+  @moduledoc "The behaviour a module runs as, declared or named by a start."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Otp
+
+  output behaves_as
+  output init_function
+  output gen_server_like
+end
+
 defmodule Argus.Clientlib.OtpTest do
   use ExUnit.Case, async: true
   @moduletag :flowlog
@@ -5,8 +30,6 @@ defmodule Argus.Clientlib.OtpTest do
   alias Argus.Pipeline
 
   @moduletag :tmp_dir
-
-  defp dl_root, do: Argus.Dl.root()
 
   describe "otp.dl" do
     @tag :tmp_dir
@@ -31,21 +54,7 @@ defmodule Argus.Clientlib.OtpTest do
       # imports.dl reads the staged call graph rather than deriving it.
       Argus.Test.Stages.derive!(facts_dir)
 
-      rules = """
-      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
-
-
-      .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
-
-      .output init_function
-      .output genserver_sync_api
-      .output stateful_module_dependency
-      """
-
-      rules_path = Path.join(tmp_dir, "test_otp.dl")
-      File.write!(rules_path, rules)
-
-      assert {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path)
+      assert {:ok, results} = Argus.Test.Rules.run(__MODULE__.Api, facts_dir)
 
       # MyGenServer has init/1.
       assert Map.has_key?(results, "init_function")
@@ -94,19 +103,7 @@ defmodule Argus.Clientlib.OtpTest do
       :ok = Argus.Analysis.derive_stage0(facts_dir)
       :ok = Argus.Analysis.derive_arguments(facts_dir)
 
-      rules = """
-      .include "#{Path.join(dl_root(), "clientlib/imports.dl")}"
-      .include "#{Path.join(dl_root(), "clientlib/otp.dl")}"
-
-      .output behaves_as
-      .output init_function
-      .output gen_server_like
-      """
-
-      rules_path = Path.join(tmp_dir, "started_as.dl")
-      File.write!(rules_path, rules)
-
-      assert {:ok, results} = Argus.FlowLog.run(facts_dir, rules_path)
+      assert {:ok, results} = Argus.Test.Rules.run(__MODULE__.StartedAs, facts_dir)
 
       behaves = Map.get(results, "behaves_as", [])
       assert [":bless_server", "GenServer"] in behaves

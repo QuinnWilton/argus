@@ -1,3 +1,21 @@
+defmodule Argus.Graph.InProcessTest.Rules do
+  @moduledoc "A program of the caller's own over two in-process relations."
+  use Herbrand.Rules
+
+  include Argus.Rules.Base
+
+  relation op(id: symbol, func: symbol, idx: number, op: symbol)
+  output op
+
+  rule op(id: id, func: func, idx: idx, op: o) do
+    instruction(id: id, func: func, idx: idx, op: o)
+  end
+
+  relation step(from: symbol, to: symbol)
+  output step
+  rule step(a, b), do: next(a, b)
+end
+
 defmodule Argus.Graph.InProcessTest do
   @moduledoc """
   The relations only the in-process passes read
@@ -20,19 +38,7 @@ defmodule Argus.Graph.InProcessTest do
   @modules [Argus.Test.Fixtures.PidFlow.Hub, Argus.Test.Fixtures.PidFlow.Listener]
 
   setup %{tmp_dir: tmp} do
-    path = Path.join(tmp, "steps.dl")
-
-    File.write!(path, """
-    .include "#{Argus.Dl.path("base.dl")}"
-
-    .decl op(id: symbol, func: symbol, idx: number, op: symbol)
-    .output op
-    op(id, func, idx, o) :- instruction(id, func, idx, o).
-
-    .decl step(from: symbol, to: symbol)
-    .output step
-    step(a, b) :- next(a, b).
-    """)
+    path = Argus.Test.Rules.write!(__MODULE__.Rules, Path.join(tmp, "steps.dl"))
 
     # A store of its own: the base runs, never found from another test.
     %{program: path, store: Path.join(tmp, "store")}
