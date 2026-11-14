@@ -57,13 +57,7 @@ defmodule Argus.Extractors.TermFlow do
   @agent_starts Argus.Starts.agent_starts()
 
   # Lookups of a literal name, by the registry the name lives in.
-  @lookups %{
-    {Process, :whereis, 1} => :local,
-    {:erlang, :whereis, 1} => :local,
-    {GenServer, :whereis, 1} => :any,
-    {:global, :whereis_name, 1} => :global,
-    {Registry, :whereis_name, 1} => :registry
-  }
+  @lookups Argus.ProcessTable.name_lookups()
 
   # The process dictionary: the key is in x0, and a put's value in x1.
   # Each hands back the key's value (a put and an erase the old one);
@@ -99,97 +93,34 @@ defmodule Argus.Extractors.TermFlow do
   # them: the pid itself, a `{pid, meta}` pair, or a list of either. A
   # cluster-wide registry answers with whichever node's process holds
   # the name, and a process group with every node's members.
-  @remote_answers %{
-    {:global, :whereis_name, 1} => :pid,
-    {:syn, :whereis, 1} => :pid,
-    {:syn, :whereis_name, 1} => :pid,
-    {:syn, :lookup, 2} => :pair,
-    {:syn, :members, 2} => :pairs,
-    {:syn, :get_members, 1} => :list,
-    {:pg, :get_members, 1} => :list,
-    {:pg, :get_members, 2} => :list,
-    {:pg2, :get_members, 1} => :list,
-    {Horde.Registry, :whereis_name, 1} => :pid,
-    {Horde.Registry, :lookup, 2} => :pairs,
-    {Swarm, :whereis_name, 1} => :pid,
-    {Swarm, :members, 1} => :list
-  }
+  @remote_answers Argus.ProcessTable.remote_answers()
 
   # The `{:via, registry, name}` registries that span nodes.
-  @remote_registries [:global, :syn, Horde.Registry, Swarm]
+  @remote_registries Argus.ProcessTable.remote_registries()
 
   # BIFs that act on a process of this node only, and raise badarg when
   # handed a pid of another: the pid is in x0.
-  @probes [
-    {:erlang, :is_process_alive, 1},
-    {Process, :alive?, 1},
-    {:erlang, :process_info, 1},
-    {:erlang, :process_info, 2},
-    {Process, :info, 1},
-    {Process, :info, 2},
-    {:erlang, :garbage_collect, 1},
-    {:erlang, :garbage_collect, 2},
-    {:erlang, :suspend_process, 1},
-    {:erlang, :suspend_process, 2},
-    {:erlang, :resume_process, 1},
-    {:erlang, :process_display, 2}
-  ]
+  @probes Argus.ProcessTable.probes()
 
   # What the standard library's collection calls answer (TermFlow.Library).
   @library Library.models()
 
   # The Task operations on a task the caller started, by what they do
   # with it: the task (or tasks) is the first argument.
-  @task_ops %{
-    {Task, :await, 1} => "await",
-    {Task, :await, 2} => "await",
-    {Task, :await_many, 1} => "await_many",
-    {Task, :await_many, 2} => "await_many",
-    {Task, :yield, 1} => "yield",
-    {Task, :yield, 2} => "yield",
-    {Task, :yield_many, 1} => "yield_many",
-    {Task, :yield_many, 2} => "yield_many",
-    {Task, :shutdown, 1} => "shutdown",
-    {Task, :shutdown, 2} => "shutdown",
-    {Task, :ignore, 1} => "ignore"
-  }
+  @task_ops Argus.ProcessTable.task_operations()
 
   # An exit signal, a monitor or a link, with the register naming the
   # process it goes to; and a stop: a gen behaviour's stop of the process,
   # or a supervisor's terminate_child of the child's pid (a
   # `Supervisor.terminate_child/2` of a child id names no process, and
   # resolves to none).
-  @signals %{
-    {Process, :exit, 2} => {"exit", {:x, 0}},
-    {:erlang, :exit, 2} => {"exit", {:x, 0}},
-    {GenServer, :stop, 1} => {"stop", {:x, 0}},
-    {GenServer, :stop, 2} => {"stop", {:x, 0}},
-    {GenServer, :stop, 3} => {"stop", {:x, 0}},
-    {:gen_server, :stop, 1} => {"stop", {:x, 0}},
-    {:gen_server, :stop, 3} => {"stop", {:x, 0}},
-    {:gen_statem, :stop, 1} => {"stop", {:x, 0}},
-    {:gen_statem, :stop, 3} => {"stop", {:x, 0}},
-    {:proc_lib, :stop, 1} => {"stop", {:x, 0}},
-    {:proc_lib, :stop, 3} => {"stop", {:x, 0}},
-    {Agent, :stop, 1} => {"stop", {:x, 0}},
-    {Agent, :stop, 2} => {"stop", {:x, 0}},
-    {Agent, :stop, 3} => {"stop", {:x, 0}},
-    {DynamicSupervisor, :terminate_child, 2} => {"stop", {:x, 1}},
-    {Supervisor, :terminate_child, 2} => {"stop", {:x, 1}},
-    {:supervisor, :terminate_child, 2} => {"stop", {:x, 1}},
-    {Process, :monitor, 1} => {"monitor", {:x, 0}},
-    {Process, :monitor, 2} => {"monitor", {:x, 0}},
-    {:erlang, :monitor, 2} => {"monitor", {:x, 1}},
-    {:erlang, :monitor, 3} => {"monitor", {:x, 1}},
-    {Process, :link, 1} => {"link", {:x, 0}},
-    {:erlang, :link, 1} => {"link", {:x, 0}},
-    {Process, :unlink, 1} => {"unlink", {:x, 0}},
-    {:erlang, :unlink, 1} => {"unlink", {:x, 0}}
-  }
+  @signals Map.new(Argus.ProcessTable.signals(), fn {call, {signal, target}} ->
+             {call, {signal, {:x, target}}}
+           end)
 
   # The registrations that take a conflict resolver: `:global` calls it
   # with the name and the two pids that hold it, on two nodes.
-  @resolver_registrations [{:global, :register_name, 3}, {:global, :re_register_name, 3}]
+  @resolver_registrations Argus.ProcessTable.resolver_registrations()
 
   @tail_ops [:call_only, :call_last, :call_ext_only, :call_ext_last]
 

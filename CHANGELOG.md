@@ -193,6 +193,18 @@ which a change appeared; older names and APIs may have changed since then.
   propagators do not; each table's doc names them and a test holds them.
   `Argus.Extractors.ParamFlow.Propagators.entries/0` answers one entry for
   each module, function and arity.
+- What the host's walks know of the calls that act on a process or a
+  registered name is facts (`Argus.Rules.Clientlib.ProcessTables`), read
+  through `Argus.ProcessTable`: how a call fails on a `nil` process
+  (`nil_target_api`, four lists of `ProcessRegistry`), the name sites and
+  lookups (`name_site_api`, `name_lookup_api`, `remote_answer_api`,
+  `remote_registry`, `resolver_registration_api`), the probes, the task
+  operations, the calls that are never `nil` and the calls whose failure is a
+  peer's state (`process_probe_api`, `task_operation_api`,
+  `never_nil_call_api`, `boundary_call_api`). `TermFlow`'s signals are no
+  list of their own: they are the calls of `exit_api`, `monitor_api`,
+  `monitor_options_api` and `link_api`, with the stops and unlinks those do
+  not hold (`process_stop_api`, `unlink_api`).
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

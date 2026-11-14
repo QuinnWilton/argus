@@ -81,44 +81,7 @@ defmodule Argus.Extractors.ProcessRegistry do
 
   # The calls this extractor reads a name lookup, claim or release from:
   # the shared-state sites `Argus.Extractors.Dependence` follows.
-  @sites [
-    {Process, :whereis, 1},
-    {:erlang, :whereis, 1},
-    {GenServer, :whereis, 1},
-    {Process, :registered, 0},
-    {:erlang, :registered, 0},
-    {Registry, :lookup, 2},
-    {Process, :register, 2},
-    {:erlang, :register, 2},
-    {Process, :unregister, 1},
-    {:erlang, :unregister, 1},
-    {Registry, :register, 3},
-    {GenServer, :start_link, 3},
-    {GenServer, :start, 3},
-    {:gen_server, :start_link, 4},
-    {:gen_server, :start, 4},
-    {GenStateMachine, :start_link, 3},
-    {GenStateMachine, :start, 3},
-    {:gen_statem, :start_link, 4},
-    {:gen_statem, :start, 4},
-    {Supervisor, :start_link, 2},
-    {Supervisor, :start_link, 3},
-    {:supervisor, :start_link, 3},
-    {:gen_event, :start_link, 1},
-    {:gen_event, :start_link, 2},
-    {:gen_event, :start, 1},
-    {:gen_event, :start, 2},
-    {Agent, :start_link, 2},
-    {Agent, :start_link, 4},
-    {Agent, :start, 2},
-    {Agent, :start, 4},
-    {DynamicSupervisor, :start_child, 2},
-    {Supervisor, :start_child, 2},
-    {ExUnit.Callbacks, :start_supervised, 1},
-    {ExUnit.Callbacks, :start_supervised, 2},
-    {ExUnit.Callbacks, :start_supervised!, 1},
-    {ExUnit.Callbacks, :start_supervised!, 2}
-  ]
+  @sites Argus.ProcessTable.name_sites()
 
   @doc "Whether a remote call looks up, claims or releases a name."
   @spec site?(mfa()) :: boolean()
@@ -568,45 +531,10 @@ defmodule Argus.Extractors.ProcessRegistry do
   # drops the message (GenServer.cast and :gen_server.cast catch the
   # send's failure). A monitor of it answers with a :DOWN, and does not
   # fail either.
-  @error_bifs [
-    :send,
-    :process_info,
-    :link,
-    :unlink,
-    :exit,
-    :is_process_alive,
-    :group_leader,
-    :suspend_process,
-    :resume_process,
-    :register,
-    :garbage_collect
-  ]
-  @elixir_process [:send, :info, :link, :unlink, :exit, :alive?, :group_leader, :register]
-  @calls [
-    {GenServer, :call},
-    {GenServer, :stop},
-    {:gen_server, :call},
-    {:gen_server, :stop},
-    {:gen_statem, :call},
-    {:gen_statem, :stop},
-    {GenStateMachine, :call},
-    {:gen, :call},
-    {:proc_lib, :stop},
-    {:sys, :get_state},
-    {:sys, :get_status},
-    {Agent, :get},
-    {Agent, :update},
-    {Agent, :get_and_update}
-  ]
-  @casts [
-    {GenServer, :cast},
-    {:gen_server, :cast},
-    {:gen_statem, :cast},
-    {GenStateMachine, :cast},
-    {Agent, :cast},
-    {:erlang, :monitor},
-    {Process, :monitor}
-  ]
+  @error_bifs for {:erlang, name} <- Argus.ProcessTable.nil_targets(:error), do: name
+  @elixir_process for {Process, name} <- Argus.ProcessTable.nil_targets(:error), do: name
+  @calls Argus.ProcessTable.nil_targets(:exit)
+  @casts Argus.ProcessTable.nil_targets(:none)
 
   defp nil_fails(:send), do: "error"
   defp nil_fails({:send}), do: "error"
@@ -772,27 +700,7 @@ defmodule Argus.Extractors.ProcessRegistry do
   end
 
   # Calls whose answer is never nil: a pid, a port, a reference, a node.
-  @never_nil_calls MapSet.new([
-                     {:erlang, :self, 0},
-                     {:erlang, :group_leader, 0},
-                     {Process, :group_leader, 0},
-                     {:erlang, :make_ref, 0},
-                     {:erlang, :node, 0},
-                     {:erlang, :spawn, 1},
-                     {:erlang, :spawn, 2},
-                     {:erlang, :spawn, 3},
-                     {:erlang, :spawn, 4},
-                     {:erlang, :spawn_link, 1},
-                     {:erlang, :spawn_link, 2},
-                     {:erlang, :spawn_link, 3},
-                     {:erlang, :spawn_link, 4},
-                     {Kernel, :spawn, 1},
-                     {Kernel, :spawn, 3},
-                     {Kernel, :spawn_link, 1},
-                     {Kernel, :spawn_link, 3},
-                     {:erlang, :open_port, 2},
-                     {Port, :open, 2}
-                   ])
+  @never_nil_calls MapSet.new(Argus.ProcessTable.never_nil_calls())
 
   # Types the compiler gives a register that leave nil out.
   @never_nil_types [:pid, :port, :reference]
