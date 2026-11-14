@@ -95,7 +95,11 @@ defmodule Argus.Extractors.Mnesia do
   # plain read, write and delete take no lock (`async_dirty/1`,
   # `sync_dirty/1`, `ets/1`, or `activity/2` given one of those
   # contexts). Each op there is spelled as its dirty twin.
-  @dirty_contexts [:async_dirty, :sync_dirty, :ets]
+  @dirty_contexts for [context] <-
+                        Argus.Tables.rows(Argus.Rules.Clientlib.StoreTables)[
+                          "mnesia_dirty_context"
+                        ],
+                      do: String.to_atom(context)
 
   @in_dirty_context %{
     {:read, 1} => {"dirty_read", "read", {{:x, 0}, 0}, {{:x, 0}, 1}},

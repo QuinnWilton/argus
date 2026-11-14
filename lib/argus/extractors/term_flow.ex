@@ -62,16 +62,12 @@ defmodule Argus.Extractors.TermFlow do
   # The process dictionary: the key is in x0, and a put's value in x1.
   # Each hands back the key's value (a put and an erase the old one);
   # Process.get/2's default in x1 is its answer when the key is unset.
-  @dictionary_ops %{
-    {:erlang, :put, 2} => "put",
-    {Process, :put, 2} => "put",
-    {:erlang, :get, 1} => "get",
-    {Process, :get, 1} => "get",
-    {Process, :get, 2} => "get",
-    {:erlang, :erase, 1} => "erase",
-    {Process, :delete, 1} => "erase",
-    {:erlang, :erase, 0} => "erase"
-  }
+  @dictionary_ops Map.new(
+                    Argus.Tables.by_call(Argus.Rules.Clientlib.StoreTables, "dictionary_api"),
+                    fn {call, [operation]} ->
+                      {call, operation}
+                    end
+                  )
 
   # Library calls that read a field of a term: {term position, key
   # position}. The wrapped ones return `{:ok, value}`; the compiler's

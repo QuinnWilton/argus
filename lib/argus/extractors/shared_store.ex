@@ -38,8 +38,10 @@ defmodule Argus.Extractors.SharedStore do
 
   @doc "Whether the call is a modeled shared-cache operation."
   @spec site?(mfa()) :: boolean()
-  def site?({ConCache, :get, 2}), do: true
-  def site?({ConCache, :put, 3}), do: true
+  for call <- Argus.Tables.calls(Argus.Rules.Clientlib.StoreTables, "shared_store_api") do
+    def site?(unquote(Macro.escape(call))), do: true
+  end
+
   def site?(_mfa), do: false
 
   @impl true

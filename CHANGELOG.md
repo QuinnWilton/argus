@@ -261,6 +261,11 @@ which a change appeared; older names and APIs may have changed since then.
   `statem_flow_head`, `gen_envelope`). `GenStatem` and its `CallClauses` held
   three lists of the return tags, which are one relation with the form and
   the data's place as columns.
+- Three small lists of the store walks are facts
+  (`Argus.Rules.Clientlib.StoreTables`): the Mnesia activity contexts that
+  take no lock (`mnesia_dirty_context`), the operations of a modeled cache
+  (`shared_store_api`, which `SharedStore.site?/1` is generated from) and the
+  operations on the process dictionary (`dictionary_api`).
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

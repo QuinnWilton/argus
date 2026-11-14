@@ -20,7 +20,8 @@ defmodule Argus.HostTablesTest do
     Clientlib.SqlTables,
     Clientlib.CryptoTables,
     Clientlib.SupervisorOptions,
-    Clientlib.StatemTables
+    Clientlib.StatemTables,
+    Clientlib.StoreTables
   ]
 
   test "every relation states facts, and no fact twice" do
@@ -168,6 +169,29 @@ defmodule Argus.HostTablesTest do
                ["repeat_state_and_data"],
                ["stop_and_reply"]
              ]
+    end
+  end
+
+  describe "stores" do
+    test "the dictionary's gets are the configuration lookups of the process dictionary" do
+      gets =
+        for {call, ["get"]} <- Tables.by_call(Clientlib.StoreTables, "dictionary_api"), do: call
+
+      lookups =
+        for {call, ["process_dictionary", _default]} <-
+              Tables.by_call(Clientlib.ConfigTables, "config_read_api"),
+            do: call
+
+      assert Enum.sort(gets) == Enum.sort(lookups)
+    end
+
+    test "a modeled cache's operations are shared-store sites" do
+      for call <- Tables.calls(Clientlib.StoreTables, "shared_store_api") do
+        assert Argus.Extractors.SharedStore.site?(call)
+      end
+
+      refute Argus.Extractors.SharedStore.site?({ConCache, :get, 3})
+      refute Argus.Extractors.SharedStore.site?({:ets, :lookup, 2})
     end
   end
 end
