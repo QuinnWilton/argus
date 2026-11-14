@@ -72,19 +72,19 @@ defmodule Herbrand.Pass.Demand do
   @impl true
   def lower(%IR.Program{statements: statements} = program) do
     if used?(program) do
-      components = components(statements)
+      scopes = scopes(statements)
 
       {lowered, sources} =
         statements
         |> Enum.with_index()
         |> Enum.flat_map(fn
-          {%IR.Component{body: body} = component, index} ->
-            scope = scope(component, components)
-            members = Enum.flat_map(body, &written(&1, scope, components))
+          {%IR.Component{name: name, body: body} = component, index} ->
+            scope = Map.fetch!(scopes, name)
+            members = Enum.flat_map(body, &written(&1, scope, scopes))
             [{%{component | body: members}, index}]
 
           {statement, index} ->
-            Enum.map(written(statement, statements, components), &{&1, index})
+            Enum.map(written(statement, scopes.top, scopes), &{&1, index})
         end)
         |> Enum.unzip()
 
@@ -103,33 +103,33 @@ defmodule Herbrand.Pass.Demand do
   @spec read([IR.statement()]) :: {[IR.statement()], MapSet.t(IR.id())}
   def read(statements) when is_list(statements) do
     if Enum.any?(statements, &uses?/1) do
-      components = components(statements)
+      scopes = scopes(statements)
 
       statements
       |> Enum.with_index()
       |> Enum.map_reduce(MapSet.new(), fn
-        {%IR.Component{body: body} = component, index}, guarded ->
-          scope = scope(component, components)
+        {%IR.Component{name: name, body: body} = component, index}, guarded ->
+          scope = Map.fetch!(scopes, name)
 
           {members, guarded} =
             body
             |> Enum.with_index()
             |> Enum.map_reduce(guarded, fn {member, at}, guarded ->
-              read(member, [index, at], scope, components, guarded)
+              read(member, [index, at], scope, scopes, guarded)
             end)
 
           {%{component | body: members}, guarded}
 
         {statement, index}, guarded ->
-          read(statement, [index], statements, components, guarded)
+          read(statement, [index], scopes.top, scopes, guarded)
       end)
     else
       {statements, MapSet.new()}
     end
   end
 
-  defp read(statement, id, scope, components, guarded) do
-    case guarded(statement, scope, components) do
+  defp read(statement, id, scope, scopes, guarded) do
+    case guarded(statement, scope, scopes) do
       {:ok, %IR.Rule{body: body} = rule, literals} ->
         {%{rule | body: body ++ literals}, MapSet.put(guarded, id)}
 
@@ -139,17 +139,17 @@ defmodule Herbrand.Pass.Demand do
   end
 
   # A statement as the statements it is lowered to.
-  defp written(%IR.Relation{demand: demand} = relation, _scope, _components) when demand != nil,
+  defp written(%IR.Relation{demand: demand} = relation, _scope, _scopes) when demand != nil,
     do: [%{relation | demand: nil}]
 
-  defp written(statement, scope, components) do
-    case guarded(statement, scope, components) do
+  defp written(statement, scope, scopes) do
+    case guarded(statement, scope, scopes) do
       {:ok, %IR.Rule{body: body} = rule, literals} ->
         [%{rule | body: literals ++ body}]
 
       :several ->
         %IR.Rule{heads: heads} = statement
-        Enum.flat_map(heads, &written(%{statement | heads: [&1]}, scope, components))
+        Enum.flat_map(heads, &written(%{statement | heads: [&1]}, scope, scopes))
 
       :none ->
         [statement]
@@ -159,8 +159,8 @@ defmodule Herbrand.Pass.Demand do
   # The rule a statement is read as, less its guard, and the guard's
   # literals; `:several` for a rule whose heads take different guards,
   # and `:none` for a statement that takes none.
-  defp guarded(%IR.Rule{heads: heads} = rule, scope, components) do
-    case heads |> Enum.map(&guard(&1, rule, scope, components)) |> Enum.uniq() do
+  defp guarded(%IR.Rule{heads: heads} = rule, scope, scopes) do
+    case heads |> Enum.map(&guard(&1, rule, scope, scopes)) |> Enum.uniq() do
       [nil] -> :none
       [literals] -> {:ok, rule, literals}
       _different -> :several
@@ -169,24 +169,24 @@ defmodule Herbrand.Pass.Demand do
 
   # A fact that is not constants is no fact, and is left for the checker
   # to say so.
-  defp guarded(%IR.Fact{relation: relation, args: args}, scope, components) do
+  defp guarded(%IR.Fact{relation: relation, args: args}, scope, scopes) do
     rule = %IR.Rule{heads: [%IR.Atom{relation: relation, args: args}], body: []}
 
     with true <- args |> IR.values() |> Enum.all?(&Normal.ground?/1),
-         [_ | _] = literals <- guard(hd(rule.heads), rule, scope, components) do
+         [_ | _] = literals <- guard(hd(rule.heads), rule, scope, scopes) do
       {:ok, rule, literals}
     else
       _other -> :none
     end
   end
 
-  defp guarded(_statement, _scope, _components), do: :none
+  defp guarded(_statement, _scope, _scopes), do: :none
 
   # The literals that guard one head: the demand relation's atom, and an
   # equality for each of the head's key values that an atom cannot hold.
-  defp guard(%IR.Atom{relation: spelled, args: args}, rule, scope, components) do
+  defp guard(%IR.Atom{relation: spelled, args: args}, rule, scope, scopes) do
     with {name, %IR.Relation{fields: fields, demand: {_demand, columns}}} <-
-           declared(spelled, scope, components),
+           declared(spelled, scope, scopes),
          {:ok, values} <- key(args, fields, columns) do
       {args, {equalities, _taken}} =
         Enum.map_reduce(values, {[], []}, fn value, {equalities, taken} ->
@@ -223,11 +223,10 @@ defmodule Herbrand.Pass.Demand do
   # The demanded relation a reference names in a scope, with its demand
   # relation spelled as the reference is; `nil` for a reference to a
   # relation with no demand, or to one this scope does not say.
-  defp declared(spelled, scope, components) do
+  defp declared(spelled, scope, scopes) do
     case String.split(spelled, ".", parts: 2) do
       [bare] ->
-        with %IR.Relation{demand: {demand, _columns}} = relation <-
-               Enum.find(scope, &relation?(&1, key(bare))),
+        with %IR.Relation{demand: {demand, _columns}} = relation <- scope.relations[key(bare)],
              true <- sound?(relation, scope) do
           {demand, relation}
         else
@@ -235,8 +234,9 @@ defmodule Herbrand.Pass.Demand do
         end
 
       [instance, rest] ->
-        with %IR.Init{component: component} <- Enum.find(scope, &instance?(&1, key(instance))),
-             {name, relation} <- declared(rest, body(component, components, []), components) do
+        with component when component != nil <- scope.instances[key(instance)],
+             %{} = made <- scopes[component],
+             {name, relation} <- declared(rest, made, scopes) do
           {instance <> "." <> name, relation}
         else
           _other -> nil
@@ -251,27 +251,37 @@ defmodule Herbrand.Pass.Demand do
     names = Enum.map(fields, & &1.name)
 
     key(demand) != key(name) and Enum.all?(columns, &(&1 in names)) and
-      Enum.any?(scope, fn
-        %IR.Relation{name: other, fields: held} ->
-          key(other) == key(demand) and length(held) == length(columns)
-
-        _other ->
-          false
-      end)
+      match?(
+        %IR.Relation{fields: held} when length(held) == length(columns),
+        scope.relations[key(demand)]
+      )
   end
 
-  defp relation?(%IR.Relation{name: name}, key), do: key(name) == key
-  defp relation?(_other, _key), do: false
+  # What each scope declares, by key: the top level's relations and
+  # instances under `:top`, and each component's under its name, as an
+  # instance of it holds them (its parent's, then its own). A name
+  # declared twice is its first declaration, as the checker reads it.
+  defp scopes(statements) do
+    components =
+      for %IR.Component{name: name} = component <- statements, into: %{}, do: {name, component}
 
-  defp instance?(%IR.Init{name: name}, key), do: key(name) == key
-  defp instance?(_other, _key), do: false
+    for {name, _component} <- components, into: %{top: scope(statements)} do
+      {name, scope(body(name, components, []))}
+    end
+  end
 
-  defp components(statements),
-    do: for(%IR.Component{name: name} = component <- statements, into: %{}, do: {name, component})
+  defp scope(statements) do
+    Enum.reduce(statements, %{relations: %{}, instances: %{}}, fn
+      %IR.Relation{name: name} = relation, scope ->
+        %{scope | relations: Map.put_new(scope.relations, key(name), relation)}
 
-  # A component's statements as an instance of it holds them: its
-  # parent's, then its own.
-  defp scope(%IR.Component{name: name}, components), do: body(name, components, [])
+      %IR.Init{name: name, component: component}, scope ->
+        %{scope | instances: Map.put_new(scope.instances, key(name), component)}
+
+      _other, scope ->
+        scope
+    end)
+  end
 
   # Components that do not hold together (an unknown one, one that
   # inherits itself) are `Herbrand.Program`'s to refuse.
