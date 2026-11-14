@@ -22,7 +22,8 @@ defmodule Argus.HostTablesTest do
     Clientlib.SupervisorOptions,
     Clientlib.StatemTables,
     Clientlib.StoreTables,
-    Clientlib.ToolingTables
+    Clientlib.ToolingTables,
+    Clientlib.CommandTables
   ]
 
   test "every relation states facts, and no fact twice" do
@@ -216,6 +217,16 @@ defmodule Argus.HostTablesTest do
       for [_key, relation] <- Tables.rows(Clientlib.ToolingTables)["ecto_schema_key"] do
         assert {:ok, _columns} = Argus.Schema.columns(String.to_atom(relation))
       end
+    end
+  end
+
+  describe "commands" do
+    test "a POSIX shell is an interpreter, and mix is one" do
+      commands = Tables.rows(Clientlib.CommandTables)
+      assert commands["posix_shell"] -- commands["interpreter"] == [["mksh"], ["yash"]]
+      assert ["mix"] in commands["interpreter"]
+      assert Argus.Extractor.Commands.runs_arguments?("bash")
+      refute Argus.Extractor.Commands.runs_arguments?("git")
     end
   end
 end

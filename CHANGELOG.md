@@ -273,6 +273,11 @@ which a change appeared; older names and APIs may have changed since then.
   `DerivedInspect` and `EctoSchema` read when argus is compiled.
   `CodeInjection` reads the calls that evaluate a template from
   `code_execution_api`, which it named in two clauses.
+- The programs that run what their arguments say, the Mix tasks that run code,
+  the POSIX shells, the shell builtins, and the calls that find an executable
+  or append lists are facts (`Argus.Rules.Clientlib.CommandTables`), which
+  `Argus.Extractor.Commands`, `Argv` and `ShellScript` read when argus is
+  compiled.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

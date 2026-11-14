@@ -40,9 +40,8 @@ defmodule Argus.Extractor.ShellScript do
   # Builtins that run a string or a command named by their arguments,
   # define names later commands resolve through, or change the directory
   # a relative command word resolves in.
-  @builtins ~w(eval exec . source command builtin trap alias unalias export declare typeset
-               local readonly set unset hash enable cd pushd popd shopt mapfile readarray
-               coproc fc getopts let [[)
+  @builtins for [word] <- Argus.Tables.rows(Argus.Rules.Clientlib.CommandTables)["shell_builtin"],
+                do: word
 
   # Words that open or close a compound command: the next word is a
   # command word again.

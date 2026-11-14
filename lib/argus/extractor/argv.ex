@@ -55,7 +55,9 @@ defmodule Argus.Extractor.Argv do
   @typedoc "How a list starts: with a literal element, or empty."
   @type head :: {:value, term()} | :empty
 
-  @appends [erlang: :++, lists: :append]
+  @appends for {mod, name, 2} <-
+                 Argus.Tables.calls(Argus.Rules.Clientlib.CommandTables, "list_append_api"),
+               do: {mod, name}
 
   # More first elements than this and a list starts with nothing known.
   @max_heads 64

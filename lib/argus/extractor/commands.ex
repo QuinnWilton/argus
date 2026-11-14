@@ -33,12 +33,9 @@ defmodule Argus.Extractor.Commands do
   # hand a command to a remote shell (`ssh host cmd`), or run one in a
   # container (`docker exec c cmd`). A literal program not listed runs
   # only itself; one of these runs its caller's data.
-  @interpreters ~w(sh bash zsh dash ksh csh tcsh fish ash busybox cmd cmd.exe powershell pwsh
-                   python python2 python3 perl ruby node deno bun erl elixir iex escript mix
-                   php lua luajit tclsh wish Rscript julia awk gawk mawk nawk osascript
-                   env sudo doas su runuser xargs nohup nice ionice timeout stdbuf time watch
-                   flock setsid chroot nsenter unshare strace ltrace
-                   ssh docker podman kubectl nerdctl lxc-attach)
+  @interpreters for [word] <-
+                      Argus.Tables.rows(Argus.Rules.Clientlib.CommandTables)["interpreter"],
+                    do: word
 
   # `mix` runs the task its first argument names, and the rest are that
   # task's argv: `mix credo --config-name name` and `mix hex.info pkg`
@@ -53,8 +50,9 @@ defmodule Argus.Extractor.Commands do
   # configuration (`mix format --dot-formatter`) is left out, as an
   # option that runs a hook is for any other program: the program is
   # still the one the call names.
-  @code_tasks ~w(run do cmd test coveralls archive.install escript.install local.rebar
-                 profile.cprof profile.eprof profile.fprof profile.tprof)
+  @code_tasks for [word] <-
+                    Argus.Tables.rows(Argus.Rules.Clientlib.CommandTables)["mix_code_task"],
+                  do: word
 
   @doc """
   Whether the `System.cmd/2,3` call at `ctx` runs a program its
@@ -93,7 +91,8 @@ defmodule Argus.Extractor.Commands do
 
   # The POSIX shells, whose `-c` takes a script and hands the arguments
   # after it to the script as its positional parameters.
-  @shells ~w(sh bash dash zsh ksh mksh ash yash)
+  @shells for [word] <- Argus.Tables.rows(Argus.Rules.Clientlib.CommandTables)["posix_shell"],
+              do: word
 
   @doc """
   Whether the `System.cmd/2,3` call at `ctx` runs a literal shell with
@@ -134,7 +133,7 @@ defmodule Argus.Extractor.Commands do
   # searches the path it is handed: whatever file of that name sits
   # there runs, so the name says what it is only when the path is a
   # literal too.
-  @finders [{System, :find_executable, 1}, {:os, :find_executable, 1}, {:os, :find_executable, 2}]
+  @finders Argus.Tables.calls(Argus.Rules.Clientlib.CommandTables, "executable_finder_api")
 
   defp static_command(ctx) do
     case resolve_register(ctx.instrs, ctx.idx, {:x, 0}) do
