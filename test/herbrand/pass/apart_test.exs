@@ -3,10 +3,11 @@ defmodule Herbrand.Pass.ApartTest do
   A value held apart from a constructor's term with `_` in it
   (`s != {:circle, _}`): the reference engine reads it from its
   definition (the value is none the term spells), the constructor pass
-  rewrites it to the matches that say so, and both are held here to
-  each other and to the definition worked out in Elixir, on generated
-  values and terms. Then what the lowering leaves, and what the checker
-  still refuses.
+  rewrites it to the matches that say so (a variable's other
+  constructors read as one relation of their ids), and both are held
+  here to each other and to the definition worked out in Elixir, on
+  generated values and terms. Then what the lowering leaves, and what
+  the checker still refuses.
   """
 
   use ExUnit.Case, async: true
@@ -68,6 +69,54 @@ defmodule Herbrand.Pass.ApartTest do
       step != {:back, _, 0}
       (step = {:go, to}) or (step = {:back, to, _})
     end
+  end
+
+  defmodule Levels do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type step :: stop() | go(to: symbol) | back(to: symbol, by: number)
+
+    relation edge(from: symbol, step: step), mode: :mutable
+    input edge
+
+    # Built below the negation: a value of the first level.
+    relation first(node: symbol, step: step)
+    rule first(n, {:go, n}), do: edge(n, _)
+    rule first(n, s), do: edge(n, s)
+
+    relation leaves(node: symbol)
+    rule leaves(n), do: first(n, {:stop})
+
+    # Built above it: a constructor no rule below builds a value of
+    # that the inputs do not give.
+    relation second(node: symbol, step: step)
+
+    rule second(n, {:back, n, 7}) do
+      edge(n, _)
+      not leaves(n)
+    end
+
+    rule second(n, s), do: first(n, s)
+
+    # The same test at both levels: below, where no `back` of the
+    # second level can be held, and above, where one can.
+    relation low(node: symbol, step: step)
+
+    rule low(n, s) do
+      first(n, s)
+      s != {:go, _}
+    end
+
+    relation high(node: symbol, step: step)
+
+    rule high(n, s) do
+      second(n, s)
+      s != {:go, _}
+    end
+
+    output low
+    output high
   end
 
   defp var(name), do: %IR.Var{name: name}
@@ -239,7 +288,7 @@ defmodule Herbrand.Pass.ApartTest do
   end
 
   describe "the lowering" do
-    test "reads the other constructors and the term's own with a field apart, and negates nothing" do
+    test "reads the other constructors' ids once and the term's own with a field apart, and negates nothing" do
       program = program(apart(term("rect", [var("k"), wild()])))
       {:ok, lowered, _boundary} = Answers.lowered(program)
 
@@ -251,15 +300,158 @@ defmodule Herbrand.Pass.ApartTest do
         for %IR.Atom{relation: "shape__" <> constructor} <- body, do: constructor
       end
 
-      assert rules |> Enum.map(read) |> Enum.sort() ==
-               [["circle"], ["dot"], ["named"], ["put"], ["rect"]]
-
+      assert rules |> Enum.map(read) |> Enum.sort() == [["rect"], ["rect__other"]]
       refute Enum.any?(List.flatten(rules), &is_struct(&1, IR.Not))
 
       # The rule of the term's own constructor holds its first field
       # apart from `k`.
       [own] = Enum.filter(rules, &(read.(&1) == ["rect"]))
       assert Enum.any?(own, &match?(%IR.Compare{op: :ne}, &1))
+
+      # The other constructors' ids are one relation, a rule for each.
+      assert Enum.any?(
+               lowered.statements,
+               &match?(
+                 %IR.Relation{name: "shape__rect__other", fields: [%IR.Field{name: "id"}]},
+                 &1
+               )
+             )
+
+      others =
+        for %IR.Rule{
+              heads: [%IR.Atom{relation: "shape__rect__other", args: [%IR.Var{name: id}]}],
+              body: [
+                %IR.Atom{relation: "shape__" <> constructor, args: [%IR.Var{name: id} | rest]}
+              ]
+            } <- lowered.statements do
+          assert Enum.all?(rest, &is_struct(&1, IR.Wildcard))
+          constructor
+        end
+
+      assert Enum.sort(others) == ["circle", "dot", "named", "put"]
+    end
+
+    test "of several values held apart is one rule, not one for each choice of constructors" do
+      %IR.Program{statements: statements} = base = Link.link!(Base)
+
+      rule = %IR.Rule{
+        heads: [%IR.Atom{relation: "out", args: [var("t"), var("k")]}],
+        body: [
+          %IR.Atom{relation: "given", args: [var("t"), var("s")]},
+          %IR.Atom{relation: "key", args: [var("k")]},
+          apart(term("circle", [wild()])),
+          apart(term("rect", [wild(), wild()])),
+          apart(term("named", [wild(), wild()]))
+        ]
+      }
+
+      program = %{base | statements: statements ++ [rule]}
+      {:ok, lowered, _boundary} = Answers.lowered(program)
+
+      assert [body] =
+               for(
+                 %IR.Rule{heads: [%IR.Atom{relation: "out"} | _], body: body} <-
+                   lowered.statements,
+                 do: body
+               )
+
+      assert Enum.sort(for %IR.Atom{relation: "shape__" <> read} <- body, do: read) ==
+               ["circle__other", "named__other", "rect__other"]
+
+      shapes = [
+        {:circle, 1},
+        {:rect, 1, 2},
+        {:named, "a", {:dot}},
+        {:dot},
+        {:put, {0, 1}, {:dot}}
+      ]
+
+      given = Enum.with_index(shapes, fn shape, tag -> [tag, shape] end)
+      inputs = %{"given" => given, "key" => [[0]], "single" => []}
+
+      assert errors(program) == []
+      expected = {:ok, %{"out" => [[3, 0], [4, 0]]}}
+      assert Answers.reference(program, inputs, check: false) == expected
+      assert lowered_answer(program, inputs) == expected
+    end
+
+    test "reads the ids built at or below the rule's level, where levels build apart" do
+      program = Link.link!(Levels)
+      {:ok, lowered, _boundary} = Answers.lowered(program)
+
+      helpers =
+        for %IR.Relation{name: "step__go__other" <> level} <- lowered.statements, do: level
+
+      # Two relations: what the first level holds, and all of it.
+      assert [_all, _first] = helpers
+      assert "" in helpers
+      assert Enum.any?(helpers, &String.starts_with?(&1, "__upto"))
+
+      read = fn head ->
+        for %IR.Rule{heads: [%IR.Atom{relation: ^head} | _], body: body} <- lowered.statements,
+            %IR.Atom{relation: "step__go__other" <> level} <- body,
+            do: level
+      end
+
+      assert [below] = read.("low")
+      assert String.starts_with?(below, "__upto")
+      assert read.("high") == [""]
+
+      # The relation a rule below reads holds no id of the level above.
+      upto = "step__go__other" <> below
+
+      sources =
+        for %IR.Rule{heads: [%IR.Atom{relation: ^upto}], body: [%IR.Atom{relation: from}]} <-
+              lowered.statements,
+            do: from
+
+      refute "step__back" in sources
+      assert Enum.any?(sources, &String.starts_with?(&1, "step__back__"))
+
+      inputs = %{"edge" => [["a", {:stop}], ["b", {:go, "x"}], ["c", {:back, "y", 1}]]}
+
+      expected =
+        {:ok,
+         %{
+           "low" => [["a", {:stop}], ["c", {:back, "y", 1}]],
+           "high" => [
+             ["a", {:stop}],
+             ["b", {:back, "b", 7}],
+             ["c", {:back, "c", 7}],
+             ["c", {:back, "y", 1}]
+           ]
+         }}
+
+      assert errors(program) == []
+      assert Answers.reference(program, inputs, check: false) == expected
+      assert lowered_answer(program, inputs) == expected
+    end
+
+    test "of a value that is no variable matches each other constructor in turn" do
+      %IR.Program{statements: statements} = base = Link.link!(Base)
+
+      # `{:named, "a", s} != {:named, _, {:circle, _}}`: the value is a
+      # term the rule spells, and what is inside it is held apart.
+      rule = %IR.Rule{
+        heads: [%IR.Atom{relation: "out", args: [var("t"), var("k")]}],
+        body: [
+          %IR.Atom{relation: "given", args: [var("t"), var("s")]},
+          %IR.Atom{relation: "key", args: [var("k")]},
+          %IR.Compare{
+            op: :ne,
+            left: term("named", [%IR.Str{value: "a"}, var("s")]),
+            right: term("named", [wild(), term("circle", [wild()])])
+          }
+        ]
+      }
+
+      program = %{base | statements: statements ++ [rule]}
+      inputs = %{"given" => [[0, {:circle, 1}], [1, {:dot}]], "key" => [[0]], "single" => []}
+
+      assert errors(program) == []
+      expected = {:ok, %{"out" => [[1, 0]]}}
+      assert Answers.reference(program, inputs, check: false) == expected
+      assert lowered_answer(program, inputs) == expected
     end
 
     test "of a term that spells every value of its type derives nothing" do

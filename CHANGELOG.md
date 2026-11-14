@@ -190,6 +190,11 @@ which a change appeared; older names and APIs may have changed since then.
   test from that definition; lowered for FlowLog it is the disjunction of
   the matches that say it (a union is closed), so nothing is negated and the
   test stands inside a recursion (`docs/herbrand/semantics.md`, "Terms").
+  A variable's other constructors are read as one relation of their ids
+  (`type__constructor__other`, made by `Herbrand.Pass.Constructors` for the
+  levels that read it), so a rule is not written out once for each of them:
+  a rule holding three values apart from a type of twelve constructors was
+  1,331 rules lowered and is one, of three reads.
 - An instance of a component can be given relations for its members where it
   is made: `instance walk = Reach, edge: calls, seed: entry`
   (`Herbrand.Rules.instance/2`, `Herbrand.IR.Init`'s `bindings`). A binding
