@@ -400,9 +400,10 @@ defmodule Herbrand.Pass do
 
   # A rule as the rules it stands for, one for each head and each
   # alternative of its body, none holding a disjunction. A rule of one
-  # head and one conjunction is itself.
+  # head and one conjunction is itself, and a rule that holds a
+  # disjunction of no alternative stands for none.
   @doc false
-  @spec conjunctive(IR.Rule.t()) :: [IR.Rule.t(), ...]
+  @spec conjunctive(IR.Rule.t()) :: [IR.Rule.t()]
   def conjunctive(%IR.Rule{heads: heads, body: body} = rule) do
     for head <- heads, literals <- alternatives(body), do: %{rule | heads: [head], body: literals}
   end
@@ -421,13 +422,22 @@ defmodule Herbrand.Pass do
 
   # A variable name no expression of the rule holds, made from `stem`:
   # the stem itself, or the stem and the least number that makes it new.
-  # `taken` holds names already given out for the rule.
+  # `taken` holds names already given out for the rule. With `nil` for
+  # the rule (one not yet built), only `taken` is in the way.
   @doc false
-  @spec fresh(String.t(), IR.Rule.t(), [String.t()]) :: String.t()
-  def fresh(stem, %IR.Rule{heads: heads, body: body}, taken \\ []) do
-    used =
-      Enum.flat_map(heads, &atom_vars/1) ++ Enum.flat_map(body, &literal_vars/1) ++ taken
+  @spec fresh(String.t(), IR.Rule.t() | nil, [String.t()]) :: String.t()
+  def fresh(stem, rule, taken \\ [])
 
+  def fresh(stem, nil, taken), do: unused(stem, taken)
+
+  def fresh(stem, %IR.Rule{heads: heads, body: body}, taken) do
+    unused(
+      stem,
+      Enum.flat_map(heads, &atom_vars/1) ++ Enum.flat_map(body, &literal_vars/1) ++ taken
+    )
+  end
+
+  defp unused(stem, used) do
     used = Map.from_keys(used, true)
 
     0

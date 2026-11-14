@@ -315,7 +315,7 @@ defmodule Herbrand.Lint do
   # relations that only copy.
   defp acyclic(candidates) do
     looped =
-      for {name, _copy} <- candidates, loops?(name, name, candidates, MapSet.new()), do: name
+      for {name, _copy} <- candidates, loops?(name, name, candidates, []), do: name
 
     Map.drop(candidates, looped)
   end
@@ -323,8 +323,8 @@ defmodule Herbrand.Lint do
   defp loops?(name, target, candidates, seen) do
     Enum.any?(candidates[name].from, fn from ->
       from == target or
-        (is_map_key(candidates, from) and not MapSet.member?(seen, from) and
-           loops?(from, target, candidates, MapSet.put(seen, from)))
+        (is_map_key(candidates, from) and from not in seen and
+           loops?(from, target, candidates, [from | seen]))
     end)
   end
 

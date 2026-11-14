@@ -1120,7 +1120,7 @@ defmodule Herbrand.Rules do
   # A record inside the record is a variable of its own and the next
   # equality: one equality takes one record apart.
   defp read_record(%IR.Tuple{elements: elements} = pattern, stem, {equalities, taken}) do
-    name = Herbrand.Pass.fresh(stem, %IR.Rule{heads: [], body: []}, taken)
+    name = Herbrand.Pass.fresh(stem, nil, taken)
     var = %IR.Var{name: name}
 
     {elements, {inner, taken}} =

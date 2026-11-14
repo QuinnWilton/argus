@@ -216,18 +216,18 @@ defmodule Herbrand.Pass.Decided do
 
   # Whether `relation` is derived from `target`: in `target`'s
   # recursion, for a relation `target` is derived from.
-  defp inside?(relation, target, reads), do: reaches?([relation], target, reads, MapSet.new())
+  defp inside?(relation, target, reads), do: reaches?([relation], target, reads, %{})
 
   defp reaches?([], _target, _reads, _seen), do: false
 
   defp reaches?([next | rest], target, reads, seen) do
-    read = Map.get(reads, next, MapSet.new())
+    read = reads |> Map.get(next, MapSet.new()) |> MapSet.to_list()
 
-    if MapSet.member?(read, target) do
+    if target in read do
       true
     else
-      new = read |> MapSet.difference(seen) |> MapSet.to_list()
-      reaches?(new ++ rest, target, reads, MapSet.union(seen, read))
+      new = Enum.reject(read, &is_map_key(seen, &1))
+      reaches?(new ++ rest, target, reads, Map.merge(seen, Map.from_keys(new, true)))
     end
   end
 
