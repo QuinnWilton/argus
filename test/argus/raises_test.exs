@@ -61,6 +61,20 @@ defmodule Argus.RaisesTest do
     end
   end
 
+  test "a reader's calls are the ones it counts" do
+    for reader <- readers(), reader not in Enum.map(rows("raising_call_assumed"), &hd/1) do
+      reader = String.to_atom(reader)
+      calls = Raises.calls(reader)
+      assert calls != []
+      assert Enum.all?(calls, &Raises.counted?(reader, &1))
+    end
+
+    assert Enum.sort(Raises.calls(:term_validation)) ==
+             [{:erlang, :error, 1}, {:erlang, :exit, 1}, {:erlang, :throw, 1}]
+
+    refute {:erlang, :throw, 1} in Raises.calls(:term_flow_library)
+  end
+
   test "an arity as a fact row spells it is read as the number" do
     assert Raises.spelled?(:never_returns, ":erlang", "error", "3")
     refute Raises.spelled?(:argv, ":erlang", "error", "3")

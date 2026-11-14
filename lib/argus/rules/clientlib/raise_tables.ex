@@ -56,6 +56,13 @@ defmodule Argus.Rules.Clientlib.RaiseTables do
 
   The readers `gen_statem` and `bounded` leave `nif_error` out with
   nothing to say why.
+
+  Three readers ask for what a raise ends in their own walk:
+  `term_flow_library` models a term raised as an error as the end of
+  the flow it was in, and leaves `throw` out, which is control flow
+  whose value is caught and used; `term_validation` asks whether a
+  call a validator makes only fails; `catch_clauses` whether a handler
+  raises again what it caught.
   """
   relation raising_call_reader(reader: symbol, class: symbol)
 
@@ -88,12 +95,24 @@ defmodule Argus.Rules.Clientlib.RaiseTables do
           {"instr", "exit"},
           {"instr", "throw"},
           {"instr", "raise"},
-          {"instr", "nif_error"}
+          {"instr", "nif_error"},
+          {"term_flow_library", "error"},
+          {"term_flow_library", "exit"},
+          {"term_flow_library", "raise"},
+          {"term_validation", "error"},
+          {"term_validation", "exit"},
+          {"term_validation", "throw"},
+          {"catch_clauses", "error"},
+          {"catch_clauses", "exit"},
+          {"catch_clauses", "throw"},
+          {"catch_clauses", "raise"}
         ]
 
   @doc """
   A call of a class a reader counts that the reader does not count: its
   list held the other arities of the name and not this one.
+  `term_validation` asks about the raises whose one argument is the
+  reason, so `error/2,3` are not its calls.
   """
   relation raising_call_uncounted(reader: symbol, mod: symbol, name: symbol, arity: number)
 
@@ -101,7 +120,10 @@ defmodule Argus.Rules.Clientlib.RaiseTables do
           {"argv", ":erlang", "error", 3},
           {"argv", ":erlang", "nif_error", 2},
           {"instr", ":erlang", "error", 3},
-          {"instr", ":erlang", "nif_error", 2}
+          {"instr", ":erlang", "nif_error", 2},
+          {"term_validation", ":erlang", "error", 2},
+          {"term_validation", ":erlang", "error", 3},
+          {"catch_clauses", ":erlang", "error", 3}
         ]
 
   @doc """

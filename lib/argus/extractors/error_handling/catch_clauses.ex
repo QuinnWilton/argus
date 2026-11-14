@@ -629,11 +629,7 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
   defp reraise?({:call_ext, _arity, {:extfunc, mod, fun, a}}), do: reraise?(mod, fun, a)
   defp reraise?(_instr), do: false
 
-  defp reraise?(:erlang, :raise, 3), do: true
-  defp reraise?(:erlang, :error, a) when a in [1, 2], do: true
-  defp reraise?(:erlang, :exit, 1), do: true
-  defp reraise?(:erlang, :throw, 1), do: true
-  defp reraise?(_mod, _fun, _arity), do: false
+  defp reraise?(mod, fun, arity), do: Argus.Raises.counted?(:catch_clauses, {mod, fun, arity})
 
   # ── Tags ────────────────────────────────────────────────────────────
 

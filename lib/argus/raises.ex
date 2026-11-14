@@ -49,6 +49,25 @@ defmodule Argus.Raises do
       do: false
 
   @doc """
+  The calls `reader` counts as raising, where the reader takes no name
+  at every arity: `raising_call`'s rows of the reader's classes, but
+  for the ones `raising_call_uncounted` takes out.
+  """
+  @spec calls(reader()) :: [mfa()]
+  for reader <- readers, not Map.has_key?(assumed, reader) do
+    def calls(unquote(String.to_atom(reader))) do
+      unquote(
+        Macro.escape(
+          for [mod, name, arity, class] <- calls,
+              class in Map.get(classes, reader, []),
+              [mod, name, arity] not in Map.get(uncounted, reader, []),
+              do: Argus.Tables.call([mod, name, arity])
+        )
+      )
+    end
+  end
+
+  @doc """
   `counted?/2` of a call as a fact row spells it: its module as
   `inspect/1` does, its function's name, and its arity as a number or
   its digits.

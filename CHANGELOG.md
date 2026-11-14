@@ -285,6 +285,11 @@ which a change appeared; older names and APIs may have changed since then.
   instruction table, `sem_equality` (`Argus.Relations.Semantics`), read
   through `Argus.Instr.equality_tests/0` and `equality_bifs/0`. The walks
   each wrote the four tests out, and two of them the four BIFs.
+- Three more lists of the calls that raise read `raising_call`: the models of
+  `TermFlow.Library`, the raises `TermValidation.Proof` allows a validator,
+  and the calls `ErrorHandling.CatchClauses` takes for raising again. Each
+  is a reader of the table (`Argus.Raises.calls/1`, `counted?/2`), and what
+  it leaves out of its classes is a row of `raising_call_uncounted`.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

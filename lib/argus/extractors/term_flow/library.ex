@@ -392,21 +392,18 @@ defmodule Argus.Extractors.TermFlow.Library do
       {:erlang, :tuple_size, 1} => :none,
       {:erlang, :map_size, 1} => :none,
       {:erlang, :is_map_key, 2} => :none,
-      # A term raised as an error ends the flow it was in: the compiler's own
-      # failures (`{:badmatch, v}`, `{:badmap, v}`, `{:case_clause, v}`) hand
-      # it the value they failed on. `throw/1` is control flow: what it
-      # throws is caught and used, and it stays an escape.
-      {:erlang, :error, 1} => :none,
-      {:erlang, :error, 2} => :none,
-      {:erlang, :error, 3} => :none,
-      {:erlang, :exit, 1} => :none,
-      {:erlang, :raise, 3} => :none,
       {Kernel, :inspect, 1} => :none,
       {Kernel, :inspect, 2} => :none,
       {IO, :inspect, 1} => a(0),
       {IO, :inspect, 2} => a(0),
       {IO, :inspect, 3} => a(1)
     }
+    # A term raised as an error ends the flow it was in: the compiler's own
+    # failures (`{:badmatch, v}`, `{:badmap, v}`, `{:case_clause, v}`) hand
+    # it the value they failed on. `throw/1` is control flow: what it
+    # throws is caught and used, and it stays an escape. The calls are
+    # the table's (`raising_call`, the reader `term_flow_library`).
+    |> Map.merge(Map.new(Argus.Raises.calls(:term_flow_library), &{&1, :none}))
   end
 
   # ── :lists: the fun before the list ─────────────────────────────────

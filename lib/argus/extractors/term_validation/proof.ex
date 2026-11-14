@@ -8,6 +8,10 @@ defmodule Argus.Extractors.TermValidation.Proof do
   @safe_types [:atom, :number, :integer, :float, :binary, :bitstring, :pid, :reference, nil]
   @max_paths 512
 
+  # The raises whose one argument is the reason (`raising_call`, the
+  # reader `term_validation`).
+  @raises Argus.Raises.calls(:term_validation)
+
   @spec proves?(map(), term(), MapSet.t()) :: boolean()
   def proves?(%{cfg: nil}, _, _), do: false
 
@@ -286,7 +290,7 @@ defmodule Argus.Extractors.TermValidation.Proof do
 
   defp allowed_call?(mfa, args, result, _st, _role) do
     match?({:verdict, _, _}, result) or
-      (mfa in [{:erlang, :throw, 1}, {:erlang, :error, 1}, {:erlang, :exit, 1}] and
+      (mfa in @raises and
          Enum.all?(args, &error_argument?/1))
   end
 
