@@ -647,6 +647,34 @@ defmodule Argus.Pipeline.EmitTest do
     end
   end
 
+  describe "instr_at facts" do
+    test "a call's place in its function, for each kind of call and nothing else" do
+      facts =
+        emit_func([
+          {:label, 1},
+          {:call, 1, {TestMod, :helper, 1}},
+          {:call_ext, 1, {:extfunc, :lists, :reverse, 1}},
+          {:bif, :self, :nofail, [], {:x, 0}},
+          {:gc_bif, :length, {:f, 0}, 1, [{:x, 0}], {:x, 0}},
+          {:call_fun, 1},
+          {:call_ext_only, 1, {:extfunc, :lists, :reverse, 1}}
+        ])
+
+      called =
+        for relation <- [:local_call, :remote_call, :bif_call],
+            [id | _] <- Map.get(facts, relation, []),
+            do: id
+
+      assert Enum.sort(for [id, _func, _index] <- facts[:instr_at], do: id) == Enum.sort(called)
+
+      for [id, func, index] <- facts[:instr_at] do
+        assert id == Argus.InstrId.mint(func, String.to_integer(index))
+      end
+
+      assert Enum.sort(for [_id, _func, index] <- facts[:instr_at], do: index) == ~w(1 2 3 4 6)
+    end
+  end
+
   describe "line_info facts" do
     test "resolves the Line-chunk reference to a real source line" do
       facts = emit_func([{:line, 2}], line_table: %{1 => 10, 2 => 42})

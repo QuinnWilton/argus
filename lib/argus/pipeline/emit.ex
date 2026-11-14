@@ -280,14 +280,17 @@ defmodule Argus.Pipeline.Emit do
       else: facts |> emit_def_use(id, instr) |> emit_control(id, instr)
   end
 
-  defp emit_instruction_fact(facts, id, func_id, _idx, instr, line, :extracted) do
+  defp emit_instruction_fact(facts, id, func_id, idx, instr, line, :extracted) do
     facts = emit_line_info(facts, id, line)
 
     if marker?(instr) do
       facts
     else
       log_unknown(instr)
-      emit_specific(facts, id, func_id, instr)
+
+      facts
+      |> emit_instr_at(id, func_id, idx, instr)
+      |> emit_specific(id, func_id, instr)
     end
   end
 
@@ -302,10 +305,32 @@ defmodule Argus.Pipeline.Emit do
     else
       facts
       |> emit_def_use(id, instr)
+      |> emit_instr_at(id, func_id, idx, instr)
       |> emit_specific(id, func_id, instr)
       |> emit_control(id, instr)
     end
   end
+
+  # Where a call stands in its function, for the rules that order sites:
+  # an ID is opaque to them. Calls only: they are a tenth of a large
+  # project's instructions, and every site a rule orders is one.
+  defp emit_instr_at(facts, id, func_id, idx, instr) do
+    if call?(instr),
+      do: add_fact(facts, :instr_at, [id, func_id, to_string(idx)]),
+      else: facts
+  end
+
+  # The instructions `local_call`, `remote_call` and `bif_call` are
+  # written for (`emit_specific/4`).
+  defp call?({:call, _arity, _target}), do: true
+  defp call?({:call_only, _arity, _target}), do: true
+  defp call?({:call_last, _arity, _target, _dealloc}), do: true
+  defp call?({:call_ext, _arity, {:extfunc, _mod, _func, _}}), do: true
+  defp call?({:call_ext_only, _arity, {:extfunc, _mod, _func, _}}), do: true
+  defp call?({:call_ext_last, _arity, {:extfunc, _mod, _func, _}, _dealloc}), do: true
+  defp call?({:bif, _func, _fail, _args, _dst}), do: true
+  defp call?({:gc_bif, _func, _fail, _live, _args, _dst}), do: true
+  defp call?(_instr), do: false
 
   defp marker?({:line, _marker}), do: true
   defp marker?({:debug_line, _kind, _ref, _index, _live}), do: true

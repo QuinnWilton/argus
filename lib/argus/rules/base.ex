@@ -110,6 +110,13 @@ defmodule Argus.Rules.Base do
   relation function_entry(func: func_id, entry: label), mode: :mutable
   input function_entry
 
+  @doc """
+  Where a call instruction stands in its function: a row for each instruction `local_call`, `remote_call` or `bif_call` names. An instruction's ID is opaque, so a rule that orders two sites of one function compares their `index`.
+
+  """
+  relation instr_at(id: instr_id, func: func_id, index: number), mode: :mutable
+  input instr_at
+
   @doc "Every instruction in every function."
   relation instruction(id: instr_id, func: func_id, idx: number, op: symbol), mode: :mutable
   input instruction

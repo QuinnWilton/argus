@@ -5,6 +5,10 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- New fact relation `instr_at(id, func, index)`: where each call instruction
+  (each `local_call`, `remote_call` and `bif_call`) stands in its function.
+  A rule that orders two sites of one function compares their `index`.
+
 - A relation can be declared demanded: `relation site_request(func: func_id,
   site: instr_id), demand: site_demand(func)` derives `site_request` only for
   the functions `site_demand` holds (`Herbrand.IR.Relation`'s `demand`). It

@@ -415,6 +415,20 @@ defmodule Argus.Schema.Bytecode do
         doc: "Start of binary matching."
       },
       %{
+        name: :instr_at,
+        layer: 1,
+        fields: [
+          {:id, :instr_id, "instruction ID"},
+          {:func, :func_id, "containing function ID"},
+          {:index, :number, "the instruction's place in its function, from 0"}
+        ],
+        doc: """
+        Where a call instruction stands in its function: a row for each instruction \
+        `local_call`, `remote_call` or `bif_call` names. An instruction's ID is opaque, \
+        so a rule that orders two sites of one function compares their `index`.
+        """
+      },
+      %{
         name: :line_info,
         layer: 1,
         fields: [
