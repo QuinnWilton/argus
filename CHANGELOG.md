@@ -40,6 +40,25 @@ which a change appeared; older names and APIs may have changed since then.
   output, and a value that can share an id with another. A type with a
   `limit:`, a list, and a term whose variables only a lattice relation or one
   with a preference binds are built where their rule derives, as before.
+- **Herbrand: a program can take its given values as checked.** `given:
+  :checked` among the constructor pass's options
+  (`t:Herbrand.Values.given_option/0`; `Herbrand.Pass.lower/3`,
+  `Herbrand.FlowLog.prepare/2`'s `values:`) says that whoever gives the
+  program its values answers for two of them under one id. The lowered program
+  then reads a constructor's given rows only where it needs the rows (it
+  builds values of that constructor, takes one apart, writes one out, or
+  counts them) and holds to one row for each id only the constructors it
+  builds values of; one that builds none has no `herbrand__collision` output
+  (`Herbrand.Values.Boundary`'s `collision` is `nil`, its new `checked` is
+  `true`, and `given` names only the inputs that are read).
+  `Herbrand.Values.encode/2` checks every value it encodes for such a program
+  and answers `{:collision, type}` itself, as `Herbrand.FlowLog.inputs/2` then
+  does; `Herbrand.Values.collided/1` is the same check over given rows written
+  another way. The default, `given: :unchecked`, is the lowering as it was.
+  The argument that no collision goes unanswered is in
+  `docs/herbrand/semantics.md` ("Who answers for given values"), and
+  `Herbrand.ValuesGivenTest` holds generated programs to it at ids of a few
+  bits: an answer is the definition's rows or a collision.
 - Union values can travel from a producer through fact files and the stage
   graph. Nothing argus ships hands one: no relation of `Argus.Schema` has a
   column of a union type, and no fact, row or finding moved. The design is

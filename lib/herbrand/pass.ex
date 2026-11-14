@@ -207,12 +207,12 @@ defmodule Herbrand.Pass do
   A linked program comes back linked, each statement with the origin of
   the statement it was made from.
 
-  `opts` are the constructor pass's
-  (`t:Herbrand.Values.id_option/0`), and the pass's alone.
+  `opts` are the constructor pass's (`t:Herbrand.Values.id_option/0`,
+  `t:Herbrand.Values.given_option/0`), and the pass's alone.
   """
-  @spec lower(IR.Program.t(), engine() | [feature()], [Herbrand.Values.id_option()]) ::
+  @spec lower(IR.Program.t(), engine() | [feature()], [Constructors.option()]) ::
           IR.Program.t()
-  @spec lower(Linked.t(), engine() | [feature()], [Herbrand.Values.id_option()]) :: Linked.t()
+  @spec lower(Linked.t(), engine() | [feature()], [Constructors.option()]) :: Linked.t()
   def lower(program, engine, opts \\ [])
 
   def lower(program, engine, opts) when is_atom(engine),
@@ -265,7 +265,7 @@ defmodule Herbrand.Pass do
 
   `engine` and `opts` are those the program was lowered with (`lower/3`).
   """
-  @spec refusal(IR.Program.t(), String.t(), engine() | [feature()], [Herbrand.Values.id_option()]) ::
+  @spec refusal(IR.Program.t(), String.t(), engine() | [feature()], [Constructors.option()]) ::
           {:limit, String.t()} | {:bound, String.t()}
   def refusal(program, relation, engine \\ :flowlog, opts \\ [])
 
@@ -298,7 +298,7 @@ defmodule Herbrand.Pass do
 
   `engine` and `opts` are those the program was lowered with (`lower/3`).
   """
-  @spec boundary(IR.Program.t(), engine() | [feature()], [Herbrand.Values.id_option()]) ::
+  @spec boundary(IR.Program.t(), engine() | [feature()], [Constructors.option()]) ::
           Herbrand.Values.Boundary.t() | nil
   def boundary(program, engine \\ :flowlog, opts \\ [])
 

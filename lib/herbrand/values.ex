@@ -35,7 +35,9 @@ defmodule Herbrand.Values.Boundary do
       holds every row of it (`nil` for one that no rule and no fact
       builds);
     * `collision` — the lowered output that holds the name of a type in
-      which two values were given one id;
+      which two values were given one id, or `nil` for a program that
+      holds no constructor's rows to one for each id itself (it builds
+      no value, and its given ones are checked ahead of it);
     * `bound` — the lowered output that holds the name of a list type a
       rule would have built a list of past its `max:`, or `nil` when the
       program builds no list of a bounded type;
@@ -49,6 +51,11 @@ defmodule Herbrand.Values.Boundary do
     * `salt`, `bits` — how the lowered program computes ids
       (`t:Herbrand.Values.id_option/0`), which is how a given value's id
       is computed too;
+    * `checked` — whether the program was lowered to take its given
+      values as checked (`t:Herbrand.Values.given_option/0`): `given`
+      then names only the constructors whose rows the solve reads, and
+      whoever gives the rows answers for two given values under one id
+      (`Herbrand.Values.encode/2` does);
     * `schema` — the program's types.
 
   ## Stability
@@ -68,7 +75,8 @@ defmodule Herbrand.Values.Boundary do
     inputs: %{},
     given: %{},
     salt: 0,
-    bits: 64
+    bits: 64,
+    checked: false
   ]
 
   @type t :: %__MODULE__{
@@ -84,7 +92,8 @@ defmodule Herbrand.Values.Boundary do
             ]
           },
           collision: String.t() | nil,
-          bound: String.t() | nil
+          bound: String.t() | nil,
+          checked: boolean()
         }
 end
 
@@ -181,6 +190,8 @@ defmodule Herbrand.Values do
   alias Herbrand.Values.Schema
   alias Herbrand.Values.Type
 
+  @cell Schema.cell()
+
   @typedoc "A value as Elixir holds it (see the module's documentation)."
   @type value :: integer() | String.t() | boolean() | tuple() | [value()]
 
@@ -194,6 +205,25 @@ defmodule Herbrand.Values do
       a test of collisions needs and nothing else does.
   """
   @type id_option :: {:salt, non_neg_integer()} | {:bits, 1..64}
+
+  @typedoc """
+  Who answers for two *given* values under one id:
+
+    * `given: :unchecked` (the default) — the solve: it reads every
+      constructor's given rows and holds them, with the rows it builds,
+      to one row for each id;
+    * `given: :checked` — whoever gives the rows, ahead of the solve.
+      The lowered program then reads a constructor's given rows only
+      where it needs the rows themselves, and holds to one row for each
+      id only the constructors it builds values of
+      (`Herbrand.Pass.Constructors`, "Given values checked ahead of the
+      solve"). `encode/2` checks the values it encodes for such a
+      program and answers `{:collision, type}` itself. A caller that
+      writes the given rows another way checks them with `collided/2`,
+      or hands on rows that a solve has held to one for each id (a
+      solve of a program that had them all and answered no collision).
+  """
+  @type given_option :: {:given, :checked | :unchecked}
 
   # ---------------------------------------------------------------------------
   # FlowLog's hash
@@ -687,7 +717,11 @@ defmodule Herbrand.Values do
 
   Two given values that share an id are two rows here, as they are two
   rows a solve builds, and the solve answers the collision
-  (`decode/2`). Answers `{:bound, type}` for a list longer than its
+  (`decode/2`). For a program lowered to take its given values as
+  checked (`t:given_option/0`) the solve does not look, so the answer
+  is given here: `{:collision, type}` when two values the inputs hold,
+  at any depth, share an id, whether or not the solve reads their
+  constructor's rows. Answers `{:bound, type}` for a list longer than its
   type's `max:`, which is the solve's answer for such inputs: no id
   says such a list's length. A type's `limit:` is left to the solve,
   which counts given values with built ones.
@@ -702,7 +736,7 @@ defmodule Herbrand.Values do
   type.
   """
   @spec encode(%{String.t() => [[value()]]}, Boundary.t(), memo: boolean()) ::
-          {:ok, %{String.t() => [[value()]]}} | {:bound, String.t()}
+          {:ok, %{String.t() => [[value()]]}} | {:bound, String.t()} | {:collision, String.t()}
   def encode(rows, %Boundary{} = boundary, opts \\ []) when is_map(rows) and is_list(opts) do
     context = %{schema: boundary.schema, salt: boundary.salt, bits: boundary.bits}
 
@@ -728,16 +762,54 @@ defmodule Herbrand.Values do
         end
       end)
 
-    {:ok,
-     Enum.reduce(given.rows, encoded, fn {constructor, held}, encoded ->
-       Map.put(
-         encoded,
-         Map.fetch!(boundary.given, constructor),
-         held |> Map.keys() |> Enum.sort()
-       )
-     end)}
+    collided = if boundary.checked, do: collided(given.rows), else: :ok
+
+    with :ok <- collided do
+      # A constructor whose rows the solve does not read has no input.
+      {:ok,
+       for {constructor, held} <- given.rows,
+           relation = Map.get(boundary.given, constructor),
+           relation != nil,
+           reduce: encoded do
+         encoded -> Map.put(encoded, relation, held |> Map.keys() |> Enum.sort())
+       end}
+    end
   catch
     {:herbrand_bound, type} -> {:bound, type}
+  end
+
+  @doc """
+  Whether given rows hold two values of one type under one id: `:ok`, or
+  `{:collision, type}` for the first such type by name. `rows` holds
+  each constructor's given rows (the id, then its columns), by
+  constructor: every one the giver holds, not only those a program
+  reads. Two rows of one constructor under one id are two values, and
+  so is a list's cell under the empty list's id, 0.
+
+  What a caller that gives a program lowered with `given: :checked` its
+  rows runs over them, where `encode/2` did not make them
+  (`t:given_option/0`).
+  """
+  @spec collided(%{Schema.constructor() => [[value()]] | %{[value()] => true}}) ::
+          :ok | {:collision, String.t()}
+  def collided(rows) when is_map(rows) do
+    rows
+    |> Enum.sort_by(fn {constructor, _rows} -> {constructor.type, constructor.name} end)
+    |> Enum.find_value(:ok, fn {constructor, rows} ->
+      rows = if is_map(rows), do: Map.keys(rows), else: rows
+
+      shared? =
+        Enum.reduce_while(rows, %{}, fn [id | _columns] = row, seen ->
+          case seen do
+            %{^id => ^row} -> {:cont, seen}
+            %{^id => _other} -> {:halt, true}
+            _new when id == 0 and constructor.name == @cell -> {:halt, true}
+            _new -> {:cont, Map.put(seen, id, row)}
+          end
+        end)
+
+      if shared? == true, do: {:collision, constructor.type}
+    end)
   end
 
   # A row with each value in a column of a union or list type as its id.

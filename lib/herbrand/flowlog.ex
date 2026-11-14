@@ -34,7 +34,7 @@ defmodule Herbrand.FlowLog.Prepared do
           lowered: IR.Program.t(),
           outputs: [String.t()],
           boundary: Boundary.t() | nil,
-          values: [Values.id_option()]
+          values: [Values.id_option() | Values.given_option()]
         }
 end
 
@@ -123,9 +123,11 @@ defmodule Herbrand.FlowLog do
   Options of `prepare/2`:
 
     * `:values` — how union values and lists are lowered to ids
-      (`t:Herbrand.Values.id_option/0`).
+      (`t:Herbrand.Values.id_option/0`), and whether the values the
+      inputs give are checked ahead of the solve
+      (`t:Herbrand.Values.given_option/0`).
   """
-  @type option :: {:values, [Values.id_option()]}
+  @type option :: {:values, [Values.id_option() | Values.given_option()]}
 
   @doc """
   Lowers a whole program for FlowLog and writes its text and manifest.
@@ -188,10 +190,14 @@ defmodule Herbrand.FlowLog do
   output depends on are left out, since no engine reads them.
 
   Answers `{:bound, type}` for a given list longer than its type's
-  `max:`, which is the solve's answer for such inputs. Raises
-  `ArgumentError` for a term that is no value of its column's type.
+  `max:`, which is the solve's answer for such inputs, and, for a
+  program prepared with `given: :checked`, `{:collision, type}` for two
+  given values under one id, which is the solve's answer too
+  (`Herbrand.Values.encode/2`). Raises `ArgumentError` for a term that
+  is no value of its column's type.
   """
-  @spec inputs(Prepared.t(), Reference.rows()) :: {:ok, files()} | {:bound, String.t()}
+  @spec inputs(Prepared.t(), Reference.rows()) ::
+          {:ok, files()} | {:bound, String.t()} | {:collision, String.t()}
   def inputs(%Prepared{manifest: manifest, boundary: boundary}, rows) when is_map(rows) do
     with {:ok, rows} <- given(rows, boundary) do
       by_key = Map.new(rows, fn {name, rows} -> {String.downcase(name), rows} end)

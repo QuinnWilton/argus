@@ -712,6 +712,38 @@ sixteen with 2⁻⁶⁰. A list of a type that bounds its length gives eight of 
 id's bits to its length: two given lists of one length share an id with a
 probability of 2⁻⁵⁶, and lists of two lengths never do.
 
+**Who answers for given values.** By default the solve does: it reads the
+rows of every constructor its inputs' values may be of, and holds them, with
+the rows it builds, to one row for each id. A program may instead be lowered
+to take its given values as checked (`given: :checked`,
+`t:Herbrand.Values.given_option/0`), and then whoever gives the rows answers
+for two given values under one id, ahead of the solve
+(`Herbrand.Values.encode/2` does, and answers `collision` itself). The
+answers are the same; what changes is what the solve reads. Every value a
+solve holds is one it was given or one it builds. The given ones share no id
+among themselves: they were checked. Two values of two constructors share
+none: an id says its constructor. What is left is a value the solve builds
+under the id of another of its constructor, built or given, and the solve
+finds that by holding each constructor it builds values of to one row for each
+id, the given rows of that constructor among them. So no two values the solve
+holds share an id unless it says so, and it reads a constructor's given rows
+only where it needs the rows themselves: the program builds values of that
+constructor, a rule takes one apart and reads a field, an output may hold one
+(its rows are how the answer is read back, and what a later program is
+handed), or its type limits its values (they are counted). A program that
+only carries a value from an input to its own relations, compares it, or asks
+which constructor it is of reads no constructor's rows, and checks nothing.
+
+Rows handed from one solve to another stay checked without being checked
+again. A solve that answered no collision held the values it built apart
+from each other and from every given value of their constructors, so the
+rows it hands on, put with the checked rows it was given, are checked rows.
+What that argument needs is that a program which builds a constructor's
+values was given every row of that constructor that a later reader will be
+given beside its own: a host that hands rows on from several programs gives
+each of them the rows the ones before it handed on, or checks the union
+itself (`Herbrand.Values.collided/1`).
+
 <a id="hash.id"></a>`hash(v1, ..., vn)` is the 64-bit id that such an engine computes: the first
 eight bytes, read as one big-endian number, of the SHA-256 digest of the
 values' encodings laid end to end. An integer of any width encodes as the

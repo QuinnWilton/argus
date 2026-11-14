@@ -154,6 +154,12 @@ defmodule Herbrand.Pass.Constructors do
   # another salt. A term that is only compared is never built, and is not
   # checked.
   #
+  # Lowered with `given: :checked` a program leaves two given values
+  # under one id to whoever gives them, reads a constructor's given rows
+  # only where it needs the rows, and holds to one row for each id only
+  # the constructors it builds values of (`needed/6`). One that builds
+  # none has no collision output.
+  #
   # ## Bounds
   #
   # A list type's `max:` and a type's `limit:` make a solve answer that a
@@ -236,8 +242,12 @@ defmodule Herbrand.Pass.Constructors do
   @collision "herbrand__collision"
   @bound "herbrand__bound"
 
-  @typedoc "Options: how ids are computed (`t:Herbrand.Values.id_option/0`)."
-  @type option :: Values.id_option()
+  @typedoc """
+  Options: how ids are computed (`t:Herbrand.Values.id_option/0`), and
+  whether the values a solve is given are checked before it
+  (`t:Herbrand.Values.given_option/0`).
+  """
+  @type option :: Values.id_option() | Values.given_option()
 
   @impl true
   def feature, do: :constructors
@@ -331,8 +341,9 @@ defmodule Herbrand.Pass.Constructors do
              %{constructor: constructor, relation: final(plan, constructor)}
            end}
         end),
-      collision: if(plan.builders == %{}, do: nil, else: @collision),
-      bound: if(reached?(plan), do: @bound)
+      collision: if(collisions(plan, %{}) == [], do: nil, else: @collision),
+      bound: if(reached?(plan), do: @bound),
+      checked: plan.checked?
     }
   end
 
@@ -362,6 +373,18 @@ defmodule Herbrand.Pass.Constructors do
           constructor <- Schema.constructors(schema, reached),
           uniq: true,
           do: constructor
+
+    checked? =
+      case Keyword.get(opts, :given, :unchecked) do
+        :checked ->
+          true
+
+        :unchecked ->
+          false
+
+        other ->
+          raise ArgumentError, "`given:` is `:checked` or `:unchecked`, not #{inspect(other)}"
+      end
 
     ctx = %{
       schema: schema,
@@ -405,6 +428,14 @@ defmodule Herbrand.Pass.Constructors do
         acc -> Map.update(acc, constructor, [0], &[0 | &1])
       end
 
+    # The constructors the program's own rules and facts build.
+    made = Map.new(builders, fn {constructor, _levels} -> {constructor, true} end)
+
+    # Given values that were checked ahead of the solve hold no two
+    # under one id, so the solve reads a constructor's given rows only
+    # where it needs the rows themselves (`needed/6`).
+    given = if checked?, do: needed(given, made, lowered, flat, relations, schema), else: given
+
     # A given row is a row of level 0, as a fact's is.
     builders =
       Enum.reduce(given, builders, fn constructor, acc ->
@@ -442,8 +473,67 @@ defmodule Herbrand.Pass.Constructors do
       lowered: lowered,
       joined: joined,
       counted: counted,
-      builders: builders
+      builders: builders,
+      checked?: checked?,
+      # The constructors whose rows are held to one row for each id by
+      # the solve: all it holds, or, with its given rows checked ahead
+      # of it, those it builds itself.
+      collide: if(checked?, do: made, else: Map.new(builders, fn {c, _} -> {c, true} end))
     }
+  end
+
+  # ---------------------------------------------------------------------------
+  # Given values checked ahead of the solve
+  # ---------------------------------------------------------------------------
+
+  # Lowered with `given: :checked`, a program takes it that the rows it
+  # is given hold no two values of one type under one id: whoever gives
+  # them has checked (`Herbrand.Values.encode/2` does, and answers the
+  # collision itself). What that leaves the solve to do is less.
+  #
+  # Every value a solve holds is one it was given or one it builds, and
+  # two values under one id are confused wherever ids are compared: in
+  # a join of two relations on a value, as in a constructor's rows. So
+  # what must hold is that no two values the solve holds share an id,
+  # or that the solve says so. Pair by pair:
+  #
+  #   * two given values share none: they were checked;
+  #   * two values of two constructors of a type share none: an id says
+  #     its constructor (`Herbrand.Values.identify/3`);
+  #   * a built value and another of its constructor, built or given:
+  #     the collision rule over the constructor's relation, which holds
+  #     the given rows and the built ones alike, finds the two rows.
+  #
+  # The last needs the given rows of every constructor the program
+  # builds a value of, and of no other. So a constructor's given rows
+  # are read only where the solve needs the rows themselves: the
+  # program builds values of it, a rule takes a value of it apart and
+  # reads a field, an output's column may hold one (the answer is read
+  # back through them, and a later program is handed them), or its type
+  # limits its values (they are counted). A value the program only
+  # carries from an input to a relation of its own is never looked up,
+  # and its constructor's rows are not read at all.
+  defp needed(given, made, lowered, flat, relations, schema) do
+    read =
+      for {_index, statements} <- lowered,
+          {:rule, _at, %IR.Rule{body: body}} <- statements,
+          %IR.Atom{relation: {how, constructor}} when how in [:read, :built] <- atoms(body),
+          into: %{},
+          do: {constructor, true}
+
+    written =
+      for %IR.Output{relation: name} <- flat.statements,
+          %IR.Relation{fields: fields} <- [relations[key(name)]],
+          %IR.Field{type: type} <- fields,
+          reached <- Schema.reached(schema, plain(type)),
+          constructor <- Schema.constructors(schema, reached),
+          into: %{},
+          do: {constructor, true}
+
+    Enum.filter(given, fn constructor ->
+      is_map_key(read, constructor) or is_map_key(written, constructor) or
+        is_map_key(made, constructor) or Schema.limit(schema, constructor.type) != nil
+    end)
   end
 
   # Whether anything derives the output of bounds reached.
@@ -2596,8 +2686,10 @@ defmodule Herbrand.Pass.Constructors do
   # Two values of one type under one id: two rows of a constructor with
   # one id and a field that differs, or a list's cell under the empty
   # list's id. Rows of two constructors never share one.
-  defp collisions(plan, _declared) when map_size(plan.builders) == 0, do: []
-
+  # `plan.collide` holds the constructors whose rows the solve itself
+  # holds to one for each id: every one it has rows of, or, where its
+  # given rows were checked ahead of it (`needed/6`), those it builds.
+  # A program with none has no collision output.
   defp collisions(plan, declared) do
     schema = plan.schema
     types = plan.builders |> Map.keys() |> Enum.map(& &1.type) |> usort()
@@ -2605,25 +2697,30 @@ defmodule Herbrand.Pass.Constructors do
 
     rules =
       for type <- types,
-          index = Map.fetch!(declared, type),
+          index = Map.get(declared, type, 0),
           built = Enum.filter(Schema.constructors(schema, type), &is_map_key(plan.builders, &1)),
+          held = Enum.filter(built, &is_map_key(plan.collide, &1)),
           statement <-
-            collisions(type, built, found.(type), schema, Schema.limit(schema, type) != nil) do
+            collisions(type, built, held, found.(type), schema, Schema.limit(schema, type) != nil) do
         {statement, index}
       end
 
-    last = declared |> Map.values() |> Enum.max()
+    last = declared |> Map.values() |> Enum.max(fn -> 0 end)
 
-    [
-      {%IR.Relation{name: @collision, fields: [%IR.Field{name: "type", type: :symbol}]}, last},
-      {%IR.Output{relation: @collision}, last}
-      | rules
-    ]
+    if Enum.any?(rules, &match?({%IR.Rule{heads: [%IR.Atom{relation: @collision}]}, _}, &1)) do
+      [
+        {%IR.Relation{name: @collision, fields: [%IR.Field{name: "type", type: :symbol}]}, last},
+        {%IR.Output{relation: @collision}, last}
+        | rules
+      ]
+    else
+      []
+    end
   end
 
-  defp collisions(type, built, found, schema, counted?) do
+  defp collisions(type, built, held, found, schema, counted?) do
     within =
-      for constructor <- built,
+      for constructor <- held,
           columns = Schema.columns(schema, constructor),
           at <- 0..(length(columns) - 1)//1 do
         row = fn name ->
@@ -2645,7 +2742,7 @@ defmodule Herbrand.Pass.Constructors do
       end
 
     empty =
-      for %{name: name} = cell <- built, name == Schema.cell() do
+      for %{name: name} = cell <- held, name == Schema.cell() do
         columns = for _column <- Schema.columns(schema, cell), do: %IR.Wildcard{}
 
         %IR.Rule{

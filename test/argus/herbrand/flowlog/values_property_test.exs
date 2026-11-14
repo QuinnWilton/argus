@@ -4,7 +4,9 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
   (`Herbrand.Test.GenerateValues`) after `Herbrand.Pass.Constructors`,
   given its inputs as ids and constructor rows and its ids read back,
   held to the reference engine, which evaluates values from their
-  definition.
+  definition; and the same with ids of a few bits in a program lowered
+  to take its given values as checked, where an answer is the
+  definition's or a collision.
 
   What needs no engine of these programs is held in `Herbrand.ValuesPropertyTest`.
   """
@@ -35,6 +37,35 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
 
       assert reference == flowlog,
              """
+             #{Property.show(program, :values)}
+             inputs: #{inspect(inputs, limit: :infinity)}
+             reference: #{inspect(reference, limit: :infinity)}
+             flowlog: #{inspect(flowlog, limit: :infinity)}
+             """
+    end
+  end
+
+  # Ids of a few bits, so that values share them all the time, in a
+  # program lowered to take its given values as checked
+  # (`t:Herbrand.Values.given_option/0`): the encoding answers for the
+  # given values and the engine for the ones it builds, and between
+  # them no rows are answered that the definition does not give.
+  @tag :flowlog
+  @tag timeout: @flowlog_timeout
+  property "FlowLog answers a checked program's rows or a collision, and never other rows" do
+    check all(
+            %{program: program, inputs: inputs} <- GenerateValues.program(),
+            bits <- StreamData.member_of([2, 5, 64]),
+            max_runs: Property.runs(40)
+          ) do
+      reference = Answers.reference(program, inputs, check: false)
+
+      flowlog =
+        Engines.flowlog(program, inputs, timeout: 30_000, values: [given: :checked, bits: bits])
+
+      assert flowlog == reference or (bits < 64 and match?({:collision, _type}, flowlog)),
+             """
+             bits: #{bits}
              #{Property.show(program, :values)}
              inputs: #{inspect(inputs, limit: :infinity)}
              reference: #{inspect(reference, limit: :infinity)}

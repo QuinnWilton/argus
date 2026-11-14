@@ -1,0 +1,399 @@
+defmodule Herbrand.ValuesGivenTest do
+  @moduledoc """
+  A program lowered to take its given values as checked
+  (`given: :checked`, `t:Herbrand.Values.given_option/0`): what it still
+  reads and checks, who answers for a collision among the given values,
+  and that between `Herbrand.Values.encode/2` and the solve no collision
+  goes unanswered. The last is held on generated programs with ids of a
+  few bits, where values share ids all the time: an answer is the
+  definition's rows or a collision, and never other rows.
+  """
+
+  use ExUnit.Case, async: true
+  use ExUnitProperties
+
+  alias Herbrand.IR
+  alias Herbrand.Link
+  alias Herbrand.Test.Answers
+  alias Herbrand.Test.GenerateValues
+  alias Herbrand.Test.Property
+  alias Herbrand.Values
+
+  defmodule Types do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type where :: at(site: symbol) | nowhere() | never(why: symbol)
+
+    relation held(func: symbol, where: where), mode: :mutable
+    input held
+    relation seen(func: symbol, site: symbol), mode: :mutable
+    input seen
+  end
+
+  defmodule Carries do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Types
+
+    relation carried(func: symbol, where: where)
+    rule carried(f, w), do: held(f, w)
+
+    # Joined on the value alone: two values under one id would be one.
+    relation same(a: symbol, b: symbol)
+    output same
+
+    rule same(a, b) do
+      carried(a, w)
+      carried(b, w)
+      a < b
+    end
+  end
+
+  defmodule Tests do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Types
+
+    relation placed(func: symbol)
+    output placed
+
+    rule placed(f) do
+      held(f, w)
+      w != {:nowhere}
+    end
+
+    relation never(func: symbol)
+    output never
+    rule never(f), do: held(f, {:never, _})
+  end
+
+  defmodule Reads do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Types
+
+    relation site(func: symbol, site: symbol)
+    output site
+    rule site(f, s), do: held(f, {:at, s})
+  end
+
+  defmodule Builds do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Types
+
+    relation made(func: symbol, where: where)
+    rule made(f, {:at, s}), do: seen(f, s)
+
+    relation both(func: symbol)
+    output both
+
+    rule both(f) do
+      made(f, w)
+      held(_, w)
+    end
+  end
+
+  defmodule Writes do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Types
+
+    relation out(func: symbol, where: where)
+    output out
+    rule out(f, w), do: held(f, w)
+  end
+
+  defmodule Counts do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type mark :: red(n: number) | blue(), limit: 5
+
+    relation held(func: symbol, mark: mark), mode: :mutable
+    input held
+    relation same(a: symbol, b: symbol)
+    output same
+
+    rule same(a, b) do
+      held(a, m)
+      held(b, m)
+      a < b
+    end
+  end
+
+  defp lowered(module, values) do
+    {:ok, lowered, boundary} = Answers.lowered(Link.link!(module), values)
+    {lowered, boundary}
+  end
+
+  defp inputs(%IR.Program{statements: statements}),
+    do: Enum.sort(for %IR.Input{relation: name} <- statements, do: name)
+
+  defp given_inputs(lowered),
+    do: Enum.filter(inputs(lowered), &String.ends_with?(&1, "__given"))
+
+  defp collision_rules(%IR.Program{statements: statements}) do
+    for %IR.Rule{
+          heads: [%IR.Atom{relation: "herbrand__collision"}],
+          body: [%IR.Atom{relation: relation} | _]
+        } <- statements,
+        uniq: true,
+        do: relation
+  end
+
+  # The answer of the program lowered with `values`, its lowered form
+  # solved by the reference engine: the inputs encoded, which may answer
+  # for them, then the solve's.
+  defp answer(program, inputs, values) do
+    {:ok, lowered, boundary} = Answers.lowered(program, values)
+
+    with {:ok, given} <- Answers.given(inputs, boundary) do
+      lowered
+      |> Answers.reference(given, check: false)
+      |> Answers.decoded(boundary)
+      |> Answers.written(program, values)
+    end
+  end
+
+  # The least salt at which `collide` share an id at `bits` bits and no
+  # two of `apart` do.
+  defp salt(program, type, bits, collide, apart) do
+    id = fn value, salt ->
+      Values.id(value, Values.type(program, type, salt: salt, bits: bits))
+    end
+
+    Enum.find(0..10_000, fn salt ->
+      [one, other] = Enum.map(collide, &id.(&1, salt))
+      held = Enum.map(apart, &id.(&1, salt))
+      one == other and length(Enum.uniq(held)) == length(held)
+    end)
+  end
+
+  describe "unchecked, as before" do
+    test "a program reads every constructor's given rows and holds each to one row for each id" do
+      {lowered, boundary} = lowered(Carries, [])
+
+      assert given_inputs(lowered) ==
+               ~w[where__at__given where__never__given where__nowhere__given]
+
+      assert collision_rules(lowered) == ~w[where__at where__never]
+      assert boundary.collision == "herbrand__collision"
+      refute boundary.checked
+    end
+  end
+
+  describe "checked" do
+    test "a program that only carries values reads no constructor's rows and checks nothing" do
+      {lowered, boundary} = lowered(Carries, given: :checked)
+
+      assert given_inputs(lowered) == []
+      assert collision_rules(lowered) == []
+      assert boundary.given == %{}
+      assert boundary.collision == nil
+      assert boundary.checked
+
+      refute Enum.any?(lowered.statements, &match?(%IR.Relation{name: "where__" <> _}, &1))
+      refute Enum.any?(lowered.statements, &match?(%IR.Output{relation: "herbrand__" <> _}, &1))
+    end
+
+    test "a test of a value's constructor reads none either: the id answers it" do
+      {lowered, boundary} = lowered(Tests, given: :checked)
+
+      assert given_inputs(lowered) == []
+      assert boundary.collision == nil
+    end
+
+    test "a rule that takes a value apart reads that constructor's rows, and no other's" do
+      {lowered, boundary} = lowered(Reads, given: :checked)
+
+      assert given_inputs(lowered) == ["where__at__given"]
+      assert Map.values(boundary.given) == ["where__at__given"]
+      # Its rows are given ones alone, and they were checked.
+      assert collision_rules(lowered) == []
+      assert boundary.collision == nil
+    end
+
+    test "a program that builds a constructor's values holds them against the given ones" do
+      {lowered, boundary} = lowered(Builds, given: :checked)
+
+      assert given_inputs(lowered) == ["where__at__given"]
+      assert collision_rules(lowered) == ["where__at"]
+      assert boundary.collision == "herbrand__collision"
+    end
+
+    test "an output's values are written back through every constructor's rows" do
+      {lowered, boundary} = lowered(Writes, given: :checked)
+
+      assert given_inputs(lowered) ==
+               ~w[where__at__given where__never__given where__nowhere__given]
+
+      assert collision_rules(lowered) == []
+
+      assert Enum.sort(for %{relation: relation} <- boundary.constructors["where"], do: relation) ==
+               ~w[where__at where__never where__nowhere]
+    end
+
+    test "a type that limits its values has them all read, to count them" do
+      {lowered, boundary} = lowered(Counts, given: :checked)
+
+      assert given_inputs(lowered) == ~w[mark__blue__given mark__red__given]
+      assert Enum.any?(lowered.statements, &match?(%IR.Limit{relation: "mark__ids"}, &1))
+      assert boundary.collision == "herbrand__collision"
+    end
+
+    test "refuses another word for `given:`" do
+      assert_raise ArgumentError, ~r/`given:` is `:checked` or `:unchecked`/, fn ->
+        Herbrand.Pass.lower(Link.link!(Carries), :flowlog, given: :maybe)
+      end
+    end
+  end
+
+  describe "two given values under one id" do
+    setup do
+      program = Link.link!(Carries)
+      values = [{:at, "s1"}, {:at, "s2"}]
+      salt = salt(program, "where", 1, values, [{:at, "s1"}, {:never, "x"}])
+
+      inputs = %{
+        "held" => [["f", {:at, "s1"}], ["g", {:at, "s2"}], ["h", {:never, "x"}]],
+        "seen" => []
+      }
+
+      %{program: program, inputs: inputs, values: [bits: 1, salt: salt]}
+    end
+
+    test "are the solve's to answer for where the program is unchecked", ctx do
+      {:ok, _lowered, boundary} = Answers.lowered(ctx.program, ctx.values)
+
+      # The encoding hands both rows on, and the solve finds them.
+      assert {:ok, given} = Values.encode(ctx.inputs, boundary)
+      assert length(given["where__at__given"]) == 2
+      assert answer(ctx.program, ctx.inputs, ctx.values) == {:collision, "where"}
+    end
+
+    test "are the encoding's to answer for where the program is checked, though it reads neither",
+         ctx do
+      values = [given: :checked] ++ ctx.values
+      {:ok, lowered, boundary} = Answers.lowered(ctx.program, values)
+
+      assert given_inputs(lowered) == []
+      assert Values.encode(ctx.inputs, boundary) == {:collision, "where"}
+      assert answer(ctx.program, ctx.inputs, values) == {:collision, "where"}
+
+      # Were the rows given unchecked, the solve would join the two
+      # functions on one id and answer a row the definition has none of.
+      {:ok, unchecked} = Values.encode(ctx.inputs, %{boundary | checked: false})
+
+      assert {:ok, %{"same" => [["f", "g"]]}} =
+               Answers.reference(lowered, unchecked, check: false)
+
+      assert Answers.reference(ctx.program, ctx.inputs) == {:ok, %{"same" => []}}
+    end
+
+    test "are found by `collided/1` over rows written another way", ctx do
+      {:ok, _lowered, boundary} = Answers.lowered(ctx.program, ctx.values)
+      {:ok, given} = Values.encode(ctx.inputs, boundary)
+
+      rows =
+        Map.new(boundary.given, fn {constructor, relation} ->
+          {constructor, Map.get(given, relation, [])}
+        end)
+
+      assert Values.collided(rows) == {:collision, "where"}
+
+      apart = Map.new(rows, fn {constructor, rows} -> {constructor, Enum.take(rows, 1)} end)
+      assert Values.collided(apart) == :ok
+      # The same row twice is one value.
+      assert Values.collided(Map.new(apart, fn {c, rows} -> {c, rows ++ rows} end)) == :ok
+    end
+  end
+
+  describe "a built value under a given one's id" do
+    test "is the solve's to answer for, checked or not" do
+      program = Link.link!(Builds)
+      salt = salt(program, "where", 1, [{:at, "s1"}, {:at, "s2"}], [{:at, "s2"}, {:nowhere}])
+      inputs = %{"held" => [["g", {:at, "s2"}], ["h", {:nowhere}]], "seen" => [["f", "s1"]]}
+
+      # The definition: the built value is no value `held` holds.
+      assert Answers.reference(program, inputs) == {:ok, %{"both" => []}}
+
+      for given <- [:checked, :unchecked] do
+        values = [given: given, bits: 1, salt: salt]
+        {:ok, _lowered, boundary} = Answers.lowered(program, values)
+
+        # The given values alone share no id: the encoding has no answer.
+        assert {:ok, _given} = Values.encode(inputs, boundary)
+        assert answer(program, inputs, values) == {:collision, "where"}
+      end
+    end
+  end
+
+  describe "on generated programs" do
+    property "at 64 bits a checked program answers as the definition does" do
+      check all(
+              %{program: program, inputs: inputs} <- GenerateValues.program(),
+              max_runs: Property.runs(100)
+            ) do
+        direct = Answers.reference(program, inputs, check: false)
+
+        assert answer(program, inputs, given: :checked) == direct,
+               "#{Property.show(program, :values)}\ninputs: #{inspect(inputs, limit: :infinity)}"
+      end
+    end
+
+    property "at a few bits an answer is the definition's or a collision, checked or not" do
+      check all(
+              %{program: program, inputs: inputs} <- GenerateValues.program(),
+              bits <- StreamData.integer(1..6),
+              salt <- StreamData.integer(0..50),
+              max_runs: Property.runs(150)
+            ) do
+        direct = Answers.reference(program, inputs, check: false)
+
+        for given <- [:checked, :unchecked] do
+          lowered = answer(program, inputs, given: given, bits: bits, salt: salt)
+
+          assert match?({:collision, _type}, lowered) or lowered == direct,
+                 """
+                 given: #{given}, bits: #{bits}, salt: #{salt}
+                 #{Property.show(program, :values)}
+                 inputs: #{inspect(inputs, limit: :infinity)}
+                 definition: #{inspect(direct, limit: :infinity)}
+                 lowered: #{inspect(lowered, limit: :infinity)}
+                 """
+        end
+      end
+    end
+
+    test "collisions are forced, and found on both sides of the boundary" do
+      :rand.seed(:exsss, {7, 8, 9})
+      choices = fn -> for _ <- 1..500, do: :rand.uniform(256) - 1 end
+      made = for _ <- 1..200, do: GenerateValues.build(choices.())
+
+      outcomes =
+        for %{program: program, inputs: inputs} <- made do
+          values = [given: :checked, bits: 2]
+          {:ok, _lowered, boundary} = Answers.lowered(program, values)
+
+          case Answers.given(inputs, boundary) do
+            {:collision, _type} ->
+              :given
+
+            {:bound, _type} ->
+              :bound
+
+            {:ok, _rows} ->
+              if match?({:collision, _}, answer(program, inputs, values)), do: :built, else: :none
+          end
+        end
+
+      counts = Enum.frequencies(outcomes)
+      # Answered by the encoding, answered by the solve, and not at all.
+      assert Map.get(counts, :given, 0) > 20
+      assert Map.get(counts, :built, 0) > 5
+      assert Map.get(counts, :none, 0) > 5
+    end
+  end
+end
