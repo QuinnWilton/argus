@@ -311,6 +311,24 @@ which a change appeared; older names and APIs may have changed since then.
   a limited type's values into, and a relation's own `limit`, stop a solve
   before it can look for a collision (`docs/herbrand/semantics.md`, "Bounds").
   Found by `Herbrand.ValuesGivenTest`'s property at seed 22.
+- **Herbrand: a value is built ahead of its rule only for a constructor a
+  recursion takes apart.** Building a value once for each row of the atom
+  that binds it (above) keeps a constructor's relation outside a recursion
+  that joins it. Where no recursion reads the constructor's relation, nothing
+  joins it while it grows, and the rule built ahead held a value for every
+  row of the binding atom where the rules that hold one derive few: a site
+  built from every call of a program for the handful a finding points at. So
+  a value is built ahead only where some rule with its head in a recursion
+  reads the constructor's relation (a pattern that names a field; a test of
+  the constructor alone, `{:result, _}`, reads the id and no relation); any
+  other is built where its rule derives, the constructor's row beside the
+  rule's own, at the rule's level. No answer changes. **Lowered text
+  changes** for a program that builds a value of a constructor no recursion
+  takes apart: fewer rules, fewer rows in such a constructor's relation and
+  output, and a level's relation for each level a rule builds at. Of argus's
+  programs five move, and their plan pins are recorded again: the three
+  points-to programs (a `table` source's rows are built with the two rules
+  that hold one), `failure` (a `result`) and `shutdown` (a `load`).
 - **Herbrand: a variable only another alternative of an `or` read is `_`.** A
   rule that holds a term is lowered an alternative at a time, and a variable
   of a positive atom that only one alternative compared was named once in

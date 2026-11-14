@@ -126,6 +126,13 @@ defmodule Herbrand.Pass.ConstructorsTest.Reach do
     reaches(f, {:pair, _, _})
   end
 
+  # The recursion takes a result and a param apart, by their fields:
+  # what has their values built ahead of it.
+  rule reaches(f, {:pair, c, k}) do
+    reaches(f, {:result, c})
+    reaches(f, {:param, k})
+  end
+
   relation results(func: symbol, call: symbol)
   rule results(f, c), do: reaches(f, {:result, c})
   relation params(func: symbol, pos: symbol)
@@ -133,6 +140,35 @@ defmodule Herbrand.Pass.ConstructorsTest.Reach do
 
   output results
   output params
+end
+
+defmodule Herbrand.Pass.ConstructorsTest.Carried do
+  @moduledoc false
+  use Herbrand.Rules
+
+  type source :: result(call: symbol)
+
+  relation call(site: symbol, from: symbol, to: symbol), mode: :mutable
+  input call
+  relation entry(func: symbol), mode: :mutable
+  input entry
+  relation reaches(func: symbol, source: source)
+
+  rule reaches(f, {:result, c}) do
+    call(c, f, g)
+    entry(g)
+  end
+
+  # The recursion hands a source on whole, and takes none apart.
+  rule reaches(f, s) do
+    call(_, f, g)
+    reaches(g, s)
+  end
+
+  relation results(func: symbol, call: symbol)
+  rule results(f, c), do: reaches(f, {:result, c})
+
+  output results
 end
 
 defmodule Herbrand.Pass.ConstructorsTest.Either do
@@ -276,7 +312,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
   end
 
   describe "a term" do
-    test "built in a head is its hash with its constructor's place, and its row is built once for each row of the atom that binds it" do
+    test "built in a head is its hash with its constructor's place, and its row is built beside the rule's own" do
       text = lowered(Cases.Equal)
 
       assert text =~ ".type shape <: uint64\n"
@@ -284,21 +320,16 @@ defmodule Herbrand.Pass.ConstructorsTest do
 
       # `circle` is the first of the type's three constructors: two bits
       # say which, and the hash keeps the rest.
+      # No recursion takes a circle apart, so none is built ahead of its
+      # rule: each rule that holds one derives its row with its own.
       assert rule(text, "made(\"a\"") == """
-             made("a", circle) :-
+             made("a", circle), shape__circle(circle, x) :-
                n(x),
                circle = as((hash("shape.circle", as(x, number)) band 18446744073709551612 bor 0), shape).\
              """
 
-      # One rule builds the rows, for the two rules that hold a circle
-      # of `n`'s rows.
-      assert rule(text, "shape__circle(") == """
-             shape__circle(id, r) :-
-               n(r),
-               id = as((hash("shape.circle", as(r, number)) band 18446744073709551612 bor 0), shape).\
-             """
-
-      assert length(String.split(text, "\nshape__circle(id, r) :-")) == 2
+      assert rule(text, "made(\"b\"") =~ ~s|made("b", circle), shape__circle(circle, x) :-|
+      refute text =~ "\nshape__circle(id, r) :-"
     end
 
     test "built from what no one atom binds is built where the rule derives, its row beside the rule's own" do
@@ -325,7 +356,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert text =~ "\nshape__dot(#{dot}).\n"
     end
 
-    test "built in a recursion from one atom's variables is built outside it, for each row of the atom" do
+    test "built in a recursion that takes such values apart, from one atom's variables, is built outside it, for each row of the atom" do
       text = lowered(Herbrand.Pass.ConstructorsTest.Reach)
 
       # The rule in the recursion computes the id and derives its own
@@ -388,17 +419,49 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert Answers.decoded({:ok, rows}, boundary) == expected
     end
 
+    test "built in a recursion that takes no such value apart is built where its rule derives" do
+      text = lowered(Herbrand.Pass.ConstructorsTest.Carried)
+
+      # The recursion hands a source on whole. Built ahead, a result would
+      # be a row for every call; built with its rule, for the calls of an
+      # entry alone. Its relation is read after the recursion.
+      assert rule(text, "reaches(f, result)") == """
+             reaches(f, result), source__result(result, c) :-
+               call(c, f, g),
+               entry(g),
+               result = as(hash("source.result", c), source).\
+             """
+
+      refute text =~ "\nsource__result(id, call) :-"
+
+      program = Link.link!(Herbrand.Pass.ConstructorsTest.Carried)
+
+      inputs = %{
+        "call" => [["c1", "f", "g"], ["c2", "h", "k"], ["c3", "e", "f"]],
+        "entry" => [["g"]]
+      }
+
+      expected = Answers.reference(program, inputs)
+      assert {:ok, %{"results" => [["e", "c1"], ["f", "c1"]]}} = expected
+
+      {:ok, lowered, boundary} = Answers.lowered(program)
+      {:ok, given} = Answers.given(inputs, boundary)
+      {:ok, rows} = Answers.reference(lowered, given, check: false)
+      assert Answers.decoded({:ok, rows}, boundary) == expected
+    end
+
     test "in a rule with an `or` leaves no variable named once: what only another alternative read is `_`" do
       text = lowered(Herbrand.Pass.ConstructorsTest.Either)
+
+      rules =
+        text
+        |> String.split("\n\n")
+        |> Enum.filter(&String.starts_with?(&1, "kept(x, seen)"))
 
       # Each alternative is a rule of its own. `t` is read where it is
       # compared, and in the other it would be named once, which a rule
       # module printed back from this text warns of.
-      assert [first, second] =
-               text
-               |> String.split("\n\n")
-               |> Enum.filter(&String.starts_with?(&1, "kept(x, seen)"))
-
+      assert [first, second] = rules
       assert first =~ "tagged(x, t),"
       assert first =~ ~s|t = "a"|
       assert second =~ "tagged(x, _),"
@@ -518,7 +581,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
 
     test "that is a variable's value by `=` is the term wherever the variable stands" do
       assert rule(lowered(Cases.Built), "twice(") == """
-             twice(x, square, square) :-
+             twice(x, square, square), shape__square(square, x) :-
                n(x),
                square = as((hash("shape.square", as(x, number)) band 18446744073709551612 bor 1), shape).\
              """
@@ -548,24 +611,30 @@ defmodule Herbrand.Pass.ConstructorsTest do
     test "are one for each level that builds, and a rule reads the union up to its own" do
       text = lowered(Cases.Levels)
 
-      for name <- ~w[shape__circle__at0 shape__circle__at2 shape__circle] do
+      for name <-
+            ~w[shape__circle__at0 shape__circle__at1 shape__circle__at2 shape__circle__upto1 shape__circle] do
         assert text =~ ".decl #{name}(id: shape, r: number)\n"
       end
 
-      # A value is built at the level of the atom that binds it: `seed`'s
-      # and `late`'s circles from `n`'s rows, before any negation, and
-      # `again`'s from `missing`'s, after two.
-      assert rule(text, "shape__circle__at0(") =~ "n(r),"
-      assert rule(text, "shape__circle__at2(") =~ "missing(r),"
+      # A value is built at the level of the rule that derives it:
+      # `seed`'s circles before any negation, `late`'s after one, and
+      # `again`'s after two.
+      assert rule(text, "seed(") =~ "seed(\"a\", circle), shape__circle__at0(circle, x) :-"
+      assert rule(text, "late(") =~ "late(\"b\", circle), shape__circle__at1(circle, x) :-"
+      assert rule(text, "again(") =~ "again(\"c\", circle), shape__circle__at2(circle, x) :-"
 
-      # Before the second negation a rule reads what was built below it.
+      # A rule reads what was built up to its own level.
       assert rule(text, "has_circle(") =~ "shape__circle__at0(circle, x)."
-      assert rule(text, "late(") =~ "late(\"b\", circle) :-"
-      assert rule(text, "herbrand__where0(") =~ "shape__circle__at0(circle, x)."
+      assert rule(text, "herbrand__where0(") =~ "shape__circle__upto1(circle, x)."
+
+      assert rule(text, "shape__circle__upto1(") == """
+             shape__circle__upto1(id, r) :-
+               shape__circle__at0(id, r).\
+             """
 
       assert rule(text, "shape__circle(") == """
              shape__circle(id, r) :-
-               shape__circle__at0(id, r).\
+               shape__circle__upto1(id, r).\
              """
     end
 

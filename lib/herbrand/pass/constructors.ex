@@ -425,20 +425,17 @@ defmodule Herbrand.Pass.Constructors do
 
     # Each statement as what takes its place, constructor relations
     # still named by what they hold: `{:read | :build, constructor}`.
-    {lowered, _helpers} =
-      flat.statements
-      |> Enum.with_index()
-      |> Enum.map_reduce(0, fn
-        {%IR.Rule{} = rule, index}, helpers ->
-          {made, helpers} = rule(rule, live, helpers, ctx)
-          {{index, made}, helpers}
+    # Lowered once to learn which constructors a recursion takes apart
+    # (`apart/3`), and again where a value was built ahead of its rule
+    # for a constructor that none does.
+    statements = Enum.with_index(flat.statements)
+    first = lower_statements(statements, live, Map.put(ctx, :apart, :every))
+    apart = apart(statements, first, recursive)
 
-        {%IR.Fact{} = fact, index}, helpers ->
-          {{index, fact(fact, live, ctx)}, helpers}
-
-        {statement, index}, helpers ->
-          {{index, [{:keep, statement}]}, helpers}
-      end)
+    lowered =
+      if Enum.all?(hoisted_constructors(first), &MapSet.member?(apart, &1)),
+        do: first,
+        else: lower_statements(statements, live, Map.put(ctx, :apart, apart))
 
     builders =
       for {_index, made} <- lowered,
@@ -668,6 +665,57 @@ defmodule Herbrand.Pass.Constructors do
 
   defp plain({kind, type}) when kind in [:min, :max, :witness], do: type
   defp plain(type), do: type
+
+  # Every statement lowered, each with its place in the program.
+  defp lower_statements(statements, live, ctx) do
+    {lowered, _helpers} =
+      Enum.map_reduce(statements, 0, fn
+        {%IR.Rule{} = rule, index}, helpers ->
+          {made, helpers} = rule(rule, live, helpers, ctx)
+          {{index, made}, helpers}
+
+        {%IR.Fact{} = fact, index}, helpers ->
+          {{index, fact(fact, live, ctx)}, helpers}
+
+        {statement, index}, helpers ->
+          {{index, [{:keep, statement}]}, helpers}
+      end)
+
+    lowered
+  end
+
+  # The constructors some recursion takes apart: those whose relation
+  # is read by what a rule with its head in a recursion is lowered to
+  # (the rule, and the relations made for its negated and counted
+  # atoms). `hoist/3` builds a value ahead of its rule for these alone.
+  defp apart(statements, lowered, recursive) do
+    for {{%IR.Rule{heads: heads}, index}, {index, made}} <- Enum.zip(statements, lowered),
+        Enum.any?(heads, fn %IR.Atom{relation: head} -> recursive[key(head)] != nil end),
+        {kind, _at, %IR.Rule{body: body}} when kind in [:rule, :hoisted] <- made,
+        constructor <- read(body),
+        into: MapSet.new(),
+        do: constructor
+  end
+
+  defp read(body) when is_list(body), do: Enum.flat_map(body, &read/1)
+  defp read(%IR.Atom{relation: {:read, constructor}}), do: [constructor]
+  defp read(%IR.Atom{}), do: []
+  defp read(%IR.Not{literal: literal}), do: read(literal)
+  defp read(%IR.Or{alternatives: alternatives}), do: Enum.flat_map(alternatives, &read/1)
+
+  defp read(%{left: left, right: right}),
+    do: Enum.flat_map(IR.parts(left) ++ IR.parts(right) ++ [left, right], &read_expr/1)
+
+  defp read_expr(%IR.Aggregate{body: body}), do: read(body)
+  defp read_expr(_expr), do: []
+
+  # The constructors of the values built ahead of their rules.
+  defp hoisted_constructors(lowered) do
+    for {_index, made} <- lowered,
+        {:hoisted, _at, %IR.Rule{heads: [%IR.Atom{relation: {:build, constructor}}]}} <- made,
+        uniq: true,
+        do: constructor
+  end
 
   # ---------------------------------------------------------------------------
   # Levels
@@ -1151,6 +1199,17 @@ defmodule Herbrand.Pass.Constructors do
   # as before; and it may share an id with another value, which the
   # solve says as it says any collision.
   #
+  # It is done only for a constructor some recursion takes apart: one
+  # whose relation a rule with its head in a recursion reads
+  # (`apart/3`). For any other constructor nothing joins the relation
+  # while it grows, so a value built ahead buys nothing, and it costs a
+  # row for every row of the binding atom where the rules derive few
+  # (a site built from every call of a program, for the handful a
+  # finding points at): such a value is built where its rule derives,
+  # the constructor's row beside the rule's own. A test of a value's
+  # constructor alone (`{:result, _}`) reads the id and no relation,
+  # and takes nothing apart.
+  #
   # The heads that build a value, split: the rules that build one ahead
   # of the rule, each with its level, and the heads the rule keeps.
   defp hoist(heads, body, state) do
@@ -1190,7 +1249,7 @@ defmodule Herbrand.Pass.Constructors do
         {Map.get(state.ctx.level, key(relation), 0), atom}
       end
 
-    with true <- plain? and computed != nil,
+    with true <- plain? and computed != nil and apart?(constructor, state.ctx.apart),
          [_ | _] <- binding do
       {level, atom} = Enum.min_by(binding, &elem(&1, 0))
 
@@ -1241,6 +1300,9 @@ defmodule Herbrand.Pass.Constructors do
     do: Enum.any?(fields, &match?({kind, _} when kind in [:min, :max], &1.type))
 
   defp settles?(nil), do: false
+
+  defp apart?(_constructor, :every), do: true
+  defp apart?(constructor, apart), do: MapSet.member?(apart, constructor)
 
   # Whether a relation is in the recursion the rule's head is in.
   defp inside?(relation, state) do
