@@ -311,6 +311,13 @@ which a change appeared; older names and APIs may have changed since then.
   a limited type's values into, and a relation's own `limit`, stop a solve
   before it can look for a collision (`docs/herbrand/semantics.md`, "Bounds").
   Found by `Herbrand.ValuesGivenTest`'s property at seed 22.
+- **Herbrand: a variable only another alternative of an `or` read is `_`.** A
+  rule that holds a term is lowered an alternative at a time, and a variable
+  of a positive atom that only one alternative compared was named once in
+  the others. FlowLog reads that as it reads `_`; a rule module printed back
+  from the lowered text warned of it (`Herbrand.Dl.Printer`). Such a variable
+  is written `_`, as is any variable the lowering leaves named once in a
+  positive atom. No shipped program's text moves.
 - Union values can travel from a producer through fact files and the stage
   graph. Nothing argus ships hands one: no relation of `Argus.Schema` has a
   column of a union type, and no fact, row or finding moved. The design is

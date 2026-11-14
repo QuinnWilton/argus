@@ -135,6 +135,30 @@ defmodule Herbrand.Pass.ConstructorsTest.Reach do
   output params
 end
 
+defmodule Herbrand.Pass.ConstructorsTest.Either do
+  @moduledoc false
+  use Herbrand.Rules
+
+  type mark :: seen(x: symbol) | unseen()
+
+  relation n(x: symbol), mode: :mutable
+  input n
+  relation tagged(x: symbol, tag: symbol), mode: :mutable
+  input tagged
+  relation plain(x: symbol), mode: :mutable
+  input plain
+  relation kept(x: symbol, mark: mark)
+
+  # One alternative reads the tag, the other does not.
+  rule kept(x, {:seen, x}) do
+    n(x)
+    tagged(x, t)
+    (t = "a") or plain(x)
+  end
+
+  output kept
+end
+
 defmodule Herbrand.Pass.ConstructorsTest.Never do
   @moduledoc false
   use Herbrand.Rules
@@ -364,6 +388,23 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert Answers.decoded({:ok, rows}, boundary) == expected
     end
 
+    test "in a rule with an `or` leaves no variable named once: what only another alternative read is `_`" do
+      text = lowered(Herbrand.Pass.ConstructorsTest.Either)
+
+      # Each alternative is a rule of its own. `t` is read where it is
+      # compared, and in the other it would be named once, which a rule
+      # module printed back from this text warns of.
+      assert [first, second] =
+               text
+               |> String.split("\n\n")
+               |> Enum.filter(&String.starts_with?(&1, "kept(x, seen)"))
+
+      assert first =~ "tagged(x, t),"
+      assert first =~ ~s|t = "a"|
+      assert second =~ "tagged(x, _),"
+      assert second =~ "plain(x),"
+    end
+
     test "of a type that limits its values, and a list, is built where its rule derives" do
       # A row is counted where values are counted, so none is built
       # that the rule does not derive.
@@ -427,7 +468,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
 
       assert rule(text, "shape__circle__compared(") == """
              shape__circle__compared(compared, x) :-
-               made(_, v),
+               made(_, _),
                n(x),
                compared = as((hash("shape.circle", as(x, number)) band 18446744073709551612 bor 0), shape).\
              """
@@ -964,7 +1005,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert rule(text, ~s|herbrand__bound("names")|) == """
              herbrand__bound("names") :-
                path(a, seen),
-               edge(a, b),
+               edge(a, _),
                length = (as(seen, uint64) band 255) + 1,
                length > 3.\
              """

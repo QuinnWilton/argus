@@ -1328,20 +1328,25 @@ defmodule Herbrand.Pass.Constructors do
 
   # A field the rule named in a term and nowhere else is named once in
   # the constructor's atom, where nothing reads it: it is `_` there, as
-  # a rule module would have it written.
+  # a rule module would have it written. So is a variable of a positive
+  # atom that only another alternative of an `or` read: each alternative
+  # is a rule of its own here (`Herbrand.Pass.conjunctive/1`), and in
+  # the others the variable is named once.
   defp unnamed(%IR.Rule{body: body} = rule) do
     counts = Enum.frequencies(Pass.variables(rule))
+
+    once = fn
+      %IR.Var{name: name} = var -> if counts[name] == 1, do: %IR.Wildcard{}, else: var
+      other -> other
+    end
 
     body =
       Enum.map(body, fn
         %IR.Atom{relation: {:read, _constructor}, args: [id | columns]} = atom ->
-          columns =
-            Enum.map(columns, fn
-              %IR.Var{name: name} = var -> if counts[name] == 1, do: %IR.Wildcard{}, else: var
-              other -> other
-            end)
+          %{atom | args: [id | Enum.map(columns, once)]}
 
-          %{atom | args: [id | columns]}
+        %IR.Atom{relation: relation, args: args} = atom when is_binary(relation) ->
+          %{atom | args: Enum.map(args, once)}
 
         literal ->
           literal
