@@ -21,7 +21,7 @@
   "analyses/structure.dl" => "e961463bc926612f1128b518262ccf6fd03abb3730f4e157c1fada13468c08c1",
   "analyses/unsafe_input.dl" =>
     "5ab5a6a6bfb98a31e0226cd0c33c3cb7f308e4c7e9797467e4f7999e6d4707ce",
-  "arguments.dl" => "c260186d6e15175e5433532405fb42314207cab9f838a54f056692655af4423d",
+  "arguments.dl" => "f4e74996e7012cfc13818df2b39abb3ff5c63a06514a3b0ce75c7ae72685f3d3",
   "points_to.dl" => "e106a7decc342387fd23daad42cc8c7646c638f51649b06da905b60fa5f97327",
   "points_to_field_insensitive.dl" =>
     "ba1c92d6cb7b9df5355209512c5394fb599ebaf16a7861eca4c3fd718cd3bb86",

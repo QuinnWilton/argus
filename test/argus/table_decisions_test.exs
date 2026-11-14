@@ -10,6 +10,7 @@ defmodule Argus.TableDecisionsTest do
   alias Argus.Extractors.ErrorHandling
   alias Argus.Extractors.GenStatem
   alias Argus.Instr
+  alias Argus.Test.Calls
   alias Argus.Test.Fixtures.TableDecisions, as: Fixture
 
   defp data(mod) do
@@ -80,6 +81,24 @@ defmodule Argus.TableDecisionsTest do
       assert exits[{"stop/1", "2"}] == false
       # A path that ends in exit/1 completes nothing, as before.
       assert exits[{"leave_for/1", "1"}] == true
+    end
+  end
+
+  describe "Ash's copy of the non-executable decoder" do
+    test "is a decoder that refuses what would run, beside the plain one, which refuses nothing" do
+      decodes =
+        for [_id, func, api, safety] <-
+              Calls.facts(Fixture.DecodesWithAshHelper)[:unsafe_deserialization] do
+          {func |> String.split(":") |> List.last(), api, safety}
+        end
+
+      assert Enum.sort(decodes) == [
+               {"raw/1", ":erlang.binary_to_term/1", "unsafe"},
+               {"wrapped/1", "Ash.Helpers.non_executable_binary_to_term", "validated"}
+             ]
+
+      refute Argus.Apis.raw_decoder?({Ash.Helpers, :non_executable_binary_to_term, 2})
+      assert Argus.Apis.deserialization_sink?({Ash.Helpers, :non_executable_binary_to_term, 2})
     end
   end
 

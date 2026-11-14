@@ -205,20 +205,18 @@ defmodule Argus.Rules.Clientlib.ApiTables do
           {":erlang", "binary_to_term", 1, "unsafe"},
           {":erlang", "binary_to_term", 2, "options"},
           {"Plug.Crypto", "non_executable_binary_to_term", -1, "validated"},
-          {"Plug.Crypto", "safe_binary_to_term", -1, "validated"}
+          {"Plug.Crypto", "safe_binary_to_term", -1, "validated"},
+          {"Ash.Helpers", "non_executable_binary_to_term", -1, "validated"}
         ]
 
   @doc """
   A decoder whose allocation the host bounds before it decodes
   (`Argus.Extractors.EtfAllocation`), at each arity the function has.
 
-  It is `deserialization_api` read another way, and the two lists
-  differ. `Ash.Helpers.non_executable_binary_to_term` is here and is no
-  row of `deserialization_api`, so no `unsafe_deserialization` row says
-  it decodes; and a row of that table at every arity is here at the two
-  arities the function has. Each is kept as it was found: adding Ash's
-  wrapper to `deserialization_api` would report it, which is the
-  owner's to decide.
+  Every call here is a row of `deserialization_api`. That table names
+  a validated decoder at every arity, and this one at the two arities
+  the function has: the bound is read from an argument, so the arity
+  is part of what is asked.
   """
   relation allocation_decoder_api(mod: symbol, name: symbol, arity: number)
 

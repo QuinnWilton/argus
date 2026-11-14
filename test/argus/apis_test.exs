@@ -136,7 +136,7 @@ defmodule Argus.ApisTest do
     assert decoders[{:erlang, :binary_to_term, 1}] == ":erlang.binary_to_term/1"
   end
 
-  test "an allocation decoder is a deserialization call at an arity it has, or Ash's wrapper" do
+  test "an allocation decoder is a deserialization call at an arity it has" do
     listed = for {call, _} <- facts("deserialization_api"), do: call
 
     unlisted =
@@ -144,12 +144,7 @@ defmodule Argus.ApisTest do
           call not in listed and {mod, name, -1} not in listed,
           do: call
 
-    # The difference the table's doc states: kept, and here so that it
-    # is not widened unnoticed.
-    assert Enum.sort(unlisted) == [
-             {Ash.Helpers, :non_executable_binary_to_term, 1},
-             {Ash.Helpers, :non_executable_binary_to_term, 2}
-           ]
+    assert unlisted == []
   end
 
   test "a monitor is one taken with options or without" do

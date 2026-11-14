@@ -150,4 +150,22 @@ defmodule Argus.Test.Fixtures.TableDecisions do
 
     defp note(worker), do: send(self(), {:noted, worker})
   end
+
+  defmodule DecodesWithAshHelper do
+    @moduledoc """
+    Decodes the external term format through Ash's copy of the
+    non-executable decoder, which refuses what would run, beside the
+    plain decoder, which refuses nothing.
+    """
+
+    @compile {:no_warn_undefined, [Ash.Helpers]}
+
+    @doc "Decodes with the wrapper: a decoder, and a validated one."
+    @spec wrapped(binary()) :: term()
+    def wrapped(bytes), do: Ash.Helpers.non_executable_binary_to_term(bytes, [:safe])
+
+    @doc "Decodes with nothing refused."
+    @spec raw(binary()) :: term()
+    def raw(bytes), do: :erlang.binary_to_term(bytes)
+  end
 end

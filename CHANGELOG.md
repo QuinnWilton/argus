@@ -308,6 +308,11 @@ which a change appeared; older names and APIs may have changed since then.
   `raising_call_assumed` is gone. A call on a path that ends in `exit/2` in
   tail position is no longer conditional for that, and a call on another path
   of the same function is no longer unconditional for it.
+- `Ash.Helpers.non_executable_binary_to_term/1,2` is a decoder
+  (`deserialization_api`, `validated`): Ash's copy of Plug.Crypto's decoder
+  that refuses what would run. It was a decoder to `EtfAllocation` alone;
+  it has an `unsafe_deserialization` row of safety `validated` now, is a sink
+  to `ParamFlow` and a decoder to `TermValidation`, as Plug.Crypto's is.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any
