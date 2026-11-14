@@ -173,7 +173,11 @@ defmodule Herbrand.SurfaceGateTest do
     for {name, _path} <- programs() do
       file = Path.join(root, name)
       File.mkdir_p!(Path.dirname(file))
-      File.write!(file, Emit.emit(Pass.lower(Link.link!(entry_module(name)), :flowlog)))
+      # Lowered with each statement where it came from, as the tree is
+      # written: a pass that makes the instances declares what they hold
+      # ahead of the rules otherwise, and FlowLog plans that order apart.
+      lowered = Pass.lower(Link.trace!(entry_module(name)), :flowlog)
+      File.write!(file, Emit.emit(lowered.program))
     end
 
     names = Enum.map(programs(), &elem(&1, 0))
