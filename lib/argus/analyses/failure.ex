@@ -206,7 +206,8 @@ defmodule Argus.Analyses.Failure do
           {:target, :symbol,
            "the exit target, for an exit: the supervised child's module when " <>
              "points-to resolves it to one"},
-          {:callback, :symbol, "for an exit, a callback that runs it; empty for a spawn"}
+          {:callback, {:value, :some_func},
+           "for an exit, a callback that runs it; `no_func()` for a spawn"}
         ],
         # An exit is one finding per function that makes it, whichever
         # callbacks run it and however many of its clauses do (a
@@ -372,7 +373,7 @@ defmodule Argus.Analyses.Failure do
     )
   end
 
-  def finding(:orphan_process, [func, site, kind, target, callback])
+  def finding(:orphan_process, [func, site, kind, target, {:func, callback}])
       when kind in ["exit", "exit_supervised"] do
     whom = if target == "dynamic", do: "a process it holds as a value", else: target
 

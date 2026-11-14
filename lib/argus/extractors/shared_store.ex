@@ -279,7 +279,7 @@ defmodule Argus.Extractors.SharedStore do
         ctx.func_id,
         InstrId.func_id(mod, fun, arity),
         to_string(pos),
-        transform,
+        if(transform == "", do: {:no_func}, else: {:func, transform}),
         source,
         value
       ])

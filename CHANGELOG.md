@@ -5,6 +5,36 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Breaking: a function a row names, or none, is a `some_func`.** A column
+  that held a function's ID, or `""` where there is no function to name, says
+  so in its type, the fourth union argus ships (`Argus.Schema.Types`,
+  `Argus.Rules.Types`):
+
+  ```elixir
+  type some_func :: func(func: func_id) | no_func()
+  ```
+
+  A rule reads it by pattern (`callback: {:func, f}`, `transform: {:no_func}`)
+  where it compared the column with `""`. No finding and no finding's text
+  moves.
+
+  **Public rows whose column changes type.** Before, each column below held
+  text: the function's ID or `""`. After, it holds a `some_func`:
+  `{:func, id}` or `{:no_func}` in a decoded row, and its id in a row of text.
+
+  | Relation | Column |
+  |---|---|
+  | `shared_store_argument` (fact relation) | `transform` |
+  | `decoded_bytes_value` (fact relation) | `callee` |
+  | `orphan_process` (failure) | `callback` |
+  | `own_spec_registered_as_worker` (structure) | `via` |
+
+  `started_by_own_spec.via` (structure, not an output) is one too.
+  `mapped_store_source.transform` stays a `func_id`: it never held `""`. A
+  program that includes argus's rules can no longer name a constructor of its
+  own `func` or `no_func`. `unsafe_input` reads a value now and has a sidecar.
+  The shared-store and term-validation extractors hand values, so their facts
+  are extracted again once.
 - **Herbrand: a limit a solve stops at is confirmed, and a collision is never
   answered as a limit or a bound.** The rule is now one
   (`docs/herbrand/semantics.md`, "Bounds"): a solve in which two values share

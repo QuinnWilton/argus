@@ -29,7 +29,8 @@ defmodule Argus.Schema.SharedStore do
           {:caller, :func_id, "the caller"},
           {:callee, :func_id, "the callee"},
           {:position, :number, "0-based argument position"},
-          {:transform, :symbol, "pure unary leaf helper applied to the argument, or empty"},
+          {:transform, {:value, :some_func},
+           "pure unary leaf helper applied to the argument, or `no_func()`"},
           {:source, :symbol, "Identity.key_identity source of the argument or transform input"},
           {:value, :symbol, "the argument or transform input identity"}
         ],

@@ -50,4 +50,10 @@ defmodule Argus.Rules.Types do
   # instruction; nothing, for a handler with no line of its own or a failure no
   # handler takes; or the wrapper function whose call the failure is reported at.
   type span_end :: ends_at(site: instr_id) | unended() | wrapper(func: func_id)
+
+  # A function a row names, or none: the callback that runs an exit (none for a
+  # spawn), the function whose call starts a child (none for a child list), the
+  # helper an argument is passed through (none for one passed as it is), the call a
+  # value is projected out of (none for a parameter).
+  type some_func :: func(func: func_id) | no_func()
 end

@@ -32,6 +32,9 @@ defmodule Argus.FindingHeadsTest do
   # And of the `span_end` type: the handler's end, none, and a wrapper.
   @ends [{:ends_at, "M:f/1#3"}, {:unended}, {:wrapper, "M:f/1"}]
 
+  # And of the `some_func` type: a function, and none.
+  @funcs [{:func, "M:f/1"}, {:no_func}]
+
   for mod <- Analysis.builtin_analysis_modules(),
       function_exported?(mod, :rules_file, 0),
       function_exported?(mod, :finding, 2) do
@@ -74,12 +77,13 @@ defmodule Argus.FindingHeadsTest do
 
   defp assert_renders(mod, relation, row_template) do
     attempts =
-      for filler <- @fillers, where <- @wheres, span_end <- @ends do
+      for filler <- @fillers, where <- @wheres, span_end <- @ends, func <- @funcs do
         row =
           Enum.map(row_template, fn
             :free -> filler
             :where -> where
             :span_end -> span_end
+            :some_func -> func
             value -> value
           end)
 
@@ -135,6 +139,8 @@ defmodule Argus.FindingHeadsTest do
       {{_name, {:value, :where}, _doc}, :free} -> [:where]
       {{_name, {:value, :span_end}, _doc}, {:lit, id}} -> [span_end(id)]
       {{_name, {:value, :span_end}, _doc}, :free} -> [:span_end]
+      {{_name, {:value, :some_func}, _doc}, {:lit, id}} -> [some_func(id)]
+      {{_name, {:value, :some_func}, _doc}, :free} -> [:some_func]
       {_field, {:lit, value}} -> [value]
       {{_name, :number, _doc}, :free} -> ["3"]
       {{_name, _kind, doc}, :free} -> alternatives(doc) || [:free]
@@ -157,6 +163,15 @@ defmodule Argus.FindingHeadsTest do
     Enum.find(@ends, :span_end, fn value ->
       tuple_size(value) == 1 and
         Integer.to_string(Argus.Values.id(value, :span_end, declared)) == id
+    end)
+  end
+
+  defp some_func(id) do
+    declared = Argus.Values.declared([])
+
+    Enum.find(@funcs, :some_func, fn value ->
+      tuple_size(value) == 1 and
+        Integer.to_string(Argus.Values.id(value, :some_func, declared)) == id
     end)
   end
 

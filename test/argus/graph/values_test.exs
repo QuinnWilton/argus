@@ -139,7 +139,7 @@ defmodule Argus.Graph.ValuesTest do
   # The programs of the shipped tree that read no relation with a column
   # of a union type, and so hold no value.
   @valueless ~w(
-    analyses/effects.dl analyses/exposure.dl analyses/unsafe_input.dl
+    analyses/effects.dl analyses/exposure.dl
     arguments.dl stage0.dl
   )
 
@@ -201,7 +201,7 @@ defmodule Argus.Graph.ValuesTest do
         assert Values.ids(plan) == Argus.Values.default_ids()
 
         assert Values.checked(plan) != [] and
-                 Values.checked(plan) -- ["source", "where", "span_end"] == []
+                 Values.checked(plan) -- ["source", "where", "span_end", "some_func"] == []
 
         assert plan.bound == nil
 
@@ -210,7 +210,7 @@ defmodule Argus.Graph.ValuesTest do
         assert MapSet.size(read_given) > 0
 
         for {relation, {type, constructor, _columns}} <- plan.given do
-          assert type in ["source", "where", "span_end"]
+          assert type in ["source", "where", "span_end", "some_func"]
           assert relation == "#{type}__#{constructor}__given"
         end
 
@@ -232,10 +232,10 @@ defmodule Argus.Graph.ValuesTest do
           assert read_given == MapSet.filter(given, &String.starts_with?(&1, "source__"))
         else
           for {_name, columns} <- valued, column <- columns, column != :text do
-            assert column in [{:value, "where"}, {:value, "span_end"}]
+            assert column in [{:value, "where"}, {:value, "span_end"}, {:value, "some_func"}]
           end
 
-          assert Map.keys(plan.types) -- ["where", "span_end", "func_id"] == []
+          assert Map.keys(plan.types) -- ["where", "span_end", "some_func", "func_id"] == []
         end
       end
     end

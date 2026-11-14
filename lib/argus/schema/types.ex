@@ -67,6 +67,19 @@ defmodule Argus.Schema.Types do
           %{name: :unended, fields: []},
           %{name: :wrapper, fields: [func: :func_id]}
         ]
+      },
+      %{
+        name: :some_func,
+        doc: """
+        A function a row names, or none: the callback that runs an exit (none for a
+        spawn), the function whose call starts a child (none for a child list), the
+        helper an argument is passed through (none for one passed as it is), the call a
+        value is projected out of (none for a parameter).
+        """,
+        constructors: [
+          %{name: :func, fields: [func: :func_id]},
+          %{name: :no_func, fields: []}
+        ]
       }
     ])
   end

@@ -581,7 +581,7 @@ defmodule Argus.Rules.Layer2 do
              func: func_id,
              pos: number,
              param: number,
-             callee: symbol,
+             callee: some_func,
              path: symbol
            ),
            mode: :mutable
@@ -1551,7 +1551,7 @@ defmodule Argus.Rules.Layer2 do
              caller: func_id,
              callee: func_id,
              position: number,
-             transform: symbol,
+             transform: some_func,
              source: symbol,
              value: symbol
            ),

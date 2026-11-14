@@ -282,6 +282,7 @@ defmodule Argus.Findings.Anchor do
   end
 
   defp from_func({:wrapper, func}) when is_binary(func), do: from_func(func)
+  defp from_func({:func, func}) when is_binary(func), do: from_func(func)
   defp from_func(_value), do: nil
 
   # A column's anchor as an instruction: text that is an instruction's

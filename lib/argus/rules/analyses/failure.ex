@@ -53,7 +53,7 @@ defmodule Argus.Rules.Analyses.Failure do
              site: instr_id,
              kind: symbol,
              target: symbol,
-             callback: func_id
+             callback: some_func
            )
 
   output orphan_process
@@ -423,7 +423,13 @@ defmodule Argus.Rules.Analyses.Failure do
   # Report once per exit call, independent of how many callbacks reach it; retain the
   # least callback as evidence. `exit_supervised` identifies a supervisor child, while
   # `exit` has only a target value.
-  rule orphan_process(func: func, site: exit, kind: "exit", target: target, callback: callback) do
+  rule orphan_process(
+         func: func,
+         site: exit,
+         kind: "exit",
+         target: target,
+         callback: {:func, callback}
+       ) do
     exit_past_supervisor(func: func, exit: exit, target: target, callback: callback)
   end
 
@@ -432,7 +438,7 @@ defmodule Argus.Rules.Analyses.Failure do
          site: exit,
          kind: "exit_supervised",
          target: child,
-         callback: callback
+         callback: {:func, callback}
        ) do
     exit_to_supervised_child(func: func, exit: exit, child: child, callback: callback)
   end
@@ -1016,7 +1022,13 @@ defmodule Argus.Rules.Analyses.Failure do
     not watched_spawn(spawn)
   end
 
-  rule orphan_process(func: func, site: spawn, kind: "spawn", target: "", callback: "") do
+  rule orphan_process(
+         func: func,
+         site: spawn,
+         kind: "spawn",
+         target: "",
+         callback: {:no_func}
+       ) do
     unwatched_spawn(func, spawn)
   end
 
@@ -1032,7 +1044,13 @@ defmodule Argus.Rules.Analyses.Failure do
     not watched_spawn(start)
   end
 
-  rule orphan_process(func: func, site: start, kind: "start", target: "", callback: "") do
+  rule orphan_process(
+         func: func,
+         site: start,
+         kind: "start",
+         target: "",
+         callback: {:no_func}
+       ) do
     unwatched_start(func, start)
   end
 

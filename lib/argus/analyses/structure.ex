@@ -66,8 +66,9 @@ defmodule Argus.Analyses.Structure do
         fields: [
           {:child, :symbol, "the child, which is itself a supervisor"},
           {:supervisor, :symbol, "the supervisor a shorthand names it under, or dynamic"},
-          {:via, :symbol,
-           "the function whose DynamicSupervisor.start_child/2 starts it; empty for a child list"}
+          {:via, {:value, :some_func},
+           "the function whose DynamicSupervisor.start_child/2 starts it; `no_func()` for a " <>
+             "child list"}
         ],
         key: [:child],
         doc: "A supervisor whose own child_spec/1 states no type, named by a shorthand: a worker."
@@ -141,9 +142,13 @@ defmodule Argus.Analyses.Structure do
 
   def finding(:own_spec_registered_as_worker, [child, sup, via]) do
     {starter, started} =
-      if via == "",
-        do: {"#{sup}'s child list names it by the shorthand", Findings.at_module(sup)},
-        else: {"#{via} starts it with DynamicSupervisor.start_child/2", Findings.at_func(via)}
+      case via do
+        {:no_func} ->
+          {"#{sup}'s child list names it by the shorthand", Findings.at_module(sup)}
+
+        {:func, via} ->
+          {"#{via} starts it with DynamicSupervisor.start_child/2", Findings.at_func(via)}
+      end
 
     Findings.new(
       :error,

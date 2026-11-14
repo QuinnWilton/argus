@@ -25,6 +25,10 @@ defmodule Argus.Soundness.UnreadTest do
 
   defp short(name), do: name |> String.split(".") |> List.last()
 
+  # What starts the child: the function a row names, or none.
+  defp started_by({:func, via}), do: via
+  defp started_by({:no_func}), do: ""
+
   describe "a child spec's type, read off its argument" do
     test "a supervisor is registered as a worker where the start's argument holds no type, or :worker" do
       starts =
@@ -34,7 +38,7 @@ defmodule Argus.Soundness.UnreadTest do
                 :structure,
                 "own_spec_registered_as_worker"
               ),
-            do: {short(child), via |> String.split(":") |> List.last()}
+            do: {short(child), via |> started_by() |> String.split(":") |> List.last()}
 
       # The default, the argument's own :worker, and a child list's
       # default; not the argument's :supervisor, an argument the extractor
