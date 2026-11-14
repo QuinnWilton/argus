@@ -510,10 +510,9 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
       raise = raise_of(instr) ->
         again = raises_caught?(raise, path) or failed_access?(raise, path)
 
-        cond do
-          again and not Instr.exits?(instr) -> {seen, acc}
-          true -> {seen, handled(again, caught(acc, path, again), path)}
-        end
+        if again and not Instr.exits?(instr),
+          do: {seen, acc},
+          else: {seen, handled(again, caught(acc, path, again), path)}
 
       Instr.exits?(instr) ->
         {seen, handled(false, caught(acc, path, false), path)}
