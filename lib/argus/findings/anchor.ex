@@ -104,6 +104,28 @@ defmodule Argus.Findings.Anchor do
   def at_where({:nowhere}), do: empty()
   def at_where({:somewhere}), do: empty()
 
+  @typedoc """
+  What closes a span (the facts' `span_end`, `Argus.Schema.Types`): the
+  handler's last instruction, nothing, or a wrapper function.
+  """
+  @type span_end :: {:ends_at, String.t()} | {:unended} | {:wrapper, String.t()}
+
+  @doc """
+  Anchor for the end of a span: the instruction's where it ends at one,
+  and the empty anchor where it has none (a wrapper is a function the
+  finding names, and closes no span).
+
+      iex> Argus.Findings.Anchor.at_end({:ends_at, "M:f/1#3"}).instr.idx
+      3
+
+      iex> Argus.Findings.Anchor.at_end({:wrapper, "M:f/1"})
+      %{module: nil, mfa: nil, instr: nil}
+  """
+  @spec at_end(span_end()) :: t()
+  def at_end({:ends_at, id}) when is_binary(id), do: at_instr(id)
+  def at_end({:unended}), do: empty()
+  def at_end({:wrapper, func}) when is_binary(func), do: empty()
+
   @doc "Anchor for a function ID string (`\"Mod:func/arity\"`)."
   @spec at_func(String.t()) :: t()
   def at_func(func_id) when is_binary(func_id) do
@@ -259,12 +281,14 @@ defmodule Argus.Findings.Anchor do
     with %{mfa: nil} <- at_func(value), do: nil
   end
 
+  defp from_func({:wrapper, func}) when is_binary(func), do: from_func(func)
   defp from_func(_value), do: nil
 
   # A column's anchor as an instruction: text that is an instruction's
   # ID, a `where` that holds one, and nothing for any other value.
   defp from_value(value) when is_binary(value), do: at_instr(value)
   defp from_value({:at, id}) when is_binary(id), do: at_instr(id)
+  defp from_value({:ends_at, id}) when is_binary(id), do: at_instr(id)
   defp from_value(_value), do: empty()
 
   @doc """

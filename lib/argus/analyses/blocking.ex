@@ -249,7 +249,7 @@ defmodule Argus.Analyses.Blocking do
           {:site, :symbol, "the try"},
           {:callee, :symbol, "the guarded call"},
           {:call, :symbol, "the guarded call's instruction"},
-          {:guard_end, :symbol, "the catch's last instruction"}
+          {:guard_end, {:value, :span_end}, "the catch's last instruction"}
         ],
         key: [:func, :site],
         doc: "A peer call whose catch covers :noproc but not the peer stopping mid-call."
@@ -641,7 +641,7 @@ defmodule Argus.Analyses.Blocking do
         "condition, and it arrives as `{:shutdown, _}` (or `{:normal, _}`), which " <>
         "this catch lets crash the caller.",
       at: Findings.at_site_in_func(call, func),
-      to: Findings.at_instr(guard_end),
+      to: Findings.at_end(guard_end),
       # An exit is only ever caught, never rescued: the keyword is known.
       to_block: :guard,
       at_label: "the call and its catch, which takes only :noproc",

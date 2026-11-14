@@ -89,7 +89,8 @@ defmodule Argus.ValuesRulesTest do
 
     # The types' module declares the schema's unions, each constructor
     # with its fields in the schema's order, after the nominal types.
-    [source, where] = Argus.Schema.types()
+    [source, where, span_end] = Argus.Schema.types()
+    assert Enum.map(span_end.constructors, & &1.name) == [:ends_at, :unended, :wrapper]
 
     union =
       Enum.map_join(source.constructors, " | ", fn %{name: name, fields: fields} ->
@@ -102,10 +103,10 @@ defmodule Argus.ValuesRulesTest do
     assert String.replace(rendered, ~r/\s+/, " ") =~ "type source :: #{union} #"
 
     assert Regex.scan(~r/^  type (\w+) ::/m, rendered) |> Enum.map(&List.last/1) ==
-             ["func_id", "instr_id", "label", "source", "where"]
+             ["func_id", "instr_id", "label", "source", "where", "span_end"]
 
     assert String.replace(rendered, ~r/\s+/, " ") =~
-             "type where :: at(site: instr_id) | nowhere() | somewhere() end"
+             "type where :: at(site: instr_id) | nowhere() | somewhere() #"
 
     assert Enum.map(where.constructors, & &1.name) == [:at, :nowhere, :somewhere]
 
@@ -113,7 +114,8 @@ defmodule Argus.ValuesRulesTest do
     # as the rules read them, and no other.
     assert [
              %Herbrand.IR.TypeDecl{name: "source", kind: :alias, type: {:union, constructors}},
-             %Herbrand.IR.TypeDecl{name: "where", kind: :alias, type: {:union, _}}
+             %Herbrand.IR.TypeDecl{name: "where", kind: :alias, type: {:union, _}},
+             %Herbrand.IR.TypeDecl{name: "span_end", kind: :alias, type: {:union, _}}
            ] =
              for(
                %Herbrand.IR.TypeDecl{type: {kind, _}} = type <-

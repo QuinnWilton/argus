@@ -14,7 +14,8 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "instruction ID of try_start"},
           {:func, :func_id, "containing function ID"},
-          {:guard_end, :symbol, "the handler's own last line marker, else empty"}
+          {:guard_end, {:value, :span_end},
+           "the handler's own last line marker, else `unended()`"}
         ],
         doc: "Try/catch handler that catches all exceptions without filtering or reraising."
       },
@@ -25,7 +26,8 @@ defmodule Argus.Schema.ErrorHandling do
           {:id, :instr_id, "the try (or catch) instruction"},
           {:func, :func_id, "the function"},
           {:class, :symbol, "a class the handler takes: 'error' | 'exit' | 'throw' | '*'"},
-          {:span_end, :symbol, "the handler's own last line marker; empty for a catch or none"}
+          {:span_end, {:value, :span_end},
+           "the handler's own last line marker; `unended()` for a catch or none"}
         ],
         doc: """
         An exception class handled by the try at `id`: some path accepts the class and \
@@ -116,7 +118,7 @@ defmodule Argus.Schema.ErrorHandling do
           {:func, :func_id, "the function"},
           {:callee, :func_id, "the guarded call (Mod:fun/arity)"},
           {:call, :instr_id, "the guarded call's own instruction"},
-          {:guard_end, :symbol,
+          {:guard_end, {:value, :span_end},
            "the handler's last instruction: where a span over the catch ends"}
         ],
         doc: """

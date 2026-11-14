@@ -157,6 +157,9 @@ defmodule Argus.Findings.Rows do
   defp text({:at, id}) when is_binary(id), do: id
   defp text({:nowhere}), do: ""
   defp text({:somewhere}), do: "dynamic"
+  defp text({:ends_at, id}) when is_binary(id), do: id
+  defp text({:unended}), do: ""
+  defp text({:wrapper, func}) when is_binary(func), do: func
   defp text(value) when is_tuple(value), do: Argus.Values.spell(value)
   defp text(other), do: other
 end

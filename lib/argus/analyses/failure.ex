@@ -124,7 +124,7 @@ defmodule Argus.Analyses.Failure do
              "for a rescue, what narrows its risk: release (the try only releases a " <>
              "resource) or error_value (the handler returns an error for what pure " <>
              "runtime calls raise), else empty"},
-          {:span_end, :symbol,
+          {:span_end, {:value, :span_end},
            "for erpc_transport, the guard's last instruction; for an rpc answer a " <>
              "wrapper returns, the wrapper the site calls; else empty"}
         ],
@@ -189,7 +189,7 @@ defmodule Argus.Analyses.Failure do
           {:guard, :symbol,
            "for exception_guarded, here (a try in its own function) or callers " <>
              "(every way into its function passes one); else empty"},
-          {:guard_end, :symbol,
+          {:guard_end, {:value, :span_end},
            "for exception_guarded, the guard's last instruction; else empty"},
           {:target, :symbol, "the population's target, as inconsistent_handling"}
         ],
@@ -327,7 +327,7 @@ defmodule Argus.Analyses.Failure do
         "still hide is a release that failed for another reason, and the resource it " <>
         "leaves held.",
       at: Findings.at_site_in_func(site, func),
-      to: Findings.at_instr(span_end),
+      to: Findings.at_end(span_end),
       to_block: :guard,
       at_label: "this {guard} takes everything a release raises",
       help: [
@@ -345,7 +345,7 @@ defmodule Argus.Analyses.Failure do
         "alone, and returns an error value: what those raise is their verdict on the " <>
         "input, and the caller learns that it was bad, though not how.",
       at: Findings.at_site_in_func(site, func),
-      to: Findings.at_instr(span_end),
+      to: Findings.at_end(span_end),
       to_block: :guard,
       at_label: "this {guard} turns every exception into an error value",
       help: [
@@ -363,7 +363,7 @@ defmodule Argus.Analyses.Failure do
         "logging, or matching a type. Bugs become silence: the failure surfaces " <>
         "later, far from its cause, with the stacktrace gone.",
       at: Findings.at_site_in_func(site, func),
-      to: Findings.at_instr(span_end),
+      to: Findings.at_end(span_end),
       to_block: :guard,
       at_label: "this {guard} takes everything",
       help: [
@@ -417,7 +417,7 @@ defmodule Argus.Analyses.Failure do
         "`{:erpc, :system_limit}`), and the {guard}'s `case` has no clause for " <>
         "it — a CaseClauseError in place of a result.",
       at: Findings.at_site_in_func(site, func),
-      to: Findings.at_instr(span_end),
+      to: Findings.at_end(span_end),
       to_block: :guard,
       at_label: "the call and its {guard}, which has no {:erpc, _} clause",
       help: ["add a clause for `{:erpc, reason}` and return or raise a meaningful error"]
@@ -700,9 +700,9 @@ defmodule Argus.Analyses.Failure do
 
   # The rpc whose answer the site matches: its own, or the one a wrapper
   # it calls returns.
-  defp answer(variant, ""), do: Findings.rpc_api(variant)
+  defp answer(variant, {:unended}), do: Findings.rpc_api(variant)
 
-  defp answer(variant, wrapper),
+  defp answer(variant, {:wrapper, wrapper}),
     do: "#{Findings.call_name(wrapper)}, which returns #{Findings.rpc_api(variant)}'s answer,"
 
   # Engler's ranking: how many standard deviations the agreeing fraction
@@ -738,7 +738,7 @@ defmodule Argus.Analyses.Failure do
 
       {"exception_guarded", _here} ->
         Findings.related("guarded by this {guard}", Findings.at_site_in_func(site, func),
-          to: Findings.at_instr(guard_end),
+          to: Findings.at_end(guard_end),
           to_block: :guard
         )
 

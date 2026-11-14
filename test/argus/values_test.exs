@@ -229,6 +229,9 @@ defmodule Argus.ValuesTest do
   # The relations with a column of the `where` type.
   @placed [:supervisor_site]
 
+  # The relations with a column of the `span_end` type, and the column.
+  @ended [bare_rescue: :guard_end, catch_class: :span_end, try_call: :guard_end]
+
   @sourced [
     :call_arg_var,
     :return_var,
@@ -247,9 +250,18 @@ defmodule Argus.ValuesTest do
     :unmodeled_use
   ]
 
-  test "the schema declares its types, source and where, and the relations that hold one" do
-    assert [%{name: :source, constructors: constructors}, %{name: :where, constructors: where}] =
-             Argus.Schema.types()
+  test "the schema declares its types, and the relations that hold one" do
+    assert [
+             %{name: :source, constructors: constructors},
+             %{name: :where, constructors: where},
+             %{name: :span_end, constructors: ends}
+           ] = Argus.Schema.types()
+
+    assert Enum.map(ends, &{&1.name, &1.fields}) == [
+             ends_at: [site: :instr_id],
+             unended: [],
+             wrapper: [func: :func_id]
+           ]
 
     assert Enum.map(where, &{&1.name, &1.fields}) == [
              at: [site: :instr_id],
@@ -275,7 +287,9 @@ defmodule Argus.ValuesTest do
     # The valued relations are term-flow's, each with one column that
     # holds a value, its `source`, and the supervisor's site, a `where`.
     valued = Argus.Schema.valued()
-    assert valued |> Map.keys() |> Enum.sort() == Enum.sort(@sourced ++ @placed)
+
+    assert valued |> Map.keys() |> Enum.sort() ==
+             Enum.sort(@sourced ++ @placed ++ Keyword.keys(@ended))
 
     processes = MapSet.new(Argus.Schema.Processes.relations(), & &1.name)
 
@@ -283,16 +297,22 @@ defmodule Argus.ValuesTest do
       assert {:ok, ^columns} = Argus.Schema.columns(relation)
       held = for({_, {:value, _}} = column <- columns, do: column)
 
-      if relation in @placed do
-        assert held == [site: {:value, :where}]
-      else
-        assert held == [source: {:value, :source}]
-        assert MapSet.member?(processes, relation)
+      cond do
+        relation in @placed ->
+          assert held == [site: {:value, :where}]
+
+        is_map_key(Map.new(@ended), relation) ->
+          assert held == [{@ended[relation], {:value, :span_end}}]
+
+        true ->
+          assert held == [source: {:value, :source}]
+          assert MapSet.member?(processes, relation)
       end
     end
 
     # No other relation of the schema has a column of a union type.
-    for %{name: name, fields: fields} <- Argus.Schema.all(), name not in (@sourced ++ @placed) do
+    for %{name: name, fields: fields} <- Argus.Schema.all(),
+        name not in (@sourced ++ @placed ++ Keyword.keys(@ended)) do
       assert for({_, {:value, _}, _doc} = field <- fields, do: field) == [], inspect(name)
     end
 
@@ -301,10 +321,11 @@ defmodule Argus.ValuesTest do
     declared = Values.declared()
     assert Values.any?(declared)
     assert declared.columns == valued
-    assert Enum.sort(Map.keys(declared.types)) == [:source, :where]
+    assert Enum.sort(Map.keys(declared.types)) == [:source, :span_end, :where]
 
     assert Enum.map(Values.given(declared.types), & &1.name) ==
              for(%{name: constructor} <- constructors, do: :"source__#{constructor}__given") ++
+               for(%{name: constructor} <- ends, do: :"span_end__#{constructor}__given") ++
                for(%{name: constructor} <- where, do: :"where__#{constructor}__given")
 
     assert Values.any?(Values.declared([Extractor]))

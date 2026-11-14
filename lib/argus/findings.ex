@@ -498,6 +498,10 @@ defmodule Argus.Findings do
   @spec at_where(Anchor.where()) :: anchor()
   defdelegate at_where(where), to: Anchor
 
+  @doc "Anchor for the end of a span: `Argus.Findings.Anchor.at_end/1`."
+  @spec at_end(Anchor.span_end()) :: anchor()
+  defdelegate at_end(span_end), to: Anchor
+
   @doc "Anchor for an instruction ID string: `Argus.Findings.Anchor.at_instr/1`."
   @spec at_instr(String.t()) :: anchor()
   defdelegate at_instr(id), to: Anchor

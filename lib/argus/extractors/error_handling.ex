@@ -458,8 +458,8 @@ defmodule Argus.Extractors.ErrorHandling do
           do: {line, idx}
 
     case markers do
-      [] -> ""
-      _ -> InstrId.mint(ctx.func_id, markers |> Enum.max() |> elem(1))
+      [] -> {:unended}
+      _ -> {:ends_at, InstrId.mint(ctx.func_id, markers |> Enum.max() |> elem(1))}
     end
   end
 
@@ -1911,7 +1911,12 @@ defmodule Argus.Extractors.ErrorHandling do
   # {'EXIT', Reason}, a throw its value. Its handler is the code after
   # `catch_end`, which the normal exit runs too: no span of its own.
   defp maybe_catch_clauses(facts, ctx, {:catch, _reg, {:f, _label}}) do
-    add_fact(facts, :catch_class, [InstrId.mint(ctx.func_id, ctx.idx), ctx.func_id, "*", ""])
+    add_fact(facts, :catch_class, [
+      InstrId.mint(ctx.func_id, ctx.idx),
+      ctx.func_id,
+      "*",
+      {:unended}
+    ])
   end
 
   defp maybe_catch_clauses(facts, _ctx, _instr), do: facts

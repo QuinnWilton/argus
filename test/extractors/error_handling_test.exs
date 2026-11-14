@@ -28,7 +28,7 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
       # A bare disassembly carries no Line table, so the handler's span
       # has no end.
-      assert by_function(facts[:bare_rescue]) == [["swallow_all/1", ""]]
+      assert by_function(facts[:bare_rescue]) == [["swallow_all/1", {:unended}]]
     end
 
     test "does not flag rescue with exception class filtering" do
@@ -181,7 +181,7 @@ defmodule Argus.Extractors.ErrorHandlingTest do
       assert {:ok, %{idx: call_idx}} = Argus.InstrId.parse(call)
       assert call_idx > try_idx
       # A bare disassembly carries no Line table, so no span can be drawn.
-      assert guard_end == ""
+      assert guard_end == {:unended}
     end
 
     # The catch's last marked line is three below the call in both: in
@@ -212,11 +212,12 @@ defmodule Argus.Extractors.ErrorHandlingTest do
             lines[{i.func, i.arity, i.idx}]
         end
 
-        assert [%{id: try_id, call: call, guard_end: guard_end}] = facts.try_call
+        assert [%{id: try_id, call: call, guard_end: {:ends_at, guard_end}}] = facts.try_call
         assert {mod, line_of.(guard_end)} == {mod, line_of.(call) + 3}
 
         # The handler's own row ends its span at the same place.
-        assert [%{span_end: ^guard_end}] = Enum.filter(facts.catch_class, &(&1.id == try_id))
+        assert [%{span_end: {:ends_at, ^guard_end}}] =
+                 Enum.filter(facts.catch_class, &(&1.id == try_id))
       end
     end
   end

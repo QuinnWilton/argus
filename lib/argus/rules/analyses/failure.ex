@@ -40,7 +40,7 @@ defmodule Argus.Rules.Analyses.Failure do
              site: instr_id,
              kind: symbol,
              shape: symbol,
-             span_end: symbol
+             span_end: span_end
            )
 
   output unhandled_failure
@@ -568,7 +568,13 @@ defmodule Argus.Rules.Analyses.Failure do
     matched_by_shape(rpc, func)
   end
 
-  rule unhandled_failure(func: func, site: rpc, kind: variant, shape: "case", span_end: "") do
+  rule unhandled_failure(
+         func: func,
+         site: rpc,
+         kind: variant,
+         shape: "case",
+         span_end: {:unended}
+       ) do
     badrpc_unmatched(func, rpc, variant)
   end
 
@@ -583,7 +589,13 @@ defmodule Argus.Rules.Analyses.Failure do
     used_as_boolean(rpc, func)
   end
 
-  rule unhandled_failure(func: func, site: rpc, kind: variant, shape: "boolean", span_end: "") do
+  rule unhandled_failure(
+         func: func,
+         site: rpc,
+         kind: variant,
+         shape: "boolean",
+         span_end: {:unended}
+       ) do
     badrpc_as_true(func, rpc, variant)
   end
 
@@ -599,7 +611,13 @@ defmodule Argus.Rules.Analyses.Failure do
     erpc_raise_escapes(rpc, func)
   end
 
-  rule unhandled_failure(func: func, site: rpc, kind: "erpc", shape: "boolean", span_end: "") do
+  rule unhandled_failure(
+         func: func,
+         site: rpc,
+         kind: "erpc",
+         shape: "boolean",
+         span_end: {:unended}
+       ) do
     erpc_raise_in_boolean(func, rpc)
   end
 
@@ -699,7 +717,7 @@ defmodule Argus.Rules.Analyses.Failure do
          site: call,
          kind: variant,
          shape: "case",
-         span_end: wrapper
+         span_end: {:wrapper, wrapper}
        ) do
     wrapped_badrpc_unmatched(caller: caller, call: call, wrapper: wrapper, variant: variant)
   end
@@ -725,7 +743,7 @@ defmodule Argus.Rules.Analyses.Failure do
          site: call,
          kind: variant,
          shape: "boolean",
-         span_end: wrapper
+         span_end: {:wrapper, wrapper}
        ) do
     wrapped_badrpc_as_true(caller: caller, call: call, wrapper: wrapper, variant: variant)
   end
@@ -1497,7 +1515,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The try in the site's own function that guards it, and where its
   handler ends: the evidence frame's span.
   """
-  relation guarded_here(site: instr_id, span_end: symbol)
+  relation guarded_here(site: instr_id, span_end: span_end)
 
   rule guarded_here(site, span_end) do
     call_result(id: site, raises: class)
@@ -1731,7 +1749,7 @@ defmodule Argus.Rules.Analyses.Failure do
              site: instr_id,
              func: func_id,
              guard: symbol,
-             guard_end: symbol,
+             guard_end: span_end,
              target: symbol
            ),
            prefer: [by: [:site, :belief]]
@@ -1761,7 +1779,7 @@ defmodule Argus.Rules.Analyses.Failure do
          site: site,
          func: f,
          guard: "callers",
-         guard_end: "",
+         guard_end: {:unended},
          target: t
        ),
        tier: 1 do
@@ -1775,7 +1793,7 @@ defmodule Argus.Rules.Analyses.Failure do
          site: site,
          func: f,
          guard: "",
-         guard_end: "",
+         guard_end: {:unended},
          target: t
        ) do
     inconsistent_handling(callee: callee, belief: "result_checked", target: t)

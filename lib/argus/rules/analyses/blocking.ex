@@ -2148,7 +2148,7 @@ defmodule Argus.Rules.Analyses.Blocking do
              site: instr_id,
              callee: func_id,
              call: instr_id,
-             guard_end: symbol
+             guard_end: span_end
            )
 
   output partial_noproc_catch

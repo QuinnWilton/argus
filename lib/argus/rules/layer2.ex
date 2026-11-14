@@ -130,7 +130,7 @@ defmodule Argus.Rules.Layer2 do
   input awaits_child_exit
 
   @doc "Try/catch handler that catches all exceptions without filtering or reraising."
-  relation bare_rescue(id: instr_id, func: func_id, guard_end: symbol), mode: :mutable
+  relation bare_rescue(id: instr_id, func: func_id, guard_end: span_end), mode: :mutable
   input bare_rescue
 
   @doc """
@@ -381,7 +381,7 @@ defmodule Argus.Rules.Layer2 do
   An exception class handled by the try at `id`: some path accepts the class and returns without re-raising. Reason restrictions are allowed. `*` means no class test, including Erlang `catch Expr`, which has no separate span. Re-raise-only handlers have no row.
 
   """
-  relation catch_class(id: instr_id, func: func_id, class: symbol, span_end: symbol),
+  relation catch_class(id: instr_id, func: func_id, class: symbol, span_end: span_end),
     mode: :mutable
 
   input catch_class
@@ -2190,7 +2190,7 @@ defmodule Argus.Rules.Layer2 do
              func: func_id,
              callee: func_id,
              call: instr_id,
-             guard_end: symbol
+             guard_end: span_end
            ),
            mode: :mutable
 

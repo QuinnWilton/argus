@@ -45,4 +45,9 @@ defmodule Argus.Rules.Types do
   # finding with only its function or its module to go by); or one that is there
   # and was not found in the bytecode (a supervisor whose tree is built at run time).
   type where :: at(site: instr_id) | nowhere() | somewhere()
+
+  # What closes the span a failure's handling is shown over: the handler's own last
+  # instruction; nothing, for a handler with no line of its own or a failure no
+  # handler takes; or the wrapper function whose call the failure is reported at.
+  type span_end :: ends_at(site: instr_id) | unended() | wrapper(func: func_id)
 end

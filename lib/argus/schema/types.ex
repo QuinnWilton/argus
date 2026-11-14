@@ -54,6 +54,19 @@ defmodule Argus.Schema.Types do
           %{name: :nowhere, fields: []},
           %{name: :somewhere, fields: []}
         ]
+      },
+      %{
+        name: :span_end,
+        doc: """
+        What closes the span a failure's handling is shown over: the handler's own last
+        instruction; nothing, for a handler with no line of its own or a failure no
+        handler takes; or the wrapper function whose call the failure is reported at.
+        """,
+        constructors: [
+          %{name: :ends_at, fields: [site: :instr_id]},
+          %{name: :unended, fields: []},
+          %{name: :wrapper, fields: [func: :func_id]}
+        ]
       }
     ])
   end

@@ -29,6 +29,9 @@ defmodule Argus.FindingHeadsTest do
   # filler: an instruction, none, and one the bytecode did not show.
   @wheres [{:at, "M:f/1#3"}, {:nowhere}, {:somewhere}]
 
+  # And of the `span_end` type: the handler's end, none, and a wrapper.
+  @ends [{:ends_at, "M:f/1#3"}, {:unended}, {:wrapper, "M:f/1"}]
+
   for mod <- Analysis.builtin_analysis_modules(),
       function_exported?(mod, :rules_file, 0),
       function_exported?(mod, :finding, 2) do
@@ -71,11 +74,12 @@ defmodule Argus.FindingHeadsTest do
 
   defp assert_renders(mod, relation, row_template) do
     attempts =
-      for filler <- @fillers, where <- @wheres do
+      for filler <- @fillers, where <- @wheres, span_end <- @ends do
         row =
           Enum.map(row_template, fn
             :free -> filler
             :where -> where
+            :span_end -> span_end
             value -> value
           end)
 
@@ -129,6 +133,8 @@ defmodule Argus.FindingHeadsTest do
       # for a constructor with no field, a variable for an instruction.
       {{_name, {:value, :where}, _doc}, {:lit, id}} -> [where(id)]
       {{_name, {:value, :where}, _doc}, :free} -> [:where]
+      {{_name, {:value, :span_end}, _doc}, {:lit, id}} -> [span_end(id)]
+      {{_name, {:value, :span_end}, _doc}, :free} -> [:span_end]
       {_field, {:lit, value}} -> [value]
       {{_name, :number, _doc}, :free} -> ["3"]
       {{_name, _kind, doc}, :free} -> alternatives(doc) || [:free]
@@ -142,6 +148,15 @@ defmodule Argus.FindingHeadsTest do
     Enum.find(@wheres, :where, fn value ->
       is_tuple(value) and tuple_size(value) == 1 and
         Integer.to_string(Argus.Values.id(value, :where, declared)) == id
+    end)
+  end
+
+  defp span_end(id) do
+    declared = Argus.Values.declared([])
+
+    Enum.find(@ends, :span_end, fn value ->
+      tuple_size(value) == 1 and
+        Integer.to_string(Argus.Values.id(value, :span_end, declared)) == id
     end)
   end
 

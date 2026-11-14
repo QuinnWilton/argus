@@ -74,6 +74,28 @@ which a change appeared; older names and APIs may have changed since then.
   Programs whose text moves have their plan pins recorded again: the nine
   analyses that hold a `where` (`blocking`, `coupling`, `ets`, `failure`,
   `mailbox`, `races`, `shutdown`, `startup`, `structure`).
+- **Breaking: what closes a failure's span is a `span_end`.** The handler-end
+  columns held an instruction's ID, `""`, and in `unhandled_failure` a wrapper
+  function's ID. They hold a union of the schema's:
+
+  ```elixir
+  type span_end :: ends_at(site: instr_id) | unended() | wrapper(func: func_id)
+  ```
+
+  | Relation | Column | Before | After |
+  |---|---|---|---|
+  | `bare_rescue`, `try_call` (fact relations) | `guard_end` | the ID, or `""` | `ends_at(id)`, `unended()` |
+  | `catch_class` (fact relation) | `span_end` | the ID, or `""` | `ends_at(id)`, `unended()` |
+  | `unhandled_failure` (failure) | `span_end` | the ID, `""`, or a wrapper's function ID | `ends_at(id)`, `unended()`, `wrapper(func)` |
+  | `handling_site` (failure), `partial_noproc_catch` (blocking) | `guard_end` | the ID, or `""` | `ends_at(id)`, `unended()` |
+
+  A facts directory gains `span_end__ends_at__given`, `span_end__unended__given`
+  and `span_end__wrapper__given`. `Argus.Findings.at_end/1` is the anchor of
+  one (the instruction's where it ends at one, the empty anchor otherwise, as
+  the text gave). No finding and no finding's text moves. A reader matches the
+  constructor; a program of a caller's own names no constructor `ends_at`,
+  `unended` or `wrapper`. The plan pins of `blocking`, `ets`, `failure` and
+  the other programs that read `catch_class` or `try_call` are recorded again.
 - **What makes a message is a `step_from`.** `produced` and `enters`
   (`clientlib/runs`) held a clause function's ID in `from`, or the word
   `"start"` or `"again"`. The column is a union declared beside them,

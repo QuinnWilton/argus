@@ -420,14 +420,15 @@ defmodule Argus.FindingsTest do
       # belongs, so a site of "" or "dynamic" anchored at
       # :"Elixir.Foo.Bar:baz/1".
       for {mod, relation, row} <- [
-            {Failure, :unhandled_failure, ["Foo.Bar:baz/1", "", "rescue", "", ""]},
-            {Failure, :unhandled_failure, ["Foo.Bar:baz/1", "dynamic", "rpc", "case", ""]},
+            {Failure, :unhandled_failure, ["Foo.Bar:baz/1", "", "rescue", "", {:unended}]},
+            {Failure, :unhandled_failure,
+             ["Foo.Bar:baz/1", "dynamic", "rpc", "case", {:unended}]},
             {Argus.Analyses.Startup, :blocks_on_peer,
              ["Foo.Bar:baz/1", "init", "unknown", "global", "", "", "dynamic", "trans"]},
             {Argus.Analyses.Startup, :post_start_initialization,
              ["Foo.Bar:baz/1", "", "X:y/0", ""]},
             {Argus.Analyses.Blocking, :partial_noproc_catch,
-             ["Foo.Bar:baz/1", "", "GenServer:call/2", "dynamic", ""]}
+             ["Foo.Bar:baz/1", "", "GenServer:call/2", "dynamic", {:unended}]}
           ] do
         attrs = mod.finding(relation, row)
         assert attrs.module == Foo.Bar, "#{relation}: #{inspect(attrs.module)}"

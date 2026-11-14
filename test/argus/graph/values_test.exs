@@ -199,7 +199,10 @@ defmodule Argus.Graph.ValuesTest do
         # Lowered as the facts' ids are computed, and its given values
         # taken as checked: all of the types it holds.
         assert Values.ids(plan) == Argus.Values.default_ids()
-        assert Values.checked(plan) != [] and Values.checked(plan) -- ["source", "where"] == []
+
+        assert Values.checked(plan) != [] and
+                 Values.checked(plan) -- ["source", "where", "span_end"] == []
+
         assert plan.bound == nil
 
         # It is given the rows of the constructors it reads, and of no other.
@@ -207,7 +210,7 @@ defmodule Argus.Graph.ValuesTest do
         assert MapSet.size(read_given) > 0
 
         for {relation, {type, constructor, _columns}} <- plan.given do
-          assert type in ["source", "where"]
+          assert type in ["source", "where", "span_end"]
           assert relation == "#{type}__#{constructor}__given"
         end
 
@@ -229,10 +232,10 @@ defmodule Argus.Graph.ValuesTest do
           assert read_given == MapSet.filter(given, &String.starts_with?(&1, "source__"))
         else
           for {_name, columns} <- valued, column <- columns, column != :text do
-            assert column == {:value, "where"}
+            assert column in [{:value, "where"}, {:value, "span_end"}]
           end
 
-          assert Map.keys(plan.types) -- ["where"] == []
+          assert Map.keys(plan.types) -- ["where", "span_end", "func_id"] == []
         end
       end
     end
