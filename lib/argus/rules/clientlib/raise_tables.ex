@@ -56,7 +56,9 @@ defmodule Argus.Rules.Clientlib.RaiseTables do
   the flow it was in, and leaves `throw` out, which is control flow
   whose value is caught and used; `term_validation` asks whether a
   call a validator makes only fails; `catch_clauses` whether a handler
-  raises again what it caught.
+  raises again what it caught, which the call alone does not say: the
+  walk also asks that the raise is handed the caught value, under the
+  class it was caught as (`Argus.Extractors.ErrorHandling.CatchClauses`).
   """
   relation raising_call_reader(reader: symbol, class: symbol)
 

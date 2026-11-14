@@ -22,7 +22,8 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
   (`{x,1}` or a register copied or projected from it). A path that ends in
   a normal return without having tested the reason catches its class
   outright (`total`); a class established on any such path is a class the
-  handler catches. Paths that end in a raise are not catches. Reason tags
+  handler catches. Paths that end raising again what was caught are not
+  catches (below). Reason tags
   are the atoms compared along a catching path, recorded against that
   path's class — so `catch :exit, {:noproc, _}` yields the pair
   `{:exit, :noproc}` and nothing for `:error`. Within one clause the
@@ -60,6 +61,28 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
   before `Exception.normalize/3`); the register that read holds is
   treated as a projection of the reason, so the clause counts as tested
   and `X` is its tag.
+
+  ## Raising again, and raising something else
+
+  A handler raises again when what it raises is what it caught: the
+  class it caught, and the caught value. The value is the reason, a
+  part the clause took out of it (`exit: {Reason, _} -> exit(Reason)`),
+  or the exception Elixir makes of it (`Exception.normalize/3` for
+  `rescue e ->`, `Kernel.Utils.raise/1` for `raise e` and `reraise e,
+  stacktrace`) and what that was made of (`e.original`, and a part of
+  it), in the register the raise reads it from: the first
+  argument of `erlang:error/1,2,3`, `exit/1` and `throw/1`, the second
+  of `erlang:raise/3` and `raw_raise`. The class is the call's own, or
+  for `raise/3` its first argument: the register `try_case` left the
+  class in, or an atom moved there. A path with no class test may have
+  caught any class, the raised one among them. The stacktrace is not
+  asked: it changes nothing of what the caller dies of.
+
+  A handler that raises anything else has taken what it caught and
+  fails in a way of its own: `catch :exit, reason -> raise MyError,
+  inspect(reason)` catches the exit (its caller sees no exit), and so
+  does a `rescue` that raises a clearer exception. Such a path ends in
+  a catch of its class, as one that returns does.
   """
 
   alias Argus.Instr
@@ -196,6 +219,15 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
       tuple: false,
       aliases: MapSet.new([@x1]),
       paths: %{@x1 => []},
+      # The registers holding an exception made of the caught reason,
+      # the ones holding the caught class, and the class atoms moved
+      # into a register: what a raise is asked about.
+      normalized: MapSet.new(),
+      kinds: MapSet.new([@x0]),
+      atoms: %{},
+      # The registers holding what the slow path of a field access
+      # answered, or a part of it.
+      accessed: MapSet.new(),
       tags: MapSet.new(),
       tuple_tags: MapSet.new(),
       inner_tags: MapSet.new(),
@@ -442,8 +474,16 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
          seen,
          acc
        ) do
+    unwraps = caught_value?(slot(src), path)
     path = if alias?(src, path), do: %{path | tested: true}, else: path
-    path = kvs |> Enum.drop_every(2) |> Enum.reduce(path, &forget(&2, &1))
+    path = kvs |> Enum.drop_every(2) |> Enum.reduce(path, &overwrite(forget(&2, &1), &1))
+
+    # `e.original` is what an ErlangError was made of: the caught reason.
+    path =
+      for [{:atom, :original}, dst] <- Enum.chunk_every(kvs, 2), unwraps, reduce: path do
+        path -> %{path | normalized: MapSet.put(path.normalized, slot(dst))}
+      end
+
     branch(idx, fail, path, instrs, labels, seen, acc)
   end
 
@@ -457,29 +497,38 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
   defp step({:case_end, _}, _idx, path, _instrs, _labels, seen, acc),
     do: {seen, %{acc | falls_through: MapSet.union(acc.falls_through, path.tags)}}
 
-  # `raw_raise` returns `badarg` instead of raising only for an invalid
-  # class, and a handler re-raises the class `try_case` gave it, which is
-  # always valid: here it ends the path without a catch.
-  defp step(:raw_raise, _idx, _path, _instrs, _labels, seen, acc), do: {seen, acc}
-
-  # A re-raise through the library rather than the opcode ends the path
-  # without a catch. One in tail position is how a clause that unwraps
-  # the reason re-raises what it found (`reraise original, stacktrace`):
-  # that clause handles its class, and the path counts as a catch.
+  # A raise ends the path. One that raises again what the handler caught
+  # is no catch: where control would have gone on after it, the path
+  # ends without one, and in tail position (how a clause that unwraps
+  # the reason raises what it found) it counts its class and takes
+  # nothing. One that raises something else ends in a catch, as a
+  # return does. `raw_raise` returns `badarg` instead of raising only
+  # for an invalid class, and a handler raises a class it was given or
+  # an atom it wrote: it is read as `erlang:raise/3`.
   defp step(instr, idx, path, instrs, labels, seen, acc) do
     cond do
-      reraise?(instr) ->
-        {seen, acc}
+      raise = raise_of(instr) ->
+        again = raises_caught?(raise, path) or failed_access?(raise, path)
+
+        cond do
+          again and not Instr.exits?(instr) -> {seen, acc}
+          true -> {seen, handled(again, caught(acc, path, again), path)}
+        end
 
       Instr.exits?(instr) ->
-        reraise = tail_reraise?(instr)
-        {seen, handled(reraise, caught(acc, path, reraise), path)}
+        {seen, handled(false, caught(acc, path, false), path)}
 
       true ->
+        made = makes_exception?(instr, path)
+
         path = %{
           path
           | aliases: MapSet.new(Instr.carry(instr, path.aliases)),
-            paths: carry_paths(instr, path.paths)
+            paths: carry_paths(instr, path.paths),
+            normalized: carry_made(instr, path.normalized, made),
+            accessed: carry_made(instr, path.accessed, field_access?(instr)),
+            kinds: MapSet.new(Instr.carry(instr, path.kinds)),
+            atoms: carry_atoms(instr, path.atoms)
         }
 
         {seen, acc} =
@@ -567,6 +616,17 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
   # `dst` takes the projection `step` of `src`: an element position, or
   # `:__struct__`.
   defp copy(path, src, dst, step) do
+    made = MapSet.member?(path.normalized, slot(src))
+    accessed = MapSet.member?(path.accessed, slot(src))
+    path = overwrite(path, dst)
+
+    # A part of the exception made of the reason is a part of what was
+    # caught, as a part of the reason is.
+    path = if made, do: %{path | normalized: MapSet.put(path.normalized, slot(dst))}, else: path
+
+    path =
+      if accessed, do: %{path | accessed: MapSet.put(path.accessed, slot(dst))}, else: path
+
     case {Map.fetch(path.paths, slot(src)), alias?(src, path)} do
       {{:ok, at}, true} ->
         %{
@@ -594,6 +654,74 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
     end
   end
 
+  # A projection written into `dst` leaves there no exception, class or
+  # class atom it held.
+  defp overwrite(path, dst) do
+    case slot(dst) do
+      nil ->
+        path
+
+      r ->
+        %{
+          path
+          | normalized: MapSet.delete(path.normalized, r),
+            accessed: MapSet.delete(path.accessed, r),
+            kinds: MapSet.delete(path.kinds, r),
+            atoms: Map.delete(path.atoms, r)
+        }
+    end
+  end
+
+  # The class atoms in registers after `instr`: one it moves there, a
+  # copy of one, and the ones it does not write over.
+  defp carry_atoms(instr, atoms) do
+    kept =
+      for r <- Instr.carry(instr, Map.keys(atoms)), into: %{}, do: {r, atom_at(instr, r, atoms)}
+
+    case instr do
+      {:move, {:atom, class}, dst} when class in @classes -> Map.put(kept, slot(dst), class)
+      _ -> kept
+    end
+  end
+
+  defp atom_at(instr, r, atoms) do
+    case Instr.copy_source(instr, r) do
+      src when is_map_key(atoms, src) -> Map.fetch!(atoms, src)
+      _ -> Map.fetch!(atoms, r)
+    end
+  end
+
+  # The exception Elixir makes of the reason is the caught value still:
+  # `Exception.normalize/3` of it (`rescue e ->`), and `Kernel.Utils.raise/1`
+  # of that or of the reason (`raise e`, `reraise e, stacktrace`).
+  defp makes_exception?({:call_ext, _, {:extfunc, Exception, :normalize, 3}}, path),
+    do: caught_value?(@x1, path)
+
+  defp makes_exception?({:call_ext, _, {:extfunc, Kernel.Utils, :raise, 1}}, path),
+    do: caught_value?(@x0, path)
+
+  defp makes_exception?(_instr, _path), do: false
+
+  defp carry_made(instr, holding, made) do
+    kept = MapSet.new(Instr.carry(instr, holding))
+    if made, do: MapSet.put(kept, @x0), else: kept
+  end
+
+  # `value.field` on a term the compiler does not know for a map goes
+  # through `:elixir_erl_pass.no_parens_remote/2`, and raises the
+  # `{:error, exception}` that answers where the field is missing. That
+  # raise is the compiler's, on a path the handler did not write, and no
+  # conversion of what was caught: it ends the path as a raise of the
+  # caught value does, and the clause is no catch for it.
+  defp field_access?({:call_ext, _, {:extfunc, :elixir_erl_pass, :no_parens_remote, 2}}), do: true
+  defp field_access?(_instr), do: false
+
+  defp failed_access?({:raise, 3}, _path), do: false
+  defp failed_access?({_fun, _arity}, path), do: MapSet.member?(path.accessed, @x0)
+
+  defp caught_value?(reg, path),
+    do: MapSet.member?(path.aliases, reg) or MapSet.member?(path.normalized, reg)
+
   # Where each register sits in the reason after `instr`: a register it
   # writes keeps a place only when it copied one there (Instr.carry's
   # reading), from the register it copied.
@@ -619,17 +747,44 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
   defp handled(true, acc, _path), do: acc
   defp handled(false, acc, path), do: %{acc | handled: MapSet.put(acc.handled, path.class || :*)}
 
-  defp tail_reraise?({:call_ext_only, _arity, {:extfunc, mod, fun, a}}), do: reraise?(mod, fun, a)
+  # The raise an instruction is, as `{function, arity}` of `:erlang`, or
+  # nil: a call the table counts (`raising_call`, the reader
+  # `catch_clauses`), in tail position or not, and `raw_raise`.
+  defp raise_of(:raw_raise), do: {:raise, 3}
+  defp raise_of({:call_ext, _arity, {:extfunc, mod, fun, a}}), do: counted_raise(mod, fun, a)
+  defp raise_of({:call_ext_only, _arity, {:extfunc, mod, fun, a}}), do: counted_raise(mod, fun, a)
 
-  defp tail_reraise?({:call_ext_last, _arity, {:extfunc, mod, fun, a}, _}),
-    do: reraise?(mod, fun, a)
+  defp raise_of({:call_ext_last, _arity, {:extfunc, mod, fun, a}, _}),
+    do: counted_raise(mod, fun, a)
 
-  defp tail_reraise?(_instr), do: false
+  defp raise_of(_instr), do: nil
 
-  defp reraise?({:call_ext, _arity, {:extfunc, mod, fun, a}}), do: reraise?(mod, fun, a)
-  defp reraise?(_instr), do: false
+  defp counted_raise(mod, fun, arity) do
+    if Argus.Raises.counted?(:catch_clauses, {mod, fun, arity}), do: {fun, arity}
+  end
 
-  defp reraise?(mod, fun, arity), do: Argus.Raises.counted?(:catch_clauses, {mod, fun, arity})
+  # Whether the raise hands on what the path caught: the caught value,
+  # under the class it was caught as.
+  defp raises_caught?({:raise, 3}, path),
+    do: caught_value?(@x1, path) and caught_class?(raised_class(path), path)
+
+  defp raises_caught?({fun, _arity}, path),
+    do: caught_value?(@x0, path) and caught_class?(fun, path)
+
+  # The class `erlang:raise/3` is handed: the one the handler was given,
+  # an atom the path moved into the register, or one it cannot name.
+  defp raised_class(path) do
+    cond do
+      MapSet.member?(path.kinds, @x0) -> :caught
+      is_map_key(path.atoms, @x0) -> Map.fetch!(path.atoms, @x0)
+      true -> :unknown
+    end
+  end
+
+  # A class the path cannot name is taken for the caught one, and a path
+  # with no class test for one that caught the class raised.
+  defp caught_class?(class, _path) when class in [:caught, :unknown], do: true
+  defp caught_class?(class, path), do: path.class in [nil, :*, class]
 
   # ── Tags ────────────────────────────────────────────────────────────
 

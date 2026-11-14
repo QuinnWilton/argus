@@ -10,6 +10,11 @@ defmodule Argus.Test.Fixtures.TableDecisions do
     A handler that raises again what it caught: with `error/3`, which
     the table counts as it counts `error/1`; and a handler that answers
     instead, which is a catch.
+
+    Raising again is raising what was caught: the same class and the
+    caught value. A handler that raises something else has taken what
+    it caught and failed in its own way, so each handler of the first
+    kind stands beside one of the second.
     """
 
     @doc "Raises the reason again, with the arguments."
@@ -34,6 +39,81 @@ defmodule Argus.Test.Fixtures.TableDecisions do
       String.to_integer(text)
     catch
       :error, _reason -> 0
+    end
+
+    @doc "Raises the exception it rescued."
+    @spec rescued_again(String.t()) :: integer()
+    def rescued_again(text) do
+      String.to_integer(text)
+    rescue
+      error -> raise error
+    end
+
+    @doc "Raises the exception it rescued, with the stacktrace it had."
+    @spec with_stacktrace(String.t()) :: integer()
+    def with_stacktrace(text) do
+      String.to_integer(text)
+    rescue
+      error -> reraise error, __STACKTRACE__
+    end
+
+    @doc "Exits again with the reason an exit carried."
+    @spec unwrapped(pid()) :: term()
+    def unwrapped(server) do
+      GenServer.call(server, :read)
+    catch
+      :exit, {reason, _call} -> exit(reason)
+    end
+
+    @doc "Raises what the rescued ErlangError was made of: the reason it caught."
+    @spec original(String.t()) :: integer()
+    def original(text) do
+      String.to_integer(text)
+    rescue
+      error in ErlangError -> reraise error.original, __STACKTRACE__
+    end
+
+    @doc "Takes the exit and raises an error of its own, built from it."
+    @spec converted(pid()) :: term()
+    def converted(server) do
+      GenServer.call(server, :read)
+    catch
+      :exit, reason -> raise ArgumentError, "the server is gone: #{inspect(reason)}"
+    end
+
+    @doc "Takes the exit and raises its reason as an error: another class."
+    @spec as_error(pid()) :: term()
+    def as_error(server) do
+      GenServer.call(server, :read)
+    catch
+      :exit, reason -> :erlang.error(reason)
+    end
+
+    @doc "Takes the error and raises another, with the first inside it."
+    @spec wrapped(String.t()) :: integer()
+    def wrapped(text) do
+      String.to_integer(text)
+    catch
+      :error, reason -> :erlang.error({:not_a_number, reason}, [text], [])
+    end
+
+    @doc "Rescues and raises a clearer exception with the stacktrace it had."
+    @spec clearer(String.t()) :: integer()
+    def clearer(text) do
+      String.to_integer(text)
+    rescue
+      _error -> reraise ArgumentError, [message: "not a number: " <> text], __STACKTRACE__
+    end
+
+    @doc "Raises a clearer exception where it can say more, the rescued one where not."
+    @spec clearer_or_again(String.t(), boolean()) :: integer()
+    def clearer_or_again(text, known?) do
+      String.to_integer(text)
+    rescue
+      error ->
+        if known?,
+          do: raise("not a number: " <> text),
+          else: reraise(error, __STACKTRACE__)
     end
   end
 

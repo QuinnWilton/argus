@@ -345,6 +345,16 @@ which a change appeared; older names and APIs may have changed since then.
   POSIX shells were shells to `Argus.Extractor.Commands` and no
   interpreters, so `System.cmd("mksh", ["-c", script])` read as a fixed
   command.
+- A handler raises again only where it raises what it caught: the caught
+  value (the reason, a part taken out of it, or the exception Elixir makes of
+  it), under the class it was caught as. `ErrorHandling.CatchClauses` asked
+  only which call the handler ended in, so `catch :exit, reason -> raise
+  MyError, inspect(reason)` and a `rescue` that raises a clearer exception
+  read as passing on what they caught, and had no `catch_class` or
+  `catch_total` row. They have one now, for `error/1,2,3`, `exit/1`,
+  `throw/1` and `raise/3` alike: the handler took what it caught and fails in
+  a way of its own. A handler that raises the same value under the same
+  class is still no catch.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

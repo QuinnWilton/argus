@@ -34,8 +34,49 @@ defmodule Argus.TableDecisionsTest do
     test "is no catch, as one that raises again with error/1 is none" do
       facts = ErrorHandling.extract(data(Fixture.Reraises))
 
-      assert functions(facts, :catch_class) == ["swallowed/1"]
-      assert functions(facts, :catch_total) == ["swallowed/1"]
+      refute "with_arguments/1" in functions(facts, :catch_class)
+      refute "plain/1" in functions(facts, :catch_class)
+      assert "swallowed/1" in functions(facts, :catch_class)
+      assert "swallowed/1" in functions(facts, :catch_total)
+    end
+  end
+
+  describe "a handler that raises" do
+    setup do
+      %{facts: ErrorHandling.extract(data(Fixture.Reraises))}
+    end
+
+    test "what it caught, under the class it caught it as, is no catch", %{facts: facts} do
+      # The reason, a part taken out of it, the exception Elixir makes
+      # of it and what that was made of.
+      for again <-
+            ~w(with_arguments/1 plain/1 rescued_again/1 with_stacktrace/1 unwrapped/1 original/1) do
+        refute again in functions(facts, :catch_class)
+        refute again in functions(facts, :catch_total)
+      end
+    end
+
+    test "something else has caught what it took", %{facts: facts} do
+      # An exit raised as an error (a new exception, or the reason under
+      # another class), an error inside another, a clearer exception
+      # with the stacktrace kept; and a handler with one path of each
+      # kind catches on the path that raises something else.
+      assert Enum.sort(functions(facts, :catch_class)) ==
+               ~w(as_error/1 clearer/1 clearer_or_again/2 converted/1 swallowed/1 wrapped/1)
+
+      classes =
+        for [_id, func, class | _] <- facts[:catch_class],
+            into: %{},
+            do: {func |> String.split(":") |> List.last(), class}
+
+      assert classes["converted/1"] == "exit"
+      assert classes["as_error/1"] == "exit"
+      assert classes["wrapped/1"] == "error"
+
+      # A handler that takes every reason of its class and raises
+      # something else takes the class outright.
+      assert Enum.sort(functions(facts, :catch_total)) ==
+               ~w(as_error/1 converted/1 swallowed/1 wrapped/1)
     end
   end
 
