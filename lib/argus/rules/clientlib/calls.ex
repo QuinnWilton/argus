@@ -696,10 +696,9 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   @doc "literal_first, for the functions site_request is asked of."
-  relation literal_entry(func: func_id, callee: func_id, value: symbol)
+  relation literal_entry(func: func_id, callee: func_id, value: symbol), demand: site_demand(func)
 
   rule literal_entry(f, g, a) do
-    site_demand(f)
     literal_first(f, g, a)
   end
 
@@ -709,17 +708,16 @@ defmodule Argus.Rules.Clientlib.Calls do
     literal_entry(func: f, callee: g)
   end
 
-  relation site_request(func: func_id, site: instr_id, mod: symbol, tag: symbol)
+  relation site_request(func: func_id, site: instr_id, mod: symbol, tag: symbol),
+    demand: site_demand(func)
 
   rule site_request(func: f, site: id, mod: m, tag: tag) do
-    site_demand(f)
     sync_request_at(func: f, site: id, mod: m, tag: tag)
   end
 
   # A call f makes itself is on f's stack (runs_elsewhere holds only for
   # an edge f does not call).
   rule site_request(func: f, site: id, mod: m, tag: tag) do
-    site_demand(f)
     call_instr(f, g, id)
     not side_call(f, g)
     not literal_entry(func: f, callee: g)
@@ -727,7 +725,6 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   rule site_request(func: f, site: id, mod: m, tag: tag) do
-    site_demand(f)
     call_instr(f, g, id)
     not side_call(f, g)
     literal_entry(f, g, a)
@@ -739,7 +736,6 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   rule site_request(func: f, site: id, mod: m, tag: tag) do
-    site_demand(f)
     call_instr(f, g, id)
     not side_call(f, g)
     genserver_sync_api(g, m)
@@ -752,7 +748,6 @@ defmodule Argus.Rules.Clientlib.Calls do
   # A stored fun with no receiving call has no site. Only same-process execution
   # contributes to f's wait.
   rule site_request(func: f, site: id, mod: m, tag: tag) do
-    site_demand(f)
     call_edge(f, g)
     not call_instr(func: f, callee: g)
     fun_handed(id: id, caller: f, callee: g)
@@ -762,7 +757,6 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   rule site_request(func: f, site: "", mod: m, tag: tag) do
-    site_demand(f)
     call_edge(f, g)
     not call_instr(func: f, callee: g)
     not fun_handed(caller: f, callee: g)
@@ -773,13 +767,11 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   # A task f awaits waits for f (awaits_task): its site is the start.
   rule site_request(func: f, site: id, mod: m, tag: tag) do
-    site_demand(f)
     awaits_task(f, id, g)
     reaches_sync_request(g, m, tag)
   end
 
   rule site_request(func: f, site: "", mod: m, tag: tag) do
-    site_demand(f)
     call_edge(f, g)
     not call_instr(func: f, callee: g)
     not side_call(f, g)

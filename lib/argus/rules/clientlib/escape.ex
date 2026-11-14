@@ -46,16 +46,15 @@ defmodule Argus.Rules.Clientlib.Escape do
     matching handler anywhere. The wrapper-level fallback is coarse because execution
     sites inside it are unknown.
     """
-    relation runs_handed_guarded(call: instr_id, func: func_id, raise: symbol)
+    relation runs_handed_guarded(call: instr_id, func: func_id, raise: symbol),
+      demand: raise_asked(raise)
 
     rule runs_handed_guarded(c, f, r) do
-      raise_asked(r)
       handed(func: f, call: c)
       site_takes(c, f, r)
     end
 
     rule runs_handed_guarded(c, f, r) do
-      raise_asked(r)
       handed(func: f, call: c)
       call_instr(f, t, c)
       takes_somewhere(t, r)
@@ -65,10 +64,10 @@ defmodule Argus.Rules.Clientlib.Escape do
     A site-less same-process edge permits raise if any invoking call is unguarded, or
     if no call is known and f has no matching handler.
     """
-    relation open_fun_edge(func: func_id, callee: symbol, raise: symbol)
+    relation open_fun_edge(func: func_id, callee: symbol, raise: symbol),
+      demand: raise_asked(raise)
 
     rule open_fun_edge(f, g, r) do
-      raise_asked(r)
       handed(f, g, call)
       not call_instr(func: f, callee: g)
       not runs_handed_guarded(call, f, r)
@@ -77,7 +76,6 @@ defmodule Argus.Rules.Clientlib.Escape do
     end
 
     rule open_fun_edge(f, g, r) do
-      raise_asked(r)
       call_edge(f, g)
       not call_instr(func: f, callee: g)
       not handed(func: f, callee: g)

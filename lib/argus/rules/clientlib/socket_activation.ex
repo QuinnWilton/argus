@@ -33,15 +33,14 @@ defmodule Argus.Rules.Clientlib.SocketActivation do
              site: instr_id,
              caller: func_id,
              mode: symbol
-           )
+           ),
+           demand: socket_options_needed(func, pos)
 
   rule socket_options_at(func: g, pos: p, site: id, caller: c, mode: mode) do
-    socket_options_needed(g, p)
     socket_options_arg(id: id, caller: c, callee: g, pos: p, mode: mode)
   end
 
   rule socket_options_at(func: g, pos: p, site: id, caller: c, mode: mode) do
-    socket_options_needed(g, p)
     call_arg_forward(caller: f, callee: g, arg_pos: p, forward_pos: q)
     socket_options_at(func: f, pos: q, site: id, caller: c, mode: mode)
   end

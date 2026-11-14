@@ -532,10 +532,9 @@ defmodule Argus.Rules.Analyses.Races do
   A caller hands the parameter something no field names, or the parameter has callers
   out of view.
   """
-  relation param_open(func: func_id, pos: symbol)
+  relation param_open(func: func_id, pos: symbol), demand: field_param_needed(func, pos)
 
   rule param_open(g, p) do
-    field_param_needed(g, p)
     call_arg(caller: c, callee: g, arg_pos: n)
     p = to_string(n)
     not call_arg_field(caller: c, callee: g, arg_pos: n)
@@ -543,7 +542,6 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   rule param_open(g, p) do
-    field_param_needed(g, p)
     call_arg_forward(caller: c, callee: g, arg_pos: n, forward_pos: m)
     p = to_string(n)
     param_open(c, q)
@@ -551,31 +549,26 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   rule param_open(g, p) do
-    field_param_needed(g, p)
     runs.outside_caller(g)
   end
 
   rule param_open(g, p) do
-    field_param_needed(g, p)
     not field_param_filled(g, p)
   end
 
-  relation field_param_filled(func: func_id, pos: symbol)
+  relation field_param_filled(func: func_id, pos: symbol), demand: field_param_needed(func, pos)
 
   rule field_param_filled(g, p) do
-    field_param_needed(g, p)
     call_arg(callee: g, arg_pos: n)
     p = to_string(n)
   end
 
   rule field_param_filled(g, p) do
-    field_param_needed(g, p)
     call_arg_field(callee: g, arg_pos: n)
     p = to_string(n)
   end
 
   rule field_param_filled(g, p) do
-    field_param_needed(g, p)
     call_arg_forward(callee: g, arg_pos: n)
     p = to_string(n)
   end
@@ -985,45 +978,38 @@ defmodule Argus.Rules.Analyses.Races do
   self() rows, and minted keys. Literal keys are also assumed distinct from computed
   keys; collisions where computation reproduces a literal are a known blind spot.
   """
-  relation keys_apart(ks: symbol, k: symbol, ks2: symbol, k2: symbol)
+  relation keys_apart(ks: symbol, k: symbol, ks2: symbol, k2: symbol), demand: key_asked(ks, k)
 
   rule keys_apart(ks: ks, k: k, ks2: "literal", k2: k2) do
-    key_asked(ks, k)
     ks = "literal"
     rival_write(key_kind: "literal", key: k2)
     k != k2
   end
 
   rule keys_apart(ks: "literal", k: k, ks2: "tuple", k2: k2) do
-    key_asked("literal", k)
     not match("[{].*", k)
     rival_write(key_kind: "tuple", key: k2)
   end
 
   rule keys_apart(ks: "tuple", k: k, ks2: "literal", k2: k2) do
-    key_asked("tuple", k)
     rival_write(key_kind: "literal", key: k2)
     not match("[{].*", k2)
   end
 
   rule keys_apart(ks: "literal", k: k, ks2: "self", k2: k2) do
-    key_asked("literal", k)
     rival_write(key_kind: "self", key: k2)
   end
 
   rule keys_apart(ks: "self", k: k, ks2: ks2, k2: k2) do
-    key_asked("self", k)
     rival_write(key_kind: ks2, key: k2)
     (ks2 = "literal") or (ks2 = "self")
   end
 
   rule keys_apart(ks: ks, k: k, ks2: "minted", k2: k2) do
-    key_asked(ks, k)
     rival_write(key_kind: "minted", key: k2)
   end
 
   rule keys_apart(ks: ks, k: k, ks2: "literal", k2: k2) do
-    key_asked(ks, k)
     ks != "literal"
     ks != "any"
     ks != "tuple"
@@ -1031,7 +1017,6 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   rule keys_apart(ks: "literal", k: k, ks2: ks2, k2: k2) do
-    key_asked("literal", k)
     rival_write(key_kind: ks2, key: k2)
     computed_in_view(ks2)
   end
@@ -1043,7 +1028,6 @@ defmodule Argus.Rules.Analyses.Races do
   # elements compare by position and literal alone, which mean the same in every
   # function.
   rule keys_apart(ks: "tuple", k: k, ks2: "tuple", k2: k2) do
-    key_asked("tuple", k)
     rival_write(key_kind: "tuple", key: k2)
     tuple_elements_apart(k, k2)
   end
@@ -2741,15 +2725,13 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   @doc "`func` runs the insert `w` at `at`: w itself, or a call leading to it."
-  relation insert_at(func: func_id, at: instr_id, w: instr_id)
+  relation insert_at(func: func_id, at: instr_id, w: instr_id), demand: lift_needed(func)
 
   rule insert_at(f, w, w) do
-    lift_needed(f)
     object_insert(w, f)
   end
 
   rule insert_at(f, c, w) do
-    lift_needed(f)
     same_stack_site(c, f, g)
     reaches_insert(g)
     insert_at(func: g, w: w)
@@ -2955,22 +2937,20 @@ defmodule Argus.Rules.Analyses.Races do
     returns_depends(h, k, s)
   end
 
-  relation from_table(func: func_id, kind: symbol, source: symbol, tk: symbol, t: symbol)
+  relation from_table(func: func_id, kind: symbol, source: symbol, tk: symbol, t: symbol),
+    demand: key_needed(func, kind, source)
 
   rule from_table(func: g, kind: "site", source: ra, tk: tk, t: t) do
-    key_needed(g, "site", ra)
     ets_operation(id: ra, func: g, kind: "read")
     ets_table(ra, tk, t)
   end
 
   rule from_table(func: g, kind: "call", source: h, tk: tk, t: t) do
-    key_needed(g, "call", h)
     returns_depends(h, k, s)
     from_table(func: h, kind: k, source: s, tk: tk, t: t)
   end
 
   rule from_table(func: g, kind: "param", source: p, tk: tk, t: t) do
-    key_needed(g, "param", p)
     call_arg_reads(caller: c, callee: g, arg_pos: n, kind: k, source: s)
     p = to_string(n)
     from_table(func: c, kind: k, source: s, tk: tk, t: t)
@@ -3532,10 +3512,10 @@ defmodule Argus.Rules.Analyses.Races do
   The tables such a parameter may name: the literals its callers hand it through any
   chain of forwarding callers (the values stage's param_value).
   """
-  relation record_table_at_param(func: func_id, pos: symbol, name: symbol)
+  relation record_table_at_param(func: func_id, pos: symbol, name: symbol),
+    demand: record_table_needed(func, pos)
 
   rule record_table_at_param(f, p, name) do
-    record_table_needed(f, p)
     param_value(f, p, name)
   end
 
@@ -3553,16 +3533,15 @@ defmodule Argus.Rules.Analyses.Races do
     p = to_string(n)
   end
 
-  relation table_at_record(func: func_id, pos: symbol, name: symbol)
+  relation table_at_record(func: func_id, pos: symbol, name: symbol),
+    demand: record_param_needed(func, pos)
 
   rule table_at_record(f, p, t) do
-    record_param_needed(f, p)
     call_arg_tuple(callee: f, arg_pos: n, index: 0, source: "literal", value: t)
     p = to_string(n)
   end
 
   rule table_at_record(f, p, t) do
-    record_param_needed(f, p)
     call_arg_forward(caller: c, callee: f, arg_pos: n, forward_pos: m)
     p = to_string(n)
     table_at_record(c, m_text, t)

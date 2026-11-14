@@ -195,7 +195,8 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
              value: symbol,
              lifted_source: symbol,
              lifted_value: symbol
-           )
+           ),
+           demand: shared_lift_demand(site, source, value)
 
   @doc """
   The identities a guard's check is translated for at a call site
@@ -219,7 +220,6 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
          lifted_source: "literal",
          lifted_value: v
        ) do
-    shared_lift_demand(site, "literal", v)
     call_site(id: site, callee_mod: m, callee_func: n, arity: a)
     g = m <> ":" <> n <> "/" <> to_string(a)
     shared_claim.needs(g, "literal", v)
@@ -232,7 +232,6 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
          lifted_source: source,
          lifted_value: value
        ) do
-    shared_lift_demand(site, "param", pv)
     shared_store_argument(site: site, position: p, transform: "", source: source, value: value)
     source != "dynamic"
     pv = to_string(p)
@@ -245,7 +244,6 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
          lifted_source: mapped,
          lifted_value: value
        ) do
-    shared_lift_demand(site, "param", pv)
     shared_store_argument(site: site, position: p, transform: t, source: source, value: value)
     t != ""
     source != "dynamic"
@@ -260,7 +258,6 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
          lifted_source: mapped2,
          lifted_value: value
        ) do
-    shared_lift_demand(site, mapped, pv)
     mapped_store_source(t, "param", mapped)
     shared_store_argument(site: site, position: p, transform: "", source: source, value: value)
     source != "dynamic"
@@ -275,7 +272,6 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
          lifted_source: mapped,
          lifted_value: v
        ) do
-    shared_lift_demand(site, mapped, v)
     call_site(id: site, callee_mod: m, callee_func: n, arity: a)
     g = m <> ":" <> n <> "/" <> to_string(a)
     shared_claim.needs(g, mapped, v)
@@ -289,7 +285,6 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
          lifted_source: source,
          lifted_value: value
        ) do
-    shared_lift_demand(site, source, pv)
     liftable(source)
     source != "param"
     shared_store_argument(site: site, position: p, transform: "", source: "param", value: value)
@@ -303,7 +298,6 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
          lifted_source: mapped,
          lifted_value: value
        ) do
-    shared_lift_demand(site, mapped, pv)
     mapped_store_source(source: source, mapped: mapped)
     liftable(source)
     source != "param"
@@ -318,7 +312,6 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
          lifted_source: projected,
          lifted_value: v
        ) do
-    shared_lift_demand(site, element, pv)
     shared_store_argument(site: site, position: p, transform: "", source: source, value: v)
     pv = to_string(p)
     projected_store_source(element, source, projected)
@@ -331,7 +324,6 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
          lifted_source: mapped2,
          lifted_value: v
        ) do
-    shared_lift_demand(site, mapped, pv)
     mapped_store_source(t, element, mapped)
     shared_store_argument(site: site, position: p, transform: "", source: source, value: v)
     pv = to_string(p)

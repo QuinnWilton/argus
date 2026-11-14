@@ -725,7 +725,8 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              field: symbol,
              reach: Reach,
              object: symbol
-           )
+           ),
+           demand: field_insensitive_field_asked(func, var_kind, var, field)
 
   rule field_insensitive_field_reads(
          func: f,
@@ -735,8 +736,6 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"top", {"", "", "", ""}},
          object: x
        ) do
-    field_insensitive_field_asked(func: f, var_kind: sk, var: s, field: sel)
-
     field_insensitive_points_to(
       func: f,
       var_kind: sk,
@@ -754,8 +753,6 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"top", {"", "", "", ""}},
          object: x
        ) do
-    field_insensitive_field_asked(func: f, var_kind: sk, var: s, field: sel)
-
     field_insensitive_points_to(
       func: f,
       var_kind: sk,
@@ -773,8 +770,6 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"deep", {"", "", "", ""}},
          object: x
        ) do
-    field_insensitive_field_asked(func: f, var_kind: sk, var: s, field: sel)
-
     field_insensitive_points_to(
       func: f,
       var_kind: sk,
@@ -792,8 +787,6 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"deep", {"", "", "", ""}},
          object: x
        ) do
-    field_insensitive_field_asked(func: f, var_kind: sk, var: s, field: sel)
-
     field_insensitive_points_to(
       func: f,
       var_kind: sk,
@@ -811,8 +804,6 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"deep", {"", "", "", ""}},
          object: x
        ) do
-    field_insensitive_field_asked(func: f, var_kind: sk, var: s, field: sel)
-
     field_insensitive_points_to(
       func: f,
       var_kind: sk,
@@ -842,7 +833,8 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              field: symbol,
              reach: Reach,
              object: symbol
-           )
+           ),
+           demand: field_insensitive_entry_field_asked(func, pos, field)
 
   rule field_insensitive_entry_field_reads(
          func: f,
@@ -851,7 +843,6 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"top", {"", "", "", ""}},
          object: x
        ) do
-    field_insensitive_entry_field_asked(f, k, sel)
     field_insensitive_entry(func: f, pos: k, reach: {"under", {sel, _, _, _}}, object: x)
   end
 
@@ -862,7 +853,6 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"top", {"", "", "", ""}},
          object: x
        ) do
-    field_insensitive_entry_field_asked(f, k, sel)
     field_insensitive_entry(func: f, pos: k, reach: {"under", {"*", "map", _, _}}, object: x)
   end
 
@@ -873,7 +863,6 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"deep", {"", "", "", ""}},
          object: x
        ) do
-    field_insensitive_entry_field_asked(f, k, sel)
     field_insensitive_entry(func: f, pos: k, reach: {"below", {sel, _, _, _}}, object: x)
   end
 
@@ -884,7 +873,6 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"deep", {"", "", "", ""}},
          object: x
        ) do
-    field_insensitive_entry_field_asked(f, k, sel)
     field_insensitive_entry(func: f, pos: k, reach: {"below", {"*", "map", _, _}}, object: x)
   end
 
@@ -895,7 +883,6 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"deep", {"", "", "", ""}},
          object: x
        ) do
-    field_insensitive_entry_field_asked(f, k, sel)
     field_insensitive_entry(func: f, pos: k, reach: {"deep", {"", "", "", ""}}, object: x)
   end
 

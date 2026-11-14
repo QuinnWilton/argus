@@ -693,20 +693,17 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       returns_depends(g, "call", g2)
     end
 
-    relation maps_param(func: func_id, pos: symbol)
+    relation maps_param(func: func_id, pos: symbol), demand: map_needed(func)
 
     rule maps_param(g, q) do
-      map_needed(g)
       returns_depends(g, "param", q)
     end
 
     rule maps_param(g, q) do
-      map_needed(g)
       returns_reads(g, "param", q)
     end
 
     rule maps_param(g, q) do
-      map_needed(g)
       returns_depends(g, "call", g2)
       call_arg_depends(caller: g, callee: g2, arg_pos: n, kind: "param", source: q)
       maps_param(g2, n_text)
@@ -839,15 +836,13 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       returns_depends(g, "call", g2)
     end
 
-    relation maps_param(func: func_id, pos: symbol)
+    relation maps_param(func: func_id, pos: symbol), demand: map_needed(func)
 
     rule maps_param(g, q) do
-      map_needed(g)
       returns_depends(g, "param", q)
     end
 
     rule maps_param(g, q) do
-      map_needed(g)
       returns_depends(g, "call", g2)
       call_arg_depends(caller: g, callee: g2, arg_pos: n, kind: "param", source: q)
       maps_param(g2, n_text)

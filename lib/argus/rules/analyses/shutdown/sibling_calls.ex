@@ -219,7 +219,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   Follow mod's client API with :shutdown in parameter pos. Retain only selected calls
   while forwarding the reason; calls losing it enter with all clauses possible.
   """
-  relation api_waits_holding(func: func_id, pos: number, mod: symbol)
+  relation api_waits_holding(func: func_id, pos: number, mod: symbol),
+    demand: holding_asked(func, pos, mod)
 
   @doc """
   What api_waits_holding is asked of: the APIs a stop's call hands the
@@ -237,7 +238,6 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   end
 
   rule api_waits_holding(g, pos, m) do
-    holding_asked(g, pos, m)
     function_def(func: g, mod: m)
     sync_call_site(id: id, caller_func: g)
     shutdown_runs(id, g, pos) or not shutdown_chooses(g, pos)
@@ -245,7 +245,6 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   end
 
   rule api_waits_holding(g, pos, m) do
-    holding_asked(g, pos, m)
     call_instr(g, h, id)
     shutdown_runs(id, g, pos) or not shutdown_chooses(g, pos)
 
@@ -256,7 +255,6 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   end
 
   rule api_waits_holding(g, pos, m) do
-    holding_asked(g, pos, m)
     call_instr(g, h, id)
     shutdown_runs(id, g, pos) or not shutdown_chooses(g, pos)
     shutdown_handed(id: id, func: g, pos: pos, arg: arg)
@@ -264,7 +262,6 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   end
 
   rule api_waits_holding(g, pos, m) do
-    holding_asked(g, pos, m)
     call_edge(g, h)
     not call_instr(func: g, callee: h)
     sync_caller_in(h, m)

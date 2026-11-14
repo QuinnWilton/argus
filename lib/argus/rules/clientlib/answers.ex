@@ -35,16 +35,15 @@ defmodule Argus.Rules.Clientlib.Answers do
   answer `func` may hand back, `depth` payloads down, through the
   program's wrappers.
   """
-  relation wrapper_answer(func: func_id, origin: instr_id, depth: number)
+  relation wrapper_answer(func: func_id, origin: instr_id, depth: number),
+    demand: wrapper_demand(func)
 
   rule wrapper_answer(g, d, k) do
-    wrapper_demand(g)
     answers_call(g, d, k)
     not call_instr(func: g, id: d)
   end
 
   rule wrapper_answer(g, o, k + j) do
-    wrapper_demand(g)
     answers_call(g, d, k)
     call_instr(g, h, d)
     wrapper_answer(h, o, j)
@@ -55,24 +54,21 @@ defmodule Argus.Rules.Clientlib.Answers do
   A returned call has no traceable origin because its callee has no known answer or the
   relevant payload exceeds the depth bound.
   """
-  relation answer_opaque(func: func_id)
+  relation answer_opaque(func: func_id), demand: wrapper_demand(func)
 
   rule answer_opaque(g) do
-    wrapper_demand(g)
     answers_call(func: g, site: d)
     call_instr(g, h, d)
     not answers_call(func: h)
   end
 
   rule answer_opaque(g) do
-    wrapper_demand(g)
     answers_call(func: g, site: d)
     call_instr(g, h, d)
     answer_opaque(h)
   end
 
   rule answer_opaque(g) do
-    wrapper_demand(g)
     answers_call(g, d, k)
     call_instr(g, h, d)
     wrapper_answer(func: h, depth: j)

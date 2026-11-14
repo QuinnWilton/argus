@@ -104,10 +104,10 @@ defmodule Argus.Rules.Clientlib.Tables do
   A literal a caller passes the parameter, directly or through a chain of
   callers forwarding their own (the values stage's param_value).
   """
-  relation name_at_param(func: func_id, pos: symbol, name: symbol)
+  relation name_at_param(func: func_id, pos: symbol, name: symbol),
+    demand: table_param_needed(func, pos)
 
   rule name_at_param(f, p, name) do
-    table_param_needed(f, p)
     param_value(f, p, name)
   end
 
@@ -115,17 +115,16 @@ defmodule Argus.Rules.Clientlib.Tables do
   Resolve the allocation whose reference reaches a parameter, directly from a caller's
   matching ets_tid_arg or through forwarding.
   """
-  relation tid_at_param(func: func_id, pos: symbol, site: instr_id)
+  relation tid_at_param(func: func_id, pos: symbol, site: instr_id),
+    demand: table_param_needed(func, pos)
 
   rule tid_at_param(f, p, n) do
-    table_param_needed(f, p)
     ets_tid_arg(caller: c, callee: f, arg_pos: k, name: name)
     p = to_string(k)
     ets_new(n, c, name)
   end
 
   rule tid_at_param(f, p, n) do
-    table_param_needed(f, p)
     call_arg_forward(caller: c, callee: f, arg_pos: k, forward_pos: m)
     p = to_string(k)
     tid_at_param(c, m_text, n)
@@ -136,22 +135,19 @@ defmodule Argus.Rules.Clientlib.Tables do
   A visible caller supplies its own value to this parameter, directly or through a
   forwarding chain.
   """
-  relation table_filled_in_view(func: func_id, pos: symbol)
+  relation table_filled_in_view(func: func_id, pos: symbol), demand: table_param_needed(func, pos)
 
   rule table_filled_in_view(f, p) do
-    table_param_needed(f, p)
     call_arg(callee: f, arg_pos: n)
     p = to_string(n)
   end
 
   rule table_filled_in_view(f, p) do
-    table_param_needed(f, p)
     ets_tid_arg(callee: f, arg_pos: n)
     p = to_string(n)
   end
 
   rule table_filled_in_view(f, p) do
-    table_param_needed(f, p)
     call_arg_forward(caller: c, callee: f, arg_pos: n, forward_pos: m)
     p = to_string(n)
     table_filled_in_view(c, m_text)
@@ -163,16 +159,15 @@ defmodule Argus.Rules.Clientlib.Tables do
   `way_in_pos`, then wrappers forward it to `func`. Runtime callback state is excluded;
   see ways_in.dl.
   """
-  relation param_from_outside(func: func_id, pos: symbol, way_in: func_id, way_in_pos: symbol)
+  relation param_from_outside(func: func_id, pos: symbol, way_in: func_id, way_in_pos: symbol),
+    demand: table_param_needed(func, pos)
 
   rule param_from_outside(func: f, pos: p, way_in: f, way_in_pos: p) do
-    table_param_needed(f, p)
     library_face(f)
     not process_entry(func: f)
   end
 
   rule param_from_outside(func: f, pos: p, way_in: w, way_in_pos: q) do
-    table_param_needed(f, p)
     call_arg_forward(caller: c, callee: f, arg_pos: n, forward_pos: m)
     p = to_string(n)
     param_from_outside(func: c, pos: m_text, way_in: w, way_in_pos: q)
