@@ -218,4 +218,15 @@ defmodule Argus.Apis do
   end
 
   def monitor?({_mod, _fun, _arity}), do: false
+
+  @doc """
+  Whether a concrete `{mod, fun, arity}` is a remote procedure call
+  whose result the host follows (`rpc_result_api`).
+  """
+  @spec rpc_result?({module(), atom(), arity()}) :: boolean()
+  for row <- table["rpc_result_api"] do
+    def rpc_result?(unquote(pattern.(row))), do: true
+  end
+
+  def rpc_result?({_mod, _fun, _arity}), do: false
 end

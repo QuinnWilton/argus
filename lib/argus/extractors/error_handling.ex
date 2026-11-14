@@ -1696,20 +1696,6 @@ defmodule Argus.Extractors.ErrorHandling do
 
   # ── RPC results ────────────────────────────────────────────────────
 
-  @rpc_calls [
-    {:rpc, :call, 4},
-    {:rpc, :call, 5},
-    {:rpc, :block_call, 4},
-    {:rpc, :block_call, 5},
-    {:rpc, :yield, 1},
-    {:rpc, :multicall, 2},
-    {:rpc, :multicall, 3},
-    {:rpc, :multicall, 4},
-    {:rpc, :multicall, 5},
-    {:erpc, :call, 4},
-    {:erpc, :call, 5}
-  ]
-
   # How the function treats the result of an rpc: `badrpc` — it compares
   # something to :badrpc somewhere; `boolean` — the result is tested
   # against true/false/nil (an `&&`, an `if`), where a {:badrpc, _} tuple
@@ -1720,7 +1706,7 @@ defmodule Argus.Extractors.ErrorHandling do
   # for its callers: `member?(n) && :rpc.call(...)`); `other` — stored
   # or passed on.
   defp maybe_rpc_result(facts, ctx, mfa) do
-    if mfa in @rpc_calls do
+    if Argus.Apis.rpc_result?(mfa) do
       handling = rpc_handling(ctx.instrs, ctx.idx)
       add_fact(facts, :rpc_result, [InstrId.mint(ctx.func_id, ctx.idx), ctx.func_id, handling])
     else
@@ -1756,7 +1742,8 @@ defmodule Argus.Extractors.ErrorHandling do
 
     each_call(module_data, facts, fn acc, ctx, {m, f, a} = mfa ->
       with false <- MapSet.member?(badrpc, ctx.func_id),
-           false <- Runtime.module?(m) or mfa in @rpc_calls or predicate?(f) or lifted?(f),
+           false <-
+             Runtime.module?(m) or Argus.Apis.rpc_result?(mfa) or predicate?(f) or lifted?(f),
            how when how in ["case", "boolean", "returned"] <- tested(ctx) do
         add_fact(acc, :result_tested, [
           InstrId.mint(ctx.func_id, ctx.idx),

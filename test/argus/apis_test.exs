@@ -172,4 +172,24 @@ defmodule Argus.ApisTest do
       assert Apis.monitor_target({mod, name, arity}) == nil
     end
   end
+
+  test "an rpc whose result is followed is a row of its table" do
+    for {call, []} <- facts("rpc_result_api") do
+      assert Apis.rpc_result?(call), inspect(call)
+    end
+
+    refute Apis.rpc_result?({:rpc, :nb_yield, 2})
+    refute Apis.rpc_result?({:erpc, :call, 2})
+  end
+
+  test "the followed rpcs are rpc_api's calls, but for the difference the table states" do
+    rpcs = for {call, _columns} <- facts("rpc_api"), do: call
+    followed = for {call, []} <- facts("rpc_result_api"), do: call
+
+    # Kept as found, and here so that it is not widened unnoticed.
+    assert followed -- rpcs == [{:rpc, :multicall, 2}]
+
+    assert Enum.sort(Enum.uniq(for {mod, name, _arity} <- rpcs -- followed, do: {mod, name})) ==
+             [{:erpc, :call}, {:erpc, :multicall}, {:erpc, :receive_response}, {:rpc, :nb_yield}]
+  end
 end

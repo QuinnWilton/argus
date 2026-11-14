@@ -140,6 +140,12 @@ which a change appeared; older names and APIs may have changed since then.
   LiveView extractor's list of monitors held both and reads the two tables.
   The options arities are not rows of `monitor_api`, so a monitor taken with
   options still has no `monitor_call` row; the table's doc says so.
+- The remote procedure calls whose result the host follows (`rpc_result`,
+  `result_tested`) are the facts of `rpc_result_api`, read through
+  `Argus.Apis.rpc_result?/1`, where `ErrorHandling` held a list. The list and
+  `rpc_api` differ and both are kept: nine calls of `rpc_api` have no
+  `rpc_result` row, and `:rpc.multicall/2`, which `rpc` does not have, is a
+  row of the new table alone.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any
