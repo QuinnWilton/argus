@@ -5,6 +5,26 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Breaking: what a function acts through is a `via`.** Two fact relations
+  held a callee's ID or a marker word in one column of text (`"self"` for the
+  function's own code, `"dynamic"` for a call whose callee the bytecode does
+  not name). The column says so in its type, the fifth union argus ships:
+
+  ```elixir
+  type via :: callee(func: func_id) | own_code() | dynamic_callee()
+  ```
+
+  | Relation | Column | Before | After |
+  |---|---|---|---|
+  | `raise_source` (fact relation) | `via` | the callee's ID, `"self"` or `"dynamic"` | `{:callee, id}`, `{:own_code}` or `{:dynamic_callee}` |
+  | `statem_returns_call` (fact relation) | `callee` | the callee's ID or `"dynamic"` | `{:callee, id}` or `{:dynamic_callee}` |
+
+  A rule reads the callee by pattern (`raise_source(f, {:callee, g})`) where
+  it held the words out with `!=`. No output's column is of the type, and no
+  finding moves. A program that includes argus's rules can no longer name a
+  constructor of its own `callee`, `own_code` or `dynamic_callee`. The
+  error-handling and gen_statem extractors hand values, so their facts are
+  extracted again once.
 - **Breaking: a function a row names, or none, is a `some_func`.** A column
   that held a function's ID, or `""` where there is no function to name, says
   so in its type, the fourth union argus ships (`Argus.Schema.Types`,

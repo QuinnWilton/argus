@@ -742,7 +742,10 @@ defmodule Argus.Extractors.GenStatem do
       end
     end)
     |> Enum.uniq()
-    |> Enum.reduce(facts, &add_fact(&2, :statem_returns_call, [mod_str, func_id, &1]))
+    |> Enum.reduce(facts, fn callee, facts ->
+      via = if callee == "dynamic", do: {:dynamic_callee}, else: {:callee, callee}
+      add_fact(facts, :statem_returns_call, [mod_str, func_id, via])
+    end)
   end
 
   defp callee(instr, mod, labels) do

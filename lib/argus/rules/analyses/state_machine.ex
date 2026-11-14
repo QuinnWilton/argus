@@ -291,24 +291,23 @@ defmodule Argus.Rules.Analyses.StateMachine do
 
   rule may_return_transition(mod, c, to) do
     handed_target(mod: mod, caller: c, callee: h, to: to)
-    statem_returns_call(mod, c, h)
+    statem_returns_call(mod, c, {:callee, h})
   end
 
   rule may_return_transition(mod, c, "dynamic") do
     unknown_handed_target(mod, c, h)
-    statem_returns_call(mod, c, h)
+    statem_returns_call(mod, c, {:callee, h})
   end
 
   # An external returned call may transition anywhere. A visible non-machine module's
   # returned result is treated as keeping the state; unseen callees remain dynamic.
   rule may_return_transition(mod, func, "dynamic") do
-    statem_returns_call(mod, func, "dynamic")
+    statem_returns_call(mod, func, {:dynamic_callee})
     not returns_program_handler(mod, func)
   end
 
   rule may_return_transition(mod, func, to) do
-    statem_returns_call(mod, func, callee)
-    callee != "dynamic"
+    statem_returns_call(mod, func, {:callee, callee})
     may_return_transition(mod, callee, to)
   end
 
@@ -319,7 +318,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   relation returns_program_handler(mod: symbol, func: func_id)
 
   rule returns_program_handler(mod, func) do
-    statem_returns_call(mod, func, "dynamic")
+    statem_returns_call(mod, func, {:dynamic_callee})
     call_instr(func, g, id)
     tail_call(id)
     function_def(func: g, mod: m2)

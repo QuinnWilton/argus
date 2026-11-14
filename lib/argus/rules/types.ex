@@ -56,4 +56,9 @@ defmodule Argus.Rules.Types do
   # helper an argument is passed through (none for one passed as it is), the call a
   # value is projected out of (none for a parameter).
   type some_func :: func(func: func_id) | no_func()
+
+  # What a function acts through: a callee it names; its own code, where no call
+  # is in between; or a call whose callee the bytecode does not name (a fun, an
+  # apply, a remote call or a throw, as the relation says).
+  type via :: callee(func: func_id) | own_code() | dynamic_callee()
 end

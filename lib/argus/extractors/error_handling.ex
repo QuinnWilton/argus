@@ -1132,9 +1132,14 @@ defmodule Argus.Extractors.ErrorHandling do
 
       instrs
       |> RaiseSources.sources(fun)
-      |> Enum.reduce(acc, &add_fact(&2, :raise_source, [func_id, &1]))
+      |> Enum.reduce(acc, &add_fact(&2, :raise_source, [func_id, via(&1)]))
     end)
   end
+
+  # A raise source as the facts hold it (the schema's `via`).
+  defp via("self"), do: {:own_code}
+  defp via("dynamic"), do: {:dynamic_callee}
+  defp via(callee) when is_binary(callee), do: {:callee, callee}
 
   defp try_or_catch?({op, _reg, {:f, _label}}) when op in [:try, :catch], do: true
   defp try_or_catch?(_instr), do: false

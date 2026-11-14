@@ -100,7 +100,8 @@ defmodule Argus.DlDeclarationsTest do
                [".type source <: uint64"],
                [".type where <: uint64"],
                [".type span_end <: uint64"],
-               [".type some_func <: uint64"]
+               [".type some_func <: uint64"],
+               [".type via <: uint64"]
              ]
 
       schema_types = types.(Schema.datalog_types()) ++ unions

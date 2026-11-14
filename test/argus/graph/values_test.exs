@@ -201,7 +201,7 @@ defmodule Argus.Graph.ValuesTest do
         assert Values.ids(plan) == Argus.Values.default_ids()
 
         assert Values.checked(plan) != [] and
-                 Values.checked(plan) -- ["source", "where", "span_end", "some_func"] == []
+                 Values.checked(plan) -- ["source", "where", "span_end", "some_func", "via"] == []
 
         assert plan.bound == nil
 
@@ -210,7 +210,7 @@ defmodule Argus.Graph.ValuesTest do
         assert MapSet.size(read_given) > 0
 
         for {relation, {type, constructor, _columns}} <- plan.given do
-          assert type in ["source", "where", "span_end", "some_func"]
+          assert type in ["source", "where", "span_end", "some_func", "via"]
           assert relation == "#{type}__#{constructor}__given"
         end
 
@@ -232,10 +232,16 @@ defmodule Argus.Graph.ValuesTest do
           assert read_given == MapSet.filter(given, &String.starts_with?(&1, "source__"))
         else
           for {_name, columns} <- valued, column <- columns, column != :text do
-            assert column in [{:value, "where"}, {:value, "span_end"}, {:value, "some_func"}]
+            assert column in [
+                     {:value, "where"},
+                     {:value, "span_end"},
+                     {:value, "some_func"},
+                     {:value, "via"}
+                   ]
           end
 
-          assert Map.keys(plan.types) -- ["where", "span_end", "some_func", "func_id"] == []
+          assert Map.keys(plan.types) -- ["where", "span_end", "some_func", "via", "func_id"] ==
+                   []
         end
       end
     end

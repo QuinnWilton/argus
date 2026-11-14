@@ -80,6 +80,19 @@ defmodule Argus.Schema.Types do
           %{name: :func, fields: [func: :func_id]},
           %{name: :no_func, fields: []}
         ]
+      },
+      %{
+        name: :via,
+        doc: """
+        What a function acts through: a callee it names; its own code, where no call
+        is in between; or a call whose callee the bytecode does not name (a fun, an
+        apply, a remote call or a throw, as the relation says).
+        """,
+        constructors: [
+          %{name: :callee, fields: [func: :func_id]},
+          %{name: :own_code, fields: []},
+          %{name: :dynamic_callee, fields: []}
+        ]
       }
     ])
   end

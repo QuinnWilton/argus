@@ -108,11 +108,12 @@ defmodule Argus.Schema.GenStatem do
         fields: [
           {:mod, :symbol, "module name"},
           {:func, :func_id, "a function of a state_functions machine"},
-          {:callee, :symbol, "the local function whose result it returns, or `dynamic`"}
+          {:callee, {:value, :via},
+           "the local function whose result it returns, or `dynamic_callee()`"}
         ],
         doc: """
         A function of a `state_functions` machine that may return a callee's result. \
-        Local calls name the callee; remote calls, applies, and throws use `dynamic`. \
+        Local calls name the callee; remote calls, applies, and throws are `dynamic_callee()`. \
         gen_statem treats a thrown value as the callback result.
         """
       },

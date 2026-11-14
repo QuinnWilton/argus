@@ -1256,10 +1256,10 @@ defmodule Argus.Rules.Layer2 do
   input quoted_call
 
   @doc """
-  A way `func` can raise that no try taking every class covers: an instruction of its own, a failing clause head included (`self`), a call through a fun or an apply (`dynamic`), or a call to `via`, which raises out of `func` when it raises. A function with no row raises nothing; whether its callees do is the rules' question (`Argus.Extractors.ErrorHandling.RaiseSources`).
+  A way `func` can raise that no try taking every class covers: an instruction of its own, a failing clause head included (`own_code()`), a call through a fun or an apply (`dynamic_callee()`), or a call to `via`, which raises out of `func` when it raises. A function with no row raises nothing; whether its callees do is the rules' question (`Argus.Extractors.ErrorHandling.RaiseSources`).
 
   """
-  relation raise_source(func: func_id, via: symbol), mode: :mutable
+  relation raise_source(func: func_id, via: via), mode: :mutable
   input raise_source
 
   @doc """
@@ -1915,10 +1915,10 @@ defmodule Argus.Rules.Layer2 do
   input statem_module
 
   @doc """
-  A function of a `state_functions` machine that may return a callee's result. Local calls name the callee; remote calls, applies, and throws use `dynamic`. gen_statem treats a thrown value as the callback result.
+  A function of a `state_functions` machine that may return a callee's result. Local calls name the callee; remote calls, applies, and throws are `dynamic_callee()`. gen_statem treats a thrown value as the callback result.
 
   """
-  relation statem_returns_call(mod: symbol, func: func_id, callee: symbol), mode: :mutable
+  relation statem_returns_call(mod: symbol, func: func_id, callee: via), mode: :mutable
   input statem_returns_call
 
   @doc "State in a gen_statem state machine."

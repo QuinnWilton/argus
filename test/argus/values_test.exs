@@ -235,6 +235,9 @@ defmodule Argus.ValuesTest do
   # The relations with a column of the `some_func` type, and the column.
   @named [shared_store_argument: :transform, decoded_bytes_value: :callee]
 
+  # The relations with a column of the `via` type, and the column.
+  @through [raise_source: :via, statem_returns_call: :callee]
+
   @sourced [
     :call_arg_var,
     :return_var,
@@ -258,8 +261,15 @@ defmodule Argus.ValuesTest do
              %{name: :source, constructors: constructors},
              %{name: :where, constructors: where},
              %{name: :span_end, constructors: ends},
-             %{name: :some_func, constructors: funcs}
+             %{name: :some_func, constructors: funcs},
+             %{name: :via, constructors: vias}
            ] = Argus.Schema.types()
+
+    assert Enum.map(vias, &{&1.name, &1.fields}) == [
+             callee: [func: :func_id],
+             own_code: [],
+             dynamic_callee: []
+           ]
 
     assert Enum.map(funcs, &{&1.name, &1.fields}) == [func: [func: :func_id], no_func: []]
 
@@ -295,7 +305,10 @@ defmodule Argus.ValuesTest do
     valued = Argus.Schema.valued()
 
     assert valued |> Map.keys() |> Enum.sort() ==
-             Enum.sort(@sourced ++ @placed ++ Keyword.keys(@ended) ++ Keyword.keys(@named))
+             Enum.sort(
+               @sourced ++
+                 @placed ++ Keyword.keys(@ended) ++ Keyword.keys(@named) ++ Keyword.keys(@through)
+             )
 
     processes = MapSet.new(Argus.Schema.Processes.relations(), & &1.name)
 
@@ -313,6 +326,9 @@ defmodule Argus.ValuesTest do
         is_map_key(Map.new(@named), relation) ->
           assert held == [{@named[relation], {:value, :some_func}}]
 
+        is_map_key(Map.new(@through), relation) ->
+          assert held == [{@through[relation], {:value, :via}}]
+
         true ->
           assert held == [source: {:value, :source}]
           assert MapSet.member?(processes, relation)
@@ -321,7 +337,9 @@ defmodule Argus.ValuesTest do
 
     # No other relation of the schema has a column of a union type.
     for %{name: name, fields: fields} <- Argus.Schema.all(),
-        name not in (@sourced ++ @placed ++ Keyword.keys(@ended) ++ Keyword.keys(@named)) do
+        name not in (@sourced ++
+                       @placed ++
+                       Keyword.keys(@ended) ++ Keyword.keys(@named) ++ Keyword.keys(@through)) do
       assert for({_, {:value, _}, _doc} = field <- fields, do: field) == [], inspect(name)
     end
 
@@ -330,12 +348,13 @@ defmodule Argus.ValuesTest do
     declared = Values.declared()
     assert Values.any?(declared)
     assert declared.columns == valued
-    assert Enum.sort(Map.keys(declared.types)) == [:some_func, :source, :span_end, :where]
+    assert Enum.sort(Map.keys(declared.types)) == [:some_func, :source, :span_end, :via, :where]
 
     assert Enum.map(Values.given(declared.types), & &1.name) ==
              for(%{name: constructor} <- funcs, do: :"some_func__#{constructor}__given") ++
                for(%{name: constructor} <- constructors, do: :"source__#{constructor}__given") ++
                for(%{name: constructor} <- ends, do: :"span_end__#{constructor}__given") ++
+               for(%{name: constructor} <- vias, do: :"via__#{constructor}__given") ++
                for(%{name: constructor} <- where, do: :"where__#{constructor}__given")
 
     assert Values.any?(Values.declared([Extractor]))

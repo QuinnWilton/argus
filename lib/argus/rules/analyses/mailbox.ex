@@ -1004,7 +1004,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule task_body(g) do
     task_body(f)
-    raise_source(f, g)
+    raise_source(f, {:callee, g})
     function_def(func: g)
   end
 
@@ -1017,26 +1017,24 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule task_body_fails(f) do
     task_body(f)
-    raise_source(f, "self")
+    raise_source(f, {:own_code})
   end
 
   rule task_body_fails(f) do
     task_body(f)
-    raise_source(f, "dynamic")
+    raise_source(f, {:dynamic_callee})
   end
 
   rule task_body_fails(f) do
     task_body(f)
-    raise_source(f, g)
-    g != "self"
-    g != "dynamic"
+    raise_source(f, {:callee, g})
     not function_def(func: g)
     not raises_nothing(g)
   end
 
   rule task_body_fails(f) do
     task_body(f)
-    raise_source(f, g)
+    raise_source(f, {:callee, g})
     task_body_fails(g)
   end
 
