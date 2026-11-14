@@ -63,9 +63,10 @@ defmodule Argus.FlowLog.ValuesTest do
 
   # A solve's files for the copy program over `held`: the output's rows
   # are the input's, and each constructor's relation holds the rows the
-  # inputs' values were given.
+  # inputs' values were given. A relation is a set, so a row the input
+  # was handed twice is one row of the output.
   defp solved(held, boundary) do
-    {:ok, encoded} = Herbrand.Values.encode(%{"held" => held}, boundary)
+    {:ok, encoded} = Herbrand.Values.encode(%{"held" => Enum.uniq(held)}, boundary)
 
     constructors =
       for {_type, constructors} <- boundary.constructors,
