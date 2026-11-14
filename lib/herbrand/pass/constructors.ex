@@ -53,13 +53,17 @@ defmodule Herbrand.Pass.Constructors do
   #   * **Taken apart**: a term as a positive atom's argument, or equal to
   #     a value the rule holds. It is an atom of the constructor's
   #     relation: a join. Every value a relation holds was built by a rule
-  #     or a fact, so its rows are there. A term of constants as an atom's
-  #     argument is its id, a constant.
+  #     or a fact, so its rows are there.
   #   * **Re-spelled**: a term the body takes apart and the rule spells
   #     again, in its head, in a negated atom or in a comparison, is the
   #     one id.
-  #   * **Only compared**: any other term on a side of `!=`. It is its
-  #     hash, and no relation is read.
+  #   * **Only compared**: a term of constants as an atom's argument
+  #     (positive, negated or counted) or inside a pattern, and any
+  #     other term on a side of `!=`. It is its id, a constant, or its
+  #     hash, and the rule reads no relation for it. No row holds it,
+  #     so it is held apart from the values rows do hold by a relation
+  #     of its own, `type__constructor__compared` ("Collisions",
+  #     `held_apart/4`).
   #   * **Held apart**: a constructor's term with `_` in it on a side of
   #     `!=` says the other side is none the term spells. A union is
   #     closed, so that is a disjunction of matches (`unspelled/2`): the
@@ -151,14 +155,28 @@ defmodule Herbrand.Pass.Constructors do
   # `herbrand__collision(type)` for each such type, an output: a solve
   # that answers a row of it has no other answer
   # (`Herbrand.Values.decode/2`), and the program is lowered again with
-  # another salt. A term that is only compared is never built, and is not
-  # checked.
+  # another salt.
+  #
+  # A term that is only compared is never built, and is a value the
+  # solve holds all the same: its id is compared with the ids of values
+  # in rows, and under the id of another value of its constructor a
+  # rule would read that value as the term. Its id and columns are a row
+  # of `type__constructor__compared` (a fact for a term of constants, a
+  # rule of the body that binds it for a computed one), and the type
+  # collides where such a row and a row of the constructor share an id
+  # and differ in a column, where two such rows do that a rule compares
+  # with each other, or where a list's cell that is compared has the
+  # empty list's id. Nothing else reads that relation: no output writes
+  # it, no limit counts it, and the constructor's own relation has no
+  # row more.
   #
   # Lowered with `given: :checked` a program leaves two given values
   # under one id to whoever gives them, reads a constructor's given rows
   # only where it needs the rows, and holds to one row for each id only
-  # the constructors it builds values of (`needed/6`). One that builds
-  # none has no collision output.
+  # the constructors it builds values of (`needed/7`); a constructor it
+  # compares a term of has its given rows read, and they are held
+  # against the term. One that builds none and compares none has no
+  # collision output.
   #
   # ## Bounds
   #
@@ -431,10 +449,34 @@ defmodule Herbrand.Pass.Constructors do
     # The constructors the program's own rules and facts build.
     made = Map.new(builders, fn {constructor, _levels} -> {constructor, true} end)
 
+    # The constructors a rule writes a term of that it only compares,
+    # and whether a rule compares two such terms with each other
+    # (`compared/3`).
+    compared =
+      for {_index, made} <- lowered, entry <- made, reduce: %{} do
+        acc ->
+          case entry do
+            {:compared, constructor, _row} ->
+              Map.put_new(acc, constructor, false)
+
+            {:rule, _at, %IR.Rule{heads: [%IR.Atom{relation: {:compare, constructor}}]}} ->
+              Map.put_new(acc, constructor, false)
+
+            {:mutual, constructor} ->
+              Map.put(acc, constructor, true)
+
+            _other ->
+              acc
+          end
+      end
+
     # Given values that were checked ahead of the solve hold no two
     # under one id, so the solve reads a constructor's given rows only
-    # where it needs the rows themselves (`needed/6`).
-    given = if checked?, do: needed(given, made, lowered, flat, relations, schema), else: given
+    # where it needs the rows themselves (`needed/7`).
+    given =
+      if checked?,
+        do: needed(given, made, compared, lowered, flat, relations, schema),
+        else: given
 
     # A given row is a row of level 0, as a fact's is.
     builders =
@@ -443,6 +485,16 @@ defmodule Herbrand.Pass.Constructors do
       end)
 
     builders = Map.new(builders, fn {constructor, levels} -> {constructor, usort(levels)} end)
+
+    # A compared term is held apart from the rows of its constructor,
+    # from another compared term where a rule compares two, and, a
+    # list's cell, from the empty list. A term of a constructor that no
+    # row is of, compared with values alone, has nothing to be held
+    # apart from: no value it is compared with has its id's place.
+    compared =
+      Map.filter(compared, fn {constructor, mutual?} ->
+        mutual? or is_map_key(builders, constructor) or constructor.name == Schema.cell()
+      end)
 
     # The relations a rule in a recursion reads its own values back
     # from, each counted against its type's limit.
@@ -474,6 +526,7 @@ defmodule Herbrand.Pass.Constructors do
       joined: joined,
       counted: counted,
       builders: builders,
+      compared: compared,
       checked?: checked?,
       # The constructors whose rows are held to one row for each id by
       # the solve: all it holds, or, with its given rows checked ahead
@@ -491,29 +544,49 @@ defmodule Herbrand.Pass.Constructors do
   # them has checked (`Herbrand.Values.encode/2` does, and answers the
   # collision itself). What that leaves the solve to do is less.
   #
-  # Every value a solve holds is one it was given or one it builds, and
-  # two values under one id are confused wherever ids are compared: in
-  # a join of two relations on a value, as in a constructor's rows. So
-  # what must hold is that no two values the solve holds share an id,
-  # or that the solve says so. Pair by pair:
+  # A value enters a solve in one of three ways: an input gives it; a
+  # rule or a fact builds it (a term in a head, built where the rule
+  # derives or ahead of it, `hoist/3`; a term of constants in a head or
+  # a fact, which is a fact of its constructor's relation); or a rule
+  # writes it and only compares it (a term of constants in a body, at
+  # any depth of another term, in a positive, negated or counted atom
+  # or on a side of `!=`; a computed term on a side of `!=`). Two values
+  # under one id are confused wherever ids are compared: in a join of
+  # two relations on a value, in a constructor's rows, in a comparison
+  # with a written term. So what must hold is that no two values the
+  # solve holds or compares share an id where one may be read as the
+  # other, or that the solve says so. Pair by pair:
   #
   #   * two given values share none: they were checked;
   #   * two values of two constructors of a type share none: an id says
   #     its constructor (`Herbrand.Values.identify/3`);
   #   * a built value and another of its constructor, built or given:
   #     the collision rule over the constructor's relation, which holds
-  #     the given rows and the built ones alike, finds the two rows.
+  #     the given rows and the built ones alike, finds the two rows;
+  #   * a compared term and a value of its constructor, built or given:
+  #     the term's row of `type__constructor__compared` and the value's
+  #     row of the constructor's relation are found by the rule over
+  #     the two (`compared_collisions/3`);
+  #   * two compared terms meet only where a rule compares them with
+  #     each other, and the rule over the compared relation alone finds
+  #     those; two terms of constants are never compared by id
+  #     (`split/2`);
+  #   * the empty list has no row and the id 0: a cell under it, given,
+  #     built or compared, is found by its id.
   #
-  # The last needs the given rows of every constructor the program
-  # builds a value of, and of no other. So a constructor's given rows
-  # are read only where the solve needs the rows themselves: the
-  # program builds values of it, a rule takes a value of it apart and
-  # reads a field, an output's column may hold one (the answer is read
-  # back through them, and a later program is handed them), or its type
+  # The third and the fourth need the given rows of every constructor
+  # the program builds a value of or compares a term of, and of no
+  # other. So a constructor's given rows are read only where the solve
+  # needs the rows themselves: the program builds values of it or
+  # compares a term of it, a rule takes a value of it apart and reads a
+  # field, an output's column may hold one (the answer is read back
+  # through them, and a later program is handed them), or its type
   # limits its values (they are counted). A value the program only
   # carries from an input to a relation of its own is never looked up,
-  # and its constructor's rows are not read at all.
-  defp needed(given, made, lowered, flat, relations, schema) do
+  # and its constructor's rows are not read at all. A constructor with
+  # no field has one value and nothing to hold apart, so a term of it
+  # (`{:self}`) reads nothing.
+  defp needed(given, made, compared, lowered, flat, relations, schema) do
     read =
       for {_index, statements} <- lowered,
           {:rule, _at, %IR.Rule{body: body}} <- statements,
@@ -532,7 +605,8 @@ defmodule Herbrand.Pass.Constructors do
 
     Enum.filter(given, fn constructor ->
       is_map_key(read, constructor) or is_map_key(written, constructor) or
-        is_map_key(made, constructor) or Schema.limit(schema, constructor.type) != nil
+        is_map_key(made, constructor) or is_map_key(compared, constructor) or
+        Schema.limit(schema, constructor.type) != nil
     end)
   end
 
@@ -932,6 +1006,9 @@ defmodule Herbrand.Pass.Constructors do
       fact?: rule.body == [],
       facts: [],
       made: [],
+      compared: [],
+      mutual: [],
+      apart: [],
       helpers: helpers,
       ctx: ctx
     }
@@ -1002,9 +1079,12 @@ defmodule Herbrand.Pass.Constructors do
             do: held(head.relation, ctx),
             else: hoisted ++ building ++ [{:rule, at, unnamed(lowered)}]
 
+        # A compared term is held apart wherever the body is read: by
+        # the rule, and by what says a bound was reached in its place.
         {Enum.reverse(state.made) ++
            Enum.reverse(state.facts) ++
-           past(body, Enum.reverse(state.bounds), at, state) ++ rules, state.helpers}
+           past(body, Enum.reverse(state.bounds), at, state) ++
+           rules ++ compared(body, at, state), state.helpers}
     end
   end
 
@@ -1799,9 +1879,24 @@ defmodule Herbrand.Pass.Constructors do
               "(`Herbrand.Check`, H102)"
     end
 
+    before = length(state.compared)
+    mutual? = IR.holds_term?(left) and IR.holds_term?(right)
+
     {left, state} = value(left, type, :compare, state)
     {right, state} = value(right, type, :compare, state)
-    {[%{compare | left: left, right: right}], state}
+    compare = %{compare | left: left, right: right}
+
+    # Two terms compared with each other are held apart from each
+    # other: neither need be a value any row holds.
+    mutual =
+      if mutual? do
+        new = Enum.take(state.compared, length(state.compared) - before)
+        for {constructor, _id, _columns} <- new, do: constructor
+      else
+        []
+      end
+
+    {[compare], %{state | mutual: mutual ++ state.mutual, apart: [compare | state.apart]}}
   end
 
   # The aggregates of a value, each with the atoms of its body lowered.
@@ -2021,7 +2116,7 @@ defmodule Herbrand.Pass.Constructors do
 
         if how == :build,
           do: built(term, id, constructor, columns, state),
-          else: {id, state}
+          else: {id, held_apart(constructor, id, columns, state)}
     end
   end
 
@@ -2174,6 +2269,72 @@ defmodule Herbrand.Pass.Constructors do
           do: {id, %{state | joined: [head | state.joined]}},
           else: {id, %{state | heads: [head | state.heads]}}
     end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Terms that are only compared
+  # ---------------------------------------------------------------------------
+
+  # A term that a rule writes and only compares (a term of constants as
+  # an atom's argument, positive, negated or counted, or inside a
+  # pattern; any term on a side of `!=`) is a value the solve holds,
+  # though no row holds it: its id is compared with the ids of values
+  # that rows do hold, and under another value's id it would be read as
+  # that value. So it is held apart as a built value is, without being
+  # built: its id and columns are a row of `type__constructor__compared`,
+  # which no rule of the program reads, no limit counts and no output
+  # writes, and the collision rules hold that row against the
+  # constructor's own (`compared_collisions/3`). A term of constants is
+  # a fact of that relation. A computed one is a row for each binding of
+  # the rule's body, the comparisons of such terms left out: a
+  # comparison that two values under one id decide wrongly must not keep
+  # back the row that says so. Two terms compared with each other
+  # (`{:at, s} != {:at, t}`) are held apart from each other too.
+  #
+  # A constructor with no field has one value, and nothing to hold it
+  # apart from.
+  defp held_apart(_constructor, _id, [], state), do: state
+
+  defp held_apart(constructor, id, columns, state),
+    do: %{state | compared: [{constructor, id, columns} | state.compared]}
+
+  # What holds a rule's compared terms: a fact for each term of
+  # constants, and for each computed one a rule of the rule's body.
+  defp compared(body, at, state) do
+    open = body -- state.apart
+
+    {made, _state} =
+      state.compared
+      |> Enum.reverse()
+      |> Enum.uniq()
+      |> Enum.map_reduce(state, fn
+        {constructor, %IR.Int{} = id, columns}, state ->
+          {{:compared, constructor, [id | columns]}, state}
+
+        {constructor, id, columns}, state ->
+          {name, state} = fresh(state, "compared")
+          var = %IR.Var{name: name}
+
+          {columns, {binds, state}} =
+            Enum.map_reduce(columns, {[], state}, fn column, {binds, state} ->
+              if is_struct(column, IR.Var) or constant?(column) do
+                {column, {binds, state}}
+              else
+                {name, state} = fresh(state, "field")
+                field = %IR.Var{name: name}
+                {field, {[%IR.Compare{op: :eq, left: field, right: column} | binds], state}}
+              end
+            end)
+
+          rule = %IR.Rule{
+            heads: [%IR.Atom{relation: {:compare, constructor}, args: [var | columns]}],
+            body: open ++ Enum.reverse(binds) ++ [%IR.Compare{op: :eq, left: var, right: id}]
+          }
+
+          {{:rule, at, unnamed(unread(rule, state.taken))}, state}
+      end)
+
+    made ++ for(constructor <- Enum.uniq(state.mutual), do: {:mutual, constructor})
   end
 
   # Whether a value the rule builds is counted where it is built: its
@@ -2437,6 +2598,11 @@ defmodule Herbrand.Pass.Constructors do
   # solve's inputs hold.
   defp given(constructor), do: base(constructor) <> "__given"
 
+  # The relation that holds the terms of a constructor that rules only
+  # compare: each one's id and columns, as a row of the constructor's
+  # relation would hold them.
+  defp compared_name(constructor), do: base(constructor) <> "__compared"
+
   # The relation that holds a constructor's rows built at `at`.
   defp built(plan_builders, constructor, at) do
     case Map.get(plan_builders, constructor, []) do
@@ -2489,6 +2655,14 @@ defmodule Herbrand.Pass.Constructors do
           {:built, constructor, args} ->
             [{{:built, %IR.Fact{relation: built(builders, constructor, 0), args: args}}, index}]
 
+          {:compared, constructor, row} ->
+            if is_map_key(plan.compared, constructor),
+              do: [{{:built, %IR.Fact{relation: compared_name(constructor), args: row}}, index}],
+              else: []
+
+          {:mutual, _constructor} ->
+            []
+
           {:reached, type} ->
             [{{:built, %IR.Fact{relation: @bound, args: [%IR.Str{value: type}]}}, index}]
 
@@ -2506,7 +2680,18 @@ defmodule Herbrand.Pass.Constructors do
           {:rule, at, %IR.Rule{heads: heads, body: body} = rule} ->
             body = Enum.map(body, &named(&1, builders, at))
 
-            if nil in body do
+            # A compared term of a constructor nothing holds it apart
+            # from has no relation.
+            unheld? =
+              case heads do
+                [%IR.Atom{relation: {:compare, constructor}}] ->
+                  not is_map_key(plan.compared, constructor)
+
+                _other ->
+                  false
+              end
+
+            if nil in body or unheld? do
               for {:held, relation} <- held(hd(heads).relation, plan),
                   do: {{:built, keeper(relation, plan)}, index}
             else
@@ -2514,6 +2699,9 @@ defmodule Herbrand.Pass.Constructors do
                 Enum.map(heads, fn
                   %IR.Atom{relation: {:build, constructor}} = head ->
                     %{head | relation: built(builders, constructor, at)}
+
+                  %IR.Atom{relation: {:compare, constructor}} = head ->
+                    %{head | relation: compared_name(constructor)}
 
                   head ->
                     head
@@ -2633,9 +2821,22 @@ defmodule Herbrand.Pass.Constructors do
   defp constructors(type, plan) do
     for constructor <- Schema.constructors(plan.schema, type),
         levels = Map.get(plan.builders, constructor, []),
-        levels != [],
-        statement <- relations(constructor, levels, plan) ++ givens(constructor, plan) do
+        held =
+          if(levels == [],
+            do: [],
+            else: relations(constructor, levels, plan) ++ givens(constructor, plan)
+          ),
+        statement <- held ++ comparisons(constructor, plan) do
       statement
+    end
+  end
+
+  # The relation of the terms of a constructor that rules only compare.
+  defp comparisons(constructor, plan) do
+    if is_map_key(plan.compared, constructor) do
+      [%IR.Relation{name: compared_name(constructor), fields: fields(constructor, plan.schema)}]
+    else
+      []
     end
   end
 
@@ -2702,11 +2903,14 @@ defmodule Herbrand.Pass.Constructors do
   # list's id. Rows of two constructors never share one.
   # `plan.collide` holds the constructors whose rows the solve itself
   # holds to one for each id: every one it has rows of, or, where its
-  # given rows were checked ahead of it (`needed/6`), those it builds.
+  # given rows were checked ahead of it (`needed/7`), those it builds.
   # A program with none has no collision output.
   defp collisions(plan, declared) do
     schema = plan.schema
-    types = plan.builders |> Map.keys() |> Enum.map(& &1.type) |> usort()
+
+    types =
+      (Map.keys(plan.builders) ++ Map.keys(plan.compared)) |> Enum.map(& &1.type) |> usort()
+
     found = fn type -> %IR.Atom{relation: @collision, args: [%IR.Str{value: type}]} end
 
     rules =
@@ -2715,7 +2919,8 @@ defmodule Herbrand.Pass.Constructors do
           built = Enum.filter(Schema.constructors(schema, type), &is_map_key(plan.builders, &1)),
           held = Enum.filter(built, &is_map_key(plan.collide, &1)),
           statement <-
-            collisions(type, built, held, found.(type), schema, Schema.limit(schema, type) != nil) do
+            collisions(type, built, held, found.(type), schema, Schema.limit(schema, type) != nil) ++
+              compared_collisions(type, found.(type), plan) do
         {statement, index}
       end
 
@@ -2735,24 +2940,8 @@ defmodule Herbrand.Pass.Constructors do
   defp collisions(type, built, held, found, schema, counted?) do
     within =
       for constructor <- held,
-          columns = Schema.columns(schema, constructor),
-          at <- 0..(length(columns) - 1)//1 do
-        row = fn name ->
-          for {_column, index} <- Enum.with_index(columns) do
-            if index == at, do: %IR.Var{name: name}, else: %IR.Wildcard{}
-          end
-        end
-
-        id = %IR.Var{name: "id"}
-
-        %IR.Rule{
-          heads: [found],
-          body: [
-            %IR.Atom{relation: base(constructor), args: [id | row.("one")]},
-            %IR.Atom{relation: base(constructor), args: [id | row.("other")]},
-            %IR.Compare{op: :ne, left: %IR.Var{name: "one"}, right: %IR.Var{name: "other"}}
-          ]
-        }
+          rule <- shared(found, base(constructor), base(constructor), constructor, schema) do
+        rule
       end
 
     empty =
@@ -2817,5 +3006,70 @@ defmodule Herbrand.Pass.Constructors do
       end
 
     within ++ empty ++ across
+  end
+
+  # A row of one relation and a row of another under one id, with a
+  # column that differs: one rule for each column of the constructor.
+  defp shared(found, one, other, constructor, schema) do
+    columns = Schema.columns(schema, constructor)
+
+    for at <- 0..(length(columns) - 1)//1 do
+      row = fn name ->
+        for {_column, index} <- Enum.with_index(columns) do
+          if index == at, do: %IR.Var{name: name}, else: %IR.Wildcard{}
+        end
+      end
+
+      id = %IR.Var{name: "id"}
+
+      %IR.Rule{
+        heads: [found],
+        body: [
+          %IR.Atom{relation: one, args: [id | row.("one")]},
+          %IR.Atom{relation: other, args: [id | row.("other")]},
+          %IR.Compare{op: :ne, left: %IR.Var{name: "one"}, right: %IR.Var{name: "other"}}
+        ]
+      }
+    end
+  end
+
+  # A term that is only compared under the id of another value: of a
+  # row of its constructor, which is a value the solve was given or
+  # built; of another compared term, where a rule compares two with
+  # each other; or, a list's cell, of the empty list.
+  defp compared_collisions(type, found, plan) do
+    schema = plan.schema
+
+    for constructor <- Schema.constructors(schema, type),
+        is_map_key(plan.compared, constructor),
+        compared = compared_name(constructor),
+        rule <-
+          if(is_map_key(plan.builders, constructor),
+            do: shared(found, compared, base(constructor), constructor, schema),
+            else: []
+          ) ++
+            if(Map.fetch!(plan.compared, constructor),
+              do: shared(found, compared, compared, constructor, schema),
+              else: []
+            ) ++
+            if(constructor.name == Schema.cell(),
+              do: [
+                %IR.Rule{
+                  heads: [found],
+                  body: [
+                    %IR.Atom{
+                      relation: compared,
+                      args: [
+                        %IR.Int{value: 0}
+                        | for(_column <- Schema.columns(schema, constructor), do: %IR.Wildcard{})
+                      ]
+                    }
+                  ]
+                }
+              ],
+              else: []
+            ) do
+      rule
+    end
   end
 end

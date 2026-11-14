@@ -7,6 +7,10 @@ defmodule Herbrand.ValuesGivenTest do
   goes unanswered. The last is held on generated programs with ids of a
   few bits, where values share ids all the time: an answer is the
   definition's rows or a collision, and never other rows.
+
+  A term a rule writes and only compares is a value the solve holds
+  too, checked or not: each place one stands in has a program here in
+  which it shares an id with a given value.
   """
 
   use ExUnit.Case, async: true
@@ -120,6 +124,140 @@ defmodule Herbrand.ValuesGivenTest do
       held(a, m)
       held(b, m)
       a < b
+    end
+  end
+
+  defmodule Terms do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type place :: at(site: symbol) | inside(inner: place) | nowhere()
+    type pair :: pair(tag: symbol, place: place)
+    type names :: list(symbol)
+
+    relation put(func: symbol, place: place), mode: :mutable
+    input put
+    relation both(func: symbol, pair: pair), mode: :mutable
+    input both
+    relation called(func: symbol, names: names), mode: :mutable
+    input called
+    relation seen(func: symbol, site: symbol), mode: :mutable
+    input seen
+  end
+
+  defmodule PositiveConstant do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Terms
+
+    relation out(func: symbol)
+    output out
+    rule out(f), do: put(f, {:at, "s1"})
+  end
+
+  defmodule NegatedConstant do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Terms
+
+    relation out(func: symbol)
+    output out
+
+    rule out(f) do
+      seen(f, _)
+      not put(f, {:at, "s1"})
+    end
+  end
+
+  defmodule DifferentConstant do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Terms
+
+    relation out(func: symbol)
+    output out
+
+    rule out(f) do
+      put(f, p)
+      p != {:at, "s1"}
+    end
+  end
+
+  defmodule CountedConstant do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Terms
+
+    relation out(func: symbol, n: number)
+    output out
+
+    rule out(f, n) do
+      seen(f, _)
+      n = count(put(_, {:at, "s1"}))
+    end
+  end
+
+  defmodule ConstantInConstant do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Terms
+
+    relation out(func: symbol)
+    output out
+    rule out(f), do: put(f, {:inside, {:at, "s1"}})
+  end
+
+  defmodule ConstantInPattern do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Terms
+
+    relation out(func: symbol, tag: symbol)
+    output out
+    rule out(f, t), do: both(f, {:pair, t, {:at, "s1"}})
+  end
+
+  defmodule DifferentComputed do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Terms
+
+    relation out(func: symbol, other: symbol)
+    output out
+
+    rule out(f, g) do
+      put(f, p)
+      seen(g, s)
+      p != {:at, s}
+    end
+  end
+
+  defmodule DifferentTerms do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Terms
+
+    relation out(func: symbol, other: symbol)
+    output out
+
+    rule out(f, g) do
+      seen(f, s)
+      seen(g, t)
+      {:at, s} != {:at, t}
+    end
+  end
+
+  defmodule ListUnderEmpty do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Terms
+
+    relation out(func: symbol)
+    output out
+
+    rule out(f) do
+      called(f, l)
+      l != ["a"]
     end
   end
 
@@ -327,6 +465,94 @@ defmodule Herbrand.ValuesGivenTest do
         assert {:ok, _given} = Values.encode(inputs, boundary)
         assert answer(program, inputs, values) == {:collision, "where"}
       end
+    end
+  end
+
+  describe "a term a rule only compares, under a given value's id" do
+    # `{:at, "s1"}` is written by the rule and built by nothing; the
+    # input gives `{:at, "s2"}`, and the salt puts the two under one id.
+    @places [{:at, "s1"}, {:at, "s2"}]
+    @given %{"put" => [["g", {:at, "s2"}]], "seen" => [["g", "x"]]}
+
+    for {name, module, inputs, definition} <- [
+          {"as a positive atom's argument", PositiveConstant, @given, []},
+          {"as a negated atom's argument", NegatedConstant, @given, [["g"]]},
+          {"on a side of `!=`", DifferentConstant, @given, [["g"]]},
+          {"as a counted atom's argument", CountedConstant, @given, [["g", 0]]},
+          {"inside another term of constants", ConstantInConstant,
+           %{"put" => [["g", {:inside, {:at, "s2"}}]]}, []},
+          {"inside a pattern", ConstantInPattern, %{"both" => [["g", {:pair, "t", {:at, "s2"}}]]},
+           []},
+          {"computed, on a side of `!=`", DifferentComputed,
+           %{"put" => [["f", {:at, "s2"}]], "seen" => [["g", "s1"]]}, [["f", "g"]]},
+          {"computed, with another computed term on the other side", DifferentTerms,
+           %{"seen" => [["f", "s1"], ["g", "s2"]]}, [["f", "g"], ["g", "f"]]}
+        ] do
+      test "#{name}, is the solve's to answer for, checked or not" do
+        program = Link.link!(unquote(module))
+        inputs = unquote(Macro.escape(inputs))
+        salt = salt(program, "place", 1, @places, [{:at, "s2"}, {:nowhere}])
+
+        # The definition tells the two values apart.
+        assert Answers.reference(program, inputs) == {:ok, %{"out" => unquote(definition)}}
+
+        for given <- [:checked, :unchecked] do
+          values = [given: given, bits: 1, salt: salt]
+          {:ok, _lowered, boundary} = Answers.lowered(program, values)
+
+          # The given values alone share no id: the encoding has no answer.
+          assert {:ok, _given} = Values.encode(inputs, boundary)
+          assert answer(program, inputs, values) == {:collision, "place"}
+
+          # With room for both, the answer is the definition's.
+          assert answer(program, inputs, given: given) ==
+                   {:ok, %{"out" => unquote(definition)}}
+        end
+      end
+    end
+
+    test "a list of constants under the empty list's id is a collision too" do
+      program = Link.link!(ListUnderEmpty)
+      inputs = %{"called" => [["g", []]]}
+
+      id = fn salt -> Values.id(["a"], Values.type(program, "names", salt: salt, bits: 1)) end
+      salt = Enum.find(0..100, &(id.(&1) == 0))
+
+      assert Answers.reference(program, inputs) == {:ok, %{"out" => [["g"]]}}
+
+      for given <- [:checked, :unchecked] do
+        assert answer(program, inputs, given: given, bits: 1, salt: salt) ==
+                 {:collision, "names"}
+
+        assert answer(program, inputs, given: given) == {:ok, %{"out" => [["g"]]}}
+      end
+    end
+
+    test "a checked program reads the given rows of a constructor it compares a term of" do
+      {lowered, boundary} = lowered(PositiveConstant, given: :checked)
+
+      assert given_inputs(lowered) == ["place__at__given"]
+      assert boundary.collision == "herbrand__collision"
+
+      # The term is a row of a relation of its own, and no row of its
+      # constructor's: nothing reads it but the rule that holds it apart.
+      assert [%IR.Fact{args: [%IR.Int{value: id}, %IR.Str{value: "s1"}]}] =
+               for(
+                 %IR.Fact{relation: "place__at__compared"} = fact <- lowered.statements,
+                 do: fact
+               )
+
+      assert id == Values.id({:at, "s1"}, Values.type(Link.link!(PositiveConstant), "place"))
+      assert collision_rules(lowered) == ["place__at__compared"]
+      refute Enum.any?(lowered.statements, &match?(%IR.Fact{relation: "place__at"}, &1))
+    end
+
+    test "a constructor with no field has one value, and nothing is held for it" do
+      {lowered, boundary} = lowered(Tests, given: :checked)
+
+      assert given_inputs(lowered) == []
+      assert boundary.collision == nil
+      refute Enum.any?(lowered.statements, &match?(%IR.Relation{name: "where__" <> _}, &1))
     end
   end
 

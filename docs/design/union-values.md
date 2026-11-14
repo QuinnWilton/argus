@@ -106,6 +106,7 @@ look for, the host has answered before it solves:
 |---|---|
 | The facts' given relations, on the graph | The query `values_checked({program, type})`, once for a session: every solve of a program whose plan lists the type (`t:Argus.FlowLog.Values.plan/0`'s `checked`) demands it before it reads a row, whether or not it reads a given relation. |
 | Values a stage builds | The stage's own solve: it holds what it builds apart from every row of that constructor it was given, the facts' among them. |
+| A term a rule writes and only compares (`source: {:param, "2"}` in a body) | The solve of the program that writes it: the term is a row of `source__param__compared`, the program reads `source__param`'s given rows, and it answers a collision where a given or built `param` shares the term's id and is another value (`docs/herbrand/semantics.md`, "Identity"). A term of a constructor with no field (`{:self}`) is the constructor's one value and needs nothing. |
 | Values two stages each build | Where a program reads both stages (`Argus.Graph.Solve`): neither stage need have been given the other's, so their rows of a constructor are put together and checked there, also for a program that reads neither's. |
 | A facts directory's given relations | `Argus.FlowLog.run/3`, before each solve of a checked program (`Argus.FlowLog.Values.check_dir/2`), so a directory made by hand is held to it as one argus wrote. |
 

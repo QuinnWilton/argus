@@ -265,6 +265,31 @@ which a change appeared; older names and APIs may have changed since then.
   `docs/herbrand/semantics.md` ("Who answers for given values"), and
   `Herbrand.ValuesGivenTest` holds generated programs to it at ids of a few
   bits: an answer is the definition's rows or a collision.
+- **Herbrand: a term a rule only compares is held apart from the values a
+  solve holds.** A term of constants that a rule's body writes (`source:
+  {:param, "2"}` as an atom's argument, positive, negated or counted, alone or
+  inside another term) and any term on a side of `!=` that no row holds was
+  lowered to its id and compared, and nothing answered for it: under the id of
+  a given or built value of its constructor a rule read that value as the
+  term, and the solve answered rows the definition does not give, with no
+  collision. That was so however the program was lowered, `given: :checked`
+  or not, and never at 64 bits in anything observed: a generated program at
+  ids of five bits found it. Now such a term's id and fields are a row of
+  `type__constructor__compared` (a fact for a term of constants, a rule of the
+  body that binds it for a computed one), which nothing reads but new rules of
+  `herbrand__collision`: the term against the rows of its constructor, two
+  terms a rule compares with each other, and a compared list's cell under the
+  empty list's id. The constructor's own relation gains no row, so no output,
+  count or limit moves. A program lowered `given: :checked` reads the given
+  rows of a constructor it compares a term of (`Herbrand.Values.Boundary`'s
+  `given` names it, and its `collision` is set). A term of a constructor with
+  no field is that constructor's one value and gets nothing.
+  **Lowered text and digests change** for a program with such a term, and its
+  answers do not; of the shipped programs only `analyses/failure.dl` moves (one
+  declaration, one rule, two facts for `RemotePids`' two parameter positions).
+  The argument is rewritten to name every way a value enters a solve
+  (`docs/herbrand/semantics.md`, "Identity"; `Herbrand.Pass.Constructors`,
+  "Given values checked ahead of the solve").
 - Union values can travel from a producer through fact files and the stage
   graph. Nothing argus ships hands one: no relation of `Argus.Schema` has a
   column of a union type, and no fact, row or finding moved. The design is

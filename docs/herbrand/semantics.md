@@ -682,8 +682,9 @@ as any limit does.
 An engine may hold a union value or a list as an id computed from its
 contents, and FlowLog does (`Herbrand.Pass.Constructors`,
 `Herbrand.Values`). Two different values of one type may then come to one
-id. A solve in which two values that a rule or a fact builds or an input
-gives do so answers `collision` and names the type; it answers no rows. The
+id. A solve in which two values that a rule or a fact builds, an input gives
+or a rule writes and compares do so, where one may be read as the other,
+answers `collision` and names the type; it answers no rows. The
 reference engine holds values as they are, and never answers `collision`.
 
 Such an engine may build a value that no row of the solve holds, where
@@ -706,12 +707,25 @@ is of a constructor (`s != {:param, _}`, a term taken apart that reads no
 field) is a test of the id that reads no relation. Two programs that exchange
 ids declare a type's constructors in one order.
 
-A term that is only compared is built by nothing, and FlowLog compares it by
-its id unchecked: at 64 bits, two given values of a type's only constructor
-share an id with a probability of 2⁻⁶⁴, and two of one constructor among up to
-sixteen with 2⁻⁶⁰. A list of a type that bounds its length gives eight of its
-id's bits to its length: two given lists of one length share an id with a
-probability of 2⁻⁵⁶, and lists of two lengths never do.
+A term that is only compared is built by nothing: a term of constants that a
+rule's body writes as an atom's argument (positive, negated or counted) or
+inside a pattern, and any term that no row holds on a side of `!=`. FlowLog
+compares it by its id, and it is a value the solve holds like any other: under
+the id of another value of its constructor, a rule would read that value as
+the term. So the term is held apart without being built. Its id and fields are
+a row of a relation of the constructor's compared terms, which no rule of the
+program reads, no limit counts and no output writes, and the solve answers
+`collision` where such a row shares an id with a row of the constructor (a
+value an input gives or a rule builds) and differs in a field, where two terms
+that a rule compares with each other do, or where a compared list's cell has
+the empty list's id. A term of a constructor with no field is the constructor's
+one value, and is held apart from nothing.
+
+At 64 bits two values of a type's only constructor share an id with a
+probability of 2⁻⁶⁴, and two of one constructor among up to sixteen with
+2⁻⁶⁰. A list of a type that bounds its length gives eight of its id's bits to
+its length: two lists of one length share an id with a probability of 2⁻⁵⁶,
+and lists of two lengths never do.
 
 **Who answers for given values.** By default the solve does: it reads the
 rows of every constructor its inputs' values may be of, and holds them, with
@@ -721,24 +735,35 @@ to take its given values as checked (`given: :checked`,
 for two given values under one id, ahead of the solve
 (`Herbrand.Values.encode/2` does, and answers `collision` itself). The
 answers are the same; what changes is what the solve reads. Every value a
-solve holds is one it was given or one it builds. The given ones share no id
-among themselves: they were checked. Two values of two constructors share
-none: an id says its constructor. What is left is a value the solve builds
-under the id of another of its constructor, built or given, and the solve
-finds that by holding each constructor it builds values of to one row for each
-id, the given rows of that constructor among them. So no two values the solve
-holds share an id unless it says so, and it reads a constructor's given rows
-only where it needs the rows themselves: the program builds values of that
-constructor, a rule takes one apart and reads a field, an output may hold one
+solve holds is one it was given, one it builds (in a rule's head, where the
+rule derives or ahead of it, or as a term of constants in a head or a fact),
+or one a rule writes and only compares (a term of constants in a body, at any
+depth of another term, and a computed term on a side of `!=`). The given ones
+share no id among themselves: they were checked. Two values of two
+constructors share none: an id says its constructor. A value the solve builds
+under the id of another of its constructor, built or given, is found by
+holding each constructor it builds values of to one row for each id, the given
+rows of that constructor among them. A term the solve only compares under the
+id of a value of its constructor, built or given, is found by holding its row
+against that constructor's rows, the given ones among them; two compared terms
+meet only where a rule compares them with each other, and are held against
+each other there; and a list's cell under the empty list's id is found by its
+id, given, built or compared. So no value the solve holds is read as another
+unless it says so, and it reads a constructor's given rows only where it needs
+the rows themselves: the program builds values of that constructor or compares
+a term of it, a rule takes one apart and reads a field, an output may hold one
 (its rows are how the answer is read back, and what a later program is
 handed), or its type limits its values (they are counted). A program that
-only carries a value from an input to its own relations, compares it, or asks
-which constructor it is of reads no constructor's rows, and checks nothing.
+only carries a value from an input to its own relations, compares it with
+another value a relation holds, or asks which constructor it is of reads no
+constructor's rows, and checks nothing.
 
 Rows handed from one solve to another stay checked without being checked
 again. A solve that answered no collision held the values it built apart
 from each other and from every given value of their constructors, so the
 rows it hands on, put with the checked rows it was given, are checked rows.
+A term it only compared is in no row it hands on, and a later program that
+compares the same term holds it against the rows it is given itself.
 What that argument needs is that a program which builds a constructor's
 values was given every row of that constructor that a later reader will be
 given beside its own: a host that hands rows on from several programs gives

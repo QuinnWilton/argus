@@ -14,6 +14,7 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Herbrand.Link
   alias Herbrand.Test.Answers
   alias Herbrand.Test.Engines
   alias Herbrand.Test.GenerateValues
@@ -71,6 +72,50 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
              reference: #{inspect(reference, limit: :infinity)}
              flowlog: #{inspect(flowlog, limit: :infinity)}
              """
+    end
+  end
+
+  # The case the property above was first failed by (seed 833996),
+  # shrunk to its one rule: at five bits the list the rule negates has
+  # the id of the list the input gives, and the lowered program read
+  # the given row as the negated one.
+  defmodule Negates do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type names :: list(symbol)
+    type rec :: record(c0: number, c1: names)
+    type recs :: list(rec)
+
+    relation in_l(c0: symbol, c1: names, c2: recs), mode: :mutable
+    input in_l
+    relation in_s(c0: symbol), mode: :mutable
+    input in_s
+
+    relation r(c0: symbol)
+    output r
+
+    rule r(x) do
+      in_s(x)
+      not in_l("c", [], [{2, []}])
+    end
+  end
+
+  @tag :flowlog
+  test "a list of constants a rule negates, under a given list's id, is a collision" do
+    program = Link.link!(Negates)
+    inputs = %{"in_l" => [["c", [], [{0, []}]]], "in_s" => [["a"]]}
+    type = Herbrand.Values.type(program, "recs", bits: 5)
+
+    assert Herbrand.Values.id([{2, []}], type) == Herbrand.Values.id([{0, []}], type)
+    assert Answers.reference(program, inputs) == {:ok, %{"r" => [["a"]]}}
+
+    for given <- [:checked, :unchecked] do
+      assert Engines.flowlog(program, inputs, values: [given: given, bits: 5]) ==
+               {:collision, "recs"}
+
+      assert Engines.flowlog(program, inputs, values: [given: given]) ==
+               {:ok, %{"r" => [["a"]]}}
     end
   end
 end

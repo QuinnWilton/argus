@@ -395,7 +395,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
              """
     end
 
-    test "that is only compared is its hash or its id, and no relation is read" do
+    test "that is only compared is its hash or its id, and its rule reads no relation for it" do
       text = lowered(Cases.Total)
       spike = Link.link!(Herbrand.Test.SpikeRules)
       opaque = Values.id({:opaque, ""}, Values.type(spike, "value"))
@@ -412,6 +412,46 @@ defmodule Herbrand.Pass.ConstructorsTest do
                value_of(name, value),
                value != #{opaque}.\
              """
+    end
+
+    test "that is only compared is a row of its constructor's compared terms, held against the constructor's rows" do
+      text = lowered(Cases.Total)
+      spike = lowered(Herbrand.Test.SpikeRules)
+
+      opaque =
+        Values.id({:opaque, ""}, Values.type(Link.link!(Herbrand.Test.SpikeRules), "value"))
+
+      # A computed term: a row for each binding of the rule's body, the
+      # comparison itself left out.
+      assert text =~ ".decl shape__circle__compared(id: shape, r: number)\n"
+
+      assert rule(text, "shape__circle__compared(") == """
+             shape__circle__compared(compared, x) :-
+               made(_, v),
+               n(x),
+               compared = as((hash("shape.circle", as(x, number)) band 18446744073709551612 bor 0), shape).\
+             """
+
+      assert text =~ """
+             herbrand__collision("shape") :-
+               shape__circle__compared(id, one),
+               shape__circle(id, other),
+               one != other.
+             """
+
+      # A term of constants: a fact.
+      assert spike =~ "\nvalue__opaque__compared(#{opaque}, \"\").\n"
+
+      assert spike =~ """
+             herbrand__collision("value") :-
+               value__opaque__compared(id, one),
+               value__opaque(id, other),
+               one != other.
+             """
+
+      # A term of a constructor that nothing builds or gives, compared
+      # with values alone, has nothing to be held apart from.
+      refute text =~ "shape__square__compared"
     end
 
     test "of a negated atom or a count is read through a relation of the atom's variables" do
