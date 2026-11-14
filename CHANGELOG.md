@@ -5,6 +5,33 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- An instance of a component can be given relations for its members where it
+  is made: `instance walk = Reach, edge: calls, seed: entry`
+  (`Herbrand.Rules.instance/2`, `Herbrand.IR.Init`'s `bindings`). A binding
+  is the rule `walk.edge(from, to) :- calls(from, to)`, a variable for each
+  of the member's columns, and is checked as that rule; what is wrong with
+  the binding itself is said at the instance (`H140` a member the component
+  does not declare, `H141` a relation that is not declared, `H142` the two of
+  different widths, `H143` a member the component derives itself).
+  `Herbrand.Program.binding_rules/2` answers the rules an instance's bindings
+  stand for, from the component's statements as
+  `Herbrand.Program.component_members/1` lists them. A new pass,
+  `Herbrand.Pass.Bind` (feature `:bindings`), leaves each binding as its rule
+  for an engine that keeps components as written; where a pass instantiates
+  the components, a member that a binding alone fills is read as the relation
+  it is given, and is no relation of the lowered program: nothing can ask for
+  it by name.
+- A relation with a preference may be derived inside a recursion where what
+  decides each group is below the recursion (`Herbrand.Pass.Decided`): each
+  earlier tier's rule is literals of the later rule's body and a condition
+  that reads no relation of the recursion and shares only grouping columns
+  with the rest. Such a relation is read as the negation an author would
+  write by hand (`not r__decided<n>(group)` in the later rule), which is its
+  meaning there (`docs/herbrand/semantics.md`, "Preference"). `H074` is now
+  only a preference in a recursion that does not fit, and says which two
+  tiers are in the way and why. Programs whose earlier tier reads no
+  recursion at all, which `H074` refused, are accepted. A relation
+  `r__decided<n>` declared beside such an `r` is `H090`.
 - The calls argus knows by name are tables of facts, and what they mean of a
   call is rules. `Argus.Extractors.ApiCalls` and `Argus.Extractors.Sockets` are
   gone. In their place `Argus.Extractors.Arguments` writes what each call is
