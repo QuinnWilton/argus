@@ -79,17 +79,12 @@ defmodule Argus.Extractors.StateGate do
   import Argus.Extractor.Facts, only: [add_fact: 3]
 
   # The handlers whose state a gate reads, by the argument that holds it.
-  @gated %{
-    {:handle_call, 3} => 2,
-    {:handle_cast, 2} => 1,
-    {:handle_info, 2} => 1,
-    {:handle_continue, 2} => 1
-  }
+  @gated Argus.CallbackTable.callbacks(:state_gate)
 
   # The callbacks whose returns set the state: the handlers, and
   # code_change/3's `{:ok, state}`; init/1's `{:ok, state}` starts it, and
   # holds no state to keep (-1 names no parameter).
-  @setting @gated |> Map.put({:code_change, 3}, 1) |> Map.put({:init, 1}, -1)
+  @setting Argus.CallbackTable.callbacks(:state_setting)
 
   @eq_ops [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne]
 

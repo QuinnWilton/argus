@@ -78,16 +78,7 @@ defmodule Argus.Extractors.GenStatem do
   import Argus.Extractor.Shapes, only: [return_shapes: 1]
   import Argus.Extractor.Terms, only: [list_elements: 1]
   # Standard gen_statem callbacks that are not state functions.
-  @non_state_callbacks MapSet.new([
-                         :init,
-                         :callback_mode,
-                         :handle_event,
-                         :terminate,
-                         :code_change,
-                         :format_status,
-                         :handle_common,
-                         :module_info
-                       ])
+  @non_state_callbacks MapSet.new(Argus.CallbackTable.statem_callback_names())
 
   @impl true
   def relations,

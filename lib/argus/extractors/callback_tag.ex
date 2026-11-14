@@ -52,11 +52,10 @@ defmodule Argus.Extractors.CallbackTag do
   import Argus.Instr, only: [slot: 1]
   import Argus.Extractor.Facts, only: [add_fact: 3]
 
-  @callbacks %{
-    {:handle_call, 3} => "handle_call",
-    {:handle_cast, 2} => "handle_cast",
-    {:handle_info, 2} => "handle_info"
-  }
+  @callbacks Map.new(Argus.CallbackTable.callbacks(:callback_tag), fn {{name, _arity} = callback,
+                                                                       _state} ->
+               {callback, Atom.to_string(name)}
+             end)
 
   @impl true
   def relations,

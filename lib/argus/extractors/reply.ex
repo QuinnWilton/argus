@@ -41,14 +41,9 @@ defmodule Argus.Extractors.Reply do
   # purpose: return tags are only meaningful where a behaviour ascribes
   # meaning to them, and emitting one per function in the program would be
   # a large relation that no rule could interpret.
-  @callbacks %{
-    {:handle_call, 3} => "handle_call",
-    {:handle_cast, 2} => "handle_cast",
-    {:handle_info, 2} => "handle_info",
-    {:handle_continue, 2} => "handle_continue",
-    {:init, 1} => "init",
-    {:handle_event, 4} => "handle_event"
-  }
+  @callbacks Map.new(Argus.CallbackTable.callbacks(:reply), fn {{name, _arity} = callback, _state} ->
+               {callback, Atom.to_string(name)}
+             end)
 
   # `from` is handle_call/3's second argument, so it arrives in {x, 1}.
   @from_register {:x, 1}

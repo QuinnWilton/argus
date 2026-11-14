@@ -174,6 +174,12 @@ which a change appeared; older names and APIs may have changed since then.
   own; each is a reader of the table now (`keyed_read_reader`, read through
   `Argus.KeyedReads.reads/1`). The asks of absence did not hold
   `Enum.__in__/2` or `Map.has_key?/2`: `keyed_read_uncounted` keeps that.
+- The callbacks of a server behaviour that host code reads by name and arity
+  are a table of facts, `callback_api` (`Argus.Rules.Clientlib.CallbackTables`):
+  each with the parameter holding the state and its role. `CallbackTag`,
+  `Reply` and `StateGate` each held a list and are readers of it
+  (`callback_reader`, through `Argus.CallbackTable.callbacks/1`);
+  `GenStatem`'s names that are no state function are `statem_callback_name`.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any
