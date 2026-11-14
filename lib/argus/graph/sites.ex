@@ -1,0 +1,80 @@
+defmodule Argus.Graph.Sites do
+  @moduledoc """
+  Where each instruction of a program is: the tables findings are
+  anchored by (`Argus.Sites`), kept beside the facts and read by no rule
+  program.
+
+    * `site_table(beam_key)` — one module's table: each function with
+      how many instructions it holds, from the module's disassembly,
+      where its instruction IDs are minted. It holds no line, so an
+      edit that only moves lines leaves it, and the findings anchored
+      by it, as they were. Kept in the store's action cache by the
+      beam's digest: a session that finds a module's facts again reads
+      its table back and disassembles nothing.
+    * `site_fences(program)` — each module's fence, by which an ID is
+      sent to the tables that can hold it.
+
+  `of_program/2` is the lookup a `findings` query anchors with: it reads
+  the fences, and the table of each module an ID can be in, as
+  dependencies of the query that asks.
+  """
+
+  use Roux.Query,
+    code: [exclude: &Argus.Graph.Reads.schema_module?/1],
+    around: {Argus.Graph.Reads, :around}
+
+  alias Argus.Sites
+  alias Roux.Runtime
+
+  defquery :site_table,
+    key: beam_key,
+    store: :blob,
+    returns: {:ok, Sites.table()} | {:error, term()} do
+    case Runtime.query(db, :module_beam, beam_key) do
+      {:ok, beam} ->
+        Roux.Blob.cached(db.blob, {__MODULE__, :site_table, table_code(), beam.hash}, fn ->
+          # Not an edge: the table is a function of the beam's bytes, which
+          # the digest above names, and the disassembly is the session's
+          # own when extraction has made it.
+          Runtime.untracked(fn -> table(Runtime.query(db, :extraction_disassembly, beam_key)) end)
+        end)
+
+      :external ->
+        {:error, {:external, beam_key}}
+    end
+  end
+
+  # The code a table is made by: an edit to it makes tables anew.
+  defp table_code,
+    do: for(module <- [__MODULE__, Sites, Argus.InstrId], do: module.module_info(:md5))
+
+  defp table({:ok, %{module: module, functions: functions}}) do
+    sizes =
+      for {:function, name, arity, _entry, instructions} <- functions,
+          do: {name, arity, length(instructions)}
+
+    {:ok, Sites.table(module, sizes)}
+  end
+
+  defp table({:error, _} = error), do: error
+
+  defquery :site_fences, key: program, returns: [{Sites.fence(), term()}] do
+    for key <- Runtime.input(db, :program, program, default: []),
+        {:ok, table} <- [Runtime.query(db, :site_table, key)],
+        fence = Sites.fence(table),
+        fence != nil,
+        do: {fence, key}
+  end
+
+  @doc """
+  The lookup over every module of `program`. Called in a query, the
+  query depends on the program's fences and on the table of each module
+  an ID it asks about can be in.
+  """
+  @spec of_program(Roux.Database.t(), term()) :: Sites.t()
+  def of_program(db, program) do
+    Sites.routed(Runtime.query(db, :site_fences, program), fn key ->
+      with {:error, _} <- Runtime.query(db, :site_table, key), do: :error
+    end)
+  end
+end

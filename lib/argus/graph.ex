@@ -28,8 +28,8 @@ defmodule Argus.Graph do
            │
       solve({p, a})              one engine commit, kept by its key
            │
-      findings({p, a})           line-free (store: :blob)
-           │
+      findings({p, a})           line-free (store: :blob); an instruction
+           │                     is found by site_fences(p), site_table(k)
       located({p, a})            placed: line_table(k), declaration_line(k)
 
   A program is any term naming a set of beams (`:project` for a Mix
@@ -76,6 +76,7 @@ defmodule Argus.Graph do
     Argus.Graph.Relations,
     Argus.Graph.Programs,
     Argus.Graph.Solve,
+    Argus.Graph.Sites,
     Argus.Graph.Findings,
     Argus.Graph.Locate
   ]
