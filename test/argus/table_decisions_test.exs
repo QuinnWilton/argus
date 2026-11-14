@@ -138,6 +138,23 @@ defmodule Argus.TableDecisionsTest do
     end
   end
 
+  describe "a call under a try" do
+    test "is recorded for an Agent's, a GenStage's and an rpc's call, as for a GenServer's" do
+      guarded =
+        for [_try, func, callee | _] <-
+              ErrorHandling.extract(data(Fixture.GuardsMoreCalls))[:try_call],
+            into: %{},
+            do: {func |> String.split(":") |> List.last(), callee}
+
+      assert guarded == %{
+               "peek/1" => "Agent:get/2",
+               "ask/1" => "GenStage:call/2",
+               "block/1" => ":rpc:block_call/4",
+               "call/1" => "GenServer:call/2"
+             }
+    end
+  end
+
   # The callee of a tail call that `Argus.Instr` reads as one that raises.
   defp tail_callee(instr) do
     if Instr.raising_tail_call?(instr) do

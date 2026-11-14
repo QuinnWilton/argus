@@ -243,11 +243,14 @@ defmodule Argus.Apis do
   def reply_call?({_mod, _fun, _arity}), do: false
 
   @doc """
-  Whether a concrete `{mod, fun, arity}` is a call whose failure a
-  handler around it is expected to classify (`guarded_call_api`).
+  Whether a concrete `{mod, fun, arity}` is a call whose failure
+  arrives as an exit or an error that a handler around it is expected
+  to classify: a synchronous call or a remote procedure call
+  (`sync_call_api`, `rpc_api`). The calls a `try` guards that are
+  recorded (`try_call`).
   """
   @spec guarded_call?({module(), atom(), arity()}) :: boolean()
-  for row <- table["guarded_call_api"] do
+  for row <- table["sync_call_api"] ++ table["rpc_api"] do
     def guarded_call?(unquote(pattern.(row))), do: true
   end
 

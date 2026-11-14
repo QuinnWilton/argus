@@ -325,6 +325,10 @@ which a change appeared; older names and APIs may have changed since then.
   `:erpc.call/2,3`, `:erpc.multicall/2..5`, `:erpc.receive_response/1..3` and
   `:rpc.nb_yield/2` as of the calls `ErrorHandling` listed. The list is
   `rpc_api` now and `rpc_result_api` is gone.
+- A `try` around any synchronous call or remote procedure call is recorded
+  (`try_call`): around an Agent's or a GenStage's call, a `multi_call`, and
+  every rpc, as around the calls `ErrorHandling` listed. The list is
+  `sync_call_api` and `rpc_api` now and `guarded_call_api` is gone.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

@@ -230,4 +230,46 @@ defmodule Argus.Test.Fixtures.TableDecisions do
       if :rpc.call(node, :erlang, :is_alive, []), do: :yes, else: :no
     end
   end
+
+  defmodule GuardsMoreCalls do
+    @moduledoc """
+    Guards a call into another process with a `try`, for each kind of
+    call that can fail with the other side's state: an Agent's, a
+    GenStage's, an rpc's, beside a GenServer's.
+    """
+
+    @compile {:no_warn_undefined, [GenStage]}
+
+    @doc "Reads an Agent's state, or a default when the Agent is gone."
+    @spec peek(Agent.agent()) :: term()
+    def peek(agent) do
+      Agent.get(agent, & &1)
+    catch
+      :exit, _reason -> nil
+    end
+
+    @doc "Asks a stage, or answers a default when the stage is gone."
+    @spec ask(GenServer.server()) :: term()
+    def ask(stage) do
+      GenStage.call(stage, :ask)
+    catch
+      :exit, _reason -> nil
+    end
+
+    @doc "Calls another node and blocks its rpc server, or answers a default."
+    @spec block(node()) :: term()
+    def block(node) do
+      :rpc.block_call(node, :erlang, :node, [])
+    catch
+      :exit, _reason -> nil
+    end
+
+    @doc "Calls a server, or answers a default when the server is gone."
+    @spec call(GenServer.server()) :: term()
+    def call(server) do
+      GenServer.call(server, :ask)
+    catch
+      :exit, _reason -> nil
+    end
+  end
 end

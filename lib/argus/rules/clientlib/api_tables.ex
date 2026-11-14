@@ -85,33 +85,6 @@ defmodule Argus.Rules.Clientlib.ApiTables do
           {":gen_server", "call", 3}
         ]
 
-  @doc """
-  A call whose failure arrives as an exit or an error that a handler
-  around it is expected to classify: the calls a `try` guards that are
-  recorded (`try_call`).
-
-  Each is a row of `sync_call_api` or of `rpc_api`. The rows of those
-  tables that are not here are not recorded under a `try`: a
-  `GenStage` or an Agent call, a `multi_call`, and every rpc but
-  `:rpc.call/4,5` and `:erpc.call/4,5`.
-  """
-  relation guarded_call_api(mod: symbol, name: symbol, arity: number)
-
-  facts guarded_call_api: [
-          {"GenServer", "call", 2},
-          {"GenServer", "call", 3},
-          {":gen_server", "call", 2},
-          {":gen_server", "call", 3},
-          {":gen_statem", "call", 2},
-          {":gen_statem", "call", 3},
-          {"GenStateMachine", "call", 2},
-          {"GenStateMachine", "call", 3},
-          {":erpc", "call", 4},
-          {":erpc", "call", 5},
-          {":rpc", "call", 4},
-          {":rpc", "call", 5}
-        ]
-
   @doc "A cast to the process its first argument names."
   relation async_cast_api(mod: symbol, name: symbol, arity: number)
 

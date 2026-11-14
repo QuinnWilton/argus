@@ -183,16 +183,14 @@ defmodule Argus.ApisTest do
     refute Apis.reply_call?({Agent, :get, 2})
   end
 
-  test "a guarded call is a synchronous call or an rpc of the tables" do
-    known =
-      for relation <- ~w(sync_call_api rpc_api), {call, _columns} <- facts(relation), do: call
-
-    for {call, []} <- facts("guarded_call_api") do
+  test "a guarded call is a synchronous call or an rpc of the tables, and each is one" do
+    for relation <- ~w(sync_call_api rpc_api), {call, _columns} <- facts(relation) do
       assert Apis.guarded_call?(call), inspect(call)
-      assert call in known
     end
 
-    refute Apis.guarded_call?({GenStage, :call, 2})
-    refute Apis.guarded_call?({:rpc, :block_call, 4})
+    assert Apis.guarded_call?({GenStage, :call, 2})
+    assert Apis.guarded_call?({:rpc, :block_call, 4})
+    refute Apis.guarded_call?({GenServer, :cast, 2})
+    refute Apis.guarded_call?({:erlang, :send, 2})
   end
 end
