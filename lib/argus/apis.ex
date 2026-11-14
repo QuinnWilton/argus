@@ -207,4 +207,15 @@ defmodule Argus.Apis do
   end
 
   def monitor_target({_mod, _fun, _arity}), do: nil
+
+  @doc """
+  Whether a concrete `{mod, fun, arity}` takes a monitor, with options
+  or without (`monitor_api`, `monitor_options_api`).
+  """
+  @spec monitor?({module(), atom(), arity()}) :: boolean()
+  for row <- table["monitor_api"] ++ table["monitor_options_api"] do
+    def monitor?(unquote(pattern.(row))), do: true
+  end
+
+  def monitor?({_mod, _fun, _arity}), do: false
 end

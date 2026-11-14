@@ -151,4 +151,25 @@ defmodule Argus.ApisTest do
              {Ash.Helpers, :non_executable_binary_to_term, 2}
            ]
   end
+
+  test "a monitor is one taken with options or without" do
+    for relation <- ~w(monitor_api monitor_options_api), {call, _columns} <- facts(relation) do
+      assert Apis.monitor?(call), inspect(call)
+    end
+
+    refute Apis.monitor?({Process, :demonitor, 1})
+  end
+
+  test "a monitor taken with options is a monitor_api call with one more argument" do
+    plain =
+      Map.new(facts("monitor_api"), fn {{mod, name, arity}, columns} ->
+        {{mod, name}, {arity, columns}}
+      end)
+
+    for {{mod, name, arity}, columns} <- facts("monitor_options_api") do
+      assert plain[{mod, name}] == {arity - 1, columns}
+      # Not followed: only `monitor_api`'s calls have a target.
+      assert Apis.monitor_target({mod, name, arity}) == nil
+    end
+  end
 end

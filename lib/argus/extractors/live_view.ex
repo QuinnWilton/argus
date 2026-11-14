@@ -54,15 +54,6 @@ defmodule Argus.Extractors.LiveView do
 
   @decides [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne]
 
-  # A monitor, like a subscription, is a registration a process asks for
-  # again each time the code runs, unless its state says it holds one.
-  @monitors [
-    {Process, :monitor, 1},
-    {Process, :monitor, 2},
-    {:erlang, :monitor, 2},
-    {:erlang, :monitor, 3}
-  ]
-
   # Subscriptions and their undoing, by the call's spelling: through
   # Phoenix.PubSub, or through an endpoint's own subscribe/1,2 and
   # unsubscribe/1 (the endpoint a module names, or the one a socket
@@ -140,13 +131,15 @@ defmodule Argus.Extractors.LiveView do
     end)
   end
 
-  # A call into the program, a subscription, or a monitor.
+  # A call into the program, a subscription, or a monitor. A monitor,
+  # like a subscription, is a registration a process asks for again each
+  # time the code runs, unless its state says it holds one.
   defp decidable?(%{remote?: false}), do: true
 
   defp decidable?(%{mfa: {m, f, a} = mfa}),
     do:
-      Map.has_key?(@pubsub, mfa) or Map.has_key?(@endpoint_ops, {f, a}) or mfa in @monitors or
-        not Runtime.module?(m)
+      Map.has_key?(@pubsub, mfa) or Map.has_key?(@endpoint_ops, {f, a}) or
+        Argus.Apis.monitor?(mfa) or not Runtime.module?(m)
 
   # The blocks ending in a test that decides something (two of its
   # successors can go on to return), each with the parameters its

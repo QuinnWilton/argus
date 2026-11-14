@@ -134,6 +134,12 @@ which a change appeared; older names and APIs may have changed since then.
   `Argus.Kernels.Arguments.tables/0` names the table: `arg_row_key`, and an
   answer of `arg_field`, `arg_element` or `arg_tuple` that passes through
   such a read, is the host's verdict from it.
+- `Argus.Apis.monitor?/1` answers whether a call takes a monitor, from
+  `monitor_api` and a new table beside it, `monitor_options_api`: the same
+  calls handed options (`Process.monitor/2`, `:erlang.monitor/3`). The
+  LiveView extractor's list of monitors held both and reads the two tables.
+  The options arities are not rows of `monitor_api`, so a monitor taken with
+  options still has no `monitor_call` row; the table's doc says so.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any
