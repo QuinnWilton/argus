@@ -14,6 +14,7 @@ defmodule Argus.Findings.Rows do
   """
 
   alias Argus.Analysis
+  alias Argus.Findings.Scope
   alias Argus.InstrId
 
   @doc """
@@ -36,8 +37,9 @@ defmodule Argus.Findings.Rows do
   row whose `column` is the earliest instruction in its function instead
   (a row whose column is empty or not an instruction ID comes last, the
   least row breaking ties). "The call that starts the path" is the first
-  such call, and instruction IDs do not sort by position as strings —
-  `"M:f/1#12"` is less than `"M:f/1#6"`.
+  such call, and an instruction's ID says nothing of its position: the
+  index is looked up in the table of the build in scope
+  (`Argus.Findings.Scope`).
 
       iex> relation = %{
       ...>   name: :r,
@@ -98,7 +100,7 @@ defmodule Argus.Findings.Rows do
   defp representative(_relation, group), do: Enum.min(group)
 
   defp instr_rank(id) do
-    case InstrId.parse(id) do
+    case Scope.fetch(id) do
       {:ok, %InstrId{idx: idx}} -> {0, idx}
       :error -> {1, 0}
     end

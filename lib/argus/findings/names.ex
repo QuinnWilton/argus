@@ -16,7 +16,7 @@ defmodule Argus.Findings.Names do
   through `Argus.Findings`' delegates.
   """
 
-  alias Argus.InstrId
+  alias Argus.Findings.Scope
 
   @generated_name ~r/([A-Za-z0-9_.:]+):-([A-Za-z0-9_?!]+)\/(\d+)-\S*?-\/\d+/
   @function_id ~r/(?<![\w.:@=])(:[a-z][A-Za-z0-9_@]*|[A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*):([a-z_][A-Za-z0-9_?!]*)\/(\d+)(?![\d#])/
@@ -44,7 +44,9 @@ defmodule Argus.Findings.Names do
   @doc """
   Where a site is, said only when it is not in `func`: `" in Mod.fun/1"`,
   else `""`. An interprocedural finding names the function where a pair
-  meets; its halves may sit in helpers that function calls.
+  meets; its halves may sit in helpers that function calls. The site's
+  function is looked up in the table of the build in scope
+  (`Argus.Findings.Scope`).
 
       iex> Argus.Findings.Names.elsewhere("M:lookup/1#4", "M:ensure/1")
       " in M.lookup/1"
@@ -54,7 +56,7 @@ defmodule Argus.Findings.Names do
   """
   @spec elsewhere(String.t(), String.t()) :: String.t()
   def elsewhere(site, func) when is_binary(site) and is_binary(func) do
-    case InstrId.func_id_of(site) do
+    case Scope.func_of(site) do
       {:ok, ^func} -> ""
       {:ok, other} -> " in " <> call_name(other)
       :error -> ""

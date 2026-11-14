@@ -27,7 +27,9 @@ defmodule Argus.Findings.Build do
   alias Argus.Findings.Evidence
   alias Argus.Findings.Names
   alias Argus.Findings.Rows
+  alias Argus.Findings.Scope
   alias Argus.Findings.Tooling
+  alias Argus.Sites
 
   @typedoc "A row whose builder raised: its relation, the row, and the exception."
   @type failure :: %{relation: atom(), row: [String.t()], exception: Exception.t()}
@@ -36,9 +38,18 @@ defmodule Argus.Findings.Build do
   The findings of `mod` from `results` (relation name strings to rows),
   and the rows whose builder raised. Relations the analysis does not
   declare as outputs are ignored.
+
+  `sites` is the table the rows' instruction IDs are looked up in
+  (`Argus.Sites`): the program's, when the rows are a program's, and by
+  default the IDs' own spelling, for rows with no program behind them.
   """
-  @spec build(module(), %{String.t() => [[String.t()]]}) :: {[Findings.finding()], [failure()]}
-  def build(mod, results) do
+  @spec build(module(), %{String.t() => [[String.t()]]}, Sites.t()) ::
+          {[Findings.finding()], [failure()]}
+  def build(mod, results, sites \\ Sites.spelled()) do
+    Scope.with_sites(sites, fn -> build_in_scope(mod, results) end)
+  end
+
+  defp build_in_scope(mod, results) do
     relations = Map.new(mod.output_relations(), &{Atom.to_string(&1.name), &1})
     results = Map.take(results, Map.keys(relations))
     has_builder? = function_exported?(mod, :finding, 2)
@@ -112,7 +123,7 @@ defmodule Argus.Findings.Build do
 
   # Fallback for behaviour implementors that don't define finding/2:
   # severity :info, prose from the relation's declared doc, anchor from
-  # the first row value that parses as an instruction or function ID.
+  # the first row value that is an instruction's or a function's ID.
   defp generic_finding(relation, row) do
     Findings.new(
       :info,

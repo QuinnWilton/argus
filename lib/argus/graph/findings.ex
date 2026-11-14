@@ -8,7 +8,9 @@ defmodule Argus.Graph.Findings do
       as related frames), and the rows a finding builder raised on;
       `{:error, reason}` when the solve failed. Anchors are modules,
       functions and instructions, never lines: an edit that only moves
-      lines leaves them as they were, and nothing past them runs. Kept
+      lines leaves them as they were, and nothing past them runs. An
+      instruction is found by its ID in the program's tables
+      (`Argus.Graph.Sites`), which hold no line either. Kept
       by digest (`store: :blob`): a warm run reads none it does not
       place. They read the analysis's code as a value
       (`Argus.Graph.Code`'s `analysis_code`), whose prose and identity
@@ -25,7 +27,7 @@ defmodule Argus.Graph.Findings do
     around: {Argus.Graph.Reads, :around}
 
   alias Argus.Findings.{Anchor, Build}
-  alias Argus.Graph.{Relations, Solve}
+  alias Argus.Graph.{Relations, Sites, Solve}
   alias Roux.Runtime
 
   defquery :findings,
@@ -35,7 +37,7 @@ defmodule Argus.Graph.Findings do
     returns: {:ok, [Argus.Findings.finding()], [Build.failure()]} | {:error, term()} do
     with {:ok, results} <- results(db, program, analysis),
          {module, _digest} <- Runtime.query(db, :analysis_code, analysis) do
-      {findings, failures} = Build.build(module, results)
+      {findings, failures} = Build.build(module, results, Sites.of_program(db, program))
       {:ok, findings, failures}
     else
       :unknown -> {:error, {:unknown_analysis, analysis}}

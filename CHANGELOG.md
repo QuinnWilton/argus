@@ -5,6 +5,24 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- An instruction ID is opaque past the extractors, and the findings no longer
+  read one's text. `Argus.Sites` is where an instruction is looked up: a
+  module's table (`Argus.Sites.table/2`: each function and how many
+  instructions it holds), a program's (`routed/2`, which sends an ID to the
+  tables whose least and greatest ID bracket it), or, for rows with no
+  program behind them, the ID's own spelling (`spelled/0`). The query graph
+  keeps a table for each module (`site_table`, with `site_fences` for the
+  program; `Argus.Graph.Sites`), holding no line, and a `findings` query
+  anchors by them. `Argus.Findings.build/3` and
+  `Argus.Findings.Build.build/3` take the table as their last argument;
+  `build/2` reads each ID as it is spelled, as before, which is what an
+  embedder that solved rows itself has to go by.
+  `Argus.Findings.Anchor.at_instr/2` anchors by a table given to it, and
+  `at_instr/1`, `elsewhere/2` and a relation's `earliest:` column read the
+  table of the build they run in (`Argus.Findings.Scope`).
+  `Argus.Lines.from_facts/2` takes a table too, and a line table holds the
+  one it was built with (`:sites`). A function ID is still read as it is
+  spelled.
 - New fact relation `instr_at(id, func, index)`: where each call instruction
   (each `local_call`, `remote_call` and `bif_call`) stands in its function.
   A rule that orders two sites of one function compares their `index`.

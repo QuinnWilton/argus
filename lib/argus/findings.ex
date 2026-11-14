@@ -22,8 +22,9 @@ defmodule Argus.Findings do
   - `new/4` (finding attributes), `related/3` (a frame), `heuristic/3`
     (marks attributes as resting on a prior).
   - `at_instr/1`, `at_func/1`, `at_mfa/3`, `at_module/1`, `at_site/2`,
-    `at_site_in_func/3` and `module_atom/1` parse the IDs a row carries
-    into anchors (`Argus.Findings.Anchor`).
+    `at_site_in_func/3` and `module_atom/1` make anchors of the IDs a
+    row carries (`Argus.Findings.Anchor`); an instruction's ID is looked
+    up in the build's table (`Argus.Sites`), never read as text.
   - `call_name/1`, `elsewhere/2` and `rpc_api/1` write the facts'
     spellings as a reader does (`Argus.Findings.Names`); every finding's
     prose is put in plain names after it is built, so a builder need
@@ -299,10 +300,15 @@ defmodule Argus.Findings do
   Relations the analysis does not declare as outputs (the intermediate
   relations a custom program also writes, say) are ignored, so the raw
   result of a solve can be passed as it is.
+
+  `sites` is the table the rows' instruction IDs are looked up in
+  (`Argus.Sites`). Left out, an ID is read as it is spelled, which is
+  what an embedder with rows and no program has to go by.
   """
-  @spec build(module(), %{String.t() => [[String.t()]]}) :: [finding()]
-  def build(mod, results) when is_atom(mod) and is_map(results) do
-    {findings, _failures} = Build.build(mod, results)
+  @spec build(module(), %{String.t() => [[String.t()]]}, Argus.Sites.t()) :: [finding()]
+  def build(mod, results, sites \\ Argus.Sites.spelled())
+      when is_atom(mod) and is_map(results) do
+    {findings, _failures} = Build.build(mod, results, sites)
     findings
   end
 

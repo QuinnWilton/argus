@@ -1,6 +1,6 @@
 defmodule Argus.Findings.Anchor do
   @moduledoc """
-  Where a finding points: an anchor parsed from the IDs a row carries.
+  Where a finding points: an anchor made from the IDs a row carries.
 
   The facts spell locations as strings — an instruction ID
   (`"Mod:fun/2#7"`), a function ID (`"Mod:fun/2"`), a module as
@@ -13,23 +13,31 @@ defmodule Argus.Findings.Anchor do
     ID (or names a well-known callback such as `init/1`).
   - `module` — set whenever the row names a module at all.
 
-  Parsing is best-effort by design: an ID that does not parse yields an
-  empty anchor (or the next coarser one, for `at_site/2` and
-  `at_site_in_func/3`), never an error. Analysis modules reach these
-  through `Argus.Findings`' delegates (`Findings.at_site/2`, ...), so one
-  alias serves a finding builder.
+  An instruction ID is opaque: where it is comes from the table of the
+  build the builder runs in (`Argus.Findings.Scope`, `Argus.Sites`), not
+  from its text. A function ID is still read as it is spelled
+  (`Argus.InstrId.parse_func/1`): a function may be one the program only
+  calls, which no table of the program's instructions holds.
+
+  Anchoring is best-effort by design: an ID the table does not hold, or
+  a function ID that does not parse, yields an empty anchor (or the next
+  coarser one, for `at_site/2` and `at_site_in_func/3`), never an error.
+  Analysis modules reach these through `Argus.Findings`' delegates
+  (`Findings.at_site/2`, ...), so one alias serves a finding builder.
 
   ## Atom creation
 
-  Parsing converts module and function name strings back to atoms with
+  Anchoring converts module and function name strings back to atoms with
   `String.to_atom/1`. Those names come from BEAM files the caller asked
   Argus to disassemble, so the atoms already exist in this node's atom
-  table — parsing does not grow it. Do not feed findings from untrusted
+  table — anchoring does not grow it. Do not feed findings from untrusted
   `.beam` files into a long-lived node; run Argus in a sandbox process
   instead (this is how lowdown consumes uploads).
   """
 
+  alias Argus.Findings.Scope
   alias Argus.InstrId
+  alias Argus.Sites
 
   @typedoc "Code location attached to a finding, most precise field wins."
   @type t :: %{
@@ -43,22 +51,34 @@ defmodule Argus.Findings.Anchor do
   def empty, do: %{module: nil, mfa: nil, instr: nil}
 
   @doc """
-  Anchor for an instruction ID string (`"Mod:func/arity#idx"`).
+  Anchor for an instruction ID, looked up in the table of the build in
+  scope (`Argus.Findings.Scope`).
 
-  Unparseable input (a `"dynamic"` placeholder, free-form text) yields an
-  empty anchor rather than an error — anchors are best-effort by design.
+  Anything the table does not hold (a `"dynamic"` placeholder, free-form
+  text) yields an empty anchor rather than an error — anchors are
+  best-effort by design.
   """
   @spec at_instr(String.t()) :: t()
-  def at_instr(id) when is_binary(id) do
-    case InstrId.parse(id) do
-      {:ok, instr} ->
-        anchor = at_parts(instr.module, instr.func, instr.arity)
-        %{anchor | instr: instr}
+  def at_instr(id) when is_binary(id), do: anchored(Scope.fetch(id))
 
-      :error ->
-        empty()
-    end
+  @doc """
+  Anchor for an instruction ID, looked up in `sites`.
+
+      iex> sites = Argus.Sites.of_table(Argus.Sites.table(Demo, [{:run, 1, 3}]))
+      iex> Argus.Findings.Anchor.at_instr(sites, "Demo:run/1#2").mfa
+      {Demo, :run, 1}
+      iex> Argus.Findings.Anchor.at_instr(sites, "Demo:run/1#7")
+      %{module: nil, mfa: nil, instr: nil}
+  """
+  @spec at_instr(Sites.t(), String.t()) :: t()
+  def at_instr(%Sites{} = sites, id) when is_binary(id), do: anchored(Sites.fetch(sites, id))
+
+  defp anchored({:ok, %InstrId{} = instr}) do
+    anchor = at_parts(instr.module, instr.func, instr.arity)
+    %{anchor | instr: instr}
   end
+
+  defp anchored(:error), do: empty()
 
   @doc "Anchor for a function ID string (`\"Mod:func/arity\"`)."
   @spec at_func(String.t()) :: t()
@@ -144,8 +164,8 @@ defmodule Argus.Findings.Anchor do
   end
 
   @doc """
-  The anchor of the first value in a row that parses as an instruction
-  or function ID, or the empty anchor. The generic rendering of a row
+  The anchor of the first value in a row that is an instruction's ID or
+  reads as a function's, or the empty anchor. The generic rendering of a row
   (a relation with no builder, or a row its builder raised on) anchors
   here.
 
