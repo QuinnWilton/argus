@@ -54,9 +54,6 @@ defmodule Argus.Rules.Clientlib.RaiseTables do
   which a behaviour takes for the callback's result, and `raise`, whose
   class the call does not spell).
 
-  The readers `gen_statem` and `bounded` leave `nif_error` out with
-  nothing to say why.
-
   Three readers ask for what a raise ends in their own walk:
   `term_flow_library` models a term raised as an error as the end of
   the flow it was in, and leaves `throw` out, which is control flow
@@ -82,10 +79,12 @@ defmodule Argus.Rules.Clientlib.RaiseTables do
           {"state_gate_crash", "nif_error"},
           {"gen_statem", "error"},
           {"gen_statem", "exit"},
+          {"gen_statem", "nif_error"},
           {"bounded", "error"},
           {"bounded", "exit"},
           {"bounded", "throw"},
           {"bounded", "raise"},
+          {"bounded", "nif_error"},
           {"argv", "error"},
           {"argv", "exit"},
           {"argv", "throw"},
@@ -109,18 +108,13 @@ defmodule Argus.Rules.Clientlib.RaiseTables do
         ]
 
   @doc """
-  A call of a class a reader counts that the reader does not count: its
-  list held the other arities of the name and not this one.
+  A call of a class a reader counts that the reader does not count.
   `term_validation` asks about the raises whose one argument is the
   reason, so `error/2,3` are not its calls.
   """
   relation raising_call_uncounted(reader: symbol, mod: symbol, name: symbol, arity: number)
 
   facts raising_call_uncounted: [
-          {"argv", ":erlang", "error", 3},
-          {"argv", ":erlang", "nif_error", 2},
-          {"instr", ":erlang", "error", 3},
-          {"instr", ":erlang", "nif_error", 2},
           {"term_validation", ":erlang", "error", 2},
           {"term_validation", ":erlang", "error", 3}
         ]

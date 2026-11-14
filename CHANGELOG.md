@@ -294,6 +294,13 @@ which a change appeared; older names and APIs may have changed since then.
   catch of its class: `ErrorHandling.CatchClauses` counted `error/1,2` so
   and not `error/3`, and reads the table's calls now. Such a handler has no
   `catch_class` or `catch_total` row.
+- `erlang:error/3` and `erlang:nif_error/2` raise to every walk that asks:
+  `Argus.Instr.raising_tail_call?/1` and `Argus.Extractor.Argv` did not count
+  them, and `GenStatem` and `ParamFlow.Bounded` did not count `nif_error`.
+  Elixir compiles a `raise` to `erlang:error/3`, so a function ending in one
+  read as returning what the raise was handed: `answers_call` and
+  `returns_from` lose those rows, and `statem_returns_call` the rows of a
+  state function's clause that ends in a NIF stub.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

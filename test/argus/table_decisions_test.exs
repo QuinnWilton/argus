@@ -8,6 +8,8 @@ defmodule Argus.TableDecisionsTest do
   use ExUnit.Case, async: true
 
   alias Argus.Extractors.ErrorHandling
+  alias Argus.Extractors.GenStatem
+  alias Argus.Instr
   alias Argus.Test.Fixtures.TableDecisions, as: Fixture
 
   defp data(mod) do
@@ -15,10 +17,11 @@ defmodule Argus.TableDecisionsTest do
     data
   end
 
-  # The functions of `mod` that have a row in `relation`, by name.
+  # The functions that have a row in `relation`, by name: the function
+  # is the row's first column that names one.
   defp functions(facts, relation) do
-    for [_id, func | _] <- Map.get(facts, relation, []), uniq: true do
-      func |> String.split(":") |> List.last()
+    for row <- Map.get(facts, relation, []), uniq: true do
+      row |> Enum.find(&(not String.contains?(&1, "#"))) |> String.split(":") |> List.last()
     end
   end
 
@@ -28,6 +31,48 @@ defmodule Argus.TableDecisionsTest do
 
       assert functions(facts, :catch_class) == ["swallowed/1"]
       assert functions(facts, :catch_total) == ["swallowed/1"]
+    end
+  end
+
+  describe "a raise that takes its arguments" do
+    test "error/3 and nif_error/2 in tail position raise, as error/1 and error/2 do" do
+      raising =
+        for {:function, name, arity, _entry, instrs} <-
+              data(Fixture.RaisesWithArguments).functions,
+            {:extfunc, :erlang, raise, n} <- Enum.flat_map(instrs, &tail_callee/1),
+            do: {{name, arity}, {raise, n}}
+
+      assert {{:unsupported, 2}, {:error, 3}} in raising
+      assert {{:handle_cast, 2}, {:nif_error, 2}} in raising
+      assert {{:handle_info, 2}, {:error, 2}} in raising
+    end
+
+    test "a function that ends in error/3 answers no call, and its caller still answers it" do
+      facts = ErrorHandling.extract(data(Fixture.RaisesWithArguments))
+
+      refute "unsupported/2" in functions(facts, :answers_call)
+      refute "unsupported/2" in functions(facts, :returns_from)
+      assert "handle_call/3" in functions(facts, :returns_from)
+    end
+
+    test "a state function's clause that ends in nif_error hands back no call's answer" do
+      facts = GenStatem.extract(data(Fixture.StubState))
+      returning = for [_mod, func, _callee] <- facts[:statem_returns_call], do: func
+
+      refute Enum.any?(returning, &String.ends_with?(&1, ":idle/3"))
+      refute Enum.any?(returning, &String.ends_with?(&1, ":busy/3"))
+    end
+  end
+
+  # The callee of a tail call that `Argus.Instr` reads as one that raises.
+  defp tail_callee(instr) do
+    if Instr.raising_tail_call?(instr) do
+      case instr do
+        {:call_ext_only, _arity, callee} -> [callee]
+        {:call_ext_last, _arity, callee, _dealloc} -> [callee]
+      end
+    else
+      []
     end
   end
 end
