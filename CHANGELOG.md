@@ -229,6 +229,16 @@ which a change appeared; older names and APIs may have changed since then.
   `config_read_uncounted` keeps that. The same module states `quiet_effect`
   and `existing_atom_api`, and `OptionValues` reads the calls that create an
   atom from `atom_creation_api`.
+- The calls that write a mailbox are facts
+  (`Argus.Rules.Clientlib.MessageTables`), read through `Argus.MessageTable`:
+  the sends and timers with where the message and its process sit
+  (`message_send_api`, read by `ErrorHandling` and `ClauseCall`, which each
+  held the positions), the timer cancels, the subscriptions (`pubsub_api`,
+  read by `ErrorHandling` and `LiveView`, with `endpoint_subscription` and
+  `live_view_ask_api`). The tasks whose reply arrives are no list of their
+  own: they are `spawn_api`'s rows that answer a task. `LiveView`'s
+  subscriptions did not hold `Registry.register/3`, `:pg2.join/2` or
+  `:gen_event.add_handler/3`: `pubsub_uncounted` keeps that.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

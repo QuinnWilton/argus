@@ -474,42 +474,7 @@ defmodule Argus.Extractors.ErrorHandling do
     end
   end
 
-  @mailbox_writers %{
-    {Task, :async, 1} => "task",
-    {Task, :async, 3} => "task",
-    {Task.Supervisor, :async, 2} => "task",
-    {Task.Supervisor, :async, 3} => "task",
-    {Task.Supervisor, :async, 4} => "task",
-    {Task.Supervisor, :async_nolink, 2} => "task_nolink",
-    {Task.Supervisor, :async_nolink, 3} => "task_nolink",
-    {Task.Supervisor, :async_nolink, 4} => "task_nolink",
-    # {"timer", msg, dest}: the registers holding the message and the
-    # destination. Process.send_after(dest, msg, time) compiles to
-    # :erlang.send_after(time, dest, msg); :timer.send_after/2 and
-    # send_interval/2 target the caller.
-    {Process, :send_after, 3} => {"timer", 1, 0},
-    {Process, :send_after, 4} => {"timer", 1, 0},
-    {:erlang, :send_after, 3} => {"timer", 2, 1},
-    {:erlang, :send_after, 4} => {"timer", 2, 1},
-    {:erlang, :start_timer, 3} => "timer",
-    {:erlang, :start_timer, 4} => "timer",
-    {:timer, :send_after, 2} => {"timer", 1, :self},
-    {:timer, :send_after, 3} => {"timer", 2, 1},
-    {:timer, :send_interval, 2} => {"timer", 1, :self},
-    {:timer, :send_interval, 3} => {"timer", 2, 1},
-    {Process, :cancel_timer, 1} => "cancel",
-    {Process, :cancel_timer, 2} => "cancel",
-    {:erlang, :cancel_timer, 1} => "cancel",
-    {:erlang, :cancel_timer, 2} => "cancel",
-    {:erlang, :cancel_timer, 3} => "cancel",
-    {Phoenix.PubSub, :subscribe, 2} => "pubsub",
-    {Phoenix.PubSub, :subscribe, 3} => "pubsub",
-    {Registry, :register, 3} => "pubsub",
-    {:pg, :join, 2} => "pubsub",
-    {:pg, :join, 3} => "pubsub",
-    {:pg2, :join, 2} => "pubsub",
-    {:gen_event, :add_handler, 3} => "pubsub"
-  }
+  @mailbox_writers Argus.MessageTable.mailbox_writers()
 
   defp maybe_mailbox_writer(facts, ctx, mfa, functions) do
     case Map.fetch(@mailbox_writers, mfa) do

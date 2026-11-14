@@ -47,10 +47,7 @@ defmodule Argus.Extractors.LiveView do
 
   import Argus.Extractor.Facts, only: [add_fact: 3]
 
-  @asks [
-    {Phoenix.LiveView, :connected?, 1},
-    {Phoenix.LiveView, :get_connect_params, 1}
-  ]
+  @asks Argus.MessageTable.live_view_asks()
 
   @decides [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne]
 
@@ -58,21 +55,9 @@ defmodule Argus.Extractors.LiveView do
   # Phoenix.PubSub, or through an endpoint's own subscribe/1,2 and
   # unsubscribe/1 (the endpoint a module names, or the one a socket
   # holds, `socket.endpoint.subscribe(topic)`, an apply).
-  @pubsub %{
-    {Phoenix.PubSub, :subscribe, 2} => "subscribe",
-    {Phoenix.PubSub, :subscribe, 3} => "subscribe",
-    {Phoenix.PubSub, :unsubscribe, 2} => "unsubscribe",
-    {:pg, :join, 2} => "subscribe",
-    {:pg, :join, 3} => "subscribe",
-    {:pg, :leave, 2} => "unsubscribe",
-    {:pg, :leave, 3} => "unsubscribe"
-  }
+  @pubsub Argus.MessageTable.live_view_pubsub()
 
-  @endpoint_ops %{
-    {:subscribe, 1} => "subscribe",
-    {:subscribe, 2} => "subscribe",
-    {:unsubscribe, 1} => "unsubscribe"
-  }
+  @endpoint_ops Argus.MessageTable.endpoint_subscriptions()
 
   # How far back through the writes a test's operand is followed to a
   # parameter: a field of a field, a helper's answer on it.

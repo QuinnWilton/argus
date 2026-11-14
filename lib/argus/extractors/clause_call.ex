@@ -218,20 +218,7 @@ defmodule Argus.Extractors.ClauseCall do
   # What a site does, for telling sites of one clause apart: the message
   # a timer or a send carries, else the function it calls. Elixir up to
   # 1.19 inlines Process.send_after/3,4 to :erlang's; 1.20 calls it.
-  @message_register %{
-    {Process, :send_after, 3} => 1,
-    {Process, :send_after, 4} => 1,
-    {:erlang, :send_after, 3} => 2,
-    {:erlang, :send_after, 4} => 2,
-    {:erlang, :start_timer, 3} => 2,
-    {:erlang, :start_timer, 4} => 2,
-    {:timer, :send_after, 2} => 1,
-    {:timer, :send_after, 3} => 2,
-    {:timer, :send_interval, 2} => 1,
-    {:timer, :send_interval, 3} => 2,
-    {:erlang, :send, 2} => 1,
-    {:erlang, :send, 3} => 1
-  }
+  @message_register Argus.MessageTable.message_arguments()
 
   defp act(instrs, %{idx: idx} = site) do
     mfa = Map.get(site, :mfa, :send)
