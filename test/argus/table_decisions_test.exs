@@ -11,6 +11,7 @@ defmodule Argus.TableDecisionsTest do
   alias Argus.Extractors.GenStatem
   alias Argus.Extractors.Monitor
   alias Argus.Extractors.ProcessRegistry
+  alias Argus.Extractors.StateGate
   alias Argus.Extractors.TermFlow
   alias Argus.Instr
   alias Argus.Test.Calls
@@ -180,6 +181,18 @@ defmodule Argus.TableDecisionsTest do
             do: {func |> String.split(":") |> List.last(), fails}
 
       assert uses == %{"ask/1" => "exit", "tell/1" => "none", "call/1" => "exit"}
+    end
+  end
+
+  describe "a membership test written with `in`" do
+    test "asks the list for the pid a monitor is taken for, on either compiler" do
+      asked =
+        for [_site, _func, pos, store, arg] <-
+              StateGate.extract(data(Fixture.AsksWithIn))[:acquired_if_absent],
+            uniq: true,
+            do: {pos, store, arg}
+
+      assert asked == [{"2", ":watched", "1"}]
     end
   end
 

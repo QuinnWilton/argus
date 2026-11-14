@@ -339,4 +339,30 @@ defmodule Argus.Test.Fixtures.TableDecisions do
     @spec call(atom()) :: term()
     def call(name), do: GenServer.call(Process.whereis(name), :ask)
   end
+
+  defmodule AsksWithIn do
+    @moduledoc """
+    Monitors a watcher only where the list `watched` lacks it, asked
+    with `in`: `Enum.member?/2` up to Elixir 1.19, `Enum.__in__/2` from
+    1.20. The next watch of the same pid finds it in `watched`.
+    """
+
+    use GenServer
+
+    @impl true
+    def init(_opts), do: {:ok, %{watched: [], refs: %{}}}
+
+    @impl true
+    def handle_call({:watch, pid}, _from, state) do
+      state =
+        if pid in state.watched do
+          state
+        else
+          ref = Process.monitor(pid)
+          %{state | watched: [pid | state.watched], refs: Map.put(state.refs, ref, pid)}
+        end
+
+      {:reply, :ok, state}
+    end
+  end
 end

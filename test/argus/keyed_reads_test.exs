@@ -63,10 +63,12 @@ defmodule Argus.KeyedReadsTest do
     assert KeyedReads.writes()[{:maps, :put, 3}] == {2, 0, 1}
   end
 
-  test "the asks of absence leave out Enum.__in__/2, which the bounding walk reads" do
-    assert Map.has_key?(KeyedReads.reads(:bounded_member), {Enum, :__in__, 2})
-    assert Map.has_key?(KeyedReads.reads(:absent), {Enum, :member?, 2})
-    refute Map.has_key?(KeyedReads.reads(:absent), {Enum, :__in__, 2})
+  test "the asks of absence read every membership test the bounding walk reads" do
+    for call <- Map.keys(KeyedReads.reads(:bounded_member)) do
+      assert Map.has_key?(KeyedReads.reads(:absent), call), inspect(call)
+    end
+
+    assert %{container: 1, key: 0} = KeyedReads.reads(:absent)[{Enum, :__in__, 2}]
     refute Map.has_key?(KeyedReads.reads(:absent), {Map, :has_key?, 2})
   end
 end

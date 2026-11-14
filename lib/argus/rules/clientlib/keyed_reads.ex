@@ -154,15 +154,12 @@ defmodule Argus.Rules.Clientlib.KeyedReads do
   A call of a class a reader reads that the reader does not read: its
   list did not hold it.
 
-  `absent` does not ask `Enum.__in__/2`, which Elixir compiles `x in
-  list` to from 1.20, though it asks `Enum.member?/2`; nor
-  `Map.has_key?/2`, which the compiler inlines. `security_values`
-  reads `:maps.get/2` alone.
+  `absent` does not ask `Map.has_key?/2`, which the compiler inlines.
+  `security_values` reads `:maps.get/2` alone.
   """
   relation keyed_read_uncounted(reader: symbol, mod: symbol, name: symbol, arity: number)
 
   facts keyed_read_uncounted: [
-          {"absent", "Enum", "__in__", 2},
           {"absent", "Map", "has_key?", 2},
           {"security_values", "Map", "fetch!", 2}
         ]

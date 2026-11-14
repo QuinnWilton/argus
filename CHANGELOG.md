@@ -338,6 +338,9 @@ which a change appeared; older names and APIs may have changed since then.
   The walk reads the synchronous calls and the casts from `sync_call_api` and
   `async_cast_api`, and `nil_target_api` states only what those tables do not:
   the BIFs, the stops, `:gen.call`, the `:sys` calls and `Agent.cast`.
+- `StateGate.Absent` asks `Enum.__in__/2`, which Elixir compiles `x in list`
+  to from 1.20, as it asks `Enum.member?/2`: a monitor taken only where a
+  list lacks its pid has its `acquired_if_absent` rows on either compiler.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any
