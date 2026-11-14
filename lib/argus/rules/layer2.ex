@@ -1085,6 +1085,15 @@ defmodule Argus.Rules.Layer2 do
   input monitor_kept
 
   @doc """
+  What the options a monitor was taken with change of it. A `tag` replaces `:DOWN` in the message of the monitor's end; an `alias` of `reply_demonitor` ends the monitor when a reply sent to the alias is received. `unknown` marks options that are not one literal list: the monitor may answer to another tag or end at a reply. A monitor taken with no options has no row.
+
+  """
+  relation monitor_option(id: instr_id, func: func_id, option: symbol, value: symbol),
+    mode: :mutable
+
+  input monitor_option
+
+  @doc """
   A monitor reference overwritten before its first read. The program cannot demonitor using that reference.
 
   """

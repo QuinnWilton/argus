@@ -29,6 +29,13 @@ defmodule Argus.Extractors.Monitor do
   - `monitor_type(id, type)` — the kind of monitor taken at `id`:
     `process`, `port` or `time_offset` when literal (Process.monitor/1
     is `process`), else `dynamic`
+  - `monitor_option(id, func, option, value)` — what the options the
+    monitor was taken with change of it (below): `tag` and the atom the
+    message of its end is tagged with, as `inspect/1` spells it; `alias`
+    and how the alias ends (`reply_demonitor`, `demonitor`,
+    `explicit_unalias`); or `unknown`, where the options are not one
+    literal list the walk can read. A monitor taken without options, or
+    with an empty list, has no row
   - `monitor_ref_dropped(id, func)` — the reference that monitor returned
     is discarded at the call site, so nothing can ever demonitor it
   - `monitor_answer(id, func, call, depth)` — the monitored pid is, on
@@ -88,6 +95,34 @@ defmodule Argus.Extractors.Monitor do
   declaring no live registers. A read on any path, a return, and anything
   the scan does not understand count as kept, which is the direction
   that keeps the fact honest.
+
+  ## A monitor taken with options
+
+  `Process.monitor/2` and `:erlang.monitor/3` take a list of options,
+  and two of them change what every walk here asks.
+
+  `{:tag, t}` replaces the `:DOWN` of the monitor's message: its end
+  arrives as `{t, ref, type, object, reason}`. So the tags a module's
+  monitors name are read first, and a clause is one that takes a
+  monitor's end when its head fixes the message's tag to `:DOWN` or to
+  one of them (`matches_down`, `receive_takes_down`, the takes that
+  release a monitor). `receive_down`, which names its monitor, asks for
+  that monitor's own tag.
+
+  `{:alias, :reply_demonitor}` makes the ref an alias and ends the
+  monitor when a message sent to the alias is received: the reply ends
+  it, as its `:DOWN` would have. A receive clause that is no `:DOWN`
+  clause and pins the ref of such a monitor (the message's first or
+  second element compared with it: `{^ref, reply}`, `{:reply, ^ref, _}`)
+  is taken for the reply, and releases the monitor
+  (`monitor_released_after`); the `after` of the same receive still
+  leaves it live. `{:alias, :demonitor}` and `:explicit_unalias` leave
+  the monitor's own end as it was.
+
+  The options are read where they are one literal list on every path.
+  Anything else (a list built at run time, a variable, an element that
+  is neither option) is `unknown`: the monitor may end at a reply or
+  answer to another tag, and a rule that would report it says nothing.
 
   ## A monitor released before the function returns
 
@@ -170,6 +205,7 @@ defmodule Argus.Extractors.Monitor do
       :awaits_child_exit,
       :demonitor_call,
       :matches_down,
+      :monitor_option,
       :monitor_ref_dropped,
       :monitor_released_after,
       :monitor_answer,
@@ -184,14 +220,16 @@ defmodule Argus.Extractors.Monitor do
 
   @impl true
   def extract(%{module: mod, functions: functions} = module_data) do
+    tags = down_tags(functions)
+
     module_data
     |> each_remote_call(%{}, &handle(&1, &2, &3, module_data))
-    |> emit_matches_down(mod, functions)
-    |> emit_released_after(module_data)
-    |> emit_receive_down(module_data)
+    |> emit_matches_down(mod, functions, tags)
+    |> emit_released_after(module_data, tags)
+    |> emit_receive_down(module_data, tags)
     |> emit_receive_signal(module_data)
     |> emit_receive_takes_exit(mod, functions)
-    |> emit_receive_takes_down(mod, functions)
+    |> emit_receive_takes_down(mod, functions, tags)
     |> emit_receive_flush(module_data)
     |> emit_receive_timeout_param(mod, functions)
   end
@@ -330,9 +368,9 @@ defmodule Argus.Extractors.Monitor do
     end)
   end
 
-  defp emit_matches_down(facts, mod, functions) do
+  defp emit_matches_down(facts, mod, functions, tags) do
     Enum.reduce(functions, facts, fn {:function, name, arity, _entry, instrs}, acc ->
-      if head_matches_down?(instrs, arity),
+      if head_matches_down?(instrs, arity, tags),
         do: add_fact(acc, :matches_down, [InstrId.func_id(mod, name, arity)]),
         else: acc
     end)
@@ -342,18 +380,20 @@ defmodule Argus.Extractors.Monitor do
   # projected from one, in a clause head: the function's clauses (or a
   # `case` on its message argument) discriminate on :DOWN. A :DOWN
   # compared deeper in a body — a helper's result, a logged reason — is
-  # not what makes a function the handler.
+  # not what makes a function the handler. A tag one of the module's
+  # monitors names with `{:tag, t}` is that monitor's :DOWN (`tags`).
   #
   # Clauses are laid out one after another, each body's calls between
   # one head and the next, so the scan is linear over the function: a
   # call clobbers the x registers it tracks, and the fail label of a head
   # test starts the next clause, where the arguments are live again.
-  defp head_matches_down?(instrs, arity) do
+  defp head_matches_down?(instrs, arity, tags) do
     args = MapSet.new(for i <- 0..(arity - 1)//1, do: {:x, i})
+    down = Enum.map(tags, &{:atom, &1})
 
     {found?, _tracked, _heads} =
       Enum.reduce_while(instrs, {false, args, MapSet.new()}, fn instr, {_, tracked, heads} ->
-        case head_step(instr, tracked, heads, args) do
+        case head_step(instr, tracked, heads, {args, down}) do
           :down -> {:halt, {true, tracked, heads}}
           {tracked, heads} -> {:cont, {false, tracked, heads}}
         end
@@ -362,10 +402,9 @@ defmodule Argus.Extractors.Monitor do
     found?
   end
 
-  defp head_step({:test, :is_eq_exact, {:f, l}, [a, b]}, tracked, heads, _args) do
+  defp head_step({:test, :is_eq_exact, {:f, l}, [a, b]}, tracked, heads, {_args, down}) do
     cond do
-      (tracked?(a, tracked) and b == {:atom, :DOWN}) or
-          (tracked?(b, tracked) and a == {:atom, :DOWN}) ->
+      (tracked?(a, tracked) and b in down) or (tracked?(b, tracked) and a in down) ->
         :down
 
       tracked?(a, tracked) or tracked?(b, tracked) ->
@@ -376,9 +415,9 @@ defmodule Argus.Extractors.Monitor do
     end
   end
 
-  defp head_step({:test, :is_tagged_tuple, {:f, l}, [src, _n, tag]}, tracked, heads, _args) do
+  defp head_step({:test, :is_tagged_tuple, {:f, l}, [src, _n, tag]}, tracked, heads, {_, down}) do
     cond do
-      tracked?(src, tracked) and tag == {:atom, :DOWN} -> :down
+      tracked?(src, tracked) and tag in down -> :down
       tracked?(src, tracked) -> {tracked, MapSet.put(heads, l)}
       true -> {tracked, heads}
     end
@@ -394,15 +433,15 @@ defmodule Argus.Extractors.Monitor do
     if tracked?(src, tracked), do: {tracked, MapSet.put(heads, l)}, else: {tracked, heads}
   end
 
-  defp head_step({:select_val, src, {:f, l}, {:list, pairs}}, tracked, heads, _args) do
+  defp head_step({:select_val, src, {:f, l}, {:list, pairs}}, tracked, heads, {_args, down}) do
     cond do
-      tracked?(src, tracked) and {:atom, :DOWN} in Enum.take_every(pairs, 2) -> :down
+      tracked?(src, tracked) and Enum.any?(Enum.take_every(pairs, 2), &(&1 in down)) -> :down
       tracked?(src, tracked) -> {tracked, MapSet.put(heads, l)}
       true -> {tracked, heads}
     end
   end
 
-  defp head_step({:label, l}, tracked, heads, args) do
+  defp head_step({:label, l}, tracked, heads, {args, _down}) do
     if MapSet.member?(heads, l), do: {args, heads}, else: {tracked, heads}
   end
 
@@ -455,6 +494,87 @@ defmodule Argus.Extractors.Monitor do
     end
   end
 
+  # ── The options a monitor is taken with ─────────────────────────────
+
+  @aliases [:explicit_unalias, :demonitor, :reply_demonitor]
+
+  # What the options of the monitor call at `at` say: `%{tag:, alias:}`
+  # (nil for an option not given; a call that takes no options gives
+  # none), or `:unknown` where the options are not one literal list of
+  # `{:tag, atom}` and `{:alias, how}` on every path. A tag that is no
+  # atom is unknown too: no clause head here is compared with it.
+  defp options_at(instrs, at) do
+    with {:ok, mod, name, arity} <- match_remote_call(Enum.at(instrs, at)),
+         position when is_integer(position) <- Argus.Apis.monitor_options({mod, name, arity}) do
+      case Resolve.resolve_register(instrs, at, {:x, position}) do
+        {:ok, options} when is_list(options) -> read_options(options)
+        _ -> :unknown
+      end
+    else
+      _ -> %{tag: nil, alias: nil}
+    end
+  end
+
+  defp read_options(options) do
+    Enum.reduce_while(options, %{tag: nil, alias: nil}, fn
+      {:tag, tag}, read when is_atom(tag) and tag != :dynamic -> {:cont, %{read | tag: tag}}
+      {:alias, how}, read when how in @aliases -> {:cont, %{read | alias: how}}
+      _other, _read -> {:halt, :unknown}
+    end)
+  end
+
+  defp emit_options(facts, id, func_id, :unknown),
+    do: add_fact(facts, :monitor_option, [id, func_id, "unknown", ""])
+
+  defp emit_options(facts, id, func_id, %{tag: tag, alias: how}) do
+    facts =
+      if tag,
+        do: add_fact(facts, :monitor_option, [id, func_id, "tag", inspect(tag)]),
+        else: facts
+
+    if how,
+      do: add_fact(facts, :monitor_option, [id, func_id, "alias", Atom.to_string(how)]),
+      else: facts
+  end
+
+  # The monitor calls of a function that are handed options, by index.
+  defp optioned_monitors(instrs) do
+    for {instr, idx} <- Enum.with_index(instrs),
+        {:ok, mod, name, arity} <- [match_remote_call(instr)],
+        Argus.Apis.monitor_options({mod, name, arity}) != nil,
+        do: idx
+  end
+
+  # The tags a monitor's end arrives with in this module: :DOWN, and
+  # each tag a monitor is taken with.
+  defp down_tags(functions) do
+    named =
+      for {:function, _name, _arity, _entry, instrs} <- functions,
+          at <- optioned_monitors(instrs),
+          %{tag: tag} when tag != nil <- [options_at(instrs, at)],
+          do: tag
+
+    Enum.uniq([:DOWN | named])
+  end
+
+  # The tag the end of the monitor taken at `at` arrives with, or nil
+  # where its options are unknown.
+  defp monitor_tag(instrs, at) do
+    case options_at(instrs, at) do
+      :unknown -> nil
+      %{tag: nil} -> :DOWN
+      %{tag: tag} -> tag
+    end
+  end
+
+  # The monitors of a function that end at a reply, by index.
+  defp reply_ended(instrs) do
+    for at <- optioned_monitors(instrs),
+        match?(%{alias: :reply_demonitor}, options_at(instrs, at)),
+        into: MapSet.new(),
+        do: at
+  end
+
   # Whether the pid is one a start answered is the rules': monitor_answer
   # names the call it came from, and clientlib/answers.dl follows that
   # call through the program's wrappers to its origin.
@@ -474,6 +594,7 @@ defmodule Argus.Extractors.Monitor do
       end)
 
     facts = emit_kept(facts, ctx, id, pid_reg)
+    facts = emit_options(facts, id, ctx.func_id, options_at(ctx.instrs, ctx.idx))
 
     if ResultFate.lost?(module_data, ctx),
       do: add_fact(facts, :monitor_ref_dropped, [id, ctx.func_id]),
@@ -624,11 +745,12 @@ defmodule Argus.Extractors.Monitor do
 
   # ── A receive that takes its own monitor's :DOWN ─────────────────────
 
-  defp emit_receive_down(facts, %{module: mod, functions: functions} = module_data) do
+  defp emit_receive_down(facts, %{module: mod, functions: functions} = module_data, tags) do
     Enum.reduce(functions, facts, fn {:function, name, arity, _entry, instrs}, acc ->
       func_id = InstrId.func_id(mod, name, arity)
 
-      for {loop, monitor} <- awaited_monitors(instrs, fn -> cfg(module_data, name, arity) end),
+      for {loop, monitor} <-
+            awaited_monitors(instrs, tags, fn -> cfg(module_data, name, arity) end),
           reduce: acc do
         acc ->
           add_fact(acc, :receive_down, [
@@ -642,7 +764,7 @@ defmodule Argus.Extractors.Monitor do
 
   # Each receive in the function that takes its own monitor's :DOWN, as
   # `{loop_rec, monitor}` indices.
-  defp awaited_monitors(instrs, graph) do
+  defp awaited_monitors(instrs, tags, graph) do
     case for({{:loop_rec, _fail, _dst}, idx} <- Enum.with_index(instrs), do: idx) do
       [] ->
         []
@@ -651,7 +773,7 @@ defmodule Argus.Extractors.Monitor do
         ctx = %{instrs: instrs, code: List.to_tuple(instrs), labels: Instr.labels(instrs)}
 
         for loop <- loops,
-            {:ok, monitor} <- [awaited_monitor(ctx, loop, graph)],
+            {:ok, monitor} <- [Enum.find(awaited_by_tag(ctx, loop, tags, graph), &(&1 != :none))],
             do: {loop, monitor}
     end
   end
@@ -661,13 +783,21 @@ defmodule Argus.Extractors.Monitor do
   # with the ref pinned to what that call returned, of a type whose
   # :DOWN says so, and nothing between the call and the receive
   # demonitors. The graph is built only for a receive that gets that far.
-  defp awaited_monitor(ctx, loop, graph) do
+  # The message is tagged :DOWN, or as a monitor of the module asked
+  # with `{:tag, t}`: the heads are run on each, and the monitor the
+  # pinned ref came from must be one whose end arrives so tagged.
+  defp awaited_by_tag(ctx, loop, tags, graph),
+    do: Stream.map(tags, &awaited_monitor(ctx, loop, &1, graph))
+
+  defp awaited_monitor(ctx, loop, tag, graph) do
     {:loop_rec, _fail, dst} = elem(ctx.code, loop)
+    known = %{ref: nil, type: nil, tag: tag}
 
     with {:taken, %{ref: {ref, compared_at}, type: type}} <-
-           down_path(ctx, loop + 1, %{register(dst) => :msg}, %{ref: nil, type: nil}, 0),
+           down_path(ctx, loop + 1, %{register(dst) => :msg}, known, 0),
          {at, monitor_type} <- ref_origin(ctx.instrs, compared_at, ref),
          true <- type in [nil, monitor_type],
+         true <- monitor_tag(ctx.instrs, at) == tag,
          false <- demonitors_before?(graph.(), ctx.instrs, at, loop) do
       {:ok, at}
     else
@@ -734,7 +864,7 @@ defmodule Argus.Extractors.Monitor do
   defp down_step({:test, :is_tagged_tuple, {:f, l}, [r, n, tag]}, regs, known, _idx) do
     cond do
       value(r, regs) != :msg -> :none
-      n == 5 and tag == {:atom, :DOWN} -> {:next, regs, known}
+      n == 5 and tag == {:atom, known.tag} -> {:next, regs, known}
       true -> {:jump, l, regs, known}
     end
   end
@@ -766,7 +896,7 @@ defmodule Argus.Extractors.Monitor do
 
   defp down_step({:select_val, r, {:f, fail}, {:list, pairs}}, regs, known, _idx) do
     case value(r, regs) do
-      {:elem, 0} -> {:jump, branch(pairs, {:atom, :DOWN}, fail), regs, known}
+      {:elem, 0} -> {:jump, branch(pairs, {:atom, known.tag}, fail), regs, known}
       # A select_val compares with atoms and numbers; the message is a tuple.
       :msg -> {:jump, fail, regs, known}
       _ -> :none
@@ -800,7 +930,7 @@ defmodule Argus.Extractors.Monitor do
     end
   end
 
-  defp down_equal({:elem, 0}, {:lit, tag}, known, _idx), do: tag == :DOWN and {true, known}
+  defp down_equal({:elem, 0}, {:lit, tag}, known, _idx), do: tag == known.tag and {true, known}
   defp down_equal({:elem, 1}, {:lit, _}, _known, _idx), do: false
 
   defp down_equal({:elem, 1}, {:reg, reg}, %{ref: nil} = known, idx),
@@ -909,10 +1039,10 @@ defmodule Argus.Extractors.Monitor do
   # one whose only releases are of a particular ref (a pinned clause, a
   # demonitor) from the calls that ref comes from; the rest (nearly all)
   # cost one scan for their receives.
-  defp emit_released_after(facts, %{module: mod, functions: functions} = module_data) do
+  defp emit_released_after(facts, %{module: mod, functions: functions} = module_data, tags) do
     takes =
       Map.new(functions, fn {:function, name, arity, _entry, instrs} ->
-        {{name, arity}, down_takes(instrs)}
+        {{name, arity}, down_takes(instrs, tags)}
       end)
 
     collectors = collectors(module_data, takes)
@@ -922,12 +1052,16 @@ defmodule Argus.Extractors.Monitor do
 
     Enum.reduce(functions, facts, fn {:function, name, arity, _entry, instrs}, acc ->
       entries = Map.fetch!(takes, {name, arity})
+      reply_ended = reply_ended(instrs)
 
       ctx = %{
         mod: mod,
         instrs: instrs,
         takes: takes_at(entries),
         blocking_takes: takes_at(Enum.filter(entries, & &1.blocking)),
+        # The monitors that end at a reply, and the clauses that take one.
+        reply_ended: reply_ended,
+        replies: if(MapSet.size(reply_ended) > 0, do: reply_takes(instrs, tags), else: %{}),
         collectors: collectors,
         releasers: releasers,
         tuple_collected: tuple_collected
@@ -976,7 +1110,14 @@ defmodule Argus.Extractors.Monitor do
             pos <- released_positions(instr, ctx, idx),
             do: ResultFate.origin_call(ctx.instrs, idx, {:x, pos})
 
-      (pinned ++ cancelled ++ handed) |> Enum.reject(&is_nil/1) |> Enum.uniq() |> Enum.sort()
+      # A monitor that ends at a reply, in a function with a clause for
+      # one: the reply releases it, and every other way out is asked.
+      replied = if map_size(ctx.replies) > 0, do: MapSet.to_list(ctx.reply_ended), else: []
+
+      (pinned ++ cancelled ++ handed ++ replied)
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq()
+      |> Enum.sort()
     end
   end
 
@@ -1066,8 +1207,12 @@ defmodule Argus.Extractors.Monitor do
 
   defp waits_after?(_instr, _idx, _down, _instrs, _start), do: false
 
-  defp monitor_call?(instr),
-    do: match_remote_call(instr) in [{:ok, :erlang, :monitor, 2}, {:ok, Process, :monitor, 1}]
+  defp monitor_call?(instr) do
+    case match_remote_call(instr) do
+      {:ok, mod, name, arity} -> Argus.Apis.monitor?({mod, name, arity})
+      _ -> false
+    end
+  end
 
   # ── A monitor its callee collected on the way back ──────────────────
   #
@@ -1125,9 +1270,7 @@ defmodule Argus.Extractors.Monitor do
   end
 
   defp monitor_sites(instrs) do
-    for {instr, idx} <- Enum.with_index(instrs),
-        match_remote_call(instr) in [{:ok, :erlang, :monitor, 2}, {:ok, Process, :monitor, 1}],
-        do: idx
+    for {instr, idx} <- Enum.with_index(instrs), monitor_call?(instr), do: idx
   end
 
   # The atoms every return reached from a monitor with the monitor live
@@ -1172,12 +1315,14 @@ defmodule Argus.Extractors.Monitor do
   # clause of a receive that took a :DOWN (any monitor's, or the one
   # whose ref the call returned), not the receive: a clause for the
   # peer's answer leaves it with the monitor live. So is a demonitor of
-  # that ref, flushed or not, and a call to a collector.
+  # that ref, flushed or not, and a call to a collector. For a monitor
+  # taken with `alias: :reply_demonitor` the clause for the reply is one
+  # too: receiving it ended the monitor.
   defp waits_for_down?(:remove_message, idx, calls, ctx) do
     case Map.fetch(ctx.takes, idx) do
       {:ok, :any} -> true
       {:ok, {:pinned, at, reg}} -> ResultFate.origin_call(ctx.instrs, at, reg) in calls
-      _ -> false
+      _ -> takes_reply?(idx, calls, ctx)
     end
   end
 
@@ -1188,6 +1333,17 @@ defmodule Argus.Extractors.Monitor do
         released_positions(instr, ctx, idx),
         &(ResultFate.origin_call(ctx.instrs, idx, {:x, &1}) in calls)
       )
+  end
+
+  defp takes_reply?(idx, calls, ctx) do
+    case Map.fetch(Map.get(ctx, :replies, %{}), idx) do
+      {:ok, {:pinned, at, reg}} ->
+        monitor = ResultFate.origin_call(ctx.instrs, at, reg)
+        monitor in calls and MapSet.member?(ctx.reply_ended, monitor)
+
+      :error ->
+        false
+    end
   end
 
   # The argument positions at which a local call hands a releaser the
@@ -1462,9 +1618,9 @@ defmodule Argus.Extractors.Monitor do
   # a wait: Phoenix's LiveViewTest render_chunk/3 takes only a redirect's
   # :DOWN, on its error path, and returns on the others with the monitor
   # live.
-  defp emit_receive_takes_down(facts, mod, functions) do
+  defp emit_receive_takes_down(facts, mod, functions, tags) do
     for {:function, name, arity, _entry, instrs} <- functions,
-        loop <- down_takers(instrs),
+        loop <- down_takers(instrs, tags),
         reduce: facts do
       acc ->
         func_id = InstrId.func_id(mod, name, arity)
@@ -1472,25 +1628,28 @@ defmodule Argus.Extractors.Monitor do
     end
   end
 
-  defp down_takers(instrs) do
+  defp down_takers(instrs, tags) do
     tuple = List.to_tuple(instrs)
     labels = Instr.labels(instrs)
 
     for {{:loop_rec, _fail, _dst}, loop} <- Enum.with_index(instrs),
-        start = %{idx: loop + 1, msg: [{:x, 0}], tags: [], refs: [], tag: nil, ref: :any},
-        [start]
+        [head_start(loop)]
         |> take_heads(tuple, labels, %{}, [])
-        |> Enum.any?(fn {_at, state} -> state.tag == :DOWN end),
+        |> Enum.any?(fn {_at, state} -> state.tag in tags end),
         do: loop
   end
+
+  # Where the walk of a receive's clause heads starts: the message in
+  # x0, nothing established.
+  defp head_start(loop),
+    do: %{idx: loop + 1, msg: [{:x, 0}], tags: [], refs: [], tag: nil, ref: :any, reply: nil}
 
   defp exit_takers(instrs) do
     tuple = List.to_tuple(instrs)
     labels = Instr.labels(instrs)
 
     for {{:loop_rec, _fail, _dst}, loop} <- Enum.with_index(instrs),
-        start = %{idx: loop + 1, msg: [{:x, 0}], tags: [], refs: [], tag: nil, ref: :any},
-        [start]
+        [head_start(loop)]
         |> take_heads(tuple, labels, %{}, [])
         |> Enum.any?(fn {_at, state} -> state.tag in [nil, :EXIT] end),
         do: loop
@@ -1510,19 +1669,51 @@ defmodule Argus.Extractors.Monitor do
   # A wait for a :DOWN is such a clause, never the receive: the other
   # clauses of `receive do {:reply, x} -> ...; {:DOWN, ...} -> ... end`
   # leave it with the monitor live. Each walk above prunes a path there.
-  defp down_takes(instrs) do
+  # The pattern's tag is :DOWN or one a monitor of the module names
+  # (`tags`).
+  defp down_takes(instrs, tags) do
     tuple = List.to_tuple(instrs)
     labels = Instr.labels(instrs)
 
     for {{:loop_rec, {:f, fail}, _dst}, loop} <- Enum.with_index(instrs),
         blocking <- [blocking?(tuple, Map.get(labels, fail))],
-        start = %{idx: loop + 1, msg: [{:x, 0}], tags: [], refs: [], tag: nil, ref: :any},
         {at, matched} <-
-          [start]
+          [head_start(loop)]
           |> take_heads(tuple, labels, %{}, [])
           |> Enum.group_by(fn {at, _state} -> at end, fn {_at, state} -> state end),
-        Enum.all?(matched, &(&1.tag == :DOWN)),
+        Enum.all?(matched, &(&1.tag in tags)),
         do: %{loop: loop, blocking: blocking, at: at, ref: one_ref(matched)}
+  end
+
+  # ── The reply clauses of a function's receives ──────────────────────
+  #
+  # Where a receive takes a message that is no monitor's end and pins a
+  # ref in it: `%{remove_message => {:pinned, at, reg}}`, for each clause
+  # every path to whose `remove_message` compared the message's first or
+  # second element with the one register `reg` (at `at`) and fixed no tag
+  # of `tags`. `{^ref, reply}` and `{:reply, ^ref, value}` are such
+  # clauses. For a monitor whose ref is an alias that ends it at a reply
+  # (`alias: :reply_demonitor`), taking this message ended the monitor.
+  defp reply_takes(instrs, tags) do
+    tuple = List.to_tuple(instrs)
+    labels = Instr.labels(instrs)
+
+    for {{:loop_rec, _fail, _dst}, loop} <- Enum.with_index(instrs),
+        {at, matched} <-
+          [head_start(loop)]
+          |> take_heads(tuple, labels, %{}, [])
+          |> Enum.group_by(fn {at, _state} -> at end, fn {_at, state} -> state end),
+        Enum.all?(matched, &(&1.tag not in tags)),
+        {:pinned, _at, _reg} = pin <- [one_pin(matched)],
+        into: %{},
+        do: {at, pin}
+  end
+
+  defp one_pin(matched) do
+    case matched |> Enum.map(&(&1.reply || &1.ref)) |> Enum.uniq() do
+      [pin] -> pin
+      _several -> :other
+    end
   end
 
   defp takes_at(entries), do: Map.new(entries, &{&1.at, &1.ref})
@@ -1596,6 +1787,11 @@ defmodule Argus.Extractors.Monitor do
 
       atom = compared_atom(state.msg, a, b) ->
         pass(narrow(state, {:atom, atom})) ++ goto(state, fail, labels)
+
+      # The message's first element compared with a register: no tag,
+      # and where a reply carries the ref it answers (`{^ref, reply}`).
+      reply = pinned_register(state, compared_with(state.tags, a, b)) ->
+        pass(%{state | reply: reply}) ++ goto(state, fail, labels)
 
       other = compared_with(state.refs, a, b) ->
         pass(%{state | ref: pinned(state.idx, other)}) ++ goto(state, fail, labels)
@@ -1714,6 +1910,15 @@ defmodule Argus.Extractors.Monitor do
     case register(operand) do
       {kind, _} = reg when kind in [:x, :y] -> {:pinned, at, reg}
       _literal -> :other
+    end
+  end
+
+  defp pinned_register(_state, nil), do: nil
+
+  defp pinned_register(state, operand) do
+    case pinned(state.idx, operand) do
+      {:pinned, _at, _reg} = pin -> pin
+      :other -> nil
     end
   end
 

@@ -20,7 +20,7 @@ defmodule Argus.ProcessTableTest do
   test "a signal is a row of the table of its kind, with that table's target" do
     signals = ProcessTable.signals()
 
-    for [_m, _n, _a, target, _type] = row <- Tables.rows(ApiTables)["monitor_api"] do
+    for [_m, _n, _a, target, _type, _options] = row <- Tables.rows(ApiTables)["monitor_api"] do
       assert signals[Tables.call(row)] == {"monitor", target}
     end
 

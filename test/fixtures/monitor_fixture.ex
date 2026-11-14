@@ -1661,4 +1661,299 @@ defmodule Argus.Test.Fixtures.MonitorLeak do
       {:noreply, %{state | waiting: Enum.reject(state.waiting, fn {r, _} -> r == ref end)}}
     end
   end
+
+  # ── Monitors taken with options ─────────────────────────────────────
+  #
+  # `alias: :reply_demonitor` ends the monitor when the reply is
+  # received; `tag: t` names the message its end arrives as. Each module
+  # that is quiet for what its options say stands beside one that leaks
+  # all the same.
+
+  defmodule ReplyEndsMonitor do
+    @moduledoc """
+    Xandra's request, with the wait in the function: the reply ends the
+    monitor, the `:DOWN` is its end, and the timeout demonitors.
+    """
+    def ask(pid, request) do
+      ref = Process.monitor(pid, alias: :reply_demonitor)
+      send(pid, {:ask, ref, request})
+
+      receive do
+        {^ref, reply} -> {:ok, reply}
+        {:DOWN, ^ref, :process, _, reason} -> {:error, reason}
+      after
+        1000 ->
+          Process.demonitor(ref, [:flush])
+          {:error, :timeout}
+      end
+    end
+  end
+
+  defmodule ReplyEndsButGivesUp do
+    @moduledoc "The same request, giving up with the monitor live: no reply came to end it."
+    def ask(pid, request) do
+      ref = Process.monitor(pid, alias: :reply_demonitor)
+      send(pid, {:ask, ref, request})
+
+      receive do
+        {^ref, reply} -> {:ok, reply}
+        {:DOWN, ^ref, :process, _, reason} -> {:error, reason}
+      after
+        1000 -> {:error, :timeout}
+      end
+    end
+  end
+
+  defmodule ReplyKeepsMonitor do
+    @moduledoc """
+    An alias that ends only at a demonitor: the reply leaves the monitor
+    live, as it leaves a monitor taken with no options.
+    """
+    def ask(pid, request) do
+      ref = Process.monitor(pid, alias: :demonitor)
+      send(pid, {:ask, ref, request})
+
+      receive do
+        {^ref, reply} -> {:ok, reply}
+        {:DOWN, ^ref, :process, _, reason} -> {:error, reason}
+      end
+    end
+  end
+
+  defmodule ReplyWaitsInHelper do
+    @moduledoc """
+    Xandra's `prepare/3`: the monitor ends at the reply, and the wait is
+    in a helper, where whether the reply was received is not followed.
+    """
+    def ask(pid, request) do
+      ref = Process.monitor(pid, alias: :reply_demonitor)
+      send(pid, {:ask, ref, request})
+      await(ref)
+    end
+
+    defp await(ref) do
+      receive do
+        {^ref, reply} -> {:ok, reply}
+        {:DOWN, ^ref, :process, _, reason} -> {:error, reason}
+      after
+        1000 ->
+          Process.demonitor(ref, [:flush])
+          {:error, :timeout}
+      end
+    end
+  end
+
+  defmodule KeptWaitsInHelper do
+    @moduledoc "The same helper behind an alias the reply does not end: the reply path leaks."
+    def ask(pid, request) do
+      ref = Process.monitor(pid, alias: :demonitor)
+      send(pid, {:ask, ref, request})
+      await(ref)
+    end
+
+    defp await(ref) do
+      receive do
+        {^ref, reply} -> {:ok, reply}
+        {:DOWN, ^ref, :process, _, reason} -> {:error, reason}
+      after
+        1000 ->
+          Process.demonitor(ref, [:flush])
+          {:error, :timeout}
+      end
+    end
+  end
+
+  defmodule TaggedWait do
+    @moduledoc "A wait for the tagged message of the monitor's end, with no `after`."
+    def wait(pid) do
+      ref = Process.monitor(pid, tag: :gone)
+
+      receive do
+        {:gone, ^ref, :process, _, _} -> :down
+      end
+    end
+  end
+
+  defmodule TaggedWaitGivesUp do
+    @moduledoc "The same wait with a timeout and no demonitor: Leaks, under a tag."
+    def wait(pid) do
+      ref = Process.monitor(pid, tag: :gone)
+
+      receive do
+        {:gone, ^ref, :process, _, _} -> :down
+      after
+        1000 -> :timeout
+      end
+    end
+  end
+
+  defmodule OptionsUnknownWait do
+    @moduledoc """
+    Leaks, with options its caller hands it: the monitor may end at a
+    reply or answer to another tag, and nothing is said of it.
+    """
+    def wait(pid, options) do
+      ref = Process.monitor(pid, options)
+
+      receive do
+        {:DOWN, ^ref, :process, _, _} -> :down
+      after
+        1000 -> :timeout
+      end
+    end
+  end
+
+  defmodule TaggedReleasesOnDown do
+    @moduledoc """
+    Monitors on insert with a tag, and deletes the entry only where the
+    tagged message says the process ended: that clause is the monitor's
+    DOWN clause.
+    """
+    use GenServer
+
+    def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
+
+    @impl true
+    def init(_), do: {:ok, %{}}
+
+    @impl true
+    def handle_call({:insert, value}, {pid, _}, state) do
+      ref = Process.monitor(pid, tag: :OWNER_DOWN)
+      {:reply, ref, Map.put(state, ref, value)}
+    end
+
+    @impl true
+    def handle_info({:OWNER_DOWN, ref, :process, _, _}, state),
+      do: {:noreply, Map.delete(state, ref)}
+  end
+
+  defmodule TaggedNeverReleases do
+    @moduledoc "NeverReleases under a tag: an explicit delete with no demonitor."
+    use GenServer
+
+    def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
+
+    @impl true
+    def init(_), do: {:ok, %{}}
+
+    @impl true
+    def handle_call({:insert, value}, {pid, _}, state) do
+      ref = Process.monitor(pid, tag: :OWNER_DOWN)
+      {:reply, ref, Map.put(state, ref, value)}
+    end
+
+    @impl true
+    def handle_cast({:delete, ref}, state), do: {:noreply, Map.delete(state, ref)}
+
+    @impl true
+    def handle_info({:OWNER_DOWN, ref, :process, _, _}, state),
+      do: {:noreply, Map.delete(state, ref)}
+  end
+
+  defmodule TaggedTakesOnlyDown do
+    @moduledoc """
+    TaggedReleasesOnDown with a clause for `:DOWN` in place of the one
+    for its tag: the monitor's end arrives tagged, and no clause takes it.
+    """
+    use GenServer
+
+    def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
+
+    @impl true
+    def init(_), do: {:ok, %{}}
+
+    @impl true
+    def handle_call({:insert, value}, {pid, _}, state) do
+      ref = Process.monitor(pid, tag: :OWNER_DOWN)
+      {:reply, ref, Map.put(state, ref, value)}
+    end
+
+    @impl true
+    def handle_info({:DOWN, ref, :process, _, _}, state), do: {:noreply, Map.delete(state, ref)}
+  end
+
+  defmodule OptionsUnknownNeverReleases do
+    @moduledoc "NeverReleases with options the caller sends: nothing is said of it."
+    use GenServer
+
+    def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
+
+    @impl true
+    def init(_), do: {:ok, %{}}
+
+    @impl true
+    def handle_call({:insert, value, options}, {pid, _}, state) do
+      ref = Process.monitor(pid, options)
+      {:reply, ref, Map.put(state, ref, value)}
+    end
+
+    @impl true
+    def handle_cast({:delete, ref}, state), do: {:noreply, Map.delete(state, ref)}
+
+    @impl true
+    def handle_info({:DOWN, ref, :process, _, _}, state), do: {:noreply, Map.delete(state, ref)}
+  end
+
+  defmodule DemonitorsInComprehension do
+    @moduledoc """
+    Supavisor's manager: the waiters are monitored with a tag and kept in
+    a list; a notification demonitors each in a comprehension and empties
+    the list, and the tagged message removes the one that ended.
+    """
+    use GenServer
+
+    def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
+
+    @impl true
+    def init(_), do: {:ok, %{waiting: []}}
+
+    @impl true
+    def handle_cast({:wait, pid}, state) do
+      ref = Process.monitor(pid, tag: :WAITER_DOWN)
+      {:noreply, %{state | waiting: [{ref, pid} | state.waiting]}}
+    end
+
+    def handle_cast(:release, state) do
+      for {ref, pid} <- state.waiting do
+        Process.demonitor(ref, [:flush])
+        send(pid, :released)
+      end
+
+      {:noreply, %{state | waiting: []}}
+    end
+
+    @impl true
+    def handle_info({:WAITER_DOWN, ref, _, _, _}, state) do
+      {:noreply, %{state | waiting: Enum.reject(state.waiting, fn {r, _} -> r == ref end)}}
+    end
+  end
+
+  defmodule EmptiesWithoutDemonitor do
+    @moduledoc "The same manager whose comprehension only notifies: the list goes, the monitors stay."
+    use GenServer
+
+    def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
+
+    @impl true
+    def init(_), do: {:ok, %{waiting: []}}
+
+    @impl true
+    def handle_cast({:wait, pid}, state) do
+      ref = Process.monitor(pid, tag: :WAITER_DOWN)
+      {:noreply, %{state | waiting: [{ref, pid} | state.waiting]}}
+    end
+
+    def handle_cast(:release, state) do
+      for {_ref, pid} <- state.waiting do
+        send(pid, :released)
+      end
+
+      {:noreply, %{state | waiting: []}}
+    end
+
+    @impl true
+    def handle_info({:WAITER_DOWN, ref, _, _, _}, state) do
+      {:noreply, %{state | waiting: Enum.reject(state.waiting, fn {r, _} -> r == ref end)}}
+    end
+  end
 end

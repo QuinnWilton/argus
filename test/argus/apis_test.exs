@@ -148,15 +148,22 @@ defmodule Argus.ApisTest do
   end
 
   test "a monitor is one taken with options or without, and both are followed" do
-    for {{mod, name, arity} = call, [target, type]} <- facts("monitor_api") do
+    for {{mod, name, arity} = call, [target, type, options]} <- facts("monitor_api") do
       assert Apis.monitor?(call), inspect(call)
       assert Apis.monitor_target(call) == target
-      assert target < arity and type < arity
+      assert Apis.monitor_options(call) == if(options >= 0, do: options)
+      assert target < arity and type < arity and options < arity
       assert {mod, name} in [{Process, :monitor}, {:erlang, :monitor}]
     end
 
     assert Apis.monitor_target({Process, :monitor, 2}) == 0
     assert Apis.monitor_target({:erlang, :monitor, 3}) == 1
+
+    # The options are the argument the call with one fewer lacks.
+    assert Apis.monitor_options({Process, :monitor, 1}) == nil
+    assert Apis.monitor_options({Process, :monitor, 2}) == 1
+    assert Apis.monitor_options({:erlang, :monitor, 2}) == nil
+    assert Apis.monitor_options({:erlang, :monitor, 3}) == 2
     refute Apis.monitor?({Process, :demonitor, 1})
   end
 

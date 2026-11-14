@@ -515,16 +515,29 @@ defmodule Argus.Rules.Clientlib.ApiTables do
   A call that takes a monitor: the argument naming what is monitored,
   and the one saying what kind of thing that is (`:process`, `:port`,
   `:time_offset`), or -1 where the call monitors a process and nothing
-  else. A call handed options (`Process.monitor/2`, `:erlang.monitor/3`)
-  takes them last.
+  else; and the argument holding its options, or -1 where the call
+  takes none.
+
+  The options change what the monitor is, so a walk that follows a
+  monitor reads them (`Argus.Extractors.Monitor`, `monitor_option`):
+  `{:tag, t}` names the message its end arrives as, `{t, ref, type,
+  object, reason}` in place of `{:DOWN, …}`, and `{:alias, :reply_demonitor}`
+  ends the monitor when a reply sent to the alias is received.
   """
-  relation monitor_api(mod: symbol, name: symbol, arity: number, target: number, type: number)
+  relation monitor_api(
+             mod: symbol,
+             name: symbol,
+             arity: number,
+             target: number,
+             type: number,
+             options: number
+           )
 
   facts monitor_api: [
-          {"Process", "monitor", 1, 0, -1},
-          {"Process", "monitor", 2, 0, -1},
-          {":erlang", "monitor", 2, 1, 0},
-          {":erlang", "monitor", 3, 1, 0}
+          {"Process", "monitor", 1, 0, -1, -1},
+          {"Process", "monitor", 2, 0, -1, 1},
+          {":erlang", "monitor", 2, 1, 0, -1},
+          {":erlang", "monitor", 3, 1, 0, 2}
         ]
 
   @doc "A call that links the calling process to the one its first argument names."

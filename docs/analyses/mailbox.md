@@ -122,6 +122,17 @@ must cover every path; releases by callers count only when every caller releases
 Demonitor without flush releases the live monitor but can leave a queued DOWN.
 That stale message is a separate mailbox issue.
 
+A monitor taken with options (`Process.monitor/2`, `:erlang.monitor/3`) is read with
+them. With `tag: t` the monitor's end arrives as `{t, ref, …}` in place of `{:DOWN, …}`:
+a receive clause or a callback clause for `t` is its DOWN clause. With
+`alias: :reply_demonitor` receiving the reply ends the monitor, so a receive clause
+that takes a message carrying the reference releases it; a timeout of the same wait
+still leaves it live. That is followed only where the wait is in the function that
+took the monitor: a wait in a helper or a closure reports nothing for such a monitor.
+`alias: :demonitor` and `:explicit_unalias` do not change when the monitor ends.
+Options that are not a literal list are unknown, and a monitor taken with them is not
+reported.
+
 For `ended`, the removed record must derive from the monitor reference or target PID.
 If registration checks a store for that PID, only removal from that store permits
 reacquisition. Clearing an unrelated index does not. A scalar reset must lose the

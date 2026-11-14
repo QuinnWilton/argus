@@ -202,11 +202,23 @@ defmodule Argus.Apis do
   `nil`.
   """
   @spec monitor_target({module(), atom(), arity()}) :: non_neg_integer() | nil
-  for [_m, _n, _a, target, _type] = row <- table["monitor_api"] do
+  for [_m, _n, _a, target, _type, _options] = row <- table["monitor_api"] do
     def monitor_target(unquote(pattern.(row))), do: unquote(target)
   end
 
   def monitor_target({_mod, _fun, _arity}), do: nil
+
+  @doc """
+  The argument of a concrete `{mod, fun, arity}` that holds a monitor's
+  options, for the calls that take a monitor with options
+  (`monitor_api`), or `nil`: the call takes none, or is no monitor.
+  """
+  @spec monitor_options({module(), atom(), arity()}) :: non_neg_integer() | nil
+  for [_m, _n, _a, _target, _type, options] = row <- table["monitor_api"], options >= 0 do
+    def monitor_options(unquote(pattern.(row))), do: unquote(options)
+  end
+
+  def monitor_options({_mod, _fun, _arity}), do: nil
 
   @doc """
   Whether a concrete `{mod, fun, arity}` takes a monitor, with options

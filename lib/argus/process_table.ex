@@ -99,7 +99,7 @@ defmodule Argus.ProcessTable do
             do: {Tables.call(row), {"exit", target}}
           ) ++
             for(
-              [_m, _n, _a, target, _type] = row <-
+              [_m, _n, _a, target, _type, _options] = row <-
                 apis["monitor_api"],
               do: {Tables.call(row), {"monitor", target}}
             ) ++

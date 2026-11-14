@@ -61,9 +61,32 @@ defmodule Argus.Analyses.MailboxMonitorTest do
     M.MonitorsHandedWorker
   ]
 
-  # Every test reads one of two solves: solved once each, read-only.
+  # Monitors taken with options: what a `tag` and an `alias` change of
+  # the monitor, and what they do not.
+  @optioned [
+    M.ReplyEndsMonitor,
+    M.ReplyEndsButGivesUp,
+    M.ReplyKeepsMonitor,
+    M.ReplyWaitsInHelper,
+    M.KeptWaitsInHelper,
+    M.TaggedWait,
+    M.TaggedWaitGivesUp,
+    M.OptionsUnknownWait,
+    M.TaggedReleasesOnDown,
+    M.TaggedNeverReleases,
+    M.TaggedTakesOnlyDown,
+    M.OptionsUnknownNeverReleases,
+    M.DemonitorsInComprehension,
+    M.EmptiesWithoutDemonitor
+  ]
+
+  # Every test reads one of three solves: solved once each, read-only.
   setup_all do
-    %{all: Memo.analyze(@all, :mailbox), servers: Memo.analyze(@servers, :mailbox)}
+    %{
+      all: Memo.analyze(@all, :mailbox),
+      servers: Memo.analyze(@servers, :mailbox),
+      optioned: Memo.analyze(@optioned, :mailbox)
+    }
   end
 
   # The monitoring functions reported with `how`, sorted.
@@ -218,6 +241,66 @@ defmodule Argus.Analyses.MailboxMonitorTest do
       assert funcs(solved, "ended") == mods(["ForNotifiesThenEmpties:handle_cast/2"])
       assert funcs(solved, "wait") == []
       assert funcs(solved, "dropped") == []
+    end
+  end
+
+  describe "a monitor taken with options" do
+    test "ends at its reply, or answers to its tag, and leaks where neither releases it", ctx do
+      assert funcs(ctx.optioned, "wait") ==
+               mods([
+                 # No reply came, and the timeout leaves the monitor live:
+                 # `alias: :reply_demonitor` ends it only at the reply.
+                 "ReplyEndsButGivesUp:ask/2",
+                 # `alias: :demonitor` ends the alias and not the monitor:
+                 # the reply path leaks, in the function and in a helper.
+                 "ReplyKeepsMonitor:ask/2",
+                 "KeptWaitsInHelper:ask/2",
+                 # The wait is for the tagged message, and gives up.
+                 "TaggedWaitGivesUp:wait/1"
+               ])
+
+      # Quiet:
+      #   * ReplyEndsMonitor: the reply's clause ends the monitor, the
+      #     `after` demonitors.
+      #   * ReplyWaitsInHelper (Xandra's prepare/3): the wait is a
+      #     helper's, where the reply is not followed.
+      #   * TaggedWait: the clause for the tag is the monitor's end.
+      #   * OptionsUnknownWait: options that are no literal list.
+
+      assert funcs(ctx.optioned, "ended") ==
+               mods([
+                 # The comprehension notifies and demonitors nothing.
+                 "EmptiesWithoutDemonitor:handle_cast/2",
+                 # A delete outside the tagged clause, with no demonitor.
+                 "TaggedNeverReleases:handle_call/3"
+               ])
+
+      # Quiet:
+      #   * TaggedReleasesOnDown: the only delete is in the clause for
+      #     the monitor's tag, its DOWN clause.
+      #   * DemonitorsInComprehension (Supavisor's manager): the clause
+      #     that empties the list demonitors each entry in a
+      #     comprehension, and the tagged clause removes the one that
+      #     ended.
+      #   * OptionsUnknownNeverReleases: options the caller sends.
+
+      assert funcs(ctx.optioned, "dropped") == []
+    end
+
+    test "sends the server its tag, which a clause for the tag takes and one for :DOWN does not",
+         ctx do
+      assert {:ok, r} = ctx.optioned
+
+      unhandled =
+        for [mod, _func, _site, message, "monitor" | _] <- Map.get(r, "unhandled_info", []),
+            do: {mod |> String.split(".") |> List.last(), message}
+
+      # The tagged message meets a handle_info/2 with a clause for :DOWN
+      # alone. Beside it, the clause for the tag takes it
+      # (TaggedReleasesOnDown, TaggedNeverReleases, the two managers),
+      # and options that are unknown name no message
+      # (OptionsUnknownNeverReleases).
+      assert unhandled == [{"TaggedTakesOnlyDown", "{:OWNER_DOWN, …}"}]
     end
   end
 

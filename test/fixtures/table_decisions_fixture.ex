@@ -253,7 +253,9 @@ defmodule Argus.Test.Fixtures.TableDecisions do
     @moduledoc """
     A server that monitors every subscriber with options and keeps
     nothing, beside one that keeps the ref it is handed: a monitor
-    taken with options is a monitor.
+    taken with options is a monitor. What the options say is read
+    where they are a literal list (an alias, a tag), and is unknown
+    where the caller sends them.
     """
 
     use GenServer
@@ -269,6 +271,11 @@ defmodule Argus.Test.Fixtures.TableDecisions do
 
     def handle_call({:watch, pid}, _from, state) do
       ref = :erlang.monitor(:process, pid, [{:tag, :watched}])
+      {:reply, :ok, %{state | refs: Map.put(state.refs, ref, pid)}}
+    end
+
+    def handle_call({:follow, pid, options}, _from, state) do
+      ref = Process.monitor(pid, options)
       {:reply, :ok, %{state | refs: Map.put(state.refs, ref, pid)}}
     end
 

@@ -1160,6 +1160,21 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule monitor_kept_by_wait(monitor) do
     monitor_taken_again(monitor)
     waits_for_down(monitor)
+    not reply_wait_unseen(monitor)
+  end
+
+  @doc """
+  The monitor ends when its reply is received (`alias: :reply_demonitor`), and the
+  function that took it has no receive of its own for the monitor's end: the wait is a
+  callee's or a closure's, where the walk does not follow whether the reply was taken.
+  A wait in the monitoring function is read clause by clause
+  (`monitor_released_after`), the reply's clause among them.
+  """
+  relation reply_wait_unseen(monitor: instr_id)
+
+  rule reply_wait_unseen(s) do
+    monitor_option(id: s, func: f, option: "alias", value: "reply_demonitor")
+    not receive_takes_down(func: f)
   end
 
   @doc """
@@ -1220,7 +1235,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
   Repeatable monitor sites
 
   Require handwritten repeatable code, a site not proven once-only, a target not newly
-  started by this run, and no guaranteed release.
+  started by this run, and no guaranteed release. A monitor whose options are unknown
+  (`monitor_option`) is not asked: its end may arrive under another tag, or at a reply.
   """
   relation monitor_taken_again(monitor: instr_id)
 
@@ -1232,6 +1248,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     not library_written(f)
     not starts_its_target(s)
     not released_by_run(s, f)
+    not monitor_option(id: s, option: "unknown")
   end
 
   @doc """
@@ -1667,6 +1684,34 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule down_clause(h, ":DOWN"), do: clause_call(func: h, tag: ":DOWN")
   rule down_clause(h, ":DOWN"), do: returned_update(func: h, tag: ":DOWN")
   rule down_clause(h, t), do: clause_event(func: h, tag: t, type: ":info", content: ":DOWN")
+
+  # A monitor taken with `tag: t` ends with a message tagged `t` in place of :DOWN: the
+  # clause of its module that takes that tag is its DOWN clause.
+  rule down_clause(h, t) do
+    down_tag(m, t)
+    function_def(func: h, mod: m)
+    clause_call(func: h, tag: t)
+  end
+
+  rule down_clause(h, t) do
+    down_tag(m, t)
+    function_def(func: h, mod: m)
+    returned_update(func: h, tag: t)
+  end
+
+  rule down_clause(h, t) do
+    down_tag(m, content)
+    function_def(func: h, mod: m)
+    clause_event(func: h, tag: t, type: ":info", content: content)
+  end
+
+  @doc "A tag a monitor taken in `mod` names for the message of its end (`monitor_option`)."
+  relation down_tag(mod: symbol, tag: symbol)
+
+  rule down_tag(m, t) do
+    monitor_option(func: f, option: "tag", value: t)
+    function_def(func: f, mod: m)
+  end
 
   @doc "A field set to an empty collection: every record in it goes."
   relation emptied(value: symbol)
@@ -2640,7 +2685,35 @@ defmodule Argus.Rules.Analyses.Mailbox do
     runs_in_server(m, f)
     not receive_reach.reaches(f)
     not flush.reaches(f)
+    not retagged(id)
   end
+
+  # A monitor taken with `tag: t` sends `{t, ref, type, object, reason}`, which a :DOWN
+  # clause does not take and a clause for `t` does.
+  rule info_message(
+         server: m,
+         func: f,
+         site: id,
+         message: "{" <> tag <> ", …}",
+         source: "monitor"
+       ) do
+    monitor_call(id: id, func: f)
+    monitor_option(id: id, option: "tag", value: tag)
+    monitor_type(id, t)
+    sends_down(t)
+    runs_in_server(m, f)
+    not receive_reach.reaches(f)
+    not flush.reaches(f)
+  end
+
+  @doc """
+  The monitor's end does not arrive as `{:DOWN, …}`, or may not: it was taken with a
+  `tag`, or with options that are unknown (`monitor_option`).
+  """
+  relation retagged(id: instr_id)
+
+  rule retagged(id), do: monitor_option(id: id, option: "tag")
+  rule retagged(id), do: monitor_option(id: id, option: "unknown")
 
   @doc """
   Process and port monitors send DOWN. Treat unknown monitor types as potentially
@@ -3073,6 +3146,13 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule taken_by(id, "{ref, …}", "tag") do
     info_message(site: id, message: "{ref, …}", source: "task")
+  end
+
+  # A monitor's end under a tag of its own is taken by a clause for that tag. Whether
+  # the clause takes every reason is asked of a :DOWN clause only.
+  rule taken_by(id, msg, "tag") do
+    info_message(site: id, message: msg, source: "monitor")
+    monitor_option(id: id, option: "tag")
   end
 
   @doc """

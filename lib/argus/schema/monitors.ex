@@ -9,6 +9,25 @@ defmodule Argus.Schema.Monitors do
   def relations do
     Argus.Schema.Reads.record("relations #{__MODULE__}", [
       %{
+        name: :monitor_option,
+        layer: 2,
+        fields: [
+          {:id, :instr_id, "the monitor call site"},
+          {:func, :func_id, "the monitoring function"},
+          {:option, :symbol, "'tag' | 'alias' | 'unknown'"},
+          {:value, :symbol,
+           "the tag as `inspect/1` spells it; how the alias ends: 'reply_demonitor', " <>
+             "'demonitor' or 'explicit_unalias'; '' for unknown"}
+        ],
+        doc: """
+        What the options a monitor was taken with change of it. A `tag` replaces \
+        `:DOWN` in the message of the monitor's end; an `alias` of `reply_demonitor` \
+        ends the monitor when a reply sent to the alias is received. `unknown` marks \
+        options that are not one literal list: the monitor may answer to another tag \
+        or end at a reply. A monitor taken with no options has no row.
+        """
+      },
+      %{
         name: :monitor_ref_dropped,
         layer: 2,
         fields: [

@@ -355,6 +355,19 @@ which a change appeared; older names and APIs may have changed since then.
   `throw/1` and `raise/3` alike: the handler took what it caught and fails in
   a way of its own. A handler that raises the same value under the same
   class is still no catch.
+- A monitor's options are read. `monitor_api` has a sixth column, the
+  argument holding the options (-1 where the call takes none), and the Monitor
+  extractor writes `monitor_option(id, func, option, value)`: `tag` and the
+  atom the monitor's end is tagged with, `alias` and how the alias ends, or
+  `unknown` where the options are not one literal list. With `tag: t` the
+  message `{t, ref, …}` is the monitor's `:DOWN` to `matches_down`,
+  `receive_takes_down`, `receive_down` and `monitor_released_after`, to the
+  clause `monitor_leak` takes for the monitor's own end, and to
+  `unhandled_info`, which asks for a clause for `t` and no longer for one for
+  `:DOWN`. With `alias: :reply_demonitor` a receive clause that takes a
+  message carrying the ref releases the monitor, and `monitor_leak` reports no
+  `wait` where the wait is not in the function that took it. A monitor whose
+  options are unknown is reported by neither analysis.
 - A clause that drops a monitor's record releases the monitor when a closure
   it hands to a call demonitors (`for {ref, _} <- waiting, do:
   Process.demonitor(ref)` before the list is emptied), as when a helper it

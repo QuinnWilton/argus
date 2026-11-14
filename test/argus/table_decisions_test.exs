@@ -148,20 +148,73 @@ defmodule Argus.TableDecisionsTest do
   end
 
   describe "a monitor taken with options" do
-    test "is a monitor call, and the walk follows what becomes of its ref" do
-      {:ok, data} =
-        BeamSpy.BeamFile.disassemble(to_string(:code.which(Fixture.MonitorsWithOptions)))
-
+    setup do
       calls = Calls.facts(Fixture.MonitorsWithOptions)
-      facts = Monitor.extract(data)
+      facts = Monitor.extract(data(Fixture.MonitorsWithOptions))
 
-      assert [[watch, _, "dynamic"], [subscribe, _, "dynamic"]] = Enum.sort(calls[:monitor_call])
-      assert Enum.sort(calls[:monitor_type]) == [[watch, "process"], [subscribe, "process"]]
+      # The three monitor calls, each named by what its options say.
+      [subscribe] = for [id, _, "alias", _] <- facts[:monitor_option], do: id
+      [watch] = for [id, _, "tag", _] <- facts[:monitor_option], do: id
+      [follow] = for [id, _, "unknown", _] <- facts[:monitor_option], do: id
 
-      # The subscriber's ref is dropped; the watched one is kept in the state.
-      assert [[^subscribe, _func]] = facts[:monitor_ref_dropped]
-      assert Enum.all?(facts[:monitor_kept], &(hd(&1) == watch))
-      assert facts[:monitor_kept] != []
+      %{calls: calls, facts: facts, subscribe: subscribe, watch: watch, follow: follow}
+    end
+
+    test "is a monitor call, and the walk follows what becomes of its ref", ctx do
+      assert Enum.all?(ctx.calls[:monitor_call], &match?([_, _, "dynamic"], &1))
+
+      assert Enum.sort(ctx.calls[:monitor_type]) ==
+               Enum.sort([
+                 [ctx.subscribe, "process"],
+                 [ctx.watch, "process"],
+                 [ctx.follow, "process"]
+               ])
+
+      # The subscriber's ref is dropped; the others are kept in the state.
+      assert [[subscribe, _func]] = ctx.facts[:monitor_ref_dropped]
+      assert subscribe == ctx.subscribe
+      refute Enum.any?(ctx.facts[:monitor_kept], &(hd(&1) == ctx.subscribe))
+      assert Enum.any?(ctx.facts[:monitor_kept], &(hd(&1) == ctx.watch))
+      assert Enum.any?(ctx.facts[:monitor_kept], &(hd(&1) == ctx.follow))
+    end
+
+    test "has its options read: an alias, a tag, or unknown where they are no literal", ctx do
+      options =
+        for [id, _func, option, value] <- ctx.facts[:monitor_option], do: {id, option, value}
+
+      assert Enum.sort(options) ==
+               Enum.sort([
+                 {ctx.subscribe, "alias", "demonitor"},
+                 {ctx.watch, "tag", ":watched"},
+                 {ctx.follow, "unknown", ""}
+               ])
+    end
+
+    test "names the tag its end arrives with, and the clause for it is a DOWN handler", ctx do
+      # handle_info/2 compares its message with :watched and with :DOWN;
+      # a monitor taken with no options has no row.
+      assert ["Argus.Test.Fixtures.TableDecisions.MonitorsWithOptions:handle_info/2"] in ctx.facts[
+               :matches_down
+             ]
+
+      plain = Monitor.extract(data(Argus.Test.Fixtures.MonitorLeak.NeverReleases))
+      assert Map.get(plain, :monitor_option, []) == []
+    end
+
+    test "is the monitor a receive for its tag waits on, and none where the tag is unknown" do
+      alias Argus.Test.Fixtures.MonitorLeak
+
+      # `{:gone, ^ref, :process, _, _}` takes the end of the monitor taken
+      # with `tag: :gone`. A `{:DOWN, ^ref, …}` clause takes the end of a
+      # monitor whose options are a variable only if no tag was among them.
+      assert [[_receive, _func, _monitor]] =
+               Monitor.extract(data(MonitorLeak.TaggedWait))[:receive_down]
+
+      assert [[_receive, _func, _monitor]] =
+               Monitor.extract(data(MonitorLeak.Leaks))[:receive_down]
+
+      assert Map.get(Monitor.extract(data(MonitorLeak.OptionsUnknownWait)), :receive_down, []) ==
+               []
     end
   end
 
