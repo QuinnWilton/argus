@@ -80,11 +80,94 @@ defmodule Argus.Analysis.Catalog do
   end
 
   @doc """
+  An analysis as the query graph names its program: a built-in by its
+  name, a program's file as `{:custom, path}`, and a rule module
+  (`{:rules, module}`) as the file it is written as, `{:custom, path}`.
+
+  A rule module is the program linked from it (`Herbrand.Rules`), which
+  may include argus's own rule modules. It is lowered whole, as the
+  shipped programs are and to take its given values as checked as they
+  do, and written with its sidecar (`Argus.FlowLog.write/3`) under the
+  blob store, in a directory named by what was written: the same
+  module compiled the same is written once, and an edit to it, or to a
+  module it includes, is another directory. So the graph keys it as it
+  keys any program's file, and gives it its rows from the facts and
+  from the stages it reads (`Argus.Graph.Solve`).
+
+  `{:error, {:rules_not_written, module, reason}}` for a module that is
+  no rule module, or that the lowering refuses. One that does not link
+  raises `Herbrand.Link.Error`, as it does where it is compiled.
+  """
+  @spec written(Analysis.analysis()) :: {:ok, atom() | {:custom, Path.t()}} | {:error, term()}
+  def written({:rules, module}) when is_atom(module) do
+    if Code.ensure_loaded?(module) and function_exported?(module, :__herbrand__, 1) do
+      write(module)
+    else
+      {:error, {:rules_not_written, module, :not_a_rule_module}}
+    end
+  end
+
+  def written(analysis), do: {:ok, analysis}
+
+  @doc "`written/1` for each of `analyses`, or the first one's error."
+  @spec written_each([Analysis.analysis()]) ::
+          {:ok, [atom() | {:custom, Path.t()}]} | {:error, term()}
+  def written_each(analyses) when is_list(analyses) do
+    Enum.reduce_while(analyses, {:ok, []}, fn analysis, {:ok, acc} ->
+      case written(analysis) do
+        {:ok, written} -> {:cont, {:ok, [written | acc]}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, written} -> {:ok, Enum.reverse(written)}
+      error -> error
+    end
+  end
+
+  # Written aside and moved to the directory its content names, so two
+  # runs that write one module agree, and a program once there is never
+  # written again.
+  defp write(module) do
+    name = (module |> Module.split() |> List.last() |> Macro.underscore()) <> ".dl"
+    base = Path.join(Argus.Dirs.dl(), "rules")
+    aside = Path.join(base, ".#{:os.getpid()}-#{System.unique_integer([:positive])}")
+
+    try do
+      with {:ok, path} <-
+             Argus.FlowLog.write(module, Path.join(aside, name), values: [given: :checked]) do
+        sidecar = Argus.FlowLog.Values.sidecar(path)
+
+        parts =
+          case File.read(sidecar) do
+            {:ok, bytes} -> [File.read!(path), bytes]
+            {:error, :enoent} -> [File.read!(path)]
+          end
+
+        digest = :sha256 |> :crypto.hash(Enum.map(parts, &[<<byte_size(&1)::64>>, &1]))
+        dir = Path.join(base, Base.encode16(digest, case: :lower))
+
+        # Another run's rename may win: the directory is the same.
+        _ = File.rename(aside, dir)
+        {:ok, {:custom, Path.join(dir, name)}}
+      else
+        {:error, reason} -> {:error, {:rules_not_written, module, reason}}
+      end
+    after
+      File.rm_rf(aside)
+    end
+  end
+
+  @doc """
   The FlowLog program an analysis runs: a built-in's `rules_file/0`
-  under `Argus.Dl.root/0`, or a custom program's own path. Either must
-  exist.
+  under `Argus.Dl.root/0`, a custom program's own path, or the file a
+  rule module is written as (`written/1`). Either file must exist.
   """
   @spec rules_path(Analysis.analysis()) :: {:ok, Path.t()} | {:error, term()}
+  def rules_path({:rules, module}) do
+    with {:ok, {:custom, path}} <- written({:rules, module}), do: {:ok, path}
+  end
+
   def rules_path({:custom, path}) do
     if File.exists?(path) do
       {:ok, path}

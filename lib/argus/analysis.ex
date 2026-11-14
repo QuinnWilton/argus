@@ -179,7 +179,7 @@ defmodule Argus.Analysis do
 
   # Public API types.
 
-  @type analysis :: atom() | {:custom, Path.t()}
+  @type analysis :: atom() | {:custom, Path.t()} | {:rules, module()}
   @type result :: %{String.t() => [[String.t()]]}
 
   # ── Concerns and sets (Argus.Analysis.Sets) ─────────────────────────
@@ -373,12 +373,52 @@ defmodule Argus.Analysis do
   """
   @spec run_rules(Path.t(), analysis(), keyword()) :: {:ok, result()} | {:error, term()}
   def run_rules(facts_dir, analysis, opts \\ []) do
-    with {:ok, rules_path} <- Catalog.rules_path(analysis),
+    with {:ok, analysis} <- Catalog.written(analysis),
+         {:ok, rules_path} <- Catalog.rules_path(analysis),
+         :ok <- reads_text(rules_path),
          :ok <- Extraction.ensure_stage0(facts_dir, opts),
          :ok <- Extraction.ensure_arguments(facts_dir, opts),
          :ok <- Extraction.ensure_points_to(facts_dir, [analysis], opts),
          :ok <- Extraction.ensure_values(facts_dir, [analysis], opts) do
       Argus.FlowLog.run(facts_dir, rules_path, opts)
+    end
+  end
+
+  # A program with no sidecar is `.dl` text (or a rule module that
+  # declares a valued column as text): it cannot read a relation that
+  # holds union values, which are ids it has no rows for.
+  defp reads_text(rules_path) do
+    with :none <- Argus.FlowLog.Values.read(rules_path),
+         {:ok, inputs} <- Argus.FlowLog.input_relations(rules_path),
+         relation when relation != nil <- Enum.find(inputs, &valued?/1) do
+      {:error, {:valued_relation, relation, rules_path}}
+    else
+      _plan_or_no_valued_input -> :ok
+    end
+  end
+
+  @doc """
+  Whether a relation holds union values: a fact relation of the schema,
+  or one a stage publishes, with a column of a union type, or the
+  given relation of a type's constructor. A program reads one only
+  with the type declared (a rule module that includes argus's own,
+  `Argus.Analysis.Catalog.written/1`); `.dl` text is refused it by name
+  (`{:valued_relation, relation, path}`).
+  """
+  @spec valued?(String.t()) :: boolean()
+  def valued?(relation) when is_binary(relation) do
+    valued = fn columns -> Enum.any?(columns, &match?({_name, {:value, _type}}, &1)) end
+
+    case Argus.Staged.columns(relation) do
+      {:ok, columns} ->
+        valued.(columns)
+
+      :error ->
+        Enum.any?(Map.keys(Argus.Schema.valued()), &(Atom.to_string(&1) == relation)) or
+          Enum.any?(
+            Argus.Values.given(Argus.Schema.types()),
+            &(Atom.to_string(&1.name) == relation)
+          )
     end
   end
 
@@ -392,6 +432,7 @@ defmodule Argus.Analysis do
   """
   @spec filter_to_outputs(result(), analysis()) :: result()
   def filter_to_outputs(results, {:custom, _path}), do: results
+  def filter_to_outputs(results, {:rules, _module}), do: results
 
   def filter_to_outputs(results, name) when is_atom(name) do
     case output_relations(name) do

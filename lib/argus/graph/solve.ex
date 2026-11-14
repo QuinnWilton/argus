@@ -317,12 +317,48 @@ defmodule Argus.Graph.Solve do
     {given_inputs, plain} = Enum.split_with(io.inputs, &is_map_key(given, elem(&1, 0)))
 
     with {:ok, plain} <- plain_inputs(db, program, reader, plain),
+         :ok <- reads_text(db, reader, plan, plain),
          stages = value_stages(plan, plain),
          :ok <- checked(db, program, plan, stages),
          {:ok, given} <- given_inputs(db, program, plan, given_inputs, stages) do
       {:ok, Enum.sort(plain ++ given)}
     end
   end
+
+  # A program with no plan is `.dl` text, or a rule module that
+  # declares a valued column as text: a relation that holds union
+  # values holds ids it has no rows for, and would answer rows that
+  # mean nothing. Refused by name; the program is to be a rule module
+  # that declares the type (`Argus.Analysis.Catalog.written/1`).
+  defp reads_text(_db, _reader, plan, _plain) when plan != nil, do: :ok
+
+  defp reads_text(db, reader, nil, plain) do
+    case Enum.find(plain, fn {name, _file, source} -> valued?(db, name, source) end) do
+      nil -> :ok
+      {name, _file, _source} -> {:error, {:valued_relation, name, reader_path(reader)}}
+    end
+  end
+
+  defp valued?(db, _name, {:relation, relation, _digest}) do
+    columns =
+      with :error <- Argus.Schema.columns(relation),
+           do: Map.fetch(Extension.declared(db).columns, relation)
+
+    match?({:ok, _}, columns) and
+      Enum.any?(elem(columns, 1), &match?({_field, {:value, _type}}, &1))
+  end
+
+  # A shipped stage's relation, by its declared columns; a session's
+  # own stage is read by a program of the session's own.
+  defp valued?(_db, name, {:stage, _stage, _digest}) do
+    case Staged.columns(name) do
+      {:ok, columns} -> Enum.any?(columns, &match?({_field, {:value, _type}}, &1))
+      :error -> false
+    end
+  end
+
+  defp reader_path({:custom, path}), do: path
+  defp reader_path(program), do: program
 
   # The stages a program that holds values may hold an id from: each
   # stage it reads a relation from. A stage that publishes an id writes

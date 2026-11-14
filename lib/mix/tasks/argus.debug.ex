@@ -183,14 +183,25 @@ defmodule Mix.Tasks.Argus.Debug do
 
   defp analysis!(name) do
     Enum.find(Argus.Analysis.builtin_analyses(), &(Atom.to_string(&1) == name)) ||
-      if(File.regular?(name),
-        do: {:custom, Path.expand(name)},
-        else:
-          raise(
-            ArgumentError,
-            "unknown analysis #{name}; use mix argus --list or a .dl program path"
-          )
-      )
+      cond do
+        File.regular?(name) ->
+          {:custom, Path.expand(name)}
+
+        rule_module?(name) ->
+          {:rules, Module.concat([name])}
+
+        true ->
+          raise ArgumentError,
+                "unknown analysis #{name}; use mix argus --list, a rule module's name " <>
+                  "or a .dl program path"
+      end
+  end
+
+  # A rule module of the project's own (`use Herbrand.Rules`), by name.
+  defp rule_module?(name) do
+    name =~ ~r/^[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)*$/ and
+      Code.ensure_loaded?(Module.concat([name])) and
+      function_exported?(Module.concat([name]), :__herbrand__, 1)
   end
 
   defp beams!(opts) do

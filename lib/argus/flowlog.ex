@@ -182,6 +182,20 @@ defmodule Argus.FlowLog do
       "the type `#{type}` is declared otherwise by the stage #{inspect(stage)} than by the " <>
         "program that reads it: a row of one's constructor is no row of the other's"
 
+  def describe_error({:valued_relation, relation, program}),
+    do:
+      "#{program_name(program)} reads `#{relation}`, whose rows hold union values as ids, and " <>
+        "is no program argus can give the values' rows to: `.dl` text declares no union " <>
+        "type. Write the program as a rule module that includes argus's own (`use " <>
+        "Herbrand.Rules`, `include Argus.Rules.Clientlib.Imports`) and run it as `{:rules, " <>
+        "Module}`, or write it with `Argus.FlowLog.write/3`"
+
+  def describe_error({:rules_not_written, module, :not_a_rule_module}),
+    do: "#{inspect(module)} is no rule module (`use Herbrand.Rules`)"
+
+  def describe_error({:rules_not_written, module, {:unlowered, message}}),
+    do: "#{inspect(module)} cannot be lowered for FlowLog: #{message}"
+
   def describe_error({:value_bound, type}),
     do: "the solve would have built a list of the type `#{type}` past its `max:`"
 
@@ -203,6 +217,9 @@ defmodule Argus.FlowLog do
     do: "the engine #{exe} was built for program #{got}, not #{wanted}; remove it to rebuild"
 
   def describe_error(reason), do: inspect(reason)
+
+  defp program_name(path) when is_binary(path), do: path
+  defp program_name(program), do: inspect(program)
 
   @doc """
   The digest naming a program as a solve of it reads it, and the engine

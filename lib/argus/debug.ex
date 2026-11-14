@@ -43,6 +43,8 @@ defmodule Argus.Debug do
           Path.t()
   def capture!(modules, analysis, destination, opts \\ []) do
     _ = toolchain!()
+    # A rule module is captured as the program's file it is written as.
+    analysis = unwrap!(Analysis.Catalog.written(analysis), "write the rule module")
     {:ok, rules} = analysis_path!(analysis)
     beams = unwrap!(Disassemble.resolve_paths(modules), "resolve BEAM inputs")
     root = Path.expand(destination)

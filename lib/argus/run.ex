@@ -78,7 +78,8 @@ defmodule Argus.Run do
     check_options!(opts)
     Argus.Priors.check!(opts)
 
-    with {:ok, _path} <- Analysis.Catalog.rules_path(analysis) do
+    with {:ok, analysis} <- Analysis.Catalog.written(analysis),
+         {:ok, _path} <- Analysis.Catalog.rules_path(analysis) do
       in_session(modules, [analysis], opts, fn db ->
         Graph.Findings.results(db, @program, analysis)
       end)
@@ -107,7 +108,9 @@ defmodule Argus.Run do
     check_options!(opts)
     Argus.Priors.check!(opts)
 
-    in_session(modules, analyses, opts, fn db -> materialize(db, analyses, opts) end)
+    with {:ok, analyses} <- Analysis.Catalog.written_each(analyses) do
+      in_session(modules, analyses, opts, fn db -> materialize(db, analyses, opts) end)
+    end
   end
 
   # ── Options ─────────────────────────────────────────────────────────

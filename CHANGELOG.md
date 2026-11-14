@@ -37,6 +37,24 @@ which a change appeared; older names and APIs may have changed since then.
   hands the rows of the values it publishes on with them
   (`Argus.FlowLog.Values.hand_on/3`, which now also takes a function from a
   constructor's relation to the rows written of it).
+- **A rule module is a custom program: `{:rules, module}`.** Wherever a
+  program of a caller's own is named by its file (`{:custom, path}`:
+  `Argus.analyze/3`, `Argus.Analysis.run_rules/3`, `extract_facts/3`,
+  `input_relations/2`, `Argus.Debug.capture!/4`), a rule module
+  (`Herbrand.Rules`) is named by itself, and `mix argus.debug capture` takes a
+  rule module's name. The module's program, which may include argus's own
+  rule modules, is linked and lowered whole, to take its given values as
+  checked as the shipped programs do, and written with its sidecar under the
+  blob store, in a directory named by what was written
+  (`Argus.Analysis.Catalog.written/1`, `written_each/1`). The graph then keys
+  and routes it as any program's file: its given rows come from the facts and
+  from the stages it reads. A module that is no rule module, or that the
+  lowering refuses, is `{:error, {:rules_not_written, module, reason}}`.
+- A program with no sidecar (`.dl` text) that reads a relation holding union
+  values is refused by name, on the graph and over a facts directory
+  (`Argus.Analysis.run_rules/3`): `{:error, {:valued_relation, relation,
+  path}}`, where it would have read ids it has no rows for
+  (`Argus.Analysis.valued?/1`). Nothing shipped holds a value yet.
 - `Argus.FlowLog.write/3` and `Argus.FlowLog.solve/3` take a rule module
   (`Herbrand.Rules`) where they took a linked program: the module is the
   program linked from it, so a caller's own program is `Argus.FlowLog.write(
