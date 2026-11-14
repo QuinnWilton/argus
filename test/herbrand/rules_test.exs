@@ -29,6 +29,36 @@ defmodule Herbrand.RulesTest do
     limit table, 1000
   end
 
+  defmodule Records do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type place :: record(x: number, y: number)
+    type spot :: record(tag: symbol, at: place)
+
+    relation given(tag: symbol, x: number, y: number), mode: :mutable
+    input given
+    relation held(spot: spot)
+    relation on_axis(tag: symbol, x: number)
+    relation written(tag: symbol, x: number)
+
+    rule held({tag, {x, y}}), do: given(tag, x, y)
+
+    # The pattern where the record is read, nested and with `_`.
+    rule on_axis(tag, x), do: held(spot: {tag, {x, 0}})
+
+    # The same, as the equalities the pattern stands for.
+    rule written(tag, x) do
+      held(spot)
+      spot = {tag, at}
+      at = {x, y}
+      y = 0
+    end
+
+    output on_axis
+    output written
+  end
+
   defmodule Reach do
     use Herbrand.Rules
 
@@ -435,6 +465,81 @@ defmodule Herbrand.RulesTest do
                %IR.Compare{op: :ne}
              ] =
                rule.body
+    end
+
+    test "a record pattern in a positive atom is a variable and its equality, on the atom's line" do
+      rule =
+        body("""
+        rule a(x, y) do
+          b(row: {x, {y, _}}, at: z)
+          c({x, 1}, z)
+          (d({y, z}) and x != y) or e(record: {z, _})
+        end
+        """)
+
+      assert [
+               %IR.Atom{relation: "b", args: {:named, [{"row", %IR.Var{name: "row"}}, _]}},
+               %IR.Compare{
+                 op: :eq,
+                 left: %IR.Var{name: "row"},
+                 right: %IR.Tuple{elements: [_, %IR.Var{name: "row1"}]}
+               },
+               %IR.Compare{
+                 op: :eq,
+                 left: %IR.Var{name: "row1"},
+                 right: %IR.Tuple{elements: [_, %IR.Wildcard{}]}
+               },
+               %IR.Atom{relation: "c", args: [%IR.Var{name: "record"}, _]},
+               %IR.Compare{op: :eq, left: %IR.Var{name: "record"}, right: %IR.Tuple{}},
+               %IR.Or{
+                 alternatives: [
+                   [
+                     %IR.Atom{relation: "d", args: [%IR.Var{name: "record1"}]},
+                     %IR.Compare{op: :eq, left: %IR.Var{name: "record1"}},
+                     %IR.Compare{op: :ne}
+                   ],
+                   [
+                     %IR.Atom{
+                       relation: "e",
+                       args: {:named, [{"record", %IR.Var{name: "record2"}}]}
+                     },
+                     %IR.Compare{op: :eq, left: %IR.Var{name: "record2"}}
+                   ]
+                 ]
+               }
+             ] = rule.body
+    end
+
+    test "a record pattern's variable is one the rule has not named" do
+      rule =
+        body("""
+        rule a(row, record) do
+          b(row: {row, record})
+          c({row, record})
+        end
+        """)
+
+      assert [
+               %IR.Atom{args: {:named, [{"row", %IR.Var{name: "row1"}}]}},
+               %IR.Compare{left: %IR.Var{name: "row1"}},
+               %IR.Atom{args: [%IR.Var{name: "record1"}]},
+               %IR.Compare{left: %IR.Var{name: "record1"}}
+             ] = rule.body
+    end
+
+    test "a record pattern reads what its written equalities read" do
+      rows = %{"given" => [["a", 1, 0], ["a", 2, 3], ["b", 4, 0]]}
+
+      assert {:ok, %{"on_axis" => axis, "written" => written}} =
+               Herbrand.Reference.solve(Herbrand.Link.link!(Records), rows)
+
+      assert axis == [["a", 1], ["b", 4]]
+      assert written == axis
+    end
+
+    test "a negated atom and a counted one take no record pattern" do
+      assert compile_error("rule a(x), do: b(x) and not c({x, 1})") =~ "in a positive atom"
+      assert compile_error("rule a(n), do: n = count(c({_, 1}))") =~ "in a positive atom"
     end
 
     test "both forms of count" do

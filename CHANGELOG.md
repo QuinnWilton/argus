@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- A positive atom of a rule's body takes a record pattern where its relation
+  holds a record: `decides_write(row: {table, _, key})`, nested too. It is
+  the variable and the equality an author wrote before (`decides_write(row:
+  row)` and `row = {table, _, key}`), made by `Herbrand.Rules` with a name
+  the rule has not used, so the IR and every pass are as they were. A negated
+  atom and a counted one only test, and still take none.
 - A rule can say a value is not of a constructor. `s != {:param, _}` holds
   where `s` is none the term spells: of another constructor, or of the
   term's own with a field that is not what the term gives it

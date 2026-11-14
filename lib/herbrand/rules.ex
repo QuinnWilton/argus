@@ -374,7 +374,12 @@ defmodule Herbrand.Rules do
   characters), `min(a, b)`, `max(a, b)`, `to_float(x)`, `ftoi(x)` and
   any other function by name; `x = range(a, b)` gives `x` each whole
   number from `a` toward `b`, and not `b`; `{a, b}` builds a tuple or
-  takes one apart, where `_` skips a component; `{:name, a, b}` is a
+  takes one apart, where `_` skips a component, and as an argument of
+  a positive atom it takes apart the record the column holds
+  (`row({table, _, key})` is `row(record)` and `record = {table, _,
+  key}`, the variable named for the field where the argument names
+  one, and a record inside it taken apart by an equality of its own);
+  `{:name, a, b}` is a
   union value and `[a | rest]` a list (see "Union values and lists"
   above); `count(atom(...))` counts an atom's matches, as in `n =
   count(edge(from: f))`, and `sum`, `min` and `max` take `over:` (see
@@ -968,11 +973,73 @@ defmodule Herbrand.Rules do
         literal -> literals(literal, env, line)
       end
 
-    {body, trees} = Enum.unzip(literals)
+    {body, trees} = literals |> record_patterns(heads) |> Enum.unzip()
     rule = %IR.Rule{heads: heads, body: body, extends_input: extends_input?, tier: tier}
     check_rule(rule, env)
     push(rule, env, lines: [{[], line} | head_lines] ++ literal_lines(trees, []))
   end
+
+  # A record pattern as a positive atom's argument (`row({table, _, key})`)
+  # is a variable there and the equality that takes the variable apart,
+  # after the atom and on its line: what an author would write, with a
+  # name for the record that nothing else in the rule has. The variable
+  # is named for the field where the argument names one, and a record
+  # inside the record has a variable and an equality of its own.
+  defp record_patterns(literals, heads) do
+    body = Enum.map(literals, &elem(&1, 0))
+    taken = Herbrand.Pass.variables(%IR.Rule{heads: heads, body: body})
+    {literals, _taken} = record_patterns(literals, heads, taken)
+    literals
+  end
+
+  defp record_patterns(literals, heads, taken) do
+    Enum.flat_map_reduce(literals, taken, fn
+      {%IR.Atom{args: args} = atom, tree}, taken ->
+        {args, {equalities, taken}} = read_records(args, {[], taken})
+        {[{%{atom | args: args}, tree} | Enum.map(Enum.reverse(equalities), &{&1, tree})], taken}
+
+      {%IR.Or{alternatives: alternatives} = disjunction, {line, trees}}, taken ->
+        {alternatives, taken} =
+          alternatives
+          |> Enum.zip(trees)
+          |> Enum.map_reduce(taken, fn {alternative, trees}, taken ->
+            record_patterns(Enum.zip(alternative, trees), heads, taken)
+          end)
+
+        {literals, trees} = alternatives |> Enum.map(&Enum.unzip/1) |> Enum.unzip()
+        {[{%{disjunction | alternatives: literals}, {line, trees}}], taken}
+
+      literal, taken ->
+        {[literal], taken}
+    end)
+  end
+
+  defp read_records({:named, named}, acc) do
+    {named, acc} =
+      Enum.map_reduce(named, acc, fn {field, value}, acc ->
+        {value, acc} = read_record(value, field, acc)
+        {{field, value}, acc}
+      end)
+
+    {{:named, named}, acc}
+  end
+
+  defp read_records(args, acc), do: Enum.map_reduce(args, acc, &read_record(&1, "record", &2))
+
+  # A record inside the record is a variable of its own and the next
+  # equality: one equality takes one record apart.
+  defp read_record(%IR.Tuple{elements: elements} = pattern, stem, {equalities, taken}) do
+    name = Herbrand.Pass.fresh(stem, %IR.Rule{heads: [], body: []}, taken)
+    var = %IR.Var{name: name}
+
+    {elements, {inner, taken}} =
+      Enum.map_reduce(elements, {[], [name | taken]}, &read_record(&1, stem, &2))
+
+    equality = %IR.Compare{op: :eq, left: var, right: %{pattern | elements: elements}}
+    {var, {inner ++ [equality | equalities], taken}}
+  end
+
+  defp read_record(value, _stem, acc), do: {value, acc}
 
   # The lines of a body's literals by their path under the rule, as the
   # parser keeps spans: `{line, alternatives}` trees, one per literal.
@@ -1301,7 +1368,8 @@ defmodule Herbrand.Rules do
         fail(
           env,
           "an argument of `#{relation}` is a variable, a constant, a union value, a list " <>
-            "or `_`, not `#{Macro.to_string(ast)}`; bind the expression first (`v = ...`)"
+            "or `_` (and in a positive atom a record pattern), not " <>
+            "`#{Macro.to_string(ast)}`; bind the expression first (`v = ...`)"
         )
     end
   end
@@ -1314,6 +1382,37 @@ defmodule Herbrand.Rules do
       args: arguments(args, relation, env, &atom_value(&1, relation, env))
     }
   end
+
+  # A positive atom of a rule's body, which may hold a record pattern
+  # where its relation holds a record (`record_patterns/2`). A negated
+  # atom and a counted one bind nothing, and take none.
+  defp reading_atom(ast, env) do
+    {relation, args} = call(ast, env, "a body literal")
+
+    value = fn
+      {:_, _meta, context} = skip when is_atom(context) ->
+        atom_value(skip, relation, env)
+
+      arg ->
+        case record_pattern(arg, env) do
+          %IR.Tuple{} = pattern -> pattern
+          _other -> atom_value(arg, relation, env)
+        end
+    end
+
+    %IR.Atom{relation: relation, args: arguments(args, relation, env, value)}
+  end
+
+  # A tuple that opens with no atom, as the record pattern it spells, or
+  # `nil` for any other argument.
+  defp record_pattern({first, _second} = ast, env) when not is_atom(first) or is_boolean(first),
+    do: expr(ast, env)
+
+  defp record_pattern({:{}, _meta, [first | _rest]} = ast, env)
+       when not is_atom(first) or is_boolean(first),
+       do: expr(ast, env)
+
+  defp record_pattern(_ast, _env), do: nil
 
   # The literals one line of a body stands for, each with its lines as a
   # `{line, alternatives}` tree. A conjunction is spliced into the body
@@ -1371,7 +1470,7 @@ defmodule Herbrand.Rules do
        when is_map_key(@string_constraints, name),
        do: [{string_constraint(name, left, right, env), {line_of(ast, line), []}}]
 
-  defp literals(ast, env, line), do: [{atom(ast, env), {line_of(ast, line), []}}]
+  defp literals(ast, env, line), do: [{reading_atom(ast, env), {line_of(ast, line), []}}]
 
   # `a or b or c` is one disjunction of three; `a or (b or c)` holds a
   # disjunction as its second alternative, as the dialect's `(a ; (b ; c))`.
@@ -1510,6 +1609,19 @@ defmodule Herbrand.Rules do
 
         %IR.Not{literal: %IR.Atom{relation: relation}} ->
           fail(env, "an aggregate's body cannot negate the atom `#{relation}`")
+
+        # A counted atom only tests: it takes no record pattern.
+        %IR.Atom{relation: relation, args: args} = atom ->
+          if Enum.any?(IR.values(args), &is_struct(&1, IR.Tuple)) do
+            fail(
+              env,
+              "an argument of `#{relation}` in an aggregate is a variable, a constant, a " <>
+                "union value, a list or `_`; a record pattern stands in a positive atom of " <>
+                "the rule's own body"
+            )
+          end
+
+          atom
 
         literal ->
           literal
