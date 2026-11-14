@@ -11,7 +11,12 @@ defmodule Argus.HostTablesTest do
   alias Argus.Rules.Clientlib
   alias Argus.Tables
 
-  @modules [Clientlib.HandleTables, Clientlib.TlsTables, Clientlib.FileTables]
+  @modules [
+    Clientlib.HandleTables,
+    Clientlib.TlsTables,
+    Clientlib.FileTables,
+    Clientlib.ConfigTables
+  ]
 
   test "every relation states facts, and no fact twice" do
     for module <- @modules, {relation, rows} <- Tables.rows(module) do
@@ -81,6 +86,28 @@ defmodule Argus.HostTablesTest do
       assert paths[{File, :rm_rf!, 1}] == [[0, "tree"]]
       assert paths[{File, :write, 3}] == [[0, "leaf"]]
       refute Map.has_key?(paths, {File, :read, 2})
+    end
+  end
+
+  describe "configuration" do
+    test "a call taken out of a reader is a lookup of a store the reader reads" do
+      config = Tables.rows(Clientlib.ConfigTables)
+
+      for [reader, mod, name, arity] <- config["config_read_uncounted"] do
+        assert [[_m, _n, _a, store, _default]] =
+                 Enum.filter(config["config_read_api"], &match?([^mod, ^name, ^arity | _], &1))
+
+        assert [reader, store] in config["config_read_reader"]
+      end
+
+      assert ["dependence", ":application", "get_all_env", 0] in config["config_read_uncounted"]
+    end
+
+    test "a default is one of the call's arguments" do
+      for {{_m, _n, arity}, [_store, default]} <-
+            Tables.by_call(Clientlib.ConfigTables, "config_read_api") do
+        assert default in -1..(arity - 1)//1
+      end
     end
   end
 end

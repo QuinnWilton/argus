@@ -221,6 +221,14 @@ which a change appeared; older names and APIs may have changed since then.
   `build_dir_api`, `path_argument_api`), which `DecodedOrigin` and
   `PathTraversal` read when argus is compiled. `PathTraversal` held the last
   as five clauses.
+- The lookups of configuration and of the node's own state are one table of
+  facts, `config_read_api` (`Argus.Rules.Clientlib.ConfigTables`), with the
+  store each reads and its default's argument; `Dependence` and `ParamFlow`
+  each held a list and are readers of it (`config_read_reader`).
+  `Dependence`'s did not hold `:application.get_all_env/0`:
+  `config_read_uncounted` keeps that. The same module states `quiet_effect`
+  and `existing_atom_api`, and `OptionValues` reads the calls that create an
+  atom from `atom_creation_api`.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

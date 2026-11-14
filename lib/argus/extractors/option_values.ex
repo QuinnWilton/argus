@@ -41,12 +41,8 @@ defmodule Argus.Extractors.OptionValues do
   import Argus.Extractor.Facts, only: [add_fact: 3]
   import Argus.Instr, only: [slot: 1]
 
-  @atom_calls [
-    {:erlang, :list_to_atom, 1},
-    {:erlang, :binary_to_atom, 1},
-    {:erlang, :binary_to_atom, 2},
-    {String, :to_atom, 1}
-  ]
+  # The calls that create an atom (`atom_creation_api`).
+  @atom_calls Argus.Tables.calls(Argus.Rules.Clientlib.ApiTables, "atom_creation_api")
 
   # Keyed lookups: the position of the key among the call's arguments.
   @lookups Map.new(Argus.KeyedReads.reads(:option_values), fn {call, read} -> {call, read.key} end)

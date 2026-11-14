@@ -141,29 +141,26 @@ defmodule Argus.Extractors.ParamFlow do
   # The lookups that answer an atom that exists, named by a string the
   # caller hands them: what they return is the caller's choice among the
   # atoms that exist (the `chosen` marker, `call_arg_chosen`).
-  @choosers MapSet.new([
-              {":erlang", "binary_to_existing_atom", 1},
-              {":erlang", "binary_to_existing_atom", 2},
-              {":erlang", "list_to_existing_atom", 1},
-              {"String", "to_existing_atom", 1},
-              {"List", "to_existing_atom", 1}
-            ])
+  @choosers MapSet.new(
+              Argus.Tables.rows(Argus.Rules.Clientlib.ConfigTables)["existing_atom_api"],
+              &List.to_tuple/1
+            )
 
   # The application environment's reads: what they answer is the host's
   # configuration (the `config` marker, `call_arg_config`), whoever names
   # the key.
-  @config_reads MapSet.new([
-                  {"Application", "get_env", 2},
-                  {"Application", "get_env", 3},
-                  {"Application", "fetch_env", 2},
-                  {"Application", "fetch_env!", 2},
-                  {"Application", "get_all_env", 1},
-                  {":application", "get_env", 1},
-                  {":application", "get_env", 2},
-                  {":application", "get_env", 3},
-                  {":application", "get_all_env", 0},
-                  {":application", "get_all_env", 1}
-                ])
+  # The lookups of the stores `param_flow` reads (`config_read_api`,
+  # `config_read_reader`, `Argus.Rules.Clientlib.ConfigTables`), but
+  # for the ones `config_read_uncounted` takes out.
+  config = Argus.Tables.rows(Argus.Rules.Clientlib.ConfigTables)
+
+  config_reads =
+    for [mod, name, arity, store, default] <- config["config_read_api"],
+        ["param_flow", store] in config["config_read_reader"],
+        ["param_flow", mod, name, arity] not in config["config_read_uncounted"],
+        do: {mod, name, arity, default}
+
+  @config_reads MapSet.new(config_reads, fn {mod, name, arity, _default} -> {mod, name, arity} end)
 
   @impl true
   def relations,

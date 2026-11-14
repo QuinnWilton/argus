@@ -513,28 +513,20 @@ defmodule Argus.Extractors.Dependence do
   # default, where it takes one. Every other runtime call's result is
   # made of its arguments. Under a decision the key still counts: which
   # value comes back depends on it.
-  @lookups %{
-    {System, :get_env, 1} => nil,
-    {System, :get_env, 2} => 1,
-    {System, :fetch_env, 1} => nil,
-    {System, :fetch_env!, 1} => nil,
-    {:os, :getenv, 1} => nil,
-    {:os, :getenv, 2} => 1,
-    {Application, :get_env, 2} => nil,
-    {Application, :get_env, 3} => 2,
-    {Application, :fetch_env, 2} => nil,
-    {Application, :fetch_env!, 2} => nil,
-    {Application, :get_all_env, 1} => nil,
-    {:application, :get_env, 1} => nil,
-    {:application, :get_env, 2} => nil,
-    {:application, :get_env, 3} => 2,
-    {:application, :get_all_env, 1} => nil,
-    {:persistent_term, :get, 1} => nil,
-    {:persistent_term, :get, 2} => 1,
-    {Process, :get, 1} => nil,
-    {Process, :get, 2} => 1,
-    {:erlang, :get, 1} => nil
-  }
+  # The lookups of the stores `dependence` reads (`config_read_api`,
+  # `config_read_reader`, `Argus.Rules.Clientlib.ConfigTables`), but
+  # for the ones `config_read_uncounted` takes out.
+  config = Argus.Tables.rows(Argus.Rules.Clientlib.ConfigTables)
+
+  config_reads =
+    for [mod, name, arity, store, default] <- config["config_read_api"],
+        ["dependence", store] in config["config_read_reader"],
+        ["dependence", mod, name, arity] not in config["config_read_uncounted"],
+        do: {mod, name, arity, default}
+
+  @lookups Map.new(config_reads, fn {mod, name, arity, default} ->
+             {Argus.Tables.call([mod, name, arity]), if(default < 0, do: nil, else: default)}
+           end)
 
   defp lookup_result(mfa, inputs) do
     case Map.fetch(@lookups, mfa) do
@@ -790,7 +782,9 @@ defmodule Argus.Extractors.Dependence do
   # A runtime call that changes something outside the function. Logging,
   # clocks, randomness and the process dictionary change nothing another
   # process or the outside world acts on; ETS and Mnesia are sites.
-  @quiet_effects [:logging, :time, :random, :process_dict, :ets]
+  @quiet_effects for [category] <-
+                       Argus.Tables.rows(Argus.Rules.Clientlib.ConfigTables)["quiet_effect"],
+                     do: String.to_atom(category)
 
   defp effect?({mod, fun, _arity}) do
     case EffectModel.classify(inspect(mod), to_string(fun)) do
