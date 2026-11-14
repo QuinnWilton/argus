@@ -117,4 +117,5 @@ defmodule Argus.Rules.Arguments do
   include Argus.Rules.Clientlib.LogTables
   include Argus.Rules.Clientlib.SqlTables
   include Argus.Rules.Clientlib.CryptoTables
+  include Argus.Rules.Clientlib.SupervisorOptions
 end

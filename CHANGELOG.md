@@ -251,6 +251,10 @@ which a change appeared; older names and APIs may have changed since then.
   (`Argus.Rules.Clientlib.CryptoTables`: `secure_compare_api`, `mac_api`),
   and `VerificationGate` reads the signature verifications from the rules'
   `verification_boolean_api`, which it held a second list of.
+- The types a child spec states and the strategies a supervisor's flags state
+  are facts (`Argus.Rules.Clientlib.SupervisorOptions`), and `Supervision`
+  reads a child spec's restarts from the rules' `known_restart`, which it
+  held a second list of.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

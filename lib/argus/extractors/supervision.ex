@@ -77,8 +77,14 @@ defmodule Argus.Extractors.Supervision do
 
   # The restart and type an OTP child spec states: what tells its tuple
   # form from any other 6-tuple.
-  @restarts [:permanent, :transient, :temporary]
-  @child_types [:worker, :supervisor]
+  @restarts for [name] <-
+                  Argus.Tables.rows(Argus.Rules.Clientlib.Supervision)["known_restart"],
+                do: String.to_atom(name)
+  @child_types for [name] <-
+                     Argus.Tables.rows(Argus.Rules.Clientlib.SupervisorOptions)[
+                       "child_type_option"
+                     ],
+                   do: String.to_atom(name)
 
   # A value the reader cannot know, inside a term it rebuilds. Not an atom,
   # so no clause below takes it for a module, a restart or a type.
@@ -1746,7 +1752,9 @@ defmodule Argus.Extractors.Supervision do
   # :rest_for_one]`) are cons cells, and the literal `strategy:` pair
   # survives as a put_list head. One tree per function, so the first
   # such pair in the function is the tree's.
-  @strategies [:one_for_one, :one_for_all, :rest_for_one, :simple_one_for_one]
+  @strategies for [name] <-
+                    Argus.Tables.rows(Argus.Rules.Clientlib.SupervisorOptions)["strategy_option"],
+                  do: String.to_atom(name)
 
   defp strategy_in_cons(instrs) do
     Enum.find_value(instrs, fn

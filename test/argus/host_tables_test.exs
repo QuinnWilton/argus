@@ -18,7 +18,8 @@ defmodule Argus.HostTablesTest do
     Clientlib.ConfigTables,
     Clientlib.LogTables,
     Clientlib.SqlTables,
-    Clientlib.CryptoTables
+    Clientlib.CryptoTables,
+    Clientlib.SupervisorOptions
   ]
 
   test "every relation states facts, and no fact twice" do
@@ -144,6 +145,14 @@ defmodule Argus.HostTablesTest do
              )
 
       assert {:crypto, :mac, 4} in Tables.calls(Clientlib.CryptoTables, "mac_api")
+    end
+  end
+
+  describe "supervision" do
+    test "a child spec's type and a supervisor's strategy are OTP's" do
+      options = Tables.rows(Clientlib.SupervisorOptions)
+      assert Enum.sort(options["child_type_option"]) == [["supervisor"], ["worker"]]
+      assert ["simple_one_for_one"] in options["strategy_option"]
     end
   end
 end
