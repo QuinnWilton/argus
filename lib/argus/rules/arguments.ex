@@ -104,4 +104,5 @@ defmodule Argus.Rules.Arguments do
   # facts.
   include Argus.Rules.Clientlib.RaiseTables
   include Argus.Rules.Clientlib.RowReads
+  include Argus.Rules.Clientlib.StartTables
 end

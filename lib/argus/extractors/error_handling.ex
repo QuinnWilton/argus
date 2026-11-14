@@ -181,37 +181,7 @@ defmodule Argus.Extractors.ErrorHandling do
 
   # Functions known to return {:ok, _} | {:error, _} whose result should
   # be checked. Only widely-used stdlib functions are included.
-  @ok_error_apis MapSet.new([
-                   {GenServer, :start_link, 2},
-                   {GenServer, :start_link, 3},
-                   {GenServer, :start, 2},
-                   {GenServer, :start, 3},
-                   {GenServer, :stop, 1},
-                   {GenServer, :stop, 3},
-                   {Supervisor, :start_link, 2},
-                   {Supervisor, :start_link, 3},
-                   {Agent, :start_link, 1},
-                   {Agent, :start_link, 2},
-                   {Agent, :start, 1},
-                   {Agent, :start, 2},
-                   {File, :open, 1},
-                   {File, :open, 2},
-                   {File, :read, 1},
-                   {File, :write, 2},
-                   {File, :write, 3},
-                   {:gen_server, :start_link, 3},
-                   {:gen_server, :start_link, 4},
-                   {:gen_server, :start, 3},
-                   {:gen_server, :start, 4},
-                   {:gen_tcp, :connect, 3},
-                   {:gen_tcp, :connect, 4},
-                   {:gen_tcp, :listen, 2},
-                   {:gen_udp, :open, 1},
-                   {:gen_udp, :open, 2},
-                   {:file, :open, 2},
-                   {:file, :read_file, 1},
-                   {:file, :write_file, 2}
-                 ])
+  @ok_error_apis MapSet.new(Argus.Starts.checked_results(:ignored))
 
   @impl true
   def relations,
@@ -387,28 +357,12 @@ defmodule Argus.Extractors.ErrorHandling do
   # program: process and OTP APIs, and anything that starts a process.
   # Every shipped analysis targets a BEAM-specific bug class, so a
   # File.write ignored once in twelve is not this analysis's business.
-  @process_modules [
-    GenServer,
-    Supervisor,
-    DynamicSupervisor,
-    PartitionSupervisor,
-    Registry,
-    Task,
-    Task.Supervisor,
-    Agent,
-    Process,
-    :gen_server,
-    :gen_statem,
-    :supervisor,
-    :ets
-  ]
+  @process_modules Argus.Starts.process_modules()
 
   # :erlang is every BIF there is; only its process half belongs here.
-  @erlang_process_functions ~w(spawn spawn_link spawn_monitor spawn_opt send send_after start_timer
-    cancel_timer read_timer monitor demonitor link unlink register unregister whereis
-    process_flag exit)a
+  @erlang_process_functions Argus.Starts.process_bifs()
 
-  @start_functions [:start_link, :start, :start_child]
+  @start_functions Argus.Starts.start_function_names()
 
   defp maybe_call_result(facts, ctx, {mod, func, arity}) do
     if process_api?(mod, func) and not generated_function?(ctx.func_id) do
@@ -431,20 +385,9 @@ defmodule Argus.Extractors.ErrorHandling do
   # crash); a BIF or an ETS operation with an error (badarg). A start
   # function of the program's own is either, or neither: any class a
   # handler takes counts ("*").
-  @exit_modules [
-    GenServer,
-    Supervisor,
-    DynamicSupervisor,
-    PartitionSupervisor,
-    Task,
-    Task.Supervisor,
-    Agent,
-    :gen_server,
-    :gen_statem,
-    :supervisor
-  ]
+  @exit_modules Argus.Starts.raising_modules(:exit)
 
-  @error_modules [Registry, Process, :erlang, :ets]
+  @error_modules Argus.Starts.raising_modules(:error)
 
   defp raises(mod) when mod in @exit_modules, do: "exit"
   defp raises(mod) when mod in @error_modules, do: "error"
@@ -2116,11 +2059,7 @@ defmodule Argus.Extractors.ErrorHandling do
   # (`Argus.Extractor.ResultFate`): in place, or handed back — whole, or in
   # the list a comprehension conses — to a closure Enum.each runs, an
   # Enum.map whose list is dropped, a helper whose callers drop it.
-  @lost_starts [
-    {Task.Supervisor, :start_child, 2},
-    {Task.Supervisor, :start_child, 3},
-    {Task.Supervisor, :start_child, 4}
-  ]
+  @lost_starts Argus.Starts.checked_results(:lost)
 
   defp maybe_result_lost(facts, module_data, ctx, {mod, func, arity} = mfa) do
     asked? = MapSet.member?(@ok_error_apis, mfa) or mfa in @lost_starts

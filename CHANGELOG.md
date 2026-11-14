@@ -153,6 +153,18 @@ which a change appeared; older names and APIs may have changed since then.
   `Argus.Apis.reply_call?/1` and `guarded_call?/1`. Every row of either is a
   row of `sync_call_api` or `rpc_api`; each table's doc says which rows of
   those are not in it.
+- What the host's walks know of the calls that start a process is facts
+  (`Argus.Rules.Clientlib.StartTables`), read through `Argus.Starts`: what a
+  start answers and where its name sits (`start_result_api`, `start_name_api`,
+  beside `start_api`, which still says the callback module's argument), what a
+  spawn runs (`spawn_api`), a start through a supervisor (`child_start_api`),
+  the results to check (`checked_result_api`), the process modules and the
+  class a failing call into each raises (`process_module`, `process_bif`,
+  `start_function_name`), and the behaviours a child spec starts through
+  (`starting_behaviour`). `TermFlow`, `ErrorHandling` and `Supervision` held
+  them as lists of their own. The starts `TermFlow` follows are a part of
+  `start_api`'s, and a map child spec reads one behaviour fewer than a tuple
+  spec: both differences are kept and stated in the tables' docs.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

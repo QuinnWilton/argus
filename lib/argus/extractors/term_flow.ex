@@ -37,90 +37,24 @@ defmodule Argus.Extractors.TermFlow do
   # Starts that return `{:ok, pid}`: the register holding the callback
   # module, and where the name is (`{:opts, reg}`: a `name:` option;
   # `{:tuple, reg}`: `{:local, n}`, `{:global, n}` or `{:via, m, k}`).
-  @server_starts %{
-    {GenServer, :start, 2} => {0, nil},
-    {GenServer, :start, 3} => {0, {:opts, 2}},
-    {GenServer, :start_link, 2} => {0, nil},
-    {GenServer, :start_link, 3} => {0, {:opts, 2}},
-    {:gen_server, :start, 3} => {0, nil},
-    {:gen_server, :start, 4} => {1, {:tuple, 0}},
-    {:gen_server, :start_link, 3} => {0, nil},
-    {:gen_server, :start_link, 4} => {1, {:tuple, 0}},
-    {:gen_statem, :start, 3} => {0, nil},
-    {:gen_statem, :start, 4} => {1, {:tuple, 0}},
-    {:gen_statem, :start_link, 3} => {0, nil},
-    {:gen_statem, :start_link, 4} => {1, {:tuple, 0}},
-    {GenStateMachine, :start, 2} => {0, nil},
-    {GenStateMachine, :start, 3} => {0, {:opts, 2}},
-    {GenStateMachine, :start_link, 2} => {0, nil},
-    {GenStateMachine, :start_link, 3} => {0, {:opts, 2}},
-    {GenStage, :start, 2} => {0, nil},
-    {GenStage, :start, 3} => {0, {:opts, 2}},
-    {GenStage, :start_link, 2} => {0, nil},
-    {GenStage, :start_link, 3} => {0, {:opts, 2}},
-    {Supervisor, :start_link, 3} => {0, {:opts, 2}},
-    {:supervisor, :start_link, 2} => {0, nil},
-    {:supervisor, :start_link, 3} => {1, {:tuple, 0}}
-  }
+  @server_starts Argus.Starts.server_starts(:ok)
 
   # Starts that return `{:ok, {pid, monitor_ref}}`.
-  @monitor_starts %{
-    {:gen_server, :start_monitor, 3} => {0, nil},
-    {:gen_server, :start_monitor, 4} => {1, {:tuple, 0}},
-    {:gen_statem, :start_monitor, 3} => {0, nil},
-    {:gen_statem, :start_monitor, 4} => {1, {:tuple, 0}}
-  }
+  @monitor_starts Argus.Starts.server_starts(:monitor_ok)
 
   # A start through a supervisor returns the child's pid in `{:ok, pid}`;
   # the child spec in x1 names the module (`Mod`, `{Mod, arg}`,
   # `%{start: {Mod, ...}}`).
-  @child_starts [{DynamicSupervisor, :start_child, 2}, {Supervisor, :start_child, 2}]
+  @child_starts Argus.Starts.child_starts()
 
   # Spawns `spawn_call` does not cover (it resolves `:erlang.spawn*`): what
   # they return around the pid, and what runs — the closure in a register,
   # or a module, function and argument list from a register on.
-  @other_spawns %{
-    {:proc_lib, :spawn, 1} => {:pid, {:fun, 0}},
-    {:proc_lib, :spawn_link, 1} => {:pid, {:fun, 0}},
-    {:proc_lib, :spawn, 3} => {:pid, {:mfa, 0}},
-    {:proc_lib, :spawn_link, 3} => {:pid, {:mfa, 0}},
-    {:proc_lib, :spawn_opt, 4} => {:pid, {:mfa, 0}},
-    {:erlang, :spawn_opt, 2} => {:pid, {:fun, 0}},
-    {:erlang, :spawn_opt, 4} => {:pid, {:mfa, 0}},
-    {Task, :start, 1} => {:ok, {:fun, 0}},
-    {Task, :start_link, 1} => {:ok, {:fun, 0}},
-    {Task, :start, 3} => {:ok, {:mfa, 0}},
-    {Task, :start_link, 3} => {:ok, {:mfa, 0}},
-    {Task, :async, 1} => {:task, {:fun, 0}},
-    {Task, :async, 3} => {:task, {:mfa, 0}},
-    {Task.Supervisor, :async, 2} => {:task, {:fun, 1}},
-    {Task.Supervisor, :async, 3} => {:task, {:fun, 1}},
-    {Task.Supervisor, :async, 4} => {:task, {:mfa, 1}},
-    {Task.Supervisor, :async_nolink, 2} => {:task, {:fun, 1}},
-    {Task.Supervisor, :async_nolink, 3} => {:task, {:fun, 1}},
-    {Task.Supervisor, :async_nolink, 4} => {:task, {:mfa, 1}},
-    {Task.Supervisor, :start_child, 2} => {:ok, {:fun, 1}},
-    {Task.Supervisor, :start_child, 3} => {:ok, {:fun, 1}},
-    {Task.Supervisor, :start_child, 4} => {:ok, {:mfa, 1}},
-    # A timer runs the MFA in a process of its own when it fires, and
-    # answers `{:ok, tref}`: nothing the caller can reach the process by.
-    {:timer, :apply_after, 4} => {:none, {:mfa, 1}},
-    {:timer, :apply_interval, 4} => {:none, {:mfa, 1}},
-    {:timer, :apply_repeatedly, 4} => {:none, {:mfa, 1}}
-  }
+  @other_spawns Argus.Starts.spawns()
 
   # An Agent is a server of Agent.Server's callbacks, whose state the
   # closures it is handed run on: what runs, and where the name is.
-  @agent_starts %{
-    {Agent, :start, 1} => {{:fun, 0}, nil},
-    {Agent, :start, 2} => {{:fun, 0}, {:opts, 1}},
-    {Agent, :start_link, 1} => {{:fun, 0}, nil},
-    {Agent, :start_link, 2} => {{:fun, 0}, {:opts, 1}},
-    {Agent, :start, 3} => {{:mfa, 0}, nil},
-    {Agent, :start, 4} => {{:mfa, 0}, {:opts, 3}},
-    {Agent, :start_link, 3} => {{:mfa, 0}, nil},
-    {Agent, :start_link, 4} => {{:mfa, 0}, {:opts, 3}}
-  }
+  @agent_starts Argus.Starts.agent_starts()
 
   # Lookups of a literal name, by the registry the name lives in.
   @lookups %{

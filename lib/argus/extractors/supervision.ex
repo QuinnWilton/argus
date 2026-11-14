@@ -87,7 +87,7 @@ defmodule Argus.Extractors.Supervision do
   # Behaviour modules a start function names when the child's own module
   # is among its arguments (`{gen_server, start_link, [{local, n}, Mod,
   # Args, Opts]}`).
-  @starting_behaviours [GenServer, Supervisor, Agent, Task, :gen_server, :gen_statem, :supervisor]
+  @starting_behaviours Argus.Starts.starting_behaviours(:tuple)
 
   @impl true
   def relations,
@@ -345,7 +345,7 @@ defmodule Argus.Extractors.Supervision do
   # supervisor as much as a worker under a DynamicSupervisor: it lives
   # in the supervisor's tree, not the starter's. The child is the
   # closure, recorded as "Task".
-  @task_starts [:start_child, :async, :async_nolink, :async_stream, :async_stream_nolink]
+  @task_starts Argus.Starts.task_supervisor_starts()
 
   defp handle_dynamic_start(facts, ctx, {Task.Supervisor, fun, arity}, self_sup, functions)
        when fun in @task_starts and arity >= 2 do
@@ -2151,7 +2151,7 @@ defmodule Argus.Extractors.Supervision do
   # Supervisor started on a children list stays "Supervisor" — an inline
   # nested tree whose children are built elsewhere. A first argument the
   # reader cannot know names no child.
-  @map_starters [GenServer, Supervisor, Agent, Task, :gen_server, :gen_statem]
+  @map_starters Argus.Starts.starting_behaviours(:map)
 
   defp map_start_module({behaviour, _fun, [first | _]}) when behaviour in @map_starters do
     cond do
