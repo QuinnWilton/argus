@@ -574,7 +574,6 @@ defmodule Argus.Debug do
   end
 
   defp output_definitions({:custom, _}), do: %{}
-  defp output_definitions({:rules, _}), do: %{}
 
   defp sources(beams) do
     Map.new(beams, fn beam ->

@@ -36,6 +36,7 @@ defmodule Argus.Analysis.Extraction do
   """
 
   alias Argus.Analysis
+  alias Argus.FlowLog.Values
   alias Argus.Staged
   alias Argus.Stages
 
@@ -207,8 +208,8 @@ defmodule Argus.Analysis.Extraction do
   end
 
   defp hand_on(rules_path, aside, facts_dir) do
-    case Argus.FlowLog.Values.read(rules_path) do
-      {:ok, plan} -> Argus.FlowLog.Values.hand_on(plan, aside, facts_dir)
+    case Values.read(rules_path) do
+      {:ok, plan} -> Values.hand_on(plan, aside, facts_dir)
       :none -> :ok
       {:error, _} = error -> error
     end

@@ -28,6 +28,7 @@ defmodule Argus.Clientlib.OtpTest do
   @moduletag :flowlog
 
   alias Argus.Pipeline
+  alias Argus.Test.Rules
 
   @moduletag :tmp_dir
 
@@ -54,7 +55,7 @@ defmodule Argus.Clientlib.OtpTest do
       # imports.dl reads the staged call graph rather than deriving it.
       Argus.Test.Stages.derive!(facts_dir)
 
-      assert {:ok, results} = Argus.Test.Rules.run(__MODULE__.Api, facts_dir)
+      assert {:ok, results} = Rules.run(__MODULE__.Api, facts_dir)
 
       # MyGenServer has init/1.
       assert Map.has_key?(results, "init_function")
@@ -103,7 +104,7 @@ defmodule Argus.Clientlib.OtpTest do
       :ok = Argus.Analysis.derive_stage0(facts_dir)
       :ok = Argus.Analysis.derive_arguments(facts_dir)
 
-      assert {:ok, results} = Argus.Test.Rules.run(__MODULE__.StartedAs, facts_dir)
+      assert {:ok, results} = Rules.run(__MODULE__.StartedAs, facts_dir)
 
       behaves = Map.get(results, "behaves_as", [])
       assert [":bless_server", "GenServer"] in behaves

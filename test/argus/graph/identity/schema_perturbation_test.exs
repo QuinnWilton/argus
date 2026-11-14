@@ -26,6 +26,8 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
   use ExUnit.Case, async: true
   use Argus.Test.Peer
 
+  alias Argus.Schema.Reads
+  alias Argus.Schema.Types
   alias Argus.Test.FixtureSpread
   alias Argus.Test.Peer
 
@@ -135,12 +137,12 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
   defp install!(%{modules: concerns, types: types}) do
     Code.put_compiler_option(:ignore_module_conflict, true)
 
-    if Argus.Schema.Types.types() != types do
+    if Types.types() != types do
       Code.compile_quoted(
         quote do
           defmodule Argus.Schema.Types do
             def types,
-              do: Argus.Schema.Reads.record("types #{__MODULE__}", unquote(Macro.escape(types)))
+              do: Reads.record("types #{__MODULE__}", unquote(Macro.escape(types)))
           end
         end
       )
@@ -154,7 +156,7 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
         quote do
           defmodule unquote(mod) do
             def relations,
-              do: Argus.Schema.Reads.record(unquote(read), unquote(Macro.escape(relations)))
+              do: Reads.record(unquote(read), unquote(Macro.escape(relations)))
           end
         end
       )
@@ -217,8 +219,8 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
 
     types =
       if cover.types and also != :types,
-        do: Argus.Schema.Types.types(),
-        else: retyped(Argus.Schema.Types.types())
+        do: Types.types(),
+        else: retyped(Types.types())
 
     modules =
       for mod <- concerns() do

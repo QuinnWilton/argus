@@ -35,6 +35,8 @@ defmodule Argus.SourceValuesTest do
   use ExUnit.Case, async: true
 
   alias Argus.Analysis
+  alias Argus.Facts.Diff
+  alias Argus.FlowLog.Bench
   alias Argus.Test.Files
 
   @moduletag :flowlog
@@ -161,7 +163,7 @@ defmodule Argus.SourceValuesTest do
       {:ok, program} = Analysis.Catalog.rules_path(:shutdown)
 
       assert {:error, {:value_collision, "source", {0, 64}}} =
-               Argus.FlowLog.Bench.measure(copy, program, edits: 0, engine: :generic)
+               Bench.measure(copy, program, edits: 0, engine: :generic)
 
       # A program that reads no source has no part in it.
       assert {:ok, _} = Analysis.run_rules(copy, :structure)
@@ -258,7 +260,7 @@ defmodule Argus.SourceValuesTest do
       tmp_dir: tmp
     } do
       other = facts!([:shutdown])
-      assert {:ok, same} = Argus.Facts.Diff.compare(dir, other)
+      assert {:ok, same} = Diff.compare(dir, other)
       assert same.differing == []
       assert "var_process" in same.compared
       assert "source__param__given" in same.given
@@ -279,7 +281,7 @@ defmodule Argus.SourceValuesTest do
       )
 
       assert {:ok, %{differing: [%{relation: "var_process"} = difference]}} =
-               Argus.Facts.Diff.compare(dir, seeded)
+               Diff.compare(dir, seeded)
 
       assert inspect(difference) =~ "literal("
       refute inspect(difference) =~ another
@@ -287,10 +289,10 @@ defmodule Argus.SourceValuesTest do
 
     test "the bench measures a program over a stage's values as it was written", %{dir: dir} do
       {:ok, program} = Analysis.Catalog.rules_path(:shutdown)
-      measure = fn -> Argus.FlowLog.Bench.measure(dir, program, edits: 0, engine: :generic) end
+      measure = fn -> Bench.measure(dir, program, edits: 0, engine: :generic) end
       assert {:ok, %{outcome: "ok"} = one} = measure.()
       assert {:ok, other} = measure.()
-      assert [%{outputs: :same}] = Argus.FlowLog.Bench.compare([one], [other])
+      assert [%{outputs: :same}] = Bench.compare([one], [other])
 
       # The outputs are the written program's: none of the lowering's.
       refute Enum.any?(Map.keys(one.outputs), &(&1 =~ "__"))

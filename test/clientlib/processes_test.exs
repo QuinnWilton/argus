@@ -52,6 +52,7 @@ defmodule Argus.Clientlib.ProcessesTest do
 
   alias Argus.Pipeline
   alias Argus.Test.Fixtures.PidFlow
+  alias Argus.Test.Rules
 
   @modules [
     PidFlow.Worker,
@@ -148,8 +149,8 @@ defmodule Argus.Clientlib.ProcessesTest do
     # solve per program serve the module: the rows of a relation do not
     # depend on which others a program outputs, and each test only reads
     # them.
-    {:ok, internal} = Argus.Test.Rules.run(__MODULE__.Internal, facts_dir)
-    {:ok, staged} = Argus.Test.Rules.run(__MODULE__.Staged, facts_dir)
+    {:ok, internal} = Rules.run(__MODULE__.Internal, facts_dir)
+    {:ok, staged} = Rules.run(__MODULE__.Staged, facts_dir)
     results = Map.merge(Map.take(internal, @internal), staged)
 
     %{

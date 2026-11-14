@@ -53,6 +53,7 @@ defmodule Argus.Graph.UnknownInputTest do
   alias Argus.Analysis
   alias Argus.Graph.Relations
   alias Argus.Test.Files
+  alias Argus.Test.Rules
 
   @moduletag :flowlog
   @moduletag :tmp_dir
@@ -60,10 +61,10 @@ defmodule Argus.Graph.UnknownInputTest do
   @modules [Argus.Test.Fixtures.PidFlow.Hub, Argus.Test.Fixtures.PidFlow.Listener]
 
   setup %{tmp_dir: tmp} do
-    unknown = Argus.Test.Rules.write!(__MODULE__.Unknown, Path.join(tmp, "unknown.dl"))
+    unknown = Rules.write!(__MODULE__.Unknown, Path.join(tmp, "unknown.dl"))
 
     # `ets_new` is a relation of the schema, and these modules make no table.
-    empty = Argus.Test.Rules.write!(__MODULE__.Empty, Path.join(tmp, "empty.dl"))
+    empty = Rules.write!(__MODULE__.Empty, Path.join(tmp, "empty.dl"))
 
     # A store of its own: nothing here is found from another test.
     %{unknown: unknown, empty: empty, store: Path.join(tmp, "store")}
