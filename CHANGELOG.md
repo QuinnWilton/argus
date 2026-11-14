@@ -290,6 +290,10 @@ which a change appeared; older names and APIs may have changed since then.
   and the calls `ErrorHandling.CatchClauses` takes for raising again. Each
   is a reader of the table (`Argus.Raises.calls/1`, `counted?/2`), and what
   it leaves out of its classes is a row of `raising_call_uncounted`.
+- A handler that raises again what it caught with `erlang:error/3` is no
+  catch of its class: `ErrorHandling.CatchClauses` counted `error/1,2` so
+  and not `error/3`, and reads the table's calls now. Such a handler has no
+  `catch_class` or `catch_total` row.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

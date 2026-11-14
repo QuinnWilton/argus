@@ -122,8 +122,7 @@ defmodule Argus.Rules.Clientlib.RaiseTables do
           {"instr", ":erlang", "error", 3},
           {"instr", ":erlang", "nif_error", 2},
           {"term_validation", ":erlang", "error", 2},
-          {"term_validation", ":erlang", "error", 3},
-          {"catch_clauses", ":erlang", "error", 3}
+          {"term_validation", ":erlang", "error", 3}
         ]
 
   @doc """
