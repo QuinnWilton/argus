@@ -415,7 +415,9 @@ defmodule Argus.Extractors.GenStatem do
         do: fa
   end
 
-  @event_types [:enter, :internal, :info, :cast, :timeout, :state_timeout]
+  @event_types for [name] <-
+                     Argus.Tables.rows(Argus.Rules.Clientlib.StatemTables)["statem_event_type"],
+                   do: String.to_atom(name)
 
   # The call at idx hands its callee an event first: the caller's own
   # first argument, or an event type.
@@ -846,18 +848,22 @@ defmodule Argus.Extractors.GenStatem do
   # action return separates the two — on the corpus it excluded exported
   # arity-3 helpers like `connect_to_node/3` and `get_connection/3` that
   # the export filter alone could not.
-  @statem_action_heads MapSet.new([
-                         :next_state,
-                         :keep_state,
-                         :keep_state_and_data,
-                         :repeat_state,
-                         :repeat_state_and_data,
-                         :stop,
-                         :stop_and_reply
-                       ])
+  @statem_action_heads MapSet.new(
+                         for [tag, _form, _data] <-
+                               Argus.Tables.rows(Argus.Rules.Clientlib.StatemTables)[
+                                 "statem_return"
+                               ],
+                             do: String.to_atom(tag)
+                       )
 
   # The two actions that are also valid as bare atoms (not just tuples).
-  @statem_bare_actions MapSet.new([:keep_state_and_data, :repeat_state_and_data])
+  @statem_bare_actions MapSet.new(
+                         for [tag, "bare", _data] <-
+                               Argus.Tables.rows(Argus.Rules.Clientlib.StatemTables)[
+                                 "statem_return"
+                               ],
+                             do: String.to_atom(tag)
+                       )
 
   # The functions that return a gen_statem action: in their own body, or
   # as the result of a local function that does (a tail call, a call
@@ -1110,7 +1116,9 @@ defmodule Argus.Extractors.GenStatem do
 
   defp maybe_timeout_tuple(facts, _mod_str, _state_name, _elements, _ctx, _site), do: facts
 
-  @return_heads [:keep_state, :keep_state_and_data, :next_state, :repeat_state, :ok, :stop]
+  @return_heads for [name] <-
+                      Argus.Tables.rows(Argus.Rules.Clientlib.StatemTables)["statem_flow_head"],
+                    do: String.to_atom(name)
 
   # Whether the tuple built at `idx` becomes (part of) the callback's
   # return: put into a state-return tuple, into an action list that is,

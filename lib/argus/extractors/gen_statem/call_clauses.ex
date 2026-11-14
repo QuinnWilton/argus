@@ -52,7 +52,13 @@ defmodule Argus.Extractors.GenStatem.CallClauses do
   import Argus.Instr, only: [slot: 1]
 
   @x0 {:x, 0}
-  @stateful_tags %{keep_state: 2, next_state: 3, repeat_state: 2}
+  # The returns that carry new data, by the size of the tuple that
+  # carries it and no actions (`statem_return`).
+  @stateful_tags for [tag, _form, data] <-
+                       Argus.Tables.rows(Argus.Rules.Clientlib.StatemTables)["statem_return"],
+                     data >= 0,
+                     into: %{},
+                     do: {String.to_atom(tag), data}
   @body_ops [
     :allocate,
     :allocate_heap,

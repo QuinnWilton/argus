@@ -19,7 +19,8 @@ defmodule Argus.HostTablesTest do
     Clientlib.LogTables,
     Clientlib.SqlTables,
     Clientlib.CryptoTables,
-    Clientlib.SupervisorOptions
+    Clientlib.SupervisorOptions,
+    Clientlib.StatemTables
   ]
 
   test "every relation states facts, and no fact twice" do
@@ -153,6 +154,20 @@ defmodule Argus.HostTablesTest do
       options = Tables.rows(Clientlib.SupervisorOptions)
       assert Enum.sort(options["child_type_option"]) == [["supervisor"], ["worker"]]
       assert ["simple_one_for_one"] in options["strategy_option"]
+    end
+  end
+
+  describe "gen_statem" do
+    test "a bare return carries no data, and the flow heads differ from the returns as the doc says" do
+      statem = Tables.rows(Clientlib.StatemTables)
+      for [_tag, "bare", data] <- statem["statem_return"], do: assert(data == -1)
+      returns = for [tag, _form, _data] <- statem["statem_return"], do: [tag]
+      assert statem["statem_flow_head"] -- returns == [["ok"]]
+
+      assert Enum.sort(returns -- statem["statem_flow_head"]) == [
+               ["repeat_state_and_data"],
+               ["stop_and_reply"]
+             ]
     end
   end
 end

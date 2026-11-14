@@ -2437,7 +2437,12 @@ defmodule Argus.Extractors.TermFlow do
   # The gen behaviours' envelopes, by tag and size: process_send_var's message
   # spells a tuple by its tag alone, and `{:system, :reload}` is a
   # message, not :sys's `{:system, from, request}` (review 2, item 33).
-  @envelopes %{:"$gen_call" => 3, :"$gen_cast" => 2, :system => 3}
+  @envelopes Map.new(Argus.Tables.rows(Argus.Rules.Clientlib.StatemTables)["gen_envelope"], fn [
+                                                                                                 tag,
+                                                                                                 size
+                                                                                               ] ->
+               {String.to_atom(tag), size}
+             end)
 
   defp envelope?(instrs, idx) do
     case Resolve.resolve_register(instrs, idx, {:x, 1}) do
