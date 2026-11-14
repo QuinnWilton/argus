@@ -112,15 +112,22 @@ defmodule Argus.FlowLog.Hosted do
   end
 
   # What each column of a constructor's relation after the id is
-  # declared as (`t:Argus.FlowLog.Values.declared/0`), as
+  # declared as, after what the id says of the constructor
+  # (`t:Argus.FlowLog.Values.declared/0`), as
   # `Herbrand.Values.handed/2` compares two programs' declarations.
   defp declared(schema, constructor) do
-    for %{type: type} <- Schema.columns(schema, constructor) do
-      case Schema.kind(schema, type) do
-        {kind, name, _} when kind in [:union, :list] -> {:value, name}
-        {:scalar, primitive} -> primitive
-        other -> other
+    columns =
+      for %{type: type} <- Schema.columns(schema, constructor) do
+        case Schema.kind(schema, type) do
+          {kind, name, _} when kind in [:union, :list] -> {:value, name}
+          {:scalar, primitive} -> primitive
+          other -> other
+        end
       end
+
+    case Schema.tag(schema, constructor) do
+      nil -> columns
+      {place, width} -> [{place, width} | columns]
     end
   end
 

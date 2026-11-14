@@ -223,6 +223,30 @@ defmodule Herbrand.Values.Schema do
   end
 
   @doc """
+  What a value's id says of its constructor: the constructor's place
+  among its type's, as declared and counted from 0, and how many of the
+  id's low bits hold it (enough to tell the type's constructors apart).
+  `nil` for a constructor that is its type's only one, a list's cell
+  among them: such an id says nothing a reader does not know.
+  """
+  @spec tag(t(), constructor()) :: {non_neg_integer(), pos_integer()} | nil
+  def tag(schema, %{type: type, name: name}) do
+    case constructors(schema, type) do
+      [_only] ->
+        nil
+
+      several ->
+        index = Enum.find_index(several, &(key(&1.name) == key(name)))
+        {index, width(length(several))}
+    end
+  end
+
+  # The bits that tell `count` constructors apart.
+  defp width(count) when count > 1 do
+    Enum.find(1..64, &(Bitwise.bsl(1, &1) >= count))
+  end
+
+  @doc """
   The columns of a constructor's relation after its id: its fields in
   order, each record laid flat (see the module's documentation). A
   cell's element that is a record gives its fields their own names; any

@@ -97,16 +97,65 @@ defmodule Herbrand.ValuesTest do
   end
 
   describe "id/2" do
-    test "is the hash of the constructor's tag and its fields, an inner value by its id" do
+    test "is the hash of the constructor's tag and its fields, an inner value by its id, with the constructor's place in its low bits" do
       context = Values.type(@program, "Context")
-      inner = Values.hash(["Context.canonical", "f"])
+
+      # Three constructors: two bits say which, and the hash keeps the rest.
+      tagged = fn hash, place -> Bitwise.bor(Bitwise.band(hash, Bitwise.bnot(3)), place) end
+      inner = tagged.(Values.hash(["Context.canonical", "f"]), 0)
 
       assert Values.id({:canonical, "f"}, context) == inner
 
       assert Values.id({:called, "s", {:canonical, "f"}}, context) ==
-               Values.hash(["Context.called", "s", inner])
+               tagged.(Values.hash(["Context.called", "s", inner]), 1)
 
-      assert Values.id({:nowhere}, context) == Values.hash(["Context.nowhere"])
+      assert Values.id({:nowhere}, context) == tagged.(Values.hash(["Context.nowhere"]), 2)
+
+      for value <- [{:canonical, "f"}, {:called, "s", {:nowhere}}, {:nowhere}] do
+        {:ok, constructor} =
+          Schema.constructor(Schema.new(@program), Atom.to_string(elem(value, 0)))
+
+        {place, 2} = Schema.tag(Schema.new(@program), constructor)
+        assert Values.place_of(Values.id(value, context), 2) == place
+      end
+    end
+
+    test "of a type's only constructor is its hash whole: there is nothing to tell apart" do
+      program = %IR.Program{
+        statements: [
+          %IR.TypeDecl{name: "only", kind: :alias, type: {:union, [{"one", [{"n", :symbol}]}]}}
+        ]
+      }
+
+      schema = Schema.new(program)
+      {:ok, one} = Schema.constructor(schema, "one")
+
+      assert Schema.tag(schema, one) == nil
+
+      assert Values.id({:one, "a"}, Values.type(program, "only")) ==
+               Values.hash(["only.one", "a"])
+    end
+
+    test "two values of two constructors never share an id, however few bits are kept" do
+      narrow = Values.type(@program, "Context", bits: 1)
+
+      ids =
+        for value <- [
+              {:canonical, "f"},
+              {:canonical, "g"},
+              {:nowhere},
+              {:called, "s", {:nowhere}}
+            ],
+            do: {elem(value, 0), Values.id(value, narrow)}
+
+      for {one, id} <- ids, {other, id2} <- ids, one != other, do: assert(id != id2)
+
+      # One bit of the hash is kept above the two that say the constructor.
+      assert Enum.all?(ids, fn {_constructor, id} -> id < 8 end)
+      assert Values.tag_mask(1, 2) == 4
+      assert Values.tag_mask(64, 2) == Bitwise.bnot(3) |> Bitwise.band(0xFFFFFFFFFFFFFFFF)
+      assert Values.tag_mask(63, 2) == Values.tag_mask(64, 2)
+      assert Values.identify(0xFFFF, 4, {:tag, 2, 2}) == 0b111110
     end
 
     test "of the empty list is 0, and of a cell the hash of its head and its tail's id" do
@@ -157,11 +206,14 @@ defmodule Herbrand.ValuesTest do
       salted = Values.type(@program, "Context", salt: 3)
       narrow = Values.type(@program, "Context", bits: 4)
 
-      assert Values.id({:canonical, "f"}, salted) == Values.hash([3, "Context.canonical", "f"])
+      assert Values.id({:canonical, "f"}, salted) ==
+               Values.identify(Values.hash([3, "Context.canonical", "f"]), 64, {:tag, 0, 2})
+
       assert Values.id({:canonical, "f"}, salted) != Values.id({:canonical, "f"}, plain)
 
+      # Four bits of the hash, above the two that say the constructor.
       assert Values.id({:canonical, "f"}, narrow) ==
-               rem(Values.id({:canonical, "f"}, plain), 16)
+               rem(Values.id({:canonical, "f"}, plain), 64)
     end
 
     test "refuses what is no value of the type" do

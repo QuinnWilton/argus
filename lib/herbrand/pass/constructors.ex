@@ -61,14 +61,15 @@ defmodule Herbrand.Pass.Constructors do
   #     `!=` says the other side is none the term spells. A union is
   #     closed, so that is a disjunction of matches (`unspelled/2`): the
   #     value is of another constructor, or of the term's own with one
-  #     field apart from the term's. Each is a term taken apart, and
-  #     nothing is negated. A variable held apart is of another
-  #     constructor where it is in `type__constructor__other`, one
-  #     relation of the ids of every other constructor's values, so the
-  #     rule reads it once and is not written out once for each of them:
-  #     a rule that holds three values apart is one rule of three reads,
-  #     where a rule for each choice of three constructors would be the
-  #     cube of the type's size.
+  #     field apart from the term's. Nothing is negated. A variable is
+  #     of another constructor where its id says so: an id of a union of
+  #     several constructors carries its constructor's place in its low
+  #     bits (`Herbrand.Values`), so the test is arithmetic on the id,
+  #     `(as(s, uint64) band 15) != 0`, and reads no relation. A rule
+  #     that holds three values apart is one rule of three tests.
+  #   * **Only asked its constructor**: a union's term whose every field
+  #     is `_`, taken apart, is the same test of the id with `=`. Of a
+  #     type's only constructor it asks nothing, and is no literal.
   #   * **In a negated atom or an aggregate**, where an engine takes
   #     variables and constants: the atom is read through a relation made
   #     for it, `herbrand__where<n>`, which holds the atom's variables for
@@ -140,7 +141,8 @@ defmodule Herbrand.Pass.Constructors do
   # ## Collisions
   #
   # Two values with one id are two rows of a constructor's relation with
-  # one id, or rows of two constructors of one type. A given row is a row
+  # one id: an id says its constructor, so rows of two constructors of
+  # one type share none. A given row is a row
   # of the constructor's relation as a built one is, so two given values,
   # or a given one and a built one, are found as two built ones are. The pass derives
   # `herbrand__collision(type)` for each such type, an output: a solve
@@ -726,7 +728,7 @@ defmodule Herbrand.Pass.Constructors do
       for {spelled, given} <- ways(value, pattern, field, schema) do
         match =
           case spelled do
-            {:other, constructor} -> %IR.Atom{relation: {:other, constructor}, args: [value]}
+            {:other, tag} -> %IR.Atom{relation: {:other, tag}, args: [value]}
             term -> %IR.Compare{op: :eq, left: value, right: term}
           end
 
@@ -740,16 +742,17 @@ defmodule Herbrand.Pass.Constructors do
 
   # The ways `value` is none the pattern spells. A variable held apart
   # from a constructor's term is of another constructor in one way,
-  # whichever that is: `{:other, constructor}`, read from the relation
-  # of the other constructors' ids (`other/4`). Any other
-  # value is matched with each of them in turn.
+  # whichever that is: its id says so (`{:other, tag}`, which stands in
+  # the body as an atom of the variable until the rule's equalities are
+  # settled, `others/2`, and is then a test of the id, `tagged/3`). Any
+  # other value is matched with each of them in turn.
   defp ways(%IR.Var{}, %IR.Construct{constructor: name, args: args} = term, field, schema) do
     case Schema.constructor(schema, name) do
-      {:ok, %{type: type, fields: fields} = constructor} when length(fields) == length(args) ->
+      {:ok, %{fields: fields} = constructor} when length(fields) == length(args) ->
         others =
-          case Schema.constructors(schema, type) do
-            [_only] -> []
-            _several -> [{{:other, constructor}, nil}]
+          case Schema.tag(schema, constructor) do
+            nil -> []
+            tag -> [{{:other, tag}, nil}]
           end
 
         others ++ within(args, field, schema, &%{term | args: &1})
@@ -856,7 +859,7 @@ defmodule Herbrand.Pass.Constructors do
   # place, each with its level, and the relations made for its negated
   # and counted atoms.
   defp conjunction(%IR.Rule{} = rule, at, helpers, ctx) do
-    case settle(rule) do
+    case rule |> settle() |> others(ctx.schema) do
       :never ->
         {held(hd(rule.heads).relation, ctx), helpers}
 
@@ -1052,6 +1055,36 @@ defmodule Herbrand.Pass.Constructors do
     end
   end
 
+  # A value said to be of another constructor than one of its type
+  # (`ways/4`), once the rule's equalities are settled: a variable an
+  # equality gave a term for its value is that term by now, and a term
+  # says its constructor here. The rule without the test where the
+  # term is of another constructor, and `:never` where it is of that
+  # one. A test of a variable is left for the id to answer.
+  defp others(:never, _schema), do: :never
+
+  defp others(%IR.Rule{body: body} = rule, schema) do
+    kept =
+      Enum.reduce_while(body, [], fn
+        %IR.Atom{
+          relation: {:other, {place, _width}},
+          args: [%IR.Construct{constructor: name}]
+        },
+        kept ->
+          {:ok, constructor} = Schema.constructor(schema, name)
+
+          case Schema.tag(schema, constructor) do
+            {^place, _width} -> {:halt, :never}
+            _another -> {:cont, kept}
+          end
+
+        literal, kept ->
+          {:cont, [literal | kept]}
+      end)
+
+    if kept == :never, do: :never, else: %{rule | body: Enum.reverse(kept)}
+  end
+
   # `_` beside a field is no comparison: it matches whatever the field
   # holds.
   defp split(%IR.Compare{op: :eq, left: %IR.Wildcard{}}, acc), do: {:cont, acc}
@@ -1140,8 +1173,9 @@ defmodule Herbrand.Pass.Constructors do
   # atom or a match (`:bound`), or from the equality at an index that
   # gives it a value computed from what is bound (`{:assigned, at}`).
   defp bound(body) do
+    # A test of a value's constructor (`others/2`) binds nothing.
     init =
-      for %IR.Atom{args: args} <- body,
+      for %IR.Atom{relation: relation, args: args} when is_binary(relation) <- body,
           arg <- args,
           name <- Normal.pattern_vars(arg),
           into: %{},
@@ -1303,8 +1337,8 @@ defmodule Herbrand.Pass.Constructors do
       body
       |> Enum.with_index()
       |> Enum.reduce({%{}, [], state}, fn
-        # A read of the other constructors' ids holds a variable alone.
-        {%IR.Atom{relation: {:other, _constructor}}, _at}, acc ->
+        # A test of a variable's id (`others/2`) reads no relation.
+        {%IR.Atom{relation: {:other, _tag}}, _at}, acc ->
           acc
 
         {%IR.Atom{relation: relation, args: args} = atom, at}, {done, waiting, state} ->
@@ -1466,8 +1500,22 @@ defmodule Herbrand.Pass.Constructors do
         after_atom = state.pending
         state = %{state | pending: []}
 
-        atom = %IR.Atom{relation: {:read, constructor}, args: [var | columns]}
-        {[atom | Enum.reverse(after_atom)], state}
+        # A union's term that reads no field asks only which constructor
+        # the value is of, and the id says: no relation is read. Of a
+        # type's only constructor it asks nothing.
+        match =
+          case {Enum.all?(columns, &is_struct(&1, IR.Wildcard)), term} do
+            {true, %IR.Construct{}} ->
+              case Schema.tag(state.ctx.schema, constructor) do
+                nil -> []
+                tag -> [tagged(var, tag, :eq)]
+              end
+
+            _reads ->
+              [%IR.Atom{relation: {:read, constructor}, args: [var | columns]}]
+          end
+
+        {match ++ Enum.reverse(after_atom), state}
     end
   end
 
@@ -1480,6 +1528,9 @@ defmodule Herbrand.Pass.Constructors do
     case {first, literal} do
       {%{^at => literals}, _literal} ->
         {literals, state}
+
+      {_first, %IR.Atom{relation: {:other, tag}, args: [value]}} ->
+        {[tagged(value, tag, :ne)], state}
 
       {_first, %IR.Not{literal: %IR.Atom{} = atom} = negation} ->
         {atom, state} = tests(atom, state)
@@ -1767,7 +1818,10 @@ defmodule Herbrand.Pass.Constructors do
     max = Schema.max(state.ctx.schema, constructor.type)
     hashed = Values.hash(prefix ++ Enum.map(columns, & &1.value))
     length = max && Values.length_of(List.last(columns).value) + 1
-    id = %IR.Int{value: Values.identify(hashed, state.ctx.bits, length)}
+
+    id = %IR.Int{
+      value: Values.identify(hashed, state.ctx.bits, length || tag(constructor, state))
+    }
 
     # A list of constants past its bound: a fact states it in every
     # solve, and a rule builds it where its body holds.
@@ -1804,7 +1858,12 @@ defmodule Herbrand.Pass.Constructors do
       end
 
     length = max && measured(List.last(columns), state)
-    hash = &hash(prefix, typed, constructor.type, state.ctx.bits, &1)
+
+    # A list of a bounded type says its length in its id, and a value of
+    # a union of several constructors its constructor.
+    hash = fn length ->
+      hash(prefix, typed, constructor.type, state.ctx.bits, length || tag(constructor, state))
+    end
 
     cond do
       how != :build ->
@@ -1931,10 +1990,20 @@ defmodule Herbrand.Pass.Constructors do
 
   defp constant?(%struct{}), do: struct in [IR.Int, IR.Str, IR.Bool]
 
+  # What a constructor's ids say of it in their low bits
+  # (`Herbrand.Values.identify/3`), or `nil` for its type's only one.
+  defp tag(constructor, state) do
+    case Schema.tag(state.ctx.schema, constructor) do
+      nil -> nil
+      {place, width} -> {:tag, place, width}
+    end
+  end
+
   # The id of a value as an expression: the hash of its contents, held
-  # to `bits` bits, and for a list of a bounded type its length in the
-  # low byte (`Herbrand.Values.identify/3`).
-  defp hash(prefix, columns, type, bits, length) do
+  # to `bits` bits; for a list of a bounded type its length in the low
+  # byte, and for a value of a union of several constructors its
+  # constructor's place in the low bits (`Herbrand.Values.identify/3`).
+  defp hash(prefix, columns, type, bits, mark) do
     words =
       Enum.map(prefix, fn
         word when is_binary(word) -> %IR.Str{value: word}
@@ -1942,16 +2011,40 @@ defmodule Herbrand.Pass.Constructors do
       end)
 
     call = %IR.Call{name: "hash", args: words ++ columns}
-    mask = Bitwise.bsl(1, bits) - 1
-    mask = if length, do: Bitwise.band(mask, Values.length_mask()), else: mask
+    band = &%IR.BinOp{op: :band, left: call, right: %IR.Int{value: &1}}
+    bor = &%IR.BinOp{op: :bor, left: &1, right: &2}
 
-    kept =
-      if bits == 64 and length == nil,
-        do: call,
-        else: %IR.BinOp{op: :band, left: call, right: %IR.Int{value: mask}}
+    sized =
+      case mark do
+        nil when bits == 64 ->
+          call
 
-    sized = if length, do: %IR.BinOp{op: :bor, left: kept, right: length}, else: kept
+        nil ->
+          band.(Bitwise.bsl(1, bits) - 1)
+
+        {:tag, place, width} ->
+          bor.(band.(Values.tag_mask(bits, width)), %IR.Int{value: place})
+
+        length ->
+          bor.(band.(Bitwise.band(Bitwise.bsl(1, bits) - 1, Values.length_mask())), length)
+      end
+
     %IR.Cast{expr: sized, type: {:named, type}}
+  end
+
+  # Whether a value held in `value` is of the constructor, or of another
+  # of its type (`op` is `:eq` or `:ne`): read from the id's low bits,
+  # with no relation.
+  defp tagged(value, {place, width}, op) do
+    %IR.Compare{
+      op: op,
+      left: %IR.BinOp{
+        op: :band,
+        left: %IR.Cast{expr: value, type: :uint64},
+        right: %IR.Int{value: Bitwise.bsl(1, width) - 1}
+      },
+      right: %IR.Int{value: place}
+    }
   end
 
   defp constructor!(%IR.Construct{constructor: name, args: args}, _type, state) do
@@ -2135,40 +2228,6 @@ defmodule Herbrand.Pass.Constructors do
   defp final(plan, constructor),
     do: if(is_map_key(plan.builders, constructor), do: base(constructor))
 
-  # The relation that holds the ids of the values, built at or below
-  # `at`, of every constructor of a type but `constructor`, with the
-  # relation each of those is read from (`read/3`); `nil` when no value
-  # of another constructor is built there. What it holds changes only
-  # at a level that builds one of them, so it is named by the last such
-  # level, and by none where it holds them all.
-  defp other(plan_builders, schema, constructor, at) do
-    others =
-      for other <- Schema.constructors(schema, constructor.type),
-          other != constructor,
-          do: {other, Map.get(plan_builders, other, [])}
-
-    levels = others |> Enum.flat_map(&elem(&1, 1)) |> usort()
-
-    case Enum.filter(levels, &(&1 <= at)) do
-      [] ->
-        nil
-
-      below ->
-        name =
-          if below == levels,
-            do: "#{base(constructor)}__other",
-            else: "#{base(constructor)}__other__upto#{List.last(below)}"
-
-        from =
-          for {other, _levels} <- others,
-              relation = read(plan_builders, other, at),
-              relation != nil,
-              do: {other, relation}
-
-        {name, from}
-    end
-  end
-
   # ---------------------------------------------------------------------------
   # The lowered program's statements, each with its source
   # ---------------------------------------------------------------------------
@@ -2204,7 +2263,7 @@ defmodule Herbrand.Pass.Constructors do
             [{{:built, keeper(relation, plan)}, index}]
 
           {:rule, at, %IR.Rule{heads: heads, body: body} = rule} ->
-            body = Enum.map(body, &named(&1, builders, schema, at))
+            body = Enum.map(body, &named(&1, builders, at))
 
             if nil in body do
               for {:held, relation} <- held(hd(heads).relation, plan),
@@ -2327,60 +2386,15 @@ defmodule Herbrand.Pass.Constructors do
 
   defp named(literal, _builders, _at), do: literal
 
-  # The same, with a read of the other constructors' ids (`other/4`):
-  # `nil` where no rule at or below `at` builds a value of another.
-  defp named(%IR.Atom{relation: {:other, constructor}} = atom, builders, schema, at) do
-    case other(builders, schema, constructor, at) do
-      nil -> nil
-      {relation, _read} -> %{atom | relation: relation}
-    end
-  end
-
-  defp named(literal, builders, _schema, at), do: named(literal, builders, at)
-
   # A type's constructor relations, the rules of their unions, and the
   # inputs of the values a solve is given.
   defp constructors(type, plan) do
-    made =
-      for constructor <- Schema.constructors(plan.schema, type),
-          levels = Map.get(plan.builders, constructor, []),
-          levels != [],
-          statement <- relations(constructor, levels, plan) ++ givens(constructor, plan) do
-        statement
-      end
-
-    made ++ others(type, plan)
-  end
-
-  # The relations of the other constructors' ids that some rule reads
-  # (`other/4`): each declared, with a rule for each constructor it
-  # holds the ids of.
-  defp others(type, plan) do
-    read =
-      for {_index, made} <- plan.lowered,
-          {:rule, at, %IR.Rule{body: body}} <- made,
-          %IR.Atom{relation: {:other, %{type: ^type} = constructor}} <- body,
-          found = other(plan.builders, plan.schema, constructor, at),
-          found != nil,
-          uniq: true,
-          do: found
-
-    id = %IR.Var{name: "id"}
-
-    Enum.flat_map(Enum.sort(read), fn {name, from} ->
-      [
-        %IR.Relation{name: name, fields: [%IR.Field{name: "id", type: {:named, type}}]}
-        | for {constructor, relation} <- from do
-            columns =
-              Enum.map(Schema.columns(plan.schema, constructor), fn _ -> %IR.Wildcard{} end)
-
-            %IR.Rule{
-              heads: [%IR.Atom{relation: name, args: [id]}],
-              body: [%IR.Atom{relation: relation, args: [id | columns]}]
-            }
-          end
-      ]
-    end)
+    for constructor <- Schema.constructors(plan.schema, type),
+        levels = Map.get(plan.builders, constructor, []),
+        levels != [],
+        statement <- relations(constructor, levels, plan) ++ givens(constructor, plan) do
+      statement
+    end
   end
 
   defp givens(constructor, plan) do
@@ -2442,8 +2456,8 @@ defmodule Herbrand.Pass.Constructors do
   end
 
   # Two values of one type under one id: two rows of a constructor with
-  # one id and a field that differs, a list's cell under the empty
-  # list's id, or rows of two constructors of the type with one id.
+  # one id and a field that differs, or a list's cell under the empty
+  # list's id. Rows of two constructors never share one.
   defp collisions(plan, _declared) when map_size(plan.builders) == 0, do: []
 
   defp collisions(plan, declared) do
@@ -2502,9 +2516,13 @@ defmodule Herbrand.Pass.Constructors do
         }
       end
 
+    # Two constructors of one type share no id: an id says its
+    # constructor (`Herbrand.Values.identify/3`). What is left of the
+    # relation of a type's ids is the count of a type that limits its
+    # values.
     across =
       case built do
-        [_first | more] when more != [] or counted? ->
+        [_first | _more] when counted? ->
           ids = ids(type)
 
           declared = %IR.Relation{

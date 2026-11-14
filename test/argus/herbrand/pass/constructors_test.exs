@@ -163,16 +163,18 @@ defmodule Herbrand.Pass.ConstructorsTest do
   end
 
   describe "a term" do
-    test "built in a head is its hash, and the rule derives its constructor's row beside its own" do
+    test "built in a head is its hash with its constructor's place, and the rule derives its constructor's row beside its own" do
       text = lowered(Cases.Equal)
 
       assert text =~ ".type shape <: uint64\n"
       assert text =~ ".decl shape__circle(id: shape, r: number)\n"
 
+      # `circle` is the first of the type's three constructors: two bits
+      # say which, and the hash keeps the rest.
       assert rule(text, "made(\"a\"") == """
              made("a", circle), shape__circle(circle, x) :-
                n(x),
-               circle = as(hash("shape.circle", as(x, number)), shape).\
+               circle = as((hash("shape.circle", as(x, number)) band 18446744073709551612 bor 0), shape).\
              """
     end
 
@@ -191,12 +193,12 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert text =~ "\nshape__dot(#{dot}).\n"
     end
 
-    test "taken apart is an atom of its constructor's relation, inner terms and all" do
+    test "taken apart is an atom of its constructor's relation, and one that reads no field a test of the id" do
       assert rule(lowered(Chain), "long(") == """
              long(x) :-
                walk(x, via),
                path__via(via, _, via1),
-               path__via(via1, _, _).\
+               as(via1, uint64) band 1 = 1.\
              """
     end
 
@@ -214,13 +216,14 @@ defmodule Herbrand.Pass.ConstructorsTest do
 
     test "that is only compared is its hash or its id, and no relation is read" do
       text = lowered(Cases.Total)
-      opaque = Values.hash(["value.opaque", ""])
+      spike = Link.link!(Herbrand.Test.SpikeRules)
+      opaque = Values.id({:opaque, ""}, Values.type(spike, "value"))
 
       assert rule(text, "unequal(") == """
              unequal(x) :-
                made(_, v),
                n(x),
-               v != as(hash("shape.circle", as(x, number)), shape).\
+               v != as((hash("shape.circle", as(x, number)) band 18446744073709551612 bor 0), shape).\
              """
 
       assert rule(lowered(Herbrand.Test.SpikeRules), "known_out(") == """
@@ -255,7 +258,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert rule(lowered(Cases.Built), "twice(") == """
              twice(x, square, square), shape__square(square, x) :-
                n(x),
-               square = as(hash("shape.square", as(x, number)), shape).\
+               square = as((hash("shape.square", as(x, number)) band 18446744073709551612 bor 1), shape).\
              """
     end
 
@@ -305,10 +308,12 @@ defmodule Herbrand.Pass.ConstructorsTest do
     test "count a read of a lattice from outside its recursion as a level" do
       text = lowered(Cases.Settled)
 
-      # The lattice's own stratum reads what was built before it, and the
-      # rule that reads its final value builds a level later.
-      assert rule(text, "boosted(") =~ "shape__circle__at0(circle, _)."
+      # The rule that reads the lattice's final value builds a level
+      # later than the lattice's own stratum, and beside its own row: no
+      # value is built from a lattice's rows at the lattice's level.
       assert rule(text, "tagged(x, circle)") =~ "shape__circle__at1(circle, d) :-"
+      assert text =~ ~r/\nshape__circle__at0\(\d+, 0\)\.\n/
+      assert rule(text, "tagged_out(") =~ "shape__circle(circle, d)."
 
       assert Check.check(elem(Constructors.lower(Link.link!(Cases.Settled)), 0),
                interface: false
@@ -494,8 +499,10 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert here.(0) != here.(1)
     end
 
-    test "kept to a few bits are the hash's low bits" do
-      assert lowered(Chain, bits: 3) =~ ~s|as((hash("path.via", y, as(p, path)) band 7), path)|
+    test "kept to a few bits keep that many of the hash's, above the constructor's place" do
+      # `via` is the second of two constructors: one bit says which.
+      assert lowered(Chain, bits: 3) =~
+               ~s|as((hash("path.via", y, as(p, path)) band 14 bor 1), path)|
     end
   end
 
@@ -549,20 +556,22 @@ defmodule Herbrand.Pass.ConstructorsTest do
     end
 
     @tag :flowlog
-    test "of two constructors of one type is found too" do
+    test "of two constructors of one type cannot be: an id says its constructor" do
       program = Link.link!(Pairs)
       inputs = %{"n" => [[1]], "s" => []}
 
-      across =
-        Enum.find(0..10_000, fn salt ->
-          type = Values.type(program, "shape", salt: salt, bits: 3)
-          Values.id({:circle, 1}, type) == Values.id({:square, 1}, type)
-        end)
+      # One bit of the hash, and no salt at which a circle and a square
+      # share an id.
+      refute Enum.any?(0..1_000, fn salt ->
+               type = Values.type(program, "shape", salt: salt, bits: 1)
+               Values.id({:circle, 1}, type) == Values.id({:square, 1}, type)
+             end)
 
-      assert %{reference: refused, flowlog: refused} =
-               answers(Pairs, inputs, bits: 3, salt: across)
+      assert %{written: {:ok, rows}, reference: {:ok, rows}, flowlog: {:ok, rows}} =
+               answers(Pairs, inputs, bits: 1)
 
-      assert refused == {:collision, "shape"}
+      # No relation of the type's ids is made to look for one.
+      refute lowered(Pairs, bits: 1) =~ "shape__ids"
     end
 
     @tag :flowlog
@@ -758,7 +767,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
              trail__step(step, b, how) :-
                went(a, how),
                edge(a, b),
-               step = as(hash("trail.step", b, as(how, trail)), trail).\
+               step = as((hash("trail.step", b, as(how, trail)) band 18446744073709551614 bor 1), trail).\
              """
 
       assert rule(text, "went(b, step)") =~ "  trail__step(step, b, how)."

@@ -138,10 +138,12 @@ defmodule Argus.FlowLog.ValuesTest do
     refute inspect(plan, limit: :infinity, structs: false) =~ "__struct__"
     assert plan.types["corners"].list
     refute plan.types["shape"].list
-    # A record's fields are columns of their own.
-    assert plan.given["shape__circle__given"] == {"shape", "circle", [:int32, :int32, :int32]}
+    # A record's fields are columns of their own, after what the id says
+    # of the constructor: its place among the type's four, in two bits.
+    assert plan.given["shape__circle__given"] ==
+             {"shape", "circle", [{0, 2}, :int32, :int32, :int32]}
 
-    assert {"shape", "named", [{:value, "names"}, {:value, "shape"}, :bool]} =
+    assert {"shape", "named", [{2, 2}, {:value, "names"}, {:value, "shape"}, :bool]} =
              plan.given["shape__named__given"]
   end
 

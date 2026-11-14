@@ -44,7 +44,10 @@ defmodule Argus.Values do
 
   held to its low `bits` bits, where `hash` is FlowLog's (the first
   eight bytes of the SHA-256 of its arguments' encodings) and the salt
-  is left out when it is 0. `t:ids/0` is the salt and the width, and a
+  is left out when it is 0. A value of a type with several constructors
+  carries its constructor's place among them, as declared and counted
+  from 0, in its id's low bits, the hash's bits above them
+  (`Herbrand.Values`, "Ids"). `t:ids/0` is the salt and the width, and a
   program reads the facts' values only when it was lowered with the same
   (`t:Herbrand.Values.id_option/0`). This module computes it with no
   code of Herbrand's (the graph's extraction is versioned by the code it
@@ -325,7 +328,8 @@ defmodule Argus.Values do
               {scalar!(field, kind, value, type), state}
           end)
 
-        id = identify(hash(prefix(type, constructor.name, ids) ++ columns), ids)
+        hashed = hash(prefix(type, constructor.name, ids) ++ columns)
+        id = identify(hashed, ids, tag(Map.fetch!(types, type), constructor))
         {id, remember(state, type, constructor.name, value, [id | columns])}
     end
   end
@@ -346,8 +350,24 @@ defmodule Argus.Values do
     if salt == 0, do: [tag], else: [salt, tag]
   end
 
-  defp identify(hash, {_salt, 64}), do: hash
-  defp identify(hash, {_salt, bits}), do: Bitwise.band(hash, Bitwise.bsl(1, bits) - 1)
+  # A constructor's place among its type's, and the bits that tell
+  # them apart; `nil` for a type's only constructor.
+  defp tag(%{constructors: [_only]}, _constructor), do: nil
+
+  defp tag(%{constructors: constructors}, constructor) do
+    place = Enum.find_index(constructors, &(&1.name == constructor.name))
+    {place, Enum.find(1..64, &(Bitwise.bsl(1, &1) >= length(constructors)))}
+  end
+
+  defp identify(hash, {_salt, 64}, nil), do: hash
+  defp identify(hash, {_salt, bits}, nil), do: Bitwise.band(hash, Bitwise.bsl(1, bits) - 1)
+
+  # The hash's bits above the constructor's place, `bits` of them or as
+  # many as 64 bits leave room for.
+  defp identify(hash, {_salt, bits}, {place, width}) do
+    kept = Bitwise.bsl(Bitwise.bsl(1, min(bits, 64 - width)) - 1, width)
+    Bitwise.bor(Bitwise.band(hash, kept), place)
+  end
 
   defp constructor!(value, type, types) when is_tuple(value) and tuple_size(value) > 0 do
     %{constructors: constructors} =

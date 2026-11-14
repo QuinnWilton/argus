@@ -683,16 +683,28 @@ An engine may hold a union value or a list as an id computed from its
 contents, and FlowLog does (`Herbrand.Pass.Constructors`,
 `Herbrand.Values`). Two different values of one type may then come to one
 id. A solve in which two values that a rule or a fact builds or an input
-gives do so answers `collision` and names the type; it answers no rows. To such an engine a term
-of constants in a rule's head is built whether or not the rule's body holds
-for anything, as a fact's is. The reference engine
-holds values as they are, and never answers `collision`. A term that is
-only compared is built by nothing, and FlowLog compares it by its id
-unchecked: at 64 bits, two given values share an id with a probability of
-2⁻⁶⁴. A list of a type that bounds its length gives eight of its id's bits to
-its length: two given lists of one length share an id with a probability of
-2⁻⁵⁶, and lists of two lengths never do. A term of constants of a type that
-limits its values is built with its rule's row, as "Bounds" counts it.
+gives do so answers `collision` and names the type; it answers no rows. The
+reference engine holds values as they are, and never answers `collision`.
+
+To such an engine a term of constants in a rule's head is built whether or not
+the rule's body holds for anything, as a fact's is. A term of constants of a
+type that limits its values is built with its rule's row, as "Bounds" counts
+it.
+
+An id of a union type with several constructors says which constructor its
+value is of: the constructor's place among the type's, as declared, is the
+id's low bits (as many as tell the constructors apart), and the hash keeps the
+rest. So two values of two constructors never share an id, and whether a value
+is of a constructor (`s != {:param, _}`, a term taken apart that reads no
+field) is a test of the id that reads no relation. Two programs that exchange
+ids declare a type's constructors in one order.
+
+A term that is only compared is built by nothing, and FlowLog compares it by
+its id unchecked: at 64 bits, two given values of a type's only constructor
+share an id with a probability of 2⁻⁶⁴, and two of one constructor among up to
+sixteen with 2⁻⁶⁰. A list of a type that bounds its length gives eight of its
+id's bits to its length: two given lists of one length share an id with a
+probability of 2⁻⁵⁶, and lists of two lengths never do.
 
 <a id="hash.id"></a>`hash(v1, ..., vn)` is the 64-bit id that such an engine computes: the first
 eight bytes, read as one big-endian number, of the SHA-256 digest of the

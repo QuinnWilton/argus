@@ -55,10 +55,13 @@ defmodule Argus.FlowLog.Values do
   @typedoc """
   What a column of a constructor's relation is declared as: the name of
   the union or list type whose ids it holds, or a primitive type's name.
-  Two programs hand a constructor's rows on only where these agree
-  (`handed/2`).
+  Ahead of the columns of a constructor of a type with several stands
+  what its ids say of it: its place among the type's constructors and
+  the bits that hold it (`Herbrand.Values`, "Ids"). Two programs hand a
+  constructor's rows on only where these agree (`handed/2`).
   """
-  @type declared :: {:value, String.t()} | atom() | term()
+  @type declared ::
+          {:value, String.t()} | {non_neg_integer(), pos_integer()} | atom() | term()
 
   @typedoc """
   What reads a solve of a program back:
@@ -72,7 +75,7 @@ defmodule Argus.FlowLog.Values do
       whether it is a list, and its constructors, each with the relation
       that holds its rows (`nil` for one nothing builds), its fields'
       shapes and what its relation's columns after the id are declared
-      as;
+      as (`t:declared/0`);
     * `given` — each input that is given a constructor's rows, by name,
       with the type, the constructor and what its columns after the id
       are declared as.

@@ -195,6 +195,36 @@ defmodule Herbrand.ValuesHandedTest do
     assert Values.handed(from, to) == {:error, {:declared, "where"}}
   end
 
+  defmodule ReorderedTypes do
+    use Herbrand.Rules
+
+    type where :: nowhere() | at(site: symbol) | never(why: symbol)
+  end
+
+  defmodule ReorderedReader do
+    use Herbrand.Rules
+    include Herbrand.ValuesHandedTest.ReorderedTypes
+
+    relation placed(func: symbol, where: where), mode: :mutable
+    input placed
+    relation site(func: symbol, site: symbol)
+    output site
+
+    rule site(f, s), do: placed(f, {:at, s})
+  end
+
+  test "a type whose constructors the two programs declare in another order is refused" do
+    # An id says its constructor by its place among the type's, so the
+    # same value is another id to the reader.
+    {_stage, from} = lowered(Stage)
+    {_reader, to} = lowered(ReorderedReader)
+    assert Values.handed(from, to) == {:error, {:declared, "where"}}
+
+    stage = Values.type(program(Stage), "where")
+    reader = Values.type(program(ReorderedReader), "where")
+    assert Values.id({:at, "s"}, stage) != Values.id({:at, "s"}, reader)
+  end
+
   test "a solve that found a collision has nothing to hand on" do
     {stage, from} = lowered(Stage, bits: 1)
 

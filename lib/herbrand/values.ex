@@ -113,6 +113,18 @@ defmodule Herbrand.Values do
   fields in order (`Herbrand.Values.Schema.columns/2`). The empty list
   of every list type is the id 0. The salt is left out when it is 0.
 
+  A value of a union type with more than one constructor carries its
+  constructor in its id's low bits: the constructor's place among its
+  type's as declared, counted from 0, in as many bits as tell them
+  apart (`Herbrand.Values.Schema.tag/2`), with the hash's bits above
+  them:
+
+      id = (hash(salt?, tag, columns...) band mask) bor place
+
+  So what constructor a value is of is read from its id with no
+  relation (`Herbrand.Pass.Constructors`, "Held apart"), and two values
+  of two constructors never share an id.
+
   A list of a type that bounds its length (`max:`) carries its length in
   its id's low byte, so that a rule can tell how long a list it is about
   to build would be from its tail's id alone, with no relation read:
@@ -124,8 +136,8 @@ defmodule Herbrand.Values do
   never share an id, and two of one length share one as two values of
   56-bit ids do.
 
-  Two different values of one type may share an id. A solve that builds
-  both, or is given them, answers so (`decode/2` answers
+  Two different values of one constructor may share an id. A solve that
+  builds both, or is given them, answers so (`decode/2` answers
   `{:collision, type}`), and the program is lowered again with another
   salt, which gives every value another id.
 
@@ -352,7 +364,7 @@ defmodule Herbrand.Values do
     id =
       case Schema.max(context.schema, constructor.type) do
         nil ->
-          identify(hashed, context.bits, nil)
+          identify(hashed, context.bits, tagged(Schema.tag(context.schema, constructor)))
 
         max ->
           length = length_of(List.last(columns)) + 1
@@ -369,17 +381,45 @@ defmodule Herbrand.Values do
     %{given | rows: Map.update(rows, constructor, %{row => true}, &Map.put(&1, row, true))}
   end
 
+  defp tagged(nil), do: nil
+  defp tagged({place, width}), do: {:tag, place, width}
+
   @doc """
   The id a hash of a value's contents makes: the hash held to its low
-  `bits` bits, and, for a list of a type that bounds its length, its
-  low byte given to the list's `length` (255 for any length past 254,
-  which no list a solve builds has).
+  `bits` bits; for a list of a type that bounds its length, its low
+  byte given to the list's `length` (255 for any length past 254, which
+  no list a solve builds has); for a value of a union type of several
+  constructors (`{:tag, place, width}`, `Herbrand.Values.Schema.tag/2`),
+  its low `width` bits given to the constructor's place, and `bits`
+  bits of the hash kept above them (`tag_mask/2`).
   """
-  @spec identify(non_neg_integer(), 1..64, non_neg_integer() | nil) :: non_neg_integer()
+  @spec identify(
+          non_neg_integer(),
+          1..64,
+          non_neg_integer() | nil | {:tag, non_neg_integer(), pos_integer()}
+        ) :: non_neg_integer()
   def identify(hash, bits, nil), do: truncate(hash, bits)
+
+  def identify(hash, bits, {:tag, place, width}),
+    do: Bitwise.bor(Bitwise.band(hash, tag_mask(bits, width)), place)
 
   def identify(hash, bits, length) when is_integer(length) and length >= 0,
     do: Bitwise.bor(Bitwise.band(truncate(hash, bits), length_mask()), min(length, 255))
+
+  @doc """
+  The bits of a tagged id that are its hash's: `bits` of them above the
+  `width` that hold the constructor's place, or as many as 64 bits
+  leave room for.
+  """
+  @spec tag_mask(1..64, pos_integer()) :: non_neg_integer()
+  def tag_mask(bits, width) when bits in 1..64 and width in 1..63 do
+    kept = min(bits, 64 - width)
+    Bitwise.bsl(Bitwise.bsl(1, kept) - 1, width)
+  end
+
+  @doc "The constructor's place a tagged id carries in its low `width` bits."
+  @spec place_of(non_neg_integer(), pos_integer()) :: non_neg_integer()
+  def place_of(id, width) when is_integer(id), do: Bitwise.band(id, Bitwise.bsl(1, width) - 1)
 
   @doc "The length a list's id carries, for a list of a type that bounds its length."
   @spec length_of(non_neg_integer()) :: 0..255
@@ -499,7 +539,8 @@ defmodule Herbrand.Values do
       salt or another number of bits (`t:id_option/0`), each given as
       `{salt, bits}`: an id of one is no id of the other;
     * `{:error, {:declared, type}}` — the constructor's columns differ
-      between the two, so a row of one is no row of the other.
+      between the two, or its place among the type's constructors does
+      (an id carries it), so a row of one is no row of the other.
   """
   @spec handed(Boundary.t(), Boundary.t()) ::
           {:ok, %{String.t() => String.t()}}
@@ -521,7 +562,7 @@ defmodule Herbrand.Values do
 
           {theirs, relation} ->
             cond do
-              column_types(from.schema, theirs) != column_types(to.schema, constructor) ->
+              declared(from.schema, theirs) != declared(to.schema, constructor) ->
                 {:halt, {:error, {:declared, constructor.type}}}
 
               relation == nil ->
@@ -540,6 +581,12 @@ defmodule Herbrand.Values do
   # By the names as declared: a type's name is hashed into its values'
   # ids as it is written, so a type of another case is another type.
   defp constructor_key(%{type: type, name: name}), do: {type, name}
+
+  # What makes a constructor's row of one program a row of another: how
+  # its id says its constructor (the place among the type's, which the
+  # order they are declared in gives), and what each column holds.
+  defp declared(schema, constructor),
+    do: {Schema.tag(schema, constructor), column_types(schema, constructor)}
 
   # What each column of a constructor's relation holds: a scalar's kind,
   # or the name of the union or list type whose ids it holds.

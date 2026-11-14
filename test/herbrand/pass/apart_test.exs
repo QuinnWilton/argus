@@ -3,8 +3,8 @@ defmodule Herbrand.Pass.ApartTest do
   A value held apart from a constructor's term with `_` in it
   (`s != {:circle, _}`): the reference engine reads it from its
   definition (the value is none the term spells), the constructor pass
-  rewrites it to the matches that say so (a variable's other
-  constructors read as one relation of their ids), and both are held
+  rewrites it to the matches that say so (a variable is of another
+  constructor where its id says so), and both are held
   here to each other and to the definition worked out in Elixir, on
   generated values and terms. Then what the lowering leaves, and what
   the checker still refuses.
@@ -288,7 +288,7 @@ defmodule Herbrand.Pass.ApartTest do
   end
 
   describe "the lowering" do
-    test "reads the other constructors' ids once and the term's own with a field apart, and negates nothing" do
+    test "asks the id which constructor the value is of, reads the term's own with a field apart, and negates nothing" do
       program = program(apart(term("rect", [var("k"), wild()])))
       {:ok, lowered, _boundary} = Answers.lowered(program)
 
@@ -300,7 +300,7 @@ defmodule Herbrand.Pass.ApartTest do
         for %IR.Atom{relation: "shape__" <> constructor} <- body, do: constructor
       end
 
-      assert rules |> Enum.map(read) |> Enum.sort() == [["rect"], ["rect__other"]]
+      assert rules |> Enum.map(read) |> Enum.sort() == [[], ["rect"]]
       refute Enum.any?(List.flatten(rules), &is_struct(&1, IR.Not))
 
       # The rule of the term's own constructor holds its first field
@@ -308,27 +308,26 @@ defmodule Herbrand.Pass.ApartTest do
       [own] = Enum.filter(rules, &(read.(&1) == ["rect"]))
       assert Enum.any?(own, &match?(%IR.Compare{op: :ne}, &1))
 
-      # The other constructors' ids are one relation, a rule for each.
-      assert Enum.any?(
+      # The rule of every other constructor reads no relation: `rect` is
+      # the second of the type's five, and the place is in the id's low
+      # three bits.
+      [other] = Enum.filter(rules, &(read.(&1) == []))
+
+      assert %IR.Compare{
+               op: :ne,
+               left: %IR.BinOp{
+                 op: :band,
+                 left: %IR.Cast{expr: %IR.Var{name: "s"}, type: :uint64},
+                 right: %IR.Int{value: 7}
+               },
+               right: %IR.Int{value: 1}
+             } in other
+
+      # No relation of the other constructors' ids is made.
+      refute Enum.any?(
                lowered.statements,
-               &match?(
-                 %IR.Relation{name: "shape__rect__other", fields: [%IR.Field{name: "id"}]},
-                 &1
-               )
+               &match?(%IR.Relation{name: "shape__rect__other" <> _}, &1)
              )
-
-      others =
-        for %IR.Rule{
-              heads: [%IR.Atom{relation: "shape__rect__other", args: [%IR.Var{name: id}]}],
-              body: [
-                %IR.Atom{relation: "shape__" <> constructor, args: [%IR.Var{name: id} | rest]}
-              ]
-            } <- lowered.statements do
-          assert Enum.all?(rest, &is_struct(&1, IR.Wildcard))
-          constructor
-        end
-
-      assert Enum.sort(others) == ["circle", "dot", "named", "put"]
     end
 
     test "of several values held apart is one rule, not one for each choice of constructors" do
@@ -355,8 +354,17 @@ defmodule Herbrand.Pass.ApartTest do
                  do: body
                )
 
-      assert Enum.sort(for %IR.Atom{relation: "shape__" <> read} <- body, do: read) ==
-               ["circle__other", "named__other", "rect__other"]
+      # Three tests of the one id, and no relation of the type's read.
+      assert for(%IR.Atom{relation: "shape__" <> read} <- body, do: read) == []
+
+      assert Enum.sort(
+               for %IR.Compare{
+                     op: :ne,
+                     left: %IR.BinOp{op: :band, right: %IR.Int{value: 7}},
+                     right: %IR.Int{value: place}
+                   } <- body,
+                   do: place
+             ) == [0, 1, 2]
 
       shapes = [
         {:circle, 1},
@@ -375,38 +383,28 @@ defmodule Herbrand.Pass.ApartTest do
       assert lowered_answer(program, inputs) == expected
     end
 
-    test "reads the ids built at or below the rule's level, where levels build apart" do
+    test "is the same test at every level, whichever levels build the constructors" do
       program = Link.link!(Levels)
       {:ok, lowered, _boundary} = Answers.lowered(program)
 
-      helpers =
-        for %IR.Relation{name: "step__go__other" <> level} <- lowered.statements, do: level
-
-      # Two relations: what the first level holds, and all of it.
-      assert [_all, _first] = helpers
-      assert "" in helpers
-      assert Enum.any?(helpers, &String.starts_with?(&1, "__upto"))
-
-      read = fn head ->
+      # `go` is the second of three: two bits tell them apart.
+      tests = fn head ->
         for %IR.Rule{heads: [%IR.Atom{relation: ^head} | _], body: body} <- lowered.statements,
-            %IR.Atom{relation: "step__go__other" <> level} <- body,
-            do: level
+            %IR.Compare{
+              op: :ne,
+              left: %IR.BinOp{op: :band, right: %IR.Int{value: 3}},
+              right: %IR.Int{value: place}
+            } <- body,
+            do: place
       end
 
-      assert [below] = read.("low")
-      assert String.starts_with?(below, "__upto")
-      assert read.("high") == [""]
+      assert tests.("low") == [1]
+      assert tests.("high") == [1]
 
-      # The relation a rule below reads holds no id of the level above.
-      upto = "step__go__other" <> below
-
-      sources =
-        for %IR.Rule{heads: [%IR.Atom{relation: ^upto}], body: [%IR.Atom{relation: from}]} <-
-              lowered.statements,
-            do: from
-
-      refute "step__back" in sources
-      assert Enum.any?(sources, &String.starts_with?(&1, "step__back__"))
+      refute Enum.any?(
+               lowered.statements,
+               &match?(%IR.Relation{name: "step__go__other" <> _}, &1)
+             )
 
       inputs = %{"edge" => [["a", {:stop}], ["b", {:go, "x"}], ["c", {:back, "y", 1}]]}
 

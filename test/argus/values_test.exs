@@ -131,7 +131,11 @@ defmodule Argus.ValuesTest do
     [[_, id]] = Values.encode(%{value_call: [["M:f/0", value]]}, declared).value_call
     assert id == Integer.to_string(Values.id(value, :target, declared))
     assert Values.id(value, :target, declared, {1, 64}) != Values.id(value, :target, declared)
-    assert Values.id(value, :target, declared, {0, 3}) < 8
+    # Three bits of the hash, above the one that says which of the
+    # type's two constructors the value is of.
+    assert Values.id(value, :target, declared, {0, 3}) < 16
+    assert rem(Values.id(value, :target, declared), 2) == 0
+    assert rem(Values.id({:nowhere}, :target, declared), 2) == 1
   end
 
   test "a term that is no value of its column's type is refused, naming it" do

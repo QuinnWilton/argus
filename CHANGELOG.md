@@ -9,6 +9,24 @@ which a change appeared; older names and APIs may have changed since then.
   (`band(a, 15)`, `bor`, `bxor`, `bshl`, `bshr`, `bshru`), where it refused a
   file that held one ("no spelling for this BinOp"). A lowered program that
   computes ids with them prints back as rule modules.
+- **Herbrand: an id says its value's constructor.** The id of a value of a
+  union type with several constructors carries the constructor's place among
+  the type's, as declared and counted from 0, in its low bits (as many as tell
+  the constructors apart, `Herbrand.Values.Schema.tag/2`), and the hash's bits
+  above them (`Herbrand.Values.identify/3`, `tag_mask/2`, `place_of/2`):
+  `(hash("source.result", c) band 0xFFFFFFFFFFFFFFF0) bor 1`. A type's only
+  constructor and a list are as they were. What it buys, lowered for FlowLog
+  (`Herbrand.Pass.Constructors`): `s != {:param, _}` and a term taken apart
+  that reads no field (`s = {:result, _}`) are arithmetic on the id and read
+  no relation, at any level and inside a recursion; the relation
+  `type__constructor__other` and the relation of a type's ids that looked for
+  two constructors under one id are gone, since two constructors never share
+  one. **Every id of such a type changes**: rows written with ids before are
+  to be written again, and two programs that exchange ids declare a type's
+  constructors in one order (`Herbrand.Values.handed/2` answers `{:declared,
+  type}` otherwise; `t:Argus.FlowLog.Values.declared/0` carries the place).
+  `Argus.Values` computes the same ids. `docs/herbrand/semantics.md`,
+  "Identity".
 - Union values can travel from a producer through fact files and the stage
   graph. Nothing argus ships hands one: no relation of `Argus.Schema` has a
   column of a union type, and no fact, row or finding moved. The design is
@@ -194,11 +212,10 @@ which a change appeared; older names and APIs may have changed since then.
   test from that definition; lowered for FlowLog it is the disjunction of
   the matches that say it (a union is closed), so nothing is negated and the
   test stands inside a recursion (`docs/herbrand/semantics.md`, "Terms").
-  A variable's other constructors are read as one relation of their ids
-  (`type__constructor__other`, made by `Herbrand.Pass.Constructors` for the
-  levels that read it), so a rule is not written out once for each of them:
-  a rule holding three values apart from a type of twelve constructors was
-  1,331 rules lowered and is one, of three reads.
+  A variable is of another constructor where its id says so ("an id says
+  its value's constructor", above), so a rule is not written out once for
+  each other constructor: a rule holding three values apart from a type of
+  twelve constructors was 1,331 rules lowered and is one, of three tests.
 - An instance of a component can be given relations for its members where it
   is made: `instance walk = Reach, edge: calls, seed: entry`
   (`Herbrand.Rules.instance/2`, `Herbrand.IR.Init`'s `bindings`). A binding
