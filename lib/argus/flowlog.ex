@@ -162,7 +162,8 @@ defmodule Argus.FlowLog do
     do:
       "two values of the type `#{type}` were given one id (salt #{salt}, #{bits} bits), so no " <>
         "row of the solve means anything: lower the program, and the values its inputs " <>
-        "hold, again with another salt (`values: [salt: #{salt + 1}]`)"
+        "hold, again with another salt (`values: [salt: #{salt + 1}]`; for a session's " <>
+        "facts, `Argus.Graph.set_value_ids/2`)"
 
   def describe_error({:value_ids, {salt, bits}, {source, {their_salt, their_bits}}}) do
     whose =
