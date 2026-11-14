@@ -5,6 +5,17 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Herbrand: instances that differ in a type their component declares
+  link.** A component may leave a type to the components that inherit it
+  (`component Backward, extends: BackwardWalk do type target :: symbol end`),
+  so that rules written once hold a column at one type in one instance and at
+  another in the next. A rule of the inherited component that named such a
+  relation was refused where two instances were made
+  (`:ambiguous_relation`, "names relations of different fields in different
+  instances"): a reference is ambiguous only where the instances' relations
+  differ in their fields' names, which is what reading an atom needs, and
+  each instance is checked with its own types as before.
+
 - **A finding says its kind.** Every finding carries `kind`, a stable name
   of what sort of finding it is within its analysis: the output relation that
   reported it, and, where the relation reports several sorts, what its

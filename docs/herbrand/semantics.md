@@ -34,6 +34,11 @@ the instance's name: the relation `reach` of the instance `walk` is the
 relation `walk.reach`. <a id="component.scope"></a>A component's statements follow those of the component
 it inherits. Inside a component a name is the component's own relation if it
 declares one, else a relation of an enclosing instance, else a global one. A
+type a component declares is its instance's own, as a relation is
+(`walk.target`), and a component may name a type it leaves to the components
+that inherit it: each of them declares the type, and its instances hold the
+inherited relations at it, so one walk carries a name in one instance and a
+number in another. A
 program means what it means with every instance written out
 (`Herbrand.Pass.Instantiate`). <a id="component.bind"></a>An instance may give a member of its component a
 relation of the scope the instance is made in (`instance walk = Reach, edge:

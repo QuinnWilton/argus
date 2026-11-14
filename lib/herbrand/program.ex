@@ -405,7 +405,9 @@ defmodule Herbrand.Program do
   What a relation reference resolves to: the fields of the one declaration
   it names, `:undeclared` when it names none, or `:ambiguous` when a
   component's statement names declarations of different fields in
-  different instances.
+  different instances. Fields differ by their names: a field of a type
+  the instance's component declares is of another type in each
+  instance, and the fields answered are one instance's.
   """
   @type resolved :: {:ok, [IR.Field.t()]} | :undeclared | :ambiguous
 
@@ -435,10 +437,18 @@ defmodule Herbrand.Program do
         end
 
       Map.update(acc, id, %{spelled => found}, fn names ->
-        Map.update(names, spelled, found, &if(&1 == found, do: found, else: :ambiguous))
+        Map.update(names, spelled, found, &if(same_fields?(&1, found), do: &1, else: :ambiguous))
       end)
     end)
   end
+
+  # Two instances of one declaration differ where a field is of a type
+  # the component declares (`walk.node` in one, `far.node` in the
+  # other), and are one declaration to whoever reads a field by name.
+  defp same_fields?({:ok, fields}, {:ok, others}),
+    do: Enum.map(fields, & &1.name) == Enum.map(others, & &1.name)
+
+  defp same_fields?(found, other), do: found == other
 
   @doc """
   The relations behind every relation reference: by the id of the

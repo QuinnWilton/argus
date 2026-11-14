@@ -635,6 +635,54 @@ defmodule Herbrand.ProgramTest do
                """)
     end
 
+    # A walk written once, with the type of what it carries left to the
+    # components that extend it: `reaches` is one relation's name in
+    # the walk's rule, of another column type in each instance.
+    @typed_walk """
+    .comp Walk {
+      .decl seed(func: symbol, target: Target)
+      .decl reaches(func: symbol, target: Target)
+      reaches(f, t) :- seed(f, t).
+    }
+    .comp ToName : Walk { .type Target = symbol }
+    .comp ToNumber : Walk { .type Target = number }
+    .init names = ToName
+    .init numbers = ToNumber
+    .decl start(func: symbol, name: symbol, at: number) mutable
+    .input start
+    names.seed(f, n) :- start(f, n, _).
+    numbers.seed(f, k) :- start(f, _, k).
+    .decl found(func: symbol, name: symbol, at: number)
+    .output found
+    found(f, n, k) :- names.reaches(f, n), numbers.reaches(f, k).
+    """
+
+    test "instances that differ in a type their component declares are one declaration" do
+      assert %{[0, 2] => %{"seed" => ["func", "target"], "reaches" => ["func", "target"]}} =
+               declarations(@typed_walk)
+    end
+
+    test "each such instance is checked and solved with its own type" do
+      program = Parser.parse_string!(@typed_walk).program
+      assert Herbrand.Check.check(program) == []
+
+      assert Herbrand.Reference.solve(program, %{"start" => [["f", "n", 3]]}) ==
+               {:ok, %{"found" => [["f", "n", 3]]}}
+
+      # A name where the instance's type is a number is refused there.
+      mistyped =
+        String.replace(
+          @typed_walk,
+          "numbers.seed(f, k) :- start(f, _, k).",
+          "numbers.seed(f, n) :- start(f, n, _)."
+        )
+
+      assert [%{code: "H019", message: message}] =
+               Herbrand.Check.check(Parser.parse_string!(mistyped).program)
+
+      assert message =~ "numbers.seed.target"
+    end
+
     test "a component nothing instantiates resolves as one instance of its own" do
       assert declarations("""
              .decl edge(from: symbol, to: symbol)
