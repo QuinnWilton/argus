@@ -319,6 +319,8 @@ which a change appeared; older names and APIs may have changed since then.
   what becomes of its ref. `monitor_options_api` is gone, and
   `ProcessRegistry` reads the calls that take a monitor from `monitor_api`
   instead of a list of its own.
+- `rpc_result_api` no longer names `:rpc.multicall/2`, which OTP's `rpc` does
+  not have.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

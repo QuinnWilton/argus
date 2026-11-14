@@ -304,9 +304,7 @@ defmodule Argus.Rules.Clientlib.ApiTables do
   It is `rpc_api` read for another question, and the two lists differ.
   The calls of `rpc_api` that are not here have no `rpc_result` row:
   `:rpc.nb_yield/2`, `:erpc.call/2,3`, every `:erpc.multicall` and
-  `:erpc.receive_response`. And `:rpc.multicall/2` is here and is no
-  row of `rpc_api`: `rpc` has no such function. Each is kept as it was
-  found.
+  `:erpc.receive_response`.
   """
   relation rpc_result_api(mod: symbol, name: symbol, arity: number)
 
@@ -316,7 +314,6 @@ defmodule Argus.Rules.Clientlib.ApiTables do
           {":rpc", "block_call", 4},
           {":rpc", "block_call", 5},
           {":rpc", "yield", 1},
-          {":rpc", "multicall", 2},
           {":rpc", "multicall", 3},
           {":rpc", "multicall", 4},
           {":rpc", "multicall", 5},

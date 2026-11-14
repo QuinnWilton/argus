@@ -173,8 +173,9 @@ defmodule Argus.ApisTest do
     rpcs = for {call, _columns} <- facts("rpc_api"), do: call
     followed = for {call, []} <- facts("rpc_result_api"), do: call
 
-    # Kept as found, and here so that it is not widened unnoticed.
-    assert followed -- rpcs == [{:rpc, :multicall, 2}]
+    # `rpc` has no multicall/2: every followed rpc is one of the table's.
+    assert followed -- rpcs == []
+    refute Apis.rpc_result?({:rpc, :multicall, 2})
 
     assert Enum.sort(Enum.uniq(for {mod, name, _arity} <- rpcs -- followed, do: {mod, name})) ==
              [{:erpc, :call}, {:erpc, :multicall}, {:erpc, :receive_response}, {:rpc, :nb_yield}]
