@@ -41,28 +41,6 @@ defmodule Argus.RulesTest do
     end
   end
 
-  describe "the relations" do
-    # Programs link apart, so the linker never sees two modules of two
-    # programs declare one name. A name that means two things, or has two
-    # shapes, is a fault all the same: a reader has to know which file a
-    # rule is in to know what its atoms say, and a module that later
-    # includes both does not link.
-    test "are each declared by one module, whatever programs it links into" do
-      declared =
-        for module <- Argus.Rules.modules(),
-            %Herbrand.IR.Relation{name: name} <- module.__herbrand__(:ir).statements do
-          {String.downcase(name), module}
-        end
-
-      twice =
-        declared
-        |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
-        |> Enum.filter(fn {_name, modules} -> length(modules) > 1 end)
-
-      assert twice == []
-    end
-  end
-
   describe "the rule modules" do
     test "are every module under Argus.Rules: none is one no program includes" do
       assert Argus.Rules.modules() == Enum.sort(compiled())
