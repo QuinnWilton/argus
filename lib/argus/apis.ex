@@ -221,10 +221,11 @@ defmodule Argus.Apis do
 
   @doc """
   Whether a concrete `{mod, fun, arity}` is a remote procedure call
-  whose result the host follows (`rpc_result_api`).
+  (`rpc_api`): the host follows its result to how the caller treats
+  it.
   """
   @spec rpc_result?({module(), atom(), arity()}) :: boolean()
-  for row <- table["rpc_result_api"] do
+  for row <- table["rpc_api"] do
     def rpc_result?(unquote(pattern.(row))), do: true
   end
 

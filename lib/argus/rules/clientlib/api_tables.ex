@@ -295,32 +295,6 @@ defmodule Argus.Rules.Clientlib.ApiTables do
           {"System", "cmd", 3, "static_command"}
         ]
 
-  @doc """
-  A remote procedure call whose result the host follows to how the
-  caller treats it (`rpc_result`: compared with `:badrpc`, tested as a
-  boolean, kept), and which is no answer of the callee to test
-  (`result_tested`).
-
-  It is `rpc_api` read for another question, and the two lists differ.
-  The calls of `rpc_api` that are not here have no `rpc_result` row:
-  `:rpc.nb_yield/2`, `:erpc.call/2,3`, every `:erpc.multicall` and
-  `:erpc.receive_response`.
-  """
-  relation rpc_result_api(mod: symbol, name: symbol, arity: number)
-
-  facts rpc_result_api: [
-          {":rpc", "call", 4},
-          {":rpc", "call", 5},
-          {":rpc", "block_call", 4},
-          {":rpc", "block_call", 5},
-          {":rpc", "yield", 1},
-          {":rpc", "multicall", 3},
-          {":rpc", "multicall", 4},
-          {":rpc", "multicall", 5},
-          {":erpc", "call", 4},
-          {":erpc", "call", 5}
-        ]
-
   @doc "A registration of the name its first argument holds with `:global`."
   relation global_register_api(mod: symbol, name: symbol, arity: number)
 
@@ -375,6 +349,11 @@ defmodule Argus.Rules.Clientlib.ApiTables do
   by what its arguments hold. erpc's default timeout is infinity too.
   `nb_yield(Key)` and `wait_response(ReqId)` do not wait, and are not
   here.
+
+  The host follows the result of each to how the caller treats it
+  (`rpc_result`: compared with `:badrpc`, tested as a boolean, matched,
+  kept), and takes it for no answer of the callee to test
+  (`result_tested`).
   """
   relation rpc_api(
              mod: symbol,

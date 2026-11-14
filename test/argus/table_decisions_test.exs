@@ -121,6 +121,23 @@ defmodule Argus.TableDecisionsTest do
     end
   end
 
+  describe "the result of every rpc" do
+    test "is followed to how the caller treats it, an erpc's and a yield's as rpc:call's" do
+      handling =
+        for [_id, func, how] <-
+              ErrorHandling.extract(data(Fixture.FollowsErpcResults))[:rpc_result],
+            into: %{},
+            do: {func |> String.split(":") |> List.last(), how}
+
+      assert handling == %{
+               "ready?/1" => "boolean",
+               "names/1" => "returned",
+               "collect/1" => "case",
+               "alive?/1" => "boolean"
+             }
+    end
+  end
+
   # The callee of a tail call that `Argus.Instr` reads as one that raises.
   defp tail_callee(instr) do
     if Instr.raising_tail_call?(instr) do

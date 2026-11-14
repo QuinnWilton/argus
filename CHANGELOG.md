@@ -321,6 +321,10 @@ which a change appeared; older names and APIs may have changed since then.
   instead of a list of its own.
 - `rpc_result_api` no longer names `:rpc.multicall/2`, which OTP's `rpc` does
   not have.
+- The result of every remote procedure call is followed (`rpc_result`): of
+  `:erpc.call/2,3`, `:erpc.multicall/2..5`, `:erpc.receive_response/1..3` and
+  `:rpc.nb_yield/2` as of the calls `ErrorHandling` listed. The list is
+  `rpc_api` now and `rpc_result_api` is gone.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

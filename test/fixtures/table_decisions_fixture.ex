@@ -198,4 +198,36 @@ defmodule Argus.Test.Fixtures.TableDecisions do
 
     def handle_info({:DOWN, _ref, :process, _pid, _reason}, state), do: {:noreply, state}
   end
+
+  defmodule FollowsErpcResults do
+    @moduledoc """
+    Calls another node every way `rpc` and `erpc` offer: how the caller
+    treats the result is followed for each, as it is for `rpc:call/4`.
+    """
+
+    @doc "Tests the answer of an `erpc` call that takes a fun as a boolean."
+    @spec ready?(node()) :: :yes | :no
+    def ready?(node) do
+      if :erpc.call(node, fn -> Process.whereis(:ready) end), do: :yes, else: :no
+    end
+
+    @doc "Hands back what every node answered."
+    @spec names([node()]) :: [term()]
+    def names(nodes), do: :erpc.multicall(nodes, :erlang, :node, [], 5_000)
+
+    @doc "Collects an answer asked for earlier."
+    @spec collect(term()) :: term()
+    def collect(key) do
+      case :rpc.nb_yield(key, 100) do
+        {:value, value} -> value
+        :timeout -> nil
+      end
+    end
+
+    @doc "The call that was followed before: its answer is tested as a boolean."
+    @spec alive?(node()) :: :yes | :no
+    def alive?(node) do
+      if :rpc.call(node, :erlang, :is_alive, []), do: :yes, else: :no
+    end
+  end
 end

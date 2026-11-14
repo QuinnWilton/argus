@@ -160,25 +160,15 @@ defmodule Argus.ApisTest do
     refute Apis.monitor?({Process, :demonitor, 1})
   end
 
-  test "an rpc whose result is followed is a row of its table" do
-    for {call, []} <- facts("rpc_result_api") do
+  test "every rpc's result is followed, and no other call's" do
+    for {call, _columns} <- facts("rpc_api") do
       assert Apis.rpc_result?(call), inspect(call)
     end
 
-    refute Apis.rpc_result?({:rpc, :nb_yield, 2})
-    refute Apis.rpc_result?({:erpc, :call, 2})
-  end
-
-  test "the followed rpcs are rpc_api's calls, but for the difference the table states" do
-    rpcs = for {call, _columns} <- facts("rpc_api"), do: call
-    followed = for {call, []} <- facts("rpc_result_api"), do: call
-
-    # `rpc` has no multicall/2: every followed rpc is one of the table's.
-    assert followed -- rpcs == []
+    assert Apis.rpc_result?({:rpc, :nb_yield, 2})
+    assert Apis.rpc_result?({:erpc, :call, 2})
     refute Apis.rpc_result?({:rpc, :multicall, 2})
-
-    assert Enum.sort(Enum.uniq(for {mod, name, _arity} <- rpcs -- followed, do: {mod, name})) ==
-             [{:erpc, :call}, {:erpc, :multicall}, {:erpc, :receive_response}, {:rpc, :nb_yield}]
+    refute Apis.rpc_result?({:rpc, :cast, 4})
   end
 
   test "a call whose reply is followed is a synchronous call of the table" do
