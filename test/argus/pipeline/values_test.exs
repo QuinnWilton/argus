@@ -1,0 +1,156 @@
+defmodule Argus.Pipeline.ValuesTest do
+  @moduledoc """
+  A producer that hands union values: its rows written to fact files as
+  ids with each constructor's given rows beside them, read back as the
+  values (`Argus.Facts.decode/2`), and read by a program lowered for
+  FlowLog, whose answer is the reference engine's over the values
+  themselves.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Argus.Test.Values, as: World
+  alias Argus.Test.Values.{Direct, Extractor}
+
+  @moduletag :tmp_dir
+
+  defp raw(dir) do
+    for file <- File.ls!(dir), Path.extname(file) == ".facts", into: %{} do
+      rows = dir |> Path.join(file) |> File.read!() |> Argus.Tsv.decode()
+      {file |> Path.rootname() |> String.to_atom(), rows}
+    end
+  end
+
+  defp values(decoded, relation, fields),
+    do: decoded |> Map.fetch!(relation) |> Enum.map(&for(f <- fields, do: Map.fetch!(&1, f)))
+
+  test "the fact files hold ids and the constructors' given rows, and decode to the values",
+       %{tmp_dir: dir} do
+    assert {:ok, ^dir} = Argus.Pipeline.run(World.modules(), dir, extractors: [Extractor])
+
+    raw = raw(dir)
+    expected = World.expected(raw)
+    assert expected["value_call"] != [] and expected["value_idle"] != []
+
+    # A value's column holds a number, and nothing else changed shape.
+    for [_caller, id] <- raw.value_call, do: assert(id =~ ~r/^\d+$/)
+
+    # A file for every constructor, the one no value was built with too.
+    for name <- ~w[target__at__given target__nowhere__given callee__known__given
+                   callee__erlang__given]a,
+        do: assert(is_map_key(raw, name))
+
+    assert [[_id]] = Enum.uniq(raw.target__nowhere__given)
+
+    decoded = Argus.Facts.decode(raw, [Extractor])
+
+    assert Enum.sort(values(decoded, :value_call, [:caller, :target])) == expected["value_call"]
+    assert Enum.sort(values(decoded, :value_idle, [:func, :target])) == expected["value_idle"]
+
+    # A given relation's row decodes to the value and its fields.
+    for %{id: id, site: site, callee: callee} <- decoded.target__at__given,
+        do: assert(id == {:at, Argus.InstrId.format(site), callee})
+
+    # The schema's own relations decode as they did.
+    assert [%{id: %Argus.InstrId{}} | _] = decoded.remote_call
+  end
+
+  test "in memory the rows are the files' rows", %{tmp_dir: dir} do
+    {:ok, _} = Argus.Pipeline.run(World.modules(), dir, extractors: [Extractor])
+    {:ok, facts} = Argus.Pipeline.extract(World.modules(), extractors: [Extractor])
+    raw = raw(dir)
+
+    for relation <- [:value_call, :value_idle, :target__at__given, :callee__known__given] do
+      assert Enum.sort(Enum.uniq(Map.fetch!(facts, relation))) ==
+               Enum.sort(Enum.uniq(Map.fetch!(raw, relation)))
+    end
+  end
+
+  test "another salt and another width give other ids, in the files and in the given rows",
+       %{tmp_dir: dir} do
+    plain = Path.join(dir, "plain")
+    salted = Path.join(dir, "salted")
+    {:ok, _} = Argus.Pipeline.run(World.modules(), plain, extractors: [Extractor])
+
+    {:ok, _} =
+      Argus.Pipeline.run(World.modules(), salted, extractors: [Extractor], values: [salt: 5])
+
+    {plain, salted} = {raw(plain), raw(salted)}
+    refute Enum.sort(plain.value_call) == Enum.sort(salted.value_call)
+
+    # The same values under both.
+    assert plain
+           |> Argus.Facts.decode([Extractor])
+           |> values(:value_call, [:caller, :target])
+           |> Enum.sort() ==
+             salted
+             |> Argus.Facts.decode([Extractor])
+             |> values(:value_call, [:caller, :target])
+             |> Enum.sort()
+  end
+
+  test "the schema's types are read where values are asked for, and not otherwise" do
+    beam = World.modules() |> hd() |> :code.which() |> List.to_string()
+    producers = [:base, Argus.Extractors.ETS, Extractor]
+
+    {:ok, plain} = Argus.Pipeline.extract_module(beam, producers: producers)
+    {:ok, asked} = Argus.Pipeline.extract_module(beam, producers: producers, values: [])
+
+    # An extractor that declares types of its own reads them either way.
+    assert "types" in plain.reads[Extractor] and "types" in asked.reads[Extractor]
+
+    # Every other producer reads them only when the run hands values:
+    # its rows are then held to the declared types.
+    refute "types" in plain.reads[:base] or "types" in plain.reads[Argus.Extractors.ETS]
+    assert "types" in asked.reads[:base] and "types" in asked.reads[Argus.Extractors.ETS]
+
+    assert plain.facts == asked.facts
+  end
+
+  test "an extractor that hands a term that is no value loses its own rows, and says so",
+       %{tmp_dir: dir} do
+    defmodule Wrong do
+      @moduledoc false
+      @behaviour Argus.Extractor
+      def relations, do: [:value_call]
+      def declarations, do: Extractor.declarations()
+      def extract(%{module: module}), do: %{value_call: [[inspect(module), "not a value"]]}
+    end
+
+    {:ok, _} = Argus.Pipeline.run(World.modules(), dir, extractors: [Wrong])
+    raw = raw(dir)
+
+    refute is_map_key(raw, :value_call) and raw.value_call != []
+
+    assert Enum.any?(raw.extraction_error, fn [_m, step, reason] ->
+             step =~ "Wrong" and reason =~ "is no value of the type target"
+           end)
+  end
+
+  @tag :flowlog
+  test "a lowered program over the fact files answers as the reference engine over the values",
+       %{tmp_dir: dir} do
+    facts = Path.join(dir, "facts")
+    {:ok, _} = Argus.Pipeline.run(World.modules(), facts, extractors: [Extractor])
+
+    {:ok, path} = Argus.FlowLog.write(Herbrand.Link.trace!(Direct), Path.join(dir, "direct.dl"))
+
+    assert {:ok, answer} = Argus.Analysis.run_rules(facts, {:custom, path})
+
+    {:ok, expected} = World.solve(Direct, World.expected(raw(facts)))
+    for {_name, rows} <- expected, do: assert(rows != [])
+
+    assert Map.new(answer, fn {name, rows} -> {name, Enum.sort(rows)} end) ==
+             Map.new(expected, fn {name, rows} -> {name, Enum.sort(rows)} end)
+
+    # Lowered at a width of two bits the program gives two of the values
+    # it builds one id, and its solve has no answer.
+    {:ok, narrow} =
+      Argus.FlowLog.write(Herbrand.Link.trace!(Direct), Path.join(dir, "narrow.dl"),
+        values: [bits: 2]
+      )
+
+    assert {:error, {:value_collision, _type, {0, 2}}} =
+             Argus.Analysis.run_rules(facts, {:custom, narrow})
+  end
+end

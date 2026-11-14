@@ -1,0 +1,195 @@
+defmodule Argus.ValuesTest do
+  @moduledoc """
+  `Argus.Values`: a producer's values as the ids and given rows a
+  lowered program reads, held to Herbrand's own encoding of the same
+  values (`Herbrand.Values.encode/2`), and read back.
+  """
+
+  use ExUnit.Case, async: true
+  use ExUnitProperties
+
+  alias Argus.Test.Values.Extractor
+  alias Argus.Values
+
+  doctest Argus.Values
+
+  defmodule Copies do
+    @moduledoc "A program that reads both of the extractor's relations."
+    use Herbrand.Rules
+
+    include Argus.Test.Values.Facts
+
+    relation calls(caller: func_id, target: target)
+    output calls
+    relation idles(func: func_id, target: target)
+    output idles
+
+    rule calls(f, t), do: value_call(f, t)
+    rule idles(f, t), do: value_idle(f, t)
+  end
+
+  defp boundary(values) do
+    {:ok, prepared} =
+      Herbrand.FlowLog.prepare(Herbrand.Link.link!(Copies), values: values)
+
+    prepared.boundary
+  end
+
+  defp func, do: member_of(["M:f/0", "M:g/1", "N:h/2"])
+  defp text, do: member_of(["a", "b", "", "tab\there", "ünï"])
+
+  defp callee do
+    one_of([
+      map(tuple({text(), text(), integer(0..3)}), fn {m, n, a} -> {:known, m, n, a} end),
+      map(text(), &{:erlang, &1})
+    ])
+  end
+
+  defp target do
+    one_of([
+      map(tuple({text(), callee()}), fn {site, callee} -> {:at, site, callee} end),
+      constant({:nowhere})
+    ])
+  end
+
+  defp rows, do: list_of(map(tuple({func(), target()}), &Tuple.to_list/1), max_length: 6)
+
+  defp ids,
+    do: tuple({member_of([0, 1, 7]), member_of([64, 63, 16, 3])})
+
+  # Rows by relation as sets of text rows, the empty ones left out.
+  defp sets(rows) do
+    for {name, rows} <- rows, rows != [], into: %{} do
+      {to_string(name), rows |> Enum.map(&Herbrand.FlowLog.text/1) |> MapSet.new()}
+    end
+  end
+
+  test "a constructor's given relation is named and laid out as the lowering reads it" do
+    declared = Values.declared([Extractor])
+    boundary = boundary([])
+
+    ours =
+      for %{name: name, type: type, constructor: constructor, columns: columns} <-
+            Values.given(declared.types),
+          into: %{} do
+        {{to_string(type), to_string(constructor)}, {to_string(name), length(columns)}}
+      end
+
+    theirs =
+      for {constructor, relation} <- boundary.given, into: %{} do
+        width = 1 + length(Herbrand.Values.Schema.columns(boundary.schema, constructor))
+        {{constructor.type, constructor.name}, {relation, width}}
+      end
+
+    # The rules declare one type more than the extractor, which no fact holds.
+    assert Map.drop(theirs, [{"hop", "direct"}, {"hop", "from"}]) == ours
+    assert map_size(ours) == 4
+  end
+
+  property "ids and given rows are those Herbrand computes for the same values" do
+    declared = Values.declared([Extractor])
+
+    check all(calls <- rows(), idles <- rows(), {salt, bits} = ids <- ids()) do
+      boundary = boundary(salt: salt, bits: bits)
+
+      {:ok, theirs} =
+        Herbrand.Values.encode(%{"value_call" => calls, "value_idle" => idles}, boundary)
+
+      ours = Values.encode(%{value_call: calls, value_idle: idles}, declared, ids)
+
+      assert sets(ours) == sets(theirs)
+
+      for {_relation, rows} <- ours, row <- rows, column <- row, do: assert(is_binary(column))
+    end
+  end
+
+  property "rows read back hold the values that were handed" do
+    declared = Values.declared([Extractor])
+
+    check all(calls <- rows(), idles <- rows(), ids <- ids(), max_runs: 50) do
+      facts = %{value_call: calls, value_idle: idles, other: [["kept", "as it is"]]}
+      encoded = Values.encode(facts, declared, ids)
+
+      # At a width of a few bits two values share an id, and what is
+      # read back is one of them: a solve refuses such facts, and a
+      # reader of the files alone cannot.
+      if elem(ids, 1) >= 16 do
+        assert Values.decode(encoded, declared) == facts
+      end
+
+      assert Map.fetch!(encoded, :other) == [["kept", "as it is"]]
+    end
+  end
+
+  test "a value's id does not depend on the rows around it" do
+    declared = Values.declared([Extractor])
+    value = {:at, "M:f/0#1", {:known, "M", "g", 1}}
+
+    [[_, id]] = Values.encode(%{value_call: [["M:f/0", value]]}, declared).value_call
+    assert id == Integer.to_string(Values.id(value, :target, declared))
+    assert Values.id(value, :target, declared, {1, 64}) != Values.id(value, :target, declared)
+    assert Values.id(value, :target, declared, {0, 3}) < 8
+  end
+
+  test "a term that is no value of its column's type is refused, naming it" do
+    declared = Values.declared([Extractor])
+
+    assert_raise ArgumentError, ~r/is no value of the type target/, fn ->
+      Values.encode(%{value_call: [["M:f/0", "M:f/0#1"]]}, declared)
+    end
+
+    assert_raise ArgumentError, ~r/is no value of the type callee/, fn ->
+      Values.encode(%{value_call: [["M:f/0", {:at, "s", {:unknown}}]]}, declared)
+    end
+
+    assert_raise ArgumentError, ~r/"1" is no number/, fn ->
+      Values.encode(%{value_call: [["M:f/0", {:at, "s", {:known, "M", "g", "1"}}]]}, declared)
+    end
+
+    assert_raise ArgumentError, ~r/expects 2 fields/, fn ->
+      Values.encode(%{value_call: [["M:f/0"]]}, declared)
+    end
+
+    assert_raise ArgumentError, ~r/has no given row/, fn ->
+      Values.decode(%{value_call: [["M:f/0", "12"]]}, declared)
+    end
+  end
+
+  defmodule Apart do
+    @moduledoc false
+    def declarations do
+      %{types: [%{name: :callee, constructors: [%{name: :known, fields: [mod: :symbol]}]}]}
+    end
+  end
+
+  defmodule Shipped do
+    @moduledoc false
+    def declarations, do: %{relations: [%{name: :remote_call, fields: [id: :instr_id]}]}
+  end
+
+  defmodule Undeclared do
+    @moduledoc false
+    def declarations, do: %{relations: [%{name: :loose, fields: [x: {:value, :nothing}]}]}
+  end
+
+  test "declarations that cannot stand together are refused" do
+    assert_raise ArgumentError, ~r/callee is declared twice, apart/, fn ->
+      Values.declared([Extractor, Apart])
+    end
+
+    assert_raise ArgumentError, ~r/remote_call is the schema's/, fn ->
+      Values.declared([Shipped])
+    end
+
+    assert_raise ArgumentError, ~r/type nothing, which is not declared/, fn ->
+      Values.declared([Undeclared])
+    end
+  end
+
+  test "the schema declares no type and no valued relation yet" do
+    assert Argus.Schema.types() == []
+    assert Argus.Schema.valued() == %{}
+    refute Values.any?(Values.declared())
+    assert Values.any?(Values.declared([Extractor]))
+  end
+end

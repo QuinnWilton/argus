@@ -1,0 +1,552 @@
+defmodule Argus.Values do
+  @moduledoc """
+  Union values in fact files: the types a fact relation's column may be
+  declared with, and how a producer's value becomes the text an engine
+  reads.
+
+  A *value* is a tuple of its constructor's name, as an atom, and then
+  its fields, each a string, an integer or a value: `{:at, "M:f/1#3"}`,
+  `{:nowhere}`, `{:of_site, {:at, "M:f/1#3"}}`. That is how a rule
+  spells one (`Herbrand.Rules`) and how a solve's answer holds one
+  (`Argus.FlowLog.Values`).
+
+  ## Types
+
+  A type is declared as data (`t:type/0`): its name and its
+  constructors, each with its fields in order. A field is a string or a
+  number (the schema's kinds, `t:Argus.Schema.field_type/0`) or a value
+  of a declared type. Lists and records are not declared here: no fact
+  relation holds one.
+
+  The types of argus's own fact relations are the schema's
+  (`Argus.Schema.types/0`); an extractor of a caller's own declares its
+  own with its relations (`c:Argus.Extractor.declarations/0`), and
+  `declared/1` is the two together.
+
+  ## Ids and given rows
+
+  A program lowered for FlowLog holds a value as a 64-bit id computed
+  from its contents, and is given, for each constructor, the rows of the
+  values an input holds: the relation `type__constructor__given`, a row
+  of the id and the constructor's fields, a field that is itself a value
+  by its id (`Herbrand.Pass.Constructors`, "Values an input gives").
+
+  `encode/3` makes a producer's rows that: each value in a column of a
+  declared type becomes its id, in decimal, and each different value, at
+  any depth, a row of its constructor's given relation. It is applied
+  where an extractor's rows are taken (`Argus.Pipeline`), so a fact
+  file, a module's pack and an engine all hold ids, and `decode/2` reads
+  them back.
+
+  The id is the one the lowered rules compute for the same contents,
+
+      id = hash(salt?, "type.constructor", fields...)
+
+  held to its low `bits` bits, where `hash` is FlowLog's (the first
+  eight bytes of the SHA-256 of its arguments' encodings) and the salt
+  is left out when it is 0. `t:ids/0` is the salt and the width, and a
+  program reads the facts' values only when it was lowered with the same
+  (`t:Herbrand.Values.id_option/0`). This module computes it with no
+  code of Herbrand's (the graph's extraction is versioned by the code it
+  reaches, `Herbrand.BoundaryTest`); `Argus.ValuesTest` holds it to
+  `Herbrand.Values.encode/2`.
+  """
+
+  @typedoc "A value (see the moduledoc)."
+  @type value :: tuple()
+
+  @typedoc "What a field or a column holds: a schema kind, or a value of the type named."
+  @type field_type :: Argus.Schema.field_type()
+
+  @typedoc "A constructor: its name and its fields, in order."
+  @type constructor :: %{name: atom(), fields: [{atom(), field_type()}]}
+
+  @typedoc "A union type: its name, its constructors and what it is for."
+  @type type :: %{
+          required(:name) => atom(),
+          required(:constructors) => [constructor(), ...],
+          optional(:doc) => String.t()
+        }
+
+  @typedoc "How ids are computed: the salt, and how many low bits of the hash are kept."
+  @type ids :: {salt :: non_neg_integer(), bits :: 1..64}
+
+  @typedoc """
+  The types and the valued relations a run knows: each type by name,
+  and the columns of each relation that has a column of a declared type
+  or that an extractor declares.
+  """
+  @type declared :: %{
+          types: %{atom() => type()},
+          columns: %{atom() => [{atom(), field_type()}]}
+        }
+
+  @typedoc "A constructor's given relation: its name, and whose rows it holds."
+  @type given :: %{
+          name: atom(),
+          type: atom(),
+          constructor: atom(),
+          columns: [{atom(), field_type()}]
+        }
+
+  @default_ids {0, 64}
+
+  @doc "The ids a run computes when nothing says otherwise: no salt, every bit."
+  @spec default_ids() :: ids()
+  def default_ids, do: @default_ids
+
+  @doc """
+  `t:ids/0` from the options a lowering takes
+  (`t:Herbrand.Values.id_option/0`).
+
+      iex> Argus.Values.ids(salt: 3)
+      {3, 64}
+  """
+  @spec ids(keyword() | ids()) :: ids()
+  def ids({salt, bits}) when is_integer(salt) and salt >= 0 and bits in 1..64, do: {salt, bits}
+
+  def ids(opts) when is_list(opts) do
+    {default_salt, default_bits} = @default_ids
+    ids({Keyword.get(opts, :salt, default_salt), Keyword.get(opts, :bits, default_bits)})
+  end
+
+  # ── What is declared ────────────────────────────────────────────────
+
+  @doc """
+  The schema's types and valued relations together with those the
+  `extractors` declare (`c:Argus.Extractor.declarations/0`).
+
+  Raises `ArgumentError` for a type declared twice apart, a relation an
+  extractor declares that the schema holds, and a column of a type no
+  one declares: an id is computed from the type's name and the
+  constructor's, so two declarations under one name would be two ids
+  for one spelling.
+  """
+  @spec declared([module()]) :: declared()
+  def declared(extractors \\ []) when is_list(extractors) do
+    own = Enum.map(extractors, &declarations/1)
+
+    types =
+      Enum.reduce(Argus.Schema.types() ++ Enum.flat_map(own, & &1.types), %{}, fn type, types ->
+        case Map.get(types, type.name) do
+          nil ->
+            Map.put(types, type.name, type)
+
+          other ->
+            if other.constructors == type.constructors,
+              do: types,
+              else: raise(ArgumentError, declared_apart(type, other))
+        end
+      end)
+
+    # A column of a union type names a declared type, so a run with no
+    # type has no valued relation, and does not ask.
+    valued = if map_size(types) == 0, do: %{}, else: Argus.Schema.valued()
+
+    columns =
+      Enum.reduce(Enum.flat_map(own, & &1.relations), valued, fn relation, acc ->
+        %{name: name, fields: fields} = relation
+
+        if Argus.Schema.columns(name) != :error do
+          raise ArgumentError,
+                "the relation #{name} is the schema's: an extractor declares only relations " <>
+                  "of its own"
+        end
+
+        Map.put(acc, name, Enum.map(fields, fn field -> {elem(field, 0), elem(field, 1)} end))
+      end)
+
+    check!(%{types: types, columns: columns})
+  end
+
+  @doc """
+  What an extractor declares of its own: `%{types: [], relations: []}`
+  for one that declares nothing.
+  """
+  @spec declarations(module()) :: %{types: [type()], relations: [map()]}
+  def declarations(extractor) when is_atom(extractor) do
+    if Code.ensure_loaded?(extractor) and function_exported?(extractor, :declarations, 0) do
+      declared = extractor.declarations()
+      %{types: Map.get(declared, :types, []), relations: Map.get(declared, :relations, [])}
+    else
+      %{types: [], relations: []}
+    end
+  end
+
+  defp declared_apart(type, other) do
+    "the type #{type.name} is declared twice, apart (#{inspect(other.constructors)} and " <>
+      "#{inspect(type.constructors)}): a value's id is computed from its type's name"
+  end
+
+  @doc """
+  `declared` checked: every column and every field of a declared type
+  names a type that is declared, and no two constructors of a type share
+  a name. Raises `ArgumentError` otherwise.
+  """
+  @spec check!(declared()) :: declared()
+  def check!(%{types: types, columns: columns} = declared) do
+    for {_name, type} <- types do
+      names = Enum.map(type.constructors, & &1.name)
+
+      if names != Enum.uniq(names) do
+        raise ArgumentError, "the type #{type.name} names a constructor twice"
+      end
+
+      for %{name: constructor, fields: fields} <- type.constructors,
+          {field, {:value, named}} <- fields,
+          not is_map_key(types, named) do
+        raise ArgumentError,
+              "the field #{field} of #{type.name}.#{constructor} is of the type #{named}, " <>
+                "which is not declared"
+      end
+    end
+
+    for {relation, fields} <- columns, {field, {:value, named}} <- fields do
+      if not is_map_key(types, named) do
+        raise ArgumentError,
+              "the column #{field} of #{relation} is of the type #{named}, which is not declared"
+      end
+    end
+
+    declared
+  end
+
+  @doc """
+  Whether a run holds any value at all: a declared relation has a column
+  of a declared type. Without one `encode/3` and `decode/2` change
+  nothing, and are not called.
+  """
+  @spec any?(declared()) :: boolean()
+  def any?(%{columns: columns}),
+    do: Enum.any?(columns, fn {_relation, fields} -> Enum.any?(fields, &value_field?/1) end)
+
+  defp value_field?({_name, {:value, _type}}), do: true
+  defp value_field?({_name, _kind}), do: false
+
+  @doc """
+  The given relation of each constructor of `types`, in the types' and
+  the constructors' order: named `type__constructor__given`, as the
+  lowering names the input it reads the rows from, with the id's column
+  and then the constructor's fields.
+  """
+  @spec given([type()] | %{atom() => type()}) :: [given()]
+  def given(types) when is_map(types),
+    do: types |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1)) |> given()
+
+  def given(types) when is_list(types) do
+    for %{name: type, constructors: constructors} <- types,
+        %{name: constructor, fields: fields} <- constructors do
+      %{
+        name: given_name(type, constructor),
+        type: type,
+        constructor: constructor,
+        columns: [{:id, {:value, type}} | fields]
+      }
+    end
+  end
+
+  @doc """
+  The name of a constructor's given relation.
+
+      iex> Argus.Values.given_name(:where, :at)
+      :where__at__given
+  """
+  @spec given_name(atom(), atom()) :: atom()
+  def given_name(type, constructor) when is_atom(type) and is_atom(constructor),
+    do: String.to_atom("#{type}__#{constructor}__given")
+
+  @doc """
+  The columns of a relation as `declared` knows them: a valued or an
+  extractor's relation's, or a given relation's; `:error` for any
+  other.
+  """
+  @spec columns(declared(), atom()) :: {:ok, [{atom(), field_type()}]} | :error
+  def columns(%{columns: columns, types: types}, relation) when is_atom(relation) do
+    case columns do
+      %{^relation => fields} ->
+        {:ok, fields}
+
+      _ ->
+        case Enum.find(given(types), &(&1.name == relation)) do
+          nil -> :error
+          %{columns: fields} -> {:ok, fields}
+        end
+    end
+  end
+
+  # ── Ids ─────────────────────────────────────────────────────────────
+
+  @doc """
+  FlowLog's `hash(v1, ..., vn)` of integers and strings: the first eight
+  bytes, big-endian, of the SHA-256 of the values' encodings laid end to
+  end, an integer as `i` and its 128-bit two's complement, a string as
+  `s`, its length in bytes as 64 bits and its bytes.
+  """
+  @spec hash([integer() | String.t(), ...]) :: non_neg_integer()
+  def hash([_ | _] = values) do
+    <<id::unsigned-big-64, _rest::binary>> = :crypto.hash(:sha256, Enum.map(values, &hashed/1))
+    id
+  end
+
+  defp hashed(value) when is_integer(value), do: [?i, <<value::signed-big-128>>]
+  defp hashed(value) when is_binary(value), do: [?s, <<byte_size(value)::unsigned-big-64>>, value]
+
+  @doc """
+  The id of a value of the type named, as a lowered program computes it
+  (see the moduledoc). Raises `ArgumentError` for a term that is no
+  value of the type.
+  """
+  @spec id(value(), atom(), declared() | %{atom() => type()}, ids()) :: non_neg_integer()
+  def id(value, type, declared, ids \\ @default_ids)
+  def id(value, type, %{types: types}, ids), do: id(value, type, types, ids)
+
+  def id(value, type, types, ids) when is_map(types) do
+    {id, _state} = built(value, type, types, ids, nil)
+    id
+  end
+
+  # A value's id, and with a state its row and the rows of the values
+  # inside it put among the given rows. A value met before is its id,
+  # looked up: a function's value stands in every row that names it.
+  defp built(value, type, types, ids, state) do
+    case state do
+      %{memo: %{{^type, ^value} => id}} ->
+        {id, state}
+
+      _ ->
+        {constructor, fields} = constructor!(value, type, types)
+
+        {columns, state} =
+          Enum.map_reduce(Enum.zip(fields, constructor.fields), state, fn
+            {field, {_name, {:value, inner}}}, state ->
+              built(field, inner, types, ids, state)
+
+            {field, {_name, kind}}, state ->
+              {scalar!(field, kind, value, type), state}
+          end)
+
+        id = identify(hash(prefix(type, constructor.name, ids) ++ columns), ids)
+        {id, remember(state, type, constructor.name, value, [id | columns])}
+    end
+  end
+
+  defp remember(nil, _type, _constructor, _value, _row), do: nil
+
+  defp remember(%{memo: memo, rows: rows}, type, constructor, value, row) do
+    name = given_name(type, constructor)
+
+    %{
+      memo: Map.put(memo, {type, value}, hd(row)),
+      rows: Map.update(rows, name, %{row => true}, &Map.put(&1, row, true))
+    }
+  end
+
+  defp prefix(type, constructor, {salt, _bits}) do
+    tag = "#{type}.#{constructor}"
+    if salt == 0, do: [tag], else: [salt, tag]
+  end
+
+  defp identify(hash, {_salt, 64}), do: hash
+  defp identify(hash, {_salt, bits}), do: Bitwise.band(hash, Bitwise.bsl(1, bits) - 1)
+
+  defp constructor!(value, type, types) when is_tuple(value) and tuple_size(value) > 0 do
+    %{constructors: constructors} =
+      Map.get(types, type) || raise ArgumentError, "the type #{type} is not declared"
+
+    [tag | fields] = Tuple.to_list(value)
+
+    case Enum.find(constructors, &(&1.name == tag)) do
+      %{fields: declared} = constructor when length(declared) == length(fields) ->
+        {constructor, fields}
+
+      _none ->
+        raise ArgumentError, "#{inspect(value)} is no value of the type #{type}"
+    end
+  end
+
+  defp constructor!(value, type, _types),
+    do: raise(ArgumentError, "#{inspect(value)} is no value of the type #{type}")
+
+  # A field that is no value: a string where the kind is one, an integer
+  # where it is a number.
+  defp scalar!(field, kind, _value, _type)
+       when kind in [:symbol, :instr_id, :func_id] and is_binary(field),
+       do: field
+
+  defp scalar!(field, kind, _value, _type)
+       when kind in [:number, :int64, :label] and is_integer(field),
+       do: field
+
+  defp scalar!(field, kind, value, type) do
+    raise ArgumentError,
+          "#{inspect(field)} is no #{kind}, in the value #{inspect(value)} of the type #{type}"
+  end
+
+  # ── Rows to text ────────────────────────────────────────────────────
+
+  @doc """
+  A producer's rows as text: each value in a column of a declared type
+  as its id, and under each constructor's given relation a row for each
+  different value the rows hold, at any depth. A relation with no such
+  column is as it was. Rows are in the order they were given; a given
+  relation's are sorted.
+
+  Raises `ArgumentError` for a term that is no value of its column's
+  type, and for a row whose width is not its relation's.
+  """
+  @spec encode(%{atom() => [list()]}, declared(), ids()) :: %{atom() => [[String.t()]]}
+  def encode(facts, declared, ids \\ @default_ids) when is_map(facts) do
+    %{types: types, columns: columns} = declared
+
+    {encoded, state} =
+      Enum.map_reduce(facts, %{memo: %{}, rows: %{}}, fn {relation, rows}, state ->
+        case Map.get(columns, relation) do
+          nil ->
+            {{relation, rows}, state}
+
+          fields ->
+            if Enum.any?(fields, &value_field?/1) do
+              {rows, state} =
+                Enum.map_reduce(rows, state, &encode_row(relation, &1, fields, types, ids, &2))
+
+              {{relation, rows}, state}
+            else
+              {{relation, rows}, state}
+            end
+        end
+      end)
+
+    Enum.reduce(state.rows, Map.new(encoded), fn {name, rows}, facts ->
+      rows = rows |> Map.keys() |> Enum.sort() |> Enum.map(&text/1)
+      # Newest first, as a producer's rows are (`Argus.Pipeline.Writer.encode/2`).
+      Map.update(facts, name, Enum.reverse(rows), &(Enum.reverse(rows) ++ &1))
+    end)
+  end
+
+  defp encode_row(_relation, row, fields, types, ids, state)
+       when length(row) == length(fields) do
+    Enum.map_reduce(Enum.zip(row, fields), state, fn
+      {value, {_name, {:value, type}}}, state ->
+        {id, state} = built(value, type, types, ids, state)
+        {Integer.to_string(id), state}
+
+      {column, _field}, state ->
+        {column, state}
+    end)
+  end
+
+  defp encode_row(relation, row, fields, _types, _ids, _state) do
+    raise ArgumentError,
+          "relation #{relation} expects #{length(fields)} fields, got row #{inspect(row)}"
+  end
+
+  defp text(row) do
+    Enum.map(row, fn
+      column when is_integer(column) -> Integer.to_string(column)
+      column when is_binary(column) -> column
+    end)
+  end
+
+  # ── Text to values ──────────────────────────────────────────────────
+
+  @typedoc "Each type's values by id, as text: the constructor and its fields' columns."
+  @type tables :: %{atom() => %{String.t() => {constructor(), [String.t()]}}}
+
+  @doc """
+  Each declared type's values by id, read from the given relations
+  among `rows` (by relation name, each row as text).
+  """
+  @spec tables(%{atom() => [[String.t()]]}, declared()) :: tables()
+  def tables(rows, %{types: types}) when is_map(rows) do
+    Map.new(types, fn {name, %{constructors: constructors}} ->
+      {name,
+       for constructor <- constructors,
+           [id | columns] <- Map.get(rows, given_name(name, constructor.name), []),
+           into: %{} do
+         {id, {constructor, columns}}
+       end}
+    end)
+  end
+
+  @doc """
+  The value an id of the type named stands for, from `tables/2`. Inside
+  a value a string is the text it was and a number an integer, as the
+  value was handed. Raises `ArgumentError` for an id no given row holds.
+  """
+  @spec value(String.t(), atom(), tables()) :: value()
+  def value(id, type, tables) when is_binary(id) do
+    case tables do
+      %{^type => %{^id => {constructor, columns}}} ->
+        fields =
+          Enum.zip_with(columns, constructor.fields, fn
+            column, {_name, {:value, inner}} -> value(column, inner, tables)
+            column, {_name, kind} when kind in [:number, :int64, :label] -> integer!(column)
+            column, {_name, _text} -> column
+          end)
+
+        List.to_tuple([constructor.name | fields])
+
+      _missing ->
+        raise ArgumentError,
+              "the id #{id} of the type #{type} has no given row: the facts do not hold the " <>
+                "value it stands for"
+    end
+  end
+
+  defp integer!(text) do
+    case Integer.parse(text) do
+      {integer, ""} -> integer
+      _ -> raise ArgumentError, "expected a number inside a value, got #{inspect(text)}"
+    end
+  end
+
+  @doc """
+  Rows of text with each id in a column of a declared type read back as
+  its value (`value/3`), every other column as it is: `encode/3`'s
+  inverse over the relations `declared` knows. The given relations are
+  read (`tables/2`) and are not in the answer.
+  """
+  @spec decode(%{atom() => [[String.t()]]}, declared()) :: %{atom() => [list()]}
+  def decode(rows, %{types: types, columns: columns} = declared) when is_map(rows) do
+    tables = tables(rows, declared)
+    given = MapSet.new(given(types), & &1.name)
+
+    for {relation, rows} <- rows, not MapSet.member?(given, relation), into: %{} do
+      case Map.get(columns, relation) do
+        nil ->
+          {relation, rows}
+
+        fields ->
+          {relation,
+           Enum.map(rows, fn row ->
+             Enum.zip_with(row, fields, fn
+               column, {_name, {:value, type}} -> value(column, type, tables)
+               column, _field -> column
+             end)
+           end)}
+      end
+    end
+  end
+
+  # ── Spelling ────────────────────────────────────────────────────────
+
+  @doc ~S"""
+  A value as text, for a reader: the constructor and its fields in
+  parentheses, a string quoted. Where a tool shows a value and nothing
+  says how its type is to be spelled, this is how.
+
+      iex> Argus.Values.spell({:of_site, {:at, "M:f/1#3"}})
+      "of_site(at(\"M:f/1#3\"))"
+
+      iex> Argus.Values.spell({:nowhere})
+      "nowhere()"
+  """
+  @spec spell(value() | String.t() | integer()) :: String.t()
+  def spell(value) when is_tuple(value) do
+    [tag | fields] = Tuple.to_list(value)
+    "#{tag}(" <> Enum.map_join(fields, ", ", &spell/1) <> ")"
+  end
+
+  def spell(value) when is_binary(value), do: inspect(value)
+  def spell(value) when is_integer(value), do: Integer.to_string(value)
+end

@@ -77,5 +77,36 @@ defmodule Argus.Extractor do
   the body and producer code even when no function qualifies.
   """
   @callback candidate_instructions?([Argus.Instr.instr()]) :: boolean()
-  @optional_callbacks candidate?: 1, candidate_instructions?: 1
+
+  @doc """
+  What an extractor outside argus declares of its own: the relations it
+  emits that the schema does not hold, each with its columns, and the
+  union types those columns name (`Argus.Values`).
+
+      def declarations do
+        %{
+          types: [
+            %{name: :callee, constructors: [
+              %{name: :known, fields: [mod: :symbol, name: :symbol, arity: :number]},
+              %{name: :unknown, fields: []}
+            ]}
+          ],
+          relations: [%{name: :calls_to, fields: [caller: :func_id, callee: {:value, :callee}]}]
+        }
+      end
+
+  Where a column is declared of a union type, `extract/1` hands the
+  value (`{:known, ":lists", "map", 2}`), and the pipeline writes its
+  id, with the rows of its constructors under their given relations
+  (`Argus.Values.encode/3`). An extractor that declares nothing hands
+  strings alone, as every column of the schema's relations is today.
+  """
+  @callback declarations() :: %{
+              optional(:types) => [Argus.Values.type()],
+              optional(:relations) => [
+                %{name: atom(), fields: [{atom(), Argus.Schema.field_type()}]}
+              ]
+            }
+
+  @optional_callbacks candidate?: 1, candidate_instructions?: 1, declarations: 0
 end

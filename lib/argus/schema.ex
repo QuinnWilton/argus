@@ -46,8 +46,14 @@ defmodule Argus.Schema do
     `Argus.InstrId.t()`.
   - `:func_id` — a function ID (`"Mod:func/arity"`), kept as a string.
   - `:label` — a BEAM label number (0 conventionally means "no label").
+  - `{:value, type}` — a value of the union type named (`types/0`,
+    `Argus.Values`): a producer hands the value, a fact file holds its
+    id with the rows of its constructors beside it, and
+    `Argus.Facts.decode/2` reads the value back. To the rules the
+    column is of the type by its name.
   """
-  @type field_type :: :symbol | :number | :int64 | :instr_id | :func_id | :label
+  @type field_type ::
+          :symbol | :number | :int64 | :instr_id | :func_id | :label | {:value, atom()}
   @type field :: {atom(), field_type(), String.t()}
 
   @type relation :: %{
@@ -131,6 +137,16 @@ defmodule Argus.Schema do
 
   @names Enum.map(@all_relations, & &1.name)
 
+  # The union types a column may be declared with (`t:field_type/0`'s
+  # `{:value, type}`), and the relations that have such a column.
+  @types Argus.Schema.Types.types()
+
+  @valued (for %{name: name, fields: fields} <- @all_relations,
+               Enum.any?(fields, &match?({_field, {:value, _type}, _doc}, &1)),
+               into: %{} do
+             {name, Enum.map(fields, fn {field, kind, _doc} -> {field, kind} end)}
+           end)
+
   # Every accessor records the entry it returns (`Argus.Schema.Reads`):
   # a producer's rows are keyed on the entries it read, not on this
   # module's code, and an accessor that returned schema data without
@@ -188,6 +204,22 @@ defmodule Argus.Schema do
   @spec columns(atom()) :: {:ok, [{atom(), field_type()}]} | :error
   def columns(name) when is_atom(name),
     do: Reads.record("columns #{name}", Map.fetch(@columns_by_name, name))
+
+  @doc """
+  The union types a fact relation's column may be declared with
+  (`{:value, type}` in `t:field_type/0`), each as `Argus.Values`
+  declares one, in the order `Argus.Schema.Types` lists them.
+  """
+  @spec types() :: [Argus.Values.type()]
+  def types, do: Reads.record("types", @types)
+
+  @doc """
+  The relations with a column of a union type, each with its columns
+  (`columns/1`'s): the relations whose rows a producer hands values in
+  (`Argus.Values.encode/3`).
+  """
+  @spec valued() :: %{atom() => [{atom(), field_type()}]}
+  def valued, do: Reads.record("valued", @valued)
 
   @doc """
   Renders a layer's declarations as FlowLog text.
@@ -335,6 +367,9 @@ defmodule Argus.Schema do
   defp datalog_type(:number), do: :number
   defp datalog_type(:int64), do: :int64
   defp datalog_type(:label), do: :label
+  # A value's type by its name: FlowLog's text spells no union, and the
+  # generated rule module declares the type (`mix argus.gen.rules`).
+  defp datalog_type({:value, type}), do: type
 
   @doc """
   Returns all relation names.
@@ -371,6 +406,9 @@ defmodule Argus.Schema do
       ["layer_4"] -> layer_4()
       ["names"] -> names()
       ["in_process_only"] -> in_process_only()
+      ["types"] -> types()
+      ["valued"] -> valued()
+      ["types", "Elixir.Argus.Schema.Types"] -> Argus.Schema.Types.types()
       ["fetch", name] -> by_name(read, name, &fetch/1)
       ["columns", name] -> by_name(read, name, &columns/1)
       ["datalog_decls", layer] -> reread_decls(read, layer)

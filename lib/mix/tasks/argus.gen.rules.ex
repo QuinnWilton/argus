@@ -56,14 +56,75 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
   @doc "The source of a layer's rule module, as the schema has it now."
   @spec render(layer()) :: String.t()
   def render(layer) do
-    module = Keyword.fetch!(@targets, layer)
-    types = Schema.types_file()
-
     text = if layer == :types, do: Schema.datalog_types(), else: Schema.datalog_decls(layer)
 
-    # A layer includes the types by their file, which is this module's.
-    include = fn ^types, _line -> Keyword.fetch!(@targets, :types) end
-    Printer.print_string(text, module: module, file: file(module), include: include).source
+    print(text,
+      module: Keyword.fetch!(@targets, layer),
+      types: Keyword.fetch!(@targets, :types),
+      declare: if(layer == :types, do: Schema.types(), else: [])
+    )
+  end
+
+  @doc """
+  FlowLog text of declarations printed as a rule module's source:
+  `render/1`, of any text.
+
+    * `:module` — the module written;
+    * `:file` — the file the module is written to (default `file/1`'s);
+    * `:types` — the module the text's include of the types' file
+      (`Argus.Schema.types_file/0`) names;
+    * `:declare` — union types (`t:Argus.Values.type/0`) the module
+      declares after what the text does. FlowLog's text spells no
+      union, so a column of one is written in the text by the type's
+      name alone, and the type is declared here, in the rules' own
+      words: `type where :: at(site: instr_id) | nowhere()`.
+  """
+  @spec print(String.t(), keyword()) :: String.t()
+  def print(text, opts) do
+    module = Keyword.fetch!(opts, :module)
+    types = Schema.types_file()
+
+    # A layer includes the types by their file, which is the types' module.
+    include = fn ^types, _line -> Keyword.fetch!(opts, :types) end
+    file = Keyword.get_lazy(opts, :file, fn -> file(module) end)
+    source = Printer.print_string(text, module: module, file: file, include: include).source
+
+    case Keyword.get(opts, :declare, []) do
+      [] -> source
+      declared -> declare(source, declared)
+    end
+  end
+
+  # The union types, written before the module's `end`.
+  defp declare(source, types) do
+    {body, ["end", ""]} = source |> String.split("\n") |> Enum.split(-2)
+
+    declarations =
+      Enum.flat_map(types, fn %{name: name, constructors: constructors} = type ->
+        doc = type |> Map.get(:doc, "") |> String.trim()
+        comment = if doc == "", do: [], else: Enum.map(String.split(doc, "\n"), &("# " <> &1))
+        spelled = Enum.map_join(constructors, " | ", &constructor/1)
+        [""] ++ comment ++ ["type #{name} :: #{spelled}"]
+      end)
+
+    (body ++ declarations ++ ["end", ""])
+    |> Enum.join("\n")
+    |> Code.format_string!(
+      locals_without_parens: Herbrand.Rules.locals_without_parens(),
+      line_length: 98
+    )
+    |> IO.iodata_to_binary()
+    |> Kernel.<>("\n")
+  end
+
+  defp constructor(%{name: name, fields: fields}) do
+    spelled =
+      Enum.map_join(fields, ", ", fn
+        {field, {:value, type}} -> "#{field}: #{type}"
+        {field, kind} -> "#{field}: #{kind}"
+      end)
+
+    "#{name}(#{spelled})"
   end
 
   @impl Mix.Task

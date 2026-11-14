@@ -14,7 +14,15 @@ defmodule Argus.Facts do
   arity, non-numeric number, malformed instruction ID) raises — such a row can
   only come from a bug in an emitter or extractor, and surfacing it loudly at
   the decode boundary beats consumers silently dropping it. Relations not in
-  the schema (custom extractor output) pass through undecoded.
+  the schema (custom extractor output) pass through undecoded, unless
+  their extractor declares them (`decode/2`).
+
+  A column of a union type (`{:value, type}`) holds an id in the raw
+  rows, and is decoded to the value it stands for
+  (`t:Argus.Values.value/0`), read from the rows of the type's given
+  relations, which the raw facts hold beside it. A given relation is
+  decoded as any other: its `id` is the value, and its other columns the
+  value's fields.
   """
 
   alias Argus.{InstrId, Schema}
@@ -24,57 +32,100 @@ defmodule Argus.Facts do
 
   @doc """
   Decode a raw facts map (`relation => [[String.t()]]`) into typed rows.
+
+  `extractors` are the extractors whose own relations and types the
+  facts hold (`c:Argus.Extractor.declarations/0`): their relations are
+  decoded as they declare them.
+
+  Raises `ArgumentError` for an id of a union type whose given row the
+  facts do not hold.
   """
-  @spec decode(%{atom() => [[String.t()]]}) :: t()
-  def decode(raw) when is_map(raw) do
+  @spec decode(%{atom() => [[String.t()]]}, [module()]) :: t()
+  def decode(raw, extractors \\ []) when is_map(raw) and is_list(extractors) do
+    {columns, tables} = columns(raw, extractors)
+
     # A module's instruction IDs recur across its relations (an
     # instruction's own row, its defs, its uses, its fall-through), so a
     # pass-local map parses each once and every row naming it shares the
     # struct.
     {decoded, _ids} =
       Enum.map_reduce(raw, %{}, fn {relation, rows}, ids ->
-        {rows, ids} = decode_relation(relation, rows, ids)
+        {rows, ids} = decode_relation(relation, rows, ids, Map.fetch!(columns, relation), tables)
         {{relation, rows}, ids}
       end)
 
     Map.new(decoded)
   end
 
-  defp decode_relation(relation, rows, ids) do
-    case columns(relation) do
-      {:ok, fields} ->
-        width = length(fields)
-        Enum.map_reduce(rows, ids, &decode_row(relation, fields, width, &1, &2))
+  # Each relation's columns, and each union type's values by id.
+  #
+  # A fact relation's columns are the schema's, a relation a stage
+  # derives is decoded as the stage declares it, and an extractor's own
+  # relation as the extractor declares it. Only when a column holds a
+  # value are the types read (the narrowest read of the schema is each
+  # relation's columns), and with them the given relations of their
+  # constructors, which decode as any relation.
+  defp columns(raw, extractors) do
+    declared = if extractors != [], do: Argus.Values.declared(extractors)
 
-      :error ->
-        {rows, ids}
+    columns =
+      Map.new(raw, fn {relation, _rows} ->
+        with :error <- Schema.columns(relation),
+             :error <- Argus.Staged.columns(relation),
+             true <- declared != nil do
+          {relation, Argus.Values.columns(declared, relation)}
+        else
+          {:ok, fields} -> {relation, {:ok, fields}}
+          false -> {relation, :error}
+        end
+      end)
+
+    valued? =
+      Enum.any?(columns, fn
+        {_relation, {:ok, fields}} -> Enum.any?(fields, &match?({_name, {:value, _type}}, &1))
+        {_relation, :error} -> false
+      end)
+
+    if valued? do
+      declared = declared || Argus.Values.declared()
+
+      columns =
+        Map.new(columns, fn
+          {relation, :error} -> {relation, Argus.Values.columns(declared, relation)}
+          known -> known
+        end)
+
+      {columns, Argus.Values.tables(raw, declared)}
+    else
+      {columns, %{}}
     end
   end
 
-  # A fact relation's columns are the schema's, and a relation a stage
-  # derives is decoded as the stage declares it.
-  defp columns(relation) do
-    with :error <- Schema.columns(relation), do: Argus.Staged.columns(relation)
+  defp decode_relation(relation, rows, ids, {:ok, fields}, tables) do
+    width = length(fields)
+    Enum.map_reduce(rows, ids, &decode_row(relation, fields, width, &1, &2, tables))
   end
 
-  defp decode_row(relation, fields, width, row, ids) when length(row) == width do
-    {pairs, ids} = decode_cells(relation, fields, row, ids, [])
+  defp decode_relation(_relation, rows, ids, :error, _tables), do: {rows, ids}
+
+  defp decode_row(relation, fields, width, row, ids, values) when length(row) == width do
+    {pairs, ids} = decode_cells(relation, fields, row, ids, values, [])
     {:maps.from_list(pairs), ids}
   end
 
-  defp decode_row(relation, _fields, width, row, _ids) do
+  defp decode_row(relation, _fields, width, row, _ids, _values) do
     raise ArgumentError,
           "relation #{relation} expects #{width} fields, got row #{inspect(row)}"
   end
 
-  defp decode_cells(_relation, [], [], ids, acc), do: {acc, ids}
+  defp decode_cells(_relation, [], [], ids, _values, acc), do: {acc, ids}
 
-  defp decode_cells(relation, [{name, kind} | fields], [value | row], ids, acc) do
-    {decoded, ids} = decode_value(relation, kind, value, ids)
-    decode_cells(relation, fields, row, ids, [{name, decoded} | acc])
+  defp decode_cells(relation, [{name, kind} | fields], [value | row], ids, values, acc) do
+    {decoded, ids} = decode_value(relation, kind, value, ids, values)
+    decode_cells(relation, fields, row, ids, values, [{name, decoded} | acc])
   end
 
-  defp decode_value(relation, :instr_id, value, ids) do
+  defp decode_value(relation, :instr_id, value, ids, _values) do
     case ids do
       %{^value => id} ->
         {id, ids}
@@ -85,7 +136,11 @@ defmodule Argus.Facts do
     end
   end
 
-  defp decode_value(relation, kind, value, ids), do: {decode_value(relation, kind, value), ids}
+  defp decode_value(_relation, {:value, type}, value, ids, tables),
+    do: {Argus.Values.value(value, type, tables), ids}
+
+  defp decode_value(relation, kind, value, ids, _values),
+    do: {decode_value(relation, kind, value), ids}
 
   defp decode_value(_relation, :symbol, value), do: value
   defp decode_value(_relation, :func_id, value), do: value
