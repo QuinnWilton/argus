@@ -5,28 +5,28 @@
 # `HERBRAND_RECORD_PLANS=1 mix test test/argus/herbrand/plan_pins_test.exs`;
 # do not edit.
 %{
-  "analyses/blocking.dl" => "c26f78cc5d665aaf4a4cf97a7c116923b49a98a2b13e60fac982e51e389b38a9",
-  "analyses/coupling.dl" => "45e76720b4a3e6ff3adf4706c43c70e237b92f517ef390aab4afe26730c0e05c",
-  "analyses/coverage.dl" => "32c811380c6da0c38f4c98ccbf0ace23772dcf4cd111e4a1a36ee68d32ada572",
-  "analyses/effects.dl" => "c87d3db8b8255e9e44a8c1cb42f0330b67f156472c5084d4d4e5d218b4e87e31",
-  "analyses/ets.dl" => "6cb7cdf0f8c2baf3701d8d4a51f87e609815d6415a48ccf65f040d196bd0ae9d",
-  "analyses/exposure.dl" => "8e1cebdf407a78e015bb7288dba0985c812a22353115eef0cf413b74e1dcb5c4",
-  "analyses/failure.dl" => "4c4914983c0951b78d5d28886cfc188acacaccfb57bca9dfea0de945d330d9ba",
-  "analyses/mailbox.dl" => "7c23d7f8c8c6636521a83494879abd5c0391b2b4ac642f4f649fc35db2648514",
-  "analyses/races.dl" => "ab8b031007cc0ff96726d7c06a9e415852164f6883fe9083c3c2a24028e7c5b4",
-  "analyses/shutdown.dl" => "6d96ce11f60425c15f1b1dd22b99ead24c21a36ef3d4be971211378f4914a5cc",
-  "analyses/startup.dl" => "048ab55692d07b83f13f47fdab142784a855bc580f93f78d38bd901d6b229340",
+  "analyses/blocking.dl" => "26b3164238f43285a3584913ce9de48f5281f4f03508cf8c33252c63c38da925",
+  "analyses/coupling.dl" => "c852cd289dac69136a090b7a98ffeec3327a8f735fb7744fd790d5f2f7aceb1d",
+  "analyses/coverage.dl" => "6d8f33746fc22d6f576302be70975e8b26f968b050d174658ff10313dbcf8d1b",
+  "analyses/effects.dl" => "4b9e033b78ca1d48439e3a209cfa216beaa44da1d6c81aa46114cf9a70604680",
+  "analyses/ets.dl" => "7d547a76b574e2f46e2b4121ed87a8ded1a568717141ad5ce47c05537f221a50",
+  "analyses/exposure.dl" => "09f20bcaec4d05d41a62715ec2b4e543c8c2b39d28274123f60e218fbbdc1fc1",
+  "analyses/failure.dl" => "888be561d2a8fa60eb2a50600a9748b01b08c5ca800452bbd59980225d781972",
+  "analyses/mailbox.dl" => "2c4b902d9aa14b07516d4e04bf92d9682a268637f10f502ea8b701ad0874e0b2",
+  "analyses/races.dl" => "6fc03384c826841c63ac401b9495f4505b2492127d94747e332c5c9c541b6b73",
+  "analyses/shutdown.dl" => "d2dd27c4d643e1e341cdc4d2782476ddf26dc1d2600d82431ebe7ede65531e80",
+  "analyses/startup.dl" => "6471b95abec5b91416b9328c2d0ffba46d65a8db42a05ea3b4b995efef13eb7e",
   "analyses/state_machine.dl" =>
     "6bafffcc1282b47d2ea10edd5613d6df430853ed3bd298ec63dae7ad1cd97b1f",
-  "analyses/structure.dl" => "e961463bc926612f1128b518262ccf6fd03abb3730f4e157c1fada13468c08c1",
+  "analyses/structure.dl" => "f309a1f95d86d4a2010a2eb403760621f59e922f507b53194299862f8f193ba2",
   "analyses/unsafe_input.dl" =>
-    "5ab5a6a6bfb98a31e0226cd0c33c3cb7f308e4c7e9797467e4f7999e6d4707ce",
-  "arguments.dl" => "04095e817b53d9c4c86d47ba98c866c6de93600ee6c5bcd1185be5bbb406d658",
-  "points_to.dl" => "e106a7decc342387fd23daad42cc8c7646c638f51649b06da905b60fa5f97327",
+    "cbd482a741ad746c66dc934b1663bf3e2b2ddea0ab144541c44945fc356d4200",
+  "arguments.dl" => "23156e910a498fde1210135b5f3a86646d8c070c05d36bf79de0233cfca711d8",
+  "points_to.dl" => "564068175d79ad5094dcb0a968fa222b639c82bf493735fee4ffe051787b57bd",
   "points_to_field_insensitive.dl" =>
-    "ba1c92d6cb7b9df5355209512c5394fb599ebaf16a7861eca4c3fd718cd3bb86",
-  "points_to_selective.dl" => "46568f623e9e1c7d7258fb075ee8c93ce0490e1709def831278fc18fab110cd9",
+    "837e896805365581fe01c30276c3a1f7930c7d0f6be73d445b644251f7a752dd",
+  "points_to_selective.dl" => "96572db298d17d92ef2251c80368c3caf2a60bf7cc084f960e0fc4ec5b8f0dac",
   "stage0.dl" => "50661e6dc936e7790787d3aa50dc2507f723695ae00e7b0137517acaa5ccd640",
-  "values.dl" => "dc875251dcc9c00de01c369ddfd248ad1aefa47bf008ece2375e4e1fc436ecfe",
-  "values_unknown.dl" => "a05c7dae9027f4adbe203fe4f64fefecfec157b12f576f7c853776f34c005991"
+  "values.dl" => "a214a0ea0e3ebb50f6a06b7829cbc00150cb1a2575117dcdfa13386b6f254eb4",
+  "values_unknown.dl" => "fee455e37adb4cb32353e6e630efc96913fe6527c02d356ac29c8a2df009ef6c"
 }
