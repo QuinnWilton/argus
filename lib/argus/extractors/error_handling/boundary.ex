@@ -240,33 +240,15 @@ defmodule Argus.Extractors.ErrorHandling.Boundary do
   # `log(Level, ...)`, its first argument a log level: the
   # configurable-logger dispatch. An apply of `log` on anything else
   # (`wal.log(entry)`, a write-ahead log's durable append) is work.
-  @log_levels [
-    :emergency,
-    :alert,
-    :critical,
-    :error,
-    :warning,
-    :warn,
-    :notice,
-    :info,
-    :debug
-  ]
+  @log_levels for [level] <- Argus.Tables.rows(Argus.Rules.Clientlib.LogTables)["log_level"],
+                  do: String.to_atom(level)
 
   # The functions of the logging modules that emit a line (and Elixir's
   # Logger macros' expansion), not the ones that configure the logger.
-  @emitting %{
-    logger: [:log, :macro_log | @log_levels],
-    error_logger: [
-      :error_msg,
-      :info_msg,
-      :warning_msg,
-      :error_report,
-      :info_report,
-      :warning_report,
-      :format
-    ],
-    "Elixir.Logger": [:bare_log, :__do_log__]
-  }
+  @emitting Argus.Tables.rows(Argus.Rules.Clientlib.LogTables)["log_emit_function"]
+            |> Enum.group_by(fn [mod, _name] -> Argus.Tables.module(mod) end, fn [_mod, name] ->
+              String.to_atom(name)
+            end)
 
   @doc """
   Whether the region `visited` is straight-line code that builds and
@@ -406,7 +388,7 @@ defmodule Argus.Extractors.ErrorHandling.Boundary do
 
   # The level gate of Elixir's Logger macros: the level the line is
   # logged at, or nil when it is not.
-  @log_gates [{Logger, :__should_log__, 2}]
+  @log_gates Argus.Tables.calls(Argus.Rules.Clientlib.LogTables, "log_gate_api")
 
   defp log_gate?(instr) do
     case Helpers.match_remote_call(instr) do

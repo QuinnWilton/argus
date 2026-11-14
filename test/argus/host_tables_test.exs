@@ -15,7 +15,8 @@ defmodule Argus.HostTablesTest do
     Clientlib.HandleTables,
     Clientlib.TlsTables,
     Clientlib.FileTables,
-    Clientlib.ConfigTables
+    Clientlib.ConfigTables,
+    Clientlib.LogTables
   ]
 
   test "every relation states facts, and no fact twice" do
@@ -108,6 +109,16 @@ defmodule Argus.HostTablesTest do
             Tables.by_call(Clientlib.ConfigTables, "config_read_api") do
         assert default in -1..(arity - 1)//1
       end
+    end
+  end
+
+  describe "logging" do
+    test ":logger emits through log, macro_log and a function for each level" do
+      logs = Tables.rows(Clientlib.LogTables)
+      levels = for [level] <- logs["log_level"], do: level
+      emitters = for [":logger", name] <- logs["log_emit_function"], do: name
+      assert Enum.sort(emitters) == Enum.sort(["log", "macro_log" | levels])
+      assert ["Logger"] in logs["reporter_module"]
     end
   end
 end

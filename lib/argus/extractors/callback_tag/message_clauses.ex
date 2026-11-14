@@ -63,19 +63,8 @@ defmodule Argus.Extractors.CallbackTag.MessageClauses do
 
   # Modules a catch-all may hand the message to without taking it:
   # logging it and printing it. Kernel.inspect/2 is named on its own.
-  @reporters [
-    Logger,
-    :logger,
-    :error_logger,
-    IO,
-    Inspect,
-    Inspect.Algebra,
-    String.Chars,
-    List.Chars,
-    :io,
-    :io_lib,
-    :unicode
-  ]
+  @reporters for [mod] <- Argus.Tables.rows(Argus.Rules.Clientlib.LogTables)["reporter_module"],
+                 do: Argus.Tables.module(mod)
 
   @value_tests [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne]
   @tuple_tests [:is_tuple, :test_arity, :is_tagged_tuple]

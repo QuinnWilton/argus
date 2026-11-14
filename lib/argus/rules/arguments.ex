@@ -114,4 +114,5 @@ defmodule Argus.Rules.Arguments do
   include Argus.Rules.Clientlib.FileTables
   include Argus.Rules.Clientlib.ConfigTables
   include Argus.Rules.Clientlib.MessageTables
+  include Argus.Rules.Clientlib.LogTables
 end

@@ -239,6 +239,10 @@ which a change appeared; older names and APIs may have changed since then.
   own: they are `spawn_api`'s rows that answer a task. `LiveView`'s
   subscriptions did not hold `Registry.register/3`, `:pg2.join/2` or
   `:gen_event.add_handler/3`: `pubsub_uncounted` keeps that.
+- The modules and functions that log or print are facts
+  (`Argus.Rules.Clientlib.LogTables`: `reporter_module`, `log_level`,
+  `log_emit_function`, `log_gate_api`), which `ErrorHandling.Boundary` and
+  `CallbackTag.MessageClauses` read when argus is compiled.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any
