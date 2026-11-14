@@ -147,25 +147,17 @@ defmodule Argus.ApisTest do
     assert unlisted == []
   end
 
-  test "a monitor is one taken with options or without" do
-    for relation <- ~w(monitor_api monitor_options_api), {call, _columns} <- facts(relation) do
+  test "a monitor is one taken with options or without, and both are followed" do
+    for {{mod, name, arity} = call, [target, type]} <- facts("monitor_api") do
       assert Apis.monitor?(call), inspect(call)
+      assert Apis.monitor_target(call) == target
+      assert target < arity and type < arity
+      assert {mod, name} in [{Process, :monitor}, {:erlang, :monitor}]
     end
 
+    assert Apis.monitor_target({Process, :monitor, 2}) == 0
+    assert Apis.monitor_target({:erlang, :monitor, 3}) == 1
     refute Apis.monitor?({Process, :demonitor, 1})
-  end
-
-  test "a monitor taken with options is a monitor_api call with one more argument" do
-    plain =
-      Map.new(facts("monitor_api"), fn {{mod, name, arity}, columns} ->
-        {{mod, name}, {arity, columns}}
-      end)
-
-    for {{mod, name, arity}, columns} <- facts("monitor_options_api") do
-      assert plain[{mod, name}] == {arity - 1, columns}
-      # Not followed: only `monitor_api`'s calls have a target.
-      assert Apis.monitor_target({mod, name, arity}) == nil
-    end
   end
 
   test "an rpc whose result is followed is a row of its table" do

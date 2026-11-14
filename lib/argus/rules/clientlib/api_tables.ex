@@ -563,32 +563,17 @@ defmodule Argus.Rules.Clientlib.ApiTables do
   A call that takes a monitor: the argument naming what is monitored,
   and the one saying what kind of thing that is (`:process`, `:port`,
   `:time_offset`), or -1 where the call monitors a process and nothing
-  else.
+  else. A call handed options (`Process.monitor/2`, `:erlang.monitor/3`)
+  takes them last.
   """
   relation monitor_api(mod: symbol, name: symbol, arity: number, target: number, type: number)
 
-  facts monitor_api: [{"Process", "monitor", 1, 0, -1}, {":erlang", "monitor", 2, 1, 0}]
-
-  @doc """
-  A call that takes a monitor and is handed options: a call of
-  `monitor_api` with one more argument, the same columns.
-
-  These are not rows of `monitor_api`, so a monitor taken with options
-  has no `monitor_call` row and nothing follows what becomes of it. A
-  host walk counts them beside `monitor_api`'s (a LiveView's
-  registrations, `Argus.Apis.monitor?/1`). They are kept apart because
-  moving them into `monitor_api` would report such monitors, which is
-  the owner's to decide.
-  """
-  relation monitor_options_api(
-             mod: symbol,
-             name: symbol,
-             arity: number,
-             target: number,
-             type: number
-           )
-
-  facts monitor_options_api: [{"Process", "monitor", 2, 0, -1}, {":erlang", "monitor", 3, 1, 0}]
+  facts monitor_api: [
+          {"Process", "monitor", 1, 0, -1},
+          {"Process", "monitor", 2, 0, -1},
+          {":erlang", "monitor", 2, 1, 0},
+          {":erlang", "monitor", 3, 1, 0}
+        ]
 
   @doc "A call that links the calling process to the one its first argument names."
   relation link_api(mod: symbol, name: symbol, arity: number)

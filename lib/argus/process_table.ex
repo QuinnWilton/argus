@@ -24,15 +24,28 @@ defmodule Argus.ProcessTable do
 
   @doc """
   The calls that fail in the way `fails` when the process they are
-  handed is `nil` (`nil_target_api`), each a module and a function at
+  handed is `nil` (`nil_target_api`, and for `:none` the calls that
+  take a monitor, `monitor_api`), each a module and a function at
   every arity.
   """
   @spec nil_targets(:error | :exit | :none) :: [{module(), atom()}]
   for fails <- ["error", "exit", "none"] do
     def nil_targets(unquote(String.to_atom(fails))) do
       unquote(
-        for [mod, name, ^fails] <- tables["nil_target_api"],
-            do: {Tables.module(mod), String.to_atom(name)}
+        for(
+          [mod, name, ^fails] <- tables["nil_target_api"],
+          do: {Tables.module(mod), String.to_atom(name)}
+        ) ++
+          if fails == "none" do
+            # A monitor of nothing answers with a :DOWN: the calls that
+            # take one are `monitor_api`'s.
+            Enum.uniq(
+              for [mod, name | _] <- apis["monitor_api"],
+                  do: {Tables.module(mod), String.to_atom(name)}
+            )
+          else
+            []
+          end
       )
     end
   end
@@ -64,7 +77,7 @@ defmodule Argus.ProcessTable do
   @doc """
   The calls that send a process a signal, each with the signal's name
   and the argument naming the process: an `"exit"` (`exit_api`'s calls
-  that name one), a `"monitor"` (`monitor_api`, `monitor_options_api`),
+  that name one), a `"monitor"` (`monitor_api`),
   a `"link"` (`link_api`), an `"unlink"` (`unlink_api`) or a `"stop"`
   (`process_stop_api`).
   """
@@ -80,7 +93,7 @@ defmodule Argus.ProcessTable do
           ) ++
             for(
               [_m, _n, _a, target, _type] = row <-
-                apis["monitor_api"] ++ apis["monitor_options_api"],
+                apis["monitor_api"],
               do: {Tables.call(row), {"monitor", target}}
             ) ++
             for(row <- apis["link_api"], do: {Tables.call(row), {"link", 0}}) ++

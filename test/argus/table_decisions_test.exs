@@ -9,6 +9,7 @@ defmodule Argus.TableDecisionsTest do
 
   alias Argus.Extractors.ErrorHandling
   alias Argus.Extractors.GenStatem
+  alias Argus.Extractors.Monitor
   alias Argus.Instr
   alias Argus.Test.Calls
   alias Argus.Test.Fixtures.TableDecisions, as: Fixture
@@ -99,6 +100,24 @@ defmodule Argus.TableDecisionsTest do
 
       refute Argus.Apis.raw_decoder?({Ash.Helpers, :non_executable_binary_to_term, 2})
       assert Argus.Apis.deserialization_sink?({Ash.Helpers, :non_executable_binary_to_term, 2})
+    end
+  end
+
+  describe "a monitor taken with options" do
+    test "is a monitor call, and the walk follows what becomes of its ref" do
+      {:ok, data} =
+        BeamSpy.BeamFile.disassemble(to_string(:code.which(Fixture.MonitorsWithOptions)))
+
+      calls = Calls.facts(Fixture.MonitorsWithOptions)
+      facts = Monitor.extract(data)
+
+      assert [[watch, _, "dynamic"], [subscribe, _, "dynamic"]] = Enum.sort(calls[:monitor_call])
+      assert Enum.sort(calls[:monitor_type]) == [[watch, "process"], [subscribe, "process"]]
+
+      # The subscriber's ref is dropped; the watched one is kept in the state.
+      assert [[^subscribe, _func]] = facts[:monitor_ref_dropped]
+      assert Enum.all?(facts[:monitor_kept], &(hd(&1) == watch))
+      assert facts[:monitor_kept] != []
     end
   end
 

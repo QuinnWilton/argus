@@ -24,8 +24,9 @@ defmodule Argus.Rules.Clientlib.ProcessTables do
   of a lookup that found no name (`Argus.Extractors.ProcessRegistry`):
   a BIF given it raises (`error`: badarg, and Elixir's `Process`
   functions a FunctionClauseError), a synchronous call exits with
-  `:noproc` (`exit`), a cast drops the message and a monitor answers
-  with a `:DOWN` (`none`). A call is named by its module and function
+  `:noproc` (`exit`), a cast drops the message (`none`). A monitor
+  answers with a `:DOWN` and fails in no way either: the calls that
+  take one are `monitor_api`'s, and are not repeated here. A call is named by its module and function
   at every arity.
 
   The `exit` and `none` rows are a list of the synchronous calls and
@@ -73,9 +74,7 @@ defmodule Argus.Rules.Clientlib.ProcessTables do
           {":gen_server", "cast", "none"},
           {":gen_statem", "cast", "none"},
           {"GenStateMachine", "cast", "none"},
-          {"Agent", "cast", "none"},
-          {":erlang", "monitor", "none"},
-          {"Process", "monitor", "none"}
+          {"Agent", "cast", "none"}
         ]
 
   @doc """

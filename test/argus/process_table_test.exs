@@ -20,8 +20,7 @@ defmodule Argus.ProcessTableTest do
   test "a signal is a row of the table of its kind, with that table's target" do
     signals = ProcessTable.signals()
 
-    for [_m, _n, _a, target, _type] = row <-
-          Tables.rows(ApiTables)["monitor_api"] ++ Tables.rows(ApiTables)["monitor_options_api"] do
+    for [_m, _n, _a, target, _type] = row <- Tables.rows(ApiTables)["monitor_api"] do
       assert signals[Tables.call(row)] == {"monitor", target}
     end
 
@@ -40,7 +39,10 @@ defmodule Argus.ProcessTableTest do
     named = for [mod, name, _fails] <- @tables["nil_target_api"], do: {mod, name}
     assert named == Enum.uniq(named)
     assert {GenServer, :call} in ProcessTable.nil_targets(:exit)
+    # A monitor is named by the table of monitors, not here.
     assert {Process, :monitor} in ProcessTable.nil_targets(:none)
+    assert {:erlang, :monitor} in ProcessTable.nil_targets(:none)
+    refute Enum.any?(@tables["nil_target_api"], &match?([_mod, "monitor", _fails], &1))
     assert {:erlang, :send} in ProcessTable.nil_targets(:error)
   end
 

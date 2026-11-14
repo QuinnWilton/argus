@@ -313,6 +313,12 @@ which a change appeared; older names and APIs may have changed since then.
   that refuses what would run. It was a decoder to `EtfAllocation` alone;
   it has an `unsafe_deserialization` row of safety `validated` now, is a sink
   to `ParamFlow` and a decoder to `TermValidation`, as Plug.Crypto's is.
+- A monitor taken with options (`Process.monitor/2`, `:erlang.monitor/3`) is a
+  monitor: the two calls are rows of `monitor_api`, so each has a
+  `monitor_call` and a `monitor_type` row and the Monitor extractor follows
+  what becomes of its ref. `monitor_options_api` is gone, and
+  `ProcessRegistry` reads the calls that take a monitor from `monitor_api`
+  instead of a list of its own.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

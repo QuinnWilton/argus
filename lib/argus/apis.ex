@@ -210,10 +210,10 @@ defmodule Argus.Apis do
 
   @doc """
   Whether a concrete `{mod, fun, arity}` takes a monitor, with options
-  or without (`monitor_api`, `monitor_options_api`).
+  or without (`monitor_api`).
   """
   @spec monitor?({module(), atom(), arity()}) :: boolean()
-  for row <- table["monitor_api"] ++ table["monitor_options_api"] do
+  for row <- table["monitor_api"] do
     def monitor?(unquote(pattern.(row))), do: true
   end
 

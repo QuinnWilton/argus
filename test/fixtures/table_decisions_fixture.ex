@@ -168,4 +168,34 @@ defmodule Argus.Test.Fixtures.TableDecisions do
     @spec raw(binary()) :: term()
     def raw(bytes), do: :erlang.binary_to_term(bytes)
   end
+
+  defmodule MonitorsWithOptions do
+    @moduledoc """
+    A server that monitors every subscriber with options and keeps
+    nothing, beside one that keeps the ref it is handed: a monitor
+    taken with options is a monitor.
+    """
+
+    use GenServer
+
+    @impl true
+    def init(_opts), do: {:ok, %{refs: %{}}}
+
+    @impl true
+    def handle_call({:subscribe, pid}, _from, state) do
+      Process.monitor(pid, alias: :demonitor)
+      {:reply, :ok, state}
+    end
+
+    def handle_call({:watch, pid}, _from, state) do
+      ref = :erlang.monitor(:process, pid, [{:tag, :watched}])
+      {:reply, :ok, %{state | refs: Map.put(state.refs, ref, pid)}}
+    end
+
+    @impl true
+    def handle_info({:watched, ref, :process, _pid, _reason}, state),
+      do: {:noreply, %{state | refs: Map.delete(state.refs, ref)}}
+
+    def handle_info({:DOWN, _ref, :process, _pid, _reason}, state), do: {:noreply, state}
+  end
 end
