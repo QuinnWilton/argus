@@ -39,8 +39,13 @@ defmodule Argus.Extractors.CodeInjection do
     end
   end
 
-  defp template?({EEx, :eval_string, arity}), do: arity in [1, 2, 3]
-  defp template?({EEx, :compile_string, arity}), do: arity in [1, 2]
+  # The calls that evaluate a template: the rows of `code_execution_api`
+  # that are harmless on a literal source.
+  for [_mod, _name, _arity, "literal_source"] = row <-
+        Argus.Tables.rows(Argus.Rules.Clientlib.ApiTables)["code_execution_api"] do
+    defp template?(unquote(Argus.Tables.call_pattern(row))), do: true
+  end
+
   defp template?(_mfa), do: false
 
   defp emit(facts, site, functions) do

@@ -120,4 +120,5 @@ defmodule Argus.Rules.Arguments do
   include Argus.Rules.Clientlib.SupervisorOptions
   include Argus.Rules.Clientlib.StatemTables
   include Argus.Rules.Clientlib.StoreTables
+  include Argus.Rules.Clientlib.ToolingTables
 end

@@ -21,7 +21,8 @@ defmodule Argus.HostTablesTest do
     Clientlib.CryptoTables,
     Clientlib.SupervisorOptions,
     Clientlib.StatemTables,
-    Clientlib.StoreTables
+    Clientlib.StoreTables,
+    Clientlib.ToolingTables
   ]
 
   test "every relation states facts, and no fact twice" do
@@ -192,6 +193,29 @@ defmodule Argus.HostTablesTest do
 
       refute Argus.Extractors.SharedStore.site?({ConCache, :get, 3})
       refute Argus.Extractors.SharedStore.site?({:ets, :lookup, 2})
+    end
+  end
+
+  describe "tooling" do
+    test "the calls that evaluate a template are EEx's string evaluations" do
+      templates =
+        for {call, ["literal_source"]} <-
+              Tables.by_call(Clientlib.ApiTables, "code_execution_api"),
+            do: call
+
+      assert Enum.sort(templates) == [
+               {EEx, :compile_string, 1},
+               {EEx, :compile_string, 2},
+               {EEx, :eval_string, 1},
+               {EEx, :eval_string, 2},
+               {EEx, :eval_string, 3}
+             ]
+    end
+
+    test "an Ecto schema key names a relation of the schema" do
+      for [_key, relation] <- Tables.rows(Clientlib.ToolingTables)["ecto_schema_key"] do
+        assert {:ok, _columns} = Argus.Schema.columns(String.to_atom(relation))
+      end
     end
   end
 end

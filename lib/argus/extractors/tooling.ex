@@ -47,11 +47,21 @@ defmodule Argus.Extractors.Tooling do
   import Argus.Extractor.Facts, only: [add_fact: 3]
   import Argus.Extractor.Helpers, only: [get_behaviours: 1]
 
-  @build_behaviours [Mix.SCM, Mix.Task, Mix.Task.Compiler]
-  @compiler_hooks [on_definition: 6, __after_compile__: 2, __after_verify__: 1]
-  @module_info [__info__: 1, module_info: 0, module_info: 1]
+  @build_behaviours for [mod] <-
+                          Argus.Tables.rows(Argus.Rules.Clientlib.ToolingTables)[
+                            "build_behaviour"
+                          ],
+                        do: Argus.Tables.module(mod)
+  @compiler_hooks for [name, arity] <-
+                        Argus.Tables.rows(Argus.Rules.Clientlib.ToolingTables)["compiler_hook"],
+                      do: {String.to_atom(name), arity}
+  @module_info for [name, arity] <-
+                     Argus.Tables.rows(Argus.Rules.Clientlib.ToolingTables)["reflection_function"],
+                   do: {String.to_atom(name), arity}
 
-  @nested ~w(lib src apps deps _build)
+  @nested for [name] <-
+                Argus.Tables.rows(Argus.Rules.Clientlib.ToolingTables)["nested_source_dir"],
+              do: name
 
   @impl true
   def relations, do: [:tooling_module]
@@ -102,7 +112,9 @@ defmodule Argus.Extractors.Tooling do
     end)
   end
 
-  @test_helpers [ExUnit.Callbacks, ExUnit.Assertions, ExUnit.Case]
+  @test_helpers for [mod] <-
+                      Argus.Tables.rows(Argus.Rules.Clientlib.ToolingTables)["test_helper_module"],
+                    do: Argus.Tables.module(mod)
 
   # A call into the ExUnit modules a test helper sets tests up or asserts
   # with.

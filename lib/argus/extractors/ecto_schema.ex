@@ -51,7 +51,12 @@ defmodule Argus.Extractors.EctoSchema do
   import Argus.Extractor.Facts, only: [add_fact: 3]
   import Argus.Extractor.Terms, only: [list_elements: 1]
 
-  @keys %{fields: :schema_field, redact_fields: :redacted_field}
+  @keys Map.new(Argus.Tables.rows(Argus.Rules.Clientlib.ToolingTables)["ecto_schema_key"], fn [
+                                                                                                key,
+                                                                                                relation
+                                                                                              ] ->
+          {String.to_atom(key), String.to_atom(relation)}
+        end)
 
   @impl true
   def relations,

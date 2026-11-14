@@ -266,6 +266,13 @@ which a change appeared; older names and APIs may have changed since then.
   take no lock (`mnesia_dirty_context`), the operations of a modeled cache
   (`shared_store_api`, which `SharedStore.site?/1` is generated from) and the
   operations on the process dictionary (`dictionary_api`).
+- What the host knows of build tools and generated code by name is facts
+  (`Argus.Rules.Clientlib.ToolingTables`: `build_behaviour`, `compiler_hook`,
+  `reflection_function`, `test_helper_module`, `nested_source_dir`,
+  `inspect_renderer_api`, `ecto_schema_key`), which `Tooling`,
+  `DerivedInspect` and `EctoSchema` read when argus is compiled.
+  `CodeInjection` reads the calls that evaluate a template from
+  `code_execution_api`, which it named in two clauses.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

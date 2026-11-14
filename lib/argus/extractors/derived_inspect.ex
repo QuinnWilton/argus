@@ -54,9 +54,7 @@ defmodule Argus.Extractors.DerivedInspect do
   # Where the derived inspect/2 hands the kept fields over: Inspect.Map
   # when nothing is filtered, Inspect.Any otherwise; `inspect/4` through
   # Elixir 1.18, `inspect_as_struct/4` from 1.19.
-  @renderers for m <- [Inspect.Any, Inspect.Map],
-                 f <- [:inspect, :inspect_as_struct],
-                 do: {m, f, 4}
+  @renderers Argus.Tables.calls(Argus.Rules.Clientlib.ToolingTables, "inspect_renderer_api")
 
   @impl true
   def relations, do: [:inspect_derived, :inspect_shows]
