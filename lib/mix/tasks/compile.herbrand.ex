@@ -30,9 +30,11 @@ defmodule Mix.Tasks.Compile.Herbrand do
   it cannot edit.
 
   A program's lints (`Herbrand.Lint`, named by `use Herbrand.Program,
-  lints: [...]`) run with its check, and the lints that check the
-  programs together run once the programs have no error
-  (`Herbrand.Program.check_project/1`).
+  lints: [...]`) run with its check. Once the programs have no error
+  they are checked together (`Herbrand.Program.check_project/1`): a
+  relation name that two rule modules declare is an error (`H160`) even
+  where no program includes both, and the lints that check the programs
+  together run.
 
   ## What a run costs
 

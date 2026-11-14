@@ -48,6 +48,49 @@ defmodule Herbrand.CheckProjectTest do
     output out
   end
 
+  # Two modules no program includes together, which declare one name.
+  defmodule Left do
+    use Herbrand.Rules
+
+    include Herbrand.CheckProjectTest.Lib
+
+    relation picked(node: symbol)
+    rule picked(n), do: sources(n)
+    output picked
+
+    component Walk do
+      relation step(from: symbol, to: symbol)
+    end
+  end
+
+  defmodule Right do
+    use Herbrand.Rules
+
+    include Herbrand.CheckProjectTest.Lib
+
+    relation other(node: symbol)
+
+    relation pickeD(node: symbol, depth: number)
+    rule pickeD(n, 0), do: sinks(n)
+    output pickeD
+
+    component Walk do
+      relation step(from: symbol, to: symbol)
+    end
+  end
+
+  defmodule LeftProgram do
+    use Herbrand.Program, entry: Herbrand.CheckProjectTest.Left
+  end
+
+  defmodule RightProgram do
+    use Herbrand.Program, entry: Herbrand.CheckProjectTest.Right
+  end
+
+  defmodule SinksProgram do
+    use Herbrand.Program, entry: Herbrand.CheckProjectTest.Sinks
+  end
+
   defmodule Exported do
     use Herbrand.Rules
 
@@ -132,5 +175,50 @@ defmodule Herbrand.CheckProjectTest do
     assert other in found[Sinks]
     assert found[:broken] == [other]
     assert unreached(found[Sources]) == ~w[loops aside]
+  end
+
+  describe "a relation name two rule modules declare" do
+    alias Herbrand.Diagnostic
+    alias Herbrand.Program
+
+    test "is an error at the later declaration, with the first as a label" do
+      assert [%Diagnostic{severity: :error, code: "H160"} = found] =
+               Program.declared_twice([Right, Left, Lib])
+
+      assert found.message ==
+               "`pickeD` is declared by two rule modules of the project: " <>
+                 "Herbrand.CheckProjectTest.Left and Herbrand.CheckProjectTest.Right"
+
+      assert %Diagnostic.Span{module: Right, token: "pickeD", line: line} = found.span
+
+      assert [%Diagnostic.Label{span: %Diagnostic.Span{module: Left, token: "picked"}}] =
+               found.labels
+
+      source = __ENV__.file |> File.read!() |> String.split("\n")
+      assert Enum.at(source, line - 1) =~ "relation pickeD(node: symbol, depth: number)"
+
+      text = Diagnostic.format(found)
+      assert text =~ "error[H160]"
+      assert text =~ "test/herbrand/check_project_test.exs:#{line}"
+    end
+
+    test "is found by the project's check, where no program links both modules" do
+      assert Program.check(LeftProgram) |> Enum.filter(&Diagnostic.error?/1) == []
+      assert Program.check(RightProgram) |> Enum.filter(&Diagnostic.error?/1) == []
+
+      assert [%Diagnostic{code: "H160"}] =
+               Program.check_project([LeftProgram, RightProgram, SinksProgram])
+
+      assert Program.check_project([LeftProgram, SinksProgram]) == []
+    end
+
+    test "is not a module included twice, a component's member, or a module that is not rules" do
+      assert Program.declared_twice([Lib, Sources, Lib]) == []
+
+      assert Program.declared_twice([Left, Sinks, Sources, String]) |> Enum.map(& &1.span.token) ==
+               ["out"]
+
+      refute Program.declared_twice([Left, Right]) |> Enum.any?(&(&1.span.token == "step"))
+    end
   end
 end

@@ -179,10 +179,16 @@ defmodule Herbrand.LintTest do
 
   describe "the lints of the programs together" do
     test "are each handed, once, the programs that name them and link" do
-      assert [%Diagnostic{code: "T002", message: "clean_program reads"}] =
-               Program.check_project([CleanProgram, ReadsProgram, Unlinted])
+      # The fixtures' modules each declare an `out` of their own, which
+      # the project's check says too (`H160`): this is of the lints.
+      lints = fn programs ->
+        programs |> Program.check_project() |> Enum.reject(&(&1.code == "H160"))
+      end
 
-      assert Program.check_project([Unlinted]) == []
+      assert [%Diagnostic{code: "T002", message: "clean_program reads"}] =
+               lints.([CleanProgram, ReadsProgram, Unlinted])
+
+      assert lints.([Unlinted]) == []
     end
   end
 

@@ -303,7 +303,9 @@ defmodule Herbrand.Program do
   end
 
   @doc """
-  What the lints of a project's programs find in the programs together
+  What a project's programs show only together: a relation name that
+  two of their rule modules declare (`declared_twice/1`), and then what
+  the programs' lints find in the programs together
   (`c:Herbrand.Lint.project/1`): each lint is handed, once, every
   program of `modules` that names it and links. A program that does not
   link is left out, and `check/1` says why it does not.
@@ -318,12 +320,73 @@ defmodule Herbrand.Program do
 
     lints = for {lints, _program} <- programs, lint <- lints, uniq: true, do: lint
 
-    for lint <- lints,
-        Code.ensure_loaded?(lint),
-        function_exported?(lint, :project, 1),
-        named = for({lints, program} <- programs, lint in lints, do: program),
-        diagnostic <- lint.project(named),
-        do: diagnostic
+    rule_modules =
+      for {_lints, %{linked: %Link.Linked{modules: modules}}} <- programs,
+          module <- Map.keys(modules),
+          uniq: true,
+          do: module
+
+    declared_twice(rule_modules) ++
+      for lint <- lints,
+          Code.ensure_loaded?(lint),
+          function_exported?(lint, :project, 1),
+          named = for({lints, program} <- programs, lint in lints, do: program),
+          diagnostic <- lint.project(named),
+          do: diagnostic
+  end
+
+  @doc """
+  A relation name that two of the rule modules declare at their top
+  level, as an error (`H160`) at each declaration after the first, in
+  the order of the modules' names, with the first as a label.
+
+  The linker refuses a name declared twice in one program. Two modules
+  that no program includes together are never linked together, so
+  nothing else sees them give one name two meanings, or two shapes: a
+  reader would have to know which file a rule is in to know what its
+  atoms say, and a module that later includes both would not link. A
+  component's members are its instances' and are not counted; names are
+  compared as relations are referred to, whatever their case.
+  """
+  @spec declared_twice([module()]) :: [Diagnostic.t()]
+  def declared_twice(modules) when is_list(modules) do
+    declared =
+      for module <- Enum.sort(Enum.uniq(modules)),
+          Herbrand.Rules.rules?(module),
+          spans = module.__herbrand__(:spans),
+          {%IR.Relation{name: name}, index} <-
+            Enum.with_index(module.__herbrand__(:ir).statements) do
+        {String.downcase(name),
+         %Diagnostic.Span{
+           file: module.__herbrand__(:file),
+           line: Map.get(spans, [index], 1),
+           module: module,
+           token: name
+         }}
+      end
+
+    for {_key, [first | more]} <- Enum.group_by(declared, &elem(&1, 0), &elem(&1, 1)),
+        more = Enum.reject(more, &(&1.module == first.module)),
+        later <- more do
+      %Diagnostic{
+        severity: :error,
+        code: "H160",
+        message:
+          "`#{later.token}` is declared by two rule modules of the project: " <>
+            "#{inspect(first.module)} and #{inspect(later.module)}",
+        span: later,
+        label: "declared here",
+        labels: [%Diagnostic.Label{span: first, message: "and first declared here"}],
+        notes: [
+          "no program includes both modules, so no link has seen the two together: a name " <>
+            "means one relation across a project, or a rule's atoms depend on the file it is in"
+        ],
+        help:
+          "rename one, or declare the relation once in a module both include " <>
+            "(`shared: true` where one program derives what another reads)"
+      }
+    end
+    |> Enum.sort_by(&{&1.span.file, &1.span.line})
   end
 
   defp lint_program(module, declaration, linked),

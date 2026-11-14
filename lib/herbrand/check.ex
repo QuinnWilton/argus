@@ -100,6 +100,11 @@ defmodule Herbrand.Check do
       (`Herbrand.Check.Types`); `H151` a closed type that is not a
       subtype of `symbol`, or lists no member, a member that is not a
       string, or one twice.
+    * **A project's programs together** — `H160` a relation name two
+      rule modules of a project declare, where no program includes
+      both for the linker to see (`Herbrand.Program.declared_twice/1`,
+      run by `Herbrand.Program.check_project/1` and so by the
+      `:herbrand` compiler).
     * **What an instance gives its members** — `H140` a member the
       instance's component does not declare; `H141` a relation given
       to a member that is not declared; `H142` a member and the

@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- The `:herbrand` compiler reports a relation name that two rule modules of
+  a project declare at their top level (`H160`), at the later declaration
+  with the first as a label, even where no program includes both modules and
+  so no link sees the two together. `Herbrand.Program.check_project/1` runs
+  the check, which is `Herbrand.Program.declared_twice/1` over the rule
+  modules the project's programs are linked from. A component's members are
+  not counted.
 - A rule module can declare a closed type: `type restart ::
   one_of("permanent", "transient", "temporary")`, a subtype of `symbol` that
   lists its members (`Herbrand.IR.TypeDecl`'s `members`). The checker holds
