@@ -192,4 +192,29 @@ defmodule Argus.ApisTest do
     assert Enum.sort(Enum.uniq(for {mod, name, _arity} <- rpcs -- followed, do: {mod, name})) ==
              [{:erpc, :call}, {:erpc, :multicall}, {:erpc, :receive_response}, {:rpc, :nb_yield}]
   end
+
+  test "a call whose reply is followed is a synchronous call of the table" do
+    sync = for {call, _columns} <- facts("sync_call_api"), do: call
+
+    for {call, []} <- facts("reply_call_api") do
+      assert Apis.reply_call?(call), inspect(call)
+      assert call in sync
+    end
+
+    refute Apis.reply_call?({:gen_statem, :call, 2})
+    refute Apis.reply_call?({Agent, :get, 2})
+  end
+
+  test "a guarded call is a synchronous call or an rpc of the tables" do
+    known =
+      for relation <- ~w(sync_call_api rpc_api), {call, _columns} <- facts(relation), do: call
+
+    for {call, []} <- facts("guarded_call_api") do
+      assert Apis.guarded_call?(call), inspect(call)
+      assert call in known
+    end
+
+    refute Apis.guarded_call?({GenStage, :call, 2})
+    refute Apis.guarded_call?({:rpc, :block_call, 4})
+  end
 end

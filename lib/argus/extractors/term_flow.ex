@@ -268,14 +268,6 @@ defmodule Argus.Extractors.TermFlow do
 
   @tail_ops [:call_only, :call_last, :call_ext_only, :call_ext_last]
 
-  # A synchronous call returns what the server's handle_call/3 replies.
-  @replying_calls [
-    {GenServer, :call, 2},
-    {GenServer, :call, 3},
-    {:gen_server, :call, 2},
-    {:gen_server, :call, 3}
-  ]
-
   @impl true
   def relations,
     do: [
@@ -1581,7 +1573,8 @@ defmodule Argus.Extractors.TermFlow do
       Map.has_key?(@field_writes, mfa) ->
         field_write(ctx, instrs, Map.fetch!(@field_writes, mfa), r)
 
-      mfa in @replying_calls ->
+      # A synchronous call returns what the server's handle_call/3 replies.
+      Argus.Apis.reply_call?(mfa) ->
         write(r, {:x, 0}, MapSet.new([{:reply, idx}]))
 
       project?(site) ->

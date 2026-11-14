@@ -146,6 +146,13 @@ which a change appeared; older names and APIs may have changed since then.
   `rpc_api` differ and both are kept: nine calls of `rpc_api` have no
   `rpc_result` row, and `:rpc.multicall/2`, which `rpc` does not have, is a
   row of the new table alone.
+- Two more lists of synchronous calls are facts beside `sync_call_api`:
+  `reply_call_api` (the calls whose result is what `handle_call/3` replies,
+  which `TermFlow` follows) and `guarded_call_api` (the calls recorded under a
+  `try` as `try_call`, which `ErrorHandling` listed), read through
+  `Argus.Apis.reply_call?/1` and `guarded_call?/1`. Every row of either is a
+  row of `sync_call_api` or `rpc_api`; each table's doc says which rows of
+  those are not in it.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

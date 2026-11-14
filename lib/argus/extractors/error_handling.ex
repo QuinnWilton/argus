@@ -1923,23 +1923,6 @@ defmodule Argus.Extractors.ErrorHandling do
 
   defp maybe_bare_rescue(facts, _ctx, _instr), do: facts
 
-  # The calls a try guards that a rule asks about: the ones whose failure
-  # arrives as an exit or an error the handler is expected to classify.
-  @guarded_calls [
-    {GenServer, :call, 2},
-    {GenServer, :call, 3},
-    {:gen_server, :call, 2},
-    {:gen_server, :call, 3},
-    {:gen_statem, :call, 2},
-    {:gen_statem, :call, 3},
-    {GenStateMachine, :call, 2},
-    {GenStateMachine, :call, 3},
-    {:erpc, :call, 4},
-    {:erpc, :call, 5},
-    {:rpc, :call, 4},
-    {:rpc, :call, 5}
-  ]
-
   defp maybe_catch_clauses(facts, ctx, {:try, reg, {:f, handler_label}}) do
     id = InstrId.mint(ctx.func_id, ctx.idx)
     summary = CatchClauses.analyse(ctx.instrs, handler_label)
@@ -2000,18 +1983,20 @@ defmodule Argus.Extractors.ErrorHandling do
       _ -> true
     end)
     |> Enum.reduce(facts, fn {instr, idx}, acc ->
-      case match_remote_call(instr) do
-        {:ok, m, f, a} when {m, f, a} in @guarded_calls ->
-          add_fact(acc, :try_call, [
-            id,
-            ctx.func_id,
-            InstrId.func_id(m, f, a),
-            InstrId.mint(ctx.func_id, idx),
-            handler_end(ctx, handler_label, ctx.idx)
-          ])
-
-        _ ->
-          acc
+      # The calls a try guards that a rule asks about: the ones whose
+      # failure arrives as an exit or an error the handler is expected
+      # to classify (`guarded_call_api`).
+      with {:ok, m, f, a} <- match_remote_call(instr),
+           true <- Argus.Apis.guarded_call?({m, f, a}) do
+        add_fact(acc, :try_call, [
+          id,
+          ctx.func_id,
+          InstrId.func_id(m, f, a),
+          InstrId.mint(ctx.func_id, idx),
+          handler_end(ctx, handler_label, ctx.idx)
+        ])
+      else
+        _ -> acc
       end
     end)
   end

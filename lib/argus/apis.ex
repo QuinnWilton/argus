@@ -229,4 +229,26 @@ defmodule Argus.Apis do
   end
 
   def rpc_result?({_mod, _fun, _arity}), do: false
+
+  @doc """
+  Whether a concrete `{mod, fun, arity}` is a synchronous call that
+  returns what the server's `handle_call/3` replies (`reply_call_api`).
+  """
+  @spec reply_call?({module(), atom(), arity()}) :: boolean()
+  for row <- table["reply_call_api"] do
+    def reply_call?(unquote(pattern.(row))), do: true
+  end
+
+  def reply_call?({_mod, _fun, _arity}), do: false
+
+  @doc """
+  Whether a concrete `{mod, fun, arity}` is a call whose failure a
+  handler around it is expected to classify (`guarded_call_api`).
+  """
+  @spec guarded_call?({module(), atom(), arity()}) :: boolean()
+  for row <- table["guarded_call_api"] do
+    def guarded_call?(unquote(pattern.(row))), do: true
+  end
+
+  def guarded_call?({_mod, _fun, _arity}), do: false
 end
