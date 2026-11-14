@@ -35,7 +35,7 @@ which a change appeared; older names and APIs may have changed since then.
   `Argus.Schema.columns/1` and `Argus.Staged.columns/1` answer the column as
   `{:value, :source}`. In a row of text (a `.facts` file, a program's raw
   output, `Argus.Pipeline.extract/2`'s rows) the column holds the value's id, a
-  decimal number, and the rows the ids stand for are the twelve *given
+  decimal number, and the rows the ids stand for are the *given
   relations* beside it, one for each constructor (`source__param__given(id,
   pos)`, …, `source__self__given(id)`; `Argus.Values.given/1`). Before:
   `["M:f/1", "param", "0"]`. After: `["M:f/1", "4606677714655083480"]` with
@@ -44,6 +44,13 @@ which a change appeared; older names and APIs may have changed since then.
   `Argus.Values.decode/2` as `["M:f/1", {:param, "0"}]`. The old kind strings
   are the constructors' names; `"self"` held the payload `"self"` and
   `{:self}` holds none.
+
+  **Per-module extraction names how values are written.**
+  `Argus.Pipeline.run/3` and `extract/2` hand values without being asked, as
+  the graph does. `extract_module/2`, `extract_data/2` and `extract_prepared/2`
+  never default it: without `values:` (`values: []` for salt 0 at 64 bits) the
+  term-flow producer's step fails, and says so in `extraction_error`, where it
+  wrote rows of text before.
 
   **What to change.** A reader of rows decodes them (`Argus.Facts.decode/2`,
   with the given relations in the map it is handed) and matches the tuple. A
@@ -61,10 +68,10 @@ which a change appeared; older names and APIs may have changed since then.
   source the start writes there, where it named the payload of any kind.
 
   `Argus.Extractors.TermFlow` hands the values; the pipeline writes ids and
-  given rows as it does for any producer that hands one. Fifteen shipped
-  programs hold a `source` and have a sidecar (`points_to.values`, …); the
-  programs that read none (`stage0`, `arguments`, and the analyses `coverage`…
-  see `Argus.Rules.tree/1`) have none. Every program is lowered to take its
+  given rows as it does for any producer that hands one. A shipped program
+  that holds a `source` has a sidecar (`points_to.values`,
+  `analyses/shutdown.values`, …); one that reads none (`stage0`, `arguments`,
+  `analyses/structure`, …) has none. Every program is lowered to take its
   given values as checked, so a program that only passes a source on reads no
   constructor's rows. No finding and no finding's text moves.
 - **Tools show and compare a source as its value.**
@@ -79,7 +86,10 @@ which a change appeared; older names and APIs may have changed since then.
     and `--where source='param("0")'` filters on it; `describe` names the
     type. A bundle's `bundle.json` gains `values` (the valued columns of the
     program's relations) and a field's `value`. A bundle's solve checks its
-    facts' values and refuses a collision as any solve does.
+    facts' values and refuses a collision as any solve does. A bundle holds
+    its program as the one file it ships as, so `source` finds a relation's
+    rules there, and no component: a shipped program's components are
+    instantiated where it is lowered.
   - `mix argus.facts diff` compares a stage's valued relation as its values
     spell (`Argus.Facts.Diff`), and `mix argus.flowlog bench` checks a
     directory's values before it measures a program that takes them as checked.

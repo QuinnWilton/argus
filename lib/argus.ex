@@ -17,8 +17,8 @@ defmodule Argus do
       # Find ETS tables created without heir protection.
       Argus.analyze([MyApp.Cache], :ets)
 
-      # Run custom Datalog rules.
-      Argus.analyze([MyApp.Worker], {:custom, "path/to/rules.dl"})
+      # Run rules of your own, written as a rule module (`Argus.Analysis`).
+      Argus.analyze([MyApp.Worker], {:rules, MyApp.Rules.Unused})
 
       # Run every built-in analysis and get structured findings.
       Argus.run_analyses([MyApp.Supervisor, MyApp.Worker])

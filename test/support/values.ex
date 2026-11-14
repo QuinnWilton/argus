@@ -5,8 +5,10 @@ defmodule Argus.Test.Values do
   (`Argus.ValuesTest`, `Argus.Pipeline.ValuesTest`,
   `Argus.Graph.ValueStagesTest`).
 
-  Nothing argus ships hands a value yet, so the tests bring their own:
-  an extractor (`Extractor`) with relations and types of its own, two
+  argus ships one type and one stage that hands a value on, so the
+  tests bring what the machinery has beyond that as their own (nested
+  types, a stage that reads another's values, a width of one bit): an
+  extractor (`Extractor`) with relations and types of its own, two
   stages (`StageA`, then `StageB`, which reads what `StageA` publishes)
   and a program that reads both (`Reader`).
   """

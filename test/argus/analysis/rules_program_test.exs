@@ -13,6 +13,21 @@ defmodule Argus.Analysis.RulesProgramTest.Exported do
   end
 end
 
+defmodule Argus.Analysis.RulesProgramTest.Unused do
+  @moduledoc "The program `Argus.Analysis`'s documentation shows, as it shows it."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+
+  relation unused_function(func: func_id)
+  output unused_function
+
+  rule unused_function(f) do
+    function_def(func: f, exported: 0)
+    not call_edge(_, f)
+  end
+end
+
 defmodule Argus.Analysis.RulesProgramTest do
   @moduledoc """
   A rule module as a custom program (`{:rules, module}`): written once
@@ -66,6 +81,16 @@ defmodule Argus.Analysis.RulesProgramTest do
     assert Catalog.written(:mailbox) == {:ok, :mailbox}
     assert Catalog.written({:custom, "x.dl"}) == {:ok, {:custom, "x.dl"}}
     assert Catalog.written_each([:mailbox, @rules]) == {:ok, [:mailbox, {:custom, path}]}
+  end
+
+  test "the program the documentation shows runs as shown" do
+    assert {:ok, %{"unused_function" => rows}} =
+             Argus.Analysis.run(@modules, {:rules, __MODULE__.Unused})
+
+    {:ok, facts} = Argus.Pipeline.extract(@modules, extractors: [])
+    private = for [func, _mod, _name, _arity, "0"] <- facts.function_def, do: func
+    # Every answer is a function no module exports.
+    assert Enum.all?(rows, fn [func] -> func in private end)
   end
 
   test "a module that is no rule module is refused by name" do

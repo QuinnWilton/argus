@@ -95,8 +95,11 @@ enters_loop_of.reaches(func, target):
 ```
 
 `describe` identifies `Argus.Extractors.ErrorHandling`, field names and meanings.
-`source` finds `.comp SameProcessReach` in `clientlib/reach.dl` and its
-instantiations in `clientlib/trapping.dl` and `shutdown/trapped_exits.dl`.
+`source` finds the relation's declaration and rules in the bundle's copy of the
+program, `rules/analyses/shutdown.dl`: one file that holds the program whole,
+with each component instantiated where the program is lowered. The reusable
+definition (`SameProcessReach`) is the rule module's,
+`lib/argus/rules/clientlib/reach.ex`.
 `DebugTest` also compares every raw built-in output against the normal graph
 solve, including evidence, and resolves fixture function IDs to source lines.
 

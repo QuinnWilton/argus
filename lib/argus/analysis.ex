@@ -91,10 +91,45 @@ defmodule Argus.Analysis do
 
   The built-ins are the modules of the `:argus_beam` application, so a
   module defined elsewhere is not selectable by name. Solve its program
-  with `run/3` and `{:custom, "path/to/unused.dl"}`, then turn the rows
-  into findings with `Argus.Findings.build(MyApp.Analyses.Unused,
-  results)`. The same `{:custom, path}` runs ad-hoc Datalog rules
-  without defining a module at all.
+  with `run/3`, then turn the rows into findings with
+  `Argus.Findings.build(MyApp.Analyses.Unused, results)`.
+
+  ## A program of your own
+
+  Its program is a rule module (`Herbrand.Rules`) that includes the
+  modules of argus's library it uses, written as argus's own rules are
+  (`docs/design/rule-style.md`), and named to argus as `{:rules,
+  module}`:
+
+      defmodule MyApp.Rules.Unused do
+        use Herbrand.Rules
+
+        include Argus.Rules.Clientlib.Imports
+
+        relation unused_function(func: func_id)
+        output unused_function
+
+        rule unused_function(f) do
+          function_def(func: f, exported: 0)
+          not call_edge(_, f)
+        end
+      end
+
+      Argus.Analysis.run(modules, {:rules, MyApp.Rules.Unused})
+
+  argus links and lowers the module's program whole, as it does its own,
+  and gives it its rows from the facts and from the stages it reads
+  (`Argus.Analysis.Catalog.written/1`). This is the only way to read a
+  relation that holds union values (a `source`: `call_arg_var`,
+  `var_process`), since the type is declared by the modules included.
+
+  `{:custom, "path/to/unused.dl"}` runs FlowLog text. The text is
+  self-contained: argus ships no file for it to `.include`, so it
+  declares each relation it reads (`.decl function_def(func: symbol,
+  ...) mutable` and `.input function_def`, the columns as
+  `Argus.Schema.columns/1` lists them). It cannot read a relation that
+  holds union values, and a solve says so by name (`{:error,
+  {:valued_relation, relation, path}}`).
   """
 
   alias Argus.Analysis.Catalog

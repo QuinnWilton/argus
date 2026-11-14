@@ -89,9 +89,13 @@ functions: points-to, for the objects a variable holds, and the values stage, fo
 the literals. The literature calls the local part *intraprocedural dataflow* or
 *def-use analysis* and its output *function summaries*.
 
-**Variable.** A value value flow names, by a kind and a key (`var_kind`, `var`):
+**Variable, source.** A value value flow names by where it comes from: a
+*source*, a value of the union type `source` (`Argus.Schema.Types`), one
+constructor for each kind with the key it is told by (`{:param, "0"}`,
+`{:self}`). A relation holds it in one column
+([union values](design/union-values.md)):
 
-| Kind | The value |
+| Constructor | The value |
 |---|---|
 | `param` | A parameter, by position. |
 | `result` | What a call to a program function answers, by call site. |
@@ -144,7 +148,7 @@ objects a variable may hold, across functions. Argus's is *inclusion-based*
 
 **Object.** What points-to tracks: a process (by start site, or an *instance* of
 one), an ETS table (by allocation site), or a term holding one of them.
-`var_points_to(func, var_kind, var, object)` says a variable may hold an object;
+`var_points_to(func, source, object)` says a variable may hold an object;
 `field_points_to(term, field, object)` that a term's field may.
 
 **Client-driven pruning** (`holds_object`). Points-to follows only the terms that

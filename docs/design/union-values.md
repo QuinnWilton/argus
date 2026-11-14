@@ -5,9 +5,11 @@ it, through fact files and the stage graph, to the rows a caller reads. The rule
 side (what a union type is, how a rule spells and matches a value, what a lowered
 program looks like) is Herbrand's, in [`docs/herbrand/semantics.md`](../herbrand/semantics.md).
 
-Nothing argus ships holds a value yet: no relation of `Argus.Schema` has a column of
-a union type and no shipped program declares one. This is the machinery the first
-such column lands on.
+The first value argus ships is a `source`: where a value comes from inside one
+function (`param(pos) | result(call) | load(load) | ... | self()`), which the
+term-flow relations of `Argus.Schema.Processes` hold in one column, the
+points-to stage follows, and its published `var_process` and `var_table` hold.
+The machinery below is what it travels on.
 
 ## A type, and a column of it
 
@@ -23,9 +25,10 @@ declared type. A column of a relation is declared `{:value, type}`
 
 `mix argus.gen.rules` declares the schema's types in `Argus.Rules.Types`, in the
 rules' own words (`type where :: at(site: instr_id) | nowhere()`), and a relation's
-column by the type's name. A program of a caller's own declares the same type
-itself; a value's id is computed from the type's and the constructor's names, so
-two declarations under one name must agree, and `Argus.Values.declared/1` refuses
+column by the type's name. A program of a caller's own gets the schema's types
+by including argus's rule modules, and declares a type of its own itself; a
+value's id is computed from the type's and the constructor's names, so two
+declarations under one name must agree, and `Argus.Values.declared/1` refuses
 two that do not.
 
 ## A producer hands the value
@@ -75,24 +78,60 @@ different row once; none is the empty relation. An id is the hash of the value's
 contents, so the rows of every source are rows of one relation, and a value the
 reader builds itself with the same contents has the same id as one it was handed.
 
+A stage that publishes an id writes the rows of the value it stands for out
+with it, whether it built the value or was handed it. So a reader is given what
+it needs by the stages it reads a relation from, and the stages those read in
+their turn need not be asked.
+
 A stage's solve fails on a collision like any solve, so a reader never reads rows
 of one. A program lowered with another salt or width than a stage it reads, or
 that declares a constructor otherwise, fails by name (`{:value_ids, ...}`,
 `{:value_declared, type, stage}`).
 
-Over a facts directory there is no graph to route anything: a chain of programs
-puts each solve's constructor rows with the given rows the directory holds
-(`Argus.FlowLog.Values.hand_on/3`).
-
 A caller reads a solve of such a program as the program was written
 (`Argus.analyze/3`, the `findings` query, `Argus.FlowLog.run/3`): a column of a
-union type holds the value, and the relations the lowering added are not answered.
+union type holds the value, and the relations the lowering added are not
+answered.
+
+## Who answers for two values under one id
+
+A program can be lowered to look for a collision itself or to take the values
+it is given as checked (`given: :checked`, `Herbrand.Pass.Constructors`). The
+shipped programs are lowered checked (`Argus.Rules.tree/1`): each then reads a
+constructor's given rows only where it needs the rows, and one that only passes
+a source from an input to an output reads none. What such a program does not
+look for, the host has answered before it solves:
+
+| Rows | Who holds them to one row for each id |
+|---|---|
+| The facts' given relations, on the graph | The query `values_checked({program, type})`, once for a session: every solve of a program whose plan lists the type (`t:Argus.FlowLog.Values.plan/0`'s `checked`) demands it before it reads a row, whether or not it reads a given relation. |
+| Values a stage builds | The stage's own solve: it holds what it builds apart from every row of that constructor it was given, the facts' among them. |
+| Values two stages each build | Where a program reads both stages (`Argus.Graph.Solve`): neither stage need have been given the other's, so their rows of a constructor are put together and checked there, also for a program that reads neither's. |
+| A facts directory's given relations | `Argus.FlowLog.run/3`, before each solve of a checked program (`Argus.FlowLog.Values.check_dir/2`), so a directory made by hand is held to it as one argus wrote. |
+
+Each answers `{:error, {:value_collision, type, {salt, bits}}}`, as a solve that
+looked does. Two constructors of a type never share an id (an id says its
+constructor), so every check is a constructor's rows at a time.
+
+## A facts directory
+
+`Argus.Analysis.extract_facts/3` writes the given relations of the schema's
+types beside the schema's relations, after the facts' check. A stage's solve
+into a directory hands the rows of the values it publishes on with them: each
+constructor's rows it wrote are put with the given rows the directory holds
+(`Argus.FlowLog.Values.hand_on/3`), from the graph (`Argus.Run`) and where a
+stage is derived over the directory itself (`Argus.Analysis.derive_points_to/2`
+and its siblings). So a program or a reader over the directory finds a row for
+every id a relation of it holds: the points-to stage builds sources no fact
+gives, and `var_process` may hold one.
 
 ## A session's own producers and stages
 
-Nothing argus ships hands a value or publishes one, and the stages are a constant
-of the compiled rules. So that the routing above runs on the graph's own code, a
-session can be extended (`Argus.Graph.extend/2`, `Argus.Graph.Extension`):
+The shipped stages are a constant of the compiled rules, and one type and one
+producer are all that ship. So that the routing above is exercised beyond them
+(a value handed from one stage to the next, two stages that each build one, a
+collision forced at a width of one bit), a session can be extended
+(`Argus.Graph.extend/2`, `Argus.Graph.Extension`):
 
 - `producers:` are extractors run over every module beside argus's own; the
   relations they declare are relations a program may read;
@@ -135,7 +174,8 @@ Each party gets them from one place:
 
 | Party | Where its salt and width come from |
 |---|---|
-| A shipped program | `Argus.Rules.tree/1`'s `values:`, when the tree is written. The shipped tree is written with none: salt 0, 64 bits. |
+| A shipped program | `Argus.Rules.tree/1`'s `values:`, when the tree is written. The shipped tree is written with none: salt 0, 64 bits, its given values taken as checked. |
+| A rule module run as a custom program (`{:rules, module}`) | The same: salt 0, 64 bits, checked (`Argus.Analysis.Catalog.written/1`). |
 | A caller's program | `Argus.FlowLog.write/3`'s `values:`. They are kept in the program's sidecar (`Argus.FlowLog.Values`). |
 | The facts of a session | The `value_ids` input (`Argus.Graph.set_value_ids/2`), unset for salt 0 at 64 bits. Every producer that hands a value writes its ids so, and its rows are kept under a key that names them. |
 | The facts of a direct extraction | `Argus.Pipeline.run/3`'s and `extract/2`'s `values:`. |
@@ -171,36 +211,49 @@ every party at once, and argus does not apply it by itself. What it would take:
    shipped program sets `value_ids` to `{salt + 1, bits}`, writes that tree and runs
    again. The facts' ids move with `value_ids` (the producers that hand values run
    again; no other producer does), and every solve that reads a value runs again.
-4. *A caller's program cannot be retried by argus.* It is text, lowered by its
-   author; its collision stays the error, naming the salt to lower it with next.
+4. *A caller's file cannot be retried by argus.* A program handed as a file
+   (`{:custom, path}`) was lowered by its author; its collision stays the error,
+   naming the salt to lower it with next. A rule module (`{:rules, module}`)
+   is lowered by argus, at salt 0 today.
 
-It is not built because nothing can exercise it yet: step 1 needs a shipped program
-that holds a value, and the programs the tests bring are a caller's (step 4). What
-is built is what soundness needs (a collided solve is never read, a mismatched one
-never run) and the input that a retry would move.
+It is not built: a retry is a frontend's loop over the whole run, and at 64
+bits nothing has needed one. What is built is what soundness needs (a collided
+solve is never read, a mismatched one never run, a checked program never solved
+over unchecked values) and the input that a retry would move.
 
-## What the first shipped value still needs
+## Programs that read a value
 
-Each of these can be reached only from something argus ships, so none is exercised
-and all but the first are not built; the step that types the first column of
-`Argus.Schema` adds them.
+A program reads a relation that holds a value only with the type declared, and
+only lowered whole: which of the type's constructors it reads, and where it
+builds a value, decide its text. So:
 
-- **The base producer's rows hold a value.** `:base` (the emitter and its
-  derivations) writes rows of the schema's relations only, and no test can declare
-  one. Its rows pass through the same `Argus.Values.encode/3` as an extractor's,
-  and its key names `value_ids` as theirs do, but only the path with no type runs
-  today: the first valued column the emitter writes is the first time the base's
-  rows are encoded.
-- **A facts directory's stages.** `Argus.Analysis.extract_facts/3` writes a file
-  for each relation of `Argus.Schema.names/0` and links each shipped stage's
-  published relations. It writes no given relation, and hands no stage's
-  constructor rows on: `Argus.Run`'s `materialize` and
-  `Argus.Analysis.Extraction`'s `publish` are where
-  `Argus.FlowLog.Values.hand_on/3` goes, and the given relations of the schema's
-  types (`Argus.Values.given/1`) are the files to add.
-- **A published relation's columns.** `Argus.Staged.columns/1` names a column of
-  a union type by the type's name alone, which `Argus.Facts.decode/1` does not
-  decode; it is to answer `{:value, type}`, and the facts diff is to read a
-  stage's valued relations as it reads the facts'.
-- **Tools that show facts.** `mix argus.debug` and the explorer's bundle show the
-  id.
+- a shipped program is one file of the tree, its sidecar beside it when it
+  holds a value (`analyses/shutdown.values`); a program that reads no `source`
+  has none;
+- a caller's program is a rule module that includes argus's own
+  (`{:rules, module}`, or `Argus.FlowLog.write/3` for a file), lowered whole as
+  a shipped one is and routed by the graph through its sidecar;
+- `.dl` text declares no union type. Text that reads a valued relation would
+  read ids with no rows to read them by, and is refused by name
+  (`{:valued_relation, relation, path}`, `Argus.Analysis.valued?/1`).
+
+## Showing and reading rows
+
+| Reader | What it does with a column that holds a value |
+|---|---|
+| `Argus.Facts.decode/2` | The value, for a fact relation and for a stage's (`Argus.Staged.columns/1` answers `{:value, type}`), from the given rows in the map it is handed. |
+| `Argus.Values.decode/2` | The value in place, in positional rows. |
+| `mix argus.debug`, the explorer (`Argus.Debug.rows!/3`) | The constructor's term (`param("0")`), read from the given relations among a run's facts and the constructors' rows the run's solve wrote; a bundle records which columns of the program's relations hold one. |
+| `mix argus.facts diff`, `mix argus.flowlog bench --against` | The value spelled by a renaming (above), a stage's relation as a fact relation's. |
+
+## What is not reached yet
+
+- **The base producer's rows hold no value.** `:base` (the emitter and its
+  derivations) writes text only; `Argus.Extractors.TermFlow` is the one shipped
+  producer that hands values. The base's rows pass through the same
+  `Argus.Values.encode/3` as an extractor's, and its key names `value_ids` as
+  theirs do, but only the path with no type has run for it.
+- **A relation the values stage publishes holds none.** One shipped stage hands
+  a value on, so the check of two stages' rows runs only for a session's own.
+- **Lists and records in a fact relation's type** cannot be declared: a type of
+  the schema is a union of scalars and values.
