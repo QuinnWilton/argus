@@ -27,6 +27,19 @@ which a change appeared; older names and APIs may have changed since then.
   type}` otherwise; `t:Argus.FlowLog.Values.declared/0` carries the place).
   `Argus.Values` computes the same ids. `docs/herbrand/semantics.md`,
   "Identity".
+- **Herbrand: a value is built once for each row of the atom that binds it.**
+  Where one positive atom of a rule's body binds every variable of a term the
+  rule's head builds, the constructor's row is derived by a rule of its own
+  from that atom alone, at the atom's level, and the rule that holds the value
+  only computes its id; two rules that build one constructor's values from
+  one atom's rows share the rule. A rule of a recursion then builds nothing
+  inside the recursion, and the constructor's relation stays outside it. The
+  value is built for rows of the atom the rest of the body may not hold, which
+  changes no answer (a constructor's row is read only by the id of a value
+  some row holds) but is another lowered text, more rows in a constructor's
+  output, and a value that can share an id with another. A type with a
+  `limit:`, a list, and a term whose variables only a lattice relation or one
+  with a preference binds are built where their rule derives, as before.
 - Union values can travel from a producer through fact files and the stage
   graph. Nothing argus ships hands one: no relation of `Argus.Schema` has a
   column of a union type, and no fact, row or finding moved. The design is

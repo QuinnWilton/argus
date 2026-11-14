@@ -46,6 +46,90 @@ defmodule Herbrand.Pass.ConstructorsTest.Pairs do
   output one
 end
 
+defmodule Herbrand.Pass.ConstructorsTest.Steps do
+  @moduledoc false
+  use Herbrand.Rules
+
+  type grade :: mark(of: symbol, by: symbol)
+
+  relation edge(x: symbol, y: symbol), mode: :mutable
+  input edge
+  relation first(x: symbol, grade: grade)
+  relation second(x: symbol, grade: grade)
+  relation third(x: symbol, grade: grade)
+  relation seen(x: symbol)
+  relation late(x: symbol)
+
+  # A value of two atoms' variables is built where its rule derives: at
+  # three levels here, a negation between each two.
+  rule first(x, {:mark, x, y}) do
+    edge(x, _)
+    edge(_, y)
+    x < y
+  end
+
+  rule second(x, {:mark, x, y}) do
+    edge(x, _)
+    edge(_, y)
+    not first(x, _)
+  end
+
+  rule seen(x), do: second(_, {:mark, x, _})
+
+  rule third(x, {:mark, x, y}) do
+    edge(x, _)
+    edge(_, y)
+    not seen(x)
+  end
+
+  rule late(x), do: third(x, _)
+
+  output seen
+  output late
+end
+
+defmodule Herbrand.Pass.ConstructorsTest.Reach do
+  @moduledoc false
+  use Herbrand.Rules
+
+  type source :: param(pos: symbol) | result(call: symbol) | pair(call: symbol, pos: symbol)
+
+  relation call(site: symbol, from: symbol, to: symbol), mode: :mutable
+  input call
+  relation entry(func: symbol), mode: :mutable
+  input entry
+  relation reaches(func: symbol, source: source)
+
+  rule reaches(f, {:param, f}), do: entry(f)
+
+  # One atom binds the term's variable, and it is no part of the
+  # recursion.
+  rule reaches(f, {:result, c}) do
+    call(c, f, g)
+    reaches(g, _)
+  end
+
+  # Two atoms bind it: the one inside the recursion and one outside.
+  rule reaches(f, {:param, g}) do
+    reaches(g, {:result, _})
+    call(_, f, g)
+  end
+
+  # No one atom binds both variables.
+  rule reaches(f, {:pair, c, g}) do
+    call(c, f, _)
+    reaches(g, {:param, _})
+  end
+
+  relation results(func: symbol, call: symbol)
+  rule results(f, c), do: reaches(f, {:result, c})
+  relation params(func: symbol, pos: symbol)
+  rule params(f, k), do: reaches(f, {:param, k})
+
+  output results
+  output params
+end
+
 defmodule Herbrand.Pass.ConstructorsTest.Never do
   @moduledoc false
   use Herbrand.Rules
@@ -163,7 +247,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
   end
 
   describe "a term" do
-    test "built in a head is its hash with its constructor's place, and the rule derives its constructor's row beside its own" do
+    test "built in a head is its hash with its constructor's place, and its row is built once for each row of the atom that binds it" do
       text = lowered(Cases.Equal)
 
       assert text =~ ".type shape <: uint64\n"
@@ -172,9 +256,28 @@ defmodule Herbrand.Pass.ConstructorsTest do
       # `circle` is the first of the type's three constructors: two bits
       # say which, and the hash keeps the rest.
       assert rule(text, "made(\"a\"") == """
-             made("a", circle), shape__circle(circle, x) :-
+             made("a", circle) :-
                n(x),
                circle = as((hash("shape.circle", as(x, number)) band 18446744073709551612 bor 0), shape).\
+             """
+
+      # One rule builds the rows, for the two rules that hold a circle
+      # of `n`'s rows.
+      assert rule(text, "shape__circle(") == """
+             shape__circle(id, r) :-
+               n(r),
+               id = as((hash("shape.circle", as(r, number)) band 18446744073709551612 bor 0), shape).\
+             """
+
+      assert length(String.split(text, "\nshape__circle(id, r) :-")) == 2
+    end
+
+    test "built from what no one atom binds is built where the rule derives, its row beside the rule's own" do
+      assert rule(lowered(Chain), "walk(y, via)") == """
+             walk(y, via), path__via(via, y, p) :-
+               walk(x, p),
+               edge(x, y),
+               via = as((hash("path.via", y, as(p, path)) band 18446744073709551614 bor 1), path).\
              """
     end
 
@@ -191,6 +294,71 @@ defmodule Herbrand.Pass.ConstructorsTest do
              """
 
       assert text =~ "\nshape__dot(#{dot}).\n"
+    end
+
+    test "built in a recursion from one atom's variables is built outside it, for each row of the atom" do
+      text = lowered(Herbrand.Pass.ConstructorsTest.Reach)
+
+      # The rule in the recursion computes the id and derives its own
+      # row alone.
+      assert rule(text, "reaches(f, result)") == """
+             reaches(f, result) :-
+               call(c, f, g),
+               reaches(g, _),
+               result = as((hash("source.result", c) band 18446744073709551612 bor 1), source).\
+             """
+
+      # The value's row is built from the atom alone: for every call,
+      # whether or not its callee is reached.
+      assert rule(text, "source__result(") == """
+             source__result(id, call) :-
+               call(call, _, _),
+               id = as((hash("source.result", call) band 18446744073709551612 bor 1), source).\
+             """
+
+      # Of two atoms that bind the variable the one outside the
+      # recursion builds, and the two rules that build a `param` build
+      # it by a rule each: their atoms differ.
+      builders =
+        text
+        |> String.split("\n\n")
+        |> Enum.filter(&String.starts_with?(&1, "source__param(id, pos) :-"))
+        |> Enum.map(&(&1 |> String.split("\n") |> Enum.at(1) |> String.trim()))
+
+      assert Enum.sort(builders) == ["call(_, _, pos),", "entry(pos),"]
+
+      # A term no one atom binds is built where its rule derives.
+      assert rule(text, "reaches(f, pair)") =~ "reaches(f, pair), source__pair(pair, c, g) :-"
+
+      # The answer is the definition's: a value built for a call nothing
+      # reaches is a row no relation's value stands for.
+      program = Link.link!(Herbrand.Pass.ConstructorsTest.Reach)
+
+      inputs = %{
+        "call" => [["c1", "f", "g"], ["c2", "h", "k"], ["c3", "e", "f"]],
+        "entry" => [["g"]]
+      }
+
+      expected = Answers.reference(program, inputs)
+
+      assert {:ok,
+              %{"results" => [["e", "c3"], ["f", "c1"]], "params" => [["e", "f"], ["g", "g"]]}} =
+               expected
+
+      {:ok, lowered, boundary} = Answers.lowered(program)
+      {:ok, given} = Answers.given(inputs, boundary)
+      {:ok, rows} = Answers.reference(lowered, given, check: false)
+      assert Answers.decoded({:ok, rows}, boundary) == expected
+    end
+
+    test "of a type that limits its values, and a list, is built where its rule derives" do
+      # A row is counted where values are counted, so none is built
+      # that the rule does not derive.
+      text = lowered(Bounds.Trail)
+      assert rule(text, ~s|went("n1", |) =~ ~r/went\("n1", \d+\), trail__start\(\d+, "n1"\) :-/
+
+      short = lowered(Short)
+      assert rule(short, "path(b, list)") =~ "path(b, list), names__cons(list, a, seen) :-"
     end
 
     test "taken apart is an atom of its constructor's relation, and one that reads no field a test of the id" do
@@ -256,7 +424,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
 
     test "that is a variable's value by `=` is the term wherever the variable stands" do
       assert rule(lowered(Cases.Built), "twice(") == """
-             twice(x, square, square), shape__square(square, x) :-
+             twice(x, square, square) :-
                n(x),
                square = as((hash("shape.square", as(x, number)) band 18446744073709551612 bor 1), shape).\
              """
@@ -286,22 +454,42 @@ defmodule Herbrand.Pass.ConstructorsTest do
     test "are one for each level that builds, and a rule reads the union up to its own" do
       text = lowered(Cases.Levels)
 
-      for name <-
-            ~w[shape__circle__at0 shape__circle__at1 shape__circle__at2 shape__circle__upto1 shape__circle] do
+      for name <- ~w[shape__circle__at0 shape__circle__at2 shape__circle] do
         assert text =~ ".decl #{name}(id: shape, r: number)\n"
       end
 
-      # Before the negation: only what the level itself built.
-      assert rule(text, "has_circle(") =~ "shape__circle__at0(circle, x)."
-      # After one negation: both levels, and it builds into its own.
-      assert rule(text, "late(") =~ "late(\"b\", circle), shape__circle__at1(circle, x) :-"
-      assert rule(text, "all_circles(") =~ "shape__circle__upto1(circle, x)."
-      # The relation read through a negation holds what its own level could.
-      assert rule(text, "herbrand__where0(") =~ "shape__circle__upto1(circle, x)."
+      # A value is built at the level of the atom that binds it: `seed`'s
+      # and `late`'s circles from `n`'s rows, before any negation, and
+      # `again`'s from `missing`'s, after two.
+      assert rule(text, "shape__circle__at0(") =~ "n(r),"
+      assert rule(text, "shape__circle__at2(") =~ "missing(r),"
 
-      assert rule(text, "shape__circle__upto1(") == """
-             shape__circle__upto1(id, r) :-
+      # Before the second negation a rule reads what was built below it.
+      assert rule(text, "has_circle(") =~ "shape__circle__at0(circle, x)."
+      assert rule(text, "late(") =~ "late(\"b\", circle) :-"
+      assert rule(text, "herbrand__where0(") =~ "shape__circle__at0(circle, x)."
+
+      assert rule(text, "shape__circle(") == """
+             shape__circle(id, r) :-
                shape__circle__at0(id, r).\
+             """
+    end
+
+    test "are joined level by level where three levels build" do
+      text = lowered(Herbrand.Pass.ConstructorsTest.Steps)
+
+      for name <-
+            ~w[grade__mark__at0 grade__mark__at1 grade__mark__at2 grade__mark__upto1 grade__mark] do
+        assert text =~ ".decl #{name}(id: grade, of: symbol, by: symbol)\n"
+      end
+
+      # After one negation: both levels, and it builds into its own.
+      assert rule(text, "second(") =~ "second(x, mark), grade__mark__at1(mark, x, y) :-"
+      assert rule(text, "seen(") =~ "grade__mark__upto1(mark, x, _)."
+
+      assert rule(text, "grade__mark__upto1(") == """
+             grade__mark__upto1(id, of, by) :-
+               grade__mark__at0(id, of, by).\
              """
     end
 
@@ -503,6 +691,11 @@ defmodule Herbrand.Pass.ConstructorsTest do
       # `via` is the second of two constructors: one bit says which.
       assert lowered(Chain, bits: 3) =~
                ~s|as((hash("path.via", y, as(p, path)) band 14 bor 1), path)|
+
+      # A type's only constructor says nothing, and its id is the hash's
+      # low bits.
+      assert lowered(Herbrand.Pass.ConstructorsTest.Steps, bits: 3) =~
+               ~s|as((hash("grade.mark", x, y) band 7), grade)|
     end
   end
 

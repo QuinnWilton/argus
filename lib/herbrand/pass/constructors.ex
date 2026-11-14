@@ -41,12 +41,15 @@ defmodule Herbrand.Pass.Constructors do
   # ## What a term becomes
   #
   #   * **Built**: a term in a head that the body does not spell. Its id is
-  #     the hash of its constructor's tag and fields, and the rule derives
-  #     the constructor's row beside its own, for the term and for every
-  #     term inside it. A term of constants has its id computed here, and
-  #     its row is a fact of the constructor's relation: it is the same
-  #     value whatever the rule binds, so nothing is joined to build it.
-  #     A fact's terms are facts of the constructors' relations too.
+  #     the hash of its constructor's tag and fields, and its
+  #     constructor's row is derived too, for the term and for every
+  #     term inside it: by a rule of its own, once for each row of the
+  #     one body atom that binds the term's variables (`hoist/3`), or,
+  #     where no one atom binds them, by the rule itself, beside its own
+  #     row. A term of constants has its id computed here, and its row
+  #     is a fact of the constructor's relation: it is the same value
+  #     whatever the rule binds, so nothing is joined to build it. A
+  #     fact's terms are facts of the constructors' relations too.
   #   * **Taken apart**: a term as a positive atom's argument, or equal to
   #     a value the rule holds. It is an atom of the constructor's
   #     relation: a join. Every value a relation holds was built by a rule
@@ -389,7 +392,7 @@ defmodule Herbrand.Pass.Constructors do
 
     builders =
       for {_index, made} <- lowered,
-          {:rule, at, %IR.Rule{heads: heads}} <- made,
+          {kind, at, %IR.Rule{heads: heads}} when kind in [:rule, :hoisted] <- made,
           %IR.Atom{relation: {:build, constructor}} <- heads,
           reduce: %{} do
         acc -> Map.update(acc, constructor, [at], &[at | &1])
@@ -510,18 +513,7 @@ defmodule Herbrand.Pass.Constructors do
           into: %{},
           do: {member, at}
 
-    complete? = fn read ->
-      case relations[read] do
-        %IR.Relation{prefer: by} when by != nil ->
-          true
-
-        %IR.Relation{fields: fields} ->
-          Enum.any?(fields, &match?({kind, _} when kind in [:min, :max], &1.type))
-
-        nil ->
-          false
-      end
-    end
+    complete? = fn read -> settles?(relations[read]) end
 
     # Components come dependencies first, so a read's level is known.
     level =
@@ -905,9 +897,11 @@ defmodule Herbrand.Pass.Constructors do
                end)}
           end
 
+        {hoisted, heads} = hoist(Enum.reverse(state.heads), body, state)
+
         lowered = %{
           rule
-          | heads: [%{head | args: args} | Enum.reverse(state.heads)],
+          | heads: [%{head | args: args} | heads],
             body: body ++ joined
         }
 
@@ -916,13 +910,148 @@ defmodule Herbrand.Pass.Constructors do
         rules =
           if state.over?,
             do: held(head.relation, ctx),
-            else: building ++ [{:rule, at, unnamed(lowered)}]
+            else: hoisted ++ building ++ [{:rule, at, unnamed(lowered)}]
 
         {Enum.reverse(state.made) ++
            Enum.reverse(state.facts) ++
            past(body, Enum.reverse(state.bounds), at, state) ++ rules, state.helpers}
     end
   end
+
+  # ---------------------------------------------------------------------------
+  # Values built once for each row of the atom that binds them
+  # ---------------------------------------------------------------------------
+
+  # A rule that builds a value derives the constructor's row beside its
+  # own, once for every derivation. In a recursion that puts the
+  # constructor's relation inside the recursion too: every rule there
+  # that takes such a value apart joins a relation that is still
+  # growing, round after round. Where one positive atom of the body
+  # binds every variable of the term, the value is the same for every
+  # derivation that shares that atom's row, so it is built once for
+  # each row of the atom, by a rule of its own at the atom's level, and
+  # the rule that holds it only computes the id:
+  #
+  #     rule reaches(f, {:result, c}, x) do      source__result(id, call) :-
+  #       call_result(c, f, g)                     call_result(call, _, _),
+  #       returns(g, x)                            id = as(hash("source.result", call) ..., source).
+  #     end
+  #                                              reaches(f, result, x) :-
+  #                                                call_result(c, f, g),
+  #                                                returns(g, x),
+  #                                                result = as(hash("source.result", c) ..., source).
+  #
+  # Of several atoms that bind the term's variables the one at the
+  # lowest level builds it, an atom outside every recursion before one
+  # inside. Two rules that build one constructor's values from one
+  # atom's rows are served by one rule. An atom of a lattice relation,
+  # or of one with a preference, binds nothing for this: its rows are
+  # final only after its recursion, and a value built from them at its
+  # level would be read by rounds that see rows which are not
+  # (`levels/2`, "complete").
+  #
+  # That builds the value for rows of the atom the rest of the body may
+  # not hold. A constructor's relation is a function of its id, read
+  # only by an id some relation's row holds, so a row no relation's
+  # value stands for changes no answer (`docs/herbrand/semantics.md`,
+  # "Identity"). Such a row is counted where values are counted, so a
+  # type with a `limit:` and a list are built where the rule derives,
+  # as before; and it may share an id with another value, which the
+  # solve says as it says any collision.
+  #
+  # The heads that build a value, split: the rules that build one ahead
+  # of the rule, each with its level, and the heads the rule keeps.
+  defp hoist(heads, body, state) do
+    {hoisted, kept} =
+      Enum.reduce(heads, {[], []}, fn head, {hoisted, kept} ->
+        case hoisted(head, body, state) do
+          nil -> {hoisted, [head | kept]}
+          ahead -> {[ahead | hoisted], kept}
+        end
+      end)
+
+    {Enum.reverse(hoisted), Enum.reverse(kept)}
+  end
+
+  defp hoisted(
+         %IR.Atom{relation: {:build, constructor}, args: [id | columns]} = head,
+         body,
+         state
+       ) do
+    names = for %IR.Var{name: name} <- columns, uniq: true, do: name
+
+    plain? =
+      is_struct(id, IR.Var) and names != [] and constructor.name != Schema.cell() and
+        not limited?(constructor, state) and
+        Enum.all?(columns, &(is_struct(&1, IR.Var) or constant?(&1)))
+
+    computed =
+      Enum.find(body, &match?(%IR.Compare{op: :eq, left: ^id, right: %IR.Cast{}}, &1))
+
+    binding =
+      for %IR.Atom{relation: relation, args: args} = atom when is_binary(relation) <- body,
+          not settles?(state.ctx.relations[key(relation)]),
+          bound = for(%IR.Var{name: name} <- args, do: name),
+          names -- bound == [],
+          Enum.all?(args, &(is_struct(&1, IR.Var) or is_struct(&1, IR.Wildcard) or constant?(&1))) do
+        level = Map.get(state.ctx.level, key(relation), 0)
+        {{level, is_map_key(state.ctx.recursive, key(relation))}, atom}
+      end
+
+    with true <- plain? and computed != nil,
+         [_ | _] <- binding do
+      {{level, _recursive?}, atom} = Enum.min_by(binding, &elem(&1, 0))
+
+      # Named by the constructor's columns, so that two rules that
+      # build one value from one atom build it by one rule.
+      renamed =
+        columns
+        |> Enum.zip(Schema.columns(state.ctx.schema, constructor))
+        |> Enum.reduce(%{id.name => "id"}, fn
+          {%IR.Var{name: name}, %{name: column}}, renamed ->
+            Map.put_new(renamed, name, variable(column))
+
+          {_constant, _column}, renamed ->
+            renamed
+        end)
+
+      rename = fn
+        %IR.Var{name: name} = var when is_map_key(renamed, name) ->
+          %{var | name: Map.fetch!(renamed, name)}
+
+        %IR.Var{} ->
+          %IR.Wildcard{}
+
+        other ->
+          other
+      end
+
+      {:hoisted, level,
+       %IR.Rule{
+         heads: [%{head | args: Enum.map(head.args, rename)}],
+         body: [
+           %{atom | args: Enum.map(atom.args, rename)},
+           %{computed | left: rename.(id), right: rename_parts(computed.right, rename)}
+         ]
+       }}
+    else
+      _not -> nil
+    end
+  end
+
+  # Whether a relation's rows are final only once its recursion is
+  # done: a lattice, or one with a preference. A rule that reads one
+  # from outside its recursion is a level later (`levels/2`), and no
+  # value is built from one's rows at its own level.
+  defp settles?(%IR.Relation{prefer: by}) when by != nil, do: true
+
+  defp settles?(%IR.Relation{fields: fields}),
+    do: Enum.any?(fields, &match?({kind, _} when kind in [:min, :max], &1.type))
+
+  defp settles?(nil), do: false
+
+  defp rename_parts(%IR.Var{} = var, rename), do: rename.(var)
+  defp rename_parts(value, rename), do: IR.map_parts(value, &rename_parts(&1, rename))
 
   # A head's argument with each value it computes computed in the body.
   defp computed(%struct{} = simple, state)
@@ -2262,6 +2391,14 @@ defmodule Herbrand.Pass.Constructors do
           {:held, relation} ->
             [{{:built, keeper(relation, plan)}, index}]
 
+          {:hoisted, at, %IR.Rule{heads: [head]} = rule} ->
+            %IR.Atom{relation: {:build, constructor}} = head
+
+            [
+              {{:built, %{rule | heads: [%{head | relation: built(builders, constructor, at)}]}},
+               index}
+            ]
+
           {:rule, at, %IR.Rule{heads: heads, body: body} = rule} ->
             body = Enum.map(body, &named(&1, builders, at))
 
@@ -2309,7 +2446,8 @@ defmodule Herbrand.Pass.Constructors do
         {%IR.TypeDecl{name: name, kind: :subtype, type: :uint64}, index}
       end
 
-    # Two facts that hold one value build it once.
+    # Two facts that hold one value build it once, and two rules that
+    # build one value ahead of a recursion are one rule.
     {main, _built} =
       Enum.flat_map_reduce(main, %{}, fn
         {{:built, fact}, index}, built ->

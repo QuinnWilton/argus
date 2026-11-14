@@ -686,10 +686,16 @@ id. A solve in which two values that a rule or a fact builds or an input
 gives do so answers `collision` and names the type; it answers no rows. The
 reference engine holds values as they are, and never answers `collision`.
 
-To such an engine a term of constants in a rule's head is built whether or not
-the rule's body holds for anything, as a fact's is. A term of constants of a
-type that limits its values is built with its rule's row, as "Bounds" counts
-it.
+Such an engine may build a value that no row of the solve holds, where
+that changes no answer: a constructor's row is read only by the id of a value
+some row holds. FlowLog builds a term of constants in a rule's head whether or
+not the rule's body holds for anything, as a fact's is; and a term whose
+variables one positive atom of the rule's body binds once for each row of
+that atom, whether or not the rest of the body holds for it, so that a rule
+of a recursion builds nothing inside the recursion. Such a value is built
+like any other: it may share an id with another, and the solve then answers
+`collision`. A value of a type that limits its values, and a list, are built
+with their rule's row and no sooner, as "Bounds" counts them.
 
 An id of a union type with several constructors says which constructor its
 value is of: the constructor's place among the type's, as declared, is the
