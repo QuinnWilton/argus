@@ -281,3 +281,60 @@ defmodule Argus.Test.Idioms.PerWitness do
   output wait_at
   output wait_at_by_tiers
 end
+
+defmodule Argus.Test.Idioms.Clauses do
+  @moduledoc """
+  The clause a site is in, where the site is found by a recursion:
+  `site_clause` over the sites a demanded function waits at, and
+  `clause_of` over the calls that lead to a `:global` operation.
+  """
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Otp
+  include Argus.Rules.Clientlib.GlobalReach
+
+  rule site_demand(f), do: function_def(func: f, name: "asks")
+
+  output site_clause
+  output clause_of
+end
+
+defmodule Argus.Test.Idioms.Caught do
+  @moduledoc "The classes a `catch` expression and a total handler cover."
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Exceptions
+
+  output covered_by_catch
+end
+
+defmodule Argus.Test.Idioms.Concurrent do
+  @moduledoc """
+  One instance of `RunsConcurrently`, seeded with the functions named
+  `helper`: the entries that reach a seed, and the requests a server
+  may be asked.
+  """
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.Otp
+  include Argus.Rules.Clientlib.ProcessStatem
+  include Argus.Rules.Clientlib.RequestEntry
+  include Argus.Rules.Clientlib.Concurrency
+
+  instance runs = RunsConcurrently
+  rule runs.seed(f), do: function_def(func: f, name: "helper")
+
+  relation entry_reaches(entry: symbol, func: symbol)
+  rule entry_reaches(e, f), do: runs.entry_reaches(e, f)
+  output entry_reaches
+
+  relation requested(mod: symbol, kind: symbol, tag: symbol)
+  rule requested(m, k, t), do: runs.requested(m, k, t)
+  output requested
+end

@@ -77,8 +77,11 @@ defmodule Argus.Rules.IdiomsTest do
 
       # A wrapper hands its first parameter to a call as the target, and
       # one caller spells each kind of target into it.
+      # `via:Elsewhere` is a target no call or cast site holds: the test
+      # of a spelling does not rest on an input holding it.
       origins =
-        for {target, index} <- Enum.with_index(["Other", "dynamic", ":dynamic", "via:Registry"]) do
+        for {target, index} <-
+              Enum.with_index(["Other", "dynamic", ":dynamic", "via:Registry", "via:Elsewhere"]) do
           [func: "W:w/1", pos: "0", caller: "G:g/0", site: "G:g/0##{index}", value: target]
         end
 
@@ -114,6 +117,88 @@ defmodule Argus.Rules.IdiomsTest do
                ["F:f/0", "F:f/0#0", "Srv", "any"],
                ["G:g/0", "G:g/0#0", "Other", "any"]
              ]
+    end
+  end
+
+  describe "a site's clause, found inside a recursion" do
+    setup do
+      defs =
+        for {func, mod, name, arity} <- [
+              {"F:asks/0", "F", "asks", 0},
+              {"G:init/1", "G", "init", 1}
+            ] do
+          [func: func, mod: mod, name: name, arity: arity, exported: 1]
+        end
+
+      sites =
+        for index <- [1, 2] do
+          [id: "F:asks/0##{index}", caller_func: "F:asks/0", callee_mod: "Srv", timeout_ms: 5000]
+        end
+
+      rows =
+        Idioms.solve(Idioms.Clauses, %{
+          "function_def" => defs,
+          "sync_call_site" => sites,
+          "sync_call" => [[caller_func: "F:asks/0", callee_mod: "Srv"]],
+          "global_operation" => [
+            [id: "G:init/1#1", func: "G:init/1"],
+            [id: "G:init/1#2", func: "G:init/1"]
+          ],
+          "clause_call" => [
+            [id: "F:asks/0#1", func: "F:asks/0", tag: "ping"],
+            [id: "G:init/1#2", func: "G:init/1", tag: "sync"],
+            [id: "G:init/1#2", func: "G:init/1", tag: "again"]
+          ]
+        })
+
+      %{rows: rows}
+    end
+
+    test "is every tag of its clause, and \"any\" only where it is in none", %{rows: rows} do
+      assert rows["site_clause"] == [
+               ["F:asks/0", "F:asks/0#1", "ping"],
+               ["F:asks/0", "F:asks/0#2", "any"]
+             ]
+
+      assert rows["clause_of"] == [
+               ["G:init/1", "G:init/1#1", "any"],
+               ["G:init/1", "G:init/1#2", "again"],
+               ["G:init/1", "G:init/1#2", "sync"]
+             ]
+    end
+  end
+
+  describe "a table of constants read by a rule no project fires" do
+    test "a catch expression covers every exception class" do
+      rows =
+        Idioms.solve(Idioms.Caught, %{
+          "try_covers" => [[id: "F:f/0#1", func: "F:f/0", call: "F:f/0#2", kind: "catch"]]
+        })
+
+      assert rows["covered_by_catch"] ==
+               for(class <- ~w[error exit throw], do: ["F:f/0#2", "F:f/0", "F:f/0#1", class])
+    end
+
+    test "a server nobody asks may be asked anything of each request kind, and an application's start is an entry" do
+      defs =
+        for mod <- ["App", "Lib"], {name, arity} <- [{"start", 2}, {"helper", 0}] do
+          [func: "#{mod}:#{name}/#{arity}", mod: mod, name: name, arity: arity, exported: 1]
+        end
+
+      rows =
+        Idioms.solve(Idioms.Concurrent, %{
+          "function_def" => defs,
+          "implements_behaviour" => [[mod: "App", behaviour: "Application"]],
+          "call_edge" => [
+            [caller: "App:start/2", callee: "App:helper/0"],
+            [caller: "Lib:start/2", callee: "Lib:helper/0"]
+          ],
+          "server_process" => [[process: "server Srv", mod: "Srv"]]
+        })
+
+      # `start/2` of a module that is no application is no entry.
+      assert rows["entry_reaches"] == [["App", "App:helper/0"]]
+      assert rows["requested"] == [["Srv", "call", "*"], ["Srv", "cast", "*"]]
     end
   end
 
