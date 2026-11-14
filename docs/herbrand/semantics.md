@@ -247,7 +247,8 @@ nothing for any other. `demand: asked(x)` on `reaches(x, y)` makes
   a recursion asks for what it reads next. The atom is a positive literal of
   the rule, and the rule is held to "Rules", typed and stratified with it.
   Nothing is asked for unless a rule says so: no rule is made for the demand
-  relation.
+  relation. An inline demand relation is its rules, written into the guard's
+  place as into any atom's.
 - <a id="demand.scope"></a>The demand relation is one of the scope its relation is declared in:
   both at the top level, or both in one component. A component's instances
   each have their own, so a rule of an instance's member, wherever it is
@@ -260,8 +261,8 @@ nothing for any other. `demand: asked(x)` on `reaches(x, y)` makes
   the relation has, as many as the demand relation's and of their kinds of
   value (`H171`). An input is not demanded, since no rule derives its rows; a
   relation does not demand itself; a key column is no lattice's and no
-  witness; the demand relation has no such column and no preference and is
-  not inline; and an instance gives a demanded member no relation (`H172`). A
+  witness; the demand relation has no such column and no preference; and an
+  instance gives a demanded member no relation (`H172`). A
   rule of several heads derives a demanded relation only where every head
   takes the same atom, and a component's rule derives one only where the
   component declares it or an instance it makes does (`H173`).

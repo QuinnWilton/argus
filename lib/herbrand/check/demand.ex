@@ -18,17 +18,20 @@ defmodule Herbrand.Check.Demand do
   #   * `H172` — a relation that cannot be demanded, or cannot be a
   #     demand relation: an input, whose rows no guard holds back; a key
   #     column that is a lattice's or a witness; a demand relation with
-  #     such a column, with a preference, or inline; a relation that
-  #     demands itself; and a demanded member that an instance gives a
-  #     relation;
+  #     such a column or with a preference; a relation that demands
+  #     itself; and a demanded member that an instance gives a relation;
   #   * `H173` — a rule that cannot be read with its guard: one of
   #     several heads that take different guards, and a component's
   #     rule of a demanded relation the component does not declare;
   #   * `H174`, a warning — a rule that writes its relation's guard
-  #     itself.
+  #     itself, beside other literals. A rule whose whole body is the
+  #     guard is how a rule with variables says "every key asked for",
+  #     since a rule has a body, and is no fault.
   #
   # A fact of a demanded relation is no fault: it is the rule whose body
-  # is the guard, and holds where its key is asked for.
+  # is the guard, and holds where its key is asked for. An inline demand
+  # relation is none either: the guard is written into the rule, and the
+  # inline relation's rules into the guard's place.
 
   alias Herbrand.Check.Types
   alias Herbrand.IR
@@ -57,8 +60,6 @@ defmodule Herbrand.Check.Demand do
   """
   @spec check(Program.instantiated(), %{String.t() => map()}, %{String.t() => term()}) :: t()
   def check(flat, relations, inputs) do
-    flat_relations = Map.new(flat.relations, &{&1.key, &1})
-
     declared =
       for %{demand: %{}} = relation <- flat.relations,
           entry = relations[relation.key],
@@ -68,7 +69,7 @@ defmodule Herbrand.Check.Demand do
 
     verdicts =
       for {relation, entry} <- declared do
-        {relation, entry, declaration(relation, entry, relations, flat_relations, inputs)}
+        {relation, entry, declaration(relation, entry, relations, inputs)}
       end
 
     # A relation whose guard the rules were read with.
@@ -112,7 +113,7 @@ defmodule Herbrand.Check.Demand do
   # `:unread` for a declaration the rules were not read with, `:mistyped`
   # for one whose guard is of the wrong types, `:ok` for any other, with
   # the declaration's faults.
-  defp declaration(relation, entry, relations, flat_relations, inputs) do
+  defp declaration(relation, entry, relations, inputs) do
     %{relation: demand, spelled: spelled, columns: columns} = relation.demand
     held = relations[key(demand)]
     names = Enum.map(entry.columns, & &1.name)
@@ -197,7 +198,7 @@ defmodule Herbrand.Check.Demand do
         mistyped = mistyped(relation, entry, held, said)
 
         plain =
-          plain(relation, entry, held, flat_relations[key(demand)], inputs)
+          plain(relation, entry, held, inputs)
           |> Enum.map(&Map.put(&1, :at, {[], last(relation.name)}))
 
         {if(mistyped == [], do: :ok, else: :mistyped), mistyped ++ plain}
@@ -234,7 +235,7 @@ defmodule Herbrand.Check.Demand do
   defp type(tid), do: "`#{Types.name(tid)}`"
 
   # What can be neither side of a demand.
-  defp plain(relation, entry, held, held_flat, inputs) do
+  defp plain(relation, entry, held, inputs) do
     %{spelled: spelled, columns: columns} = relation.demand
     name = last(relation.name)
 
@@ -273,9 +274,6 @@ defmodule Herbrand.Check.Demand do
 
         held.prefer != nil ->
           "has a preference"
-
-        held_flat.inline ->
-          "is inline"
 
         true ->
           nil
@@ -408,6 +406,8 @@ defmodule Herbrand.Check.Demand do
   defp by_hand(rules, guards, sound) do
     for {%IR.Rule{heads: [head | _], body: body}, origin} <- rules,
         %{from: from} <- List.wrap(guards[origin]),
+        # A rule has a body: one that is the guard alone is written so.
+        from > 1,
         {relation, _entry} = Map.fetch!(sound, key(head.relation)),
         %IR.Atom{relation: guard, args: asked} = Enum.at(body, from),
         {%IR.Atom{relation: name, args: ^asked}, index} <-

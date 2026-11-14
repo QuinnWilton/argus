@@ -270,8 +270,10 @@ defmodule Herbrand.Rules do
   A rule that reads a demanded relation at a key nothing asked for
   reads no row, so `not site_request(f, _, _)` holds there. A rule of
   the relation leaves the guard to the declaration (`H174` warns of one
-  that writes it), and may leave a key's variable to it: the guard
-  binds it. `Herbrand.Check` holds a demand to `H170` to `H173`, and
+  that writes it beside other literals), and may leave a key's variable
+  to it: the guard binds it. A rule has a body, so one that holds of
+  every key asked for writes the guard alone (`rule site_request(f,
+  "", "none"), do: site_demand(f)`). `Herbrand.Check` holds a demand to `H170` to `H173`, and
   `Herbrand.Pass.Demand` writes the guards in for an engine.
 
   ## Giving an instance its relations

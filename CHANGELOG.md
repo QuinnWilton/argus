@@ -23,12 +23,12 @@ which a change appeared; older names and APIs may have changed since then.
   that is not declared in the relation's scope; `H171` a key that is not the
   demand relation's (a column the relation does not have, the wrong number,
   another kind of value); `H172` a demanded input, a relation that demands
-  itself, a lattice or witness key, a demand relation with such a column, a
-  preference or `inline: true`, and a demanded member that an instance gives
-  a relation; `H173` a rule that cannot be read with its guard (several
+  itself, a lattice or witness key, a demand relation with such a column or a
+  preference, and a demanded member that an instance gives a relation; `H173` a rule that cannot be read with its guard (several
   heads that take different guards, a component's rule of a relation the
   component does not declare); and the warning `H174`, a rule that writes
-  its relation's guard itself. A rule module's own checks leave a key's
+  its relation's guard itself beside other literals. A demand relation may be
+  inline. A rule module's own checks leave a key's
   variable to the guard: a head variable that only a key column names is
   neither unbound nor used once. `Herbrand.Program.instantiate/1` answers
   two more things: each relation's `demand`, and `unguarded`.

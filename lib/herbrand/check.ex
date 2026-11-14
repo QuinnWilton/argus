@@ -107,8 +107,8 @@ defmodule Herbrand.Check do
       relation has, or a column of another kind of value; `H172` a
       demanded relation that is an input, demands itself or keys a
       lattice or witness column, a demand relation that has such a
-      column, a preference or is inline, and a demanded member that an
-      instance gives a relation; `H173` a rule that cannot be read
+      column or a preference, and a demanded member that an instance
+      gives a relation; `H173` a rule that cannot be read
       with its guard: one of several heads that take different
       guards, and a component's rule of a demanded relation its
       component does not declare. A rule or a fact of a demanded
@@ -174,7 +174,7 @@ defmodule Herbrand.Check do
     * `H052` — a rule that derives an input relation, which FlowLog
       accepts, unless the rule says it means to (`extends_input: true`);
     * `H174` — a rule of a demanded relation that writes the
-      relation's guard itself;
+      relation's guard itself, beside other literals;
     * `H110` — a rule of a recursion that builds a union value or a
       list around one the recursion gave it, of types that bound
       neither a list's length (`max:`) nor their values (`limit:`): a

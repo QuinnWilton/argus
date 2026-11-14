@@ -616,14 +616,6 @@ defmodule Herbrand.Pass.DemandTest do
      rule o(x), do: n(x)
      rule out(x), do: o(x)
      """, 13, "the demand relation `first` has a preference", "a relation of rows"},
-    {"an inline demand relation", "H172",
-     """
-     relation short(x: symbol), inline: true
-     rule short(x), do: n(x)
-     relation o(x: symbol), demand: short(x)
-     rule o(x), do: n(x)
-     rule out(x), do: o(x)
-     """, 13, "the demand relation `short` is inline", "a relation of rows"},
     {"a demanded member that an instance gives a relation", "H172",
      """
      component C do
@@ -683,6 +675,29 @@ defmodule Herbrand.Pass.DemandTest do
       inputs = %{"n" => [["a"]], "size" => [["a", 1], ["b", 2]]}
       assert Answers.reference(linked.program, inputs) == {:ok, %{"out" => [["a"]]}}
       assert lowered_answer(linked.program, inputs) == {:ok, %{"out" => [["a"]]}}
+    end
+
+    test "takes an inline demand relation, and a rule that is its guard alone" do
+      {linked, _sources} =
+        module(
+          "InlineDemand",
+          @prelude <>
+            """
+            relation either(x: symbol), inline: true
+            rule either(x), do: asked(x)
+            rule either(x), do: size(x, 2)
+            relation o(x: symbol, how: symbol), demand: either(x)
+            rule o(x, "size"), do: size(x, _)
+            rule o(x, "all"), do: either(x)
+            rule out(x <> how), do: o(x, how)
+            """
+        )
+
+      assert Check.check(linked) == []
+      inputs = %{"n" => [["a"]], "size" => [["a", 1], ["b", 2], ["c", 3]]}
+      expected = {:ok, %{"out" => [["aall"], ["asize"], ["ball"], ["bsize"]]}}
+      assert Answers.reference(linked.program, inputs) == expected
+      assert lowered_answer(linked.program, inputs) == expected
     end
 
     test "warns of a rule that writes its relation's guard itself" do
