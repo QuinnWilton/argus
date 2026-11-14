@@ -36,7 +36,7 @@ defmodule Argus.Sites do
   defstruct [:fetch]
 
   @typedoc "A way to look instructions up: a module's table, a program's, or the spelling."
-  @opaque t :: %__MODULE__{fetch: (String.t() -> {:ok, InstrId.t()} | :error)}
+  @type t :: %__MODULE__{fetch: (String.t() -> {:ok, InstrId.t()} | :error)}
 
   @typedoc """
   One module's table: a row for each function (its ID, its module and
