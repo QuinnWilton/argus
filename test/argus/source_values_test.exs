@@ -94,8 +94,25 @@ defmodule Argus.SourceValuesTest do
       {:ok, extracted} =
         Argus.Pipeline.extract(modules(), extractors: Argus.Graph.Extraction.extractors())
 
+      # The directory is one analysis's: it holds the facts that
+      # analysis's programs read. A type none of those relations holds
+      # (a `some_func`, which the shared-store and term-validation
+      # extractors hand and shutdown reads no relation of) has no given
+      # row there, though a run of every extractor gives some.
+      held =
+        for {relation, columns} <- Argus.Schema.valued(),
+            path = Path.join(dir, "#{relation}.facts"),
+            File.exists?(path) and File.read!(path) != "",
+            {_column, {:value, type}} <- columns,
+            uniq: true,
+            do: type
+
+      assert :source in held and :some_func not in held
+
       handed =
-        for relation <- given(), into: %{} do
+        for %{name: relation, type: type} <- Argus.Values.given(Argus.Schema.types()),
+            type in held,
+            into: %{} do
           in_dir = MapSet.new(read(dir, relation))
           facts = MapSet.new(Map.get(extracted, relation, []))
           # Every row the facts give is there.
