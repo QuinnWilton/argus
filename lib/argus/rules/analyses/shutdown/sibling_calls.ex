@@ -75,7 +75,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   (`fun_site`); use function-wide catches only when no such site exists. Spawned funs
   are outside terminate's exception scope. Funs enter without a tracked reason.
   """
-  relation stop_path(terminate: func_id, func: symbol, pos: number, first: where)
+  relation stop_path(terminate: func_id, func: func_id, pos: number, first: where)
 
   rule stop_path(terminate: t, func: t, pos: 0, first: {:nowhere}), do: is_terminate(func: t)
 
@@ -86,7 +86,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   @doc "Calls one or more from terminate, at the fewest calls."
   relation stop_step(
              terminate: func_id,
-             func: symbol,
+             func: func_id,
              pos: number,
              first: where,
              depth: min(number)
@@ -141,7 +141,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   unguarded, and same-process. Without such a call, require no function-wide exit
   handler.
   """
-  relation stop_fun_edge(func: func_id, pos: number, callee: symbol)
+  relation stop_fun_edge(func: func_id, pos: number, callee: func_id)
 
   rule stop_fun_edge(f, pos, g) do
     stop_path(func: f, pos: pos)
@@ -569,7 +569,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   rule closure_in_terminate(t, via) do
     teardown_touches_sibling(phase: "terminate", via: via, handler: t)
     function_def(func: t, mod: m, name: n, arity: a)
-    contains(m <> ":-" <> n <> "/" <> to_string(a) <> "-fun-", via)
+    via = {:mfa, m, vn, _}
+    contains("-" <> n <> "/" <> to_string(a) <> "-fun-", vn)
   end
 
   @doc """

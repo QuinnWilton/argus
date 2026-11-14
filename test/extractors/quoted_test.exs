@@ -1,6 +1,8 @@
 defmodule Argus.Extractors.QuotedTest do
   use ExUnit.Case, async: true
 
+  alias Argus.Test.Facts, as: TestFacts
+
   alias Argus.Extractors.Quoted
   alias Argus.Test.Fixtures.ApiSurface.Router
 
@@ -8,6 +10,7 @@ defmodule Argus.Extractors.QuotedTest do
 
   setup_all do
     {:ok, facts} = Argus.Pipeline.extract([Router], extractors: [Quoted])
+    facts = TestFacts.decode(facts)
     %{rows: Map.get(facts, :quoted_call, [])}
   end
 
@@ -34,6 +37,8 @@ defmodule Argus.Extractors.QuotedTest do
 
     {:ok, facts} =
       Argus.Pipeline.extract([Argus.Test.Fixtures.ApiSurface.QuoteShapes], extractors: [Quoted])
+
+    facts = TestFacts.decode(facts)
 
     assert Map.get(facts, :quoted_call, []) == [
              ["#{shapes}:MACRO-in_fn/2", shapes, "__hook__", "-1", "function"]

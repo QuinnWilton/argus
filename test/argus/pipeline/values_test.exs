@@ -22,6 +22,30 @@ defmodule Argus.Pipeline.ValuesTest do
     end
   end
 
+  # What the extractor hands, worked out from the directory's own
+  # rows with each function read back as its ID.
+  defp expected(raw), do: World.expected(Argus.Test.Facts.decode(raw))
+
+  # The reference engine holds a function as the value
+  # `mfa(mod, name, arity)`, and the host as its ID: rows handed to the
+  # one, and its answer as the other reads it.
+  defp to_reference(inputs) do
+    Map.new(inputs, fn {name, rows} ->
+      {name, for([func | rest] <- rows, do: [Argus.Values.function(func) | rest])}
+    end)
+  end
+
+  defp from_reference(answer) do
+    Map.new(answer, fn {name, rows} -> {name, for(row <- rows, do: Enum.map(row, &id/1))} end)
+  end
+
+  defp id({:mfa, _mod, _name, _arity} = function), do: Argus.Values.function_id(function)
+
+  defp id(value) when is_tuple(value),
+    do: value |> Tuple.to_list() |> Enum.map(&id/1) |> List.to_tuple()
+
+  defp id(text), do: text
+
   defp values(decoded, relation, fields),
     do: decoded |> Map.fetch!(relation) |> Enum.map(&for(f <- fields, do: Map.fetch!(&1, f)))
 
@@ -30,7 +54,7 @@ defmodule Argus.Pipeline.ValuesTest do
     assert {:ok, ^dir} = Argus.Pipeline.run(World.modules(), dir, extractors: [Extractor])
 
     raw = raw(dir)
-    expected = World.expected(raw)
+    expected = expected(raw)
     assert expected["value_call"] != [] and expected["value_idle"] != []
 
     # A value's column holds a number, and nothing else changed shape.
@@ -90,7 +114,7 @@ defmodule Argus.Pipeline.ValuesTest do
              |> Enum.sort()
   end
 
-  test "the schema's types are read where values are asked for, and not otherwise" do
+  test "the schema's types are read by every producer, asked for or not" do
     beam = World.modules() |> hd() |> :code.which() |> List.to_string()
     producers = [:base, Argus.Extractors.ETS, Extractor]
 
@@ -100,9 +124,10 @@ defmodule Argus.Pipeline.ValuesTest do
     # An extractor that declares types of its own reads them either way.
     assert "types" in plain.reads[Extractor] and "types" in asked.reads[Extractor]
 
-    # Every other producer reads them only when the run hands values:
-    # its rows are then held to the declared types.
-    refute "types" in plain.reads[:base] or "types" in plain.reads[Argus.Extractors.ETS]
+    # So does every other producer: each hands a function, which is a
+    # value, and its rows are held to the declared types whether or not
+    # the run says how ids are made.
+    assert "types" in plain.reads[:base] and "types" in plain.reads[Argus.Extractors.ETS]
     assert "types" in asked.reads[:base] and "types" in asked.reads[Argus.Extractors.ETS]
 
     assert plain.facts == asked.facts
@@ -115,7 +140,9 @@ defmodule Argus.Pipeline.ValuesTest do
       @behaviour Argus.Extractor
       def relations, do: [:value_call]
       def declarations, do: Extractor.declarations()
-      def extract(%{module: module}), do: %{value_call: [[inspect(module), "not a value"]]}
+
+      def extract(%{module: module}),
+        do: %{value_call: [[inspect(module) <> ":f/0", "not a value"]]}
     end
 
     {:ok, _} = Argus.Pipeline.run(World.modules(), dir, extractors: [Wrong])
@@ -138,7 +165,8 @@ defmodule Argus.Pipeline.ValuesTest do
 
     assert {:ok, answer} = Argus.Analysis.run_rules(facts, {:custom, path})
 
-    {:ok, expected} = World.solve(Direct, World.expected(raw(facts)))
+    {:ok, expected} = World.solve(Direct, to_reference(expected(raw(facts))))
+    expected = from_reference(expected)
     for {_name, rows} <- expected, do: assert(rows != [])
 
     assert Map.new(answer, fn {name, rows} -> {name, Enum.sort(rows)} end) ==
@@ -160,7 +188,7 @@ defmodule Argus.Pipeline.ValuesTest do
        %{tmp_dir: dir} do
     facts = Path.join(dir, "facts")
     {:ok, _} = Argus.Pipeline.run(World.modules(), facts, extractors: [Extractor])
-    inputs = World.expected(raw(facts))
+    inputs = to_reference(expected(raw(facts)))
 
     # Each stage solved aside, its published relations moved in and its
     # constructors' rows put with the given rows the directory holds.
@@ -196,7 +224,9 @@ defmodule Argus.Pipeline.ValuesTest do
     assert {:ok, answer} = Argus.Analysis.run_rules(facts, {:custom, reader})
 
     assert Map.new(answer, fn {name, rows} -> {name, Enum.sort(rows)} end) ==
-             Map.new(World.reference(inputs), fn {name, rows} -> {name, Enum.sort(rows)} end)
+             Map.new(from_reference(World.reference(inputs)), fn {name, rows} ->
+               {name, Enum.sort(rows)}
+             end)
   end
 
   @tag :flowlog
@@ -212,15 +242,21 @@ defmodule Argus.Pipeline.ValuesTest do
     end
 
     # At full width the directory's values are apart, and the program,
-    # which reads no constructor's rows, answers as it is written.
+    # which takes no value apart, answers as it is written.
     facts = Path.join(dir, "facts")
     {:ok, _} = Argus.Pipeline.run(World.modules(), facts, extractors: [Extractor])
     wide = checked.("wide", [])
     {:ok, plan} = Plan.read(wide)
-    assert plan.given == %{}
+    # Its output holds functions, which are values: the rows of the
+    # function's constructor are read to answer them, and no other's.
+    assert plan.given == %{
+             "func_id__mfa__given" => {"func_id", "mfa", [:symbol, :symbol, :int32]}
+           }
+
     assert Plan.check_dir(plan, facts) == :ok
     assert {:ok, answer} = Argus.FlowLog.run(facts, wide)
-    {:ok, expected} = World.solve(World.Joined, World.expected(raw(facts)))
+    {:ok, expected} = World.solve(World.Joined, to_reference(expected(raw(facts))))
+    expected = from_reference(expected)
     assert Enum.sort(answer["same_target"]) == Enum.sort(expected["same_target"])
 
     # At one bit every `at` target shares its id. The solve would join

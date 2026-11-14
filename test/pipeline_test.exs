@@ -17,6 +17,7 @@ defmodule Argus.PipelineTest do
 
     test "marks call instructions that sit behind a branch as conditional" do
       {:ok, facts} = Argus.Pipeline.extract([Argus.Test.Fixtures.ConditionalInitServer])
+      facts = Argus.Test.Facts.decode(facts)
 
       conditional = facts[:conditional_call] |> List.flatten() |> MapSet.new()
 

@@ -7,6 +7,7 @@ defmodule Argus.Extractor.ParamFlowReturnsTest do
 
   setup_all do
     {:ok, facts} = Argus.Pipeline.extract([Returns], extractors: [ParamFlow])
+    facts = Argus.Test.Facts.decode(facts)
     %{facts: facts}
   end
 

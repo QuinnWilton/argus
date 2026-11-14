@@ -26,11 +26,12 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
     kind != "server"
   end
 
-  relation runs_elsewhere(func: func_id, callee: symbol)
+  relation runs_elsewhere(func: func_id, callee: func_id)
 
   rule runs_elsewhere(f, g) do
-    process_start(func: f, kind: kind, runs: g)
+    process_start(func: f, kind: kind, runs: runs)
     kind != "server"
+    function_of_text(runs, g)
     not call_instr(func: f, callee: g)
     not calls_fun(f)
   end
@@ -92,15 +93,15 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   end
 
   facts fun_sink: [
-          {":telemetry:attach/4", "keep"},
-          {":telemetry:attach_many/4", "keep"},
-          {":persistent_term:put/2", "keep"},
-          {"Process:put/2", "keep"},
-          {":erlang:put/2", "keep"},
-          {"Application:put_env/3", "keep"},
-          {"Application:put_env/4", "keep"},
-          {":application:set_env/3", "keep"},
-          {":application:set_env/4", "keep"}
+          {{:mfa, ":telemetry", "attach", 4}, "keep"},
+          {{:mfa, ":telemetry", "attach_many", 4}, "keep"},
+          {{:mfa, ":persistent_term", "put", 2}, "keep"},
+          {{:mfa, "Process", "put", 2}, "keep"},
+          {{:mfa, ":erlang", "put", 2}, "keep"},
+          {{:mfa, "Application", "put_env", 3}, "keep"},
+          {{:mfa, "Application", "put_env", 4}, "keep"},
+          {{:mfa, ":application", "set_env", 3}, "keep"},
+          {{:mfa, ":application", "set_env", 4}, "keep"}
         ]
 
   @doc "func hands g to a call that may run it on func's stack."
@@ -193,7 +194,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   `func` runs `callee` on its own stack: a call, closure or fun-reference edge that
   does not leave the process (runs_elsewhere).
   """
-  relation own_stack_edge(func: symbol, callee: symbol), inline: true
+  relation own_stack_edge(func: func_id, callee: func_id), inline: true
 
   rule own_stack_edge(f, g) do
     call_edge(f, g)
@@ -201,7 +202,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   end
 
   @doc "A call-graph edge between two functions of one module."
-  relation same_module_edge(func: symbol, callee: symbol), inline: true
+  relation same_module_edge(func: func_id, callee: func_id), inline: true
 
   rule same_module_edge(f, g) do
     call_edge(f, g)
@@ -214,7 +215,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   hands to tasks, spawns or registrars, whose receives and monitors belong to other
   execution contexts.
   """
-  relation same_module_own_stack_edge(func: symbol, callee: symbol), inline: true
+  relation same_module_own_stack_edge(func: func_id, callee: func_id), inline: true
 
   rule same_module_own_stack_edge(f, g) do
     own_stack_edge(f, g)

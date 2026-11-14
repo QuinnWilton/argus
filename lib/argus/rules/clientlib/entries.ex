@@ -68,7 +68,7 @@ defmodule Argus.Rules.Clientlib.Entries do
              witness: func_id
            )
 
-  instance init_window = Forward
+  instance init_window = ForwardFromFunction
 
   rule init_window.edge(f, g) do
     call_edge(f, g)

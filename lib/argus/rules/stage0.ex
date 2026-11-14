@@ -80,13 +80,13 @@ defmodule Argus.Rules.Stage0 do
   rule unconditional_call_edge(caller, callee) do
     remote_call(id: id, caller: caller, mod: mod, func: func, arity: arity)
     not conditional_call(id)
-    callee = mod <> ":" <> func <> "/" <> to_string(arity)
+    callee = {:mfa, mod, func, arity}
   end
 
   rule unconditional_call_edge(caller, callee) do
     bif_call(id: id, caller: caller, mod: mod, func: func, arity: arity)
     not conditional_call(id)
-    callee = mod <> ":" <> func <> "/" <> to_string(arity)
+    callee = {:mfa, mod, func, arity}
   end
 
   rule unconditional_call_edge(caller, target) do
@@ -150,7 +150,7 @@ defmodule Argus.Rules.Stage0 do
   rule fun_handed_to(f, g, callee) do
     fun_handed(id: id, caller: f, callee: g)
     remote_call(id: id, caller: f, mod: mod, func: func, arity: arity)
-    callee = mod <> ":" <> func <> "/" <> to_string(arity)
+    callee = {:mfa, mod, func, arity}
   end
 
   rule fun_handed_to(f, g, callee) do
@@ -164,4 +164,27 @@ defmodule Argus.Rules.Stage0 do
   rule fun_built(f, g), do: closure_def(f, g)
 
   output fun_built, file: "fun_built.facts"
+
+  # function_of_text.
+  include Argus.Rules.Clientlib.Functions
+
+  @doc "A function the bytecode's facts name."
+  relation named_function(func: func_id), inline: true
+
+  rule named_function(f), do: function_def(func: f)
+  rule named_function({:mfa, m, n, a}), do: remote_call(mod: m, func: n, arity: a)
+  rule named_function({:mfa, m, n, a}), do: bif_call(mod: m, func: n, arity: a)
+  rule named_function({:mfa, m, n, a}), do: spawn_call(mod: m, func: n, arity: a)
+  rule named_function(f), do: local_call(target: f)
+  rule named_function(f), do: fun_ref(callee: f)
+  rule named_function(f), do: fun_handed(callee: f)
+  rule named_function(f), do: closure_def(closure_func: f)
+  rule named_function(f), do: resolved_apply(target: f)
+
+  rule function_of_text(text, f) do
+    named_function(f)
+    func_text(f, text)
+  end
+
+  output function_of_text, file: "function_of_text.facts"
 end

@@ -697,7 +697,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
          id: i,
          func: f,
          mod: mod,
-         callee: as(mod <> ":" <> name <> "/" <> to_string(cells), func_id)
+         callee: {:mfa, mod, name, cells}
        ) do
     rpc_site(id: i, func: f, target: "mfa", mod_arg: p)
     arg_term(id: i, pos: p, kind: "atom", value: mod)

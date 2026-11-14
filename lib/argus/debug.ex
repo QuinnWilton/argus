@@ -444,6 +444,15 @@ defmodule Argus.Debug do
             type = Atom.to_string(type)
             %{"name" => Atom.to_string(name), "type" => type, "value" => type, "doc" => doc}
 
+          # A function's column holds a value's id too, shown as the function's ID.
+          {name, :func_id, doc} ->
+            %{
+              "name" => Atom.to_string(name),
+              "type" => "func_id",
+              "value" => "func_id",
+              "doc" => doc
+            }
+
           {name, type, doc} ->
             %{"name" => Atom.to_string(name), "type" => Atom.to_string(type), "doc" => doc}
         end)
@@ -512,7 +521,11 @@ defmodule Argus.Debug do
   end
 
   defp spelled(id, type, tables) do
-    Argus.Values.spell(Argus.Values.value(id, String.to_existing_atom(type), tables))
+    case Argus.Values.value(id, String.to_existing_atom(type), tables) do
+      # A function is shown as its ID.
+      text when is_binary(text) -> text
+      value -> Argus.Values.spell(value)
+    end
   rescue
     # An id no row here stands for, or a type this argus does not declare.
     ArgumentError -> id

@@ -889,6 +889,7 @@ defmodule Argus.Pipeline.EmitTest do
 
     test "every call fact's caller is the function its instruction belongs to" do
       {:ok, facts} = Argus.Pipeline.extract([:lists, :maps, :gen_server])
+      facts = Argus.Test.Facts.decode(facts)
 
       checked =
         for relation <- @caller_bearing,

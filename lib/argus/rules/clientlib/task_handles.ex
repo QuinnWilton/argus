@@ -147,7 +147,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
     not element_fun(id: id, caller: f, fun: g)
   end
 
-  relation called_in_program(func: symbol)
+  relation called_in_program(func: func_id)
 
   rule called_in_program(g) do
     call_edge(f, g)

@@ -12,14 +12,15 @@ defmodule Argus.Rules.Types do
 
   use Herbrand.Rules
 
-  # A function's ID: "Mod:func/arity".
-  type func_id :: subtype(symbol)
-
   # An instruction's ID: "Mod:func/arity#idx".
   type instr_id :: subtype(symbol)
 
   # A BEAM label's number within its function; 0 conventionally means none.
   type label :: subtype(number)
+
+  # A function, defined in the program or only called by it: its module as
+  # `inspect/1` spells it (`Demo`, `:lists`), its name and its arity.
+  type func_id :: mfa(mod: symbol, name: symbol, arity: number)
 
   # Where a value comes from, as seen inside one function: its own parameter, the
   # result of a call it makes, the reply to a call it sends, a field it loads, a

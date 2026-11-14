@@ -66,7 +66,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule outside_start(g) do
     call_result_var(callee: g)
     not function_def(func: g)
-    match(".*:start_link/[0-9]+", g)
+    g = {:mfa, _, "start_link", _}
   end
 
   @doc """
@@ -75,7 +75,10 @@ defmodule Argus.Rules.Clientlib.Processes do
   """
   relation outside_object(callee: func_id, object: symbol)
 
-  rule outside_object(g, "outside " <> g), do: outside_start(g)
+  rule outside_object(g, "outside " <> text) do
+    outside_start(g)
+    func_text(g, text)
+  end
 
   rule start_term(o, o), do: outside_object(object: o)
 
@@ -129,8 +132,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule instance(p, b) do
     supervisor_child(supervisor: s, position: pos, child_mod: m)
     supervised_process(p, s, pos)
-    fresh_return(start_mfa, x)
-    start_mfa = m <> ":start_link/1"
+    fresh_return({:mfa, m, "start_link", 1}, x)
     fresh_base(x, b)
   end
 
@@ -173,7 +175,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   relation field_points_to(term: symbol, field: symbol, object: symbol)
 
   @doc "A source, as seen from inside `func`, may point to `x`."
-  relation var_points_to(func: symbol, source: source, object: symbol)
+  relation var_points_to(func: func_id, source: source, object: symbol)
 
   @doc """
   The names each function reads, so the rules resolving them are bound by
@@ -991,7 +993,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # Seed same-process dictionary reachability from reads and writes whose keys have a
   # corresponding write or read elsewhere.
-  instance dict_stack = Backward, edge: own_stack_edge
+  instance dict_stack = BackwardToFunction, edge: own_stack_edge
 
   rule dict_stack.seed(f, f) do
     reads_dictionary(f, k)
@@ -1032,7 +1034,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   along its own stack. Exclude spawned, stored, or deferred fun execution. Traverse
   only paths leading to a self() use.
   """
-  relation self_pid(func: symbol, process: symbol)
+  relation self_pid(func: func_id, process: symbol)
 
   rule self_pid(f, p) do
     process_entry(m, f)
@@ -1041,7 +1043,8 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   rule self_pid(f, p) do
     instance(p, b)
-    process_start(process: b, kind: "spawn", runs: f)
+    process_start(process: b, kind: "spawn", runs: runs)
+    function_of_text(runs, f)
   end
 
   rule self_pid(g, p) do
@@ -1054,7 +1057,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   Call edges that execute on the caller's stack. Exclude closure creation and function
   arguments started elsewhere.
   """
-  relation same_process_call(caller: func_id, callee: symbol)
+  relation same_process_call(caller: func_id, callee: func_id)
 
   rule same_process_call(f, g) do
     call_edge(f, g)

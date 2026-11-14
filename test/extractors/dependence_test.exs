@@ -1,6 +1,8 @@
 defmodule Argus.Extractors.DependenceTest do
   use ExUnit.Case, async: true
 
+  alias Argus.Test.Facts, as: TestFacts
+
   alias Argus.Extractor.CallSites
   alias Argus.Extractors.Dependence
   alias Argus.Extractors.ETS
@@ -27,6 +29,7 @@ defmodule Argus.Extractors.DependenceTest do
 
   setup_all do
     {:ok, facts} = Argus.Pipeline.extract(@modules, extractors: [Dependence])
+    facts = TestFacts.decode(facts)
     %{facts: facts}
   end
 
@@ -189,6 +192,8 @@ defmodule Argus.Extractors.DependenceTest do
       {:ok, facts} =
         Argus.Pipeline.extract([:races_pinned_delete, C.CacheRefill], extractors: [Dependence])
 
+      facts = TestFacts.decode(facts)
+
       %{keyed: facts}
     end
 
@@ -228,6 +233,8 @@ defmodule Argus.Extractors.DependenceTest do
           [Argus.Test.Fixtures.AtomCallerInput, Argus.Test.Fixtures.AtomSources],
           extractors: [Dependence]
         )
+
+      facts = TestFacts.decode(facts)
 
       %{
         sinks:

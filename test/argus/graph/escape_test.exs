@@ -48,11 +48,17 @@ defmodule Argus.Graph.EscapeTest do
 
     assert incremental == Graph.fresh(paths, analyses)
 
-    {:ok, %{outputs: %{"call_edge.facts" => digest}}} =
+    {:ok, %{outputs: %{"call_edge.facts" => digest} = outputs, values: %{files: files}}} =
       Argus.Graph.Solve.stage(db, {:test, :stage0})
 
     {:ok, rows} = Argus.FlowLog.Solve.rows(db.blob, "call_edge.facts", digest)
-    names = List.flatten(rows)
+
+    # The stage answers a function as the id of its value, and the
+    # value's row beside it: the names are read from those.
+    file = Map.fetch!(files, "func_id__mfa")
+    {:ok, functions} = Argus.FlowLog.Solve.rows(db.blob, file, Map.fetch!(outputs, file))
+    named = Map.new(functions, fn [id, _mod, name, _arity] -> {id, name} end)
+    names = rows |> List.flatten() |> Enum.map(&Map.fetch!(named, &1))
 
     assert Enum.any?(names, &String.contains?(&1, "tab\there"))
   end

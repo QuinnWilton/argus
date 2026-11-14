@@ -34,13 +34,13 @@ defmodule Argus.Rules.Clientlib.CallArguments do
   rule callee_site(
          id: i,
          caller: f,
-         callee: as(mod <> ":" <> name <> "/" <> to_string(arity), func_id),
+         callee: {:mfa, mod, name, arity},
          arity: arity
        ) do
     remote_call(id: i, caller: f, mod: mod, func: name, arity: arity)
   end
 
-  rule callee_site(id: i, caller: f, callee: as(target, func_id), arity: arity) do
+  rule callee_site(id: i, caller: f, callee: target, arity: arity) do
     local_call(id: i, caller: f, target: target, arity: arity)
   end
 
@@ -131,7 +131,7 @@ defmodule Argus.Rules.Clientlib.CallArguments do
          callee: g,
          pos: p,
          mod: mod,
-         target: as(mod <> ":" <> name <> "/" <> to_string(cells), func_id)
+         target: {:mfa, mod, name, cells}
        ) do
     outside_runtime_site(i, f, g)
     arg_term(id: i, pos: p, kind: "atom", value: mod)

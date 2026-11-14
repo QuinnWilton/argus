@@ -4,7 +4,7 @@ defmodule Argus.Analysis.RulesProgramTest.Exported do
 
   include Argus.Rules.Clientlib.Imports
 
-  relation exported_caller(func: func_id, callee: symbol)
+  relation exported_caller(func: func_id, callee: func_id)
   output exported_caller
 
   rule exported_caller(f, g) do

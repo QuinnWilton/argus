@@ -125,7 +125,16 @@ defmodule Argus.Graph.FrontendSpecsTest do
     assert installed_about_callee(spec_return(db)) == []
   end
 
-  defp spec_return(db), do: Argus.Graph.Relations.rows(db, :test, :spec_return)
+  # The relation's rows as the graph holds them, each function read
+  # back from its id to its ID.
+  defp spec_return(db) do
+    rows = &Argus.Graph.Relations.rows(db, :test, &1)
+
+    Argus.Test.Facts.decode(%{
+      spec_return: rows.(:spec_return),
+      func_id__mfa__given: rows.(:func_id__mfa__given)
+    }).spec_return
+  end
 
   # Out of the VM whether or not it has old code: `:code.purge/1` answers
   # false for a module with none, and a `&&` after it would leave the

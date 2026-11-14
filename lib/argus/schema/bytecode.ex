@@ -165,7 +165,7 @@ defmodule Argus.Schema.Bytecode do
         fields: [
           {:id, :instr_id, "instruction ID"},
           {:caller, :func_id, "containing function ID"},
-          {:target, :symbol, "target label or MFA string"},
+          {:target, :func_id, "the function called"},
           {:arity, :number, "call arity"}
         ],
         doc: "Call to a local (same-module) function by label or MFA."

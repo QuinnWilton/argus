@@ -303,7 +303,7 @@ defmodule Argus.Test.Values do
   end
 
   defmodule MintA do
-    @moduledoc "Builds `coin(\"a\")`, which shares its one-bit id with `coin(\"b\")`."
+    @moduledoc false
     use Herbrand.Rules
 
     include Argus.Test.Values.Mint
@@ -311,11 +311,11 @@ defmodule Argus.Test.Values do
     relation minted_a(coin: mint)
     output minted_a, file: "minted_a.facts"
 
-    rule minted_a({:coin, "a"}), do: function_def(func: _)
+    rule minted_a({:coin, "a"}), do: block_flow(from: _)
   end
 
   defmodule MintB do
-    @moduledoc "Builds `coin(\"b\")`, and reads nothing of `MintA`."
+    @moduledoc false
     use Herbrand.Rules
 
     include Argus.Test.Values.Mint
@@ -323,7 +323,7 @@ defmodule Argus.Test.Values do
     relation minted_b(coin: mint)
     output minted_b, file: "minted_b.facts"
 
-    rule minted_b({:coin, "b"}), do: function_def(func: _)
+    rule minted_b({:coin, "b"}), do: block_flow(from: _)
   end
 
   defmodule MintReader do
@@ -376,7 +376,7 @@ defmodule Argus.Test.Values do
     include Argus.Rules.Types
 
     relation value_call(
-               caller: func_id,
+               caller: symbol,
                kind: symbol,
                site: symbol,
                callee: symbol,
@@ -389,7 +389,7 @@ defmodule Argus.Test.Values do
     input value_call
 
     relation value_idle(
-               func: func_id,
+               func: symbol,
                kind: symbol,
                site: symbol,
                callee: symbol,
@@ -401,13 +401,13 @@ defmodule Argus.Test.Values do
 
     input value_idle
 
-    relation callee_of(caller: func_id, callee: symbol, mod: symbol, name: symbol, arity: symbol)
+    relation callee_of(caller: symbol, callee: symbol, mod: symbol, name: symbol, arity: symbol)
     output callee_of
-    relation idle(func: func_id)
+    relation idle(func: symbol)
     output idle
 
     relation whole(
-               caller: func_id,
+               caller: symbol,
                kind: symbol,
                site: symbol,
                callee: symbol,
@@ -419,7 +419,7 @@ defmodule Argus.Test.Values do
     output whole
 
     relation wrapped(
-               caller: func_id,
+               caller: symbol,
                hop: symbol,
                callee: symbol,
                mod: symbol,

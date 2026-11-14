@@ -27,13 +27,27 @@ defmodule Argus.Tables do
     module.__herbrand__(:ir).statements
     |> Enum.flat_map(fn
       %Herbrand.IR.Fact{relation: relation, args: args} ->
-        [{relation, Enum.map(args, & &1.value)}]
+        [{relation, Enum.map(args, &column/1)}]
 
       _other ->
         []
     end)
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
+
+  # A function a fact names (`{:mfa, mod, name, arity}`) is read as its
+  # ID, the text host code holds a function as (`Argus.InstrId`).
+  defp column(%Herbrand.IR.Construct{
+         constructor: "mfa",
+         args: [
+           %Herbrand.IR.Str{value: mod},
+           %Herbrand.IR.Str{value: name},
+           %Herbrand.IR.Int{value: arity}
+         ]
+       }),
+       do: Argus.InstrId.func_id(mod, name, arity)
+
+  defp column(%{value: value}), do: value
 
   @doc """
   The module a table names, read back from how `inspect/1` spells it and

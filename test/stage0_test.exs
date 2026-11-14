@@ -28,6 +28,20 @@ defmodule Argus.Stage0Test do
   # can never cut off on an edit.
   @volatile_cfg_relations ~w(branch jump next label_at select_branch closure_def local_call bif_call)
 
+  # A relation's rows as its file in a facts directory holds them.
+  defp rows(facts_dir, relation),
+    do: facts_dir |> Path.join("#{relation}.facts") |> File.read!() |> Argus.Tsv.decode()
+
+  # The rows read back by field name: a file names a function by its id,
+  # and the functions' given rows say which function each id is.
+  defp decoded(facts_dir, relation) do
+    given = :func_id__mfa__given
+
+    %{relation => rows(facts_dir, relation), given => rows(facts_dir, given)}
+    |> Argus.Facts.decode()
+    |> Map.fetch!(relation)
+  end
+
   describe "derive_stage0/2" do
     test "a fun held by a function is an edge the call graph follows", %{tmp_dir: tmp_dir} do
       [{_mod, beam}] =
@@ -45,12 +59,7 @@ defmodule Argus.Stage0Test do
       {:ok, _} = Pipeline.run([path], facts_dir)
       assert :ok = Analysis.derive_stage0(facts_dir)
 
-      edges =
-        facts_dir
-        |> Path.join("call_edge.facts")
-        |> File.read!()
-        |> String.split("\n", trim: true)
-        |> MapSet.new(&(&1 |> String.split("\t") |> List.to_tuple()))
+      edges = MapSet.new(decoded(facts_dir, :call_edge), &{&1.caller, &1.callee})
 
       mod = "Argus.Stage0Test.Refs"
       assert {"#{mod}:parse/1", "URI:parse/1"} in edges
@@ -58,9 +67,10 @@ defmodule Argus.Stage0Test do
       # Stored as a callback, not run: Keyword.get hands the default back.
       refute {"#{mod}:stored/1", "URI:decode/1"} in edges
 
-      refs = facts_dir |> Path.join("fun_ref.facts") |> File.read!()
+      refs = decoded(facts_dir, :fun_ref)
+      assert refs != []
       # both/1 calls URI.encode/1 itself: the call gives the edge.
-      refute refs =~ "#{mod}:both/1"
+      refute Enum.any?(refs, &(&1.caller == "#{mod}:both/1"))
     end
 
     test "an apply whose target resolved is an edge", %{tmp_dir: tmp_dir} do
@@ -70,16 +80,16 @@ defmodule Argus.Stage0Test do
       # The compiler folds every apply it can read into a direct call, so
       # the row is written by hand: what remains resolves only through
       # values the compiler did not track.
-      File.write!(
-        Path.join(facts_dir, "resolved_apply.facts"),
-        "Dispatch:run/1#7\tDispatch:run/1\tHandler:handle/1\n",
-        [:append]
-      )
+      Argus.Test.Facts.write!(facts_dir, %{
+        resolved_apply:
+          rows(facts_dir, :resolved_apply) ++
+            [["Dispatch:run/1#7", "Dispatch:run/1", "Handler:handle/1"]]
+      })
 
       assert :ok = Analysis.derive_stage0(facts_dir)
 
-      assert facts_dir |> Path.join("call_edge.facts") |> File.read!() =~
-               "Dispatch:run/1\tHandler:handle/1"
+      edges = decoded(facts_dir, :call_edge)
+      assert %{caller: "Dispatch:run/1", callee: "Handler:handle/1"} in edges
     end
 
     test "writes call_edge.facts into the facts directory", %{tmp_dir: tmp_dir} do
@@ -175,9 +185,10 @@ defmodule Argus.Stage0Test do
       # And the spread is real: startup reads a lot, while exposure is down
       # to the few relations it actually needs (eleven facts and two priors,
       # lineless_schema and the tooling words every analysis reads among
-      # them — call_edge too, since a module the product calls is no tooling).
+      # them — call_edge too, since a module the product calls is no tooling —
+      # and the functions' given rows, which say what the ids in them name).
       assert {_, exposure_relations} = Enum.find(sets, &(elem(&1, 0) == :exposure))
-      assert length(exposure_relations) <= 13
+      assert length(exposure_relations) <= 14
 
       {_, supervision_relations} = Enum.find(sets, &(elem(&1, 0) == :startup))
       assert length(supervision_relations) > 8

@@ -13,7 +13,9 @@ The second is a `where`: the instruction a row points at or none (`at(site) |
 nowhere() | somewhere()`), which `supervisor_site` holds and an analysis's
 output holds where its row may have no instruction to point at; a finding
 builder is handed the value and matches its constructor
-(`Argus.Findings.Anchor`). The machinery below is what they travel on.
+(`Argus.Findings.Anchor`). The third is in nearly every relation: a function,
+`mfa(mod, name, arity)` ("A function" below). The machinery below is what
+they travel on.
 
 ## A type, and a column of it
 
@@ -34,6 +36,43 @@ by including argus's rule modules, and declares a type of its own itself; a
 value's id is computed from the type's and the constructor's names, so two
 declarations under one name must agree, and `Argus.Values.declared/1` refuses
 two that do not.
+
+## A function
+
+A function is the value `mfa(mod, name, arity)` of the type `func_id`: its
+module as `inspect/1` spells it, its name and its arity. A rule builds one
+from the parts (`{:mfa, mod, "init", 1}`), matches one for a part
+(`g = {:mfa, _, "start_link", _}`) and names one as a term, and a function
+joins nothing but a function (`docs/design/rule-style.md`, "Types").
+
+Host code holds a function as it always has: its ID, the text
+`"Mod:name/arity"` (`Argus.InstrId.func_id/3`). The two meet at the places
+rows are written and read, and nowhere else:
+
+| Where | What happens |
+|---|---|
+| A column declared `:func_id` (`t:Argus.Schema.field_type/0`), in the schema or by an extractor, and a field of a type declared so | It is a column of the type `func_id` to everything below (`Argus.Values.type_of/1`). |
+| A producer's rows are taken (`Argus.Values.encode/3`, in `Argus.Pipeline`) | The ID is taken apart into the value (`Argus.Values.function/1`), which becomes its id and a row of `func_id__mfa__given` (the id, the module, the name, the arity). Text that is no function's ID fails the producer's step. |
+| Rows are read back (`Argus.Facts.decode/2`, `Argus.Values.decode/2`, a solve's answer through `Argus.FlowLog.Values.decode/2`) | The id is the function's ID again (`Argus.Values.function_id/1`): what an extractor wrote, and what a rule that glued the same parts as text would have written. |
+| A fact a rule module states is read as a host table (`Argus.Tables`) | A term `{:mfa, mod, name, arity}` is its ID. |
+| Rows are compared (`mix argus.facts diff`, `bench --against`) or shown (`mix argus.debug`) | A function is its ID, with no renaming: a directory written before functions were values compares equal to one written after, where nothing else moved. |
+
+So an extractor, a finding builder and a caller of `Argus.analyze/3` are as
+they were, and a finding's text is the same text. What changed is what a
+fact file and an engine hold in a function's column (a 64-bit id in decimal),
+and that a program reads such a relation only as a rule module, like any
+relation that holds a value ("Programs that read a value").
+
+A column that holds a function *or* something else (a parameter's position, a
+module, `"dynamic"`) is not a function's column: it is `:symbol`, holds the ID
+as text beside the other words, and a rule reads the function in it through
+`func_text` (`Argus.Rules.Clientlib.Functions`). Each such column is a union
+waiting to be declared, as `where` and `span_end` were.
+
+`Argus.Facts.decode/2` is also handed rows no file ever held: the emitter's,
+which the in-process passes decode before a producer's rows are taken. A
+function's column holds the ID there already, and is left as it is: an id is
+digits alone, which no function's ID is.
 
 ## A producer hands the value
 
@@ -253,12 +292,10 @@ builds a value, decide its text. So:
 
 ## What is not reached yet
 
-- **The base producer's rows hold no value.** `:base` (the emitter and its
-  derivations) writes text only; `Argus.Extractors.TermFlow` and
-  `Argus.Extractors.Supervision` are the shipped producers that hand values.
-  The base's rows pass through the same
-  `Argus.Values.encode/3` as an extractor's, and its key names `value_ids` as
-  theirs do, but only the path with no type has run for it.
+- **The base producer's rows hold functions and no other value.** `:base`
+  (the emitter and its derivations) writes a function in most of its
+  relations; `Argus.Extractors.TermFlow` and `Argus.Extractors.Supervision`
+  are the shipped producers that hand values of the other types.
 - **A relation the values stage publishes holds none.** One shipped stage hands
   a value on, so the check of two stages' rows runs only for a session's own.
 - **Lists and records in a fact relation's type** cannot be declared: a type of

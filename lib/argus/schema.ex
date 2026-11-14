@@ -36,15 +36,18 @@ defmodule Argus.Schema do
   integer; `:int64` is a 64-bit one, for a column whose values come from
   the code's own literals and so have no bound short of that (a timeout,
   a size limit). The richer kinds drive `Argus.Facts.decode/1` for
-  in-process consumers while serializing as the same values. To the
-  rules each is a type of its own (`datalog_types/0`): `instr_id` and
-  `func_id` are subtypes of `symbol` and `label` of `number`, so a rule
-  that joins an instruction's column against a function's does not
-  compile.
+  in-process consumers. To the rules each is a type of its own
+  (`datalog_types/0`, `types/0`): `instr_id` is a subtype of `symbol`
+  and `label` of `number`, and a function is a value, so a rule that
+  joins an instruction's column against a function's does not compile.
 
   - `:instr_id` — an instruction ID (`"Mod:func/arity#idx"`), decoded to
     `Argus.InstrId.t()`.
-  - `:func_id` — a function ID (`"Mod:func/arity"`), kept as a string.
+  - `:func_id` — a function: its ID (`"Mod:func/arity"`) where a
+    producer hands a row and where a reader is given one. To the rules
+    it is the value `mfa(mod, name, arity)` of the type `func_id`, so a
+    fact file holds the value's id, with the rows of
+    `func_id__mfa__given` beside it (`Argus.Values`, "A function").
   - `:label` — a BEAM label number (0 conventionally means "no label").
   - `{:value, type}` — a value of the union type named (`types/0`,
     `Argus.Values`): a producer hands the value, a fact file holds its
@@ -141,11 +144,31 @@ defmodule Argus.Schema do
   # `{:value, type}`), and the relations that have such a column.
   @types Argus.Schema.Types.types()
 
+  # A function's column is one of the type `func_id` to whoever writes
+  # and reads values (`Argus.Values`, "A function").
   @valued (for %{name: name, fields: fields} <- @all_relations,
-               Enum.any?(fields, &match?({_field, {:value, _type}, _doc}, &1)),
+               Enum.any?(fields, fn {_field, kind, _doc} ->
+                 match?({:value, _type}, kind) or kind == :func_id
+               end),
                into: %{} do
-             {name, Enum.map(fields, fn {field, kind, _doc} -> {field, kind} end)}
+             {name,
+              Enum.map(fields, fn
+                {field, :func_id, _doc} -> {field, {:value, :func_id}}
+                {field, kind, _doc} -> {field, kind}
+              end)}
            end)
+
+  # Every column of a type names a type that is declared: held here,
+  # once, so that no run checks the schema's own columns again
+  # (`Argus.Values.declared/1`).
+  for {relation, fields} <- @valued,
+      {field, {:value, type}} <- fields,
+      not Enum.any?(@types, &(&1.name == type)) do
+    raise CompileError,
+      description:
+        "the column #{field} of #{relation} is of the type #{type}, which " <>
+          "Argus.Schema.Types does not declare"
+  end
 
   # Every accessor records the entry it returns (`Argus.Schema.Reads`):
   # a producer's rows are keyed on the entries it read, not on this
@@ -214,9 +237,10 @@ defmodule Argus.Schema do
   def types, do: Reads.record("types", @types)
 
   @doc """
-  The relations with a column of a union type, each with its columns
-  (`columns/1`'s): the relations whose rows a producer hands values in
-  (`Argus.Values.encode/3`).
+  The relations with a column of a union type or of a function, each
+  with its columns (`columns/1`'s, a function's as a column of the type
+  `func_id`, `{:value, :func_id}`): the relations whose rows a producer
+  hands values in (`Argus.Values.encode/3`).
   """
   @spec valued() :: %{atom() => [{atom(), field_type()}]}
   def valued, do: Reads.record("valued", @valued)
@@ -327,9 +351,6 @@ defmodule Argus.Schema do
     // its own: a column of one joins a column of its parent and never a
     // column of another. A rule that means one value as two types says so
     // with `as(value, type)`.
-
-    // A function's ID: "Mod:func/arity".
-    .type func_id <: symbol
 
     // An instruction's ID: "Mod:func/arity#idx".
     .type instr_id <: symbol

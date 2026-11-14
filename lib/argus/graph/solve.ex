@@ -345,15 +345,18 @@ defmodule Argus.Graph.Solve do
            do: Map.fetch(Extension.declared(db).columns, relation)
 
     match?({:ok, _}, columns) and
-      Enum.any?(elem(columns, 1), &match?({_field, {:value, _type}}, &1))
+      Enum.any?(elem(columns, 1), fn {_field, kind} -> Argus.Values.type_of(kind) != nil end)
   end
 
   # A shipped stage's relation, by its declared columns; a session's
   # own stage is read by a program of the session's own.
   defp valued?(_db, name, {:stage, _stage, _digest}) do
     case Staged.columns(name) do
-      {:ok, columns} -> Enum.any?(columns, &match?({_field, {:value, _type}}, &1))
-      :error -> false
+      {:ok, columns} ->
+        Enum.any?(columns, fn {_field, kind} -> Argus.Values.type_of(kind) != nil end)
+
+      :error ->
+        false
     end
   end
 

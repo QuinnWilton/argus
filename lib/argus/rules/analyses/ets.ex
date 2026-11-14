@@ -41,7 +41,7 @@ defmodule Argus.Rules.Analyses.Ets do
   # keys.
   # Traverse backward from creators and readers so reachability is limited to relevant
   # table functions.
-  instance ets_reach = Backward, edge: own_stack_edge
+  instance ets_reach = BackwardToFunction, edge: own_stack_edge
 
   rule ets_reach.seed(f, f), do: ets_new(func: f)
   rule ets_reach.seed(f, f), do: ets_operation(func: f, kind: "read")
@@ -84,17 +84,19 @@ defmodule Argus.Rules.Analyses.Ets do
           {"system_replace_state", 2}
         ]
 
-  rule process_root(root: g, process: "spawn " <> g, mod: m, kind: "spawn") do
-    process_start(kind: kind, runs: g)
+  rule process_root(root: g, process: "spawn " <> runs, mod: m, kind: "spawn") do
+    process_start(kind: kind, runs: runs)
     kind != "server"
     function_def(func: g, mod: m)
+    func_text(g, runs)
     not own_start(g, m)
   end
 
-  rule process_root(root: g, process: "spawn " <> g, mod: m, kind: "spawn") do
+  rule process_root(root: g, process: "spawn " <> text, mod: m, kind: "spawn") do
     fun_handed_to(fun: g, callee: h)
     fun_sink(h, "start")
     function_def(func: g, mod: m)
+    func_text(g, text)
     not own_start(g, m)
   end
 
@@ -118,35 +120,39 @@ defmodule Argus.Rules.Analyses.Ets do
   relation own_start(root: func_id, mod: symbol)
 
   rule own_start(g, m) do
-    process_start(id: id, func: s, kind: kind, runs: g)
+    process_start(id: id, func: s, kind: kind, runs: runs)
     kind != "server"
     start_function(s, m)
     function_def(func: g, mod: m)
+    func_text(g, runs)
     return_var(s, {:term, id})
   end
 
   rule own_start(g, m) do
-    process_start(func: s, process: p, kind: kind, runs: g)
+    process_start(func: s, process: p, kind: kind, runs: runs)
     kind != "server"
     start_function(s, m)
     function_def(func: g, mod: m)
+    func_text(g, runs)
     return_var(s, {:process, p})
   end
 
   rule own_start(g, m) do
-    process_start(func: s, kind: kind, runs: g)
+    process_start(func: s, kind: kind, runs: runs)
     kind != "server"
     start_function(s, m)
     function_def(func: g, mod: m)
+    func_text(g, runs)
     not process_start(func: s, kind: "server")
   end
 
   rule own_start(g, m) do
-    process_start(func: s, kind: kind, runs: g)
+    process_start(func: s, kind: kind, runs: runs)
     kind != "server"
     behaves_as(m, ":supervisor_bridge")
     callback_function(m, "init", s)
     function_def(func: g, mod: m)
+    func_text(g, runs)
   end
 
   relation start_function(func: func_id, mod: symbol)
@@ -157,13 +163,14 @@ defmodule Argus.Rules.Analyses.Ets do
   end
 
   @doc "A function a server, a spawned process or an application runs."
-  relation known_root(root: symbol)
+  relation known_root(root: func_id)
 
   rule known_root(c), do: process_entry(func: c)
 
   rule known_root(g) do
-    process_start(kind: kind, runs: g)
+    process_start(kind: kind, runs: runs)
     kind != "server"
+    function_of_text(runs, g)
   end
 
   rule known_root(g) do
@@ -173,7 +180,7 @@ defmodule Argus.Rules.Analyses.Ets do
 
   rule known_root(c), do: application_start(func: c)
 
-  relation known_reaches(func: symbol)
+  relation known_reaches(func: func_id)
 
   rule known_reaches(t) do
     known_root(c)
@@ -181,7 +188,7 @@ defmodule Argus.Rules.Analyses.Ets do
   end
 
   @doc "The process `proc` (of module `mod`) runs `func` on its own stack."
-  relation owner_reaches(process: symbol, mod: symbol, func: symbol)
+  relation owner_reaches(process: symbol, mod: symbol, func: func_id)
 
   rule owner_reaches(p, m, t) do
     process_root(root: c, process: p, mod: m)
@@ -1052,7 +1059,7 @@ defmodule Argus.Rules.Analyses.Ets do
     not child_spec_restart(m, "temporary")
   end
 
-  instance start_side = Backward, edge: own_stack_edge
+  instance start_side = BackwardToFunction, edge: own_stack_edge
 
   rule start_side.seed(f, f) do
     ets_new(id: n, func: f)

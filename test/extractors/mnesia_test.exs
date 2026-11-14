@@ -1,11 +1,14 @@
 defmodule Argus.Extractors.MnesiaTest do
   use ExUnit.Case, async: true
 
+  alias Argus.Test.Facts, as: TestFacts
+
   alias Argus.Extractors.Mnesia
   alias Argus.Test.Fixtures.CheckThenAct, as: C
 
   defp ops(module) do
     {:ok, facts} = Argus.Pipeline.extract([module], extractors: [Mnesia])
+    facts = TestFacts.decode(facts)
 
     for [_id, func, op, kind, ts, t, ks, k] <- Map.get(facts, :mnesia_operation, []),
         do: {func |> String.split(":") |> List.last(), op, kind, {ts, t}, {ks, k}}
@@ -13,6 +16,7 @@ defmodule Argus.Extractors.MnesiaTest do
 
   defp order(module) do
     {:ok, facts} = Argus.Pipeline.extract([module], extractors: [Mnesia])
+    facts = TestFacts.decode(facts)
 
     for [func, first, then] <- Map.get(facts, :mnesia_write_order, []),
         do: {func |> String.split(":") |> List.last(), idx(first) < idx(then)}

@@ -8,6 +8,8 @@ defmodule Argus.Clientlib.EffectCallsTest do
 
   use ExUnit.Case, async: true
 
+  alias Argus.Test.Facts, as: TestFacts
+
   alias Argus.Pipeline
   alias Argus.Test.Calls
 
@@ -32,6 +34,7 @@ defmodule Argus.Clientlib.EffectCallsTest do
         end)
 
       {:ok, facts} = Pipeline.extract([beam], extractors: [])
+      facts = TestFacts.decode(facts)
       staged = Calls.facts(beam)
 
       targets =
@@ -188,6 +191,7 @@ defmodule Argus.Clientlib.EffectCallsTest do
       ]
 
       {:ok, facts} = Pipeline.extract(modules, extractors: [])
+      facts = TestFacts.decode(facts)
       staged = Calls.facts(modules)
 
       sites =

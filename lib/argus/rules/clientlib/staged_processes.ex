@@ -61,13 +61,18 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   `func` does not return before `callee` has: its own stack, and a task it waits
   for (awaits_task).
   """
-  relation holding_edge(func: symbol, callee: symbol), inline: true
+  relation holding_edge(func: func_id, callee: func_id), inline: true
 
   rule holding_edge(f, g), do: own_stack_edge(f, g)
-  rule holding_edge(f, g), do: awaits_task(func: f, runs: g)
+  # The task's function is the reader's: a walk reads this edge from a function it
+  # has reached, and `runs` spells that function or is "dynamic".
+  rule holding_edge(f, g) do
+    awaits_task(func: f, runs: runs)
+    func_text(g, runs)
+  end
 
   @doc "`holding_edge` inside one module: what holds a function up until it returns."
-  relation same_module_holding_edge(func: symbol, callee: symbol), inline: true
+  relation same_module_holding_edge(func: func_id, callee: func_id), inline: true
 
   rule same_module_holding_edge(f, g) do
     holding_edge(f, g)

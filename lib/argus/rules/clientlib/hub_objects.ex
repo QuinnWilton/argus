@@ -38,7 +38,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   end
 
   relation field_insensitive_points_to(
-             func: symbol,
+             func: func_id,
              source: source,
              reach: Reach,
              object: symbol

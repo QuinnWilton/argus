@@ -10,6 +10,9 @@ defmodule Argus.DlComponentsTest do
       e -> k -> sink             (e -> k is a closure that runs in e's process)
       r -> c                     (a fun reference r hands a call: it runs in r's process)
       other -> c                 (`other` lives in module N; the rest in M)
+
+  A walk's nodes are functions, so each node is one by its name, of no
+  argument (`mfa("M", "a", 0)`), and the tests read the names.
   """
   use ExUnit.Case, async: true
   @moduletag :flowlog
@@ -18,25 +21,27 @@ defmodule Argus.DlComponentsTest do
     @moduledoc false
     use Herbrand.Rules
 
-    relation call_edge(caller: symbol, callee: symbol), mode: :mutable
+    include Argus.Rules.Types
+
+    relation call_edge(caller: func_id, callee: func_id), mode: :mutable
     input call_edge
-    relation runs_elsewhere(func: symbol, callee: symbol), mode: :mutable
+    relation runs_elsewhere(func: func_id, callee: func_id), mode: :mutable
     input runs_elsewhere
-    relation function_def(func: symbol, mod: symbol), mode: :mutable
+    relation function_def(func: func_id, mod: symbol), mode: :mutable
     input function_def
 
     include Argus.Rules.Clientlib.Reach
 
     # The named edges as runs_elsewhere.dl writes them, over this
     # program's own relations.
-    relation own_stack_edge(func: symbol, callee: symbol), inline: true
+    relation own_stack_edge(func: func_id, callee: func_id), inline: true
 
     rule own_stack_edge(f, g) do
       call_edge(f, g)
       not runs_elsewhere(f, g)
     end
 
-    relation same_module_edge(func: symbol, callee: symbol), inline: true
+    relation same_module_edge(func: func_id, callee: func_id), inline: true
 
     rule same_module_edge(f, g) do
       call_edge(f, g)
@@ -46,38 +51,38 @@ defmodule Argus.DlComponentsTest do
 
     instance call = Backward
     rule call.edge(f, g), do: call_edge(f, g)
-    rule call.seed(f, "x"), do: call_edge(f, "sink")
+    rule call.seed(f, "x"), do: call_edge(f, {:mfa, "M", "sink", 0})
 
     instance same = Backward
     rule same.edge(f, g), do: own_stack_edge(f, g)
-    rule same.seed(f, "x"), do: call_edge(f, "sink")
+    rule same.seed(f, "x"), do: call_edge(f, {:mfa, "M", "sink", 0})
 
     instance intra = Backward
     rule intra.edge(f, g), do: same_module_edge(f, g)
-    fact intra.seed("c", "c")
+    fact intra.seed({:mfa, "M", "c", 0}, "c")
 
     instance call_set = BackwardSet
     rule call_set.edge(f, g), do: call_edge(f, g)
-    rule call_set.seed(f), do: call_edge(f, "sink")
+    rule call_set.seed(f), do: call_edge(f, {:mfa, "M", "sink", 0})
 
     instance forward = Forward
     rule forward.edge(f, g), do: call_edge(f, g)
-    fact forward.root("a", "a")
+    fact forward.root("a", {:mfa, "M", "a", 0})
 
     instance forward_intra = Forward
     rule forward_intra.edge(f, g), do: same_module_edge(f, g)
-    fact forward_intra.root("a", "a")
+    fact forward_intra.root("a", {:mfa, "M", "a", 0})
 
     instance forward_set = ForwardSet
     rule forward_set.edge(f, g), do: call_edge(f, g)
-    fact forward_set.root("a")
+    fact forward_set.root({:mfa, "M", "a", 0})
 
     instance forward_same = Forward
     rule forward_same.edge(f, g), do: own_stack_edge(f, g)
-    fact forward_same.root("a", "a")
+    fact forward_same.root("a", {:mfa, "M", "a", 0})
 
-    relation cut(func: symbol, callee: symbol)
-    fact cut("k", "sink")
+    relation cut(func: func_id, callee: func_id)
+    fact cut({:mfa, "M", "k", 0}, {:mfa, "M", "sink", 0})
 
     instance forward_cut = Forward
 
@@ -86,19 +91,19 @@ defmodule Argus.DlComponentsTest do
       not cut(f, g)
     end
 
-    fact forward_cut.root("e", "e")
+    fact forward_cut.root("e", {:mfa, "M", "e", 0})
 
     instance bounded = Bounded
     rule bounded.edge(f, g), do: call_edge(f, g)
-    fact bounded.root("a", "a")
+    fact bounded.root("a", {:mfa, "M", "a", 0})
     fact bounded.limit(1)
 
     instance bounded_back = Bounded
     rule bounded_back.edge(g, f), do: call_edge(f, g)
-    fact bounded_back.root("c", "c")
+    fact bounded_back.root("c", {:mfa, "M", "c", 0})
     fact bounded_back.limit(1)
 
-    relation out(kind: symbol, f: symbol)
+    relation out(kind: symbol, f: func_id)
     output out
     rule out("call", f), do: call.reaches(f, "x")
     rule out("same", f), do: same.reaches(f, "x")
@@ -127,13 +132,24 @@ defmodule Argus.DlComponentsTest do
     "function_def" => Enum.map(~w(a b c sink k e r), &[&1, "M"]) ++ [["other", "N"]]
   }
 
+  # A name's function, as a rule spells one.
+  defp function("other"), do: {:mfa, "N", "other", 0}
+  defp function(name), do: {:mfa, "M", name, 0}
+
   setup_all do
-    {:ok, %{"out" => rows}} = Argus.FlowLog.solve(Herbrand.Link.link!(Rules), @inputs)
+    inputs = %{
+      "call_edge" => for([f, g] <- @inputs["call_edge"], do: [function(f), function(g)]),
+      "runs_elsewhere" =>
+        for([f, g] <- @inputs["runs_elsewhere"], do: [function(f), function(g)]),
+      "function_def" => for([f, mod] <- @inputs["function_def"], do: [function(f), mod])
+    }
+
+    {:ok, %{"out" => rows}} = Argus.FlowLog.solve(Herbrand.Link.link!(Rules), inputs)
 
     {:ok,
      out:
        rows
-       |> Enum.group_by(&hd/1, &Enum.at(&1, 1))
+       |> Enum.group_by(&hd/1, fn [_kind, {:mfa, _mod, name, 0}] -> name end)
        |> Map.new(fn {k, v} -> {k, Enum.sort(v)} end)}
   end
 

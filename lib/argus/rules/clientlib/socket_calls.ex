@@ -386,7 +386,7 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   rule socket_options_arg(
          id: i,
          caller: f,
-         callee: as(m <> ":" <> n <> "/" <> to_string(a), func_id),
+         callee: {:mfa, m, n, a},
          pos: p,
          mode: mode
        ) do

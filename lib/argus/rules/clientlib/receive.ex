@@ -12,12 +12,12 @@ defmodule Argus.Rules.Clientlib.Receive do
   rule receives(func), do: receive_start(caller: func)
 
   @doc "No `after`: waits until the message arrives."
-  relation blocking_receive(func: symbol), library: true
+  relation blocking_receive(func: func_id), library: true
 
   rule blocking_receive(func), do: receive_start(caller: func, blocking: 1)
 
   @doc "With an `after`: can end without the message."
-  relation timed_receive(func: symbol), library: true
+  relation timed_receive(func: func_id), library: true
 
   rule timed_receive(func), do: receive_start(caller: func, blocking: 0)
 

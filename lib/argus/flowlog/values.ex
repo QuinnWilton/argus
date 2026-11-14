@@ -34,7 +34,8 @@ defmodule Argus.FlowLog.Values do
       written: each id as the value it stands for (a tuple of the
       constructor's name, as an atom, and its fields; a list for a list;
       a tuple of its fields for a record; an integer for a number inside
-      a value), every other column the text the engine wrote.
+      a value; a function's ID for a function), every other column the
+      text the engine wrote.
   """
 
   @typedoc "A solve's rows of text by relation name."
@@ -162,9 +163,18 @@ defmodule Argus.FlowLog.Values do
   # A plan's atoms are this module's own (`t:column/0`, `t:shape/0`, the
   # keys above), so a term that names any other is no plan.
   defp term(bytes) do
+    # A column of a constructor's relation is declared by its primitive
+    # type's name (`t:declared/0`): atoms of Herbrand's, which a VM that
+    # has loaded none of its code may not hold yet.
+    _known = primitives()
     {:ok, :erlang.binary_to_term(bytes, [:safe])}
   rescue
     ArgumentError -> :error
+  end
+
+  defp primitives do
+    [:symbol, :bool, :f32, :f64, :int8, :int16, :int32, :int64] ++
+      [:uint8, :uint16, :uint32, :uint64]
   end
 
   @doc """
@@ -417,11 +427,19 @@ defmodule Argus.FlowLog.Values do
       {_list?, _id, %{^id => {constructor, columns}}} ->
         fields = Enum.map(constructor.fields, &field(&1, columns, plan, tables))
 
-        if list? do
-          [head, tail] = fields
-          [head | tail]
-        else
-          List.to_tuple([String.to_atom(constructor.name) | fields])
+        cond do
+          list? ->
+            [head, tail] = fields
+            [head | tail]
+
+          # A function is its ID to whoever reads rows (`Argus.Values`,
+          # "A function").
+          type == "func_id" ->
+            [mod, name, arity] = fields
+            Argus.Values.function_id({:mfa, mod, name, arity})
+
+          true ->
+            List.to_tuple([String.to_atom(constructor.name) | fields])
         end
 
       _missing ->

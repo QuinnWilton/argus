@@ -7,6 +7,7 @@ defmodule Argus.Extractor.SqlInjectionTest do
 
   setup_all do
     {:ok, facts} = Argus.Pipeline.extract([Fixture, SqlComments], extractors: [SqlInjection])
+    facts = Argus.Test.Facts.decode(facts)
     %{facts: facts}
   end
 

@@ -6,6 +6,7 @@ defmodule Argus.Extractor.SecurityValuesTest do
 
   setup_all do
     {:ok, facts} = Argus.Pipeline.extract([Fixture], extractors: [SecurityValues])
+    facts = Argus.Test.Facts.decode(facts)
     %{facts: facts}
   end
 

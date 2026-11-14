@@ -8,7 +8,9 @@ defmodule Argus.FactsTest do
       {:ok, raw} = Pipeline.extract([:lists])
       decoded = Facts.decode(raw)
 
-      for {relation, rows} <- decoded, rows != [] do
+      # The functions' given relation rides with the rows and is no
+      # relation of the schema's.
+      for {relation, rows} <- decoded, rows != [], relation != :func_id__mfa__given do
         {:ok, %{fields: fields}} = Schema.fetch(relation)
         names = Enum.map(fields, &elem(&1, 0))
 
@@ -50,8 +52,13 @@ defmodule Argus.FactsTest do
 
       # Each relation decoded alone parses its own IDs; together they
       # share the parse, and the rows are the same either way.
+      # A function's column is read back from the given rows, which stay
+      # with each relation.
+      given = Map.take(raw, [:func_id__mfa__given])
+
       for {relation, rows} <- raw do
-        assert Facts.decode(%{relation => rows}) == %{relation => decoded[relation]}
+        alone = Facts.decode(Map.put(given, relation, rows))
+        assert Map.take(alone, [relation]) == %{relation => decoded[relation]}
       end
 
       assert_raise ArgumentError, ~r/malformed instruction ID "Mod:f\/1#x"/, fn ->

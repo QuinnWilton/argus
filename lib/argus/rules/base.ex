@@ -141,7 +141,7 @@ defmodule Argus.Rules.Base do
   input literal_value
 
   @doc "Call to a local (same-module) function by label or MFA."
-  relation local_call(id: instr_id, caller: func_id, target: symbol, arity: number),
+  relation local_call(id: instr_id, caller: func_id, target: func_id, arity: number),
     mode: :mutable
 
   input local_call

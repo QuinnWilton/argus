@@ -5,6 +5,7 @@ defmodule Argus.Extractors.VerificationGateTest do
 
   defp gated(modules) do
     {:ok, facts} = Argus.Pipeline.extract(modules, extractors: [VerificationGate])
+    facts = Argus.Test.Facts.decode(facts)
 
     for [_id, func] <- Map.get(facts, :verification_gated, []),
         do: func |> String.split(":") |> List.last()

@@ -174,11 +174,11 @@ defmodule Argus.RulesTest do
     test "writes a stage's declarations plainly for the stage, and as inputs for a reader" do
       tree = Map.new(Argus.Rules.tree())
 
-      assert tree["stage0.dl"] =~ ".decl call_edge(caller: func_id, callee: symbol)\n"
+      assert tree["stage0.dl"] =~ ".decl call_edge(caller: func_id, callee: func_id)\n"
       refute tree["stage0.dl"] =~ ".input call_edge\n"
 
       assert tree["points_to.dl"] =~
-               ".decl call_edge(caller: func_id, callee: symbol) mutable\n.input call_edge\n"
+               ".decl call_edge(caller: func_id, callee: func_id) mutable\n.input call_edge\n"
 
       # Every relation a stage publishes, in every program: declared
       # once where it is declared at all, never as an input of the stage

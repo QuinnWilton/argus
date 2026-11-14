@@ -1,6 +1,8 @@
 defmodule Argus.SpecsTest do
   use ExUnit.Case, async: true
 
+  alias Argus.Test.Facts, as: TestFacts
+
   alias Argus.Specs
   alias Argus.Test.Fixtures.Specs, as: Fixture
 
@@ -115,6 +117,7 @@ defmodule Argus.SpecsTest do
   describe "Argus.Extractors.Specs" do
     setup do
       {:ok, facts} = Argus.Pipeline.extract([Fixture], extractors: [Argus.Extractors.Specs])
+      facts = TestFacts.decode(facts)
       %{rows: MapSet.new(facts[:spec_return] || [])}
     end
 
@@ -139,6 +142,7 @@ defmodule Argus.SpecsTest do
           extractors: [Argus.Extractors.Generated, Argus.Extractors.Specs]
         )
 
+      facts = TestFacts.decode(facts)
       assert MapSet.new(facts[:spec_return]) == rows
     end
   end

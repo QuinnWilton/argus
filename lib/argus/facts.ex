@@ -23,9 +23,20 @@ defmodule Argus.Facts do
   relations, which the raw facts hold beside it. A given relation is
   decoded as any other: its `id` is the value, and its other columns the
   value's fields.
+
+  A function's column (`:func_id`) is decoded to the function's ID. In
+  rows read from a fact file it holds the id of the value
+  `mfa(mod, name, arity)`, read back from `func_id__mfa__given` as any
+  value is. In rows a producer has just handed (the emitter's, which
+  the in-process passes decode before anything is written) it holds the
+  ID already, and stays as it is: an id is digits alone, which no
+  function's ID is.
   """
 
   alias Argus.{InstrId, Schema}
+
+  # The given relation of a function's one constructor.
+  @functions Argus.Values.given_name(:func_id, :mfa)
 
   @type row :: %{atom() => term()}
   @type t :: %{atom() => [row()]}
@@ -80,11 +91,15 @@ defmodule Argus.Facts do
         end
       end)
 
+    # A function's column holds an id only in rows that come with the
+    # rows of `func_id__mfa__given`; rows a producer has just handed
+    # hold IDs, and the types are not read for them.
     valued? =
-      Enum.any?(columns, fn
-        {_relation, {:ok, fields}} -> Enum.any?(fields, &match?({_name, {:value, _type}}, &1))
-        {_relation, :error} -> false
-      end)
+      is_map_key(raw, @functions) or
+        Enum.any?(columns, fn
+          {_relation, {:ok, fields}} -> Enum.any?(fields, &match?({_name, {:value, _type}}, &1))
+          {_relation, :error} -> false
+        end)
 
     if valued? do
       declared = declared || Argus.Values.declared()
@@ -139,11 +154,24 @@ defmodule Argus.Facts do
   defp decode_value(_relation, {:value, type}, value, ids, tables),
     do: {Argus.Values.value(value, type, tables), ids}
 
+  defp decode_value(_relation, :func_id, value, ids, tables),
+    do: {function(value, tables), ids}
+
   defp decode_value(relation, kind, value, ids, _values),
     do: {decode_value(relation, kind, value), ids}
 
+  # A function's ID: from the id of its value, or the ID itself where
+  # the rows hold it (see the moduledoc).
+  defp function(value, tables) do
+    if digits?(value),
+      do: Argus.Values.value(value, :func_id, tables),
+      else: value
+  end
+
+  defp digits?(<<digit, rest::binary>>) when digit in ?0..?9, do: rest == "" or digits?(rest)
+  defp digits?(_other), do: false
+
   defp decode_value(_relation, :symbol, value), do: value
-  defp decode_value(_relation, :func_id, value), do: value
 
   defp decode_value(relation, kind, value) when kind in [:number, :int64, :label] do
     case Integer.parse(value) do

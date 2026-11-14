@@ -49,7 +49,8 @@ defmodule Argus.Test.Memo do
     File.mkdir_p!(dir)
 
     try do
-      :ok = Argus.Pipeline.write_facts(facts, dir)
+      # A hand-written row names a function by its ID; a file holds its id.
+      :ok = facts |> Argus.Test.Facts.encode() |> Argus.Pipeline.write_facts(dir)
       Argus.Analysis.run_rules(dir, analysis)
     after
       Files.rm_rf!(dir)

@@ -14,7 +14,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
   behaviour loop. A pre-ack enter_loop is reported separately by startup.
   Acknowledgements performed by helpers are not tracked.
   """
-  relation acked_edge(func: func_id, callee: symbol)
+  relation acked_edge(func: func_id, callee: func_id)
 
   rule acked_edge(f, g) do
     call_instr(f, g, id)
@@ -24,7 +24,8 @@ defmodule Argus.Rules.Clientlib.InitPhase do
 
   rule acked_edge(f, g) do
     call_edge(f, g)
-    match(":gen_(server|statem):enter_loop/[0-9]+", g)
+    g = {:mfa, m, "enter_loop", _}
+    match(":gen_(server|statem)", m)
   end
 
   relation unacked_call(func: func_id, callee: func_id)
@@ -49,7 +50,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
 
   # Walk forward from explicitly acknowledging init functions, excluding post-ack edges
   # and side paths. Other init functions retain their full reachable phase.
-  relation before_ack_edge(func: symbol, callee: symbol), inline: true
+  relation before_ack_edge(func: func_id, callee: func_id), inline: true
 
   rule before_ack_edge(f, g) do
     own_stack_edge(f, g)
@@ -57,7 +58,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
     not side_call(f, g)
   end
 
-  instance before_ack = Forward, edge: before_ack_edge
+  instance before_ack = ForwardFromFunction, edge: before_ack_edge
 
   rule before_ack.root(i, i), do: acks_in_init(i)
 
@@ -72,6 +73,10 @@ defmodule Argus.Rules.Clientlib.InitPhase do
   # Exclude side_call and acked_edge (before_ack_edge). Each instance seeds its own sites; startup's
   # own_stack uses the same walk.
   component OwnStackBeforeAck, extends: Backward do
+    rule edge(f, g), do: before_ack_edge(f, g)
+  end
+
+  component OwnStackBeforeAckToFunction, extends: BackwardToFunction do
     rule edge(f, g), do: before_ack_edge(f, g)
   end
 

@@ -85,7 +85,10 @@ defmodule Argus.SourceValuesTest do
 
     assert Analysis.valued?("var_process") and Analysis.valued?("call_arg_var")
     assert Analysis.valued?("source__param__given")
-    refute Analysis.valued?("call_edge") or Analysis.valued?("function_def")
+    # A function is a value too: a relation with a function's column
+    # holds one, and one with neither holds none.
+    assert Analysis.valued?("call_edge") and Analysis.valued?("function_def")
+    refute Analysis.valued?("block_flow") or Analysis.valued?("implements_behaviour")
   end
 
   describe "a facts directory" do
@@ -215,7 +218,7 @@ defmodule Argus.SourceValuesTest do
       # Its given rows are routed from the facts and from the stage.
       {:ok, {:custom, path}} = Analysis.Catalog.written(@rules)
       {:ok, plan} = Argus.FlowLog.Values.read(path)
-      assert plan.checked == ["source"]
+      assert plan.checked == ["func_id", "source"]
       assert is_map_key(plan.given, "source__load__given")
     end
 
@@ -259,15 +262,15 @@ defmodule Argus.SourceValuesTest do
       # program as it was.
       plain =
         text.("plain.dl", """
-        .decl function_def(func: symbol, mod: symbol, name: symbol, arity: number, exported: number) mutable
-        .input function_def
-        .decl exported(func: symbol)
-        .output exported
-        exported(f) :- function_def(f, _, _, _, 1).
+        .decl block_flow(from: symbol, to: symbol) mutable
+        .input block_flow
+        .decl followed(id: symbol)
+        .output followed
+        followed(i) :- block_flow(i, _).
         """)
 
-      assert {:ok, %{"exported" => [_ | _] = rows}} = Argus.analyze(modules(), {:custom, plain})
-      assert Analysis.run_rules(dir, {:custom, plain}) == {:ok, %{"exported" => rows}}
+      assert {:ok, %{"followed" => [_ | _] = rows}} = Argus.analyze(modules(), {:custom, plain})
+      assert Analysis.run_rules(dir, {:custom, plain}) == {:ok, %{"followed" => rows}}
     end
   end
 

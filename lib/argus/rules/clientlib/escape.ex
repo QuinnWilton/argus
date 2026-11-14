@@ -64,7 +64,7 @@ defmodule Argus.Rules.Clientlib.Escape do
     A site-less same-process edge permits raise if any invoking call is unguarded, or
     if no call is known and f has no matching handler.
     """
-    relation open_fun_edge(func: func_id, callee: symbol, raise: symbol),
+    relation open_fun_edge(func: func_id, callee: func_id, raise: symbol),
       demand: raise_asked(raise)
 
     rule open_fun_edge(f, g, r) do
@@ -91,7 +91,7 @@ defmodule Argus.Rules.Clientlib.Escape do
     relation reaches(
                root: func_id,
                raise: symbol,
-               callee: symbol,
+               callee: func_id,
                first: where,
                depth: min(number)
              )

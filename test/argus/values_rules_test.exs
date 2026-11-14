@@ -24,7 +24,10 @@ defmodule Argus.ValuesRulesTest do
   """
 
   test "the types' module declares each union after the nominal types, and a layer names it" do
-    declared = Extractor.declarations().types
+    # A function is a value of the schema's `func_id`, which the layer's
+    # relation has a column of: it is declared with the extractor's types.
+    function = Enum.filter(Argus.Schema.types(), &(&1.name == :func_id))
+    declared = function ++ Extractor.declarations().types
 
     types =
       Rules.print(Argus.Schema.datalog_types(),
@@ -78,10 +81,13 @@ defmodule Argus.ValuesRulesTest do
 
     value = {:aimed, "M:f/0#1", {:erlang, "self"}}
 
-    assert {:ok, %{"site_of" => [["M:f/0", "M:f/0#1"]]}} =
+    # Herbrand is handed a function as the value, and answers it so.
+    assert {:ok, %{"site_of" => [[caller, "M:f/0#1"]]}} =
              Herbrand.Reference.solve(Herbrand.Link.link!(Reads), %{
-               "value_call" => [["M:f/0", value]]
+               "value_call" => [[Argus.Values.function("M:f/0"), value]]
              })
+
+    assert Argus.Values.function_id(caller) == "M:f/0"
   end
 
   test "the generated modules are the schema's: its unions, which a layer's column names" do

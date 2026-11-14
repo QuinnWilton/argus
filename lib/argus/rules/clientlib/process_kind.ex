@@ -49,7 +49,7 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
   # detached effects are server-caused.
   instance server_reach = Forward, edge: same_module_own_stack_edge, root: process_entry
 
-  relation server_side(mod: symbol, func: symbol)
+  relation server_side(mod: symbol, func: func_id)
 
   rule server_side(mod, func), do: server_reach.reaches(mod, func)
 
@@ -58,9 +58,9 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
   # staged_processes.dl or otp.dl.
   component RunsInServer do
     relation seed(func: func_id)
-    relation runs(mod: symbol, func: symbol)
+    relation runs(mod: symbol, func: func_id)
 
-    instance walk = Backward
+    instance walk = BackwardToFunction
 
     rule walk.edge(f, g) do
       own_stack_edge(f, g)

@@ -7,6 +7,7 @@ defmodule Argus.Extractor.ShutdownReasonTest do
 
   defp facts(mod) do
     {:ok, facts} = Argus.Pipeline.extract([mod], extractors: [ShutdownReason])
+    facts = Argus.Test.Facts.decode(facts)
     facts
   end
 

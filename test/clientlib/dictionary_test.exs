@@ -8,7 +8,7 @@ defmodule Argus.Clientlib.DictionaryTest.Rules do
   include Argus.Rules.Clientlib.Order
   include Argus.Rules.Clientlib.Dictionary
 
-  relation op_table(func: symbol, op: symbol, kind: symbol, ident: symbol)
+  relation op_table(func: func_id, op: symbol, kind: symbol, ident: symbol)
   output op_table
 
   rule op_table(func: f, op: o, kind: k, ident: t) do
@@ -16,7 +16,7 @@ defmodule Argus.Clientlib.DictionaryTest.Rules do
     ets_table(id, k, t)
   end
 
-  relation op_any(func: symbol, op: symbol)
+  relation op_any(func: func_id, op: symbol)
   output op_any
 
   rule op_any(f, o) do
@@ -24,7 +24,7 @@ defmodule Argus.Clientlib.DictionaryTest.Rules do
     may_touch_any_table(id)
   end
 
-  relation kept(func: symbol)
+  relation kept(func: func_id)
   output kept
 
   rule kept(f) do
@@ -32,7 +32,7 @@ defmodule Argus.Clientlib.DictionaryTest.Rules do
     ets_new(id: n, func: f)
   end
 
-  relation public(func: symbol)
+  relation public(func: func_id)
   output public
 
   rule public(f) do
@@ -40,7 +40,7 @@ defmodule Argus.Clientlib.DictionaryTest.Rules do
     ets_new(id: n, func: f)
   end
 
-  relation skipped(func: symbol, op_func: symbol, name: symbol)
+  relation skipped(func: func_id, op_func: func_id, name: symbol)
   output skipped
 
   rule skipped(f, g, name) do

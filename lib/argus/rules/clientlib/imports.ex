@@ -48,7 +48,7 @@ defmodule Argus.Rules.Clientlib.Imports do
 
   rule call_instr(f, g, id) do
     call_site(id: id, caller: f, callee_mod: mod, callee_func: name, arity: arity)
-    g = mod <> ":" <> name <> "/" <> to_string(arity)
+    g = {:mfa, mod, name, arity}
     function_def(func: g)
   end
 
@@ -94,12 +94,15 @@ defmodule Argus.Rules.Clientlib.Imports do
   when unused. Built-in analyses instead seed targeted propagation to avoid a
   potentially quadratic closure.
   """
-  relation call_reachable(from: symbol, to: symbol), library: true
+  relation call_reachable(from: func_id, to: func_id), library: true
   include Argus.Rules.Clientlib.CallReachableRules
 
   # Non-module targets use dynamic, :dynamic, or via:Registry. Definition/behaviour joins
   # naturally reject them; rules carrying target strings into findings must filter all
   # three explicitly.
+
+  # A function's ID as text, for the columns that hold text.
+  include Argus.Rules.Clientlib.Functions
 
   # Reachability components: see reach.dl.
   include Argus.Rules.Clientlib.Reach

@@ -104,19 +104,29 @@ defmodule Argus.ValuesTest do
     {:ok, returned} = Herbrand.FlowLog.prepare(Herbrand.Link.link!(Returned))
     sources = given(returned.boundary)
 
+    # A function is a value of the schema's `func_id`, which every one of
+    # these relations has a column of: its one constructor is given too.
+    function = given(Enum.filter(Argus.Schema.types(), &(&1.name == :func_id)))
+    assert Map.keys(function) == [{"func_id", "mfa"}]
+
     # The rules declare one type more than the extractor, which no fact holds.
     extractors = Map.drop(theirs, [{"hop", "direct"}, {"hop", "from"}])
-    assert extractors == given(Extractor.declarations().types)
-    assert map_size(extractors) == 4
+    assert extractors == Map.merge(given(Extractor.declarations().types), function)
+    assert map_size(extractors) == 4 + map_size(function)
 
-    assert sources == given(Enum.filter(Argus.Schema.types(), &(&1.name == :source)))
-    assert Enum.all?(Map.keys(sources), &match?({"source", _constructor}, &1))
+    assert sources ==
+             given(Enum.filter(Argus.Schema.types(), &(&1.name in [:source, :func_id])))
+
+    assert Enum.all?(
+             Map.keys(sources),
+             &match?({type, _constructor} when type in ["source", "func_id"], &1)
+           )
 
     # What a run with the extractor declares is the extractor's with the schema's.
     assert given(declared.types) == Map.merge(extractors, given(Argus.Schema.types()))
 
     assert map_size(given(declared.types)) ==
-             map_size(extractors) + map_size(given(Argus.Schema.types()))
+             map_size(extractors) - map_size(function) + map_size(given(Argus.Schema.types()))
   end
 
   property "ids and given rows are those Herbrand computes for the same values" do
@@ -125,8 +135,15 @@ defmodule Argus.ValuesTest do
     check all(calls <- rows(), idles <- rows(), {salt, bits} = ids <- ids()) do
       boundary = boundary(salt: salt, bits: bits)
 
+      # Herbrand is handed a function as the value, which the host
+      # holds as its ID.
+      valued = fn rows -> for [func, target] <- rows, do: [Values.function(func), target] end
+
       {:ok, theirs} =
-        Herbrand.Values.encode(%{"value_call" => calls, "value_idle" => idles}, boundary)
+        Herbrand.Values.encode(
+          %{"value_call" => valued.(calls), "value_idle" => valued.(idles)},
+          boundary
+        )
 
       ours = Values.encode(%{value_call: calls, value_idle: idles}, declared, ids)
 
@@ -258,6 +275,7 @@ defmodule Argus.ValuesTest do
 
   test "the schema declares its types, and the relations that hold one" do
     assert [
+             %{name: :func_id, constructors: functions},
              %{name: :source, constructors: constructors},
              %{name: :where, constructors: where},
              %{name: :span_end, constructors: ends},
@@ -265,18 +283,25 @@ defmodule Argus.ValuesTest do
              %{name: :via, constructors: vias}
            ] = Argus.Schema.types()
 
+    assert Enum.map(functions, &{&1.name, &1.fields}) == [
+             mfa: [mod: :symbol, name: :symbol, arity: :number]
+           ]
+
     assert Enum.map(vias, &{&1.name, &1.fields}) == [
-             callee: [func: :func_id],
+             callee: [func: {:value, :func_id}],
              own_code: [],
              dynamic_callee: []
            ]
 
-    assert Enum.map(funcs, &{&1.name, &1.fields}) == [func: [func: :func_id], no_func: []]
+    assert Enum.map(funcs, &{&1.name, &1.fields}) == [
+             func: [func: {:value, :func_id}],
+             no_func: []
+           ]
 
     assert Enum.map(ends, &{&1.name, &1.fields}) == [
              ends_at: [site: :instr_id],
              unended: [],
-             wrapper: [func: :func_id]
+             wrapper: [func: {:value, :func_id}]
            ]
 
     assert Enum.map(where, &{&1.name, &1.fields}) == [
@@ -302,7 +327,23 @@ defmodule Argus.ValuesTest do
 
     # The valued relations are term-flow's, each with one column that
     # holds a value, its `source`, and the supervisor's site, a `where`.
-    valued = Argus.Schema.valued()
+    # A relation with a function's column is valued as well, the column
+    # one of the type `func_id`: those are every relation that names a
+    # function, and are apart here.
+    function? = &match?({_name, {:value, :func_id}}, &1)
+
+    as_valued = fn columns ->
+      for {name, kind} <- columns do
+        if kind == :func_id, do: {name, {:value, :func_id}}, else: {name, kind}
+      end
+    end
+
+    all_valued = Argus.Schema.valued()
+
+    valued =
+      Map.filter(all_valued, fn {_relation, columns} ->
+        Enum.any?(columns, &(match?({_name, {:value, _type}}, &1) and not function?.(&1)))
+      end)
 
     assert valued |> Map.keys() |> Enum.sort() ==
              Enum.sort(
@@ -310,11 +351,20 @@ defmodule Argus.ValuesTest do
                  @placed ++ Keyword.keys(@ended) ++ Keyword.keys(@named) ++ Keyword.keys(@through)
              )
 
+    assert all_valued |> Map.drop(Map.keys(valued)) |> Map.keys() |> Enum.sort() ==
+             Enum.sort(
+               for %{name: name, fields: fields} <- Argus.Schema.all(),
+                   not is_map_key(valued, name),
+                   Enum.any?(fields, &match?({_field, :func_id, _doc}, &1)),
+                   do: name
+             )
+
     processes = MapSet.new(Argus.Schema.Processes.relations(), & &1.name)
 
     for {relation, columns} <- valued do
-      assert {:ok, ^columns} = Argus.Schema.columns(relation)
-      held = for({_, {:value, _}} = column <- columns, do: column)
+      assert {:ok, declared} = Argus.Schema.columns(relation)
+      assert columns == as_valued.(declared)
+      held = for({_, {:value, _}} = column <- columns, not function?.(column), do: column)
 
       cond do
         relation in @placed ->
@@ -347,11 +397,14 @@ defmodule Argus.ValuesTest do
     # facts a given relation for each constructor.
     declared = Values.declared()
     assert Values.any?(declared)
-    assert declared.columns == valued
-    assert Enum.sort(Map.keys(declared.types)) == [:some_func, :source, :span_end, :via, :where]
+    assert declared.columns == all_valued
+
+    assert Enum.sort(Map.keys(declared.types)) ==
+             Enum.sort(Enum.map(Argus.Schema.types(), & &1.name))
 
     assert Enum.map(Values.given(declared.types), & &1.name) ==
-             for(%{name: constructor} <- funcs, do: :"some_func__#{constructor}__given") ++
+             for(%{name: constructor} <- functions, do: :"func_id__#{constructor}__given") ++
+               for(%{name: constructor} <- funcs, do: :"some_func__#{constructor}__given") ++
                for(%{name: constructor} <- constructors, do: :"source__#{constructor}__given") ++
                for(%{name: constructor} <- ends, do: :"span_end__#{constructor}__given") ++
                for(%{name: constructor} <- vias, do: :"via__#{constructor}__given") ++

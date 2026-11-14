@@ -1,6 +1,8 @@
 defmodule Argus.Extractor.ParamFlowTest do
   use ExUnit.Case, async: true
 
+  alias Argus.Test.Facts, as: TestFacts
+
   alias Argus.Extractors.ParamFlow
 
   alias Argus.Test.Fixtures.ParamFlow.Shapes
@@ -8,6 +10,7 @@ defmodule Argus.Extractor.ParamFlowTest do
 
   setup_all do
     {:ok, facts} = Argus.Pipeline.extract([Shapes], extractors: [ParamFlow])
+    facts = TestFacts.decode(facts)
 
     {:ok, taint} =
       Argus.Pipeline.extract(
@@ -23,6 +26,8 @@ defmodule Argus.Extractor.ParamFlowTest do
         ],
         extractors: [ParamFlow]
       )
+
+    taint = TestFacts.decode(taint)
 
     %{facts: facts, taint: taint}
   end
@@ -117,6 +122,7 @@ defmodule Argus.Extractor.ParamFlowTest do
     # first; 1.19 to Enum.member?/2, the list first.
     test "a value Enum.__in__/2 finds in a list parameter is bounded by it" do
       {:ok, facts} = Argus.Pipeline.extract([:param_flow_enum_in], extractors: [ParamFlow])
+      facts = TestFacts.decode(facts)
 
       assert bounded(facts, "param_flow_enum_in:safe_to_atom/2") == [{0, "1"}]
 
@@ -169,6 +175,8 @@ defmodule Argus.Extractor.ParamFlowTest do
           extractors: [ParamFlow]
         )
 
+      facts = TestFacts.decode(facts)
+
       %{facts: facts}
     end
 
@@ -195,6 +203,8 @@ defmodule Argus.Extractor.ParamFlowTest do
           [Argus.Test.Fixtures.CommandDataArgs, Argus.Test.Fixtures.CommandCodeArgs],
           extractors: [ParamFlow]
         )
+
+      facts = TestFacts.decode(facts)
 
       %{facts: facts}
     end

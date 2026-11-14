@@ -24,7 +24,30 @@ defmodule Argus.Test.Calls do
   """
   @spec facts(Pipeline.Disassemble.module_input() | [Pipeline.Disassemble.module_input()]) ::
           %{atom() => [[String.t()]]}
-  def facts(modules) do
+  def facts(modules), do: modules |> raw() |> decode()
+
+  # The stage's rows by position with every id read back: a function as
+  # its ID, and no given relation.
+  defp decode(raw) do
+    declared = Argus.Values.declared()
+
+    staged =
+      for relation <- Argus.Staged.relations(:arguments),
+          {:ok, fields} = Argus.Staged.columns(relation),
+          into: %{} do
+        {String.to_atom(relation),
+         Enum.map(fields, fn
+           {name, :func_id} -> {name, {:value, :func_id}}
+           field -> field
+         end)}
+      end
+
+    Argus.Values.decode(raw, %{declared | columns: Map.merge(staged, declared.columns)})
+  end
+
+  # The stage's relations as its files hold them, with the given rows
+  # of the directory: the ids the rows hold stand for those values.
+  defp raw(modules) do
     modules = modules |> List.wrap() |> Enum.map(&input/1)
     key = {__MODULE__, :erlang.phash2(modules, 4_294_967_296), :erlang.external_size(modules)}
 
@@ -48,7 +71,12 @@ defmodule Argus.Test.Calls do
   @spec typed([Pipeline.Disassemble.module_input()], [module()]) :: Argus.Facts.t()
   def typed(modules, extractors) do
     {:ok, raw} = Pipeline.extract(modules, extractors: Enum.uniq(extractors ++ extractors()))
-    raw |> Map.merge(facts(modules)) |> Argus.Facts.decode()
+
+    # The stage gives functions of its own (an rpc's target): its given
+    # rows go with the extraction's.
+    raw
+    |> Map.merge(raw(modules), fn _relation, mine, staged -> Enum.uniq(mine ++ staged) end)
+    |> Argus.Facts.decode()
   end
 
   # A disassembled module stands for the beam it was read from.
@@ -56,13 +84,19 @@ defmodule Argus.Test.Calls do
   defp input(module), do: module
 
   defp derive(modules) do
-    dir = Path.join(System.tmp_dir!(), "argus-calls-#{System.unique_integer([:positive])}")
+    dir =
+      Path.join(
+        System.tmp_dir!(),
+        "argus-calls-#{:os.getpid()}-#{System.unique_integer([:positive])}"
+      )
 
     try do
       {:ok, _} = Pipeline.run(modules, dir, extractors: extractors(), trace_imprecision: true)
       :ok = Analysis.derive_arguments(dir)
 
-      Map.new(Argus.Staged.relations(:arguments), fn relation ->
+      given = for %{name: name} <- Argus.Values.given(Argus.Schema.types()), do: "#{name}"
+
+      Map.new(Argus.Staged.relations(:arguments) ++ given, fn relation ->
         rows = dir |> Path.join(relation <> ".facts") |> File.read!() |> Argus.Tsv.decode()
         {String.to_atom(relation), rows}
       end)

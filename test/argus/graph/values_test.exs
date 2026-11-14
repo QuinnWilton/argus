@@ -50,6 +50,7 @@ defmodule Argus.Graph.ValuesTest do
 
   defp remote_calls do
     {:ok, facts} = Argus.Pipeline.extract(@modules, extractors: [])
+    facts = Argus.Test.Facts.decode(facts)
     Map.get(facts, :remote_call, [])
   end
 
@@ -97,14 +98,18 @@ defmodule Argus.Graph.ValuesTest do
     end
   end
 
-  test "a solve that gave two values one id fails, naming the type and how its ids were made",
+  # The program reads a function (`remote_call.caller`), which the facts
+  # hold under their own ids: lowered otherwise it would find no row for
+  # any of them, and is refused before it solves. Its collision is what
+  # a facts directory's solve answers (the test above).
+  test "a program lowered otherwise than the facts' ids is refused, naming both",
        %{dir: dir, store: store} do
     path = write!(dir, "narrow", values: [bits: 1])
 
-    assert {:error, {:value_collision, "callee", {0, 1}} = reason} =
+    assert {:error, {:value_ids, {0, 1}, {:facts, {0, 64}}} = reason} =
              Argus.analyze(@modules, {:custom, path}, store: store)
 
-    assert Argus.FlowLog.describe_error(reason) =~ "another salt"
+    assert Argus.FlowLog.describe_error(reason) =~ "lower the two alike"
   end
 
   defmodule Plain do
@@ -137,11 +142,9 @@ defmodule Argus.Graph.ValuesTest do
   end
 
   # The programs of the shipped tree that read no relation with a column
-  # of a union type, and so hold no value.
-  @valueless ~w(
-    analyses/effects.dl analyses/exposure.dl
-    arguments.dl stage0.dl
-  )
+  # of a union type, and so hold no value: none, since a function is a
+  # value and every program reads a relation that names one.
+  @valueless []
 
   # The programs that publish a relation with such a column.
   @publishing ~w(points_to.dl points_to_field_insensitive.dl points_to_selective.dl)
@@ -177,6 +180,8 @@ defmodule Argus.Graph.ValuesTest do
 
     given = MapSet.new(Argus.Values.given(Argus.Schema.types()), &Atom.to_string(&1.name))
 
+    types = Enum.map(Argus.Schema.types(), &Atom.to_string(&1.name))
+
     for program <- programs do
       path = Argus.Dl.path(program)
       assert tree[program] =~ ".type source <: uint64"
@@ -201,7 +206,7 @@ defmodule Argus.Graph.ValuesTest do
         assert Values.ids(plan) == Argus.Values.default_ids()
 
         assert Values.checked(plan) != [] and
-                 Values.checked(plan) -- ["source", "where", "span_end", "some_func", "via"] == []
+                 Values.checked(plan) -- types == []
 
         assert plan.bound == nil
 
@@ -210,38 +215,38 @@ defmodule Argus.Graph.ValuesTest do
         assert MapSet.size(read_given) > 0
 
         for {relation, {type, constructor, _columns}} <- plan.given do
-          assert type in ["source", "where", "span_end", "some_func", "via"]
+          assert type in types
           assert relation == "#{type}__#{constructor}__given"
         end
 
         # A solve's answer holds a source only where the program publishes
         # one, the points-to stage's two relations, and no other value
-        # but a `where`: the site an analysis's row points at.
+        # but a `where`: the site an analysis's row points at. A function
+        # is a value in any answer that names one, and is apart here.
+        function = {:value, "func_id"}
+
         valued =
           for {name, {_relation, columns}} <- plan.outputs,
-              Enum.any?(columns, &(&1 != :text)),
+              Enum.any?(columns, &(&1 not in [:text, function])),
               do: {name, columns}
 
         if program in @publishing do
           assert Enum.sort(valued) == [
-                   {"var_process", [:text, {:value, "source"}, :text]},
-                   {"var_table", [:text, {:value, "source"}, :text]}
+                   {"var_process", [function, {:value, "source"}, :text]},
+                   {"var_table", [function, {:value, "source"}, :text]}
                  ]
 
-          assert Map.keys(plan.types) == ["source"]
-          assert read_given == MapSet.filter(given, &String.starts_with?(&1, "source__"))
+          assert Map.keys(plan.types) == ["func_id", "source"]
+
+          assert read_given ==
+                   MapSet.filter(given, &String.starts_with?(&1, ["func_id__", "source__"]))
         else
-          for {_name, columns} <- valued, column <- columns, column != :text do
-            assert column in [
-                     {:value, "where"},
-                     {:value, "span_end"},
-                     {:value, "some_func"},
-                     {:value, "via"}
-                   ]
+          for {_name, columns} <- valued, column <- columns, column not in [:text, function] do
+            assert {:value, type} = column
+            assert type in types and type != "source"
           end
 
-          assert Map.keys(plan.types) -- ["where", "span_end", "some_func", "via", "func_id"] ==
-                   []
+          assert Map.keys(plan.types) -- (types -- ["source"]) == []
         end
       end
     end

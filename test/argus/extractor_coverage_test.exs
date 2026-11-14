@@ -51,12 +51,14 @@ defmodule Argus.ExtractorCoverageTest do
   end
 
   # The given relations of each union type that one of `relations` has a
-  # column of.
+  # column of, a function's column being one of the type `func_id`.
   defp given(relations) do
     held =
       for relation <- relations,
           {:ok, columns} <- [Schema.columns(relation)],
-          {_field, {:value, type}} <- columns,
+          {_field, kind} <- columns,
+          type = Argus.Values.type_of(kind),
+          type != nil,
           into: MapSet.new(),
           do: type
 
@@ -84,7 +86,10 @@ defmodule Argus.ExtractorCoverageTest do
 
   @tag :flowlog
   test "every Layer-2 relation an analysis reads is produced by one of its extractors" do
-    layer_1 = Schema.layer_1() |> Enum.map(& &1.name) |> MapSet.new()
+    # The emitter's relations name functions, so it hands the functions'
+    # given rows with them, as an extractor does with its own.
+    layer_1 = Schema.layer_1() |> Enum.map(& &1.name)
+    layer_1 = MapSet.new(layer_1 ++ given(layer_1))
     # A prior is filled by a question, not an extractor; that pairing is
     # Argus.ExtractorRelationsTest's to check, and an empty prior is the
     # documented meaning of "priors off", not a clean zero in disguise.

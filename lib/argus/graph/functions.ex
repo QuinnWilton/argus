@@ -165,7 +165,11 @@ defmodule Argus.Graph.Functions do
             # the caller's own reads one, and kept with its pack.
             :in_process ->
               {:ok, data} = R.query(db, :extraction_function, {module, key})
-              if data, do: Map.take(Pipeline.in_process_rows(data), in_process), else: %{}
+              ids = value_ids(R.query(db, :extraction_code, :base))
+
+              if data,
+                do: Map.take(Pipeline.in_process_rows(data, ids), in_process),
+                else: %{}
           end
         end
 

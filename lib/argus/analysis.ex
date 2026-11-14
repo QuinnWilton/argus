@@ -451,7 +451,9 @@ defmodule Argus.Analysis do
   """
   @spec valued?(String.t()) :: boolean()
   def valued?(relation) when is_binary(relation) do
-    valued = fn columns -> Enum.any?(columns, &match?({_name, {:value, _type}}, &1)) end
+    valued = fn columns ->
+      Enum.any?(columns, fn {_name, kind} -> Argus.Values.type_of(kind) != nil end)
+    end
 
     case Argus.Staged.columns(relation) do
       {:ok, columns} ->

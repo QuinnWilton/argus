@@ -1,6 +1,6 @@
 defmodule Argus.Rules.Clientlib.CallgraphRules do
   @moduledoc """
-  Shared call_edge rules. Declare call_edge(caller: symbol, callee: symbol) first.
+  Shared call_edge rules. Declare call_edge(caller: func_id, callee: func_id) first.
   Requires remote_call, bif_call, local_call, function_def, closure_def, fun_ref and
   resolved_apply from base.dl.
   """
@@ -10,13 +10,13 @@ defmodule Argus.Rules.Clientlib.CallgraphRules do
   # Remote call: caller function -> "mod:func/arity" string.
   rule call_edge(caller_func, callee) do
     remote_call(caller: caller_func, mod: mod, func: func, arity: arity)
-    callee = mod <> ":" <> func <> "/" <> to_string(arity)
+    callee = {:mfa, mod, func, arity}
   end
 
   # BIF call: caller function -> "mod:func/arity".
   rule call_edge(caller_func, callee) do
     bif_call(caller: caller_func, mod: mod, func: func, arity: arity)
-    callee = mod <> ":" <> func <> "/" <> to_string(arity)
+    callee = {:mfa, mod, func, arity}
   end
 
   # Local call: target is an MFA string matching a function_def's func field.

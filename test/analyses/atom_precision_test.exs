@@ -149,6 +149,8 @@ defmodule Argus.Analyses.AtomPrecisionTest do
     assert {:ok, facts} =
              Argus.Pipeline.extract([Fixture], extractors: [Argus.Extractors.ParamFlow])
 
+    facts = Argus.Test.Facts.decode(facts)
+
     for name <- [":captured_token/1", ":accumulating_token/2"] do
       refute Enum.any?(facts[:sink_arg_bounded], fn [_, func | _] ->
                String.ends_with?(func, name)

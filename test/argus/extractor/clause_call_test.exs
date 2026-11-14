@@ -1,6 +1,8 @@
 defmodule Argus.Extractor.ClauseCallTest do
   use ExUnit.Case, async: true
 
+  alias Argus.Test.Facts, as: TestFacts
+
   alias Argus.Extractors.ClauseCall
   alias Argus.Pipeline.Disassemble
   alias Argus.Test.Fixtures.ClauseCall.{Router, Server}
@@ -10,6 +12,8 @@ defmodule Argus.Extractor.ClauseCallTest do
   setup_all do
     {:ok, facts} =
       Argus.Pipeline.extract([Server, Router], extractors: [Argus.Extractors.ClauseCall])
+
+    facts = TestFacts.decode(facts)
 
     callee_at =
       for [id, _caller, "Argus.Test.Fixtures.ClauseCall.Dest", func, _arity] <-
@@ -73,6 +77,7 @@ defmodule Argus.Extractor.ClauseCallTest do
     # their clause that goes on.
     defp always(mod) do
       {:ok, facts} = Argus.Pipeline.extract([mod], extractors: [Argus.Extractors.ClauseCall])
+      facts = TestFacts.decode(facts)
 
       always =
         facts |> Map.get(:info_clause_always, []) |> Map.new(fn [id, _f, tag] -> {id, tag} end)
@@ -151,6 +156,8 @@ defmodule Argus.Extractor.ClauseCallTest do
       {:ok, facts} =
         Argus.Pipeline.extract([:timer_loop_resend], extractors: [Argus.Extractors.ClauseCall])
 
+      facts = TestFacts.decode(facts)
+
       # The `!` in the clause for `report` is that clause's.
       assert Enum.any?(facts[:clause_call], fn [id, _f, tag] ->
                tag == ":report" and String.contains?(id, "handle_info")
@@ -164,6 +171,7 @@ defmodule Argus.Extractor.ClauseCallTest do
     setup do
       mod = Argus.Test.Fixtures.MonitorLeak.ConnectsThroughWrapper
       {:ok, facts} = Argus.Pipeline.extract([mod], extractors: [ClauseCall])
+      facts = TestFacts.decode(facts)
       %{facts: facts}
     end
 

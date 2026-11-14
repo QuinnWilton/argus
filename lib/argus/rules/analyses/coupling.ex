@@ -180,7 +180,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   # The caller's once-phase step that registers with the keeper, directly or through
   # helpers/client APIs. Anchor in the caller's startup or continuation code. The
   # backward traversal uses the same edges as `once_code`.
-  instance once_path = Backward
+  instance once_path = BackwardToFunction
 
   rule once_path.edge(f, g) do
     own_stack_edge(f, g)
@@ -236,11 +236,12 @@ defmodule Argus.Rules.Analyses.Coupling do
   # If no once-phase call instruction anchors the request, use the reaching start
   # callback. Every holds_in result retains an anchor; anchor selection does not choose
   # the stored relationship.
-  rule holds_site(caller: caller, keeper: keeper, site: start, how: how, store: store), tier: 1 do
+  rule holds_site(caller: caller, keeper: keeper, site: site, how: how, store: store), tier: 1 do
     lost_registration(caller: caller, keeper: keeper)
     holds_in(a: caller, b: keeper, func: func, how: how, store: store)
     start_callback(caller, start)
     once_path.reaches(start, func)
+    func_text(start, site)
   end
 
   @doc """
@@ -410,11 +411,11 @@ defmodule Argus.Rules.Analyses.Coupling do
     stateful_module_dependency(child, sibling, w)
   end
 
-  instance teardown_reach = Backward, edge: call_edge
+  instance teardown_reach = BackwardToFunction, edge: call_edge
 
   rule teardown_reach.seed(w, w), do: sibling_witness(w)
 
-  relation runs_outside_teardown(witness: symbol)
+  relation runs_outside_teardown(witness: func_id)
 
   rule runs_outside_teardown(w) do
     teardown_reach.reaches(root, w)
@@ -448,8 +449,8 @@ defmodule Argus.Rules.Analyses.Coupling do
          reason: "restart_policy",
          detail: restart,
          supervisor_site: sup_site,
-         witness: witness,
-         site: witness,
+         witness: text,
+         site: text,
          basis: basis,
          permille: permille
        ) do
@@ -460,6 +461,8 @@ defmodule Argus.Rules.Analyses.Coupling do
       restart: restart,
       witness: witness
     )
+
+    func_text(witness, text)
 
     supervisor_site(sup, sup_site)
     dependency_basis(from: child, to: sibling, basis: basis, permille: permille)
@@ -583,11 +586,12 @@ defmodule Argus.Rules.Analyses.Coupling do
          reason: "cached_pid",
          detail: "",
          supervisor_site: sup_site,
-         witness: init,
-         site: init,
+         witness: text,
+         site: text,
          basis: "resolved",
          permille: 0
        ) do
+    func_text(init, text)
     cached_sibling_pid(supervisor: sup, mod: mod, name: name, init: init)
     supervisor_site(sup, sup_site)
   end
@@ -822,7 +826,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   # Follow same-module helpers for starts, monitors, and :DOWN matching, including
   # gen_statem helpers. Seed traversal only at relevant start and monitor functions to
   # avoid materializing every intra-module path.
-  instance module_reach = Backward, edge: same_module_edge
+  instance module_reach = BackwardToFunction, edge: same_module_edge
 
   rule module_reach.seed(s, s), do: dynamic_child(caller_func: s)
   rule module_reach.seed(m, m), do: monitors_started_child(func: m)
@@ -934,7 +938,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   The handler starts `child` under sup with a non-temporary restart policy, so the
   supervisor also restarts it.
   """
-  relation starts_supervised_again(handler: symbol, supervisor: symbol, child: symbol)
+  relation starts_supervised_again(handler: func_id, supervisor: symbol, child: symbol)
 
   rule starts_supervised_again(handler, sup, child) do
     module_reach.reaches(handler, start)

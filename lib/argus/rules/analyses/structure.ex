@@ -98,8 +98,9 @@ defmodule Argus.Rules.Analyses.Structure do
     child != sup
   end
 
-  rule started_by_own_spec(child: child, supervisor: sup, via: {:func, via}, at: via) do
+  rule started_by_own_spec(child: child, supervisor: sup, via: {:func, via}, at: text) do
     dynamic_child(sup, child, via)
+    func_text(via, text)
   end
 
   @doc """

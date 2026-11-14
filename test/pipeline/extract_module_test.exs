@@ -33,18 +33,22 @@ defmodule Argus.Pipeline.ExtractModuleTest do
     %{reads: reads, base: base} = extract!(:gen_server, producers, keep_base: true)
 
     # The pipeline decodes the relations the in-process passes read,
-    # by their columns, and nothing else of the schema.
+    # by their columns, and holds each producer's rows to the types
+    # their functions and values are of; nothing else of the schema.
     typed = MapSet.new(Pipeline.typed_relations(), &"columns #{&1}")
+    values = ["types", "valued"]
     assert reads[:base] != []
-    assert Enum.all?(reads[:base], &MapSet.member?(typed, &1))
+    assert Enum.all?(reads[:base] -- values, &MapSet.member?(typed, &1))
+    assert values -- reads[:base] == []
     assert reads[Argus.Extractors.ETS] == reads[:base]
     assert :ordsets.subtract(reads[:base], reads[Argus.Extractors.Dependence]) == []
 
     # Over a kept base, what computed it is the caller's to add: a base
-    # read back reads nothing of the schema.
+    # read back reads nothing of the schema, and the extractor reads what
+    # its own rows' values are held to.
     assert is_binary(base)
     %{reads: over} = extract!(:gen_server, [Argus.Extractors.ETS], base: base)
-    assert over[Argus.Extractors.ETS] == []
+    assert over[Argus.Extractors.ETS] == values
   end
 
   test "names the modules whose installed specs it read" do

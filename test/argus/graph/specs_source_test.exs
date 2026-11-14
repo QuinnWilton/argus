@@ -27,9 +27,14 @@ defmodule Argus.Graph.SpecsSourceTest do
   end
 
   defp installed_telemetry(db) do
-    for [":telemetry:" <> _ = func, _shape, "installed"] <-
-          Relations.rows(db, :test, :spec_return),
-        do: func
+    # The graph holds a function as its id: read back here as its ID.
+    decoded =
+      Argus.Test.Facts.decode(%{
+        spec_return: Relations.rows(db, :test, :spec_return),
+        func_id__mfa__given: Relations.rows(db, :test, :func_id__mfa__given)
+      })
+
+    for [":telemetry:" <> _ = func, _shape, "installed"] <- decoded.spec_return, do: func
   end
 
   test "a callee's specs are the project's, not the code path's", %{

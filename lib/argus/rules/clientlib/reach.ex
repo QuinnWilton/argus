@@ -18,6 +18,14 @@ defmodule Argus.Rules.Clientlib.Reach do
 
   Instantiate the needed component, give it `edge` and `seed` or `root`, and read
   `reaches`. A component's relations are not schema relations and add no inputs.
+
+  A walk's nodes are functions. What it carries beside them (a backward walk's
+  `target`, a forward walk's `root`) is whatever the instance seeds: an instruction,
+  a name, or a function. The walk is written once, with that column's type left to
+  the component that extends it: `Backward` carries text, `BackwardToFunction` a
+  function, and so for the others. `BackwardWalk` and `ForwardWalk` leave their
+  `node` too, so a program outside argus can walk a graph of its own
+  (`examples/contributor/reachability.exs` walks names).
   """
 
   # A program outside argus instantiates these over relations of its own
@@ -27,10 +35,10 @@ defmodule Argus.Rules.Clientlib.Reach do
 
   # ── Backward: which functions reach a seeded (func, target) ──────────
 
-  component Backward do
-    relation edge(func: symbol, callee: symbol), inline: true
-    relation seed(func: symbol, target: symbol)
-    relation reaches(func: symbol, target: symbol)
+  component BackwardWalk do
+    relation edge(func: node, callee: node), inline: true
+    relation seed(func: node, target: target)
+    relation reaches(func: node, target: target)
     rule reaches(f, t), do: seed(f, t)
 
     rule reaches(f, t) do
@@ -39,14 +47,24 @@ defmodule Argus.Rules.Clientlib.Reach do
     end
   end
 
+  component Backward, extends: BackwardWalk do
+    type node :: func_id
+    type target :: symbol
+  end
+
+  component BackwardToFunction, extends: BackwardWalk do
+    type node :: func_id
+    type target :: func_id
+  end
+
   # Backward parameter flow through `call_arg_derived`. A caller parameter reaches a
   # target when data derived from it enters a callee parameter that reaches the target.
   # Closure captures are trailing parameters, so no separate closure edge is needed. Seed
   # only relevant sink arguments.
 
   component ParamReach do
-    relation seed(func: symbol, pos: number, target: symbol)
-    relation reaches(func: symbol, pos: number, target: symbol)
+    relation seed(func: func_id, pos: number, target: symbol)
+    relation reaches(func: func_id, pos: number, target: symbol)
     rule reaches(f, p, t), do: seed(f, p, t)
 
     rule reaches(f, p, t) do
@@ -60,8 +78,8 @@ defmodule Argus.Rules.Clientlib.Reach do
   # without a known propagator. Suitable for conservative caller-input checks, not exact
   # taint claims. Positions use symbols.
   component ParamReadsReach do
-    relation seed(func: symbol, pos: symbol, target: symbol)
-    relation reaches(func: symbol, pos: symbol, target: symbol)
+    relation seed(func: func_id, pos: symbol, target: symbol)
+    relation reaches(func: func_id, pos: symbol, target: symbol)
     rule reaches(f, p, t), do: seed(f, p, t)
 
     rule reaches(f, p, t) do
@@ -80,9 +98,9 @@ defmodule Argus.Rules.Clientlib.Reach do
   # ── Backward, as a set: which functions reach any seed ───────────────
 
   component BackwardSet do
-    relation edge(func: symbol, callee: symbol), inline: true
-    relation seed(func: symbol)
-    relation reaches(func: symbol)
+    relation edge(func: func_id, callee: func_id), inline: true
+    relation seed(func: func_id)
+    relation reaches(func: func_id)
     rule reaches(f), do: seed(f)
 
     rule reaches(f) do
@@ -93,10 +111,10 @@ defmodule Argus.Rules.Clientlib.Reach do
 
   # ── Forward: what each root reaches ──────────────────────────────────
 
-  component Forward do
-    relation edge(func: symbol, callee: symbol), inline: true
-    relation root(root: symbol, func: symbol)
-    relation reaches(root: symbol, func: symbol)
+  component ForwardWalk do
+    relation edge(func: node, callee: node), inline: true
+    relation root(root: root, func: node)
+    relation reaches(root: root, func: node)
     rule reaches(r, f), do: root(r, f)
 
     rule reaches(r, h) do
@@ -105,10 +123,20 @@ defmodule Argus.Rules.Clientlib.Reach do
     end
   end
 
+  component Forward, extends: ForwardWalk do
+    type node :: func_id
+    type root :: symbol
+  end
+
+  component ForwardFromFunction, extends: ForwardWalk do
+    type node :: func_id
+    type root :: func_id
+  end
+
   component ForwardSet do
-    relation edge(func: symbol, callee: symbol), inline: true
-    relation root(func: symbol)
-    relation reaches(func: symbol)
+    relation edge(func: func_id, callee: func_id), inline: true
+    relation root(func: func_id)
+    relation reaches(func: func_id)
     rule reaches(f), do: root(f)
 
     rule reaches(h) do
@@ -123,12 +151,12 @@ defmodule Argus.Rules.Clientlib.Reach do
   # `call_edge` as it stands the walk is forward; over the same edge turned round
   # (`rule near.edge(h, g), do: call_edge(g, h)`) it runs from a few interesting
   # functions to the callers that reach them within `limit` calls.
-  component Bounded do
-    relation edge(func: symbol, callee: symbol), inline: true
-    relation root(root: symbol, func: symbol)
+  component BoundedWalk do
+    relation edge(func: func_id, callee: func_id), inline: true
+    relation root(root: root, func: func_id)
     relation limit(calls: number)
-    relation calls(root: symbol, func: symbol, depth: min(number))
-    relation reaches(root: symbol, func: symbol)
+    relation calls(root: root, func: func_id, depth: min(number))
+    relation reaches(root: root, func: func_id)
 
     rule calls(r, h, 1) do
       root(r, g)
@@ -148,14 +176,22 @@ defmodule Argus.Rules.Clientlib.Reach do
     rule reaches(r, f), do: calls(root: r, func: f)
   end
 
+  component Bounded, extends: BoundedWalk do
+    type root :: symbol
+  end
+
+  component BoundedFromFunction, extends: BoundedWalk do
+    type root :: func_id
+  end
+
   # Forward reach along paths without a guard of the requested kind. `guarded` cuts call
   # sites; `guarded_edge` cuts closure edges; fun references are followed. The complement
   # identifies functions guarded on every entry path.
   component ForwardUnguardedSet do
-    relation root(func: symbol, kind: symbol)
+    relation root(func: func_id, kind: symbol)
     relation guarded(call: symbol, kind: symbol)
-    relation guarded_edge(func: symbol, callee: symbol, kind: symbol)
-    relation reaches(func: symbol, kind: symbol)
+    relation guarded_edge(func: func_id, callee: func_id, kind: symbol)
+    relation reaches(func: func_id, kind: symbol)
 
     rule reaches(f, k), do: root(f, k)
 
@@ -181,9 +217,9 @@ defmodule Argus.Rules.Clientlib.Reach do
   # the receiving call's guard; other edges without call instructions remain open. If all
   # incoming paths are guarded, a seed reaches only itself.
   component BackwardUnguarded do
-    relation seed(func: symbol, target: symbol)
+    relation seed(func: func_id, target: func_id)
     relation guarded(call: symbol)
-    relation reaches(func: symbol, target: symbol)
+    relation reaches(func: func_id, target: func_id)
 
     rule reaches(f, t), do: seed(f, t)
 
@@ -210,10 +246,10 @@ defmodule Argus.Rules.Clientlib.Reach do
   # BackwardUnguarded restricted to one process's stack. Exclude detached or deferred
   # work, such as task closures, spawned functions and registered callbacks
   # (runs_elsewhere).
-  component BackwardUnguardedSameProcess do
-    relation seed(func: symbol, target: symbol)
+  component BackwardUnguardedSameProcessWalk do
+    relation seed(func: func_id, target: target)
     relation guarded(call: symbol)
-    relation reaches(func: symbol, target: symbol)
+    relation reaches(func: func_id, target: target)
 
     rule reaches(f, t), do: seed(f, t)
 
@@ -237,5 +273,13 @@ defmodule Argus.Rules.Clientlib.Reach do
       not call_instr(func: f, callee: h)
       not fun_handed(caller: f, callee: h)
     end
+  end
+
+  component BackwardUnguardedSameProcess, extends: BackwardUnguardedSameProcessWalk do
+    type target :: symbol
+  end
+
+  component BackwardUnguardedSameProcessToFunction, extends: BackwardUnguardedSameProcessWalk do
+    type target :: func_id
   end
 end

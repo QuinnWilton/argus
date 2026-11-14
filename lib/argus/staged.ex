@@ -83,6 +83,10 @@ defmodule Argus.Staged do
                for %Herbrand.IR.Field{name: field, type: type} <- fields do
                  kind =
                    case type do
+                     # A function's column, as the schema names it.
+                     {:named, "func_id"} ->
+                       :func_id
+
                      {:named, named} ->
                        if MapSet.member?(@value_types, named),
                          do: {:value, String.to_atom(named)},

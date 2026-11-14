@@ -309,15 +309,21 @@ defmodule Argus.Rules.Clientlib.Runs do
   # LiveView start_async/3,4 delivers results to handle_async/3 for the task's name.
   # Facts omit the call site, so a start in a clause function is attributed to every
   # clause in that function.
-  rule self_message(site: f, func: f, kind: "async", tag: t) do
+  rule self_message(site: site, func: f, kind: "async", tag: t) do
+    func_text(f, site)
     call_arg(caller: f, callee: g, arg_pos: 1, value: t)
     t != "dynamic"
-    match("Phoenix.(LiveView|LiveComponent)(.Async)?:start_async/[34]", g)
+    g = {:mfa, m, "start_async", a}
+    match("Phoenix.(LiveView|LiveComponent)(.Async)?", m)
+    (a = 3) or (a = 4)
   end
 
-  rule self_message(site: f, func: f, kind: "async", tag: "*") do
+  rule self_message(site: site, func: f, kind: "async", tag: "*") do
+    func_text(f, site)
     call_arg(caller: f, callee: g, arg_pos: 1, value: "dynamic")
-    match("Phoenix.(LiveView|LiveComponent)(.Async)?:start_async/[34]", g)
+    g = {:mfa, m, "start_async", a}
+    match("Phoenix.(LiveView|LiveComponent)(.Async)?", m)
+    (a = 3) or (a = 4)
   end
 
   # A same-module clause-function call dispatches its first argument as a message on the
@@ -390,7 +396,8 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   rule arms_interval(f) do
     call_arg(caller: f, callee: g)
-    match(":timer:send_interval/[23]", g)
+    g = {:mfa, ":timer", "send_interval", a}
+    (a = 2) or (a = 3)
   end
 
   relation repeated_message(site: instr_id, func: func_id, tag: symbol), prefer: [by: [:site]]
@@ -415,7 +422,10 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   rule publishes_param(f, k) do
     call_arg_forward(caller: f, callee: g, forward_pos: k)
-    match("Phoenix.PubSub:(local_|direct_)?broadcast(_from)?!?/[3-5]", g)
+    g = {:mfa, "Phoenix.PubSub", n, a}
+    match("(local_|direct_)?broadcast(_from)?!?", n)
+    a >= 3
+    a <= 5
   end
 
   rule publishes_param(f, k) do
@@ -429,7 +439,10 @@ defmodule Argus.Rules.Clientlib.Runs do
     call_arg(callee: g, value: t) or
       call_arg_tuple(callee: g, index: 0, source: "literal", value: t)
 
-    match("Phoenix.PubSub:(local_|direct_)?broadcast(_from)?!?/[3-5]", g)
+    g = {:mfa, "Phoenix.PubSub", n, a}
+    match("(local_|direct_)?broadcast(_from)?!?", n)
+    a >= 3
+    a <= 5
   end
 
   rule published(t) do
@@ -462,7 +475,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   # ── Where each producer runs ─────────────────────────────────────────
   #
   # The functions that reach a producer on their own stack.
-  instance message_reach = Backward, edge: own_stack_edge
+  instance message_reach = BackwardToFunction, edge: own_stack_edge
 
   rule message_reach.seed(p, p), do: self_message(func: p)
   rule message_reach.seed(p, p), do: repeated_message(func: p)
@@ -542,7 +555,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     repeated_message(func: p, tag: tag)
   end
 
-  relation runs_in(mod: symbol, func: symbol)
+  relation runs_in(mod: symbol, func: func_id)
 
   rule runs_in(m, p) do
     start_callback(m, s)
@@ -563,7 +576,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   A producer no root the program knows reaches (a fun made to run
   elsewhere or later): its process is not known.
   """
-  relation rooted(func: symbol)
+  relation rooted(func: func_id)
 
   rule rooted(p) do
     start_callback(func: s)
@@ -866,7 +879,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     not open_edge(f, g)
   end
 
-  relation open_edge(func: func_id, callee: symbol)
+  relation open_edge(func: func_id, callee: func_id)
 
   rule open_edge(f, g) do
     gated_once_site(func: f)
@@ -982,7 +995,7 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   rule once_reach.root(m, g), do: once_step(mod: m, callee: g)
 
-  relation once_code(mod: symbol, func: symbol)
+  relation once_code(mod: symbol, func: func_id)
 
   rule once_code(m, g), do: once_reach.reaches(m, g)
 
@@ -1023,7 +1036,8 @@ defmodule Argus.Rules.Clientlib.Runs do
     not process_entry(func: f)
     not library_written(f)
     not child_start(f)
-    not process_start(runs: f)
+    function_of_text(text, f)
+    not process_start(runs: text)
   end
 
   @doc """
@@ -1038,7 +1052,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   end
 
   # A receive loop's way back to itself, on its own stack.
-  instance loop_back = Backward, edge: own_stack_edge
+  instance loop_back = BackwardToFunction, edge: own_stack_edge
 
   rule loop_back.seed(f, f), do: receives(f)
 
@@ -1084,7 +1098,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     not fun_handed(caller: h, callee: g)
   end
 
-  relation again_code(func: symbol)
+  relation again_code(func: func_id)
 
   rule again_code(f), do: again_reach.reaches(f)
   rule again_code(h), do: clause_fn(func: h)

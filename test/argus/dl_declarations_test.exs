@@ -97,6 +97,7 @@ defmodule Argus.DlDeclarationsTest do
       unions = for %{name: name} <- Schema.types(), do: [".type #{name} <: uint64"]
 
       assert unions == [
+               [".type func_id <: uint64"],
                [".type source <: uint64"],
                [".type where <: uint64"],
                [".type span_end <: uint64"],
@@ -132,7 +133,8 @@ defmodule Argus.DlDeclarationsTest do
     end
 
     # A column of a union type is declared by the type's name, which is
-    # one of the schema's.
+    # one of the schema's. A function's column is one of the union
+    # `func_id`, and its kind in the schema says no more than the name.
     test "a column's type is its kind in the schema" do
       unions = MapSet.new(Schema.types(), & &1.name)
 
@@ -151,6 +153,10 @@ defmodule Argus.DlDeclarationsTest do
               {:value, type} ->
                 assert MapSet.member?(unions, type)
                 [Atom.to_string(name), Atom.to_string(type)]
+
+              :func_id ->
+                assert MapSet.member?(unions, :func_id)
+                [Atom.to_string(name), "func_id"]
 
               kind ->
                 refute MapSet.member?(unions, kind)

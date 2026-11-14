@@ -168,11 +168,11 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
 
   # Find loops reached on the same stack after trapping setup, including loops in spawned
   # entry functions.
-  instance trap_loop_caller = Backward, edge: own_stack_edge
+  instance trap_loop_caller = BackwardToFunction, edge: own_stack_edge
 
   rule trap_loop_caller.seed(f, f), do: trap_loop_candidate(f)
 
-  instance trap_loop = Forward
+  instance trap_loop = ForwardFromFunction
 
   rule trap_loop.edge(f, g) do
     own_stack_edge(f, g)
@@ -184,14 +184,15 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   rule trap_loop.root(f, r) do
     trap_loop_candidate(f)
     trap_loop_caller.reaches(r, f)
-    process_start(kind: "spawn", runs: r)
+    process_start(kind: "spawn", runs: runs)
+    func_text(r, runs)
   end
 
   @doc """
   The loop runs a receive. One that runs none (grpc's Mint adapter traps
   for its caller) is not asked.
   """
-  relation trap_loop_receives(trap: symbol)
+  relation trap_loop_receives(trap: func_id)
 
   rule trap_loop_receives(f) do
     trap_loop.reaches(f, g)
@@ -199,7 +200,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   end
 
   @doc "Some receive the loop runs can take an {:EXIT, ...} (receive_takes_exit)."
-  relation trap_loop_takes_exit(trap: symbol)
+  relation trap_loop_takes_exit(trap: func_id)
 
   rule trap_loop_takes_exit(f) do
     trap_loop.reaches(f, g)
@@ -210,7 +211,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   The loop runs code whose receives are not the program's to read
   (hides_receives, clientlib/receive.dl).
   """
-  relation trap_loop_hides_receives(trap: symbol)
+  relation trap_loop_hides_receives(trap: func_id)
 
   rule trap_loop_hides_receives(f) do
     trap_loop.reaches(f, g)

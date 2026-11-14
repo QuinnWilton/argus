@@ -208,7 +208,7 @@ defmodule Argus.Rules.Clientlib.EffectCalls do
          id: i,
          caller: f,
          api: m <> "." <> n <> "/" <> to_string(a),
-         callee: as(m <> ":" <> n <> "/" <> to_string(a), func_id)
+         callee: {:mfa, m, n, a}
        ) do
     effect_site(id: i, caller: f, mod: m, name: n, arity: a)
     effect_verdict(mod: m, name: n, arity: a, class: "unknown")

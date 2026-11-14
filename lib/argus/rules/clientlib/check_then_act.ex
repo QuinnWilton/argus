@@ -159,18 +159,20 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     # A helper returns the check, or something decided by or made from it.
-    rule carries(f: f, kind: "call", source: g, c: c, rs: rs2, r: r2, ks: ks2, k: k2) do
+    rule carries(f: f, kind: "call", source: called, c: c, rs: rs2, r: r2, ks: ks2, k: k2) do
       returns_check(g: g, c: c, rs: rs, r: r, ks: ks, k: k)
       lift(f: f, g: g, s: rs, v: r, s2: rs2, v2: r2)
       lift(f: f, g: g, s: ks, v: k, s2: ks2, v2: k2)
+      func_text(g, called)
     end
 
     # A helper is handed the check and returns something made from it.
-    rule carries(f: f, kind: "call", source: g, c: c, rs: rs, r: r, ks: ks, k: k) do
+    rule carries(f: f, kind: "call", source: called, c: c, rs: rs, r: r, ks: ks, k: k) do
       carries(f: f, kind: kind, source: src, c: c, rs: rs, r: r, ks: ks, k: k)
       call_arg_depends(caller: f, callee: g, arg_pos: n, kind: kind, source: src)
       returns_depends(g, "param", n_text)
       n_text = to_string(n)
+      func_text(g, called)
     end
 
     relation returns_check(g: func_id, c: instr_id, rs: symbol, r: symbol, ks: symbol, k: symbol)
@@ -185,7 +187,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     # `acts_if` records an act in a callee's terms, optionally dependent on parameter q.
     # Derive it only below calls controlled or fed by a check carrier.
 
-    relation reach_needed(h: symbol)
+    relation reach_needed(h: func_id)
 
     rule reach_needed(g) do
       carries(f: f, kind: kind, source: src)
@@ -228,10 +230,11 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule acts_if(h: h, a: a, cond: "param", q: p, rs: rs, r: r, ks: ks, k: k) do
       reach_needed(h)
       act(site: a, func: h, rs: rs, r: r, ks: ks, k: k)
-      site_depends(site: a, func: h, kind: "call", source: g)
+      site_depends(site: a, func: h, kind: "call", source: called)
       returns_depends(g, "param", n_text)
       n_text = to_string(n)
       call_arg_depends(caller: h, callee: g, arg_pos: n, kind: "param", source: p)
+      func_text(g, called)
     end
 
     # Everything a callee reaches, h reaches.
@@ -484,23 +487,25 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     """
     relation carried_through(f: func_id, c: instr_id, g: symbol)
 
-    rule carried_through(f, c, g) do
+    rule carried_through(f, c, called) do
       met(f: f, c: c)
-      carries(f: f, kind: "call", source: g, c: c)
+      carries(f: f, kind: "call", source: called, c: c)
     end
 
-    rule carried_through(f, c, h) do
-      carried_through(f, c, g)
-      carries(f: g, kind: "call", source: h, c: c)
+    rule carried_through(f, c, called) do
+      carried_through(f, c, through)
+      carries(f: g, kind: "call", source: called, c: c)
+      func_text(g, through)
     end
 
     relation met_below(f: func_id, c: instr_id, a: instr_id)
 
     rule met_below(f, c, a) do
       met(f: f, c: c, a: a)
-      carried_through(f, c, g)
+      carried_through(f, c, through)
       g != f
       met(f: g, c: c, a: a)
+      func_text(g, through)
     end
 
     relation meets(
@@ -639,7 +644,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
   rule delivers_message(f) do
     call_site(caller: f, callee_mod: m, callee_func: n, arity: a)
-    c = m <> ":" <> n <> "/" <> to_string(a)
+    c = {:mfa, m, n, a}
     peer_call(c) or peer_cast(c)
   end
 
@@ -684,8 +689,9 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     rule returns_read(g) do
-      returns_reads(g, "call", g2)
+      returns_reads(g, "call", called)
       returns_read(g2)
+      func_text(g2, called)
     end
 
     @doc "The values the question reaches, in the function holding them."
@@ -703,30 +709,36 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     rule asked(h, k, s) do
-      asked(h, "call", g)
+      asked(h, "call", called)
       returns_reads(g, "param", q)
       call_arg_reads(caller: h, callee: g, arg_pos: n, kind: k, source: s)
       q = to_string(n)
+      func_text(g, called)
     end
 
     rule asked(h, k, s) do
-      asked(h, "call", g)
+      asked(h, "call", called)
       maps_param(g, q)
       call_arg_reads(caller: h, callee: g, arg_pos: n, kind: k, source: s)
       q = to_string(n)
+      func_text(g, called)
     end
 
     @doc """
     A helper's result is derived from or selected by a parameter, directly or through
     returning helpers. Derive summaries only for demanded helper paths.
     """
-    relation map_needed(func: symbol)
+    relation map_needed(func: func_id)
 
-    rule map_needed(g), do: asked(kind: "call", source: g)
+    rule map_needed(g) do
+      asked(kind: "call", source: called)
+      function_of_text(called, g)
+    end
 
     rule map_needed(g2) do
       map_needed(g)
-      returns_depends(g, "call", g2)
+      returns_depends(g, "call", called)
+      function_of_text(called, g2)
     end
 
     relation maps_param(func: func_id, pos: symbol), demand: map_needed(func)
@@ -740,10 +752,11 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     rule maps_param(g, q) do
-      returns_depends(g, "call", g2)
+      returns_depends(g, "call", called)
       call_arg_depends(caller: g, callee: g2, arg_pos: n, kind: "param", source: q)
       maps_param(g2, n_text)
       n_text = to_string(n)
+      func_text(g2, called)
     end
 
     relation made(func: func_id, kind: symbol, source: symbol)
@@ -753,29 +766,32 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       read(r)
     end
 
-    rule made(h, "call", g) do
-      asked(h, "call", g)
+    rule made(h, "call", called) do
+      asked(h, "call", called)
       returns_read(g)
+      func_text(g, called)
     end
 
-    rule made(h, "call", g) do
-      asked(h, "call", g)
+    rule made(h, "call", called) do
+      asked(h, "call", called)
       returns_reads(g, "param", q)
       call_arg_reads(caller: h, callee: g, arg_pos: n, kind: k, source: s)
       q = to_string(n)
       made(h, k, s)
+      func_text(g, called)
     end
 
     # A helper mapping read-derived input to a selected result still transforms the read,
     # even without copying its bytes. For example, two callers mapping queued to running
     # can lose a state transition. `maps_param` includes control-selected returns;
     # `returns_reads` tracks data alone.
-    rule made(h, "call", g) do
-      asked(h, "call", g)
+    rule made(h, "call", called) do
+      asked(h, "call", called)
       maps_param(g, q)
       call_arg_reads(caller: h, callee: g, arg_pos: n, kind: k, source: s)
       q = to_string(n)
       made(h, k, s)
+      func_text(g, called)
     end
 
     rule made(h, "param", p) do
@@ -819,7 +835,8 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
     rule returns_read(g, r) do
       returns_read(k, r)
-      returns_reads(g, "call", k)
+      returns_reads(g, "call", called)
+      func_text(k, called)
     end
 
     @doc "In the meeting function, the value (kind, src) is made of the read."
@@ -830,31 +847,34 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       read_in(r, f)
     end
 
-    rule value(func: f, kind: "call", source: g, read: r) do
+    rule value(func: f, kind: "call", source: called, read: r) do
       pair(func: f, read: r)
       call_edge(f, g)
       returns_read(g, r)
+      func_text(g, called)
     end
 
-    rule value(func: f, kind: "call", source: g, read: r) do
+    rule value(func: f, kind: "call", source: called, read: r) do
       value(func: f, kind: kind, source: src, read: r)
       call_arg_reads(caller: f, callee: g, arg_pos: n, kind: kind, source: src)
       returns_reads(g, "param", n_text)
       n_text = to_string(n)
+      func_text(g, called)
     end
 
-    rule value(func: f, kind: "call", source: g, read: r) do
+    rule value(func: f, kind: "call", source: called, read: r) do
       value(func: f, kind: kind, source: src, read: r)
       call_arg_reads(caller: f, callee: g, arg_pos: n, kind: kind, source: src)
       maps_param(g, n_text)
       n_text = to_string(n)
+      func_text(g, called)
     end
 
     @doc """
     A helper's result depends on a parameter through value construction or control
     flow, directly or through further helpers.
     """
-    relation map_needed(func: symbol)
+    relation map_needed(func: func_id)
 
     rule map_needed(g) do
       value(func: f, kind: kind, source: src)
@@ -864,12 +884,14 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule map_needed(g) do
       pair(write: w)
       write_in(w, h)
-      site_reads(site: w, func: h, kind: "call", source: g)
+      site_reads(site: w, func: h, kind: "call", source: called)
+      function_of_text(called, g)
     end
 
     rule map_needed(g2) do
       map_needed(g)
-      returns_depends(g, "call", g2)
+      returns_depends(g, "call", called)
+      function_of_text(called, g2)
     end
 
     relation maps_param(func: func_id, pos: symbol), demand: map_needed(func)
@@ -879,10 +901,11 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     rule maps_param(g, q) do
-      returns_depends(g, "call", g2)
+      returns_depends(g, "call", called)
       call_arg_depends(caller: g, callee: g2, arg_pos: n, kind: "param", source: q)
       maps_param(g2, n_text)
       n_text = to_string(n)
+      func_text(g2, called)
     end
 
     @doc """
@@ -926,21 +949,23 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule carries(f, r, w) do
       pair(f, r, w)
       write_in(w, h)
-      site_reads(site: w, func: h, kind: "call", source: g)
+      site_reads(site: w, func: h, kind: "call", source: called)
       call_arg_reads(caller: h, callee: g, arg_pos: n, kind: "param", source: p)
       path_param(meet: f, read: r, func: h, pos: p)
       returns_reads(g, "param", n_text)
       n_text = to_string(n)
+      func_text(g, called)
     end
 
     rule carries(f, r, w) do
       pair(f, r, w)
       write_in(w, h)
-      site_reads(site: w, func: h, kind: "call", source: g)
+      site_reads(site: w, func: h, kind: "call", source: called)
       call_arg_reads(caller: h, callee: g, arg_pos: n, kind: "param", source: p)
       path_param(meet: f, read: r, func: h, pos: p)
       maps_param(g, n_text)
       n_text = to_string(n)
+      func_text(g, called)
     end
 
     @doc "Where the pairs meet, a value made of their read."

@@ -12,19 +12,19 @@ defmodule Argus.Rules.Analyses.UnsafeInput.Verification do
   relation verification_payload_api(api: func_id)
 
   facts verification_payload_api: [
-          {"JOSE.JWT:verify/2"},
-          {"JOSE.JWT:verify_strict/3"},
-          {"JOSE.JWS:verify/2"},
-          {"JOSE.JWS:verify_strict/3"}
+          {{:mfa, "JOSE.JWT", "verify", 2}},
+          {{:mfa, "JOSE.JWT", "verify_strict", 3}},
+          {{:mfa, "JOSE.JWS", "verify", 2}},
+          {{:mfa, "JOSE.JWS", "verify_strict", 3}}
         ]
 
   relation verification_boolean_api(api: func_id)
 
   facts verification_boolean_api: [
-          {":crypto:verify/5"},
-          {":crypto:verify/6"},
-          {":public_key:verify/4"},
-          {":public_key:verify/5"}
+          {{:mfa, ":crypto", "verify", 5}},
+          {{:mfa, ":crypto", "verify", 6}},
+          {{:mfa, ":public_key", "verify", 4}},
+          {{:mfa, ":public_key", "verify", 5}}
         ]
 
   @doc """
@@ -127,20 +127,20 @@ defmodule Argus.Rules.Analyses.UnsafeInput.Verification do
   reason. This says nothing of whether the key holder meant the payload for this use:
   a token minted for one purpose and accepted for another is still the server's.
   """
-  relation authenticated_payload_api(api: symbol)
+  relation authenticated_payload_api(api: func_id)
 
   facts authenticated_payload_api: [
-          {"Plug.Crypto.MessageEncryptor:decrypt/3"},
-          {"Plug.Crypto.MessageEncryptor:decrypt/4"},
-          {"Plug.Crypto.MessageVerifier:verify/2"},
-          {"Plug.Crypto:verify/3"},
-          {"Plug.Crypto:verify/4"},
-          {"Plug.Crypto:decrypt/3"},
-          {"Plug.Crypto:decrypt/4"},
-          {"Phoenix.Token:verify/3"},
-          {"Phoenix.Token:verify/4"},
-          {"Phoenix.Token:decrypt/3"},
-          {"Phoenix.Token:decrypt/4"}
+          {{:mfa, "Plug.Crypto.MessageEncryptor", "decrypt", 3}},
+          {{:mfa, "Plug.Crypto.MessageEncryptor", "decrypt", 4}},
+          {{:mfa, "Plug.Crypto.MessageVerifier", "verify", 2}},
+          {{:mfa, "Plug.Crypto", "verify", 3}},
+          {{:mfa, "Plug.Crypto", "verify", 4}},
+          {{:mfa, "Plug.Crypto", "decrypt", 3}},
+          {{:mfa, "Plug.Crypto", "decrypt", 4}},
+          {{:mfa, "Phoenix.Token", "verify", 3}},
+          {{:mfa, "Phoenix.Token", "verify", 4}},
+          {{:mfa, "Phoenix.Token", "decrypt", 3}},
+          {{:mfa, "Phoenix.Token", "decrypt", 4}}
         ]
 
   @doc "The payload's path in the result: element 1, or a field projected out of it."

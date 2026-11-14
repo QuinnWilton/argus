@@ -40,7 +40,10 @@ defmodule Argus.Rules.Clientlib.RemotePids do
     function_def(func: f, mod: m, name: "resolve_registry_conflict", arity: 4)
   end
 
-  rule remote_origin(f, "syn resolve_registry_conflict/4", "resolver"), do: syn_resolver(f)
+  rule remote_origin(text, "syn resolve_registry_conflict/4", "resolver") do
+    syn_resolver(f)
+    func_text(f, text)
+  end
 
   @doc "`func`'s variable `source` may be another node's pid, from `origin`."
   relation remote_value(func: func_id, source: source, origin: symbol)
@@ -56,14 +59,16 @@ defmodule Argus.Rules.Clientlib.RemotePids do
     via != "call"
   end
 
-  rule remote_value(func: f, source: {:load, l}, origin: f) do
+  rule remote_value(func: f, source: {:load, l}, origin: text) do
     syn_resolver(f)
     field_load(func: f, load: l, field: "{0}", source: {:param, "2"})
+    func_text(f, text)
   end
 
-  rule remote_value(func: f, source: {:load, l}, origin: f) do
+  rule remote_value(func: f, source: {:load, l}, origin: text) do
     syn_resolver(f)
     field_load(func: f, load: l, field: "{0}", source: {:param, "3"})
+    func_text(f, text)
   end
 
   # A callee's result: what the callee returns.

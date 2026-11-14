@@ -19,7 +19,7 @@ defmodule Argus.Graph.Priors do
   answers a developer's run did.
   """
 
-  alias Argus.Graph.Relations
+  alias Argus.Graph.{Extension, Relations, Solve}
   alias Argus.Priors.Cache
   alias Roux.Input
 
@@ -44,9 +44,15 @@ defmodule Argus.Graph.Priors do
     import_cassette(opts)
     mode = online(mode)
 
+    declared = Extension.declared(db)
+    read = Argus.Priors.relations_read()
+
+    # The rows hold a function, and any other value, as its id: the
+    # rows that say what each id stands for are read with them.
     facts =
-      Argus.Priors.relations_read()
+      read
       |> Map.new(&{&1, rows(db, program, &1)})
+      |> Map.merge(given(db, program, read, declared))
       |> Argus.Facts.decode()
 
     {rows, stats} =
@@ -59,10 +65,46 @@ defmodule Argus.Graph.Priors do
       )
     end)
 
+    # A question answers a function as its ID, and the programs read
+    # the id of its value, as they read it in the facts the ID came from.
+    rows = Argus.Values.encode(rows, declared, Extension.value_ids(db))
+
     Enum.each(relations(), fn relation ->
       text = rows |> Map.get(relation, []) |> Argus.Tsv.encode() |> IO.iodata_to_binary()
       :ok = Input.set(db, :priors, {program, relation}, text)
     end)
+  end
+
+  # Each constructor's rows for the values the relations read may hold:
+  # the facts' given relation, and what each stage a relation is read
+  # from wrote of the values it built.
+  defp given(db, program, read, declared) do
+    stages =
+      for relation <- read,
+          {:ok, stage} <- [Argus.Staged.stage_of(Atom.to_string(relation))],
+          uniq: true,
+          do: stage
+
+    for %{name: name, type: type, constructor: constructor} <-
+          Argus.Values.given(declared.types),
+        into: %{} do
+      built = Enum.flat_map(stages, &stage_given(db, program, &1, type, constructor))
+      {name, Enum.uniq(Relations.rows(db, program, name) ++ built)}
+    end
+  end
+
+  defp stage_given(db, program, stage, type, constructor) do
+    with {:ok, %{outputs: outputs, values: %{plan: plan, files: files}}} <-
+           Roux.Runtime.query(db, :stage, {program, stage}),
+         %{constructors: constructors} <- Map.get(plan.types, Atom.to_string(type)),
+         %{relation: relation} when relation != nil <-
+           Enum.find(constructors, &(&1.name == Atom.to_string(constructor))),
+         file when is_binary(file) <- Map.get(files, relation),
+         {:ok, %{} = rows} <- Solve.read_outputs(db, outputs, [file]) do
+      Map.get(rows, Path.rootname(file), [])
+    else
+      _none -> []
+    end
   end
 
   # A relation a question reads: the program's facts, or what a stage
@@ -74,7 +116,7 @@ defmodule Argus.Graph.Priors do
         file = Atom.to_string(relation) <> ".facts"
 
         with {:ok, %{outputs: outputs}} <- Roux.Runtime.query(db, :stage, {program, stage}),
-             {:ok, %{} = read} <- Argus.Graph.Solve.read_outputs(db, outputs, [file]) do
+             {:ok, %{} = read} <- Solve.read_outputs(db, outputs, [file]) do
           Map.get(read, Atom.to_string(relation), [])
         else
           _failed -> []

@@ -263,10 +263,17 @@ defmodule Argus.Graph.ModuleTraceTest do
   end
 
   defp shapes(db, pack) do
-    {:ok, %{spec_return: bytes}} = Pack.chunks(db.blob, pack.pack, [:spec_return])
+    relations = [:spec_return, :func_id__mfa__given]
+    {:ok, chunks} = Pack.chunks(db.blob, pack.pack, relations)
+
+    # A pack holds a function as its id: read back here as its ID.
+    decoded =
+      Argus.Test.Facts.decode(
+        Map.new(relations, &{&1, Argus.Tsv.decode(Map.get(chunks, &1, ""))})
+      )
 
     for(
-      [function, shape, "installed"] <- Argus.Tsv.decode(bytes),
+      [function, shape, "installed"] <- decoded.spec_return,
       String.starts_with?(function, inspect(@callee) <> ":"),
       do: shape
     )

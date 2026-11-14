@@ -28,7 +28,7 @@ defmodule Argus.Rules.Staged.Stage0 do
   `call_reachable` in clientlib/imports.dl is left to clients, which
   FlowLog prunes from any program that does not read it.
   """
-  relation call_edge(caller: func_id, callee: symbol), shared: true
+  relation call_edge(caller: func_id, callee: func_id), shared: true
 
   @doc """
   The instruction-level sites a supervision analysis can anchor a
@@ -57,7 +57,7 @@ defmodule Argus.Rules.Staged.Stage0 do
   the "is the path from init conditional?" question is answered in
   stage 0.
   """
-  relation unconditional_call_edge(caller: func_id, callee: symbol), shared: true
+  relation unconditional_call_edge(caller: func_id, callee: func_id), shared: true
 
   @doc """
   The message tag a GenServer.call/cast site sends: the first element of
@@ -86,7 +86,7 @@ defmodule Argus.Rules.Staged.Stage0 do
   caller's stack, starts a process on it or keeps it for later. Staged,
   so the analyses read neither remote_call nor local_call for it.
   """
-  relation fun_handed_to(caller: func_id, fun: func_id, callee: symbol), shared: true
+  relation fun_handed_to(caller: func_id, fun: func_id, callee: func_id), shared: true
 
   @doc """
   The funs a function builds with make_fun3: a closure, or a local
@@ -96,4 +96,16 @@ defmodule Argus.Rules.Staged.Stage0 do
   without reading closure_def, and as stable as call_edge.
   """
   relation fun_built(caller: func_id, fun: func_id), shared: true
+
+  @doc """
+  The function a text spells (`Mod:name/arity`), for a rule that holds only the
+  text: a column that holds a function beside something that is none
+  (`process_start.runs`, a dependence's `source`) gives the function as text, and
+  nothing else in the rule names it. A function is found by its text when a fact
+  relation of the bytecode names it: one the program defines, calls, starts a
+  process on, refers to, hands on or builds as a closure. A text that spells a
+  function no such fact names has no row. Staged, so that the analyses read none
+  of those relations for it.
+  """
+  relation function_of_text(text: symbol, func: func_id), shared: true
 end

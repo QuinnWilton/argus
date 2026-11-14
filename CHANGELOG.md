@@ -5,6 +5,78 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Breaking: a function is the value `mfa(mod, name, arity)`.** `func_id`
+  was a subtype of `symbol` that held the text `"Mod:name/arity"`, built and
+  read by the rules as text. It is a union with one constructor
+  (`Argus.Schema.Types`, `Argus.Rules.Types`):
+
+  ```elixir
+  type func_id :: mfa(mod: symbol, name: symbol, arity: number)
+  ```
+
+  A rule that only carries a function is as it was. One that made a function
+  from its parts writes the term, one that read a function's text matches it,
+  and a function a rule or a fact names is a term:
+
+  ```elixir
+  # before
+  callee = mod <> ":" <> func <> "/" <> to_string(arity)
+  match(".*:start_link/[0-9]+", g)
+  facts sends: [{":erlang:send/2"}, {":erlang:send/3"}]
+
+  # after
+  callee = {:mfa, mod, func, arity}
+  g = {:mfa, _, "start_link", _}
+  facts sends: [{{:mfa, ":erlang", "send", 2}}, {{:mfa, ":erlang", "send", 3}}]
+  ```
+
+  A function joins a function and nothing else, so the columns that held one
+  under the type `symbol` are `func_id` (`call_edge.callee`,
+  `unconditional_call_edge.callee`, `fun_handed_to.callee` and
+  `local_call.target` among the relations programs share). A column that
+  holds a function beside something that is none (`process_start.runs`,
+  `call_arg_depends.source` and its kind, `raise_source.via`) stays `symbol`
+  and holds the ID as text, which a rule reads with `func_text`
+  (`Argus.Rules.Clientlib.Functions`). A rule that holds only such a text and
+  wants the function reads `function_of_text(text, func)`, a relation stage 0
+  publishes (`function_of_text.facts`): a row for each function the bytecode's
+  facts name.
+
+  **Host code is as it was.** An extractor writes a function as its ID in a
+  column declared `:func_id`, and a reader of rows is given the ID back
+  (`Argus.Facts.decode/2`, `Argus.analyze/3`, a finding builder, `mix
+  argus.debug`, `mix argus.facts diff`): the two meet where rows are written
+  and read (`Argus.Values`, "A function"; `docs/design/union-values.md`). No
+  finding and no finding's text moves.
+
+  **Fact files.** Before, a function's column of a fact file held the text
+  `Mod:name/arity`. After, it holds the id of the function's value, a 64-bit
+  number in decimal, in every such column of every fact relation and of every
+  relation a stage publishes, and the directory holds
+  `func_id__mfa__given.facts`: a row of the id, the module, the name and the
+  arity for each function the facts name. A tool that read a function out of a
+  `.facts` file reads the rows through `Argus.Facts.decode/2` instead, or
+  joins the given relation.
+
+  `Argus.Pipeline.extract_module/2` and `extract_data/2` write values as ids
+  whether or not `values:` is given (no salt, every bit, without it): before,
+  a producer that declared no type of its own was not read against the types
+  unless the option said so.
+
+  **A program of a caller's own.** A relation with a function's column holds a
+  value, so `.dl` text that reads one is refused by name
+  (`{:valued_relation, relation, path}`), as text that read a `source` was: the
+  program is a rule module that includes argus's own (`{:rules, module}`). A
+  rule module that built or matched a function's ID as text no longer
+  compiles, and says where.
+
+  **Reach components.** A walk's nodes are functions. `Backward`, `Forward`,
+  `Bounded`, `BackwardUnguardedSameProcess` and `OwnStackBeforeAck` carry text
+  beside them as before (`target`, `root`); an instance that seeds a function
+  there is made of `BackwardToFunction`, `ForwardFromFunction`,
+  `BoundedFromFunction`, `BackwardUnguardedSameProcessToFunction` or
+  `OwnStackBeforeAckToFunction`.
+
 - **Herbrand: instances that differ in a type their component declares
   link.** A component may leave a type to the components that inherit it
   (`component Backward, extends: BackwardWalk do type target :: symbol end`),

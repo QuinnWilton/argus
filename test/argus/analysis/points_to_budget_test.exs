@@ -154,9 +154,28 @@ defmodule Argus.Analysis.PointsToBudgetTest do
 
   # Sorted: a relation is a set, and the backends write its rows in
   # orders of their own.
-  defp rows(dir, relation),
-    do:
-      dir |> Path.join(relation <> ".facts") |> File.read!() |> Argus.Tsv.decode() |> Enum.sort()
+  defp rows(dir, relation) do
+    read = &(dir |> Path.join(&1 <> ".facts") |> File.read!() |> Argus.Tsv.decode())
+
+    # A function's column holds the id of the function in a fact file:
+    # read back here as the function's ID, from the given rows.
+    functions =
+      Map.new(read.("func_id__mfa__given"), fn [id, mod, name, arity] ->
+        {id, Argus.Values.function_id({:mfa, mod, name, String.to_integer(arity)})}
+      end)
+
+    {:ok, columns} =
+      with :error <- Argus.Schema.columns(String.to_atom(relation)),
+           do: Argus.Staged.columns(relation)
+
+    rows =
+      for row <- read.(relation) do
+        for {cell, {_name, kind}} <- Enum.zip(row, columns),
+            do: if(kind == :func_id, do: Map.fetch!(functions, cell), else: cell)
+      end
+
+    Enum.sort(rows)
+  end
 
   test "a program within the budget runs the full stage", %{tmp_dir: tmp} do
     dir = merged_heap!(Path.join(tmp, "within"), @within)

@@ -46,13 +46,15 @@ defmodule Argus.Graph.ParamFlowReturnsTest do
 
           Input.set(session.db, :beam, :fixture, %{data: beam, hash: Blob.digest(beam)})
           {:ok, graph} = Runtime.query(session.db, :extraction_producer, {:fixture, ParamFlow})
-          {:ok, fresh} = Argus.Pipeline.extract_module(beam, producers: [ParamFlow])
+          # Asked for values, as the graph asks the producer: a function is
+          # written as its id, with its given row.
+          {:ok, fresh} = Argus.Pipeline.extract_module(beam, producers: [ParamFlow], values: [])
           assert rows(graph) == rows(Map.fetch!(fresh.facts, ParamFlow))
 
           for function <- ["caller", "mapped"] do
             actual =
               for [_site, "ParamFlowReturnEditFixture:" <> name, "0", param] <-
-                    Map.get(rows(graph), :sink_arg_derived, []),
+                    Map.get(decoded(graph), :sink_arg_derived, []),
                   name == "#{function}/1",
                   do: param
 
@@ -104,11 +106,13 @@ defmodule Argus.Graph.ParamFlowReturnsTest do
 
           Input.set(session.db, :beam, :fixture, %{data: beam, hash: Blob.digest(beam)})
           {:ok, graph} = Runtime.query(session.db, :extraction_producer, {:fixture, ParamFlow})
-          {:ok, fresh} = Argus.Pipeline.extract_module(beam, producers: [ParamFlow])
+          # Asked for values, as the graph asks the producer: a function is
+          # written as its id, with its given row.
+          {:ok, fresh} = Argus.Pipeline.extract_module(beam, producers: [ParamFlow], values: [])
           assert rows(graph) == rows(Map.fetch!(fresh.facts, ParamFlow))
 
           actual =
-            Enum.any?(Map.get(rows(graph), :sink_arg_bounded, []), fn
+            Enum.any?(Map.get(decoded(graph), :sink_arg_bounded, []), fn
               [_, "ParamFlowPrivateBoundEditFixture:helper/1", "0", ""] -> true
               _ -> false
             end)
@@ -123,4 +127,7 @@ defmodule Argus.Graph.ParamFlowReturnsTest do
 
   defp rows(facts),
     do: Map.new(facts, fn {relation, bytes} -> {relation, Argus.Tsv.decode(bytes)} end)
+
+  # The rows with each function read back from its id to its ID.
+  defp decoded(facts), do: facts |> rows() |> Argus.Test.Facts.decode()
 end

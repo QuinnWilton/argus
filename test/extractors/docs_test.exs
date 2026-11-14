@@ -6,6 +6,7 @@ defmodule Argus.Extractors.DocsTest do
 
   defp hidden(input) do
     {:ok, facts} = Argus.Pipeline.extract([input], extractors: [Docs])
+    facts = Argus.Test.Facts.decode(facts)
     facts |> Map.get(:doc_hidden, []) |> Enum.map(fn [func] -> func end) |> Enum.sort()
   end
 

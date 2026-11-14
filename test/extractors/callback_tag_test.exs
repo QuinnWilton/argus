@@ -6,6 +6,7 @@ defmodule Argus.Extractors.CallbackTagTest do
 
   defp facts(modules) do
     {:ok, facts} = Argus.Pipeline.extract(modules, extractors: [CallbackTag])
+    facts = Argus.Test.Facts.decode(facts)
     short = &String.replace(&1, "Argus.Test.Fixtures.UnhandledInfo.", "")
 
     %{

@@ -15,6 +15,7 @@ defmodule Argus.Pipeline.TranscriptTest do
 
   setup_all do
     {:ok, facts} = Pipeline.extract(@modules, extractors: [])
+    facts = Argus.Test.Facts.decode(facts)
     %{facts: facts}
   end
 

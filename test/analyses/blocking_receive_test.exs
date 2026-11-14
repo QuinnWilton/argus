@@ -396,6 +396,7 @@ defmodule Argus.Analyses.BlockingReceiveTest do
       # a bare wait. If this ever collapses to one value the analysis
       # silently becomes "every receive".
       {:ok, facts} = Argus.Pipeline.extract([:gen_server, :timer])
+      facts = Argus.Test.Facts.decode(facts)
       rows = Map.get(facts, :receive_start, [])
 
       blocking = for [_id, caller, "1", _fail] <- rows, do: caller

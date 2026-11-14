@@ -8,7 +8,7 @@ defmodule Argus.Clientlib.TablesTest.Rules do
   include Argus.Rules.Clientlib.Vocabulary
   include Argus.Rules.Clientlib.Tables
 
-  relation op_table(func: symbol, op: symbol, kind: symbol, ident: symbol)
+  relation op_table(func: func_id, op: symbol, kind: symbol, ident: symbol)
   output op_table
 
   rule op_table(func: f, op: o, kind: k, ident: t) do
@@ -16,7 +16,7 @@ defmodule Argus.Clientlib.TablesTest.Rules do
     ets_table(id, k, t)
   end
 
-  relation op_any(func: symbol, op: symbol)
+  relation op_any(func: func_id, op: symbol)
   output op_any
 
   rule op_any(f, o) do
@@ -77,11 +77,19 @@ defmodule Argus.Clientlib.TablesTest do
     approximated_dir = Path.join(tmp_dir, "approximated-facts")
     File.cp_r!(facts_dir, approximated_dir)
 
+    # The file names each function by its id: read back with the
+    # functions' given rows, a row names its function.
+    read = fn relation ->
+      facts_dir |> Path.join("#{relation}.facts") |> File.read!() |> Argus.Tsv.decode()
+    end
+
     tables =
-      Path.join(facts_dir, "table_allocation.facts")
-      |> File.read!()
-      |> String.split("\n", trim: true)
-      |> Enum.map(&String.split(&1, "\t"))
+      %{
+        table_allocation: read.(:table_allocation),
+        func_id__mfa__given: read.(:func_id__mfa__given)
+      }
+      |> Argus.Test.Facts.decode()
+      |> Map.fetch!(:table_allocation)
       |> Enum.filter(fn [_, func, _] -> func =~ "EnsuredCache" end)
       |> Enum.map_join(&(List.last(&1) <> "\n"))
 

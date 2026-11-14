@@ -100,7 +100,8 @@ defmodule Argus.Rules.Clientlib.Supervision do
   rule dynamic_restart(supervisor: sup, child: child, caller: f, restart: restart), tier: 1 do
     dynamic_child(sup, child, f)
     child != "Task"
-    own_restart(supervisor: sup, child: child, at: f, restart: restart)
+    own_restart(supervisor: sup, child: child, at: at, restart: restart)
+    func_text(f, at)
   end
 
   @doc """
@@ -116,7 +117,8 @@ defmodule Argus.Rules.Clientlib.Supervision do
 
   rule added_restart(supervisor: sup, child: child, caller: f, restart: restart) do
     added_child(supervisor: sup, child_mod: child, restart: "own", caller_func: f)
-    own_restart(supervisor: sup, child: child, at: f, restart: restart)
+    own_restart(supervisor: sup, child: child, at: at, restart: restart)
+    func_text(f, at)
   end
 
   @doc """
@@ -258,7 +260,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
 
   rule erlang_start_child(f, pool) do
     remote_call(caller: f, mod: ":supervisor", func: "start_child", arity: 2)
-    call_arg(caller: f, callee: ":supervisor:start_child/2", arg_pos: 0, value: pool)
+    call_arg(caller: f, callee: {:mfa, ":supervisor", "start_child", 2}, arg_pos: 0, value: pool)
     pool != "dynamic"
   end
 
@@ -375,11 +377,11 @@ defmodule Argus.Rules.Clientlib.Supervision do
   Walk backward from dynamic child-start functions to all callers, restricting
   traversal to code that can reach those starts.
   """
-  relation reaches_child_start(func: symbol, start: symbol), inline: true
+  relation reaches_child_start(func: func_id, start: func_id), inline: true
 
   rule reaches_child_start(f, start), do: child_start_reach.reaches(f, start)
 
-  instance child_start_reach = Backward, edge: call_edge
+  instance child_start_reach = BackwardToFunction, edge: call_edge
 
   rule child_start_reach.seed(start, start), do: dynamic_child(caller_func: start)
 

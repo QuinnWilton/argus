@@ -18,6 +18,16 @@ defmodule Argus.Schema.Types do
   def types do
     Argus.Schema.Reads.record("types #{__MODULE__}", [
       %{
+        name: :func_id,
+        doc: """
+        A function, defined in the program or only called by it: its module as
+        `inspect/1` spells it (`Demo`, `:lists`), its name and its arity.
+        """,
+        constructors: [
+          %{name: :mfa, fields: [mod: :symbol, name: :symbol, arity: :number]}
+        ]
+      },
+      %{
         name: :source,
         doc: """
         Where a value comes from, as seen inside one function: its own parameter, the
@@ -65,7 +75,7 @@ defmodule Argus.Schema.Types do
         constructors: [
           %{name: :ends_at, fields: [site: :instr_id]},
           %{name: :unended, fields: []},
-          %{name: :wrapper, fields: [func: :func_id]}
+          %{name: :wrapper, fields: [func: {:value, :func_id}]}
         ]
       },
       %{
@@ -77,7 +87,7 @@ defmodule Argus.Schema.Types do
         value is projected out of (none for a parameter).
         """,
         constructors: [
-          %{name: :func, fields: [func: :func_id]},
+          %{name: :func, fields: [func: {:value, :func_id}]},
           %{name: :no_func, fields: []}
         ]
       },
@@ -89,7 +99,7 @@ defmodule Argus.Schema.Types do
         apply, a remote call or a throw, as the relation says).
         """,
         constructors: [
-          %{name: :callee, fields: [func: :func_id]},
+          %{name: :callee, fields: [func: {:value, :func_id}]},
           %{name: :own_code, fields: []},
           %{name: :dynamic_callee, fields: []}
         ]

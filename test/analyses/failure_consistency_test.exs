@@ -299,6 +299,8 @@ defmodule Argus.Analyses.FailureConsistencyTest do
       {:ok, facts} =
         Argus.Pipeline.extract([C.GeneratedBare], extractors: [Argus.Extractors.Generated])
 
+      facts = Argus.Test.Facts.decode(facts)
+
       assert [
                "Argus.Test.Fixtures.Consistency.GeneratedBare:stop/1",
                "Argus.Test.Fixtures.Consistency.StopMacro"

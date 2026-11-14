@@ -55,7 +55,34 @@ defmodule Argus.Graph.ValueStagesTest do
 
   defp expected do
     {:ok, facts} = Argus.Pipeline.extract(World.modules(), extractors: [])
-    World.expected(facts)
+    World.expected(Argus.Test.Facts.decode(facts))
+  end
+
+  # The reference engine holds a function as the value
+  # `mfa(mod, name, arity)`, and the host as its ID: rows handed to the
+  # one, and its answer as the other reads it.
+  defp to_reference(inputs) do
+    Map.new(inputs, fn {name, rows} ->
+      {name, for([func | rest] <- rows, do: [Argus.Values.function(func) | rest])}
+    end)
+  end
+
+  defp from_reference(answer) do
+    Map.new(answer, fn {name, rows} -> {name, for(row <- rows, do: Enum.map(row, &id/1))} end)
+  end
+
+  defp id({:mfa, _mod, _name, _arity} = function), do: Argus.Values.function_id(function)
+
+  defp id(value) when is_tuple(value),
+    do: value |> Tuple.to_list() |> Enum.map(&id/1) |> List.to_tuple()
+
+  defp id(text), do: text
+
+  defp reference(inputs), do: inputs |> to_reference() |> World.reference() |> from_reference()
+
+  defp solve(module, inputs) do
+    {:ok, answer} = World.solve(module, to_reference(inputs))
+    {:ok, from_reference(answer)}
   end
 
   defp sorted(rows), do: Map.new(rows, fn {name, rows} -> {name, Enum.sort(rows)} end)
@@ -66,13 +93,13 @@ defmodule Argus.Graph.ValueStagesTest do
 
     assert {:ok, answer} = Findings.results(db, :test, {:custom, programs[Reader]})
 
-    reference = World.reference(inputs)
+    reference = reference(inputs)
     for {name, rows} <- reference, do: assert(rows != [], "#{name} has no rows to compare")
     assert sorted(answer) == sorted(reference)
 
     # The facts' values alone, read by pattern and whole.
     assert {:ok, direct} = Findings.results(db, :test, {:custom, programs[Direct]})
-    {:ok, reference} = World.solve(Direct, inputs)
+    {:ok, reference} = solve(Direct, inputs)
     assert sorted(direct) == sorted(reference)
   end
 
@@ -95,7 +122,12 @@ defmodule Argus.Graph.ValueStagesTest do
              inputs["value_idle"]
   end
 
-  defp given, do: Argus.Values.given(Extractor.declarations().types)
+  # The given relations of the extractor's types, and of the functions
+  # its relations name.
+  defp given do
+    function = Enum.filter(Argus.Schema.types(), &(&1.name == :func_id))
+    Argus.Values.given(function ++ Extractor.declarations().types)
+  end
 
   test "a stage hands its readers the rows of the constructors it wrote", %{tmp_dir: dir} do
     {db, programs} = world(dir)
@@ -136,11 +168,16 @@ defmodule Argus.Graph.ValueStagesTest do
              sources["target__idle__given"]
   end
 
-  test "a stage of argus's own hands no value, and its value is as it was", %{tmp_dir: dir} do
+  # Stage 0 publishes the call graph, whose columns are functions: it
+  # hands their values on as any stage that holds a value does.
+  test "a stage of argus's own hands the functions it publishes", %{tmp_dir: dir} do
     {db, _programs} = world(dir)
-    assert {:ok, %{outputs: _, mode: nil} = stage} = Solve.stage(db, {:test, :stage0})
-    refute is_map_key(stage, :values)
-    assert Solve.stage_values(db, {:test, :stage0}) == {:ok, nil}
+
+    assert {:ok, %{outputs: _, mode: nil, values: %{plan: plan}} = stage} =
+             Solve.stage(db, {:test, :stage0})
+
+    assert "func_id" in plan.checked
+    assert Solve.stage_values(db, {:test, :stage0}) == {:ok, stage.values}
   end
 
   test "under another salt the ids are others and the answer the same", %{tmp_dir: dir} do
@@ -175,10 +212,10 @@ defmodule Argus.Graph.ValueStagesTest do
       inputs = expected()
 
       assert {:ok, answer} = Findings.results(db, :test, {:custom, programs[Reader]})
-      assert sorted(answer) == sorted(World.reference(inputs))
+      assert sorted(answer) == sorted(reference(inputs))
 
       assert {:ok, direct} = Findings.results(db, :test, {:custom, programs[Direct]})
-      {:ok, reference} = World.solve(Direct, inputs)
+      {:ok, reference} = solve(Direct, inputs)
       assert sorted(direct) == sorted(reference)
     end
 
@@ -191,9 +228,14 @@ defmodule Argus.Graph.ValueStagesTest do
       # The program reads no constructor's rows, so its solve cannot
       # find the two values: the facts' check answers for them.
       {:ok, io} = Programs.program_io(db, {:custom, joined})
-      assert io.values.given == %{}
+      # (But the functions': its output names two, and a function is
+      # a value.)
+      assert io.values.given == %{
+               "func_id__mfa__given" => {"func_id", "mfa", [:symbol, :symbol, :int32]}
+             }
+
       assert io.values.collision == nil
-      assert io.values.checked == ["callee", "target"]
+      assert io.values.checked == ["callee", "func_id", "target"]
 
       assert {:error, {:value_collision, type, {0, 1}}} =
                Findings.results(db, :test, {:custom, joined})
@@ -206,7 +248,7 @@ defmodule Argus.Graph.ValueStagesTest do
       joined = write!(Path.join(dir, "wide"), Joined, given: :checked)
       assert Solve.values_checked(wide, {:test, "target"}) == :ok
       assert {:ok, answer} = Findings.results(wide, :test, {:custom, joined})
-      {:ok, reference} = World.solve(Joined, expected())
+      {:ok, reference} = solve(Joined, expected())
       assert sorted(answer) == sorted(reference)
     end
 
@@ -229,10 +271,11 @@ defmodule Argus.Graph.ValueStagesTest do
 
       assert {:ok, answer} = Findings.results(db, :test, {:custom, reader})
 
-      facts = expected()
+      facts = to_reference(expected())
       {:ok, from_a} = World.solve(StageA, facts)
       {:ok, from_passed} = World.solve(Passed, from_a)
       {:ok, reference} = World.solve(PassedReader, from_passed)
+      reference = from_reference(reference)
       assert reference["via"] != []
       assert sorted(answer) == sorted(reference)
     end

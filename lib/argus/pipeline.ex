@@ -496,10 +496,22 @@ defmodule Argus.Pipeline do
   base's rows leave out when `in_process: false` asked, written on their
   own for a program of the caller's that reads one. A module they cannot
   be written for has none; the base's own extraction records why.
+
+  A function in them is the id of its value, as in the base's other
+  rows, written as `values:` says (`run/3`'s). The rows of what each id
+  stands for are not among these: every function they name is one the
+  module defines, whose row the base's own rows hold.
   """
-  @spec in_process_rows(Disassemble.module_data()) :: %{atom() => binary()}
-  def in_process_rows(%{module: _, functions: _} = data) do
-    data |> Emit.emit(in_process: :only) |> Writer.encode(Writer.written(:all))
+  @spec in_process_rows(Disassemble.module_data(), keyword()) :: %{atom() => binary()}
+  def in_process_rows(%{module: _, functions: _} = data, opts \\ []) do
+    ids = value_ids(opts)
+    in_process = Argus.Schema.in_process_only()
+
+    data
+    |> Emit.emit(in_process: :only)
+    |> Argus.Values.encode(Argus.Values.declared(), ids)
+    |> Map.take(in_process)
+    |> Writer.encode(Writer.written(:all))
   rescue
     _ -> %{}
   end
@@ -818,39 +830,22 @@ defmodule Argus.Pipeline do
   end
 
   # A producer hands a value where a column is declared of a union
-  # type, the schema's or, for an extractor, its own
+  # type or of a function, the schema's or, for an extractor, its own
   # (`Argus.Values.declared/1`): each becomes its id here, with its
   # constructors' given rows among the producer's own, so everything
   # past this point holds text. A term that is no value of its column's
-  # type fails the producer's step.
-  #
-  # With `ids` (the run's `values:`) every producer's rows are read
-  # against the declared types, and record reading them. Without, only
-  # an extractor that declares types of its own hands a value, and no
-  # other producer's rows are looked at: a value one hands all the same
-  # is a row that holds a non-string, and fails its step as such.
+  # type fails the producer's step. Every producer hands a function, so
+  # every producer's rows are read against the declared types.
   defp valued(facts, producer, ids) do
-    cond do
-      ids != nil -> encoded(facts, producer, ids)
-      declares?(producer) -> encoded(facts, producer, Argus.Values.default_ids())
-      true -> facts
-    end
-  end
-
-  defp encoded(facts, producer, ids) do
     declared = Argus.Values.declared(if producer == :base, do: [], else: [producer])
     if Argus.Values.any?(declared), do: Argus.Values.encode(facts, declared, ids), else: facts
   end
 
-  defp declares?(:base), do: false
-  defp declares?(extractor), do: function_exported?(extractor, :declarations, 0)
-
-  # How the values a producer hands become ids, where a caller says
-  # (`values:`): nil where it does not, and then only an extractor that
-  # declares types of its own hands any.
+  # How the values a producer hands become ids: as a caller says
+  # (`values:`), else with no salt at every bit.
   defp value_ids(opts) do
     case Keyword.get(opts, :values) do
-      nil -> nil
+      nil -> Argus.Values.default_ids()
       values -> Argus.Values.ids(values)
     end
   end

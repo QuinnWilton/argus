@@ -188,8 +188,9 @@ defmodule Argus.Rules.Clientlib.Tables do
     site_table(n, k, t)
   end
 
-  rule param_table(func: f, pos: p, kind: "handed_in", ident: "param " <> q <> " of " <> w) do
+  rule param_table(func: f, pos: p, kind: "handed_in", ident: "param " <> q <> " of " <> text) do
     param_from_outside(func: f, pos: p, way_in: w, way_in_pos: q)
+    func_text(w, text)
     not table_filled_in_view(f, p)
   end
 

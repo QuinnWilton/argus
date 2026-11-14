@@ -123,7 +123,7 @@ inputs. Such a relation is declared once, in a module under
 
 ```elixir
 @doc "The call graph, derived once by stage 0 and read by every analysis."
-relation call_edge(caller: func_id, callee: symbol), shared: true
+relation call_edge(caller: func_id, callee: func_id), shared: true
 ```
 
 It says neither `mode:` nor `input`. The linker works out what it is in each
@@ -316,24 +316,55 @@ and names each output whose rows moved.
 
 ## Types
 
-A function's ID and an instruction's ID are both strings, and a rule that
-joins one against the other matches nothing and says nothing. So each is a
-type of its own. The schema says which fact columns hold which, and
-`Argus.Rules.Types` declares them: `func_id` and `instr_id`, subtypes of
-`symbol`, and `label`, a subtype of `number`. A value of a subtype is the
-string or number it always was; the engine plans and runs a program as
-though the types were not there. The checker is what reads them:
+A rule that joins a function against an instruction matches nothing and says
+nothing. So each is a type of its own. The schema says which fact columns
+hold which, and `Argus.Rules.Types` declares them.
 
-- A subtype joins its parent. A variable in a `func_id` column and a `symbol`
-  column is a `func_id`.
+**A function is a value**: `type func_id :: mfa(mod: symbol, name: symbol,
+arity: number)`, the module as `inspect/1` spells it (`"Demo"`, `":lists"`).
+A rule that only carries a function says nothing of it. One that makes a
+function from its parts writes the term, and one that wants a part matches it:
+
+```elixir
+rule unconditional_call_edge(caller, {:mfa, mod, func, arity}) do
+  remote_call(id: id, caller: caller, mod: mod, func: func, arity: arity)
+  not conditional_call(id)
+end
+
+rule outside_start(g) do
+  call_result_var(callee: g)
+  not function_def(func: g)
+  g = {:mfa, _, "start_link", _}
+end
+
+facts sends: [{{:mfa, ":erlang", "send", 2}}, {{:mfa, ":erlang", "send", 3}}]
+```
+
+A function joins a function and nothing else: no `symbol` column, no string,
+no `match` or `<>`. Where a column holds a function beside something that is
+none (a parameter's position, `"dynamic"`), or a text is built around one
+(`"outside " <> callee`), the column is a `symbol` and the function is
+written into it as its ID, the text `Mod:name/arity`:
+`func_text(g, text)` (`Argus.Rules.Clientlib.Functions`). Host code holds a
+function as that ID throughout (an extractor writes it, a finding builder
+reads it), and a fact file holds the value's id (`docs/design/union-values.md`,
+"A function").
+
+**An instruction's ID and a label are subtypes**: `instr_id` of `symbol`, and
+`label` of `number`. A value of a subtype is the string or number it always
+was; the engine plans and runs a program as though the types were not there.
+The checker is what reads them:
+
+- A subtype joins its parent. A variable in an `instr_id` column and a
+  `symbol` column is an `instr_id`.
 - Two subtypes never meet: not in one variable, in a negated atom, or on the
   two sides of a comparison. `H026` and `H027` name both columns and the
   relations that hold a column of each, since the usual repair is to join
   through one (`instruction(id: i, func: f)` relates the two).
-- A head column takes its own type. A `symbol` variable does not fill a
-  `func_id` column (`H028`): read it from a column that is one.
+- A head column takes its own type. A `symbol` variable does not fill an
+  `instr_id` column (`H028`): read it from a column that is one.
 - A constant, a string built with `<>` and a count have no nominal type, and
-  fill any column of their representation: `fact reviewed("Clock:now/0")`.
+  fill any column of their representation.
 - `as(value, type)` reads a value as another type of the same representation
   (`v = as(f, instr_id)`). The rules use none: a cast is for the place where
   one value is meant as both, and should be rare enough to explain in a
@@ -342,11 +373,13 @@ though the types were not there. The checker is what reads them:
 Declare a new relation's columns with the types of what they hold. A column
 that holds either kind on purpose stays `symbol`: a tagged union such as
 `carries.source`, a site where `kind` is `"site"` and a function where it is
-`"call"`. So does a library relation's (`library: true`), which a program
-outside argus fills and reads with values of its own: the reachability
-components are a library module (`use Herbrand.Rules, library: true`), each
-instantiated over functions in some places and instructions in others, and
-over plain strings in a test. A column that also
+`"call"`; a function is written into such a column as its ID (`func_text`).
+The reachability components (`Argus.Rules.Clientlib.Reach`) walk functions,
+and what a walk carries beside them, its `target` or its `root`, is an
+instruction or a name in one instance and a function in another. Each walk is
+written once, in a component that leaves that column's type to the ones that
+extend it: `Backward` declares `type target :: symbol`, and
+`BackwardToFunction` `type target :: func_id`. A column that also
 takes a plain string stays `symbol` too, and so does everything derived from
 it.
 

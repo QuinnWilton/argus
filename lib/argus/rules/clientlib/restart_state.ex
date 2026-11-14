@@ -160,13 +160,14 @@ defmodule Argus.Rules.Clientlib.RestartState do
 
   # Returned handler state by clause, including state returned through helpers. A
   # helper's return facts apply to all its clauses.
-  rule kept(mod: b, handler: h, tag: tag, how: "state", store: h) do
+  rule kept(mod: b, handler: h, tag: tag, how: "state", store: store) do
     request_handler(mod: b, handler: h)
     returned_update(func: h, key: k, value: v, tag: tag)
     not initial_field(b, k, v)
+    func_text(h, store)
   end
 
-  rule kept(mod: b, handler: h, tag: tag, how: "state", store: g) do
+  rule kept(mod: b, handler: h, tag: tag, how: "state", store: store) do
     request_handler(mod: b, handler: h)
     call_instr(h, g, c)
     returns_call(h, g)
@@ -174,9 +175,10 @@ defmodule Argus.Rules.Clientlib.RestartState do
     function_def(func: g, mod: b)
     returned_update(func: g, key: k, value: v)
     not initial_field(b, k, v)
+    func_text(g, store)
   end
 
-  rule kept(mod: b, handler: h, tag: "*", how: "state", store: g) do
+  rule kept(mod: b, handler: h, tag: "*", how: "state", store: store) do
     request_handler(mod: b, handler: h)
     call_instr(h, g, c)
     returns_call(h, g)
@@ -184,6 +186,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
     function_def(func: g, mod: b)
     returned_update(func: g, key: k, value: v)
     not initial_field(b, k, v)
+    func_text(g, store)
   end
 
   @doc """

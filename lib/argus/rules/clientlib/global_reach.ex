@@ -60,9 +60,10 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
   end
 
   rule global_path(f, {:at, id}, site) do
-    awaits_task(f, id, g)
+    awaits_task(f, id, runs)
     not start_acked(id, f)
     global_path(func: g, site: site)
+    func_text(g, runs)
   end
 
   @doc """

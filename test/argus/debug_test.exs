@@ -3,7 +3,7 @@ defmodule Argus.DebugTest.Selected do
   use Herbrand.Rules
 
   include Argus.Rules.Base
-  relation selected(func: symbol)
+  relation selected(func: func_id)
   rule selected(f), do: function_def(func: f, name: "init")
   output selected
 end
@@ -13,9 +13,9 @@ defmodule Argus.DebugTest.Probed do
   use Herbrand.Rules
 
   include Argus.Rules.Base
-  relation intermediate(func: symbol)
+  relation intermediate(func: func_id)
   rule intermediate(f), do: function_def(func: f, name: "init")
-  relation result(func: symbol)
+  relation result(func: func_id)
   rule result(f), do: intermediate(f)
   output result
 end

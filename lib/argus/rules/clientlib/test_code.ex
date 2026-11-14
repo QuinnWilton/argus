@@ -25,7 +25,7 @@ defmodule Argus.Rules.Clientlib.TestCode do
   Non-test reachability from functions with no visible caller, including callbacks and
   public entry points. Never traverse test code.
   """
-  relation runs_outside_tests(func: symbol)
+  relation runs_outside_tests(func: func_id)
 
   rule runs_outside_tests(f) do
     function_def(func: f)
@@ -40,7 +40,7 @@ defmodule Argus.Rules.Clientlib.TestCode do
   end
 
   @doc "What test code calls, and what that calls."
-  relation reached_from_tests(func: symbol)
+  relation reached_from_tests(func: func_id)
 
   rule reached_from_tests(g) do
     test_code(f)
@@ -53,7 +53,7 @@ defmodule Argus.Rules.Clientlib.TestCode do
   end
 
   @doc "Test code, and what only test code reaches."
-  relation runs_under_test(func: symbol)
+  relation runs_under_test(func: func_id)
 
   rule runs_under_test(f), do: test_code(f)
 

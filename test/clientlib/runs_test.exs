@@ -7,7 +7,7 @@ defmodule Argus.Clientlib.RunsTest.Rules do
   include Argus.Rules.Clientlib.Otp
   include Argus.Rules.Clientlib.Runs
 
-  relation timeout(func: symbol)
+  relation timeout(func: func_id)
   output timeout
   rule timeout(f), do: self_message(func: f, kind: "info", tag: ":timeout")
 end

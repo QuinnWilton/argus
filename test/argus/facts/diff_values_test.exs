@@ -104,7 +104,18 @@ defmodule Argus.Facts.DiffValuesTest do
 
     assert {:ok, %{differing: [difference]}} = Diff.compare(ctx.text, seeded, ctx.opts)
     assert %{relation: "value_call", only: {1, 0}, first: {[[caller, "at" | _]], []}} = difference
-    assert caller == hd(String.split(gone, "\t"))
+
+    # The row's file holds its caller as the id of the function, which
+    # the difference names by its ID.
+    [id | _] = String.split(gone, "\t")
+
+    [[mod, name, arity]] =
+      for line <- lines(ctx.values, :func_id__mfa__given),
+          [^id | parts] <- [String.split(line, "\t")],
+          uniq: true,
+          do: parts
+
+    assert caller == Argus.Values.function_id({:mfa, mod, name, String.to_integer(arity)})
 
     assert {:ok, %{differing: [%{relation: "value_call", only: {0, 1}}]}} =
              Diff.compare(seeded, ctx.text, ctx.opts)

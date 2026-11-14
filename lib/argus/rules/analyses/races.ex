@@ -121,7 +121,7 @@ defmodule Argus.Rules.Analyses.Races do
   The losing start result is compared, or its badarg is caught, at the meeting function
   or a caller receiving the result.
   """
-  relation start_error_handled(func: symbol)
+  relation start_error_handled(func: func_id)
 
   rule start_error_handled(f), do: start_error_compared(func: f)
 
@@ -172,9 +172,9 @@ defmodule Argus.Rules.Analyses.Races do
   Require unused results along every forwarding step. Exclude start_child,
   Registry.register, and raising APIs, whose losing outcomes have different effects.
   """
-  relation act_callee(act: instr_id, callee: symbol)
+  relation act_callee(act: instr_id, callee: func_id)
 
-  rule act_callee(a, m <> ":" <> n <> "/" <> to_string(ar)) do
+  rule act_callee(a, {:mfa, m, n, ar}) do
     name_act(act: a)
     remote_call(id: a, mod: m, func: n, arity: ar)
   end
@@ -205,24 +205,28 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule act_returned_by(a, h) do
     act_returned_by(a, g)
-    returns_depends(h, "call", g)
+    returns_depends(h, "call", called)
+    func_text(g, called)
   end
 
   relation result_used(func: func_id)
 
   rule result_used(g) do
     act_returned_by(func: g)
-    site_depends(kind: "call", source: g)
+    func_text(g, called)
+    site_depends(kind: "call", source: called)
   end
 
   rule result_used(g) do
     act_returned_by(func: g)
-    call_decided(kind: "call", source: g)
+    func_text(g, called)
+    call_decided(kind: "call", source: called)
   end
 
   rule result_used(g) do
     act_returned_by(func: g)
-    call_arg_depends(kind: "call", source: g)
+    func_text(g, called)
+    call_arg_depends(kind: "call", source: called)
   end
 
   @doc """
@@ -1167,11 +1171,11 @@ defmodule Argus.Rules.Analyses.Races do
   # external callers. Init-only writes are assumed ordered before the pair's process
   # starts. Known limit: later-sibling initialization and isolated restarts can overlap
   # the pair but are not modeled here.
-  instance writer_walk = Backward, edge: own_stack_edge
+  instance writer_walk = BackwardToFunction, edge: own_stack_edge
 
   rule writer_walk.seed(h, h), do: rival_write(func: h)
 
-  relation writes_after_start(func: symbol)
+  relation writes_after_start(func: func_id)
 
   rule writes_after_start(g) do
     process_entry(func: c)
@@ -1190,8 +1194,9 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   rule writes_after_start(g) do
-    runs.spawned(runs: r)
+    runs.spawned(runs: runs)
     writer_walk.reaches(r, g)
+    func_text(r, runs)
   end
 
   @doc """
@@ -1495,12 +1500,12 @@ defmodule Argus.Rules.Analyses.Races do
           {"Kernel.make_ref/0"}
         ]
 
-  relation mints(callee: symbol)
+  relation mints(callee: func_id)
 
   rule mints(g) do
     impure_call(id: id, category: "random")
     remote_call(id: id, mod: m, func: n, arity: a)
-    g = m <> ":" <> n <> "/" <> to_string(a)
+    g = {:mfa, m, n, a}
   end
 
   rule mints(g) do
@@ -1516,8 +1521,9 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule mints(g) do
     function_def(func: g)
-    returns_depends(g, "call", g2)
+    returns_depends(g, "call", called)
     mints(g2)
+    func_text(g2, called)
   end
 
   @doc """
@@ -1528,9 +1534,10 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule mint_handed_out(w) do
     rows.act(site: w, func: h)
-    site_reads(site: w, func: h, kind: "call", source: g)
+    site_reads(site: w, func: h, kind: "call", source: called)
     mints(g)
-    returns_depends(h, "call", g)
+    func_text(g, called)
+    returns_depends(h, "call", called)
     result_leaves(h)
   end
 
@@ -1543,22 +1550,26 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule result_leaves(h) do
     rows.act(func: h)
-    site_depends(kind: "call", source: h)
+    func_text(h, called)
+    site_depends(kind: "call", source: called)
   end
 
   rule result_leaves(h) do
     rows.act(func: h)
-    call_decided(kind: "call", source: h)
+    func_text(h, called)
+    call_decided(kind: "call", source: called)
   end
 
   rule result_leaves(h) do
     rows.act(func: h)
-    call_arg_depends(kind: "call", source: h)
+    func_text(h, called)
+    call_arg_depends(kind: "call", source: called)
   end
 
   rule result_leaves(h) do
     rows.act(func: h)
-    returns_depends(kind: "call", source: h)
+    func_text(h, called)
+    returns_depends(kind: "call", source: called)
   end
 
   @doc """
@@ -1575,15 +1586,17 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule decision_returned(f, g, c) do
     decision_returned(f, h, c)
-    rows.carries(f: g, kind: "call", source: h, c: c)
-    returns_depends(g, "call", h)
+    func_text(h, called)
+    rows.carries(f: g, kind: "call", source: called, c: c)
+    returns_depends(g, "call", called)
   end
 
   relation decision_escapes(meet: func_id, check: instr_id)
 
   rule decision_escapes(f, c) do
     decision_returned(f, g, c)
-    call_decided(kind: "call", source: g)
+    func_text(g, called)
+    call_decided(kind: "call", source: called)
   end
 
   rule decision_escapes(f, c) do
@@ -1608,13 +1621,14 @@ defmodule Argus.Rules.Analyses.Races do
   its meeting function. Shared accessors can belong to separate pairs with different
   decisions.
   """
-  relation pair_path(meet: func_id, check: instr_id, func: symbol)
+  relation pair_path(meet: func_id, check: instr_id, func: func_id)
 
   rule pair_path(f, c, f), do: reads_then_writes(func: f, read: c)
 
   rule pair_path(f, c, g) do
     reads_then_writes(func: f, read: c)
-    rows.carried_through(f, c, g)
+    rows.carried_through(f, c, through)
+    function_of_text(through, g)
   end
 
   @doc """
@@ -1738,7 +1752,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   # What the helper runs in its caller's process.
-  instance decision_reach = Forward
+  instance decision_reach = ForwardFromFunction
 
   rule decision_reach.edge(f, g) do
     own_stack_edge(f, g)
@@ -1845,36 +1859,40 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule changing_source("site", s), do: fill_source("site", s)
 
-  rule changing_source("call", g) do
-    fill_source("call", g)
+  rule changing_source("call", called) do
+    fill_source("call", called)
     reads_state(g)
+    func_text(g, called)
   end
 
   @doc """
   A function, or a call site's callee outside the program, whose answer
   may depend on state that changes.
   """
-  relation reads_state(func: symbol)
+  relation reads_state(func: func_id)
 
   rule reads_state(g) do
-    fill_source("call", g)
+    fill_source("call", called)
     unknown_call(callee: g)
+    func_text(g, called)
   end
 
   rule reads_state(g) do
-    fill_source("call", g)
+    fill_source("call", called)
     protocol_dispatch(id: id)
     remote_call(id: id, mod: m, func: n, arity: a)
-    g = m <> ":" <> n <> "/" <> to_string(a)
+    g = {:mfa, m, n, a}
+    func_text(g, called)
   end
 
   rule reads_state(g) do
-    fill_source("call", g)
+    fill_source("call", called)
     impure_call(id: id, category: category, mode: "read")
     category != "time"
     category != "random"
     remote_call(id: id, mod: m, func: n, arity: a)
-    g = m <> ":" <> n <> "/" <> to_string(a)
+    g = {:mfa, m, n, a}
+    func_text(g, called)
   end
 
   rule reads_state(g), do: state_reader(g)
@@ -1908,7 +1926,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule state_reader(g) do
     remote_call(caller: g, mod: m, func: n, arity: a)
-    h = m <> ":" <> n <> "/" <> to_string(a)
+    h = {:mfa, m, n, a}
     function_def(func: h)
     state_reader(h)
   end
@@ -2150,7 +2168,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   # A write another process makes, as made by calling `func`: the
   # function that names its key (rival, above).
-  type RivalWrite :: record(write: symbol, func: symbol)
+  type RivalWrite :: record(write: symbol, func: func_id)
 
   @doc """
   The table is public or supplied by external callers, allowing writes from multiple
@@ -2687,13 +2705,13 @@ defmodule Argus.Rules.Analyses.Races do
   An explicit call instruction runs the callee on its caller's stack. runs_elsewhere
   applies only to execution edges lacking that direct call.
   """
-  relation same_stack_site(site: instr_id, caller: func_id, callee: symbol)
+  relation same_stack_site(site: instr_id, caller: func_id, callee: func_id)
 
   rule same_stack_site(c, f, g), do: local_call(id: c, caller: f, target: g)
 
   rule same_stack_site(c, f, g) do
     remote_call(id: c, caller: f, mod: m, func: n, arity: a)
-    g = m <> ":" <> n <> "/" <> to_string(a)
+    g = {:mfa, m, n, a}
     function_def(func: g)
   end
 
@@ -2933,8 +2951,9 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   rule key_needed(h, k, s) do
-    key_needed(kind: "call", source: h)
+    key_needed(kind: "call", source: called)
     returns_depends(h, k, s)
+    func_text(h, called)
   end
 
   relation from_table(func: func_id, kind: symbol, source: symbol, tk: symbol, t: symbol),
@@ -2945,9 +2964,10 @@ defmodule Argus.Rules.Analyses.Races do
     ets_table(ra, tk, t)
   end
 
-  rule from_table(func: g, kind: "call", source: h, tk: tk, t: t) do
+  rule from_table(func: g, kind: "call", source: called, tk: tk, t: t) do
     returns_depends(h, k, s)
     from_table(func: h, kind: k, source: s, tk: tk, t: t)
+    func_text(h, called)
   end
 
   rule from_table(func: g, kind: "param", source: p, tk: tk, t: t) do
@@ -2969,9 +2989,9 @@ defmodule Argus.Rules.Analyses.Races do
     fun_ref(callee: g)
   end
 
-  rule open_source(g, "call", h) do
-    key_needed(g, "call", h)
-    not returns_depends(func: h)
+  rule open_source(g, "call", called) do
+    key_needed(g, "call", called)
+    not returns_tracked(called)
   end
 
   rule open_source(g, k, s) do
@@ -2981,10 +3001,19 @@ defmodule Argus.Rules.Analyses.Races do
     open_source(c, k, s)
   end
 
-  rule open_source(g, "call", h) do
-    key_needed(g, "call", h)
+  rule open_source(g, "call", called) do
+    key_needed(g, "call", called)
     returns_depends(h, k, s)
     open_source(h, k, s)
+    func_text(h, called)
+  end
+
+  @doc "A function returns_depends has a row of, as a call source spells it."
+  relation returns_tracked(called: symbol)
+
+  rule returns_tracked(called) do
+    returns_depends(func: h)
+    func_text(h, called)
   end
 
   @doc """
@@ -3747,7 +3776,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule minted_value(made) do
     remote_call(id: made, mod: m, func: n, arity: a)
     mints(mfa)
-    mfa = m <> ":" <> n <> "/" <> to_string(a)
+    mfa = {:mfa, m, n, a}
   end
 
   rule minted_value(made) do
@@ -3824,15 +3853,17 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule record_decision_returned(f, g, c) do
     record_decision_returned(f, h, c)
-    records.carries(f: g, kind: "call", source: h, c: c)
-    returns_depends(g, "call", h)
+    func_text(h, called)
+    records.carries(f: g, kind: "call", source: called, c: c)
+    returns_depends(g, "call", called)
   end
 
   relation record_decision_escapes(meet: func_id, check: instr_id)
 
   rule record_decision_escapes(f, c) do
     record_decision_returned(f, g, c)
-    call_decided(kind: "call", source: g)
+    func_text(g, called)
+    call_decided(kind: "call", source: called)
   end
 
   rule record_decision_escapes(f, c) do
@@ -3842,13 +3873,14 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   @doc "The pair's own path, as pair_path is for ETS."
-  relation record_path(meet: func_id, check: instr_id, func: symbol)
+  relation record_path(meet: func_id, check: instr_id, func: func_id)
 
   rule record_path(f, c, f), do: reads_then_writes_record(func: f, read: c)
 
   rule record_path(f, c, g) do
     reads_then_writes_record(func: f, read: c)
-    records.carried_through(f, c, g)
+    records.carried_through(f, c, through)
+    function_of_text(through, g)
   end
 
   # The ETS rule's decision_sends, for records (DecisionSends).

@@ -218,8 +218,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
   - handle_info clauses processing the timer's own literal message, which has already
   arrived.
   """
-  relation terminate_helper(func: symbol)
-  relation called_outside_terminate(func: symbol)
+  relation terminate_helper(func: func_id)
+  relation called_outside_terminate(func: func_id)
 
   rule called_outside_terminate(g) do
     call_edge(f, g)
@@ -232,8 +232,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
     not called_outside_terminate(g)
   end
 
-  relation terminate_helper2(func: symbol)
-  relation called_outside_terminate2(func: symbol)
+  relation terminate_helper2(func: func_id)
+  relation called_outside_terminate2(func: func_id)
 
   rule called_outside_terminate2(h) do
     call_edge(g, h)
@@ -247,7 +247,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     not called_outside_terminate2(h)
   end
 
-  relation runs_only_on_the_way_out(func: symbol)
+  relation runs_only_on_the_way_out(func: func_id)
 
   rule runs_only_on_the_way_out(c), do: terminate_callback(func: c)
   rule runs_only_on_the_way_out(c), do: terminate_helper(c)
@@ -737,7 +737,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `f`, or what it runs in its own process, has a receive that takes the
   message.
   """
-  relation flushes_in(func: symbol, message: symbol)
+  relation flushes_in(func: func_id, message: symbol)
 
   rule flushes_in(f, msg) do
     flush_scope.reaches(f, g)
@@ -745,7 +745,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     takes_message(recv, msg)
   end
 
-  instance flush_scope = Forward
+  instance flush_scope = ForwardFromFunction
 
   rule flush_scope.edge(f, g) do
     own_stack_edge(f, g)
@@ -838,7 +838,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `func`, or a function it calls, awaits, yields or shuts down a task
   (task_collect): any task, not only the one it starts.
   """
-  relation collects_a_task(func: symbol), inline: true
+  relation collects_a_task(func: func_id), inline: true
 
   rule collects_a_task(func), do: await_reach.reaches(func)
 
@@ -949,7 +949,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule expects_yield_exit(owner) do
     yields_on_task(owner: owner)
     enclosing_function(f, owner)
-    not process_start(runs: f)
+    function_of_text(text, f)
+    not process_start(runs: text)
     call_edge(f, callee)
     enclosing_function(g, callee)
     compares_exit(g)
@@ -974,14 +975,15 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule task_can_fail(start) do
     starts_linked_task(start: start)
-    process_start(id: start, runs: f)
+    process_start(id: start, runs: runs)
     task_body_fails(f)
+    func_text(f, runs)
   end
 
   rule task_can_fail(start) do
     starts_linked_task(start: start)
-    process_start(id: start, runs: f)
-    not function_def(func: f)
+    process_start(id: start, runs: runs)
+    not function_text_defined(runs)
   end
 
   rule task_can_fail(start) do
@@ -998,8 +1000,9 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule task_body(f) do
     starts_linked_task(start: start)
-    process_start(id: start, runs: f)
+    process_start(id: start, runs: runs)
     function_def(func: f)
+    func_text(f, runs)
   end
 
   rule task_body(g) do
@@ -1368,7 +1371,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule uncollected.seed(g, g), do: monitor_call(func: g)
   rule uncollected.guarded(id), do: monitor_released_after(call: id)
 
-  relation collection_exposed(func: symbol)
+  relation collection_exposed(func: func_id)
 
   rule collection_exposed(g) do
     uncollected.reaches(f, g)
@@ -1385,7 +1388,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     runs_elsewhere(callee: h)
   end
 
-  relation collected_by_callers(func: symbol)
+  relation collected_by_callers(func: func_id)
 
   rule collected_by_callers(g) do
     uncollected.reaches(h, g)
@@ -1831,7 +1834,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     drops_record_of(g, s)
   end
 
-  instance again_toward = BackwardUnguardedSameProcess
+  instance again_toward = BackwardUnguardedSameProcessToFunction
 
   rule again_toward.seed(f, f) do
     monitor_taken_again(s)
@@ -2244,7 +2247,10 @@ defmodule Argus.Rules.Analyses.Mailbox do
     not side_call(f, g)
   end
 
-  rule spawned_reach.root(r, r), do: sends_to_spawned(runs: r)
+  rule spawned_reach.root(r, g) do
+    sends_to_spawned(runs: r)
+    function_of_text(r, g)
+  end
 
   @doc "A receive the process runs."
   relation process_receive(runs: symbol, receive: instr_id)
@@ -2672,7 +2678,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule info_reach.seed(f), do: late_wait(func: f)
   rule info_reach.seed(f), do: link_site(func: f)
 
-  relation runs_in_server(mod: symbol, func: symbol), inline: true
+  relation runs_in_server(mod: symbol, func: func_id), inline: true
 
   rule runs_in_server(m, f), do: info_reach.runs(m, f)
 
@@ -2890,29 +2896,49 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule node_events(id, f, "{:nodeup, …}") do
     remote_call(id: id, caller: f, mod: ":net_kernel", func: "monitor_nodes")
 
-    call_arg(caller: f, callee: ":net_kernel:monitor_nodes/1", arg_pos: 0, value: "true") or
-      call_arg(caller: f, callee: ":net_kernel:monitor_nodes/2", arg_pos: 0, value: "true")
+    call_arg(
+      caller: f,
+      callee: {:mfa, ":net_kernel", "monitor_nodes", 1},
+      arg_pos: 0,
+      value: "true"
+    ) or
+      call_arg(
+        caller: f,
+        callee: {:mfa, ":net_kernel", "monitor_nodes", 2},
+        arg_pos: 0,
+        value: "true"
+      )
   end
 
   rule node_events(id, f, "{:nodedown, …}") do
     remote_call(id: id, caller: f, mod: ":net_kernel", func: "monitor_nodes")
 
-    call_arg(caller: f, callee: ":net_kernel:monitor_nodes/1", arg_pos: 0, value: "true") or
-      call_arg(caller: f, callee: ":net_kernel:monitor_nodes/2", arg_pos: 0, value: "true")
+    call_arg(
+      caller: f,
+      callee: {:mfa, ":net_kernel", "monitor_nodes", 1},
+      arg_pos: 0,
+      value: "true"
+    ) or
+      call_arg(
+        caller: f,
+        callee: {:mfa, ":net_kernel", "monitor_nodes", 2},
+        arg_pos: 0,
+        value: "true"
+      )
   end
 
   rule node_events(id, f, "{:nodedown, …}") do
     remote_call(id: id, caller: f, mod: ":erlang", func: "monitor_node")
 
-    call_arg(caller: f, callee: ":erlang:monitor_node/2", arg_pos: 1, value: "true") or
-      call_arg(caller: f, callee: ":erlang:monitor_node/3", arg_pos: 1, value: "true")
+    call_arg(caller: f, callee: {:mfa, ":erlang", "monitor_node", 2}, arg_pos: 1, value: "true") or
+      call_arg(caller: f, callee: {:mfa, ":erlang", "monitor_node", 3}, arg_pos: 1, value: "true")
   end
 
   rule node_events(id, f, "{:nodedown, …}") do
     remote_call(id: id, caller: f, mod: "Node", func: "monitor")
 
-    call_arg(caller: f, callee: "Node:monitor/2", arg_pos: 1, value: "true") or
-      call_arg(caller: f, callee: "Node:monitor/3", arg_pos: 1, value: "true")
+    call_arg(caller: f, callee: {:mfa, "Node", "monitor", 2}, arg_pos: 1, value: "true") or
+      call_arg(caller: f, callee: {:mfa, "Node", "monitor", 3}, arg_pos: 1, value: "true")
   end
 
   rule info_message(server: m, func: f, site: id, message: msg, source: "node") do
@@ -2932,7 +2958,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `func`, a function it calls in its process, or the function a closure of it is
   written in hands a port to another process.
   """
-  relation hands_port_off(func: symbol)
+  relation hands_port_off(func: func_id)
 
   rule hands_port_off(f), do: port_handoff.reaches(f)
 
@@ -2948,8 +2974,11 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   rule port_handoff.seed(f), do: remote_call(caller: f, mod: "Port", func: "connect", arity: 2)
-  rule port_handoff.seed(f), do: fun_handed(caller: f, callee: ":erlang:port_connect/2")
-  rule port_handoff.seed(f), do: fun_handed(caller: f, callee: "Port:connect/2")
+
+  rule port_handoff.seed(f),
+    do: fun_handed(caller: f, callee: {:mfa, ":erlang", "port_connect", 2})
+
+  rule port_handoff.seed(f), do: fun_handed(caller: f, callee: {:mfa, "Port", "connect", 2})
 
   rule info_message(server: m, func: f, site: id, message: "{port, {:data, …}}", source: "port") do
     port_opened(id, f)
@@ -2981,7 +3010,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `func`, a function it calls in its process (a helper), or the function a closure of
   it is written in hands a socket to another process.
   """
-  relation hands_socket_off(func: symbol)
+  relation hands_socket_off(func: func_id)
 
   rule hands_socket_off(f), do: socket_handoff.reaches(f)
 
@@ -3001,8 +3030,11 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   # Captured and handed to a call that runs it (`Enum.zip_with(sockets, pids, &...)`).
-  rule socket_handoff.seed(f), do: fun_handed(caller: f, callee: ":gen_tcp:controlling_process/2")
-  rule socket_handoff.seed(f), do: fun_handed(caller: f, callee: ":ssl:controlling_process/2")
+  rule socket_handoff.seed(f),
+    do: fun_handed(caller: f, callee: {:mfa, ":gen_tcp", "controlling_process", 2})
+
+  rule socket_handoff.seed(f),
+    do: fun_handed(caller: f, callee: {:mfa, ":ssl", "controlling_process", 2})
 
   @doc "The kinds of socket a server's process connects."
   relation server_holds(server: symbol, transport: symbol)
@@ -3523,7 +3555,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   # A call of a looping server's function that is made only on an error
   # branch: the tick's path does not follow it.
-  relation off_working_path(func: func_id, callee: symbol)
+  relation off_working_path(func: func_id, callee: func_id)
 
   rule off_working_path(g, h) do
     looping_server(mod: mod)
@@ -3909,7 +3941,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `entry` reaches the registration in its own process along calls not on
   a true arm of connected?/1 (render_reach).
   """
-  relation reaches_unconnected(entry: symbol, registration: symbol), inline: true
+  relation reaches_unconnected(entry: func_id, registration: symbol), inline: true
 
   rule reaches_unconnected(e, id), do: render_reach.reaches(e, id)
 
@@ -3979,7 +4011,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   `entry` reaches the subscription on its own stack without crossing a once-only site
   or state-dependent call. See repeat_reach.
   """
-  relation reached_every_run(entry: symbol, subscription: symbol), inline: true
+  relation reached_every_run(entry: func_id, subscription: symbol), inline: true
 
   rule reached_every_run(e, id), do: repeat_reach.reaches(e, id)
 
@@ -3987,7 +4019,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule subscription_reach.seed(f, id), do: subscription_call(site: id, func: f)
 
-  relation entry_unsubscribes(entry: symbol)
+  relation entry_unsubscribes(entry: func_id)
 
   rule entry_unsubscribes(e) do
     subscription_reach.reaches(e, id)

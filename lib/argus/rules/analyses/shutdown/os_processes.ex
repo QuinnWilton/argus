@@ -65,10 +65,11 @@ defmodule Argus.Rules.Analyses.Shutdown.OsProcesses do
   # What a killed task's body runs, within four calls.
   instance task_program_reach = Bounded, edge: call_edge
 
-  rule task_program_reach.root(body, body) do
+  rule task_program_reach.root(runs, body) do
     kills_task(p: p)
-    process_start(process: p, kind: "spawn", runs: body)
+    process_start(process: p, kind: "spawn", runs: runs)
     function_def(func: body)
+    func_text(body, runs)
   end
 
   fact task_program_reach.limit(4)

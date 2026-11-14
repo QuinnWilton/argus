@@ -69,24 +69,24 @@ defmodule Argus.Rules.Clientlib.Calls do
   relation peer_call(callee: func_id)
 
   facts peer_call: [
-          {"GenServer:call/2"},
-          {"GenServer:call/3"},
-          {":gen_server:call/2"},
-          {":gen_server:call/3"},
-          {":gen_statem:call/2"},
-          {":gen_statem:call/3"},
-          {"GenStateMachine:call/2"},
-          {"GenStateMachine:call/3"}
+          {{:mfa, "GenServer", "call", 2}},
+          {{:mfa, "GenServer", "call", 3}},
+          {{:mfa, ":gen_server", "call", 2}},
+          {{:mfa, ":gen_server", "call", 3}},
+          {{:mfa, ":gen_statem", "call", 2}},
+          {{:mfa, ":gen_statem", "call", 3}},
+          {{:mfa, "GenStateMachine", "call", 2}},
+          {{:mfa, "GenStateMachine", "call", 3}}
         ]
 
   @doc "The one-way counterpart."
-  relation peer_cast(callee: symbol)
+  relation peer_cast(callee: func_id)
 
   facts peer_cast: [
-          {"GenServer:cast/2"},
-          {":gen_server:cast/2"},
-          {":gen_statem:cast/2"},
-          {"GenStateMachine:cast/2"}
+          {{:mfa, "GenServer", "cast", 2}},
+          {{:mfa, ":gen_server", "cast", 2}},
+          {{:mfa, ":gen_statem", "cast", 2}},
+          {{:mfa, "GenStateMachine", "cast", 2}}
         ]
 
   relation genserver_sync_api(func: func_id, mod: symbol)
@@ -392,8 +392,9 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   rule reaches_tag_dependency(f, m) do
-    awaits_task(func: f, runs: g)
+    awaits_task(func: f, runs: runs)
     reaches_tag_dependency(g, m)
+    func_text(g, runs)
   end
 
   rule sync_dependency(f, m), do: tag_dependency(f, m)
@@ -420,8 +421,9 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   rule reaches_sync_dependency(f, m) do
-    awaits_task(func: f, runs: g)
+    awaits_task(func: f, runs: runs)
     reaches_sync_dependency(g, m)
+    func_text(g, runs)
   end
 
   # Request tags
@@ -602,8 +604,9 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   rule reaches_sync_request(f, m, tag) do
-    awaits_task(func: f, runs: g)
+    awaits_task(func: f, runs: runs)
     reaches_sync_request(g, m, tag)
+    func_text(g, runs)
   end
 
   @doc """
@@ -767,8 +770,9 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   # A task f awaits waits for f (awaits_task): its site is the start.
   rule site_request(func: f, site: {:at, id}, mod: m, tag: tag) do
-    awaits_task(f, id, g)
+    awaits_task(f, id, runs)
     reaches_sync_request(g, m, tag)
+    func_text(g, runs)
   end
 
   rule site_request(func: f, site: {:nowhere}, mod: m, tag: tag) do

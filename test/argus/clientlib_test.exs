@@ -8,18 +8,53 @@ defmodule Argus.ClientlibTest.Rules do
 
   relation out(kind: symbol, a: symbol, b: symbol)
   output out
-  rule out("enclosing", f, o), do: enclosing_function(f, o)
-  rule out("sole", f, c), do: sole_closure(f, c)
-  rule out("blocking", f, ""), do: blocking_receive(f)
-  rule out("timed", f, ""), do: timed_receive(f)
+
+  # A function is spelled as its ID where the column holds text.
+  rule out("enclosing", f_text, o_text) do
+    enclosing_function(f, o)
+    func_text(f, f_text)
+    func_text(o, o_text)
+  end
+
+  rule out("sole", f_text, c_text) do
+    sole_closure(f, c)
+    func_text(f, f_text)
+    func_text(c, c_text)
+  end
+
+  rule out("blocking", f_text, "") do
+    blocking_receive(f)
+    func_text(f, f_text)
+  end
+
+  rule out("timed", f_text, "") do
+    timed_receive(f)
+    func_text(f, f_text)
+  end
+
   rule out("takes", m, msg), do: receives_message(m, msg)
-  rule out("catches", f, c), do: catches_class(f, c)
+
+  rule out("catches", f_text, c) do
+    catches_class(f, c)
+    func_text(f, f_text)
+  end
+
   rule out("site", id, c), do: site_catches_class(id: id, class: c)
   rule out("process", m, ""), do: process_module(m)
   rule out("statem", m, ""), do: statem_process(m)
-  rule out("partial", m, f), do: partial_handle_info(m, f)
+
+  rule out("partial", m, f_text) do
+    partial_handle_info(m, f)
+    func_text(f, f_text)
+  end
+
   rule out("sibling", a, b), do: sibling(a: a, b: b)
-  rule out("sup_op", f, op), do: supervisor_management_call(func: f, operation: op)
+
+  rule out("sup_op", f_text, op) do
+    supervisor_management_call(func: f, operation: op)
+    func_text(f, f_text)
+  end
+
   rule out("deferral", m, k), do: deferral_path(m, k)
   rule out("init_dependency", m, to), do: init_dependency(mod: m, to_mod: to, kind: "call")
 
@@ -43,6 +78,7 @@ defmodule Argus.ClientlibTest do
   @moduletag :flowlog
 
   alias Argus.Schema
+  alias Argus.Test.Facts, as: TestFacts
   alias Argus.Test.Files
 
   # M is a GenServer whose init and handle_call wait on W; W is a
@@ -67,10 +103,10 @@ defmodule Argus.ClientlibTest do
     ],
     # f builds one closure, which builds another; g builds two.
     "closure_def" => [
-      ~w(M:f/0 M:f/0-c1),
-      ~w(M:f/0-c1 M:f/0-c2),
-      ~w(M:g/0 M:g/0-c1),
-      ~w(M:g/0 M:g/0-c2)
+      ~w(M:f/0 M:f_c1/0),
+      ~w(M:f_c1/0 M:f_c2/0),
+      ~w(M:g/0 M:g_c1/0),
+      ~w(M:g/0 M:g_c2/0)
     ],
     "receive_start" => [~w(r1 M:f/0 1 0), ~w(r2 M:g/0 0 0)],
     "receive_pattern" => [~w(r1 M:f/0 :tick), ~w(r2 M:g/0 any)],
@@ -100,17 +136,13 @@ defmodule Argus.ClientlibTest do
 
     # The given relations of the schema's union types among them: these
     # facts hold no value, so each is empty.
-    Argus.Test.Facts.write!(facts, %{})
+    TestFacts.write!(facts, %{})
 
     # The call graph is stage 0's; here it is the local calls.
     call_edges = for [_, caller, callee, _] <- @facts["local_call"], do: [caller, callee]
 
-    for {rel, rows} <- Map.put(@facts, "call_edge", call_edges) do
-      File.write!(
-        Path.join(facts, rel <> ".facts"),
-        Enum.map_join(rows, "", &(Enum.join(&1, "\t") <> "\n"))
-      )
-    end
+    # A function's column is written as a fact file holds it.
+    TestFacts.write!(facts, Map.put(@facts, "call_edge", call_edges))
 
     # Which process a pid can be, and which literal a parameter holds,
     # are the stages', derived from the same facts as the analyses
@@ -128,11 +160,11 @@ defmodule Argus.ClientlibTest do
   end
 
   test "closures: every function owns itself; a closure's chain ends at a function", %{out: out} do
-    assert {"M:f/0-c2", "M:f/0"} in out["enclosing"]
-    assert {"M:f/0-c2", "M:f/0-c1"} in out["enclosing"]
+    assert {"M:f_c2/0", "M:f/0"} in out["enclosing"]
+    assert {"M:f_c2/0", "M:f_c1/0"} in out["enclosing"]
     assert {"M:g/0", "M:g/0"} in out["enclosing"]
     # g builds two, so neither is its sole closure.
-    assert out["sole"] == [{"M:f/0", "M:f/0-c1"}, {"M:f/0-c1", "M:f/0-c2"}]
+    assert out["sole"] == [{"M:f/0", "M:f_c1/0"}, {"M:f_c1/0", "M:f_c2/0"}]
   end
 
   test "receives: the blocking column and the clause patterns", %{out: out} do

@@ -47,7 +47,7 @@ defmodule Argus.Rules.Clientlib.SqlInjection do
     remote_call(id: id, caller: func, mod: "Ecto.Adapters.SQL", func: name, arity: 4)
     tail_call(id)
     not multiple_sql_delegate_calls(func, name)
-    callee = "Ecto.Adapters.SQL:" <> name <> "/4"
+    callee = {:mfa, "Ecto.Adapters.SQL", name, 4}
     call_arg_forward(caller: func, callee: callee, arg_pos: 1, forward_pos: 0)
     call_arg_forward(caller: func, callee: callee, arg_pos: 2, forward_pos: 1)
     call_arg_forward(caller: func, callee: callee, arg_pos: 3, forward_pos: 2)
@@ -82,7 +82,7 @@ defmodule Argus.Rules.Clientlib.SqlInjection do
     call_arg_forward(caller: func, callee: callee, arg_pos: 0, forward_pos: 0)
   end
 
-  relation multiple_local_sql_calls(func: func_id, callee: symbol)
+  relation multiple_local_sql_calls(func: func_id, callee: func_id)
 
   rule multiple_local_sql_calls(func, callee) do
     local_call(id: first, caller: func, target: callee)

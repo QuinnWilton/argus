@@ -119,7 +119,7 @@ defmodule Argus.Rules.Values do
 
   rule call_into(c, f, g) do
     call_site(id: c, caller: f, callee_mod: mod, callee_func: name, arity: arity)
-    g = mod <> ":" <> name <> "/" <> to_string(arity)
+    g = {:mfa, mod, name, arity}
     function_def(func: g)
   end
 

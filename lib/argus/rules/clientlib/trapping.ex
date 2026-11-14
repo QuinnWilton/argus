@@ -113,7 +113,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   under a behaviour that pre-traps exits, or a call or passed fun reached after its
   caller sets the flag.
   """
-  relation entered_trapping(func: symbol)
+  relation entered_trapping(func: func_id)
 
   rule entered_trapping(e) do
     process_entry(mod, e)
@@ -206,14 +206,14 @@ defmodule Argus.Rules.Clientlib.Trapping do
   A server entry reaches this trap_exit call on its own stack. The flag need not remain
   set afterward.
   """
-  relation trap_on_process_stack(func: symbol)
+  relation trap_on_process_stack(func: func_id)
 
   rule trap_on_process_stack(func) do
     process_entry(func: entry)
     process_trap_reach.reaches(entry, func)
   end
 
-  instance process_trap_reach = Backward, edge: own_stack_edge
+  instance process_trap_reach = BackwardToFunction, edge: own_stack_edge
 
   rule process_trap_reach.seed(func, func) do
     trap_exit(func: func)
@@ -253,7 +253,8 @@ defmodule Argus.Rules.Clientlib.Trapping do
 
   rule enters_loop_of.seed(g, mod) do
     call_arg(caller: g, callee: callee, arg_pos: 0, value: mod)
-    match(":gen_(server|statem):enter_loop/[0-9]+", callee)
+    callee = {:mfa, m, "enter_loop", _}
+    match(":gen_(server|statem)", m)
   end
 
   @doc """

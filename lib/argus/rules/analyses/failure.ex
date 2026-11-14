@@ -530,7 +530,7 @@ defmodule Argus.Rules.Analyses.Failure do
 
   relation erpc_call_api(callee: func_id)
 
-  facts erpc_call_api: [{":erpc:call/4"}, {":erpc:call/5"}]
+  facts erpc_call_api: [{{:mfa, ":erpc", "call", 4}}, {{:mfa, ":erpc", "call", 5}}]
 
   @doc """
   A clause of the handler takes an error tagged :exception: the remote
@@ -1078,7 +1078,15 @@ defmodule Argus.Rules.Analyses.Failure do
 
   rule lives_past_ack(start, func) do
     process_start(id: start, func: func, kind: "spawn", runs: started)
-    not ends_at_ack(started)
+    not ends_at_ack_named(started)
+  end
+
+  @doc "`ends_at_ack`'s function as process_start spells what a process runs."
+  relation ends_at_ack_named(runs: symbol)
+
+  rule ends_at_ack_named(runs) do
+    ends_at_ack(g)
+    func_text(g, runs)
   end
 
   @doc """
@@ -1328,10 +1336,11 @@ defmodule Argus.Rules.Analyses.Failure do
   end
 
   # A target a local helper returns: what that helper builds.
-  rule site_scope(site, "what " <> g <> " returns") do
+  rule site_scope(site, "what " <> text <> " returns") do
     call_result(id: site, func: f, raises: "exit", target: "")
     process_call_var(id: site, func: f, source: {:result, r})
     local_call(id: r, caller: f, target: g)
+    func_text(g, text)
   end
 
   @doc "── What a call's arguments rule out ────────────────────────────"
@@ -1355,14 +1364,14 @@ defmodule Argus.Rules.Analyses.Failure do
 
   # A lookup_element of a row the table's owner seeds and nothing removes.
   rule cannot_fail(site) do
-    call_result(id: site, callee: ":ets:lookup_element/3", target: t)
+    call_result(id: site, callee: {:mfa, ":ets", "lookup_element", 3}, target: t)
     ets_key(site, "literal", k)
     seeded_row(t, k)
   end
 
   relation sends(callee: func_id)
 
-  facts sends: [{":erlang:send/2"}, {":erlang:send/3"}]
+  facts sends: [{{:mfa, ":erlang", "send", 2}}, {{:mfa, ":erlang", "send", 3}}]
 
   @doc "A literal destination that is an atom, not a tuple."
   relation names_a_process(target: symbol)
@@ -1381,23 +1390,23 @@ defmodule Argus.Rules.Analyses.Failure do
   relation fails_on_missing_table(callee: func_id)
 
   facts fails_on_missing_table: [
-          {":ets:delete/2"},
-          {":ets:delete/1"},
-          {":ets:insert/2"},
-          {":ets:insert_new/2"},
-          {":ets:lookup/2"},
-          {":ets:member/2"},
-          {":ets:delete_object/2"},
-          {":ets:match_delete/2"},
-          {":ets:select_delete/2"},
-          {":ets:take/2"}
+          {{:mfa, ":ets", "delete", 2}},
+          {{:mfa, ":ets", "delete", 1}},
+          {{:mfa, ":ets", "insert", 2}},
+          {{:mfa, ":ets", "insert_new", 2}},
+          {{:mfa, ":ets", "lookup", 2}},
+          {{:mfa, ":ets", "member", 2}},
+          {{:mfa, ":ets", "delete_object", 2}},
+          {{:mfa, ":ets", "match_delete", 2}},
+          {{:mfa, ":ets", "select_delete", 2}},
+          {{:mfa, ":ets", "take", 2}}
         ]
 
   # A function executed exclusively by the named table's owner, with no external entry:
   # private code or owner callbacks, reached by no other module's process. The owner must
   # create the table on every init path and never delete it. Conditional or later
   # creation cannot prove presence.
-  instance own = Backward, edge: own_stack_edge
+  instance own = BackwardToFunction, edge: own_stack_edge
 
   rule own.seed(f, f) do
     ets_new(func: f, name: t)
@@ -1410,7 +1419,7 @@ defmodule Argus.Rules.Analyses.Failure do
     fails_on_missing_table(c)
   end
 
-  rule own.seed(f, f), do: call_result(func: f, callee: ":ets:lookup_element/3")
+  rule own.seed(f, f), do: call_result(func: f, callee: {:mfa, ":ets", "lookup_element", 3})
 
   @doc "What init/1 runs on every path through it, in its own process."
   relation init_always_runs(mod: symbol, func: func_id)
@@ -1446,7 +1455,7 @@ defmodule Argus.Rules.Analyses.Failure do
     remote_call(id: w, mod: ":ets", func: "delete", arity: 1)
   end
 
-  relation reached_by_other(func: symbol, mod: symbol)
+  relation reached_by_other(func: func_id, mod: symbol)
 
   rule reached_by_other(f, m) do
     always_holds_table(mod: m)

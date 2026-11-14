@@ -1,6 +1,8 @@
 defmodule Argus.Extractors.ErrorHandlingTest do
   use ExUnit.Case, async: true
 
+  alias Argus.Test.Facts, as: TestFacts
+
   alias Argus.Extractors.ErrorHandling
   alias Argus.Pipeline.Disassemble
   alias Argus.Test.Calls
@@ -227,6 +229,7 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
     defp covered_closures(mod) do
       {:ok, facts} = Argus.Pipeline.extract([mod], extractors: [ErrorHandling])
+      facts = TestFacts.decode(facts)
       Enum.map(facts[:try_covers_closure] || [], fn [_try, _func, closure] -> closure end)
     end
 
@@ -248,6 +251,7 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
     defp compares_exit(mod) do
       {:ok, facts} = Argus.Pipeline.extract([mod], extractors: [ErrorHandling])
+      facts = TestFacts.decode(facts)
       for [f] <- Map.get(facts, :compares_exit, []), do: f |> String.split(":") |> List.last()
     end
 
@@ -270,7 +274,7 @@ defmodule Argus.Extractors.ErrorHandlingTest do
     defp raise_sources(mod, func) do
       {:ok, facts} = Argus.Pipeline.extract([mod], extractors: [ErrorHandling])
       # The pipeline's facts hold a `via` as its id: read back.
-      decoded = Argus.Values.decode(facts, Argus.Values.declared([]))
+      decoded = TestFacts.decode(facts)
       for [f, via] <- decoded[:raise_source], f == inspect(mod) <> ":" <> func, do: via
     end
 
@@ -474,6 +478,8 @@ defmodule Argus.Extractors.ErrorHandlingTest do
           extractors: [Argus.Extractors.ErrorHandling]
         )
 
+      facts = TestFacts.decode(facts)
+
       # Every call of schedule_check/1 drops the ref it returns: three in
       # handle_info/2, one in handle_call/3.
       dropped = for [_site, func, _callee] <- facts[:timer_dropped], do: func
@@ -500,6 +506,8 @@ defmodule Argus.Extractors.ErrorHandlingTest do
         Argus.Pipeline.extract([:timer_loop_domain_db],
           extractors: [Argus.Extractors.ErrorHandling]
         )
+
+      facts = TestFacts.decode(facts)
 
       assert [[_id, func, "field", ":check_tref", "-1"]] = facts[:timer_cancel]
       assert func =~ "maybe_cancel_timer/2"

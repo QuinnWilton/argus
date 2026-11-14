@@ -83,12 +83,30 @@ defmodule Argus.FlowLog.Hosted do
     program = Herbrand.Link.link!(entry)
     schema = Schema.new(program)
 
-    for %Herbrand.IR.Relation{name: name, fields: fields} <- program.statements,
-        kinds = Enum.map(fields, &Schema.value(schema, &1.type)),
+    # An instance's relations are among them, under the names a lowered
+    # program gives them, and a column of a type its component declares
+    # (`walk.target`) is read as the type that stands for.
+    %{relations: relations, types: declared} = Herbrand.Program.instantiate(program)
+    types = for {%{name: name, type: type}, _origin} <- declared, into: %{}, do: {name, type}
+
+    for %{name: name, fields: fields} <- relations,
+        kinds = Enum.map(fields, &Schema.value(schema, aliased(plain(&1.type), types))),
         Enum.any?(kinds),
         into: %{},
-        do: {name, kinds}
+        do: {Herbrand.Pass.flat_name(name), kinds}
   end
+
+  defp plain({lattice, type}) when lattice in [:min, :max, :witness], do: type
+  defp plain(type), do: type
+
+  defp aliased({:named, name} = type, types) do
+    case types do
+      %{^name => {:named, _} = target} -> aliased(target, types)
+      _other -> type
+    end
+  end
+
+  defp aliased(type, _types), do: type
 
   @doc """
   What reads a solve of a lowered program back, as plain data

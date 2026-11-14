@@ -69,6 +69,8 @@ defmodule Argus.Values.Renaming do
   @spec spell(term(), String.t() | atom(), t()) :: [String.t()]
   def spell(value, type, renaming) do
     case Map.get(renaming, to_string(type)) do
+      # A value host code holds as text (a function's ID) is that text.
+      nil when is_binary(value) -> [value]
       nil -> [Argus.Values.spell(value)]
       spell -> columns!(spell.(value), type, value)
     end

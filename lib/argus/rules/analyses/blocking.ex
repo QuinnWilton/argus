@@ -56,7 +56,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   output call_chain
 
   relation unbounded_wait(
-             func: symbol,
+             func: func_id,
              site: where,
              kind: symbol,
              api: symbol,
@@ -85,7 +85,7 @@ defmodule Argus.Rules.Analyses.Blocking do
            prefer: [by: [:from, :to, :kind]]
 
   relation wait_found(
-             func: symbol,
+             func: func_id,
              site: where,
              kind: symbol,
              api: symbol,
@@ -504,7 +504,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule handle_call_waits_forever_on(mod, to), do: handle_call_waits_on(mod, to, -1)
 
   rule wait_found(
-         func: caller <> ":handle_call/3",
+         func: {:mfa, caller, "handle_call", 3},
          site: site,
          kind: "infinity",
          api: server,
@@ -578,7 +578,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # Work that blocks the handler: its same-module stack and tasks it awaits. Exclude
   # detached closures.
-  instance answer_reach = Forward, edge: same_module_holding_edge
+  instance answer_reach = ForwardFromFunction, edge: same_module_holding_edge
 
   rule answer_reach.root(h, h) do
     infinity_target(m)
@@ -589,7 +589,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The handler may delay its reply through an untimed receive, deferred reply,
   unresolved call, or external call that cannot answer promptly.
   """
-  relation may_wait_to_answer(handler: symbol)
+  relation may_wait_to_answer(handler: func_id)
 
   rule may_wait_to_answer(h) do
     answer_reach.reaches(h, f)
@@ -743,7 +743,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # `holds.reaches(f, w)`: f runs the witness w while it runs, on its own
   # stack or in a task it waits for.
-  instance holds = Backward, edge: holding_edge
+  instance holds = BackwardToFunction, edge: holding_edge
 
   rule holds.seed(w, w) do
     cycle_candidate(a, b)
@@ -1178,7 +1178,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # The handler's own stack, in its module: where it starts the process it
   # hands the request to.
-  instance handoff = Forward, edge: same_module_own_stack_edge
+  instance handoff = ForwardFromFunction, edge: same_module_own_stack_edge
 
   rule handoff.root(h, h) do
     handle_call_function(m, h)
@@ -1242,7 +1242,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Receives on an OTP callback's own stack. Exclude edges into detached or deferred
   functions (runs_elsewhere).
   """
-  relation same_process_edge(caller: func_id, callee: symbol)
+  relation same_process_edge(caller: func_id, callee: func_id)
 
   rule same_process_edge(caller, callee) do
     call_edge(caller, callee)
@@ -1273,7 +1273,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   (`helper`). The one-hop limit avoids reporting OTP's internal receives behind peer
   calls, which synchronous-call rules already cover.
   """
-  relation callback_reaches(entry: func_id, func: symbol, proximity: symbol)
+  relation callback_reaches(entry: func_id, func: func_id, proximity: symbol)
 
   rule callback_reaches(entry, entry, "direct"), do: loop_entry(entry: entry)
 
@@ -1582,7 +1582,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     p = to_string(n)
   end
 
-  instance socket_reach = Backward
+  instance socket_reach = BackwardToFunction
 
   rule socket_reach.edge(f, g) do
     own_stack_edge(f, g)
@@ -1595,7 +1595,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   `holder` runs on `server`'s callback stack outside init/1. socket_reach excludes
   detached functions.
   """
-  relation runs_in_callback_of(holder: symbol, server: symbol)
+  relation runs_in_callback_of(holder: func_id, server: symbol)
 
   rule runs_in_callback_of(h, m) do
     otp_callback(func: c, mod: m, callback: name)
@@ -1889,7 +1889,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Outgoing calls to other modules, restricted to functions reached by an RPC closure or
   a server's handle_call/3.
   """
-  relation asked_about(func: symbol), inline: true
+  relation asked_about(func: func_id), inline: true
 
   rule asked_about(f), do: rpc_fun.reaches(func: f)
   rule asked_about(f), do: answer_reach.reaches(func: f)

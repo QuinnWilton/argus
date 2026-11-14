@@ -122,10 +122,12 @@ output merely to make a failure disappear.
   that declare them (`lib/argus/rules/{base,layer2,priors,project}.ex`, and
   `types.ex` for their columns' types) with `mix argus.gen.rules`; do not
   edit generated modules directly. Schema shape changes require a changelog
-  entry. A field's kind is its type in the rules: `:func_id`, `:instr_id`
-  and `:label` are nominal types, so after typing a field run `mix
-  herbrand.nominal` to see which derived columns follow (`--write` declares
-  them) and which now mix two kinds.
+  entry. A field's kind is its type in the rules: `:instr_id` and `:label`
+  are nominal types, so after typing a field run `mix herbrand.nominal` to
+  see which derived columns follow (`--write` declares them) and which now
+  mix two kinds; `:func_id` is the value `mfa(mod, name, arity)`, which an
+  extractor writes and a reader is given as the function's ID
+  (`"Mod:name/arity"`) and a fact file holds as the value's id.
 - `lib/argus/rules/`: the Datalog rules, as Elixir modules (`Herbrand.Rules`);
   `docs/design/rule-style.md` describes the language. An atom names its fields
   (`spawn_call(caller: f, kind: "spawn_link")`), and may be read by position
@@ -137,10 +139,11 @@ output merely to make a failure disappear.
   lattice column (`depth: min(number)`); an atom's arguments are variables,
   constants or `_` (bind an expression with `v = expr`), and a negated atom
   reads columns, not values taken apart from a tuple. A column holding a
-  function's ID is a `func_id`, an instruction's an `instr_id` (both
-  `symbol` underneath): the two never join, and a `symbol` does not fill a
-  column of either, so declare a new relation's columns with the types of
-  what they hold. No rule module depends on another at compile time:
+  function is a `func_id`, the value `{:mfa, mod, name, arity}` that a rule
+  builds and matches by its parts and never as text; an instruction's ID is an
+  `instr_id` (`symbol` underneath). The two never join, and a `symbol` does
+  not fill a column of either, so declare a new relation's columns with the
+  types of what they hold. No rule module depends on another at compile time:
   `include` names a module and reads nothing of it.
 - `Argus.Rules` lists each program's entry module; `Argus.Programs` declares
   the programs, and the `:herbrand` compiler links and checks them on every

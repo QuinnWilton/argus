@@ -91,16 +91,20 @@ defmodule Argus.Rules.Clientlib.EffectModel do
 
   relation config_write_api(callee: func_id)
 
-  facts config_write_api: [{":persistent_term:put/2"}, {":ets:insert/2"}, {":ets:insert_new/2"}]
+  facts config_write_api: [
+          {{:mfa, ":persistent_term", "put", 2}},
+          {{:mfa, ":ets", "insert", 2}},
+          {{:mfa, ":ets", "insert_new", 2}}
+        ]
 
   rule config_write_api(c) do
     post_start_call(callee: c)
-    match("Application:put_env/.*", c)
+    c = {:mfa, "Application", "put_env", _}
   end
 
   rule config_write_api(c) do
     post_start_call(callee: c)
-    match("Application:put_all_env/.*", c)
+    c = {:mfa, "Application", "put_all_env", _}
   end
 
   @doc """
@@ -208,11 +212,11 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   relation raises_nothing(callee: func_id)
 
   facts raises_nothing: [
-          {":inet:gethostbyname/1"},
-          {":inet:gethostbyname/2"},
-          {":inet:getaddr/2"},
-          {":inet:getaddrs/2"},
-          {":inet:gethostbyaddr/1"},
-          {"Exception:normalize/3"}
+          {{:mfa, ":inet", "gethostbyname", 1}},
+          {{:mfa, ":inet", "gethostbyname", 2}},
+          {{:mfa, ":inet", "getaddr", 2}},
+          {{:mfa, ":inet", "getaddrs", 2}},
+          {{:mfa, ":inet", "gethostbyaddr", 1}},
+          {{:mfa, "Exception", "normalize", 3}}
         ]
 end

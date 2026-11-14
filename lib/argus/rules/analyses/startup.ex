@@ -112,9 +112,20 @@ defmodule Argus.Rules.Analyses.Startup do
     not start_acked(site, g)
   end
 
-  rule own_stack.seed(f, f), do: reads_socket_without_timeout(f)
-  rule own_stack.seed(f, f), do: receives_without_timeout(func: f)
-  rule own_stack.seed(f, f), do: enters_loop_at(func: f)
+  rule own_stack.seed(f, text) do
+    reads_socket_without_timeout(f)
+    func_text(f, text)
+  end
+
+  rule own_stack.seed(f, text) do
+    receives_without_timeout(func: f)
+    func_text(f, text)
+  end
+
+  rule own_stack.seed(f, text) do
+    enters_loop_at(func: f)
+    func_text(f, text)
+  end
 
   # ══ Synchronous calls from init/1 ═══════════════════════════════════
 
@@ -291,9 +302,10 @@ defmodule Argus.Rules.Analyses.Startup do
   rule init_wait_site(mod, callee, id) do
     calls_during_init(mod, callee)
     init_function(mod, f)
-    awaits_task(f, id, g)
+    awaits_task(f, id, runs)
     not start_acked(id, f)
     reaches_sync_dependency(g, callee)
+    func_text(g, runs)
   end
 
   @doc """
@@ -440,9 +452,10 @@ defmodule Argus.Rules.Analyses.Startup do
          ordering: "earlier",
          supervisor: "",
          site: {:at, as(wait, instr_id)},
-         detail: handler
+         detail: text
        ) do
     call_to_blocking_server_during_init(mod: mod, server: server, handler: handler, wait: wait)
+    func_text(handler, text)
   end
 
   @doc """
@@ -500,8 +513,9 @@ defmodule Argus.Rules.Analyses.Startup do
 
   rule socket_read_during_init(mod, reader) do
     init_function(mod, init)
-    holds_start(init, reader)
+    holds_start(init, text)
     reads_socket_without_timeout(reader)
+    func_text(reader, text)
   end
 
   @doc """
@@ -511,11 +525,11 @@ defmodule Argus.Rules.Analyses.Startup do
   relation reads_socket_without_timeout(func: func_id), inline: true
 
   rule reads_socket_without_timeout(f) do
-    call_arg(caller: f, callee: ":gen_tcp:recv/3", arg_pos: 2, value: ":infinity")
+    call_arg(caller: f, callee: {:mfa, ":gen_tcp", "recv", 3}, arg_pos: 2, value: ":infinity")
   end
 
   rule reads_socket_without_timeout(f) do
-    call_arg(caller: f, callee: ":ssl:recv/3", arg_pos: 2, value: ":infinity")
+    call_arg(caller: f, callee: {:mfa, ":ssl", "recv", 3}, arg_pos: 2, value: ":infinity")
   end
 
   rule reads_socket_without_timeout(f) do
@@ -543,18 +557,19 @@ defmodule Argus.Rules.Analyses.Startup do
   relation recv_timeout_param(func: func_id, pos: symbol)
 
   rule recv_timeout_param(g, p) do
-    call_arg_forward(caller: g, callee: ":gen_tcp:recv/3", arg_pos: 2, forward_pos: n)
+    call_arg_forward(caller: g, callee: {:mfa, ":gen_tcp", "recv", 3}, arg_pos: 2, forward_pos: n)
     p = to_string(n)
   end
 
   rule recv_timeout_param(g, p) do
-    call_arg_forward(caller: g, callee: ":ssl:recv/3", arg_pos: 2, forward_pos: n)
+    call_arg_forward(caller: g, callee: {:mfa, ":ssl", "recv", 3}, arg_pos: 2, forward_pos: n)
     p = to_string(n)
   end
 
-  rule init_effect(mod: mod, kind: "recv", api: reader, site: site) do
+  rule init_effect(mod: mod, kind: "recv", api: text, site: site) do
     socket_read_during_init(mod, reader)
     receive_site_or_empty(reader, site)
+    func_text(reader, text)
   end
 
   # Unbounded receives during init
@@ -572,8 +587,9 @@ defmodule Argus.Rules.Analyses.Startup do
 
   rule endless_receive_during_init(mod, waiter, recv) do
     init_function(mod, init)
-    holds_start(init, waiter)
+    holds_start(init, text)
     receives_without_timeout(waiter, recv)
+    func_text(waiter, text)
     not ends_with_peer(recv)
   end
 
@@ -585,8 +601,9 @@ defmodule Argus.Rules.Analyses.Startup do
 
   rule receive_until_peer_exits_during_init(mod, waiter, recv) do
     init_function(mod, init)
-    holds_start(init, waiter)
+    holds_start(init, text)
     receives_without_timeout(waiter, recv)
+    func_text(waiter, text)
     ends_with_peer(recv)
   end
 
@@ -623,12 +640,14 @@ defmodule Argus.Rules.Analyses.Startup do
     flag_set_before(f, recv) or (entered_trapping(f) and not cleared_before(recv))
   end
 
-  rule init_effect(mod: mod, kind: "receive", api: waiter, site: {:at, recv}) do
+  rule init_effect(mod: mod, kind: "receive", api: text, site: {:at, recv}) do
     endless_receive_during_init(mod, waiter, recv)
+    func_text(waiter, text)
   end
 
-  rule init_effect(mod: mod, kind: "down", api: waiter, site: {:at, recv}) do
+  rule init_effect(mod: mod, kind: "down", api: text, site: {:at, recv}) do
     receive_until_peer_exits_during_init(mod, waiter, recv)
+    func_text(waiter, text)
   end
 
   # Entering the server loop before acknowledgement
@@ -644,8 +663,9 @@ defmodule Argus.Rules.Analyses.Startup do
 
   rule loop_entered_during_init(mod, func, entry) do
     init_function(mod, init)
-    holds_start(init, func)
+    holds_start(init, text)
     enters_loop_at(func, entry)
+    func_text(func, text)
     not started_by_bare_spawn(mod)
   end
 
@@ -672,8 +692,9 @@ defmodule Argus.Rules.Analyses.Startup do
     (v = "spawn") or (v = "spawn_link") or (v = "spawn_monitor")
   end
 
-  rule init_effect(mod: mod, kind: "enter_loop", api: func, site: {:at, entry}) do
+  rule init_effect(mod: mod, kind: "enter_loop", api: text, site: {:at, entry}) do
     loop_entered_during_init(mod, func, entry)
+    func_text(func, text)
   end
 
   # ── Where the waits are ──────────────────────────────────────────────
@@ -761,7 +782,7 @@ defmodule Argus.Rules.Analyses.Startup do
   A connect reached on the function's own process stack. Do not stop at init_ack: a
   post-ack connection failure can still crash-loop the newly started child.
   """
-  relation connects_in_process(func: symbol, api: symbol), inline: true
+  relation connects_in_process(func: func_id, api: symbol), inline: true
 
   rule connects_in_process(f, api), do: connect_reach.reaches(f, api)
 
@@ -896,7 +917,7 @@ defmodule Argus.Rules.Analyses.Startup do
          ordering: "later",
          supervisor: sup,
          site: sup_site,
-         detail: witness
+         detail: text
        ) do
     later_sibling_dependency(
       child: child,
@@ -906,6 +927,8 @@ defmodule Argus.Rules.Analyses.Startup do
       supervisor_site: sup_site,
       witness: witness
     )
+
+    func_text(witness, text)
   end
 
   # Dependencies started after the tree
@@ -983,9 +1006,9 @@ defmodule Argus.Rules.Analyses.Startup do
          dependency: dep,
          kind: "call",
          ordering: "after_tree",
-         supervisor: start,
+         supervisor: start_text,
          site: {:at, site},
-         detail: witness
+         detail: text
        ) do
     after_tree_dependency(
       child: child,
@@ -994,6 +1017,9 @@ defmodule Argus.Rules.Analyses.Startup do
       site: site,
       witness: witness
     )
+
+    func_text(start, start_text)
+    func_text(witness, text)
   end
 
   # ══ Deferred startup: handle_continue ═══════════════════════════════
@@ -1219,7 +1245,7 @@ defmodule Argus.Rules.Analyses.Startup do
     supervisor_management_call(id: call, func: g, api: api, operation: op, target: sup)
   end
 
-  instance after_ack = Forward
+  instance after_ack = ForwardFromFunction
 
   rule after_ack.edge(f, g) do
     own_stack_edge(f, g)
@@ -1322,7 +1348,7 @@ defmodule Argus.Rules.Analyses.Startup do
   # Retain node scope in dep. Unknown retry counts are assumed infinity and marked
   # global_assumed. Builders deduplicate by function, nodes, and operation.
   rule blocks_on_peer(
-         mod: init,
+         mod: init_text,
          phase: "init",
          dependency: nodes,
          kind: "global",
@@ -1331,12 +1357,13 @@ defmodule Argus.Rules.Analyses.Startup do
          site: {:at, lock},
          detail: op
        ) do
+    func_text(init, init_text)
     lock_during_init(init, lock)
     global_operation(id: lock, operation: op, retries: "infinity", nodes: nodes)
   end
 
   rule blocks_on_peer(
-         mod: init,
+         mod: init_text,
          phase: "init",
          dependency: nodes,
          kind: "global_assumed",
@@ -1345,6 +1372,7 @@ defmodule Argus.Rules.Analyses.Startup do
          site: {:at, lock},
          detail: op
        ) do
+    func_text(init, init_text)
     lock_during_init(init, lock)
     global_operation(id: lock, operation: op, retries: "dynamic", nodes: nodes)
   end
@@ -1366,7 +1394,7 @@ defmodule Argus.Rules.Analyses.Startup do
   end
 
   rule blocks_on_peer(
-         mod: init,
+         mod: init_text,
          phase: "init",
          dependency: nodes,
          kind: "global_bounded",
@@ -1375,6 +1403,7 @@ defmodule Argus.Rules.Analyses.Startup do
          site: {:at, lock},
          detail: op
        ) do
+    func_text(init, init_text)
     bounded_lock_during_init(init, lock)
     bounded_lock(site: lock, operation: op, nodes: nodes)
   end
@@ -1422,7 +1451,8 @@ defmodule Argus.Rules.Analyses.Startup do
     init_lock(init, lock)
     global_operation(id: lock, func: holder)
     function_def(func: init, mod: m, name: n, arity: a)
-    contains(m <> ":-" <> n <> "/" <> to_string(a) <> "-fun-", holder)
+    holder = {:mfa, m, hn, _}
+    contains("-" <> n <> "/" <> to_string(a) <> "-fun-", hn)
   end
 
   # ── Distributed operations in init ───────────────────────────────
@@ -1462,7 +1492,7 @@ defmodule Argus.Rules.Analyses.Startup do
 
   # One row per site: finding builders dedupe on (func, op).
   rule blocks_on_peer(
-         mod: init,
+         mod: init_text,
          phase: "init",
          dependency: "",
          kind: "remote",
@@ -1471,6 +1501,7 @@ defmodule Argus.Rules.Analyses.Startup do
          site: {:at, op},
          detail: name
        ) do
+    func_text(init, init_text)
     distributed_operation_during_init(init, op)
     distributed_operation(operation: op, name: name)
   end
@@ -1506,7 +1537,7 @@ defmodule Argus.Rules.Analyses.Startup do
   The callee writes shared configuration through persistent_term, ETS or application
   environment, directly or through config_writer helpers.
   """
-  relation writes_shared_state(callee: symbol), inline: true
+  relation writes_shared_state(callee: func_id), inline: true
 
   rule writes_shared_state(callee), do: config_write_api(callee)
   rule writes_shared_state(callee), do: config_reach.reaches(callee)

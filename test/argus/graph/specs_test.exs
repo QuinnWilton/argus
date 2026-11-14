@@ -18,6 +18,8 @@ defmodule Argus.Graph.SpecsTest do
   # and purged: VM-wide.
   use ExUnit.Case, async: false
 
+  alias Argus.Test.Facts, as: TestFacts
+
   alias Argus.Graph.Extraction
   alias Argus.Test.Graph
   alias Roux.QueryLog
@@ -91,7 +93,16 @@ defmodule Argus.Graph.SpecsTest do
         do: row
   end
 
-  defp spec_return(db), do: Argus.Graph.Relations.rows(db, :test, :spec_return)
+  # The relation's rows as the graph holds them, each function read
+  # back from its id to its ID.
+  defp spec_return(db) do
+    rows = &Argus.Graph.Relations.rows(db, :test, &1)
+
+    TestFacts.decode(%{
+      spec_return: rows.(:spec_return),
+      func_id__mfa__given: rows.(:func_id__mfa__given)
+    }).spec_return
+  end
 
   test "removing a callee drops the specs its callers read from it", %{paths: paths} do
     db = Graph.new_db(paths)
@@ -107,6 +118,8 @@ defmodule Argus.Graph.SpecsTest do
     # A fresh extraction of the caller alone reads no spec for it...
     {:ok, fresh} =
       Argus.Pipeline.extract([File.read!(paths[@caller])], extractors: [Argus.Extractors.Specs])
+
+    fresh = TestFacts.decode(fresh)
 
     assert installed_about_callee(Map.get(fresh, :spec_return, [])) == []
 

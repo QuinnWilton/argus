@@ -20,7 +20,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   component RunsConcurrently do
     relation seed(func: func_id)
 
-    instance walk = Backward, edge: own_stack_edge
+    instance walk = BackwardToFunction, edge: own_stack_edge
     rule walk.seed(t, t), do: seed(t)
 
     @doc """
@@ -38,12 +38,13 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     # The starts whose process reaches a seed, walked back from too: what
     # runs them says how many there are.
     rule walk.seed(s, s) do
-      spawned(starter: s, runs: r)
+      spawned(starter: s, runs: runs)
       walk.reaches(r, t)
+      func_text(r, runs)
       seed(t)
     end
 
-    relation entry_reaches(entry: symbol, func: symbol)
+    relation entry_reaches(entry: symbol, func: func_id)
 
     rule entry_reaches(m, t) do
       process_entry(m, c)
@@ -56,8 +57,9 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     end
 
     rule entry_reaches(p, t) do
-      spawned(process: p, runs: r)
+      spawned(process: p, runs: runs)
       walk.reaches(r, t)
+      func_text(r, runs)
       seed(t)
     end
 
@@ -84,7 +86,8 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule many_instances(p) do
       spawned(process: p, starter: s)
-      match(".*:-.*-fun-[0-9]+-/[0-9]+", s)
+      s = {:mfa, _, n, _}
+      match("-.*-fun-[0-9]+-", n)
     end
 
     rule many_instances(p) do
@@ -93,7 +96,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       walk.reaches(g, s)
     end
 
-    relation second_process(func: symbol)
+    relation second_process(func: func_id)
 
     rule second_process(t) do
       entry_reaches(m1, t)
@@ -119,7 +122,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       outside_reaches(t)
     end
 
-    relation single_process(func: symbol)
+    relation single_process(func: func_id)
 
     rule single_process(t) do
       entry_reaches(func: t)
@@ -147,7 +150,8 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule outside_caller(c) do
       library_face(c)
       not process_entry(func: c)
-      not process_start(runs: c)
+      function_of_text(text, c)
+      not process_start(runs: text)
     end
 
     @doc """
@@ -157,7 +161,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     not exclude external use. A proven handoff suppresses overlap based on where the
     operation executes, even when its key is named at a caller.
     """
-    relation beside_single_process(func: symbol, other: symbol)
+    relation beside_single_process(func: func_id, other: func_id)
 
     rule beside_single_process(f, g) do
       single_process(f)
@@ -189,7 +193,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     later-sibling init and isolated-restart overlap are known omissions.
     Work after startup: non-startup callbacks and all work in spawned processes.
     """
-    relation up_reaches(entry: symbol, func: symbol)
+    relation up_reaches(entry: symbol, func: func_id)
 
     rule up_reaches(m, t) do
       process_entry(m, c)
@@ -198,8 +202,9 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     end
 
     rule up_reaches(p, t) do
-      spawned(process: p, runs: r)
+      spawned(process: p, runs: runs)
       walk.reaches(r, t)
+      func_text(r, runs)
       seed(t)
     end
 
@@ -239,8 +244,9 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     relation report_site(process: symbol, entry: symbol, tag: symbol, site: instr_id)
 
     rule report_site(process: p, entry: m, tag: t, site: id) do
-      loader(p, m, r)
+      loader(p, m, runs)
       last_send(id, r)
+      func_text(r, runs)
       process_send_var(id: id, func: r, message: msg)
       message_tag(msg, t)
       process_call(func: r, anchor: id, site: id, api_kind: "info", process: proc)
@@ -251,8 +257,9 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     relation sent_elsewhere(site: instr_id, func: func_id, entry: symbol)
 
     rule sent_elsewhere(id, r, m) do
-      loader(entry: m, runs: r)
+      loader(entry: m, runs: runs)
       last_send(id, r)
+      func_text(r, runs)
       process_call(func: r, anchor: id, site: id, api_kind: "info", process: proc)
       not server_process(proc, m)
     end

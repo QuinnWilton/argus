@@ -4,7 +4,7 @@ defmodule Argus.Graph.InProcessTest.Rules do
 
   include Argus.Rules.Base
 
-  relation op(id: symbol, func: symbol, idx: number, op: symbol)
+  relation op(id: symbol, func: func_id, idx: number, op: symbol)
   output op
 
   rule op(id: id, func: func, idx: idx, op: o) do

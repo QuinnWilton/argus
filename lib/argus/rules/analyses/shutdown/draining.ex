@@ -80,14 +80,14 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   handle_demand/2 of the producer `mod` reaches `func` in the module, in
   its process.
   """
-  relation demand_reaches(mod: symbol, func: symbol)
+  relation demand_reaches(mod: symbol, func: func_id)
 
   rule demand_reaches(mod, func) do
     callback_function(mod, "handle_demand", h)
     demand_reach.reaches(h, func)
   end
 
-  instance demand_reach = Forward, edge: same_module_own_stack_edge
+  instance demand_reach = ForwardFromFunction, edge: same_module_own_stack_edge
 
   rule demand_reach.root(f, f) do
     behaves_as(m, "Broadway.Producer")

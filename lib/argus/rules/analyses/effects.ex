@@ -143,7 +143,7 @@ defmodule Argus.Rules.Analyses.Effects do
   Transaction work includes the body, same-process callees, and tasks it awaits.
   Awaited external requests hold the transaction and connection until completion.
   """
-  relation runs_in_transaction(body: symbol, via: symbol), inline: true
+  relation runs_in_transaction(body: func_id, via: func_id), inline: true
 
   rule runs_in_transaction(body, via), do: body_reach.reaches(body, via)
 
@@ -152,7 +152,7 @@ defmodule Argus.Rules.Analyses.Effects do
   # staged_processes.dl): the task its handle names, wherever it was started. A task
   # started and not waited on runs on its own; one started in a helper and awaited in
   # the body holds the transaction.
-  instance body_reach = Forward
+  instance body_reach = ForwardFromFunction
 
   rule body_reach.edge(f, g) do
     call_edge(f, g)
@@ -161,18 +161,22 @@ defmodule Argus.Rules.Analyses.Effects do
 
   rule body_reach.root(body, body), do: transaction_body(body: body)
 
-  rule body_reach.edge(f, g), do: awaits_task(func: f, runs: g)
+  rule body_reach.edge(f, g) do
+    awaits_task(func: f, runs: runs)
+    function_of_text(runs, g)
+  end
 
   @doc """
   `caller` starts `fun` in a spawn, task, agent or forwarding helper. Functions merely
   registered or retained are traversed normally.
   """
-  relation starts_on(caller: func_id, fun: symbol)
+  relation starts_on(caller: func_id, fun: func_id)
 
   rule starts_on(caller, fun) do
     runs_elsewhere(caller, fun)
-    process_start(func: caller, kind: kind, runs: fun)
+    process_start(func: caller, kind: kind, runs: runs)
     kind != "server"
+    func_text(fun, runs)
   end
 
   rule starts_on(caller, fun) do
@@ -187,11 +191,11 @@ defmodule Argus.Rules.Analyses.Effects do
   work are covered by the start finding and are not reported again. Call-graph reach
   alone does not establish when a stored fun runs.
   """
-  relation runs_from_transaction(body: symbol, via: symbol), inline: true
+  relation runs_from_transaction(body: func_id, via: func_id), inline: true
 
   rule runs_from_transaction(body, via), do: started_reach.reaches(body, via)
 
-  instance started_reach = Forward, edge: call_edge
+  instance started_reach = ForwardFromFunction, edge: call_edge
 
   rule started_reach.root(body, body), do: transaction_body(body: body)
 

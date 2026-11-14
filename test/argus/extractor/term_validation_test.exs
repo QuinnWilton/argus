@@ -1,5 +1,7 @@
 defmodule Argus.Extractor.TermValidationTest do
   use ExUnit.Case, async: true
+
+  alias Argus.Test.Facts, as: TestFacts
   use ExUnitProperties
 
   alias Argus.Extractors.TermValidation
@@ -7,6 +9,8 @@ defmodule Argus.Extractor.TermValidationTest do
   setup_all do
     {:ok, facts} =
       Argus.Pipeline.extract([:term_validation_fixture], extractors: [TermValidation])
+
+    facts = TestFacts.decode(facts)
 
     %{facts: facts}
   end
@@ -89,7 +93,7 @@ defmodule Argus.Extractor.TermValidationTest do
 
       # The callee is a `some_func`, held as its id: read back, and
       # spelled as the text the column held, a function's ID or none.
-      decoded = Argus.Values.decode(facts, Argus.Values.declared([]))
+      decoded = TestFacts.decode(facts)
 
       rows =
         for [_id, func, pos, param, callee, path] <- decoded.decoded_bytes_value do

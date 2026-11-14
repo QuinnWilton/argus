@@ -267,13 +267,10 @@ defmodule Argus.Facts.Diff do
         given: Enum.map(Argus.Values.given(declared.types), &Atom.to_string(&1.name)),
         columns:
           for {relation, fields} <- Enum.concat(declared.columns, staged()),
-              Enum.any?(fields, &match?({_field, {:value, _type}}, &1)),
+              kinds = Enum.map(fields, fn {_field, kind} -> Argus.Values.type_of(kind) end),
+              Enum.any?(kinds),
               into: %{} do
-            {to_string(relation),
-             Enum.map(fields, fn
-               {_field, {:value, type}} -> type
-               {_field, _text} -> nil
-             end)}
+            {to_string(relation), kinds}
           end
       }
     else

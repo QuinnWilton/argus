@@ -43,20 +43,39 @@ defmodule Argus.Test.Idioms do
     end
 
     {:ok, rows} = Reference.solve(program, inputs)
-    rows
+    Map.new(rows, fn {name, rows} -> {name, for(row <- rows, do: Enum.map(row, &id/1))} end)
   end
 
   defp positional(relation, fields, row) do
     names = Enum.map(fields, &String.to_atom(&1.name))
 
     case Keyword.keys(row) -- names do
-      [] -> Enum.map(fields, &Keyword.get(row, String.to_atom(&1.name), blank(&1.type)))
-      unknown -> raise ArgumentError, "#{relation} has no column #{inspect(unknown)}"
+      [] ->
+        Enum.map(fields, fn field ->
+          value(field.type, Keyword.get(row, String.to_atom(field.name), blank(field.type)))
+        end)
+
+      unknown ->
+        raise ArgumentError, "#{relation} has no column #{inspect(unknown)}"
     end
   end
 
+  # A function's column takes the function's ID, as a test writes one,
+  # and hands the reference engine the value; an answer's functions are
+  # read back as IDs.
+  defp value({:named, "func_id"}, id) when is_binary(id), do: Argus.Values.function(id)
+  defp value(_type, value), do: value
+
+  defp id({:mfa, _mod, _name, _arity} = function), do: Argus.Values.function_id(function)
+
+  defp id(value) when is_tuple(value),
+    do: value |> Tuple.to_list() |> Enum.map(&id/1) |> List.to_tuple()
+
+  defp id(value), do: value
+
   defp blank(type) when type in [:int32, :int64], do: 0
   defp blank({:named, "label"}), do: 0
+  defp blank({:named, "func_id"}), do: {:mfa, "", "", 0}
   defp blank(_type), do: ""
 end
 
@@ -330,7 +349,7 @@ defmodule Argus.Test.Idioms.Concurrent do
   instance runs = RunsConcurrently
   rule runs.seed(f), do: function_def(func: f, name: "helper")
 
-  relation entry_reaches(entry: symbol, func: symbol)
+  relation entry_reaches(entry: symbol, func: func_id)
   rule entry_reaches(e, f), do: runs.entry_reaches(e, f)
   output entry_reaches
 

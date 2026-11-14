@@ -23,6 +23,19 @@ defmodule Argus.Values do
   own with its relations (`c:Argus.Extractor.declarations/0`), and
   `declared/1` is the two together.
 
+  ## A function
+
+  One type is held another way outside the rules. A function is the
+  value `mfa(mod, name, arity)` of the type `func_id` to a rule, and to
+  host code it is its ID, the text `"Mod:name/arity"`
+  (`Argus.InstrId.func_id/3`): what an extractor writes in a column
+  declared `:func_id`, and what a reader of rows is given back. So a
+  column or a field declared `:func_id` is one of the type `func_id`
+  here (`t:Argus.Schema.field_type/0`), `encode/3` takes the ID apart
+  into the value (`function/1`), and `value/3` and `decode/2` answer
+  the ID again (`function_id/1`). A fact file and an engine hold the
+  value's id, as for any type.
+
   ## Ids and given rows
 
   A program lowered for FlowLog holds a value as a 64-bit id computed
@@ -55,8 +68,8 @@ defmodule Argus.Values do
   `Herbrand.Values.encode/2`.
   """
 
-  @typedoc "A value (see the moduledoc)."
-  @type value :: tuple()
+  @typedoc "A value (see the moduledoc): a tuple, or a function's ID."
+  @type value :: tuple() | String.t()
 
   @typedoc "What a field or a column holds: a schema kind, or a value of the type named."
   @type field_type :: Argus.Schema.field_type()
@@ -94,6 +107,9 @@ defmodule Argus.Values do
 
   @default_ids {0, 64}
 
+  # The type a function is a value of.
+  @function :func_id
+
   @doc "The ids a run computes when nothing says otherwise: no salt, every bit."
   @spec default_ids() :: ids()
   def default_ids, do: @default_ids
@@ -128,9 +144,10 @@ defmodule Argus.Values do
   @spec declared([module()]) :: declared()
   def declared(extractors \\ []) when is_list(extractors) do
     own = Enum.map(extractors, &declarations/1)
+    own_types = own |> Enum.flat_map(& &1.types) |> Enum.map(&typed/1)
 
     types =
-      Enum.reduce(Argus.Schema.types() ++ Enum.flat_map(own, & &1.types), %{}, fn type, types ->
+      Enum.reduce(Argus.Schema.types() ++ own_types, %{}, fn type, types ->
         case Map.get(types, type.name) do
           nil ->
             Map.put(types, type.name, type)
@@ -146,21 +163,91 @@ defmodule Argus.Values do
     # type has no valued relation, and does not ask.
     valued = if map_size(types) == 0, do: %{}, else: Argus.Schema.valued()
 
-    columns =
-      Enum.reduce(Enum.flat_map(own, & &1.relations), valued, fn relation, acc ->
-        %{name: name, fields: fields} = relation
-
+    own_columns =
+      for %{name: name, fields: fields} <- Enum.flat_map(own, & &1.relations), into: %{} do
         if Argus.Schema.columns(name) != :error do
           raise ArgumentError,
                 "the relation #{name} is the schema's: an extractor declares only relations " <>
                   "of its own"
         end
 
-        Map.put(acc, name, Enum.map(fields, fn field -> {elem(field, 0), elem(field, 1)} end))
+        {name, Enum.map(fields, fn field -> field({elem(field, 0), elem(field, 1)}) end)}
+      end
+
+    # The schema's own columns name its own types, which it holds where
+    # it is compiled: what is checked for every producer of every
+    # function is what the extractors declare.
+    check!(%{types: types, columns: own_columns})
+    %{types: types, columns: Map.merge(valued, own_columns)}
+  end
+
+  # A column or a field declared `:func_id` is one of the type
+  # `func_id` (see the moduledoc, "A function").
+  defp typed(%{constructors: constructors} = type) do
+    constructors =
+      Enum.map(constructors, fn constructor ->
+        %{constructor | fields: Enum.map(constructor.fields, &field/1)}
       end)
 
-    check!(%{types: types, columns: columns})
+    %{type | constructors: constructors}
   end
+
+  defp field({name, :func_id}), do: {name, {:value, @function}}
+  defp field({name, kind}), do: {name, kind}
+
+  @doc """
+  The type a column or a field of the kind holds a value of, or `nil`
+  for one that holds text or a number: the type named, and `func_id`
+  for a function's column.
+
+      iex> Argus.Values.type_of({:value, :where})
+      :where
+
+      iex> Argus.Values.type_of(:func_id)
+      :func_id
+
+      iex> Argus.Values.type_of(:instr_id)
+      nil
+  """
+  @spec type_of(field_type()) :: atom() | nil
+  def type_of({:value, type}) when is_atom(type), do: type
+  def type_of(:func_id), do: @function
+  def type_of(kind) when is_atom(kind), do: nil
+
+  @doc """
+  A function's value from its ID: `{:mfa, mod, name, arity}`, the module
+  as `inspect/1` spells it. Raises `ArgumentError` for text that is no
+  function's ID, and for one that does not spell back as it was given
+  (`"M:f/01"`): two texts would be one value.
+
+      iex> Argus.Values.function("Demo:run/1")
+      {:mfa, "Demo", "run", 1}
+
+      iex> Argus.Values.function(":lists:map/2")
+      {:mfa, ":lists", "map", 2}
+  """
+  @spec function(String.t()) :: {:mfa, String.t(), String.t(), non_neg_integer()}
+  def function(id) when is_binary(id) do
+    with {:ok, %{module: mod, func: name, arity: arity}} <- Argus.InstrId.parse_func(id),
+         value = {:mfa, mod, name, arity},
+         ^id <- function_id(value) do
+      value
+    else
+      _ -> raise ArgumentError, "#{inspect(id)} is no function's ID (`Mod:name/arity`)"
+    end
+  end
+
+  @doc """
+  A function's ID from its value: `function/1`'s inverse, and the text a
+  rule would have glued from the same parts.
+
+      iex> Argus.Values.function_id({:mfa, "Demo", "run", 1})
+      "Demo:run/1"
+  """
+  @spec function_id({:mfa, String.t(), String.t(), integer()}) :: String.t()
+  def function_id({:mfa, mod, name, arity})
+      when is_binary(mod) and is_binary(name) and is_integer(arity),
+      do: mod <> ":" <> name <> "/" <> Integer.to_string(arity)
 
   @doc """
   What an extractor declares of its own: `%{types: [], relations: []}`
@@ -243,7 +330,7 @@ defmodule Argus.Values do
         name: given_name(type, constructor),
         type: type,
         constructor: constructor,
-        columns: [{:id, {:value, type}} | fields]
+        columns: [{:id, {:value, type}} | Enum.map(fields, &field/1)]
       }
     end
   end
@@ -316,6 +403,11 @@ defmodule Argus.Values do
       %{memo: %{{^type, ^value} => id}} ->
         {id, state}
 
+      # A function is handed as its ID, and is met again under it.
+      _ when type == @function and is_binary(value) ->
+        {id, state} = built(function(value), type, types, ids, state)
+        {id, state && %{state | memo: Map.put(state.memo, {type, value}, id)}}
+
       _ ->
         {constructor, fields} = constructor!(value, type, types)
 
@@ -323,6 +415,9 @@ defmodule Argus.Values do
           Enum.map_reduce(Enum.zip(fields, constructor.fields), state, fn
             {field, {_name, {:value, inner}}}, state ->
               built(field, inner, types, ids, state)
+
+            {field, {_name, @function}}, state ->
+              built(field, @function, types, ids, state)
 
             {field, {_name, kind}}, state ->
               {scalar!(field, kind, value, type), state}
@@ -390,7 +485,7 @@ defmodule Argus.Values do
   # A field that is no value: a string where the kind is one, an integer
   # where it is a number.
   defp scalar!(field, kind, _value, _type)
-       when kind in [:symbol, :instr_id, :func_id] and is_binary(field),
+       when kind in [:symbol, :instr_id] and is_binary(field),
        do: field
 
   defp scalar!(field, kind, _value, _type)
@@ -555,7 +650,8 @@ defmodule Argus.Values do
   @doc """
   The value an id of the type named stands for, from `tables/2`. Inside
   a value a string is the text it was and a number an integer, as the
-  value was handed. Raises `ArgumentError` for an id no given row holds.
+  value was handed: a function, alone or inside a value, is its ID
+  (`function_id/1`). Raises `ArgumentError` for an id no given row holds.
   """
   @spec value(String.t(), atom(), tables()) :: value()
   def value(id, type, tables) when is_binary(id) do
@@ -564,11 +660,13 @@ defmodule Argus.Values do
         fields =
           Enum.zip_with(columns, constructor.fields, fn
             column, {_name, {:value, inner}} -> value(column, inner, tables)
+            column, {_name, @function} -> value(column, @function, tables)
             column, {_name, kind} when kind in [:number, :int64, :label] -> integer!(column)
             column, {_name, _text} -> column
           end)
 
-        List.to_tuple([constructor.name | fields])
+        value = List.to_tuple([constructor.name | fields])
+        if type == @function, do: function_id(value), else: value
 
       _missing ->
         raise ArgumentError,

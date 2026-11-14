@@ -9,6 +9,8 @@ defmodule Argus.Extractor.CodeInjectionTest do
     assert {:ok, facts} =
              Argus.Pipeline.extract([Fixture], extractors: [ParamFlow, CodeInjection])
 
+    facts = Argus.Test.Facts.decode(facts)
+
     assert Enum.any?(facts.call_arg_runtime, fn [id, func, pos, source, source_func] ->
              String.ends_with?(func, ":callback_template/2") and pos == "0" and
                func == source_func and id != source and

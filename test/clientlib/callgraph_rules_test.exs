@@ -4,7 +4,7 @@ defmodule Argus.Clientlib.CallgraphRulesTest.Rules do
 
   include Argus.Rules.Base
 
-  relation call_edge(caller: symbol, callee: symbol)
+  relation call_edge(caller: func_id, callee: func_id)
   output call_edge
   include Argus.Rules.Clientlib.CallgraphRules
 end

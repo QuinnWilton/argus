@@ -127,7 +127,16 @@ defmodule Argus.Clientlib.HubObjectsTest do
   end
 
   test "the field-insensitive pass reaches every target the full stage does", ctx do
-    field_insensitive = MapSet.new(ctx.forced["field_insensitive_process_use"])
+    # The stage's files name a function by its id, so the pass's rows are
+    # read as its file holds them too: the same function is the same id.
+    field_insensitive =
+      [ctx.dir, "forced", "field_insensitive_process_use.csv"]
+      |> Path.join()
+      |> File.read!()
+      |> Argus.Tsv.decode()
+      |> MapSet.new()
+
+    assert MapSet.size(field_insensitive) == length(ctx.forced["field_insensitive_process_use"])
 
     assert ctx.full["process_call"] != []
 

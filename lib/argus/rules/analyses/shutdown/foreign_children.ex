@@ -131,7 +131,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   An entry of `mod`'s process (process_entry) reaches `start`
   (reaches_child_start, clientlib/supervision.dl).
   """
-  relation starter_process(mod: symbol, start: symbol)
+  relation starter_process(mod: symbol, start: func_id)
 
   rule starter_process(mod, s) do
     process_entry(mod, c)
@@ -228,7 +228,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   end
 
   # What terminate/2 reaches within three calls, whatever its reason.
-  instance teardown_reach = Bounded, edge: call_edge
+  instance teardown_reach = BoundedFromFunction, edge: call_edge
 
   rule teardown_reach.root(func, func), do: terminate_callback(func: func)
   fact teardown_reach.limit(3)

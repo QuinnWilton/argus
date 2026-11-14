@@ -3,10 +3,10 @@ defmodule Argus.Graph.UnknownInputTest.Unknown do
   use Herbrand.Rules
 
   include Argus.Rules.Clientlib.Imports
-  relation call_edg(caller: symbol, callee: symbol), mode: :mutable
+  relation call_edg(caller: func_id, callee: func_id), mode: :mutable
   input call_edg
 
-  relation out(caller: symbol)
+  relation out(caller: func_id)
   output out
 
   rule out(f) do
@@ -20,7 +20,7 @@ defmodule Argus.Graph.UnknownInputTest.Empty do
   use Herbrand.Rules
 
   include Argus.Rules.Clientlib.Imports
-  relation out(caller: symbol)
+  relation out(caller: func_id)
   output out
 
   rule out(f) do
@@ -28,7 +28,7 @@ defmodule Argus.Graph.UnknownInputTest.Empty do
     ets_new(func: f)
   end
 
-  relation seen(caller: symbol)
+  relation seen(caller: func_id)
   output seen
   rule seen(f), do: call_edge(caller: f)
 end

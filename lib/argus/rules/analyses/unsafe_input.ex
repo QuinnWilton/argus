@@ -588,7 +588,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     atoms_fed_back(f)
   end
 
-  instance atoms_reach = Backward, edge: call_edge
+  instance atoms_reach = BackwardToFunction, edge: call_edge
 
   rule atoms_reach.seed(f, f), do: sink_arg_bounded(func: f, arg_pos: 0, list_param: "atoms")
 
@@ -712,7 +712,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Reachability from a request entry: direct at the entry, adjacent one call away, or
   transitive further away. Transitive reachability does not prove data flow.
   """
-  relation request_reaches(entry: func_id, kind: symbol, func: symbol, proximity: evidence),
+  relation request_reaches(entry: func_id, kind: symbol, func: func_id, proximity: evidence),
     prefer: [by: [:entry, :kind, :func]]
 
   rule request_reaches(entry: entry, kind: kind, func: entry, proximity: "direct") do
@@ -726,7 +726,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   # Walk backward from sink functions to request entries, avoiding unrelated code
   # reachable from those entries.
-  instance sink_func_reach = Backward, edge: call_edge
+  instance sink_func_reach = BackwardToFunction, edge: call_edge
 
   rule sink_func_reach.seed(func, func), do: sink(func: func)
 
@@ -989,7 +989,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   An exported function reaches `func` on its calls: one an outside party may call, not
   a callback the build runs on what its own code's authors wrote (build_callback).
   """
-  relation called_from_api(func: symbol), inline: true
+  relation called_from_api(func: func_id), inline: true
 
   rule called_from_api(func), do: export_reach.reaches(func)
 
@@ -1215,10 +1215,11 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # Made of what a local helper returns of its own parameter.
   rule atom_input.seed(func, p, id) do
     sink(id: id, func: func, kind: "atom", safety: "")
-    sink_reads(site: id, func: func, arg_pos: 0, kind: "call", source: g)
+    sink_reads(site: id, func: func, arg_pos: 0, kind: "call", source: called)
     returns_reads(g, "param", q)
     call_arg_reads(caller: func, callee: g, arg_pos: n, kind: "param", source: p)
     q = to_string(n)
+    func_text(g, called)
   end
 
   rule atom_input.reaches(f, p, t) do
@@ -1322,10 +1323,11 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule code_input.seed(func, p, id) do
     sink(id: id, func: func, kind: "code")
-    sink_reads(site: id, func: func, arg_pos: 0, kind: "call", source: g)
+    sink_reads(site: id, func: func, arg_pos: 0, kind: "call", source: called)
     returns_reads(g, "param", q)
     call_arg_reads(caller: func, callee: g, arg_pos: n, kind: "param", source: p)
     q = to_string(n)
+    func_text(g, called)
   end
 
   rule code_input.reaches(f, p, t) do
@@ -1478,7 +1480,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   @doc "A function other than a macro calls `func`."
-  relation runtime_caller(func: symbol)
+  relation runtime_caller(func: func_id)
 
   rule runtime_caller(f) do
     call_edge(c, f)
@@ -1655,10 +1657,11 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule command_input.seed(func, p, id) do
     sink(id: id, func: func, kind: "command", safety: "")
     command_arg(id, arg)
-    sink_reads(site: id, func: func, arg_pos: arg, kind: "call", source: g)
+    sink_reads(site: id, func: func, arg_pos: arg, kind: "call", source: called)
     returns_reads(g, "param", q)
     call_arg_reads(caller: func, callee: g, arg_pos: n, kind: "param", source: p)
     q = to_string(n)
+    func_text(g, called)
   end
 
   rule command_input.reaches(f, p, t) do
@@ -1717,7 +1720,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   # Nearby exported callers provide evidence of public reachability. An exported sink
   # function already serves as its own anchor.
-  instance sink_callers = Bounded
+  instance sink_callers = BoundedFromFunction
   rule sink_callers.edge(h, g), do: call_edge(g, h)
 
   rule sink_callers.root(func, func), do: exposed_sink(func: func)
@@ -1901,7 +1904,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   A request entry of `kind` reaches the function that starts the child
   (reaches_child_start, clientlib/supervision.dl).
   """
-  relation started_by_request(via: symbol, kind: symbol)
+  relation started_by_request(via: func_id, kind: symbol)
 
   rule started_by_request(via, kind) do
     request_entry(entry, kind)
@@ -1946,7 +1949,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # The request reaches the stream through detached or stored-fun execution, or the
   # streaming function starts a fun that may enumerate it. Known limit: a returned stream
   # later enumerated by another process appears to run in the request.
-  instance detach_reach = Backward, edge: call_edge
+  instance detach_reach = BackwardToFunction, edge: call_edge
 
   rule detach_reach.seed(f, via) do
     task_supervisor_start(func: via, operation: op)
@@ -1955,7 +1958,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     reaches_child_start(g, via)
   end
 
-  relation streams_detached(via: symbol)
+  relation streams_detached(via: func_id)
 
   rule streams_detached(via) do
     request_entry(func: entry)
