@@ -195,4 +195,63 @@ defmodule Argus.Facts.DiffValuesTest do
       Task.run(["diff", ctx.text, ctx.values | args])
     end
   end
+
+  test "a directory holds a column as text for a type it has no given relation of, whatever it holds of another",
+       %{tmp_dir: dir} do
+    # Written before `supervisor_site`'s site was a `where`, and after a
+    # source was a value: the one column is text, the directory holds
+    # values all the same.
+    declared = Argus.Values.declared()
+    before = Path.join(dir, "before")
+    now = Path.join(dir, "now")
+
+    write = fn to, facts ->
+      File.mkdir_p!(to)
+
+      for {relation, rows} <- facts,
+          do: write_lines(to, relation, Enum.map(rows, &Enum.join(&1, "\t")))
+    end
+
+    source = Argus.Values.encode(%{return_var: [["M:f/0", {:self}]]}, declared)
+    sources = Map.take(source, [:return_var, :source__self__given])
+
+    write.(
+      before,
+      Map.put(sources, :supervisor_site, [["Sup", "Sup:init/1#3"], ["Dyn", "dynamic"]])
+    )
+
+    placed =
+      Argus.Values.encode(
+        %{supervisor_site: [["Sup", {:at, "Sup:init/1#3"}], ["Dyn", {:somewhere}]]},
+        declared
+      )
+
+    write.(
+      now,
+      Map.merge(
+        sources,
+        Map.take(placed, [:supervisor_site, :where__at__given, :where__somewhere__given])
+      )
+    )
+
+    renaming = %{
+      "where" => fn
+        {:at, site} -> [site]
+        {:nowhere} -> [""]
+        {:somewhere} -> ["dynamic"]
+      end
+    }
+
+    for {a, b} <- [{before, now}, {now, before}] do
+      assert {:ok, result} = Diff.compare(a, b, renaming: renaming)
+      assert result.differing == []
+      assert "supervisor_site" in result.compared
+    end
+
+    # A site that moved is named, the text side as it is.
+    moved = seeded(now, "moved", :supervisor_site, fn [_line | rest] -> rest end)
+
+    assert {:ok, %{differing: [%{relation: "supervisor_site", only: {1, 0}}]}} =
+             Diff.compare(before, moved, renaming: renaming)
+  end
 end

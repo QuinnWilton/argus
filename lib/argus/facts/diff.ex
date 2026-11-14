@@ -322,8 +322,17 @@ defmodule Argus.Facts.Diff do
     end
   end
 
+  # The tables of the types the directory holds values of: those with a
+  # file for one of their given relations. A column of any other type
+  # is text there, written before the column was a value's.
   defp tables(dir, raw, declared) do
-    {:ok, Argus.Values.tables(raw, declared)}
+    held =
+      for %{name: name, type: type} <- Argus.Values.given(declared.types),
+          is_map_key(raw, name),
+          uniq: true,
+          do: type
+
+    {:ok, raw |> Argus.Values.tables(declared) |> Map.take(held)}
   rescue
     # An id that two different given rows hold.
     error in ArgumentError -> {:error, {:values_collide, dir, Exception.message(error)}}
@@ -337,6 +346,7 @@ defmodule Argus.Facts.Diff do
 
   defp spelled(bytes, kinds, tables, renaming) do
     width = length(kinds)
+    kinds = Enum.map(kinds, &if(is_map_key(tables, &1), do: &1))
 
     bytes
     |> Argus.Tsv.decode()

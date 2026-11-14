@@ -74,6 +74,14 @@ which a change appeared; older names and APIs may have changed since then.
   Programs whose text moves have their plan pins recorded again: the nine
   analyses that hold a `where` (`blocking`, `coupling`, `ets`, `failure`,
   `mailbox`, `races`, `shutdown`, `startup`, `structure`).
+- **`mix argus.facts diff` reads a column as text where a directory holds no
+  value of its type.** A directory was taken to hold values as soon as it
+  had any given relation, so one written after a source was a value and
+  before a site was a `where` had its site's text read as ids, and the diff
+  failed on the first (`Argus.Facts.Diff`). Which columns a directory holds
+  as values is decided a type at a time, by whether it has a file for one of
+  the type's given relations: the comparison a change that makes a column a
+  value's is gated by, once a first type has shipped.
 - **Breaking: a *source* is one column that holds a union value.** Where a
   value comes from inside one function was two columns of text in every
   relation that named one, a kind and a payload (`var_kind`, `var`). It is one
