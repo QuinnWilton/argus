@@ -223,6 +223,15 @@ defmodule Herbrand.Pass.Constructors do
   # counts it as it grows, and stops. Either stop is read back as the
   # type (`bounded/3`, `Herbrand.Pass.refusal/4`).
   #
+  # Two values under one id make a solve derive rows the definition
+  # does not, and what those rows build would be counted: the limit
+  # would be the answer where the definition is within it. `type__ids`
+  # therefore holds nothing in a solve that finds a collision
+  # (`counted/4`), so that solve ends and answers the collision. The
+  # relation a recursion builds into cannot wait for that answer, and a
+  # relation's own limit is no matter of values: a solve stopped at
+  # either says nothing of whether two values shared an id.
+  #
   # The values counted are those of rows a rule derives. So in a rule
   # that builds a value of a type with a bound, a head's computed value
   # is computed in the body, where having none holds back the value's
@@ -359,7 +368,7 @@ defmodule Herbrand.Pass.Constructors do
              %{constructor: constructor, relation: final(plan, constructor)}
            end}
         end),
-      collision: if(collisions(plan, %{}) == [], do: nil, else: @collision),
+      collision: if(collides?(plan), do: @collision),
       bound: if(reached?(plan), do: @bound),
       checked: plan.checked?
     }
@@ -610,15 +619,18 @@ defmodule Herbrand.Pass.Constructors do
     end)
   end
 
-  # Whether anything derives the output of bounds reached.
+  # Whether anything derives the output of bounds reached: a rule or a
+  # fact that would build a list past its type's `max:`, or the rule
+  # that reads the count of a type that limits its values (`counted/4`).
   defp reached?(plan) do
-    Enum.any?(plan.lowered, fn {_index, made} ->
-      Enum.any?(made, fn
-        {:reached, _type} -> true
-        {:rule, _at, %IR.Rule{heads: [%IR.Atom{relation: @bound}]}} -> true
-        _other -> false
+    counted_types(plan) != [] or
+      Enum.any?(plan.lowered, fn {_index, made} ->
+        Enum.any?(made, fn
+          {:reached, _type} -> true
+          {:rule, _at, %IR.Rule{heads: [%IR.Atom{relation: @bound}]}} -> true
+          _other -> false
+        end)
       end)
-    end)
   end
 
   defp ids(type), do: "#{key(type)}__ids"
@@ -2898,6 +2910,12 @@ defmodule Herbrand.Pass.Constructors do
     ]
   end
 
+  # Whether the lowered program has rules that look for two values
+  # under one id, and so the output that says they found some.
+  defp collides?(plan) do
+    Enum.any?(collisions(plan, %{}), &match?({%IR.Output{relation: @collision}, _index}, &1))
+  end
+
   # Two values of one type under one id: two rows of a constructor with
   # one id and a field that differs, or a list's cell under the empty
   # list's id. Rows of two constructors never share one.
@@ -2913,31 +2931,42 @@ defmodule Herbrand.Pass.Constructors do
 
     found = fn type -> %IR.Atom{relation: @collision, args: [%IR.Str{value: type}]} end
 
+    built = fn type ->
+      Enum.filter(Schema.constructors(schema, type), &is_map_key(plan.builders, &1))
+    end
+
     rules =
       for type <- types,
           index = Map.get(declared, type, 0),
-          built = Enum.filter(Schema.constructors(schema, type), &is_map_key(plan.builders, &1)),
-          held = Enum.filter(built, &is_map_key(plan.collide, &1)),
+          held = Enum.filter(built.(type), &is_map_key(plan.collide, &1)),
           statement <-
-            collisions(type, built, held, found.(type), schema, Schema.limit(schema, type) != nil) ++
+            collisions(held, found.(type), schema) ++
               compared_collisions(type, found.(type), plan) do
+        {statement, index}
+      end
+
+    counts =
+      for type <- types,
+          Schema.limit(schema, type) != nil,
+          index = Map.get(declared, type, 0),
+          statement <- counted(type, built.(type), schema, rules != []) do
         {statement, index}
       end
 
     last = declared |> Map.values() |> Enum.max(fn -> 0 end)
 
-    if Enum.any?(rules, &match?({%IR.Rule{heads: [%IR.Atom{relation: @collision}]}, _}, &1)) do
+    if rules == [] do
+      counts
+    else
       [
         {%IR.Relation{name: @collision, fields: [%IR.Field{name: "type", type: :symbol}]}, last},
         {%IR.Output{relation: @collision}, last}
         | rules
-      ]
-    else
-      []
+      ] ++ counts
     end
   end
 
-  defp collisions(type, built, held, found, schema, counted?) do
+  defp collisions(held, found, schema) do
     within =
       for constructor <- held,
           rule <- shared(found, base(constructor), base(constructor), constructor, schema) do
@@ -2954,58 +2983,68 @@ defmodule Herbrand.Pass.Constructors do
         }
       end
 
-    # Two constructors of one type share no id: an id says its
-    # constructor (`Herbrand.Values.identify/3`). What is left of the
-    # relation of a type's ids is the count of a type that limits its
-    # values.
-    across =
-      case built do
-        [_first | _more] when counted? ->
-          ids = ids(type)
+    within ++ empty
+  end
 
-          declared = %IR.Relation{
-            name: ids,
-            fields: [
-              %IR.Field{name: "id", type: {:named, type}},
-              %IR.Field{name: "constructor", type: :symbol}
-            ]
-          }
+  # The relation that counts the values of a type that limits them:
+  # each id of each constructor the program holds rows of. Two
+  # constructors of one type share no id (`Herbrand.Values.identify/3`),
+  # so a row is a value.
+  #
+  # Where two values share an id a solve derives rows the definition
+  # does not: a join on the shared id holds for a pair it should not,
+  # and what that rule builds is counted. A count such a solve reaches
+  # says nothing of the definition's, and the solve's answer is the
+  # collision. So nothing is counted in a solve that finds one
+  # (`collides?`: the program has rules that look): the limit is not
+  # reached there, the solve ends, and the collision is read.
+  #
+  # An engine computes what an output depends on, and a relation that
+  # only counts is read by none. The last rule reads it into the output
+  # of bounds reached; it derives nothing, since no id is of two
+  # constructors.
+  defp counted(_type, [], _schema, _collides?), do: []
 
-          held =
-            for constructor <- built do
-              columns = for _column <- Schema.columns(schema, constructor), do: %IR.Wildcard{}
+  defp counted(type, built, schema, collides?) do
+    ids = ids(type)
 
-              %IR.Rule{
-                heads: [
-                  %IR.Atom{
-                    relation: ids,
-                    args: [%IR.Var{name: "id"}, %IR.Str{value: constructor.name}]
-                  }
-                ],
-                body: [
-                  %IR.Atom{relation: base(constructor), args: [%IR.Var{name: "id"} | columns]}
-                ]
-              }
-            end
+    declared = %IR.Relation{
+      name: ids,
+      fields: [
+        %IR.Field{name: "id", type: {:named, type}},
+        %IR.Field{name: "constructor", type: :symbol}
+      ]
+    }
 
-          shared = %IR.Rule{
-            heads: [found],
-            body: [
-              %IR.Atom{relation: ids, args: [%IR.Var{name: "id"}, %IR.Var{name: "one"}]},
-              %IR.Atom{relation: ids, args: [%IR.Var{name: "id"}, %IR.Var{name: "other"}]},
-              %IR.Compare{op: :ne, left: %IR.Var{name: "one"}, right: %IR.Var{name: "other"}}
-            ]
-          }
+    clear =
+      if collides?,
+        do: [%IR.Not{literal: %IR.Atom{relation: @collision, args: [%IR.Wildcard{}]}}],
+        else: []
 
-          # The rule also keeps a relation that only counts in the
-          # solve: an engine computes what an output depends on.
-          [declared | held] ++ [shared]
+    held =
+      for constructor <- built do
+        columns = for _column <- Schema.columns(schema, constructor), do: %IR.Wildcard{}
 
-        _one ->
-          []
+        %IR.Rule{
+          heads: [
+            %IR.Atom{relation: ids, args: [%IR.Var{name: "id"}, %IR.Str{value: constructor.name}]}
+          ],
+          body: [
+            %IR.Atom{relation: base(constructor), args: [%IR.Var{name: "id"} | columns]} | clear
+          ]
+        }
       end
 
-    within ++ empty ++ across
+    read = %IR.Rule{
+      heads: [%IR.Atom{relation: @bound, args: [%IR.Str{value: type}]}],
+      body: [
+        %IR.Atom{relation: ids, args: [%IR.Var{name: "id"}, %IR.Var{name: "one"}]},
+        %IR.Atom{relation: ids, args: [%IR.Var{name: "id"}, %IR.Var{name: "other"}]},
+        %IR.Compare{op: :ne, left: %IR.Var{name: "one"}, right: %IR.Var{name: "other"}}
+      ]
+    }
+
+    [declared | held] ++ [read]
   end
 
   # A row of one relation and a row of another under one id, with a

@@ -294,6 +294,23 @@ which a change appeared; older names and APIs may have changed since then.
   and `comparing/0` makes programs that do nothing else, for which
   `Herbrand.ValuesGivenTest` shows that each place a term stands in is told
   from an unheld one at ids of one to three bits.
+- **Herbrand: a type's limit that only two values under one id reach is a
+  collision, not a bound.** Two values under one id make a join on the id hold
+  for a pair the definition keeps apart, and what the rule then builds was
+  counted against its type's `limit:`: the solve stopped at the limit and
+  answered `{:bound, type}` where the definition has rows, checked or not,
+  before the collision could be read. The relation that counts a type's values
+  (`type__ids`) now holds nothing in a solve that finds a collision, so that
+  solve ends and answers `{:collision, type}`. The count is read into
+  `herbrand__bound` by a rule that derives nothing (it was read into
+  `herbrand__collision` so), so a program whose only values are given and
+  checked has no collision output for a limited type
+  (`Herbrand.Values.Boundary`'s `collision` is `nil`, its `bound` is set).
+  **Lowered text changes** for a program with a `limit:` on a type; argus
+  ships none. Not reached by this: a limit on the relation a recursion builds
+  a limited type's values into, and a relation's own `limit`, stop a solve
+  before it can look for a collision (`docs/herbrand/semantics.md`, "Bounds").
+  Found by `Herbrand.ValuesGivenTest`'s property at seed 22.
 - Union values can travel from a producer through fact files and the stage
   graph. Nothing argus ships hands one: no relation of `Argus.Schema` has a
   column of a union type, and no fact, row or finding moved. The design is

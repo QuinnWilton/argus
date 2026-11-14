@@ -1001,6 +1001,17 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert rule(text, ~s|trail__ids(id, "step")|) =~ "trail__step(id, _, _)"
       assert Pass.refusal(program, "trail__ids") == {:bound, "trail"}
       assert Pass.refusal(program, "went") == {:limit, "went"}
+
+      # Nothing is counted in a solve that finds two values under one
+      # id, and the output of bounds reads the count.
+      assert rule(text, ~s|trail__ids(id, "step")|) =~ "!herbrand__collision(_)."
+
+      assert rule(text, ~s|herbrand__bound("trail")|) == """
+             herbrand__bound("trail") :-
+               trail__ids(id, one),
+               trail__ids(id, other),
+               one != other.\
+             """
     end
 
     test "on values a recursion builds is counted inside the recursion" do

@@ -262,6 +262,35 @@ defmodule Herbrand.ValuesGivenTest do
     end
   end
 
+  defmodule Grows do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type where :: at(site: symbol), limit: 2
+
+    relation held(func: symbol, where: where), mode: :mutable
+    input held
+    relation seen(func: symbol, site: symbol), mode: :mutable
+    input seen
+    relation more(func: symbol, site: symbol), mode: :mutable
+    input more
+
+    relation made(func: symbol, where: where)
+    output made
+    rule made(f, {:at, s}), do: seen(f, s)
+
+    # Joined on the value: a built one under a given one's id is read
+    # as it, and the rule builds values the definition has none of.
+    relation grown(func: symbol, where: where)
+    output grown
+
+    rule grown(g, {:at, t}) do
+      made(_, w)
+      held(g, w)
+      more(g, t)
+    end
+  end
+
   defp lowered(module, values) do
     {:ok, lowered, boundary} = Answers.lowered(Link.link!(module), values)
     {lowered, boundary}
@@ -397,7 +426,13 @@ defmodule Herbrand.ValuesGivenTest do
 
       assert given_inputs(lowered) == ~w[mark__blue__given mark__red__given]
       assert Enum.any?(lowered.statements, &match?(%IR.Limit{relation: "mark__ids"}, &1))
-      assert boundary.collision == "herbrand__collision"
+
+      # Its rows are given ones alone, and they were checked: no rule
+      # looks for two under one id, and the count is read by the output
+      # of bounds, which once stood in as a collision's.
+      assert collision_rules(lowered) == []
+      assert boundary.collision == nil
+      assert boundary.bound == "herbrand__bound"
     end
 
     test "refuses another word for `given:`" do
@@ -572,6 +607,56 @@ defmodule Herbrand.ValuesGivenTest do
       assert given_inputs(lowered) == []
       assert boundary.collision == nil
       refute Enum.any?(lowered.statements, &match?(%IR.Relation{name: "where__" <> _}, &1))
+    end
+  end
+
+  describe "a limit that only two values under one id reach" do
+    test "is no bound: the solve counts nothing where it finds a collision, and answers that" do
+      program = Link.link!(Grows)
+
+      # The built `{:at, "s1"}` under the given `{:at, "s2"}`'s id, and
+      # the two values the join then builds under two more.
+      salt =
+        salt(program, "where", 2, [{:at, "s1"}, {:at, "s2"}], [
+          {:at, "s1"},
+          {:at, "s3"},
+          {:at, "s4"}
+        ])
+
+      inputs = %{
+        "held" => [["g", {:at, "s2"}]],
+        "seen" => [["f", "s1"]],
+        "more" => [["g", "s3"], ["g", "s4"]]
+      }
+
+      # The definition holds two values, which the limit has room for.
+      rows = {:ok, %{"made" => [["f", {:at, "s1"}]], "grown" => []}}
+      assert Answers.reference(program, inputs) == rows
+
+      for given <- [:checked, :unchecked] do
+        # Three ids where the type has room for two: the limit would be
+        # the answer, of a count the definition never reaches.
+        assert answer(program, inputs, given: given, bits: 2, salt: salt) ==
+                 {:collision, "where"}
+
+        assert answer(program, inputs, given: given) == rows
+      end
+    end
+
+    test "is still the bound where no two values share an id" do
+      program = Link.link!(Grows)
+
+      inputs = %{
+        "held" => [["g", {:at, "s2"}]],
+        "seen" => [["f", "s1"], ["f", "s3"]],
+        "more" => []
+      }
+
+      assert Answers.reference(program, inputs) == {:bound, "where"}
+
+      for given <- [:checked, :unchecked] do
+        assert answer(program, inputs, given: given) == {:bound, "where"}
+      end
     end
   end
 

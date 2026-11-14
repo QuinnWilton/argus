@@ -677,6 +677,16 @@ while the recursion still runs. The first is an output: a later commit that
 takes the too-long list away answers rows again. The second stops the engine
 as any limit does.
 
+Two values under one id ("Identity") make such a solve derive rows the
+definition does not: a join on the shared id holds for a pair it should not,
+and the values those rows build would be counted. So the relation that counts
+a type's values holds nothing in a solve that finds a collision: that solve
+ends and answers `collision`, and never a bound that only the collision
+reached. Two stops cannot wait for that answer, and say nothing of it: the
+limit on the relation a recursion builds a limited type's values into, and a
+relation's own limit ("Limits"). A solve that one of them stops has stopped
+before it could look, at 64 bits with the chances "Identity" gives.
+
 ## Identity
 
 An engine may hold a union value or a list as an id computed from its
