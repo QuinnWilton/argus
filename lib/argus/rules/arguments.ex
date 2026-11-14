@@ -96,4 +96,11 @@ defmodule Argus.Rules.Arguments do
   output socket_active, file: "socket_active.facts"
   output socket_options_arg, file: "socket_options_arg.facts"
   output socket_wait, file: "socket_wait.facts"
+
+  # The tables of calls that host code alone asks today: no rule here
+  # reads them, and FlowLog prunes them from the program. They stand
+  # with the tables the rules join so that each has one source, and so
+  # that a rule which comes to ask the same question reads the same
+  # facts.
+  include Argus.Rules.Clientlib.RaiseTables
 end

@@ -278,12 +278,12 @@ defmodule Argus.Extractors.ClauseCall do
     end
   end
 
-  @raising ~w(error exit throw raise nif_error)a
+  defp raises?({:call_ext_last, _arity, {:extfunc, m, f, a}, _dealloc}),
+    do: Argus.Raises.counted?(:clause_call, {m, f, a})
 
-  defp raises?({:call_ext_last, _arity, {:extfunc, :erlang, f, _}, _dealloc}),
-    do: f in @raising
+  defp raises?({:call_ext_only, _arity, {:extfunc, m, f, a}}),
+    do: Argus.Raises.counted?(:clause_call, {m, f, a})
 
-  defp raises?({:call_ext_only, _arity, {:extfunc, :erlang, f, _}}), do: f in @raising
   defp raises?(_instr), do: false
 
   # A return that stops the process, or hands it to handle_continue/2

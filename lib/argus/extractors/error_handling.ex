@@ -1159,7 +1159,7 @@ defmodule Argus.Extractors.ErrorHandling do
 
   defp raising_tail?(instr) do
     case match_remote_call(instr) do
-      {:ok, :erlang, f, _} -> f in [:error, :exit, :throw, :raise, :nif_error]
+      {:ok, m, f, a} -> Argus.Raises.counted?(:error_handling, {m, f, a})
       _ -> false
     end
   end

@@ -93,19 +93,6 @@ defmodule Argus.Extractors.StateGate do
 
   @eq_ops [:is_eq_exact, :is_ne_exact, :is_eq, :is_ne]
 
-  # What a call that never returns ends: the process, for a callback.
-  # `throw` is not one: gen_server takes a thrown value as the result,
-  # and neither is `erlang:raise/3` of a class it does not spell `error`
-  # or `exit` (`throw` among them).
-  @raising [
-    {:erlang, :error, 1},
-    {:erlang, :error, 2},
-    {:erlang, :error, 3},
-    {:erlang, :exit, 1},
-    {:erlang, :nif_error, 1},
-    {:erlang, :nif_error, 2}
-  ]
-
   # Calls that answer a value no atom is: a reference, a pid, a number,
   # a tuple. What a gate's field is set to from one of these is outside
   # any atom the gate admits.
@@ -563,7 +550,7 @@ defmodule Argus.Extractors.StateGate do
 
   defp raises?(instr) do
     case callee(instr) do
-      {:ok, mfa} -> mfa in @raising or mfa in [{:erlang, :throw, 1}, {:erlang, :raise, 3}]
+      {:ok, mfa} -> Argus.Raises.counted?(:state_gate_step, mfa)
       :none -> false
     end
   end
@@ -760,11 +747,14 @@ defmodule Argus.Extractors.StateGate do
       {:ok, {m, f, a}} when m == ctx.mod ->
         helper_outs(ctx, instrs, idx, {f, a}, pos, key, level, visiting)
 
-      {:ok, mfa} when mfa in @raising ->
-        [:stop]
-
-      {:ok, {:erlang, :raise, 3}} ->
-        if crash_class?(instrs, idx), do: [:stop], else: [:dynamic]
+      # What a call that never returns ends: the process, for a callback
+      # (`raising_call_reader` says which classes of raise do).
+      {:ok, mfa} ->
+        cond do
+          Argus.Raises.counted?(:state_gate_crash, mfa) -> [:stop]
+          mfa == {:erlang, :raise, 3} and crash_class?(instrs, idx) -> [:stop]
+          true -> [:dynamic]
+        end
 
       _ ->
         [:dynamic]

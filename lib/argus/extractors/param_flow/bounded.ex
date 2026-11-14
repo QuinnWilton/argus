@@ -512,21 +512,12 @@ defmodule Argus.Extractors.ParamFlow.Bounded do
 
   # Where a function returns to its caller: a return, or a tail call that is
   # no raise (a raise never returns).
-  @raises [
-    {:erlang, :error, 1},
-    {:erlang, :error, 2},
-    {:erlang, :error, 3},
-    {:erlang, :exit, 1},
-    {:erlang, :throw, 1},
-    {:erlang, :raise, 3}
-  ]
-
   defp returns?(:return), do: true
 
   defp returns?(instr) do
     Instr.tail_call?(instr) and
       case Helpers.match_remote_call(instr) do
-        {:ok, m, f, a} -> {m, f, a} not in @raises
+        {:ok, m, f, a} -> not Argus.Raises.counted?(:bounded, {m, f, a})
         :none -> true
       end
   end

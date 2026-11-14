@@ -19,23 +19,11 @@ defmodule Argus.Extractor.NeverReturns do
   alias Argus.Instr
   alias Argus.InstrId
 
-  # The calls that raise instead of returning.
-  @raising [
-    {:erlang, :error, 1},
-    {:erlang, :error, 2},
-    {:erlang, :error, 3},
-    {:erlang, :exit, 1},
-    {:erlang, :throw, 1},
-    {:erlang, :raise, 3},
-    {:erlang, :nif_error, 1},
-    {:erlang, :nif_error, 2}
-  ]
-
   @doc "Whether `instr` calls a BIF that raises instead of returning."
   @spec raising_call?(Instr.instr()) :: boolean()
   def raising_call?(instr) do
     case Helpers.match_remote_call(instr) do
-      {:ok, m, f, a} -> {m, f, a} in @raising
+      {:ok, m, f, a} -> Argus.Raises.counted?(:never_returns, {m, f, a})
       :none -> false
     end
   end

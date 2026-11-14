@@ -762,13 +762,11 @@ defmodule Argus.Extractors.GenStatem do
   # A raise returns nothing: the compiler's own `{:badmap, _}` and
   # `{:case_clause, _}` exits end most map-updating functions with one,
   # and a state that crashes on a malformed event still never leaves.
-  @raises [{:erlang, :error, 1}, {:erlang, :error, 2}, {:erlang, :error, 3}, {:erlang, :exit, 1}]
-
   defp raise_call?({op, _arity, {:extfunc, m, f, a}}) when op in [:call_ext, :call_ext_only],
-    do: {m, f, a} in @raises
+    do: Argus.Raises.counted?(:gen_statem, {m, f, a})
 
   defp raise_call?({:call_ext_last, _arity, {:extfunc, m, f, a}, _dealloc}),
-    do: {m, f, a} in @raises
+    do: Argus.Raises.counted?(:gen_statem, {m, f, a})
 
   defp raise_call?(_instr), do: false
 

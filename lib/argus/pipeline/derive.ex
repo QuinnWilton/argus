@@ -242,11 +242,9 @@ defmodule Argus.Pipeline.Derive do
   # The blocks ending in a tail call that raises (`erlang:error/1`,
   # `exit/1`, `throw/1`, `raise/3`): the compiler's badmap and a dot
   # access's error side end so, and a path there completes nothing.
-  @raising_bifs ~w(error exit throw raise nif_error)
-
   defp raising_tail_blocks(base_facts, cfgs) do
-    for [id, _func, ":erlang", name, _arity] <- Map.get(base_facts, :remote_call, []),
-        name in @raising_bifs,
+    for [id, _func, mod, name, callee_arity] <- Map.get(base_facts, :remote_call, []),
+        Argus.Raises.spelled?(:raising_tail_blocks, mod, name, callee_arity),
         {:ok, %InstrId{func: fname, arity: arity, idx: idx}} <- [InstrId.parse(id)],
         fun = Map.get(cfgs, {fname, arity}),
         fun != nil,

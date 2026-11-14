@@ -1336,10 +1336,9 @@ defmodule Argus.Extractors.Monitor do
   end
 
   # A tail call that never returns: the path raises.
-  @raising [:error, :exit, :throw, :raise, :nif_error]
   defp raises?(instr) do
     case match_remote_call(instr) do
-      {:ok, :erlang, name, _arity} -> name in @raising
+      {:ok, mod, name, arity} -> Argus.Raises.counted?(:monitor, {mod, name, arity})
       _ -> false
     end
   end

@@ -60,9 +60,6 @@ defmodule Argus.Extractor.Argv do
   # More first elements than this and a list starts with nothing known.
   @max_heads 64
 
-  # Calls that never return: a tail call to one hands back no value.
-  @raising [error: 1, error: 2, exit: 1, throw: 1, raise: 3, nif_error: 1]
-
   @memo :argus_argv_memo
 
   @doc "One function's body, as `:self`: no local call is followed."
@@ -456,11 +453,16 @@ defmodule Argus.Extractor.Argv do
   defp tail_exit(scope, instr, idx) do
     case {Helpers.match_remote_call(instr), local_target(scope, instr)} do
       {{:ok, m, f, 2}, _local} when {m, f} in @appends -> {:append, idx}
-      {{:ok, :erlang, f, a}, _local} when {f, a} in @raising -> :raises
-      {_remote, {:ok, callee}} -> {:tail, callee}
-      _other -> :unknown
+      {remote, local} -> if raises?(remote), do: :raises, else: tail_callee(local)
     end
   end
+
+  # A call that never returns: a tail call to one hands back no value.
+  defp raises?({:ok, m, f, a}), do: Argus.Raises.counted?(:argv, {m, f, a})
+  defp raises?(:none), do: false
+
+  defp tail_callee({:ok, callee}), do: {:tail, callee}
+  defp tail_callee(_other), do: :unknown
 
   defp local_target(%{module: mod}, instr) when mod != nil do
     case Helpers.match_local_call(instr) do

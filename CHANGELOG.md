@@ -108,6 +108,15 @@ which a change appeared; older names and APIs may have changed since then.
   `arguments_relations/0` are new; `Argus.Analysis.run_rules/3` derives the
   stage when a directory lacks it; a debug bundle's `:restage` derives it from
   the bundle's `rules/arguments.dl`.
+- The calls that raise instead of returning are one table of facts,
+  `raising_call` (`Argus.Rules.Clientlib.RaiseTables`), where eleven walks of
+  the host each held a list. The lists differed, so each walk is a reader with
+  a name and three relations say what it counts: `raising_call_reader` (the
+  classes of raise it asks about), `raising_call_uncounted` (calls of those
+  classes its list left out) and `raising_call_assumed` (names it takes for a
+  raise at any arity, `erlang:exit/2` among them). `Argus.Raises.counted?/2`
+  and `spelled?/4` are generated from the facts. No walk answers differently
+  than it did.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any
