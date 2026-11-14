@@ -341,6 +341,10 @@ which a change appeared; older names and APIs may have changed since then.
 - `StateGate.Absent` asks `Enum.__in__/2`, which Elixir compiles `x in list`
   to from 1.20, as it asks `Enum.member?/2`: a monitor taken only where a
   list lacks its pid has its `acquired_if_absent` rows on either compiler.
+- `mksh` and `yash` are programs that run what their arguments say: the two
+  POSIX shells were shells to `Argus.Extractor.Commands` and no
+  interpreters, so `System.cmd("mksh", ["-c", script])` read as a fixed
+  command.
 - The values stage no longer publishes `values_mode`. No program read it and
   nothing in argus did: which of the stage's two programs ran is what the
   stage's log line says, and a run of the unknown one publishes no row in any

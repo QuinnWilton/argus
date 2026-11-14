@@ -365,4 +365,19 @@ defmodule Argus.Test.Fixtures.TableDecisions do
       {:reply, :ok, state}
     end
   end
+
+  defmodule RunsOtherShells do
+    @moduledoc """
+    Runs a script its caller hands it with `mksh -c`, a POSIX shell,
+    beside a program that runs only itself with its caller's argument.
+    """
+
+    @doc "Runs the script: the shell runs what its argument says."
+    @spec run(String.t()) :: {Collectable.t(), non_neg_integer()}
+    def run(script), do: System.cmd("mksh", ["-c", script])
+
+    @doc "Shows a path's status: `git` runs itself, whatever the path."
+    @spec status(String.t()) :: {Collectable.t(), non_neg_integer()}
+    def status(path), do: System.cmd("git", ["status", path])
+  end
 end

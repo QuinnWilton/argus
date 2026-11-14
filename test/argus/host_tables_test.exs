@@ -228,7 +228,7 @@ defmodule Argus.HostTablesTest do
   describe "commands" do
     test "a POSIX shell is an interpreter, and mix is one" do
       commands = Tables.rows(Clientlib.CommandTables)
-      assert commands["posix_shell"] -- commands["interpreter"] == [["mksh"], ["yash"]]
+      assert commands["posix_shell"] -- commands["interpreter"] == []
       assert ["mix"] in commands["interpreter"]
       assert Commands.runs_arguments?("bash")
       refute Commands.runs_arguments?("git")

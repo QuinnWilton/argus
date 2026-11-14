@@ -30,6 +30,8 @@ defmodule Argus.Rules.Clientlib.CommandTables do
           {"tcsh"},
           {"fish"},
           {"ash"},
+          {"mksh"},
+          {"yash"},
           {"busybox"},
           {"cmd"},
           {"cmd.exe"},

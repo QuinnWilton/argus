@@ -196,6 +196,18 @@ defmodule Argus.TableDecisionsTest do
     end
   end
 
+  describe "a POSIX shell the list of interpreters did not hold" do
+    test "runs its caller's script, beside a program that runs only itself" do
+      # The call of `git` with its caller's argument is no code execution:
+      # only the shell's is.
+      runs =
+        for [_id, func, _api] <- Calls.facts(Fixture.RunsOtherShells)[:code_execution],
+            do: func |> String.split(":") |> List.last()
+
+      assert runs == ["run/1"]
+    end
+  end
+
   # The callee of a tail call that `Argus.Instr` reads as one that raises.
   defp tail_callee(instr) do
     if Instr.raising_tail_call?(instr) do
