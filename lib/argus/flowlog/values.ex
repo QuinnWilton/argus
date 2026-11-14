@@ -198,6 +198,62 @@ defmodule Argus.FlowLog.Values do
   end
 
   @doc """
+  Hands a solve's values on in a facts directory: for each constructor
+  the program's outputs hold, the rows the solve wrote of it (the
+  output `relation.csv` in `out_dir`, where `Argus.FlowLog.run/3`'s
+  `:output_dir` puts it) are put with the rows `facts_dir` already holds
+  of it, in the file a later program is given them from
+  (`relation__given.facts`). Each different row is there once, in
+  order.
+
+  What a chain of programs over one directory does after each solve
+  whose outputs the next programs read, beside moving the published
+  relations in: the query graph routes the same rows by digest
+  (`handed/2`, `Argus.Graph.Solve`). The solve is one that had an
+  answer (`refused/2`); `Argus.FlowLog.run/3` writes nothing for one
+  that had none.
+  """
+  @spec hand_on(plan(), Path.t(), Path.t()) :: :ok | {:error, term()}
+  def hand_on(%{types: types}, out_dir, facts_dir) do
+    relations =
+      for {_type, %{constructors: constructors}} <- types,
+          %{relation: relation} when relation != nil <- constructors,
+          do: relation
+
+    Enum.reduce_while(relations, :ok, fn relation, :ok ->
+      from = Path.join(out_dir, relation <> ".csv")
+      to = Path.join(facts_dir, relation <> "__given.facts")
+
+      with {:ok, written} <- read_rows(from),
+           {:ok, held} <- read_rows(to),
+           :ok <- replace(to, :lists.usort(written ++ held)) do
+        {:cont, :ok}
+      else
+        {:error, reason} -> {:halt, {:error, {:hand_on_failed, relation, reason}}}
+      end
+    end)
+  end
+
+  # A file's lines, none for a file that is not there: an output nothing
+  # derived, a given relation nothing gave yet.
+  defp read_rows(path) do
+    case File.read(path) do
+      {:ok, content} -> {:ok, String.split(content, "\n", trim: true)}
+      {:error, :enoent} -> {:ok, []}
+      {:error, _} = error -> error
+    end
+  end
+
+  # Written aside and renamed, so a reader sees the file whole.
+  defp replace(path, lines) do
+    aside = path <> ".#{:os.getpid()}-#{System.unique_integer([:positive])}"
+
+    with :ok <- File.write(aside, Enum.map(lines, &[&1, "\n"])) do
+      File.rename(aside, path)
+    end
+  end
+
+  @doc """
   The outputs of a solve that say it has no answer, by relation name:
   the collision output, and the bound output when the program has one.
   """

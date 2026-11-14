@@ -9,6 +9,7 @@ defmodule Argus.Pipeline.ValuesTest do
 
   use ExUnit.Case, async: true
 
+  alias Argus.FlowLog.Values, as: Plan
   alias Argus.Test.Values, as: World
   alias Argus.Test.Values.{Direct, Extractor}
 
@@ -152,5 +153,49 @@ defmodule Argus.Pipeline.ValuesTest do
 
     assert {:error, {:value_collision, _type, {0, 2}}} =
              Argus.Analysis.run_rules(facts, {:custom, narrow})
+  end
+
+  @tag :flowlog
+  test "a chain of programs over one directory, each handing its values on, answers as the reference engine",
+       %{tmp_dir: dir} do
+    facts = Path.join(dir, "facts")
+    {:ok, _} = Argus.Pipeline.run(World.modules(), facts, extractors: [Extractor])
+    inputs = World.expected(raw(facts))
+
+    # Each stage solved aside, its published relations moved in and its
+    # constructors' rows put with the given rows the directory holds.
+    for stage <- [World.StageA, World.StageB] do
+      name = stage |> Module.split() |> List.last() |> Macro.underscore()
+
+      {:ok, path} =
+        Argus.FlowLog.write(Herbrand.Link.trace!(stage), Path.join(dir, name <> ".dl"))
+
+      aside = Path.join(dir, name <> "-out")
+      File.mkdir_p!(aside)
+
+      assert {:ok, _csv} = Argus.FlowLog.run(facts, path, output_dir: aside)
+
+      for file <- File.ls!(aside), Path.extname(file) == ".facts" do
+        File.cp!(Path.join(aside, file), Path.join(facts, file))
+      end
+
+      {:ok, plan} = Plan.read(path)
+      assert :ok = Plan.hand_on(plan, aside, facts)
+      # Twice is once: a row is there once.
+      before = File.read!(Path.join(facts, "callee__erlang__given.facts"))
+      assert :ok = Plan.hand_on(plan, aside, facts)
+      assert File.read!(Path.join(facts, "callee__erlang__given.facts")) == before
+    end
+
+    # A constructor only a stage builds has a given file now.
+    assert File.read!(Path.join(facts, "hop__direct__given.facts")) != ""
+
+    {:ok, reader} =
+      Argus.FlowLog.write(Herbrand.Link.trace!(World.Reader), Path.join(dir, "reader.dl"))
+
+    assert {:ok, answer} = Argus.Analysis.run_rules(facts, {:custom, reader})
+
+    assert Map.new(answer, fn {name, rows} -> {name, Enum.sort(rows)} end) ==
+             Map.new(World.reference(inputs), fn {name, rows} -> {name, Enum.sort(rows)} end)
   end
 end
