@@ -30,7 +30,8 @@ defmodule Argus.Facts.Diff do
 
   The given relations are read for the values and are not compared.
   Which columns hold values is what the schema declares
-  (`Argus.Schema.valued/0`) and what the `extractors:` named declare of
+  (`Argus.Schema.valued/0`), the relations a stage publishes with one
+  (`Argus.Staged.columns/1`) and what the `extractors:` named declare of
   their own.
   """
 
@@ -265,10 +266,10 @@ defmodule Argus.Facts.Diff do
         renaming: Renaming.new!(renaming),
         given: Enum.map(Argus.Values.given(declared.types), &Atom.to_string(&1.name)),
         columns:
-          for {relation, fields} <- declared.columns,
+          for {relation, fields} <- Enum.concat(declared.columns, staged()),
               Enum.any?(fields, &match?({_field, {:value, _type}}, &1)),
               into: %{} do
-            {Atom.to_string(relation),
+            {to_string(relation),
              Enum.map(fields, fn
                {_field, {:value, type}} -> type
                {_field, _text} -> nil
@@ -278,6 +279,17 @@ defmodule Argus.Facts.Diff do
     else
       %{declared: declared, renaming: %{}, given: [], columns: %{}}
     end
+  end
+
+  # The relations the stages publish, with their columns: a directory
+  # holds a stage's relation as the stage wrote it, a value as its id,
+  # with the rows of the values it stands for among the given
+  # relations (`Argus.FlowLog.Values.hand_on/3`).
+  defp staged do
+    for stage <- Argus.Staged.stages(),
+        relation <- Argus.Staged.relations(stage),
+        {:ok, fields} = Argus.Staged.columns(relation),
+        do: {relation, fields}
   end
 
   # Each directory's values by id (`Argus.Values.tables/2`), or nil for

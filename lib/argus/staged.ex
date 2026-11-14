@@ -61,6 +61,15 @@ defmodule Argus.Staged do
                           __STACKTRACE__
               end)
 
+  # The union and list types the rule modules declare, by name: a column
+  # of one holds a value (`Argus.Values`).
+  @value_types for module <- Argus.Rules.compiled!(),
+                   %Herbrand.IR.TypeDecl{name: name, kind: :alias, type: {kind, _}} <-
+                     module.__herbrand__(:ir).statements,
+                   kind in [:union, :list],
+                   into: MapSet.new(),
+                   do: name
+
   # Each published relation's columns as the staged modules declare
   # them: a field's name, and its type as `Argus.Schema` names one. A
   # relation is declared once among the modules under
@@ -74,10 +83,17 @@ defmodule Argus.Staged do
                for %Herbrand.IR.Field{name: field, type: type} <- fields do
                  kind =
                    case type do
-                     {:named, named} -> String.to_atom(named)
+                     {:named, named} ->
+                       if MapSet.member?(@value_types, named),
+                         do: {:value, String.to_atom(named)},
+                         else: String.to_atom(named)
+
                      # The rules' `number`, as the schema names it.
-                     :int32 -> :number
-                     plain when is_atom(plain) -> plain
+                     :int32 ->
+                       :number
+
+                     plain when is_atom(plain) ->
+                       plain
                    end
 
                  {String.to_atom(field), kind}
@@ -118,9 +134,12 @@ defmodule Argus.Staged do
 
   @doc """
   A published relation's columns, as `Argus.Schema.columns/1` answers
-  for a fact relation: each field's name and type, in order. What a
-  reader outside the rules decodes a stage's rows with
-  (`Argus.Facts.decode/1`).
+  for a fact relation: each field's name and type, in order, a column
+  of a union type as `{:value, type}` (the points-to stage's
+  `var_process` and `var_table` hold a `source`). What a reader outside
+  the rules decodes a stage's rows with (`Argus.Facts.decode/1`): a
+  value from its constructor's given rows, which a facts directory
+  holds with the stage's own handed on (`Argus.FlowLog.Values.hand_on/3`).
   """
   @spec columns(String.t() | atom()) :: {:ok, [{atom(), Argus.Schema.field_type()}]} | :error
   def columns(relation) when is_atom(relation), do: columns(Atom.to_string(relation))

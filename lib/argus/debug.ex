@@ -21,6 +21,7 @@ defmodule Argus.Debug do
 
   alias Argus.Analysis
   alias Argus.Debug.Program
+  alias Argus.FlowLog.Values
   alias Argus.{Lines, Relation, Schema, Tsv}
   alias Argus.Pipeline.Disassemble
 
@@ -43,6 +44,7 @@ defmodule Argus.Debug do
           Path.t()
   def capture!(modules, analysis, destination, opts \\ []) do
     _ = toolchain!()
+    entry = entry_module(analysis)
     # A rule module is captured as the program's file it is written as.
     analysis = unwrap!(Analysis.Catalog.written(analysis), "write the rule module")
     {:ok, rules} = analysis_path!(analysis)
@@ -77,6 +79,7 @@ defmodule Argus.Debug do
       "sources" => sources(beams),
       "schema" => Map.new(Schema.all(), &{Atom.to_string(&1.name), definition(&1)}),
       "outputs" => output_definitions(analysis),
+      "values" => valued(entry),
       "producers" => producers(extractors)
     }
 
@@ -161,8 +164,16 @@ defmodule Argus.Debug do
         Map.get(previous, "stage_columns", %{})
       end
 
+    # The run's program is a wrapper with no sidecar, so the bundle's
+    # program answers for its values here: the facts' checked before the
+    # solve, and a collision the solve found refused after it.
+    plan = plan(root, manifest)
+    if plan, do: unwrap!(Values.check_dir(plan, facts), "solve rules")
+
     outputs =
       unwrap!(Argus.FlowLog.run(facts, path, [output_dir: run] ++ solver_opts), "solve rules")
+
+    if plan, do: unwrap!(Values.refused(plan, outputs), "solve rules")
 
     snapshot = %{
       "directory" => relative,
@@ -243,6 +254,8 @@ defmodule Argus.Debug do
             "unknown relation #{name}; solve with --probe #{name} to expose an intermediate relation"
     end
 
+    columns = typed(columns, Map.get(manifest["values"] || %{}, name))
+
     %{
       name: name,
       fields: columns,
@@ -259,8 +272,16 @@ defmodule Argus.Debug do
   omit it to inspect the latest successful solve.
 
   `:from` is `:auto` (prefer the latest output), `:facts`, or `:outputs`.
-  Returns fields, bounded raw rows and whether another matching row exists.
+  Returns fields, bounded rows and whether another matching row exists.
   Missing relation files raise; a zero-byte relation is an empty result.
+
+  A row is the file's, but for a column that holds a union value: the
+  file holds its id, and the row the value it stands for, spelled as
+  its constructor's term (`param("0")`, `self()`, `Argus.Values.spell/1`),
+  which is also what a `:where` filter on the column compares with. The
+  value is read from the given relations among the run's facts and from
+  the constructors' rows the run's own solve wrote; an id neither holds
+  is shown as it is.
   """
   @spec rows!(Path.t(), String.t(), keyword()) ::
           %{fields: [String.t()], rows: [[String.t()]], more?: boolean(), path: Path.t()}
@@ -291,11 +312,13 @@ defmodule Argus.Debug do
             "missing relation file #{path}; solve with --probe #{name} for intermediate rows"
     end
 
+    spell = spelling(root, latest, Enum.map(description.fields, & &1["value"]))
+
     rows =
       path
       |> File.stream!()
       |> Stream.flat_map(&Tsv.decode/1)
-      |> Stream.map(fn row -> if fields == [] and row == [""], do: [], else: row end)
+      |> Stream.map(fn row -> if fields == [] and row == [""], do: [], else: spell.(row) end)
       |> Relation.stream(fields, where: Keyword.get(opts, :where, []))
       |> Stream.drop(offset)
       |> Enum.take(limit + 1)
@@ -416,10 +439,130 @@ defmodule Argus.Debug do
     %{
       "doc" => relation.doc,
       "fields" =>
-        Enum.map(relation.fields, fn {name, type, doc} ->
-          %{"name" => Atom.to_string(name), "type" => Atom.to_string(type), "doc" => doc}
+        Enum.map(relation.fields, fn
+          {name, {:value, type}, doc} ->
+            type = Atom.to_string(type)
+            %{"name" => Atom.to_string(name), "type" => type, "value" => type, "doc" => doc}
+
+          {name, type, doc} ->
+            %{"name" => Atom.to_string(name), "type" => Atom.to_string(type), "doc" => doc}
         end)
     }
+  end
+
+  # ── Union values ────────────────────────────────────────────────────
+
+  # The rule module a captured analysis's program is linked from: a
+  # built-in's entry, or a caller's own. A program given as a file is
+  # text, and holds no value.
+  defp entry_module({:rules, module}), do: module
+  defp entry_module({:custom, _path}), do: nil
+
+  defp entry_module(analysis) when is_atom(analysis) do
+    case Analysis.Catalog.fetch(analysis) do
+      {:ok, mod} -> Argus.Rules.module(mod.rules_file())
+      :error -> nil
+    end
+  end
+
+  # Every relation of the program that holds a value, with the type of
+  # each column that does: an intermediate relation a probe exposes is
+  # read back by it as an output is.
+  defp valued(nil), do: %{}
+  defp valued(entry), do: Argus.FlowLog.Hosted.valued(entry)
+
+  # A relation's columns with the type of each that holds a value: as
+  # the bundle recorded the program's relations, or as the fields say
+  # themselves (a fact relation's, from the schema).
+  defp typed(columns, nil), do: columns
+
+  defp typed(columns, kinds) when length(columns) == length(kinds) do
+    Enum.map(Enum.zip(columns, kinds), fn
+      {column, nil} -> column
+      {column, type} -> column |> Map.put("type", type) |> Map.put("value", type)
+    end)
+  end
+
+  # A relation edited in the bundle to other columns is shown as it is.
+  defp typed(columns, _other_columns), do: columns
+
+  # The plan of the bundle's program: what reads its values back.
+  defp plan(root, manifest) do
+    case Values.read(Path.join(root, manifest["program"])) do
+      {:ok, plan} -> plan
+      _none_or_unreadable -> nil
+    end
+  end
+
+  # A function from a row of a relation to the row shown: each column
+  # that holds a value (`kinds`) spelled, the others as they are.
+  defp spelling(root, latest, kinds) do
+    if Enum.any?(kinds) do
+      tables = tables(root, latest)
+
+      fn row when length(row) == length(kinds) ->
+        Enum.map(Enum.zip(row, kinds), fn
+          {cell, nil} -> cell
+          {id, type} -> spelled(id, type, tables)
+        end)
+      end
+    else
+      & &1
+    end
+  end
+
+  defp spelled(id, type, tables) do
+    Argus.Values.spell(Argus.Values.value(id, String.to_existing_atom(type), tables))
+  rescue
+    # An id no row here stands for, or a type this argus does not declare.
+    ArgumentError -> id
+  end
+
+  # Each declared type's values by id, for a run: the given relations
+  # among its facts, and the rows of each constructor the run's solve
+  # wrote, which hold the values it built. Kept for the process, by
+  # the run: an explorer pages through one run's rows.
+  defp tables(root, latest) do
+    key = {__MODULE__, :tables, root, Map.get(latest, "directory")}
+
+    with nil <- Process.get(key) do
+      declared = Argus.Values.declared()
+      facts = facts_path(root, latest)
+      run = Path.join(root, Map.get(latest, "directory", "runs/missing"))
+      written = written(plan(root, manifest!(root)))
+
+      raw =
+        for %{name: given} <- Argus.Values.given(declared.types), into: %{} do
+          files =
+            [Path.join(facts, "#{given}.facts")] ++
+              for(relation <- Map.get(written, given, []), do: Path.join(run, relation <> ".csv"))
+
+          {given, files |> Enum.flat_map(&read_rows/1) |> Enum.uniq()}
+        end
+
+      tables = Argus.Values.tables(raw, declared)
+      Process.put(key, tables)
+      tables
+    end
+  end
+
+  # The relation of each constructor a plan's program wrote, by the
+  # name of the constructor's given relation.
+  defp written(nil), do: %{}
+
+  defp written(%{types: types}) do
+    for {type, %{constructors: constructors}} <- types,
+        %{name: constructor, relation: relation} when relation != nil <- constructors,
+        into: %{} do
+      {Argus.Values.given_name(String.to_atom(type), String.to_atom(constructor)), [relation]}
+    end
+  end
+
+  defp read_rows(path) do
+    case File.read(path) do
+      {:ok, content} -> Tsv.decode(content)
+      {:error, _} -> []
+    end
   end
 
   defp facts_path(root, %{"directory" => directory}), do: Path.join([root, directory, "facts"])
@@ -431,6 +574,7 @@ defmodule Argus.Debug do
   end
 
   defp output_definitions({:custom, _}), do: %{}
+  defp output_definitions({:rules, _}), do: %{}
 
   defp sources(beams) do
     Map.new(beams, fn beam ->

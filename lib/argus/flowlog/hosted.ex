@@ -62,13 +62,38 @@ defmodule Argus.FlowLog.Hosted do
       File.write!(path, prepared.text)
       sidecar = FlowLog.Values.sidecar(path)
 
-      case prepared.boundary do
-        nil -> File.rm(sidecar)
-        boundary -> File.write!(sidecar, FlowLog.Values.pack(plan(boundary)))
+      # A program that declares a union type and holds no value of it
+      # (it includes the types and reads no relation with a column of
+      # one) has no sidecar, as one that declares none has none.
+      with %Herbrand.Values.Boundary{} = boundary <- prepared.boundary,
+           plan = plan(boundary),
+           true <- FlowLog.Values.holds?(plan) do
+        File.write!(sidecar, FlowLog.Values.pack(plan))
+      else
+        _holds_no_value -> File.rm(sidecar)
       end
 
       {:ok, path}
     end
+  end
+
+  @doc """
+  The relations of the program linked from a rule module that hold a
+  value, each with the type of each of its columns that holds one
+  (`nil` for a column of text): what a tool that shows a program's
+  rows, its intermediate relations among them, reads an id back by
+  (`Argus.Debug`). A program's outputs alone are in its plan (`plan/1`).
+  """
+  @spec valued(module()) :: %{String.t() => [String.t() | nil]}
+  def valued(entry) when is_atom(entry) do
+    program = Herbrand.Link.link!(entry)
+    schema = Schema.new(program)
+
+    for %Herbrand.IR.Relation{name: name, fields: fields} <- program.statements,
+        kinds = Enum.map(fields, &Schema.value(schema, &1.type)),
+        Enum.any?(kinds),
+        into: %{},
+        do: {name, kinds}
   end
 
   @doc """

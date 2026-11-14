@@ -94,7 +94,8 @@ defmodule Argus.FlowLog.Bench do
     edits = Keyword.get(opts, :edits, 3)
 
     with {:ok, built} <- FlowLog.engine(program, Keyword.take(opts, [:engine, :progress])),
-         {:ok, plan} <- plan(program) do
+         {:ok, plan} <- plan(program),
+         :ok <- given_checked(plan, facts_dir) do
       opts = Keyword.put(opts, :values, {plan, Renaming.new!(Keyword.get(opts, :renaming, %{}))})
 
       inputs =
@@ -118,6 +119,12 @@ defmodule Argus.FlowLog.Bench do
       end
     end
   end
+
+  # A program that takes its given values as checked is measured only
+  # over a directory whose values are apart, as `Argus.FlowLog.run/3`
+  # solves it only over one.
+  defp given_checked(nil, _facts_dir), do: :ok
+  defp given_checked(plan, facts_dir), do: Values.check_dir(plan, facts_dir)
 
   # What reads the program's solve back, or nil for a program that holds
   # no value.
