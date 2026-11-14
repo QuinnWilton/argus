@@ -121,6 +121,11 @@ defmodule Herbrand.Pass.ConstructorsTest.Reach do
     reaches(g, {:param, _})
   end
 
+  # Only an atom of the recursion binds it.
+  rule reaches(f, {:pair, "self", f}) do
+    reaches(f, {:pair, _, _})
+  end
+
   relation results(func: symbol, call: symbol)
   rule results(f, c), do: reaches(f, {:result, c})
   relation params(func: symbol, pos: symbol)
@@ -327,8 +332,16 @@ defmodule Herbrand.Pass.ConstructorsTest do
 
       assert Enum.sort(builders) == ["call(_, _, pos),", "entry(pos),"]
 
-      # A term no one atom binds is built where its rule derives.
-      assert rule(text, "reaches(f, pair)") =~ "reaches(f, pair), source__pair(pair, c, g) :-"
+      # A term no one atom binds is built where its rule derives, and so
+      # is one that only an atom of the recursion binds: its rows are
+      # the recursion's own.
+      assert rule(text, "reaches(f, pair), source__pair(pair, c, g)") =~
+               "reaches(g, param),"
+
+      assert rule(text, ~s|reaches(f, pair1), source__pair(pair1, "self", f)|) =~
+               "reaches(f, pair),"
+
+      refute text =~ "\nsource__pair("
 
       # The answer is the definition's: a value built for a call nothing
       # reaches is a row no relation's value stands for.

@@ -44,9 +44,9 @@ defmodule Herbrand.Pass.Constructors do
   #     the hash of its constructor's tag and fields, and its
   #     constructor's row is derived too, for the term and for every
   #     term inside it: by a rule of its own, once for each row of the
-  #     one body atom that binds the term's variables (`hoist/3`), or,
-  #     where no one atom binds them, by the rule itself, beside its own
-  #     row. A term of constants has its id computed here, and its row
+  #     one body atom, outside the rule's recursion, that binds the
+  #     term's variables (`hoist/3`), or, where no such atom binds them,
+  #     by the rule itself, beside its own row. A term of constants has its id computed here, and its row
   #     is a fact of the constructor's relation: it is the same value
   #     whatever the rule binds, so nothing is joined to build it. A
   #     fact's terms are facts of the constructors' relations too.
@@ -1016,11 +1016,11 @@ defmodule Herbrand.Pass.Constructors do
   # own, once for every derivation. In a recursion that puts the
   # constructor's relation inside the recursion too: every rule there
   # that takes such a value apart joins a relation that is still
-  # growing, round after round. Where one positive atom of the body
-  # binds every variable of the term, the value is the same for every
-  # derivation that shares that atom's row, so it is built once for
-  # each row of the atom, by a rule of its own at the atom's level, and
-  # the rule that holds it only computes the id:
+  # growing, round after round. Where one positive atom of the body,
+  # outside that recursion, binds every variable of the term, the value
+  # is the same for every derivation that shares that atom's row, so it
+  # is built once for each row of the atom, by a rule of its own at the
+  # atom's level, and the rule that holds it only computes the id:
   #
   #     rule reaches(f, {:result, c}, x) do      source__result(id, call) :-
   #       call_result(c, f, g)                     call_result(call, _, _),
@@ -1032,13 +1032,20 @@ defmodule Herbrand.Pass.Constructors do
   #                                                result = as(hash("source.result", c) ..., source).
   #
   # Of several atoms that bind the term's variables the one at the
-  # lowest level builds it, an atom outside every recursion before one
-  # inside. Two rules that build one constructor's values from one
-  # atom's rows are served by one rule. An atom of a lattice relation,
-  # or of one with a preference, binds nothing for this: its rows are
-  # final only after its recursion, and a value built from them at its
-  # level would be read by rounds that see rows which are not
-  # (`levels/2`, "complete").
+  # lowest level builds it. Two rules that build one constructor's
+  # values from one atom's rows are served by one rule. Two kinds of
+  # atom bind nothing for this, and a term only they bind is built
+  # where its rule derives:
+  #
+  #   * an atom of the recursion the rule's head is in. Its rows are as
+  #     many as the recursion derives, each would be hashed again to
+  #     build the same few values, and the constructor's relation would
+  #     be no further outside the recursion than the rule's own head
+  #     puts it;
+  #   * an atom of a lattice relation, or of one with a preference. Its
+  #     rows are final only after its recursion, and a value built from
+  #     them at its level would be read by rounds that see rows which
+  #     are not (`levels/2`, "complete").
   #
   # That builds the value for rows of the atom the rest of the body may
   # not hold. A constructor's relation is a function of its id, read
@@ -1081,16 +1088,16 @@ defmodule Herbrand.Pass.Constructors do
     binding =
       for %IR.Atom{relation: relation, args: args} = atom when is_binary(relation) <- body,
           not settles?(state.ctx.relations[key(relation)]),
+          not inside?(relation, state),
           bound = for(%IR.Var{name: name} <- args, do: name),
           names -- bound == [],
           Enum.all?(args, &(is_struct(&1, IR.Var) or is_struct(&1, IR.Wildcard) or constant?(&1))) do
-        level = Map.get(state.ctx.level, key(relation), 0)
-        {{level, is_map_key(state.ctx.recursive, key(relation))}, atom}
+        {Map.get(state.ctx.level, key(relation), 0), atom}
       end
 
     with true <- plain? and computed != nil,
          [_ | _] <- binding do
-      {{level, _recursive?}, atom} = Enum.min_by(binding, &elem(&1, 0))
+      {level, atom} = Enum.min_by(binding, &elem(&1, 0))
 
       # Named by the constructor's columns, so that two rules that
       # build one value from one atom build it by one rule.
@@ -1139,6 +1146,13 @@ defmodule Herbrand.Pass.Constructors do
     do: Enum.any?(fields, &match?({kind, _} when kind in [:min, :max], &1.type))
 
   defp settles?(nil), do: false
+
+  # Whether a relation is in the recursion the rule's head is in.
+  defp inside?(relation, state) do
+    %IR.Rule{heads: [%IR.Atom{relation: head} | _]} = state.rule
+    recursion = is_binary(head) && state.ctx.recursive[key(head)]
+    recursion != nil and state.ctx.recursive[key(relation)] == recursion
+  end
 
   defp rename_parts(%IR.Var{} = var, rename), do: rename.(var)
   defp rename_parts(value, rename), do: IR.map_parts(value, &rename_parts(&1, rename))

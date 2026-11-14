@@ -690,9 +690,10 @@ Such an engine may build a value that no row of the solve holds, where
 that changes no answer: a constructor's row is read only by the id of a value
 some row holds. FlowLog builds a term of constants in a rule's head whether or
 not the rule's body holds for anything, as a fact's is; and a term whose
-variables one positive atom of the rule's body binds once for each row of
-that atom, whether or not the rest of the body holds for it, so that a rule
-of a recursion builds nothing inside the recursion. Such a value is built
+variables one positive atom of the rule's body binds, an atom outside the
+rule's own recursion, once for each row of that atom, whether or not the rest
+of the body holds for it, so that a rule of a recursion builds such a value
+outside the recursion. Such a value is built
 like any other: it may share an id with another, and the solve then answers
 `collision`. A value of a type that limits its values, and a list, are built
 with their rule's row and no sooner, as "Bounds" counts them.
