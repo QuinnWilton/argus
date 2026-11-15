@@ -1,0 +1,41 @@
+defmodule Argus.Test.Fixtures.Kinds.SocketForms do
+  @moduledoc """
+  Socket calls whose options or timeout the call's form decides, and
+  option lists that say a mode in ways only the corpus spelled.
+  Distilled from Supavisor's and Postgrex's TLS upgrades of a socket
+  they already hold (`:ssl.connect(socket, options, timeout)`), Redix's
+  and Blockster's `setopts` with a count or a computed mode.
+
+  Each function makes one call, and is named for what the call says.
+  """
+
+  @doc "An upgrade told by its literal timeout: active, and bounded."
+  def upgrade_bounded(socket), do: :ssl.connect(socket, [active: true], 5_000)
+
+  @doc "An upgrade told by its literal options, the timeout a parameter."
+  def upgrade_timeout_handed_in(socket, timeout),
+    do: :ssl.connect(socket, [active: :once], timeout)
+
+  @doc "The other form: a host and a port, which waits for ever."
+  def connect_by_host(host), do: :ssl.connect(host, 443, active: false)
+
+  @doc "No argument tells the form: nothing is said of the wait."
+  def connect_unknown_form(first, second, third), do: :ssl.connect(first, second, third)
+
+  @doc "A count of messages is an active mode of its own."
+  def counted(socket), do: :inet.setopts(socket, active: 10)
+
+  @doc "A count of zero leaves the socket passive."
+  def counted_none(socket), do: :inet.setopts(socket, active: 0)
+
+  @doc "A mode handed in decides nothing."
+  def mode_handed_in(socket, mode), do: :inet.setopts(socket, active: mode)
+
+  @doc "Passive, then an option the code does not show: it may turn the mode on."
+  def passive_then_unknown(socket, option),
+    do: :inet.setopts(socket, [{:active, false}, option])
+
+  @doc "Active, then an option the code does not show."
+  def active_then_unknown(socket, option),
+    do: :inet.setopts(socket, [{:active, :once}, option])
+end
