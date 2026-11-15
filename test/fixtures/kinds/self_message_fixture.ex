@@ -120,6 +120,13 @@ defmodule Argus.Test.Fixtures.Kinds.SelfMessage do
     def announce, do: Bus.relay("config", :reload)
   end
 
+  defmodule AsyncAnnouncer do
+    @moduledoc "Publishes `:rebuild` through the wrapper that broadcasts from a task."
+    alias Argus.Test.Fixtures.Kinds.SelfMessage.Bus
+
+    def announce, do: Bus.broadcast_async("config", :rebuild)
+  end
+
   defmodule LoadsOnce do
     @moduledoc "init/1 sends `:warm` once and nothing else does: the clause runs once."
     use GenServer
@@ -151,6 +158,25 @@ defmodule Argus.Test.Fixtures.Kinds.SelfMessage do
 
     @impl true
     def handle_info(:reload, state), do: {:noreply, load(state)}
+
+    defp load(state), do: Application.get_env(:argus_fixture, :cache, state)
+  end
+
+  defmodule LoadsOnTaskBroadcast do
+    @moduledoc """
+    The same server for `:rebuild`, which reaches the broadcast through
+    a closure a task runs, as aprs.me's broadcasts do.
+    """
+    use GenServer
+
+    @impl true
+    def init(arg) do
+      send(self(), :rebuild)
+      {:ok, arg}
+    end
+
+    @impl true
+    def handle_info(:rebuild, state), do: {:noreply, load(state)}
 
     defp load(state), do: Application.get_env(:argus_fixture, :cache, state)
   end

@@ -439,6 +439,13 @@ defmodule Argus.Rules.Clientlib.Runs do
     call_arg_forward(caller: f, callee: g, arg_pos: gk, forward_pos: k)
   end
 
+  # A closure that publishes a variable it captured publishes its
+  # maker's parameter: a broadcast made from a task the wrapper starts.
+  rule publishes_param(f, k) do
+    publishes_param(c, ck)
+    closure_param_origin(closure: c, param: ck, holder: f, holder_param: k)
+  end
+
   relation published(tag: symbol)
 
   rule published(t) do

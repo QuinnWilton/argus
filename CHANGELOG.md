@@ -554,6 +554,15 @@ which a change appeared; older names and APIs may have changed since then.
   of the four sets has several reads at its lowest rank, and both orders
   choose the same one for it. `CheckThenAct.CheckedTwice` is a fixture where
   they differ.
+- **A broadcast a wrapper makes from a task is a published message.** A
+  message handed to a wrapper of `Phoenix.PubSub.broadcast` was followed
+  through wrappers that hand their parameter on (`publishes_param`,
+  `Argus.Rules.Clientlib.Runs`), and not through one that broadcasts from a
+  closure a task runs (`Task.start(fn -> broadcast(topic, message) end)`,
+  aprs.me's shape): the closure's captured variable is now its maker's
+  parameter (`closure_param_origin`). A clause for such a message runs
+  again each time another process broadcasts, where it was taken to run
+  once (`Kinds.SelfMessage.LoadsOnTaskBroadcast`).
 - **Breaking: what a function acts through is a `via`.** Two fact relations
   held a callee's ID or a marker word in one column of text (`"self"` for the
   function's own code, `"dynamic"` for a call whose callee the bytecode does

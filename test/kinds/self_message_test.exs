@@ -107,6 +107,15 @@ defmodule Argus.Kinds.SelfMessageTest do
       assert rows_of(rows, "runs_again", module) == []
     end
 
+    test "runs again when the broadcast is made by a closure the wrapper hands a task",
+         %{rows: rows} do
+      module = Fixture.LoadsOnTaskBroadcast
+      assert rows_of(rows, "once_clause", module) == []
+
+      assert rows_of(rows, "runs_again", module) ==
+               [[inspect(module), func(module, :handle_info, 2), ":rebuild"]]
+    end
+
     test "runs again when another module broadcasts it through a wrapper of a wrapper",
          %{rows: rows} do
       module = Fixture.LoadsOnBroadcast
