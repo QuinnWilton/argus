@@ -43,6 +43,27 @@ defmodule Argus.Analysis.RulesProgramTest.Unused do
   end
 end
 
+defmodule Argus.Analysis.RulesProgramTest.Named do
+  @moduledoc "A program with options of its own: the functions of an arity, but for some names."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+
+  relation of_arity(arity: number), mode: :mutable
+  input of_arity
+  relation skipped(name: symbol), mode: :mutable
+  input skipped
+
+  relation named(name: symbol)
+  output named
+
+  rule named(name) do
+    function_def(name: name, arity: arity)
+    of_arity(arity)
+    not skipped(name)
+  end
+end
+
 defmodule Argus.Analysis.RulesProgramTest do
   @moduledoc """
   A rule module as a custom program (`{:rules, module}`): written once
@@ -54,6 +75,7 @@ defmodule Argus.Analysis.RulesProgramTest do
 
   alias Argus.Analysis
   alias Argus.Analysis.Catalog
+  alias Argus.Test.Files
   alias Argus.Test.Fixtures.PidFlow
 
   @moduletag :flowlog
@@ -70,7 +92,7 @@ defmodule Argus.Analysis.RulesProgramTest do
 
     # Over a facts directory made for it, and the relations it reads.
     assert {:ok, facts} = Analysis.extract_facts(@modules, [@rules])
-    on_exit(fn -> Argus.Test.Files.rm_rf!(Path.dirname(facts)) end)
+    on_exit(fn -> Files.rm_rf!(Path.dirname(facts)) end)
     assert Analysis.run_rules(facts, @rules) == {:ok, %{"exported_caller" => rows}}
     assert {:ok, inputs} = Analysis.input_relations(@rules)
     assert "function_def" in inputs and "call_edge" in inputs
@@ -120,6 +142,76 @@ defmodule Argus.Analysis.RulesProgramTest do
     private = for [func, _mod, _name, _arity, "0"] <- facts.function_def, do: func
     # Every answer is a function no module exports.
     assert Enum.all?(rows, fn [func] -> func in private end)
+  end
+
+  describe "inputs:" do
+    @named {:rules, __MODULE__.Named}
+
+    defp named(arities, skipped) do
+      {:ok, facts} = Argus.Pipeline.extract(@modules, extractors: [])
+
+      for(
+        [_func, _mod, name, arity, _exported] <- facts.function_def,
+        String.to_integer(arity) in arities,
+        name not in skipped,
+        uniq: true,
+        do: [name]
+      )
+      |> Enum.sort()
+    end
+
+    test "gives the program's own inputs their rows, and each rows' program its own answer" do
+      assert [[name] | _] = expected = named([2], [])
+
+      assert Argus.analyze(@modules, @named, inputs: %{of_arity: [[2]], skipped: []}) ==
+               {:ok, %{"named" => expected}}
+
+      assert named([2], [name]) != expected
+
+      assert Argus.analyze(@modules, @named, inputs: %{of_arity: [[2]], skipped: [[name]]}) ==
+               {:ok, %{"named" => named([2], [name])}}
+
+      assert named([1, 3], []) not in [[], expected]
+
+      assert Argus.analyze(@modules, @named, inputs: %{"of_arity" => [[1], [3]], "skipped" => []}) ==
+               {:ok, %{"named" => named([1, 3], [])}}
+    end
+
+    test "an input given no rows is missing by name, never empty" do
+      assert {:error, %Argus.MissingRelationError{relation: "skipped", reason: :unwritten}} =
+               Argus.analyze(@modules, @named, inputs: %{of_arity: [[2]]})
+    end
+
+    test "a facts directory is solved with them, and needs no file for them" do
+      assert {:ok, facts} = Analysis.extract_facts(@modules, [@named])
+      on_exit(fn -> Files.rm_rf!(Path.dirname(facts)) end)
+
+      assert Analysis.run_rules(facts, @named, inputs: %{of_arity: [[2]], skipped: []}) ==
+               {:ok, %{"named" => named([2], [])}}
+
+      assert {:error, %Argus.MissingRelationError{relation: "of_arity", reason: :enoent}} =
+               Analysis.run_rules(facts, @named, inputs: %{skipped: []})
+    end
+
+    test "rows that cannot be the program's own inputs' are refused, saying why" do
+      assert_raise ArgumentError, ~r/`function_def` is a relation of argus's facts/, fn ->
+        Argus.analyze(@modules, @named, inputs: %{function_def: []})
+      end
+
+      assert_raise ArgumentError, ~r/`call_edge` is a relation of a stage/, fn ->
+        Argus.analyze(@modules, @named, inputs: %{call_edge: []})
+      end
+
+      assert_raise ArgumentError,
+                   ~r/"two" is no value of the type `int32`.*`of_arity.arity`/,
+                   fn ->
+                     Argus.analyze(@modules, @named, inputs: %{of_arity: [["two"]], skipped: []})
+                   end
+
+      assert_raise ArgumentError, ~r/gives rows to the inputs of a rule module's own/, fn ->
+        Argus.analyze(@modules, :ets, inputs: %{of_arity: [[2]]})
+      end
+    end
   end
 
   test "a module that is no rule module is refused by name" do

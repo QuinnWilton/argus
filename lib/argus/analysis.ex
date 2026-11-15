@@ -123,6 +123,26 @@ defmodule Argus.Analysis do
   relation that holds union values (a `source`: `call_arg_var`,
   `var_process`), since the type is declared by the modules included.
 
+  ### Options of its own
+
+  The options a program's rules read are input relations of its own,
+  which nothing extracts. They are handed as rows:
+
+      Argus.analyze(modules, {:rules, MyApp.Rules.Slow},
+        inputs: %{threshold: [[200]], skipped: [["init"], ["terminate"]]}
+      )
+
+  `:inputs` is a list of rows by relation, each row a list of values
+  (`t:inputs/0`). They become facts of the program
+  (`Herbrand.Program.given/2`), so a solve is kept by them as it is by
+  the rules, and a relation given no rows holds none. A relation of the
+  facts or of a stage is not given this way.
+  `Argus.Analysis.run_rules/3` takes the option too.
+
+  A relation the program reads that neither the facts, a stage nor
+  `:inputs` gives is `Argus.MissingRelationError`, by its name, and
+  never an empty relation.
+
   `{:custom, "path/to/unused.dl"}` runs FlowLog text. The text is
   self-contained: argus ships no file for it to `.include`, so it
   declares each relation it reads (`.decl function_def(func: symbol,
@@ -224,6 +244,15 @@ defmodule Argus.Analysis do
   # Public API types.
 
   @type analysis :: atom() | {:custom, Path.t()} | {:rules, module()}
+
+  @typedoc """
+  Rows for the inputs of a rule module's own, by relation: each row a
+  list with a value for each column, text for a `symbol`, an integer
+  for a number, and a tuple that starts with the constructor's name for
+  a union's value, a function among them (`{:mfa, "Mod", "name", 1}`):
+  what `Herbrand.Program.given/2` takes.
+  """
+  @type inputs :: %{optional(atom() | String.t()) => [[term()]]}
   @type result :: %{String.t() => [[String.t()]]}
 
   # ── Concerns and sets (Argus.Analysis.Sets) ─────────────────────────
@@ -377,8 +406,10 @@ defmodule Argus.Analysis do
   Returns `{:ok, results}` where results is a map of relation name to
   list of rows, sorted. Each row is a list of strings.
 
-  Takes `Argus.Findings.run/2`'s options but `:analyses`; the batch
-  pipeline's went with it in 0.20 and raise (`Argus.Run.check_options!/1`).
+  Takes `Argus.Findings.run/2`'s options but `:analyses`, and for a
+  rule module `:inputs` (see "Options of its own" above); the batch
+  pipeline's went with it in 0.20 and raise
+  (`Argus.Run.check_options!/1`).
   """
   @spec run(modules :: [atom() | String.t()], analysis(), keyword()) ::
           {:ok, result()} | {:error, term()}
@@ -413,11 +444,16 @@ defmodule Argus.Analysis do
   compiled program reads as input — `extract_facts/3` guarantees this when the
   analysis was included in its analyses list.
 
+  `:inputs` gives a rule module the rows of inputs of its own
+  (`t:inputs/0`), which then need no file.
+
   Returns `{:ok, results}` or `{:error, reason}`.
   """
   @spec run_rules(Path.t(), analysis(), keyword()) :: {:ok, result()} | {:error, term()}
   def run_rules(facts_dir, analysis, opts \\ []) do
-    with {:ok, analysis} <- Catalog.written(analysis),
+    {inputs, opts} = Keyword.pop(opts, :inputs)
+
+    with {:ok, analysis} <- Catalog.written(analysis, inputs),
          {:ok, rules_path} <- Catalog.rules_path(analysis),
          :ok <- reads_text(rules_path),
          :ok <- Extraction.ensure_stage0(facts_dir, opts),

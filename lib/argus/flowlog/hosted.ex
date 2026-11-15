@@ -217,7 +217,8 @@ defmodule Argus.FlowLog.Hosted do
           keyword()
         ) :: {:ok, Path.t()} | {:error, term()}
   def write(program, path, opts \\ []) do
-    with {:ok, prepared} <- prepared(program, Keyword.take(opts, [:values])) do
+    with {:ok, prepared} <-
+           prepared(with_given(program, opts[:given]), Keyword.take(opts, [:values])) do
       File.mkdir_p!(Path.dirname(path))
       File.write!(path, prepared.text)
       sidecar = FlowLog.Values.sidecar(path)
@@ -400,6 +401,24 @@ defmodule Argus.FlowLog.Hosted do
       _other -> :text
     end
   end
+
+  # The program with the rows given to its inputs written into it
+  # (`Herbrand.Program.given/2`).
+  defp with_given(program, nil), do: program
+
+  defp with_given(%Prepared{}, _rows) do
+    raise ArgumentError,
+          "`given:` writes rows into a program before it is lowered: name the rule module " <>
+            "or the linked program, not a prepared one"
+  end
+
+  defp with_given(entry, rows) when is_atom(entry),
+    do: with_given(Herbrand.Link.link!(entry), rows)
+
+  defp with_given(%Herbrand.Link.Linked{program: program}, rows), do: with_given(program, rows)
+
+  defp with_given(%Herbrand.IR.Program{} = program, rows),
+    do: Herbrand.Program.given(program, rows)
 
   defp prepared(%Prepared{} = prepared, _opts), do: {:ok, prepared}
 

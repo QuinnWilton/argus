@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`inputs:` hands a rule module the rows of its own inputs.** The options
+  a custom program's rules read are input relations nothing extracts, and
+  had to be written as `.facts` files into a directory by hand.
+  `Argus.analyze(modules, {:rules, M}, inputs: %{threshold: [[200]]})` and
+  `Argus.Analysis.run_rules/3` take them as rows by relation, typed by the
+  relation's columns; they are written into the program as facts
+  (`Argus.FlowLog.write/3`'s `:given`), so the query graph keeps a solve by
+  them as it does by the rules. A relation of the facts or of a stage is
+  refused.
+
 - **`Herbrand.Program.given/2`: rows for a program's inputs, written into
   it.** A host hands a program its own options (a threshold, names to leave
   out) as rows by relation; each relation named holds those rows as facts

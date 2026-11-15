@@ -650,6 +650,12 @@ defmodule Argus.FlowLog do
   already prepared (`Herbrand.FlowLog.prepare/2`). `:values` is
   how its values are lowered to ids (`t:Herbrand.FlowLog.option/0`). A
   program the lowering refuses is `{:error, {:unlowered, message}}`.
+
+  `:given` is rows for inputs of the program's own, by relation
+  (`Herbrand.Program.given/2`): they are written into the program as
+  facts, and it reads no file for those relations. A program not yet
+  prepared takes it, and it raises `ArgumentError` as that function
+  does.
   """
   @spec write(
           module()

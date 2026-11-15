@@ -33,6 +33,8 @@ defmodule Argus.Run do
       whose file has not moved is not read again, and only what an edit
       reached runs. Without one (the default) nothing is kept but the
       store.
+    * `:inputs` — for a rule module, rows for inputs of its own
+      (`Argus.Analysis`, "Options of its own"): `analyze/3` takes it.
     * `:stamps` — the code directories' stamps
       (`Argus.Graph.set_environment/2`): read when the call keeps a
       manifest, unless given (`Argus.Graph.Environment.stamps/1`, read
@@ -75,15 +77,41 @@ defmodule Argus.Run do
   @spec analyze([atom() | String.t()], Analysis.analysis(), keyword()) ::
           {:ok, Analysis.result()} | {:error, term()}
   def analyze(modules, analysis, opts) do
+    {inputs, opts} = Keyword.pop(opts, :inputs)
     check_options!(opts)
     Argus.Priors.check!(opts)
+    if inputs, do: own_inputs!(inputs)
 
-    with {:ok, analysis} <- Analysis.Catalog.written(analysis),
+    with {:ok, analysis} <- Analysis.Catalog.written(analysis, inputs),
          {:ok, _path} <- Analysis.Catalog.rules_path(analysis) do
       in_session(modules, [analysis], opts, fn db ->
         Graph.Findings.results(db, @program, analysis)
       end)
     end
+  end
+
+  # Rows are given to inputs of the program's own. A relation the facts
+  # or a stage holds has its rows from them, and a program handed others
+  # under its name would be solved over two answers to one question.
+  defp own_inputs!(inputs) do
+    for {name, _rows} <- inputs do
+      relation = to_string(name)
+
+      source =
+        cond do
+          Enum.any?(Argus.Schema.names(), &(Atom.to_string(&1) == relation)) -> "argus's facts"
+          Argus.Staged.columns(relation) != :error -> "a stage"
+          true -> nil
+        end
+
+      if source do
+        raise ArgumentError,
+              ":inputs: `#{relation}` is a relation of #{source}, which gives its rows: " <>
+                "`inputs:` gives rows to inputs of the program's own"
+      end
+    end
+
+    :ok
   end
 
   @doc """

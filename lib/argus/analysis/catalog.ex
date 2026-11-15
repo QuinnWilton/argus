@@ -94,20 +94,37 @@ defmodule Argus.Analysis.Catalog do
   keys any program's file, and gives it its rows from the facts and
   from the stages it reads (`Argus.Graph.Solve`).
 
+  `inputs` is rows for inputs of the module's own, by relation: the
+  options a package hands its rules (`Herbrand.Program.given/2`). They
+  are written into the program as facts, so the program with other rows
+  is another file in another directory, and the graph keys its solve
+  by them as it does by the rules. Only a rule module takes them.
+
   `{:error, {:rules_not_written, module, reason}}` for a module that is
   no rule module, or that the lowering refuses. One that does not link
-  raises `Herbrand.Link.Error`, as it does where it is compiled.
+  raises `Herbrand.Link.Error`, as it does where it is compiled, and
+  rows that are no rows of an input of the program raise
+  `ArgumentError`.
   """
-  @spec written(Analysis.analysis()) :: {:ok, atom() | {:custom, Path.t()}} | {:error, term()}
-  def written({:rules, module}) when is_atom(module) do
+  @spec written(Analysis.analysis(), Analysis.inputs() | nil) ::
+          {:ok, atom() | {:custom, Path.t()}} | {:error, term()}
+  def written(analysis, inputs \\ nil)
+
+  def written({:rules, module}, inputs) when is_atom(module) do
     if Code.ensure_loaded?(module) and function_exported?(module, :__herbrand__, 1) do
-      write(module)
+      write(module, inputs)
     else
       {:error, {:rules_not_written, module, :not_a_rule_module}}
     end
   end
 
-  def written(analysis), do: {:ok, analysis}
+  def written(analysis, nil), do: {:ok, analysis}
+
+  def written(analysis, _inputs) do
+    raise ArgumentError,
+          "`inputs:` gives rows to the inputs of a rule module's own (`{:rules, module}`), " <>
+            "not to #{inspect(analysis)}: a program's file reads its inputs from files"
+  end
 
   @doc "`written/1` for each of `analyses`, or the first one's error."
   @spec written_each([Analysis.analysis()]) ::
@@ -128,14 +145,17 @@ defmodule Argus.Analysis.Catalog do
   # Written aside and moved to the directory its content names, so two
   # runs that write one module agree, and a program once there is never
   # written again.
-  defp write(module) do
+  defp write(module, inputs) do
     name = (module |> Module.split() |> List.last() |> Macro.underscore()) <> ".dl"
     base = Path.join(Argus.Dirs.dl(), "rules")
     aside = Path.join(base, ".#{:os.getpid()}-#{System.unique_integer([:positive])}")
 
     try do
       with {:ok, path} <-
-             Argus.FlowLog.write(module, Path.join(aside, name), values: [given: :checked]) do
+             Argus.FlowLog.write(module, Path.join(aside, name),
+               values: [given: :checked],
+               given: inputs
+             ) do
         sidecar = Argus.FlowLog.Values.sidecar(path)
 
         parts =
