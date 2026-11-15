@@ -87,7 +87,7 @@ defmodule Argus.Extractors.DependenceTest do
             do: {pos, other}
 
       # `when count >= limit`: element 1 against the second parameter.
-      assert {"1", {:param, "1"}} in compared
+      assert {"1", {:param, 1}} in compared
     end
   end
 
@@ -127,7 +127,7 @@ defmodule Argus.Extractors.DependenceTest do
 
     test "a clause's act depends on the parameter the clauses dispatch on", %{facts: facts} do
       [start] = sites_at("DispatchHelper:do_ensure", {GenServer, :start_link, 3})
-      assert {start, {:param, "0"}} in site_deps(facts, "DispatchHelper:do_ensure")
+      assert {start, {:param, 0}} in site_deps(facts, "DispatchHelper:do_ensure")
     end
   end
 
@@ -202,7 +202,7 @@ defmodule Argus.Extractors.DependenceTest do
       [delete] = sites_in(facts, "delete_node/1", {:ets, :delete, 2})
       reads = for [^delete, _f, origin] <- facts.site_reads, do: origin
 
-      assert {:param, "0"} in reads
+      assert {:param, 0} in reads
       refute Enum.any?(reads, &match?({:site, _}, &1))
     end
 
@@ -241,8 +241,8 @@ defmodule Argus.Extractors.DependenceTest do
     end
 
     test "a sink's argument is made of a parameter through the runtime's calls", %{sinks: sinks} do
-      assert {"Argus.Test.Fixtures.AtomCallerInput:key/1", "0", {:param, "0"}} in sinks
-      assert {"Argus.Test.Fixtures.AtomSources:input/1", "0", {:param, "0"}} in sinks
+      assert {"Argus.Test.Fixtures.AtomCallerInput:key/1", "0", {:param, 0}} in sinks
+      assert {"Argus.Test.Fixtures.AtomSources:input/1", "0", {:param, 0}} in sinks
     end
 
     test "a lookup of the environment is not made of the variable's name", %{sinks: sinks} do
@@ -257,11 +257,12 @@ defmodule Argus.Extractors.DependenceTest do
       for relation <- [:call_decided, :call_arg_depends, :returns_depends],
           row <- facts[relation] do
         # A callee, a position, and what the row depends on: a call by
-        # its callee, a parameter or a site by its text.
+        # its callee and a site by its text. A parameter names no function.
         callee_and_sources =
-          Enum.map(tl(row), fn
-            {_kind, named} -> named
-            text -> text
+          Enum.flat_map(tl(row), fn
+            {:param, _pos} -> []
+            {_kind, named} -> [named]
+            text -> [text]
           end)
 
         refute Enum.any?(callee_and_sources, &String.starts_with?(&1, runtime)), inspect(row)

@@ -76,22 +76,20 @@ defmodule Argus.Rules.Clientlib.Reach do
   # Broader backward data flow using `call_arg_reads` plus `call_arg_derived` for closure
   # elements. Runtime call results are treated as derived from their arguments even
   # without a known propagator. Suitable for conservative caller-input checks, not exact
-  # taint claims. Positions use symbols.
+  # taint claims.
   component ParamReadsReach do
-    relation seed(func: func_id, pos: symbol, target: symbol)
-    relation reaches(func: func_id, pos: symbol, target: symbol)
+    relation seed(func: func_id, pos: number, target: symbol)
+    relation reaches(func: func_id, pos: number, target: symbol)
     rule reaches(f, p, t), do: seed(f, p, t)
 
     rule reaches(f, p, t) do
       call_arg_reads(caller: f, callee: g, arg_pos: k, origin: {:param, p})
-      reaches(g, k_text, t)
-      k_text = to_string(k)
+      reaches(g, k, t)
     end
 
-    rule reaches(f, to_string(p), t) do
+    rule reaches(f, p, t) do
       call_arg_derived(caller: f, callee: g, arg_pos: k, param_pos: p)
-      reaches(g, k_text, t)
-      k_text = to_string(k)
+      reaches(g, k, t)
     end
   end
 

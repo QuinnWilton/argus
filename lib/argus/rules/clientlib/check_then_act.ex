@@ -19,13 +19,13 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   use Herbrand.Rules
 
   @doc """
-  Derive parameter-fed arguments once for all component instances, converting parameter
-  positions to the symbols used by acts_if.
+  Derive parameter-fed arguments once for all component instances: `h` hands `g`, at
+  position `q`, a value that depends on its own parameter `p`.
   """
-  relation param_arg(h: func_id, g: func_id, q: symbol, p: symbol)
+  relation param_arg(h: func_id, g: func_id, q: number, p: number)
 
-  rule param_arg(h: h, g: g, q: to_string(n), p: p) do
-    call_arg_depends(caller: h, callee: g, arg_pos: n, origin: {:param, p})
+  rule param_arg(h: h, g: g, q: q, p: p) do
+    call_arg_depends(caller: h, callee: g, arg_pos: q, origin: {:param, p})
   end
 
   @doc """
@@ -120,7 +120,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   end
 
   # When a callee's act runs: whenever the callee does, or as its parameter decides.
-  type act_when :: always() | when_param(pos: symbol)
+  type act_when :: always() | when_param(pos: number)
 
   component CheckThenAct do
     relation check(site: instr_id, func: func_id, r: ident, k: ident)
@@ -214,8 +214,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule carries(f: f, origin: {:call, g}, c: c, r: r, k: k) do
       carries(f: f, origin: src, c: c, r: r, k: k)
       call_arg_depends(caller: f, callee: g, arg_pos: n, origin: src)
-      returns_depends(g, {:param, n_text})
-      n_text = to_string(n)
+      returns_depends(g, {:param, n})
     end
 
     relation returns_check(g: func_id, c: instr_id, r: ident, k: ident)
@@ -265,8 +264,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       reach_needed(h)
       act(site: a, func: h, r: r, k: k)
       site_depends(site: a, func: h, origin: {:call, g})
-      returns_depends(g, {:param, n_text})
-      n_text = to_string(n)
+      returns_depends(g, {:param, n})
       call_arg_depends(caller: h, callee: g, arg_pos: n, origin: {:param, p})
     end
 
@@ -426,8 +424,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule decides(f: f, origin: src, a: a, r: r2, k: k2) do
       carrier(f, src)
       call_arg_depends(caller: f, callee: g, arg_pos: n, origin: src)
-      acts_if(h: g, a: a, cond: {:when_param, n_text}, r: r, k: k)
-      n_text = to_string(n)
+      acts_if(h: g, a: a, cond: {:when_param, n}, r: r, k: k)
       lift(f: f, g: g, s: r, s2: r2)
       lift(f: f, g: g, s: k, s2: k2)
     end
@@ -704,23 +701,20 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     rule asked(c, s) do
-      asked(h, {:param, p})
+      asked(h, {:param, n})
       call_arg_reads(caller: c, callee: h, arg_pos: n, origin: s)
-      p = to_string(n)
     end
 
     rule asked(h, s) do
       asked(h, {:call, g})
-      returns_reads(g, {:param, q})
+      returns_reads(g, {:param, n})
       call_arg_reads(caller: h, callee: g, arg_pos: n, origin: s)
-      q = to_string(n)
     end
 
     rule asked(h, s) do
       asked(h, {:call, g})
-      maps_param(g, q)
+      maps_param(g, n)
       call_arg_reads(caller: h, callee: g, arg_pos: n, origin: s)
-      q = to_string(n)
     end
 
     @doc """
@@ -738,7 +732,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       returns_depends(g, {:call, g2})
     end
 
-    relation maps_param(func: func_id, pos: symbol), demand: map_needed(func)
+    relation maps_param(func: func_id, pos: number), demand: map_needed(func)
 
     rule maps_param(g, q) do
       returns_depends(g, {:param, q})
@@ -751,8 +745,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule maps_param(g, q) do
       returns_depends(g, {:call, g2})
       call_arg_depends(caller: g, callee: g2, arg_pos: n, origin: {:param, q})
-      maps_param(g2, n_text)
-      n_text = to_string(n)
+      maps_param(g2, n)
     end
 
     relation made(func: func_id, origin: origin)
@@ -769,9 +762,8 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
     rule made(h, {:call, g}) do
       asked(h, {:call, g})
-      returns_reads(g, {:param, q})
+      returns_reads(g, {:param, n})
       call_arg_reads(caller: h, callee: g, arg_pos: n, origin: s)
-      q = to_string(n)
       made(h, s)
     end
 
@@ -781,16 +773,14 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     # `returns_reads` tracks data alone.
     rule made(h, {:call, g}) do
       asked(h, {:call, g})
-      maps_param(g, q)
+      maps_param(g, n)
       call_arg_reads(caller: h, callee: g, arg_pos: n, origin: s)
-      q = to_string(n)
       made(h, s)
     end
 
-    rule made(h, {:param, p}) do
-      asked(h, {:param, p})
+    rule made(h, {:param, n}) do
+      asked(h, {:param, n})
       call_arg_reads(caller: c, callee: h, arg_pos: n, origin: s)
-      p = to_string(n)
       made(c, s)
     end
 
@@ -848,15 +838,13 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule value(func: f, origin: {:call, g}, read: r) do
       value(func: f, origin: src, read: r)
       call_arg_reads(caller: f, callee: g, arg_pos: n, origin: src)
-      returns_reads(g, {:param, n_text})
-      n_text = to_string(n)
+      returns_reads(g, {:param, n})
     end
 
     rule value(func: f, origin: {:call, g}, read: r) do
       value(func: f, origin: src, read: r)
       call_arg_reads(caller: f, callee: g, arg_pos: n, origin: src)
-      maps_param(g, n_text)
-      n_text = to_string(n)
+      maps_param(g, n)
     end
 
     @doc """
@@ -881,7 +869,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       returns_depends(g, {:call, g2})
     end
 
-    relation maps_param(func: func_id, pos: symbol), demand: map_needed(func)
+    relation maps_param(func: func_id, pos: number), demand: map_needed(func)
 
     rule maps_param(g, q) do
       returns_depends(g, {:param, q})
@@ -890,22 +878,21 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule maps_param(g, q) do
       returns_depends(g, {:call, g2})
       call_arg_depends(caller: g, callee: g2, arg_pos: n, origin: {:param, q})
-      maps_param(g2, n_text)
-      n_text = to_string(n)
+      maps_param(g2, n)
     end
 
     @doc """
     Track a read-derived value from the meeting function through forwarded parameters
     down to the write.
     """
-    relation path_param(meet: func_id, read: instr_id, func: func_id, pos: symbol)
+    relation path_param(meet: func_id, read: instr_id, func: func_id, pos: number)
 
-    rule path_param(meet: f, read: r, func: g, pos: to_string(n)) do
+    rule path_param(meet: f, read: r, func: g, pos: n) do
       value(func: f, origin: src, read: r)
       call_arg_reads(caller: f, callee: g, arg_pos: n, origin: src)
     end
 
-    rule path_param(meet: f, read: r, func: h, pos: to_string(n)) do
+    rule path_param(meet: f, read: r, func: h, pos: n) do
       path_param(meet: f, read: r, func: g, pos: p)
       call_arg_reads(caller: g, callee: h, arg_pos: n, origin: {:param, p})
     end
@@ -938,8 +925,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       site_reads(site: w, func: h, origin: {:call, g})
       call_arg_reads(caller: h, callee: g, arg_pos: n, origin: {:param, p})
       path_param(meet: f, read: r, func: h, pos: p)
-      returns_reads(g, {:param, n_text})
-      n_text = to_string(n)
+      returns_reads(g, {:param, n})
     end
 
     rule carries(f, r, w) do
@@ -948,8 +934,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       site_reads(site: w, func: h, origin: {:call, g})
       call_arg_reads(caller: h, callee: g, arg_pos: n, origin: {:param, p})
       path_param(meet: f, read: r, func: h, pos: p)
-      maps_param(g, n_text)
-      n_text = to_string(n)
+      maps_param(g, n)
     end
 
     @doc "Where the pairs meet, a value made of their read."
@@ -967,15 +952,15 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     """
     relation fresh(origin: origin)
 
-    relation fresh_param(meet: func_id, func: func_id, pos: symbol, origin: origin)
+    relation fresh_param(meet: func_id, func: func_id, pos: number, origin: origin)
 
-    rule fresh_param(meet: f, func: g, pos: to_string(n), origin: src) do
+    rule fresh_param(meet: f, func: g, pos: n, origin: src) do
       pair(func: f)
       call_arg_reads(caller: f, callee: g, arg_pos: n, origin: src)
       fresh(src)
     end
 
-    rule fresh_param(meet: f, func: h, pos: to_string(n), origin: src) do
+    rule fresh_param(meet: f, func: h, pos: n, origin: src) do
       fresh_param(meet: f, func: g, pos: p, origin: src)
       call_arg_reads(caller: g, callee: h, arg_pos: n, origin: {:param, p})
     end

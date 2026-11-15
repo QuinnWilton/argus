@@ -22,17 +22,14 @@ defmodule Argus.Rules.Analyses.UnsafeInput.EtfAllocation do
 
   rule etf_has_external_input(id) do
     etf_source.reaches(func, q, id)
-    etf_outside_param(func, q, p)
-    not literal_fed(func, p)
+    etf_outside_param(func, q)
+    not literal_fed(func, q)
   end
 
-  @doc """
-  A parameter of the program's API that caller-derived bytes reach, with its position
-  spelled as Dependence spells it.
-  """
-  relation etf_outside_param(func: func_id, pos: number, param: symbol)
+  @doc "A parameter of the program's API that caller-derived bytes reach."
+  relation etf_outside_param(func: func_id, pos: number)
 
-  rule etf_outside_param(f, q, to_string(q)) do
+  rule etf_outside_param(f, q) do
     etf_source.reaches(func: f, pos: q)
     outside_api(f)
   end

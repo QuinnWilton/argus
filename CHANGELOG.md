@@ -177,11 +177,19 @@ which a change appeared; older names and APIs may have changed since then.
   instruction's ID). They hold one column, `origin`, of the union
 
   ```elixir
-  type origin :: param(pos: symbol) | call(callee: func_id) | site(site: instr_id)
+  type origin :: param(pos: number) | call(callee: func_id) | site(site: instr_id)
   ```
 
   and `field_compared` holds its second source in `other`. `param` is also a
-  constructor of `source`; a term is of the union its place asks for.
+  constructor of `source` and of `ident`; a term is of the union its place asks
+  for. The position is a number, as an argument's position is, so a rule joins
+  the two as they are (`call_arg_reads(caller: c, callee: g, arg_pos: n,
+  origin: s)` with `asked(g, {:param, n})`) where it spelled one as text
+  (`p = to_string(n)`); the relations that carried such a position as text
+  hold a number (`CheckThenAct`'s `param_arg` and `act_when`, `MadeOfRead`'s and
+  `PairCarries`' `maps_param`, `path_param` and `fresh_param`,
+  `ParamReadsReach`'s `seed` and `reaches`, `unsafe_input`'s `literal_fed`,
+  `message_param` and their like).
 
   A rule matches what it wants, and a call's source is the callee itself, so
   the lookups of a function by its text are gone from these rules:
@@ -208,7 +216,7 @@ which a change appeared; older names and APIs may have changed since then.
   **Fact files.** Each of the eleven loses a column: where `kind` and
   `source` stood is the value's id, with `origin__param__given`,
   `origin__call__given` and `origin__site__given` beside them.
-  `Argus.Facts.decode/2` answers the value (`{:param, "0"}`, `{:call,
+  `Argus.Facts.decode/2` answers the value (`{:param, 0}`, `{:call,
   "Mod:name/1"}`, `{:site, "Mod:name/1#3"}`), which is what
   `Argus.Extractors.Dependence` hands. No analysis output changed shape and
   no finding moved.

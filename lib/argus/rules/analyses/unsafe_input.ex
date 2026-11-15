@@ -178,17 +178,17 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     api_export(g)
   end
 
-  @doc "ParamFlow's parameters, spelled as Dependence spells its sources."
-  relation sink_param_followed(id: instr_id, func: func_id, param: symbol)
+  @doc "ParamFlow's parameters, by position as Dependence names a parameter."
+  relation sink_param_followed(id: instr_id, func: func_id, param: number)
 
-  rule sink_param_followed(id, f, to_string(p)) do
+  rule sink_param_followed(id, f, p) do
     config_candidate(id: id)
     sink_arg_derived(id: id, func: f, arg_pos: 0, param_pos: p)
   end
 
-  relation call_param_followed(caller: func_id, callee: func_id, pos: number, param: symbol)
+  relation call_param_followed(caller: func_id, callee: func_id, pos: number, param: number)
 
-  rule call_param_followed(caller: c, callee: g, pos: k, param: to_string(q)) do
+  rule call_param_followed(caller: c, callee: g, pos: k, param: q) do
     config_chain(func: g, pos: k)
     call_arg_derived(caller: c, callee: g, arg_pos: k, param_pos: q)
   end
@@ -429,34 +429,33 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   The parameters `literal_fed` is asked of: a decoding sink's, and an exported ETF
   decoder's that caller-derived bytes reach (`etf_has_external_input`).
   """
-  relation literal_fed_candidate(func: func_id, param: symbol)
+  relation literal_fed_candidate(func: func_id, param: number)
 
   rule literal_fed_candidate(f, p) do
     decoded_input(id, f, pos)
     sink_reads(site: id, func: f, arg_pos: pos, origin: {:param, p})
   end
 
-  rule literal_fed_candidate(f, p), do: etf_outside_param(func: f, param: p)
+  rule literal_fed_candidate(f, p), do: etf_outside_param(func: f, pos: p)
 
   @doc """
   Every call the program makes to `func` hands its parameter `param` a literal, and there
   is at least one. `call_arg` holds the first four arguments only.
   """
-  relation literal_fed(func: func_id, param: symbol)
+  relation literal_fed(func: func_id, param: number)
 
-  rule literal_fed(f, p) do
-    literal_fed_candidate(f, p)
+  rule literal_fed(f, q) do
+    literal_fed_candidate(f, q)
     call_arg(callee: f, arg_pos: q, value: v)
-    p = to_string(q)
     v != "dynamic"
-    not unliteral_call(f, p)
+    not unliteral_call(f, q)
   end
 
   @doc """
   A caller hands `func` something other than a literal at `param` on some call, or
   reaches it without a call site argus reads: a capture, a fun handed on, an apply.
   """
-  relation unliteral_call(func: func_id, param: symbol)
+  relation unliteral_call(func: func_id, param: number)
 
   rule unliteral_call(f, p) do
     literal_fed_candidate(f, p)
@@ -470,12 +469,11 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   @doc "Every call from `caller` to `callee` hands it a literal at `param`."
-  relation literal_call(caller: func_id, callee: func_id, param: symbol)
+  relation literal_call(caller: func_id, callee: func_id, param: number)
 
-  rule literal_call(c, f, p) do
-    literal_fed_candidate(f, p)
+  rule literal_call(c, f, q) do
+    literal_fed_candidate(f, q)
     call_arg(caller: c, callee: f, arg_pos: q, value: v)
-    p = to_string(q)
     v != "dynamic"
     not call_arg(caller: c, callee: f, arg_pos: q, value: "dynamic")
     not call_arg_forward(caller: c, callee: f, arg_pos: q)
@@ -1202,7 +1200,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # names.
   instance atom_input = ParamReadsReach
 
-  rule atom_input.seed(func, to_string(pos), id) do
+  rule atom_input.seed(func, pos, id) do
     sink(id: id, func: func, kind: "atom", safety: "")
     sink_arg_derived(id: id, func: func, arg_pos: 0, param_pos: pos)
   end
@@ -1216,14 +1214,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule atom_input.seed(func, p, id) do
     sink(id: id, func: func, kind: "atom", safety: "")
     sink_reads(site: id, func: func, arg_pos: 0, origin: {:call, g})
-    returns_reads(g, {:param, q})
+    returns_reads(g, {:param, n})
     call_arg_reads(caller: func, callee: g, arg_pos: n, origin: {:param, p})
-    q = to_string(n)
   end
 
   rule atom_input.reaches(f, p, t) do
     message_param(f, p, h)
-    atom_input.reaches(h, "0", t)
+    atom_input.reaches(h, 0, t)
   end
 
   @doc """
@@ -1232,15 +1229,15 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   the message of one call goes to that call's server, not to every server the client
   calls.
   """
-  relation message_param(client: func_id, pos: symbol, callback: func_id)
+  relation message_param(client: func_id, pos: number, callback: func_id)
 
-  rule message_param(f, to_string(p), h) do
+  rule message_param(f, p, h) do
     call_arg_param(id: id, func: f, arg_pos: 1, param_pos: p)
     site_server(id: id, func: f, kind: "call", mod: {:mod, m})
     callback_function(m, "handle_call", h)
   end
 
-  rule message_param(f, to_string(p), h) do
+  rule message_param(f, p, h) do
     call_arg_param(id: id, func: f, arg_pos: 1, param_pos: p)
     site_server(id: id, func: f, kind: "cast", mod: {:mod, m})
     callback_function(m, "handle_cast", h)
@@ -1249,7 +1246,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # A message sent to a server's pid or name, which its handle_info/2 takes first: a
   # `send` instruction's (send_arg_param), or `Process.send/3`'s and `:erlang.send/2,3`'s
   # second argument.
-  rule message_param(f, to_string(p), h) do
+  rule message_param(f, p, h) do
     sent_param(id, f, p)
     site_server(id: id, func: f, kind: "info", mod: {:mod, m})
     callback_function(m, "handle_info", h)
@@ -1310,7 +1307,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # a caller's data is shown to decide what runs.
   instance code_input = ParamReadsReach
 
-  rule code_input.seed(func, to_string(pos), id) do
+  rule code_input.seed(func, pos, id) do
     sink(id: id, func: func, kind: "code")
     sink_arg_derived(id: id, func: func, arg_pos: 0, param_pos: pos)
   end
@@ -1323,14 +1320,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule code_input.seed(func, p, id) do
     sink(id: id, func: func, kind: "code")
     sink_reads(site: id, func: func, arg_pos: 0, origin: {:call, g})
-    returns_reads(g, {:param, q})
+    returns_reads(g, {:param, n})
     call_arg_reads(caller: func, callee: g, arg_pos: n, origin: {:param, p})
-    q = to_string(n)
   end
 
   rule code_input.reaches(f, p, t) do
     message_param(f, p, h)
-    code_input.reaches(h, "0", t)
+    code_input.reaches(h, 0, t)
   end
 
   @doc """
@@ -1545,7 +1541,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # parameter.
   instance inflate_input = ParamReadsReach
 
-  rule inflate_input.seed(func, to_string(pos), id) do
+  rule inflate_input.seed(func, pos, id) do
     sink(id: id, func: func, kind: "decompression", safety: "")
     sink_data_arg(id, func, arg)
     sink_arg_derived(id: id, func: func, arg_pos: arg, param_pos: pos)
@@ -1639,7 +1635,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # Without a request path, the parameters of the program's API that reach what runs.
   instance command_input = ParamReadsReach
 
-  rule command_input.seed(func, to_string(pos), id) do
+  rule command_input.seed(func, pos, id) do
     sink(id: id, func: func, kind: "command", safety: "")
     command_arg(id, arg)
     sink_arg_derived(id: id, func: func, arg_pos: arg, param_pos: pos)
@@ -1656,14 +1652,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     sink(id: id, func: func, kind: "command", safety: "")
     command_arg(id, arg)
     sink_reads(site: id, func: func, arg_pos: arg, origin: {:call, g})
-    returns_reads(g, {:param, q})
+    returns_reads(g, {:param, n})
     call_arg_reads(caller: func, callee: g, arg_pos: n, origin: {:param, p})
-    q = to_string(n)
   end
 
   rule command_input.reaches(f, p, t) do
     message_param(f, p, h)
-    command_input.reaches(h, "0", t)
+    command_input.reaches(h, 0, t)
   end
 
   rule caller_input(id) do

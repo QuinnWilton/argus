@@ -1325,10 +1325,9 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   rule rival_value(write: w, func: h, origin: s) do
-    rival_value(write: w, func: g, origin: {:param, p})
+    rival_value(write: w, func: g, origin: {:param, n})
     param_write(write: w, func: g)
     call_arg_reads(caller: h, callee: g, arg_pos: n, origin: s)
-    p = to_string(n)
   end
 
   # Made of a read of the table, in the rival's terms (MadeOfRead, asked
@@ -1587,8 +1586,7 @@ defmodule Argus.Rules.Analyses.Races do
     pair_path(f, r, g)
     rows.carries(f: g, origin: src, c: r)
     call_arg_depends(caller: g, callee: h, arg_pos: n, origin: src)
-    field_decides(func: h, origin: {:param, q}, pos: pos)
-    q = to_string(n)
+    field_decides(func: h, origin: {:param, n}, pos: pos)
     pos >= 1
   end
 
@@ -1615,9 +1613,8 @@ defmodule Argus.Rules.Analyses.Races do
     field_compared(func: g, origin: src, pos: pos, other: os)
     pos >= 1
     rows.act(site: w, func: h)
-    site_reads(site: w, func: h, origin: {:param, q})
+    site_reads(site: w, func: h, origin: {:param, n})
     call_arg_reads(caller: g, callee: h, arg_pos: n, origin: os)
-    q = to_string(n)
   end
 
   rule guards_row(f, r, w) do
@@ -1625,8 +1622,7 @@ defmodule Argus.Rules.Analyses.Races do
     pair_path(f, r, g)
     rows.carries(f: g, origin: src, c: r)
     call_arg_depends(caller: g, callee: h, arg_pos: n, origin: src)
-    field_compared(func: h, origin: {:param, q}, pos: pos, other: os)
-    q = to_string(n)
+    field_compared(func: h, origin: {:param, n}, pos: pos, other: os)
     pos >= 1
     rows.act(site: w, func: h)
     site_reads(site: w, func: h, origin: os)
@@ -2804,10 +2800,9 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation key_needed(func: func_id, origin: origin)
 
-  rule key_needed(g, {:param, p}) do
+  rule key_needed(g, {:param, n}) do
     gap_reader(reader: r, reader_func: g)
     ets_key(r, {:param, n})
-    p = to_string(n)
   end
 
   rule key_needed(g, s) do
@@ -2818,9 +2813,8 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   rule key_needed(c, s) do
-    key_needed(g, {:param, p})
+    key_needed(g, {:param, n})
     call_arg_reads(caller: c, callee: g, arg_pos: n, origin: s)
-    p = to_string(n)
   end
 
   rule key_needed(h, s) do
@@ -2841,9 +2835,8 @@ defmodule Argus.Rules.Analyses.Races do
     from_table(func: h, origin: s, table: t)
   end
 
-  rule from_table(func: g, origin: {:param, p}, table: t) do
+  rule from_table(func: g, origin: {:param, n}, table: t) do
     call_arg_reads(caller: c, callee: g, arg_pos: n, origin: s)
-    p = to_string(n)
     from_table(func: c, origin: s, table: t)
   end
 
@@ -2866,9 +2859,8 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   rule open_source(g, s) do
-    key_needed(g, {:param, p})
+    key_needed(g, {:param, n})
     call_arg_reads(caller: c, callee: g, arg_pos: n, origin: s)
-    p = to_string(n)
     open_source(c, s)
   end
 
@@ -2893,15 +2885,13 @@ defmodule Argus.Rules.Analyses.Races do
   rule key_may_come_from(r, t) do
     gap_reader(reader: r, reader_func: g, published: t)
     ets_key(r, {:param, n})
-    p = to_string(n)
-    from_table(func: g, origin: {:param, p}, table: t)
+    from_table(func: g, origin: {:param, n}, table: t)
   end
 
   rule key_may_come_from(r, t) do
     gap_reader(reader: r, reader_func: g, published: t)
     ets_key(r, {:param, n})
-    p = to_string(n)
-    open_source(g, {:param, p})
+    open_source(g, {:param, n})
     not ets_table(r, t)
   end
 
@@ -3758,9 +3748,8 @@ defmodule Argus.Rules.Analyses.Races do
     field_compared(func: g, origin: src, pos: pos, other: os)
     pos >= 2
     records.act(site: w, func: h)
-    site_reads(site: w, func: h, origin: {:param, q})
+    site_reads(site: w, func: h, origin: {:param, n})
     call_arg_reads(caller: g, callee: h, arg_pos: n, origin: os)
-    q = to_string(n)
   end
 
   @doc """
@@ -3911,8 +3900,7 @@ defmodule Argus.Rules.Analyses.Races do
     record_path(f, r, g)
     records.carries(f: g, origin: src, c: r)
     call_arg_depends(caller: g, callee: h, arg_pos: n, origin: src)
-    field_decides(func: h, origin: {:param, q}, pos: pos)
-    q = to_string(n)
+    field_decides(func: h, origin: {:param, n}, pos: pos)
     pos >= 2
   end
 

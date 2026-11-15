@@ -57,11 +57,11 @@ defmodule Argus.Rules.Types do
          | remote(site: instr_id)
 
   # What a value or a decision inside one function depends on: a parameter of the
-  # function, by its position from 0 (in digits, as a `source` spells one); the
+  # function, by its position from 0; the
   # result of a call it makes, by the callee; or the result of a shared-state
   # operation in it (a name lookup, an ETS or Mnesia read), by the operation's
   # instruction.
-  type origin :: param(pos: symbol) | call(callee: func_id) | site(site: instr_id)
+  type origin :: param(pos: number) | call(callee: func_id) | site(site: instr_id)
 
   # Which ETS table a row means: one registered under a name, whoever makes it;
   # the unnamed table an `:ets.new/2` site makes; one of the tables such a site

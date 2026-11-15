@@ -273,7 +273,7 @@ defmodule Argus.Facts.DiffValuesTest do
       declared = Argus.Values.declared()
 
       rows = [
-        ["M:f/1#3", "M:f/1", {:param, "0"}],
+        ["M:f/1#3", "M:f/1", {:param, 0}],
         ["M:f/1#5", "M:f/1", {:call, "M:g/0"}],
         ["M:g/0#2", "M:g/0", {:site, "M:g/0#1"}]
       ]
@@ -286,7 +286,7 @@ defmodule Argus.Facts.DiffValuesTest do
           for [site, func, origin] <- rows do
             [kind, source] =
               case origin do
-                {:param, pos} -> ["param", pos]
+                {:param, pos} -> ["param", Integer.to_string(pos)]
                 {:call, callee} -> ["call", callee]
                 {:site, site} -> ["site", site]
               end
@@ -308,7 +308,7 @@ defmodule Argus.Facts.DiffValuesTest do
 
       renaming = %{
         "origin" => fn
-          {:param, pos} -> ["param", pos]
+          {:param, pos} -> ["param", Integer.to_string(pos)]
           {:call, callee} -> ["call", callee]
           {:site, site} -> ["site", site]
         end

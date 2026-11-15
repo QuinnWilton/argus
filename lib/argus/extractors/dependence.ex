@@ -806,7 +806,7 @@ defmodule Argus.Extractors.Dependence do
   end
 
   # A source is handed as the value it is (`origin`, `Argus.Schema.Types`).
-  defp encode({:param, k}) when is_integer(k), do: [{:param, Integer.to_string(k)}]
+  defp encode({:param, k} = source) when is_integer(k), do: [source]
   defp encode({:call, callee} = source) when is_binary(callee), do: [source]
   defp encode({:site, site} = source) when is_binary(site), do: [source]
 end
