@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`Herbrand.Program.given/2`: rows for a program's inputs, written into
+  it.** A host hands a program its own options (a threshold, names to leave
+  out) as rows by relation; each relation named holds those rows as facts
+  and reads no file. The program with other rows is another text, so a
+  host that keys a solve by the program keys it by the rows.
+
 - **`Argus.FlowLog.solve/3` confirms a stop in one engine.** A limit the
   engine stops at in a program that holds values is confirmed by solves of
   the program with its limits gated, one for each layer of rows below the

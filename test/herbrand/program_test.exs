@@ -945,4 +945,102 @@ defmodule Herbrand.ProgramTest do
       end
     end
   end
+
+  describe "given/2" do
+    defmodule Options do
+      use Herbrand.Rules
+
+      type where :: at(site: symbol, depth: number) | nowhere()
+      type trail :: list(symbol)
+
+      relation edge(from: symbol, to: symbol), mode: :mutable
+      input edge
+      relation skipped(name: symbol, where: where), mode: :mutable
+      input skipped
+      relation never(name: symbol), mode: :mutable
+      input never
+      relation walked(trail: trail), mode: :mutable
+      input walked
+
+      relation kept(from: symbol, to: symbol)
+      output kept
+
+      rule kept(a, b) do
+        edge(a, b)
+        not skipped(a, {:nowhere})
+        not never(b)
+      end
+
+      relation site(site: symbol, depth: number)
+      output site
+      rule site(s, d), do: skipped(_, {:at, s, d})
+
+      relation first(name: symbol)
+      output first
+      rule first(name), do: walked([name | _])
+    end
+
+    @edges %{"edge" => [["a", "b"], ["b", "c"]]}
+
+    defp options, do: Herbrand.Link.link!(Options)
+
+    test "the rows are the relation's, and the program reads no file for it" do
+      rows = %{
+        skipped: [["a", {:nowhere}], ["z", {:at, "s1", 2}]],
+        never: [],
+        walked: [[["x", "y"]], [[]]]
+      }
+
+      given = Program.given(options(), rows)
+
+      assert Enum.map(Program.manifest!(given).inputs, & &1.name) == ["edge"]
+
+      # As the program answers with the same rows read as inputs.
+      inputs = Map.new(rows, fn {name, rows} -> {Atom.to_string(name), rows} end)
+
+      assert {:ok, %{"kept" => [["b", "c"]], "site" => [["s1", 2]], "first" => [["x"]]}} =
+               answer = Herbrand.Reference.solve(given, @edges)
+
+      assert answer == Herbrand.Reference.solve(options(), Map.merge(@edges, inputs))
+    end
+
+    test "a relation given no rows holds none, and one not named stays an input" do
+      given = Program.given(options(), %{"never" => [["c"]], "walked" => []})
+
+      assert Enum.map(Program.manifest!(given).inputs, & &1.name) == ["edge", "skipped"]
+
+      assert Herbrand.Reference.solve(given, Map.put(@edges, "skipped", [])) ==
+               {:ok, %{"kept" => [["a", "b"]], "site" => [], "first" => []}}
+    end
+
+    test "other rows are another program's text" do
+      text = fn rows ->
+        {:ok, prepared} = Herbrand.FlowLog.prepare(Program.given(options(), rows))
+        prepared.text
+      end
+
+      assert text.(%{never: [["c"]]}) == text.(%{"never" => [["c"]]})
+      assert text.(%{never: [["c"]]}) != text.(%{never: [["b"]]})
+      assert text.(%{never: []}) != text.(%{})
+    end
+
+    test "what is no row of an input of the program is refused, saying which" do
+      refused = fn rows ->
+        assert_raise(ArgumentError, fn -> Program.given(options(), rows) end).message
+      end
+
+      assert refused.(%{nope: []}) =~ "declares no relation `nope`"
+      assert refused.(%{kept: []}) =~ "`kept` is no input of the program"
+      assert refused.(%{never: [["a", "b"]]}) =~ "a row of `never` is a list of 1 values (name)"
+      assert refused.(%{never: [[1]]}) =~ "1 is no value of the type `symbol`, which `never.name`"
+
+      assert refused.(%{skipped: [["a", {:att, "s", 1}]]}) =~
+               ~s|{:att, "s", 1} is no value of the type `where`, which `skipped.where` holds|
+
+      assert refused.(%{skipped: [["a", {:at, "s", "deep"}]]}) =~
+               ~s|"deep" is no value of the type `int32`, which `skipped.where`'s `depth` holds|
+
+      assert refused.(%{walked: [[["x" | "y"]]]}) =~ "which `walked.trail` holds"
+    end
+  end
 end

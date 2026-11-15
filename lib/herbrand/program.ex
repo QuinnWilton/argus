@@ -159,6 +159,7 @@ defmodule Herbrand.Program do
   alias Herbrand.Link
   alias Herbrand.Program.Error
   alias Herbrand.Program.Manifest
+  alias Herbrand.Values.Schema
 
   @typedoc "What a program module declares."
   @type declaration :: %{
@@ -698,6 +699,163 @@ defmodule Herbrand.Program do
     do: %{cast | expr: rename_expr(inner, resolve)}
 
   defp rename_expr(other, _resolve), do: other
+
+  @doc """
+  The program with rows given to some of its inputs written into it: each
+  relation `rows` names holds exactly those rows, as facts, and is no
+  input any more, so a solve reads no file for it.
+
+  It is how a host hands a program its own options (a threshold, the
+  names it should leave out) without a file for each: the program
+  declares the relation and `input`s it as it would any other, and the
+  host gives the rows where it solves. The program that comes back is
+  another program, with another text, so whatever a host keys a solve
+  by the program's text is keyed by the rows too.
+
+      relation skipped(name: symbol), mode: :mutable
+      input skipped
+
+      Herbrand.Program.given(program, %{skipped: [["init"], ["terminate"]]})
+
+  A row is a list with a value for each column, as
+  `Herbrand.Reference.solve/3` takes it: text for a `symbol` (or a
+  subtype of it), an integer for a number, a boolean, a float, a tuple
+  that starts with a constructor's name for a union's value
+  (`{:mfa, "Mod", "name", 1}`), a list for a list's, and a tuple of the
+  fields' values for a record's. A relation given no rows holds none.
+
+  Raises `ArgumentError` for a name that is no input the program
+  declares outside its components, a row with a column too many or too
+  few, and a term that is no value of its column's type.
+  """
+  @spec given(IR.Program.t(), %{optional(atom() | String.t()) => [[term()]]}) :: IR.Program.t()
+  def given(%IR.Program{statements: statements} = program, rows) when is_map(rows) do
+    rows = Map.new(rows, fn {name, rows} -> {key(to_string(name)), {to_string(name), rows}} end)
+    inputs = for %IR.Input{relation: name} <- statements, into: %{}, do: {key(name), true}
+
+    declared =
+      for %IR.Relation{name: name} = relation <- statements, into: %{}, do: {key(name), relation}
+
+    schema = Schema.new(program)
+
+    facts =
+      for {key, {name, rows}} <- Enum.sort(rows), row <- rows do
+        relation = given_relation!(declared, inputs, key, name)
+        given_fact(relation, row, schema)
+      end
+
+    for {key, {name, _rows}} <- rows, do: given_relation!(declared, inputs, key, name)
+
+    kept =
+      Enum.flat_map(statements, fn
+        %IR.Input{relation: name} = input ->
+          if is_map_key(rows, key(name)), do: [], else: [input]
+
+        # FlowLog takes `mutable` of an input alone.
+        %IR.Relation{name: name} = relation ->
+          if is_map_key(rows, key(name)), do: [%{relation | mode: nil}], else: [relation]
+
+        other ->
+          [other]
+      end)
+
+    %{program | statements: kept ++ facts}
+  end
+
+  defp given_relation!(declared, inputs, key, name) do
+    case declared do
+      %{^key => relation} when is_map_key(inputs, key) ->
+        relation
+
+      %{^key => _derived} ->
+        raise ArgumentError,
+              "`#{name}` is no input of the program: rows are given to a relation the " <>
+                "program declares and names in an `input`"
+
+      _undeclared ->
+        raise ArgumentError, "the program declares no relation `#{name}` to give rows to"
+    end
+  end
+
+  defp given_fact(%IR.Relation{name: name, fields: fields}, row, schema) do
+    if not is_list(row) or length(row) != length(fields) do
+      raise ArgumentError,
+            "a row of `#{name}` is a list of #{length(fields)} values " <>
+              "(#{Enum.map_join(fields, ", ", & &1.name)}), not #{inspect(row)}"
+    end
+
+    args =
+      for {%IR.Field{name: field, type: type}, value} <- Enum.zip(fields, row) do
+        given_value(value, type, schema, "`#{name}.#{field}`")
+      end
+
+    %IR.Fact{relation: name, args: args}
+  end
+
+  # A value as the constant a fact holds, by the type of its place.
+  defp given_value(value, type, schema, place),
+    do: given_value(Schema.kind(schema, type), value, type, schema, place)
+
+  defp given_value({:scalar, :symbol}, text, _type, _schema, _place) when is_binary(text),
+    do: %IR.Str{value: text}
+
+  defp given_value({:scalar, :bool}, bool, _type, _schema, _place) when is_boolean(bool),
+    do: %IR.Bool{value: bool}
+
+  defp given_value({:scalar, float}, number, _type, _schema, _place)
+       when float in [:f32, :f64] and is_float(number),
+       do: %IR.Float{text: :erlang.float_to_binary(number, [:short])}
+
+  defp given_value({:scalar, integer}, number, _type, _schema, _place)
+       when integer not in [:symbol, :bool, :f32, :f64] and is_integer(number),
+       do: %IR.Int{value: number}
+
+  defp given_value({:union, union, constructors}, term, _type, schema, place)
+       when is_tuple(term) and tuple_size(term) > 0 do
+    [tag | values] = Tuple.to_list(term)
+
+    case Enum.find(constructors, &(is_atom(tag) and &1.name == Atom.to_string(tag))) do
+      %{fields: fields} when length(fields) == length(values) ->
+        args =
+          for {{field, type}, value} <- Enum.zip(fields, values),
+              do: given_value(value, type, schema, place <> "'s `#{field}`")
+
+        %IR.Construct{constructor: Atom.to_string(tag), args: args, type: union}
+
+      _other ->
+        no_value!(term, "the type `#{union}`", place)
+    end
+  end
+
+  defp given_value({:list, _list, _element}, [], _type, _schema, _place), do: %IR.Nil{}
+
+  defp given_value({:list, _list, element}, [head | tail], type, schema, place) do
+    %IR.Cons{
+      head: given_value(head, element, schema, place),
+      tail: given_value(tail, type, schema, place)
+    }
+  end
+
+  defp given_value({:tuple, fields}, term, _type, schema, place)
+       when is_tuple(term) and tuple_size(term) == length(fields) do
+    elements =
+      for {{field, type}, value} <- Enum.zip(fields, Tuple.to_list(term)),
+          do: given_value(value, type, schema, place <> "'s `#{field}`")
+
+    %IR.Tuple{elements: elements}
+  end
+
+  defp given_value({:scalar, primitive}, value, _type, _schema, place),
+    do: no_value!(value, "the type `#{primitive}`", place)
+
+  defp given_value({kind, name, _of}, value, _type, _schema, place) when kind in [:union, :list],
+    do: no_value!(value, "the type `#{name}`", place)
+
+  defp given_value(_kind, value, _type, _schema, place), do: no_value!(value, "its type", place)
+
+  defp no_value!(value, type, place) do
+    raise ArgumentError, "#{inspect(value)} is no value of #{type}, which #{place} holds"
+  end
 
   @doc "The program's manifest, or why its names do not resolve."
   @spec manifest(IR.Program.t()) :: {:ok, Manifest.t()} | {:error, Error.t()}
