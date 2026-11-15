@@ -45,7 +45,7 @@ defmodule Argus.Kinds.SocketFormsTest do
   # How long it waits: {timeout, parameter}.
   defp wait(rows, name, arity) do
     function = func(Fixture, name, arity)
-    for [^function, ":ssl.connect/3", timeout, param] <- rows["wait"], do: {timeout, param}
+    for [^function, _api, timeout, param] <- rows["wait"], do: {timeout, param}
   end
 
   describe ":ssl.connect/3" do
@@ -68,6 +68,14 @@ defmodule Argus.Kinds.SocketFormsTest do
 
     test "with no argument that tells the form says nothing of the wait", %{rows: rows} do
       assert wait(rows, :connect_unknown_form, 3) == [{"dynamic", "-1"}]
+    end
+  end
+
+  describe "a wait's timeout" do
+    test "looked up where the call is made says nothing; spelled, it bounds the wait",
+         %{rows: rows} do
+      assert wait(rows, :recv_timeout_looked_up, 2) == [{"dynamic", "-1"}]
+      assert wait(rows, :recv_bounded, 1) == [{"bounded", "-1"}]
     end
   end
 

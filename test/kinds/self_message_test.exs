@@ -55,6 +55,26 @@ defmodule Argus.Kinds.SelfMessageTest do
     end
   end
 
+  describe "a timer a closure arms" do
+    test "is the callback's, under the clause that hands the closure on", %{rows: rows} do
+      module = Fixture.RearmsInClosure
+      produced = rows_of(rows, "produced", module)
+
+      assert [
+               {:from, func(module, :handle_info, 2)},
+               ":sweep",
+               inspect(module),
+               "info",
+               ":expire"
+             ] in produced
+
+      # Whatever else the closure is put down to, it is this callback's `:expire`.
+      for row <- produced do
+        assert [{:from, _handle_info}, _part, _module, "info", ":expire"] = row
+      end
+    end
+  end
+
   describe "a clause for a message init/1 sends" do
     test "runs once when nothing else sends the message", %{rows: rows} do
       module = Fixture.LoadsOnce

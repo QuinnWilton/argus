@@ -22,6 +22,13 @@ defmodule Argus.Test.Fixtures.Kinds.SocketForms do
   @doc "No argument tells the form: nothing is said of the wait."
   def connect_unknown_form(first, second, third), do: :ssl.connect(first, second, third)
 
+  @doc "A timeout computed where the call is made: nothing is said of the wait."
+  def recv_timeout_looked_up(socket, opts),
+    do: :gen_tcp.recv(socket, 0, Keyword.fetch!(opts, :timeout))
+
+  @doc "The same wait with the timeout spelled."
+  def recv_bounded(socket), do: :gen_tcp.recv(socket, 0, 5_000)
+
   @doc "A count of messages is an active mode of its own."
   def counted(socket), do: :inet.setopts(socket, active: 10)
 

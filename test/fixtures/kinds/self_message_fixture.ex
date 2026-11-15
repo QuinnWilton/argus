@@ -44,6 +44,22 @@ defmodule Argus.Test.Fixtures.Kinds.SelfMessage do
     defp rearm, do: Process.send_after(self(), :tick, 1_000)
   end
 
+  defmodule RearmsInClosure do
+    @moduledoc "A closure the clause that takes `:sweep` hands to `Enum` arms `:expire`."
+    use GenServer
+
+    @impl true
+    def init(arg), do: {:ok, arg}
+
+    @impl true
+    def handle_info(:sweep, items) do
+      Enum.each(items, fn item -> Process.send_after(self(), {:expire, item}, 1_000) end)
+      {:noreply, items}
+    end
+
+    def handle_info({:expire, item}, items), do: {:noreply, List.delete(items, item)}
+  end
+
   defmodule Bus do
     @moduledoc "A wrapper of the broadcast, and a wrapper of that one that goes through a task."
     @compile {:no_warn_undefined, [Phoenix.PubSub]}
