@@ -469,7 +469,7 @@ defmodule Herbrand.Check do
       inputs(state, ctx) ++
       underived(state, ctx) ++
       interface(state, flat, variables, ctx) ++
-      singletons(variables, ctx) ++
+      singletons(variables, flat.relations, ctx) ++
       growth(recursions, state, flat.types, ctx) ++
       unreached(state, flat.relations, ctx) ++
       derived_inputs(state, ctx)
@@ -2457,12 +2457,20 @@ defmodule Herbrand.Check do
 
   # A variable named once reads nothing. Inside a `count` it is one of
   # the bindings counted, so naming it once there means something.
-  defp singletons(rules, ctx) do
+  #
+  # A rule of an inline relation may name a head's variable once: the
+  # rule holds whatever the reader has there, which is how it leaves a
+  # column to its reader, and `_` cannot stand in a head.
+  defp singletons(rules, relations, ctx) do
+    inline = for %{inline: true, key: key} <- relations, into: %{}, do: {key, true}
+
     for %{heads: heads, body: body, origin: origin, head: head, outer: outer, counted: counted} <-
           rules,
         inside = Map.from_keys(counted, true),
+        left = if(left_to_reader?(heads, inline), do: Map.from_keys(head, true), else: %{}),
         {name, 1} <- Enum.sort(Enum.frequencies(head ++ outer)),
-        not is_map_key(inside, name) do
+        not is_map_key(inside, name),
+        not is_map_key(left, name) do
       fault = %{
         code: "H050",
         message: "the variable `#{name}` is used once in this rule",
@@ -2477,6 +2485,12 @@ defmodule Herbrand.Check do
   # Each rule as written, once however many instances make it, with its
   # variables: those of its heads, those of its body outside any
   # aggregate, and those inside one. Two checks read them.
+  defp left_to_reader?(heads, inline),
+    do:
+      Enum.all?(heads, fn %IR.Atom{relation: name} ->
+        is_map_key(inline, String.downcase(name))
+      end)
+
   defp variables(rules) do
     for {%IR.Rule{heads: heads, body: body}, origin} <- Enum.uniq_by(rules, &elem(&1, 1).id) do
       {outer, counted} = body_vars(body)

@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **An inline relation's rule may leave a head's column to its reader.**
+  `rule origin(x, y, "")` of an inline relation, where nothing in the body
+  names `y`, drew `H050` ("the variable `y` is used once"; "write `_`"),
+  and `_` in a head is refused. Such a rule holds whatever its reader has
+  in the column, so neither the rule module nor `H050` warns of it.
+
 - **The reach components' documentation names modules, and maps 0.21's.**
   `Argus.Rules.Clientlib.Reach` and `Imports` cited `.dl` files that no
   longer exist; they name the rule modules. `Reach` has a table from

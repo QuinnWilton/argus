@@ -332,6 +332,41 @@ defmodule Herbrand.CheckTest do
       assert help == "write `_`, or leave the field out"
     end
 
+    test "not a head's variable an inline relation's rule leaves to its reader" do
+      source = fn inline ->
+        """
+        defmodule Herbrand.CheckTest.Left#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+          relation e(x: symbol, y: symbol), mode: :mutable
+          input e
+          relation origin(x: symbol, y: symbol, from: symbol)#{inline}
+          rule origin(x, y, ""), do: x != "none"
+          relation out(x: symbol, from: symbol)
+          output out
+          rule out(x, from), do: e(x, y) and origin(x, y, from)
+        end
+        """
+      end
+
+      compile = fn source ->
+        ExUnit.CaptureIO.with_io(:stderr, fn ->
+          [{module, _binary}] = Code.compile_string(source)
+          module
+        end)
+      end
+
+      # `y` is whatever the reader has there: the rule says nothing of it.
+      {module, warned} = compile.(source.(", inline: true"))
+      # Whatever tests beside this one warn of, nothing is said of this module.
+      refute warned =~ inspect(module)
+      assert Check.check(Herbrand.Link.trace!(module)) == []
+
+      # A computed relation derives every column, and neither has a value.
+      assert_raise CompileError, ~r/the head's variable `x` is bound by no literal/, fn ->
+        compile.(source.(""))
+      end
+    end
+
     test "a relation no output depends on, unless it is an input or an output" do
       diagnostics =
         check(

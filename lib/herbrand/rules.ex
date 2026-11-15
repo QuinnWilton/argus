@@ -605,8 +605,9 @@ defmodule Herbrand.Rules do
     Module.delete_attribute(env.module, :herbrand_frames)
     Module.delete_attribute(env.module, :herbrand_library)
     demanded = demanded(statements)
-    lone_heads(statements, demanded, env)
-    bound_heads!(statements, {inline_relations(statements), demanded}, env.file)
+    inline = inline_relations(statements)
+    lone_heads(statements, {inline, demanded}, env)
+    bound_heads!(statements, {inline, demanded}, env.file)
     {spans, docs} = tables(statements, [], {%{}, %{}})
     program = %IR.Program{statements: Enum.map(statements, & &1.statement)}
     file = Path.relative_to_cwd(env.file)
@@ -1958,19 +1959,26 @@ defmodule Herbrand.Rules do
 
   # A variable that a rule names once, in a head, reads nothing, unless
   # it is a key of a demanded relation: the relation's guard names it
-  # again (`Herbrand.Pass.Demand`). Only the module's own declarations
-  # say which relations are demanded, so this waits for all of them.
-  defp lone_heads(entries, demanded, env) do
+  # again (`Herbrand.Pass.Demand`); or the head is of an inline
+  # relation, whose reader has a value there, so that naming it once
+  # leaves the column to the reader. Only the module's own declarations
+  # say which relations are demanded or inline, so this waits for all
+  # of them.
+  defp lone_heads(entries, {inline, demanded} = declared, env) do
     Enum.each(entries, fn
       %{statement: %IR.Component{}, members: members} ->
-        lone_heads(members, demanded, env)
+        lone_heads(members, declared, env)
 
       %{statement: %IR.Rule{heads: heads, body: body}, lines: lines} ->
         {outer, _counted} = body_vars(body)
         asked = Enum.flat_map(heads, &asked(&1, demanded))
 
         named =
-          Enum.flat_map(heads, fn atom -> atom.args |> IR.values() |> Enum.flat_map(&vars/1) end)
+          for %IR.Atom{relation: relation, args: args} <- heads,
+              relation not in inline,
+              value <- IR.values(args),
+              name <- vars(value),
+              do: name
 
         uses = Enum.frequencies(named ++ outer)
         {[], line} = List.keyfind(lines, [], 0)
