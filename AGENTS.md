@@ -30,12 +30,28 @@ the generic engine; `compiled` builds every program's engine, minutes each).
 
 ```sh
 mix deps.get
+mix format --check-formatted && mix compile --warnings-as-errors && mix credo --strict && mix dialyzer
 mix test
-mix format --check-formatted
-mix credo --strict
-mix dialyzer
 bin/argus
 ```
+
+Three checks, in order of how often they run:
+
+- **The fast check, before every commit**: format, compile with warnings as
+  errors, credo and dialyzer (the second line above; well under a minute once
+  the PLT is built), and the test files the change touches.
+- **The suite, once, at the tip of a branch**: `mix test`, with the rows of
+  the table below that apply. Do not rerun it for each commit.
+- **The milestone report, once a milestone that changed extractors, tables or
+  rules is done**: `mix argus.corpus milestone --base REV` and
+  `mix argus.changes --base REV`. Both print what moved for a person to
+  judge; neither fails because something moved.
+
+A test should say what argus reports, not how the tree is spelled: this
+pattern is reported as this kind of finding, here; this near-identical one is
+not. Tests that fail on any change and are fixed by recording them again are
+not wanted. Goldens are kept where the text is the product (rendered
+reports, diagnostics) or stands in for a service (priors cassettes).
 
 `bin/argus` runs argus's analyses over argus itself (`argus.config`) with a
 pinned, released escript rather than the code under analysis, so an edit that
@@ -52,7 +68,7 @@ traces and reverse dependency tracking needed for extraction.
 
 | Change | Additional checks |
 |---|---|
-| Analysis rules | Positive fixtures and nearby counterexamples in `test/analyses/` and `test/soundness/`; add a corpus pair for a new bug class. |
+| Analysis rules | A fixture module that is reported beside the nearest one that is not, under `test/fixtures/kinds/`, and a test in `test/kinds/` that names the finding's kind (`Argus.Test.Kinds`: `assert_reports found, Module, {:fun, 1}, "relation/kind"`, `refute_reports found, Neighbour`); add a corpus pair for a new bug class. |
 | Batched fixtures or properties, or rules they exercise | `ARGUS_VERIFY_BATCH=1 mix test <test-file>` compares batch slices with separate solves. |
 | Schema, cache keys or producer dependencies | `mix test --include identity_verify`; use `ARGUS_NO_CACHE=1` to compare fresh results when needed. |
 | Query graph or incrementality | `mix test --only parity`. |
@@ -62,7 +78,11 @@ traces and reverse dependency tracking needed for extraction.
 
 For a focused corpus run, use `ARGUS_CORPUS_ONLY=redix#334 mix test --only corpus`
 with an ID from `test/corpus/pairs.exs`. A rule's reach is every other finding in
-the corpus, not only its pairs': `mix argus.corpus diff` lists each finding added
+the corpus, not only its pairs'. `mix argus.corpus milestone` compares the
+checkouts that between them hold every kind of finding the corpus holds
+(`test/corpus/milestone.exs`), which is the run to read at a milestone;
+`mix argus.corpus diff` compares every checkout, and is for hunting a rule's
+false positives while writing it, not a step of every change. Either lists each finding added
 (`+`), removed (`-`) or changed (`~`: the same analysis, title, severity, function
 and line, with another detail, help or related frames; the lines that went and
 came are shown) since the checkouts' baselines, and `mix argus.corpus accept`
@@ -205,7 +225,10 @@ Use `Argus.Test.Memo` for shared solves, `Argus.Test.Batch` for disjoint fixture
 sets, and `Argus.Test.BatchProperty` for a property's generated cases. Tests are
 normally `async: true`; isolate VM-wide state with `Argus.Test.Peer` or explain why
 a test must be synchronous. Deliberate rendering changes can update goldens with
-`ARGUS_RECORD_GOLDENS=1`; review the resulting diff.
+`ARGUS_RECORD_GOLDENS=1`; review the resulting diff. Hold no test to a number of
+seconds: a busy machine misses it. A finding's `kind` (its output relation, and
+what the analysis's `kind/2` reads off the row) is what a test names; its title
+and detail are prose and may be reworded.
 
 A check that reruns extraction per producer should run over
 `Argus.Test.FixtureSpread.spread/0`, and one that runs it once over everything over

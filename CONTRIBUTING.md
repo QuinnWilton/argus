@@ -198,19 +198,21 @@ Keep both a module that should be reported and
 a closely related module that should stay quiet. The TLS tests demonstrate why:
 a rule that catches `ForcesNone` but also catches `OffersChoice` is too broad.
 
-Put fixture modules in `test/fixtures/` and assertions in `test/analyses/`.
-`test/analyses/exposure_tls_test.exs` is a small example to copy. It uses
-`Argus.Test.Memo.analyze/2` to share repeated solves. Add `@moduletag :flowlog` to
-a test module that solves rules; tests normally use `async: true`.
+Put the fixture modules in `test/fixtures/kinds/` and the test in `test/kinds/`.
+`test/kinds/transaction_effects_test.exs` is a small example to copy: it says
+which function is reported as which kind of finding and which neighbour is not
+(`Argus.Test.Kinds`), by the finding's `kind` and not by its title, so the test
+breaks only when whether the pattern is reported changes. Add
+`@moduletag :flowlog` to a test module that solves rules; tests normally use
+`async: true`. Older tests under `test/analyses/` assert an analysis's rows.
 
-Start with the affected test file. When it passes, run:
+Before each commit, run the fast check and the test files you touched:
 
 ```sh
-mix test
-mix format --check-formatted
-mix credo --strict
-mix dialyzer
+mix format --check-formatted && mix compile --warnings-as-errors && mix credo --strict && mix dialyzer
 ```
+
+Run `mix test`, the whole suite, once when the branch is done.
 
 If your change makes a finding disappear, check the related tests under
 `test/soundness/` too: they cover cases where similar-looking code is still
