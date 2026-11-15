@@ -151,7 +151,8 @@ defmodule Argus.Schema.Supervision do
         name: :dynamic_child,
         layer: 2,
         fields: [
-          {:supervisor, :symbol, "supervisor module (or 'dynamic' if not statically resolvable)"},
+          {:supervisor, {:value, :module},
+           "supervisor module (or 'dynamic' if not statically resolvable)"},
           {:child_mod, :module_name, "child module being started"},
           {:caller_func, :func_id, "function that calls start_child"}
         ],
@@ -164,7 +165,7 @@ defmodule Argus.Schema.Supervision do
         name: :shorthand_arg,
         layer: 2,
         fields: [
-          {:supervisor, :symbol, "supervisor, as the start's own row names it"},
+          {:supervisor, {:value, :module}, "supervisor, as the start's own row names it"},
           {:child_mod, :module_name, "child module"},
           {:at, :symbol,
            "the start: its position in the child list, or the function that calls start_child"},
@@ -182,7 +183,7 @@ defmodule Argus.Schema.Supervision do
         name: :shorthand_option,
         layer: 2,
         fields: [
-          {:supervisor, :symbol, "supervisor, as shorthand_arg's"},
+          {:supervisor, {:value, :module}, "supervisor, as shorthand_arg's"},
           {:child_mod, :module_name, "child module, as shorthand_arg's"},
           {:at, :symbol, "the start, as shorthand_arg's"},
           {:key, :symbol, "an option key the argument holds"},
@@ -194,7 +195,8 @@ defmodule Argus.Schema.Supervision do
         name: :dynamic_child_restart,
         layer: 2,
         fields: [
-          {:supervisor, :symbol, "supervisor module (or 'dynamic'), as dynamic_child's"},
+          {:supervisor, {:value, :module},
+           "supervisor module (or 'dynamic'), as dynamic_child's"},
           {:child_mod, :module_name, "child module, as dynamic_child's"},
           {:caller_func, :func_id, "function that calls start_child, as dynamic_child's"},
           {:restart, :symbol,
@@ -212,7 +214,7 @@ defmodule Argus.Schema.Supervision do
         name: :added_child,
         layer: 2,
         fields: [
-          {:supervisor, :symbol,
+          {:supervisor, {:value, :module},
            "supervisor the child is added to (or 'dynamic' if not statically resolvable)"},
           {:child_mod, :module_name, "child module"},
           {:restart, :symbol,
@@ -236,7 +238,7 @@ defmodule Argus.Schema.Supervision do
           {:func, :func_id, "the function making it"},
           {:operation, :symbol,
            "start_child, async, async_nolink, async_stream or async_stream_nolink"},
-          {:supervisor, :symbol,
+          {:supervisor, {:value, :module},
            "the Task.Supervisor the call names: its registered name, a " <>
              "PartitionSupervisor's name for a {:via, PartitionSupervisor, {name, key}}, " <>
              "or 'dynamic' (a pid, a {name, node}, a name the reader cannot read)"}
@@ -251,7 +253,7 @@ defmodule Argus.Schema.Supervision do
         name: :task_supervisor_cap,
         layer: 2,
         fields: [
-          {:supervisor, :symbol,
+          {:supervisor, {:value, :module},
            "the name it is registered under (a PartitionSupervisor's for its " <>
              "partitions), or 'dynamic' when the options state none the reader reads"},
           {:limit, :symbol,

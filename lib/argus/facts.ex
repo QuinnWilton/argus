@@ -30,7 +30,9 @@ defmodule Argus.Facts do
   value is. In rows a producer has just handed (the emitter's, which
   the in-process passes decode before anything is written) it holds the
   ID already, and stays as it is: an id is digits alone, which no
-  function's ID is.
+  function's ID is. The same holds of every type host code holds as
+  text (`Argus.Values.spelled?/1`): a module's column in the emitter's
+  `spawn_call` holds the text the emitter wrote.
   """
 
   alias Argus.{InstrId, Schema}
@@ -151,20 +153,24 @@ defmodule Argus.Facts do
     end
   end
 
-  defp decode_value(_relation, {:value, type}, value, ids, tables),
-    do: {Argus.Values.value(value, type, tables), ids}
-
   defp decode_value(_relation, :func_id, value, ids, tables),
-    do: {function(value, tables), ids}
+    do: {spelled(value, :func_id, tables), ids}
+
+  defp decode_value(_relation, {:value, type}, value, ids, tables) do
+    if Argus.Values.spelled?(type),
+      do: {spelled(value, type, tables), ids},
+      else: {Argus.Values.value(value, type, tables), ids}
+  end
 
   defp decode_value(relation, kind, value, ids, _values),
     do: {decode_value(relation, kind, value), ids}
 
-  # A function's ID: from the id of its value, or the ID itself where
-  # the rows hold it (see the moduledoc).
-  defp function(value, tables) do
+  # A value host code holds as text (a function's ID, a module): from
+  # the id of its value, or the text itself where the rows hold it (see
+  # the moduledoc).
+  defp spelled(value, type, tables) do
     if digits?(value),
-      do: Argus.Values.value(value, :func_id, tables),
+      do: Argus.Values.value(value, type, tables),
       else: value
   end
 

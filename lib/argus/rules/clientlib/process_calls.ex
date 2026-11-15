@@ -95,12 +95,13 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
     function_def(func: f, mod: mod)
   end
 
-  rule process_link(from, to) do
+  rule process_link(from, {:mod, to}) do
     link_api_site(i, _, from)
-    arg_term(id: i, pos: 0, kind: "atom", value: to)
+    arg_term(id: i, pos: 0, kind: "atom", value: spelled)
+    module_named(spelled, to)
   end
 
-  rule process_link(from, "dynamic") do
+  rule process_link(from, {:dynamic_module}) do
     link_api_site(i, _, from)
     not arg_term(id: i, pos: 0, kind: "atom")
   end

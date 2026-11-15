@@ -360,7 +360,7 @@ defmodule Argus.Rules.Staged.Arguments do
   relation exit_reason(id: instr_id, reason: symbol), shared: true
 
   @doc "Process link between modules: the linking module, and the linked one or `dynamic`."
-  relation process_link(from_mod: module_name, to_mod: symbol), shared: true
+  relation process_link(from_mod: module_name, to_mod: module), shared: true
 
   @doc """
   A literal callback module named by a behaviour start or `enter_loop`

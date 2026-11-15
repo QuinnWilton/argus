@@ -276,7 +276,8 @@ defmodule Argus.Schema.Bytecode do
         fields: [
           {:id, :instr_id, "instruction ID"},
           {:caller, :func_id, "containing function ID"},
-          {:mod, :symbol, "module of the function the new process runs, or \"dynamic\""},
+          {:mod, {:value, :module},
+           "module of the function the new process runs, or \"dynamic\""},
           {:func, :symbol, "that function's name, or \"dynamic\""},
           {:arity, :number, "that function's arity, or -1"},
           {:variant, :symbol,

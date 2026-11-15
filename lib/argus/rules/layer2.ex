@@ -33,7 +33,7 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation added_child(
-             supervisor: symbol,
+             supervisor: module,
              child_mod: module_name,
              restart: symbol,
              type: symbol,
@@ -626,7 +626,7 @@ defmodule Argus.Rules.Layer2 do
   A runtime child added by `DynamicSupervisor.start_child/2`. Makes dynamic workers visible alongside static supervision children.
 
   """
-  relation dynamic_child(supervisor: symbol, child_mod: module_name, caller_func: func_id),
+  relation dynamic_child(supervisor: module, child_mod: module_name, caller_func: func_id),
     mode: :mutable
 
   input dynamic_child
@@ -636,7 +636,7 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation dynamic_child_restart(
-             supervisor: symbol,
+             supervisor: module,
              child_mod: module_name,
              caller_func: func_id,
              restart: symbol
@@ -1612,14 +1612,14 @@ defmodule Argus.Rules.Layer2 do
   A shorthand child start and its argument shape. Covers static, dynamic, and added children. `options` means a fully known keyword list or atom-keyed map, with entries in `shorthand_option`; other arguments use `dynamic`. Bare modules use `[]`.
 
   """
-  relation shorthand_arg(supervisor: symbol, child_mod: module_name, at: symbol, shape: symbol),
+  relation shorthand_arg(supervisor: module, child_mod: module_name, at: symbol, shape: symbol),
     mode: :mutable
 
   input shorthand_arg
 
   @doc "An option a shorthand start's `options` argument holds (`shorthand_arg`)."
   relation shorthand_option(
-             supervisor: symbol,
+             supervisor: module,
              child_mod: module_name,
              at: symbol,
              key: symbol,
@@ -2014,7 +2014,7 @@ defmodule Argus.Rules.Layer2 do
   A Task.Supervisor start and its cap, from child specs, PartitionSupervisor options, or direct start/child-spec calls. Records capped and uncapped starts. A cap can produce `{:error, :max_children}`; an unavailable supervisor instead exits the caller. No row means the start is not visible.
 
   """
-  relation task_supervisor_cap(supervisor: symbol, limit: symbol), mode: :mutable
+  relation task_supervisor_cap(supervisor: module, limit: symbol), mode: :mutable
   input task_supervisor_cap
 
   @doc """
@@ -2025,7 +2025,7 @@ defmodule Argus.Rules.Layer2 do
              id: instr_id,
              func: func_id,
              operation: symbol,
-             supervisor: symbol
+             supervisor: module
            ),
            mode: :mutable
 

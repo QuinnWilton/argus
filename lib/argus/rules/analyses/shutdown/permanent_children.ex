@@ -45,7 +45,7 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
 
   rule restarts_always(sup, child) do
     supervisor(mod: sup)
-    restart_policy(sup, child, "permanent")
+    restart_policy({:mod, sup}, child, "permanent")
   end
 
   @doc """

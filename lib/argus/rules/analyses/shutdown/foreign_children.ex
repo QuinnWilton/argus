@@ -10,7 +10,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
 
   relation foreign_dynamic_children(
              mod: module_name,
-             supervisor: symbol,
+             supervisor: module_name,
              via: func_id,
              site: where,
              supervisor_site: where
@@ -22,7 +22,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   A process starts children onto a supervisor in another tree, and its
   terminate/2 does not stop them: they outlive the process's own tree.
   """
-  relation children_left_behind(mod: module_name, supervisor: symbol, start: func_id)
+  relation children_left_behind(mod: module_name, supervisor: module, start: func_id)
 
   rule children_left_behind(mod, sup, start) do
     starts_children_under(mod, sup, start)
@@ -44,14 +44,15 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   a fetched dependency's own application (analyzed with the dependencies), outlives the
   program's services: the work goes on running the program's code once they stopped.
   """
-  relation handed_off(mod: module_name, supervisor: symbol)
+  relation handed_off(mod: module_name, supervisor: module)
 
   rule handed_off(mod, sup) do
     starts_children_under(mod: mod, supervisor: sup)
+    sup = {:mod, name}
     behaves_as(mod, b)
     connection_behaviour(b)
     own_application_tree(root)
-    tree_member(root, sup)
+    tree_member({:mod, root}, name)
   end
 
   relation own_application_tree(root: module_name)
@@ -86,7 +87,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   Of the children `start` puts under `sup`, one terminate/2 does not stop through its
   own stop API (terminate_stops_child): stopping one kind of child excuses no other.
   """
-  relation leaves_child(mod: module_name, supervisor: symbol, start: func_id)
+  relation leaves_child(mod: module_name, supervisor: module, start: func_id)
 
   rule leaves_child(mod, sup, start) do
     starts_children_under(mod, sup, start)
@@ -99,11 +100,11 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   helpers. Dynamic supervisor pids have no known tree because these arguments are not
   resolved by points-to.
   """
-  relation starts_children_under(mod: module_name, supervisor: symbol, start: func_id)
+  relation starts_children_under(mod: module_name, supervisor: module, start: func_id)
 
   rule starts_children_under(mod, sup, start) do
     outlives_starter(supervisor: sup, start: start)
-    sup != "dynamic"
+    sup != {:dynamic_module}
     starter_process(mod, start)
   end
 
@@ -114,7 +115,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   only start_child and async_nolink start a task with a lifetime of its own. A
   function making both kinds counts as making the second.
   """
-  relation outlives_starter(supervisor: symbol, child: module_name, start: func_id)
+  relation outlives_starter(supervisor: module, child: module_name, start: func_id)
 
   rule outlives_starter(sup, child, start) do
     dynamic_child(sup, child, start)
@@ -142,24 +143,25 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   Require a start function outside the supervisor's module. Its own start API may
   intentionally offer shared child ownership to callers.
   """
-  relation started_from_outside(start: func_id, supervisor: symbol)
+  relation started_from_outside(start: func_id, supervisor: module)
 
   rule started_from_outside(start, sup) do
     dynamic_child(supervisor: sup, caller_func: start)
     function_def(func: start, mod: m)
-    m != sup
+    sup != {:mod, m}
   end
 
   @doc """
   `sup` sits in a tree `mod` is no member of. A supervisor named through
   a registry (`Oban.Registry.via(Foreman)`) is no tree member.
   """
-  relation in_another_tree(mod: module_name, supervisor: symbol)
+  relation in_another_tree(mod: module_name, supervisor: module)
 
   rule in_another_tree(mod, sup) do
     starts_children_under(mod: mod, supervisor: sup)
-    mod != sup
-    tree_member(root, sup)
+    sup = {:mod, name}
+    mod != name
+    tree_member(root, name)
     not tree_member(root, mod)
   end
 
@@ -170,10 +172,12 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   Tailwind worker, started under the library's pool, starting its
   runtime under the same pool).
   """
-  relation tree_member(root: symbol, member: symbol)
+  relation tree_member(root: module, member: symbol)
 
   rule tree_member(root, mod), do: child_subtree(supervisor: root, mod: mod)
-  rule tree_member(root, name), do: supervisor_child_name(supervisor: root, name: name)
+
+  rule tree_member({:mod, root}, name),
+    do: supervisor_child_name(supervisor: root, name: name)
 
   rule tree_member(root, name) do
     child_subtree(supervisor: root, mod: mid)
@@ -181,8 +185,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   end
 
   rule tree_member(root, mod) do
-    dynamic_child(supervisor: sup, child_mod: mod)
-    sup != "dynamic"
+    dynamic_child(supervisor: {:mod, sup}, child_mod: mod)
     tree_member(root, sup)
   end
 
@@ -240,7 +243,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
          site: site,
          supervisor_site: sup_site
        ) do
-    children_left_behind(mod, sup, start)
+    children_left_behind(mod, {:mod, sup}, start)
     dynamic_start_site_or_empty(start, site)
     supervisor_site_or_empty(sup, sup_site)
   end

@@ -42,7 +42,7 @@ defmodule Argus.Rules.Analyses.Structure do
   A supervisor's own child_spec/1 leaves its type to the worker default,
   and a supervisor starts it by that spec.
   """
-  relation own_spec_registered_as_worker(child: module_name, supervisor: symbol, via: some_func)
+  relation own_spec_registered_as_worker(child: module_name, supervisor: module, via: some_func)
   output own_spec_registered_as_worker
 
   rule own_spec_registered_as_worker(child, sup, via) do
@@ -77,7 +77,7 @@ defmodule Argus.Rules.Analyses.Structure do
   Require every resolved child_spec type for the supplied arguments to be worker.
   Conflicting supervisor values or unreadable types suppress the finding.
   """
-  relation own_spec_says_worker(child: module_name, supervisor: symbol, at: symbol)
+  relation own_spec_says_worker(child: module_name, supervisor: module, at: symbol)
 
   rule own_spec_says_worker(child, sup, at) do
     own_field(supervisor: sup, child: child, at: at, field: "type", value: "worker")
@@ -90,11 +90,11 @@ defmodule Argus.Rules.Analyses.Structure do
   position or dynamic start identity; via is the dynamic caller, empty for static
   lists. Exclude the parent's own module spec.
   """
-  relation started_by_own_spec(child: module_name, supervisor: symbol, via: some_func, at: symbol)
+  relation started_by_own_spec(child: module_name, supervisor: module, via: some_func, at: symbol)
 
   rule started_by_own_spec(
          child: child,
-         supervisor: sup,
+         supervisor: {:mod, sup},
          via: {:no_func},
          at: to_string(position)
        ) do
@@ -127,11 +127,11 @@ defmodule Argus.Rules.Analyses.Structure do
   A ConsumerSupervisor uses a permanent child template, causing completed event workers
   to restart immediately.
   """
-  relation permanent_consumer_template(supervisor: symbol, child: module_name)
+  relation permanent_consumer_template(supervisor: module_name, child: module_name)
 
   rule permanent_consumer_template(sup, child) do
     is_consumer_supervisor(sup)
-    restart_policy(sup, child, "permanent")
+    restart_policy({:mod, sup}, child, "permanent")
   end
 
   @doc "The module declares the ConsumerSupervisor behaviour."

@@ -45,7 +45,7 @@ defmodule Argus.Rules.Analyses.Coverage do
 
   rule supervisor_without_known_children(sup) do
     recognised_supervisor(sup)
-    not has_known_child(sup)
+    not has_known_child({:mod, sup})
   end
 
   rule coverage_supervisor_no_children(sup), do: supervisor_without_known_children(sup)
@@ -59,9 +59,9 @@ defmodule Argus.Rules.Analyses.Coverage do
   An extracted child of sup: static (supervisor_child), dynamic (dynamic_child), or
   added through start_child (added_child).
   """
-  relation has_known_child(supervisor: symbol)
+  relation has_known_child(supervisor: module)
 
-  rule has_known_child(sup), do: supervisor_child(supervisor: sup)
+  rule has_known_child({:mod, sup}), do: supervisor_child(supervisor: sup)
   rule has_known_child(sup), do: dynamic_child(supervisor: sup)
   rule has_known_child(sup), do: added_child(supervisor: sup)
 

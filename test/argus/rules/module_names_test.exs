@@ -6,7 +6,8 @@ defmodule Argus.Rules.ModuleNamesTest do
   that wraps a column of text as one does not compile, whatever the text
   holds, so the word a fact writes for none (`"dynamic"`) cannot become
   a module spelled so; text is read as a name through `module_named`
-  alone. What a fact's column of the type holds is checked here over
+  alone, and a fact's column that holds a module or none is a `module`,
+  which a rule matches. What a fact's column of the type holds is checked here over
   fixtures: a name as `inspect/1` spells one.
   """
 
@@ -51,20 +52,20 @@ defmodule Argus.Rules.ModuleNamesTest do
     codes -- ["H023"]
   end
 
-  describe "a column of text that may hold the word for none" do
+  describe "a column of text that holds a name beside something that is none" do
     test "is not wrapped as a module, a registry, a callback module or a function's" do
       for source <- [
-            # The four of the kind that shipped: a supervisor's column
-            # holds a name or `dynamic`.
-            "rule pool({:mod, sup}), do: dynamic_child(supervisor: sup)",
-            "rule pool({:mod, sup}), do: added_child(supervisor: sup)",
-            "rule pool({:via_registry, sup}), do: dynamic_child(supervisor: sup)",
-            "rule ran({:runs_module, m}), do: spawn_call(mod: m)",
-            "rule started({:mfa, m, n, a}), do: spawn_call(mod: m, func: n, arity: a)",
+            # A module or the path of a beam, a module or `generated`, a
+            # term's spelling, and a registered name of any spelling.
+            "rule pool({:mod, m}), do: extraction_error(mod: m)",
+            "rule pool({:mod, m}), do: macro_generated(by: m)",
+            "rule pool({:via_registry, m}), do: arg_term(value: m)",
+            "rule ran({:runs_module, m}), do: macro_generated(by: m)",
+            "rule started({:mfa, m, n, a}), do: spawn_call(func: n, arity: a) and arg_term(value: m)",
             # Through an equality, and through a relation that matches a
             # module, read the other way round.
-            "rule pool(p), do: dynamic_child(supervisor: sup) and (p = {:mod, sup})",
-            "rule pool(p), do: dynamic_child(supervisor: sup) and runs_server({:runs_module, sup}, p)"
+            "rule pool(p), do: macro_generated(by: m) and (p = {:mod, m})",
+            "rule pool(p), do: macro_generated(by: m) and runs_server({:runs_module, m}, p)"
           ] do
         assert codes(source) == ["H028"], source
       end
@@ -72,8 +73,8 @@ defmodule Argus.Rules.ModuleNamesTest do
 
     test "is not read as a name by a cast, nor is a text a rule builds" do
       for source <- [
-            "rule pool({:mod, as(sup, module_name)}), do: dynamic_child(supervisor: sup)",
-            ~s|rule pool({:mod, "Elixir." <> sup}), do: dynamic_child(supervisor: sup)|
+            "rule pool({:mod, as(m, module_name)}), do: macro_generated(by: m)",
+            ~s|rule pool({:mod, "Elixir." <> m}), do: macro_generated(by: m)|
           ] do
         assert codes(source) == ["H180"], source
       end
@@ -81,8 +82,33 @@ defmodule Argus.Rules.ModuleNamesTest do
 
     test "is read through the relations that say what the word means" do
       assert codes("""
-             rule pool(p), do: dynamic_child(supervisor: sup) and spelled_module(sup, p)
-             rule pool({:mod, name}), do: dynamic_child(supervisor: sup) and module_named(sup, name)
+             rule pool(p), do: arg_term(value: m) and spelled_module(m, p)
+             rule pool({:mod, name}), do: arg_term(value: m) and module_named(m, name)
+             """) == []
+    end
+  end
+
+  describe "a column that holds a module or none" do
+    # The fault that shipped: a supervisor's column held a name or
+    # `dynamic` as text, and a rule wrapped the text as a module. The
+    # column is a `module` (`dynamic_child.supervisor`, `spawn_call.mod`).
+    test "is no name: a rule matches the module in it" do
+      for source <- [
+            "rule pool({:mod, sup}), do: dynamic_child(supervisor: sup)",
+            "rule pool({:mod, sup}), do: added_child(supervisor: sup)",
+            "rule pool({:via_registry, sup}), do: dynamic_child(supervisor: sup)",
+            "rule ran({:runs_module, m}), do: spawn_call(mod: m)",
+            "rule started({:mfa, m, n, a}), do: spawn_call(mod: m, func: n, arity: a)",
+            "rule pool({:mod, sup}), do: dynamic_child(supervisor: sup) and supervisor(mod: sup)"
+          ] do
+        assert [_fault | _] = codes(source), source
+      end
+
+      assert codes("""
+             rule pool(sup), do: dynamic_child(supervisor: sup)
+             rule pool({:mod, sup}), do: dynamic_child(supervisor: {:mod, sup}) and supervisor(mod: sup)
+             rule started({:mfa, m, n, a}), do: spawn_call(mod: {:mod, m}, func: n, arity: a)
+             rule ran({:runs_module, m}), do: added_child(supervisor: {:mod, m})
              """) == []
     end
   end

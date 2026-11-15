@@ -45,8 +45,8 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   rule restarted_apart(sup, a, b) do
     supervisor(sup, "one_for_one")
-    child_subtree(sup, a_branch, a)
-    child_subtree(sup, b_branch, b)
+    child_subtree({:mod, sup}, a_branch, a)
+    child_subtree({:mod, sup}, b_branch, b)
     a_branch != b_branch
   end
 
@@ -168,10 +168,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   """
   relation links_to(from: module_name, to: module)
 
-  rule links_to(from, to) do
-    process_link(from, spelled)
-    spelled_module(spelled, to)
-  end
+  rule links_to(from, to), do: process_link(from, to)
 
   rule links_to(sup, {:mod, child}), do: supervisor_child(supervisor: sup, child_mod: child)
 
@@ -399,7 +396,7 @@ defmodule Argus.Rules.Analyses.Coupling do
          restart: restart,
          witness: witness
        ) do
-    restart_policy(sup, child, "permanent")
+    restart_policy({:mod, sup}, child, "permanent")
     may_stay_down(sup, sibling, restart)
     stateful_module_dependency(child, {:mod, sibling}, witness)
     not teardown_only(witness)
@@ -422,7 +419,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   relation sibling_witness(witness: func_id)
 
   rule sibling_witness(w) do
-    restart_policy(sup, child, "permanent")
+    restart_policy({:mod, sup}, child, "permanent")
     may_stay_down(supervisor: sup, sibling: sibling)
     stateful_module_dependency(child, {:mod, sibling}, w)
   end
@@ -444,11 +441,10 @@ defmodule Argus.Rules.Analyses.Coupling do
   A child whose restart policy may leave it stopped. Unresolved start_child targets do
   not identify a sibling.
   """
-  relation may_stay_down(supervisor: symbol, sibling: module_name, restart: symbol)
+  relation may_stay_down(supervisor: module_name, sibling: module_name, restart: symbol)
 
   rule may_stay_down(sup, sibling, restart) do
-    restart_policy(sup, sibling, restart)
-    sup != "dynamic"
+    restart_policy({:mod, sup}, sibling, restart)
     leaves_down(restart)
   end
 
@@ -679,7 +675,7 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   rule runs_in_child(sup, pos, mod) do
     supervisor_child(supervisor: sup, position: pos, child_mod: branch)
-    child_subtree(sup, branch, mod)
+    child_subtree({:mod, sup}, branch, mod)
   end
 
   @doc """
@@ -858,7 +854,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   """
   relation two_restart_authorities(
              mod: module_name,
-             supervisor: symbol,
+             supervisor: module,
              child: module_name,
              via: func_id,
              handler: func_id
@@ -882,7 +878,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   """
   relation starts_and_monitors(
              mod: module_name,
-             supervisor: symbol,
+             supervisor: module,
              child: module_name,
              via: func_id
            )
@@ -964,7 +960,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   The handler starts `child` under sup with a non-temporary restart policy, so the
   supervisor also restarts it.
   """
-  relation starts_supervised_again(handler: func_id, supervisor: symbol, child: module_name)
+  relation starts_supervised_again(handler: func_id, supervisor: module, child: module_name)
 
   rule starts_supervised_again(handler, sup, child) do
     module_reach.reaches(handler, start)
@@ -975,7 +971,7 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   relation dual_restart_authority(
              mod: module_name,
-             supervisor: symbol,
+             supervisor: module,
              child: module_name,
              via: func_id,
              start_site: where,
@@ -1003,7 +999,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   The start_child call `via` reaches for this child, and the monitor it
   reaches; empty when the function is known but not the instruction.
   """
-  relation start_site_of(via: func_id, supervisor: symbol, child: module_name, site: where)
+  relation start_site_of(via: func_id, supervisor: module, child: module_name, site: where)
 
   rule start_site_of(via: via, supervisor: sup, child: child, site: {:at, id}) do
     starts_and_monitors(supervisor: sup, child: child, via: via)
@@ -1017,7 +1013,7 @@ defmodule Argus.Rules.Analyses.Coupling do
     not start_site_of_known(via, sup, child)
   end
 
-  relation start_site_of_known(via: func_id, supervisor: symbol, child: module_name)
+  relation start_site_of_known(via: func_id, supervisor: module, child: module_name)
 
   rule start_site_of_known(via, sup, child) do
     starts_and_monitors(supervisor: sup, child: child, via: via)

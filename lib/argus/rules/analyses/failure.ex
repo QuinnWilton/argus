@@ -870,7 +870,7 @@ defmodule Argus.Rules.Analyses.Failure do
     may_be_capped()
   end
 
-  relation may_be_capped(supervisor: symbol)
+  relation may_be_capped(supervisor: module)
 
   rule may_be_capped(sup) do
     task_supervisor_cap(sup, limit)
@@ -881,11 +881,11 @@ defmodule Argus.Rules.Analyses.Failure do
   A Task.Supervisor the program starts under this name. "dynamic" names
   none: the start does not name its supervisor.
   """
-  relation started_in_view(supervisor: symbol)
+  relation started_in_view(supervisor: module)
 
   rule started_in_view(sup) do
     task_supervisor_cap(supervisor: sup)
-    sup != "dynamic"
+    sup != {:dynamic_module}
   end
 
   rule unchecked_result(func: func, site: start, api: "Task.Supervisor.start_child", name: "") do

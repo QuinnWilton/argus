@@ -200,7 +200,7 @@ defmodule Argus.Rules.Base do
   relation spawn_call(
              id: instr_id,
              caller: func_id,
-             mod: symbol,
+             mod: module,
              func: symbol,
              arity: number,
              variant: symbol,

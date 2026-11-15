@@ -176,8 +176,7 @@ defmodule Argus.Rules.Stage0 do
   rule named_function({:mfa, m, n, a}), do: bif_call(mod: m, func: n, arity: a)
   # A spawn whose function the bytecode does not name names no function.
   rule named_function({:mfa, m, n, a}) do
-    spawn_call(mod: spelled, func: n, arity: a)
-    module_named(spelled, m)
+    spawn_call(mod: {:mod, m}, func: n, arity: a)
   end
 
   rule named_function(f), do: local_call(target: f)

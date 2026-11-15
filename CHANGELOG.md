@@ -104,6 +104,39 @@ which a change appeared; older names and APIs may have changed since then.
   the text it was (`Argus.Values.spelled/2`, `spelling/2`), no output
   relation changed shape and no finding or finding text moved.
 
+- **Breaking for readers of fact files and for rule modules: a fact column
+  that holds a module or `"dynamic"` is a `module` value.** `spawn_call.mod`
+  and the `supervisor` column of `dynamic_child`, `added_child`,
+  `dynamic_child_restart`, `shorthand_arg`, `shorthand_option`,
+  `task_supervisor_start` and `task_supervisor_cap` held a module's name or
+  `"dynamic"` as text, which a rule read through `spelled_module` or
+  compared with the word. Each is `{:value, :module}`: a fact file holds the
+  value's id, with `module__mod__given`, `module__via_registry__given` and
+  `module__dynamic_module__given` filled beside it, and `Argus.Facts.decode/2`
+  and every tool that reads rows answer the text it was. An extractor hands
+  the text as before. A rule matches the module or carries the value:
+
+  ```elixir
+  # before
+  dynamic_child(supervisor: spelled, child_mod: mod)
+  module_named(spelled, sup)
+  sup != "dynamic"
+
+  # after
+  dynamic_child(supervisor: {:mod, sup}, child_mod: mod)
+  sup != {:dynamic_module}
+  ```
+
+  The relations that carry a supervisor on hold the value
+  (`child_subtree.supervisor`, `restart_policy.supervisor`,
+  `dynamic_restart`, `added_restart`, `own_field`, `process_link.to_mod`
+  among those programs share), and so do two outputs,
+  `dual_restart_authority.supervisor` and
+  `own_spec_registered_as_worker.supervisor`, which a reader is handed as
+  the text they held. A Task.Supervisor named through a
+  `PartitionSupervisor` (`"via:Name"`) is `via_registry(name)`. No finding
+  or finding text moved.
+
 - **Breaking for readers of fact files and for rule modules: what a started
   process runs is a `runs` value.** `process_start.runs` held a function's ID,
   a module's name or `"dynamic"` as text. It is the union `runs ::

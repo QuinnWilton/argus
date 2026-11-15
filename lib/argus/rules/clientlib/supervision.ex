@@ -12,9 +12,10 @@ defmodule Argus.Rules.Clientlib.Supervision do
   # Maps every module in a supervisor's subtree to the direct child
   # branch it belongs to. A direct child is its own branch root.
 
-  relation child_subtree(supervisor: symbol, branch: module_name, mod: module_name)
+  relation child_subtree(supervisor: module, branch: module_name, mod: module_name)
 
-  rule child_subtree(sup, child, child), do: supervisor_child(supervisor: sup, child_mod: child)
+  rule child_subtree({:mod, sup}, child, child),
+    do: supervisor_child(supervisor: sup, child_mod: child)
 
   rule child_subtree(sup, branch, descendant) do
     child_subtree(sup, branch, intermediate)
@@ -27,7 +28,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
 
   rule child_subtree(sup, branch, descendant) do
     child_subtree(sup, branch, intermediate)
-    dynamic_child(supervisor: intermediate, child_mod: descendant)
+    dynamic_child(supervisor: {:mod, intermediate}, child_mod: descendant)
   end
 
   # So are the children a start_child adds to a supervisor with a spec of
@@ -36,7 +37,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
 
   rule child_subtree(sup, branch, descendant) do
     child_subtree(sup, branch, intermediate)
-    added_child(supervisor: intermediate, child_mod: descendant)
+    added_child(supervisor: {:mod, intermediate}, child_mod: descendant)
   end
 
   @doc """
@@ -47,9 +48,9 @@ defmodule Argus.Rules.Clientlib.Supervision do
   Task.Supervisor task restart options are not modeled. Consumers must use this
   relation rather than assuming defaults for unknown values.
   """
-  relation restart_policy(supervisor: symbol, child: module_name, restart: symbol)
+  relation restart_policy(supervisor: module, child: module_name, restart: symbol)
 
-  rule restart_policy(sup, child, restart) do
+  rule restart_policy({:mod, sup}, child, restart) do
     child_restart(supervisor: sup, child: child, restart: restart)
     known_restart(restart)
   end
@@ -86,7 +87,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
 
   rule child_restart(supervisor: sup, pos: pos, child: child, restart: restart) do
     supervisor_child(supervisor: sup, position: pos, child_mod: child, restart: "own")
-    own_restart(supervisor: sup, child: child, at: pos_text, restart: restart)
+    own_restart(supervisor: {:mod, sup}, child: child, at: pos_text, restart: restart)
     pos_text = to_string(pos)
   end
 
@@ -96,7 +97,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   Task.Supervisor task starts use API options instead and have no row here.
   """
   relation dynamic_restart(
-             supervisor: symbol,
+             supervisor: module,
              child: module_name,
              caller: func_id,
              restart: symbol
@@ -118,7 +119,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   A Supervisor.start_child's child runs under the restart its spec
   states; a shorthand's (`own`) is its module's own.
   """
-  relation added_restart(supervisor: symbol, child: module_name, caller: func_id, restart: symbol)
+  relation added_restart(supervisor: module, child: module_name, caller: func_id, restart: symbol)
 
   rule added_restart(supervisor: sup, child: child, caller: f, restart: restart) do
     added_child(supervisor: sup, child_mod: child, restart: restart, caller_func: f)
@@ -136,7 +137,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   or the function that calls start_child) gets from child's own
   child_spec/1 (own_field).
   """
-  relation own_restart(supervisor: symbol, child: module_name, at: symbol, restart: symbol),
+  relation own_restart(supervisor: module, child: module_name, at: symbol, restart: symbol),
     inline: true
 
   rule own_restart(supervisor: sup, child: child, at: at, restart: restart) do
@@ -149,7 +150,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   key. Unreadable values or arguments remain unknown.
   """
   relation own_field(
-             supervisor: symbol,
+             supervisor: module,
              child: module_name,
              at: symbol,
              field: symbol,
@@ -200,9 +201,9 @@ defmodule Argus.Rules.Clientlib.Supervision do
        ) do
     supervisor(mod: sup)
     supervisor_child(supervisor: sup, position: epos, child_mod: earlier_branch)
-    child_subtree(sup, earlier_branch, earlier)
+    child_subtree({:mod, sup}, earlier_branch, earlier)
     supervisor_child(supervisor: sup, position: lpos, child_mod: later_branch)
-    child_subtree(sup, later_branch, later)
+    child_subtree({:mod, sup}, later_branch, later)
     epos < lpos
     earlier_branch != later_branch
   end
@@ -250,13 +251,11 @@ defmodule Argus.Rules.Clientlib.Supervision do
   end
 
   rule on_demand_child(pool, child) do
-    dynamic_child(supervisor: sup, child_mod: child)
-    spelled_module(sup, pool)
+    dynamic_child(supervisor: pool, child_mod: child)
   end
 
   rule on_demand_child(pool, child) do
-    added_child(supervisor: sup, child_mod: child)
-    spelled_module(sup, pool)
+    added_child(supervisor: pool, child_mod: child)
   end
 
   relation boot_start(func: func_id, pool: module)
@@ -348,14 +347,14 @@ defmodule Argus.Rules.Clientlib.Supervision do
 
   rule ends_with(d, o) do
     supervisor(mod: d)
-    child_subtree(supervisor: d, mod: o)
+    child_subtree(supervisor: {:mod, d}, mod: o)
     o != d
   end
 
   rule ends_with(d, o) do
     supervisor(s, "one_for_all")
     supervisor_child(supervisor: s, child_mod: d)
-    child_subtree(s, b, o)
+    child_subtree({:mod, s}, b, o)
     b != d
   end
 
@@ -364,7 +363,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
     supervisor_child(supervisor: s, position: dp, child_mod: d)
     supervisor_child(supervisor: s, position: bp, child_mod: b)
     bp > dp
-    child_subtree(s, b, o)
+    child_subtree({:mod, s}, b, o)
   end
 
   @doc """

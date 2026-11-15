@@ -1851,14 +1851,14 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   completion, allowing processes to accumulate.
   """
   relation unbounded_request_child(
-             supervisor: symbol,
+             supervisor: module_name,
              child: module_name,
              via: func_id,
              kind: symbol
            )
 
   rule unbounded_request_child(supervisor: sup, child: child, via: via, kind: kind) do
-    dynamic_child(sup, child, via)
+    dynamic_child({:mod, sup}, child, via)
     uncapped_supervisor(sup)
     started_by_request(via, kind)
     not disabled_transport(sup)
@@ -1866,7 +1866,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   relation unbounded_children_from_request(
-             supervisor: symbol,
+             supervisor: module_name,
              child: module_name,
              via: func_id,
              kind: symbol
@@ -1886,16 +1886,15 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   by points-to here; inline or external supervisors without visible options are
   treated as uncapped, a known limitation.
   """
-  relation uncapped_supervisor(supervisor: symbol)
+  relation uncapped_supervisor(supervisor: module_name)
 
   rule uncapped_supervisor(sup) do
-    dynamic_child(supervisor: sup)
-    sup != "dynamic"
+    dynamic_child(supervisor: {:mod, sup})
     not supervisor_max_children(supervisor: sup)
-    not capped_task_supervisor(sup)
+    not capped_task_supervisor({:mod, sup})
   end
 
-  relation capped_task_supervisor(supervisor: symbol)
+  relation capped_task_supervisor(supervisor: module)
 
   rule capped_task_supervisor(sup) do
     task_supervisor_cap(sup, limit)

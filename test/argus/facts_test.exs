@@ -66,6 +66,22 @@ defmodule Argus.FactsTest do
       end
     end
 
+    test "a module is its text whether the rows hold the text or the value's id" do
+      # The emitter's rows, which the in-process passes decode, hold what
+      # it wrote; a fact file holds ids.
+      row = ["M:f/0#3", "M:f/0", "Demo.Worker", "init", "1", "spawn", ":erlang.spawn/3", "mfa"]
+
+      handed = %{
+        spawn_call: [row ++ ["-1", "2"], List.replace_at(row, 2, "dynamic") ++ ["-1", "2"]]
+      }
+
+      written = Argus.Values.encode(handed, Argus.Values.declared())
+
+      refute written.spawn_call == handed.spawn_call
+      assert [%{mod: "Demo.Worker"}, %{mod: "dynamic"}] = Facts.decode(handed).spawn_call
+      assert Facts.decode(written).spawn_call == Facts.decode(handed).spawn_call
+    end
+
     test "unknown relations pass through undecoded" do
       raw = %{custom_relation: [["a", "b"]]}
       assert Facts.decode(raw) == %{custom_relation: [["a", "b"]]}

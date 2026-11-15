@@ -102,11 +102,17 @@ A module's name, in `mod(name)`, in `via_registry(registry)`, in
 `runs_module(mod)` and in a function's `mfa(mod, name, arity)`, is the sealed
 subtype `module_name` (`Argus.Schema.sealed/0`; `docs/design/rule-style.md`,
 "Types"). A fact column that holds names and nothing else is declared
-`:module_name` and is text in a fact file as before; a column that holds a
-name or `"dynamic"` is text to the rules too, and a rule cannot wrap it as a
-module: it reads `spelled_module`, which answers `dynamic_module()` for the
-word. So no rule makes a module spelled `dynamic`, and the compiler is what
-says so.
+`:module_name` and is text in a fact file as before. A fact column that
+holds a name or `"dynamic"` is a `module` (`{:value, :module}`:
+`spawn_call.mod`, the `supervisor` of `dynamic_child`, `added_child`,
+`dynamic_child_restart`, `shorthand_arg`, `shorthand_option`,
+`task_supervisor_start` and `task_supervisor_cap`): the producer writes the
+text it always wrote, which is read as the value where its rows are taken, so
+`"dynamic"` is `dynamic_module()` and a rule that wants the name matches
+`mod(name)`. A generic text (an argument's atom) is text to the rules, and a
+rule cannot wrap it as a module: it reads `module_named`, or
+`spelled_module`, which answers `dynamic_module()` for the word. So no rule
+makes a module spelled `dynamic`, and the compiler is what says so.
 
 Host code holds a module as the text it always wrote, as it holds a
 function as its ID, and the two meet in the same places:
@@ -353,10 +359,12 @@ builds a value, decide its text. So:
 
 ## What is not reached yet
 
-- **The base producer's rows hold functions and no other value.** `:base`
+- **The base producer's rows hold functions and one other value.** `:base`
   (the emitter and its derivations) writes a function in most of its
-  relations; `Argus.Extractors.TermFlow` and `Argus.Extractors.Supervision`
-  are the shipped producers that hand values of the other types.
+  relations and a `module` in `spawn_call`, both as the text host code holds
+  them; `Argus.Extractors.TermFlow`, `Argus.Extractors.Supervision` and
+  `Argus.Extractors.Dependence` are the shipped producers that hand values
+  of the other types.
 - **A relation the values stage publishes holds none.** One shipped stage hands
   a value on, so the check of two stages' rows runs only for a session's own.
 - **Lists and records in a fact relation's type** cannot be declared: a type of

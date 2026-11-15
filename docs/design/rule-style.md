@@ -375,20 +375,25 @@ made_by: [module_named]`. It is the field of a function's module, of
 `mod(name)`, `via_registry(registry)` and `runs_module(mod)`, and the type of
 every fact column that holds a module's name and nothing else
 (`function_def.mod`, `remote_call.mod`, `supervisor_child.supervisor`). A
-column that holds a name beside the word for none (`dynamic_child.supervisor`,
-`spawn_call.mod`: a name or `"dynamic"`) is a `symbol`, and a generic text is
-one too (an argument's atom, a registered name). So the checker refuses the
-wrap that would make a module spelled `dynamic`:
+fact column that holds a module or the word for none
+(`dynamic_child.supervisor`, `spawn_call.mod`: a name or `"dynamic"`) is a
+`module`, which a rule matches for the name or carries on whole. A generic
+text is a `symbol` (an argument's atom, a registered name, a module beside a
+file's path), and the checker refuses the wrap that would make a module of
+whatever it holds:
 
 ```elixir
-# does not compile (H028): `sup` is a `symbol`
-rule on_demand_child({:mod, sup}, child), do: dynamic_child(supervisor: sup, child_mod: child)
+# does not compile (H028): `t` is a `symbol`
+rule named_target_arg(i, p, {:mod, t}), do: arg_term(id: i, pos: p, kind: "atom", value: t)
 
-# the word is read for what it means
-rule on_demand_child(pool, child) do
-  dynamic_child(supervisor: sup, child_mod: child)
-  spelled_module(sup, pool)
+# the text is read for what it means
+rule named_target_arg(i, p, {:mod, name}) do
+  arg_term(id: i, pos: p, kind: "atom", value: t)
+  module_named(t, name)
 end
+
+# a column that holds a module or none is matched
+rule starts_under(mod, sup), do: dynamic_child(supervisor: {:mod, sup}, child_mod: mod)
 ```
 
 Sealed means no rule reads text as a name by saying so: `as(text,

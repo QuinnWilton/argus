@@ -406,8 +406,7 @@ defmodule Argus.Rules.Analyses.Startup do
   relation starts_under(mod: module_name, supervisor: module_name)
 
   rule starts_under(mod, sup) do
-    dynamic_child(supervisor: spelled, child_mod: mod)
-    module_named(spelled, sup)
+    dynamic_child(supervisor: {:mod, sup}, child_mod: mod)
   end
 
   @doc """
@@ -698,10 +697,10 @@ defmodule Argus.Rules.Analyses.Startup do
   The process runs a bare spawn of init/1
   (`:proc_lib.spawn_link(M, :init, [args])`): no starter waits on it.
   """
-  relation started_by_bare_spawn(mod: symbol)
+  relation started_by_bare_spawn(mod: module_name)
 
   rule started_by_bare_spawn(m) do
-    spawn_call(mod: m, func: "init", arity: 1, variant: v)
+    spawn_call(mod: {:mod, m}, func: "init", arity: 1, variant: v)
     (v = "spawn") or (v = "spawn_link") or (v = "spawn_monitor")
   end
 
