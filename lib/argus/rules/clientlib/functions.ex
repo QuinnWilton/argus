@@ -46,6 +46,24 @@ defmodule Argus.Rules.Clientlib.Functions do
   end
 
   @doc """
+  The module a text spells, where a column of text holds one: `dynamic` is
+  none, and any other text a module's name. A rule takes no text apart, so a
+  text that spells a registry (`via:Registry`) is a name here, and
+  `resolved_target` holds it to be none by its spelling.
+  """
+  relation spelled_module(text: symbol, mod: module), inline: true
+
+  rule spelled_module(text, m) do
+    text = "dynamic"
+    m = {:dynamic_module}
+  end
+
+  rule spelled_module(text, m) do
+    text != "dynamic"
+    m = {:mod, text}
+  end
+
+  @doc """
   The module a started server runs, as a call's target names one: the callback
   module the start names, or none where it names none. A start that runs a
   function (a spawn) has no row.

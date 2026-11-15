@@ -201,22 +201,22 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   A gen_event call with the event manager it names: any atom its first
   argument holds, `dynamic` when it holds none.
   """
-  relation event_call(func: func_id, relation: symbol, manager: symbol)
+  relation event_call(func: func_id, relation: symbol, manager: module)
 
-  rule event_call(f, r, manager) do
+  rule event_call(f, r, {:mod, manager}) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     event_call_api(mod: m, name: n, arity: a, relation: r)
     arg_term(id: i, pos: 0, kind: "atom", value: manager)
   end
 
-  rule event_call(f, r, "dynamic") do
+  rule event_call(f, r, {:dynamic_module}) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     event_call_api(mod: m, name: n, arity: a, relation: r)
     not arg_term(id: i, pos: 0, kind: "atom")
   end
 
-  rule sync_call(f, {:mod, t}), do: event_call(f, "sync_call", t)
-  rule async_cast(f, {:mod, t}), do: event_call(f, "async_cast", t)
+  rule sync_call(f, t), do: event_call(f, "sync_call", t)
+  rule async_cast(f, t), do: event_call(f, "async_cast", t)
 
   rule supervisor_call(id: i, func: f, api: m, operation: n, target: t) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
@@ -776,7 +776,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
        do: async_cast_site(_, f, {:dynamic_module})
 
   rule call_imprecision(category: "genserver_callee", func: f, relation: r, reason: "dynamic"),
-    do: event_call(f, r, "dynamic")
+    do: event_call(f, r, {:dynamic_module})
 
   rule call_imprecision(
          category: "supervisor_target",

@@ -233,8 +233,15 @@ defmodule Argus.Rules.Clientlib.Supervision do
     supervisor_child(supervisor: pool, child_mod: child)
   end
 
-  rule on_demand_child({:mod, pool}, child), do: dynamic_child(supervisor: pool, child_mod: child)
-  rule on_demand_child({:mod, pool}, child), do: added_child(supervisor: pool, child_mod: child)
+  rule on_demand_child(pool, child) do
+    dynamic_child(supervisor: sup, child_mod: child)
+    spelled_module(sup, pool)
+  end
+
+  rule on_demand_child(pool, child) do
+    added_child(supervisor: sup, child_mod: child)
+    spelled_module(sup, pool)
+  end
 
   relation boot_start(func: func_id, pool: module)
 

@@ -42,22 +42,23 @@ defmodule Argus.Rules.Clientlib.Calls do
   `func` spells the literal `target` at the call `site` into a wrapper's
   target parameter: a call ("call") or cast ("cast") of its own.
   """
-  relation named_target_site(func: func_id, site: instr_id, kind: symbol, target: symbol)
+  relation named_target_site(func: func_id, site: instr_id, kind: symbol, target: module)
 
   rule named_target_site(func: f, site: id, kind: kind, target: t) do
     wrapper_target_param(w, k, kind)
-    param_origin(func: w, pos: k, caller: f, site: id, value: t)
+    param_origin(func: w, pos: k, caller: f, site: id, value: spelled)
+    spelled_module(spelled, t)
   end
 
-  relation named_target(func: func_id, kind: symbol, target: symbol)
+  relation named_target(func: func_id, kind: symbol, target: module)
 
   rule named_target(f, kind, t), do: named_target_site(func: f, kind: kind, target: t)
 
   # Resolved when stage inputs are computed (Herbrand M5).
-  rule sync_call(f, {:mod, t}), extends_input: true, do: named_target(f, "call", t)
+  rule sync_call(f, t), extends_input: true, do: named_target(f, "call", t)
 
   # Resolved when stage inputs are computed (Herbrand M5).
-  rule async_cast(f, {:mod, t}), extends_input: true, do: named_target(f, "cast", t)
+  rule async_cast(f, t), extends_input: true, do: named_target(f, "cast", t)
 
   @doc """
   Client APIs
@@ -210,9 +211,9 @@ defmodule Argus.Rules.Clientlib.Calls do
     server_process(p, m)
   end
 
-  rule sync_site(f, {:mod, m}, id) do
+  rule sync_site(f, m, id) do
     named_target_site(func: f, site: id, kind: "call", target: m)
-    resolved_target({:mod, m})
+    resolved_target(m)
   end
 
   @doc """
@@ -251,6 +252,12 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule unresolved_target(t), do: (t = {:dynamic_module}) or (t = {:mod, ":dynamic"})
   rule unresolved_target(t), do: t = {:via_registry, _}
 
+  # A registry's name that came as text (`spelled_module`).
+  rule unresolved_target(t) do
+    t = {:mod, m}
+    match("via:.*", m)
+  end
+
   @doc """
   A target that names a server module: every target `unresolved_target`
   does not hold. A rule that goes on to read the target as a module asks
@@ -261,6 +268,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule resolved_target(t) do
     t = {:mod, m}
     m != ":dynamic"
+    not match("via:.*", m)
   end
 
   @doc """
@@ -469,17 +477,17 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   # Use an empty site when facts identify the call but no local instruction or
   # literal-target wrapper anchors it.
-  rule sync_request_at(func: f, site: {:nowhere}, mod: {:mod, m}, tag: "any") do
-    sync_call(f, {:mod, m})
-    resolved_target({:mod, m})
-    not sync_call_site(caller_func: f, callee_mod: {:mod, m})
+  rule sync_request_at(func: f, site: {:nowhere}, mod: m, tag: "any") do
+    sync_call(f, m)
+    resolved_target(m)
+    not sync_call_site(caller_func: f, callee_mod: m)
     not named_target_site(func: f, kind: "call", target: m)
   end
 
   # A literal target handed to a wrapper: at the call into it.
-  rule sync_request_at(func: f, site: {:at, id}, mod: {:mod, m}, tag: "any") do
+  rule sync_request_at(func: f, site: {:at, id}, mod: m, tag: "any") do
     named_target_site(func: f, site: id, kind: "call", target: m)
-    resolved_target({:mod, m})
+    resolved_target(m)
   end
 
   # A points-to-resolved call carries its message tag, or "any" when no sync_call_site
@@ -526,17 +534,17 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   # Use an empty site for casts with no local instruction or literal-target wrapper, such
   # as gen_event notifications.
-  rule async_request_at(func: f, site: {:nowhere}, mod: {:mod, m}, tag: "any") do
-    async_cast(f, {:mod, m})
-    resolved_target({:mod, m})
-    not async_cast_site(caller_func: f, callee_mod: {:mod, m})
+  rule async_request_at(func: f, site: {:nowhere}, mod: m, tag: "any") do
+    async_cast(f, m)
+    resolved_target(m)
+    not async_cast_site(caller_func: f, callee_mod: m)
     not named_target_site(func: f, kind: "cast", target: m)
   end
 
   # A literal target handed to a wrapper: at the call into it.
-  rule async_request_at(func: f, site: {:at, id}, mod: {:mod, m}, tag: "any") do
+  rule async_request_at(func: f, site: {:at, id}, mod: m, tag: "any") do
     named_target_site(func: f, site: id, kind: "cast", target: m)
-    resolved_target({:mod, m})
+    resolved_target(m)
   end
 
   # A cast points-to resolves: tagged as its site's message is, or "any"

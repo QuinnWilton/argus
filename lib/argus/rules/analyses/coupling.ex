@@ -168,7 +168,11 @@ defmodule Argus.Rules.Analyses.Coupling do
   """
   relation links_to(from: symbol, to: module)
 
-  rule links_to(from, {:mod, to}), do: process_link(from, to)
+  rule links_to(from, to) do
+    process_link(from, spelled)
+    spelled_module(spelled, to)
+  end
+
   rule links_to(sup, {:mod, child}), do: supervisor_child(supervisor: sup, child_mod: child)
 
   rule links_to(from, to) do
