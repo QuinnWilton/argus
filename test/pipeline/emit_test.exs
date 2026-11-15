@@ -942,7 +942,13 @@ defmodule Argus.Pipeline.EmitTest do
          [{:label, 1}, {:func_info, {:atom, module}, {:atom, :step}, 7}, {:label, 2}] ++
            body ++ [:return]}
 
-      {micros, facts} = :timer.tc(fn -> Emit.emit_module(module, [], [function]) end)
+      # In a process of its own: `Argus.Instr.Reaching` keeps a function's
+      # solution with the list it was asked with, in the process that
+      # asked, and a second run here would compare its equal list with
+      # the first's at every query, which is the quadratic work again
+      # and none of the emitter's.
+      task = Task.async(fn -> :timer.tc(fn -> Emit.emit_module(module, [], [function]) end) end)
+      {micros, facts} = Task.await(task, :infinity)
       assert length(facts.local_call) == calls
       micros
     end
