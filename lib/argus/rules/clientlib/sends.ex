@@ -10,7 +10,7 @@ defmodule Argus.Rules.Clientlib.Sends do
   The send may reach proc through its direct target or a parameter supplied by a caller
   (process_call).
   """
-  relation send_target(id: instr_id, func: func_id, message: symbol, process: symbol)
+  relation send_target(id: instr_id, func: func_id, message: symbol, process: object)
 
   rule send_target(id: id, func: f, message: m, process: p) do
     process_send_var(id: id, func: f, message: m)

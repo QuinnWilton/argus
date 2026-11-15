@@ -2242,7 +2242,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The send at `send`, one of whose approximated targets is an instance of `base`, may
   reach a process that is not one.
   """
-  relation sends_beyond(send: instr_id, base: symbol)
+  relation sends_beyond(send: instr_id, base: object)
 
   rule sends_beyond(send, b) do
     send_target(id: send, process: p)

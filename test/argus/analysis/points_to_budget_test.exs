@@ -53,6 +53,9 @@ defmodule Argus.Analysis.PointsToBudgetTest do
     for file <- inputs, do: File.write!(Path.join(dir, file), "")
 
     merge = "M:merge/1"
+    # A term is named as extraction names one: by the instruction that
+    # builds it.
+    term = fn i -> "M:c#{i}/0#0" end
 
     # The term-flow rows hold a source, written as extraction writes it:
     # the value's id in the column, its row in the constructor's given
@@ -60,10 +63,10 @@ defmodule Argus.Analysis.PointsToBudgetTest do
     Facts.write!(dir, %{
       process_start: [["s0", "M:start/0", @proc, "spawn", "M:loop/0"]],
       process_register_var: [["r0", "M:start/0", "reg", {:process, @proc}]],
-      term_allocation: for(i <- 1..callers, do: ["M:c#{i}/0", "o#{i}", "tuple", "", "1"]),
-      field_store: for(i <- 1..callers, do: ["M:c#{i}/0", "o#{i}", "{0}", {:name, "reg"}]),
+      term_allocation: for(i <- 1..callers, do: ["M:c#{i}/0", term.(i), "tuple", "", "1"]),
+      field_store: for(i <- 1..callers, do: ["M:c#{i}/0", term.(i), "{0}", {:name, "reg"}]),
       call_arg_var:
-        for(i <- 1..callers, do: ["a#{i}", "M:c#{i}/0", merge, "0", "call", {:term, "o#{i}"}]) ++
+        for(i <- 1..callers, do: ["a#{i}", "M:c#{i}/0", merge, "0", "call", {:term, term.(i)}]) ++
           for(j <- 1..helpers, do: ["b#{j}", merge, "M:h#{j}/1", "0", "call", {:param, "0"}]),
       field_load: [[merge, "l0", "{0}", {:param, "0"}]],
       process_call_var: [["k0", merge, "call", {:load, "l0"}]]
@@ -111,7 +114,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
         dir,
         every_stage_program(fn text ->
           text
-          |> String.replace("100000", "#{@budget}")
+          |> String.replace("100000)", "#{@budget})")
           |> String.replace("n > 1000,", "n > 20,")
         end)
       )
@@ -130,7 +133,10 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   # Every stage held to a budget every program here outgrows but the
   # field-insensitive one, whose var_points_to and field_points_to hold
   # no object.
-  defp tiny_budget(text), do: String.replace(text, "100000", "10")
+  # The budget with the parenthesis that closes it: the limit on the
+  # stage's objects is a larger number that begins with its digits, and
+  # stays as it is.
+  defp tiny_budget(text), do: String.replace(text, "100000)", "10)")
 
   # The full stage says it outgrew its budget, whatever it found; the
   # selective one (which holds the same rule) runs as it would.
@@ -157,12 +163,18 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   defp rows(dir, relation) do
     read = &(dir |> Path.join(&1 <> ".facts") |> File.read!() |> Argus.Tsv.decode())
 
-    # A function's column holds the id of the function in a fact file:
-    # read back here as the function's ID, from the given rows.
-    functions =
-      Map.new(read.("func_id__mfa__given"), fn [id, mod, name, arity] ->
-        {id, Argus.Values.function_id({:mfa, mod, name, String.to_integer(arity)})}
-      end)
+    # A function's column and an object's hold the value's id in a fact
+    # file: read back here as host code holds each (the function's ID,
+    # the object's name), from the given rows.
+    declared = Argus.Values.declared()
+
+    given =
+      for %{name: name} <- Argus.Values.given(declared.types),
+          File.exists?(Path.join(dir, "#{name}.facts")),
+          into: %{},
+          do: {name, read.(Atom.to_string(name))}
+
+    tables = Argus.Values.tables(given, declared)
 
     {:ok, columns} =
       with :error <- Argus.Schema.columns(String.to_atom(relation)),
@@ -170,8 +182,12 @@ defmodule Argus.Analysis.PointsToBudgetTest do
 
     rows =
       for row <- read.(relation) do
-        for {cell, {_name, kind}} <- Enum.zip(row, columns),
-            do: if(kind == :func_id, do: Map.fetch!(functions, cell), else: cell)
+        for {cell, {_name, kind}} <- Enum.zip(row, columns) do
+          case Argus.Values.type_of(kind) do
+            nil -> cell
+            type -> Argus.Values.value(cell, type, tables)
+          end
+        end
       end
 
     Enum.sort(rows)

@@ -148,7 +148,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   `p` is started by a function on `mod`'s server stack and kept there
   (private_process): not a pid any caller handed the server.
   """
-  relation born_on_server(mod: symbol, process: symbol)
+  relation born_on_server(mod: symbol, process: object)
 
   rule born_on_server(mod, p) do
     private_process(process: p, func: g)

@@ -20,12 +20,12 @@ defmodule Argus.Rules.HubReplyTest do
 
     include Argus.Rules.PointsToSelective
 
-    relation given_call(id: instr_id, func: func_id, process: symbol, mod: module_name),
+    relation given_call(id: instr_id, func: func_id, process: object, mod: module_name),
       mode: :mutable
 
     input given_call
 
-    relation given_return(func: func_id, tag: symbol, field: symbol, object: symbol),
+    relation given_return(func: func_id, tag: symbol, field: symbol, object: object),
       mode: :mutable
 
     input given_return
@@ -47,7 +47,7 @@ defmodule Argus.Rules.HubReplyTest do
       given_return(func: h, tag: "deep", object: x)
     end
 
-    relation reply_holds(func: func_id, call: symbol, reach: symbol, object: symbol)
+    relation reply_holds(func: func_id, call: symbol, reach: symbol, object: object)
 
     rule reply_holds(func: f, call: id, reach: t, object: x) do
       field_insensitive_points_to(func: f, source: {:reply, id}, reach: {t, _}, object: x)
@@ -67,17 +67,17 @@ defmodule Argus.Rules.HubReplyTest do
           def_row("Odd", "handle_call", 2)
         ],
         "given_call" => [
-          [id: "C:ask/0#1", func: "C:ask/0", process: "server Srv", mod: "Srv"],
-          [id: "C:ask/0#2", func: "C:ask/0", process: "server Odd", mod: "Odd"]
+          [id: "C:ask/0#1", func: "C:ask/0", process: {:started, "server", "Srv"}, mod: "Srv"],
+          [id: "C:ask/0#2", func: "C:ask/0", process: {:started, "server", "Odd"}, mod: "Odd"]
         ],
         "given_return" => [
-          [func: "Srv:handle_call/3", tag: "under", field: "{1}", object: "payload"],
-          [func: "Srv:handle_call/3", tag: "below", field: "{1}", object: "inside"],
-          [func: "Srv:handle_call/3", tag: "deep", field: "", object: "somewhere"],
+          [func: "Srv:handle_call/3", tag: "under", field: "{1}", object: {:alloc, "payload"}],
+          [func: "Srv:handle_call/3", tag: "below", field: "{1}", object: {:alloc, "inside"}],
+          [func: "Srv:handle_call/3", tag: "deep", field: "", object: {:alloc, "somewhere"}],
           # Under the reply tuple's other fields: not what the caller is answered.
-          [func: "Srv:handle_call/3", tag: "under", field: "{2}", object: "state"],
+          [func: "Srv:handle_call/3", tag: "under", field: "{2}", object: {:alloc, "state"}],
           # A function of the handler's name and another arity is no callback.
-          [func: "Odd:handle_call/2", tag: "under", field: "{1}", object: "never"]
+          [func: "Odd:handle_call/2", tag: "under", field: "{1}", object: {:alloc, "never"}]
         ]
       })
 

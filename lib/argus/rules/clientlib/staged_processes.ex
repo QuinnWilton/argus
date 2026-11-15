@@ -36,12 +36,12 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   end
 
   @doc "`func` calls, casts or sends to `proc`, itself or through a helper."
-  relation call_target(func: func_id, api_kind: symbol, process: symbol)
+  relation call_target(func: func_id, api_kind: symbol, process: object)
 
   rule call_target(f, kind, p), do: process_call(func: f, api_kind: kind, process: p)
 
   @doc "The module whose code starts a process."
-  relation started_by_module(process: symbol, mod: module_name)
+  relation started_by_module(process: object, mod: module_name)
 
   rule started_by_module(p, m) do
     process_start(func: f, process: p)

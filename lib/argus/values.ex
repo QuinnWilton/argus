@@ -55,6 +55,21 @@ defmodule Argus.Values do
   `runs_module(mod)` or `runs_dynamic()` of the type `runs`. Text that
   spells a function's ID is the function.
 
+  ## An object
+
+  An abstract object of the points-to stage (the type `object`) is the
+  fourth. Host code holds one as the name it always had: an extractor
+  writes `"Demo:run/1#3"` for a term built at an instruction,
+  `"Demo:run/1#3/0.1"` for a part of what a call builds, `"server
+  Demo:run/1#3"` for a process and `"table Demo:run/1#3"` for a table,
+  and a reader of rows is given those and the names the rules' own
+  objects always had (`"start Demo:run/1#3"`, `"child Demo.Sup#0"`).
+  `spelled/2` reads only what an extractor writes: an object a rule
+  builds from a call and another object is handed as its value
+  (`{:built, call, object}`), since an instruction's ID may hold a space
+  and its name cannot be told apart again. `spelling/2` writes every
+  one.
+
   ## Ids and given rows
 
   A program lowered for FlowLog holds a value as a 64-bit id computed
@@ -135,9 +150,14 @@ defmodule Argus.Values do
   # The type a function is a value of.
   @function :func_id
 
-  # The types host code holds as text (see the moduledoc, "A function"
-  # and "A module").
-  @spelled [:func_id, :module, :runs]
+  # The types host code holds as text (see the moduledoc, "A function",
+  # "A module" and "An object").
+  @spelled [:func_id, :module, :runs, :object]
+
+  # The kinds of start an extractor names a process by
+  # (`process_start.kind`): the words a started process's name begins
+  # with.
+  @start_kinds ["spawn", "server", "agent"]
 
   @doc "The ids a run computes when nothing says otherwise: no salt, every bit."
   @spec default_ids() :: ids()
@@ -280,7 +300,13 @@ defmodule Argus.Values do
 
   @doc """
   The value of a type host code holds as text, from the text: a
-  function from its ID (`function/1`), a module from its spelling.
+  function from its ID (`function/1`), a module from its spelling, an
+  object from the name an extractor gives it.
+
+  An object's name is read strictly. Raises `ArgumentError` for text
+  that is none an extractor writes: the names the rules' own objects
+  are spelled with (`"start Demo:run/1#3"`) are not read back, and such
+  an object is handed as its value.
 
       iex> Argus.Values.spelled(:module, "Demo.Server")
       {:mod, "Demo.Server"}
@@ -296,8 +322,20 @@ defmodule Argus.Values do
 
       iex> Argus.Values.spelled(:runs, "Demo.Server")
       {:runs_module, "Demo.Server"}
+
+      iex> Argus.Values.spelled(:object, "Demo:run/1#3")
+      {:alloc, "Demo:run/1#3"}
+
+      iex> Argus.Values.spelled(:object, "Demo:run/1#3/0.pair(Demo:run/1#2)")
+      {:part, "Demo:run/1#3", "0.pair(Demo:run/1#2)"}
+
+      iex> Argus.Values.spelled(:object, "server Demo:run/1#3")
+      {:started, "server", "Demo:run/1#3"}
+
+      iex> Argus.Values.spelled(:object, "table Demo:run/1#3")
+      {:ets, "Demo:run/1#3"}
   """
-  @spec spelled(:func_id | :module | :runs, String.t()) :: tuple()
+  @spec spelled(:func_id | :module | :runs | :object, String.t()) :: tuple()
   def spelled(:func_id, id), do: function(id)
   def spelled(:runs, "dynamic"), do: {:runs_dynamic}
 
@@ -308,6 +346,69 @@ defmodule Argus.Values do
   def spelled(:module, "via:" <> registry), do: {:via_registry, registry}
   def spelled(:module, name) when is_binary(name), do: {:mod, name}
 
+  def spelled(:object, text) when is_binary(text) do
+    value =
+      with nil <- prefixed_object(text),
+           nil <- site_object(text) do
+        raise ArgumentError, no_object(text)
+      end
+
+    # Two texts under one value would be one object to the rules.
+    if spelling(:object, value) == text, do: value, else: raise(ArgumentError, no_object(text))
+  end
+
+  # A table's name, or a started process's: a word of a closed set, a
+  # space and the instruction. No instruction's ID begins with one of
+  # the words and a space (a module is spelled as `inspect/1` spells it).
+  defp prefixed_object("table " <> site), do: if(site?(site), do: {:ets, site})
+
+  defp prefixed_object(text) do
+    case :binary.split(text, " ") do
+      [kind, site] when kind in @start_kinds -> if site?(site), do: {:started, kind, site}
+      _other -> nil
+    end
+  end
+
+  # A term's name: the instruction that built it, and for a part of what
+  # a call builds, a slash and its path inside the result. A path's
+  # steps may name other terms, so the instruction is the shortest
+  # beginning of the text that is one and that a slash follows.
+  defp site_object(text) do
+    if site?(text), do: {:alloc, text}, else: part_object(text, 0)
+  end
+
+  defp part_object(text, from) do
+    case :binary.match(text, "/", scope: {from, byte_size(text) - from}) do
+      {at, 1} ->
+        site = binary_part(text, 0, at)
+        path = binary_part(text, at + 1, byte_size(text) - at - 1)
+
+        if path != "" and site?(site),
+          do: {:part, site, path},
+          else: part_object(text, at + 1)
+
+      :nomatch ->
+        nil
+    end
+  end
+
+  # An instruction's ID, its module as `inspect/1` spells one: with a
+  # space only inside quotes. So a name the rules spell with a word and
+  # a space ahead of an ID (`"start Demo:run/1#3"`) is no ID of a module
+  # `start Demo`.
+  defp site?(text) do
+    case Argus.InstrId.parse(text) do
+      {:ok, %Argus.InstrId{module: ":\"" <> _quoted}} -> true
+      {:ok, %Argus.InstrId{module: module}} -> not String.contains?(module, " ")
+      :error -> false
+    end
+  end
+
+  defp no_object(text) do
+    "#{inspect(text)} is no object's name as an extractor writes one (an instruction's ID, " <>
+      "one and a path, `<kind> <id>` for a process or `table <id>`)"
+  end
+
   @doc """
   The text host code holds a value of such a type as: `spelled/2`'s
   inverse.
@@ -317,8 +418,18 @@ defmodule Argus.Values do
 
       iex> Argus.Values.spelling(:func_id, {:mfa, "Demo", "run", 1})
       "Demo:run/1"
+
+  An object is spelled whoever made it, a rule's own as the rules
+  always named it. An object or a function inside one is the text it
+  is held as.
+
+      iex> Argus.Values.spelling(:object, {:built, "Demo:run/1#3", "Demo:new/0#1"})
+      "built Demo:run/1#3 Demo:new/0#1"
+
+      iex> Argus.Values.spelling(:object, {:child, "Demo.Sup", 0})
+      "child Demo.Sup#0"
   """
-  @spec spelling(:func_id | :module | :runs, tuple()) :: String.t()
+  @spec spelling(:func_id | :module | :runs | :object, tuple()) :: String.t()
   def spelling(:func_id, value), do: function_id(value)
   def spelling(:runs, {:runs_dynamic}), do: "dynamic"
   def spelling(:runs, {:runs_module, mod}) when is_binary(mod), do: mod
@@ -330,6 +441,36 @@ defmodule Argus.Values do
     do: "via:" <> registry
 
   def spelling(:module, {:mod, name}) when is_binary(name), do: name
+
+  def spelling(:object, {:alloc, site}) when is_binary(site), do: site
+
+  def spelling(:object, {:part, site, path}) when is_binary(site) and is_binary(path),
+    do: site <> "/" <> path
+
+  def spelling(:object, {:started, kind, site}) when is_binary(kind) and is_binary(site),
+    do: kind <> " " <> site
+
+  def spelling(:object, {:ets, site}) when is_binary(site), do: "table " <> site
+  def spelling(:object, {:pair, map}), do: "pair " <> object_text(map)
+  def spelling(:object, {:kept, call}) when is_binary(call), do: "start " <> call
+  def spelling(:object, {:kept_result, call}) when is_binary(call), do: "result " <> call
+
+  def spelling(:object, {:built, call, term}) when is_binary(call),
+    do: "built " <> call <> " " <> object_text(term)
+
+  def spelling(:object, {:outside, callee}), do: "outside " <> function_text(callee)
+
+  def spelling(:object, {:child, supervisor, pos})
+      when is_binary(supervisor) and is_integer(pos),
+      do: "child " <> supervisor <> "#" <> Integer.to_string(pos)
+
+  # An object or a function inside an object: the text it is read back
+  # as (`value/3`), or the value a caller wrote out whole.
+  defp object_text(text) when is_binary(text), do: text
+  defp object_text(value) when is_tuple(value), do: spelling(:object, value)
+
+  defp function_text(id) when is_binary(id), do: id
+  defp function_text(value) when is_tuple(value), do: function_id(value)
 
   # Whether text is a function's ID, spelled as `function_id/1` spells it.
   defp function?(text) do

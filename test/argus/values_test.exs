@@ -99,7 +99,7 @@ defmodule Argus.ValuesTest do
     # A program is given the constructors of the types its inputs hold:
     # the extractor's two for one that reads the extractor's relations,
     # the schema's `source` for one that reads a relation with a column
-    # of it.
+    # of it, with the `object` a source may hold.
     theirs = given(boundary([]))
     {:ok, returned} = Herbrand.FlowLog.prepare(Herbrand.Link.link!(Returned))
     sources = given(returned.boundary)
@@ -115,11 +115,11 @@ defmodule Argus.ValuesTest do
     assert map_size(extractors) == 4 + map_size(function)
 
     assert sources ==
-             given(Enum.filter(Argus.Schema.types(), &(&1.name in [:source, :func_id])))
+             given(Enum.filter(Argus.Schema.types(), &(&1.name in [:source, :func_id, :object])))
 
     assert Enum.all?(
              Map.keys(sources),
-             &match?({type, _constructor} when type in ["source", "func_id"], &1)
+             &match?({type, _constructor} when type in ["source", "func_id", "object"], &1)
            )
 
     # What a run with the extractor declares is the extractor's with the schema's.
@@ -221,6 +221,130 @@ defmodule Argus.ValuesTest do
     # The value itself is accepted where a producer hands one.
     assert Values.encode(%{asks: [["d", {:dynamic_module}]]}, declared).asks ==
              Values.encode(%{asks: [["d", "dynamic"]]}, declared).asks
+  end
+
+  test "an object is handed as the name an extractor writes, and read back as it" do
+    types = Map.new(Argus.Schema.types(), &{&1.name, &1})
+
+    declared = %{
+      types: types,
+      columns: %{
+        holds: [site: :symbol, object: {:value, :object}],
+        comes: [site: :symbol, source: {:value, :source}]
+      }
+    }
+
+    facts = %{
+      holds: [
+        ["a", "Demo:run/1#3"],
+        ["b", "Demo:run/1#3/0.pair(Demo:run/1#2).1"],
+        ["c", "server Demo:run/1#3"],
+        ["d", "table Demo:run/1#3"],
+        ["e", "Demo:run/1#3"]
+      ],
+      comes: [
+        ["a", {:term, "Demo:run/1#3"}],
+        ["b", {:process, "agent Demo:run/1#9"}],
+        ["c", {:table, "table Demo:run/1#3"}],
+        ["d", {:param, "0"}]
+      ]
+    }
+
+    encoded = Values.encode(facts, declared)
+
+    # A fact file holds ids, the same for the same object, and each
+    # constructor's rows beside them: a term by its instruction, a part
+    # of a call's result by the instruction and its path, a process by
+    # its kind, a table.
+    ids = for [_site, id] <- encoded.holds, do: id
+    assert Enum.all?(ids, &(&1 =~ ~r/^[0-9]+$/))
+    assert length(Enum.uniq(ids)) == 4
+    assert Enum.at(ids, 0) == Enum.at(ids, 4)
+
+    assert [[term, "Demo:run/1#3"]] = encoded.object__alloc__given
+    assert term == Enum.at(ids, 0)
+
+    assert [[_, "Demo:run/1#3", "0.pair(Demo:run/1#2).1"]] = encoded.object__part__given
+
+    assert encoded.object__started__given |> Enum.map(&tl/1) |> Enum.sort() ==
+             [["agent", "Demo:run/1#9"], ["server", "Demo:run/1#3"]]
+
+    assert [[table, "Demo:run/1#3"]] = encoded.object__ets__given
+
+    # A source that holds an object holds its id: the same object.
+    assert [[_, ^term]] = encoded.source__term__given
+    assert [[_, ^table]] = encoded.source__table__given
+
+    # A reader of rows is given the names again, inside a source too.
+    decoded = Values.decode(encoded, declared)
+    assert decoded.holds == facts.holds
+    assert decoded.comes == facts.comes
+
+    # An object a rule builds is handed as its value, and read back as
+    # the name the rules always gave it.
+    built = %{
+      holds: [
+        ["a", {:kept, "Demo:run/1#4"}],
+        ["b", {:kept_result, "Demo:run/1#4"}],
+        ["c", {:built, "Demo:run/1#4", "Demo:new/0#1"}],
+        ["d", {:pair, {:alloc, "Demo:new/0#1"}}],
+        ["e", {:outside, "Other:start_link/1"}],
+        ["f", {:child, "Demo.Sup", 0}]
+      ]
+    }
+
+    assert Values.decode(Values.encode(built, declared), declared).holds == [
+             ["a", "start Demo:run/1#4"],
+             ["b", "result Demo:run/1#4"],
+             ["c", "built Demo:run/1#4 Demo:new/0#1"],
+             ["d", "pair Demo:new/0#1"],
+             ["e", "outside Other:start_link/1"],
+             ["f", "child Demo.Sup#0"]
+           ]
+
+    # The value itself is accepted where a producer hands one.
+    assert Values.encode(%{holds: [["c", {:started, "server", "Demo:run/1#3"}]]}, declared).holds ==
+             Values.encode(%{holds: [["c", "server Demo:run/1#3"]]}, declared).holds
+  end
+
+  test "an object's name is read only as an extractor writes one" do
+    # A path's steps may name other terms: the instruction is the
+    # shortest beginning of the name that is one.
+    assert Values.spelled(:object, "Demo:run/1#3/0.base(Demo:run/1#2/1)") ==
+             {:part, "Demo:run/1#3", "0.base(Demo:run/1#2/1)"}
+
+    # A function's name may hold a space, a slash and a hash.
+    assert Values.spelled(:object, ~s(Demo:a b/1#3)) == {:alloc, "Demo:a b/1#3"}
+    assert Values.spelled(:object, ~s(spawn Demo:a b/1#3)) == {:started, "spawn", "Demo:a b/1#3"}
+
+    # The names the rules give their own objects are not read back: an
+    # instruction's ID may hold a space, so `built <call> <object>` has
+    # no one reading. Nor is text that names nothing.
+    for name <- [
+          "start Demo:run/1#3",
+          "result Demo:run/1#3",
+          "pair Demo:run/1#3",
+          "built Demo:run/1#3 Demo:new/0#1",
+          "outside Demo:run/1",
+          "child Demo.Sup#0",
+          "table Demo",
+          "server Srv",
+          "Demo:run/1#3/",
+          "o1",
+          ""
+        ] do
+      assert_raise ArgumentError, ~r/is no object's name as an extractor writes one/, fn ->
+        Values.spelled(:object, name)
+      end
+    end
+
+    # So a producer that writes such a name fails by it.
+    types = Map.new(Argus.Schema.types(), &{&1.name, &1})
+    declared = %{types: types, columns: %{holds: [site: :symbol, object: {:value, :object}]}}
+
+    assert_raise ArgumentError, ~r/"o1" is no object's name/, fn ->
+      Values.encode(%{holds: [["a", "o1"]]}, declared)
+    end
   end
 
   test "a value's id does not depend on the rows around it" do

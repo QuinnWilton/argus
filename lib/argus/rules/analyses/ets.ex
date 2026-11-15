@@ -133,7 +133,7 @@ defmodule Argus.Rules.Analyses.Ets do
     start_function(s, m)
     function_def(func: g, mod: m)
     runs = {:runs_function, g}
-    return_var(s, {:term, id})
+    return_var(s, {:term, {:alloc, id}})
   end
 
   rule own_start(g, m) do
@@ -239,7 +239,7 @@ defmodule Argus.Rules.Analyses.Ets do
     returns_table(f, t)
   end
 
-  relation returns_table(func: func_id, table: symbol)
+  relation returns_table(func: func_id, table: object)
 
   rule returns_table(f, t), do: return_var(f, {:table, t})
 
@@ -248,7 +248,7 @@ defmodule Argus.Rules.Analyses.Ets do
     field_store(func: f, term: o, source: {:table, t})
   end
 
-  relation returned_term(func: func_id, term: symbol)
+  relation returned_term(func: func_id, term: object)
 
   rule returned_term(f, o), do: return_var(f, {:term, o})
 

@@ -9,9 +9,9 @@ defmodule Argus.SourceValuesTest.Sources do
   include Argus.Rules.Clientlib.Imports
   include Argus.Rules.Staged.PointsTo
 
-  relation process_load(func: func_id, load: symbol, process: symbol)
+  relation process_load(func: func_id, load: symbol, process: object)
   output process_load
-  relation handed_process(caller: func_id, source: source, process: symbol)
+  relation handed_process(caller: func_id, source: source, process: object)
   output handed_process
 
   rule process_load(f, l, p), do: var_process(func: f, source: {:load, l}, process: p)
@@ -74,10 +74,10 @@ defmodule Argus.SourceValuesTest do
 
   test "a stage's published relation says which of its columns holds a value" do
     assert Argus.Staged.columns("var_process") ==
-             {:ok, [func: :func_id, source: {:value, :source}, process: :symbol]}
+             {:ok, [func: :func_id, source: {:value, :source}, process: {:value, :object}]}
 
     assert Argus.Staged.columns(:var_table) ==
-             {:ok, [func: :func_id, source: {:value, :source}, table: :symbol]}
+             {:ok, [func: :func_id, source: {:value, :source}, table: {:value, :object}]}
 
     # A relation with none is as it was.
     assert {:ok, columns} = Argus.Staged.columns("call_edge")
@@ -218,7 +218,7 @@ defmodule Argus.SourceValuesTest do
       # Its given rows are routed from the facts and from the stage.
       {:ok, {:custom, path}} = Analysis.Catalog.written(@rules)
       {:ok, plan} = Argus.FlowLog.Values.read(path)
-      assert plan.checked == ["func_id", "source"]
+      assert plan.checked == ["func_id", "object", "source"]
       assert is_map_key(plan.given, "source__load__given")
     end
 

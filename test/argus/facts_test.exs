@@ -82,6 +82,15 @@ defmodule Argus.FactsTest do
       assert Facts.decode(written).spawn_call == Facts.decode(handed).spawn_call
     end
 
+    test "an object is its name whether the rows hold the name or the value's id" do
+      handed = %{table_allocation: [["M:f/0#3", "M:f/0", "table M:f/0#3"]]}
+      written = Argus.Values.encode(handed, Argus.Values.declared())
+
+      refute written.table_allocation == handed.table_allocation
+      assert [%{table: "table M:f/0#3"}] = Facts.decode(handed).table_allocation
+      assert Facts.decode(written).table_allocation == Facts.decode(handed).table_allocation
+    end
+
     test "unknown relations pass through undecoded" do
       raw = %{custom_relation: [["a", "b"]]}
       assert Facts.decode(raw) == %{custom_relation: [["a", "b"]]}

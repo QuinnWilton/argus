@@ -208,7 +208,9 @@ defmodule Argus.Graph.ValuesTest do
         assert Values.checked(plan) != [] and
                  Values.checked(plan) -- types == []
 
-        assert plan.bound == nil
+        # One type limits its values, the points-to stage's `object`, so
+        # a program answers a bound exactly where it holds one.
+        assert plan.bound != nil == "object" in Values.checked(plan)
 
         # It is given the rows of the constructors it reads, and of no other.
         assert plan.given |> Map.keys() |> MapSet.new() == read_given
@@ -220,10 +222,11 @@ defmodule Argus.Graph.ValuesTest do
           assert relation == "#{type}__#{constructor}__given"
         end
 
-        # A solve's answer holds a source only where the program publishes
-        # one, the points-to stage's two relations, and no other value
-        # but a `where`: the site an analysis's row points at. A function
-        # is a value in any answer that names one, and is apart here.
+        # A solve's answer holds a source or an object only where the
+        # program publishes one, the points-to stage's relations, and no
+        # other value but a `where`: the site an analysis's row points
+        # at. A function is a value in any answer that names one, and is
+        # apart here.
         function = {:value, "func_id"}
 
         valued =
@@ -232,15 +235,38 @@ defmodule Argus.Graph.ValuesTest do
               do: {name, columns}
 
         if program in @publishing do
-          assert Enum.sort(valued) == [
-                   {"server_process", [:text, {:value, "module"}]},
-                   {"var_process", [function, {:value, "source"}, :text]},
-                   {"var_table", [function, {:value, "source"}, :text]}
-                 ]
+          # The stage's published relations as `Argus.Staged` declares
+          # them, and beside them the hub objects a notice names.
+          staged =
+            for relation <- Argus.Staged.relations(:points_to),
+                {:ok, columns} = Argus.Staged.columns(relation),
+                kinds =
+                  Enum.map(columns, fn {_name, kind} ->
+                    case Argus.Values.type_of(kind) do
+                      nil -> :text
+                      type -> {:value, Atom.to_string(type)}
+                    end
+                  end),
+                Enum.any?(kinds, &(&1 not in [:text, function])),
+                do: {relation, kinds}
 
-          assert Map.keys(plan.types) == ["func_id", "module", "source"]
+          assert Enum.sort(valued) == Enum.sort([{"hub_object", [{:value, "object"}]} | staged])
 
-          held = MapSet.filter(given, &String.starts_with?(&1, ["func_id__", "source__"]))
+          assert {"server_process", [{:value, "object"}, {:value, "module"}]} in valued
+          assert {"var_process", [function, {:value, "source"}, {:value, "object"}]} in valued
+          assert {"var_table", [function, {:value, "source"}, {:value, "object"}]} in valued
+
+          assert for({name, columns} <- valued, {:value, "source"} in columns, do: name)
+                 |> Enum.sort() == ["var_process", "var_table"]
+
+          assert Map.keys(plan.types) == ["func_id", "module", "object", "source"]
+
+          held =
+            MapSet.filter(
+              given,
+              &String.starts_with?(&1, ["func_id__", "source__", "object__"])
+            )
+
           assert MapSet.subset?(held, read_given)
 
           # Beside them, what a start runs, where a rule reads it.
@@ -251,10 +277,10 @@ defmodule Argus.Graph.ValuesTest do
         else
           for {_name, columns} <- valued, column <- columns, column not in [:text, function] do
             assert {:value, type} = column
-            assert type in types and type != "source"
+            assert type in types and type not in ["source", "object"]
           end
 
-          assert Map.keys(plan.types) -- (types -- ["source"]) == []
+          assert Map.keys(plan.types) -- (types -- ["source", "object"]) == []
         end
       end
     end

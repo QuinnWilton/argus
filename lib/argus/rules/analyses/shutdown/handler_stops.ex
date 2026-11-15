@@ -90,7 +90,7 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
   rule site_or_empty_call(f, g, {:nowhere}), tier: 1, do: stop_reach.reaches(f, g)
 
   @doc "A process `handler` hands `via` as its first parameter (points-to)."
-  relation stop_arg(handler: func_id, via: func_id, process: symbol)
+  relation stop_arg(handler: func_id, via: func_id, process: object)
 
   rule stop_arg(h, via, p) do
     handler_function(func: h)

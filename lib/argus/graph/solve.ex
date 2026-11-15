@@ -165,7 +165,8 @@ defmodule Argus.Graph.Solve do
 
       with {:ok, outputs} <- solve_program(db, program, ran),
            {:ok, results} <-
-             read_outputs(db, outputs, ["points_to_overflow.csv", "hub_object.csv"]) do
+             read_outputs(db, outputs, ["points_to_overflow.csv", "hub_object.csv"]),
+           {:ok, results} <- hubs_named(db, ran, outputs, results) do
         {:ok, results, {ran, outputs}}
       end
     end
@@ -175,6 +176,63 @@ defmodule Argus.Graph.Solve do
       {:error, reason, _outputs} -> Stages.failed(reason)
     end
   end
+
+  # The output a selective or field-insensitive solve names its hub
+  # objects in.
+  @hub_object "hub_object"
+
+  # The hub objects a selective or field-insensitive solve reports, each
+  # as the name a notice shows it by (`Argus.Values`, "An object"). The
+  # solve wrote an object as its id: it is read back by the program's
+  # plan, from the rows the solve wrote of the constructors an object
+  # is made of. A solve that reports none reads no such row.
+  defp hubs_named(db, ran, outputs, %{@hub_object => [_ | _] = hubs} = results) do
+    case Runtime.query(db, :program_io, ran) do
+      {:ok, %{values: %{outputs: %{@hub_object => {relation, columns}}} = plan} = io} ->
+        files = Map.new(io.outputs)
+
+        constructors =
+          for type <- held(plan, for({:value, type} <- columns, do: type), []),
+              %{relation: constructor} when constructor != nil <- plan.types[type].constructors,
+              do: Map.fetch!(files, constructor)
+
+        with {:ok, written} <- read_outputs(db, outputs, constructors),
+             {:ok, %{@hub_object => named}} <-
+               Values.decode(plan, Map.put(written, relation, hubs)) do
+          {:ok, Map.put(results, @hub_object, named)}
+        end
+
+      {:ok, _holds_no_value} ->
+        {:ok, results}
+
+      {:error, _} = error ->
+        error
+    end
+  end
+
+  defp hubs_named(_db, _ran, _outputs, results), do: {:ok, results}
+
+  # The types whose values stand inside a value of one of `types`, those
+  # among them: the constructors whose rows read such a value back.
+  defp held(_plan, [], seen), do: seen
+
+  defp held(plan, [type | rest], seen) do
+    if type in seen do
+      held(plan, rest, seen)
+    else
+      inner =
+        for %{fields: fields} <- plan.types[type].constructors,
+            field <- fields,
+            type <- inside(field),
+            do: type
+
+      held(plan, inner ++ rest, [type | seen])
+    end
+  end
+
+  defp inside({:leaf, _index, {:value, type}}), do: [type]
+  defp inside({:leaf, _index, _kind}), do: []
+  defp inside({:record, shapes}), do: Enum.flat_map(shapes, &inside/1)
 
   defquery :stage_values, key: {program, stage} do
     case Runtime.query(db, :stage, {program, stage}) do

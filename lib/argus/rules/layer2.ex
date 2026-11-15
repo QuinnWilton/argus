@@ -834,7 +834,7 @@ defmodule Argus.Rules.Layer2 do
   input field_nil_test
 
   @doc "The field `sel` of `obj` may hold the source."
-  relation field_store(func: func_id, term: symbol, field: symbol, source: source), mode: :mutable
+  relation field_store(func: func_id, term: object, field: symbol, source: source), mode: :mutable
   input field_store
 
   @doc """
@@ -1191,7 +1191,7 @@ defmodule Argus.Rules.Layer2 do
   A process allocation at start site `id`. Spawns use the resolved entry function; server and child-spec starts use the literal callback module.
 
   """
-  relation process_start(id: instr_id, func: func_id, process: symbol, kind: symbol, runs: runs),
+  relation process_start(id: instr_id, func: func_id, process: object, kind: symbol, runs: runs),
     mode: :mutable
 
   input process_start
@@ -1960,7 +1960,7 @@ defmodule Argus.Rules.Layer2 do
   An ETS allocation represented as a `table` points-to source. Its reference or registered name flows through parameters, returns, fields, and server state.
 
   """
-  relation table_allocation(id: instr_id, func: func_id, table: symbol), mode: :mutable
+  relation table_allocation(id: instr_id, func: func_id, table: object), mode: :mutable
   input table_allocation
 
   @doc """
@@ -2006,7 +2006,7 @@ defmodule Argus.Rules.Layer2 do
   """
   relation term_allocation(
              func: func_id,
-             term: symbol,
+             term: object,
              shape: symbol,
              tag: symbol,
              arity: symbol
@@ -2038,11 +2038,11 @@ defmodule Argus.Rules.Layer2 do
   An object's base source. Fields absent from `term_update_overwrites` retain the source's values; a cons cell's base is its tail.
 
   """
-  relation term_update_base(func: func_id, term: symbol, source: source), mode: :mutable
+  relation term_update_base(func: func_id, term: object, source: source), mode: :mutable
   input term_update_base
 
   @doc "The update `obj` sets `sel`, shadowing its base's field."
-  relation term_update_overwrites(term: symbol, field: symbol), mode: :mutable
+  relation term_update_overwrites(term: object, field: symbol), mode: :mutable
   input term_update_overwrites
 
   @doc """

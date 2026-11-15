@@ -37,6 +37,6 @@ defmodule Argus.Rules.Clientlib.PidUse do
              anchor: instr_id,
              site: instr_id,
              kind: symbol,
-             process: symbol
+             process: object
            )
 end

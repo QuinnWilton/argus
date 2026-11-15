@@ -56,6 +56,36 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :object,
+        doc: """
+        An abstract object, what a variable may hold: a term built at an instruction,
+        or a part of one a call builds inside its result (by its path inside the
+        result); a process started at an instruction, by the kind of start; an ETS
+        table made at one; the pair a map's enumeration yields; the instance a call
+        keeps of a start its callee makes, and the `{:ok, pid}` it answers; the
+        instance a call keeps of a term its callee builds; what a start outside the
+        program answers; a supervisor's child, by its position. Host code holds it as
+        the text an extractor writes (`"Demo:run/1#3"`, `"server Demo:run/1#3"`,
+        `"table Demo:run/1#3"`). The values a rule builds from others are bounded:
+        a program that built more would be building them without end. The bound
+        counts the facts' objects too, so it is set far past what a program holds
+        and is no budget.
+        """,
+        constructors: [
+          %{name: :alloc, fields: [site: :instr_id]},
+          %{name: :part, fields: [site: :instr_id, path: :symbol]},
+          %{name: :started, fields: [kind: :symbol, site: :instr_id]},
+          %{name: :ets, fields: [site: :instr_id]},
+          %{name: :pair, fields: [map: {:value, :object}]},
+          %{name: :kept, fields: [call: :instr_id]},
+          %{name: :kept_result, fields: [call: :instr_id]},
+          %{name: :built, fields: [call: :instr_id, term: {:value, :object}]},
+          %{name: :outside, fields: [callee: {:value, :func_id}]},
+          %{name: :child, fields: [supervisor: :module_name, pos: :number]}
+        ],
+        limit: 100_000_000
+      },
+      %{
         name: :source,
         doc: """
         Where a value comes from, as seen inside one function: its own parameter, the
@@ -69,9 +99,9 @@ defmodule Argus.Schema.Types do
           %{name: :result, fields: [call: :instr_id]},
           %{name: :reply, fields: [call: :instr_id]},
           %{name: :load, fields: [load: :symbol]},
-          %{name: :term, fields: [term: :symbol]},
-          %{name: :process, fields: [process: :symbol]},
-          %{name: :table, fields: [table: :symbol]},
+          %{name: :term, fields: [term: {:value, :object}]},
+          %{name: :process, fields: [process: {:value, :object}]},
+          %{name: :table, fields: [table: {:value, :object}]},
           %{name: :name, fields: [name: :symbol]},
           %{name: :literal, fields: [value: :symbol]},
           %{name: :dictionary, fields: [key: :symbol]},

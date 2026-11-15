@@ -25,7 +25,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
   include Argus.Rules.Staged.PointsTo
 
   @doc "A task process: a start the Task API answers a %Task{} for."
-  relation task_process(process: symbol)
+  relation task_process(process: object)
 
   rule task_process(p) do
     process_start(id: id, func: f, process: p, kind: "spawn")
@@ -37,11 +37,12 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
   The %Task{} a start answers (TermFlow names it by the start's site), or a
   term holding it. The task's pid alone is no handle: nothing can await it.
   """
-  relation task_handle(object: symbol, process: symbol)
+  relation task_handle(object: object, process: object)
 
   rule task_handle(o, p) do
     task_process(p)
-    process_start(id: o, process: p)
+    process_start(id: id, process: p)
+    o = {:alloc, id}
     term_allocation(term: o, shape: "map")
   end
 

@@ -342,13 +342,59 @@ facts sends: [{{:mfa, ":erlang", "send", 2}}, {{:mfa, ":erlang", "send", 3}}]
 
 A function joins a function and nothing else: no `symbol` column, no string,
 no `match` or `<>`. Where a column holds a function beside something that is
-none (a parameter's position, `"dynamic"`), or a text is built around one
-(`"outside " <> callee`), the column is a `symbol` and the function is
-written into it as its ID, the text `Mod:name/arity`:
+none (a parameter's position, `"dynamic"`), the column is a `symbol` and the
+function is written into it as its ID, the text `Mod:name/arity`:
 `func_text(g, text)` (`Argus.Rules.Clientlib.Functions`). Host code holds a
 function as that ID throughout (an extractor writes it, a finding builder
 reads it), and a fact file holds the value's id (`docs/design/union-values.md`,
 "A function").
+
+**An abstract object is a value**: what the points-to stage says a variable
+may hold, a term, a process or a table. The extractor names one by where it
+is made, and the rules name their own (the instance a call keeps of a
+callee's start, a supervisor's child):
+
+```elixir
+type object ::
+       alloc(site: instr_id)
+       | part(site: instr_id, path: symbol)
+       | started(kind: symbol, site: instr_id)
+       | ets(site: instr_id)
+       | pair(map: object)
+       | kept(call: instr_id)
+       | kept_result(call: instr_id)
+       | built(call: instr_id, term: object)
+       | outside(callee: func_id)
+       | child(supervisor: module_name, pos: number),
+     limit: 100_000_000
+```
+
+A rule that follows an object carries it and says nothing of it; nearly every
+rule of the stage and every analysis that reads `var_process`,
+`server_process` or `process_call` is one. A rule that names an object of its
+own builds the value where it once glued a text, and a rule that means the
+term an instruction builds says so, since an instruction is no object:
+
+```elixir
+rule kept_instance(c, {:kept, c}), do: kept_fresh(site: c)
+rule supervised_process({:child, s, pos}, s, pos), do: supervisor_child(supervisor: s, position: pos)
+
+rule start_term(t, b) do
+  process_start(id: id, process: b)
+  t = {:alloc, id}
+  term_allocation(term: t, shape: "tuple", tag: ":ok", arity: "2")
+  field_store(term: t, field: "{1}", source: {:process, b})
+end
+```
+
+So a process is never a term's name that happens to be spelled alike, a
+table joins only a table's column, and a column that holds a process or a
+module (`RunsConcurrently`'s `entry`) is a union of the two
+(`runner :: entry_module(mod) | entry_process(process)`). `pair` and `built`
+hold an object, which is why the type has a `limit:` (`H110`): the count is
+of every object a program holds, the facts' among them. Host code holds an
+object as the name it always had (`docs/design/union-values.md`, "An
+object").
 
 **An instruction's ID and a label are subtypes**: `instr_id` of `symbol`, and
 `label` of `number`. A value of a subtype is the string or number it always

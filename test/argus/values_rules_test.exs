@@ -155,6 +155,20 @@ defmodule Argus.ValuesRulesTest do
       assert committed[Atom.to_string(name)] == expected
     end
 
+    # A type that limits its values limits them in the module as the
+    # schema says, and no other type has a limit.
+    limits =
+      for %Herbrand.IR.TypeDecl{name: name, type: {:union, _constructors}, limit: limit} <-
+            Argus.Rules.Types.__herbrand__(:ir).statements,
+          into: %{},
+          do: {name, limit}
+
+    for type <- types do
+      assert limits[Atom.to_string(type.name)] == Map.get(type, :limit)
+    end
+
+    assert Enum.any?(types, &is_map_key(&1, :limit))
+
     # A layer declares no type: a column of a union names it, and only
     # the relations the schema lists as valued have one.
     layers = for {layer, _module} <- Rules.targets(), layer != :types, do: Rules.render(layer)

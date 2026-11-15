@@ -83,15 +83,24 @@ defmodule Argus.Clientlib.TablesTest do
       facts_dir |> Path.join("#{relation}.facts") |> File.read!() |> Argus.Tsv.decode()
     end
 
-    tables =
+    allocations = read.(:table_allocation)
+
+    named =
       %{
-        table_allocation: read.(:table_allocation),
-        func_id__mfa__given: read.(:func_id__mfa__given)
+        table_allocation: allocations,
+        func_id__mfa__given: read.(:func_id__mfa__given),
+        object__ets__given: read.(:object__ets__given)
       }
       |> Argus.Test.Facts.decode()
       |> Map.fetch!(:table_allocation)
-      |> Enum.filter(fn [_, func, _] -> func =~ "EnsuredCache" end)
-      |> Enum.map_join(&(List.last(&1) <> "\n"))
+
+    # A table is an object, which the stage's file holds as its id, as
+    # the allocation's row does.
+    tables =
+      allocations
+      |> Enum.zip(named)
+      |> Enum.filter(fn {_row, [_, func, _]} -> func =~ "EnsuredCache" end)
+      |> Enum.map_join(fn {row, _named} -> List.last(row) <> "\n" end)
 
     File.write!(Path.join(approximated_dir, "approximated_table.facts"), tables)
     solve(approximated_dir)

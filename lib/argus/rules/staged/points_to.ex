@@ -36,10 +36,10 @@ defmodule Argus.Rules.Staged.PointsTo do
   supervisor child spec. The spec can identify the callback module even when its own
   start call is not visible.
   """
-  relation server_process(process: symbol, mod: module), shared: true
+  relation server_process(process: object, mod: module), shared: true
 
   @doc "A process and the start site it comes from."
-  relation instance(process: symbol, base: symbol), shared: true
+  relation instance(process: object, base: object), shared: true
 
   @doc """
   A supervisor's child, and (private_process) a process a function keeps
@@ -48,15 +48,15 @@ defmodule Argus.Rules.Staged.PointsTo do
   rule about one reads it here: the full and selective stages must name
   it alike.
   """
-  relation supervised_process(process: symbol, supervisor: module_name, pos: number), shared: true
+  relation supervised_process(process: object, supervisor: module_name, pos: number), shared: true
 
-  relation private_process(process: symbol, func: func_id, site: instr_id), shared: true
+  relation private_process(process: object, func: func_id, site: instr_id), shared: true
 
   @doc "Every process the program names."
-  relation process(process: symbol), shared: true
+  relation process(process: object), shared: true
 
   @doc "A registered name may hold a pid of `proc`."
-  relation named_pid(name: symbol, process: symbol), shared: true
+  relation named_pid(name: symbol, process: object), shared: true
 
   @doc """
   A use of a pid targeting proc: `func` calls, casts or sends info to proc at
@@ -68,7 +68,7 @@ defmodule Argus.Rules.Staged.PointsTo do
              anchor: instr_id,
              site: instr_id,
              api_kind: symbol,
-             process: symbol
+             process: object
            ),
            shared: true
 
@@ -76,7 +76,7 @@ defmodule Argus.Rules.Staged.PointsTo do
   The call, cast or send at `id` in `func` may target `proc`, whoever
   supplies it.
   """
-  relation call_site_target(id: instr_id, func: func_id, api_kind: symbol, process: symbol),
+  relation call_site_target(id: instr_id, func: func_id, api_kind: symbol, process: object),
     shared: true
 
   @doc """
@@ -97,10 +97,10 @@ defmodule Argus.Rules.Staged.PointsTo do
   var_points_to rows. A rule that asks about other variables adds them
   to the stage (`Argus.Rules.PointsTo`).
   """
-  relation var_process(func: func_id, source: source, process: symbol),
+  relation var_process(func: func_id, source: source, process: object),
     shared: true
 
-  relation var_table(func: func_id, source: source, table: symbol), shared: true
+  relation var_table(func: func_id, source: source, table: object), shared: true
 
   @doc """
   The tables the selective stage resolved field-insensitively (hub
@@ -108,7 +108,7 @@ defmodule Argus.Rules.Staged.PointsTo do
   that needs the table an operation surely names must not take as one
   (tables.dl). None in the full stage.
   """
-  relation approximated_table(table: symbol), shared: true
+  relation approximated_table(table: object), shared: true
 
   @doc """
   The processes the selective or field-insensitive stage resolved
@@ -116,7 +116,7 @@ defmodule Argus.Rules.Staged.PointsTo do
   each a process a call, send or signal may reach, not one it surely
   does. None in the full stage.
   """
-  relation approximated_process(process: symbol), shared: true
+  relation approximated_process(process: object), shared: true
 
   @doc """
   A table the process that made it keeps in its dictionary, whose
@@ -129,20 +129,20 @@ defmodule Argus.Rules.Staged.PointsTo do
   in another table, in :persistent_term, returned to an outside caller)
   is not seen, and ets.dl's give_away is asked apart, in tables.dl.
   """
-  relation kept_in_dictionary(table: symbol), shared: true
+  relation kept_in_dictionary(table: object), shared: true
 
   @doc """
   The Task operation at `site` in `func` does `op` to the task `proc`
   (clientlib/task_handles.dl).
   """
-  relation task_handled(func: func_id, site: instr_id, operation: symbol, process: symbol),
+  relation task_handled(func: func_id, site: instr_id, operation: symbol, process: object),
     shared: true
 
   @doc """
   The tasks whose handle goes where value flow does not follow it
   (clientlib/task_handles.dl).
   """
-  relation task_escapes(process: symbol), shared: true
+  relation task_escapes(process: object), shared: true
 
   @doc """
   Which stage wrote the relations here, staged beside them: a result
@@ -163,7 +163,7 @@ defmodule Argus.Rules.Staged.PointsTo do
              anchor: instr_id,
              site: instr_id,
              signal: symbol,
-             process: symbol
+             process: object
            ),
            shared: true
 end

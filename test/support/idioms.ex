@@ -61,10 +61,28 @@ defmodule Argus.Test.Idioms do
   end
 
   # A column of a type host code holds as text (a function's ID, a
-  # module, what a process runs: `Argus.Values.spelled/2`) takes the
-  # text, as a test writes it, and hands the reference engine the value;
-  # an answer's values of those types are read back as the text.
-  @spelled %{"func_id" => :func_id, "module" => :module, "runs" => :runs}
+  # module, what a process runs, an object: `Argus.Values.spelled/2`)
+  # takes the text, as a test writes it, and hands the reference engine
+  # the value; an answer's values of those types are read back as the
+  # text. An object is read from text only as an extractor names one, so
+  # a test that names its own hands the value (`{:started, "server",
+  # "S"}`, `{:alloc, "payload"}`), which is read back as the text the
+  # rules always spelled it (`"server S"`, `"payload"`).
+  @spelled %{"func_id" => :func_id, "module" => :module, "runs" => :runs, "object" => :object}
+
+  # The constructors of an object, each with its width as a tuple.
+  @objects [
+    alloc: 2,
+    part: 3,
+    started: 3,
+    ets: 2,
+    pair: 2,
+    kept: 2,
+    kept_result: 2,
+    built: 3,
+    outside: 2,
+    child: 3
+  ]
 
   defp value({:named, type}, text) when is_map_key(@spelled, type) and is_binary(text),
     do: text |> then(&Argus.Values.spelled(@spelled[type], &1)) |> inner()
@@ -87,8 +105,13 @@ defmodule Argus.Test.Idioms do
   defp id({:runs_module, mod}), do: mod
   defp id({:runs_dynamic}), do: "dynamic"
 
-  defp id(value) when is_tuple(value),
-    do: value |> Tuple.to_list() |> Enum.map(&id/1) |> List.to_tuple()
+  defp id(value) when is_tuple(value) do
+    read = value |> Tuple.to_list() |> Enum.map(&id/1) |> List.to_tuple()
+
+    if {elem(read, 0), tuple_size(read)} in @objects,
+      do: Argus.Values.spelling(:object, read),
+      else: read
+  end
 
   defp id(value), do: value
 
@@ -97,6 +120,7 @@ defmodule Argus.Test.Idioms do
   defp blank({:named, "func_id"}), do: {:mfa, "", "", 0}
   defp blank({:named, "module"}), do: {:dynamic_module}
   defp blank({:named, "runs"}), do: {:runs_dynamic}
+  defp blank({:named, "object"}), do: {:alloc, ""}
   defp blank(_type), do: ""
 end
 
@@ -370,8 +394,8 @@ defmodule Argus.Test.Idioms.Concurrent do
   instance runs = RunsConcurrently
   rule runs.seed(f), do: function_def(func: f, name: "helper")
 
-  relation entry_reaches(entry: symbol, func: func_id)
-  rule entry_reaches(e, f), do: runs.entry_reaches(e, f)
+  relation entry_reaches(entry: module_name, func: func_id)
+  rule entry_reaches(e, f), do: runs.entry_reaches({:entry_module, e}, f)
   output entry_reaches
 
   relation requested(mod: module, kind: symbol, tag: symbol)

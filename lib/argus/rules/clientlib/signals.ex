@@ -25,7 +25,7 @@ defmodule Argus.Rules.Clientlib.Signals do
   The exit signal, monitor, link or unlink at `id` in `func` may go to
   `proc`.
   """
-  relation signal_target(id: instr_id, func: func_id, signal: symbol, process: symbol)
+  relation signal_target(id: instr_id, func: func_id, signal: symbol, process: object)
 
   rule signal_target(id: id, func: g, signal: signal, process: p) do
     process_signal(site: id, signal: signal, process: p)
@@ -33,7 +33,7 @@ defmodule Argus.Rules.Clientlib.Signals do
   end
 
   @doc "A process something monitors or links to: its crash is observed."
-  relation watched_process(process: symbol, how: symbol)
+  relation watched_process(process: object, how: symbol)
 
   rule watched_process(p, how) do
     signal_target(signal: how, process: p)

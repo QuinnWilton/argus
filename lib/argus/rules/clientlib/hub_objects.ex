@@ -25,7 +25,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   type ShapedField :: record(field: symbol, kind: symbol, tag: symbol, arity: symbol)
   type Reach :: record(tag: symbol, at: ShapedField)
 
-  relation object(object: symbol)
+  relation object(object: object)
 
   rule object(p) do
     stage_mode("selective")
@@ -41,22 +41,22 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              func: func_id,
              source: source,
              reach: Reach,
-             object: symbol
+             object: object
            )
 
-  relation field_insensitive_entry(func: func_id, pos: symbol, reach: Reach, object: symbol)
-  relation field_insensitive_return(func: func_id, reach: Reach, object: symbol)
-  relation field_insensitive_return_all(func: func_id, reach: Reach, object: symbol)
-  relation field_insensitive_named_pid(name: symbol, process: symbol)
+  relation field_insensitive_entry(func: func_id, pos: symbol, reach: Reach, object: object)
+  relation field_insensitive_return(func: func_id, reach: Reach, object: object)
+  relation field_insensitive_return_all(func: func_id, reach: Reach, object: object)
+  relation field_insensitive_named_pid(name: symbol, process: object)
 
   relation field_insensitive_call_site_target(
              id: instr_id,
              func: func_id,
              api_kind: symbol,
-             process: symbol
+             process: object
            )
 
-  relation field_insensitive_term_shape(term: symbol, kind: symbol, tag: symbol, arity: symbol)
+  relation field_insensitive_term_shape(term: object, kind: symbol, tag: symbol, arity: symbol)
 
   rule field_insensitive_term_shape(term: o, kind: kind, tag: tag, arity: ar) do
     stage_mode("selective")
@@ -160,7 +160,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              source: source,
              tag: symbol,
              field: symbol,
-             object: symbol
+             object: object
            )
 
   rule field_insensitive_field(func: f, source: s, tag: t, field: sel, object: x) do
@@ -361,7 +361,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     field_insensitive_points_to(func: f, source: s, reach: r, object: x)
   end
 
-  relation field_insensitive_fresh(func: func_id, reach: Reach, object: symbol)
+  relation field_insensitive_fresh(func: func_id, reach: Reach, object: object)
   relation fresh_route(func: func_id, source: source)
 
   rule fresh_route(g, {:term, t}) do
@@ -513,7 +513,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              arity: symbol,
              field: symbol,
              reach: Reach,
-             object: symbol
+             object: object
            )
 
   relation field_insensitive_state_slot_wanted(tag: symbol, arity: symbol, field: symbol)
@@ -689,7 +689,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              source: source,
              field: symbol,
              reach: Reach,
-             object: symbol
+             object: object
            ),
            demand: field_insensitive_field_asked(func, source, field)
 
@@ -787,7 +787,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              pos: symbol,
              field: symbol,
              reach: Reach,
-             object: symbol
+             object: object
            ),
            demand: field_insensitive_entry_field_asked(func, pos, field)
 
@@ -850,7 +850,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              anchor: instr_id,
              site: instr_id,
              api_kind: symbol,
-             process: symbol
+             process: object
            )
 
   rule field_insensitive_process_use(func: f, anchor: id, site: id, api_kind: kind, process: p) do
@@ -941,7 +941,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   How many variables the field-insensitive pass finds holding each
   object, anywhere in them: none, for an object no variable holds.
   """
-  relation hub_spread(object: symbol, holders: number)
+  relation hub_spread(object: object, holders: number)
 
   rule hub_spread(x, n) do
     object(x)
@@ -990,7 +990,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     n = count(program_var(f, s))
   end
 
-  relation hub_object(object: symbol)
+  relation hub_object(object: object)
 
   rule hub_object(x) do
     hub_spread(x, n)

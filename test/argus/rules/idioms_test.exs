@@ -193,7 +193,7 @@ defmodule Argus.Rules.IdiomsTest do
             [caller: "App:start/2", callee: "App:helper/0"],
             [caller: "Lib:start/2", callee: "Lib:helper/0"]
           ],
-          "server_process" => [[process: "server Srv", mod: "Srv"]]
+          "server_process" => [[process: {:started, "server", "Srv"}, mod: "Srv"]]
         })
 
       # `start/2` of a module that is no application is no entry.
@@ -211,14 +211,14 @@ defmodule Argus.Rules.IdiomsTest do
             anchor: "F:f/0#1",
             site: "F:f/0#1",
             api_kind: "call",
-            process: "server S"
+            process: {:started, "server", "S"}
           ],
           [
             func: "F:f/0",
             anchor: "F:f/0#2",
             site: "H:h/1#1",
             api_kind: "info",
-            process: "server S"
+            process: {:started, "server", "S"}
           ]
         ],
         signals: [
@@ -227,7 +227,7 @@ defmodule Argus.Rules.IdiomsTest do
             anchor: "F:f/0#3",
             site: "F:f/0#3",
             signal: "monitor",
-            process: "server S"
+            process: {:started, "server", "S"}
           ]
         ]
       }

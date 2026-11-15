@@ -23,8 +23,9 @@ name) is an `ident` (`literal(value) | param(pos) | field(key) | element(index,
 param) | local(site) | self() | tuple(spelled) | dynamic() | any()` and four
 more, "An identity" below), which the ETS, Mnesia, registry, shared-store,
 timer and argument producers hand through `Argus.Extractor.Identity.value/1`,
-and an ETS table is a `table_ident` the rules build. The machinery below is
-what they travel on.
+and an ETS table is a `table_ident` the rules build. The points-to stage's
+abstract objects are an `object` ("An object" below), which a `source`'s
+term, process and table hold. The machinery below is what they travel on.
 
 ## A type, and a column of it
 
@@ -175,6 +176,76 @@ field(mod, path) | handed_in(pos, way_in)`), built by the rules from
 `ets_table_path`, `ets_new` and points-to. An analysis output that names a
 table for a finding holds a `table_ident` or a `table_shown`, and the finding's
 builder matches the decoded tuple (`Argus.Analyses.Races`).
+
+## An object
+
+What a variable may hold, to the points-to stage, was a name in a column of
+text: the instruction that builds a term, the same with a path for a part of
+what a call builds, `"<kind> <id>"` for a started process and `"table <id>"`
+for an ETS table, as `Argus.Extractors.TermFlow` writes them, and six names
+the rules glued for objects of their own. To the rules it is the type
+
+```elixir
+type object ::
+       alloc(site: instr_id)
+       | part(site: instr_id, path: symbol)
+       | started(kind: symbol, site: instr_id)
+       | ets(site: instr_id)
+       | pair(map: object)
+       | kept(call: instr_id)
+       | kept_result(call: instr_id)
+       | built(call: instr_id, term: object)
+       | outside(callee: func_id)
+       | child(supervisor: module_name, pos: number),
+     limit: 100_000_000
+```
+
+so a term, a process and a table cannot be confused or joined by accident,
+and a rule that means the term an instruction builds writes `{:alloc, id}`
+(`docs/design/rule-style.md`, "Types"). A `source`'s `term`, `process` and
+`table` fields hold one.
+
+Host code holds an object as the name it always had, as it holds a module
+as its text, and the two meet in the same places:
+
+| Constructor | The name host code holds | Who makes it |
+|---|---|---|
+| `alloc(site)` | `Demo:run/1#3` | the extractor: a term built at the instruction |
+| `part(site, path)` | `Demo:run/1#3/0.1` | the extractor: a part of what a call builds, by its path inside the result (a path stays text) |
+| `started(kind, site)` | `server Demo:run/1#3` | the extractor: a process, `kind` one of `spawn`, `server`, `agent` |
+| `ets(site)` | `table Demo:run/1#3` | the extractor: a table |
+| `pair(map)` | `pair <map>` | a rule: the pair a map's enumeration yields |
+| `kept(call)` | `start <call>` | a rule: the instance a call keeps of a start its callee makes |
+| `kept_result(call)` | `result <call>` | a rule: the `{:ok, pid}` such a start answers |
+| `built(call, term)` | `built <call> <term>` | a rule: the instance a call keeps of a term its callee builds |
+| `outside(callee)` | `outside Mod:name/arity` | a rule: what a start outside the program answers |
+| `child(supervisor, pos)` | `child Demo.Sup#0` | a rule: a supervisor's child |
+
+`Argus.Values.spelled/2` reads a name as the value where a producer's rows
+are taken, and reads only the four an extractor writes, strictly: the name
+is taken apart at the instruction (`Argus.InstrId.parse/1`, the shortest
+beginning of the name that is one, since a path's steps may name other
+terms), its parts must spell the name back, and text that is none of the
+four fails the producer's step by name. The rules' six are never read from
+text: an instruction's ID may hold a space (a function's name may), so
+`built <call> <term>` has no one reading. Whoever hands such an object
+(a test that stands in for the stage, a tool) hands the value, `{:kept,
+call}`. `Argus.Values.spelling/2` writes all ten, the rules' own as the
+rules glued them, where rows are read back (`Argus.Values.decode/2`,
+`Argus.Facts.decode/2`, a solve's answer and a stage's published relations
+through `Argus.FlowLog.Values.decode/2`). So a finding builder, a notice
+that names the stage's hub objects, `mix argus.debug` and the tools that
+compare rows see the names they saw, a source read back holds the name
+(`{:term, "Demo:run/1#3"}`), and no renaming is needed to compare a
+directory written before with one written after.
+
+Two constructors hold an object, so the type limits its values (`H110`,
+`docs/herbrand/semantics.md`, "Bounds"). Neither is built without end as the
+rules stand (a pair is a tuple and is asked for no pair, and a `built`
+instance wraps a term a function returns, which a fact gives); the limit is
+what says so to the checker. It counts every object a program holds, those
+the facts give among them, in each program that holds the type: a solve past
+it stops with `{:limitsize, "object__ids", rows, limit}`.
 
 ## A producer hands the value
 
@@ -410,5 +481,9 @@ builds a value, decide its text. So:
   are one row there, as they were.
 - **A relation the values stage publishes holds none.** One shipped stage hands
   a value on, so the check of two stages' rows runs only for a session's own.
+- **A reached bound is named by the lowering's relation.** A solve that holds
+  more objects than the type's limit answers `{:limitsize, "object__ids", rows,
+  limit}`, the relation the lowering counts in, not the type; the points-to
+  stage takes it as its budget outgrown.
 - **Lists and records in a fact relation's type** cannot be declared: a type of
   the schema is a union of scalars and values.

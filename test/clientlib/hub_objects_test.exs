@@ -166,7 +166,16 @@ defmodule Argus.Clientlib.HubObjectsTest do
   end
 
   test "an object made a hub keeps its targets, and every other object keeps its own", ctx do
-    hubs = MapSet.new(ctx.forced["hub_object"], fn [p] -> p end)
+    # The stage's files name an object by its id, so the hubs are read
+    # as the solve's file holds them too.
+    hubs =
+      [ctx.dir, "forced", "hub_object.csv"]
+      |> Path.join()
+      |> File.read!()
+      |> Argus.Tsv.decode()
+      |> MapSet.new(fn [p] -> p end)
+
+    assert MapSet.size(hubs) == length(ctx.forced["hub_object"])
     assert MapSet.size(hubs) > 0
 
     split = fn rows -> Enum.split_with(rows, fn row -> List.last(row) in hubs end) end

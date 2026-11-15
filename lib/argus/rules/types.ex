@@ -37,6 +37,31 @@ defmodule Argus.Rules.Types do
   # name, or `"dynamic"`.
   type runs :: runs_function(func: func_id) | runs_module(mod: module_name) | runs_dynamic()
 
+  # An abstract object, what a variable may hold: a term built at an instruction,
+  # or a part of one a call builds inside its result (by its path inside the
+  # result); a process started at an instruction, by the kind of start; an ETS
+  # table made at one; the pair a map's enumeration yields; the instance a call
+  # keeps of a start its callee makes, and the `{:ok, pid}` it answers; the
+  # instance a call keeps of a term its callee builds; what a start outside the
+  # program answers; a supervisor's child, by its position. Host code holds it as
+  # the text an extractor writes (`"Demo:run/1#3"`, `"server Demo:run/1#3"`,
+  # `"table Demo:run/1#3"`). The values a rule builds from others are bounded:
+  # a program that built more would be building them without end. The bound
+  # counts the facts' objects too, so it is set far past what a program holds
+  # and is no budget.
+  type object ::
+         alloc(site: instr_id)
+         | part(site: instr_id, path: symbol)
+         | started(kind: symbol, site: instr_id)
+         | ets(site: instr_id)
+         | pair(map: object)
+         | kept(call: instr_id)
+         | kept_result(call: instr_id)
+         | built(call: instr_id, term: object)
+         | outside(callee: func_id)
+         | child(supervisor: module_name, pos: number),
+       limit: 100_000_000
+
   # Where a value comes from, as seen inside one function: its own parameter, the
   # result of a call it makes, the reply to a call it sends, a field it loads, a
   # term it builds, a process or a table it allocates, a name or a literal it
@@ -47,9 +72,9 @@ defmodule Argus.Rules.Types do
          | result(call: instr_id)
          | reply(call: instr_id)
          | load(load: symbol)
-         | term(term: symbol)
-         | process(process: symbol)
-         | table(table: symbol)
+         | term(term: object)
+         | process(process: object)
+         | table(table: object)
          | name(name: symbol)
          | literal(value: symbol)
          | dictionary(key: symbol)

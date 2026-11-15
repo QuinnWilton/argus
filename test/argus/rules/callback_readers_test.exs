@@ -184,7 +184,7 @@ defmodule Argus.Rules.CallbackReadersTest do
             [
               id: "Bridge:init/1#4",
               func: "Bridge:init/1",
-              process: "p1",
+              process: {:started, "spawn", "p1"},
               kind: "spawn",
               runs: "Bridge:loop/0"
             ],
@@ -192,7 +192,7 @@ defmodule Argus.Rules.CallbackReadersTest do
             [
               id: "Bridge:init/2#4",
               func: "Bridge:init/2",
-              process: "p2",
+              process: {:started, "spawn", "p2"},
               kind: "spawn",
               runs: "Bridge:aside/0"
             ]

@@ -4,10 +4,9 @@ defmodule Argus.Rules.Clientlib.Functions do
 
   A function is the value `mfa(mod, name, arity)` (`func_id`), and a rule that wants
   its module, its name or its arity matches the term. A few columns hold a function
-  beside something that is none (a parameter's position, `"dynamic"`, a module), or
-  inside a longer text (`"outside " <> callee`), and spell it as the host does:
-  `Mod:name/arity` (`Argus.InstrId.func_id/3`). `func_text` is that spelling,
-  and `module_text` the same for a `module`.
+  beside something that is none (a parameter's position, `"dynamic"`, a module), and
+  spell it as the host does: `Mod:name/arity` (`Argus.InstrId.func_id/3`).
+  `func_text` is that spelling, and `module_text` the same for a `module`.
   """
 
   use Herbrand.Rules, library: true

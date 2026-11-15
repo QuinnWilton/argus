@@ -433,7 +433,8 @@ defmodule Argus.FlowLog.Values do
             [head | tail]
 
           # A function is its ID to whoever reads rows, and a module
-          # its text (`Argus.Values`, "A function", "A module").
+          # and an object its text (`Argus.Values`, "A function", "A
+          # module", "An object").
           type == "func_id" ->
             Argus.Values.spelling(:func_id, List.to_tuple([:mfa | fields]))
 
@@ -446,6 +447,12 @@ defmodule Argus.FlowLog.Values do
           type == "runs" ->
             Argus.Values.spelling(
               :runs,
+              List.to_tuple([String.to_atom(constructor.name) | fields])
+            )
+
+          type == "object" ->
+            Argus.Values.spelling(
+              :object,
               List.to_tuple([String.to_atom(constructor.name) | fields])
             )
 

@@ -17,6 +17,11 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
   # called_by_other_module is clientlib/ways_in.dl's.
 
+  # Whose process runs a function: a module's, entered at its callbacks
+  # or its application's start, or one a start in the program makes. A
+  # union so that the two are told apart by more than their spelling.
+  type runner :: entry_module(mod: module_name) | entry_process(process: object)
+
   component RunsConcurrently do
     relation seed(func: func_id)
 
@@ -27,7 +32,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     A process a start in `starter` runs `runs` in. A start that sits
     where no request enters (unrequested, below) starts nothing.
     """
-    relation spawned(process: symbol, starter: func_id, runs: runs)
+    relation spawned(process: object, starter: func_id, runs: runs)
 
     rule spawned(p, s, r) do
       process_start(id: id, func: s, process: p, kind: kind, runs: r)
@@ -44,53 +49,53 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       seed(t)
     end
 
-    relation entry_reaches(entry: symbol, func: func_id)
+    relation entry_reaches(entry: runner, func: func_id)
 
-    rule entry_reaches(m, t) do
+    rule entry_reaches({:entry_module, m}, t) do
       process_entry(m, c)
       walk.reaches(c, t)
     end
 
-    rule entry_reaches(m, t) do
+    rule entry_reaches({:entry_module, m}, t) do
       application_start(m, c)
       walk.reaches(c, t)
     end
 
-    rule entry_reaches(p, t) do
+    rule entry_reaches({:entry_process, p}, t) do
       spawned(process: p, runs: runs)
       walk.reaches(r, t)
       runs = {:runs_function, r}
       seed(t)
     end
 
-    relation many_instances(entry: symbol)
+    relation many_instances(entry: runner)
 
-    rule many_instances(m) do
+    rule many_instances({:entry_module, m}) do
       request_entry(func: e)
       function_def(func: e, mod: m)
     end
 
-    rule many_instances(m), do: dynamic_child(child_mod: m)
+    rule many_instances({:entry_module, m}), do: dynamic_child(child_mod: m)
 
-    rule many_instances(p) do
+    rule many_instances({:entry_process, p}) do
       spawned(process: p, starter: s)
       request_entry(func: e)
       walk.reaches(e, s)
     end
 
-    rule many_instances(p) do
+    rule many_instances({:entry_process, p}) do
       spawned(process: p, starter: s)
       handler_function(func: h)
       walk.reaches(h, s)
     end
 
-    rule many_instances(p) do
+    rule many_instances({:entry_process, p}) do
       spawned(process: p, starter: s)
       s = {:mfa, _, n, _}
       match("-.*-fun-[0-9]+-", n)
     end
 
-    rule many_instances(p) do
+    rule many_instances({:entry_process, p}) do
       spawned(process: p, starter: s)
       call_edge(s, g)
       walk.reaches(g, s)
@@ -192,15 +197,15 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     later-sibling init and isolated-restart overlap are known omissions.
     Work after startup: non-startup callbacks and all work in spawned processes.
     """
-    relation up_reaches(entry: symbol, func: func_id)
+    relation up_reaches(entry: runner, func: func_id)
 
-    rule up_reaches(m, t) do
+    rule up_reaches({:entry_module, m}, t) do
       process_entry(m, c)
       not startup_callback(c)
       walk.reaches(c, t)
     end
 
-    rule up_reaches(p, t) do
+    rule up_reaches({:entry_process, p}, t) do
       spawned(process: p, runs: runs)
       walk.reaches(r, t)
       runs = {:runs_function, r}
@@ -216,31 +221,31 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     the report is received. Reporting before work finishes or serving early invalidates
     the ordering.
     """
-    relation handed_off(process: symbol, entry: module_name, func: func_id)
+    relation handed_off(process: runner, entry: runner, func: func_id)
 
-    rule handed_off(p, m, x) do
+    rule handed_off({:entry_process, p}, {:entry_module, m}, x) do
       sole_report(p, m, t)
       seed(x)
-      entry_reaches(m, x)
+      entry_reaches({:entry_module, m}, x)
       not early_call(m, x, t)
     end
 
-    relation loader(process: symbol, entry: module_name, runs: runs)
+    relation loader(process: object, entry: module_name, runs: runs)
 
     rule loader(p, m, r) do
       spawned(p, s, r)
       process_entry(m, c)
       startup_callback(c)
       walk.reaches(c, s)
-      not many_instances(p)
-      not many_instances(m)
+      not many_instances({:entry_process, p})
+      not many_instances({:entry_module, m})
     end
 
     @doc """
     The loader's last act, a send to m's server alone, and the tag it
     spells.
     """
-    relation report_site(process: symbol, entry: module_name, tag: symbol, site: instr_id)
+    relation report_site(process: object, entry: module_name, tag: symbol, site: instr_id)
 
     rule report_site(process: p, entry: m, tag: t, site: id) do
       loader(p, m, runs)
@@ -267,14 +272,14 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     The report is the sole known producer of tag t for m. Other sends target different
     processes, and no timer produces t.
     """
-    relation sole_report(process: symbol, entry: module_name, tag: symbol)
+    relation sole_report(process: object, entry: module_name, tag: symbol)
 
     rule sole_report(p, m, t) do
       report_site(process: p, entry: m, tag: t)
       not other_report(p, m, t)
     end
 
-    relation other_report(process: symbol, entry: module_name, tag: symbol)
+    relation other_report(process: object, entry: module_name, tag: symbol)
 
     rule other_report(p, m, t) do
       report_site(process: p, entry: m, tag: t)

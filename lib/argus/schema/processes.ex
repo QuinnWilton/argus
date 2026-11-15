@@ -16,7 +16,8 @@ defmodule Argus.Schema.Processes do
         fields: [
           {:id, :instr_id, "instruction ID of the start"},
           {:func, :func_id, "function containing the start"},
-          {:process, :symbol, "the process: \"<kind> <id>\""},
+          {:process, {:value, :object},
+           "the process, a `started` object: to host code the text \"<kind> <id>\""},
           {:kind, :symbol, "spawn, server or agent"},
           {:runs, {:value, :runs},
            "the spawned function, the server's callback module, or dynamic"}
@@ -164,7 +165,8 @@ defmodule Argus.Schema.Processes do
         layer: 2,
         fields: [
           {:func, :func_id, "function building the term"},
-          {:term, :symbol, "the term: the instruction ID that built it"},
+          {:term, {:value, :object},
+           "the term, an object: to host code the instruction ID that built it, with a path for a part of a call's result"},
           {:shape, :symbol, "map, tuple or list"},
           {:tag, :symbol, "a tuple's literal atom first element, else empty"},
           {:arity, :symbol, "a tuple's size, else 0"}
@@ -180,7 +182,7 @@ defmodule Argus.Schema.Processes do
         layer: 2,
         fields: [
           {:func, :func_id, "function building the term"},
-          {:term, :symbol, "the term"},
+          {:term, {:value, :object}, "the term"},
           {:field, :symbol,
            "a map key (inspected), {i} for tuple position i (0-based), [] for a list's elements, * for an unknown map key"},
           {:source, {:value, :source}, "where the value comes from"}
@@ -192,7 +194,7 @@ defmodule Argus.Schema.Processes do
         layer: 2,
         fields: [
           {:func, :func_id, "function building the term"},
-          {:term, :symbol, "the term"},
+          {:term, {:value, :object}, "the term"},
           {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """
@@ -204,7 +206,7 @@ defmodule Argus.Schema.Processes do
         name: :term_update_overwrites,
         layer: 2,
         fields: [
-          {:term, :symbol, "the updated term"},
+          {:term, {:value, :object}, "the updated term"},
           {:field, :symbol, "a field the update sets"}
         ],
         doc: "The update `obj` sets `sel`, shadowing its base's field."
@@ -275,7 +277,8 @@ defmodule Argus.Schema.Processes do
         fields: [
           {:id, :instr_id, "instruction ID of the :ets.new/2 call"},
           {:func, :func_id, "function containing it"},
-          {:table, :symbol, "the table: \"table <id>\""}
+          {:table, {:value, :object},
+           "the table, an `ets` object: to host code the text \"table <id>\""}
         ],
         doc: """
         An ETS allocation represented as a `table` points-to source. Its reference or \

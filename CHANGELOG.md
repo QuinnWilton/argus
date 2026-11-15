@@ -315,6 +315,105 @@ which a change appeared; older names and APIs may have changed since then.
   The `key` of `ets_check_then_act`, `ets_broad_delete`, `mnesia_check_then_act`
   and `shared_store_claim` (and the last one's `store`) is the text it was.
   No finding's text changed and no finding moved.
+- **Breaking for readers of fact files and for rule modules: an abstract
+  object of the points-to stage is an `object` value.** What a variable may
+  hold was a name in a column of text: a term's instruction, `"<kind> <id>"`
+  for a process, `"table <id>"` for a table, and the names the rules glued
+  for their own (`"start " <> call`, `"result " <> call`, `"pair " <> map`,
+  `"built " <> call <> " " <> term`, `"outside " <> callee`, `"child " <>
+  supervisor <> "#" <> pos`). It is the union (`Argus.Schema.Types`,
+  `Argus.Rules.Types`)
+
+  ```elixir
+  type object ::
+         alloc(site: instr_id)
+         | part(site: instr_id, path: symbol)
+         | started(kind: symbol, site: instr_id)
+         | ets(site: instr_id)
+         | pair(map: object)
+         | kept(call: instr_id)
+         | kept_result(call: instr_id)
+         | built(call: instr_id, term: object)
+         | outside(callee: func_id)
+         | child(supervisor: module_name, pos: number),
+       limit: 100_000_000
+  ```
+
+  and a `source`'s `term`, `process` and `table` hold one. A rule that
+  carries an object is as it was. One that glued a name builds the value,
+  and one that read an instruction as the term built there says so:
+
+  ```elixir
+  # before
+  rule kept_instance(c, "start " <> c), do: kept_fresh(site: c)
+  process_start(id: t, process: b)
+  term_allocation(term: t, shape: "tuple", tag: ":ok", arity: "2")
+  return_var(s, {:term, id})
+
+  # after
+  rule kept_instance(c, {:kept, c}), do: kept_fresh(site: c)
+  process_start(id: id, process: b)
+  t = {:alloc, id}
+  term_allocation(term: t, shape: "tuple", tag: ":ok", arity: "2")
+  return_var(s, {:term, {:alloc, id}})
+  ```
+
+  **Relations.** Six fact columns are `{:value, :object}`:
+  `process_start.process`, `table_allocation.table`, `term_allocation.term`,
+  `field_store.term`, `term_update_base.term` and
+  `term_update_overwrites.term`. Of what the points-to stage publishes, every
+  column that held a process, a table or a term holds the value:
+
+  | Relation | Before | After |
+  |---|---|---|
+  | `server_process` | `(process: symbol, mod: module)` | `(process: object, mod: module)` |
+  | `instance` | `(process: symbol, base: symbol)` | `(process: object, base: object)` |
+  | `supervised_process` | `(process: symbol, supervisor, pos)` | `(process: object, supervisor, pos)` |
+  | `private_process` | `(process: symbol, func, site)` | `(process: object, func, site)` |
+  | `process`, `approximated_process`, `task_escapes` | `(process: symbol)` | `(process: object)` |
+  | `named_pid` | `(name, process: symbol)` | `(name, process: object)` |
+  | `process_call`, `process_signal`, `call_site_target`, `task_handled` | the last column `process: symbol` | `process: object` |
+  | `var_process` | `(func, source, process: symbol)` | `(func, source, process: object)` |
+  | `var_table` | `(func, source, table: symbol)` | `(func, source, table: object)` |
+  | `approximated_table`, `kept_in_dictionary` | `(table: symbol)` | `(table: object)` |
+
+  The relations the libraries derive from them carry the value
+  (`call_target`, `send_target`, `signal_target`, `watched_process`,
+  `started_by_module`, the `spawned` and `loader` of `RunsConcurrently`). No
+  analysis output holds one.
+
+  **Fact files.** Each such column holds the value's id, with the rows of
+  `object__<constructor>__given` beside it, and a `source__term__given`,
+  `source__process__given` or `source__table__given` row holds the object's
+  id where it held the name. A facts directory the stage was derived into
+  holds the rows of the objects the stage built too.
+
+  **Host code is unchanged.** An object is handed and read back as the name
+  it always had (`Argus.Values`, "An object"): an extractor writes the text it
+  wrote, which is read as the value where its rows are taken
+  (`Argus.Values.spelled/2`), and `Argus.Facts.decode/2`, a solve's answer and
+  every tool that shows or compares rows answer the name again
+  (`Argus.Values.spelling/2`), a rule-built object's as the rules glued it. A
+  source read back holds the name (`{:term, "Demo:run/1#3"}`). Only the names
+  an extractor writes are read from text, and strictly: text that is none
+  fails the producer's step by name, and an object the rules build is handed
+  as its value (`{:kept, call}`), since an instruction's ID may hold a space
+  and `"built <call> <object>"` has no one reading. No finding or finding
+  text moved.
+
+  **The limit.** `pair` and `built` hold an object, so the type says how many
+  values a program may hold, and every program that holds an object counts
+  them, those the facts give among them (`docs/herbrand/semantics.md`,
+  "Bounds"). The number is far past any program's (a project of several
+  hundred modules holds tens of thousands): it is there because a type that
+  holds itself must say one, not as a budget. A program that passed it
+  would stop with `{:limitsize, "object__ids", rows, 100_000_000}`.
+
+- Who runs a function, in `RunsConcurrently`
+  (`Argus.Rules.Clientlib.Concurrency`), is the value `entry_module(mod) |
+  entry_process(process)` (the type `runner`) where `entry_reaches`,
+  `up_reaches`, `many_instances` and `handed_off` held a module's name or a
+  process's in one column of text.
 
 - **Breaking for rule modules: a module's name is the sealed type
   `module_name`.** The module of a function (`mfa(mod, name, arity)`), of a
