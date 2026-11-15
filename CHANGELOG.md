@@ -77,6 +77,33 @@ which a change appeared; older names and APIs may have changed since then.
   `BoundedFromFunction`, `BackwardUnguardedSameProcessToFunction` or
   `OwnStackBeforeAckToFunction`.
 
+- **Breaking for rule modules: a call's target is a `module` value.** The
+  columns that held a module's name, `"via:Registry"` or `"dynamic"` as text
+  are of the union `module :: mod(name) | via_registry(registry) |
+  dynamic_module()` (`Argus.Schema.Types`, `Argus.Rules.Types`): a request's
+  target and what follows from one, among the shared relations
+  `sync_call.callee_mod`, `sync_call_site.callee_mod`,
+  `sync_call_timeout.callee_mod`, `async_cast.callee_mod`,
+  `async_cast_site.callee_mod`, `supervisor_call.target` and
+  `server_process.mod`. A rule that read the text matches the value:
+
+  ```elixir
+  # before
+  sync_call(f, m)
+  not unresolved_target(m)
+  callee != "dynamic"
+
+  # after
+  sync_call(f, {:mod, m})        # or `resolved_target(t)` to carry it on
+  callee != {:dynamic_module}
+  ```
+
+  `resolved_target/1` stands where `not unresolved_target/1` stood, and
+  `module_text/2` (`Argus.Rules.Clientlib.Functions`) spells a module for a
+  column of text. Host code is unchanged: a module is handed and read back as
+  the text it was (`Argus.Values.spelled/2`, `spelling/2`), no output
+  relation changed shape and no finding or finding text moved.
+
 - **Herbrand: two unions may declare a constructor of one name.** A
   constructor's name was one constructor's in the whole program (`H100`), so
   every union argus's rules declare took its names from a program that

@@ -79,7 +79,7 @@ defmodule Argus.Rules.Analyses.Coverage do
 
   rule genserver_without_known_traffic(mod) do
     behaves_as(mod, "GenServer")
-    not receives_known_traffic(mod)
+    not receives_known_traffic({:mod, mod})
     not started_by_supervisor(mod)
   end
 
@@ -89,7 +89,7 @@ defmodule Argus.Rules.Analyses.Coverage do
   A sync_call or async_cast names the module as its target, or a call
   points-to follows reaches a process of the module's.
   """
-  relation receives_known_traffic(mod: symbol)
+  relation receives_known_traffic(mod: module)
 
   rule receives_known_traffic(mod), do: sync_call(callee_mod: mod)
   rule receives_known_traffic(mod), do: async_cast(callee_mod: mod)
@@ -99,7 +99,7 @@ defmodule Argus.Rules.Analyses.Coverage do
   Traffic with a dynamic extractor target that points-to analysis resolves through a
   started or looked-up PID.
   """
-  relation reached_by_pid(mod: symbol)
+  relation reached_by_pid(mod: module)
 
   rule reached_by_pid(m) do
     call_target(process: p)
@@ -176,7 +176,7 @@ defmodule Argus.Rules.Analyses.Coverage do
 
   rule named_process_without_known_traffic(name, mod) do
     registers_literal_name(mod, name)
-    not name_receives_known_traffic(name)
+    not name_receives_known_traffic({:mod, name})
   end
 
   rule coverage_named_process_unreachable(name, mod) do
@@ -199,11 +199,11 @@ defmodule Argus.Rules.Analyses.Coverage do
   Traffic reaches the registered name directly or through a PID resolved by points-to
   analysis.
   """
-  relation name_receives_known_traffic(name: symbol)
+  relation name_receives_known_traffic(name: module)
 
   rule name_receives_known_traffic(name), do: sync_call(callee_mod: name)
   rule name_receives_known_traffic(name), do: async_cast(callee_mod: name)
-  rule name_receives_known_traffic(name), do: name_reached_by_pid(name)
+  rule name_receives_known_traffic({:mod, name}), do: name_reached_by_pid(name)
 
   @doc """
   Traffic to the process registered under the name, through a pid rather

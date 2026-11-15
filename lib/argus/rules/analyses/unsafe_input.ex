@@ -1237,13 +1237,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule message_param(f, to_string(p), h) do
     call_arg_param(id: id, func: f, arg_pos: 1, param_pos: p)
-    site_server(id: id, func: f, kind: "call", mod: m)
+    site_server(id: id, func: f, kind: "call", mod: {:mod, m})
     callback_function(m, "handle_call", h)
   end
 
   rule message_param(f, to_string(p), h) do
     call_arg_param(id: id, func: f, arg_pos: 1, param_pos: p)
-    site_server(id: id, func: f, kind: "cast", mod: m)
+    site_server(id: id, func: f, kind: "cast", mod: {:mod, m})
     callback_function(m, "handle_cast", h)
   end
 
@@ -1252,7 +1252,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # second argument.
   rule message_param(f, to_string(p), h) do
     sent_param(id, f, p)
-    site_server(id: id, func: f, kind: "info", mod: m)
+    site_server(id: id, func: f, kind: "info", mod: {:mod, m})
     callback_function(m, "handle_info", h)
   end
 
@@ -1270,16 +1270,16 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   callback module of a points-to resolves its target to (a pid the client
   was handed or started).
   """
-  relation site_server(id: instr_id, func: func_id, kind: symbol, mod: symbol)
+  relation site_server(id: instr_id, func: func_id, kind: symbol, mod: module)
 
   rule site_server(id: id, func: f, kind: "call", mod: m) do
     sync_call_site(id: id, caller_func: f, callee_mod: m)
-    m != "dynamic"
+    m != {:dynamic_module}
   end
 
   rule site_server(id: id, func: f, kind: "cast", mod: m) do
     async_cast_site(id, f, m)
-    m != "dynamic"
+    m != {:dynamic_module}
   end
 
   rule site_server(id: id, func: f, kind: kind, mod: m) do

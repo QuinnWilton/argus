@@ -36,6 +36,19 @@ defmodule Argus.Values do
   the ID again (`function_id/1`). A fact file and an engine hold the
   value's id, as for any type.
 
+  ## A module
+
+  A module is held as text outside the rules too. A column or a field
+  declared `{:value, :module}` holds, to host code, the text an
+  extractor always wrote there: a module as `inspect/1` spells it
+  (`"Demo.Server"`, `":gen_server"`), `"via:Registry"` for a process
+  named through a registry, or `"dynamic"` where the bytecode names
+  none. To a rule it is the value `mod(name)`, `via_registry(registry)`
+  or `dynamic_module()` of the type `module`, so that the three cannot
+  be confused with each other or joined by accident: `encode/3` reads
+  the text as the value (`spelled/2`) and `value/3` and `decode/2`
+  answer the text again (`spelling/2`).
+
   ## Ids and given rows
 
   A program lowered for FlowLog holds a value as a 64-bit id computed
@@ -109,6 +122,10 @@ defmodule Argus.Values do
 
   # The type a function is a value of.
   @function :func_id
+
+  # The types host code holds as text (see the moduledoc, "A function"
+  # and "A module").
+  @spelled [:func_id, :module]
 
   @doc "The ids a run computes when nothing says otherwise: no salt, every bit."
   @spec default_ids() :: ids()
@@ -248,6 +265,48 @@ defmodule Argus.Values do
   def function_id({:mfa, mod, name, arity})
       when is_binary(mod) and is_binary(name) and is_integer(arity),
       do: mod <> ":" <> name <> "/" <> Integer.to_string(arity)
+
+  @doc """
+  The value of a type host code holds as text, from the text: a
+  function from its ID (`function/1`), a module from its spelling.
+
+      iex> Argus.Values.spelled(:module, "Demo.Server")
+      {:mod, "Demo.Server"}
+
+      iex> Argus.Values.spelled(:module, "via:Demo.Registry")
+      {:via_registry, "Demo.Registry"}
+
+      iex> Argus.Values.spelled(:module, "dynamic")
+      {:dynamic_module}
+  """
+  @spec spelled(:func_id | :module, String.t()) :: tuple()
+  def spelled(:func_id, id), do: function(id)
+  def spelled(:module, "dynamic"), do: {:dynamic_module}
+  def spelled(:module, "via:" <> registry), do: {:via_registry, registry}
+  def spelled(:module, name) when is_binary(name), do: {:mod, name}
+
+  @doc """
+  The text host code holds a value of such a type as: `spelled/2`'s
+  inverse.
+
+      iex> Argus.Values.spelling(:module, {:via_registry, "Demo.Registry"})
+      "via:Demo.Registry"
+
+      iex> Argus.Values.spelling(:func_id, {:mfa, "Demo", "run", 1})
+      "Demo:run/1"
+  """
+  @spec spelling(:func_id | :module, tuple()) :: String.t()
+  def spelling(:func_id, value), do: function_id(value)
+  def spelling(:module, {:dynamic_module}), do: "dynamic"
+
+  def spelling(:module, {:via_registry, registry}) when is_binary(registry),
+    do: "via:" <> registry
+
+  def spelling(:module, {:mod, name}) when is_binary(name), do: name
+
+  @doc "Whether host code holds the type's values as text (`spelled/2`)."
+  @spec spelled?(atom()) :: boolean()
+  def spelled?(type), do: type in @spelled
 
   @doc """
   What an extractor declares of its own: `%{types: [], relations: []}`
@@ -403,9 +462,10 @@ defmodule Argus.Values do
       %{memo: %{{^type, ^value} => id}} ->
         {id, state}
 
-      # A function is handed as its ID, and is met again under it.
-      _ when type == @function and is_binary(value) ->
-        {id, state} = built(function(value), type, types, ids, state)
+      # A function is handed as its ID and a module as its text, and
+      # each is met again under it.
+      _ when type in @spelled and is_binary(value) ->
+        {id, state} = built(spelled(type, value), type, types, ids, state)
         {id, state && %{state | memo: Map.put(state.memo, {type, value}, id)}}
 
       _ ->
@@ -666,7 +726,7 @@ defmodule Argus.Values do
           end)
 
         value = List.to_tuple([constructor.name | fields])
-        if type == @function, do: function_id(value), else: value
+        if type in @spelled, do: spelling(type, value), else: value
 
       _missing ->
         raise ArgumentError,

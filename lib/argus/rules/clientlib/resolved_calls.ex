@@ -22,10 +22,10 @@ defmodule Argus.Rules.Clientlib.ResolvedCalls do
   end
 
   # A self-directed call is a sync dependency on the caller's own module.
-  rule sync_dependency(caller, mod), do: self_directed_call(caller, mod)
+  rule sync_dependency(caller, {:mod, mod}), do: self_directed_call(caller, mod)
 
   # The request it makes is the tag its own handler answers.
-  rule sync_request_at(func: caller, site: {:at, id}, mod: mod, tag: tag) do
+  rule sync_request_at(func: caller, site: {:at, id}, mod: {:mod, mod}, tag: tag) do
     call_tag(id: id, caller: caller, kind: "call", tag: tag)
     function_def(func: caller, mod: mod)
     handle_call_function(mod, handler)

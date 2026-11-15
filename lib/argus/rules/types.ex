@@ -22,6 +22,12 @@ defmodule Argus.Rules.Types do
   # `inspect/1` spells it (`Demo`, `:lists`), its name and its arity.
   type func_id :: mfa(mod: symbol, name: symbol, arity: number)
 
+  # The module a row names, as `inspect/1` spells it; the registry a process is
+  # named through, where a call names it with a `via` tuple; or none, where the
+  # bytecode names neither. Host code holds it as the text an extractor writes
+  # (`"Demo.Server"`, `"via:Demo.Registry"`, `"dynamic"`).
+  type module :: mod(name: symbol) | via_registry(registry: symbol) | dynamic_module()
+
   # Where a value comes from, as seen inside one function: its own parameter, the
   # result of a call it makes, the reply to a call it sends, a field it loads, a
   # term it builds, a process or a table it allocates, a name or a literal it

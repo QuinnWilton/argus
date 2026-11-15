@@ -91,7 +91,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   rule leaves_child(mod, sup, start) do
     starts_children_under(mod, sup, start)
     outlives_starter(sup, child, start)
-    not terminate_stops_child(mod, child)
+    not terminate_stops_child(mod, {:mod, child})
   end
 
   @doc """
@@ -204,7 +204,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   session it started with the session's own GenServer.stop): a stop whose target is a
   server of `child`, or an unresolved stop inside `child`'s module, its stop API.
   """
-  relation terminate_stops_child(mod: symbol, child: symbol)
+  relation terminate_stops_child(mod: symbol, child: module)
 
   rule terminate_stops_child(mod, child) do
     terminate_callback(func: func, mod: mod)
@@ -214,14 +214,14 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   end
 
   @doc "The stop at `id` in `func` may end a process running `child`."
-  relation stop_lands_on(id: instr_id, func: func_id, child: symbol)
+  relation stop_lands_on(id: instr_id, func: func_id, child: module)
 
   rule stop_lands_on(id, f, child) do
     signal_target(id: id, func: f, signal: "stop", process: p)
     server_process(p, child)
   end
 
-  rule stop_lands_on(id, f, child) do
+  rule stop_lands_on(id, f, {:mod, child}) do
     process_signal_var(id: id, func: f, signal: "stop")
     not signal_target(id: id, func: f, signal: "stop")
     function_def(func: f, mod: child)

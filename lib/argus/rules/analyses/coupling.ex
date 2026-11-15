@@ -32,8 +32,8 @@ defmodule Argus.Rules.Analyses.Coupling do
   rule lost_registration(sup, caller, keeper) do
     restarted_apart(sup, caller, keeper)
     registers_with(caller, keeper)
-    not only_own_instances(caller, keeper)
-    not linked(caller, keeper)
+    not only_own_instances(caller, {:mod, keeper})
+    not linked({:mod, caller}, {:mod, keeper})
     not recovers_registrations(caller, keeper)
   end
 
@@ -95,14 +95,14 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   rule remakes_on_restart(a, b, g) do
     holds_in(a: a, b: b, func: g)
-    once_request(a: b, b: a, kind: "cast", tag: tag)
+    once_request(a: b, b: {:mod, a}, kind: "cast", tag: tag)
     clause_callback(a, h, "cast")
     clause_remakes(caller: a, handler: h, tag: tag, func: g)
   end
 
   rule remakes_on_restart(a, b, g) do
     holds_in(a: a, b: b, func: g)
-    once_request(a: b, b: a, kind: "call", tag: tag)
+    once_request(a: b, b: {:mod, a}, kind: "call", tag: tag)
     handle_call_function(a, h)
     clause_remakes(caller: a, handler: h, tag: tag, func: g)
   end
@@ -113,7 +113,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   rule monitors_keeper(a, b) do
     registers_with(a, b)
     signal_target(func: f, signal: "monitor", process: p)
-    server_process(p, b)
+    server_process(p, {:mod, b})
     function_def(func: f, mod: a) or once_code(a, f)
   end
 
@@ -127,7 +127,7 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   rule clause_remakes(caller: a, handler: g, tag: tag, func: g) do
     holds_in(a: a, b: b, func: g)
-    request_site(func: g, site: site, mod: b)
+    request_site(func: g, site: site, mod: {:mod, b})
     clause_call(site, g, tag)
   end
 
@@ -149,7 +149,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   All resolved calls from `from` to `to` use privately started instances
   (private_module_dependency). Restarting the supervisor's instance does not affect them.
   """
-  relation only_own_instances(from: symbol, to: symbol)
+  relation only_own_instances(from: symbol, to: module)
 
   rule only_own_instances(from, to), do: private_module_dependency(from, to)
 
@@ -157,19 +157,19 @@ defmodule Argus.Rules.Analyses.Coupling do
   The two modules' processes are linked, one way or the other: an exit
   propagates through the link and both restart together.
   """
-  relation linked(a: symbol, b: symbol)
+  relation linked(a: module, b: module)
 
-  rule linked(a, b), do: links_to(a, b)
-  rule linked(a, b), do: links_to(b, a)
+  rule linked({:mod, a}, b), do: links_to(a, b)
+  rule linked(a, {:mod, b}), do: links_to(b, a)
 
   @doc """
   Links from `from` to `to`: explicit links, supervisor-child links, or dynamic PID
   links resolved by points-to analysis.
   """
-  relation links_to(from: symbol, to: symbol)
+  relation links_to(from: symbol, to: module)
 
-  rule links_to(from, to), do: process_link(from, to)
-  rule links_to(sup, child), do: supervisor_child(supervisor: sup, child_mod: child)
+  rule links_to(from, {:mod, to}), do: process_link(from, to)
+  rule links_to(sup, {:mod, child}), do: supervisor_child(supervisor: sup, child_mod: child)
 
   rule links_to(from, to) do
     signal_target(func: func, signal: "link", process: pid)
@@ -195,14 +195,14 @@ defmodule Argus.Rules.Analyses.Coupling do
     lost_registration(caller: caller, keeper: keeper)
     holds_in(a: caller, b: keeper, func: func, tag: tag, how: how, store: store)
     start_callback(caller, func)
-    request_site(func: func, site: site, mod: keeper, tag: tag)
+    request_site(func: func, site: site, mod: {:mod, keeper}, tag: tag)
   end
 
   rule step_site(caller: caller, keeper: keeper, site: site, how: how, store: store) do
     lost_registration(caller: caller, keeper: keeper)
     holds_in(a: caller, b: keeper, func: func, tag: tag, how: how, store: store)
     once_phase_site(caller, func, site)
-    request_site(func: func, site: site, mod: keeper, tag: tag)
+    request_site(func: func, site: site, mod: {:mod, keeper}, tag: tag)
   end
 
   rule step_site(caller: caller, keeper: keeper, site: step, how: how, store: store) do
@@ -216,7 +216,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   The instruction of func that makes the request to mod's process, a
   call's or a cast's, with the tag it carries.
   """
-  relation request_site(func: func_id, site: instr_id, mod: symbol, tag: symbol)
+  relation request_site(func: func_id, site: instr_id, mod: module, tag: symbol)
 
   rule request_site(func: func, site: site, mod: mod, tag: tag) do
     sync_request_at(func: func, site: {:at, site}, mod: mod, tag: tag)
@@ -260,33 +260,33 @@ defmodule Argus.Rules.Analyses.Coupling do
   is at most 0.3. Doubted findings have lower severity; `permille` retains confidence.
   Restart-isolation rows are always resolved.
   """
-  relation dependency_resolved(from: symbol, to: symbol)
+  relation dependency_resolved(from: symbol, to: module)
 
   rule dependency_resolved(f, t), do: module_sync_dependency(from_mod: f, to_mod: t)
 
   rule dependency_resolved(f, t) do
     function_def(func: w, mod: f)
     reaches_async_dependency(w, t)
-    f != t
+    {:mod, f} != t
   end
 
   relation dependency_doubted(from: symbol, to: symbol, permille: number)
 
   rule dependency_doubted(f, t, p) do
-    stateful_module_dependency(from_mod: f, to_mod: t)
-    not dependency_resolved(f, t)
+    stateful_module_dependency(from_mod: f, to_mod: {:mod, t})
+    not dependency_resolved(f, {:mod, t})
     prior_talks_to_process(t, p)
     p <= 300
   end
 
-  relation dependency_basis(from: symbol, to: symbol, basis: symbol, permille: number),
+  relation dependency_basis(from: symbol, to: module, basis: symbol, permille: number),
     prefer: [by: [:from, :to]]
 
   rule dependency_basis(from: f, to: t, basis: "resolved", permille: 0) do
     dependency_resolved(f, t)
   end
 
-  rule dependency_basis(from: f, to: t, basis: "doubted", permille: p) do
+  rule dependency_basis(from: f, to: {:mod, t}, basis: "doubted", permille: p) do
     dependency_doubted(f, t, p)
   end
 
@@ -385,9 +385,9 @@ defmodule Argus.Rules.Analyses.Coupling do
        ) do
     restart_policy(sup, child, "permanent")
     may_stay_down(sup, sibling, restart)
-    stateful_module_dependency(child, sibling, witness)
+    stateful_module_dependency(child, {:mod, sibling}, witness)
     not teardown_only(witness)
-    not only_own_instances(child, sibling)
+    not only_own_instances(child, {:mod, sibling})
   end
 
   @doc """
@@ -408,7 +408,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   rule sibling_witness(w) do
     restart_policy(sup, child, "permanent")
     may_stay_down(supervisor: sup, sibling: sibling)
-    stateful_module_dependency(child, sibling, w)
+    stateful_module_dependency(child, {:mod, sibling}, w)
   end
 
   instance teardown_reach = BackwardToFunction, edge: call_edge
@@ -465,7 +465,7 @@ defmodule Argus.Rules.Analyses.Coupling do
     func_text(witness, text)
 
     supervisor_site(sup, sup_site)
-    dependency_basis(from: child, to: sibling, basis: basis, permille: permille)
+    dependency_basis(from: child, to: {:mod, sibling}, basis: basis, permille: permille)
   end
 
   # Cached sibling pids under one_for_one
@@ -575,8 +575,8 @@ defmodule Argus.Rules.Analyses.Coupling do
   @doc "func calls or casts to a pid the extractor could not name."
   relation calls_unknown_pid(func: func_id), inline: true
 
-  rule calls_unknown_pid(func), do: sync_call(func, "dynamic")
-  rule calls_unknown_pid(func), do: async_cast(func, "dynamic")
+  rule calls_unknown_pid(func), do: sync_call(func, {:dynamic_module})
+  rule calls_unknown_pid(func), do: async_cast(func, {:dynamic_module})
 
   # A supervisor with no site of its own is not reported.
   rule sibling_dependency(
@@ -715,7 +715,7 @@ defmodule Argus.Rules.Analyses.Coupling do
          holder_pos: holder_pos,
          basis: "resolved"
        ) do
-    supervisor_management_call(id: start, target: name)
+    supervisor_management_call(id: start, target: {:mod, name})
     supervisor_child_name(sup, holder_pos, name)
     supervisor_child(supervisor: sup, position: owner_pos)
     holder_pos < owner_pos
@@ -731,7 +731,7 @@ defmodule Argus.Rules.Analyses.Coupling do
          holder_pos: holder_pos,
          basis: "inferred"
        ) do
-    supervisor_management_call(id: start, api: api, target: "dynamic")
+    supervisor_management_call(id: start, api: api, target: {:dynamic_module})
     sole_earlier_sibling_of_kind(supervisor: sup, pos: holder_pos, api: api, owner_pos: owner_pos)
   end
 

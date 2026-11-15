@@ -133,10 +133,10 @@ defmodule Argus.Rules.Analyses.Startup do
   init/1 waits on a process not known to start earlier in any supervision tree. That
   process may be unavailable during startup.
   """
-  relation call_to_unplaced_peer_during_init(mod: symbol, peer: symbol)
+  relation call_to_unplaced_peer_during_init(mod: symbol, peer: module)
 
-  rule call_to_unplaced_peer_during_init(mod, peer) do
-    calls_during_init(mod, peer)
+  rule call_to_unplaced_peer_during_init(mod, {:mod, peer}) do
+    calls_during_init(mod, {:mod, peer})
     not already_running(mod, peer)
     not later_sibling_call(mod, peer)
   end
@@ -146,7 +146,7 @@ defmodule Argus.Rules.Analyses.Startup do
   stack, before it acknowledges its start (init_dependency "call",
   clientlib/entries.dl).
   """
-  relation calls_during_init(mod: symbol, peer: symbol), inline: true
+  relation calls_during_init(mod: symbol, peer: module), inline: true
 
   rule calls_during_init(mod, peer), do: init_dependency(mod: mod, to_mod: peer, kind: "call")
 
@@ -202,7 +202,7 @@ defmodule Argus.Rules.Analyses.Startup do
   relation init_safe_sibling(child: symbol, dependency: symbol)
 
   rule init_safe_sibling(child, dep) do
-    calls_during_init(child, dep)
+    calls_during_init(child, {:mod, dep})
     starts_before(earlier: dep, later: child)
   end
 
@@ -214,14 +214,14 @@ defmodule Argus.Rules.Analyses.Startup do
   relation init_safe_cross_supervisor(child: symbol, dependency: symbol)
 
   rule init_safe_cross_supervisor(child, dep) do
-    calls_during_init(child, dep)
+    calls_during_init(child, {:mod, dep})
     child_subtree(mod: child)
     likely_supervised(dep)
     not shares_supervisor(child, dep)
   end
 
   rule init_safe_cross_supervisor(child, dep) do
-    calls_during_init(child, dep)
+    calls_during_init(child, {:mod, dep})
     likely_supervised(child)
     child_subtree(mod: dep)
     not shares_supervisor(child, dep)
@@ -233,7 +233,7 @@ defmodule Argus.Rules.Analyses.Startup do
   The dependency holds on every path through init: the first hop out of
   init is not control-dependent on a branch.
   """
-  relation unconditional_sync_call_in_init(mod: symbol, callee: symbol)
+  relation unconditional_sync_call_in_init(mod: symbol, callee: module)
 
   # Require the specific dependency call to be unconditional and before acknowledgement.
   # An unrelated unconditional call or post-ack edge cannot establish this.
@@ -244,7 +244,7 @@ defmodule Argus.Rules.Analyses.Startup do
     not start_acked(id, func)
   end
 
-  rule unconditional_sync_call_in_init(mod, callee) do
+  rule unconditional_sync_call_in_init(mod, {:mod, callee}) do
     init_function(mod, func)
     tag_resolved_site(id: id, func: func, kind: "call", mod: callee)
     sync_call_site(id: id, caller_func: func, callee_mod: t)
@@ -260,7 +260,7 @@ defmodule Argus.Rules.Analyses.Startup do
     reaches_sync_dependency(g, callee)
   end
 
-  rule unconditional_sync_call_in_init(mod, callee) do
+  rule unconditional_sync_call_in_init(mod, {:mod, callee}) do
     init_function(mod, func)
     unconditional_call_edge(func, g)
     not acked_edge(func, g)
@@ -273,7 +273,7 @@ defmodule Argus.Rules.Analyses.Startup do
   Prefer an unconditional site when available. Use an empty site, falling back to
   init's head, when no call instruction represents the path.
   """
-  relation init_wait_site(mod: symbol, callee: symbol, site: instr_id)
+  relation init_wait_site(mod: symbol, callee: module, site: instr_id)
 
   rule init_wait_site(mod, callee, id) do
     calls_during_init(mod, callee)
@@ -282,8 +282,8 @@ defmodule Argus.Rules.Analyses.Startup do
     not start_acked(id, f)
   end
 
-  rule init_wait_site(mod, callee, id) do
-    calls_during_init(mod, callee)
+  rule init_wait_site(mod, {:mod, callee}, id) do
+    calls_during_init(mod, {:mod, callee})
     init_function(mod, f)
     tag_resolved_site(id: id, func: f, kind: "call", mod: callee)
     not start_acked(id, f)
@@ -312,7 +312,7 @@ defmodule Argus.Rules.Analyses.Startup do
   Where init waits on `callee`: at its unconditional sites when it has
   any, else at every site, else at no site (the empty one).
   """
-  relation init_wait(mod: symbol, callee: symbol, site: where), prefer: [by: [:mod, :callee]]
+  relation init_wait(mod: symbol, callee: module, site: where), prefer: [by: [:mod, :callee]]
 
   rule init_wait(mod, callee, {:at, id}) do
     init_wait_site(mod, callee, id)
@@ -329,7 +329,7 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: mod,
          phase: "init",
-         dependency: peer,
+         dependency: spelled,
          kind: "call",
          ordering: "unknown",
          supervisor: "",
@@ -339,12 +339,13 @@ defmodule Argus.Rules.Analyses.Startup do
     call_to_unplaced_peer_during_init(mod, peer)
     unconditional_sync_call_in_init(mod, peer)
     init_wait(mod, peer, site)
+    module_text(peer, spelled)
   end
 
   rule blocks_on_peer(
          mod: mod,
          phase: "init",
-         dependency: peer,
+         dependency: spelled,
          kind: "call",
          ordering: "unknown",
          supervisor: "",
@@ -354,6 +355,7 @@ defmodule Argus.Rules.Analyses.Startup do
     call_to_unplaced_peer_during_init(mod, peer)
     not unconditional_sync_call_in_init(mod, peer)
     init_wait(mod, peer, site)
+    module_text(peer, spelled)
   end
 
   # Supervisor management calls during init
@@ -389,10 +391,16 @@ defmodule Argus.Rules.Analyses.Startup do
 
   rule answers_without_init(mod, call) do
     init_function(mod: mod)
+
     supervisor_management_call(id: call, api: "Task.Supervisor", operation: op, target: sup)
     child_creating_operation(op)
-    not starts_under(mod, sup)
+    not started_under(mod, sup)
   end
+
+  @doc "mod is started under the supervisor a call's target names."
+  relation started_under(mod: symbol, supervisor: module)
+
+  rule started_under(mod, {:mod, sup}), do: starts_under(mod, sup)
 
   @doc "mod is started under the supervisor named `sup`."
   relation starts_under(mod: symbol, supervisor: symbol)
@@ -414,7 +422,7 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: mod,
          phase: "init",
-         dependency: target,
+         dependency: spelled,
          kind: "sup",
          ordering: "",
          supervisor: "",
@@ -423,6 +431,7 @@ defmodule Argus.Rules.Analyses.Startup do
        ) do
     supervisor_call_during_init(mod, call)
     supervisor_management_call(id: call, api: api, operation: op, target: target)
+    module_text(target, spelled)
   end
 
   # ── A server that blocks in its handler ────────────────────────────────
@@ -439,7 +448,7 @@ defmodule Argus.Rules.Analyses.Startup do
            )
 
   rule call_to_blocking_server_during_init(mod: mod, server: server, handler: handler, wait: wait) do
-    calls_during_init(mod, server)
+    calls_during_init(mod, {:mod, server})
     already_running(mod, server)
     handler_blocks(server, handler, wait)
   end
@@ -863,7 +872,7 @@ defmodule Argus.Rules.Analyses.Startup do
          supervisor_site: sup_site,
          witness: witness
        ) do
-    depends_during_startup(mod: child, dependency: dep, kind: kind, witness: witness)
+    depends_during_startup(mod: child, dependency: {:mod, dep}, kind: kind, witness: witness)
     starts_after(dep, child, sup)
     child != dep
     tree_defined_at(sup, sup_site)
@@ -876,7 +885,7 @@ defmodule Argus.Rules.Analyses.Startup do
   """
   relation depends_during_startup(
              mod: symbol,
-             dependency: symbol,
+             dependency: module,
              kind: dependency_kind,
              witness: func_id
            ),
@@ -959,7 +968,7 @@ defmodule Argus.Rules.Analyses.Startup do
     starts_tree(start, sup)
     in_tree(child, sup)
     starts_after_tree(start, site, dep)
-    calls_during_init_by(child, dep, witness)
+    calls_during_init_by(child, {:mod, dep}, witness)
     child != dep
   end
 
@@ -994,7 +1003,7 @@ defmodule Argus.Rules.Analyses.Startup do
   mod's init/1 holds its start on a synchronous call to `dep`, made in
   `witness` (init_dependency "call"; calls_during_init without the witness).
   """
-  relation calls_during_init_by(mod: symbol, dependency: symbol, witness: func_id), inline: true
+  relation calls_during_init_by(mod: symbol, dependency: module, witness: func_id), inline: true
 
   rule calls_during_init_by(mod, dep, witness) do
     init_dependency(mod: mod, to_mod: dep, kind: "call", witness: witness)
@@ -1043,7 +1052,7 @@ defmodule Argus.Rules.Analyses.Startup do
          supervisor: sup,
          call: call
        ) do
-    continue_calls(worker, sibling, call)
+    continue_calls(worker, {:mod, sibling}, call)
     starts_after(sibling, worker, sup)
   end
 
@@ -1052,7 +1061,7 @@ defmodule Argus.Rules.Analyses.Startup do
   `call` (continue_wait, clientlib/entries.dl; `call` empty when the
   site is not known).
   """
-  relation continue_calls(worker: symbol, target: symbol, call: where), inline: true
+  relation continue_calls(worker: symbol, target: module, call: where), inline: true
 
   rule continue_calls(worker, target, call), do: continue_wait(worker, target, call)
 
@@ -1086,7 +1095,7 @@ defmodule Argus.Rules.Analyses.Startup do
   relation parent_call_during_continue(worker: symbol, supervisor: symbol, call: where)
 
   rule parent_call_during_continue(worker, sup, call) do
-    calls_supervisor_during_continue(worker, sup, call)
+    calls_supervisor_during_continue(worker, {:mod, sup}, call)
     supervises(sup, worker)
     has_later_sibling(sup, worker)
   end
@@ -1095,14 +1104,14 @@ defmodule Argus.Rules.Analyses.Startup do
   handle_continue/2 calls its supervisor through a management API or a plain
   synchronous call to the same supervisor mailbox.
   """
-  relation calls_supervisor_during_continue(worker: symbol, supervisor: symbol, call: where)
+  relation calls_supervisor_during_continue(worker: symbol, supervisor: module, call: where)
 
   rule calls_supervisor_during_continue(worker, sup, {:at, call}) do
     manages_supervisor_during_continue(worker: worker, supervisor: sup, call: call)
   end
 
-  rule calls_supervisor_during_continue(worker, sup, call) do
-    continue_calls(worker, sup, call)
+  rule calls_supervisor_during_continue(worker, {:mod, sup}, call) do
+    continue_calls(worker, {:mod, sup}, call)
     supervisor(mod: sup)
   end
 
@@ -1112,7 +1121,7 @@ defmodule Argus.Rules.Analyses.Startup do
   """
   relation manages_supervisor_during_continue(
              worker: symbol,
-             supervisor: symbol,
+             supervisor: module,
              call: instr_id,
              detail: symbol
            )
@@ -1177,7 +1186,7 @@ defmodule Argus.Rules.Analyses.Startup do
 
     manages_supervisor_during_continue(
       worker: worker,
-      supervisor: sup,
+      supervisor: {:mod, sup},
       call: call,
       detail: detail
     )
@@ -1194,7 +1203,7 @@ defmodule Argus.Rules.Analyses.Startup do
          detail: ""
        ) do
     parent_call_during_continue(worker, sup, call)
-    continue_calls(worker, sup, call)
+    continue_calls(worker, {:mod, sup}, call)
   end
 
   # ── init/1 calls its parent supervisor after its ack ─────────────────
@@ -1206,7 +1215,7 @@ defmodule Argus.Rules.Analyses.Startup do
   relation parent_call_after_ack(worker: symbol, supervisor: symbol, call: instr_id)
 
   rule parent_call_after_ack(worker, sup, call) do
-    manages_supervisor_after_ack(worker: worker, supervisor: sup, call: call)
+    manages_supervisor_after_ack(worker: worker, supervisor: {:mod, sup}, call: call)
     supervises(sup, worker)
     has_later_sibling(sup, worker)
   end
@@ -1217,7 +1226,7 @@ defmodule Argus.Rules.Analyses.Startup do
   """
   relation manages_supervisor_after_ack(
              worker: symbol,
-             supervisor: symbol,
+             supervisor: module,
              call: instr_id,
              detail: symbol
            )
@@ -1268,7 +1277,13 @@ defmodule Argus.Rules.Analyses.Startup do
          detail: detail
        ) do
     parent_call_after_ack(worker, sup, call)
-    manages_supervisor_after_ack(worker: worker, supervisor: sup, call: call, detail: detail)
+
+    manages_supervisor_after_ack(
+      worker: worker,
+      supervisor: {:mod, sup},
+      call: call,
+      detail: detail
+    )
   end
 
   # ── Defensive variant: try/catch wraps the call ──────────────────────

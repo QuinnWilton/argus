@@ -72,7 +72,7 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
     rule runs(m, f) do
       process_entry(m, c)
       walk.reaches(c, f)
-      server_process(mod: m)
+      server_process(mod: {:mod, m})
     end
   end
 end

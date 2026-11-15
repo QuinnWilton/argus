@@ -20,10 +20,10 @@ defmodule Argus.Rules.Staged.Arguments do
   # tables of calls and the argument facts.
 
   @doc "GenServer.call target detected in code."
-  relation sync_call(caller_func: func_id, callee_mod: symbol), shared: true
+  relation sync_call(caller_func: func_id, callee_mod: module), shared: true
 
   @doc "GenServer.call timeout value at call site."
-  relation sync_call_timeout(caller_func: func_id, callee_mod: symbol, timeout_ms: int64),
+  relation sync_call_timeout(caller_func: func_id, callee_mod: module, timeout_ms: int64),
     shared: true
 
   @doc """
@@ -33,19 +33,19 @@ defmodule Argus.Rules.Staged.Arguments do
   relation sync_call_site(
              id: instr_id,
              caller_func: func_id,
-             callee_mod: symbol,
+             callee_mod: module,
              timeout_ms: int64
            ),
            shared: true
 
   @doc "GenServer.cast target detected in code."
-  relation async_cast(caller_func: func_id, callee_mod: symbol), shared: true
+  relation async_cast(caller_func: func_id, callee_mod: module), shared: true
 
   @doc """
   A cast's target at one site. Joins `call_tag` to associate the target and message of the same cast.
 
   """
-  relation async_cast_site(id: instr_id, caller_func: func_id, callee_mod: symbol), shared: true
+  relation async_cast_site(id: instr_id, caller_func: func_id, callee_mod: module), shared: true
 
   @doc """
   A synchronous supervisor management call, with the target resolved from its first argument. These calls wait on the supervisor; starting a child waits for init, and terminating one waits for shutdown.
@@ -56,7 +56,7 @@ defmodule Argus.Rules.Staged.Arguments do
              func: func_id,
              api: symbol,
              operation: symbol,
-             target: symbol
+             target: module
            ),
            shared: true
 

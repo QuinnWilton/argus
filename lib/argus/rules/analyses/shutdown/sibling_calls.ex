@@ -32,7 +32,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   A synchronous dependency on another module's server. Exclude private connections the
   module started for itself (private_dependency).
   """
-  relation waits_on(func: func_id, mod: symbol)
+  relation waits_on(func: func_id, mod: module)
 
   rule waits_on(f, m) do
     sync_dependency(f, m)
@@ -52,11 +52,11 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   The call waiting on mod, resolved directly, by message tag, or through a passed
   synchronous-API fun. For a fun, use its receiving call for try coverage.
   """
-  relation wait_site(func: func_id, mod: symbol, id: instr_id)
+  relation wait_site(func: func_id, mod: module, id: instr_id)
 
   rule wait_site(f, m, id), do: sync_site(f, m, id)
 
-  rule wait_site(f, m, id) do
+  rule wait_site(f, {:mod, m}, id) do
     genserver_sync_api(g, m)
     fun_site(f, g, id)
     not call_instr(func: f, callee: g)
@@ -64,7 +64,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
     fm != m
   end
 
-  rule wait_site(f, m, id), do: tag_attributed_call(id: id, func: f, mod: m)
+  rule wait_site(f, {:mod, m}, id), do: tag_attributed_call(id: id, func: f, mod: m)
 
   @doc """
   Shutdown call paths
@@ -167,21 +167,21 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   only a function-level dependency is available and no exit catch exists there.
   Reason-aware client APIs count only if their :shutdown path waits.
   """
-  relation stop_wait(terminate: func_id, func: func_id, mod: symbol, site: where)
+  relation stop_wait(terminate: func_id, func: func_id, mod: module, site: where)
 
-  rule stop_wait(terminate: t, func: f, mod: m, site: {:at, id}) do
+  rule stop_wait(terminate: t, func: f, mod: {:mod, m}, site: {:at, id}) do
     stop_path(terminate: t, func: f, pos: pos)
-    waits_on(f, m)
-    wait_site(f, m, id)
+    waits_on(f, {:mod, m})
+    wait_site(f, {:mod, m}, id)
     shutdown_runs(id, f, pos) or not shutdown_chooses(f, pos)
     not exit_guarded(id)
     not api_handed(func: f, pos: pos, id: id, mod: m)
   end
 
-  rule stop_wait(terminate: t, func: f, mod: m, site: {:at, id}) do
+  rule stop_wait(terminate: t, func: f, mod: {:mod, m}, site: {:at, id}) do
     stop_path(terminate: t, func: f, pos: pos)
-    waits_on(f, m)
-    wait_site(f, m, id)
+    waits_on(f, {:mod, m})
+    wait_site(f, {:mod, m}, id)
     shutdown_runs(id, f, pos) or not shutdown_chooses(f, pos)
     not exit_guarded(id)
     api_handed(func: f, pos: pos, id: id, mod: m, api: g, arg: arg)
@@ -332,7 +332,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
          sibling: sibling,
          supervisor: sup
        ) do
-    terminate_waits_unguarded(mod: mod, terminate: terminate, via: via, other: sibling)
+    terminate_waits_unguarded(mod: mod, terminate: terminate, via: via, other: {:mod, sibling})
     server_traps(mod)
     stops_before(sup, sibling, mod)
   end
@@ -357,7 +357,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
          sibling: sibling,
          supervisor: sup
        ) do
-    terminate_waits_unguarded(mod: mod, terminate: terminate, via: via, other: sibling)
+    terminate_waits_unguarded(mod: mod, terminate: terminate, via: via, other: {:mod, sibling})
     server_traps(mod)
     stops_before(sup, mod, sibling)
     crash_restarts_later(sup, sibling)
@@ -382,7 +382,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
          sibling: sibling,
          supervisor: sup
        ) do
-    terminate_waits_unguarded(mod: mod, terminate: terminate, via: via, other: sibling)
+    terminate_waits_unguarded(mod: mod, terminate: terminate, via: via, other: {:mod, sibling})
     server_traps(mod)
     order_unsettled(sup, sibling, mod)
   end
@@ -391,7 +391,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   During shutdown, mod waits on other without catching exits. `via` identifies
   terminate/2 or the helper making the wait.
   """
-  relation terminate_waits_unguarded(mod: symbol, terminate: func_id, via: func_id, other: symbol)
+  relation terminate_waits_unguarded(mod: symbol, terminate: func_id, via: func_id, other: module)
 
   rule terminate_waits_unguarded(mod: mod, terminate: t, via: via, other: other) do
     is_terminate(t, mod)
@@ -485,7 +485,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
       supervisor: sup
     )
 
-    stop_wait(terminate: func, func: via, mod: sibling, site: site)
+    stop_wait(terminate: func, func: via, mod: {:mod, sibling}, site: site)
     supervisor_site_or_empty(sup, sup_site)
   end
 
@@ -508,7 +508,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
       supervisor: sup
     )
 
-    stop_wait(terminate: func, func: via, mod: sibling, site: site)
+    stop_wait(terminate: func, func: via, mod: {:mod, sibling}, site: site)
     supervisor_site_or_empty(sup, sup_site)
   end
 
@@ -531,7 +531,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
       supervisor: sup
     )
 
-    stop_wait(terminate: func, func: via, mod: sibling, site: site)
+    stop_wait(terminate: func, func: via, mod: {:mod, sibling}, site: site)
     supervisor_site_or_empty(sup, sup_site)
   end
 

@@ -580,7 +580,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     process_message_var(id: id, func: f, api_kind: kind, source: s)
     field_insensitive_points_to(func: f, source: s, reach: r, object: x)
     field_insensitive_call_site_target(id: id, func: f, api_kind: kind, process: p)
-    server_process(p, m)
+    server_process(p, {:mod, m})
     message_handler(kind, name, arity)
     function_def(func: h, mod: m, name: name, arity: arity)
   end
@@ -589,7 +589,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     process_message_var(id: id, func: f, api_kind: kind, source: s)
     field_insensitive_points_to(func: f, source: s, reach: r, object: x)
     field_insensitive_call_site_target(id: id, func: f, api_kind: kind, process: p)
-    server_process(p, m)
+    server_process(p, {:mod, m})
     statem_event_clause(mod: m, func: h)
   end
 
@@ -600,7 +600,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          object: x
        ) do
     field_insensitive_call_site_target(id: id, func: f, api_kind: "call", process: p)
-    server_process(p, m)
+    server_process(p, {:mod, m})
     callback_function(m, "handle_call", h)
     field_insensitive_return_all(h, {"under", {"{1}", "tuple", ":reply", _}}, x)
   end
@@ -612,7 +612,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          object: x
        ) do
     field_insensitive_call_site_target(id: id, func: f, api_kind: "call", process: p)
-    server_process(p, m)
+    server_process(p, {:mod, m})
     callback_function(m, "handle_call", h)
     field_insensitive_return_all(h, {"below", {"{1}", "tuple", ":reply", _}}, x)
   end
@@ -624,7 +624,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          object: x
        ) do
     field_insensitive_call_site_target(id: id, func: f, api_kind: "call", process: p)
-    server_process(p, m)
+    server_process(p, {:mod, m})
     callback_function(m, "handle_call", h)
     field_insensitive_return_all(h, {"deep", {"", "", "", ""}}, x)
   end
@@ -657,7 +657,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     stage_mode("selective")
     named_process(mod, n)
     not resolved_name(n)
-    server_process(p, mod)
+    server_process(p, {:mod, mod})
   end
 
   @doc """

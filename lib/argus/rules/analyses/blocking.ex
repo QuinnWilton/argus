@@ -74,7 +74,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   @doc "What the rules below find, before a prior says whether the peer answers."
   relation chain_found(
              from: symbol,
-             to: symbol,
+             to: module,
              kind: chain_kind,
              depth: number,
              inferred: symbol,
@@ -120,20 +120,20 @@ defmodule Argus.Rules.Analyses.Blocking do
   A request tagged `clause` to `mod` makes a request tagged `request` of
   `to`'s server.
   """
-  relation clause_dependency(mod: symbol, clause: symbol, to: symbol, request: symbol)
+  relation clause_dependency(mod: symbol, clause: symbol, to: module, request: symbol)
 
   rule clause_dependency(mod: mod, clause: clause, to: to, request: request) do
     handle_call_function(mod, h)
     site_request(func: h, site: id, mod: to, tag: request)
     site_clause(h, id, clause)
-    mod != to
+    {:mod, mod} != to
   end
 
   # Do not derive chains from `stateful_module_dependency`: it can describe init or cast work,
   # include asynchronous edges, and infer server dependencies from unrelated functions in
   # a module. Chains require synchronous calls reached by handle_call.
 
-  relation requested(mod: symbol, request: symbol)
+  relation requested(mod: module, request: symbol)
 
   rule requested(to, request), do: clause_dependency(to: to, request: request)
 
@@ -144,7 +144,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation enters_clause(mod: symbol, request: symbol, clause: symbol)
 
   rule enters_clause(m, request, clause) do
-    requested(m, request)
+    requested({:mod, m}, request)
     clause_dependency(mod: m, clause: clause)
     (request = clause) or (clause = "any") or (request = "any")
   end
@@ -159,14 +159,14 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # Base case: the clause itself calls `to` (depth 1).
   rule request_chain(from: from, clause: clause, to: to, depth: 1) do
-    clause_dependency(mod: from, clause: clause, to: to)
+    clause_dependency(mod: from, clause: clause, to: {:mod, to})
     gen_server_like(to)
   end
 
   # Extend through the clause entered in the next server. Stop at request cycles, which
   # `call_cycle` reports separately.
   rule request_chain(from: from, clause: clause, to: to, depth: d + 1) do
-    clause_dependency(mod: from, clause: clause, to: mid, request: request)
+    clause_dependency(mod: from, clause: clause, to: {:mod, mid}, request: request)
     enters_clause(mid, request, mid_clause)
     not chain_cycle_clause(mid, mid_clause)
     request_chain(from: mid, clause: mid_clause, to: to, depth: d)
@@ -178,7 +178,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation clause_step(mod: symbol, clause: symbol, to: symbol, to_clause: symbol)
 
   rule clause_step(mod: m, clause: c, to: to, to_clause: tc) do
-    clause_dependency(mod: m, clause: c, to: to, request: request)
+    clause_dependency(mod: m, clause: c, to: {:mod, to}, request: request)
     enters_clause(to, request, tc)
   end
 
@@ -251,7 +251,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule clause_tag_dependency(mod, clause, to) do
     handle_call_function(mod, h)
     handler_inferred(h, id, to)
-    site_request(func: h, site: id, mod: to)
+    site_request(func: h, site: id, mod: {:mod, to})
     site_clause(h, id, clause)
     mod != to
   end
@@ -264,7 +264,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   rule request_chain_inferred(from, clause, to) do
-    clause_dependency(mod: from, clause: clause, to: mid, request: request)
+    clause_dependency(mod: from, clause: clause, to: {:mod, mid}, request: request)
     enters_clause(mid, request, mid_clause)
     not chain_cycle_clause(mid, mid_clause)
     request_chain(from: mid, clause: mid_clause, to: to)
@@ -296,7 +296,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule chain_site(from: from, to: to, depth: d, index: i, site: id) do
     nested_call_chain(from, to, d)
     handle_call_function(from, h)
-    site_request(func: h, site: {:at, id}, mod: mid, tag: request)
+    site_request(func: h, site: {:at, id}, mod: {:mod, mid}, tag: request)
     instr_at(id: id, index: i)
     site_clause(h, {:at, id}, clause)
     request_chain(from: from, clause: clause, to: to, depth: d)
@@ -320,7 +320,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   # rows. The casts and budgets below are rows of other kinds.
   rule chain_found(
          from: from,
-         to: to,
+         to: {:mod, to},
          kind: "chain",
          depth: depth,
          inferred: "tag",
@@ -335,7 +335,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule chain_found(
          from: from,
-         to: to,
+         to: {:mod, to},
          kind: "chain",
          depth: depth,
          inferred: "static",
@@ -354,7 +354,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   handle_cast/2 makes a synchronous call. Although the sender does not wait, the
   receiving server cannot process its mailbox until the call returns.
   """
-  relation blocking_cast_handler(mod: symbol, handler: func_id, to: symbol)
+  relation blocking_cast_handler(mod: symbol, handler: func_id, to: module)
 
   rule blocking_cast_handler(mod, handler, to) do
     handles_casts(mod, handler)
@@ -371,7 +371,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The handler waits on another module's server, on its own stack or in
   a task it awaits (handler_dependency's "call" kind, clientlib/entries.dl).
   """
-  relation waits_on_server(handler: func_id, to: symbol), inline: true
+  relation waits_on_server(handler: func_id, to: module), inline: true
 
   rule waits_on_server(h, to) do
     handler_dependency(callback: "handle_cast", to_mod: to, kind: "call", witness: h)
@@ -381,7 +381,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The handler can reach this wait through clauses selected by its literal arguments.
   Uses `site_request`; `reaches_sync_dependency` does not distinguish dispatcher clauses.
   """
-  relation requests_through_a_clause_it_enters(handler: func_id, to: symbol), inline: true
+  relation requests_through_a_clause_it_enters(handler: func_id, to: module), inline: true
 
   rule requests_through_a_clause_it_enters(h, to), do: site_request(func: h, mod: to)
 
@@ -391,7 +391,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   The call in handle_cast that waits or enters a waiting helper. Report once per target
   at the earliest such site, rather than at the shared function head.
   """
-  relation cast_call_site(mod: symbol, to: symbol, site: instr_id)
+  relation cast_call_site(mod: symbol, to: module, site: instr_id)
 
   rule cast_call_site(mod, to, id) do
     blocking_cast_handler(mod, h, to)
@@ -403,7 +403,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   handed on makes has no site of its own, and is anchored at the handler, the site
   empty.
   """
-  relation cast_at(mod: symbol, to: symbol, site: where), prefer: [by: [:mod, :to]]
+  relation cast_at(mod: symbol, to: module, site: where), prefer: [by: [:mod, :to]]
 
   rule cast_at(mod, to, {:at, id}), do: cast_call_site(mod, to, id)
   rule cast_at(mod, to, {:nowhere}), tier: 1, do: blocking_cast_handler(mod: mod, to: to)
@@ -427,12 +427,12 @@ defmodule Argus.Rules.Analyses.Blocking do
   `mod`'s handle_call/3 waits on another module's server for up to `ms`
   (-1 for :infinity, 0 when the bytecode does not show it).
   """
-  relation handle_call_waits_on(mod: symbol, to: symbol, ms: int64)
+  relation handle_call_waits_on(mod: symbol, to: module, ms: int64)
 
   rule handle_call_waits_on(mod, to, ms) do
     handle_call_function(mod, h)
     reaches_sync_dependency_timeout(h, to, ms)
-    mod != to
+    {:mod, mod} != to
   end
 
   # ── Output: timeout insufficient ───────────────────────────────────
@@ -454,7 +454,7 @@ defmodule Argus.Rules.Analyses.Blocking do
          caller_ms: caller_ms,
          callee_ms: callee_ms
        ) do
-    handle_call_waits_on(caller, callee, caller_ms)
+    handle_call_waits_on(caller, {:mod, callee}, caller_ms)
     handle_call_waits_on(mod: callee, ms: callee_ms)
     # The caller's known finite timeout is strictly shorter than the callee's.
     # Exclude infinity (-1), unknown (0), and equal timeouts. Equality commonly
@@ -466,7 +466,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule chain_found(
          from: caller,
-         to: callee,
+         to: {:mod, callee},
          kind: "budget",
          depth: 1,
          inferred: "",
@@ -481,7 +481,7 @@ defmodule Argus.Rules.Analyses.Blocking do
       callee_ms: callee_ms
     )
 
-    timed_wait(mod: caller, target: callee, ms: caller_ms, site: site)
+    timed_wait(mod: caller, target: {:mod, callee}, ms: caller_ms, site: site)
   end
 
   # ── Output: infinity timeout in chain ──────────────────────────────
@@ -493,13 +493,13 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation infinite_wait_in_chain(caller: symbol, server: symbol)
 
   rule infinite_wait_in_chain(caller, server) do
-    handle_call_waits_forever_on(caller, server)
+    handle_call_waits_forever_on(caller, {:mod, server})
     gen_server_like(server)
     not answers_straight_away(server)
   end
 
   @doc "The handle_call/3's wait on the server has an :infinity timeout."
-  relation handle_call_waits_forever_on(mod: symbol, to: symbol), inline: true
+  relation handle_call_waits_forever_on(mod: symbol, to: module), inline: true
 
   rule handle_call_waits_forever_on(mod, to), do: handle_call_waits_on(mod, to, -1)
 
@@ -512,7 +512,7 @@ defmodule Argus.Rules.Analyses.Blocking do
          nodes: ""
        ) do
     infinite_wait_in_chain(caller, server)
-    timed_wait(mod: caller, target: server, ms: -1, site: site)
+    timed_wait(mod: caller, target: {:mod, server}, ms: -1, site: site)
   end
 
   @doc """
@@ -521,7 +521,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   occurs in a closure without a handler call anchor; findings fall back to the
   function.
   """
-  relation timed_wait_site(mod: symbol, target: symbol, ms: int64, site: instr_id)
+  relation timed_wait_site(mod: symbol, target: module, ms: int64, site: instr_id)
 
   rule timed_wait_site(mod: mod, target: t, ms: ms, site: id) do
     handle_call_waits_on(mod, t, ms)
@@ -529,8 +529,8 @@ defmodule Argus.Rules.Analyses.Blocking do
     sync_call_site(id: id, caller_func: h, callee_mod: t, timeout_ms: ms)
   end
 
-  rule timed_wait_site(mod: mod, target: t, ms: ms, site: id) do
-    handle_call_waits_on(mod, t, ms)
+  rule timed_wait_site(mod: mod, target: {:mod, t}, ms: ms, site: id) do
+    handle_call_waits_on(mod, {:mod, t}, ms)
     handle_call_function(mod, h)
     tag_attributed_call(id: id, func: h, mod: t, timeout_ms: ms)
   end
@@ -552,7 +552,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "A handler's timed wait at each of its sites, or once with an empty site when it has none."
-  relation timed_wait(mod: symbol, target: symbol, ms: int64, site: where),
+  relation timed_wait(mod: symbol, target: module, ms: int64, site: where),
     prefer: [by: [:mod, :target, :ms]]
 
   rule timed_wait(mod: mod, target: t, ms: ms, site: {:at, id}) do
@@ -572,7 +572,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   be busy or blocked in another callback. Unlike startup's `handler_blocks`,
   suppression requires proof that no unbounded wait is added.
   """
-  relation infinity_target(mod: symbol), inline: true
+  relation infinity_target(mod: module), inline: true
 
   rule infinity_target(m), do: handle_call_waits_forever_on(to: m)
 
@@ -581,7 +581,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   instance answer_reach = ForwardFromFunction, edge: same_module_holding_edge
 
   rule answer_reach.root(h, h) do
-    infinity_target(m)
+    infinity_target({:mod, m})
     handle_call_function(m, h)
   end
 
@@ -599,7 +599,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   # Returning {:noreply, …} defers the reply to a later callback. The caller waits for
   # that reply, which may never arrive.
   rule may_wait_to_answer(h) do
-    infinity_target(m)
+    infinity_target({:mod, m})
     defers_reply(mod: m, func: h)
   end
 
@@ -626,7 +626,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation answers_straight_away(mod: symbol)
 
   rule answers_straight_away(m) do
-    infinity_target(m)
+    infinity_target({:mod, m})
     handle_call_function(m, h)
     not may_wait_to_answer(h)
   end
@@ -673,8 +673,8 @@ defmodule Argus.Rules.Analyses.Blocking do
          site_b: site_z
        ) do
     wait_cycle(a: a, b: b, first_wait: first_wait, closing_wait: closing_wait)
-    sync_site_or_empty(first_wait, b, site_a)
-    sync_site_or_empty(closing_wait, a, site_z)
+    sync_site_or_empty(first_wait, {:mod, b}, site_a)
+    sync_site_or_empty(closing_wait, {:mod, a}, site_z)
   end
 
   @doc """
@@ -716,7 +716,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation cycle_candidate(a: symbol, b: symbol)
 
   rule cycle_candidate(a, b) do
-    module_sync_dependency(from_mod: a, to_mod: b)
+    module_sync_dependency(from_mod: a, to_mod: {:mod, b})
     sync_reach(b, a)
   end
 
@@ -727,9 +727,9 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation sync_link(a: symbol, b: symbol)
 
   rule sync_link(a, b) do
-    module_sync_dependency(from_mod: a, to_mod: b)
+    module_sync_dependency(from_mod: a, to_mod: {:mod, b})
     module_sync_dependency(from_mod: b)
-    module_sync_dependency(to_mod: a)
+    module_sync_dependency(to_mod: {:mod, a})
   end
 
   relation sync_reach(a: symbol, b: symbol)
@@ -747,7 +747,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule holds.seed(w, w) do
     cycle_candidate(a, b)
-    module_sync_dependency(a, b, w)
+    module_sync_dependency(a, {:mod, b}, w)
   end
 
   @doc """
@@ -772,7 +772,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule process_dependency(a: a, b: b, w: w, phase: phase) do
     cycle_candidate(a, b)
-    module_sync_dependency(a, b, w)
+    module_sync_dependency(a, {:mod, b}, w)
     process_code(a, e, phase)
     holds.reaches(e, w)
   end
@@ -786,9 +786,9 @@ defmodule Argus.Rules.Analyses.Blocking do
   Known limit: a peer may defer the reply and call back from another callback; reply
   flow is not tracked, so that deadlock can be missed.
   """
-  relation nameable(mod: symbol)
+  relation nameable(mod: module)
 
-  rule nameable(m), do: named_process(mod: m)
+  rule nameable({:mod, m}), do: named_process(mod: m)
 
   rule nameable(m) do
     named_pid(process: p)
@@ -808,8 +808,8 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule calls_back(b, a, w) do
     process_dependency(a: a, b: b, w: w, phase: "start")
-    reaches_sync_request(w, b, request)
-    clause_dependency(mod: b, clause: clause, to: a)
+    reaches_sync_request(w, {:mod, b}, request)
+    clause_dependency(mod: b, clause: clause, to: {:mod, a})
     (request = clause) or (clause = "any") or (request = "any")
   end
 
@@ -823,7 +823,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule process_waits_on(a, b, w) do
     process_dependency(a: a, b: b, w: w, phase: "start")
-    nameable(a)
+    nameable({:mod, a})
   end
 
   rule process_waits_on(a, b, w), do: calls_back(b, a, w)
@@ -835,8 +835,8 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation continue_cycle(a: symbol, b: symbol, a_wait: func_id, b_wait: func_id)
 
   rule continue_cycle(a: a, b: b, a_wait: a_wait, b_wait: b_wait) do
-    continues_into_wait_on(a, b, a_wait)
-    continues_into_wait_on(b, a, b_wait)
+    continues_into_wait_on(a, {:mod, b}, a_wait)
+    continues_into_wait_on(b, {:mod, a}, b_wait)
     # The pair is taken in one order, so it is reported once.
     a < b
   end
@@ -845,7 +845,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A handle_continue/2 that init/1 continues to waits on another module's
   server at `w` (continue_dependency, clientlib/entries.dl).
   """
-  relation continues_into_wait_on(mod: symbol, to: symbol, w: func_id), inline: true
+  relation continues_into_wait_on(mod: symbol, to: module, w: func_id), inline: true
 
   rule continues_into_wait_on(mod, to, w), do: continue_dependency(mod, to, w)
 
@@ -859,8 +859,8 @@ defmodule Argus.Rules.Analyses.Blocking do
          site_b: site_b
        ) do
     continue_cycle(a: a, b: b, a_wait: a_wait, b_wait: b_wait)
-    continue_wait(a, b, site_a)
-    continue_wait(b, a, site_b)
+    continue_wait(a, {:mod, b}, site_a)
+    continue_wait(b, {:mod, a}, site_b)
   end
 
   @doc """
@@ -889,14 +889,14 @@ defmodule Argus.Rules.Analyses.Blocking do
   The witness's own call or call into the target's client API. Empty when another
   callee makes the dependency and no site in the witness identifies it.
   """
-  relation sync_site_or_empty(func: func_id, mod: symbol, site: where),
+  relation sync_site_or_empty(func: func_id, mod: module, site: where),
     prefer: [by: [:func, :mod]]
 
   rule sync_site_or_empty(f, m, {:at, id}), do: sync_site(f, m, id)
 
   # With no such site, each call of the witness into the other module.
-  rule sync_site_or_empty(f, m, {:at, id}), tier: 1 do
-    module_sync_dependency(to_mod: m, witness: f)
+  rule sync_site_or_empty(f, {:mod, m}, {:at, id}), tier: 1 do
+    module_sync_dependency(to_mod: {:mod, m}, witness: f)
     call_instr(f, g, id)
     function_def(func: g, mod: m)
   end
@@ -934,7 +934,7 @@ defmodule Argus.Rules.Analyses.Blocking do
        ) do
     ring_edge(a: a, b: b, from_mod: from_mod, to_mod: to_mod, witness: witness)
     reaches_tag_dependency(witness, to_mod)
-    sync_site_or_empty(witness, to_mod, site)
+    sync_site_or_empty(witness, {:mod, to_mod}, site)
   end
 
   rule call_cycle_path(
@@ -948,7 +948,7 @@ defmodule Argus.Rules.Analyses.Blocking do
        ),
        tier: 1 do
     ring_edge(a: a, b: b, from_mod: from_mod, to_mod: to_mod, witness: witness)
-    sync_site_or_empty(witness, to_mod, site)
+    sync_site_or_empty(witness, {:mod, to_mod}, site)
   end
 
   @doc """
@@ -995,7 +995,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     # Five or more: this separates normal centralized services (one to four
     # callers) from true serialization bottlenecks.
     callers >= 5
-    not runs_per_instance(server)
+    not runs_per_instance({:mod, server})
     not hands_requests_off(server)
   end
 
@@ -1008,7 +1008,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation direct_caller(caller_mod: symbol, server: symbol, witness: func_id)
 
   rule direct_caller(caller_mod, server, f) do
-    sync_dependency(f, server)
+    sync_dependency(f, {:mod, server})
     function_def(func: f, mod: caller_mod)
     caller_mod != server
     gen_server_like(server)
@@ -1031,7 +1031,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   count: a start with a name, literal or not; a registration; a call or
   cast by a literal name. A module with no start in sight counts as shared.
   """
-  relation runs_per_instance(server: symbol)
+  relation runs_per_instance(server: module)
 
   rule runs_per_instance(m) do
     starts_an_instance(server: m)
@@ -1042,15 +1042,15 @@ defmodule Argus.Rules.Analyses.Blocking do
   The start at `site` makes a process of `server` under no name its
   callers share.
   """
-  relation starts_an_instance(server: symbol, site: instr_id)
+  relation starts_an_instance(server: module, site: instr_id)
 
-  rule starts_an_instance(m, id) do
+  rule starts_an_instance({:mod, m}, id) do
     process_start(id: id, func: f, kind: "server", runs: m)
     remote_call(id: id, caller: f, mod: api_mod, func: api_fun, arity: arity)
     unnamed_start(api_mod, api_fun, arity)
   end
 
-  rule starts_an_instance(m, id) do
+  rule starts_an_instance({:mod, m}, id) do
     process_start(id: id, func: f, process: p, kind: "server", runs: m)
     creating_operation(id: id, func: f, api: "start_via")
     not process_register_var(id: id, func: f, source: {:process, p})
@@ -1087,15 +1087,15 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule supervisor_start_call(id),
     do: remote_call(id: id, mod: "Supervisor", func: "start_child", arity: 2)
 
-  relation may_run_shared(server: symbol)
+  relation may_run_shared(server: module)
 
-  rule may_run_shared(m) do
+  rule may_run_shared({:mod, m}) do
     process_start(id: id, kind: "server", runs: m)
-    not starts_an_instance(m, id)
+    not starts_an_instance({:mod, m}, id)
     not supervisor_start_call(id)
   end
 
-  rule may_run_shared(m), do: named_process(mod: m)
+  rule may_run_shared({:mod, m}), do: named_process(mod: m)
 
   rule may_run_shared(m) do
     named_pid(process: p)
@@ -1205,13 +1205,13 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule may_give_up(m) do
     direct_caller(server: m, witness: f)
-    sync_dependency_timeout(f, m, ms)
+    sync_dependency_timeout(f, {:mod, m}, ms)
     ms != -1
   end
 
   rule may_give_up(m) do
     direct_caller(server: m, witness: f)
-    not sync_dependency_timeout(func: f, mod: m)
+    not sync_dependency_timeout(func: f, mod: {:mod, m})
   end
 
   @doc "The number of modules calling each such server directly."
@@ -2254,10 +2254,10 @@ defmodule Argus.Rules.Analyses.Blocking do
     p >= 800
   end
 
-  relation answered_chain(from: symbol, to: symbol, kind: chain_kind)
+  relation answered_chain(from: symbol, to: module, kind: chain_kind)
 
-  rule answered_chain(f, t, "cast") do
-    chain_found(from: f, to: t, kind: "cast")
+  rule answered_chain(f, {:mod, t}, "cast") do
+    chain_found(from: f, to: {:mod, t}, kind: "cast")
     answering_peer(target: t)
   end
 
@@ -2275,7 +2275,7 @@ defmodule Argus.Rules.Analyses.Blocking do
        ) do
     chain_found(
       from: f,
-      to: t,
+      to: {:mod, t},
       kind: "cast",
       depth: d,
       inferred: i,
@@ -2301,7 +2301,7 @@ defmodule Argus.Rules.Analyses.Blocking do
        ) do
     chain_found(
       from: f,
-      to: t,
+      to: to,
       kind: k,
       depth: d,
       inferred: i,
@@ -2310,7 +2310,8 @@ defmodule Argus.Rules.Analyses.Blocking do
       site: s
     )
 
-    not answered_chain(f, t, k)
+    not answered_chain(f, to, k)
+    module_text(to, t)
   end
 
   relation answered_wait(kind: symbol, api: symbol)

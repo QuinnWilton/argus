@@ -226,17 +226,17 @@ defmodule Argus.Rules.Clientlib.Supervision do
     on_demand_child(pool, child)
   end
 
-  relation on_demand_child(pool: symbol, child: symbol)
+  relation on_demand_child(pool: module, child: symbol)
 
-  rule on_demand_child(pool, child) do
+  rule on_demand_child({:mod, pool}, child) do
     template_supervisor(pool)
     supervisor_child(supervisor: pool, child_mod: child)
   end
 
-  rule on_demand_child(pool, child), do: dynamic_child(supervisor: pool, child_mod: child)
-  rule on_demand_child(pool, child), do: added_child(supervisor: pool, child_mod: child)
+  rule on_demand_child({:mod, pool}, child), do: dynamic_child(supervisor: pool, child_mod: child)
+  rule on_demand_child({:mod, pool}, child), do: added_child(supervisor: pool, child_mod: child)
 
-  relation boot_start(func: func_id, pool: symbol)
+  relation boot_start(func: func_id, pool: module)
 
   rule boot_start(f, pool) do
     supervisor_management_call(func: f, operation: "start_child", target: pool)
@@ -249,9 +249,9 @@ defmodule Argus.Rules.Clientlib.Supervision do
 
   # Erlang's own `supervisor:start_child(Pool, Args)`, which supervisor_call (the
   # Elixir APIs) does not name.
-  rule boot_start(f, pool), do: erlang_start_child(f, pool)
+  rule boot_start(f, {:mod, pool}), do: erlang_start_child(f, pool)
 
-  rule boot_start(f, pool) do
+  rule boot_start(f, {:mod, pool}) do
     call_edge(f, g)
     erlang_start_child(g, pool)
   end
@@ -360,7 +360,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
              func: func_id,
              api: symbol,
              operation: symbol,
-             target: symbol
+             target: module
            )
 
   rule supervisor_management_call(id: id, func: func, api: api, operation: op, target: target) do

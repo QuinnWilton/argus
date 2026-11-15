@@ -1985,7 +1985,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     function_def(func: f, mod: mod)
     call_site_target(id: id, func: f, api_kind: kind, process: p)
     not approximated_process(p)
-    server_process(p, mod)
+    server_process(p, {:mod, mod})
   end
 
   rule to_own_server(mod, id) do
@@ -1993,7 +1993,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     function_def(func: f, mod: mod)
     call_site_target(id: id, func: f, api_kind: kind, process: p)
     approximated_process(p)
-    server_process(p, mod)
+    server_process(p, {:mod, mod})
     not targets_elsewhere(id, mod)
   end
 
@@ -2007,7 +2007,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     call_tag(id: id, caller: f, kind: kind)
     function_def(func: f, mod: mod)
     call_site_target(id: id, func: f, api_kind: kind, process: q)
-    not server_process(q, mod)
+    not server_process(q, {:mod, mod})
   end
 
   rule to_own_server(mod, id) do
@@ -2017,6 +2017,11 @@ defmodule Argus.Rules.Analyses.Mailbox do
     not names_other_server(id)
     not tag_elsewhere(id)
   end
+
+  @doc "A name `mod` registers a process under, as a call's target spells it."
+  relation registered_as(mod: symbol, name: module)
+
+  rule registered_as(mod, {:mod, name}), do: named_process(mod, name)
 
   @doc """
   The literal target names another server, rather than a name registered by the
@@ -2028,9 +2033,9 @@ defmodule Argus.Rules.Analyses.Mailbox do
     call_tag(id: id, caller: f, kind: "call")
     sync_call_site(id: id, caller_func: f, callee_mod: callee)
     function_def(func: f, mod: mod)
-    callee != mod
-    callee != "dynamic"
-    not named_process(mod, callee)
+    callee != {:mod, mod}
+    callee != {:dynamic_module}
+    not registered_as(mod, callee)
   end
 
   rule names_other_server(id) do
@@ -2339,7 +2344,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
          handler: handler,
          fallback: fallback
        ) do
-    sent_to_server(server: server, site: site, message: message, source: source)
+    sent_to_server(server: {:mod, server}, site: site, message: message, source: source)
     runs_gen_server(server)
     info_fallback(mod: server, message: message, handler: handler, fallback: fallback)
     fallback_judged(source, fallback)
@@ -2354,7 +2359,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation unhandled_exit(server: symbol, link: instr_id, message: symbol, handler: func_id)
 
   rule unhandled_exit(server: server, link: link, message: message, handler: handler) do
-    trapped_exit(server: server, link: link, message: message)
+    trapped_exit(server: {:mod, server}, link: link, message: message)
     runs_gen_server(server)
     partial_handle_info(server, handler)
     takes_some_exits(handler)
@@ -2373,7 +2378,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
            )
 
   rule late_message_unhandled(server: server, receive: recv, message: message, handler: handler) do
-    left_by_timed_receive(server: server, receive: recv, message: message)
+    left_by_timed_receive(server: {:mod, server}, receive: recv, message: message)
     runs_gen_server(server)
     partial_handle_info(server, handler)
     not taken_at(handler, recv, message)
@@ -2398,7 +2403,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
          handler: handler,
          fallback: fallback
        ) do
-    timer_to_itself(server: server, arm: arm, message: message)
+    timer_to_itself(server: {:mod, server}, arm: arm, message: message)
     runs_gen_server(server)
     info_fallback(mod: server, message: message, handler: handler, fallback: fallback)
     info_taken(handler, message)
@@ -2423,7 +2428,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
          message: message,
          callback: callback
        ) do
-    sent_to_server(server: machine, site: site, message: message)
+    sent_to_server(server: {:mod, machine}, site: site, message: message)
     statem_info_partial(machine, callback)
     not statem_takes(machine, message)
     not server_receives(machine, message)
@@ -2446,7 +2451,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
          message: message,
          callback: callback
        ) do
-    left_by_timed_receive(server: machine, receive: recv, message: message)
+    left_by_timed_receive(server: {:mod, machine}, receive: recv, message: message)
     statem_info_partial(machine, callback)
     not statem_takes(machine, message)
   end
@@ -2470,7 +2475,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
       fallback: fallback
     )
 
-    sent_to_server(server: m, func: f, site: id, message: msg, source: source)
+    sent_to_server(server: {:mod, m}, func: f, site: id, message: msg, source: source)
     function_def(func: f, mod: mod)
   end
 
@@ -2485,7 +2490,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
          fallback: "crash"
        ) do
     unhandled_exit(server: m, link: id, message: msg, handler: h)
-    trapped_exit(server: m, func: f, link: id, message: msg)
+    trapped_exit(server: {:mod, m}, func: f, link: id, message: msg)
     function_def(func: f, mod: mod)
   end
 
@@ -2500,7 +2505,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
          fallback: "crash"
        ) do
     late_message_unhandled(server: m, receive: r, message: msg, handler: h)
-    left_by_timed_receive(server: m, func: g, receive: r, message: msg)
+    left_by_timed_receive(server: {:mod, m}, func: g, receive: r, message: msg)
     function_def(func: g, mod: mod)
   end
 
@@ -2515,7 +2520,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
          fallback: fallback
        ) do
     timer_shape_unhandled(server: m, arm: id, message: msg, handler: h, fallback: fallback)
-    timer_to_itself(server: m, func: f, arm: id, message: msg)
+    timer_to_itself(server: {:mod, m}, func: f, arm: id, message: msg)
     function_def(func: f, mod: mod)
   end
 
@@ -2530,7 +2535,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
          fallback: "state_crash"
        ) do
     statem_message_unhandled(machine: m, site: id, message: msg, callback: h)
-    sent_to_server(server: m, func: f, site: id, message: msg, source: source)
+    sent_to_server(server: {:mod, m}, func: f, site: id, message: msg, source: source)
     function_def(func: f, mod: mod)
   end
 
@@ -2545,7 +2550,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
          fallback: "state_crash"
        ) do
     statem_late_message_unhandled(machine: m, receive: r, message: msg, callback: h)
-    left_by_timed_receive(server: m, func: g, receive: r, message: msg)
+    left_by_timed_receive(server: {:mod, m}, func: g, receive: r, message: msg)
     function_def(func: g, mod: mod)
   end
 
@@ -2554,7 +2559,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   any source but a timed receive's leftover.
   """
   relation sent_to_server(
-             server: symbol,
+             server: module,
              func: func_id,
              site: instr_id,
              message: symbol,
@@ -2571,7 +2576,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   (info_message's source "late").
   """
   relation left_by_timed_receive(
-             server: symbol,
+             server: module,
              func: func_id,
              receive: instr_id,
              message: symbol
@@ -2586,7 +2591,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The exit of a process `func` links to at `link`, in a server that
   traps exits (info_message's source "exit").
   """
-  relation trapped_exit(server: symbol, func: func_id, link: instr_id, message: symbol),
+  relation trapped_exit(server: module, func: func_id, link: instr_id, message: symbol),
     inline: true
 
   rule trapped_exit(server: m, func: f, link: id, message: msg) do
@@ -2597,7 +2602,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A timer `func` arms at `arm` for the server it runs in (info_message's
   source "timer").
   """
-  relation timer_to_itself(server: symbol, func: func_id, arm: instr_id, message: symbol),
+  relation timer_to_itself(server: module, func: func_id, arm: instr_id, message: symbol),
     inline: true
 
   rule timer_to_itself(server: m, func: f, arm: id, message: msg) do
@@ -2620,7 +2625,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   at `site`, to a server running `server`'s callbacks.
   """
   relation info_message(
-             server: symbol,
+             server: module,
              func: func_id,
              site: instr_id,
              message: symbol,
@@ -2649,7 +2654,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   @doc "The send at `id` may reach a process that is not one of `mod`'s servers."
-  relation sends_elsewhere(id: instr_id, mod: symbol)
+  relation sends_elsewhere(id: instr_id, mod: module)
 
   rule sends_elsewhere(id, m) do
     send_target(id: id, func: f, process: p)
@@ -2684,13 +2689,19 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   # Analyze atom messages and tuples with atom tags. Literal values retain their
   # spelling; constructed tuples use process_send_var's {:tag, …} representation.
-  rule info_message(server: m, func: f, site: id, message: lit, source: "timer") do
+  rule info_message(server: {:mod, m}, func: f, site: id, message: lit, source: "timer") do
     timer_arm(id: id, func: f, target: "self", message: "bare", literal: lit)
     timer_tag(id: id)
     runs_in_server(m, f)
   end
 
-  rule info_message(server: m, func: f, site: id, message: "{" <> tag <> ", …}", source: "timer") do
+  rule info_message(
+         server: {:mod, m},
+         func: f,
+         site: id,
+         message: "{" <> tag <> ", …}",
+         source: "timer"
+       ) do
     timer_arm(id: id, func: f, target: "self", message: "dynamic")
     timer_tag(id: id, tag: tag)
     runs_in_server(m, f)
@@ -2699,7 +2710,13 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # A self-directed start_timer sends `{:timeout, ref, msg}`, which an atom :timeout
   # handler does not match. Exclude timers whose messages are consumed by a local wait
   # and cancellation/flush protocol.
-  rule info_message(server: m, func: f, site: id, message: "{:timeout, …}", source: "timer") do
+  rule info_message(
+         server: {:mod, m},
+         func: f,
+         site: id,
+         message: "{:timeout, …}",
+         source: "timer"
+       ) do
     start_timer_arm(id, f, "self")
     runs_in_server(m, f)
     not receive_reach.reaches(f)
@@ -2716,7 +2733,13 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule receive_reach.seed(f), do: receive_pattern(func: f)
 
-  rule info_message(server: m, func: f, site: id, message: "{:DOWN, …}", source: "monitor") do
+  rule info_message(
+         server: {:mod, m},
+         func: f,
+         site: id,
+         message: "{:DOWN, …}",
+         source: "monitor"
+       ) do
     monitor_call(id: id, func: f)
     monitor_type(id, t)
     sends_down(t)
@@ -2729,7 +2752,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # A monitor taken with `tag: t` sends `{t, ref, type, object, reason}`, which a :DOWN
   # clause does not take and a clause for `t` does.
   rule info_message(
-         server: m,
+         server: {:mod, m},
          func: f,
          site: id,
          message: "{" <> tag <> ", …}",
@@ -2804,14 +2827,14 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # or only :DOWN on failure. Tasks the program collects are excluded. Library-generated
   # starts belong to that library's protocol; handwritten starts remain checked even with
   # a library-generated handler.
-  rule info_message(server: m, func: f, site: id, message: "{ref, …}", source: "task") do
+  rule info_message(server: {:mod, m}, func: f, site: id, message: "{ref, …}", source: "task") do
     mailbox_writer(id, f, "task_nolink")
     runs_in_server(m, f)
     not library_written(f)
     not nolink_settled(id)
   end
 
-  rule info_message(server: m, func: f, site: id, message: "{:DOWN, …}", source: "task") do
+  rule info_message(server: {:mod, m}, func: f, site: id, message: "{:DOWN, …}", source: "task") do
     mailbox_writer(id, f, "task_nolink")
     runs_in_server(m, f)
     not library_written(f)
@@ -2866,7 +2889,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     subscribe_reach.reaches(g)
   end
 
-  rule info_message(server: m, func: g, site: r, message: msg, source: "late") do
+  rule info_message(server: {:mod, m}, func: g, site: r, message: msg, source: "late") do
     late_wait(r, g, msg)
     runs_in_server(m, g)
   end
@@ -2878,7 +2901,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # This rule checks handlers accepting some exits; shutdown.dl reports handlers with no
   # :EXIT clause. Link sites come from clientlib/receive.dl.
 
-  rule info_message(server: m, func: f, site: id, message: "{:EXIT, …}", source: "exit") do
+  rule info_message(server: {:mod, m}, func: f, site: id, message: "{:EXIT, …}", source: "exit") do
     link_site(id, f)
     runs_in_server(m, f)
     server_traps(m)
@@ -2941,7 +2964,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
       call_arg(caller: f, callee: {:mfa, "Node", "monitor", 3}, arg_pos: 1, value: "true")
   end
 
-  rule info_message(server: m, func: f, site: id, message: msg, source: "node") do
+  rule info_message(server: {:mod, m}, func: f, site: id, message: msg, source: "node") do
     node_events(id, f, msg)
     runs_in_server(m, f)
   end
@@ -2980,7 +3003,13 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule port_handoff.seed(f), do: fun_handed(caller: f, callee: {:mfa, "Port", "connect", 2})
 
-  rule info_message(server: m, func: f, site: id, message: "{port, {:data, …}}", source: "port") do
+  rule info_message(
+         server: {:mod, m},
+         func: f,
+         site: id,
+         message: "{port, {:data, …}}",
+         source: "port"
+       ) do
     port_opened(id, f)
     runs_in_server(m, f)
     not hands_port_off(f)
@@ -3070,7 +3099,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     socket_close(t, msg)
   end
 
-  rule info_message(server: m, func: f, site: id, message: msg, source: "socket") do
+  rule info_message(server: {:mod, m}, func: f, site: id, message: msg, source: "socket") do
     activation_close(func: f, site: id, server: m, message: msg)
     not hands_socket_off(f)
   end
@@ -3114,7 +3143,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation server_receives(mod: symbol, message: symbol)
 
   rule server_receives(m, msg) do
-    info_message(server: m, message: msg)
+    info_message(server: {:mod, m}, message: msg)
     server_side(m, g)
     receive_pattern(func: g, message: x)
     (x = msg) or (x = "any")
@@ -3124,21 +3153,21 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation info_fallback(mod: symbol, message: symbol, handler: func_id, fallback: fallback)
 
   rule info_fallback(mod: m, message: msg, handler: h, fallback: "crash") do
-    info_message(server: m, message: msg)
+    info_message(server: {:mod, m}, message: msg)
     partial_handle_info(m, h)
   end
 
   # A dropping catch-all is handwritten or wholly generated. First-clause macro metadata
   # alone cannot classify a mixed handler as generated.
   rule info_fallback(mod: m, message: msg, handler: h, fallback: "catch_all") do
-    info_message(server: m, message: msg)
+    info_message(server: {:mod, m}, message: msg)
     callback_function(m, "handle_info", h)
     callback_drops(h, "handle_info")
     not macro_written(h)
   end
 
   rule info_fallback(mod: m, message: msg, handler: h, fallback: "default") do
-    info_message(server: m, message: msg)
+    info_message(server: {:mod, m}, message: msg)
     callback_function(m, "handle_info", h)
     callback_drops(h, "handle_info")
     macro_written(h)
@@ -3231,7 +3260,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule taken_at(h, id, msg) do
     taken_by(id, msg, "reason")
-    info_message(server: m, site: id, message: msg)
+    info_message(server: {:mod, m}, site: id, message: msg)
     info_fallback(mod: m, message: msg, handler: h)
     down_taken(h, id)
   end
@@ -3240,7 +3269,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # task's `{ref, result} when is_reference(ref)` takes no :DOWN.
   rule taken_at(h, id, msg) do
     taken_by(id, msg, "reason")
-    info_message(server: m, site: id, message: msg)
+    info_message(server: {:mod, m}, site: id, message: msg)
     info_fallback(mod: m, message: msg, handler: h)
 
     callback_open(func: h, callback: "handle_info", shape: "any") or
@@ -3250,7 +3279,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule taken_at(h, id, msg) do
     taken_by(id, msg, "tag")
-    info_message(server: m, site: id, message: msg)
+    info_message(server: {:mod, m}, site: id, message: msg)
     info_fallback(mod: m, message: msg, handler: h)
     info_taken(h, msg)
   end
@@ -3259,7 +3288,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # that can hold three elements.
   rule taken_at(h, id, msg) do
     taken_by(id, msg, "exit")
-    info_message(server: m, site: id, message: msg)
+    info_message(server: {:mod, m}, site: id, message: msg)
     info_fallback(mod: m, message: msg, handler: h)
 
     callback_takes_exit(h, "handle_info") or
@@ -3270,7 +3299,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule taken_at(h, id, "{ref, …}") do
     taken_by(id, "{ref, …}", "tag")
-    info_message(server: m, site: id, message: "{ref, …}")
+    info_message(server: {:mod, m}, site: id, message: "{ref, …}")
     info_fallback(mod: m, message: "{ref, …}", handler: h)
     callback_ref_head(h, "handle_info")
   end
@@ -3331,28 +3360,28 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation statem_takes(mod: symbol, message: symbol)
 
   rule statem_takes(m, msg) do
-    info_message(server: m, message: msg)
+    info_message(server: {:mod, m}, message: msg)
     tag_of(msg, tag)
     statem_info_tag(mod: m, tag: tag)
   end
 
   rule statem_takes(m, msg) do
-    info_message(server: m, message: msg)
+    info_message(server: {:mod, m}, message: msg)
     statem_info_open(mod: m, shape: "any")
   end
 
   rule statem_takes(m, "tuple") do
-    info_message(server: m, message: "tuple")
+    info_message(server: {:mod, m}, message: "tuple")
     statem_info_open(mod: m, shape: "tuple")
   end
 
   rule statem_takes(m, "{port, {:data, …}}") do
-    info_message(server: m, message: "{port, {:data, …}}", source: "port")
+    info_message(server: {:mod, m}, message: "{port, {:data, …}}", source: "port")
     statem_info_tag(mod: m, tag: ":data")
   end
 
   rule statem_takes(m, msg) do
-    info_message(server: m, message: msg)
+    info_message(server: {:mod, m}, message: msg)
     match("[{].*", msg)
     statem_info_open(mod: m, shape: "tuple")
   end

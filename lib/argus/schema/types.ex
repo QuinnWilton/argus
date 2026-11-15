@@ -28,6 +28,20 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :module,
+        doc: """
+        The module a row names, as `inspect/1` spells it; the registry a process is
+        named through, where a call names it with a `via` tuple; or none, where the
+        bytecode names neither. Host code holds it as the text an extractor writes
+        (`"Demo.Server"`, `"via:Demo.Registry"`, `"dynamic"`).
+        """,
+        constructors: [
+          %{name: :mod, fields: [name: :symbol]},
+          %{name: :via_registry, fields: [registry: :symbol]},
+          %{name: :dynamic_module, fields: []}
+        ]
+      },
+      %{
         name: :source,
         doc: """
         Where a value comes from, as seen inside one function: its own parameter, the

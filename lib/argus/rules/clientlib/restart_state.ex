@@ -26,24 +26,24 @@ defmodule Argus.Rules.Clientlib.RestartState do
   A call or cast from a's once code to b, with the site's request tag or `any`. Pair
   target and tag through calls.dl. Exclude requests to a's own process.
   """
-  relation once_request(a: symbol, b: symbol, kind: handler_kind, tag: symbol, func: func_id)
+  relation once_request(a: symbol, b: module, kind: handler_kind, tag: symbol, func: func_id)
 
   rule once_request(a: a, b: b, kind: "call", tag: tag, func: g) do
     once_code(a, g)
     sync_request_at(func: g, mod: b, tag: tag)
-    a != b
+    {:mod, a} != b
   end
 
   rule once_request(a: a, b: b, kind: "cast", tag: tag, func: g) do
     once_code(a, g)
     async_request_at(func: g, mod: b, tag: tag)
-    a != b
+    {:mod, a} != b
   end
 
   # For an unresolved client-wrapper target, attribute the request to b when b's own
   # handler accepts that site's tag. Proxies using only another server's tag remain
   # unresolved. This handles call and cast sites without including resolved_calls.dl.
-  rule once_request(a: a, b: b, kind: "call", tag: tag, func: g) do
+  rule once_request(a: a, b: {:mod, b}, kind: "call", tag: tag, func: g) do
     once_code(a, g)
     sync_call_site(id: id, caller_func: g, callee_mod: t)
     unresolved_target(t)
@@ -54,7 +54,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
     a != b
   end
 
-  rule once_request(a: a, b: b, kind: "cast", tag: tag, func: g) do
+  rule once_request(a: a, b: {:mod, b}, kind: "cast", tag: tag, func: g) do
     once_code(a, g)
     async_cast_site(id, g, t)
     unresolved_target(t)
@@ -72,14 +72,14 @@ defmodule Argus.Rules.Clientlib.RestartState do
     once_phase_site(a, h, id)
     child_subtree(mod: a)
     sync_request_at(func: h, site: {:at, id}, mod: b, tag: tag)
-    a != b
+    {:mod, a} != b
   end
 
   rule once_request(a: a, b: b, kind: "cast", tag: tag, func: h) do
     once_phase_site(a, h, id)
     child_subtree(mod: a)
     async_request_at(func: h, site: {:at, id}, mod: b, tag: tag)
-    a != b
+    {:mod, a} != b
   end
 
   # ── What b's handler keeps ───────────────────────────────────────────
@@ -89,12 +89,12 @@ defmodule Argus.Rules.Clientlib.RestartState do
 
   rule request_handler(m, "call", h) do
     handle_call_function(m, h)
-    once_request(b: m, kind: "call")
+    once_request(b: {:mod, m}, kind: "call")
   end
 
   rule request_handler(m, "cast", h) do
     handle_cast_function(m, h)
-    once_request(b: m, kind: "cast")
+    once_request(b: {:mod, m}, kind: "cast")
   end
 
   @doc "An instruction of f that keeps something in f's process."
@@ -206,14 +206,14 @@ defmodule Argus.Rules.Clientlib.RestartState do
   relation holds_in(a: symbol, b: symbol, func: func_id, tag: symbol, how: symbol, store: symbol)
 
   rule holds_in(a: a, b: b, func: g, tag: tag, how: how, store: x) do
-    once_request(a: a, b: b, kind: kind, tag: tag, func: g)
+    once_request(a: a, b: {:mod, b}, kind: kind, tag: tag, func: g)
     request_handler(b, kind, h)
     kept(mod: b, handler: h, tag: ctag, how: how, store: x)
     (ctag = tag) or (ctag = "*")
   end
 
   rule holds_in(a: a, b: b, func: g, tag: "any", how: how, store: x) do
-    once_request(a: a, b: b, kind: kind, tag: "any", func: g)
+    once_request(a: a, b: {:mod, b}, kind: kind, tag: "any", func: g)
     request_handler(b, kind, h)
     kept(mod: b, handler: h, how: how, store: x)
   end

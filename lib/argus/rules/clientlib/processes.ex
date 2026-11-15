@@ -28,9 +28,9 @@ defmodule Argus.Rules.Clientlib.Processes do
   # ── Processes ───────────────────────────────────────────────────────
 
   # server_process.
-  rule server_process(p, m), do: process_start(process: p, kind: "server", runs: m)
+  rule server_process(p, {:mod, m}), do: process_start(process: p, kind: "server", runs: m)
 
-  rule server_process(p, m) do
+  rule server_process(p, {:mod, m}) do
     supervisor_child(supervisor: s, position: pos, child_mod: m)
     supervised_process(p, s, pos)
     behaves_as(m, "GenServer")
@@ -136,7 +136,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     fresh_base(x, b)
   end
 
-  rule server_process(i, m) do
+  rule server_process(i, {:mod, m}) do
     instance(i, b)
     process_start(process: b, kind: "server", runs: m)
   end
@@ -355,7 +355,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   # server's handle_call/3, without filtering by request clause.
   rule var_points_to(func: f, source: {:reply, id}, object: x) do
     message_target(id: id, func: f, api_kind: "call", process: p)
-    server_process(p, m)
+    server_process(p, {:mod, m})
     callback_function(m, "handle_call", h)
     returns_all(h, t)
     term_shape(term: t, kind: "tuple", tag: ":reply")
@@ -923,7 +923,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule named_pid(n, p) do
     named_process(mod, n)
     not resolved_name(n)
-    server_process(p, mod)
+    server_process(p, {:mod, mod})
   end
 
   # Process-dictionary points-to
@@ -1038,7 +1038,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   rule self_pid(f, p) do
     process_entry(m, f)
-    server_process(p, m)
+    server_process(p, {:mod, m})
   end
 
   rule self_pid(f, p) do
@@ -1321,14 +1321,14 @@ defmodule Argus.Rules.Clientlib.Processes do
     targets_param(func: g, pos: k, api_kind: "call")
   end
 
-  relation named_module(name: symbol, mod: symbol)
+  relation named_module(name: symbol, mod: module)
 
   rule named_module(n, m) do
     named_pid(n, p)
     server_process(p, m)
   end
 
-  relation named_otherwise(name: symbol, mod: symbol)
+  relation named_otherwise(name: symbol, mod: module)
 
   rule named_otherwise(n, m) do
     named_module(n, m)
@@ -1340,8 +1340,8 @@ defmodule Argus.Rules.Clientlib.Processes do
     process_call_var(id: id, func: f, api_kind: "call", source: s)
     (s = {:name, n}) or (s = {:literal, n})
     process_entry(m, f)
-    named_module(n, m)
-    not named_otherwise(n, m)
+    named_module(n, {:mod, m})
+    not named_otherwise(n, {:mod, m})
   end
 
   # ── Messages ────────────────────────────────────────────────────────
@@ -1362,7 +1362,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     process_message_var(id: id, func: f, api_kind: kind, source: s)
     var_points_to(func: f, source: s, object: x)
     message_target(id: id, func: f, api_kind: kind, process: p)
-    server_process(p, m)
+    server_process(p, {:mod, m})
     message_handler(kind, name, arity)
     function_def(func: h, mod: m, name: name, arity: arity)
   end
@@ -1438,7 +1438,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     process_message_var(id: id, func: f, api_kind: kind, source: s)
     var_points_to(func: f, source: s, object: x)
     message_target(id: id, func: f, api_kind: kind, process: p)
-    server_process(p, m)
+    server_process(p, {:mod, m})
     statem_event_clause(mod: m, func: h)
   end
 end

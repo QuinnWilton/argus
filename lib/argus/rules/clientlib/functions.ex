@@ -6,7 +6,8 @@ defmodule Argus.Rules.Clientlib.Functions do
   its module, its name or its arity matches the term. A few columns hold a function
   beside something that is none (a parameter's position, `"dynamic"`, a module), or
   inside a longer text (`"outside " <> callee`), and spell it as the host does:
-  `Mod:name/arity` (`Argus.InstrId.func_id/3`). `func_text` is that spelling.
+  `Mod:name/arity` (`Argus.InstrId.func_id/3`). `func_text` is that spelling,
+  and `module_text` the same for a `module`.
   """
 
   use Herbrand.Rules, library: true
@@ -22,6 +23,26 @@ defmodule Argus.Rules.Clientlib.Functions do
   rule func_text(f, text) do
     f = {:mfa, m, n, a}
     text = m <> ":" <> n <> "/" <> to_string(a)
+  end
+
+  @doc """
+  The text a module is spelled as where a column holds text: the module's name,
+  `via:` and the registry for a process named through one, `dynamic` for none
+  the bytecode names (`Argus.Values`, "A module"). Inline, as `func_text` is:
+  for the output columns that show a peer beside words that are none.
+  """
+  relation module_text(mod: module, text: symbol), inline: true
+
+  rule module_text(m, text), do: m = {:mod, text}
+
+  rule module_text(m, text) do
+    m = {:via_registry, registry}
+    text = "via:" <> registry
+  end
+
+  rule module_text(m, text) do
+    m = {:dynamic_module}
+    text = "dynamic"
   end
 
   @doc """

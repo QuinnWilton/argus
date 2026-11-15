@@ -74,6 +74,38 @@ which the in-process passes decode before a producer's rows are taken. A
 function's column holds the ID there already, and is left as it is: an id is
 digits alone, which no function's ID is.
 
+## A module
+
+A column that names a module names, in places, something that is none: a
+call's target is a module, the registry a `via` tuple names, or nothing the
+bytecode says. As text the three were one column (`"Demo.Server"`,
+`"via:Demo.Registry"`, `"dynamic"`), told apart by comparing with the words.
+To the rules they are the type `module`:
+
+```elixir
+type module :: mod(name: symbol) | via_registry(registry: symbol) | dynamic_module()
+```
+
+A rule that wants the module matches it (`sync_call(f, {:mod, m})`), and so
+reads no row of the other two; one that carries a target on carries the
+value; and a target joins a module's name only through the pattern, so the
+word can no longer meet a module that happens to be spelled like it. The
+columns are those of a request's target and what follows from one
+(`sync_call.callee_mod`, `sync_request.mod`, `server_process.mod`, the
+dependency relations' `to_mod`): `mix argus.changes` lists the relations
+programs share that hold one.
+
+Host code holds a module as the text it always wrote, as it holds a
+function as its ID, and the two meet in the same places:
+`Argus.Values.spelled/2` reads the text as the value where a producer's rows
+are taken, and `Argus.Values.spelling/2` answers the text where rows are
+read back (`Argus.Values.decode/2`, `Argus.Facts.decode/2`, a solve's answer
+and a stage's published relations through `Argus.FlowLog.Values.decode/2`).
+A column is declared `{:value, :module}`. An output column that shows a peer
+beside words of its own (`blocks_on_peer.dependency`, `call_chain.to`) stays
+text, and its rule spells the module with the inline `module_text`
+(`Argus.Rules.Clientlib.Functions`).
+
 ## A producer hands the value
 
 A producer returns the value where the column is a value's: `{:at, site}`,

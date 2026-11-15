@@ -28,7 +28,7 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
          supervisor: sup
        ) do
     handler_function(mod, handler)
-    stops_process_of(handler, via, sibling)
+    stops_process_of(handler, via, {:mod, sibling})
     sibling(sup, mod, sibling)
   end
 
@@ -36,7 +36,7 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
   `handler` reaches a stop of mod's process through GenServer.stop or mod's API.
   Exclude calls whose targets are all privately owned (private_stop).
   """
-  relation stops_process_of(handler: func_id, via: func_id, mod: symbol)
+  relation stops_process_of(handler: func_id, via: func_id, mod: module)
 
   rule stops_process_of(h, via, m) do
     handler_function(func: h)
@@ -44,18 +44,18 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
     stops_process(via, m)
   end
 
-  rule stops_process_of(h, via, m) do
+  rule stops_process_of(h, via, {:mod, m}) do
     handler_function(func: h)
     stop_reach.reaches(h, via)
     function_def(func: via, mod: m)
-    not private_stop(h, via, m)
+    not private_stop(h, via, {:mod, m})
   end
 
   @doc """
   `func` stops a process with GenServer.stop, `target` the module it
   names.
   """
-  relation stops_process(func: func_id, target: symbol), inline: true
+  relation stops_process(func: func_id, target: module), inline: true
 
   rule stops_process(f, target) do
     supervisor_call(func: f, api: "GenServer", operation: "stop", target: target)
@@ -102,7 +102,7 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
   Every process of sib's that `handler` hands `via` is one a function
   keeps for itself (private_process), and there is one.
   """
-  relation private_stop(handler: func_id, via: func_id, sib: symbol)
+  relation private_stop(handler: func_id, via: func_id, sib: module)
 
   rule private_stop(h, via, sib) do
     stop_arg(h, via, p)
@@ -115,7 +115,7 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
   A process of sib's that `handler` hands `via` is one no function keeps
   for itself.
   """
-  relation shared_stop(handler: func_id, via: func_id, sib: symbol)
+  relation shared_stop(handler: func_id, via: func_id, sib: module)
 
   rule shared_stop(h, via, sib) do
     stop_arg(h, via, p)

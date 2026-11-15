@@ -54,10 +54,10 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule named_target(f, kind, t), do: named_target_site(func: f, kind: kind, target: t)
 
   # Resolved when stage inputs are computed (Herbrand M5).
-  rule sync_call(f, t), extends_input: true, do: named_target(f, "call", t)
+  rule sync_call(f, {:mod, t}), extends_input: true, do: named_target(f, "call", t)
 
   # Resolved when stage inputs are computed (Herbrand M5).
-  rule async_cast(f, t), extends_input: true, do: named_target(f, "cast", t)
+  rule async_cast(f, {:mod, t}), extends_input: true, do: named_target(f, "cast", t)
 
   @doc """
   Client APIs
@@ -123,7 +123,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     call_target(func, "call", p)
     server_process(p, other)
     function_def(func: func, mod: mod)
-    other != mod
+    other != {:mod, mod}
   end
 
   relation casts_other_server(func: func_id, mod: symbol)
@@ -132,7 +132,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     call_target(func, "cast", p)
     server_process(p, other)
     function_def(func: func, mod: mod)
-    other != mod
+    other != {:mod, mod}
   end
 
   @doc """
@@ -164,14 +164,14 @@ defmodule Argus.Rules.Clientlib.Calls do
   reachable waits. Dynamic and via-name strings do not identify server modules. Resolve
   them through points-to or message tags instead.
   """
-  relation sync_dependency(func: func_id, mod: symbol)
+  relation sync_dependency(func: func_id, mod: module)
 
   rule sync_dependency(f, m) do
     sync_call(f, m)
-    not unresolved_target(m)
+    resolved_target(m)
   end
 
-  rule sync_dependency(f, m) do
+  rule sync_dependency(f, {:mod, m}) do
     call_edge(f, g)
     not side_call(f, g)
     genserver_sync_api(g, m)
@@ -190,14 +190,14 @@ defmodule Argus.Rules.Clientlib.Calls do
   The instruction creating a synchronous dependency on mod: GenServer.call or a call to
   mod's client API. Literal-target matching excludes dynamic and via targets.
   """
-  relation sync_site(func: func_id, mod: symbol, id: instr_id)
+  relation sync_site(func: func_id, mod: module, id: instr_id)
 
   rule sync_site(f, m, id) do
     sync_call_site(id: id, caller_func: f, callee_mod: m)
-    not unresolved_target(m)
+    resolved_target(m)
   end
 
-  rule sync_site(f, m, id) do
+  rule sync_site(f, {:mod, m}, id) do
     genserver_sync_api(g, m)
     call_instr(f, g, id)
     not side_call(f, g)
@@ -210,23 +210,23 @@ defmodule Argus.Rules.Clientlib.Calls do
     server_process(p, m)
   end
 
-  rule sync_site(f, m, id) do
+  rule sync_site(f, {:mod, m}, id) do
     named_target_site(func: f, site: id, kind: "call", target: m)
-    not unresolved_target(m)
+    resolved_target({:mod, m})
   end
 
   @doc """
   f casts to m's process, as sync_dependency calls it (the same spelled
   targets, side paths and client APIs).
   """
-  relation async_dependency(func: func_id, mod: symbol)
+  relation async_dependency(func: func_id, mod: module)
 
   rule async_dependency(f, m) do
     async_cast(f, m)
-    not unresolved_target(m)
+    resolved_target(m)
   end
 
-  rule async_dependency(f, m) do
+  rule async_dependency(f, {:mod, m}) do
     call_edge(f, g)
     not side_call(f, g)
     genserver_async_api(g, m)
@@ -240,16 +240,28 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   @doc """
-  A target spelling that names no server module: the unknown target, as
-  the extractors write it, and a `via:` registry name. Every rule that
-  reads a spelled target as a module asks this. It is a test of the
-  spelling alone, so it is inline: a rule that asks it, or its negation,
+  A target that names no server module: the unknown target, the atom
+  `:dynamic` written as one, and a registry a `via` tuple names. Every
+  rule that reads a target as a module asks this. It is a test of the
+  value alone, so it is inline: a rule that asks it, or its negation,
   reads the comparisons below and no relation.
   """
-  relation unresolved_target(target: symbol), inline: true
+  relation unresolved_target(target: module), inline: true
 
-  rule unresolved_target(t), do: (t = "dynamic") or (t = ":dynamic")
-  rule unresolved_target(t), do: match("via:.*", t)
+  rule unresolved_target(t), do: (t = {:dynamic_module}) or (t = {:mod, ":dynamic"})
+  rule unresolved_target(t), do: t = {:via_registry, _}
+
+  @doc """
+  A target that names a server module: every target `unresolved_target`
+  does not hold. A rule that goes on to read the target as a module asks
+  this where it would have asked the other's negation.
+  """
+  relation resolved_target(target: module), inline: true
+
+  rule resolved_target(t) do
+    t = {:mod, m}
+    m != ":dynamic"
+  end
 
   @doc """
   Target inference from message tags
@@ -397,15 +409,15 @@ defmodule Argus.Rules.Clientlib.Calls do
     func_text(g, runs)
   end
 
-  rule sync_dependency(f, m), do: tag_dependency(f, m)
+  rule sync_dependency(f, {:mod, m}), do: tag_dependency(f, m)
 
-  rule async_dependency(f, m) do
+  rule async_dependency(f, {:mod, m}) do
     tag_resolved_call(f, "cast", m)
     async_cast(f, t)
     unresolved_target(t)
   end
 
-  relation reaches_sync_dependency(func: func_id, mod: symbol)
+  relation reaches_sync_dependency(func: func_id, mod: module)
 
   # Propagate waits only across same-process calls, plus tasks the caller awaits.
   # Detached work retains its own dependency but does not block its starter. Traverse
@@ -447,27 +459,27 @@ defmodule Argus.Rules.Clientlib.Calls do
   edges. Dynamic/via targets require resolution; resolved_calls.dl adds self-directed
   cases.
   """
-  relation sync_request_at(func: func_id, site: where, mod: symbol, tag: symbol)
+  relation sync_request_at(func: func_id, site: where, mod: module, tag: symbol)
 
   rule sync_request_at(func: f, site: {:at, id}, mod: m, tag: tag) do
     sync_call_site(id: id, caller_func: f, callee_mod: m)
-    not unresolved_target(m)
+    resolved_target(m)
     sent_tag(id, f, tag)
   end
 
   # Use an empty site when facts identify the call but no local instruction or
   # literal-target wrapper anchors it.
-  rule sync_request_at(func: f, site: {:nowhere}, mod: m, tag: "any") do
-    sync_call(f, m)
-    not unresolved_target(m)
-    not sync_call_site(caller_func: f, callee_mod: m)
+  rule sync_request_at(func: f, site: {:nowhere}, mod: {:mod, m}, tag: "any") do
+    sync_call(f, {:mod, m})
+    resolved_target({:mod, m})
+    not sync_call_site(caller_func: f, callee_mod: {:mod, m})
     not named_target_site(func: f, kind: "call", target: m)
   end
 
   # A literal target handed to a wrapper: at the call into it.
-  rule sync_request_at(func: f, site: {:at, id}, mod: m, tag: "any") do
+  rule sync_request_at(func: f, site: {:at, id}, mod: {:mod, m}, tag: "any") do
     named_target_site(func: f, site: id, kind: "call", target: m)
-    not unresolved_target(m)
+    resolved_target({:mod, m})
   end
 
   # A points-to-resolved call carries its message tag, or "any" when no sync_call_site
@@ -484,7 +496,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     not sync_call_site(id: site)
   end
 
-  rule sync_request_at(func: f, site: {:at, id}, mod: m, tag: tag) do
+  rule sync_request_at(func: f, site: {:at, id}, mod: {:mod, m}, tag: tag) do
     tag_attributed_call(id: id, func: f, mod: m)
     call_tag(id: id, caller: f, kind: "call", tag: tag)
   end
@@ -504,27 +516,27 @@ defmodule Argus.Rules.Clientlib.Calls do
   corresponding instruction. Client-API casts belong to the API function; dynamic and
   via-name targets need resolution.
   """
-  relation async_request_at(func: func_id, site: where, mod: symbol, tag: symbol)
+  relation async_request_at(func: func_id, site: where, mod: module, tag: symbol)
 
   rule async_request_at(func: f, site: {:at, id}, mod: m, tag: tag) do
     async_cast_site(id, f, m)
-    not unresolved_target(m)
+    resolved_target(m)
     cast_sent_tag(id, f, tag)
   end
 
   # Use an empty site for casts with no local instruction or literal-target wrapper, such
   # as gen_event notifications.
-  rule async_request_at(func: f, site: {:nowhere}, mod: m, tag: "any") do
-    async_cast(f, m)
-    not unresolved_target(m)
-    not async_cast_site(caller_func: f, callee_mod: m)
+  rule async_request_at(func: f, site: {:nowhere}, mod: {:mod, m}, tag: "any") do
+    async_cast(f, {:mod, m})
+    resolved_target({:mod, m})
+    not async_cast_site(caller_func: f, callee_mod: {:mod, m})
     not named_target_site(func: f, kind: "cast", target: m)
   end
 
   # A literal target handed to a wrapper: at the call into it.
-  rule async_request_at(func: f, site: {:at, id}, mod: m, tag: "any") do
+  rule async_request_at(func: f, site: {:at, id}, mod: {:mod, m}, tag: "any") do
     named_target_site(func: f, site: id, kind: "cast", target: m)
-    not unresolved_target(m)
+    resolved_target({:mod, m})
   end
 
   # A cast points-to resolves: tagged as its site's message is, or "any"
@@ -541,7 +553,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     not async_cast_site(id: site)
   end
 
-  rule async_request_at(func: f, site: {:at, id}, mod: m, tag: tag) do
+  rule async_request_at(func: f, site: {:at, id}, mod: {:mod, m}, tag: tag) do
     tag_resolved_site(id: id, func: f, kind: "cast", mod: m)
     async_cast_site(id, f, t)
     unresolved_target(t)
@@ -570,11 +582,11 @@ defmodule Argus.Rules.Clientlib.Calls do
     not call_tag(caller: g, kind: "call")
   end
 
-  relation sync_request_known(func: func_id, mod: symbol, tag: symbol)
+  relation sync_request_known(func: func_id, mod: module, tag: symbol)
 
   rule sync_request_known(f, m, tag), do: sync_request_at(func: f, mod: m, tag: tag)
 
-  rule sync_request_known(f, m, tag) do
+  rule sync_request_known(f, {:mod, m}, tag) do
     call_edge(f, g)
     not side_call(f, g)
     genserver_sync_api(g, m)
@@ -587,12 +599,12 @@ defmodule Argus.Rules.Clientlib.Calls do
   Give every sync_dependency a request classification. Unclassified dependencies default to
   "any".
   """
-  relation sync_request(func: func_id, mod: symbol, tag: symbol), prefer: [by: [:func, :mod]]
+  relation sync_request(func: func_id, mod: module, tag: symbol), prefer: [by: [:func, :mod]]
 
   rule sync_request(f, m, tag), do: sync_request_known(f, m, tag)
   rule sync_request(f, m, "any"), tier: 1, do: sync_dependency(f, m)
 
-  relation reaches_sync_request(func: func_id, mod: symbol, tag: symbol)
+  relation reaches_sync_request(func: func_id, mod: module, tag: symbol)
 
   rule reaches_sync_request(f, m, tag), do: sync_request(f, m, tag)
 
@@ -711,7 +723,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     literal_entry(func: f, callee: g)
   end
 
-  relation site_request(func: func_id, site: where, mod: symbol, tag: symbol),
+  relation site_request(func: func_id, site: where, mod: module, tag: symbol),
     demand: site_demand(func)
 
   rule site_request(func: f, site: site, mod: m, tag: tag) do
@@ -738,7 +750,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     (c = a) or (c = "any") or clause_event(func: g, tag: c, type: a)
   end
 
-  rule site_request(func: f, site: {:at, id}, mod: m, tag: tag) do
+  rule site_request(func: f, site: {:at, id}, mod: {:mod, m}, tag: tag) do
     call_instr(f, g, id)
     not side_call(f, g)
     genserver_sync_api(g, m)
@@ -775,7 +787,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     func_text(g, runs)
   end
 
-  rule site_request(func: f, site: {:nowhere}, mod: m, tag: tag) do
+  rule site_request(func: f, site: {:nowhere}, mod: {:mod, m}, tag: tag) do
     call_edge(f, g)
     not call_instr(func: f, callee: g)
     not side_call(f, g)
@@ -812,7 +824,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   Propagate async dependencies over the same process boundaries as sync dependencies,
   excluding detached work and side APIs. A detached task's cast is its own, not init's.
   """
-  relation reaches_async_dependency(func: func_id, mod: symbol)
+  relation reaches_async_dependency(func: func_id, mod: module)
 
   rule reaches_async_dependency(f, m), do: async_dependency(f, m)
 
@@ -827,17 +839,17 @@ defmodule Argus.Rules.Clientlib.Calls do
   Dependency timeout: -1 means infinity and 0 unknown. Preserve the waiting wrapper's
   timeout and pair points-to targets with that same call site.
   """
-  relation sync_dependency_timeout(func: func_id, mod: symbol, timeout_ms: int64)
+  relation sync_dependency_timeout(func: func_id, mod: module, timeout_ms: int64)
 
   # A spelled target, as sync_dependency's (a via or dynamic one names no module).
   rule sync_dependency_timeout(f, m, ms) do
     sync_call_timeout(f, m, ms)
-    not unresolved_target(m)
+    resolved_target(m)
   end
 
   # The timeout of the very call the tag attributes, not of any unresolved
   # call in the same function.
-  rule sync_dependency_timeout(f, m, ms) do
+  rule sync_dependency_timeout(f, {:mod, m}, ms) do
     tag_attributed_call(func: f, mod: m, timeout_ms: ms)
   end
 
@@ -849,17 +861,17 @@ defmodule Argus.Rules.Clientlib.Calls do
     sync_call_site(id: site, timeout_ms: ms)
   end
 
-  rule sync_dependency_timeout(f, m, ms) do
+  rule sync_dependency_timeout(f, {:mod, m}, ms) do
     call_edge(f, g)
     not side_call(f, g)
     genserver_sync_api(g, m)
     sync_call_timeout(g, callee, ms)
-    (callee = m) or (callee = "dynamic")
+    (callee = {:mod, m}) or (callee = {:dynamic_module})
     function_def(func: f, mod: fm)
     fm != m
   end
 
-  relation reaches_sync_dependency_timeout(func: func_id, mod: symbol, timeout_ms: int64)
+  relation reaches_sync_dependency_timeout(func: func_id, mod: module, timeout_ms: int64)
 
   rule reaches_sync_dependency_timeout(f, m, ms), do: sync_dependency_timeout(f, m, ms)
 
@@ -880,7 +892,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   exclude these dependencies because restarting a shared child does not replace the
   caller's private process.
   """
-  relation private_dependency(func: func_id, mod: symbol)
+  relation private_dependency(func: func_id, mod: module)
 
   rule private_dependency(f, m) do
     call_target(f, kind, p)
@@ -890,7 +902,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     not shared_dependency(f, m)
   end
 
-  relation shared_dependency(func: func_id, mod: symbol)
+  relation shared_dependency(func: func_id, mod: module)
 
   rule shared_dependency(f, m) do
     call_target(f, kind, p)
@@ -906,7 +918,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   A module that depends on `mod` through private instances alone: some
   function of it does, and none does otherwise.
   """
-  relation private_module_dependency(from_mod: symbol, to_mod: symbol)
+  relation private_module_dependency(from_mod: symbol, to_mod: module)
 
   rule private_module_dependency(a, b) do
     private_dependency(f, b)
@@ -914,7 +926,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     not shared_module_dependency(a, b)
   end
 
-  relation shared_module_dependency(from_mod: symbol, to_mod: symbol)
+  relation shared_module_dependency(from_mod: symbol, to_mod: module)
 
   rule shared_module_dependency(a, b) do
     shared_dependency(f, b)
@@ -976,12 +988,12 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   @doc "A function of from_mod waits on to_mod's process, somewhere below it."
-  relation module_sync_dependency(from_mod: symbol, to_mod: symbol, witness: func_id)
+  relation module_sync_dependency(from_mod: symbol, to_mod: module, witness: func_id)
 
   rule module_sync_dependency(from_mod, to_mod, f) do
     function_def(func: f, mod: from_mod)
     reaches_sync_dependency(f, to_mod)
-    from_mod != to_mod
+    {:mod, from_mod} != to_mod
   end
 
   @doc """
@@ -990,7 +1002,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   restart-policy coupling; stored relationships lost on restart are tracked separately
   in restart_state.dl.
   """
-  relation stateful_module_dependency(from_mod: symbol, to_mod: symbol, witness: func_id)
+  relation stateful_module_dependency(from_mod: symbol, to_mod: module, witness: func_id)
 
   rule stateful_module_dependency(from_mod, to_mod, f) do
     module_sync_dependency(from_mod, to_mod, f)
@@ -999,10 +1011,10 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule stateful_module_dependency(from_mod, to_mod, f) do
     function_def(func: f, mod: from_mod)
     reaches_async_dependency(f, to_mod)
-    from_mod != to_mod
+    {:mod, from_mod} != to_mod
   end
 
-  rule stateful_module_dependency(from_mod, to_mod, w) do
+  rule stateful_module_dependency(from_mod, {:mod, to_mod}, w) do
     module_reaches(from_mod, to_mod, w)
     module_client_call(to_mod)
   end

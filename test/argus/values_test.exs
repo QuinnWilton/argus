@@ -174,6 +174,43 @@ defmodule Argus.ValuesTest do
     end
   end
 
+  test "a module is handed as the text an extractor writes, and read back as it" do
+    types = Map.new(Argus.Schema.types(), &{&1.name, &1})
+    declared = %{types: types, columns: %{asks: [site: :symbol, server: {:value, :module}]}}
+
+    facts = %{
+      asks: [
+        ["a", "Demo.Server"],
+        ["b", ":gen_server"],
+        ["c", "via:Demo.Registry"],
+        ["d", "dynamic"],
+        ["e", "Demo.Server"]
+      ]
+    }
+
+    encoded = Values.encode(facts, declared)
+
+    # A fact file holds ids: one for each different module, the same for
+    # the same, and each constructor's rows beside them.
+    ids = for [_site, id] <- encoded.asks, do: id
+    assert Enum.all?(ids, &(&1 =~ ~r/^[0-9]+$/))
+    assert length(Enum.uniq(ids)) == 4
+    assert Enum.at(ids, 0) == Enum.at(ids, 4)
+
+    assert encoded.module__mod__given |> Enum.map(&Enum.at(&1, 1)) |> Enum.sort() ==
+             [":gen_server", "Demo.Server"]
+
+    assert [[_, "Demo.Registry"]] = encoded.module__via_registry__given
+    assert [[_]] = encoded.module__dynamic_module__given
+
+    # A reader of rows is given the text again.
+    assert Values.decode(encoded, declared).asks == facts.asks
+
+    # The value itself is accepted where a producer hands one.
+    assert Values.encode(%{asks: [["d", {:dynamic_module}]]}, declared).asks ==
+             Values.encode(%{asks: [["d", "dynamic"]]}, declared).asks
+  end
+
   test "a value's id does not depend on the rows around it" do
     declared = Values.declared([Extractor])
     value = {:aimed, "M:f/0#1", {:known, "M", "g", 1}}
@@ -274,14 +311,17 @@ defmodule Argus.ValuesTest do
   ]
 
   test "the schema declares its types, and the relations that hold one" do
-    assert [
-             %{name: :func_id, constructors: functions},
-             %{name: :source, constructors: constructors},
-             %{name: :where, constructors: where},
-             %{name: :span_end, constructors: ends},
-             %{name: :some_func, constructors: funcs},
-             %{name: :via, constructors: vias}
-           ] = Argus.Schema.types()
+    # Each type by its name: a type added beside these moves nothing here.
+    types = Map.new(Argus.Schema.types(), &{&1.name, &1.constructors})
+
+    %{
+      func_id: functions,
+      source: constructors,
+      where: where,
+      span_end: ends,
+      some_func: funcs,
+      via: vias
+    } = types
 
     assert Enum.map(functions, &{&1.name, &1.fields}) == [
              mfa: [mod: :symbol, name: :symbol, arity: :number]
@@ -402,13 +442,14 @@ defmodule Argus.ValuesTest do
     assert Enum.sort(Map.keys(declared.types)) ==
              Enum.sort(Enum.map(Argus.Schema.types(), & &1.name))
 
+    # A given relation for each constructor of each type, in order of the
+    # types' names.
     assert Enum.map(Values.given(declared.types), & &1.name) ==
-             for(%{name: constructor} <- functions, do: :"func_id__#{constructor}__given") ++
-               for(%{name: constructor} <- funcs, do: :"some_func__#{constructor}__given") ++
-               for(%{name: constructor} <- constructors, do: :"source__#{constructor}__given") ++
-               for(%{name: constructor} <- ends, do: :"span_end__#{constructor}__given") ++
-               for(%{name: constructor} <- vias, do: :"via__#{constructor}__given") ++
-               for(%{name: constructor} <- where, do: :"where__#{constructor}__given")
+             for(
+               {type, constructors} <- Enum.sort(types),
+               %{name: constructor} <- constructors,
+               do: :"#{type}__#{constructor}__given"
+             )
 
     assert Values.any?(Values.declared([Extractor]))
   end

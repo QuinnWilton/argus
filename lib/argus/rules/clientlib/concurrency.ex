@@ -250,7 +250,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       process_send_var(id: id, func: r, message: msg)
       message_tag(msg, t)
       process_call(func: r, anchor: id, site: id, api_kind: "info", process: proc)
-      server_process(proc, m)
+      server_process(proc, {:mod, m})
       not sent_elsewhere(id, r, m)
     end
 
@@ -261,7 +261,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       last_send(id, r)
       func_text(r, runs)
       process_call(func: r, anchor: id, site: id, api_kind: "info", process: proc)
-      not server_process(proc, m)
+      not server_process(proc, {:mod, m})
     end
 
     @doc """
@@ -299,7 +299,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule may_reach_server(id, m) do
       report_site(entry: m)
       process_call(site: id, api_kind: "info", process: proc)
-      server_process(proc, m)
+      server_process(proc, {:mod, m})
     end
 
     rule may_reach_server(id, m) do
@@ -562,7 +562,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     end
 
     @doc "mod's server may be asked for a clause tagged `tag` (\"*\": any)."
-    relation requested(mod: symbol, kind: symbol, tag: symbol)
+    relation requested(mod: module, kind: symbol, tag: symbol)
 
     rule requested(m, kind, tag) do
       request_tag(site: id, kind: kind, tag: tag)
@@ -576,8 +576,8 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       server_process(mod: m)
     end
 
-    rule requested(m, kind, "*") do
-      server_process(mod: m)
+    rule requested({:mod, m}, kind, "*") do
+      server_process(mod: {:mod, m})
       request_kind(kind)
       not called_by_other_module(m)
       not offers_requests(m)
@@ -590,7 +590,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       request(id, f, kind)
       function_def(func: f, mod: m)
       call_site_target(id: id, api_kind: kind, process: proc)
-      server_process(proc, m)
+      server_process(proc, {:mod, m})
     end
 
     @doc """
@@ -602,7 +602,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule unrequested(s, c) do
       request_clause(c, m, kind)
       clause_call(id: s, func: c)
-      not requested(m, kind, "*")
+      not requested({:mod, m}, kind, "*")
       not requested_at(site: s, callback: c, mod: m, kind: kind)
     end
 
@@ -623,7 +623,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule requested_at(site: s, callback: c, mod: m, kind: kind) do
       request_clause(c, m, kind)
       clause_call(s, c, t)
-      requested(m, kind, t)
+      requested({:mod, m}, kind, t)
     end
   end
 

@@ -69,14 +69,14 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   The process such an argument names: a module atom, or `via:Registry`
   for a via tuple naming a registry.
   """
-  relation named_target_arg(id: instr_id, pos: number, target: symbol)
+  relation named_target_arg(id: instr_id, pos: number, target: module)
 
-  rule named_target_arg(i, p, t) do
+  rule named_target_arg(i, p, {:mod, t}) do
     target_arg(i, p)
     arg_term(id: i, pos: p, kind: "atom", value: t)
   end
 
-  rule named_target_arg(i, p, "via:" <> registry) do
+  rule named_target_arg(i, p, {:via_registry, registry}) do
     target_arg(i, p)
     arg_term(id: i, pos: p, kind: "tuple", value: via)
     term_size(via, 3)
@@ -87,11 +87,11 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   end
 
   @doc "The process such an argument names, `dynamic` when it names none."
-  relation target(id: instr_id, pos: number, target: symbol)
+  relation target(id: instr_id, pos: number, target: module)
 
   rule target(i, p, t), do: named_target_arg(i, p, t)
 
-  rule target(i, p, "dynamic") do
+  rule target(i, p, {:dynamic_module}) do
     target_arg(i, p)
     not named_target_arg(i, p, _)
   end
@@ -215,8 +215,8 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     not arg_term(id: i, pos: 0, kind: "atom")
   end
 
-  rule sync_call(f, t), do: event_call(f, "sync_call", t)
-  rule async_cast(f, t), do: event_call(f, "async_cast", t)
+  rule sync_call(f, {:mod, t}), do: event_call(f, "sync_call", t)
+  rule async_cast(f, {:mod, t}), do: event_call(f, "async_cast", t)
 
   rule supervisor_call(id: i, func: f, api: m, operation: n, target: t) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
@@ -755,7 +755,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   # ── Where a value could not be read ────────────────────────────────
 
   rule call_imprecision(category: "genserver_callee", func: f, relation: r, reason: "dynamic") do
-    sync_call_site(caller_func: f, callee_mod: "dynamic")
+    sync_call_site(caller_func: f, callee_mod: {:dynamic_module})
     (r = "sync_call") or (r = "sync_call_timeout")
   end
 
@@ -773,7 +773,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
          relation: "async_cast",
          reason: "dynamic"
        ),
-       do: async_cast_site(_, f, "dynamic")
+       do: async_cast_site(_, f, {:dynamic_module})
 
   rule call_imprecision(category: "genserver_callee", func: f, relation: r, reason: "dynamic"),
     do: event_call(f, r, "dynamic")
@@ -784,7 +784,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
          relation: "supervisor_call",
          reason: "dynamic"
        ),
-       do: supervisor_call(func: f, target: "dynamic")
+       do: supervisor_call(func: f, target: {:dynamic_module})
 
   rule call_imprecision(
          category: "global_register_name",

@@ -36,7 +36,7 @@ defmodule Argus.Rules.Staged.PointsTo do
   supervisor child spec. The spec can identify the callback module even when its own
   start call is not visible.
   """
-  relation server_process(process: symbol, mod: symbol), shared: true
+  relation server_process(process: symbol, mod: module), shared: true
 
   @doc "A process and the start site it comes from."
   relation instance(process: symbol, base: symbol), shared: true
