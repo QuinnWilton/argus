@@ -29,6 +29,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   alias Argus.Analysis
   alias Argus.Test.Facts
   alias Argus.Test.Files
+  alias Argus.Test.Fixtures.HubBehaviour
   alias Argus.Test.Fixtures.PidFlow
 
   @moduletag :tmp_dir
@@ -147,6 +148,10 @@ defmodule Argus.Analysis.PointsToBudgetTest do
       points_to_overflow("var_points_to", 1, 0) :- stage_mode("full"), !stage_mode("selective").
       """
   end
+
+  # An object is a hub once two variables hold it, where the shipped
+  # rules ask for a thousand: a fixture of a few functions has one.
+  defp few_holders(text), do: String.replace(text, "n > 1000,", "n > 1,")
 
   defp staged(dir) do
     Map.new(Analysis.points_to_relations(), fn relation ->
@@ -315,6 +320,55 @@ defmodule Argus.Analysis.PointsToBudgetTest do
 
   describe "through a store" do
     @describetag :cache
+
+    test "a selective run names the hub objects it resolved, as the facts name them",
+         %{tmp_dir: tmp} do
+      # A store that every handler of a behaviour is handed: with the
+      # full stage said to be over its budget and a hub asked for two
+      # holders, the selective stage resolves the store field-insensitively.
+      Application.put_env(
+        :argus_beam,
+        :dl_root,
+        rules_copy!(tmp, every_stage_program(&(&1 |> full_overflows() |> few_holders())))
+      )
+
+      try do
+        log =
+          capture_log(fn ->
+            {:ok, dir} =
+              Analysis.extract_facts(HubBehaviour.modules(), [:startup],
+                store: Path.join(tmp, "store")
+              )
+
+            try do
+              send(
+                self(),
+                {rows(dir, "points_to_mode"), rows(dir, "approximated_process"),
+                 rows(dir, "process_start")}
+              )
+            after
+              Files.rm_rf!(Path.dirname(dir))
+            end
+          end)
+
+        assert_received {[["selective"]], hubs, starts}
+
+        # The store, by the name its start has in the facts, and the
+        # instance `Dispatch.run/1` keeps of it, which only a rule builds
+        # and names. The solve wrote each as an id: the stage's warning
+        # (and the report's notice, which is handed the same list) shows
+        # the names, read back through the program's plan.
+        assert [store] = for([_id, _func, process, "server" | _] <- starts, do: process)
+        assert store =~ ~r/^server .*HubBehaviour\.Store:start_link\/1#\d+$/
+        assert [[^store], [kept]] = hubs
+        assert kept =~ ~r/^start .*HubBehaviour\.Dispatch:run\/1#\d+$/
+
+        assert log =~
+                 "ran it selective, resolving 2 hub objects field-insensitively (#{store}, #{kept})"
+      after
+        Application.delete_env(:argus_beam, :dl_root)
+      end
+    end
 
     test "the stage's mode is kept with its outputs, and a warm run solves neither stage",
          %{tmp_dir: tmp} do
