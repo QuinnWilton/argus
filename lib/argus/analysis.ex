@@ -210,7 +210,16 @@ defmodule Argus.Analysis do
   """
   @callback evidence(relation :: atom(), row :: [String.t()]) :: Argus.Findings.related()
 
-  @optional_callbacks finding: 2, evidence: 2
+  @doc """
+  What tells one row's finding from the other kinds of finding its
+  relation reports (`t:Argus.Findings.kind/0`): lowercase words joined
+  by `/`, read off the row's columns (the columns `finding/2` chooses a
+  title by), or nil for a relation that reports one kind. Never prose: a
+  kind stays as it is when a title is reworded.
+  """
+  @callback kind(relation :: atom(), row :: [term()]) :: String.t() | nil
+
+  @optional_callbacks finding: 2, evidence: 2, kind: 2
 
   # Public API types.
 

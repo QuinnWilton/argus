@@ -373,6 +373,32 @@ defmodule Argus.Analyses.UnsafeInput do
                   "shape of Bandit's and Tesla's advisories."
 
   @impl true
+  def kind(:sink_reachable, [_, _, _, sink, _, surface, proximity, _, _, safety]),
+    do: "#{sink_kind(sink, safety)}/#{reach_kind(proximity)}/#{surface}"
+
+  def kind(:sink_without_request_path, [_, _, _, sink, _, _, safety]), do: sink_kind(sink, safety)
+  def kind(:secret_gated_decode, [_, _, _, safety]), do: sink_kind("deserialization", safety)
+  def kind(:artifact_decode, [_, _, _, where, _]), do: where
+  def kind(:fixed_file_decode, [_, _, _, _, safety]), do: sink_kind("deserialization", safety)
+
+  def kind(:sql_injection, [_, _, context])
+      when context in ["identifier", "dollar_quote", "comment", "string"],
+      do: context
+
+  def kind(:sql_injection, _row), do: "statement"
+  def kind(_relation, _row), do: nil
+
+  # A sink as a kind names it: a deserialization by how safe its options
+  # are, since each has a title of its own.
+  defp sink_kind("deserialization", "atoms_only"), do: "deserialization_safe"
+  defp sink_kind("deserialization", "dynamic"), do: "deserialization_dynamic"
+  defp sink_kind(sink, _safety), do: sink
+
+  defp reach_kind("flow"), do: "fed"
+  defp reach_kind(proximity) when proximity in ["direct", "adjacent", "rendered"], do: proximity
+  defp reach_kind(_), do: "transitive"
+
+  @impl true
   def finding(:sink_reachable, [
         id,
         func,

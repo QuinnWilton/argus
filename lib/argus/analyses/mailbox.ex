@@ -319,6 +319,16 @@ defmodule Argus.Analyses.Mailbox do
   end
 
   @impl true
+  def kind(:unhandled_info, [_, _, _, _, "late" | _]), do: "late"
+  def kind(:unhandled_info, [_, _, _, _, "socket", _, _, fallback]), do: "socket/" <> fallback
+  def kind(:unhandled_info, [_, _, _, _, _source, _, _, fallback]), do: "sent/" <> fallback
+  def kind(:task_result_defect, [_, _, how]), do: how
+  def kind(:monitor_leak, [_, _, _, how]), do: how
+  def kind(:reply_defect, [_, _, _, "unhandled_" <> _, _]), do: "unhandled_tag"
+  def kind(:reply_defect, [_, _, _, how, _]), do: how
+  def kind(_relation, _row), do: nil
+
+  @impl true
   def finding(:timer_cancel_without_flush, [mod, func, _arm, "", message, cancel_site, arm_site]) do
     Findings.new(
       :warning,

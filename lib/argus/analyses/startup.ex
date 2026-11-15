@@ -218,6 +218,34 @@ defmodule Argus.Analyses.Startup do
   end
 
   @impl true
+  def kind(:unbounded_effect_in_init, [_, how | _]), do: how
+
+  def kind(:blocks_on_peer, [_, "init", _, "call", "unknown", _, _, paths]),
+    do: "init_call/" <> paths
+
+  def kind(:blocks_on_peer, [_, "init", _, "sup" | _]), do: "init_supervisor_call"
+  def kind(:blocks_on_peer, [_, "init", _, "blocking_server" | _]), do: "init_blocking_server"
+
+  def kind(:blocks_on_peer, [_, "init", _, "call", order | _])
+      when order in ["later", "after_tree"],
+      do: "init_deadlock"
+
+  def kind(:blocks_on_peer, [_, "init", _, _, "later" | _]), do: "starts_before_dependency"
+  def kind(:blocks_on_peer, [_, "continue", _, "call", "later" | _]), do: "continue_later_sibling"
+  def kind(:blocks_on_peer, [_, "continue", _, "parent" | _]), do: "continue_parent"
+  def kind(:blocks_on_peer, [_, "acked", _, "parent" | _]), do: "acked_parent"
+
+  def kind(:blocks_on_peer, [_, "init", nodes, how | _]) when how in ["global", "global_assumed"],
+    do: if(nodes == "local", do: "init_lock/local", else: "init_lock/cluster")
+
+  def kind(:blocks_on_peer, [_, "init", _, "global_bounded" | _]), do: "init_lock/bounded"
+  def kind(:blocks_on_peer, [_, "init", _, "remote" | _]), do: "init_remote"
+  def kind(:deferral_defect, [_, "init_timeout", _, "0"]), do: "zero_timeout"
+  def kind(:deferral_defect, [_, "init_timeout", _, _]), do: "idle_timeout"
+  def kind(:deferral_defect, [_, how | _]), do: how
+  def kind(_relation, _row), do: nil
+
+  @impl true
   def finding(:unbounded_effect_in_init, [mod, "connect", api, _site, _, _]) do
     Findings.new(
       :warning,

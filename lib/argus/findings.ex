@@ -152,6 +152,17 @@ defmodule Argus.Findings do
         }
 
   @typedoc """
+  What kind of finding one is, within its analysis: the output relation
+  that reported it (`"sync_call_fan_in"`), followed, where the relation
+  reports several kinds, by what its analysis's `kind/2` reads off the
+  row to tell them apart (`"effect_in_context/node"`,
+  `"sink_reachable/atom/transitive/live_view"`). A kind is a stable name
+  for tests, filters and tallies: a title can be reworded without moving
+  it, and findings of one kind have one title.
+  """
+  @type kind :: String.t()
+
+  @typedoc """
   A finding: `attrs` plus the analysis that produced it. `concern` is the
   same analysis: the two differed only while retired names could be
   selected (0.17 to 0.19), and `concern` stays for the readers written
@@ -174,6 +185,7 @@ defmodule Argus.Findings do
           required(:related) => [related()],
           required(:provenance) => provenance(),
           required(:confidence) => 0..1000 | nil,
+          required(:kind) => kind(),
           optional(:file) => String.t() | nil,
           optional(:line) => pos_integer() | nil,
           optional(:end_line) => pos_integer() | nil

@@ -277,6 +277,21 @@ defmodule Argus.Analyses.Blocking do
   defp handler_site(site, mod, _fun, _arity), do: Findings.at_site(site, mod)
 
   @impl true
+  def kind(:call_chain, [_, _, how | _]), do: how
+  def kind(:call_cycle, [_, _, _, _, how | _]), do: how
+  def kind(:receive_in_callback, [_, _, _, _, _, "false", _]), do: "untimed"
+  def kind(:receive_in_callback, _row), do: "bounded"
+  def kind(:unbounded_wait, [_, _, "global", _, _, "local" | _]), do: "global_local"
+
+  def kind(:unbounded_wait, [_, _, "global", _, retries | _])
+      when retries in ["infinity", "dynamic"],
+      do: "global_unbounded"
+
+  def kind(:unbounded_wait, [_, _, "global" | _]), do: "global_bounded"
+  def kind(:unbounded_wait, [_, _, how | _]), do: how
+  def kind(_relation, _row), do: nil
+
+  @impl true
   def finding(:call_chain, [from, to, "chain", depth, inferred, _, _, _, _, site]) do
     inferred_note =
       if inferred == "tag",

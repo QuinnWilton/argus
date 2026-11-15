@@ -148,6 +148,13 @@ defmodule Argus.Analyses.Coupling do
   end
 
   @impl true
+  def kind(:sibling_dependency, [_, _, _, "restart_policy", restart | _]),
+    do: "restart_policy/" <> restart
+
+  def kind(:sibling_dependency, [_, _, _, how | _]), do: how
+  def kind(_relation, _row), do: nil
+
+  @impl true
   def finding(:sibling_dependency, [
         sup,
         caller_mod,

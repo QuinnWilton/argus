@@ -5,6 +5,27 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A finding says its kind.** Every finding carries `kind`, a stable name
+  of what sort of finding it is within its analysis: the output relation that
+  reported it, and, where the relation reports several sorts, what its
+  analysis reads off the row to tell them apart
+  (`"effect_in_context/node"`, `"sink_reachable/atom/transitive/live_view"`).
+  Findings of one kind have one title, and a title can be reworded without
+  moving a kind, so a test or a filter names the kind and not the prose. An
+  analysis says what tells its kinds apart with the optional `kind/2`
+  callback (`Argus.Analysis`); without it a finding's kind is its relation.
+  Titles, details and reports are as they were.
+- **`mix argus.changes` reports what moved in argus's programs since an
+  earlier commit**: the programs whose plan changed, and the relations each
+  reads or writes that were added, removed or reshaped (`Argus.Changes`). It
+  is read, not asserted: the pinned plans (`test/argus/herbrand/plan_pins.exs`,
+  `HERBRAND_RECORD_PLANS`) and the pinned analysis inputs
+  (`test/argus/analysis_inputs.exs`, `mix argus.pins`) are gone, and nothing
+  fails when a rule edit moves a plan or an input set.
+- **`mix argus.corpus milestone`** is `diff` over the checkouts that between
+  them hold every kind of finding the corpus holds
+  (`test/corpus/milestone.exs`), for reading once a milestone; `--all`
+  compares every checkout, as `diff` still does.
 - **A write that several reads decide at one rank is reported at the earliest
   read.** `OnePerWrite` (`Argus.Rules.Clientlib.CheckThenAct`: the ETS and
   Mnesia check-then-act findings) reports one finding a write: its lowest

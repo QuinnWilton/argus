@@ -335,6 +335,19 @@ defmodule Argus.Analyses.Races do
   end
 
   @impl true
+  def kind(:registry_race, [_, _, _, "unregister" | _]), do: "unregister"
+  def kind(:registry_race, _row), do: "start"
+  def kind(:ets_check_then_act, [_, _, _, _, _, _, "stale_fill"]), do: "stale_fill"
+  def kind(:ets_check_then_act, _row), do: "write"
+
+  def kind(:mnesia_check_then_act, [_, _, _, _, _, _, _, how]) when how in ["unique", "fill"],
+    do: how
+
+  def kind(:mnesia_check_then_act, _row), do: "write"
+  def kind(:ets_broad_delete, [_, _, _, _, _, _, how]), do: how
+  def kind(_relation, _row), do: nil
+
+  @impl true
   def finding(:registry_race, [mod, func, lookup_api, "unregister", key_source, key, check, act]) do
     Findings.new(
       :warning,

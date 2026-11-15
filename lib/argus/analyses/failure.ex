@@ -286,6 +286,24 @@ defmodule Argus.Analyses.Failure do
   end
 
   @impl true
+  def kind(:inconsistent_handling, [_, _, _, "result_checked" | _]), do: "result_checked"
+
+  def kind(:inconsistent_handling, [_, _, _, "exception_guarded", _, _, _, raises, cover, _]) do
+    cover = if cover in ["try", "callers", "none"], do: cover, else: "unguarded"
+    "exception_guarded/#{cover}/#{raised(raises)}"
+  end
+
+  def kind(:unhandled_failure, [_, _, "rescue" | _]), do: "rescue"
+  def kind(:unhandled_failure, [_, _, "erpc_transport" | _]), do: "erpc_transport"
+  def kind(:unhandled_failure, [_, _, "erpc", "boolean", _]), do: "erpc_boolean"
+  def kind(:unhandled_failure, [_, _, _variant, how, _]), do: "rpc_" <> how
+  def kind(:orphan_process, [_, _, "exit_supervised" | _]), do: "exit"
+  def kind(:orphan_process, [_, _, how | _]), do: how
+  def kind(:unchecked_result, [_, _, "Task.Supervisor.start_child", _]), do: "start_child"
+  def kind(:unchecked_result, [_, _, "Process.whereis", _]), do: "whereis"
+  def kind(_relation, _row), do: nil
+
+  @impl true
   def finding(:inconsistent_handling, [func, site, callee, belief, agree, deviate, _target | how]) do
     {agree, deviate} = {String.to_integer(agree), String.to_integer(deviate)}
     total = agree + deviate

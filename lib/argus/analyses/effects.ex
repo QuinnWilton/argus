@@ -73,6 +73,10 @@ defmodule Argus.Analyses.Effects do
   end
 
   @impl true
+  def kind(:effect_in_context, [_, _, _, category | _]), do: category
+  def kind(_relation, _row), do: nil
+
+  @impl true
   def finding(:effect_in_context, [
         caller,
         "transaction",

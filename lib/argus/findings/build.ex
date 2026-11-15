@@ -77,6 +77,7 @@ defmodule Argus.Findings.Build do
             |> Map.update(:related, [], &(&1 ++ Evidence.for_row(evidence, joins, relation, row)))
             |> Tooling.retier(tooling)
             |> Map.delete(:floor)
+            |> Map.put(:kind, kind(mod, relation, row))
             |> Map.put(:analysis, mod.name())
             |> Map.put(:concern, mod.name())
             |> Names.render()
@@ -85,6 +86,25 @@ defmodule Argus.Findings.Build do
       end
 
     {Enum.reverse(findings), Enum.reverse(failures) ++ evidence_failures}
+  end
+
+  # A finding's kind: its relation, and what its analysis reads off the
+  # row to tell it from the relation's other kinds. A `kind/2` that
+  # raises on a row leaves the relation alone to name it: a kind is a
+  # name, and the finding itself is built whole.
+  defp kind(mod, relation, row) do
+    name = Atom.to_string(relation.name)
+
+    within =
+      if function_exported?(mod, :kind, 2) do
+        try do
+          mod.kind(relation.name, row)
+        rescue
+          _error in [FunctionClauseError, ArgumentError, MatchError] -> nil
+        end
+      end
+
+    if is_binary(within), do: name <> "/" <> within, else: name
   end
 
   # The modules the analysis's `retier: :tooling` relation names, if it

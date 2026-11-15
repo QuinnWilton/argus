@@ -243,6 +243,13 @@ defmodule Argus.Analyses.Shutdown do
   end
 
   @impl true
+  def kind(:cleanup_defect, [_, _, how | _]), do: how
+  def kind(:teardown_touches_sibling, [_, _, where | _]), do: where
+  def kind(:unhandled_exit_signal, [_, "no_exit_clause", _]), do: "no_exit_clause"
+  def kind(:unhandled_exit_signal, _row), do: "no_handler"
+  def kind(_relation, _row), do: nil
+
+  @impl true
   def finding(:cleanup_defect, [mod, behaviour, "never_runs", category, api, via]) do
     Findings.new(
       :error,
