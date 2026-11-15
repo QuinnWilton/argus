@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`mix herbrand.nominal` types no column with a closed type its rules
+  break.** A column one closed type reached was typed with it though a rule
+  or a fact wrote a string the type does not list into the column, and the
+  checker then refused those rules (`H150`). Such a column is left as
+  declared. The tool reads facts as it reads a rule's head.
+
 - **A fault in a rule's body is reported at its literal's line.** A rule
   module's own compile errors for a body literal (an expression as an
   atom's argument, a `not` over more than one atom) named the rule's first

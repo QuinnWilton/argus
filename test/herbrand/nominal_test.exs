@@ -234,6 +234,50 @@ defmodule Herbrand.NominalTest do
     assert "exported.func" not in all
   end
 
+  describe "a closed type" do
+    defmodule Words do
+      use Herbrand.Rules
+
+      type restart :: one_of("permanent", "transient")
+
+      relation spec(name: symbol, restart: restart), mode: :mutable
+      input spec
+
+      # Every value that reaches each column is a `restart`.
+      relation kept(restart: symbol)
+      rule kept(r), do: spec(_, r)
+      rule kept("permanent"), do: spec(_, _)
+
+      # A rule writes a word the type does not list.
+      relation written(restart: symbol)
+      rule written(r), do: spec(_, r)
+      rule written("temporary"), do: spec(_, _)
+
+      # And so does a fact.
+      relation stated(restart: symbol)
+      rule stated(r), do: spec(_, r)
+      fact stated("never")
+
+      output kept
+      output written
+      output stated
+    end
+
+    test "types a column whose every written word it lists, and no other" do
+      linked = Link.trace!(Words)
+      report = Nominal.infer([linked])
+
+      assert for(%{column: column, type: "restart"} <- report.typed, do: column.name) ==
+               ["kept.restart"]
+
+      # Typed as proposed, every rule is still one the checker accepts:
+      # with either of the others typed too, one would be `H150`.
+      left = report.left |> Map.values() |> List.flatten() |> Enum.map(& &1.column.name)
+      assert "written.restart" in left
+      assert "stated.restart" in left
+    end
+  end
+
   describe "retype/2" do
     @source """
     defmodule Rules do

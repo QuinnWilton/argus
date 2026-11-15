@@ -42,7 +42,9 @@ defmodule Herbrand.Nominal do
 
   An open column is typed when exactly one subtype reaches it and
   nothing built or plain does, and the typing leaves every rule one
-  FlowLog accepts with no cast added. A column nothing reaches (a table
+  FlowLog accepts with no cast added: a column into which a rule or a
+  fact writes a string that a closed type does not list is not typed
+  with that type. A column nothing reaches (a table
   of constants) takes the one subtype it is joined against, if there is
   exactly one. Typing one column settles others, so this runs to a
   fixpoint.
@@ -125,7 +127,8 @@ defmodule Herbrand.Nominal do
     classes = classes(read)
     columns = columns(read, classes, parents)
     rules = read |> Enum.flat_map(&skeletons(&1, classes)) |> Enum.uniq()
-    ctx = %{rules: rules, parents: parents, neighbours: neighbours(rules)}
+    closed = for %{closed: closed} <- read, pair <- closed, into: %{}, do: pair
+    ctx = %{rules: rules, parents: parents, closed: closed, neighbours: neighbours(rules)}
 
     state = %{types: Map.new(columns, fn {unit, column} -> {unit, column.state} end), log: []}
     state |> solve(ctx) |> report(columns, ctx)
@@ -172,12 +175,27 @@ defmodule Herbrand.Nominal do
           {%IR.TypeDecl{kind: :subtype, name: name, type: type}, _origin} <- flat.types,
           do: {name, type}
         ),
+      # A closed type's members: a column of the type holds no other
+      # string.
+      closed:
+        for(
+          {%IR.TypeDecl{kind: :subtype, name: name, members: [_ | _] = members}, _origin} <-
+            flat.types,
+          do: {name, members}
+        ),
       rules:
         for(
           {rule, origin} <- flat.rules,
           normal <- Normal.expand(rule),
           {:ok, rule} <- [Normal.substitute(normal)],
           do: {site.(origin.id), rule}
+        ),
+      # A fact writes its constants as a rule's head does.
+      facts:
+        for(
+          {%IR.Fact{relation: relation, args: args}, origin} <- flat.facts,
+          is_list(args),
+          do: {site.(origin.id), relation, args}
         )
     }
   end
@@ -286,22 +304,36 @@ defmodule Herbrand.Nominal do
   # (`nil` for a relation of the top level), so that what reaches a
   # component's column in one instance is not read as reaching it in
   # another.
-  defp skeletons(%{relations: relations, rules: rules}, classes) do
+  defp skeletons(%{relations: relations, rules: rules, facts: facts}, classes) do
     node = fn relation, index ->
       key = String.downcase(relation)
       instance = if String.contains?(key, "."), do: key
       {Map.fetch!(classes, Map.fetch!(relations, key).site), instance, index}
     end
 
-    for {at, rule} <- rules do
-      {pos, neg, eqs} = body(rule.body, node, {[], [], []})
-
-      head =
-        for {arg, index} <- Enum.with_index(rule.args),
-            do: {node.(rule.relation, index), value(arg)}
-
-      %{at: at, head: head, pos: Enum.uniq(pos), neg: Enum.uniq(neg), eqs: Enum.uniq(eqs)}
+    head = fn relation, args ->
+      for {arg, index} <- Enum.with_index(args), do: {node.(relation, index), value(arg)}
     end
+
+    derived =
+      for {at, rule} <- rules do
+        {pos, neg, eqs} = body(rule.body, node, {[], [], []})
+
+        %{
+          at: at,
+          head: head.(rule.relation, rule.args),
+          pos: Enum.uniq(pos),
+          neg: Enum.uniq(neg),
+          eqs: Enum.uniq(eqs)
+        }
+      end
+
+    stated =
+      for {at, relation, args} <- facts, is_map_key(relations, String.downcase(relation)) do
+        %{at: at, head: head.(relation, args), pos: [], neg: [], eqs: []}
+      end
+
+    derived ++ stated
   end
 
   defp body(preds, node, acc) do
@@ -327,7 +359,8 @@ defmodule Herbrand.Nominal do
 
   defp value(%IR.Var{name: name}), do: {:var, name}
   defp value(%IR.Cast{type: type}), do: {:cast, spelled(type)}
-  defp value(%struct{}) when struct in [IR.Int, IR.Str, IR.Bool, IR.Float], do: :const
+  defp value(%IR.Str{value: text}), do: {:const, text}
+  defp value(%struct{}) when struct in [IR.Int, IR.Bool, IR.Float], do: :const
   defp value({:proj, _tuple, _index}), do: :plain
   defp value(_computed), do: :built
 
@@ -486,6 +519,7 @@ defmodule Herbrand.Nominal do
   end
 
   defp carried(:const, _rule, _types, _arriving, _skip), do: []
+  defp carried({:const, _text}, _rule, _types, _arriving, _skip), do: []
 
   defp carried(:built, rule, _types, _arriving, _skip),
     do: [{:built, %{at: rule.at, from: nil, through: nil}}]
@@ -581,7 +615,7 @@ defmodule Herbrand.Nominal do
       for rule <- ctx.rules,
           {node, arg} <- rule.head,
           is_map_key(proposed, unit(node)),
-          not fills?(arg, typed.(node), rule, of, ctx.parents),
+          not fills?(arg, typed.(node), rule, of, ctx),
           uniq: true,
           do: unit(node)
 
@@ -601,13 +635,28 @@ defmodule Herbrand.Nominal do
       else: prune(Map.drop(proposed, withdrawn), types, ctx, clashes ++ conflicts)
   end
 
-  defp fills?(:const, _type, _rule, _of, _parents), do: true
-  defp fills?({:cast, cast}, type, _rule, _of, parents), do: widens?(cast, type, parents)
+  defp fills?(:const, _type, _rule, _of, _ctx), do: true
 
-  defp fills?({:var, var}, type, rule, of, parents),
-    do: Enum.any?(of.(var, rule), fn {held, _node} -> widens?(held, type, parents) end)
+  # A string is a value of a closed type only where the type lists it
+  # (`H150`), and of a subtype of one only where that one does.
+  defp fills?({:const, text}, type, _rule, _of, ctx), do: member?(text, type, ctx)
+  defp fills?({:cast, cast}, type, _rule, _of, ctx), do: widens?(cast, type, ctx.parents)
 
-  defp fills?(_built_or_plain, _type, _rule, _of, _parents), do: false
+  defp fills?({:var, var}, type, rule, of, ctx),
+    do: Enum.any?(of.(var, rule), fn {held, _node} -> widens?(held, type, ctx.parents) end)
+
+  defp fills?(_built_or_plain, _type, _rule, _of, _ctx), do: false
+
+  defp member?(text, type, ctx) do
+    case ctx.closed do
+      %{^type => members} -> text in members
+      _open -> true
+    end and
+      case ctx.parents do
+        %{^type => {:named, parent}} -> member?(text, parent, ctx)
+        _root -> true
+      end
+  end
 
   # Every two typed columns a rule brings together: in one variable, or
   # on the two sides of a comparison.
