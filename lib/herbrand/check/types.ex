@@ -280,6 +280,9 @@ defmodule Herbrand.Check.Types do
       ranges!(rule)
       bindings = bind_ranges(rule.body, rule, bindings)
       check_body(rule.body, env, bindings, false)
+      # A value given to a variable that nothing reads stands in no
+      # literal of the body, and is a value of its type all the same.
+      check_body(Map.get(rule, :idle, []), env, bindings, false)
       check_head(rule, bindings)
       by_name(rule, env, given(rule, opts))
     end)
@@ -423,7 +426,16 @@ defmodule Herbrand.Check.Types do
   # can be read without the declarations: `{:resolved, type}` in place of
   # the type as written.
   defp resolve_casts(%{args: args, body: body, head: head} = rule, env) do
-    %{rule | args: Enum.map(args, &resolve_cast(&1, env, head)), body: resolve_body(body, env)}
+    rule = %{
+      rule
+      | args: Enum.map(args, &resolve_cast(&1, env, head)),
+        body: resolve_body(body, env)
+    }
+
+    case rule do
+      %{idle: idle} -> %{rule | idle: resolve_body(idle, env)}
+      _none -> rule
+    end
   end
 
   defp resolve_body(body, env) do

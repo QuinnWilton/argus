@@ -82,10 +82,11 @@ defmodule Herbrand.Check.Normal do
           | {:aggregate, var :: String.t(), IR.aggregate_op(), value() | nil, [pred()], path()}
 
   @type rule :: %{
-          relation: String.t(),
-          args: [value()],
-          head: path(),
-          body: [pred()]
+          required(:relation) => String.t(),
+          required(:args) => [value()],
+          required(:head) => path(),
+          required(:body) => [pred()],
+          optional(:idle) => [pred()]
         }
 
   @doc "Whether a variable's name is one a rewrite made (an aggregate's, a term's, or a `_`'s)."
@@ -556,15 +557,24 @@ defmodule Herbrand.Check.Normal do
   aggregate: `{:error, {:computed_in_atom, var, path}}`. Neither can a
   term with a computed field: `{:error, {:computed_in_term, value,
   path}}`.
+
+  An assignment whose variable nothing reads leaves nothing in the body,
+  so its value would go unread by every later check. The rule holds each
+  such value under `idle`, as an equality with itself at the place the
+  assignment was written, for the type check to read.
   """
   @spec substitute(rule()) ::
           {:ok, rule()}
           | {:error, {:computed_in_atom, String.t(), path()}}
           | {:error, {:computed_in_term, value(), path()}}
   def substitute(%{args: args, body: body} = rule) do
-    {body, resolved} = substitute_body(body, bound(body))
+    {body, resolved, idle} = substitute_body(body, bound(body), Enum.flat_map(args, &vars/1))
     tested_terms!(body, false)
-    {:ok, %{rule | body: body, args: Enum.map(args, &replace(&1, resolved))}}
+
+    {:ok,
+     rule
+     |> Map.merge(%{body: body, args: Enum.map(args, &replace(&1, resolved))})
+     |> Map.put(:idle, idle)}
   catch
     {:computed_in_atom, _var, _path} = fault -> {:error, fault}
     {:computed_in_term, _value, _path} = fault -> {:error, fault}
@@ -596,10 +606,14 @@ defmodule Herbrand.Check.Normal do
     end
   end
 
-  defp substitute_body(body, bound) do
+  defp substitute_body(body, bound, read_outside) do
     indexed = Enum.with_index(body)
-    found = discover(indexed, %{consumed: %{}, order: [], filters: [], bound: bound})
+
+    found =
+      discover(indexed, %{consumed: %{}, order: [], filters: [], bound: bound, assigned: []})
+
     resolved = resolve(Enum.reverse(found.order))
+    idle = idle(indexed, found, resolved, read_outside)
 
     body =
       if map_size(found.consumed) == 0 do
@@ -609,18 +623,46 @@ defmodule Herbrand.Check.Normal do
         Enum.map(kept ++ Enum.reverse(found.filters), &replace_pred(&1, resolved))
       end
 
-    body =
-      Enum.map(body, fn
-        {:aggregate, var, op, target, inner, path} ->
-          {inner, inner_resolved} = substitute_body(inner, Map.merge(found.bound, bound(inner)))
-          {:aggregate, var, op, target && replace(target, inner_resolved), inner, path}
+    {body, idle} =
+      Enum.map_reduce(body, idle, fn
+        {:aggregate, var, op, target, inner, path}, idle ->
+          {inner, inner_resolved, inner_idle} =
+            substitute_body(inner, Map.merge(found.bound, bound(inner)), vars(target))
 
-        other ->
-          other
+          {{:aggregate, var, op, target && replace(target, inner_resolved), inner, path},
+           idle ++ inner_idle}
+
+        other, idle ->
+          {other, idle}
       end)
 
-    {body, resolved}
+    {body, resolved, idle}
   end
+
+  # The assignments whose variable nothing reads: not the head (or the
+  # aggregate's target), no literal that stays, and no other assignment's
+  # value. Each is the equality of its value with itself.
+  defp idle(indexed, found, resolved, read_outside) do
+    kept = for {pred, index} <- indexed, not is_map_key(found.consumed, index), do: pred
+
+    read =
+      MapSet.new(
+        read_outside ++
+          Enum.flat_map(kept ++ found.filters, &read/1) ++
+          Enum.flat_map(found.order, fn {_var, value} -> vars(value) end)
+      )
+
+    for {var, path} <- Enum.reverse(found.assigned), not MapSet.member?(read, var) do
+      value = Map.fetch!(resolved, var)
+      {:compare, :eq, value, value, path}
+    end
+  end
+
+  defp read({:atom, _sign, _relation, args, _path}), do: Enum.flat_map(args, &vars/1)
+  defp read({:compare, _op, left, right, _path}), do: vars(left) ++ vars(right)
+
+  defp read({:aggregate, _var, _op, target, inner, _path}),
+    do: vars(target) ++ Enum.flat_map(inner, &read/1)
 
   # Assignments are found to a fixpoint: one may give the value another
   # needs before it can be read as an assignment itself.
@@ -642,7 +684,8 @@ defmodule Herbrand.Check.Normal do
           found
           | consumed: Map.put(found.consumed, index, true),
             order: [assignment | found.order],
-            bound: Map.put(found.bound, var, true)
+            bound: Map.put(found.bound, var, true),
+            assigned: [{var, path} | found.assigned]
         }
 
       taken = destructure(left, right, found.bound) || destructure(right, left, found.bound) ->

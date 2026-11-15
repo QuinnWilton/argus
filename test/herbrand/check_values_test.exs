@@ -216,6 +216,39 @@ defmodule Herbrand.CheckValuesTest do
           note: a tuple that opens with an atom is a union value: the constructor, then its fields
           help: did you mean `circle`?
      """},
+    {"a term of no constructor given to a variable that nothing reads", MisspeltUnread,
+     {"lib/rules/misspelt_unread.ex",
+      ~S"""
+      defmodule Herbrand.CheckValuesTest.MisspeltUnread do
+        use Herbrand.Rules
+
+        include Herbrand.CheckValuesTest.Shapes
+
+        relation out(x: number)
+        output out
+
+        rule out(x) do
+          n(x)
+          v = {:circel, x}
+        end
+      end
+      """},
+     ~S"""
+     error[H101]: no constructor is named `circel`
+        ╭─[lib/rules/misspelt_unread.ex:11:10]
+        │
+      9 │   rule out(x) do
+     10 │     n(x)
+     11 │     v = {:circel, x}
+        •          ───┬───
+        •             ╰── here
+     12 │   end
+     13 │ end
+        │
+        ╰─────
+          note: a tuple that opens with an atom is a union value: the constructor, then its fields
+          help: did you mean `circle`?
+     """},
     {"a term with a field too many", Wide,
      {"lib/rules/wide.ex",
       ~S"""
@@ -588,7 +621,8 @@ defmodule Herbrand.CheckValuesTest do
       test title do
         file = unquote(file)
         source = unquote(source)
-        Code.compile_string(source, file)
+        # A case may warn as well (a variable nothing reads): the fault is what is shown.
+        Code.with_diagnostics(fn -> Code.compile_string(source, file) end)
         {:ok, linked} = Link.trace(Module.concat(__MODULE__, unquote(entry)))
 
         assert [diagnostic] = Enum.filter(Check.check(linked), &Diagnostic.error?/1)
@@ -618,6 +652,57 @@ defmodule Herbrand.CheckValuesTest do
             body: [%IR.Atom{relation: "n", args: [%IR.Var{name: "x"}]}]
           }
         ] ++ more
+    end
+
+    test "a value given to a variable that nothing reads is held to its type" do
+      shape = %IR.TypeDecl{
+        name: "shape",
+        kind: :alias,
+        type: {:union, [{"circle", [{"r", :int32}]}, {"dot", []}]}
+      }
+
+      unread = fn value ->
+        %IR.Rule{
+          heads: [%IR.Atom{relation: "out", args: [%IR.Var{name: "x"}]}],
+          body: [
+            %IR.Atom{relation: "n", args: [%IR.Var{name: "x"}]},
+            %IR.Compare{op: :eq, left: %IR.Var{name: "v"}, right: value}
+          ]
+        }
+      end
+
+      term = &%IR.Construct{constructor: &1, args: &2}
+      x = %IR.Var{name: "x"}
+
+      assert codes(program([shape], [unread.(term.("circle", [x]))])) == []
+      assert codes(program([shape], [unread.(term.("circel", [x]))])) == ["H101"]
+      assert codes(program([shape], [unread.(term.("circle", [x, x]))])) == ["H101"]
+      assert codes(program([shape], [unread.(term.("circle", [%IR.Str{value: "a"}]))])) != []
+
+      # Through a second variable that nothing reads either.
+      chained = unread.(term.("circel", [x]))
+      again = %IR.Compare{op: :eq, left: %IR.Var{name: "w"}, right: %IR.Var{name: "v"}}
+      assert codes(program([shape], [%{chained | body: chained.body ++ [again]}])) == ["H101"]
+
+      # Inside an aggregate's body.
+      counted = %IR.Rule{
+        heads: [%IR.Atom{relation: "out", args: [%IR.Var{name: "c"}]}],
+        body: [
+          %IR.Compare{
+            op: :eq,
+            left: %IR.Var{name: "c"},
+            right: %IR.Aggregate{
+              op: :count,
+              body: [
+                %IR.Atom{relation: "n", args: [x]},
+                %IR.Compare{op: :eq, left: %IR.Var{name: "v"}, right: term.("circel", [x])}
+              ]
+            }
+          }
+        ]
+      }
+
+      assert codes(program([shape], [counted])) == ["H101"]
     end
 
     test "a union with no constructor, and a field named twice" do
