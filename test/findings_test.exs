@@ -13,6 +13,7 @@ defmodule Argus.FindingsTest do
   @finding_keys [
     :analysis,
     :concern,
+    :kind,
     :severity,
     :title,
     :detail,

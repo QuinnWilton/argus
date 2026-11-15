@@ -123,6 +123,8 @@ defmodule Argus.Soundness.UnreadTest do
     test "a start's name may be in options known in part; none in options read whole", %{
       facts: facts
     } do
+      facts = Argus.Test.Facts.decode(facts)
+
       starts =
         for [_id, func, _api, _scope, source, _key] <- facts[:creating_operation],
             do: {func, source}

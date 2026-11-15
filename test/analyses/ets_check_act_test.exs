@@ -444,6 +444,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
 
       # The two lookups, from the function's own instructions.
       {:ok, facts} = Argus.Pipeline.extract([C.CheckedTwice])
+      facts = Argus.Test.Facts.decode(facts)
 
       lookups =
         for [id, f, ":ets", "lookup", "2"] <- facts.remote_call, f == func do
