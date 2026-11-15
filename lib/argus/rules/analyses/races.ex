@@ -344,7 +344,7 @@ defmodule Argus.Rules.Analyses.Races do
   # including unnamed allocations and externally supplied tables. Atomic alternatives
   # include insert_new, update_counter, and select_replace.
 
-  instance rows = CheckThenAct
+  instance rows = CheckThenActOnNamed
 
   relation deciding_read_operation(operation: symbol)
 
@@ -375,6 +375,15 @@ defmodule Argus.Rules.Analyses.Races do
     not handed_table(id)
     race_table(id, t)
     table_resource(t, r)
+  end
+
+  # What a field holds where a function hands it to a helper (`put(state.table, key)`):
+  # the table the function's own operations read from that field. A helper handed a
+  # field no operation of its caller reads is left with its parameter.
+  rule rows.under_field(f, key, r) do
+    ets_operation(id: id, func: f)
+    ets_table_field(id, key)
+    ets_table_ident(id, r)
   end
 
   relation handed_table(id: instr_id)
@@ -735,6 +744,25 @@ defmodule Argus.Rules.Analyses.Races do
     rows.meets(f: f, r: {:param, p})
     param_table(f, p, table)
     not sliced_whole(table)
+  end
+
+  # A pair whose two helpers were each handed the one field (`get(state.table, key)`
+  # deciding `put(state.table, key)`) meets on the field, where no operation of the
+  # function's own names the table: it is a table both operations may touch, and of a
+  # sliced site's the one under that field.
+  rule table_in(f, {:field, key}, table) do
+    rows.meets(f: f, c: c, a: a, r: {:field, key})
+    race_table(c, table)
+    race_table(a, table)
+
+    (table = {:named, _}) or (table = {:new, _}) or (table = {:field, _, _}) or
+      (table = {:handed_in, _, _})
+  end
+
+  rule table_in(f, {:field, key}, {:slice, n, key}) do
+    rows.meets(f: f, c: c, a: a, r: {:field, key})
+    race_table(c, {:slice, n, key})
+    race_table(a, {:slice, n, key})
   end
 
   # A sliced site's table handed in as a parameter: any of its fields' tables.

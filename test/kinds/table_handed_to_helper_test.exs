@@ -11,8 +11,8 @@ defmodule Argus.Kinds.TableHandedToHelperTest do
   @moduledoc """
   A helper handed a table touches the table its caller read from a
   field: of two tables one site makes, the one under that field. The
-  claim it completes should be reported as the inline one is; today it
-  is not, and those tests are skipped with the reason.
+  claim it completes is reported as the inline one is, whether the
+  helper makes the insert, the lookup or each of them one.
   """
 
   use ExUnit.Case, async: true
@@ -51,16 +51,27 @@ defmodule Argus.Kinds.TableHandedToHelperTest do
     refute_reports(found, Fixture.OtherOfTwo)
   end
 
-  # The helper's table is its parameter, which its caller's `state.table`
-  # renames to a field of the caller's (`CheckThenAct`'s `lift`), and the
-  # lookup beside the call names the table itself: the two never meet.
-  @tag skip: "a table read from a field and handed to a helper is not the lookup's table"
   test "an insert by a helper handed the lookup's table is the same claim", %{found: found} do
     assert kinds(found, Fixture.ThroughHelper) == [@kind]
   end
 
-  @tag skip: "a table read from a field and handed to a helper is not the lookup's table"
   test "of two tables, an insert by a helper handed the one the lookup read", %{found: found} do
     assert kinds(found, Fixture.SameOfTwo) == [@kind]
+  end
+
+  test "a lookup by a helper handed the insert's table is the same claim", %{found: found} do
+    assert kinds(found, Fixture.LookupByHelper) == [@kind]
+  end
+
+  test "a helper handed another field's table completes no claim", %{found: found} do
+    refute_reports(found, Fixture.OtherField)
+  end
+
+  test "two helpers handed the one field are the same claim", %{found: found} do
+    assert kinds(found, Fixture.BothByHelpers) == [@kind]
+  end
+
+  test "two helpers handed two fields complete no claim", %{found: found} do
+    refute_reports(found, Fixture.HelpersOnTwoFields)
   end
 end

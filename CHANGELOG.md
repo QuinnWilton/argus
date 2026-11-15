@@ -570,6 +570,17 @@ which a change appeared; older names and APIs may have changed since then.
   first or its second argument by which form the call is. It now reads the
   module where `rpc_mod_arg` says, as `rpc_target` does
   (`Kinds.MulticallForms`).
+- **A lookup that decides an insert is reported where a helper handed the
+  table makes either.** `:ets.lookup(state.table, key)` deciding
+  `put(state.table, key)` was not an `ets_check_then_act`: the helper's
+  table is its parameter, which crossed the call as the caller's field,
+  and the lookup beside the call names the table itself. The races' pairs
+  are an instance of `CheckThenActOnNamed`
+  (`Argus.Rules.Clientlib.CheckThenAct`), where a parameter filled from a
+  field is also the table the caller's own operations read from that
+  field; and a pair whose lookup and insert are each a helper handed the
+  one field meets on a table both may touch (`Kinds.TableHandedToHelper`).
+  A helper handed another field's table still completes no claim.
 - **Breaking: what a function acts through is a `via`.** Two fact relations
   held a callee's ID or a marker word in one column of text (`"self"` for the
   function's own code, `"dynamic"` for a call whose callee the bytecode does

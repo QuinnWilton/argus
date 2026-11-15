@@ -8,6 +8,9 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   translated at calls. A literal, `any()`, and a table an allocation site makes or the
   program's users hand in cross unchanged; a module's field table crosses within that
   module. A local or a field identity does not cross.
+  `CheckThenActOnNamed` is the component for resources that have a name beyond the
+  function: there a parameter the caller fills from a field is also what the instance
+  says the field holds in the caller.
   Captured closure arguments and unknown higher-order calls are not followed.
   `meets(f, check, act, r, k)` identifies a dependent pair sharing a known
   identity, or `any()`, in f's terms. Pairs may first match in a caller that unifies
@@ -520,6 +523,23 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule meets(f: f, c: c, a: a, r: r, k: k) do
       met(f: f, c: c, a: a, r: r, k: k)
       not met_below(f, c, a)
+    end
+  end
+
+  # Check-then-act over resources that have a name of their own beyond the function
+  # holding a site, as an ETS table has. A callee's parameter the caller fills from a
+  # field (`put(state.table, key)`) is, in the caller, the field and nothing more: the
+  # caller's own sites name the resource itself, and the two never meet. Here the
+  # instance says what a field of the caller's holds (`under_field`), and the parameter
+  # is that resource too.
+  component CheckThenActOnNamed, extends: CheckThenAct do
+    @doc "In `f`, the value read from the field `key` is the resource `s`."
+    relation under_field(f: func_id, key: symbol, s: ident)
+
+    rule lift(f: f, g: g, s: {:param, n}, s2: s2) do
+      needs(g, {:param, n})
+      call_arg_field(caller: f, callee: g, arg_pos: n, key: key)
+      under_field(f, key, s2)
     end
   end
 

@@ -5,10 +5,10 @@ defmodule Argus.Test.Fixtures.Kinds.TableHandedToHelper do
   Distilled from BB's robot state, whose readers and writers take the
   table their caller reads from the state (`get_all_schemas(state.table)`).
 
-  The first two modules keep one table in a map. The last two keep two
-  tables that one `:ets.new/2` site makes under two fields of a struct,
-  as roux's database does: there the field the caller reads is what
-  tells the helper's table from its sibling.
+  The first modules keep a table, or two from two sites, in a map. The
+  last two keep two tables that one `:ets.new/2` site makes under two
+  fields of a struct, as roux's database does: there the field the
+  caller reads is what tells the helper's table from its sibling.
   """
 
   defmodule Inline do
@@ -50,6 +50,107 @@ defmodule Argus.Test.Fixtures.Kinds.TableHandedToHelper do
       end
     end
 
+    defp put(table, key), do: :ets.insert(table, {key, self()})
+  end
+
+  defmodule LookupByHelper do
+    @moduledoc "The same claim, the lookup made by a helper handed `state.table`."
+    def run(key) do
+      state = %{table: :ets.new(:handed_lookup, [:public]), claims: 0}
+      spawn(fn -> claim(state, key) end)
+      claim(state, key)
+    end
+
+    def claim(state, key) do
+      case get(state.table, key) do
+        [] ->
+          :ets.insert(state.table, {key, self()})
+          :won
+
+        _found ->
+          :lost
+      end
+    end
+
+    defp get(table, key), do: :ets.lookup(table, key)
+  end
+
+  defmodule BothByHelpers do
+    @moduledoc "The same claim, the lookup and the insert each made by a helper handed `state.table`."
+    def run(key) do
+      state = %{table: :ets.new(:handed_both, [:public]), claims: 0}
+      spawn(fn -> claim(state, key) end)
+      claim(state, key)
+    end
+
+    def claim(state, key) do
+      case get(state.table, key) do
+        [] ->
+          put(state.table, key)
+          :won
+
+        _found ->
+          :lost
+      end
+    end
+
+    defp get(table, key), do: :ets.lookup(table, key)
+    defp put(table, key), do: :ets.insert(table, {key, self()})
+  end
+
+  defmodule OtherField do
+    @moduledoc """
+    Quiet: two tables from two sites under two fields. The helper is handed the log,
+    which the function reads itself, and the lookup read the claims.
+    """
+    def run(key) do
+      state = %{
+        table: :ets.new(:handed_claims, [:public]),
+        log: :ets.new(:handed_log, [:public, :bag])
+      }
+
+      spawn(fn -> claim(state, key) end)
+      claim(state, key)
+    end
+
+    def claim(state, key) do
+      case :ets.lookup(state.table, key) do
+        [] ->
+          put(state.log, key)
+          :ets.member(state.log, key)
+
+        _found ->
+          :lost
+      end
+    end
+
+    defp put(table, key), do: :ets.insert(table, {key, self()})
+  end
+
+  defmodule HelpersOnTwoFields do
+    @moduledoc "Quiet: the lookup's helper is handed the claims, the insert's helper the log."
+    def run(key) do
+      state = %{
+        table: :ets.new(:helpers_claims, [:public]),
+        log: :ets.new(:helpers_log, [:public, :bag])
+      }
+
+      spawn(fn -> claim(state, key) end)
+      claim(state, key)
+    end
+
+    def claim(state, key) do
+      case get(state.table, key) do
+        [] ->
+          put(state.log, key)
+          :won
+
+        _found ->
+          :lost
+      end
+    end
+
+    defp get(table, key), do: :ets.lookup(table, key)
     defp put(table, key), do: :ets.insert(table, {key, self()})
   end
 
