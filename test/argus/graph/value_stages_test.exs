@@ -252,6 +252,55 @@ defmodule Argus.Graph.ValueStagesTest do
       assert sorted(answer) == sorted(reference)
     end
 
+    test "that build no value of a limited type have the facts' values of it counted for them",
+         %{tmp_dir: dir} do
+      {db, _programs} = world(dir, given: :checked)
+
+      callees =
+        for [_caller, {:aimed, _site, callee}] <- expected()["value_call"], uniq: true, do: callee
+
+      assert length(callees) > 1
+
+      few = write!(dir, World.FewCallees, given: :checked)
+      {:ok, io} = Programs.program_io(db, {:custom, few})
+      # The program reads no row of the type, and counts none.
+      refute Enum.any?(Map.keys(io.values.given), &String.starts_with?(&1, "callee__"))
+      assert io.values.limited == %{}
+      assert io.values.uncounted == %{"callee" => 1}
+
+      assert Findings.results(db, :test, {:custom, few}) ==
+               {:error, {:value_limit, "callee", length(callees), 1}}
+
+      many = write!(dir, World.ManyCallees, given: :checked)
+      assert {:ok, %{"same_target" => _rows}} = Findings.results(db, :test, {:custom, many})
+
+      # Lowered to answer for its given values itself, it counts them.
+      unchecked = write!(Path.join(dir, "unchecked"), World.FewCallees)
+      {:ok, io} = Programs.program_io(db, {:custom, unchecked})
+      assert io.values.uncounted == %{}
+
+      assert {:error, {:value_limit, "callee", _rows, 1}} =
+               Findings.results(db, :test, {:custom, unchecked})
+    end
+
+    test "that build no value of a limited type have a stage's values of it counted for them",
+         %{tmp_dir: dir} do
+      {db, _programs} = world(dir, given: :checked)
+      {:ok, %{"reach" => reach}} = solve(StageA, expected())
+      hops = for [_caller, hop] <- reach, uniq: true, do: hop
+      assert length(hops) > 1
+
+      few = write!(dir, World.FewHops, given: :checked)
+      {:ok, io} = Programs.program_io(db, {:custom, few})
+      assert io.values.uncounted == %{"hop" => 1}
+
+      assert Findings.results(db, :test, {:custom, few}) ==
+               {:error, {:value_limit, "hop", length(hops), 1}}
+
+      many = write!(dir, World.ManyHops, given: :checked)
+      assert {:ok, %{"same_hop" => _rows}} = Findings.results(db, :test, {:custom, many})
+    end
+
     test "are given the rows of a value a stage handed on whole", %{tmp_dir: dir} do
       values = [given: :checked]
       [a, passed, reader] = Enum.map([StageA, Passed, PassedReader], &write!(dir, &1, values))

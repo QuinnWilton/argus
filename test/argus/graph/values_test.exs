@@ -208,9 +208,17 @@ defmodule Argus.Graph.ValuesTest do
         assert Values.checked(plan) != [] and
                  Values.checked(plan) -- types == []
 
-        # One type limits its values, the points-to stage's `object`, so
-        # a program answers a bound exactly where it holds one.
-        assert plan.bound != nil == "object" in Values.checked(plan)
+        # One type limits its values, the points-to stage's `object`. A
+        # program that builds one counts them, and answers the bound; any
+        # other that holds one leaves the objects it is given to be
+        # counted ahead of its solve, and has no bound to answer.
+        holds? = "object" in Values.checked(plan)
+        builds? = holds? and plan.limited != %{}
+        assert builds? == program in @publishing
+        assert plan.bound != nil == builds?
+
+        assert Map.keys(Values.uncounted(plan)) ==
+                 if(holds? and not builds?, do: ["object"], else: [])
 
         # It is given the rows of the constructors it reads, and of no other.
         assert plan.given |> Map.keys() |> MapSet.new() == read_given

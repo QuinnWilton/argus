@@ -244,8 +244,13 @@ Two constructors hold an object, so the type limits its values (`H110`,
 rules stand (a pair is a tuple and is asked for no pair, and a `built`
 instance wraps a term a function returns, which a fact gives); the limit is
 what says so to the checker. It counts every object a program holds, those
-the facts give among them, in each program that holds the type: a solve past
-it stops with `{:limitsize, "object__ids", rows, limit}`.
+the facts give among them. A program that builds an object (the points-to
+stage's) counts them in its solve, and one past the limit stops with
+`{:value_limit, "object", rows, limit}`. A program that builds none holds
+only the objects it is given, reads no row of the type to count, and has
+them counted for it before it is solved: the facts' and the stages' rows of
+the type's constructors, each value once (`Argus.FlowLog.Values`,
+`uncounted`), with the same answer.
 
 ## A producer hands the value
 

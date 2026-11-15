@@ -823,11 +823,26 @@ defmodule Argus.Values do
       "7"
   """
   @spec collided([String.t()]) :: String.t() | nil
-  def collided(contents) when is_list(contents) do
+  def collided(contents) when is_list(contents), do: contents |> rows() |> shared(nil)
+
+  @doc ~S"""
+  How many values a constructor's given relation holds: its different
+  rows, over every place that holds some (`collided/1` says what
+  `contents` are). What a type's `limit:` counts, for a program that
+  leaves its given values to be counted (`Argus.FlowLog.Values`,
+  `uncounted`).
+
+      iex> Argus.Values.held(["7\ta\n9\tb\n", "7\ta\n"])
+      2
+  """
+  @spec held([String.t()]) :: non_neg_integer()
+  def held(contents) when is_list(contents), do: contents |> rows() |> length()
+
+  # Each different row once, sorted.
+  defp rows(contents) do
     contents
     |> Enum.flat_map(&String.split(&1, "\n", trim: true))
     |> :lists.usort()
-    |> shared(nil)
   end
 
   # Sorted, the rows of one id are neighbours: each begins with the id

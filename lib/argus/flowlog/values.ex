@@ -74,6 +74,11 @@ defmodule Argus.FlowLog.Values do
       or `nil`;
     * `limited` — each relation the lowering holds to a type's `limit:`
       (it counts the type's values), by name, with the type;
+    * `uncounted` — each type with a `limit:` whose values the program
+      holds and builds none of, by name, with the limit: its solve
+      counts nothing, so whoever gives it its inputs holds the given
+      values of the type to the limit (`check_dir/2`,
+      `Argus.Graph.Solve`), as `checked` has them held apart;
     * `outputs` — each output of the program as written, by name: the
       relation that holds its rows, and what each column holds;
     * `types` — each union or list type an output holds, by name:
@@ -97,6 +102,7 @@ defmodule Argus.FlowLog.Values do
           collision: String.t() | nil,
           bound: String.t() | nil,
           limited: %{String.t() => String.t()},
+          uncounted: %{String.t() => non_neg_integer()},
           outputs: %{String.t() => {String.t(), [column()]}},
           types: %{
             String.t() => %{
@@ -155,6 +161,7 @@ defmodule Argus.FlowLog.Values do
             collision: _,
             bound: _,
             limited: %{},
+            uncounted: %{},
             outputs: %{},
             types: %{},
             given: %{},
@@ -200,6 +207,13 @@ defmodule Argus.FlowLog.Values do
   """
   @spec checked(plan()) :: [String.t()]
   def checked(%{checked: checked}), do: checked
+
+  @doc """
+  The types whose given values the plan's program leaves to whoever
+  gives them to count, each with its limit (`t:plan/0`'s `uncounted`).
+  """
+  @spec uncounted(plan()) :: %{String.t() => non_neg_integer()}
+  def uncounted(%{uncounted: uncounted}), do: uncounted
 
   @doc """
   How the plan's program computes ids: the salt and the width it was
@@ -313,6 +327,12 @@ defmodule Argus.FlowLog.Values do
   {:value_collision, type, {salt, bits}}}`, the answer a solve that
   looked would give.
 
+  A type whose values the program leaves to be counted (`t:plan/0`'s
+  `uncounted`) is held to its limit the same way: the different rows of
+  its given relations, each a value, are `{:error, {:value_limit, type, rows,
+  limit}}` where they number more, the answer a solve that counted
+  would give (`stopped/2`). A collision is answered first.
+
   `Argus.FlowLog.run/3` asks before every solve of such a program, so a
   directory made by hand is checked as one argus wrote is, and one that
   a stage's values were handed on into (`hand_on/3`) is checked with
@@ -320,18 +340,33 @@ defmodule Argus.FlowLog.Values do
   the check is a sort of the given rows.
   """
   @spec check_dir(plan(), Path.t()) ::
-          :ok | {:error, {:value_collision, String.t(), {non_neg_integer(), 1..64}}}
-  def check_dir(%{checked: types} = plan, facts_dir) do
+          :ok
+          | {:error, {:value_collision, String.t(), {non_neg_integer(), 1..64}}}
+          | {:error, {:value_limit, String.t(), non_neg_integer(), non_neg_integer()}}
+  def check_dir(%{checked: types, uncounted: uncounted} = plan, facts_dir) do
+    given = fn type ->
+      [facts_dir, type <> "__*__given.facts"]
+      |> Path.join()
+      |> Path.wildcard()
+      |> Enum.map(&File.read!/1)
+    end
+
     collided =
       Enum.find(types, fn type ->
-        [facts_dir, type <> "__*__given.facts"]
-        |> Path.join()
-        |> Path.wildcard()
-        |> Enum.any?(&(Argus.Values.collided([File.read!(&1)]) != nil))
+        Enum.any?(given.(type), &(Argus.Values.collided([&1]) != nil))
       end)
 
+    past = fn ->
+      uncounted
+      |> Enum.sort()
+      |> Enum.find_value(:ok, fn {type, limit} ->
+        rows = type |> given.() |> Enum.map(&Argus.Values.held([&1])) |> Enum.sum()
+        if rows > limit, do: {:error, {:value_limit, type, rows, limit}}
+      end)
+    end
+
     case collided do
-      nil -> :ok
+      nil -> past.()
       type -> {:error, {:value_collision, type, {plan.salt, plan.bits}}}
     end
   end

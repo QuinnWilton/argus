@@ -402,9 +402,20 @@ which a change appeared; older names and APIs may have changed since then.
   text moved.
 
   **The limit.** `pair` and `built` hold an object, so the type says how many
-  values a program may hold, and every program that holds an object counts
-  them, those the facts give among them (`docs/herbrand/semantics.md`,
-  "Bounds"). The number is far past any program's (a project of several
+  values a program may hold, those the facts give among them
+  (`docs/herbrand/semantics.md`, "Bounds"). A program that builds an object
+  (the points-to stage's) counts them in its solve. A program that builds
+  none holds only the objects it is given, so it reads no row of the type to
+  count: `Herbrand.Pass.Constructors` leaves the count of a limited type's
+  given values to whoever gives them where a program lowered `given:
+  :checked` builds no value of the type (`Herbrand.Values.Boundary`'s
+  `uncounted`; `Herbrand.Values.encode/2` answers `{:bound, type}`), and argus
+  counts the facts' and the stages' rows of the type before the solve
+  (`Argus.FlowLog.Values.check_dir/2` for a directory, `Argus.Graph.Solve`
+  for the graph), with the answer the solve gave. Each analysis that holds an
+  object, and the values stage, read and counted every one before this; none
+  does now.
+  The number is far past any program's (a project of several
   hundred modules holds tens of thousands): it is there because a type that
   holds itself must say one, not as a budget. A program that passed it
   stops with `{:value_limit, "object", rows, 100_000_000}`: a solve stopped at

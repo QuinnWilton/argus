@@ -457,10 +457,90 @@ defmodule Argus.Graph.Solve do
 
       types ->
         with :ok <- facts_values_checked(db, program, plan, types),
-             {:ok, built} <- built(db, program, types, stages) do
-          stages_apart(db, built)
+             {:ok, built} <- built(db, program, types, stages),
+             :ok <- stages_apart(db, built) do
+          within_limits(db, program, plan, built)
         end
     end
+  end
+
+  # A program that builds no value of a type with a `limit:` counts
+  # none: every value of the type it holds is one it is given, and the
+  # given ones are counted here (`Argus.FlowLog.Values`, `uncounted`).
+  # They are the rows of the type's constructors that the facts hold
+  # and that the stages the program reads wrote, each different row
+  # once: what the program is given of the constructors it reads, and
+  # would be of the others. More than the limit is the answer a solve
+  # that counted would give.
+  defp within_limits(db, program, plan, built) do
+    plan
+    |> Values.uncounted()
+    |> Enum.sort()
+    |> Enum.reduce_while(:ok, fn {type, limit}, :ok ->
+      case given_rows(db, program, type, built) do
+        {:ok, rows} when rows > limit -> {:halt, {:error, {:value_limit, type, rows, limit}}}
+        {:ok, _within} -> {:cont, :ok}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp given_rows(db, program, type, built) do
+    relations =
+      for {name, declared} <- Extension.declared(db).types,
+          Atom.to_string(name) == type,
+          %{name: relation, constructor: constructor} <- Argus.Values.given([declared]),
+          digest = Runtime.query(db, :relation, {program, relation}),
+          digest != "empty",
+          do: {Atom.to_string(constructor), relation, digest}
+
+    facts = for {_constructor, relation, digest} <- relations, do: {relation, digest}
+
+    with {:ok, files} <- Relations.files(db, program, facts) do
+      of_facts =
+        Map.new(relations, fn {constructor, relation, _digest} ->
+          {constructor, [Map.fetch!(files, relation)]}
+        end)
+
+      of_stages =
+        for {{^type, constructor}, digests} <- built, into: %{}, do: {constructor, digests}
+
+      of_facts
+      |> Map.merge(of_stages, fn _constructor, facts, stages -> facts ++ stages end)
+      |> Enum.reduce_while({:ok, 0}, fn {_constructor, digests}, {:ok, sum} ->
+        case rows_held(db.blob, digests) do
+          {:ok, rows} -> {:cont, {:ok, sum + rows}}
+          {:error, _} = error -> {:halt, error}
+        end
+      end)
+    end
+  end
+
+  # How many different rows the entries hold between them, remembered
+  # by the entry that holds them all.
+  defp rows_held(store, [digest]) do
+    key = {__MODULE__, :rows_held, digest}
+
+    case Blob.recall(store, key) do
+      {:ok, rows} when is_integer(rows) ->
+        {:ok, rows}
+
+      _miss ->
+        with {:ok, [content]} <- contents(store, [digest]) do
+          rows = Argus.Values.held([content])
+          _ = Blob.remember(store, key, rows)
+          {:ok, rows}
+        end
+    end
+  end
+
+  # Rows of several sources: a stage's rows of a constructor hold those
+  # it was given, the facts' among them, and a row two sources hold is
+  # one value, so they are counted as one file of each different row
+  # (`united/3`, which a program that reads the constructor is handed
+  # too). Two stages' rows were held apart already (`stages_apart/2`).
+  defp rows_held(store, digests) do
+    with {:ok, digest} <- united(store, digests, false), do: rows_held(store, [digest])
   end
 
   defp facts_values_checked(db, program, plan, types) do

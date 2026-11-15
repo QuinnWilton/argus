@@ -173,7 +173,7 @@ defmodule Herbrand.Pass.Constructors do
   # Lowered with `given: :checked` a program leaves two given values
   # under one id to whoever gives them, reads a constructor's given rows
   # only where it needs the rows, and holds to one row for each id only
-  # the constructors it builds values of (`needed/7`); a constructor it
+  # the constructors it builds values of (`needed/8`); a constructor it
   # compares a term of has its given rows read, and they are held
   # against the term. One that builds none and compares none has no
   # collision output.
@@ -212,7 +212,11 @@ defmodule Herbrand.Pass.Constructors do
   # asked nothing.
   #
   # A type's `limit:` is a limit on `type__ids`, which holds every value
-  # of every constructor of the type, given ones with built ones. A given
+  # of every constructor of the type, given ones with built ones. A
+  # program lowered with `given: :checked` that builds no value of the
+  # type has no such relation: it holds only given values of it, and
+  # their number is answered for with their ids, ahead of the solve
+  # (`needed/8`). A given
   # list longer than its type's `max:` is refused where the inputs are
   # encoded (`Herbrand.Values.encode/2`), since no id says its length. That relation is complete only
   # after the rules that build the values are, so it stops no recursion.
@@ -375,6 +379,7 @@ defmodule Herbrand.Pass.Constructors do
       collision: if(collides?(plan), do: @collision),
       bound: if(reached?(plan), do: @bound),
       limited: Map.new(plan.joined ++ counted_types(plan)),
+      uncounted: plan.uncounted,
       checked: plan.checked?
     }
   end
@@ -457,12 +462,14 @@ defmodule Herbrand.Pass.Constructors do
 
     compared = compared(lowered)
 
+    {counts, uncounted} = counts(Map.keys(made), given, schema, checked?)
+
     # Given values that were checked ahead of the solve hold no two
     # under one id, so the solve reads a constructor's given rows only
-    # where it needs the rows themselves (`needed/7`).
+    # where it needs the rows themselves (`needed/8`).
     given =
       if checked?,
-        do: needed(given, made, compared, lowered, flat, relations, schema),
+        do: needed(given, made, compared, lowered, flat, relations, schema, counts),
         else: given
 
     # A given row is a row of level 0, as a fact's is.
@@ -493,8 +500,7 @@ defmodule Herbrand.Pass.Constructors do
           do: {built(builders, constructor, at), constructor.type}
 
     counted =
-      for type <- builders |> Map.keys() |> Enum.map(& &1.type) |> usort(),
-          Schema.limit(schema, type) != nil,
+      for {type, _limit} <- counts,
           into: Map.new(joined, fn {relation, type} -> {key(relation), type} end),
           do: {key(ids(type)), type}
 
@@ -512,6 +518,8 @@ defmodule Herbrand.Pass.Constructors do
       lowered: lowered,
       joined: joined,
       counted: counted,
+      counts: counts,
+      uncounted: uncounted,
       builders: builders,
       compared: compared,
       checked?: checked?,
@@ -520,6 +528,30 @@ defmodule Herbrand.Pass.Constructors do
       # of it, those it builds itself.
       collide: if(checked?, do: made, else: Map.new(builders, fn {c, _} -> {c, true} end))
     }
+  end
+
+  # The types whose values the solve counts against their `limit:`,
+  # each with its limit, and those it leaves to whoever gives it its
+  # values. It counts every limited type it holds a value of, or, with
+  # its given values answered for ahead of it (`checked?`), those it
+  # builds a value of. A program that builds none holds only the values
+  # it is given, and whoever gives them answers for their number
+  # (`Herbrand.Values.encode/2`).
+  defp counts(made, given, schema, checked?) do
+    limited = fn constructors ->
+      for %{type: type} <- constructors,
+          limit = Schema.limit(schema, type),
+          limit != nil,
+          into: %{},
+          do: {type, limit}
+    end
+
+    if checked? do
+      counts = limited.(made)
+      {counts, Map.drop(limited.(given), Map.keys(counts))}
+    else
+      {limited.(made ++ given), %{}}
+    end
   end
 
   # The constructors a rule writes a term of that it only compares, and
@@ -590,13 +622,19 @@ defmodule Herbrand.Pass.Constructors do
   # compares a term of it, a rule takes a value of it apart and reads a
   # field, an output's column may hold one (the answer is read back
   # through them, and a later program is handed them), or its type
-  # limits its values (they are counted). A value the program only
+  # limits its values and the program builds a value of the type (they
+  # are counted, the given with the built). A program that builds no
+  # value of a limited type holds only the values of it that it is
+  # given: it counts nothing, and whoever gives the rows answers for
+  # their number as for their ids (`Herbrand.Values.encode/2` does,
+  # from the boundary's `uncounted`). A value the program only
   # carries from an input to a relation of its own is never looked up,
   # and its constructor's rows are not read at all. A constructor with
   # no field has one value and nothing to hold apart, so a term of it
   # (`{:self}`) reads nothing, built or compared: its given row is read
-  # only where an output may hold the value or its type counts it.
-  defp needed(given, made, compared, lowered, flat, relations, schema) do
+  # only where an output may hold the value or the solve counts its
+  # type's values.
+  defp needed(given, made, compared, lowered, flat, relations, schema, counts) do
     read =
       for {_index, statements} <- lowered,
           {:rule, _at, %IR.Rule{body: body}} <- statements,
@@ -616,7 +654,7 @@ defmodule Herbrand.Pass.Constructors do
     Enum.filter(given, fn constructor ->
       is_map_key(read, constructor) or is_map_key(written, constructor) or
         (held?(constructor, made, compared) and Schema.columns(schema, constructor) != []) or
-        Schema.limit(schema, constructor.type) != nil
+        is_map_key(counts, constructor.type)
     end)
   end
 
@@ -2917,9 +2955,7 @@ defmodule Herbrand.Pass.Constructors do
   end
 
   defp counted_types(plan) do
-    for type <- plan.builders |> Map.keys() |> Enum.map(& &1.type) |> usort(),
-        Schema.limit(plan.schema, type) != nil,
-        do: {ids(type), type}
+    for type <- plan.counts |> Map.keys() |> Enum.sort(), do: {ids(type), type}
   end
 
   # A constructor's atom under the name of the relation a rule at `at`
@@ -3030,7 +3066,7 @@ defmodule Herbrand.Pass.Constructors do
   # list's id. Rows of two constructors never share one.
   # `plan.collide` holds the constructors whose rows the solve itself
   # holds to one for each id: every one it has rows of, or, where its
-  # given rows were checked ahead of it (`needed/7`), those it builds.
+  # given rows were checked ahead of it (`needed/8`), those it builds.
   # A program with none has no collision output.
   defp collisions(plan, declared) do
     schema = plan.schema
@@ -3056,7 +3092,7 @@ defmodule Herbrand.Pass.Constructors do
 
     counts =
       for type <- types,
-          Schema.limit(schema, type) != nil,
+          is_map_key(plan.counts, type),
           index = Map.get(declared, type, 0),
           statement <- counted(type, built.(type), schema, rules != []) do
         {statement, index}

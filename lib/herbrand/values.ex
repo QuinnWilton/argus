@@ -45,6 +45,12 @@ defmodule Herbrand.Values.Boundary do
       to a type's `limit:` (it counts the type's values), by its name,
       the type: an engine that stops at one names the relation, and the
       stop is the type's (`Herbrand.Pass.refusal/4`);
+    * `uncounted` — for a program lowered to take its given values as
+      checked, each type with a `limit:` that an input's values may be
+      of and the program builds no value of, with the limit: every value
+      of it the solve holds is a given one, the solve counts none, and
+      whoever gives the rows answers for their number
+      (`Herbrand.Values.encode/2` does);
     * `inputs` — for each input of the program as written that has a
       column of a union or list type, by its relation's name, the
       lowered relation that holds its rows, the type of each column, and
@@ -77,6 +83,7 @@ defmodule Herbrand.Values.Boundary do
     :collision,
     bound: nil,
     limited: %{},
+    uncounted: %{},
     inputs: %{},
     given: %{},
     salt: 0,
@@ -99,6 +106,7 @@ defmodule Herbrand.Values.Boundary do
           collision: String.t() | nil,
           bound: String.t() | nil,
           limited: %{String.t() => String.t()},
+          uncounted: %{String.t() => non_neg_integer()},
           checked: boolean()
         }
 end
@@ -732,7 +740,12 @@ defmodule Herbrand.Values do
   constructor's rows. Answers `{:bound, type}` for a list longer than its
   type's `max:`, which is the solve's answer for such inputs: no id
   says such a list's length. A type's `limit:` is left to the solve,
-  which counts given values with built ones.
+  which counts given values with built ones, except where a program
+  lowered to take its given values as checked builds no value of the
+  type (the boundary's `uncounted`): its solve holds only the values
+  given here and counts none, so `{:bound, type}` is answered here when
+  the inputs hold more different values of the type than its limit. A
+  collision is answered before a bound, as a solve answers them.
 
   A value's id is computed once for each different value of a type the
   inputs hold, however many rows it stands in: the ids of values met
@@ -772,7 +785,8 @@ defmodule Herbrand.Values do
 
     collided = if boundary.checked, do: collided(given.rows), else: :ok
 
-    with :ok <- collided do
+    with :ok <- collided,
+         :ok <- within(given.rows, boundary.uncounted) do
       # A constructor whose rows the solve does not read has no input.
       {:ok,
        for {constructor, held} <- given.rows,
@@ -817,6 +831,18 @@ defmodule Herbrand.Values do
         end)
 
       if shared? == true, do: {:collision, constructor.type}
+    end)
+  end
+
+  # The given values of each type the solve does not count, held to the
+  # type's limit: a row of a constructor is a value, and two
+  # constructors of one type share none.
+  defp within(rows, uncounted) do
+    uncounted
+    |> Enum.sort()
+    |> Enum.find_value(:ok, fn {type, limit} ->
+      held = for {%{type: ^type}, held} <- rows, reduce: 0, do: (sum -> sum + map_size(held))
+      if held > limit, do: {:bound, type}
     end)
   end
 

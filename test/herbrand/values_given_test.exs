@@ -147,6 +147,23 @@ defmodule Herbrand.ValuesGivenTest do
     end
   end
 
+  defmodule CountsBuilt do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type mark :: red(n: number) | blue(), limit: 5
+
+    relation held(func: symbol, mark: mark), mode: :mutable
+    input held
+    relation n(n: number), mode: :mutable
+    input n
+    relation marked(mark: mark)
+    output marked
+
+    rule marked(m), do: held(_, m)
+    rule marked({:red, x}), do: n(x)
+  end
+
   defmodule Terms do
     @moduledoc false
     use Herbrand.Rules
@@ -451,18 +468,76 @@ defmodule Herbrand.ValuesGivenTest do
                ~w[where__at where__never where__nowhere]
     end
 
-    test "a type that limits its values has them all read, to count them" do
-      {lowered, boundary} = lowered(Counts, given: :checked)
+    test "a type that limits its values is counted by the solve that builds one, given with built" do
+      {lowered, boundary} = lowered(CountsBuilt, given: :checked)
 
       assert given_inputs(lowered) == ~w[mark__blue__given mark__red__given]
       assert Enum.any?(lowered.statements, &match?(%IR.Limit{relation: "mark__ids"}, &1))
+      assert boundary.bound == "herbrand__bound"
+      assert boundary.limited == %{"mark__ids" => "mark"}
+      assert boundary.uncounted == %{}
 
-      # Its rows are given ones alone, and they were checked: no rule
-      # looks for two under one id, and the count is read by the output
-      # of bounds, which once stood in as a collision's.
+      program = Link.link!(CountsBuilt)
+      held = for n <- 1..3, do: ["f", {:red, n}]
+
+      # Three given and two built are at the limit; a third built is past it.
+      for {built, expected} <- [{[[4], [5]], :ok}, {[[4], [5], [6]], :bound}] do
+        inputs = %{"held" => held, "n" => built}
+        direct = Answers.reference(program, inputs)
+
+        case expected do
+          :ok -> assert {:ok, %{"marked" => [_, _, _, _, _]}} = direct
+          :bound -> assert direct == {:bound, "mark"}
+        end
+
+        for given <- [:checked, :unchecked] do
+          assert answer(program, inputs, given: given) == direct, "#{given}"
+        end
+      end
+    end
+
+    test "a type that limits its values is counted by whoever gives them where the program builds none" do
+      {lowered, boundary} = lowered(Counts, given: :checked)
+
+      # Every value the solve holds is a given one: it reads no
+      # constructor's rows, counts nothing and has no bound to answer.
+      assert given_inputs(lowered) == []
+      assert [] == for(%IR.Limit{} = limit <- lowered.statements, do: limit)
       assert collision_rules(lowered) == []
       assert boundary.collision == nil
-      assert boundary.bound == "herbrand__bound"
+      assert boundary.bound == nil
+      assert boundary.limited == %{}
+      assert boundary.uncounted == %{"mark" => 5}
+
+      # Unchecked, the solve counts them itself, and the encoding leaves it to.
+      {unchecked, theirs} = lowered(Counts, given: :unchecked)
+      assert given_inputs(unchecked) == ~w[mark__blue__given mark__red__given]
+      assert Enum.any?(unchecked.statements, &match?(%IR.Limit{relation: "mark__ids"}, &1))
+      assert theirs.uncounted == %{}
+
+      program = Link.link!(Counts)
+
+      marks = fn n ->
+        [["a", {:blue}], ["b", {:blue}] | for(i <- 2..n//1, do: ["c", {:red, i}])]
+      end
+
+      # Five different marks are at the limit, a sixth is past it, and
+      # the answer is the definition's whoever counts.
+      at = marks.(5)
+      past = marks.(6)
+      assert {:ok, %{"same" => [["a", "b"]]}} = Answers.reference(program, %{"held" => at})
+      assert Answers.reference(program, %{"held" => past}) == {:bound, "mark"}
+
+      assert {:ok, _given} = Values.encode(%{"held" => at}, boundary)
+      assert Values.encode(%{"held" => past}, boundary) == {:bound, "mark"}
+      assert Values.encode(%{"held" => past}, boundary, memo: false) == {:bound, "mark"}
+      assert {:ok, _given} = Values.encode(%{"held" => past}, theirs)
+
+      for given <- [:checked, :unchecked], held <- [at, past] do
+        assert answer(program, %{"held" => held}, given: given) ==
+                 Answers.reference(program, %{"held" => held}),
+               "#{given}"
+      end
     end
 
     test "refuses another word for `given:`" do

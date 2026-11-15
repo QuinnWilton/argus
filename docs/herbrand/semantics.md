@@ -692,9 +692,15 @@ FlowLog holds a value as an id (see "Identity"), and
 a `max:` carries its length in its id, so the rule that would build one too
 long derives an output of its own instead of the list, and the recursion ends
 because nothing is built. A type's `limit:` is a limit ("Limits") on a
-relation that counts the type's values, and, where a rule of a recursion
+relation that counts the type's values, given ones with built ones, and,
+where a rule of a recursion
 builds them, on the relation they are built into, which the engine counts
-while the recursion still runs. The first is an output: a later commit that
+while the recursion still runs. A program lowered to take its given values
+as checked ("Identity") that builds no value of the type has no such
+relation: every value of the type its solve holds is a given one, and
+whoever gives them answers for their number with their ids
+(`Herbrand.Values.encode/2` answers the bound; the boundary's `uncounted`
+names the types and their limits). The first is an output: a later commit that
 takes the too-long list away answers rows again. The second stops the engine
 as any limit does.
 
@@ -822,7 +828,9 @@ unless it says so, and it reads a constructor's given rows only where it needs
 the rows themselves: the program builds values of that constructor or compares
 a term of it, a rule takes one apart and reads a field, an output may hold one
 (its rows are how the answer is read back, and what a later program is
-handed), or its type limits its values (they are counted). A program that
+handed), or its type limits its values and the program builds one (they are
+counted, the given with the built; where it builds none, the given ones are
+all it holds, and whoever gives them counts them: "Bounds"). A program that
 only carries a value from an input to its own relations, compares it with
 another value a relation holds, or asks which constructor it is of reads no
 constructor's rows, and checks nothing.

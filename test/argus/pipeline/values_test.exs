@@ -184,6 +184,41 @@ defmodule Argus.Pipeline.ValuesTest do
   end
 
   @tag :flowlog
+  test "a program that builds no value of a limited type has the directory's values of it counted",
+       %{tmp_dir: dir} do
+    facts = Path.join(dir, "facts")
+    {:ok, _} = Argus.Pipeline.run(World.modules(), facts, extractors: [Extractor])
+
+    callees =
+      for [_caller, {:aimed, _site, callee}] <- expected(raw(facts))["value_call"],
+          uniq: true,
+          do: callee
+
+    assert length(callees) > 1
+
+    {:ok, few} =
+      Argus.FlowLog.write(Herbrand.Link.trace!(World.FewCallees), Path.join(dir, "few.dl"),
+        values: [given: :checked]
+      )
+
+    # The program reads no row of the type and counts none: the
+    # directory's rows are counted before it is solved, each value once.
+    {:ok, plan} = Plan.read(few)
+    assert Plan.uncounted(plan) == %{"callee" => 1}
+    assert plan.limited == %{}
+
+    assert Argus.Analysis.run_rules(facts, {:custom, few}) ==
+             {:error, {:value_limit, "callee", length(callees), 1}}
+
+    {:ok, many} =
+      Argus.FlowLog.write(Herbrand.Link.trace!(World.ManyCallees), Path.join(dir, "many.dl"),
+        values: [given: :checked]
+      )
+
+    assert {:ok, %{"same_target" => _rows}} = Argus.Analysis.run_rules(facts, {:custom, many})
+  end
+
+  @tag :flowlog
   test "a chain of programs over one directory, each handing its values on, answers as the reference engine",
        %{tmp_dir: dir} do
     facts = Path.join(dir, "facts")

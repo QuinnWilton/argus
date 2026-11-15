@@ -293,6 +293,102 @@ defmodule Argus.Test.Values do
     rule via(f, c), do: kept(f, {:direct, c})
   end
 
+  # Programs that hold values of a type with a `limit:` and build none:
+  # the world's types declared again, one of them limited, with the
+  # relation the program reads and one rule that only carries.
+
+  defmodule FewCallees do
+    @moduledoc "Joins the facts' calls on their target, and is given more callees than its `callee` may hold."
+    use Herbrand.Rules
+
+    include Argus.Rules.Types
+
+    type callee :: known(mod: symbol, name: symbol, arity: number) | erlang(name: symbol),
+      limit: 1
+
+    type target :: aimed(site: instr_id, callee: callee) | idle()
+
+    relation value_call(caller: func_id, target: target), mode: :mutable
+    input value_call
+    relation same_target(caller: func_id, other: func_id)
+    output same_target
+
+    rule same_target(f, g) do
+      value_call(f, t)
+      value_call(g, t)
+      f != g
+    end
+  end
+
+  defmodule ManyCallees do
+    @moduledoc "Joins the facts' calls on their target, and is given fewer callees than its `callee` may hold."
+    use Herbrand.Rules
+
+    include Argus.Rules.Types
+
+    type callee :: known(mod: symbol, name: symbol, arity: number) | erlang(name: symbol),
+      limit: 1_000_000
+
+    type target :: aimed(site: instr_id, callee: callee) | idle()
+
+    relation value_call(caller: func_id, target: target), mode: :mutable
+    input value_call
+    relation same_target(caller: func_id, other: func_id)
+    output same_target
+
+    rule same_target(f, g) do
+      value_call(f, t)
+      value_call(g, t)
+      f != g
+    end
+  end
+
+  defmodule FewHops do
+    @moduledoc "Joins what `StageA` publishes on a value it built, and is given more hops than its `hop` may hold."
+    use Herbrand.Rules
+
+    include Argus.Rules.Types
+
+    type callee :: known(mod: symbol, name: symbol, arity: number) | erlang(name: symbol)
+
+    type hop :: direct(callee: callee) | from(func: func_id, callee: callee),
+      limit: 1
+
+    relation reach(caller: func_id, hop: hop), mode: :mutable
+    input reach
+    relation same_hop(caller: func_id, other: func_id)
+    output same_hop
+
+    rule same_hop(f, g) do
+      reach(f, h)
+      reach(g, h)
+      f != g
+    end
+  end
+
+  defmodule ManyHops do
+    @moduledoc "Joins what `StageA` publishes on a value it built, and is given fewer hops than its `hop` may hold."
+    use Herbrand.Rules
+
+    include Argus.Rules.Types
+
+    type callee :: known(mod: symbol, name: symbol, arity: number) | erlang(name: symbol)
+
+    type hop :: direct(callee: callee) | from(func: func_id, callee: callee),
+      limit: 1_000_000
+
+    relation reach(caller: func_id, hop: hop), mode: :mutable
+    input reach
+    relation same_hop(caller: func_id, other: func_id)
+    output same_hop
+
+    rule same_hop(f, g) do
+      reach(f, h)
+      reach(g, h)
+      f != g
+    end
+  end
+
   defmodule Mint do
     @moduledoc "A type two stages each build a value of, and what they publish."
     use Herbrand.Rules
