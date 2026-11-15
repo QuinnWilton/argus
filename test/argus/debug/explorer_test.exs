@@ -70,14 +70,31 @@ defmodule Argus.Debug.ExplorerTest do
   defp start(root, size \\ {120, 30}) do
     session = Breeze.Test.start!(Explorer, start_opts: [root: root], size: size)
     on_exit(fn -> Breeze.Test.stop(session) end)
-    Breeze.Test.render_text!(session)
+    render(session)
     session
   end
 
+  # `Breeze.Test` asks its session with `GenServer.call/2`'s five seconds, which a
+  # render misses on a busy machine. These ask the same questions and wait for the
+  # answer however long it takes.
+  defp render(session) do
+    opts = [terminal: session.terminal, implicit_state: %{}, theme_source: nil]
+    {:ok, _acc, box, _decorations} = ask(session, {:render_snapshot, opts})
+    BackBreeze.Utils.strip_escape_chars(box.content)
+  end
+
+  defp resize(session, {width, height}) do
+    terminal = %{session.terminal | size: %{width: width, height: height}}
+    :ok = ask(session, {:put_terminal, terminal})
+    %{session | terminal: terminal}
+  end
+
+  defp ask(session, question), do: GenServer.call(session.pid, question, :infinity)
+
   # Settle the newly rendered focus/implicit tree between user interactions.
   defp press(session, key) do
-    result = Breeze.Test.input(session, key)
-    unless match?({:stop, _, _}, result), do: Breeze.Test.render_text!(session)
+    result = ask(session, {:input, key, []})
+    unless match?({:stop, _, _}, result), do: render(session)
     result
   end
 
@@ -90,30 +107,30 @@ defmodule Argus.Debug.ExplorerTest do
   test "search, filter, paging, and full row fields work through terminal input", %{root: root} do
     before = contents(root)
     session = start(root)
-    assert Breeze.Test.render_text!(session) =~ "Operations needing attention"
+    assert render(session) =~ "Operations needing attention"
     press(session, "Enter")
     press(session, "n")
-    assert Breeze.Test.render_text!(session) =~ "Page 2"
+    assert render(session) =~ "Page 2"
     press(session, "N")
     press(session, "f")
     for key <- String.graphemes("kind=leak"), do: press(session, key)
     press(session, "Enter")
-    screen = Breeze.Test.render_text!(session)
+    screen = render(session)
     assert screen =~ "kind=leak"
     assert screen =~ "Sample:run/0#1 | leak"
     refute screen =~ "| safe"
     press(session, "n")
-    assert Breeze.Test.render_text!(session) =~ "Sample:run/0#41 | leak"
+    assert render(session) =~ "Sample:run/0#41 | leak"
     press(session, "Enter")
-    assert Breeze.Test.render_text!(session) =~ "id = Sample:run/0#41"
+    assert render(session) =~ "id = Sample:run/0#41"
     press(session, "Escape")
     press(session, "x")
     search(session, "OBSERVED")
-    screen = Breeze.Test.render_text!(session)
+    screen = render(session)
     assert screen =~ "Relations (1)"
     assert screen =~ "No matching rows"
     press(session, "d")
-    assert Breeze.Test.render_text!(session) =~ "ExampleExtractor"
+    assert render(session) =~ "ExampleExtractor"
     assert contents(root) == before
   end
 
@@ -122,19 +139,19 @@ defmodule Argus.Debug.ExplorerTest do
     press(session, "Enter")
     press(session, "Enter")
     press(session, "Enter")
-    assert Breeze.Test.render_text!(session) =~ "def run, do: :ok"
-    assert Breeze.Test.render_text!(session) =~ "> 2"
+    assert render(session) =~ "def run, do: :ok"
+    assert render(session) =~ "> 2"
     press(session, "Escape")
-    assert Breeze.Test.render_text!(session) =~ "id = Sample:run/0#1"
+    assert render(session) =~ "id = Sample:run/0#1"
     press(session, "ArrowDown")
     press(session, "Enter")
-    assert Breeze.Test.render_text!(session) =~ "Full field value"
-    assert Breeze.Test.render_text!(session) =~ "leak"
+    assert render(session) =~ "Full field value"
+    assert render(session) =~ "leak"
     press(session, "Escape")
     press(session, "Escape")
     press(session, "r")
     press(session, "Enter")
-    assert Breeze.Test.render_text!(session) =~ ".decl reports"
+    assert render(session) =~ ".decl reports"
   end
 
   test "invalid filters and missing files keep the explorer usable", %{root: root} do
@@ -142,14 +159,14 @@ defmodule Argus.Debug.ExplorerTest do
     press(session, "f")
     for key <- String.graphemes("typo=leak"), do: press(session, key)
     press(session, "Enter")
-    assert Breeze.Test.render_text!(session) =~ "unknown column typo"
-    assert Breeze.Test.render_text!(session) =~ "Sample:run/0#1 | leak"
+    assert render(session) =~ "unknown column typo"
+    assert render(session) =~ "Sample:run/0#1 | leak"
     press(session, "x")
     search(session, "hidden")
-    assert Breeze.Test.render_text!(session) =~ "missing relation file"
+    assert render(session) =~ "missing relation file"
     press(session, "r")
     press(session, "Enter")
-    assert Breeze.Test.render_text!(session) =~ "No matching rule references"
+    assert render(session) =~ "No matching rule references"
   end
 
   test "historical selection uses that run's columns and rules", %{root: root} do
@@ -159,32 +176,32 @@ defmodule Argus.Debug.ExplorerTest do
     index = Enum.find_index(runs, &(&1.directory == "runs/old"))
     if index > 0, do: Enum.each(1..index, fn _ -> press(session, "ArrowDown") end)
     press(session, "Enter")
-    screen = Breeze.Test.render_text!(session)
+    screen = render(session)
     assert screen =~ "retained run"
     assert screen =~ "caller"
     assert screen =~ "Old:run/0"
     press(session, "r")
     press(session, "Enter")
-    assert Breeze.Test.render_text!(session) =~ "OLD RULE"
+    assert render(session) =~ "OLD RULE"
     press(session, "Escape")
     press(session, "R")
-    assert Breeze.Test.render_text!(session) =~ "Sample:run/0#1"
+    assert render(session) =~ "Sample:run/0#1"
   end
 
   test "narrow terminals switch between catalog and detail, and help remains available", %{
     root: root
   } do
     session = start(root, {40, 16})
-    assert Breeze.Test.render_text!(session) =~ "Relations"
+    assert render(session) =~ "Relations"
     press(session, "Enter")
-    assert Breeze.Test.render_text!(session) =~ "Page 1"
+    assert render(session) =~ "Page 1"
     press(session, "Escape")
-    assert Breeze.Test.render_text!(session) =~ "Relations"
-    session = Breeze.Test.resize(session, {80, 24})
+    assert render(session) =~ "Relations"
+    session = resize(session, {80, 24})
     press(session, "b")
-    assert Breeze.Test.render_text!(session) =~ "Analysis: tutorial"
+    assert render(session) =~ "Analysis: tutorial"
     press(session, "?")
-    assert Breeze.Test.render_text!(session) =~ "Explore an Argus debug bundle"
+    assert render(session) =~ "Explore an Argus debug bundle"
     press(session, "Escape")
     assert {:stop, _, _} = press(session, "q")
   end
@@ -215,7 +232,7 @@ defmodule Argus.Debug.ExplorerTest do
     press(session, "Enter")
     press(session, "Enter")
     press(session, "Enter")
-    assert Breeze.Test.render_text!(session) =~ "line_info"
+    assert render(session) =~ "line_info"
   end
 
   defp contents(root) do
@@ -236,8 +253,8 @@ defmodule Argus.Debug.ExplorerTest do
     session = start(root)
     press(session, "Enter")
     press(session, "Enter")
-    assert Breeze.Test.render_text!(session) =~ "True (zero-column relation)"
+    assert render(session) =~ "True (zero-column relation)"
     press(session, "Escape")
-    assert Breeze.Test.render_text!(session) =~ "Page 1"
+    assert render(session) =~ "Page 1"
   end
 end
