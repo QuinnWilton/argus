@@ -94,4 +94,33 @@ defmodule Argus.Kinds.SocketFormsTest do
       assert mode(rows, :active_then_unknown, 2) == [{"inet", "dynamic_active", "-1"}]
     end
   end
+
+  describe "an :active entry's value that is no mode" do
+    test "decides nothing", %{rows: rows} do
+      assert mode(rows, :mode_misspelled, 1) == [{"inet", "dynamic", "-1"}]
+    end
+  end
+
+  describe "options joined with ++" do
+    test "may be active when a spelled part turns the mode on, one join down or two",
+         %{rows: rows} do
+      assert mode(rows, :joined_active, 2) == [{"inet", "dynamic_active", "-1"}]
+      assert mode(rows, :joined_twice, 3) == [{"inet", "dynamic_active", "-1"}]
+    end
+
+    test "say nothing when the spelled part leaves the socket passive", %{rows: rows} do
+      assert mode(rows, :joined_passive, 2) == [{"inet", "dynamic", "-1"}]
+    end
+  end
+
+  describe ":ssl.handshake/2" do
+    test "waits as long as its second argument says when that is no option list",
+         %{rows: rows} do
+      assert wait(rows, :handshake_timeout_handed_in, 2) == [{"param", "1"}]
+    end
+
+    test "waits for ever when its second argument is the options", %{rows: rows} do
+      assert wait(rows, :handshake_options, 1) == [{"infinity", "-1"}]
+    end
+  end
 end

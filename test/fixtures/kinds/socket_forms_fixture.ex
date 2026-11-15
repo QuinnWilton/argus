@@ -45,4 +45,23 @@ defmodule Argus.Test.Fixtures.Kinds.SocketForms do
   @doc "Active, then an option the code does not show."
   def active_then_unknown(socket, option),
     do: :inet.setopts(socket, [{:active, :once}, option])
+
+  @doc "A value that is no mode decides nothing."
+  def mode_misspelled(socket), do: :inet.setopts(socket, active: :always)
+
+  @doc "Options joined from a list handed in and a spelled one that turns the mode on."
+  def joined_active(socket, extra), do: :inet.setopts(socket, extra ++ [active: :once])
+
+  @doc "The same join, the spelled list leaving the socket passive."
+  def joined_passive(socket, extra), do: :inet.setopts(socket, extra ++ [active: false])
+
+  @doc "A join of a join: the spelled mode is two joins down."
+  def joined_twice(socket, extra, more),
+    do: :inet.setopts(socket, (extra ++ [active: true]) ++ more)
+
+  @doc "`:ssl.handshake/2` with a timeout second, which is no list of options."
+  def handshake_timeout_handed_in(socket, timeout), do: :ssl.handshake(socket, timeout)
+
+  @doc "`:ssl.handshake/2` with options second waits for ever."
+  def handshake_options(socket), do: :ssl.handshake(socket, verify: :verify_none)
 end
