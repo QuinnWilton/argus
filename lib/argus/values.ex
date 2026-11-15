@@ -96,11 +96,17 @@ defmodule Argus.Values do
   @typedoc "A constructor: its name and its fields, in order."
   @type constructor :: %{name: atom(), fields: [{atom(), field_type()}]}
 
-  @typedoc "A union type: its name, its constructors and what it is for."
+  @typedoc """
+  A union type: its name, its constructors and what it is for. `limit`
+  is how many values of it a program may hold, for a type whose values
+  a rule builds from others of it (`Herbrand.Rules.type/2`); it is no
+  part of a value's id.
+  """
   @type type :: %{
           required(:name) => atom(),
           required(:constructors) => [constructor(), ...],
-          optional(:doc) => String.t()
+          optional(:doc) => String.t(),
+          optional(:limit) => pos_integer()
         }
 
   @typedoc "How ids are computed: the salt, and how many low bits of the hash are kept."

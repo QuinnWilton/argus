@@ -57,6 +57,29 @@ defmodule Argus.ValuesRulesTest do
                declare: []
              )
 
+    # A type that limits its values says so, laid out as `mix format`
+    # leaves it.
+    limited =
+      Rules.print(Argus.Schema.datalog_types(),
+        module: @types,
+        types: @types,
+        file: "t.ex",
+        declare: [
+          %{
+            name: :chain,
+            constructors: [
+              %{name: :link, fields: [next: {:value, :chain}]},
+              %{name: :last, fields: []}
+            ],
+            limit: 5
+          }
+        ]
+      )
+
+    assert limited =~ "type chain :: link(next: chain) | last(), limit: 5"
+    formatted = limited |> Code.format_string!(formatter()) |> IO.iodata_to_binary()
+    assert limited == formatted <> "\n"
+
     Code.compile_string(types)
     Code.compile_string(layer)
 
@@ -88,6 +111,12 @@ defmodule Argus.ValuesRulesTest do
              })
 
     assert Argus.Values.function_id(caller) == "M:f/0"
+  end
+
+  # The project's formatter, with the statements `Herbrand.Rules` adds.
+  defp formatter do
+    {options, _} = Code.eval_file(".formatter.exs")
+    Keyword.take(options, [:locals_without_parens, :line_length])
   end
 
   test "the generated modules are the schema's: its unions, which a layer's column names" do

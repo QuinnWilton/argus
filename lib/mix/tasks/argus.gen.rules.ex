@@ -120,18 +120,31 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
         doc = type |> Map.get(:doc, "") |> String.trim()
         comment = if doc == "", do: [], else: Enum.map(String.split(doc, "\n"), &("# " <> &1))
         spelled = Enum.map_join(constructors, " | ", &constructor/1)
-        [""] ++ comment ++ ["type #{name} :: #{spelled}"]
+        [""] ++ comment ++ ["type #{name} :: #{spelled}#{limit(type)}"]
       end)
 
+    # Twice: a union with an option after it (`limit:`) is laid out from
+    # one line as `mix format` does not leave it, and from that as it does.
     (body ++ declarations ++ ["end", ""])
     |> Enum.join("\n")
+    |> format()
+    |> format()
+    |> Kernel.<>("\n")
+  end
+
+  defp format(source) do
+    source
     |> Code.format_string!(
       locals_without_parens: Herbrand.Rules.locals_without_parens(),
       line_length: 98
     )
     |> IO.iodata_to_binary()
-    |> Kernel.<>("\n")
   end
+
+  # A type whose values a rule may build from others of it says how many
+  # a program may hold (`Herbrand.Rules.type/2`).
+  defp limit(%{limit: limit}) when is_integer(limit), do: ", limit: #{limit}"
+  defp limit(_unbounded), do: ""
 
   defp constructor(%{name: name, fields: fields}) do
     spelled =
