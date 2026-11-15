@@ -563,6 +563,13 @@ which a change appeared; older names and APIs may have changed since then.
   parameter (`closure_param_origin`). A clause for such a message runs
   again each time another process broadcasts, where it was taken to run
   once (`Kinds.SelfMessage.LoadsOnTaskBroadcast`).
+- **An `rpc:multicall/4` to a function its module does not define is
+  reported.** `rpc_callee` (`Argus.Rules.Clientlib.ApiCalls`) read the
+  module and function only of the remote calls whose arguments have one
+  form, so `rpc_undefined` never held a `multicall/4`, whose module is its
+  first or its second argument by which form the call is. It now reads the
+  module where `rpc_mod_arg` says, as `rpc_target` does
+  (`Kinds.MulticallForms`).
 - **Breaking: what a function acts through is a `via`.** Two fact relations
   held a callee's ID or a marker word in one column of text (`"self"` for the
   function's own code, `"dynamic"` for a call whose callee the bytecode does

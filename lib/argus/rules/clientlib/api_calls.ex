@@ -697,13 +697,16 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
 
   # The function an rpc runs, as a function ID: its module and name
   # literal atoms, its argument list's cells counted whatever they hold.
+  # The module is where the call or its form says (`rpc_mod_arg`), so an
+  # `rpc:multicall/4` of either form names its function too.
   rule rpc_callee(
          id: i,
          func: f,
          mod: mod,
          callee: {:mfa, mod, name, cells}
        ) do
-    rpc_site(id: i, func: f, target: "mfa", mod_arg: p)
+    rpc_site(id: i, func: f)
+    rpc_mod_arg(i, p)
     arg_term(id: i, pos: p, kind: "atom", value: spelled)
     spelled != "nil"
     module_named(spelled, mod)

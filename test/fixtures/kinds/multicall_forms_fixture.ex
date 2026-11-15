@@ -4,7 +4,8 @@ defmodule Argus.Test.Fixtures.Kinds.MulticallForms do
   `multicall(nodes, module, function, arguments)`, as Cachex's and
   Nebulex's cluster calls are written, and `multicall(module, function,
   arguments, timeout)`. Which argument names the module, and whether
-  the call is bounded, follows the form.
+  the call is bounded, follows the form. Each module also asks for
+  `purge/1`, which the remote module does not define.
   """
 
   defmodule Remote do
@@ -17,6 +18,7 @@ defmodule Argus.Test.Fixtures.Kinds.MulticallForms do
     alias Argus.Test.Fixtures.Kinds.MulticallForms.Remote
 
     def flush(nodes, table), do: :rpc.multicall(nodes, Remote, :flush, [table])
+    def purge(nodes, table), do: :rpc.multicall(nodes, Remote, :purge, [table])
   end
 
   defmodule WithTimeout do
@@ -24,5 +26,6 @@ defmodule Argus.Test.Fixtures.Kinds.MulticallForms do
     alias Argus.Test.Fixtures.Kinds.MulticallForms.Remote
 
     def flush(table), do: :rpc.multicall(Remote, :flush, [table], 5_000)
+    def purge(table), do: :rpc.multicall(Remote, :purge, [table], 5_000)
   end
 end

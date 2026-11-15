@@ -18,7 +18,8 @@ defmodule Argus.Kinds.MulticallFormsTest do
   @moduledoc """
   `:rpc.multicall/4` over a list of nodes names its module second and
   waits for ever, and is reported as an unbounded wait; with a timeout
-  last it names its module first, and is not.
+  last it names its module first, and is not. In either form a function
+  the named module does not define is reported.
   """
 
   use ExUnit.Case, async: true
@@ -30,7 +31,20 @@ defmodule Argus.Kinds.MulticallFormsTest do
 
   setup_all do
     modules = nested(Fixture)
-    %{found: found(modules, :blocking), rows: rows(modules, __MODULE__.Rules)}
+
+    %{
+      found: found(modules, :blocking),
+      failure: found(modules, :failure),
+      rows: rows(modules, __MODULE__.Rules)
+    }
+  end
+
+  test "a function the remote module does not define is reported in either form",
+       %{failure: found} do
+    assert_reports(found, Fixture.AcrossNodes, {:purge, 2}, "rpc_undefined")
+    assert_reports(found, Fixture.WithTimeout, {:purge, 1}, "rpc_undefined")
+    assert kinds(found, Fixture.AcrossNodes, {:flush, 2}) == []
+    assert kinds(found, Fixture.WithTimeout, {:flush, 1}) == []
   end
 
   test "the nodes form waits for ever", %{found: found} do
@@ -44,10 +58,7 @@ defmodule Argus.Kinds.MulticallFormsTest do
   test "either form names the function the other nodes run", %{rows: rows} do
     target = inspect(Fixture.Remote) <> ".flush"
 
-    assert rows_of(rows, "names", Fixture.AcrossNodes) ==
-             [[func(Fixture.AcrossNodes, :flush, 2), target]]
-
-    assert rows_of(rows, "names", Fixture.WithTimeout) ==
-             [[func(Fixture.WithTimeout, :flush, 1), target]]
+    assert [func(Fixture.AcrossNodes, :flush, 2), target] in rows["names"]
+    assert [func(Fixture.WithTimeout, :flush, 1), target] in rows["names"]
   end
 end
