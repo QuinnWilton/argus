@@ -247,10 +247,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   rule api_waits_holding(g, pos, m) do
     call_instr(g, h, id)
     shutdown_runs(id, g, pos) or not shutdown_chooses(g, pos)
-
-    shutdown_handed(id: id, func: g, pos: pos, arg: -1) or
-      (-1 == -1 and not shutdown_handed(id: id, func: g, pos: pos))
-
+    not shutdown_handed(id: id, func: g, pos: pos)
     sync_caller_in(h, m)
   end
 
