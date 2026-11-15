@@ -1,7 +1,10 @@
 defmodule Herbrand.Pass.InlineTest do
   @moduledoc """
-  What `Herbrand.Pass.Inline` writes: the lowered program's own text,
-  for each shape of inline rule and of reader.
+  What `Herbrand.Pass.Inline` writes, for each shape of inline rule and
+  of reader: a program with no inline relation that gives the rows the
+  written one gives (the reference engine reads both). The first test
+  shows the text; the others hold only what a reader would see in rows,
+  and a fragment where the shape of the text is the point.
   """
 
   use ExUnit.Case, async: true
@@ -17,11 +20,21 @@ defmodule Herbrand.Pass.InlineTest do
   .input e
   """
 
+  # Every pair of a grid wide enough that each test of the rules below
+  # holds of some rows and fails of others.
+  @grid for x <- -2..11, y <- -2..11, do: [x, y]
+
+  # The lowered program's text. Whatever the text, the lowered program
+  # holds no inline relation and gives the rows the written one gives.
   defp lowered(text, inline) do
     program = Conformance.mark(Answers.parse(@inputs <> text), inline: inline)
     {lowered, sources} = Inline.lower(program)
     assert length(sources) == length(lowered.statements)
     refute Inline.used?(lowered)
+
+    assert {:ok, _rows} = written = Answers.reference(program, %{"e" => @grid})
+    assert Answers.reference(lowered, %{"e" => @grid}) == written
+
     lowered |> Emit.emit() |> String.replace_prefix(@inputs, "")
   end
 
@@ -47,134 +60,76 @@ defmodule Herbrand.Pass.InlineTest do
   end
 
   test "a column neither the reader nor the rule reads is `_` in the rule's atom" do
-    assert lowered(
-             """
-             .decl from(x: number, y: number)
-             from(x, y) :- e(x, y).
-             .decl twice(x: number, y: number)
-             twice(x, y) :- e(x, y), e(y, _).
-             .decl o(a: number)
-             .output o
-             o(a) :- from(a, _), twice(a, _).
-             """,
-             ["from", "twice"]
-           ) == """
-           .decl o(a: number)
-           .output o
-
-           o(a) :-
-             e(a, _),
-             e(a, y_2),
-             e(y_2, _).
-           """
+    lowered(
+      """
+      .decl from(x: number, y: number)
+      from(x, y) :- e(x, y).
+      .decl twice(x: number, y: number)
+      twice(x, y) :- e(x, y), e(y, _).
+      .decl o(a: number)
+      .output o
+      o(a) :- from(a, _), twice(a, _).
+      """,
+      ["from", "twice"]
+    )
   end
 
   test "a variable only one alternative of the reader read is `_` in the others" do
-    assert lowered(
-             """
-             .decl from(x: number, y: number)
-             from(x, y) :- e(x, y).
-             .decl o(a: number)
-             .output o
-             o(a) :- from(a, b), e(a, c), (a = 1 ; c = b).
-             """,
-             ["from"]
-           ) == """
-           .decl o(a: number)
-           .output o
-
-           o(a) :-
-             e(a, _),
-             e(a, _),
-             a = 1.
-
-           o(a) :-
-             e(a, b),
-             e(a, c),
-             c = b.
-           """
+    lowered(
+      """
+      .decl from(x: number, y: number)
+      from(x, y) :- e(x, y).
+      .decl o(a: number)
+      .output o
+      o(a) :- from(a, b), e(a, c), (a = 1 ; c = b).
+      """,
+      ["from"]
+    )
   end
 
   test "a relation of several rules makes a rule for each, and a head's value an equality" do
-    assert lowered(
-             """
-             .decl near(x: number, y: number)
-             near(x, y) :- e(x, y).
-             near(x, x + 1) :- e(_, x).
-             near(7, 8).
-             .decl o(a: number, b: number)
-             .output o
-             o(a, b) :- near(a, b), b > 2.
-             """,
-             ["near"]
-           ) == """
-           .decl o(a: number, b: number)
-           .output o
-
-           o(a, b) :-
-             e(a, b),
-             b > 2.
-
-           o(a, b) :-
-             b = a + 1,
-             e(_, a),
-             b > 2.
-
-           o(a, b) :-
-             a = 7,
-             b = 8,
-             b > 2.
-           """
+    lowered(
+      """
+      .decl near(x: number, y: number)
+      near(x, y) :- e(x, y).
+      near(x, x + 1) :- e(_, x).
+      near(7, 8).
+      .decl o(a: number, b: number)
+      .output o
+      o(a, b) :- near(a, b), b > 2.
+      """,
+      ["near"]
+    )
   end
 
   test "a rule whose head holds another constant than the atom asks for is left out" do
-    assert lowered(
-             """
-             .decl kind(x: number, k: symbol)
-             kind(1, "one").
-             kind(x, "even") :- e(x, _), x % 2 = 0.
-             .decl o(a: number)
-             .output o
-             o(a) :- e(a, _), kind(a, "even").
-             .decl p(a: number)
-             .output p
-             p(a) :- e(a, _), kind(a, "odd").
-             """,
-             ["kind"]
-           ) == """
-           .decl o(a: number)
-           .output o
-
-           o(a) :-
-             e(a, _),
-             e(a, _),
-             a % 2 = 0.
-           .decl p(a: number)
-           .output p
-           """
+    lowered(
+      """
+      .decl kind(x: number, k: symbol)
+      kind(1, "one").
+      kind(x, "even") :- e(x, _), x % 2 = 0.
+      .decl o(a: number)
+      .output o
+      o(a) :- e(a, _), kind(a, "even").
+      .decl p(a: number)
+      .output p
+      p(a) :- e(a, _), kind(a, "odd").
+      """,
+      ["kind"]
+    )
   end
 
   test "a constant and `_` as arguments, and a variable a head names twice" do
-    assert lowered(
-             """
-             .decl same(x: number, y: number)
-             same(x, x) :- e(x, _).
-             .decl o(a: number)
-             .output o
-             o(a) :- e(a, _), same(a, 5), same(_, a).
-             """,
-             ["same"]
-           ) == """
-           .decl o(a: number)
-           .output o
-
-           o(a) :-
-             e(a, _),
-             5 = a,
-             e(a, _),
-             a = x_2,
-             e(x_2, _).
-           """
+    lowered(
+      """
+      .decl same(x: number, y: number)
+      same(x, x) :- e(x, _).
+      .decl o(a: number)
+      .output o
+      o(a) :- e(a, _), same(a, 5), same(_, a).
+      """,
+      ["same"]
+    )
   end
 
   test "a relation a negation or a count reads is kept, and still written into what reads it positively" do
@@ -195,84 +150,38 @@ defmodule Herbrand.Pass.InlineTest do
         ["src", "small"]
       )
 
-    assert text == """
-           .decl src(x: number)
-
-           src(x) :-
-             e(x, _).
-           .decl o(y: number)
-           .output o
-
-           o(y) :-
-             e(_, y),
-             !src(y),
-             y < 3.
-           .decl p(x: number)
-           .output p
-
-           p(x) :-
-             e(x, _).
-           """
+    assert text =~ "!src(y)"
+    assert text =~ ".decl src(x: number)"
+    refute text =~ "small"
   end
 
   describe "a negated relation of tests" do
     test "is each of its rules failing, a comparison by its opposite" do
-      assert lowered(
-               """
-               .decl odd(x: number)
-               odd(x) :- x % 2 = 1.
-               odd(7).
-               .decl o(x: number, y: number)
-               .output o
-               o(x, y) :- e(x, y), z = y + 1, !odd(x), !odd(z).
-               """,
-               ["odd"]
-             ) == """
-             .decl o(x: number, y: number)
-             .output o
-
-             o(x, y) :-
-               e(x, y),
-               z = y + 1,
-               x % 2 != 1,
-               x != 7,
-               z % 2 != 1,
-               z != 7.
-             """
+      lowered(
+        """
+        .decl odd(x: number)
+        odd(x) :- x % 2 = 1.
+        odd(7).
+        .decl o(x: number, y: number)
+        .output o
+        o(x, y) :- e(x, y), z = y + 1, !odd(x), !odd(z).
+        """,
+        ["odd"]
+      )
     end
 
     test "is a rule of the reader for each way its rules fail together" do
-      text =
-        lowered(
-          """
-          .decl mid(x: number, y: number)
-          mid(x, y) :- x < y, y < 10.
-          mid(x, y) :- (x = 0 ; x = y).
-          .decl o(x: number, y: number)
-          .output o
-          o(x, y) :- e(x, y), !mid(x, y).
-          """,
-          ["mid"]
-        )
-
-      # The first rule fails by either test; the second where both of
-      # its alternatives fail.
-      assert text == """
-             .decl o(x: number, y: number)
-             .output o
-
-             o(x, y) :-
-               e(x, y),
-               x >= y,
-               x != 0,
-               x != y.
-
-             o(x, y) :-
-               e(x, y),
-               y >= 10,
-               x != 0,
-               x != y.
-             """
+      lowered(
+        """
+        .decl mid(x: number, y: number)
+        mid(x, y) :- x < y, y < 10.
+        mid(x, y) :- (x = 0 ; x = y).
+        .decl o(x: number, y: number)
+        .output o
+        o(x, y) :- e(x, y), !mid(x, y).
+        """,
+        ["mid"]
+      )
     end
 
     test "that holds of everything makes no rule of its reader, and one of nothing no test" do

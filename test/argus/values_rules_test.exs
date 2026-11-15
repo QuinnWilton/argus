@@ -85,81 +85,60 @@ defmodule Argus.ValuesRulesTest do
   end
 
   test "the generated modules are the schema's: its unions, which a layer's column names" do
-    rendered = Rules.render(:types)
-
-    # The types' module declares the schema's unions, each constructor
-    # with its fields in the schema's order, after the nominal types.
-    [source, where, span_end, some_func, via] = Argus.Schema.types()
-    assert Enum.map(via.constructors, & &1.name) == [:callee, :own_code, :dynamic_callee]
-    assert Enum.map(span_end.constructors, & &1.name) == [:ends_at, :unended, :wrapper]
-    assert Enum.map(some_func.constructors, & &1.name) == [:func, :no_func]
-
-    union =
-      Enum.map_join(source.constructors, " | ", fn %{name: name, fields: fields} ->
-        "#{name}(" <>
-          Enum.map_join(fields, ", ", fn {field, kind} -> "#{field}: #{kind}" end) <> ")"
-      end)
-
-    assert union =~ "param(pos: symbol) | result(call: instr_id)"
-    assert union =~ "| self() |"
-    assert String.replace(rendered, ~r/\s+/, " ") =~ "type source :: #{union} #"
-
-    assert Regex.scan(~r/^  type (\w+) ::/m, rendered) |> Enum.map(&List.last/1) ==
-             ["func_id", "instr_id", "label", "source", "where", "span_end", "some_func", "via"]
-
-    assert String.replace(rendered, ~r/\s+/, " ") =~
-             "type where :: at(site: instr_id) | nowhere() | somewhere() #"
-
-    assert Enum.map(where.constructors, & &1.name) == [:at, :nowhere, :somewhere]
-
-    # The committed module is that text compiled: it declares the unions
-    # as the rules read them, and no other.
-    assert [
-             %Herbrand.IR.TypeDecl{name: "source", kind: :alias, type: {:union, constructors}},
-             %Herbrand.IR.TypeDecl{name: "where", kind: :alias, type: {:union, _}},
-             %Herbrand.IR.TypeDecl{name: "span_end", kind: :alias, type: {:union, _}},
-             %Herbrand.IR.TypeDecl{name: "some_func", kind: :alias, type: {:union, _}},
-             %Herbrand.IR.TypeDecl{name: "via", kind: :alias, type: {:union, _}}
-           ] =
-             for(
-               %Herbrand.IR.TypeDecl{type: {kind, _}} = type <-
-                 Argus.Rules.Types.__herbrand__(:ir).statements,
-               kind in [:union, :list],
-               do: type
-             )
+    rendered = String.replace(Rules.render(:types), ~r/\s+/, " ")
+    types = Argus.Schema.types()
+    assert types != []
 
     kind = fn
       :symbol -> :symbol
+      :number -> :number
+      {:value, named} -> {:named, Atom.to_string(named)}
       named -> {:named, Atom.to_string(named)}
     end
 
-    expected =
-      for %{name: name, fields: fields} <- source.constructors do
-        {Atom.to_string(name),
-         for({field, type} <- fields, do: {Atom.to_string(field), kind.(type)})}
-      end
+    # The types' module declares each of the schema's unions, each
+    # constructor with its fields in the schema's order; and the
+    # committed module is that text compiled, declaring those unions and
+    # no other.
+    committed =
+      for %Herbrand.IR.TypeDecl{name: name, type: {:union, constructors}} <-
+            Argus.Rules.Types.__herbrand__(:ir).statements,
+          into: %{},
+          do: {name, constructors}
 
-    assert constructors == expected
+    assert Enum.sort(Map.keys(committed)) == Enum.sort(Enum.map(types, &Atom.to_string(&1.name)))
 
-    # A layer declares no type: a column of the union names it, and only
+    for %{name: name, constructors: constructors} <- types do
+      assert rendered =~ "type #{name} :: #{hd(constructors).name}("
+
+      expected =
+        for %{name: constructor, fields: fields} <- constructors do
+          {Atom.to_string(constructor),
+           for({field, type} <- fields, do: {Atom.to_string(field), kind.(type)})}
+        end
+
+      assert committed[Atom.to_string(name)] == expected
+    end
+
+    # A layer declares no type: a column of a union names it, and only
     # the relations the schema lists as valued have one.
     layers = for {layer, _module} <- Rules.targets(), layer != :types, do: Rules.render(layer)
-    refute Enum.any?(layers, &(&1 =~ "type source"))
 
-    named =
-      for layer <- layers,
-          [_, relation, fields] <- Regex.scan(~r/^  relation (\w+)\(([^)]*)\)/m, layer),
-          fields =~ ~r/: source\b/ do
-        assert length(Regex.scan(~r/: source\b/, fields)) == 1
-        assert fields =~ "source: source"
-        String.to_atom(relation)
-      end
+    for %{name: name} <- types do
+      refute Enum.any?(layers, &(&1 =~ "type #{name} ::"))
 
-    sourced =
-      for {relation, columns} <- Argus.Schema.valued(),
-          Enum.any?(columns, &match?({_field, {:value, :source}}, &1)),
-          do: relation
+      named =
+        for layer <- layers,
+            [_, relation, fields] <- Regex.scan(~r/^  relation (\w+)\(([^)]*)\)/m, layer),
+            fields =~ ~r/: #{name}\b/,
+            do: String.to_atom(relation)
 
-    assert Enum.sort(named) == Enum.sort(sourced)
+      valued =
+        for {relation, columns} <- Argus.Schema.valued(),
+            Enum.any?(columns, &match?({_field, {:value, ^name}}, &1)),
+            do: relation
+
+      assert Enum.sort(named) == Enum.sort(valued)
+    end
   end
 end
