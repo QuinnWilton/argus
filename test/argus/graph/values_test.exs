@@ -210,20 +210,8 @@ defmodule Argus.Graph.ValuesTest do
 
         assert plan.bound == nil
 
-        # It is given the rows of the constructors it reads. The plan may
-        # name one more that the engine does not load: a constructor with
-        # no field that the program only writes as a constant, whose
-        # relation no rule reads (blocking's `dynamic_module`).
-        planned = plan.given |> Map.keys() |> MapSet.new()
-        assert MapSet.subset?(read_given, planned)
-
-        for relation <- MapSet.difference(planned, read_given) do
-          {type, constructor, _columns} = plan.given[relation]
-          declared = Enum.find(Argus.Schema.types(), &(Atom.to_string(&1.name) == type))
-
-          assert %{fields: []} =
-                   Enum.find(declared.constructors, &(Atom.to_string(&1.name) == constructor))
-        end
+        # It is given the rows of the constructors it reads, and of no other.
+        assert plan.given |> Map.keys() |> MapSet.new() == read_given
 
         assert MapSet.size(read_given) > 0
 

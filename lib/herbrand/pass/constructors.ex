@@ -593,7 +593,8 @@ defmodule Herbrand.Pass.Constructors do
   # carries from an input to a relation of its own is never looked up,
   # and its constructor's rows are not read at all. A constructor with
   # no field has one value and nothing to hold apart, so a term of it
-  # (`{:self}`) reads nothing.
+  # (`{:self}`) reads nothing, built or compared: its given row is read
+  # only where an output may hold the value or its type counts it.
   defp needed(given, made, compared, lowered, flat, relations, schema) do
     read =
       for {_index, statements} <- lowered,
@@ -613,10 +614,15 @@ defmodule Herbrand.Pass.Constructors do
 
     Enum.filter(given, fn constructor ->
       is_map_key(read, constructor) or is_map_key(written, constructor) or
-        is_map_key(made, constructor) or is_map_key(compared, constructor) or
+        (held?(constructor, made, compared) and Schema.columns(schema, constructor) != []) or
         Schema.limit(schema, constructor.type) != nil
     end)
   end
+
+  # Whether the solve holds a value of the constructor that no input
+  # gave it: one a rule or a fact builds, or a term a rule compares.
+  defp held?(constructor, made, compared),
+    do: is_map_key(made, constructor) or is_map_key(compared, constructor)
 
   # Whether anything derives the output of bounds reached: a rule or a
   # fact that would build a list past its type's `max:`, or the rule

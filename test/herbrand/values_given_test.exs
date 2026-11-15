@@ -100,6 +100,25 @@ defmodule Herbrand.ValuesGivenTest do
     end
   end
 
+  defmodule BuildsFieldless do
+    @moduledoc false
+    use Herbrand.Rules
+    include Herbrand.ValuesGivenTest.Types
+
+    # The term is a constant of a constructor with no field, written
+    # into a relation of the program's own that no output holds.
+    relation made(func: symbol, where: where)
+    rule made(f, {:nowhere}), do: seen(f, _)
+
+    relation both(func: symbol)
+    output both
+
+    rule both(f) do
+      made(f, w)
+      held(_, w)
+    end
+  end
+
   defmodule Writes do
     @moduledoc false
     use Herbrand.Rules
@@ -398,6 +417,26 @@ defmodule Herbrand.ValuesGivenTest do
       assert given_inputs(lowered) == ["where__at__given"]
       assert collision_rules(lowered) == ["where__at"]
       assert boundary.collision == "herbrand__collision"
+    end
+
+    test "a program that only writes a constructor with no field reads no row for it" do
+      {lowered, boundary} = lowered(BuildsFieldless, given: :checked)
+
+      # The constructor has one value, so no given row can be another
+      # under its id, and no rule reads its relation.
+      assert given_inputs(lowered) == []
+      assert boundary.given == %{}
+      assert collision_rules(lowered) == []
+
+      inputs = %{
+        "held" => [["a", {:nowhere}], ["b", {:at, "s"}]],
+        "seen" => [["f", "s"], ["g", "t"]]
+      }
+
+      program = Link.link!(BuildsFieldless)
+      direct = Answers.reference(program, inputs, check: false)
+      assert answer(program, inputs, given: :checked) == direct
+      assert {:ok, %{"both" => [["f"], ["g"]]}} = direct
     end
 
     test "an output's values are written back through every constructor's rows" do
