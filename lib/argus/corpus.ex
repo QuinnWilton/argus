@@ -162,6 +162,36 @@ defmodule Argus.Corpus do
     end
   end
 
+  @milestone_file Path.expand("../../test/corpus/milestone.exs", __DIR__)
+
+  @doc """
+  The checkouts a milestone run compares, by name
+  (`test/corpus/milestone.exs`): a part of the corpus that holds every
+  kind of finding the whole of it holds.
+  """
+  @spec milestone() :: [String.t()]
+  def milestone do
+    {names, _} = Code.eval_file(@milestone_file)
+    names
+  end
+
+  @doc """
+  `targets/0` kept to the milestone's checkouts (`milestone/0`), and the
+  names among them that no selected pair pins. Extra sets are no part of
+  a milestone.
+  """
+  @spec milestone_targets() :: {[target()], [String.t()]}
+  def milestone_targets do
+    names = milestone()
+
+    targets =
+      for {co, _pair, side} = target <- targets(), side != :set, co.name in names, do: target
+
+    held = MapSet.new(targets, fn {co, _pair, _side} -> co.name end)
+    missing = if only() == nil, do: Enum.reject(names, &(&1 in held)), else: []
+    {targets, missing}
+  end
+
   @doc """
   The issues `ARGUS_CORPUS_ONLY` narrows a run to (substrings of an
   issue's name, comma-separated), or nil when it names none.

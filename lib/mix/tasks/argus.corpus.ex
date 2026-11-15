@@ -10,6 +10,7 @@ defmodule Mix.Tasks.Argus.Corpus do
       mix argus.corpus tally --title "owner may be restarting"   # the rows behind one title
       mix argus.corpus diff           # every finding moved since this worktree's baseline
       mix argus.corpus diff --base main   # ... since the baseline recorded for a commit
+      mix argus.corpus milestone --base main   # the same over the milestone's checkouts
       mix argus.corpus accept         # take the findings as they are now as the baseline
 
   `fetch` is what `Argus.CorpusTest` does lazily; running it first keeps
@@ -42,6 +43,19 @@ defmodule Mix.Tasks.Argus.Corpus do
   none did and everything was verified. A baseline recorded before
   details were kept still loads: its findings are reported added or
   removed, never changed, and the diff says so once.
+
+  ## milestone
+
+  `milestone` is `diff` over a part of the corpus
+  (`test/corpus/milestone.exs`, `Argus.Corpus.milestone/0`): the
+  checkouts that between them hold every kind of finding the whole corpus
+  holds. It is the report to read once a milestone that changed
+  extractors, tables or rules is done, not a step of every change: most
+  of the corpus is the same finding at another commit of the same
+  project, and the fixtures say sooner whether a pattern is still
+  reported. It takes `diff`'s options, and `--all` to compare every
+  checkout after all. What it prints is for a person to judge; like
+  `diff`, it fails only when something could not be verified.
 
   ## Baselines
 
@@ -84,7 +98,8 @@ defmodule Mix.Tasks.Argus.Corpus do
   use Mix.Task
 
   @usage "usage: mix argus.corpus fetch | tally [--title SUBSTRING] | " <>
-           "diff [--base REV] [--allow-degraded] | accept"
+           "diff [--base REV] [--allow-degraded] | " <>
+           "milestone [--base REV] [--allow-degraded] [--all] | accept"
 
   alias Argus.Corpus
   alias Argus.Corpus.Baseline
@@ -102,7 +117,10 @@ defmodule Mix.Tasks.Argus.Corpus do
         tally(rest)
 
       ["diff" | rest] ->
-        diff(rest)
+        diff(rest, [])
+
+      ["milestone" | rest] ->
+        diff(rest, all: :boolean)
 
       ["accept"] ->
         accept()
@@ -131,11 +149,26 @@ defmodule Mix.Tasks.Argus.Corpus do
     :ok
   end
 
-  defp diff(args) do
+  # `milestone` is a diff that takes `--all`, and without it compares the
+  # milestone's checkouts alone.
+  defp diff(args, more) do
     {opts, rest, invalid} =
-      OptionParser.parse(args, strict: [base: :string, allow_degraded: :boolean])
+      OptionParser.parse(args, strict: [base: :string, allow_degraded: :boolean] ++ more)
 
     if rest != [] or invalid != [], do: Mix.raise(@usage)
+
+    targets =
+      if more == [] or Keyword.get(opts, :all, false) do
+        Corpus.targets()
+      else
+        {targets, missing} = Corpus.milestone_targets()
+
+        for name <- missing do
+          Mix.shell().error("#{name}: named by the milestone, and no pair pins it")
+        end
+
+        targets
+      end
 
     # Resolved before anything is analyzed: a base with no baseline fails
     # in a second, not after the run.
@@ -150,7 +183,7 @@ defmodule Mix.Tasks.Argus.Corpus do
       end
 
     outcomes =
-      for {co, result} <- analyzed() do
+      for {co, result} <- analyzed(targets) do
         case result do
           {:ok, records, degraded} ->
             options = [degraded: degraded, inputs: Corpus.inputs(co)] ++ source
@@ -193,7 +226,7 @@ defmodule Mix.Tasks.Argus.Corpus do
     commit = commit_dir(:say)
 
     accepted =
-      for {co, {:ok, records, []}} <- analyzed() do
+      for {co, {:ok, records, []}} <- analyzed(Corpus.targets()) do
         Baseline.write!(co, records, commit: commit, inputs: Corpus.inputs(co))
       end
 
@@ -226,8 +259,8 @@ defmodule Mix.Tasks.Argus.Corpus do
   # Each target's records and the analyses that degraded in its run, or
   # why it could not be analyzed; one this machine cannot build is said
   # and left out, its baseline untouched.
-  defp analyzed do
-    Corpus.targets()
+  defp analyzed(targets) do
+    targets
     |> Corpus.analyze_all(fn
       co, {:ok, results} -> {:ok, Baseline.records(co, results), Baseline.degraded(results)}
       _co, other -> other
