@@ -33,6 +33,20 @@ defmodule Herbrand.Check.Types do
   #   * `as(value, type)` gives a value the type named, between types of
   #     one representation only (`H029`).
   #
+  # ## Sealed subtypes
+  #
+  # `type name :: subtype(symbol), made_by: [spelled]` is a subtype
+  # whose values a rule cannot make from its parent's by saying so: a
+  # value of it is read from a column of the type, written as a
+  # constant, or made by a rule of a relation named, where `as(value,
+  # name)` stands. Anywhere else the cast is `H180`
+  # (`sealed_casts/2`, over the rule as written: a cast an inline
+  # relation's rule wrote is that rule's). A computed value has no
+  # nominal type and fills any other column of its representation; where
+  # a sealed type is held it is `H180` too, in a head's column or a
+  # field of a term built there. With that and `H028`, the columns of
+  # the type hold what the inputs and the makers gave and nothing else.
+  #
   # ## Closed types
   #
   # `type restart :: one_of("permanent", "transient")` is a subtype of
@@ -95,6 +109,7 @@ defmodule Herbrand.Check.Types do
           required(:tuples) => %{tid() => [tid()]},
           required(:parents) => %{tid() => tid()},
           optional(:members) => %{tid() => [String.t()]},
+          optional(:sealed) => %{tid() => [String.t()]},
           optional(:names) => %{String.t() => %{name: String.t(), data: data(), tid: tid()}},
           optional(:constructors) => %{String.t() => [constructor()]},
           optional(:lists) => %{data() => %{data: data(), tid: tid()}}
@@ -266,8 +281,138 @@ defmodule Herbrand.Check.Types do
       bindings = bind_ranges(rule.body, rule, bindings)
       check_body(rule.body, env, bindings, false)
       check_head(rule, bindings)
-      by_name(rule, env)
+      by_name(rule, env, given(rule, opts))
     end)
+  end
+
+  # The variables an inline relation's reader gives its rule.
+  defp given(%{args: args}, opts) do
+    if opts[:head] == :given,
+      do: for(%IR.Var{name: name} <- args, into: %{}, do: {name, true}),
+      else: %{}
+  end
+
+  @doc """
+  The casts of a rule, as written, to a sealed type that the rule's
+  relation does not make: each an `H180`.
+  """
+  @spec sealed_casts(Normal.rule(), env()) :: [fault()]
+  def sealed_casts(%{relation: relation, args: args, head: head, body: body}, env) do
+    sealed = Map.get(env, :sealed, %{})
+
+    # What the rule's atoms say of its variables: a value that is of the
+    # sealed type already is made by no cast. A rule whose atoms do not
+    # agree is at fault for that, and says nothing here.
+    bindings =
+      try do
+        name_atoms(body, env, %{})
+      catch
+        {:fault, _fault} -> %{}
+      end
+
+    for {value, path} <- Enum.map(args, &{&1, head}) ++ places(body),
+        %IR.Cast{expr: inner, type: type} <- casts(value),
+        {:ok, %{tid: tid}} <- [named(type, env)],
+        {type, makers} <- sealing(tid, env, sealed),
+        relation not in makers,
+        not held?(inner, type, env, bindings) do
+      %{
+        code: "H180",
+        message: "`as` makes a `#{name(type)}` of a value, and `#{name(type)}` is sealed",
+        at: {path, spelled(inner) || "as"},
+        label: "read as a `#{name(tid)}` here",
+        notes: [made_by(type, makers, env)],
+        help:
+          case makers do
+            [] ->
+              "read the value from a column of `#{name(type)}`"
+
+            _some ->
+              "read the value from a column of `#{name(type)}`, or through #{makers(makers, env)}"
+          end
+      }
+    end
+  end
+
+  # Whether a cast's operand is of the sealed type already.
+  defp held?(%IR.Cast{type: type}, sealed, env, _bindings) do
+    case named(type, env) do
+      {:ok, %{tid: tid}} -> widens?(tid, sealed, env)
+      {:error, _unknown} -> false
+    end
+  end
+
+  defp held?(%IR.Var{name: name}, sealed, env, bindings) do
+    case bindings do
+      %{^name => %{type: type}} -> widens?(type, sealed, env)
+      _unbound -> false
+    end
+  end
+
+  defp held?(_other, _sealed, _env, _bindings), do: false
+
+  # Every value a body writes, with the place it is written at.
+  defp places(body) do
+    Enum.flat_map(body, fn
+      {:atom, _sign, _relation, args, path} ->
+        Enum.map(args, &{&1, path})
+
+      {:compare, _op, left, right, path} ->
+        [{left, path}, {right, path}]
+
+      {:aggregate, _var, _op, target, inner, path} ->
+        if(target, do: [{target, path}], else: []) ++ places(inner)
+    end)
+  end
+
+  defp casts(%IR.Cast{expr: inner} = cast), do: [cast | casts(inner)]
+  defp casts({:proj, inner, _index}), do: casts(inner)
+  defp casts(%IR.Aggregate{}), do: []
+  defp casts(%_struct{} = value), do: value |> IR.parts() |> Enum.flat_map(&casts/1)
+  defp casts(_other), do: []
+
+  # The sealed types a value of the type `tid` is a value of, each with
+  # its makers: the type itself and every ancestor that is sealed.
+  defp sealing(tid, env, sealed) do
+    here =
+      case sealed do
+        %{^tid => makers} -> [{tid, makers}]
+        _open -> []
+      end
+
+    case env.parents do
+      %{^tid => parent} -> here ++ sealing(parent, env, sealed)
+      _root -> here
+    end
+  end
+
+  defp made_by(type, [], _env),
+    do:
+      "a `#{name(type)}` is read from a column of the type or written as a constant: " <>
+        "no relation makes one"
+
+  defp made_by(type, makers, env),
+    do:
+      "a `#{name(type)}` is read from a column of the type, written as a constant, or made " <>
+        "by a rule of #{makers(makers, env)}"
+
+  defp makers(makers, env) do
+    makers
+    |> Enum.map(fn key ->
+      case env.relations do
+        %{^key => %{name: name}} -> "`#{name}`"
+        _undeclared -> "`#{key}`"
+      end
+    end)
+    |> case do
+      [one] -> one
+      several -> listed_names(several)
+    end
+  end
+
+  defp listed_names(names) do
+    {last, first} = List.pop_at(names, -1)
+    Enum.join(first, ", ") <> " or " <> last
   end
 
   # ---------------------------------------------------------------------------
@@ -1635,7 +1780,7 @@ defmodule Herbrand.Check.Types do
 
   # Structure has been checked: what is left is two names for one
   # structure meeting at a variable, a comparison or a head column.
-  defp by_name(rule, env) do
+  defp by_name(rule, env, given) do
     bindings = name_atoms(rule.body, env, %{})
     bindings = name_matches(rule.body, env, bindings)
     bindings = name_extremes(rule.body, env, bindings)
@@ -1645,9 +1790,13 @@ defmodule Herbrand.Check.Types do
     for {arg, column} <- Enum.zip(rule.args, rule.columns) do
       member!(arg, column.tid, env, bindings, rule.head)
 
-      case widening(arg, column.tid, env, bindings) do
+      # A variable the reader gives is the reader's to answer for.
+      case widening(arg, column.tid, Map.put(env, :given, given), bindings) do
         nil ->
           :ok
+
+        {:computed, value, expected} ->
+          computed!(value, expected, rule, column, env)
 
         {found, expected} ->
           if nominal?(found, env) or nominal?(expected, env),
@@ -1685,7 +1834,18 @@ defmodule Herbrand.Check.Types do
   defp name_matches(body, env, bindings) do
     Enum.reduce(body, bindings, fn
       {:compare, :unify, value, pattern, path}, bindings ->
-        name_pattern(pattern, single(value, env, bindings), env, path, bindings)
+        tid = single(value, env, bindings)
+        pattern |> name_pattern(tid, env, path, bindings) |> refined(pattern, tid, env)
+
+      # A term whose variables are all bound is compared with the value
+      # that holds it, which is the same join.
+      {:compare, :eq, %IR.Var{} = value, %struct{} = pattern, _path}, bindings
+      when struct in [IR.Construct, IR.Tuple] ->
+        refined(bindings, pattern, single(value, env, bindings), env)
+
+      {:compare, :eq, %struct{} = pattern, %IR.Var{} = value, _path}, bindings
+      when struct in [IR.Construct, IR.Tuple] ->
+        refined(bindings, pattern, single(value, env, bindings), env)
 
       {:aggregate, _var, _op, _target, inner, _path}, bindings ->
         name_matches(inner, env, bindings)
@@ -1694,6 +1854,53 @@ defmodule Herbrand.Check.Types do
         bindings
     end)
   end
+
+  # A match of a value some column holds is a join: a variable an atom
+  # put in a column of the parent type, standing in a field of a subtype,
+  # is of the subtype, as where two columns join.
+  defp refined(bindings, _pattern, nil, _env), do: bindings
+
+  defp refined(bindings, %IR.Var{name: var}, tid, env) do
+    case bindings do
+      %{^var => %{type: type} = first} when type != tid ->
+        if nominal?(tid, env) and widens?(tid, type, env),
+          do: Map.put(bindings, var, %{first | type: tid}),
+          else: bindings
+
+      _named ->
+        bindings
+    end
+  end
+
+  defp refined(bindings, %IR.Construct{args: args} = term, tid, env) do
+    case constructor(env, term, held(tid, env)) do
+      {:ok, %{fields: fields}} when length(fields) == length(args) ->
+        args
+        |> Enum.zip(fields)
+        |> Enum.reduce(bindings, fn {arg, field}, bindings ->
+          refined(bindings, arg, field.tid, env)
+        end)
+
+      _unknown ->
+        bindings
+    end
+  end
+
+  defp refined(bindings, %IR.Tuple{elements: elements}, tid, env) do
+    case env.tuples do
+      %{^tid => components} when length(components) == length(elements) ->
+        elements
+        |> Enum.zip(components)
+        |> Enum.reduce(bindings, fn {element, component}, bindings ->
+          refined(bindings, element, component, env)
+        end)
+
+      _unknown ->
+        bindings
+    end
+  end
+
+  defp refined(bindings, _other, _tid, _env), do: bindings
 
   defp name_pattern(%IR.Var{name: var}, tid, _env, path, bindings) when tid != nil,
     do: Map.put_new(bindings, var, %{type: tid, path: path, relation: "a term", column: "value"})
@@ -2122,9 +2329,35 @@ defmodule Herbrand.Check.Types do
 
   defp widening_single(arg, expected, env, bindings) do
     case single(arg, env, bindings) do
-      nil -> nil
+      nil -> if computed?(arg, env) and sealed?(expected, env), do: {:computed, arg, expected}
       found -> if widens?(found, expected, env), do: nil, else: {found, expected}
     end
+  end
+
+  # A value no column vouches for: arithmetic, a function's value, or a
+  # variable that only an aggregate or a range gives a value. A constant
+  # is the author's own word, and a variable an inline relation's reader
+  # gives is checked where the reader is.
+  defp computed?(%struct{}, _env) when struct in [IR.BinOp, IR.Call], do: true
+  defp computed?({:proj, _tuple, _index}, _env), do: true
+  defp computed?(%IR.Var{name: name}, env), do: not is_map_key(Map.get(env, :given, %{}), name)
+  defp computed?(_other, _env), do: false
+
+  defp sealed?(tid, env), do: sealing(tid, env, Map.get(env, :sealed, %{})) != []
+
+  @spec computed!(Normal.value(), tid(), map(), column(), env()) :: no_return()
+  defp computed!(value, expected, rule, column, env) do
+    [{type, makers} | _] = sealing(expected, env, Map.get(env, :sealed, %{}))
+
+    fault(%{
+      code: "H180",
+      message:
+        "a computed value is derived where `#{rule.name}.#{column.name}` holds " <>
+          "`#{name(expected)}`, and `#{name(type)}` is sealed",
+      at: {rule.head, spelled(value)},
+      label: "no column of `#{name(type)}` gave this",
+      notes: [made_by(type, makers, env)]
+    })
   end
 
   defp widens?(same, same, _env), do: true

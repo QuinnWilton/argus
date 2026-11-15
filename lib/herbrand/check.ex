@@ -33,7 +33,9 @@ defmodule Herbrand.Check do
       aggregate of what is not a number. Of nominal subtypes: `H026` two
       of them meeting in one variable; `H027` two of them compared;
       `H028` a head column given its parent type or another subtype;
-      `H029` a cast between types of different representations.
+      `H029` a cast between types of different representations; `H180` a
+      sealed subtype (`made_by: [...]`) given a value by a cast outside
+      the relations that make it, or a computed value.
     * **Safety** (`Herbrand.Check.Safety`) — `H030` a head variable and
       `H031` a negated or compared variable that nothing binds; `H032` a
       rule with no positive atom; `H033` a `_` where a value is needed;
@@ -412,6 +414,7 @@ defmodule Herbrand.Check do
       tuples: types.tuples,
       parents: types.parents,
       members: types.members,
+      sealed: types.sealed,
       names: types.names,
       constructors: types.constructors,
       lists: types.lists
@@ -533,6 +536,7 @@ defmodule Herbrand.Check do
       tuples: %{},
       parents: %{},
       members: %{},
+      sealed: %{},
       constructors: %{},
       lists: %{},
       own: %{}
@@ -794,12 +798,19 @@ defmodule Herbrand.Check do
           do: Map.put(types.members, tid, decl.members),
           else: types.members
 
+      # A sealed type's makers, each by its relation's key.
+      sealed =
+        if decl.made_by,
+          do: Map.put(types.sealed, tid, Enum.map(decl.made_by, &String.downcase/1)),
+          else: types.sealed
+
       {:ok,
        %{
          types
          | names: Map.put(types.names, key, %{name: name, tid: tid, data: parent.data}),
            parents: Map.put(types.parents, tid, parent.tid),
-           members: members
+           members: members,
+           sealed: sealed
        }}
     end
   end
@@ -1552,6 +1563,7 @@ defmodule Herbrand.Check do
         case undeclared(rule, env.relations) do
           [] ->
             {more, found} = rewritten(rule, origin, env, broken, inline, ctx)
+            found = sealed_casts(rule, origin, env, ctx) ++ found
             {Enum.reverse(more, entries), Enum.reverse(found, faults)}
 
           unknown ->
@@ -1562,6 +1574,19 @@ defmodule Herbrand.Check do
 
     entries = entries |> Enum.reverse() |> Enum.with_index(fn entry, index -> {index, entry} end)
     {entries, Enum.reverse(faults)}
+  end
+
+  # The casts a rule writes to a sealed type its head's relation does not
+  # make (`H180`), read where the rule is written: a cast that an inline
+  # relation's rule wrote is that rule's, whichever rule reads it.
+  defp sealed_casts(_rule, _origin, %{sealed: sealed}, _ctx) when map_size(sealed) == 0, do: []
+
+  defp sealed_casts(rule, origin, env, ctx) do
+    rule
+    |> Normal.expand()
+    |> Enum.flat_map(&Types.sealed_casts(canonical(&1), env))
+    |> Enum.uniq()
+    |> Enum.map(&diagnostic(:error, &1, origin, ctx))
   end
 
   defp undeclared(%IR.Rule{heads: heads, body: body}, relations) do

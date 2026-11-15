@@ -976,6 +976,57 @@ defmodule Herbrand.Conformance.Values do
     output back
   end
 
+  defmodule Sealed do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type name :: subtype(symbol), made_by: [spelled]
+    type target :: named(name: name) | unknown()
+
+    relation known(name: name), mode: :mutable
+    input known
+    relation raw(text: symbol), mode: :mutable
+    input raw
+
+    # The one relation that reads a string as a name: `"dynamic"` is none.
+    relation spelled(text: symbol, target: target), inline: true
+
+    rule spelled(text, t) do
+      text != "dynamic"
+      t = {:named, as(text, name)}
+    end
+
+    rule spelled(text, t) do
+      text = "dynamic"
+      t = {:unknown}
+    end
+
+    relation target(target: target)
+    rule target({:named, n}), do: known(n)
+    rule target(t), do: raw(text) and spelled(text, t)
+    rule target({:named, "written"}), do: known(_)
+
+    # A column of the type joins a column of its parent.
+    relation both(name: name)
+    rule both(n), do: known(n) and raw(n)
+
+    output target
+    output both
+  end
+
+  defmodule Unsealed do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type name :: subtype(symbol), made_by: []
+
+    relation raw(text: symbol), mode: :mutable
+    input raw
+    relation named(name: name)
+    rule named(as(text, name)), do: raw(text)
+    output named
+  end
+
   defmodule Closed do
     @moduledoc false
     use Herbrand.Rules
@@ -1542,6 +1593,36 @@ defmodule Herbrand.Conformance.Values do
         program: Misspelt,
         inputs: %{"spec" => []},
         expect: {:rejected, "H150"}
+      },
+      %Case{
+        name: "a sealed subtype's values are a column's, a constant, or its makers'",
+        rules: ~w[value.sealed],
+        features: [:nominal_type],
+        program: Sealed,
+        inputs: %{
+          "known" => [["a"], ["b"]],
+          "raw" => [["b"], ["c"], ["dynamic"]]
+        },
+        expect:
+          {:ok,
+           %{
+             "target" => [
+               [{:unknown}],
+               [{:named, "a"}],
+               [{:named, "b"}],
+               [{:named, "c"}],
+               [{:named, "written"}]
+             ],
+             "both" => [["b"]]
+           }}
+      },
+      %Case{
+        name: "a cast to a sealed subtype outside the relations that make it is refused",
+        rules: ~w[value.sealed],
+        features: [:nominal_type],
+        program: Unsealed,
+        inputs: %{"raw" => []},
+        expect: {:rejected, "H180"}
       },
       c(
         "a field of a nominal subtype holds its values, and gives them back as that type",

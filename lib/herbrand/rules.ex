@@ -372,7 +372,13 @@ defmodule Herbrand.Rules do
       type: a subtype of `symbol` that lists its members, so that a
       string written where the type is held and misspelt is an error of
       the check (`H150`) and not a rule that never fires. Rows are as
-      they were: the type is a `symbol` to an engine. `type shape :: circle(r: number) |
+      they were: the type is a `symbol` to an engine. `type name ::
+      subtype(symbol), made_by: [spelled]` declares a sealed subtype: a
+      value of it comes from a column of the type, from a constant, or
+      from a rule of a relation named, which alone may write `as(value,
+      name)`; anywhere else the cast, and a computed value written where
+      the type is held, is an error of the check (`H180`). `made_by: []`
+      leaves its values to the inputs. `type shape :: circle(r: number) |
       square(side: number)` declares a union and `type names ::
       list(symbol)` a list (see "Union values and lists" above).
     * `input name`, `output name`, `output name, file: "rows.csv"`,
@@ -662,6 +668,7 @@ defmodule Herbrand.Rules do
   """
   defmacro type(declaration, opts \\ []) do
     env = __CALLER__
+    {made_by, opts} = type_makers(opts, env)
     limit = type_limit(opts, env)
 
     case declaration do
@@ -671,7 +678,8 @@ defmodule Herbrand.Rules do
             name: type_name(name, env),
             kind: :subtype,
             type: type_ref(type, env),
-            limit: limit
+            limit: limit,
+            made_by: made_by
           },
           env
         )
@@ -683,9 +691,17 @@ defmodule Herbrand.Rules do
             kind: :subtype,
             type: :symbol,
             limit: limit,
-            members: members!(members, env)
+            members: members!(members, env),
+            made_by: made_by
           },
           env
+        )
+
+      {:"::", _meta, [_name, _type]} when made_by != nil ->
+        fail(
+          env,
+          "`made_by:` seals a subtype (`type id :: subtype(symbol), made_by: [...]`); " <>
+            "a record, a union and a list are built by their own terms"
         )
 
       {:"::", _meta, [name, type]} ->
@@ -710,8 +726,47 @@ defmodule Herbrand.Rules do
   defp type_limit(other, env) do
     fail(
       env,
-      "a type's options are `limit: n`, a whole number of values, not " <>
-        "`#{Macro.to_string(other)}`"
+      "a type's options are `limit: n`, a whole number of values, and `made_by: [relation, " <>
+        "...]`, not `#{Macro.to_string(other)}`"
+    )
+  end
+
+  # The relations that make a sealed subtype's values, each by its name
+  # (`made_by: [spelled, one.read]`), and the options left.
+  defp type_makers(opts, env) do
+    if Keyword.keyword?(opts) and Keyword.has_key?(opts, :made_by) do
+      {makers, opts} = Keyword.pop(opts, :made_by)
+
+      if not is_list(makers) do
+        fail(
+          env,
+          "`made_by:` lists the relations that make the type's values, " <>
+            "not `#{Macro.to_string(makers)}`"
+        )
+      end
+
+      {Enum.map(makers, &maker_name(&1, env)), opts}
+    else
+      {nil, opts}
+    end
+  end
+
+  defp maker_name(name, _env) when is_atom(name) and name not in [nil, true, false],
+    do: Atom.to_string(name)
+
+  defp maker_name(name, _env) when is_binary(name), do: name
+
+  defp maker_name({name, _meta, context}, _env) when is_atom(name) and is_atom(context),
+    do: Atom.to_string(name)
+
+  # An instance's relation: `one.read`.
+  defp maker_name({{:., _, [instance, name]}, _meta, []}, env) when is_atom(name),
+    do: maker_name(instance, env) <> "." <> Atom.to_string(name)
+
+  defp maker_name(other, env) do
+    fail(
+      env,
+      "`made_by:` names relations (`made_by: [spelled]`), not `#{Macro.to_string(other)}`"
     )
   end
 

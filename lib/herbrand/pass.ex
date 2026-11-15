@@ -19,6 +19,7 @@ defmodule Herbrand.Pass do
   | `:prefer` | `Herbrand.Pass.Prefer` | a negation in the next stratum, or of what decides a recursive one below it |
   | `:constructors` | `Herbrand.Pass.Constructors` | ids, and a relation for each constructor |
   | `:closed` | `Herbrand.Pass.Closed` | a closed type as the subtype of `symbol` it is, its members left out |
+  | `:sealed` | `Herbrand.Pass.Sealed` | a sealed subtype as the subtype it is, its makers left out |
 
   The reference engine (`Herbrand.Reference`) holds every feature: it
   evaluates each from its definition in `docs/herbrand/semantics.md`,
@@ -124,6 +125,7 @@ defmodule Herbrand.Pass do
   alias Herbrand.Pass.Instantiate
   alias Herbrand.Pass.Prefer
   alias Herbrand.Pass.Range
+  alias Herbrand.Pass.Sealed
   alias Herbrand.Pass.Witness
   alias Herbrand.Values.Resolve
 
@@ -138,6 +140,7 @@ defmodule Herbrand.Pass do
           | :prefer
           | :constructors
           | :closed
+          | :sealed
 
   @typedoc "An engine whose features are known here."
   @type engine :: :reference | :flowlog
@@ -161,7 +164,18 @@ defmodule Herbrand.Pass do
   @callback lower(IR.Program.t()) :: {IR.Program.t(), sources()}
 
   # In the order they run.
-  @passes [Demand, Instantiate, Bind, Inline, Range, Witness, Prefer, Constructors, Closed]
+  @passes [
+    Demand,
+    Instantiate,
+    Bind,
+    Inline,
+    Range,
+    Witness,
+    Prefer,
+    Constructors,
+    Closed,
+    Sealed
+  ]
 
   # The passes that read a program with no component in it.
   @flat [Inline, Range]
@@ -180,7 +194,8 @@ defmodule Herbrand.Pass do
       :witness,
       :prefer,
       :constructors,
-      :closed
+      :closed,
+      :sealed
     ],
     flowlog: [:components]
   }

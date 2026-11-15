@@ -134,6 +134,25 @@ which a change appeared; older names and APIs may have changed since then.
   `Argus.Rules.Analyses.Ets`) where it glued `"spawn "`, `"server "`,
   `"behaviour "` or `"app "` to a name. No output held the text.
 
+- **Herbrand: a subtype can be sealed.** `type name :: subtype(symbol),
+  made_by: [spelled]` declares a subtype whose values a rule does not make by
+  saying so (`Herbrand.IR.TypeDecl`'s `made_by`). A value of it is read from
+  a column of the type, written as a constant, or made by a rule of a
+  relation the type names, where `as(value, name)` stands. In any other rule
+  that cast is `H180`, and so is a computed value (`a <> b`, a count) derived
+  where the type is held, in a head's column or a field of a term built
+  there; a value of the parent type there was `H028` already, through a term,
+  an equality and an inline relation alike. So a union's field of a sealed
+  type cannot be wrapped around a column of text: `{:mod, text}` does not
+  compile where `text` may be a word that names no module. `made_by: []`
+  leaves the type's values to the inputs. Nothing changes after the check:
+  lowered for FlowLog the type is declared without its makers
+  (`Herbrand.Pass.Sealed`, feature `:sealed`).
+
+  A variable an atom puts in a column of a parent type and a term's field
+  holds as a subtype is of the subtype, as where two columns join: `raw(n)`
+  and `target({:named, n})` make `n` a `name`.
+
 - **Herbrand: two unions may declare a constructor of one name.** A
   constructor's name was one constructor's in the whole program (`H100`), so
   every union argus's rules declare took its names from a program that

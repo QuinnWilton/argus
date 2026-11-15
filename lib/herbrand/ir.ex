@@ -257,16 +257,24 @@ defmodule Herbrand.IR do
     `H150`), or `nil` for a type that takes any. It is a matter of the
     checker alone: at run time the type is a `symbol`, and FlowLog's
     text has no word for its members.
+
+    `made_by` makes a subtype a sealed one: the relations whose rules
+    may read a value as the type with `as`, each by its name, or `nil`
+    for a type any rule may. A sealed type's values come from a column
+    of the type, from a constant, or from a rule of one of those
+    relations (`Herbrand.Check`, `H180`). It is the checker's alone
+    too.
     """
     @enforce_keys [:name, :kind, :type]
-    defstruct [:name, :kind, :type, limit: nil, members: nil]
+    defstruct [:name, :kind, :type, limit: nil, members: nil, made_by: nil]
 
     @type t :: %__MODULE__{
             name: String.t(),
             kind: :alias | :subtype,
             type: Herbrand.IR.type(),
             limit: integer() | nil,
-            members: [String.t()] | nil
+            members: [String.t()] | nil,
+            made_by: [String.t()] | nil
           }
   end
 
