@@ -46,6 +46,12 @@ defmodule Argus.Facts.Diff do
   the directory holds values of is the text it is: the column was text
   when the directory was written, whatever else it holds of the type.
 
+  A value may hold a value of another type in a field. Where the
+  directory holds no value of the field's type, the field is the text
+  it was written as, as a column of that type is: a directory written
+  before the field was a value's is read, and its rows are compared
+  with the field as that text.
+
   The given relations are read for the values and are not compared.
   Which columns hold values is what the schema declares
   (`Argus.Schema.valued/0`), the relations a stage publishes with one
@@ -521,7 +527,8 @@ defmodule Argus.Facts.Diff do
 
   # The tables of the types the directory holds values of: those with a
   # file for one of their given relations. A column of any other type
-  # is text there, written before the column was a value's.
+  # is text there, written before the column was a value's, and so is a
+  # field of one inside a value the directory does hold.
   defp tables(dir, raw, declared) do
     held =
       for %{name: name, type: type} <- Argus.Values.given(declared.types),
@@ -529,10 +536,32 @@ defmodule Argus.Facts.Diff do
           uniq: true,
           do: type
 
-    {:ok, raw |> Argus.Values.tables(declared) |> Map.take(held)}
+    {:ok,
+     raw
+     |> Argus.Values.tables(%{declared | types: as_held(declared.types, held)})
+     |> Map.take(held)}
   rescue
     # An id that two different given rows hold.
     error in ArgumentError -> {:error, {:values_collide, dir, Exception.message(error)}}
+  end
+
+  # The types with each field of a type that is not among `held` as the
+  # text it was.
+  defp as_held(types, held) do
+    Map.new(types, fn {name, type} ->
+      constructors =
+        Enum.map(type.constructors, fn constructor ->
+          fields =
+            Enum.map(constructor.fields, fn {field, kind} ->
+              inner = Argus.Values.type_of(kind)
+              if inner == nil or inner in held, do: {field, kind}, else: {field, :symbol}
+            end)
+
+          %{constructor | fields: fields}
+        end)
+
+      {name, %{type | constructors: constructors}}
+    end)
   end
 
   defp rows_differ(name, rows_a, rows_b, shown) do

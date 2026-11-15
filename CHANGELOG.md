@@ -407,6 +407,12 @@ which a change appeared; older names and APIs may have changed since then.
   the other, with each side's columns and whether it was read so or compared
   as written (`Argus.Facts.Diff`, `reshaped`). A cell that is no id in a
   column of a value's type is the text it is.
+- **`mix argus.facts diff` reads a value's field as text where a directory
+  holds no value of the field's type.** A value may hold a value of another
+  type in a field, and a directory written before the field was one holds
+  text there: the diff read the text as an id and failed. Such a field is
+  the text it is, as a column of the type already was (`Argus.Facts.Diff`):
+  the comparison a change that makes a value's field a value is gated by.
 - **`mix argus.changes` reports what moved in argus's programs since an
   earlier commit**: the programs whose plan changed, and the relations each
   reads or writes that were added, removed or reshaped (`Argus.Changes`). It

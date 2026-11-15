@@ -266,6 +266,68 @@ defmodule Argus.Facts.DiffValuesTest do
              Diff.compare(before, moved, renaming: renaming)
   end
 
+  test "a value's field is text for a type the directory has no given relation of", ctx do
+    # Written while an aimed target's callee was a name in the row (and
+    # a target already a value), and after a callee was a value.
+    declared = Argus.Values.declared([Extractor])
+
+    now =
+      Argus.Values.encode(
+        %{value_call: [["M:f/0", {:aimed, "M:f/0#1", {:erlang, "self"}}], ["M:f/0", {:idle}]]},
+        declared
+      )
+
+    # The rows before: the target's row holds the name where the rows
+    # now hold the callee's id, and the directory has no row of a callee.
+    [[aimed, site, _callee]] = now.target__aimed__given
+
+    before =
+      now
+      |> Map.take([:value_call, :func_id__mfa__given, :target__idle__given])
+      |> Map.put(:target__aimed__given, [[aimed, site, "self"]])
+
+    write = fn name, facts ->
+      to = Path.join(Path.dirname(ctx.text), name)
+      File.mkdir_p!(to)
+
+      for {relation, rows} <- facts,
+          do: write_lines(to, relation, Enum.map(rows, &Enum.join(&1, "\t")))
+
+      to
+    end
+
+    before_dir = write.("before", before)
+    now_dir = write.("now", now)
+
+    # The renaming is handed the field as each side holds it.
+    renaming = %{
+      "target" => fn
+        {:aimed, site, {:erlang, name}} -> [site, name]
+        {:aimed, site, name} when is_binary(name) -> [site, name]
+        {:idle} -> ["", ""]
+      end
+    }
+
+    opts = [extractors: [Extractor], renaming: renaming]
+
+    for {a, b} <- [{before_dir, now_dir}, {now_dir, before_dir}] do
+      assert {:ok, result} = Diff.compare(a, b, opts)
+      assert result.differing == []
+      assert "value_call" in result.compared
+    end
+
+    # Another name is named, each side as it spells the target.
+    moved = write.("moved", Map.put(before, :target__aimed__given, [[aimed, site, "node"]]))
+
+    assert {:ok, %{differing: [difference]}} = Diff.compare(moved, now_dir, opts)
+
+    assert %{
+             relation: "value_call",
+             only: {1, 1},
+             first: {[["M:f/0", "M:f/0#1", "node"]], [["M:f/0", "M:f/0#1", "self"]]}
+           } = difference
+  end
+
   describe "a relation written in another shape" do
     # `site_depends` as it was written while an origin was two columns
     # of text (and a function already a value), and as it is.
