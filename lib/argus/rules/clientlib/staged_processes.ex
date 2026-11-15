@@ -53,9 +53,10 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
     function_def(func: f, mod: m)
   end
 
-  # ── The edges a walk follows that wait for a task (reach.dl) ─────────
+  # ── The edges a walk follows that wait for a task ────────────────────
   #
-  # Inline, as the edges of runs_elsewhere.dl are, which these extend.
+  # Inline, as the edges of `Argus.Rules.Clientlib.RunsElsewhere` are, which
+  # these extend.
 
   @doc """
   `func` does not return before `callee` has: its own stack, and a task it waits

@@ -184,7 +184,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   rule task_collect(w), do: task_wait(w)
   fact task_collect("shutdown")
 
-  # ── The edges a walk follows (reach.dl) ──────────────────────────────
+  # ── The edges a walk follows (`Argus.Rules.Clientlib.Reach`) ─────────
   #
   # Each is inline: a walk over one reads the relations below directly, and
   # none is a relation of its own.

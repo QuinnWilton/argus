@@ -11,10 +11,12 @@ defmodule Argus.Rules.Clientlib.Reach do
       instance own = Backward, edge: own_stack_edge, seed: blocking_site
 
   The edges analyses share are named once: `call_edge` itself (call, closure and
-  fun-reference edges); in runs_elsewhere.dl `own_stack_edge` (less detached and
-  deferred execution) and `same_module_edge`; in staged_processes.dl `holding_edge`
-  (and the tasks a caller awaits); and the `same_module_` forms of each. An instance that leaves some edges out gives `edge` a rule
-  that says so (`not side_call(f, g)`), and one that follows more gives it a second.
+  fun-reference edges); in `Argus.Rules.Clientlib.RunsElsewhere` `own_stack_edge`
+  (less detached and deferred execution) and `same_module_edge`; in
+  `Argus.Rules.Clientlib.StagedProcesses` `holding_edge` (and the tasks a caller
+  awaits); and the `same_module_` forms of each. An instance that leaves some edges
+  out gives `edge` a rule that says so (`not side_call(f, g)`), and one that follows
+  more gives it a second.
 
   Instantiate the needed component, give it `edge` and `seed` or `root`, and read
   `reaches`. A component's relations are not schema relations and add no inputs.
@@ -26,6 +28,25 @@ defmodule Argus.Rules.Clientlib.Reach do
   function, and so for the others. `BackwardWalk` and `ForwardWalk` leave their
   `node` too, so a program outside argus can walk a graph of its own
   (`examples/contributor/reachability.exs` walks names).
+
+  ## From 0.21
+
+  0.21's `reach.dl` had a component for each walk over each edge, and a `cut` member
+  for the edges to leave out. A walk is now one of four (`Backward`, `BackwardSet`,
+  `Forward`, `ForwardSet`; `BackwardToFunction` and `ForwardFromFunction` where what
+  it carries is a function), and the edge is what its instance gives:
+
+  | 0.21 | now |
+  |---|---|
+  | `CallReach`, `CallReachSet`, `ForwardCallReach`, `ForwardCallReachSet` | the walk, `edge: call_edge` |
+  | `SameProcessReach`, `SameProcessReachSet` | the walk, `edge: own_stack_edge` |
+  | `HoldingReach` | `Backward`, `edge: holding_edge` |
+  | `IntraModuleReach`, `ForwardIntraModuleReach` | the walk, `edge: same_module_edge` |
+  | a `...Cut` component and its `cut` | the walk, and a rule of the instance's `edge` that leaves the cut out: `rule walk.edge(f, g), do: call_edge(f, g) and not cut(f, g)` |
+
+  0.21's `Backward` and `Forward` were the walks with no edge at all, which the
+  others extended: `BackwardWalk` and `ForwardWalk` are that now, and `Backward` and
+  `Forward` are walks over functions.
   """
 
   # A program outside argus instantiates these over relations of its own

@@ -5,6 +5,14 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **The reach components' documentation names modules, and maps 0.21's.**
+  `Argus.Rules.Clientlib.Reach` and `Imports` cited `.dl` files that no
+  longer exist; they name the rule modules. `Reach` has a table from
+  0.21's components (`CallReachSet`, `ForwardCallReachCut`, ...) to the
+  walk and the `edge:` that replace each, and `Imports` lists the narrower
+  includes for a program that reads only the bytecode facts and the call
+  graph.
+
 - **`H028` no longer suggests a cast to a sealed type.** Its help for a value
   of the parent type offered `as(x, module_name)`, which `H180` refuses. For
   a sealed type it names the relations that make one instead.

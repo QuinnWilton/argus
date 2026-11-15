@@ -7,8 +7,19 @@ defmodule Argus.Rules.Clientlib.Imports do
   Argus.Analysis.run_rules/3 runs that stage. `call_reachable` is derived on demand
   because its full closure can be large.
   Intra-function control flow is computed in Elixir (`Argus.Cfg`) and exposed through
-  facts such as conditional_call and def_use. For site ordering, use order.dl over
-  site_block/block_flow rather than rebuilding an instruction-level CFG.
+  facts such as conditional_call and def_use. For site ordering, use
+  `Argus.Rules.Clientlib.Order` over site_block/block_flow rather than rebuilding an
+  instruction-level CFG.
+
+  It brings every relation of the library into a program's scope, and a relation of
+  the program's own may not share a name with one of them (the linker says which
+  two modules declare it). A program that reads only the bytecode facts and the call
+  graph includes those alone:
+
+      include Argus.Rules.Base               # the bytecode facts
+      include Argus.Rules.Staged.Stage0      # call_edge, call_site
+      include Argus.Rules.Clientlib.Functions  # func_text
+      include Argus.Rules.Clientlib.Reach    # the walks
   """
 
   use Herbrand.Rules
@@ -104,7 +115,7 @@ defmodule Argus.Rules.Clientlib.Imports do
   # A function's ID as text, for the columns that hold text.
   include Argus.Rules.Clientlib.Functions
 
-  # Reachability components: see reach.dl.
+  # Reachability components (`Argus.Rules.Clientlib.Reach`).
   include Argus.Rules.Clientlib.Reach
   # Closure ownership, receives by shape, what try handlers take, the
   # effect model's categories and its sinks.
