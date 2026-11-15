@@ -162,8 +162,7 @@ defmodule Argus.Rules.Analyses.Effects do
   rule body_reach.root(body, body), do: transaction_body(body: body)
 
   rule body_reach.edge(f, g) do
-    awaits_task(func: f, runs: runs)
-    function_of_text(runs, g)
+    awaits_task(func: f, runs: {:runs_function, g})
   end
 
   @doc """
@@ -176,7 +175,7 @@ defmodule Argus.Rules.Analyses.Effects do
     runs_elsewhere(caller, fun)
     process_start(func: caller, kind: kind, runs: runs)
     kind != "server"
-    func_text(fun, runs)
+    runs = {:runs_function, fun}
   end
 
   rule starts_on(caller, fun) do

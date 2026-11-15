@@ -949,8 +949,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule expects_yield_exit(owner) do
     yields_on_task(owner: owner)
     enclosing_function(f, owner)
-    function_of_text(text, f)
-    not process_start(runs: text)
+    not process_start(runs: {:runs_function, f})
     call_edge(f, callee)
     enclosing_function(g, callee)
     compares_exit(g)
@@ -977,13 +976,13 @@ defmodule Argus.Rules.Analyses.Mailbox do
     starts_linked_task(start: start)
     process_start(id: start, runs: runs)
     task_body_fails(f)
-    func_text(f, runs)
+    runs = {:runs_function, f}
   end
 
   rule task_can_fail(start) do
     starts_linked_task(start: start)
     process_start(id: start, runs: runs)
-    not function_text_defined(runs)
+    not runs_defined(runs)
   end
 
   rule task_can_fail(start) do
@@ -1002,7 +1001,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     starts_linked_task(start: start)
     process_start(id: start, runs: runs)
     function_def(func: f)
-    func_text(f, runs)
+    runs = {:runs_function, f}
   end
 
   rule task_body(g) do
@@ -2176,7 +2175,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A send targets a spawned function with receives, none accepting the message. Check
   each possible root separately when a spawn has multiple targets.
   """
-  relation message_never_received(send: instr_id, spawn: instr_id, runs: symbol, message: symbol)
+  relation message_never_received(send: instr_id, spawn: instr_id, runs: runs, message: symbol)
 
   rule message_never_received(send: send, spawn: spawn, runs: runs, message: message) do
     sends_to_spawned(send: send, spawn: spawn, runs: runs, message: message)
@@ -2191,7 +2190,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
          func: func,
          site: send,
          message: message,
-         runs: runs,
+         runs: spelled,
          starter: starter,
          spawn: spawn,
          receive: recv
@@ -2201,13 +2200,14 @@ defmodule Argus.Rules.Analyses.Mailbox do
     function_def(func: func, mod: mod)
     process_start(id: spawn, func: starter, kind: "spawn", runs: runs)
     process_receive(runs, recv)
+    runs_text(runs, spelled)
   end
 
   @doc """
   The send at `send` sends a literal `message` that points-to
   (sends.dl) follows to the process started at `spawn`, running `runs`.
   """
-  relation sends_to_spawned(send: instr_id, spawn: instr_id, runs: symbol, message: symbol)
+  relation sends_to_spawned(send: instr_id, spawn: instr_id, runs: runs, message: symbol)
 
   rule sends_to_spawned(send: send, spawn: spawn, runs: runs, message: message) do
     send_target(id: send, message: message, process: p)
@@ -2245,7 +2245,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   # What the process runs: the spawned function and what it calls in its
   # own process.
-  instance spawned_reach = Forward
+  instance spawned_reach = ForwardFromStart
 
   rule spawned_reach.edge(f, g) do
     own_stack_edge(f, g)
@@ -2254,23 +2254,23 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule spawned_reach.root(r, g) do
     sends_to_spawned(runs: r)
-    function_of_text(r, g)
+    r = {:runs_function, g}
   end
 
   @doc "A receive the process runs."
-  relation process_receive(runs: symbol, receive: instr_id)
+  relation process_receive(runs: runs, receive: instr_id)
 
   rule process_receive(r, id) do
     spawned_reach.reaches(r, g)
     receive_pattern(id: id, func: g)
   end
 
-  relation runs_a_receive(runs: symbol), inline: true
+  relation runs_a_receive(runs: runs), inline: true
 
   rule runs_a_receive(r), do: process_receive(runs: r)
 
   @doc "A clause of a receive the process runs takes the message by name."
-  relation receive_takes(runs: symbol, message: symbol)
+  relation receive_takes(runs: runs, message: symbol)
 
   rule receive_takes(r, m) do
     spawned_reach.reaches(r, g)
@@ -2281,7 +2281,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   A clause of a receive the process runs matches anything receive_pattern
   reads as "any" (a variable, a tuple pattern, a guard).
   """
-  relation receive_takes_anything(runs: symbol)
+  relation receive_takes_anything(runs: runs)
 
   rule receive_takes_anything(r), do: receive_takes(r, "any")
 
@@ -2289,7 +2289,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The process runs code whose receives are not the program's to read
   (hides_receives, clientlib/receive.dl).
   """
-  relation receives_out_of_sight(runs: symbol)
+  relation receives_out_of_sight(runs: runs)
 
   rule receives_out_of_sight(r) do
     spawned_reach.reaches(r, g)

@@ -1044,14 +1044,16 @@ defmodule Argus.Rules.Analyses.Blocking do
   """
   relation starts_an_instance(server: module, site: instr_id)
 
-  rule starts_an_instance({:mod, m}, id) do
-    process_start(id: id, func: f, kind: "server", runs: m)
+  rule starts_an_instance(m, id) do
+    process_start(id: id, func: f, kind: "server", runs: runs)
+    runs_server(runs, m)
     remote_call(id: id, caller: f, mod: api_mod, func: api_fun, arity: arity)
     unnamed_start(api_mod, api_fun, arity)
   end
 
-  rule starts_an_instance({:mod, m}, id) do
-    process_start(id: id, func: f, process: p, kind: "server", runs: m)
+  rule starts_an_instance(m, id) do
+    process_start(id: id, func: f, process: p, kind: "server", runs: runs)
+    runs_server(runs, m)
     creating_operation(id: id, func: f, api: "start_via")
     not process_register_var(id: id, func: f, source: {:process, p})
   end
@@ -1089,9 +1091,10 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   relation may_run_shared(server: module)
 
-  rule may_run_shared({:mod, m}) do
-    process_start(id: id, kind: "server", runs: m)
-    not starts_an_instance({:mod, m}, id)
+  rule may_run_shared(m) do
+    process_start(id: id, kind: "server", runs: runs)
+    runs_server(runs, m)
+    not starts_an_instance(m, id)
     not supervisor_start_call(id)
   end
 

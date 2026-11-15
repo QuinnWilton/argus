@@ -1081,13 +1081,10 @@ defmodule Argus.Rules.Analyses.Failure do
     not ends_at_ack_named(started)
   end
 
-  @doc "`ends_at_ack`'s function as process_start spells what a process runs."
-  relation ends_at_ack_named(runs: symbol)
+  @doc "`ends_at_ack`'s function as what a started process runs."
+  relation ends_at_ack_named(runs: runs)
 
-  rule ends_at_ack_named(runs) do
-    ends_at_ack(g)
-    func_text(g, runs)
-  end
+  rule ends_at_ack_named({:runs_function, g}), do: ends_at_ack(g)
 
   @doc """
   After acknowledgement, the function neither calls nor receives. It returns and its

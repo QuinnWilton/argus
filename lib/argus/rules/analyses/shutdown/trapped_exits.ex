@@ -185,7 +185,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
     trap_loop_candidate(f)
     trap_loop_caller.reaches(r, f)
     process_start(kind: "spawn", runs: runs)
-    func_text(r, runs)
+    runs = {:runs_function, r}
   end
 
   @doc """

@@ -104,6 +104,31 @@ which a change appeared; older names and APIs may have changed since then.
   the text it was (`Argus.Values.spelled/2`, `spelling/2`), no output
   relation changed shape and no finding or finding text moved.
 
+- **Breaking for readers of fact files and for rule modules: what a started
+  process runs is a `runs` value.** `process_start.runs` held a function's ID,
+  a module's name or `"dynamic"` as text. It is the union `runs ::
+  runs_function(func) | runs_module(mod) | runs_dynamic()`, as are the columns
+  that carry it on (`awaits_task.runs`, the `spawned` and `loader` of
+  `RunsConcurrently`, mailbox's relations by what a process runs):
+
+  ```elixir
+  # before
+  process_start(func: f, kind: kind, runs: runs)
+  function_of_text(runs, g)
+
+  # after
+  process_start(func: f, kind: kind, runs: {:runs_function, g})
+  ```
+
+  `function_text_defined/1` is `runs_defined/1`; `runs_server/2` and
+  `runs_text/2` (`Argus.Rules.Clientlib.Functions`) read a start as a
+  `module` and as text. A fact file holds the value's id in
+  `process_start`'s last column, with `runs__runs_function__given`,
+  `runs__runs_module__given` and `runs__runs_dynamic__given` beside it;
+  `Argus.Facts.decode/2` and every tool that reads rows answer the text it
+  was. An extractor hands the text as before. No output relation changed
+  shape and no finding or finding text moved.
+
 - **Herbrand: two unions may declare a constructor of one name.** A
   constructor's name was one constructor's in the whole program (`H100`), so
   every union argus's rules declare took its names from a program that

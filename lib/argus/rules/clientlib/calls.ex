@@ -406,7 +406,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule reaches_tag_dependency(f, m) do
     awaits_task(func: f, runs: runs)
     reaches_tag_dependency(g, m)
-    func_text(g, runs)
+    runs = {:runs_function, g}
   end
 
   rule sync_dependency(f, {:mod, m}), do: tag_dependency(f, m)
@@ -435,7 +435,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule reaches_sync_dependency(f, m) do
     awaits_task(func: f, runs: runs)
     reaches_sync_dependency(g, m)
-    func_text(g, runs)
+    runs = {:runs_function, g}
   end
 
   # Request tags
@@ -618,7 +618,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule reaches_sync_request(f, m, tag) do
     awaits_task(func: f, runs: runs)
     reaches_sync_request(g, m, tag)
-    func_text(g, runs)
+    runs = {:runs_function, g}
   end
 
   @doc """
@@ -784,7 +784,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule site_request(func: f, site: {:at, id}, mod: m, tag: tag) do
     awaits_task(f, id, runs)
     reaches_sync_request(g, m, tag)
-    func_text(g, runs)
+    runs = {:runs_function, g}
   end
 
   rule site_request(func: f, site: {:nowhere}, mod: {:mod, m}, tag: tag) do

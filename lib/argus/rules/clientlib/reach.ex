@@ -133,6 +133,13 @@ defmodule Argus.Rules.Clientlib.Reach do
     type root :: func_id
   end
 
+  # A root that is what a started process runs: only a function is walked
+  # from, and the walk is still asked of the start as a whole.
+  component ForwardFromStart, extends: ForwardWalk do
+    type node :: func_id
+    type root :: runs
+  end
+
   component ForwardSet do
     relation edge(func: func_id, callee: func_id), inline: true
     relation root(func: func_id)

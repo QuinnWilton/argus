@@ -1226,14 +1226,8 @@ defmodule Argus.Rules.Layer2 do
   A process allocation at start site `id`. Spawns use the resolved entry function; server and child-spec starts use the literal callback module.
 
   """
-  relation process_start(
-             id: instr_id,
-             func: func_id,
-             process: symbol,
-             kind: symbol,
-             runs: symbol
-           ),
-           mode: :mutable
+  relation process_start(id: instr_id, func: func_id, process: symbol, kind: symbol, runs: runs),
+    mode: :mutable
 
   input process_start
 

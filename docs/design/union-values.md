@@ -106,6 +106,22 @@ beside words of its own (`blocks_on_peer.dependency`, `call_chain.to`) stays
 text, and its rule spells the module with the inline `module_text`
 (`Argus.Rules.Clientlib.Functions`).
 
+What a started process runs is held the same way. `process_start.runs` was
+the ID of the function a spawn enters, a server's callback module, or
+`"dynamic"`, in one column of text, and a rule that wanted the function
+looked the text up (`function_of_text`). It is the type
+
+```elixir
+type runs :: runs_function(func: func_id) | runs_module(mod: symbol) | runs_dynamic()
+```
+
+so a rule matches what it wants (`process_start(runs: {:runs_function, g})`)
+and the columns that carry a start's `runs` on carry the value. Host code
+hands and reads the text; text that spells a function's ID is the function.
+The inline `runs_server` reads a server's start as the `module` a call's
+target would name, and `runs_text` spells a `runs` for a column of text
+(`unreceived_message.runs`).
+
 ## A producer hands the value
 
 A producer returns the value where the column is a value's: `{:at, site}`,

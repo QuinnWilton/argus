@@ -27,7 +27,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     A process a start in `starter` runs `runs` in. A start that sits
     where no request enters (unrequested, below) starts nothing.
     """
-    relation spawned(process: symbol, starter: func_id, runs: symbol)
+    relation spawned(process: symbol, starter: func_id, runs: runs)
 
     rule spawned(p, s, r) do
       process_start(id: id, func: s, process: p, kind: kind, runs: r)
@@ -40,7 +40,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule walk.seed(s, s) do
       spawned(starter: s, runs: runs)
       walk.reaches(r, t)
-      func_text(r, runs)
+      runs = {:runs_function, r}
       seed(t)
     end
 
@@ -59,7 +59,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule entry_reaches(p, t) do
       spawned(process: p, runs: runs)
       walk.reaches(r, t)
-      func_text(r, runs)
+      runs = {:runs_function, r}
       seed(t)
     end
 
@@ -150,8 +150,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule outside_caller(c) do
       library_face(c)
       not process_entry(func: c)
-      function_of_text(text, c)
-      not process_start(runs: text)
+      not process_start(runs: {:runs_function, c})
     end
 
     @doc """
@@ -204,7 +203,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule up_reaches(p, t) do
       spawned(process: p, runs: runs)
       walk.reaches(r, t)
-      func_text(r, runs)
+      runs = {:runs_function, r}
       seed(t)
     end
 
@@ -226,7 +225,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       not early_call(m, x, t)
     end
 
-    relation loader(process: symbol, entry: symbol, runs: symbol)
+    relation loader(process: symbol, entry: symbol, runs: runs)
 
     rule loader(p, m, r) do
       spawned(p, s, r)
@@ -246,7 +245,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule report_site(process: p, entry: m, tag: t, site: id) do
       loader(p, m, runs)
       last_send(id, r)
-      func_text(r, runs)
+      runs = {:runs_function, r}
       process_send_var(id: id, func: r, message: msg)
       message_tag(msg, t)
       process_call(func: r, anchor: id, site: id, api_kind: "info", process: proc)
@@ -259,7 +258,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule sent_elsewhere(id, r, m) do
       loader(entry: m, runs: runs)
       last_send(id, r)
-      func_text(r, runs)
+      runs = {:runs_function, r}
       process_call(func: r, anchor: id, site: id, api_kind: "info", process: proc)
       not server_process(proc, {:mod, m})
     end

@@ -18,7 +18,8 @@ defmodule Argus.Schema.Processes do
           {:func, :func_id, "function containing the start"},
           {:process, :symbol, "the process: \"<kind> <id>\""},
           {:kind, :symbol, "spawn, server or agent"},
-          {:runs, :symbol, "the spawned function, the server's callback module, or dynamic"}
+          {:runs, {:value, :runs},
+           "the spawned function, the server's callback module, or dynamic"}
         ],
         doc: """
         A process allocation at start site `id`. Spawns use the resolved entry function; \

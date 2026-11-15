@@ -49,6 +49,12 @@ defmodule Argus.Values do
   the text as the value (`spelled/2`) and `value/3` and `decode/2`
   answer the text again (`spelling/2`).
 
+  What a started process runs (`process_start.runs`) is the third: the
+  ID of the function a spawn enters, a server's callback module, or
+  `"dynamic"`, as text here, and to a rule the value `runs_function(func)`,
+  `runs_module(mod)` or `runs_dynamic()` of the type `runs`. Text that
+  spells a function's ID is the function.
+
   ## Ids and given rows
 
   A program lowered for FlowLog holds a value as a 64-bit id computed
@@ -125,7 +131,7 @@ defmodule Argus.Values do
 
   # The types host code holds as text (see the moduledoc, "A function"
   # and "A module").
-  @spelled [:func_id, :module]
+  @spelled [:func_id, :module, :runs]
 
   @doc "The ids a run computes when nothing says otherwise: no salt, every bit."
   @spec default_ids() :: ids()
@@ -278,9 +284,20 @@ defmodule Argus.Values do
 
       iex> Argus.Values.spelled(:module, "dynamic")
       {:dynamic_module}
+
+      iex> Argus.Values.spelled(:runs, "Demo:loop/1")
+      {:runs_function, "Demo:loop/1"}
+
+      iex> Argus.Values.spelled(:runs, "Demo.Server")
+      {:runs_module, "Demo.Server"}
   """
-  @spec spelled(:func_id | :module, String.t()) :: tuple()
+  @spec spelled(:func_id | :module | :runs, String.t()) :: tuple()
   def spelled(:func_id, id), do: function(id)
+  def spelled(:runs, "dynamic"), do: {:runs_dynamic}
+
+  def spelled(:runs, text) when is_binary(text),
+    do: if(function?(text), do: {:runs_function, text}, else: {:runs_module, text})
+
   def spelled(:module, "dynamic"), do: {:dynamic_module}
   def spelled(:module, "via:" <> registry), do: {:via_registry, registry}
   def spelled(:module, name) when is_binary(name), do: {:mod, name}
@@ -295,14 +312,29 @@ defmodule Argus.Values do
       iex> Argus.Values.spelling(:func_id, {:mfa, "Demo", "run", 1})
       "Demo:run/1"
   """
-  @spec spelling(:func_id | :module, tuple()) :: String.t()
+  @spec spelling(:func_id | :module | :runs, tuple()) :: String.t()
   def spelling(:func_id, value), do: function_id(value)
+  def spelling(:runs, {:runs_dynamic}), do: "dynamic"
+  def spelling(:runs, {:runs_module, mod}) when is_binary(mod), do: mod
+  def spelling(:runs, {:runs_function, id}) when is_binary(id), do: id
+
   def spelling(:module, {:dynamic_module}), do: "dynamic"
 
   def spelling(:module, {:via_registry, registry}) when is_binary(registry),
     do: "via:" <> registry
 
   def spelling(:module, {:mod, name}) when is_binary(name), do: name
+
+  # Whether text is a function's ID, spelled as `function_id/1` spells it.
+  defp function?(text) do
+    case Argus.InstrId.parse_func(text) do
+      {:ok, %{module: mod, func: name, arity: arity}} ->
+        function_id({:mfa, mod, name, arity}) == text
+
+      _other ->
+        false
+    end
+  end
 
   @doc "Whether host code holds the type's values as text (`spelled/2`)."
   @spec spelled?(atom()) :: boolean()

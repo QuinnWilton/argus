@@ -206,6 +206,18 @@ defmodule Argus.ValuesTest do
     # A reader of rows is given the text again.
     assert Values.decode(encoded, declared).asks == facts.asks
 
+    # What a process runs is text in the same way: a function's ID, a
+    # module, or the word.
+    started = %{types: types, columns: %{starts: [site: :symbol, runs: {:value, :runs}]}}
+    starts = %{starts: [["a", "Demo:loop/1"], ["b", "Demo.Server"], ["c", "dynamic"]]}
+    held = Values.encode(starts, started)
+
+    assert [[_, function]] = held.runs__runs_function__given
+    assert [[^function, "Demo", "loop", "1"]] = held.func_id__mfa__given
+    assert [[_, "Demo.Server"]] = held.runs__runs_module__given
+    assert [[_]] = held.runs__runs_dynamic__given
+    assert Values.decode(held, started).starts == starts.starts
+
     # The value itself is accepted where a producer hands one.
     assert Values.encode(%{asks: [["d", {:dynamic_module}]]}, declared).asks ==
              Values.encode(%{asks: [["d", "dynamic"]]}, declared).asks
@@ -291,6 +303,9 @@ defmodule Argus.ValuesTest do
 
   # The relations with a column of the `via` type, and the column.
   @through [raise_source: :via, statem_returns_call: :callee]
+
+  # The relation with a column of the `runs` type, and the column.
+  @started [process_start: :runs]
 
   @sourced [
     :call_arg_var,
@@ -388,7 +403,9 @@ defmodule Argus.ValuesTest do
     assert valued |> Map.keys() |> Enum.sort() ==
              Enum.sort(
                @sourced ++
-                 @placed ++ Keyword.keys(@ended) ++ Keyword.keys(@named) ++ Keyword.keys(@through)
+                 @placed ++
+                 Keyword.keys(@ended) ++
+                 Keyword.keys(@named) ++ Keyword.keys(@through) ++ Keyword.keys(@started)
              )
 
     assert all_valued |> Map.drop(Map.keys(valued)) |> Map.keys() |> Enum.sort() ==
@@ -419,6 +436,9 @@ defmodule Argus.ValuesTest do
         is_map_key(Map.new(@through), relation) ->
           assert held == [{@through[relation], {:value, :via}}]
 
+        is_map_key(Map.new(@started), relation) ->
+          assert held == [{@started[relation], {:value, :runs}}]
+
         true ->
           assert held == [source: {:value, :source}]
           assert MapSet.member?(processes, relation)
@@ -429,7 +449,8 @@ defmodule Argus.ValuesTest do
     for %{name: name, fields: fields} <- Argus.Schema.all(),
         name not in (@sourced ++
                        @placed ++
-                       Keyword.keys(@ended) ++ Keyword.keys(@named) ++ Keyword.keys(@through)) do
+                       Keyword.keys(@ended) ++
+                       Keyword.keys(@named) ++ Keyword.keys(@through) ++ Keyword.keys(@started)) do
       assert for({_, {:value, _}, _doc} = field <- fields, do: field) == [], inspect(name)
     end
 

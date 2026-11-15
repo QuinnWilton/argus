@@ -29,9 +29,8 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   relation runs_elsewhere(func: func_id, callee: func_id)
 
   rule runs_elsewhere(f, g) do
-    process_start(func: f, kind: kind, runs: runs)
+    process_start(func: f, kind: kind, runs: {:runs_function, g})
     kind != "server"
-    function_of_text(runs, g)
     not call_instr(func: f, callee: g)
     not calls_fun(f)
   end
@@ -88,7 +87,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   relation fun_sink(callee: func_id, how: symbol)
 
   rule fun_sink(h, "start") do
-    process_start(func: h, kind: kind, runs: "dynamic")
+    process_start(func: h, kind: kind, runs: {:runs_dynamic})
     kind != "server"
   end
 
@@ -124,7 +123,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   relation hands_funs_off(func: func_id)
 
   rule hands_funs_off(f) do
-    process_start(func: f, kind: kind, runs: "dynamic")
+    process_start(func: f, kind: kind, runs: {:runs_dynamic})
     kind != "server"
   end
 

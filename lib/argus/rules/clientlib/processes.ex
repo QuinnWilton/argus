@@ -28,7 +28,10 @@ defmodule Argus.Rules.Clientlib.Processes do
   # ── Processes ───────────────────────────────────────────────────────
 
   # server_process.
-  rule server_process(p, {:mod, m}), do: process_start(process: p, kind: "server", runs: m)
+  rule server_process(p, m) do
+    process_start(process: p, kind: "server", runs: runs)
+    runs_server(runs, m)
+  end
 
   rule server_process(p, {:mod, m}) do
     supervisor_child(supervisor: s, position: pos, child_mod: m)
@@ -136,9 +139,10 @@ defmodule Argus.Rules.Clientlib.Processes do
     fresh_base(x, b)
   end
 
-  rule server_process(i, {:mod, m}) do
+  rule server_process(i, m) do
     instance(i, b)
-    process_start(process: b, kind: "server", runs: m)
+    process_start(process: b, kind: "server", runs: runs)
+    runs_server(runs, m)
   end
 
   # supervised_process: a child is named here alone.
@@ -1043,8 +1047,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   rule self_pid(f, p) do
     instance(p, b)
-    process_start(process: b, kind: "spawn", runs: runs)
-    function_of_text(runs, f)
+    process_start(process: b, kind: "spawn", runs: {:runs_function, f})
   end
 
   rule self_pid(g, p) do

@@ -84,11 +84,11 @@ defmodule Argus.Rules.Analyses.Ets do
           {"system_replace_state", 2}
         ]
 
-  rule process_root(root: g, process: "spawn " <> runs, mod: m, kind: "spawn") do
-    process_start(kind: kind, runs: runs)
+  rule process_root(root: g, process: "spawn " <> text, mod: m, kind: "spawn") do
+    process_start(kind: kind, runs: {:runs_function, g})
     kind != "server"
     function_def(func: g, mod: m)
-    func_text(g, runs)
+    func_text(g, text)
     not own_start(g, m)
   end
 
@@ -124,7 +124,7 @@ defmodule Argus.Rules.Analyses.Ets do
     kind != "server"
     start_function(s, m)
     function_def(func: g, mod: m)
-    func_text(g, runs)
+    runs = {:runs_function, g}
     return_var(s, {:term, id})
   end
 
@@ -133,7 +133,7 @@ defmodule Argus.Rules.Analyses.Ets do
     kind != "server"
     start_function(s, m)
     function_def(func: g, mod: m)
-    func_text(g, runs)
+    runs = {:runs_function, g}
     return_var(s, {:process, p})
   end
 
@@ -142,7 +142,7 @@ defmodule Argus.Rules.Analyses.Ets do
     kind != "server"
     start_function(s, m)
     function_def(func: g, mod: m)
-    func_text(g, runs)
+    runs = {:runs_function, g}
     not process_start(func: s, kind: "server")
   end
 
@@ -152,7 +152,7 @@ defmodule Argus.Rules.Analyses.Ets do
     behaves_as(m, ":supervisor_bridge")
     callback_function(m, "init", s)
     function_def(func: g, mod: m)
-    func_text(g, runs)
+    runs = {:runs_function, g}
   end
 
   relation start_function(func: func_id, mod: symbol)
@@ -168,9 +168,8 @@ defmodule Argus.Rules.Analyses.Ets do
   rule known_root(c), do: process_entry(func: c)
 
   rule known_root(g) do
-    process_start(kind: kind, runs: runs)
+    process_start(kind: kind, runs: {:runs_function, g})
     kind != "server"
-    function_of_text(runs, g)
   end
 
   rule known_root(g) do
@@ -919,7 +918,8 @@ defmodule Argus.Rules.Analyses.Ets do
   relation linked_by(q: symbol, starter: symbol)
 
   rule linked_by("spawn " <> g, r) do
-    process_start(id: id, func: s, kind: "spawn", runs: g)
+    process_start(id: id, func: s, kind: "spawn", runs: runs)
+    runs_text(runs, g)
     spawn_call(id: id, caller: s, variant: "spawn_link")
     owner_reaches(process: r, func: s)
   end

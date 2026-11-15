@@ -1036,8 +1036,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     not process_entry(func: f)
     not library_written(f)
     not child_start(f)
-    function_of_text(text, f)
-    not process_start(runs: text)
+    not process_start(runs: {:runs_function, f})
   end
 
   @doc """

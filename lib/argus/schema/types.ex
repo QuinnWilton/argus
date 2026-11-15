@@ -42,6 +42,20 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :runs,
+        doc: """
+        What a started process runs: the function a spawn enters, the callback module a
+        server or an agent is started with, or neither, where the start names none. Host
+        code holds it as the text an extractor writes: the function's ID, the module's
+        name, or `"dynamic"`.
+        """,
+        constructors: [
+          %{name: :runs_function, fields: [func: {:value, :func_id}]},
+          %{name: :runs_module, fields: [mod: :symbol]},
+          %{name: :runs_dynamic, fields: []}
+        ]
+      },
+      %{
         name: :source,
         doc: """
         Where a value comes from, as seen inside one function: its own parameter, the

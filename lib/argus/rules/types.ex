@@ -28,6 +28,12 @@ defmodule Argus.Rules.Types do
   # (`"Demo.Server"`, `"via:Demo.Registry"`, `"dynamic"`).
   type module :: mod(name: symbol) | via_registry(registry: symbol) | dynamic_module()
 
+  # What a started process runs: the function a spawn enters, the callback module a
+  # server or an agent is started with, or neither, where the start names none. Host
+  # code holds it as the text an extractor writes: the function's ID, the module's
+  # name, or `"dynamic"`.
+  type runs :: runs_function(func: func_id) | runs_module(mod: symbol) | runs_dynamic()
+
   # Where a value comes from, as seen inside one function: its own parameter, the
   # result of a call it makes, the reply to a call it sends, a field it loads, a
   # term it builds, a process or a table it allocates, a name or a literal it

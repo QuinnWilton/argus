@@ -46,14 +46,46 @@ defmodule Argus.Rules.Clientlib.Functions do
   end
 
   @doc """
-  The text of a function the program defines, for a rule that holds only a text
-  and asks whether it spells one: `not function_text_defined(text)` holds of
-  `"dynamic"` and of a function the program only calls.
+  The module a started server runs, as a call's target names one: the callback
+  module the start names, or none where it names none. A start that runs a
+  function (a spawn) has no row.
   """
-  relation function_text_defined(text: symbol)
+  relation runs_server(runs: runs, server: module), inline: true
 
-  rule function_text_defined(text) do
-    function_def(func: f)
-    func_text(f, text)
+  rule runs_server(runs, server) do
+    runs = {:runs_module, name}
+    server = {:mod, name}
   end
+
+  rule runs_server(runs, server) do
+    runs = {:runs_dynamic}
+    server = {:dynamic_module}
+  end
+
+  @doc """
+  The text what a process runs is spelled as where a column holds text: the
+  function's ID, the module's name, or `dynamic` (`Argus.Values`, "A module").
+  """
+  relation runs_text(runs: runs, text: symbol), inline: true
+
+  rule runs_text(runs, text) do
+    runs = {:runs_function, func}
+    func_text(func, text)
+  end
+
+  rule runs_text(runs, text), do: runs = {:runs_module, text}
+
+  rule runs_text(runs, text) do
+    runs = {:runs_dynamic}
+    text = "dynamic"
+  end
+
+  @doc """
+  What a started process runs is a function the program defines:
+  `not runs_defined(runs)` holds of a start that names none, of a module, and
+  of a function the program only calls.
+  """
+  relation runs_defined(runs: runs)
+
+  rule runs_defined({:runs_function, f}), do: function_def(func: f)
 end

@@ -305,7 +305,7 @@ defmodule Argus.Rules.Analyses.Startup do
     awaits_task(f, id, runs)
     not start_acked(id, f)
     reaches_sync_dependency(g, callee)
-    func_text(g, runs)
+    runs = {:runs_function, g}
   end
 
   @doc """

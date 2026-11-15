@@ -20,7 +20,7 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   `func` waits on the task started at `start`, which runs `runs`: an await, yield or
   await_many it makes is handed that task (see runs_elsewhere.dl).
   """
-  relation awaits_task(func: func_id, start: instr_id, runs: symbol)
+  relation awaits_task(func: func_id, start: instr_id, runs: runs)
 
   rule awaits_task(f, start, g) do
     task_handled(func: f, operation: op, process: p)
@@ -65,11 +65,8 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
 
   rule holding_edge(f, g), do: own_stack_edge(f, g)
   # The task's function is the reader's: a walk reads this edge from a function it
-  # has reached, and `runs` spells that function or is "dynamic".
-  rule holding_edge(f, g) do
-    awaits_task(func: f, runs: runs)
-    func_text(g, runs)
-  end
+  # has reached, and `runs` is that function or none.
+  rule holding_edge(f, g), do: awaits_task(func: f, runs: {:runs_function, g})
 
   @doc "`holding_edge` inside one module: what holds a function up until it returns."
   relation same_module_holding_edge(func: func_id, callee: func_id), inline: true

@@ -443,6 +443,12 @@ defmodule Argus.FlowLog.Values do
               List.to_tuple([String.to_atom(constructor.name) | fields])
             )
 
+          type == "runs" ->
+            Argus.Values.spelling(
+              :runs,
+              List.to_tuple([String.to_atom(constructor.name) | fields])
+            )
+
           true ->
             List.to_tuple([String.to_atom(constructor.name) | fields])
         end

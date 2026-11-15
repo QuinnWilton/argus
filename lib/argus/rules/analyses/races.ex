@@ -1196,7 +1196,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule writes_after_start(g) do
     runs.spawned(runs: runs)
     writer_walk.reaches(r, g)
-    func_text(r, runs)
+    runs = {:runs_function, r}
   end
 
   @doc """
