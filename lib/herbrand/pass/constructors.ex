@@ -1011,11 +1011,15 @@ defmodule Herbrand.Pass.Constructors do
         others =
           for %{name: other, fields: fields} <- Schema.constructors(schema, type),
               String.downcase(other) != String.downcase(name) do
-            # Of the term's own union, where it says which.
+            # Of the term's own union, which it says where another
+            # union has a constructor of its name: the term's own name
+            # may be one union's alone (`wrap`) and this one two's.
+            said = if match?([_, _ | _], Schema.declaring(schema, other)), do: type
+
             {%IR.Construct{
                constructor: other,
                args: Enum.map(fields, fn _ -> %IR.Wildcard{} end),
-               type: term.type
+               type: said
              }, nil}
           end
 

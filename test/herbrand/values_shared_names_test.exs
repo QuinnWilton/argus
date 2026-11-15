@@ -30,6 +30,8 @@ defmodule Herbrand.ValuesSharedNamesTest do
     type place :: at(x: number, y: number) | home() | nowhere()
     type pin :: at(site: symbol) | dropped()
     type trip :: leg(from: where, to: pin) | stay(at: place)
+    type hop :: jump(by: number) | at(site: symbol)
+    type trek :: over(hop: hop) | rest()
 
     relation seen(tag: number, where: where), mode: :mutable
     input seen
@@ -37,6 +39,8 @@ defmodule Herbrand.ValuesSharedNamesTest do
     input placed
     relation site(tag: number, s: symbol), mode: :mutable
     input site
+    relation trek(tag: number, trek: trek), mode: :mutable
+    input trek
 
     # An atom's argument, as a pattern and as a constant.
     relation sited(tag: number, s: symbol)
@@ -144,6 +148,17 @@ defmodule Herbrand.ValuesSharedNamesTest do
       w = as({:at, s}, where)
     end
 
+    # Held apart from a term whose own name one union declares, inside
+    # another: the values it is none of are spelled with the union's
+    # other constructors, and one of those is `at`.
+    relation unjumped(tag: number)
+
+    rule unjumped(t) do
+      trek(t, k)
+      k != {:over, {:jump, _}}
+    end
+
+    output unjumped
     output sited
     output spot
     output lost
@@ -166,7 +181,8 @@ defmodule Herbrand.ValuesSharedNamesTest do
   @inputs %{
     "seen" => [[1, {:at, "a"}], [2, {:nowhere}], [3, {:at, "c"}]],
     "placed" => [[1, {:at, 0, 5}], [2, {:nowhere}], [3, {:home}], [4, {:at, 7, 7}]],
-    "site" => [[1, "a"], [3, "z"]]
+    "site" => [[1, "a"], [3, "z"]],
+    "trek" => [[1, {:over, {:jump, 2}}], [2, {:over, {:at, "a"}}], [3, {:rest}]]
   }
 
   @rows %{
@@ -190,7 +206,8 @@ defmodule Herbrand.ValuesSharedNamesTest do
     "tally" => [["place", 1], ["where", 1]],
     "inlined" => [[1], [3]],
     "either" => [[2, "place"], [2, "where"]],
-    "said" => [[1], [3]]
+    "said" => [[1], [3]],
+    "unjumped" => [[2], [3]]
   }
 
   defp sorted({:ok, rows}), do: Map.new(rows, fn {name, rows} -> {name, Enum.sort(rows)} end)
