@@ -27,7 +27,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   A one_for_one sibling registers during startup. If the registration holder restarts
   alone, it loses the registration and the surviving sibling does not register again.
   """
-  relation lost_registration(supervisor: symbol, caller: symbol, keeper: symbol)
+  relation lost_registration(supervisor: module_name, caller: module_name, keeper: module_name)
 
   rule lost_registration(sup, caller, keeper) do
     restarted_apart(sup, caller, keeper)
@@ -41,7 +41,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   sup is a one_for_one supervisor and the two modules sit in different
   branches of it, so the restart of one leaves the other running.
   """
-  relation restarted_apart(supervisor: symbol, a: symbol, b: symbol)
+  relation restarted_apart(supervisor: module_name, a: module_name, b: module_name)
 
   rule restarted_apart(sup, a, b) do
     supervisor(sup, "one_for_one")
@@ -56,7 +56,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   excluded. Restarting either side alone can lose the relationship or leave an old
   registration.
   """
-  relation registers_with(caller: symbol, keeper: symbol), inline: true
+  relation registers_with(caller: symbol, keeper: module_name), inline: true
 
   rule registers_with(caller, keeper), do: holds_in(a: caller, b: keeper)
 
@@ -64,14 +64,14 @@ defmodule Argus.Rules.Analyses.Coupling do
   The caller makes every request the keeper's restart loses again when
   it learns of the restart: the protocol the finding's help recommends.
   """
-  relation recovers_registrations(caller: symbol, keeper: symbol)
+  relation recovers_registrations(caller: symbol, keeper: module_name)
 
   rule recovers_registrations(a, b) do
     registers_with(a, b)
     not unrecovered_request(a, b)
   end
 
-  relation unrecovered_request(caller: symbol, keeper: symbol)
+  relation unrecovered_request(caller: symbol, keeper: module_name)
 
   rule unrecovered_request(a, b) do
     holds_in(a: a, b: b, func: g)
@@ -84,7 +84,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   :DOWN of a monitor on the keeper's process, or the call or cast the
   keeper's start code makes to the caller.
   """
-  relation remakes_on_restart(caller: symbol, keeper: symbol, func: func_id)
+  relation remakes_on_restart(caller: module_name, keeper: module_name, func: func_id)
 
   rule remakes_on_restart(a, b, g) do
     holds_in(a: a, b: b, func: g)
@@ -108,7 +108,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   @doc "A function of the caller's process monitors the keeper's process."
-  relation monitors_keeper(caller: symbol, keeper: symbol)
+  relation monitors_keeper(caller: symbol, keeper: module_name)
 
   rule monitors_keeper(a, b) do
     registers_with(a, b)
@@ -149,7 +149,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   All resolved calls from `from` to `to` use privately started instances
   (private_module_dependency). Restarting the supervisor's instance does not affect them.
   """
-  relation only_own_instances(from: symbol, to: module)
+  relation only_own_instances(from: module_name, to: module)
 
   rule only_own_instances(from, to), do: private_module_dependency(from, to)
 
@@ -166,7 +166,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   Links from `from` to `to`: explicit links, supervisor-child links, or dynamic PID
   links resolved by points-to analysis.
   """
-  relation links_to(from: symbol, to: module)
+  relation links_to(from: module_name, to: module)
 
   rule links_to(from, to) do
     process_link(from, spelled)
@@ -193,7 +193,13 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   rule once_path.seed(g, g), do: holds_in(func: g)
 
-  relation step_site(caller: symbol, keeper: symbol, site: instr_id, how: symbol, store: symbol)
+  relation step_site(
+             caller: module_name,
+             keeper: module_name,
+             site: instr_id,
+             how: symbol,
+             store: symbol
+           )
 
   rule step_site(caller: caller, keeper: keeper, site: site, how: how, store: store) do
     lost_registration(caller: caller, keeper: keeper)
@@ -230,8 +236,14 @@ defmodule Argus.Rules.Analyses.Coupling do
     async_request_at(func: func, site: {:at, site}, mod: mod, tag: tag)
   end
 
-  relation holds_site(caller: symbol, keeper: symbol, site: symbol, how: symbol, store: symbol),
-    prefer: [by: [:caller, :keeper, :how]]
+  relation holds_site(
+             caller: module_name,
+             keeper: module_name,
+             site: symbol,
+             how: symbol,
+             store: symbol
+           ),
+           prefer: [by: [:caller, :keeper, :how]]
 
   rule holds_site(caller: caller, keeper: keeper, site: site, how: how, store: store) do
     step_site(caller: caller, keeper: keeper, site: site, how: how, store: store)
@@ -264,7 +276,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   is at most 0.3. Doubted findings have lower severity; `permille` retains confidence.
   Restart-isolation rows are always resolved.
   """
-  relation dependency_resolved(from: symbol, to: module)
+  relation dependency_resolved(from: module_name, to: module)
 
   rule dependency_resolved(f, t), do: module_sync_dependency(from_mod: f, to_mod: t)
 
@@ -274,7 +286,7 @@ defmodule Argus.Rules.Analyses.Coupling do
     {:mod, f} != t
   end
 
-  relation dependency_doubted(from: symbol, to: symbol, permille: number)
+  relation dependency_doubted(from: module_name, to: module_name, permille: number)
 
   rule dependency_doubted(f, t, p) do
     stateful_module_dependency(from_mod: f, to_mod: {:mod, t})
@@ -283,7 +295,7 @@ defmodule Argus.Rules.Analyses.Coupling do
     p <= 300
   end
 
-  relation dependency_basis(from: symbol, to: module, basis: symbol, permille: number),
+  relation dependency_basis(from: module_name, to: module, basis: symbol, permille: number),
     prefer: [by: [:from, :to]]
 
   rule dependency_basis(from: f, to: t, basis: "resolved", permille: 0) do
@@ -299,8 +311,8 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   relation sibling_dependency(
-             supervisor: symbol,
-             caller: symbol,
+             supervisor: module_name,
+             caller: module_name,
              callee: symbol,
              reason: symbol,
              detail: symbol,
@@ -334,7 +346,7 @@ defmodule Argus.Rules.Analyses.Coupling do
     keeping_basis(how, basis)
   end
 
-  relation chosen_keeping(caller: symbol, keeper: symbol, how: symbol)
+  relation chosen_keeping(caller: module_name, keeper: module_name, how: symbol)
 
   rule chosen_keeping(caller, keeper, how) do
     holds_site(caller: caller, keeper: keeper, how: how)
@@ -346,7 +358,7 @@ defmodule Argus.Rules.Analyses.Coupling do
     not shown_keeping(caller, keeper)
   end
 
-  relation shown_keeping(caller: symbol, keeper: symbol)
+  relation shown_keeping(caller: module_name, keeper: module_name)
 
   rule shown_keeping(caller, keeper) do
     holds_site(caller: caller, keeper: keeper, how: how)
@@ -374,8 +386,8 @@ defmodule Argus.Rules.Analyses.Coupling do
   """
   relation dependency_on_unrestarted_sibling(
              supervisor: symbol,
-             child: symbol,
-             sibling: symbol,
+             child: module_name,
+             sibling: module_name,
              restart: symbol,
              witness: func_id
            )
@@ -432,7 +444,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   A child whose restart policy may leave it stopped. Unresolved start_child targets do
   not identify a sibling.
   """
-  relation may_stay_down(supervisor: symbol, sibling: symbol, restart: symbol)
+  relation may_stay_down(supervisor: symbol, sibling: module_name, restart: symbol)
 
   rule may_stay_down(sup, sibling, restart) do
     restart_policy(sup, sibling, restart)
@@ -481,7 +493,12 @@ defmodule Argus.Rules.Analyses.Coupling do
   Init caches a sibling's pid and handlers reuse it. Under one_for_one, the sibling can
   restart alone, leaving calls to the cached pid failing and sends undelivered.
   """
-  relation cached_sibling_pid(supervisor: symbol, mod: symbol, name: symbol, init: func_id)
+  relation cached_sibling_pid(
+             supervisor: module_name,
+             mod: module_name,
+             name: symbol,
+             init: func_id
+           )
 
   rule cached_sibling_pid(supervisor: sup, mod: mod, name: name, init: init) do
     caches_pid(mod, init, name)
@@ -493,7 +510,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   mod's init/1 looks up the process registered under a literal `name`
   (whereis).
   """
-  relation caches_pid(mod: symbol, init: func_id, name: symbol)
+  relation caches_pid(mod: module_name, init: func_id, name: symbol)
 
   rule caches_pid(mod, init, name) do
     init_function(mod, init)
@@ -504,7 +521,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   `mod` and the process identified by `name` are one_for_one siblings. The named
   sibling can restart independently of mod.
   """
-  relation sibling_restarts_alone(supervisor: symbol, mod: symbol, name: symbol)
+  relation sibling_restarts_alone(supervisor: module_name, mod: module_name, name: symbol)
 
   rule sibling_restarts_alone(sup, mod, name) do
     supervisor_child(supervisor: sup, child_mod: mod)
@@ -513,7 +530,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   @doc "`name` is a child of sup's module or registered name."
-  relation child_named(supervisor: symbol, name: symbol), inline: true
+  relation child_named(supervisor: module_name, name: symbol), inline: true
 
   rule child_named(sup, name), do: supervisor_child(supervisor: sup, child_mod: name)
   rule child_named(sup, name), do: supervisor_child_name(supervisor: sup, name: name)
@@ -525,7 +542,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   points-to but is looked up at each call, and is no evidence. If the name has no known
   process, an unresolved pid call serves as the fallback.
   """
-  relation handler_calls_cached_pid(mod: symbol, name: symbol)
+  relation handler_calls_cached_pid(mod: module_name, name: symbol)
 
   rule handler_calls_cached_pid(mod, name) do
     handler_function(mod, handler)
@@ -535,7 +552,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   @doc "init/1 of `mod` keeps what its lookup of `name` answered under `field`."
-  relation cached_field(mod: symbol, name: symbol, field: symbol)
+  relation cached_field(mod: module_name, name: symbol, field: symbol)
 
   rule cached_field(mod, name, field) do
     caches_pid(mod, init, name)
@@ -547,7 +564,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   init cached `name`'s pid under: in the handler, or in the helper it hands the load.
   """
   relation targets_cached_field(
-             mod: symbol,
+             mod: module_name,
              handler: func_id,
              anchor: instr_id,
              site: instr_id,
@@ -611,10 +628,10 @@ defmodule Argus.Rules.Analyses.Coupling do
   Restarting the later child leaves those processes alive and starts duplicates.
   """
   relation orphaned_children(
-             supervisor: symbol,
-             owner: symbol,
+             supervisor: module_name,
+             owner: module_name,
              owner_pos: number,
-             holder: symbol,
+             holder: module_name,
              holder_pos: number,
              start: instr_id,
              basis: symbol
@@ -650,7 +667,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   children after it, not the ones before (shutdown's
   restarts_later_siblings also holds of one_for_all).
   """
-  relation restarts_only_later_children(supervisor: symbol), inline: true
+  relation restarts_only_later_children(supervisor: module_name), inline: true
 
   rule restarts_only_later_children(sup), do: supervisor(sup, "rest_for_one")
 
@@ -658,7 +675,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   `mod` runs in the branch of sup's child at `pos`: the child or any
   module below it.
   """
-  relation runs_in_child(supervisor: symbol, pos: number, mod: symbol)
+  relation runs_in_child(supervisor: module_name, pos: number, mod: module_name)
 
   rule runs_in_child(sup, pos, mod) do
     supervisor_child(supervisor: sup, position: pos, child_mod: branch)
@@ -669,7 +686,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   A function of `owner` starts a process under a supervisor at `start`:
   a start_child, a Task.Supervisor async or async_nolink.
   """
-  relation starts_child(owner: symbol, start: instr_id)
+  relation starts_child(owner: module_name, start: instr_id)
 
   rule starts_child(owner, start) do
     function_def(func: func, mod: owner)
@@ -706,7 +723,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   """
   relation starts_under_earlier_child(
              start: instr_id,
-             supervisor: symbol,
+             supervisor: module_name,
              owner_pos: number,
              holder_pos: number,
              basis: symbol
@@ -740,7 +757,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   @doc "sup's child at `pos` is `mod`."
-  relation child_at(supervisor: symbol, pos: number, mod: symbol), inline: true
+  relation child_at(supervisor: module_name, pos: number, mod: module_name), inline: true
 
   rule child_at(sup, pos, mod) do
     supervisor_child(supervisor: sup, position: pos, child_mod: mod)
@@ -751,9 +768,9 @@ defmodule Argus.Rules.Analyses.Coupling do
   `owner_pos`.
   """
   relation earlier_sibling_of_kind(
-             supervisor: symbol,
+             supervisor: module_name,
              pos: number,
-             api: symbol,
+             api: module_name,
              owner_pos: number
            )
 
@@ -765,9 +782,9 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   @doc "... and is the only such child before `owner_pos`."
   relation sole_earlier_sibling_of_kind(
-             supervisor: symbol,
+             supervisor: module_name,
              pos: number,
-             api: symbol,
+             api: module_name,
              owner_pos: number
            )
 
@@ -777,9 +794,9 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   relation other_earlier_sibling_of_kind(
-             supervisor: symbol,
+             supervisor: module_name,
              pos: number,
-             api: symbol,
+             api: module_name,
              owner_pos: number
            )
 
@@ -790,9 +807,9 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   relation rest_for_one_orphaned_children(
-             supervisor: symbol,
-             owner: symbol,
-             holder: symbol,
+             supervisor: module_name,
+             owner: module_name,
+             holder: module_name,
              owner_pos: number,
              holder_pos: number,
              site: instr_id,
@@ -840,9 +857,9 @@ defmodule Argus.Rules.Analyses.Coupling do
   restarts it from a DOWN handler.
   """
   relation two_restart_authorities(
-             mod: symbol,
+             mod: module_name,
              supervisor: symbol,
-             child: symbol,
+             child: module_name,
              via: func_id,
              handler: func_id
            )
@@ -863,7 +880,12 @@ defmodule Argus.Rules.Analyses.Coupling do
   `via` reaches both a named child start under sup and a monitor of a supervised child.
   Exclude task children and unresolved children.
   """
-  relation starts_and_monitors(mod: symbol, supervisor: symbol, child: symbol, via: func_id)
+  relation starts_and_monitors(
+             mod: module_name,
+             supervisor: symbol,
+             child: module_name,
+             via: func_id
+           )
 
   rule starts_and_monitors(mod: mod, supervisor: sup, child: child, via: via) do
     function_def(func: via, mod: mod)
@@ -931,7 +953,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   @doc "A function of mod that handles a :DOWN message (matches_down)."
-  relation down_handler(mod: symbol, handler: func_id)
+  relation down_handler(mod: module_name, handler: func_id)
 
   rule down_handler(mod, handler) do
     function_def(func: handler, mod: mod)
@@ -942,7 +964,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   The handler starts `child` under sup with a non-temporary restart policy, so the
   supervisor also restarts it.
   """
-  relation starts_supervised_again(handler: func_id, supervisor: symbol, child: symbol)
+  relation starts_supervised_again(handler: func_id, supervisor: symbol, child: module_name)
 
   rule starts_supervised_again(handler, sup, child) do
     module_reach.reaches(handler, start)
@@ -952,9 +974,9 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   relation dual_restart_authority(
-             mod: symbol,
+             mod: module_name,
              supervisor: symbol,
-             child: symbol,
+             child: module_name,
              via: func_id,
              start_site: where,
              monitor_site: instr_id,
@@ -981,7 +1003,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   The start_child call `via` reaches for this child, and the monitor it
   reaches; empty when the function is known but not the instruction.
   """
-  relation start_site_of(via: func_id, supervisor: symbol, child: symbol, site: where)
+  relation start_site_of(via: func_id, supervisor: symbol, child: module_name, site: where)
 
   rule start_site_of(via: via, supervisor: sup, child: child, site: {:at, id}) do
     starts_and_monitors(supervisor: sup, child: child, via: via)
@@ -995,7 +1017,7 @@ defmodule Argus.Rules.Analyses.Coupling do
     not start_site_of_known(via, sup, child)
   end
 
-  relation start_site_of_known(via: func_id, supervisor: symbol, child: symbol)
+  relation start_site_of_known(via: func_id, supervisor: symbol, child: module_name)
 
   rule start_site_of_known(via, sup, child) do
     starts_and_monitors(supervisor: sup, child: child, via: via)

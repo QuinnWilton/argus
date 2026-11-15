@@ -68,7 +68,7 @@ defmodule Argus.Rules.Analyses.Ets do
          | behaviour(mod: symbol)
          | app(mod: symbol)
 
-  relation process_root(root: func_id, process: root, mod: symbol, kind: symbol)
+  relation process_root(root: func_id, process: root, mod: module_name, kind: symbol)
 
   rule process_root(root: c, process: {:server, m}, mod: m, kind: "server") do
     process_entry(m, c)
@@ -125,7 +125,7 @@ defmodule Argus.Rules.Analyses.Ets do
   separate server. Excludes sidecar keepers. Includes a supervisor_bridge subsystem
   started on the module's own code, linked and stopped by the bridge.
   """
-  relation own_start(root: func_id, mod: symbol)
+  relation own_start(root: func_id, mod: module_name)
 
   rule own_start(g, m) do
     process_start(id: id, func: s, kind: kind, runs: runs)
@@ -163,7 +163,7 @@ defmodule Argus.Rules.Analyses.Ets do
     runs = {:runs_function, g}
   end
 
-  relation start_function(func: func_id, mod: symbol)
+  relation start_function(func: func_id, mod: module_name)
 
   rule start_function(s, m) do
     function_def(func: s, mod: m, name: n)
@@ -195,7 +195,7 @@ defmodule Argus.Rules.Analyses.Ets do
   end
 
   @doc "The process `proc` (of module `mod`) runs `func` on its own stack."
-  relation owner_reaches(process: root, mod: symbol, func: func_id)
+  relation owner_reaches(process: root, mod: module_name, func: func_id)
 
   rule owner_reaches(p, m, t) do
     process_root(root: c, process: p, mod: m)
@@ -206,7 +206,7 @@ defmodule Argus.Rules.Analyses.Ets do
   Process proc may own the table allocated at site: some path on its stack creates it.
   failure.dl's always_holds_table requires every path.
   """
-  relation may_hold_table(name: symbol, process: root, mod: symbol, site: instr_id)
+  relation may_hold_table(name: symbol, process: root, mod: module_name, site: instr_id)
 
   rule may_hold_table(name: name, process: p, mod: mod, site: id) do
     ets_new(id, func, name)
@@ -266,7 +266,7 @@ defmodule Argus.Rules.Analyses.Ets do
   relation table_dies_with_owner(
              table: symbol,
              owner: root,
-             owner_mod: symbol,
+             owner_mod: module_name,
              create: instr_id
            )
 
@@ -291,7 +291,7 @@ defmodule Argus.Rules.Analyses.Ets do
   keepers, whose lifetime is independent of the module's supervision. A start function
   spawning its own implementation is a server root.
   """
-  relation module_process(owner: root, mod: symbol)
+  relation module_process(owner: root, mod: module_name)
 
   rule module_process(p, mod) do
     process_root(process: p, mod: mod, kind: kind)
@@ -326,7 +326,7 @@ defmodule Argus.Rules.Analyses.Ets do
     application_root(mod)
   end
 
-  relation ets_unprotected_owner(name: symbol, mod: symbol, site: instr_id)
+  relation ets_unprotected_owner(name: symbol, mod: module_name, site: instr_id)
   output ets_unprotected_owner
 
   rule ets_unprotected_owner(name, mod, site) do
@@ -365,8 +365,8 @@ defmodule Argus.Rules.Analyses.Ets do
   """
   relation ordered_set_written_by_two_modules(
              table: symbol,
-             first: symbol,
-             second: symbol,
+             first: module_name,
+             second: module_name,
              create: instr_id
            )
 
@@ -385,7 +385,7 @@ defmodule Argus.Rules.Analyses.Ets do
   Two modules, `first` before `second`, read the table made at `create`
   (each pair once).
   """
-  relation read_by_two_modules(create: instr_id, first: symbol, second: symbol)
+  relation read_by_two_modules(create: instr_id, first: module_name, second: module_name)
 
   rule read_by_two_modules(create, m1, m2) do
     reads_in_module(create, m1)
@@ -397,7 +397,7 @@ defmodule Argus.Rules.Analyses.Ets do
   Two modules, `first` before `second`, write the table made at `create`
   (each pair once).
   """
-  relation written_by_two_modules(create: instr_id, first: symbol, second: symbol)
+  relation written_by_two_modules(create: instr_id, first: module_name, second: module_name)
 
   rule written_by_two_modules(create, m1, m2) do
     writes_in_module(create, m1)
@@ -406,7 +406,7 @@ defmodule Argus.Rules.Analyses.Ets do
   end
 
   @doc "Code of `mod` reads the table made at `create`."
-  relation reads_in_module(create: instr_id, mod: symbol)
+  relation reads_in_module(create: instr_id, mod: module_name)
 
   rule reads_in_module(create, mod) do
     ets_operation(id: id, func: func, kind: "read")
@@ -415,7 +415,7 @@ defmodule Argus.Rules.Analyses.Ets do
   end
 
   @doc "Code of `mod` writes the table made at `create`."
-  relation writes_in_module(create: instr_id, mod: symbol)
+  relation writes_in_module(create: instr_id, mod: module_name)
 
   rule writes_in_module(create, mod) do
     ets_operation(id: id, func: func, kind: "write")
@@ -461,14 +461,14 @@ defmodule Argus.Rules.Analyses.Ets do
   rule ordered_set(create), do: ets_option(create, "type", "ordered_set")
 
   @doc "The module that makes the table at `create`."
-  relation made_in(create: instr_id, mod: symbol)
+  relation made_in(create: instr_id, mod: module_name)
 
   rule made_in(create, mod) do
     ets_new(id: create, func: func)
     function_def(func: func, mod: mod)
   end
 
-  relation ets_missing_read_concurrency(name: symbol, mod: symbol, site: instr_id)
+  relation ets_missing_read_concurrency(name: symbol, mod: module_name, site: instr_id)
   output ets_missing_read_concurrency
 
   rule ets_missing_read_concurrency(name, mod, site) do
@@ -476,7 +476,7 @@ defmodule Argus.Rules.Analyses.Ets do
     made_in(site, mod)
   end
 
-  relation ets_missing_write_concurrency(name: symbol, mod: symbol, site: instr_id)
+  relation ets_missing_write_concurrency(name: symbol, mod: module_name, site: instr_id)
   output ets_missing_write_concurrency
 
   rule ets_missing_write_concurrency(name, mod, site) do
@@ -485,7 +485,13 @@ defmodule Argus.Rules.Analyses.Ets do
   end
 
   @doc "site is the :ets.new/2 instruction that chose ordered_set."
-  relation ets_ordered_set_contention(name: symbol, mod1: symbol, mod2: symbol, site: instr_id)
+  relation ets_ordered_set_contention(
+             name: symbol,
+             mod1: module_name,
+             mod2: module_name,
+             site: instr_id
+           )
+
   output ets_ordered_set_contention
 
   rule ets_ordered_set_contention(name: name, mod1: mod1, mod2: mod2, site: site) do
@@ -498,7 +504,7 @@ defmodule Argus.Rules.Analyses.Ets do
   A server creates an unnamed table. Restarting creates a new table, leaving retained
   references stale. `create` anchors the finding at :ets.new/2.
   """
-  relation unnamed_table_in_server(table: symbol, owner_mod: symbol, create: instr_id)
+  relation unnamed_table_in_server(table: symbol, owner_mod: module_name, create: instr_id)
 
   rule unnamed_table_in_server(table, owner_mod, create) do
     may_hold_table(name: table, process: owner, mod: owner_mod, site: create)
@@ -514,7 +520,7 @@ defmodule Argus.Rules.Analyses.Ets do
     process_module(mod)
   end
 
-  relation ets_unnamed_in_process(name: symbol, mod: symbol, site: instr_id)
+  relation ets_unnamed_in_process(name: symbol, mod: module_name, site: instr_id)
   output ets_unnamed_in_process
 
   rule ets_unnamed_in_process(name, mod, site), do: unnamed_table_in_server(name, mod, site)
@@ -599,7 +605,7 @@ defmodule Argus.Rules.Analyses.Ets do
   rule bag_table(t), do: ets_option(t, "type", "bag")
   rule bag_table(t), do: ets_option(t, "type", "duplicate_bag")
 
-  relation ets_write_only_table(name: symbol, mod: symbol, site: instr_id)
+  relation ets_write_only_table(name: symbol, mod: module_name, site: instr_id)
   output ets_write_only_table
 
   rule ets_write_only_table(name, mod, site) do
@@ -625,7 +631,7 @@ defmodule Argus.Rules.Analyses.Ets do
              read: instr_id,
              create: instr_id,
              owner: root,
-             owner_mod: symbol
+             owner_mod: module_name
            )
 
   rule read_while_owner_restarts(
@@ -657,7 +663,7 @@ defmodule Argus.Rules.Analyses.Ets do
              reader: func_id,
              create: instr_id,
              owner: root,
-             owner_mod: symbol
+             owner_mod: module_name
            )
 
   # Use may_hold_table to identify the owning process, including named tables allocated
@@ -700,7 +706,7 @@ defmodule Argus.Rules.Analyses.Ets do
 
   relation ets_read_outside_owner(
              name: symbol,
-             owner: symbol,
+             owner: module_name,
              reader: func_id,
              site: instr_id,
              created: instr_id
@@ -836,7 +842,7 @@ defmodule Argus.Rules.Analyses.Ets do
   count even when an internal process also reaches the reader; unassigned readers are
   treated as external.
   """
-  relation reader_outlives(reader: func_id, process: root, owner: symbol)
+  relation reader_outlives(reader: func_id, process: root, owner: module_name)
 
   rule reader_outlives(reader, p, owner) do
     read_owner(p, owner, reader)
@@ -858,7 +864,7 @@ defmodule Argus.Rules.Analyses.Ets do
     not runs_somewhere(reader)
   end
 
-  relation read_owner(process: root, owner: symbol, reader: func_id)
+  relation read_owner(process: root, owner: module_name, reader: func_id)
 
   rule read_owner(p, owner, reader) do
     may_hold_table(process: p, mod: owner, site: create)
@@ -902,7 +908,7 @@ defmodule Argus.Rules.Analyses.Ets do
   linked spawned processes do not trap exits; treating them as ending suppresses
   findings.
   """
-  relation ended_with(process: root, owner: symbol, q: root, qm: symbol)
+  relation ended_with(process: root, owner: module_name, q: root, qm: module_name)
 
   rule ended_with(process: p, owner: owner, q: q, qm: qm) do
     read_owner(p, owner, reader)
@@ -932,7 +938,7 @@ defmodule Argus.Rules.Analyses.Ets do
   end
 
   @doc "`r` is the owner's process p, or a process that ends with it."
-  relation ends_by(process: root, owner: symbol, r: root)
+  relation ends_by(process: root, owner: module_name, r: root)
 
   rule ends_by(p, owner, p), do: read_owner(process: p, owner: owner)
 
@@ -966,7 +972,7 @@ defmodule Argus.Rules.Analyses.Ets do
   """
   relation computed_read(
              process: root,
-             owner: symbol,
+             owner: module_name,
              reader: func_id,
              site: instr_id,
              id: instr_id
@@ -1001,7 +1007,7 @@ defmodule Argus.Rules.Analyses.Ets do
   The owner's server makes the table at `id` under a computed name, and
   no heir takes it over.
   """
-  relation computed_name_held(process: root, owner: symbol, id: instr_id)
+  relation computed_name_held(process: root, owner: module_name, id: instr_id)
 
   rule computed_name_held(p, owner, id) do
     ets_new(id, creator, "dynamic")
@@ -1024,7 +1030,7 @@ defmodule Argus.Rules.Analyses.Ets do
   A start function creates a named table in its caller's process. The table survives
   the server, so restarting fails when :ets.new/2 reuses its name.
   """
-  relation table_made_in_start(mod: symbol, start: func_id, create: instr_id)
+  relation table_made_in_start(mod: module_name, start: func_id, create: instr_id)
 
   rule table_made_in_start(mod, start, create) do
     starts_server(start, mod)
@@ -1036,7 +1042,7 @@ defmodule Argus.Rules.Analyses.Ets do
     not rescued_when_taken(create, start)
   end
 
-  relation starts_server_api(mod: symbol, func: symbol)
+  relation starts_server_api(mod: module_name, func: symbol)
 
   facts starts_server_api: [
           {"GenServer", "start_link"},
@@ -1056,7 +1062,7 @@ defmodule Argus.Rules.Analyses.Ets do
   `start` is mod's `start_link`, and starts a server itself (a call to
   one of the APIs above).
   """
-  relation starts_server(start: func_id, mod: symbol)
+  relation starts_server(start: func_id, mod: module_name)
 
   rule starts_server(s, m) do
     function_def(func: s, mod: m, name: "start_link", exported: 1)
@@ -1086,7 +1092,7 @@ defmodule Argus.Rules.Analyses.Ets do
   end
 
   @doc "The module's own process makes it: init/1 or a callback reaches it."
-  relation made_by_server(site: instr_id, mod: symbol)
+  relation made_by_server(site: instr_id, mod: module_name)
 
   rule made_by_server(n, m) do
     ets_new(id: n, func: f)
@@ -1153,7 +1159,7 @@ defmodule Argus.Rules.Analyses.Ets do
 
   rule rescued_when_taken(create, start), do: table_miss.rescued(create, start, "badarg")
 
-  relation ets_created_in_start(name: symbol, mod: symbol, site: instr_id, start: func_id)
+  relation ets_created_in_start(name: symbol, mod: module_name, site: instr_id, start: func_id)
   output ets_created_in_start
 
   rule ets_created_in_start(name: name, mod: mod, site: site, start: start) do

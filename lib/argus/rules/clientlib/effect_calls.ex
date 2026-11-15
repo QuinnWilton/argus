@@ -126,11 +126,12 @@ defmodule Argus.Rules.Clientlib.EffectCalls do
   `erlang:apply/2` is, an external fun or a closure the module builds
   (`resolved_apply`'s target, which it defines).
   """
-  relation applied(id: instr_id, caller: func_id, mod: symbol, name: symbol, arity: number)
+  relation applied(id: instr_id, caller: func_id, mod: module_name, name: symbol, arity: number)
 
   rule applied(id: i, caller: f, mod: m, name: n, arity: a) do
     apply_site(i, f, a)
-    arg_term(id: i, pos: a, kind: "atom", value: m)
+    arg_term(id: i, pos: a, kind: "atom", value: spelled)
+    module_named(spelled, m)
     arg_term(id: i, pos: q, kind: "atom", value: fun)
     q = a + 1
     atom_name(fun, n)
@@ -138,7 +139,8 @@ defmodule Argus.Rules.Clientlib.EffectCalls do
 
   rule applied(id: i, caller: f, mod: m, name: n, arity: a) do
     remote_call(id: i, caller: f, mod: ":erlang", func: "apply", arity: 3)
-    arg_term(id: i, pos: 0, kind: "atom", value: m)
+    arg_term(id: i, pos: 0, kind: "atom", value: spelled)
+    module_named(spelled, m)
     arg_term(id: i, pos: 1, kind: "atom", value: fun)
     atom_name(fun, n)
     arg_cells(i, 2, a)
@@ -157,7 +159,13 @@ defmodule Argus.Rules.Clientlib.EffectCalls do
   end
 
   @doc "A site the model classifies, with what it calls: a remote call, a BIF, an apply of a known function."
-  relation effect_site(id: instr_id, caller: func_id, mod: symbol, name: symbol, arity: number)
+  relation effect_site(
+             id: instr_id,
+             caller: func_id,
+             mod: module_name,
+             name: symbol,
+             arity: number
+           )
 
   rule effect_site(id: i, caller: f, mod: m, name: n, arity: a) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)

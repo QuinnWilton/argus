@@ -12,7 +12,7 @@ defmodule Argus.Schema.Web do
         name: :http_route,
         layer: 2,
         fields: [
-          {:router, :symbol, "the router module"},
+          {:router, :module_name, "the router module"},
           {:verb, :symbol, "the HTTP method"},
           {:path, :symbol, "the route path, with its placeholders"},
           {:plug, :symbol, "the controller or LiveView"},
@@ -58,7 +58,7 @@ defmodule Argus.Schema.Web do
         name: :schema_field,
         layer: 2,
         fields: [
-          {:mod, :symbol, "the schema module"},
+          {:mod, :module_name, "the schema module"},
           {:field, :symbol, "a persisted field"},
           {:type, :symbol,
            "its Ecto type as a reader is told it: 'string', a custom type's module, " <>
@@ -73,7 +73,7 @@ defmodule Argus.Schema.Web do
         name: :lineless_schema,
         layer: 2,
         fields: [
-          {:mod, :symbol, "the schema module"}
+          {:mod, :module_name, "the schema module"}
         ],
         doc: """
         An Ecto schema whose `__schema__/1` has only line-0 markers. Findings for such \
@@ -84,7 +84,7 @@ defmodule Argus.Schema.Web do
         name: :redacted_field,
         layer: 2,
         fields: [
-          {:mod, :symbol, "the schema module"},
+          {:mod, :module_name, "the schema module"},
           {:field, :symbol, "a field declared redact: true"}
         ],
         doc: """
@@ -97,7 +97,7 @@ defmodule Argus.Schema.Web do
         name: :inspect_derived,
         layer: 2,
         fields: [
-          {:mod, :symbol, "the struct module"}
+          {:mod, :module_name, "the struct module"}
         ],
         doc: """
         A derived Inspect implementation, including Ecto's redaction derive. \
@@ -109,7 +109,7 @@ defmodule Argus.Schema.Web do
         name: :inspect_shows,
         layer: 2,
         fields: [
-          {:mod, :symbol, "the struct module"},
+          {:mod, :module_name, "the struct module"},
           {:field, :symbol, "a field its derived Inspect prints"}
         ],
         doc: """

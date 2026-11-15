@@ -577,7 +577,7 @@ defmodule Argus.Values do
   # A field that is no value: a string where the kind is one, an integer
   # where it is a number.
   defp scalar!(field, kind, _value, _type)
-       when kind in [:symbol, :instr_id] and is_binary(field),
+       when kind in [:symbol, :instr_id, :module_name] and is_binary(field),
        do: field
 
   defp scalar!(field, kind, _value, _type)

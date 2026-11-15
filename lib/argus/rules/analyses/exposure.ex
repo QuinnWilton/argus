@@ -23,7 +23,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   A schema field named for a secret is printed in full by inspect/1: into
   log lines, changeset errors and crash reports.
   """
-  relation printed_secret(mod: symbol, field: symbol, kind: symbol)
+  relation printed_secret(mod: module_name, field: symbol, kind: symbol)
 
   rule printed_secret(mod, field, kind) do
     holds_secret(mod: mod, field: field, kind: kind)
@@ -58,7 +58,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   The field name suggests a secret of `kind`, excluding metadata about secrets. A name
   may match multiple kinds.
   """
-  relation named_for_secret(mod: symbol, field: symbol, kind: symbol)
+  relation named_for_secret(mod: module_name, field: symbol, kind: symbol)
 
   rule named_for_secret(mod, field, kind) do
     schema_field(mod: mod, field: field)
@@ -80,7 +80,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   A known boolean schema field is a policy or status flag, not credential
   material. Keep string, custom and unknown types: their names may denote values.
   """
-  relation secret_boolean(mod: symbol, field: symbol)
+  relation secret_boolean(mod: module_name, field: symbol)
 
   rule secret_boolean(mod, field), do: schema_field(mod, field, "boolean")
 
@@ -122,7 +122,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   The field holds a secret, of the most severe kind its name names: the least rank,
   and the kind that has it.
   """
-  relation holds_secret(mod: symbol, field: symbol, rank: min(number), kind: witness(symbol))
+  relation holds_secret(mod: module_name, field: symbol, rank: min(number), kind: witness(symbol))
 
   rule holds_secret(mod: mod, field: field, rank: rank, kind: kind) do
     named_for_secret(mod, field, kind)
@@ -134,7 +134,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   complete field list, overriding `redact: true`. Without a visible derive, trust the
   Ecto redaction flag.
   """
-  relation hidden_from_inspect(mod: symbol, field: symbol)
+  relation hidden_from_inspect(mod: module_name, field: symbol)
 
   rule hidden_from_inspect(mod, field) do
     redacted_field(mod, field)
@@ -144,7 +144,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   rule hidden_from_inspect(mod, field), do: derive_hides(mod, field)
 
   @doc "The schema's own derived Inspect leaves the field out."
-  relation derive_hides(mod: symbol, field: symbol)
+  relation derive_hides(mod: module_name, field: symbol)
 
   rule derive_hides(mod, field) do
     inspect_derived(mod)
@@ -157,7 +157,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   generated derive hides exactly redacted fields; a derive hiding unredacted fields, or
   present without redacted fields, is treated as the schema's own.
   """
-  relation hides_unredacted(mod: symbol)
+  relation hides_unredacted(mod: module_name)
 
   rule hides_unredacted(mod) do
     derive_hides(mod, field)
@@ -165,7 +165,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   end
 
   @doc "The schema's derived Inspect shows a field marked `redact: true`."
-  relation shows_redacted(mod: symbol)
+  relation shows_redacted(mod: module_name)
 
   rule shows_redacted(mod) do
     redacted_field(mod, field)
@@ -173,7 +173,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   end
 
   @doc "The schema derives Inspect itself, not through Ecto's redaction."
-  relation own_derive(mod: symbol)
+  relation own_derive(mod: module_name)
 
   rule own_derive(mod) do
     inspect_derived(mod)
@@ -195,7 +195,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   The schema's fix goes into its own derive's list ("derive") or its
   fields' `redact: true` ("redact").
   """
-  relation hides_via(mod: symbol, via: symbol), prefer: [by: [:mod]]
+  relation hides_via(mod: module_name, via: symbol), prefer: [by: [:mod]]
 
   rule hides_via(mod, "derive"), do: own_derive(mod)
   rule hides_via(mod, "redact"), tier: 1, do: schema_field(mod: mod)
@@ -204,7 +204,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   Existing redaction indicates a deliberate distinction: the schema hides some fields
   but still exposes this secret. Preserve that context in the finding.
   """
-  relation schema_redacts_something(mod: symbol), inline: true
+  relation schema_redacts_something(mod: module_name), inline: true
 
   rule schema_redacts_something(mod), do: hidden_from_inspect(mod: mod)
 
@@ -212,7 +212,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   Anchor at the schema's __schema__/1, or the outermost embedding schema with source
   lines when the schema is lineless. Locate the field by name from that anchor.
   """
-  relation schema_anchor(mod: symbol, anchor: symbol)
+  relation schema_anchor(mod: module_name, anchor: module_name)
 
   rule schema_anchor(mod, mod) do
     schema_field(mod: mod)
@@ -226,7 +226,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   end
 
   @doc "The lineless schema `child` is embedded by `parent`."
-  relation embedded_in(child: symbol, parent: symbol)
+  relation embedded_in(child: module_name, parent: module_name)
 
   rule embedded_in(child, parent) do
     lineless_schema(child)
@@ -245,12 +245,12 @@ defmodule Argus.Rules.Analyses.Exposure do
   the fix goes (`via`), and the line the field is anchored on.
   """
   relation unredacted_secret(
-             mod: symbol,
+             mod: module_name,
              field: symbol,
              kind: symbol,
              aware: symbol,
              via: symbol,
-             anchor: symbol
+             anchor: module_name
            ),
            prefer: [by: [:mod]]
 
@@ -292,7 +292,12 @@ defmodule Argus.Rules.Analyses.Exposure do
   # output is unchanged.
 
   @doc "A schema field a model judges a secret is printed in full by inspect/1."
-  relation printed_inferred_secret(mod: symbol, field: symbol, kind: symbol, permille: number)
+  relation printed_inferred_secret(
+             mod: module_name,
+             field: symbol,
+             kind: symbol,
+             permille: number
+           )
 
   rule printed_inferred_secret(mod: mod, field: field, kind: kind, permille: p) do
     model_names_secret(mod: mod, field: field, kind: kind, permille: p)
@@ -303,7 +308,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   A schema field the priors' classifier judges a secret with `permille`
   in a thousand, and whose name the table does not name.
   """
-  relation model_names_secret(mod: symbol, field: symbol, kind: symbol, permille: number)
+  relation model_names_secret(mod: module_name, field: symbol, kind: symbol, permille: number)
 
   rule model_names_secret(mod: mod, field: field, kind: detail, permille: p) do
     prior_sensitive(
@@ -322,13 +327,13 @@ defmodule Argus.Rules.Analyses.Exposure do
   end
 
   relation unredacted_secret_inferred(
-             mod: symbol,
+             mod: module_name,
              field: symbol,
              kind: symbol,
              aware: symbol,
              via: symbol,
              permille: number,
-             anchor: symbol
+             anchor: module_name
            ),
            prefer: [by: [:mod]]
 
@@ -415,7 +420,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   end
 
   @doc "Some function of `mod` sets `verify: :verify_peer`."
-  relation module_can_verify(mod: symbol)
+  relation module_can_verify(mod: module_name)
 
   rule module_can_verify(mod) do
     tls_verification(func: func, setting: "peer")

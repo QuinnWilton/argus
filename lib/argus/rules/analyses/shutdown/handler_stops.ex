@@ -13,11 +13,11 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
   it, or has stopped it already and the stop exits in the handler.
   """
   relation stop_of_owned_sibling(
-             mod: symbol,
+             mod: module_name,
              handler: func_id,
              via: func_id,
-             sibling: symbol,
-             supervisor: symbol
+             sibling: module_name,
+             supervisor: module_name
            )
 
   rule stop_of_owned_sibling(

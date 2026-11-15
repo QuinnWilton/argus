@@ -35,7 +35,7 @@ defmodule Argus.Rules.Clientlib.RpcTargets do
   relation rpc_runs(
              rpc: instr_id,
              callee: func_id,
-             module: symbol,
+             module: module_name,
              func: func_id,
              anchor: instr_id
            )

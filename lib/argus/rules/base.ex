@@ -17,7 +17,7 @@ defmodule Argus.Rules.Base do
   relation bif_call(
              id: instr_id,
              caller: func_id,
-             mod: symbol,
+             mod: module_name,
              func: symbol,
              arity: number,
              fail: label
@@ -97,7 +97,7 @@ defmodule Argus.Rules.Base do
   @doc "Function definition within a module."
   relation function_def(
              func: func_id,
-             mod: symbol,
+             mod: module_name,
              name: symbol,
              arity: number,
              exported: number
@@ -160,8 +160,14 @@ defmodule Argus.Rules.Base do
   input receive_start
 
   @doc "Call to an external (remote) function."
-  relation remote_call(id: instr_id, caller: func_id, mod: symbol, func: symbol, arity: number),
-    mode: :mutable
+  relation remote_call(
+             id: instr_id,
+             caller: func_id,
+             mod: module_name,
+             func: symbol,
+             arity: number
+           ),
+           mode: :mutable
 
   input remote_call
 

@@ -22,7 +22,7 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   rule is_init(f), do: init_function(func: f)
 
   @doc "terminate/2 of a module whose behaviour runs one."
-  relation is_terminate(func: func_id, mod: symbol), inline: true
+  relation is_terminate(func: func_id, mod: module_name), inline: true
 
   rule is_terminate(f, m), do: terminate_callback(func: f, mod: m)
 

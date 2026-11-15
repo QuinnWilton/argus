@@ -55,7 +55,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   terminate/2 performs cleanup, but the server does not trap exits, so supervisor
   shutdown skips it. Unknown trap flags (may_trap) suppress this finding.
   """
-  relation skipped_cleanup(mod: symbol, terminate: func_id, cleanup: instr_id)
+  relation skipped_cleanup(mod: module_name, terminate: func_id, cleanup: instr_id)
 
   rule skipped_cleanup(mod, terminate, cleanup) do
     terminate_callback(func: terminate, mod: mod)
@@ -128,7 +128,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   preserves them. This includes table deletion. Unknown names, other owners, and
   heir-backed tables may survive, so their writes remain cleanup.
   """
-  relation own_table_released(mod: symbol, id: instr_id)
+  relation own_table_released(mod: module_name, id: instr_id)
 
   rule own_table_released(mod, id) do
     cleanup_candidate(mod, id)
@@ -137,7 +137,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   end
 
   @doc "An ETS call terminate/2's cleanup rules ask about."
-  relation cleanup_candidate(mod: symbol, id: instr_id)
+  relation cleanup_candidate(mod: module_name, id: instr_id)
 
   rule cleanup_candidate(mod, id) do
     terminate_callback(func: t, mod: mod)
@@ -154,7 +154,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   A named table created by init/1 remains owned until exit when its fully known options
   specify no heir and no operation transfers, renames or reconfigures it.
   """
-  relation own_named_table(mod: symbol, table: symbol)
+  relation own_named_table(mod: module_name, table: symbol)
 
   rule own_named_table(m, t) do
     init_function(m, i)
@@ -180,7 +180,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   module and kind; `cleanup_site` supplies call locations.
   """
   relation cleanup_defect(
-             mod: symbol,
+             mod: module_name,
              behaviour: symbol,
              kind: symbol,
              category: symbol,
@@ -212,7 +212,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   A non-trapping server's terminate/2 contains unclassified work but no known cleanup.
   Supervisor shutdown may skip required cleanup.
   """
-  relation unclear_cleanup(mod: symbol, terminate: func_id, work: instr_id)
+  relation unclear_cleanup(mod: module_name, terminate: func_id, work: instr_id)
 
   rule unclear_cleanup(mod, terminate, work) do
     terminate_callback(func: terminate, mod: mod)
@@ -246,7 +246,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   Known terminate/2 cleanup is already reported as never_runs. Suppress the weaker
   unclear finding for the same module.
   """
-  relation terminate_does_cleanup(mod: symbol)
+  relation terminate_does_cleanup(mod: module_name)
 
   rule terminate_does_cleanup(mod) do
     terminate_callback(func: t, mod: mod)
@@ -273,7 +273,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   A trapping server's terminate/2 performs unbounded cleanup, which may exceed the
   supervisor's shutdown timeout.
   """
-  relation truncated_cleanup(mod: symbol, terminate: func_id, cleanup: instr_id)
+  relation truncated_cleanup(mod: module_name, terminate: func_id, cleanup: instr_id)
 
   rule truncated_cleanup(mod, terminate, cleanup) do
     terminate_callback(func: terminate, mod: mod)
@@ -310,7 +310,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   Every call a cleanup_defect finding is about, where it is: the frames
   of the module's finding of that kind.
   """
-  relation cleanup_site(mod: symbol, kind: symbol, api: symbol, via: func_id, site: instr_id)
+  relation cleanup_site(mod: module_name, kind: symbol, api: symbol, via: func_id, site: instr_id)
   output cleanup_site
 
   rule cleanup_site(mod: mod, kind: "never_runs", api: api, via: via, site: id) do

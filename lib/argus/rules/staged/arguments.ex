@@ -54,7 +54,7 @@ defmodule Argus.Rules.Staged.Arguments do
   relation supervisor_call(
              id: instr_id,
              func: func_id,
-             api: symbol,
+             api: module_name,
              operation: symbol,
              target: module
            ),
@@ -105,7 +105,8 @@ defmodule Argus.Rules.Staged.Arguments do
   An RPC target in `function_def` MFA format, when module and function are literal and argument-list length is known on every path. List element values need not be known.
 
   """
-  relation rpc_callee(id: instr_id, func: func_id, mod: symbol, callee: func_id), shared: true
+  relation rpc_callee(id: instr_id, func: func_id, mod: module_name, callee: func_id),
+    shared: true
 
   @doc """
   An RPC wrapper whose module, function, and argument list come from three consecutive parameters on every path. Captured variables are traced to the enclosing function's parameters; closures constructed at multiple sites are excluded.
@@ -264,7 +265,7 @@ defmodule Argus.Rules.Staged.Arguments do
              caller: func_id,
              callee: func_id,
              pos: number,
-             mod: symbol,
+             mod: module_name,
              target: func_id
            ),
            shared: true
@@ -359,7 +360,7 @@ defmodule Argus.Rules.Staged.Arguments do
   relation exit_reason(id: instr_id, reason: symbol), shared: true
 
   @doc "Process link between modules: the linking module, and the linked one or `dynamic`."
-  relation process_link(from_mod: symbol, to_mod: symbol), shared: true
+  relation process_link(from_mod: module_name, to_mod: symbol), shared: true
 
   @doc """
   A literal callback module named by a behaviour start or `enter_loop`

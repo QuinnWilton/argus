@@ -27,6 +27,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   include Argus.Rules.Base
   include Argus.Rules.Layer2
   include Argus.Rules.Clientlib.ApiTables
+  include Argus.Rules.Clientlib.Functions
   include Argus.Rules.Staged.Arguments
 
   # ── Sites ──────────────────────────────────────────────────────────
@@ -71,9 +72,10 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   """
   relation named_target_arg(id: instr_id, pos: number, target: module)
 
-  rule named_target_arg(i, p, {:mod, t}) do
+  rule named_target_arg(i, p, {:mod, name}) do
     target_arg(i, p)
     arg_term(id: i, pos: p, kind: "atom", value: t)
+    module_named(t, name)
   end
 
   rule named_target_arg(i, p, {:via_registry, registry}) do
@@ -83,7 +85,8 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     term_element(term: via, index: 0, kind: "atom", value: ":via")
     term_element(term: via, index: 2, kind: "tuple", value: key)
     term_size(key, 2)
-    term_element(term: key, index: 0, kind: "atom", value: registry)
+    term_element(term: key, index: 0, kind: "atom", value: spelled)
+    module_named(spelled, registry)
   end
 
   @doc "The process such an argument names, `dynamic` when it names none."
@@ -206,7 +209,8 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   rule event_call(f, r, {:mod, manager}) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     event_call_api(mod: m, name: n, arity: a, relation: r)
-    arg_term(id: i, pos: 0, kind: "atom", value: manager)
+    arg_term(id: i, pos: 0, kind: "atom", value: spelled)
+    module_named(spelled, manager)
   end
 
   rule event_call(f, r, {:dynamic_module}) do
@@ -700,8 +704,9 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
          callee: {:mfa, mod, name, cells}
        ) do
     rpc_site(id: i, func: f, target: "mfa", mod_arg: p)
-    arg_term(id: i, pos: p, kind: "atom", value: mod)
-    mod != "nil"
+    arg_term(id: i, pos: p, kind: "atom", value: spelled)
+    spelled != "nil"
+    module_named(spelled, mod)
     arg_term(id: i, pos: q, kind: "atom", value: fun)
     q = p + 1
     fun != "nil"

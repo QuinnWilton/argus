@@ -95,6 +95,16 @@ columns are those of a request's target and what follows from one
 dependency relations' `to_mod`): `mix argus.changes` lists the relations
 programs share that hold one.
 
+A module's name, in `mod(name)`, in `via_registry(registry)`, in
+`runs_module(mod)` and in a function's `mfa(mod, name, arity)`, is the sealed
+subtype `module_name` (`Argus.Schema.sealed/0`; `docs/design/rule-style.md`,
+"Types"). A fact column that holds names and nothing else is declared
+`:module_name` and is text in a fact file as before; a column that holds a
+name or `"dynamic"` is text to the rules too, and a rule cannot wrap it as a
+module: it reads `spelled_module`, which answers `dynamic_module()` for the
+word. So no rule makes a module spelled `dynamic`, and the compiler is what
+says so.
+
 Host code holds a module as the text it always wrote, as it holds a
 function as its ID, and the two meet in the same places:
 `Argus.Values.spelled/2` reads the text as the value where a producer's rows

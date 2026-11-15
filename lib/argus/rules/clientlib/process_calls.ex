@@ -87,7 +87,7 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
   # ── Links ──────────────────────────────────────────────────────────
 
   @doc "A call that links the calling process to the one its first argument names."
-  relation link_api_site(id: instr_id, func: func_id, mod: symbol)
+  relation link_api_site(id: instr_id, func: func_id, mod: module_name)
 
   rule link_api_site(i, f, mod) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)

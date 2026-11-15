@@ -212,17 +212,17 @@ defmodule Argus.Rules.Analyses.Failure do
   Assumes the same release on every node. Unseen modules cannot establish a missing RPC
   target; `defines` already implies visibility for private-target checks.
   """
-  relation code_is_known(module: symbol), inline: true
+  relation code_is_known(module: module_name), inline: true
 
   rule code_is_known(module), do: program_module(module)
 
   @doc "The module defines the function, exported or not."
-  relation defines(module: symbol, func: func_id)
+  relation defines(module: module_name, func: func_id)
 
   rule defines(module, func), do: function_def(func: func, mod: module)
 
   @doc "The module exports the function."
-  relation exports(module: symbol, func: func_id)
+  relation exports(module: module_name, func: func_id)
 
   rule exports(module, func), do: function_def(func: func, mod: module, exported: 1)
 
@@ -410,7 +410,7 @@ defmodule Argus.Rules.Analyses.Failure do
   relation exit_to_supervised_child(
              func: func_id,
              exit: instr_id,
-             child: symbol,
+             child: module_name,
              callback: func_id
            )
 
@@ -446,8 +446,8 @@ defmodule Argus.Rules.Analyses.Failure do
   @doc "The supervisor that owns an exit's target: evidence on its finding."
   relation exit_target_owner(
              func: func_id,
-             target: symbol,
-             supervisor: symbol,
+             target: module_name,
+             supervisor: module_name,
              supervisor_site: where
            )
 
@@ -485,7 +485,7 @@ defmodule Argus.Rules.Analyses.Failure do
   Resolve the signal target through points-to. Processes started privately by the
   sender are its own to stop; supervised children identify the supervision-bypass case.
   """
-  relation exits_supervised_child(exit: instr_id, child: symbol, supervisor: symbol)
+  relation exits_supervised_child(exit: instr_id, child: module_name, supervisor: module_name)
 
   rule exits_supervised_child(exit, child, sup) do
     signal_target(id: exit, signal: "exit", process: p)
@@ -1419,7 +1419,7 @@ defmodule Argus.Rules.Analyses.Failure do
   rule own.seed(f, f), do: call_result(func: f, callee: {:mfa, ":ets", "lookup_element", 3})
 
   @doc "What init/1 runs on every path through it, in its own process."
-  relation init_always_runs(mod: symbol, func: func_id)
+  relation init_always_runs(mod: module_name, func: func_id)
 
   rule init_always_runs(m, i), do: init_function(m, i)
 
@@ -1435,7 +1435,7 @@ defmodule Argus.Rules.Analyses.Failure do
   makes it and nothing deletes it (ets.dl's may_hold_table asks some
   path, the reporting direction).
   """
-  relation always_holds_table(table: symbol, mod: symbol)
+  relation always_holds_table(table: symbol, mod: module_name)
 
   rule always_holds_table(t, m) do
     ets_new(n, g, t)
@@ -1452,7 +1452,7 @@ defmodule Argus.Rules.Analyses.Failure do
     remote_call(id: w, mod: ":ets", func: "delete", arity: 1)
   end
 
-  relation reached_by_other(func: func_id, mod: symbol)
+  relation reached_by_other(func: func_id, mod: module_name)
 
   rule reached_by_other(f, m) do
     always_holds_table(mod: m)

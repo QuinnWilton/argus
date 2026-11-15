@@ -138,7 +138,7 @@ defmodule Argus.Rules.Clientlib.EffectModel do
 
   facts ets_answers_missing_table: [{"info"}, {"whereis"}]
 
-  relation ets_raises_without_row(mod: symbol, func: symbol, arity: number)
+  relation ets_raises_without_row(mod: module_name, func: symbol, arity: number)
 
   facts ets_raises_without_row: [{":ets", "lookup_element", 3}, {":ets", "update_counter", 3}]
 
@@ -146,7 +146,7 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   Entry-removal operations used in monitor bookkeeping: maps, sets, keyword lists and
   ETS. Include Elixir APIs and compiler-generated :maps calls.
   """
-  relation removal_api(mod: symbol, func: symbol)
+  relation removal_api(mod: module_name, func: symbol)
 
   facts removal_api: [
           {"Map", "delete"},

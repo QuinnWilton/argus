@@ -20,14 +20,14 @@ defmodule Argus.Rules.Analyses.StateMachine do
   Unreachable state — defined but never entered. One row per discovery
   site — finding builders dedupe on (mod, state).
   """
-  relation unreachable_state(mod: symbol, state: symbol, site: symbol)
+  relation unreachable_state(mod: module_name, state: symbol, site: symbol)
   output unreachable_state
 
   @doc """
   All transition targets are known, but this non-initial state has no incoming
   transition from another state or helper.
   """
-  relation state_never_entered(mod: symbol, state: symbol)
+  relation state_never_entered(mod: module_name, state: symbol)
 
   rule state_never_entered(mod, state) do
     declared_state(mod, state)
@@ -44,7 +44,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   # ── Terminal states ──────────────────────────────────────────────
 
   @doc "Terminal state without stop. One row per state function."
-  relation terminal_without_stop(mod: symbol, state: symbol, site: func_id)
+  relation terminal_without_stop(mod: module_name, state: symbol, site: func_id)
   output terminal_without_stop
 
   # A state reached from another state has no outgoing transition or stop. Exclude a
@@ -63,7 +63,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   A state the extractor read in the module (statem_state), other than
   the "stop" and "dynamic" placeholders.
   """
-  relation declared_state(mod: symbol, state: symbol)
+  relation declared_state(mod: module_name, state: symbol)
 
   rule declared_state(mod, state) do
     statem_state(mod: mod, state: state)
@@ -76,7 +76,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   target. handle_event_function represents states as data, and an empty extracted graph
   cannot establish unreachable or terminal states.
   """
-  relation has_transition_graph(mod: symbol)
+  relation has_transition_graph(mod: module_name)
 
   rule has_transition_graph(mod) do
     statem_module(mod, "state_functions")
@@ -84,7 +84,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   end
 
   @doc "At least one transition with a concrete target was extracted."
-  relation has_resolved_transition(mod: symbol)
+  relation has_resolved_transition(mod: module_name)
 
   rule has_resolved_transition(mod) do
     statem_transition(mod: mod, to_state: to)
@@ -97,7 +97,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   Require a transition graph with no computed targets. A dynamic target could reach any
   state, preventing sound unreachability claims.
   """
-  relation targets_all_known(mod: symbol)
+  relation targets_all_known(mod: module_name)
 
   rule targets_all_known(mod) do
     has_transition_graph(mod)
@@ -105,7 +105,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   end
 
   @doc "Some transition's target is runtime-computed, a helper's included."
-  relation has_dynamic_transition(mod: symbol)
+  relation has_dynamic_transition(mod: module_name)
 
   rule has_dynamic_transition(mod), do: statem_transition(mod: mod, to_state: "dynamic")
 
@@ -129,7 +129,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   return that transition. The literal is the one the caller spells, through any chain
   of helpers handing it on (the values stage's param_origin).
   """
-  relation handed_target(mod: symbol, caller: func_id, callee: func_id, to: symbol)
+  relation handed_target(mod: module_name, caller: func_id, callee: func_id, to: symbol)
 
   rule handed_target(mod: mod, caller: c, callee: h, to: to) do
     handed_literal(mod: mod, caller: c, callee: h, literal: lit)
@@ -137,7 +137,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   end
 
   @doc "The literal `caller`'s call hands `callee`'s target parameter."
-  relation handed_literal(mod: symbol, caller: func_id, callee: func_id, literal: symbol)
+  relation handed_literal(mod: module_name, caller: func_id, callee: func_id, literal: symbol)
 
   rule handed_literal(mod: mod, caller: c, callee: h, literal: lit) do
     statem_target_param(mod, h, k)
@@ -149,7 +149,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   A literal naming a state of the module: the atom its function is named by
   (`:follower` names `follower`). Any other names no state the graph knows.
   """
-  relation state_literal(mod: symbol, literal: symbol, state: symbol)
+  relation state_literal(mod: module_name, literal: symbol, state: symbol)
 
   rule state_literal(mod, lit, to) do
     handed_literal(mod: mod, literal: lit)
@@ -162,7 +162,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   state of the module, or a parameter of a function whose own callers do not choose
   it (a state function's event content).
   """
-  relation unknown_handed_target(mod: symbol, caller: func_id, callee: func_id)
+  relation unknown_handed_target(mod: module_name, caller: func_id, callee: func_id)
 
   rule unknown_handed_target(mod, c, h) do
     handed_literal(mod: mod, caller: c, callee: h, literal: lit)
@@ -198,7 +198,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   Include callbacks delegating all returns to helpers and follow those return paths. A
   named state without such a function has no callback to inspect.
   """
-  relation state_function(mod: symbol, state: symbol, func: func_id)
+  relation state_function(mod: module_name, state: symbol, func: func_id)
 
   rule state_function(mod, state, func) do
     statem_state(mod: mod, state: state)
@@ -211,7 +211,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   A state has an incoming transition from another state or a helper returning
   next_state on its caller's behalf.
   """
-  relation has_way_in(mod: symbol, state: symbol)
+  relation has_way_in(mod: module_name, state: symbol)
 
   rule has_way_in(mod, state) do
     statem_transition(mod: mod, from_state: from, to_state: state)
@@ -251,7 +251,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   state without incoming edges as a possible initial state. This fallback can suppress
   unreachable-state findings when init's result is computed.
   """
-  relation initial_state(mod: symbol, state: symbol), prefer: [by: [:mod]]
+  relation initial_state(mod: module_name, state: symbol), prefer: [by: [:mod]]
 
   # init/1's return names the initial state.
   rule initial_state(mod, state), do: statem_initial(mod, state)
@@ -268,7 +268,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   A state can leave through a transition to another state or stop, directly or through
   a returned helper result.
   """
-  relation has_way_out(mod: symbol, state: symbol)
+  relation has_way_out(mod: module_name, state: symbol)
 
   rule has_way_out(mod, state) do
     statem_transition(mod: mod, from_state: state, to_state: to)
@@ -285,7 +285,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   Possible transitions returned on a state's behalf, following helper results. Remote
   calls, apply and throw yield unknown (dynamic) transitions.
   """
-  relation may_return_transition(mod: symbol, func: func_id, to: symbol)
+  relation may_return_transition(mod: module_name, func: func_id, to: symbol)
 
   rule may_return_transition(mod, func, to), do: statem_helper_transition(mod, func, to)
 
@@ -315,7 +315,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   `func` returns, as a tail call, the result of a function of the
   program in another module that is no machine.
   """
-  relation returns_program_handler(mod: symbol, func: func_id)
+  relation returns_program_handler(mod: module_name, func: func_id)
 
   rule returns_program_handler(mod, func) do
     statem_returns_call(mod, func, {:dynamic_callee})

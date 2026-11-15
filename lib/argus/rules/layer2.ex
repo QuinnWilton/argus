@@ -34,7 +34,7 @@ defmodule Argus.Rules.Layer2 do
   """
   relation added_child(
              supervisor: symbol,
-             child_mod: symbol,
+             child_mod: module_name,
              restart: symbol,
              type: symbol,
              caller_func: func_id
@@ -429,7 +429,7 @@ defmodule Argus.Rules.Layer2 do
   A child-spec field read from the function's argument, with its option key and default. Shorthand starts resolve it through `shorthand_option`; a known options argument lacking the key uses the default. Other arguments leave the value unknown.
 
   """
-  relation child_spec_option(mod: symbol, field: symbol, key: symbol, default: symbol),
+  relation child_spec_option(mod: module_name, field: symbol, key: symbol, default: symbol),
     mode: :mutable
 
   input child_spec_option
@@ -438,14 +438,14 @@ defmodule Argus.Rules.Layer2 do
   A module's `child_spec/1` restart policy: the stated value, `permanent` for a known map lacking `:restart`, or `dynamic` when unresolved. Argument-derived values use `child_spec_option`. No row means no visible `child_spec/1`.
 
   """
-  relation child_spec_restart(mod: symbol, restart: symbol), mode: :mutable
+  relation child_spec_restart(mod: module_name, restart: symbol), mode: :mutable
   input child_spec_restart
 
   @doc """
   A module's `child_spec/1` type for shorthand starts: the stated type or `worker` for a known map lacking it. Delegation to another module's `child_spec/1` has no row.
 
   """
-  relation child_spec_type(mod: symbol, type: symbol), mode: :mutable
+  relation child_spec_type(mod: module_name, type: symbol), mode: :mutable
   input child_spec_type
 
   @doc """
@@ -640,7 +640,7 @@ defmodule Argus.Rules.Layer2 do
   A runtime child added by `DynamicSupervisor.start_child/2`. Makes dynamic workers visible alongside static supervision children.
 
   """
-  relation dynamic_child(supervisor: symbol, child_mod: symbol, caller_func: func_id),
+  relation dynamic_child(supervisor: symbol, child_mod: module_name, caller_func: func_id),
     mode: :mutable
 
   input dynamic_child
@@ -651,7 +651,7 @@ defmodule Argus.Rules.Layer2 do
   """
   relation dynamic_child_restart(
              supervisor: symbol,
-             child_mod: symbol,
+             child_mod: module_name,
              caller_func: func_id,
              restart: symbol
            ),
@@ -891,7 +891,7 @@ defmodule Argus.Rules.Layer2 do
   A module's `handle_continue(tag, _)` clause. Paired with `init_continues_to` to identify continuation bodies reachable from init.
 
   """
-  relation handle_continue_clause(mod: symbol, tag: symbol, func_id: func_id), mode: :mutable
+  relation handle_continue_clause(mod: module_name, tag: symbol, func_id: func_id), mode: :mutable
   input handle_continue_clause
 
   @doc """
@@ -921,8 +921,14 @@ defmodule Argus.Rules.Layer2 do
   A route from `Phoenix.Router.__routes__/0`. Pipeline information is compiled into dispatch code, so this relation alone cannot establish authentication.
 
   """
-  relation http_route(router: symbol, verb: symbol, path: symbol, plug: symbol, action: symbol),
-    mode: :mutable
+  relation http_route(
+             router: module_name,
+             verb: symbol,
+             path: symbol,
+             plug: symbol,
+             action: symbol
+           ),
+           mode: :mutable
 
   input http_route
 
@@ -934,7 +940,7 @@ defmodule Argus.Rules.Layer2 do
   A declared behaviour in `inspect/1` format. Rules use `behaves_as` in `behaviours.dl`, which also incorporates `started_as`.
 
   """
-  relation implements_behaviour(mod: symbol, behaviour: symbol), mode: :mutable
+  relation implements_behaviour(mod: module_name, behaviour: module_name), mode: :mutable
   input implements_behaviour
 
   @doc """
@@ -957,21 +963,21 @@ defmodule Argus.Rules.Layer2 do
   A GenServer return scheduling `handle_continue/2` from `init/1` or a handler. Used to identify deferred work reachable during startup.
 
   """
-  relation init_continues_to(mod: symbol, tag: symbol), mode: :mutable
+  relation init_continues_to(mod: module_name, tag: symbol), mode: :mutable
   input init_continues_to
 
   @doc """
   A derived Inspect implementation, including Ecto's redaction derive. `inspect_shows` determines the visible fields. Hand-written implementations have no row.
 
   """
-  relation inspect_derived(mod: symbol), mode: :mutable
+  relation inspect_derived(mod: module_name), mode: :mutable
   input inspect_derived
 
   @doc """
   A field visible through derived Inspect after `except:` and `only:` filtering. For an `inspect_derived` struct, absent fields are hidden.
 
   """
-  relation inspect_shows(mod: symbol, field: symbol), mode: :mutable
+  relation inspect_shows(mod: module_name, field: symbol), mode: :mutable
   input inspect_shows
 
   @doc """
@@ -992,7 +998,7 @@ defmodule Argus.Rules.Layer2 do
   An Ecto schema whose `__schema__/1` has only line-0 markers. Findings for such generated embedded schemas anchor at the embedding schema.
 
   """
-  relation lineless_schema(mod: symbol), mode: :mutable
+  relation lineless_schema(mod: module_name), mode: :mutable
   input lineless_schema
 
   @doc """
@@ -1123,7 +1129,7 @@ defmodule Argus.Rules.Layer2 do
   input name_release
 
   @doc "Named process registration detected in code."
-  relation named_process(mod: symbol, name: symbol), mode: :mutable
+  relation named_process(mod: module_name, name: symbol), mode: :mutable
   input named_process
 
   @doc """
@@ -1244,8 +1250,14 @@ defmodule Argus.Rules.Layer2 do
   A remote call in a quote's literal or a macro's rebuilt return value (`Argus.Extractors.Quoted`). It runs where the quote expands, not where the beams call: `unsafe_input.dl` keeps a hidden helper a generated function calls as a way in, and does not count a `__name__` hook only expansions call as one.
 
   """
-  relation quoted_call(func: func_id, mod: symbol, name: symbol, arity: number, context: symbol),
-    mode: :mutable
+  relation quoted_call(
+             func: func_id,
+             mod: module_name,
+             name: symbol,
+             arity: number,
+             context: symbol
+           ),
+           mode: :mutable
 
   input quoted_call
 
@@ -1316,7 +1328,7 @@ defmodule Argus.Rules.Layer2 do
   An Ecto field marked `redact: true`. Ecto hides it from inspection unless a separately derived Inspect implementation controls the output. Redaction defaults to off; consumers check for absence.
 
   """
-  relation redacted_field(mod: symbol, field: symbol), mode: :mutable
+  relation redacted_field(mod: module_name, field: symbol), mode: :mutable
   input redacted_field
 
   @doc """
@@ -1408,14 +1420,14 @@ defmodule Argus.Rules.Layer2 do
   A module a local or remote call names that belongs to the runtime every program runs on (ERTS, Kernel, STDLIB, Elixir, Logger) and not to the program.
 
   """
-  relation runtime_module(mod: symbol), mode: :mutable
+  relation runtime_module(mod: module_name), mode: :mutable
   input runtime_module
 
   @doc """
   An Ecto field and its type from `__schema__/1,2`. Datalog rules do not read the type; `Argus.Priors.Questions.Sensitivity` uses it to classify the field.
 
   """
-  relation schema_field(mod: symbol, field: symbol, type: symbol), mode: :mutable
+  relation schema_field(mod: module_name, field: symbol, type: symbol), mode: :mutable
   input schema_field
 
   @doc """
@@ -1621,7 +1633,7 @@ defmodule Argus.Rules.Layer2 do
   A shorthand child start and its argument shape. Covers static, dynamic, and added children. `options` means a fully known keyword list or atom-keyed map, with entries in `shorthand_option`; other arguments use `dynamic`. Bare modules use `[]`.
 
   """
-  relation shorthand_arg(supervisor: symbol, child_mod: symbol, at: symbol, shape: symbol),
+  relation shorthand_arg(supervisor: symbol, child_mod: module_name, at: symbol, shape: symbol),
     mode: :mutable
 
   input shorthand_arg
@@ -1629,7 +1641,7 @@ defmodule Argus.Rules.Layer2 do
   @doc "An option a shorthand start's `options` argument holds (`shorthand_arg`)."
   relation shorthand_option(
              supervisor: symbol,
-             child_mod: symbol,
+             child_mod: module_name,
              at: symbol,
              key: symbol,
              value: symbol
@@ -1733,7 +1745,9 @@ defmodule Argus.Rules.Layer2 do
   An enabled socket transport from an endpoint's compiled `__sockets__/0`. Records only present, non-false transports, matching Phoenix.
 
   """
-  relation socket_transport(endpoint: symbol, path: symbol, transport: symbol), mode: :mutable
+  relation socket_transport(endpoint: module_name, path: symbol, transport: symbol),
+    mode: :mutable
+
   input socket_transport
 
   @doc """
@@ -1834,59 +1848,63 @@ defmodule Argus.Rules.Layer2 do
   input state_return
 
   @doc "A {:call, from} clause returns without a reply action, without postponing, and without keeping `from`: the caller stays blocked. Pattern tests carry the previous clause's line, so `tag` is what a consumer with the source finds the clause head by; a clause taking the call by `_` has no line of its own."
-  relation statem_call_unreplied(mod: symbol, func: func_id, site: instr_id, tag: symbol),
+  relation statem_call_unreplied(mod: module_name, func: func_id, site: instr_id, tag: symbol),
     mode: :mutable
 
   input statem_call_unreplied
 
   @doc "The machine runs state enter calls (`state_enter` in its callback mode), and every enter call into this state stops it or raises: no other event reaches the state."
-  relation statem_enter_stops(mod: symbol, func: func_id), mode: :mutable
+  relation statem_enter_stops(mod: module_name, func: func_id), mode: :mutable
   input statem_enter_stops
 
   @doc "Some clause of the callback accepts any event: a body is reachable from the entry by failure branches alone."
-  relation statem_event_catchall(mod: symbol, func: func_id), mode: :mutable
+  relation statem_event_catchall(mod: module_name, func: func_id), mode: :mutable
   input statem_event_catchall
 
   @doc """
   A possible event type handled by a gen_statem callback. Counts every comparison of the first argument, so consumers use it to check for missing handlers.
 
   """
-  relation statem_event_clause(mod: symbol, func: func_id, event_type: symbol), mode: :mutable
+  relation statem_event_clause(mod: module_name, func: func_id, event_type: symbol),
+    mode: :mutable
+
   input statem_event_clause
 
   @doc """
   A helper's `next_state` or `stop` return on behalf of an unresolved caller state. `keep_state` is omitted because it represents the caller's self-loop.
 
   """
-  relation statem_helper_transition(mod: symbol, func: func_id, to_state: symbol), mode: :mutable
+  relation statem_helper_transition(mod: module_name, func: func_id, to_state: symbol),
+    mode: :mutable
+
   input statem_helper_transition
 
   @doc """
   A gen_statem clause accepting any content for `:info`. After establishing that event type, its body is reachable without a successful test on another register.
 
   """
-  relation statem_info_catchall(mod: symbol, func: func_id), mode: :mutable
+  relation statem_info_catchall(mod: module_name, func: func_id), mode: :mutable
   input statem_info_catchall
 
   @doc """
   A non-catch-all clause accepting gen_statem event content by shape without testing its value or tag. Equivalent to `callback_open` for the content register `{x, 1}`.
 
   """
-  relation statem_info_open(mod: symbol, func: func_id, shape: symbol), mode: :mutable
+  relation statem_info_open(mod: module_name, func: func_id, shape: symbol), mode: :mutable
   input statem_info_open
 
   @doc """
   An atom compared anywhere in a gen_statem callback. Over-approximates content tags among event types and state names; consumers check for missing tags.
 
   """
-  relation statem_info_tag(mod: symbol, func: func_id, tag: symbol), mode: :mutable
+  relation statem_info_tag(mod: module_name, func: func_id, tag: symbol), mode: :mutable
   input statem_info_tag
 
   @doc """
   A literal initial state returned by `init/1`, one row per resolvable clause. Computed states have no row. Gives reachability analysis an explicit entry state.
 
   """
-  relation statem_initial(mod: symbol, state: symbol), mode: :mutable
+  relation statem_initial(mod: module_name, state: symbol), mode: :mutable
   input statem_initial
 
   @doc """
@@ -1905,39 +1923,46 @@ defmodule Argus.Rules.Layer2 do
   input statem_insert
 
   @doc "Module implementing gen_statem behaviour."
-  relation statem_module(mod: symbol, callback_mode: symbol), mode: :mutable
+  relation statem_module(mod: module_name, callback_mode: symbol), mode: :mutable
   input statem_module
 
   @doc """
   A function of a `state_functions` machine that may return a callee's result. Local calls name the callee; remote calls, applies, and throws are `dynamic_callee()`. gen_statem treats a thrown value as the callback result.
 
   """
-  relation statem_returns_call(mod: symbol, func: func_id, callee: via), mode: :mutable
+  relation statem_returns_call(mod: module_name, func: func_id, callee: via), mode: :mutable
   input statem_returns_call
 
   @doc "State in a gen_statem state machine."
-  relation statem_state(mod: symbol, state: symbol, site: symbol), mode: :mutable
+  relation statem_state(mod: module_name, state: symbol, site: symbol), mode: :mutable
   input statem_state
 
   @doc """
   A helper's `{:next_state, target, ...}` whose target is its parameter at `pos`, directly or through a helper it hands that parameter on to. Its callers name the state (the values stage's `param_origin`); no transition of its own is emitted.
 
   """
-  relation statem_target_param(mod: symbol, func: func_id, pos: symbol), mode: :mutable
+  relation statem_target_param(mod: module_name, func: func_id, pos: symbol), mode: :mutable
   input statem_target_param
 
   @doc "Timeout set in a gen_statem state."
-  relation statem_timeout(mod: symbol, state: symbol, type: symbol, value: symbol), mode: :mutable
+  relation statem_timeout(mod: module_name, state: symbol, type: symbol, value: symbol),
+    mode: :mutable
+
   input statem_timeout
 
   @doc "State transition in a gen_statem."
-  relation statem_transition(mod: symbol, from_state: symbol, event: symbol, to_state: symbol),
-    mode: :mutable
+  relation statem_transition(
+             mod: module_name,
+             from_state: symbol,
+             event: symbol,
+             to_state: symbol
+           ),
+           mode: :mutable
 
   input statem_transition
 
   @doc "Module that implements the Supervisor behaviour."
-  relation supervisor(mod: symbol, strategy: symbol), mode: :mutable
+  relation supervisor(mod: module_name, strategy: symbol), mode: :mutable
   input supervisor
 
   @doc """
@@ -1945,9 +1970,9 @@ defmodule Argus.Rules.Layer2 do
 
   """
   relation supervisor_child(
-             supervisor: symbol,
+             supervisor: module_name,
              position: number,
-             child_mod: symbol,
+             child_mod: module_name,
              restart: symbol,
              type: symbol
            ),
@@ -1959,7 +1984,7 @@ defmodule Argus.Rules.Layer2 do
   Whether a child type is explicit or an extractor default. Maps and OTP tuples determine the type, including the map default `worker`. Shorthand forms defer to `Module.child_spec/1`, so their provisional type must not be trusted without this relation.
 
   """
-  relation supervisor_child_form(supervisor: symbol, position: number, form: symbol),
+  relation supervisor_child_form(supervisor: module_name, position: number, form: symbol),
     mode: :mutable
 
   input supervisor_child_form
@@ -1968,7 +1993,7 @@ defmodule Argus.Rules.Layer2 do
   An atom registration name in a child spec's `:name` option, keyed by supervisor and position. Resolves named `DynamicSupervisor.start_child` targets to the registering child. Via and global names are excluded.
 
   """
-  relation supervisor_child_name(supervisor: symbol, position: number, name: symbol),
+  relation supervisor_child_name(supervisor: module_name, position: number, name: symbol),
     mode: :mutable
 
   input supervisor_child_name
@@ -1977,18 +2002,18 @@ defmodule Argus.Rules.Layer2 do
   A child list with an unresolved element or tail. Its `supervisor_child` rows and positions are partial; unseen children may start after any listed child. Fully resolved lists retain source order (`Argus.Extractors.Supervision`).
 
   """
-  relation supervisor_children_open(supervisor: symbol), mode: :mutable
+  relation supervisor_children_open(supervisor: module_name), mode: :mutable
   input supervisor_children_open
 
   @doc """
   A DynamicSupervisor `max_children` cap. A finite value is recorded directly; incomplete options use `dynamic`. Fully known options without a cap have no row, reflecting the default `:infinity`.
 
   """
-  relation supervisor_max_children(supervisor: symbol, limit: symbol), mode: :mutable
+  relation supervisor_max_children(supervisor: module_name, limit: symbol), mode: :mutable
   input supervisor_max_children
 
   @doc "Anchor site of a supervisor's tree definition — positional."
-  relation supervisor_site(mod: symbol, site: where), mode: :mutable
+  relation supervisor_site(mod: module_name, site: where), mode: :mutable
   input supervisor_site
 
   @doc """
@@ -2058,7 +2083,7 @@ defmodule Argus.Rules.Layer2 do
   input term_element
 
   @doc "The function an external fun (`&Mod.fun/1`) an argument holds names."
-  relation term_fun(term: symbol, mod: symbol, name: symbol, arity: number), mode: :mutable
+  relation term_fun(term: symbol, mod: module_name, name: symbol, arity: number), mode: :mutable
   input term_fun
 
   @doc "The number of elements of a tuple or a proper list an argument holds."
@@ -2165,7 +2190,7 @@ defmodule Argus.Rules.Layer2 do
   A module identified as developer tooling or test support by its name or compile path (`Argus.Extractors.Tooling`). `clientlib/tooling.dl` lowers finding severity there; the tooling prior classifies unresolved modules.
 
   """
-  relation tooling_module(mod: symbol, basis: symbol), mode: :mutable
+  relation tooling_module(mod: module_name, basis: symbol), mode: :mutable
   input tooling_module
 
   @doc """

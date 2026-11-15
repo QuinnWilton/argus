@@ -262,7 +262,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   identifies the function setting trap_exit. Exclude gen_statem, which delivers these
   messages to state functions.
   """
-  relation trap_exit_without_exit_clause(mod: symbol, witness: func_id)
+  relation trap_exit_without_exit_clause(mod: module_name, witness: func_id)
 
   rule trap_exit_without_exit_clause(mod, func) do
     module_traps(func, mod)

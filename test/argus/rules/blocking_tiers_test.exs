@@ -19,11 +19,13 @@ defmodule Argus.Rules.BlockingTiersTest do
 
     include Argus.Rules.Analyses.Blocking
 
-    relation given_edge(from_mod: symbol, to_mod: symbol, witness: func_id), mode: :mutable
+    relation given_edge(from_mod: module_name, to_mod: module_name, witness: func_id),
+      mode: :mutable
+
     input given_edge
-    relation given_tag(witness: func_id, to_mod: symbol), mode: :mutable
+    relation given_tag(witness: func_id, to_mod: module_name), mode: :mutable
     input given_tag
-    relation given_site(witness: func_id, to_mod: symbol, site: instr_id), mode: :mutable
+    relation given_site(witness: func_id, to_mod: module_name, site: instr_id), mode: :mutable
     input given_site
 
     rule ring_edge(a: "A", b: "B", from_mod: from, to_mod: to, witness: w) do

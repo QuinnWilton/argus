@@ -316,7 +316,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule claimed_by_another_process(a, f), do: other_claimant(f, a)
 
   relation registry_race(
-             mod: symbol,
+             mod: module_name,
              func: func_id,
              lookup_api: symbol,
              create_api: symbol,
@@ -2095,7 +2095,7 @@ defmodule Argus.Rules.Analyses.Races do
   The pair is then not its own rival. Known limit: facts do not track sharing one
   minted key among several processes.
   """
-  relation minting_call(mod: symbol, func: symbol, arity: number)
+  relation minting_call(mod: module_name, func: symbol, arity: number)
 
   facts minting_call: [
           {":erlang", "make_ref", 0},
@@ -2234,7 +2234,7 @@ defmodule Argus.Rules.Analyses.Races do
   calls to the accessors holding them.
   """
   relation ets_race(
-             mod: symbol,
+             mod: module_name,
              func: func_id,
              name: symbol,
              key: symbol,
@@ -2347,7 +2347,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   relation ets_check_then_act(
-             mod: symbol,
+             mod: module_name,
              func: func_id,
              name: symbol,
              key: symbol,
@@ -2509,7 +2509,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   @doc "An insert of a row holding the process making it: its own entry under the key."
-  relation own_row_write(write: instr_id, operation: symbol)
+  relation own_row_write(write: instr_id, operation: ets_insert)
 
   rule own_row_write(w, op) do
     ets_operation(id: w, operation: op, kind: "write")
@@ -2574,7 +2574,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule broad_deletes.write_in(d, f), do: broad_delete_race(func: f, delete: d)
 
   relation ets_broad_delete(
-             mod: symbol,
+             mod: module_name,
              func: func_id,
              name: symbol,
              key: symbol,
@@ -3095,7 +3095,7 @@ defmodule Argus.Rules.Analyses.Races do
   "named", "new", or "field", respectively.
   """
   relation ets_publish_order(
-             mod: symbol,
+             mod: module_name,
              func: func_id,
              published_kind: symbol,
              published_in: symbol,
@@ -3392,7 +3392,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   relation ets_missing_row(
-             mod: symbol,
+             mod: module_name,
              func: func_id,
              table_kind: symbol,
              table: symbol,
@@ -4138,7 +4138,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   relation mnesia_check_then_act(
-             mod: symbol,
+             mod: module_name,
              func: func_id,
              table: symbol,
              key: symbol,

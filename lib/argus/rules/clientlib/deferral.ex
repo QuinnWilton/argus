@@ -6,7 +6,7 @@ defmodule Argus.Rules.Clientlib.Deferral do
 
   use Herbrand.Rules
 
-  relation deferral_path(mod: symbol, kind: symbol)
+  relation deferral_path(mod: module_name, kind: symbol)
 
   rule deferral_path(mod, "timer") do
     mailbox_writer(func: f, kind: "timer")

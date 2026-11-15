@@ -23,7 +23,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   Resolving every caller's values inside the wrapper would mix their
   targets; the wrapper's own target stays dynamic.
   """
-  relation wrapper_target_param(func: func_id, pos: symbol, kind: symbol)
+  relation wrapper_target_param(func: func_id, pos: symbol, kind: call_kind)
 
   # The kinds of request a server is sent through its behaviour's API.
   type call_kind :: one_of("call", "cast")
@@ -42,7 +42,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   `func` spells the literal `target` at the call `site` into a wrapper's
   target parameter: a call ("call") or cast ("cast") of its own.
   """
-  relation named_target_site(func: func_id, site: instr_id, kind: symbol, target: module)
+  relation named_target_site(func: func_id, site: instr_id, kind: call_kind, target: module)
 
   rule named_target_site(func: f, site: id, kind: kind, target: t) do
     wrapper_target_param(w, k, kind)
@@ -50,7 +50,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     spelled_module(spelled, t)
   end
 
-  relation named_target(func: func_id, kind: symbol, target: module)
+  relation named_target(func: func_id, kind: call_kind, target: module)
 
   rule named_target(f, kind, t), do: named_target_site(func: f, kind: kind, target: t)
 
@@ -90,7 +90,7 @@ defmodule Argus.Rules.Clientlib.Calls do
           {{:mfa, "GenStateMachine", "cast", 2}}
         ]
 
-  relation genserver_sync_api(func: func_id, mod: symbol)
+  relation genserver_sync_api(func: func_id, mod: module_name)
 
   rule genserver_sync_api(func, mod) do
     function_def(func: func, mod: mod, exported: 1)
@@ -105,7 +105,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     reaches_sync_caller_in(func, mod)
   end
 
-  relation genserver_async_api(func: func_id, mod: symbol)
+  relation genserver_async_api(func: func_id, mod: module_name)
 
   rule genserver_async_api(func, mod) do
     function_def(func: func, mod: mod, exported: 1)
@@ -118,7 +118,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   A function calling another module's server is a proxy. Its callers depend on that
   server, not on the module containing the proxy.
   """
-  relation calls_other_server(func: func_id, mod: symbol)
+  relation calls_other_server(func: func_id, mod: module_name)
 
   rule calls_other_server(func, mod) do
     call_target(func, "call", p)
@@ -127,7 +127,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     other != {:mod, mod}
   end
 
-  relation casts_other_server(func: func_id, mod: symbol)
+  relation casts_other_server(func: func_id, mod: module_name)
 
   rule casts_other_server(func, mod) do
     call_target(func, "cast", p)
@@ -144,7 +144,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   runtime values and absent from this call graph. Propagating those internal waits
   would create spurious application chains and cycles.
   """
-  relation side_api(mod: symbol)
+  relation side_api(mod: module_name)
 
   facts side_api: [{":logger"}, {":error_logger"}, {"Logger"}, {":telemetry"}]
 
@@ -278,7 +278,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   `callback_tag` over-approximates handlers, so extra matches create ambiguity and
   suppress attribution. Same-module cases are handled by resolved_calls.dl.
   """
-  relation tag_handler(mod: symbol, kind: symbol, tag: symbol)
+  relation tag_handler(mod: module_name, kind: symbol, tag: symbol)
 
   rule tag_handler(mod, "call", tag) do
     callback_tag(h, "handle_call", tag)
@@ -326,7 +326,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   A static reference from the caller's module helps choose among servers handling the
   same tag. Read the staged call graph; analyses do not depend directly on remote_call.
   """
-  relation module_refers(mod: symbol, other: symbol)
+  relation module_refers(mod: module_name, other: module_name)
 
   rule module_refers(mod, other) do
     call_edge(f, g)
@@ -335,7 +335,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     mod != other
   end
 
-  relation referred_handler(from_mod: symbol, kind: symbol, tag: symbol, mod: symbol)
+  relation referred_handler(from_mod: module_name, kind: symbol, tag: symbol, mod: module_name)
 
   rule referred_handler(from_mod: fm, kind: kind, tag: tag, mod: mod) do
     tag_handler(mod, kind, tag)
@@ -346,13 +346,13 @@ defmodule Argus.Rules.Clientlib.Calls do
   Use tag inference only if points-to did not resolve this site. A concrete target
   overrides a conflicting tag guess and is not marked inferred.
   """
-  relation tag_resolved_site(id: instr_id, func: func_id, kind: symbol, mod: symbol)
+  relation tag_resolved_site(id: instr_id, func: func_id, kind: symbol, mod: module_name)
 
   relation pointsto_resolved(id: instr_id, func: func_id, kind: symbol)
 
   rule pointsto_resolved(id, f, kind), do: call_site_target(id: id, func: f, api_kind: kind)
 
-  relation tag_resolved_call(func: func_id, kind: symbol, mod: symbol)
+  relation tag_resolved_call(func: func_id, kind: symbol, mod: module_name)
 
   rule tag_resolved_call(func, kind, mod), do: tag_resolved_site(func: func, kind: kind, mod: mod)
 
@@ -384,7 +384,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   backwards like reaches_sync_dependency, so a consumer can mark an inferred
   edge for the reader.
   """
-  relation tag_dependency(func: func_id, mod: symbol), inline: true
+  relation tag_dependency(func: func_id, mod: module_name), inline: true
 
   rule tag_dependency(f, m), do: tag_attributed_call(func: f, mod: m)
 
@@ -392,7 +392,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   The sync call at `id` in `func` spells a target that names no module,
   and its message tag attributes it to `mod`. `timeout_ms` is the call's.
   """
-  relation tag_attributed_call(id: instr_id, func: func_id, mod: symbol, timeout_ms: int64)
+  relation tag_attributed_call(id: instr_id, func: func_id, mod: module_name, timeout_ms: int64)
 
   rule tag_attributed_call(id: id, func: f, mod: m, timeout_ms: ms) do
     tag_resolved_site(id: id, func: f, kind: "call", mod: m)
@@ -400,7 +400,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     unresolved_target(t)
   end
 
-  relation reaches_tag_dependency(func: func_id, mod: symbol)
+  relation reaches_tag_dependency(func: func_id, mod: module_name)
 
   rule reaches_tag_dependency(f, m), do: tag_dependency(f, m)
 
@@ -926,7 +926,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   A module that depends on `mod` through private instances alone: some
   function of it does, and none does otherwise.
   """
-  relation private_module_dependency(from_mod: symbol, to_mod: module)
+  relation private_module_dependency(from_mod: module_name, to_mod: module)
 
   rule private_module_dependency(a, b) do
     private_dependency(f, b)
@@ -934,7 +934,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     not shared_module_dependency(a, b)
   end
 
-  relation shared_module_dependency(from_mod: symbol, to_mod: module)
+  relation shared_module_dependency(from_mod: module_name, to_mod: module)
 
   rule shared_module_dependency(a, b) do
     shared_dependency(f, b)
@@ -947,16 +947,16 @@ defmodule Argus.Rules.Clientlib.Calls do
   A function defined in `from_mod` transitively reaches a function
   defined in `to_mod`; `witness` is the reaching function.
   """
-  relation module_reaches(from_mod: symbol, to_mod: symbol, witness: func_id)
+  relation module_reaches(from_mod: module_name, to_mod: module_name, witness: func_id)
 
   @doc "`func` reaches (through at least one call) some function of `mod`."
-  relation reaches_module(func: func_id, mod: symbol)
+  relation reaches_module(func: func_id, mod: module_name)
 
   @doc """
   Asked only of a module some supervisor starts (coupling's siblings,
   the one consumer of stateful_module_dependency), so only those are targets.
   """
-  relation module_dependency_target(mod: symbol), inline: true
+  relation module_dependency_target(mod: module_name), inline: true
 
   rule module_dependency_target(m), do: child_subtree(mod: m)
 
@@ -981,7 +981,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   A transitive call reaches mod's synchronous client API. Exclude proxies whose calls
   resolve to another module's server (calls_other_server).
   """
-  relation reaches_sync_caller_in(func: func_id, mod: symbol)
+  relation reaches_sync_caller_in(func: func_id, mod: module_name)
 
   rule reaches_sync_caller_in(f, m) do
     call_edge(f, g)
@@ -996,7 +996,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   @doc "A function of from_mod waits on to_mod's process, somewhere below it."
-  relation module_sync_dependency(from_mod: symbol, to_mod: module, witness: func_id)
+  relation module_sync_dependency(from_mod: module_name, to_mod: module, witness: func_id)
 
   rule module_sync_dependency(from_mod, to_mod, f) do
     function_def(func: f, mod: from_mod)
@@ -1010,7 +1010,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   restart-policy coupling; stored relationships lost on restart are tracked separately
   in restart_state.dl.
   """
-  relation stateful_module_dependency(from_mod: symbol, to_mod: module, witness: func_id)
+  relation stateful_module_dependency(from_mod: module_name, to_mod: module, witness: func_id)
 
   rule stateful_module_dependency(from_mod, to_mod, f) do
     module_sync_dependency(from_mod, to_mod, f)
@@ -1028,7 +1028,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   @doc "Some function of `mod` makes a call or cast."
-  relation module_client_call(mod: symbol)
+  relation module_client_call(mod: module_name)
 
   rule module_client_call(m) do
     function_def(func: h, mod: m)

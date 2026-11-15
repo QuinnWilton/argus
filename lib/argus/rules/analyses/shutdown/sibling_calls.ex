@@ -203,7 +203,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
              func: func_id,
              pos: number,
              id: instr_id,
-             mod: symbol,
+             mod: module_name,
              api: func_id,
              arg: number
            )
@@ -219,14 +219,14 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   Follow mod's client API with :shutdown in parameter pos. Retain only selected calls
   while forwarding the reason; calls losing it enter with all clauses possible.
   """
-  relation api_waits_holding(func: func_id, pos: number, mod: symbol),
+  relation api_waits_holding(func: func_id, pos: number, mod: module_name),
     demand: holding_asked(func, pos, mod)
 
   @doc """
   What api_waits_holding is asked of: the APIs a stop's call hands the
   reason to, and what they hand it on to.
   """
-  relation holding_asked(func: func_id, pos: number, mod: symbol)
+  relation holding_asked(func: func_id, pos: number, mod: module_name)
 
   rule holding_asked(g, arg, m), do: api_handed(mod: m, api: g, arg: arg)
 
@@ -271,7 +271,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   `func` is a function of mod's that makes a synchronous call, or reaches
   one (reaches_sync_caller_in, calls.dl), whatever it holds.
   """
-  relation sync_caller_in(func: func_id, mod: symbol)
+  relation sync_caller_in(func: func_id, mod: module_name)
 
   rule sync_caller_in(h, m) do
     function_def(func: h, mod: m)
@@ -288,12 +288,12 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   unguarded call when known, and `sup_site` their common supervision site.
   """
   relation teardown_touches_sibling(
-             mod: symbol,
-             sibling: symbol,
+             mod: module_name,
+             sibling: module_name,
              phase: symbol,
              kind: symbol,
              via: func_id,
-             supervisor: symbol,
+             supervisor: module_name,
              handler: func_id,
              site: where,
              supervisor_site: where
@@ -318,11 +318,11 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   traps exits, and the supervisor's shutdown stops that sibling first.
   """
   relation call_to_stopped_sibling(
-             mod: symbol,
+             mod: module_name,
              terminate: func_id,
              via: func_id,
-             sibling: symbol,
-             supervisor: symbol
+             sibling: module_name,
+             supervisor: module_name
            )
 
   rule call_to_stopped_sibling(
@@ -343,11 +343,11 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   gone.
   """
   relation call_to_crashed_sibling(
-             mod: symbol,
+             mod: module_name,
              terminate: func_id,
              via: func_id,
-             sibling: symbol,
-             supervisor: symbol
+             sibling: module_name,
+             supervisor: module_name
            )
 
   rule call_to_crashed_sibling(
@@ -368,11 +368,11 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   supervision order or strategy does not establish whether the sibling remains alive.
   """
   relation call_to_sibling_in_unknown_order(
-             mod: symbol,
+             mod: module_name,
              terminate: func_id,
              via: func_id,
-             sibling: symbol,
-             supervisor: symbol
+             sibling: module_name,
+             supervisor: module_name
            )
 
   rule call_to_sibling_in_unknown_order(
@@ -391,7 +391,12 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   During shutdown, mod waits on other without catching exits. `via` identifies
   terminate/2 or the helper making the wait.
   """
-  relation terminate_waits_unguarded(mod: symbol, terminate: func_id, via: func_id, other: module)
+  relation terminate_waits_unguarded(
+             mod: module_name,
+             terminate: func_id,
+             via: func_id,
+             other: module
+           )
 
   rule terminate_waits_unguarded(mod: mod, terminate: t, via: via, other: other) do
     is_terminate(t, mod)
@@ -402,7 +407,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   `later` sits in a branch of sup listed after one that holds
   `earlier`: the branch is `later` itself, or a supervisor above it.
   """
-  relation started_after(supervisor: symbol, later: symbol, earlier: symbol)
+  relation started_after(supervisor: module_name, later: module_name, earlier: module_name)
 
   rule started_after(sup, later, earlier) do
     starts_before(supervisor: sup, earlier: earlier, later: later)
@@ -413,7 +418,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   sup's shutdown stops `first` before `other`: first's branch was
   started after other's, and never before it.
   """
-  relation stops_before(supervisor: symbol, first: symbol, other: symbol)
+  relation stops_before(supervisor: module_name, first: module_name, other: module_name)
 
   rule stops_before(sup, first, other) do
     started_after(sup, first, other)
@@ -424,7 +429,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   A strategy under which a child's crash makes the supervisor terminate
   the children started after it.
   """
-  relation restarts_later_siblings(supervisor: symbol), inline: true
+  relation restarts_later_siblings(supervisor: module_name), inline: true
 
   rule restarts_later_siblings(sup), do: supervisor(sup, "rest_for_one")
   rule restarts_later_siblings(sup), do: supervisor(sup, "one_for_all")
@@ -433,7 +438,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   `child`'s crash makes sup terminate the children started after it:
   child is sup's own, under rest_for_one or one_for_all.
   """
-  relation crash_restarts_later(supervisor: symbol, child: symbol)
+  relation crash_restarts_later(supervisor: module_name, child: module_name)
 
   rule crash_restarts_later(sup, child) do
     supervisor_child(supervisor: sup, child_mod: child)
@@ -444,7 +449,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   sup's strategy is one argus read: one_for_one, rest_for_one or
   one_for_all.
   """
-  relation strategy_known(supervisor: symbol)
+  relation strategy_known(supervisor: module_name)
 
   rule strategy_known(sup), do: supervisor(sup, "one_for_one")
   rule strategy_known(sup), do: restarts_later_siblings(sup)
@@ -453,7 +458,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   Shutdown order is uncertain when module placements overlap or an earlier direct
   sibling's restart effect depends on an unread supervisor strategy.
   """
-  relation order_unsettled(supervisor: symbol, sibling: symbol, mod: symbol)
+  relation order_unsettled(supervisor: module_name, sibling: module_name, mod: module_name)
 
   rule order_unsettled(sup, sibling, mod) do
     started_after(sup, sibling, mod)

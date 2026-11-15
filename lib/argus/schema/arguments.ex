@@ -141,7 +141,7 @@ defmodule Argus.Schema.Arguments do
         name: :runtime_module,
         layer: 2,
         fields: [
-          {:mod, :symbol, "the module, as remote_call spells it"}
+          {:mod, :module_name, "the module, as remote_call spells it"}
         ],
         doc: """
         A module a local or remote call names that belongs to the runtime every \
@@ -200,7 +200,7 @@ defmodule Argus.Schema.Arguments do
         layer: 2,
         fields: [
           {:term, :symbol, "an external fun's name"},
-          {:mod, :symbol, "the module, as remote_call spells it"},
+          {:mod, :module_name, "the module, as remote_call spells it"},
           {:name, :symbol, "the function's name"},
           {:arity, :number, "the function's arity"}
         ],

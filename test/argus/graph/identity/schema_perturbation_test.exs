@@ -376,6 +376,7 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
   defp retype(:instr_id), do: :label
   defp retype(:label), do: :instr_id
   defp retype(:func_id), do: :number
+  defp retype(:module_name), do: :number
   # The relation holds no value then, and is none of the valued ones.
   defp retype({:value, _type}), do: :symbol
 

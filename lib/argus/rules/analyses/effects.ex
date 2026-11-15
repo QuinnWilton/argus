@@ -24,7 +24,7 @@ defmodule Argus.Rules.Analyses.Effects do
   Calls to transaction/1,2 on any Ecto.Repo implementation. Match the behaviour so
   application-specific repo names are covered.
   """
-  relation transaction_site(id: instr_id, caller: func_id, repo: symbol)
+  relation transaction_site(id: instr_id, caller: func_id, repo: module_name)
 
   rule transaction_site(id, caller, repo) do
     remote_call(id: id, caller: caller, mod: repo, func: "transaction")
@@ -50,7 +50,7 @@ defmodule Argus.Rules.Analyses.Effects do
   # function's sole closure only when it is unambiguous. Multiple closures or
   # transactions on multiple repos prevent that fallback.
 
-  relation transaction_body(site: instr_id, caller: func_id, repo: symbol, body: func_id)
+  relation transaction_body(site: instr_id, caller: func_id, repo: module_name, body: func_id)
 
   rule transaction_body(site: site, caller: caller, repo: repo, body: body) do
     transaction_site(site, caller, repo)
@@ -65,7 +65,7 @@ defmodule Argus.Rules.Analyses.Effects do
     not transaction_on_another_repo(caller, repo)
   end
 
-  relation transaction_on_another_repo(caller: func_id, repo: symbol)
+  relation transaction_on_another_repo(caller: func_id, repo: module_name)
 
   rule transaction_on_another_repo(caller, repo) do
     transaction_site(caller: caller, repo: repo)
@@ -83,7 +83,7 @@ defmodule Argus.Rules.Analyses.Effects do
   relation irreversible_write_in_transaction(
              opened: instr_id,
              caller: func_id,
-             repo: symbol,
+             repo: module_name,
              category: symbol,
              api: symbol,
              via: func_id,
@@ -209,7 +209,7 @@ defmodule Argus.Rules.Analyses.Effects do
   relation effect_in_context(
              func: func_id,
              context: symbol,
-             scope: symbol,
+             scope: module_name,
              category: symbol,
              api: symbol,
              via: func_id,

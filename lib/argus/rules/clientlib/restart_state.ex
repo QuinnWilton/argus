@@ -85,7 +85,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   # ── What b's handler keeps ───────────────────────────────────────────
 
   @doc "A handler a request of `kind` enters."
-  relation request_handler(mod: symbol, kind: handler_kind, handler: func_id)
+  relation request_handler(mod: module_name, kind: handler_kind, handler: func_id)
 
   rule request_handler(m, "call", h) do
     handle_call_function(m, h)
@@ -128,7 +128,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   `kept(b, h, tag, how, store)`: the clause of b's handler h for `tag`
   ("*" for what every clause shares) keeps something.
   """
-  relation kept(mod: symbol, handler: func_id, tag: symbol, how: symbol, store: symbol)
+  relation kept(mod: module_name, handler: func_id, tag: symbol, how: symbol, store: symbol)
 
   rule kept(mod: b, handler: h, tag: tag, how: how, store: x) do
     request_handler(mod: b, handler: h)
@@ -194,7 +194,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   additional state on restart. `*` represents a whole state without fields, such as a
   counter initialized to 0.
   """
-  relation initial_field(mod: symbol, key: symbol, value: symbol)
+  relation initial_field(mod: module_name, key: symbol, value: symbol)
 
   rule initial_field(b, k, v) do
     init_function(b, i)
@@ -203,7 +203,14 @@ defmodule Argus.Rules.Clientlib.RestartState do
   end
 
   @doc "── A holds something in b ──────────────────────────────────────────"
-  relation holds_in(a: symbol, b: symbol, func: func_id, tag: symbol, how: symbol, store: symbol)
+  relation holds_in(
+             a: symbol,
+             b: module_name,
+             func: func_id,
+             tag: symbol,
+             how: symbol,
+             store: symbol
+           )
 
   rule holds_in(a: a, b: b, func: g, tag: tag, how: how, store: x) do
     once_request(a: a, b: {:mod, b}, kind: kind, tag: tag, func: g)

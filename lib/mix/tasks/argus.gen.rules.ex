@@ -61,7 +61,8 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
     print(text,
       module: Keyword.fetch!(@targets, layer),
       types: Keyword.fetch!(@targets, :types),
-      declare: if(layer == :types, do: Schema.types(), else: [])
+      declare: if(layer == :types, do: Schema.types(), else: []),
+      sealed: if(layer == :types, do: Schema.sealed(), else: [])
     )
   end
 
@@ -77,7 +78,12 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
       declares after what the text does. FlowLog's text spells no
       union, so a column of one is written in the text by the type's
       name alone, and the type is declared here, in the rules' own
-      words: `type where :: at(site: instr_id) | nowhere()`.
+      words: `type where :: at(site: instr_id) | nowhere()`;
+    * `:sealed` — the subtypes of the text that are sealed, each with
+      the relations that make its values (`Argus.Schema.sealed/0`).
+      FlowLog's text has no word for that either, so the printed
+      declaration is given it: `type module_name :: subtype(symbol),
+      made_by: [module_named]`.
   """
   @spec print(String.t(), keyword()) :: String.t()
   def print(text, opts) do
@@ -88,11 +94,21 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
     include = fn ^types, _line -> Keyword.fetch!(opts, :types) end
     file = Keyword.get_lazy(opts, :file, fn -> file(module) end)
     source = Printer.print_string(text, module: module, file: file, include: include).source
+    source = Enum.reduce(Keyword.get(opts, :sealed, []), source, &seal/2)
 
     case Keyword.get(opts, :declare, []) do
       [] -> source
       declared -> declare(source, declared)
     end
+  end
+
+  # A subtype's declaration with the relations that make its values.
+  defp seal({type, makers}, source) do
+    declared = "  type #{type} :: subtype("
+    [before, rest] = String.split(source, declared, parts: 2)
+    [parent, rest] = String.split(rest, ")\n", parts: 2)
+    made_by = Enum.map_join(makers, ", ", &Atom.to_string/1)
+    before <> declared <> parent <> "), made_by: [#{made_by}]\n" <> rest
   end
 
   # The union types, written before the module's `end`.

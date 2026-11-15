@@ -578,7 +578,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   rule shared_claim_concurrent(f), do: runs.second_process(f)
 
   relation shared_store_claim(
-             mod: symbol,
+             mod: module_name,
              func: func_id,
              store: symbol,
              key: symbol,

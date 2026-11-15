@@ -57,7 +57,7 @@ defmodule Argus.SchemaTest do
         known? =
           case ftype do
             {:value, type} -> MapSet.member?(types, type)
-            kind -> kind in [:symbol, :number, :int64, :instr_id, :func_id, :label]
+            kind -> kind in [:symbol, :number, :int64, :instr_id, :func_id, :label, :module_name]
           end
 
         assert known?,

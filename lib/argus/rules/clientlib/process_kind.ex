@@ -21,7 +21,7 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
   rule behaviour_module(mod), do: behaves_as(mod: mod)
 
   @doc "Defines handle_info at any arity."
-  relation has_handle_info(mod: symbol)
+  relation has_handle_info(mod: module_name)
 
   rule has_handle_info(mod), do: function_def(mod: mod, name: "handle_info")
 
@@ -29,7 +29,7 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
   A handle_info/2 with no catch-all: a message no clause matches is a
   FunctionClauseError, not the default log-and-continue.
   """
-  relation partial_handle_info(mod: symbol, func: func_id)
+  relation partial_handle_info(mod: module_name, func: func_id)
 
   rule partial_handle_info(mod, func) do
     callback_function(mod, "handle_info", func)
@@ -58,7 +58,7 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
   # staged_processes.dl or otp.dl.
   component RunsInServer do
     relation seed(func: func_id)
-    relation runs(mod: symbol, func: func_id)
+    relation runs(mod: module_name, func: func_id)
 
     instance walk = BackwardToFunction
 

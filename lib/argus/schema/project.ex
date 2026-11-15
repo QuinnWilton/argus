@@ -14,7 +14,7 @@ defmodule Argus.Schema.Project do
       %{
         name: :dependency_module,
         layer: 4,
-        fields: [{:mod, :symbol, "the module"}],
+        fields: [{:mod, :module_name, "the module"}],
         doc: """
         A module of a dependency the build fetched, analyzed with the program \
         (`include_deps`). An application of the project's own is never one, though \

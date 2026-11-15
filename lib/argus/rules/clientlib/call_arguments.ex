@@ -134,8 +134,9 @@ defmodule Argus.Rules.Clientlib.CallArguments do
          target: {:mfa, mod, name, cells}
        ) do
     outside_runtime_site(i, f, g)
-    arg_term(id: i, pos: p, kind: "atom", value: mod)
-    mod != "nil"
+    arg_term(id: i, pos: p, kind: "atom", value: spelled)
+    spelled != "nil"
+    module_named(spelled, mod)
     arg_term(id: i, pos: q, kind: "atom", value: fun)
     q = p + 1
     fun != "nil"

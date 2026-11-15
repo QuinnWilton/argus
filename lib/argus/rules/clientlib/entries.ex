@@ -26,7 +26,12 @@ defmodule Argus.Rules.Clientlib.Entries do
   A synchronous pre-ack init dependency holds startup. Post-ack calls do not. Keep
   same-module targets for consumers to classify rather than filtering them here.
   """
-  relation init_dependency(mod: symbol, to_mod: module, kind: dependency_kind, witness: func_id)
+  relation init_dependency(
+             mod: module_name,
+             to_mod: module,
+             kind: dependency_kind,
+             witness: func_id
+           )
 
   rule init_dependency(mod: mod, to_mod: to, kind: "call", witness: f) do
     init_function(mod, f)
@@ -62,7 +67,7 @@ defmodule Argus.Rules.Clientlib.Entries do
   startup-blocking calls.
   """
   relation init_window_dependency(
-             mod: symbol,
+             mod: module_name,
              to_mod: module,
              kind: dependency_kind,
              witness: func_id
@@ -97,7 +102,7 @@ defmodule Argus.Rules.Clientlib.Entries do
   resolved call ("call"), or only through a tag-attributed one ("tag").
   """
   relation handler_dependency(
-             mod: symbol,
+             mod: module_name,
              callback: symbol,
              to_mod: module,
              kind: symbol,
@@ -129,7 +134,7 @@ defmodule Argus.Rules.Clientlib.Entries do
   end
 
   @doc "A handle_continue reached from init/1 waits on another process."
-  relation continue_dependency(mod: symbol, to_mod: module, witness: func_id)
+  relation continue_dependency(mod: module_name, to_mod: module, witness: func_id)
 
   rule continue_dependency(mod, to, f) do
     init_continues_to(mod: mod)
@@ -150,7 +155,7 @@ defmodule Argus.Rules.Clientlib.Entries do
     site_request(func: f, site: {:at, id}, mod: to)
   end
 
-  relation continue_wait(mod: symbol, to: module, site: where)
+  relation continue_wait(mod: module_name, to: module, site: where)
 
   rule continue_wait(mod, to, {:at, id}) do
     continue_dependency(mod, to, f)

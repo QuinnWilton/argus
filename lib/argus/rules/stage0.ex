@@ -49,7 +49,7 @@ defmodule Argus.Rules.Stage0 do
   call that hands a function's fun to a child, and a task started and
   awaited (runs_elsewhere, in runs_elsewhere.dl).
   """
-  relation anchor_api(mod: symbol, func: symbol)
+  relation anchor_api(mod: module_name, func: symbol)
 
   facts anchor_api: [
           {"GenServer", "call"},
@@ -174,7 +174,12 @@ defmodule Argus.Rules.Stage0 do
   rule named_function(f), do: function_def(func: f)
   rule named_function({:mfa, m, n, a}), do: remote_call(mod: m, func: n, arity: a)
   rule named_function({:mfa, m, n, a}), do: bif_call(mod: m, func: n, arity: a)
-  rule named_function({:mfa, m, n, a}), do: spawn_call(mod: m, func: n, arity: a)
+  # A spawn whose function the bytecode does not name names no function.
+  rule named_function({:mfa, m, n, a}) do
+    spawn_call(mod: spelled, func: n, arity: a)
+    module_named(spelled, m)
+  end
+
   rule named_function(f), do: local_call(target: f)
   rule named_function(f), do: fun_ref(callee: f)
   rule named_function(f), do: fun_handed(callee: f)

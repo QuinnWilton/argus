@@ -18,21 +18,24 @@ defmodule Argus.Rules.Types do
   # A BEAM label's number within its function; 0 conventionally means none.
   type label :: subtype(number)
 
+  # A module's name as `inspect/1` spells it, and no word for none.
+  type module_name :: subtype(symbol), made_by: [module_named]
+
   # A function, defined in the program or only called by it: its module as
   # `inspect/1` spells it (`Demo`, `:lists`), its name and its arity.
-  type func_id :: mfa(mod: symbol, name: symbol, arity: number)
+  type func_id :: mfa(mod: module_name, name: symbol, arity: number)
 
   # The module a row names, as `inspect/1` spells it; the registry a process is
   # named through, where a call names it with a `via` tuple; or none, where the
   # bytecode names neither. Host code holds it as the text an extractor writes
   # (`"Demo.Server"`, `"via:Demo.Registry"`, `"dynamic"`).
-  type module :: mod(name: symbol) | via_registry(registry: symbol) | dynamic_module()
+  type module :: mod(name: module_name) | via_registry(registry: module_name) | dynamic_module()
 
   # What a started process runs: the function a spawn enters, the callback module a
   # server or an agent is started with, or neither, where the start names none. Host
   # code holds it as the text an extractor writes: the function's ID, the module's
   # name, or `"dynamic"`.
-  type runs :: runs_function(func: func_id) | runs_module(mod: symbol) | runs_dynamic()
+  type runs :: runs_function(func: func_id) | runs_module(mod: module_name) | runs_dynamic()
 
   # Where a value comes from, as seen inside one function: its own parameter, the
   # result of a call it makes, the reply to a call it sends, a field it loads, a

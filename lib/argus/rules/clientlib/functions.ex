@@ -46,6 +46,21 @@ defmodule Argus.Rules.Clientlib.Functions do
   end
 
   @doc """
+  The module's name a text spells, where a column of text holds one beside
+  the word for none: any text but `dynamic`. A `module_name` is sealed
+  (`Argus.Schema.sealed/0`), and this is the one relation that reads text as
+  one, so no rule makes a module that is spelled `dynamic`: a fact's column
+  that holds only names is a `module_name` already, and any other text comes
+  through here.
+  """
+  relation module_named(text: symbol, name: module_name), inline: true
+
+  rule module_named(text, name) do
+    text != "dynamic"
+    name = as(text, module_name)
+  end
+
+  @doc """
   The module a text spells, where a column of text holds one: `dynamic` is
   none, and any other text a module's name. A rule takes no text apart, so a
   text that spells a registry (`via:Registry`) is a name here, and
@@ -59,8 +74,8 @@ defmodule Argus.Rules.Clientlib.Functions do
   end
 
   rule spelled_module(text, m) do
-    text != "dynamic"
-    m = {:mod, text}
+    module_named(text, name)
+    m = {:mod, name}
   end
 
   @doc """

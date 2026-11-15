@@ -18,9 +18,9 @@ defmodule Argus.Rules.ExposureTiersTest do
 
     include Argus.Rules.Analyses.Exposure
 
-    relation given_secret(mod: symbol, field: symbol, permille: number), mode: :mutable
+    relation given_secret(mod: module_name, field: symbol, permille: number), mode: :mutable
     input given_secret
-    relation given_redacting(mod: symbol), mode: :mutable
+    relation given_redacting(mod: module_name), mode: :mutable
     input given_redacting
 
     rule printed_inferred_secret(mod: m, field: f, kind: "token", permille: p) do
@@ -29,7 +29,8 @@ defmodule Argus.Rules.ExposureTiersTest do
 
     rule schema_redacts_something(m), do: given_redacting(m)
     rule hides_via(m, "derive"), do: given_secret(mod: m)
-    rule schema_anchor(m, m <> ":__struct__/0"), do: given_secret(mod: m)
+    # A schema with lines is its own anchor.
+    rule schema_anchor(m, m), do: given_secret(mod: m)
   end
 
   test "a schema that redacts something is aware of the field it prints, and one that redacts nothing is not" do
@@ -46,16 +47,8 @@ defmodule Argus.Rules.ExposureTiersTest do
     # something, with no unaware row beside it, and the unaware tier's
     # where it redacts nothing.
     assert rows["unredacted_secret_inferred"] == [
-             ["Careful", "api_token", "token", "aware", "derive", 950, "Careful:__struct__/0"],
-             [
-               "Careless",
-               "session_key",
-               "token",
-               "unaware",
-               "derive",
-               920,
-               "Careless:__struct__/0"
-             ]
+             ["Careful", "api_token", "token", "aware", "derive", 950, "Careful"],
+             ["Careless", "session_key", "token", "unaware", "derive", 920, "Careless"]
            ]
   end
 end

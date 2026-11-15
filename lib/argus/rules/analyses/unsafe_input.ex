@@ -630,7 +630,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     fold_api(m, n)
   end
 
-  relation fold_api(mod: symbol, func: symbol)
+  relation fold_api(mod: module_name, func: symbol)
 
   facts fold_api: [
           {"Enum", "reduce"},
@@ -873,7 +873,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
              sink: symbol,
              entry: func_id,
              kind: symbol,
-             proximity: symbol,
+             proximity: evidence,
              source: symbol,
              permille: number,
              safety: symbol
@@ -1360,7 +1360,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   and a Mix compiler's. Only the callbacks: a template engine's runtime helpers
   (`Phoenix.LiveView.TagEngine.component/3`) take what the rendered page hands them.
   """
-  relation build_callback(mod: symbol, name: symbol, arity: number)
+  relation build_callback(mod: module_name, name: symbol, arity: number)
 
   rule build_callback(m, n, a) do
     behaves_as(m, b)
@@ -1503,7 +1503,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   and the protocol-prefixed module name. Combine pattern matching with a literal prefix
   check; avoid partial substring functors.
   """
-  relation implements_protocol(impl: symbol, protocol: symbol)
+  relation implements_protocol(impl: module_name, protocol: module_name)
 
   rule implements_protocol(m, p) do
     function_def(mod: m, name: "__impl__", arity: 1)
@@ -1518,7 +1518,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   this classification when the process may activate a socket, including unresolved
   modes: peer bytes can then supply its messages.
   """
-  relation runtime_callback(mod: symbol, name: symbol, arity: number)
+  relation runtime_callback(mod: module_name, name: symbol, arity: number)
 
   rule runtime_callback(m, n, a) do
     otp_callback(func: f, mod: m, callback: n)
@@ -1527,7 +1527,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     not socket_messages(m, n)
   end
 
-  relation socket_messages(mod: symbol, callback: symbol)
+  relation socket_messages(mod: module_name, callback: symbol)
 
   rule socket_messages(m, "handle_info") do
     socket_active(func: f, mode: mode)
@@ -1824,7 +1824,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # Attach verb, path, and plug from Phoenix's __routes__/0. Route facts omit compiled
   # pipelines, so they do not establish whether the endpoint is authenticated.
 
-  relation sink_endpoint(sink: symbol, verb: symbol, path: symbol, plug: symbol)
+  relation sink_endpoint(sink: symbol, verb: symbol, path: symbol, plug: module_name)
   output sink_endpoint
 
   # Callers only: the function holding the sink is not itself an endpoint.
@@ -1853,7 +1853,12 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Each request starts a child under an uncapped dynamic supervisor without waiting for
   completion, allowing processes to accumulate.
   """
-  relation unbounded_request_child(supervisor: symbol, child: symbol, via: func_id, kind: symbol)
+  relation unbounded_request_child(
+             supervisor: symbol,
+             child: module_name,
+             via: func_id,
+             kind: symbol
+           )
 
   rule unbounded_request_child(supervisor: sup, child: child, via: via, kind: kind) do
     dynamic_child(sup, child, via)
@@ -1865,7 +1870,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   relation unbounded_children_from_request(
              supervisor: symbol,
-             child: symbol,
+             child: module_name,
              via: func_id,
              kind: symbol
            )
@@ -1915,7 +1920,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   The request bounds child lifetime by enumerating a task stream itself or waiting for
   the child's :DOWN. Live children are then bounded by active callers.
   """
-  relation waits_for_child(via: func_id, child: symbol)
+  relation waits_for_child(via: func_id, child: module_name)
 
   rule waits_for_child(via, child), do: stream_only(via, child)
 
@@ -1930,7 +1935,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   starting tasks through other APIs remains reportable because dynamic_child is
   function-level.
   """
-  relation stream_only(via: func_id, child: symbol)
+  relation stream_only(via: func_id, child: module_name)
 
   rule stream_only(via, "Task") do
     task_supervisor_start(func: via, operation: op)

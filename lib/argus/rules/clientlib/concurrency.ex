@@ -216,7 +216,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     the report is received. Reporting before work finishes or serving early invalidates
     the ordering.
     """
-    relation handed_off(process: symbol, entry: symbol, func: func_id)
+    relation handed_off(process: symbol, entry: module_name, func: func_id)
 
     rule handed_off(p, m, x) do
       sole_report(p, m, t)
@@ -225,7 +225,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       not early_call(m, x, t)
     end
 
-    relation loader(process: symbol, entry: symbol, runs: runs)
+    relation loader(process: symbol, entry: module_name, runs: runs)
 
     rule loader(p, m, r) do
       spawned(p, s, r)
@@ -240,7 +240,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     The loader's last act, a send to m's server alone, and the tag it
     spells.
     """
-    relation report_site(process: symbol, entry: symbol, tag: symbol, site: instr_id)
+    relation report_site(process: symbol, entry: module_name, tag: symbol, site: instr_id)
 
     rule report_site(process: p, entry: m, tag: t, site: id) do
       loader(p, m, runs)
@@ -253,7 +253,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       not sent_elsewhere(id, r, m)
     end
 
-    relation sent_elsewhere(site: instr_id, func: func_id, entry: symbol)
+    relation sent_elsewhere(site: instr_id, func: func_id, entry: module_name)
 
     rule sent_elsewhere(id, r, m) do
       loader(entry: m, runs: runs)
@@ -267,14 +267,14 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     The report is the sole known producer of tag t for m. Other sends target different
     processes, and no timer produces t.
     """
-    relation sole_report(process: symbol, entry: symbol, tag: symbol)
+    relation sole_report(process: symbol, entry: module_name, tag: symbol)
 
     rule sole_report(p, m, t) do
       report_site(process: p, entry: m, tag: t)
       not other_report(p, m, t)
     end
 
-    relation other_report(process: symbol, entry: symbol, tag: symbol)
+    relation other_report(process: symbol, entry: module_name, tag: symbol)
 
     rule other_report(p, m, t) do
       report_site(process: p, entry: m, tag: t)
@@ -293,7 +293,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     A send may reach m's server: points-to says it may, or it says
     nothing of where the send goes.
     """
-    relation may_reach_server(site: instr_id, entry: symbol)
+    relation may_reach_server(site: instr_id, entry: module_name)
 
     rule may_reach_server(id, m) do
       report_site(entry: m)
@@ -312,7 +312,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     call site. Only actual server callbacks count. When x is itself a callback, its own
     operations are handled separately.
     """
-    relation early_call(entry: symbol, func: func_id, tag: symbol)
+    relation early_call(entry: module_name, func: func_id, tag: symbol)
 
     rule early_call(m, x, t) do
       sole_report(entry: m, tag: t)
@@ -355,7 +355,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     A site belongs exclusively to m's handle_info/2 clause for tag t, so it runs only
     after that message arrives.
     """
-    relation serves_after(site: instr_id, callback: func_id, entry: symbol, tag: symbol)
+    relation serves_after(site: instr_id, callback: func_id, entry: module_name, tag: symbol)
 
     rule serves_after(site: s, callback: c, entry: m, tag: t) do
       sole_report(entry: m, tag: t)
@@ -392,7 +392,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     A return of m's other than its handle_info/2 clause for t that sets
     the field from its start to anything else.
     """
-    relation opened_elsewhere(mod: symbol, key: symbol, start: symbol, tag: symbol)
+    relation opened_elsewhere(mod: module_name, key: symbol, start: symbol, tag: symbol)
 
     rule opened_elsewhere(mod: m, key: k, start: v, tag: t) do
       sole_report(entry: m, tag: t)
@@ -403,7 +403,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       not report_clause(func: c, clause: clause, mod: m, tag: t)
     end
 
-    relation report_clause(func: func_id, clause: symbol, mod: symbol, tag: symbol)
+    relation report_clause(func: func_id, clause: symbol, mod: module_name, tag: symbol)
 
     rule report_clause(func: c, clause: t, mod: m, tag: t) do
       sole_report(entry: m, tag: t)
@@ -583,7 +583,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     end
 
     @doc "Some function of the server's module makes a call or cast to it."
-    relation offers_requests(mod: symbol)
+    relation offers_requests(mod: module_name)
 
     rule offers_requests(m) do
       request(id, f, kind)
@@ -605,7 +605,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       not requested_at(site: s, callback: c, mod: m, kind: kind)
     end
 
-    relation request_clause(callback: func_id, mod: symbol, kind: symbol)
+    relation request_clause(callback: func_id, mod: module_name, kind: symbol)
 
     rule request_clause(c, m, "call") do
       process_entry(m, c)
@@ -617,7 +617,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       callback_function(m, "handle_cast", c)
     end
 
-    relation requested_at(site: instr_id, callback: func_id, mod: symbol, kind: symbol)
+    relation requested_at(site: instr_id, callback: func_id, mod: module_name, kind: symbol)
 
     rule requested_at(site: s, callback: c, mod: m, kind: kind) do
       request_clause(c, m, kind)
@@ -642,7 +642,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   A state field has this value on every successful init/1 return. Read state_return for
   fields tested by handlers.
   """
-  relation starts_at(mod: symbol, key: symbol, value: symbol)
+  relation starts_at(mod: module_name, key: symbol, value: symbol)
 
   rule starts_at(m, k, v) do
     callback_function(m, "init", i)
@@ -650,7 +650,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     not starts_elsewhere(m, k, v)
   end
 
-  relation starts_elsewhere(mod: symbol, key: symbol, value: symbol)
+  relation starts_elsewhere(mod: module_name, key: symbol, value: symbol)
 
   rule starts_elsewhere(m, k, v) do
     callback_function(m, "init", i)
@@ -663,7 +663,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   GenServer process callbacks: init, handlers, code_change, terminate and
   format_status. This handoff model does not classify other behaviours.
   """
-  relation server_root(mod: symbol, func: func_id)
+  relation server_root(mod: module_name, func: func_id)
 
   rule server_root(m, f), do: state_setter(m, f)
 

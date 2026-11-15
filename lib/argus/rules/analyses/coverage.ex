@@ -34,14 +34,14 @@ defmodule Argus.Rules.Analyses.Coverage do
 
   # ── A supervisor with no known children ─────────────────────────────
 
-  relation coverage_supervisor_no_children(supervisor: symbol)
+  relation coverage_supervisor_no_children(supervisor: module_name)
   output coverage_supervisor_no_children
 
   @doc """
   A recognized supervisor has no extracted children, typically because it builds its
   child list dynamically or uses an unsupported spec shape.
   """
-  relation supervisor_without_known_children(supervisor: symbol)
+  relation supervisor_without_known_children(supervisor: module_name)
 
   rule supervisor_without_known_children(sup) do
     recognised_supervisor(sup)
@@ -51,7 +51,7 @@ defmodule Argus.Rules.Analyses.Coverage do
   rule coverage_supervisor_no_children(sup), do: supervisor_without_known_children(sup)
 
   @doc "The supervision extractor recorded a strategy for `sup`."
-  relation recognised_supervisor(supervisor: symbol), inline: true
+  relation recognised_supervisor(supervisor: module_name), inline: true
 
   rule recognised_supervisor(sup), do: supervisor(mod: sup)
 
@@ -110,7 +110,7 @@ defmodule Argus.Rules.Analyses.Coverage do
   A statically, dynamically, or explicitly added supervised child is reachable even
   without visible callers.
   """
-  relation started_by_supervisor(mod: symbol)
+  relation started_by_supervisor(mod: module_name)
 
   rule started_by_supervisor(mod), do: supervisor_child(child_mod: mod)
   rule started_by_supervisor(mod), do: dynamic_child(child_mod: mod)
@@ -168,11 +168,11 @@ defmodule Argus.Rules.Analyses.Coverage do
 
   # ── A registered name with no known traffic ─────────────────────────
 
-  relation coverage_named_process_unreachable(name: symbol, mod: symbol)
+  relation coverage_named_process_unreachable(name: symbol, mod: module_name)
   output coverage_named_process_unreachable
 
   @doc "A literally named process has no resolved calls or casts, either by name or PID."
-  relation named_process_without_known_traffic(name: symbol, mod: symbol)
+  relation named_process_without_known_traffic(name: symbol, mod: module_name)
 
   rule named_process_without_known_traffic(name, mod) do
     registers_literal_name(mod, name)
@@ -188,7 +188,7 @@ defmodule Argus.Rules.Analyses.Coverage do
   be meaningfully joined with callers, so reporting them unreached would
   be vacuous.
   """
-  relation registers_literal_name(mod: symbol, name: symbol)
+  relation registers_literal_name(mod: module_name, name: symbol)
 
   rule registers_literal_name(mod, name) do
     named_process(mod, name)
@@ -203,7 +203,11 @@ defmodule Argus.Rules.Analyses.Coverage do
 
   rule name_receives_known_traffic(name), do: sync_call(callee_mod: name)
   rule name_receives_known_traffic(name), do: async_cast(callee_mod: name)
-  rule name_receives_known_traffic({:mod, name}), do: name_reached_by_pid(name)
+
+  rule name_receives_known_traffic({:mod, name}) do
+    name_reached_by_pid(spelled)
+    module_named(spelled, name)
+  end
 
   @doc """
   Traffic to the process registered under the name, through a pid rather

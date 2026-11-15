@@ -25,7 +25,7 @@ defmodule Argus.Rules.Clientlib.RequestEntry do
   and function plugs. Do not require visible routes because the router may be outside
   the program.
   """
-  relation phoenix_controller(mod: symbol)
+  relation phoenix_controller(mod: module_name)
 
   rule phoenix_controller(mod) do
     behaves_as(mod, "Plug")

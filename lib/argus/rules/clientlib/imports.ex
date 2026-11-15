@@ -53,7 +53,7 @@ defmodule Argus.Rules.Clientlib.Imports do
   end
 
   @doc "A function and the module it is defined in."
-  relation in_module(func: func_id, mod: symbol)
+  relation in_module(func: func_id, mod: module_name)
 
   rule in_module(f, m), do: function_def(func: f, mod: m)
 

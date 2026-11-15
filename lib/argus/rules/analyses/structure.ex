@@ -20,7 +20,12 @@ defmodule Argus.Rules.Analyses.Structure do
   # Supervisor children need supervisor type and an infinite shutdown allowance. A finite
   # worker shutdown can interrupt their child cleanup and leave grandchildren running.
 
-  relation supervisor_registered_as_worker(supervisor: symbol, child: symbol, position: number)
+  relation supervisor_registered_as_worker(
+             supervisor: module_name,
+             child: module_name,
+             position: number
+           )
+
   output supervisor_registered_as_worker
 
   # A supervisor's child spec says in so many words that its child is a
@@ -37,7 +42,7 @@ defmodule Argus.Rules.Analyses.Structure do
   A supervisor's own child_spec/1 leaves its type to the worker default,
   and a supervisor starts it by that spec.
   """
-  relation own_spec_registered_as_worker(child: symbol, supervisor: symbol, via: some_func)
+  relation own_spec_registered_as_worker(child: module_name, supervisor: symbol, via: some_func)
   output own_spec_registered_as_worker
 
   rule own_spec_registered_as_worker(child, sup, via) do
@@ -60,7 +65,7 @@ defmodule Argus.Rules.Analyses.Structure do
   insufficient. Also exclude custom starts in the supervisor's own module: its
   behaviour does not establish what those functions start.
   """
-  relation spec_says_worker(supervisor: symbol, position: number, child: symbol)
+  relation spec_says_worker(supervisor: module_name, position: number, child: module_name)
 
   rule spec_says_worker(sup, position, child) do
     supervisor_child(supervisor: sup, position: position, child_mod: child, type: "worker")
@@ -72,7 +77,7 @@ defmodule Argus.Rules.Analyses.Structure do
   Require every resolved child_spec type for the supplied arguments to be worker.
   Conflicting supervisor values or unreadable types suppress the finding.
   """
-  relation own_spec_says_worker(child: symbol, supervisor: symbol, at: symbol)
+  relation own_spec_says_worker(child: module_name, supervisor: symbol, at: symbol)
 
   rule own_spec_says_worker(child, sup, at) do
     own_field(supervisor: sup, child: child, at: at, field: "type", value: "worker")
@@ -85,7 +90,7 @@ defmodule Argus.Rules.Analyses.Structure do
   position or dynamic start identity; via is the dynamic caller, empty for static
   lists. Exclude the parent's own module spec.
   """
-  relation started_by_own_spec(child: symbol, supervisor: symbol, via: some_func, at: symbol)
+  relation started_by_own_spec(child: module_name, supervisor: symbol, via: some_func, at: symbol)
 
   rule started_by_own_spec(
          child: child,
@@ -111,8 +116,8 @@ defmodule Argus.Rules.Analyses.Structure do
   policy.
   """
   relation consumer_supervisor_permanent_child(
-             supervisor: symbol,
-             child: symbol,
+             supervisor: module_name,
+             child: module_name,
              supervisor_site: where
            )
 
@@ -122,7 +127,7 @@ defmodule Argus.Rules.Analyses.Structure do
   A ConsumerSupervisor uses a permanent child template, causing completed event workers
   to restart immediately.
   """
-  relation permanent_consumer_template(supervisor: symbol, child: symbol)
+  relation permanent_consumer_template(supervisor: symbol, child: module_name)
 
   rule permanent_consumer_template(sup, child) do
     is_consumer_supervisor(sup)
@@ -149,8 +154,8 @@ defmodule Argus.Rules.Analyses.Structure do
   """
   relation duplicate_process_name(
              name: symbol,
-             mod1: symbol,
-             mod2: symbol,
+             mod1: module_name,
+             mod2: module_name,
              site1: instr_id,
              site2: instr_id
            )
@@ -169,7 +174,7 @@ defmodule Argus.Rules.Analyses.Structure do
   A literal registration name with instruction-level evidence at site. Exclude dynamic
   and :dynamic placeholders.
   """
-  relation registers_name(mod: symbol, name: symbol, site: instr_id)
+  relation registers_name(mod: module_name, name: symbol, site: instr_id)
 
   rule registers_name(mod, name, site) do
     process_register(id: site, func: func, name: name)

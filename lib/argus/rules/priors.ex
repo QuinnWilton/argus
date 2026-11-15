@@ -41,7 +41,7 @@ defmodule Argus.Rules.Priors do
   """
   relation prior_sensitive(
              subject_kind: symbol,
-             mod: symbol,
+             mod: module_name,
              name: symbol,
              kind: symbol,
              detail: symbol,
@@ -56,14 +56,14 @@ defmodule Argus.Rules.Priors do
   A classifier's estimate of whether a module fronts a process or is a helper containing incidental calls (`Argus.Priors.Questions.ProcessRole`). Asked for modules with calls or casts but no callback loop; qualifies inferred coupling dependencies.
 
   """
-  relation prior_talks_to_process(mod: symbol, permille: number), mode: :mutable
+  relation prior_talks_to_process(mod: module_name, permille: number), mode: :mutable
   input prior_talks_to_process
 
   @doc """
   A classifier's estimate of whether a module is product code, developer tooling, or test support (`Argus.Priors.Questions.Tooling`). Asked only when `tooling_module` is undecided; used to lower finding severity in tooling.
 
   """
-  relation prior_tooling(mod: symbol, kind: symbol, kind_permille: number, permille: number),
+  relation prior_tooling(mod: module_name, kind: symbol, kind_permille: number, permille: number),
     mode: :mutable
 
   input prior_tooling

@@ -68,7 +68,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   call that may link the server to a process or port. terminate/2's links come as the
   server exits, and no callback takes their exits.
   """
-  relation links_beyond_parent(mod: symbol)
+  relation links_beyond_parent(mod: module_name)
 
   rule links_beyond_parent(mod) do
     process_entry(mod, e)
@@ -134,7 +134,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   A process no behaviour runs traps exits, and none of the receives its
   loop runs can take the {:EXIT, ...}.
   """
-  relation exit_without_receive(mod: symbol, trap: func_id)
+  relation exit_without_receive(mod: module_name, trap: func_id)
 
   rule exit_without_receive(mod, trap) do
     traps_in_own_loop(mod, trap)
@@ -147,7 +147,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   The trap at `trap`, a function of `mod`'s, is one no behaviour's loop
   answers (trap_loop_candidate).
   """
-  relation traps_in_own_loop(mod: symbol, trap: func_id)
+  relation traps_in_own_loop(mod: module_name, trap: func_id)
 
   rule traps_in_own_loop(mod, trap) do
     trap_loop_candidate(trap)

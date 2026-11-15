@@ -91,7 +91,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   (callback_arity). The module need not be of a behaviour that calls it:
   a rule that needs one asks for that beside this.
   """
-  relation callback_function(mod: symbol, callback: symbol, func: func_id)
+  relation callback_function(mod: module_name, callback: symbol, func: func_id)
 
   rule callback_function(mod, name, func) do
     callback_arity(name, arity)
@@ -103,7 +103,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   arity; consumers needing precision must check function_def arity. Same-name helpers
   can otherwise count as server code.
   """
-  relation otp_callback(func: func_id, mod: symbol, callback: symbol, behaviour: symbol)
+  relation otp_callback(func: func_id, mod: module_name, callback: symbol, behaviour: symbol)
 
   rule otp_callback(func: func, mod: mod, callback: name, behaviour: behaviour) do
     behaves_as(mod, behaviour)
@@ -128,7 +128,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
     callback_name(name)
   end
 
-  relation unlisted_server(mod: symbol)
+  relation unlisted_server(mod: module_name)
 
   # The handlers whose presence makes a module of an unlisted behaviour a server.
   type server_handler :: one_of("handle_call", "handle_cast", "handle_info")
@@ -174,7 +174,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   init/1 of a process module — a Supervisor's included, since it runs
   inside a start sequence.
   """
-  relation init_function(mod: symbol, func: func_id)
+  relation init_function(mod: module_name, func: func_id)
 
   rule init_function(mod, func) do
     callback_function(mod, "init", func)
@@ -182,7 +182,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   end
 
   @doc "start/2 of an Application module: what the application's start runs."
-  relation application_start(mod: symbol, func: func_id)
+  relation application_start(mod: module_name, func: func_id)
 
   rule application_start(m, f) do
     behaves_as(m, "Application")
@@ -193,7 +193,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   Process callbacks root execution on the server's own stack. Client-only APIs run in
   callers. Consumers of statem_event_clause add gen_statem state entries separately.
   """
-  relation process_entry(mod: symbol, func: func_id)
+  relation process_entry(mod: module_name, func: func_id)
 
   rule process_entry(mod, func), do: otp_callback(func: func, mod: mod)
   rule process_entry(mod, func), do: init_function(mod, func)
@@ -209,14 +209,14 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   Shared by dependency, target, and reply rules. gen_statem uses a separate contract; a
   helper module merely defining handle_call is not a server.
   """
-  relation handle_call_function(mod: symbol, func: func_id)
+  relation handle_call_function(mod: module_name, func: func_id)
 
   rule handle_call_function(mod, func) do
     callback_function(mod, "handle_call", func)
     gen_server_like(mod)
   end
 
-  relation handle_cast_function(mod: symbol, func: func_id)
+  relation handle_cast_function(mod: module_name, func: func_id)
 
   rule handle_cast_function(mod, func) do
     callback_function(mod, "handle_cast", func)
@@ -240,7 +240,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   end
 
   @doc "Any message handler of such a server: what runs once the server is up."
-  relation handler_function(mod: symbol, func: func_id)
+  relation handler_function(mod: module_name, func: func_id)
 
   rule handler_function(mod, func) do
     gen_server_like(mod)
@@ -251,7 +251,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   end
 
   @doc "terminate/2,3 of a behaviour that calls it."
-  relation terminate_callback(func: func_id, mod: symbol, behaviour: symbol)
+  relation terminate_callback(func: func_id, mod: module_name, behaviour: symbol)
 
   rule terminate_callback(func, mod, behaviour) do
     behaves_as(mod, behaviour)
@@ -280,7 +280,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
           {"handle_demand", 2}
         ]
 
-  relation start_callback(mod: symbol, func: func_id)
+  relation start_callback(mod: module_name, func: func_id)
 
   rule start_callback(mod, f), do: init_function(mod, f)
 
@@ -300,7 +300,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   yield dynamic state; unlisted behaviours are excluded. Used for state gates and
   concurrency handoff.
   """
-  relation state_setter(mod: symbol, func: func_id)
+  relation state_setter(mod: module_name, func: func_id)
 
   rule state_setter(m, f) do
     behaves_as(m, "GenServer")

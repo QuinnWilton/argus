@@ -48,7 +48,7 @@ defmodule Argus.Rules.Staged.PointsTo do
   rule about one reads it here: the full and selective stages must name
   it alike.
   """
-  relation supervised_process(process: symbol, supervisor: symbol, pos: number), shared: true
+  relation supervised_process(process: symbol, supervisor: module_name, pos: number), shared: true
 
   relation private_process(process: symbol, func: func_id, site: instr_id), shared: true
 

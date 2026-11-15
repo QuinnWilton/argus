@@ -144,7 +144,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   crash the caller or deliver :EXIT when it traps. Unlinked variants leave replies and
   monitors to the caller. Fire-and-forget start APIs are excluded.
   """
-  relation task_start_api(mod: symbol, func: symbol, link: symbol)
+  relation task_start_api(mod: module_name, func: symbol, link: symbol)
 
   facts task_start_api: [
           {"Task", "async", "linked"},

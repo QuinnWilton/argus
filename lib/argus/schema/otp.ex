@@ -12,7 +12,7 @@ defmodule Argus.Schema.Otp do
         name: :named_process,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module"},
+          {:mod, :module_name, "module"},
           {:name, :symbol, "registered process name"}
         ],
         doc: "Named process registration detected in code."
@@ -21,8 +21,8 @@ defmodule Argus.Schema.Otp do
         name: :implements_behaviour,
         layer: 2,
         fields: [
-          {:mod, :symbol, "implementing module"},
-          {:behaviour, :symbol, "behaviour module"}
+          {:mod, :module_name, "implementing module"},
+          {:behaviour, :module_name, "behaviour module"}
         ],
         doc: """
         A declared behaviour in `inspect/1` format. Rules use `behaves_as` in \

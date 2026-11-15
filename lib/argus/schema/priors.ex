@@ -69,7 +69,7 @@ defmodule Argus.Schema.Priors do
         layer: 3,
         fields: [
           {:subject_kind, :symbol, "'schema_field' | 'config_key'"},
-          {:mod, :symbol, "the schema module, or the module reading the key"},
+          {:mod, :module_name, "the schema module, or the module reading the key"},
           {:name, :symbol, "the field or key, spelled as schema_field spells it (':email')"},
           {:kind, :symbol, "'secret' | 'personal' | 'none' — the class with the most mass"},
           {:detail, :symbol,
@@ -90,7 +90,7 @@ defmodule Argus.Schema.Priors do
         name: :prior_tooling,
         layer: 3,
         fields: [
-          {:mod, :symbol, "the module, inspected"},
+          {:mod, :module_name, "the module, inspected"},
           {:kind, :symbol, "product | development | test — the likeliest"},
           {:kind_permille, :number, "the model's probability for `kind`, in thousandths"},
           {:permille, :number,
@@ -107,7 +107,7 @@ defmodule Argus.Schema.Priors do
         name: :prior_talks_to_process,
         layer: 3,
         fields: [
-          {:mod, :symbol, "the module"},
+          {:mod, :module_name, "the module"},
           {:permille, :number,
            "the model's probability that calling the module's public functions messages or waits on a long-lived process, in thousandths"}
         ],

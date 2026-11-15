@@ -214,7 +214,7 @@ defmodule Argus.Schema.Callbacks do
         name: :init_continues_to,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module whose init/1 (or any handler) returns {:continue, _}"},
+          {:mod, :module_name, "module whose init/1 (or any handler) returns {:continue, _}"},
           {:tag, :symbol, "the continue tag (inspected atom or 'dynamic')"}
         ],
         doc: """
@@ -226,7 +226,7 @@ defmodule Argus.Schema.Callbacks do
         name: :handle_continue_clause,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module containing the handle_continue clause"},
+          {:mod, :module_name, "module containing the handle_continue clause"},
           {:tag, :symbol, "the matched continue tag (inspected atom or 'dynamic')"},
           {:func_id, :func_id, "function ID of the clause"}
         ],

@@ -12,7 +12,7 @@ defmodule Argus.Schema.Supervision do
         name: :supervisor,
         layer: 2,
         fields: [
-          {:mod, :symbol, "supervisor module"},
+          {:mod, :module_name, "supervisor module"},
           {:strategy, :symbol, "restart strategy"}
         ],
         doc: "Module that implements the Supervisor behaviour."
@@ -25,7 +25,7 @@ defmodule Argus.Schema.Supervision do
         name: :supervisor_site,
         layer: 2,
         fields: [
-          {:mod, :symbol, "supervisor module"},
+          {:mod, :module_name, "supervisor module"},
           {:site, {:value, :where},
            "the Supervisor.init/start_link call (or Erlang-style flags literal) that " <>
              "defines the tree — the strategy line; `somewhere()` when not statically found"}
@@ -36,9 +36,9 @@ defmodule Argus.Schema.Supervision do
         name: :supervisor_child,
         layer: 2,
         fields: [
-          {:supervisor, :symbol, "supervisor module"},
+          {:supervisor, :module_name, "supervisor module"},
           {:position, :number, "child start order"},
-          {:child_mod, :symbol, "child module"},
+          {:child_mod, :module_name, "child module"},
           {:restart, :symbol,
            "restart the spec states (permanent/transient/temporary, permanent for a map " <>
              "with none), 'own' for a shorthand, whose module's child_spec/1 gives it, " <>
@@ -54,7 +54,7 @@ defmodule Argus.Schema.Supervision do
       %{
         name: :supervisor_children_open,
         layer: 2,
-        fields: [{:supervisor, :symbol, "supervisor module"}],
+        fields: [{:supervisor, :module_name, "supervisor module"}],
         doc: """
         A child list with an unresolved element or tail. Its `supervisor_child` rows and \
         positions are partial; unseen children may start after any listed child. Fully \
@@ -65,7 +65,7 @@ defmodule Argus.Schema.Supervision do
         name: :supervisor_child_form,
         layer: 2,
         fields: [
-          {:supervisor, :symbol, "supervisor module"},
+          {:supervisor, :module_name, "supervisor module"},
           {:position, :number,
            "child start order — matches the paired supervisor_child.position"},
           {:form, :symbol, "'explicit' | 'shorthand'"}
@@ -81,7 +81,7 @@ defmodule Argus.Schema.Supervision do
         name: :supervisor_child_name,
         layer: 2,
         fields: [
-          {:supervisor, :symbol, "supervisor module"},
+          {:supervisor, :module_name, "supervisor module"},
           {:position, :number,
            "child start order — matches the paired supervisor_child.position"},
           {:name, :symbol, "registered name from the child spec's :name option"}
@@ -96,7 +96,7 @@ defmodule Argus.Schema.Supervision do
         name: :child_spec_restart,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module"},
+          {:mod, :module_name, "module"},
           {:restart, :symbol,
            "restart its child_spec/1 states (permanent/transient/temporary, permanent " <>
              "for a spec that states none), 'dynamic' when the reader cannot read it"}
@@ -111,7 +111,7 @@ defmodule Argus.Schema.Supervision do
         name: :child_spec_option,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module"},
+          {:mod, :module_name, "module"},
           {:field, :symbol, "the spec field it gives (restart, type)"},
           {:key, :symbol, "the option key it reads off child_spec/1's argument"},
           {:default, :symbol,
@@ -128,7 +128,7 @@ defmodule Argus.Schema.Supervision do
         name: :child_spec_type,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module"},
+          {:mod, :module_name, "module"},
           {:type, :symbol, "type its child_spec/1 states (worker/supervisor)"}
         ],
         doc: """
@@ -152,7 +152,7 @@ defmodule Argus.Schema.Supervision do
         layer: 2,
         fields: [
           {:supervisor, :symbol, "supervisor module (or 'dynamic' if not statically resolvable)"},
-          {:child_mod, :symbol, "child module being started"},
+          {:child_mod, :module_name, "child module being started"},
           {:caller_func, :func_id, "function that calls start_child"}
         ],
         doc: """
@@ -165,7 +165,7 @@ defmodule Argus.Schema.Supervision do
         layer: 2,
         fields: [
           {:supervisor, :symbol, "supervisor, as the start's own row names it"},
-          {:child_mod, :symbol, "child module"},
+          {:child_mod, :module_name, "child module"},
           {:at, :symbol,
            "the start: its position in the child list, or the function that calls start_child"},
           {:shape, :symbol,
@@ -183,7 +183,7 @@ defmodule Argus.Schema.Supervision do
         layer: 2,
         fields: [
           {:supervisor, :symbol, "supervisor, as shorthand_arg's"},
-          {:child_mod, :symbol, "child module, as shorthand_arg's"},
+          {:child_mod, :module_name, "child module, as shorthand_arg's"},
           {:at, :symbol, "the start, as shorthand_arg's"},
           {:key, :symbol, "an option key the argument holds"},
           {:value, :symbol, "its value: an atom or an integer, 'dynamic' unread"}
@@ -195,7 +195,7 @@ defmodule Argus.Schema.Supervision do
         layer: 2,
         fields: [
           {:supervisor, :symbol, "supervisor module (or 'dynamic'), as dynamic_child's"},
-          {:child_mod, :symbol, "child module, as dynamic_child's"},
+          {:child_mod, :module_name, "child module, as dynamic_child's"},
           {:caller_func, :func_id, "function that calls start_child, as dynamic_child's"},
           {:restart, :symbol,
            "restart the start_child's own spec states (permanent/transient/temporary, " <>
@@ -214,7 +214,7 @@ defmodule Argus.Schema.Supervision do
         fields: [
           {:supervisor, :symbol,
            "supervisor the child is added to (or 'dynamic' if not statically resolvable)"},
-          {:child_mod, :symbol, "child module"},
+          {:child_mod, :module_name, "child module"},
           {:restart, :symbol,
            "restart the spec states or defaults to (permanent/transient/temporary), " <>
              "'own' for a shorthand, whose module's child_spec/1 gives it, " <>
@@ -269,7 +269,7 @@ defmodule Argus.Schema.Supervision do
         name: :supervisor_max_children,
         layer: 2,
         fields: [
-          {:supervisor, :symbol, "the DynamicSupervisor module"},
+          {:supervisor, :module_name, "the DynamicSupervisor module"},
           {:limit, :symbol, "the configured cap, 'dynamic' when the options may set one"}
         ],
         doc: """
@@ -282,7 +282,7 @@ defmodule Argus.Schema.Supervision do
         name: :socket_transport,
         layer: 2,
         fields: [
-          {:endpoint, :symbol, "the Phoenix endpoint module"},
+          {:endpoint, :module_name, "the Phoenix endpoint module"},
           {:path, :symbol, "the socket's mount path"},
           {:transport, :symbol, "'websocket' | 'longpoll'"}
         ],

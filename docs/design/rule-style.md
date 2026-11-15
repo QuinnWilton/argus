@@ -320,7 +320,7 @@ A rule that joins a function against an instruction matches nothing and says
 nothing. So each is a type of its own. The schema says which fact columns
 hold which, and `Argus.Rules.Types` declares them.
 
-**A function is a value**: `type func_id :: mfa(mod: symbol, name: symbol,
+**A function is a value**: `type func_id :: mfa(mod: module_name, name: symbol,
 arity: number)`, the module as `inspect/1` spells it (`"Demo"`, `":lists"`).
 A rule that only carries a function says nothing of it. One that makes a
 function from its parts writes the term, and one that wants a part matches it:
@@ -369,6 +369,35 @@ The checker is what reads them:
   (`v = as(f, instr_id)`). The rules use none: a cast is for the place where
   one value is meant as both, and should be rare enough to explain in a
   comment.
+
+**A module's name is a sealed subtype**: `type module_name :: subtype(symbol),
+made_by: [module_named]`. It is the field of a function's module, of
+`mod(name)`, `via_registry(registry)` and `runs_module(mod)`, and the type of
+every fact column that holds a module's name and nothing else
+(`function_def.mod`, `remote_call.mod`, `supervisor_child.supervisor`). A
+column that holds a name beside the word for none (`dynamic_child.supervisor`,
+`spawn_call.mod`: a name or `"dynamic"`) is a `symbol`, and a generic text is
+one too (an argument's atom, a registered name). So the checker refuses the
+wrap that would make a module spelled `dynamic`:
+
+```elixir
+# does not compile (H028): `sup` is a `symbol`
+rule on_demand_child({:mod, sup}, child), do: dynamic_child(supervisor: sup, child_mod: child)
+
+# the word is read for what it means
+rule on_demand_child(pool, child) do
+  dynamic_child(supervisor: sup, child_mod: child)
+  spelled_module(sup, pool)
+end
+```
+
+Sealed means no rule reads text as a name by saying so: `as(text,
+module_name)` and a name built with `<>` are `H180` everywhere but in
+`module_named(text, name)` (`Argus.Rules.Clientlib.Functions`), which holds
+any text but `dynamic` to be a name. `spelled_module(text, module)` is built
+on it and answers `dynamic_module()` for the word. A rule with a text that
+names a module reads one of the two; one that joins the text against a column
+of names (`function_def(mod: m)`) has a name already, as with any subtype.
 
 Declare a new relation's columns with the types of what they hold. A column
 that holds either kind on purpose stays `symbol`: a tagged union such as

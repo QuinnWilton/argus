@@ -106,7 +106,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   end
 
   @doc "The monitor in `mod`'s init/1 watches only what init/1's arguments hold."
-  relation monitors_init_arg(monitor: instr_id, mod: symbol)
+  relation monitors_init_arg(monitor: instr_id, mod: module_name)
 
   rule monitors_init_arg(m, mod) do
     init_function(mod, f)
@@ -135,7 +135,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   end
 
   @doc "The kill may stop a process other than one `mod`'s server starts on its own stack."
-  relation stops_unborn(kill: instr_id, mod: symbol)
+  relation stops_unborn(kill: instr_id, mod: module_name)
 
   rule stops_unborn(k, mod) do
     monitors_init_arg(mod: mod)

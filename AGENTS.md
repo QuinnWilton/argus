@@ -122,7 +122,9 @@ output merely to make a failure disappear.
   that declare them (`lib/argus/rules/{base,layer2,priors,project}.ex`, and
   `types.ex` for their columns' types) with `mix argus.gen.rules`; do not
   edit generated modules directly. Schema shape changes require a changelog
-  entry. A field's kind is its type in the rules: `:instr_id` and `:label`
+  entry. A field's kind is its type in the rules: `:instr_id`, `:label` and
+  `:module_name` (a module's name and no word for none; sealed, so a rule
+  reads text as one only through `module_named`)
   are nominal types, so after typing a field run `mix herbrand.nominal` to
   see which derived columns follow (`--write` declares them) and which now
   mix two kinds; `:func_id` is the value `mfa(mod, name, arity)`, which an

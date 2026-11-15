@@ -171,7 +171,7 @@ defmodule Argus.Facts do
   defp digits?(<<digit, rest::binary>>) when digit in ?0..?9, do: rest == "" or digits?(rest)
   defp digits?(_other), do: false
 
-  defp decode_value(_relation, :symbol, value), do: value
+  defp decode_value(_relation, kind, value) when kind in [:symbol, :module_name], do: value
 
   defp decode_value(relation, kind, value) when kind in [:number, :int64, :label] do
     case Integer.parse(value) do

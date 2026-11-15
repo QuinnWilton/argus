@@ -20,7 +20,7 @@ defmodule Argus.Rules.Clientlib.Generated do
   end
 
   @doc "A module the analyzed beams define."
-  relation program_module(mod: symbol)
+  relation program_module(mod: module_name)
 
   rule program_module(m), do: function_def(mod: m)
 end

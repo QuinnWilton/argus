@@ -11,8 +11,8 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
   site and deduplicate by supervisor and child.
   """
   relation permanent_child_stops_normally(
-             supervisor: symbol,
-             child: symbol,
+             supervisor: module_name,
+             child: module_name,
              reason: symbol,
              site: instr_id,
              supervisor_site: where
@@ -25,8 +25,8 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
   supervisor starts it straight back.
   """
   relation normal_stop_of_permanent_child(
-             supervisor: symbol,
-             child: symbol,
+             supervisor: module_name,
+             child: module_name,
              reason: symbol,
              stop: instr_id
            )
@@ -41,7 +41,7 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
   sup restarts `child` whatever its exit reason: it runs under :permanent
   (restart_policy: its spec's, or a shorthand's own child_spec/1's).
   """
-  relation restarts_always(supervisor: symbol, child: symbol)
+  relation restarts_always(supervisor: module_name, child: module_name)
 
   rule restarts_always(sup, child) do
     supervisor(mod: sup)
@@ -52,7 +52,7 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
   A runtime callback returns a literal stop reason. Exclude terminate returns and init
   failures: the latter never create a child for supervision to restart.
   """
-  relation stops_itself(child: symbol, stop: instr_id, reason: symbol)
+  relation stops_itself(child: module_name, stop: instr_id, reason: symbol)
 
   rule stops_itself(child, stop, reason) do
     function_def(func: func, mod: child, name: name)

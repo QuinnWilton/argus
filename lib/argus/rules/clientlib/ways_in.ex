@@ -44,7 +44,7 @@ defmodule Argus.Rules.Clientlib.WaysIn do
         ]
 
   @doc "A module some other module of the program calls into."
-  relation called_by_other_module(mod: symbol)
+  relation called_by_other_module(mod: module_name)
 
   rule called_by_other_module(m) do
     call_edge(c, g)

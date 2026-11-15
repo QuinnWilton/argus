@@ -12,7 +12,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_module,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:callback_mode, :symbol, "state_functions or handle_event_function"}
         ],
         doc: "Module implementing gen_statem behaviour."
@@ -21,7 +21,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_state,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:state, :symbol, "state atom"},
           {:site, :symbol,
            "where the state was found: the state function's ID in state_functions " <>
@@ -54,7 +54,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_initial,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:state, :symbol, "initial state atom"}
         ],
         doc: """
@@ -67,7 +67,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_transition,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:from_state, :symbol, "source state"},
           {:event, :symbol, "event type"},
           {:to_state, :symbol, "target state"}
@@ -78,7 +78,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_helper_transition,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:func, :func_id, "the function that returns it, not a state function"},
           {:to_state, :symbol, "target state, `stop`, or `dynamic` when computed"}
         ],
@@ -91,7 +91,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_target_param,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:func, :func_id, "a function that is not a state function"},
           {:pos, :symbol, "0-based position of the parameter its target is"}
         ],
@@ -106,7 +106,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_returns_call,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:func, :func_id, "a function of a state_functions machine"},
           {:callee, {:value, :via},
            "the local function whose result it returns, or `dynamic_callee()`"}
@@ -121,7 +121,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_timeout,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:state, :symbol, "state setting the timeout"},
           {:type, :symbol, "timeout type (state_timeout, event_timeout, generic)"},
           {:value, :symbol, "timeout value"}
@@ -132,7 +132,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_event_clause,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:func, :func_id, "the state function or handle_event/4"},
           {:event_type, :symbol,
            "a literal event type a clause head compares the first argument to: " <>
@@ -147,7 +147,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_call_unreplied,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:func, :func_id, "the state function or handle_event/4"},
           {:site, :instr_id,
            "the clause's last pattern test, or the first return of a clause that tests nothing of the call"},
@@ -166,7 +166,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_enter_stops,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:func, :func_id, "the state function"}
         ],
         doc:
@@ -178,7 +178,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_info_open,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:func, :func_id, "the state function or handle_event/4"},
           {:shape, :symbol, "'any' | 'tuple'"}
         ],
@@ -192,7 +192,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_info_tag,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:func, :func_id, "the state function or handle_event/4"},
           {:tag, :symbol, "an atom the callback compares anything to"}
         ],
@@ -205,7 +205,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_info_catchall,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:func, :func_id, "the state function or handle_event/4"}
         ],
         doc: """
@@ -217,7 +217,7 @@ defmodule Argus.Schema.GenStatem do
         name: :statem_event_catchall,
         layer: 2,
         fields: [
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:func, :func_id, "the state function or handle_event/4"}
         ],
         doc:

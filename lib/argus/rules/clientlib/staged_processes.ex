@@ -41,7 +41,7 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   rule call_target(f, kind, p), do: process_call(func: f, api_kind: kind, process: p)
 
   @doc "The module whose code starts a process."
-  relation started_by_module(process: symbol, mod: symbol)
+  relation started_by_module(process: symbol, mod: module_name)
 
   rule started_by_module(p, m) do
     process_start(func: f, process: p)

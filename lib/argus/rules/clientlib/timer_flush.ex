@@ -47,14 +47,14 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
 
   rule cancels_timer(cancel), do: remote_call(id: cancel, mod: ":erlang", func: "cancel_timer")
 
-  relation timer_message(mod: symbol, message: symbol)
+  relation timer_message(mod: module_name, message: symbol)
 
   rule timer_message(mod, lit) do
     armed_literal(func: a, message: lit)
     function_def(func: a, mod: mod)
   end
 
-  relation timer_message_unknown(mod: symbol)
+  relation timer_message_unknown(mod: module_name)
 
   rule timer_message_unknown(mod) do
     timer_arm(func: a, message: "dynamic")

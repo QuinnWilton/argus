@@ -366,7 +366,7 @@ defmodule Argus.Schema.CallValues do
         name: :tooling_module,
         layer: 2,
         fields: [
-          {:mod, :symbol, "the module, inspected"},
+          {:mod, :module_name, "the module, inspected"},
           {:basis, :symbol,
            "mix (an Elixir module under Mix.) | test_support (compiled from test/support/ " <>
              "or from a test/ directory within a lib/) | build (a Mix SCM, task or " <>
@@ -394,7 +394,7 @@ defmodule Argus.Schema.CallValues do
         layer: 2,
         fields: [
           {:func, :func_id, "the function whose quote names the call"},
-          {:mod, :symbol, "the called module, inspected"},
+          {:mod, :module_name, "the called module, inspected"},
           {:name, :symbol, "the called function's name"},
           {:arity, :number, "the call's arity, or -1 when its arguments are not known"},
           {:context, :symbol,

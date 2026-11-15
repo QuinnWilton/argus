@@ -134,6 +134,32 @@ which a change appeared; older names and APIs may have changed since then.
   `Argus.Rules.Analyses.Ets`) where it glued `"spawn "`, `"server "`,
   `"behaviour "` or `"app "` to a name. No output held the text.
 
+- **Breaking for rule modules: a module's name is the sealed type
+  `module_name`.** The module of a function (`mfa(mod, name, arity)`), of a
+  `module` (`mod(name)`, `via_registry(registry)`) and of a `runs`
+  (`runs_module(mod)`) is a `module_name`, a subtype of `symbol` that only
+  `module_named/2` (`Argus.Rules.Clientlib.Functions`) makes from text. The
+  fact columns that hold a module's name and nothing else are declared
+  `:module_name` (`t:Argus.Schema.field_type/0`: `function_def.mod`,
+  `remote_call.mod`, `supervisor_child.supervisor` and `child_mod`,
+  `implements_behaviour.mod` and `behaviour`, the `statem_*.mod` columns and
+  their like), and the columns derived from them are typed so
+  (`mix herbrand.nominal --write`). A column that holds a name or the word
+  `"dynamic"` stays `symbol`.
+
+  A rule that wrapped such a text as a module no longer compiles (`H028`),
+  which is the fault four rules shipped with for a commit (`{:mod, pool}`
+  over `dynamic_child.supervisor` made a module spelled `dynamic`): it reads
+  `spelled_module(text, module)`, or `module_named(text, name)` for the name
+  alone. `as(text, module_name)` and a name built with `<>` are `H180`. A
+  custom rule module that declares a relation of its own for module names
+  declares the column `module_name`, and one that built a function from a
+  text column reads the text through `module_named`.
+
+  Rows are text as they were: a fact file, a stage's output and a decoded row
+  hold the name, and no finding moved. `named_function` (stage 0) no longer
+  names a function for a spawn whose module the bytecode does not say.
+
 - **Herbrand: a subtype can be sealed.** `type name :: subtype(symbol),
   made_by: [spelled]` declares a subtype whose values a rule does not make by
   saying so (`Herbrand.IR.TypeDecl`'s `made_by`). A value of it is read from

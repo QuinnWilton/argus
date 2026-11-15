@@ -32,7 +32,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   LiveView async by task name, and gen_statem internal events by combined type/content.
   Other statem event types are external inputs.
   """
-  relation clause_callback(mod: symbol, func: func_id, kind: run_kind)
+  relation clause_callback(mod: module_name, func: func_id, kind: run_kind)
 
   rule clause_callback(m, h, "info") do
     otp_callback(func: h, mod: m, callback: "handle_info")
@@ -60,7 +60,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   clause_fn identifies message-dispatch functions for mod: its callback or a helper
   receiving the whole message through hands_on.
   """
-  relation clause_fn(mod: symbol, func: func_id, kind: run_kind)
+  relation clause_fn(mod: module_name, func: func_id, kind: run_kind)
 
   rule clause_fn(m, h, k), do: clause_callback(m, h, k)
   rule clause_fn(m, g, k), do: hands_on(mod: m, callee: g, kind: k)
@@ -69,7 +69,13 @@ defmodule Argus.Rules.Clientlib.Runs do
   hands_on forwards the whole message as the first argument to a same-name, same-arity
   callback, including defdelegate wrappers.
   """
-  relation hands_on(mod: symbol, func: func_id, callee: func_id, site: instr_id, kind: run_kind)
+  relation hands_on(
+             mod: module_name,
+             func: func_id,
+             callee: func_id,
+             site: instr_id,
+             kind: run_kind
+           )
 
   rule hands_on(mod: m, func: h, callee: g, site: c, kind: k) do
     clause_fn(m, h, k)
@@ -96,7 +102,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   A tagged clause in mod's process, identified by an attributed call, return or
   inserted event.
   """
-  relation clause_node(mod: symbol, func: func_id, kind: run_kind, tag: symbol)
+  relation clause_node(mod: module_name, func: func_id, kind: run_kind, tag: symbol)
 
   rule clause_node(mod: m, func: h, kind: k, tag: t) do
     clause_fn(m, h, k)
@@ -485,7 +491,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   phase, or repeatable root; `part` identifies its clause, with `*` for unrestricted
   sites. Unknown process ownership also uses `*`.
   """
-  relation produced(from: step_from, part: symbol, mod: symbol, kind: run_kind, tag: symbol)
+  relation produced(from: step_from, part: symbol, mod: module_name, kind: run_kind, tag: symbol)
 
   rule produced(from: {:from, h}, part: t, mod: m, kind: k, tag: tag) do
     clause_fn(mod: m, func: h)
@@ -555,7 +561,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     repeated_message(func: p, tag: tag)
   end
 
-  relation runs_in(mod: symbol, func: func_id)
+  relation runs_in(mod: module_name, func: func_id)
 
   rule runs_in(m, p) do
     start_callback(m, s)
@@ -603,7 +609,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   exports called only from outside the program. `mod` identifies the process module, or
   "*" when unknown.
   """
-  relation again_whole(func: func_id, mod: symbol)
+  relation again_whole(func: func_id, mod: module_name)
 
   rule again_whole(e, m) do
     again_root(e, "callback") or again_root(e, "state")
@@ -642,7 +648,7 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   instance opaque_reach = BackwardSet, edge: own_stack_edge, seed: opaque_call
 
-  relation opaque_stack(mod: symbol)
+  relation opaque_stack(mod: module_name)
 
   rule opaque_stack(m) do
     start_callback(m, s)
@@ -665,7 +671,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   enters(from, part, mod, func, tag): what runs at (from, part) makes a
   message clause (func, tag) takes in mod's process.
   """
-  relation enters(from: step_from, part: symbol, mod: symbol, func: func_id, tag: symbol)
+  relation enters(from: step_from, part: symbol, mod: module_name, func: func_id, tag: symbol)
 
   rule enters(from: a, part: b, mod: m, func: h, tag: t) do
     clause_node(mod: m, func: h, kind: k, tag: t)
@@ -704,7 +710,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   A known producer emits the clause's tag. Unknown-tag producers may also deliver
   runtime or library messages absent from the facts.
   """
-  relation entered(mod: symbol, func: func_id, tag: symbol)
+  relation entered(mod: module_name, func: func_id, tag: symbol)
 
   rule entered(m, h, t) do
     clause_node(mod: m, func: h, kind: k, tag: t)
@@ -728,7 +734,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   repeatable clause parts, or a producer cycle. Derive this by positive fixpoint; do
   not assume once-only execution to prove it.
   """
-  relation runs_again(mod: symbol, func: func_id, tag: symbol)
+  relation runs_again(mod: module_name, func: func_id, tag: symbol)
 
   rule runs_again(m, h, t) do
     clause_node(mod: m, func: h, kind: k, tag: t)
@@ -753,7 +759,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   Potentially repeated clause-function work: unclassified sites, externally driven
   clauses, clauses with no known tag producer, and clauses with repeated producers.
   """
-  relation again_part(mod: symbol, func: func_id, tag: symbol)
+  relation again_part(mod: module_name, func: func_id, tag: symbol)
 
   rule again_part(m, h, "*"), do: clause_fn(mod: m, func: h)
 
@@ -771,7 +777,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   rule again_part(m, h, t), do: runs_again(m, h, t)
 
   @doc "The clauses a clause's producers lead to, through the clauses between."
-  relation enters_path(from: func_id, part: symbol, mod: symbol, func: func_id, tag: symbol)
+  relation enters_path(from: func_id, part: symbol, mod: module_name, func: func_id, tag: symbol)
 
   rule enters_path(from: a, part: b, mod: m, func: h, tag: t) do
     enters(from: {:from, a}, part: b, mod: m, func: h, tag: t)
@@ -908,7 +914,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   qualify only when once-only. Use the stricter `once_clause` to prove that a clause
   cannot repeat.
   """
-  relation start_clause(mod: symbol, func: func_id, tag: symbol)
+  relation start_clause(mod: module_name, func: func_id, tag: symbol)
 
   rule start_clause(m, h, t) do
     once_clause(h, t)
@@ -930,7 +936,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   The handler site runs once: it belongs to a once-only clause or is behind a state
   gate that its own execution closes.
   """
-  relation once_phase_site(mod: symbol, func: func_id, site: instr_id)
+  relation once_phase_site(mod: module_name, func: func_id, site: instr_id)
 
   rule once_phase_site(m, h, s) do
     start_clause(m, h, t)
@@ -947,7 +953,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   These anchor findings in the initiating module even when the request occurs in a
   helper or another module's API.
   """
-  relation once_step(mod: symbol, func: func_id, site: instr_id, callee: func_id)
+  relation once_step(mod: module_name, func: func_id, site: instr_id, callee: func_id)
 
   rule once_step(mod: m, func: s, site: c, callee: g) do
     start_callback(m, s)

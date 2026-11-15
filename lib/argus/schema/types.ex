@@ -24,7 +24,7 @@ defmodule Argus.Schema.Types do
         `inspect/1` spells it (`Demo`, `:lists`), its name and its arity.
         """,
         constructors: [
-          %{name: :mfa, fields: [mod: :symbol, name: :symbol, arity: :number]}
+          %{name: :mfa, fields: [mod: :module_name, name: :symbol, arity: :number]}
         ]
       },
       %{
@@ -36,8 +36,8 @@ defmodule Argus.Schema.Types do
         (`"Demo.Server"`, `"via:Demo.Registry"`, `"dynamic"`).
         """,
         constructors: [
-          %{name: :mod, fields: [name: :symbol]},
-          %{name: :via_registry, fields: [registry: :symbol]},
+          %{name: :mod, fields: [name: :module_name]},
+          %{name: :via_registry, fields: [registry: :module_name]},
           %{name: :dynamic_module, fields: []}
         ]
       },
@@ -51,7 +51,7 @@ defmodule Argus.Schema.Types do
         """,
         constructors: [
           %{name: :runs_function, fields: [func: {:value, :func_id}]},
-          %{name: :runs_module, fields: [mod: :symbol]},
+          %{name: :runs_module, fields: [mod: :module_name]},
           %{name: :runs_dynamic, fields: []}
         ]
       },

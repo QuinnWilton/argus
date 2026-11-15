@@ -339,7 +339,7 @@ defmodule Argus.ValuesTest do
     } = types
 
     assert Enum.map(functions, &{&1.name, &1.fields}) == [
-             mfa: [mod: :symbol, name: :symbol, arity: :number]
+             mfa: [mod: :module_name, name: :symbol, arity: :number]
            ]
 
     assert Enum.map(vias, &{&1.name, &1.fields}) == [

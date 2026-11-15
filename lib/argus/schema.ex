@@ -49,6 +49,11 @@ defmodule Argus.Schema do
     fact file holds the value's id, with the rows of
     `func_id__mfa__given` beside it (`Argus.Values`, "A function").
   - `:label` — a BEAM label number (0 conventionally means "no label").
+  - `:module_name` — a module's name as `inspect/1` spells it (`Demo.Server`,
+    `:gen_server`), and nothing else: a column that may also hold a word
+    for none (`"dynamic"`) is a `:symbol`. To the rules it is the sealed
+    subtype `module_name` of `symbol` (`sealed/0`), so a rule makes one
+    from text only through the relation the type names.
   - `{:value, type}` — a value of the union type named (`types/0`,
     `Argus.Values`): a producer hands the value, a fact file holds its
     id with the rows of its constructors beside it, and
@@ -56,7 +61,14 @@ defmodule Argus.Schema do
     column is of the type by its name.
   """
   @type field_type ::
-          :symbol | :number | :int64 | :instr_id | :func_id | :label | {:value, atom()}
+          :symbol
+          | :number
+          | :int64
+          | :instr_id
+          | :func_id
+          | :label
+          | :module_name
+          | {:value, atom()}
   @type field :: {atom(), field_type(), String.t()}
 
   @type relation :: %{
@@ -357,8 +369,21 @@ defmodule Argus.Schema do
 
     // A BEAM label's number within its function; 0 conventionally means none.
     .type label <: number
+
+    // A module's name as `inspect/1` spells it, and no word for none.
+    .type module_name <: symbol
     """
   end
+
+  @doc """
+  The nominal types that are sealed, each with the relations whose rules
+  may read a value as the type (`Herbrand.Rules`, `made_by:`): a
+  `module_name` comes from a fact's column, and from text only through
+  `module_named` (`Argus.Rules.Clientlib.Functions`), which holds the
+  word `"dynamic"` to be no module's name.
+  """
+  @spec sealed() :: [{atom(), [atom()]}]
+  def sealed, do: Reads.record("sealed", module_name: [:module_named])
 
   defp datalog_decl(rel) do
     fields_str =
@@ -388,6 +413,7 @@ defmodule Argus.Schema do
   defp datalog_type(:number), do: :number
   defp datalog_type(:int64), do: :int64
   defp datalog_type(:label), do: :label
+  defp datalog_type(:module_name), do: :module_name
   # A value's type by its name: FlowLog's text spells no union, and the
   # generated rule module declares the type (`mix argus.gen.rules`).
   defp datalog_type({:value, type}), do: type
@@ -444,6 +470,7 @@ defmodule Argus.Schema do
       "valued" -> valued()
       "datalog_types" -> datalog_types()
       "types_file" -> types_file()
+      "sealed" -> sealed()
       _ -> {:unknown_read, read}
     end
   end

@@ -43,7 +43,7 @@ defmodule Argus.Rules.Staged.Stage0 do
   relation call_site(
              id: instr_id,
              caller: func_id,
-             callee_mod: symbol,
+             callee_mod: module_name,
              callee_func: symbol,
              arity: number
            ),

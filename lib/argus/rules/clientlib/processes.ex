@@ -1094,8 +1094,8 @@ defmodule Argus.Rules.Clientlib.Processes do
   the state field from ok, reply, noreply and stop tuples, including forms with
   trailing timeout or continue values.
   """
-  relation state_out(mod: symbol, func: func_id)
-  relation state_in(mod: symbol, func: func_id, pos: symbol)
+  relation state_out(mod: module_name, func: func_id)
+  relation state_in(mod: module_name, func: func_id, pos: symbol)
   relation state_slot(tag: symbol, arity: symbol, field: symbol)
 
   facts state_slot: [
@@ -1134,7 +1134,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   @doc "A term the server may hold as its state."
-  relation state_points_to(mod: symbol, object: symbol)
+  relation state_points_to(mod: module_name, object: symbol)
 
   rule state_points_to(m, x) do
     state_out(m, g)
@@ -1390,7 +1390,7 @@ defmodule Argus.Rules.Clientlib.Processes do
           {":stop_and_reply", "4", "{3}"}
         ]
 
-  relation statem_data_out(mod: symbol, func: func_id)
+  relation statem_data_out(mod: module_name, func: func_id)
 
   rule statem_data_out(m, f) do
     statem_process(m)
@@ -1403,7 +1403,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   State functions take (event_type, content, data); handle_event/4 takes
   (event_type, content, state, data); terminate/3 (reason, state, data).
   """
-  relation statem_data_in(mod: symbol, func: func_id, pos: symbol)
+  relation statem_data_in(mod: module_name, func: func_id, pos: symbol)
 
   rule statem_data_in(m, f, "2") do
     statem_event_clause(mod: m, func: f)
@@ -1420,7 +1420,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     function_def(func: f, mod: m, name: "terminate", arity: 3)
   end
 
-  relation statem_data_points_to(mod: symbol, object: symbol)
+  relation statem_data_points_to(mod: module_name, object: symbol)
 
   rule statem_data_points_to(m, x) do
     statem_data_out(m, g)

@@ -14,7 +14,7 @@ defmodule Argus.Schema.Bytecode do
         layer: 1,
         fields: [
           {:func, :func_id, "function ID (mod:name/arity)"},
-          {:mod, :symbol, "module name"},
+          {:mod, :module_name, "module name"},
           {:name, :symbol, "function name"},
           {:arity, :number, "function arity"},
           {:exported, :number, "1 if exported, 0 if local"}
@@ -176,7 +176,7 @@ defmodule Argus.Schema.Bytecode do
         fields: [
           {:id, :instr_id, "instruction ID"},
           {:caller, :func_id, "containing function ID"},
-          {:mod, :symbol, "target module"},
+          {:mod, :module_name, "target module"},
           {:func, :symbol, "target function"},
           {:arity, :number, "call arity"}
         ],
@@ -196,7 +196,7 @@ defmodule Argus.Schema.Bytecode do
         fields: [
           {:id, :instr_id, "instruction ID"},
           {:caller, :func_id, "containing function ID"},
-          {:mod, :symbol, "BIF module"},
+          {:mod, :module_name, "BIF module"},
           {:func, :symbol, "BIF function"},
           {:arity, :number, "BIF arity"},
           {:fail, :label, "failure label (0 = no fail)"}
