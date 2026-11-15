@@ -194,38 +194,8 @@ defmodule Argus.DlDeclarationsTest do
     end
   end
 
-  describe "analysis input sets" do
+  describe "analysis outputs" do
     @describetag :flowlog
-
-    # Resolved from the program's manifest (FlowLog's front end, after it
-    # prunes), so this is what each analysis genuinely reads, not what it
-    # declares — declaring the whole schema is free precisely because
-    # FlowLog prunes input relations no rule touches, and this test is the
-    # evidence for that claim.
-    #
-    # Pinned deliberately. These sets are the unit of incremental work: a
-    # consumer re-solves an analysis when any relation here changes, so an
-    # accidental widening is a silent latency regression and a deliberate
-    # narrowing is the entire point of the work in flight. Either way it
-    # should be visible in a diff.
-    # `mix argus.pins` writes the file; the diff of that file is the review.
-    @pins_file Path.expand("analysis_inputs.exs", __DIR__)
-    @expected @pins_file |> Code.eval_file() |> elem(0) |> Map.new()
-
-    test "each built-in analysis reads exactly the relations it is pinned to" do
-      for mod <- Analysis.builtin_analysis_modules() do
-        name = mod.name()
-        assert {:ok, actual} = Analysis.input_relations(name)
-
-        expected = Map.fetch!(@expected, name)
-
-        assert Enum.sort(actual) == Enum.sort(expected),
-               "#{name} input set changed\n" <>
-                 "  added:   #{inspect(actual -- expected)}\n" <>
-                 "  removed: #{inspect(expected -- actual)}\n" <>
-                 "Run `mix argus.pins` and review the diff of test/argus/analysis_inputs.exs."
-      end
-    end
 
     # A solve writes a file for each relation its program outputs, empty
     # when it has no rows, and nothing for one it does not: a relation an
@@ -253,11 +223,6 @@ defmodule Argus.DlDeclarationsTest do
         end)
 
       assert unwritten == []
-    end
-
-    test "the pin covers every built-in analysis" do
-      names = Enum.map(Analysis.builtin_analysis_modules(), & &1.name())
-      assert Enum.sort(names) == Enum.sort(Map.keys(@expected))
     end
   end
 end

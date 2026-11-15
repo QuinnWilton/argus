@@ -355,13 +355,12 @@ The extra wiring depends on what you add:
 | A built-in analysis | Add an `Argus.Analysis` module in `lib/argus/analyses/`, its rule module under `lib/argus/rules/analyses/`, and that module to `Argus.Rules`'s entries. Its `output_relations/0` describes columns and finding identity; `finding/2` builds the message and anchors. |
 | A shared stage output | Expose it in `Analysis.Extraction`, declare it as an input in its consumers, and route it through `Graph.Solve`. |
 
-After changing built-in relations or inputs, run `mix argus.gen.rules` and
-`mix argus.pins`, then review the generated diff. The schema owns the declarations;
-edit it rather than the generated `Argus.Rules.Base`, `Layer2`, `Priors` or
-`Project`. A rule change that means to change what a program computes also
-moves that program's plan pin: record the pins again with
-`HERBRAND_RECORD_PLANS=1 mix test test/argus/herbrand/plan_pins_test.exs` and review
-which programs moved.
+After changing built-in relations, run `mix argus.gen.rules` and review the
+generated diff. The schema owns the declarations; edit it rather than the
+generated `Argus.Rules.Base`, `Layer2`, `Priors` or `Project`. `mix
+argus.changes` prints which programs' plans, inputs and outputs moved since an
+earlier commit: read it to see how far a rule change reached. Nothing fails on
+it.
 
 Most finding changes involve a fixture and a rules file. Work that changes
 extraction, caching or integrations needs additional checks. The repository's

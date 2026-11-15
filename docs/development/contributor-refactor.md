@@ -157,7 +157,6 @@ mkdir -p tmp/reach-v2
 souffle -D tmp/reach-v2 examples/contributor/reachability.dl
 cat tmp/reach-v2/reachable.csv tmp/reach-v2/forward.reaches.csv
 mix argus.gen.dl
-mix argus.pins
 ```
 
 The clock tutorial reports exactly:

@@ -137,12 +137,11 @@ output merely to make a failure disappear.
   (`{:rules, Module}`, `Argus.FlowLog.write/3`).
   `mix argus.flowlog solve PROGRAM FACTS_DIR` runs a program over a facts
   directory, a shipped one by its path in that tree (`analyses/blocking.dl`).
-- `test/argus/herbrand/plan_pins.exs` pins FlowLog's plan of every program. A rule
-  respelled without changing its meaning leaves it alone, and so does a
-  declaration moved (a program's inputs and outputs are pinned in a fixed
-  order); record it again
-  (`HERBRAND_RECORD_PLANS=1 mix test test/argus/herbrand/plan_pins_test.exs`) for a
-  change that means to move a plan, and review which programs moved.
+- `mix argus.changes` reports the programs whose plan, inputs or outputs
+  moved since an earlier commit (`Argus.Changes`). A rule respelled without
+  changing its meaning moves no plan, and neither does a declaration moved.
+  It is a report to read, not a check: run it before and after a change
+  whose reach you want to see.
 - `lib/argus/flowlog/` and `native/flowlog/`: the engine toolchain. The tool
   (`argus-flowlog-tool`) inspects and generates programs; the engine host speaks
   the port protocol. Both pin FlowLog to one revision (a fork carrying fixes,
@@ -159,8 +158,7 @@ output merely to make a failure disappear.
   What each stage publishes is computed from its program (`Argus.Staged`),
   and the build fails when a program reads an input that neither the schema
   nor an earlier stage provides (`Argus.Lints.Closure`). Where a declaration
-  stands in its module moves no row and no pin. `mix argus.pins` refreshes
-  `test/argus/analysis_inputs.exs`; review the input-set changes.
+  stands in its module moves no row and no plan.
 - `lib/argus/graph/`: incremental extraction and solving. `Driver`, `Project`,
   `Config` and `Report` serve the Mix compiler, CLI, escript and rebar3 integration.
   Keep rendering out of queries and analyzed projects' ebins off the VM code path.
