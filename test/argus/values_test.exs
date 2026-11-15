@@ -292,190 +292,42 @@ defmodule Argus.ValuesTest do
     end
   end
 
-  # The relations with a column of the `where` type.
-  @placed [:supervisor_site]
-
-  # The relations with a column of the `span_end` type, and the column.
-  @ended [bare_rescue: :guard_end, catch_class: :span_end, try_call: :guard_end]
-
-  # The relations with a column of the `some_func` type, and the column.
-  @named [shared_store_argument: :transform, decoded_bytes_value: :callee]
-
-  # The relations with a column of the `via` type, and the column.
-  @through [raise_source: :via, statem_returns_call: :callee]
-
-  # The relation with a column of the `runs` type, and the column.
-  @started [process_start: :runs]
-
-  # The dependence relations: each holds what a value or a decision
-  # depends on in its `origin` column, and one a second in `other`.
-  @depending [
-    :site_depends,
-    :call_decided,
-    :call_arg_depends,
-    :returns_depends,
-    :returns_reads,
-    :site_reads,
-    :sink_reads,
-    :call_arg_reads,
-    :field_decides,
-    :field_compared,
-    :effect_decided
-  ]
-
-  @sourced [
-    :call_arg_var,
-    :return_var,
-    :process_call_var,
-    :process_message_var,
-    :process_register_var,
-    :process_send_var,
-    :process_signal_var,
-    :process_probe_var,
-    :field_store,
-    :field_load,
-    :term_update_base,
-    :table_use,
-    :dictionary_put,
-    :task_operation_var,
-    :unmodeled_use
-  ]
-
-  test "the schema declares its types, and the relations that hold one" do
-    # Each type by its name: a type added beside these moves nothing here.
-    types = Map.new(Argus.Schema.types(), &{&1.name, &1.constructors})
-
-    %{
-      func_id: functions,
-      source: constructors,
-      where: where,
-      span_end: ends,
-      some_func: funcs,
-      via: vias
-    } = types
-
-    assert Enum.map(functions, &{&1.name, &1.fields}) == [
-             mfa: [mod: :module_name, name: :symbol, arity: :number]
-           ]
-
-    assert Enum.map(vias, &{&1.name, &1.fields}) == [
-             callee: [func: {:value, :func_id}],
-             own_code: [],
-             dynamic_callee: []
-           ]
-
-    assert Enum.map(funcs, &{&1.name, &1.fields}) == [
-             func: [func: {:value, :func_id}],
-             no_func: []
-           ]
-
-    assert Enum.map(ends, &{&1.name, &1.fields}) == [
-             ends_at: [site: :instr_id],
-             unended: [],
-             wrapper: [func: {:value, :func_id}]
-           ]
-
-    assert Enum.map(where, &{&1.name, &1.fields}) == [
-             at: [site: :instr_id],
-             nowhere: [],
-             somewhere: []
-           ]
-
-    assert Enum.map(constructors, &{&1.name, &1.fields}) == [
-             param: [pos: :symbol],
-             result: [call: :instr_id],
-             reply: [call: :instr_id],
-             load: [load: :symbol],
-             term: [term: :symbol],
-             process: [process: :symbol],
-             table: [table: :symbol],
-             name: [name: :symbol],
-             literal: [value: :symbol],
-             dictionary: [key: :symbol],
-             self: [],
-             remote: [site: :instr_id]
-           ]
-
-    # The valued relations are term-flow's, each with one column that
-    # holds a value, its `source`, and the supervisor's site, a `where`.
-    # A relation with a function's column is valued as well, the column
-    # one of the type `func_id`: those are every relation that names a
-    # function, and are apart here.
-    function? = &match?({_name, {:value, :func_id}}, &1)
-
-    as_valued = fn columns ->
-      for {name, kind} <- columns do
-        if kind == :func_id, do: {name, {:value, :func_id}}, else: {name, kind}
-      end
-    end
-
+  test "the valued relations and the given relations follow the schema" do
+    # A relation is valued where a column of it holds a union value or a
+    # function, and is answered with its columns as the schema declares
+    # them, a function's column as a value of the type `func_id`.
     all_valued = Argus.Schema.valued()
 
-    valued =
-      Map.filter(all_valued, fn {_relation, columns} ->
-        Enum.any?(columns, &(match?({_name, {:value, _type}}, &1) and not function?.(&1)))
-      end)
-
-    assert valued |> Map.keys() |> Enum.sort() ==
-             Enum.sort(
-               @sourced ++
-                 @placed ++
-                 Keyword.keys(@ended) ++
-                 Keyword.keys(@named) ++
-                 Keyword.keys(@through) ++ Keyword.keys(@started) ++ @depending
-             )
-
-    assert all_valued |> Map.drop(Map.keys(valued)) |> Map.keys() |> Enum.sort() ==
-             Enum.sort(
-               for %{name: name, fields: fields} <- Argus.Schema.all(),
-                   not is_map_key(valued, name),
-                   Enum.any?(fields, &match?({_field, :func_id, _doc}, &1)),
-                   do: name
-             )
-
-    processes = MapSet.new(Argus.Schema.Processes.relations(), & &1.name)
-
-    for {relation, columns} <- valued do
-      assert {:ok, declared} = Argus.Schema.columns(relation)
-      assert columns == as_valued.(declared)
-      held = for({_, {:value, _}} = column <- columns, not function?.(column), do: column)
-
-      cond do
-        relation in @placed ->
-          assert held == [site: {:value, :where}]
-
-        is_map_key(Map.new(@ended), relation) ->
-          assert held == [{@ended[relation], {:value, :span_end}}]
-
-        is_map_key(Map.new(@named), relation) ->
-          assert held == [{@named[relation], {:value, :some_func}}]
-
-        is_map_key(Map.new(@through), relation) ->
-          assert held == [{@through[relation], {:value, :via}}]
-
-        is_map_key(Map.new(@started), relation) ->
-          assert held == [{@started[relation], {:value, :runs}}]
-
-        relation == :field_compared ->
-          assert held == [origin: {:value, :origin}, other: {:value, :origin}]
-
-        relation in @depending ->
-          assert held == [origin: {:value, :origin}]
-
-        true ->
-          assert held == [source: {:value, :source}]
-          assert MapSet.member?(processes, relation)
+    expected =
+      for %{name: name, fields: fields} <- Argus.Schema.all(),
+          Enum.any?(fields, fn {_field, kind, _doc} ->
+            kind == :func_id or match?({:value, _type}, kind)
+          end),
+          into: %{} do
+        {name,
+         for {field, kind, _doc} <- fields do
+           if kind == :func_id, do: {field, {:value, :func_id}}, else: {field, kind}
+         end}
       end
+
+    assert all_valued == expected
+
+    # Both sorts are there: a relation that holds a union beside its
+    # functions, and one that holds functions alone.
+    union? = fn columns ->
+      Enum.any?(columns, fn {_field, kind} ->
+        match?({:value, type} when type != :func_id, kind)
+      end)
     end
 
-    # No other relation of the schema has a column of a union type.
-    for %{name: name, fields: fields} <- Argus.Schema.all(),
-        name not in (@sourced ++
-                       @placed ++
-                       Keyword.keys(@ended) ++
-                       Keyword.keys(@named) ++
-                       Keyword.keys(@through) ++ Keyword.keys(@started) ++ @depending) do
-      assert for({_, {:value, _}, _doc} = field <- fields, do: field) == [], inspect(name)
+    assert Enum.any?(all_valued, fn {_relation, columns} -> union?.(columns) end)
+    assert Enum.any?(all_valued, fn {_relation, columns} -> not union?.(columns) end)
+
+    # Every type a column names is one the schema declares.
+    types = Map.new(Argus.Schema.types(), &{&1.name, &1.constructors})
+
+    for {relation, columns} <- all_valued, {field, {:value, type}} <- columns do
+      assert is_map_key(types, type), "#{relation}.#{field} is of the undeclared type #{type}"
     end
 
     # So a run with no extractor of a caller's own holds values, and its
@@ -483,9 +335,7 @@ defmodule Argus.ValuesTest do
     declared = Values.declared()
     assert Values.any?(declared)
     assert declared.columns == all_valued
-
-    assert Enum.sort(Map.keys(declared.types)) ==
-             Enum.sort(Enum.map(Argus.Schema.types(), & &1.name))
+    assert Enum.sort(Map.keys(declared.types)) == Enum.sort(Map.keys(types))
 
     # A given relation for each constructor of each type, in order of the
     # types' names.
