@@ -113,6 +113,28 @@ defmodule Herbrand.ValuesLimitsTest do
       end
     end
 
+    test "the boundary names each relation that counts a type's values, with the type" do
+      for name <- LimitCases.names(), given <- [:checked, :unchecked] do
+        program = LimitCases.program(name)
+        values = [given: given]
+        {:ok, prepared} = FlowLog.prepare(program, values: values)
+
+        # Every limit of the lowered program, as `Herbrand.Pass.refusal/4` reads a stop at it.
+        types =
+          for %IR.Limit{relation: relation} <- prepared.lowered.statements,
+              {:bound, type} <- [Herbrand.Pass.refusal(program, relation, :flowlog, values)],
+              into: %{},
+              do: {relation, type}
+
+        assert prepared.boundary.limited == types, "#{name}, #{given}"
+
+        case LimitCases.passed(name) do
+          {:bound, type} -> assert type in Map.values(types)
+          {:limit, %{relation: own}} -> refute is_map_key(types, own)
+        end
+      end
+    end
+
     test "the stop alone is read as the limit, which is what confirming is for" do
       for name <- LimitCases.names() do
         values = [given: :unchecked] ++ LimitCases.values(name)

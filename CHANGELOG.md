@@ -407,7 +407,13 @@ which a change appeared; older names and APIs may have changed since then.
   "Bounds"). The number is far past any program's (a project of several
   hundred modules holds tens of thousands): it is there because a type that
   holds itself must say one, not as a budget. A program that passed it
-  would stop with `{:limitsize, "object__ids", rows, 100_000_000}`.
+  stops with `{:value_limit, "object", rows, 100_000_000}`: a solve stopped at
+  a relation that counts a type's values names the type
+  (`Argus.FlowLog.Values.stopped/2`; the plan's `limited` says which relations
+  those are, from `Herbrand.Values.Boundary`'s), and
+  `Argus.FlowLog.describe_error/1` says "the solve holds more values of the
+  type `object` than its `limit:`". A stage stopped so fails by the type's
+  name and tries no smaller program, since no budget was outgrown.
 
 - Who runs a function, in `RunsConcurrently`
   (`Argus.Rules.Clientlib.Concurrency`), is the value `entry_module(mod) |

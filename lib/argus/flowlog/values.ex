@@ -26,6 +26,8 @@ defmodule Argus.FlowLog.Values do
     * `handed/2` says which outputs of one program's solve are the rows
       another program is given for the ids it reads from it, so that the
       query graph can route them (`Argus.Graph.Solve`);
+    * `stopped/2` reads an engine's stop at a relation the lowering
+      holds to a type's `limit:` as the type's;
     * `refused/2` reads the collision and bound outputs of a solve: a
       solve that answers a row of either has no other answer, and the
       query graph fails it (`Argus.Graph.Solve`) before any row of it is
@@ -70,6 +72,8 @@ defmodule Argus.FlowLog.Values do
     * `salt`, `bits` — how the program's ids were computed;
     * `collision`, `bound` — the outputs that say a solve has no answer,
       or `nil`;
+    * `limited` — each relation the lowering holds to a type's `limit:`
+      (it counts the type's values), by name, with the type;
     * `outputs` — each output of the program as written, by name: the
       relation that holds its rows, and what each column holds;
     * `types` — each union or list type an output holds, by name:
@@ -92,6 +96,7 @@ defmodule Argus.FlowLog.Values do
           bits: 1..64,
           collision: String.t() | nil,
           bound: String.t() | nil,
+          limited: %{String.t() => String.t()},
           outputs: %{String.t() => {String.t(), [column()]}},
           types: %{
             String.t() => %{
@@ -149,6 +154,7 @@ defmodule Argus.FlowLog.Values do
             bits: _,
             collision: _,
             bound: _,
+            limited: %{},
             outputs: %{},
             types: %{},
             given: %{},
@@ -346,6 +352,24 @@ defmodule Argus.FlowLog.Values do
   @spec refusal_outputs(plan()) :: [String.t()]
   def refusal_outputs(%{collision: collision, bound: bound}),
     do: Enum.reject([collision, bound], &is_nil/1)
+
+  @doc """
+  An engine's error as the written program's. A stop at a relation the
+  lowering holds to a type's `limit:` (`{:limitsize, relation, rows,
+  limit}`, where `relation` counts the type's values) is the type's:
+  `{:value_limit, type, rows, limit}`, the program holding more values of
+  `type` than its `limit:`. Any other reason is as it was, a relation's
+  own `.limitsize` among them.
+  """
+  @spec stopped(plan(), term()) :: term()
+  def stopped(%{limited: limited}, {:limitsize, relation, rows, limit} = reason) do
+    case limited do
+      %{^relation => type} -> {:value_limit, type, rows, limit}
+      _own -> reason
+    end
+  end
+
+  def stopped(_plan, reason), do: reason
 
   @doc """
   Whether a solve has an answer: `:ok`, or the reason it has none, from

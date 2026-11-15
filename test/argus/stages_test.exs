@@ -1,0 +1,71 @@
+defmodule Argus.StagesTest do
+  @moduledoc """
+  The policy of a stage held to a budget (`Argus.Stages`), over solves
+  that answer what the test says: which program is tried after which
+  answer.
+  """
+
+  use ExUnit.Case, async: true
+
+  import ExUnit.CaptureLog
+
+  alias Argus.Stages
+
+  # A solve that answers by program and keeps the programs it was asked.
+  defp solve(answers) do
+    fn path, asked ->
+      case Map.fetch!(answers, path) do
+        {:ok, results} -> {:ok, results, asked ++ [path]}
+        {:error, _} = error -> error
+      end
+    end
+  end
+
+  describe "points_to/5" do
+    test "a relation past its budget, as counted or as the engine stops it, tries the next program" do
+      for over <- [
+            {:ok, %{"points_to_overflow" => [["var_points_to", "9", "8"]]}},
+            {:error, {:limitsize, "var_points_to", 9, 8}}
+          ] do
+        answers = %{
+          "full" => over,
+          "selective" => {:ok, %{"points_to_overflow" => [], "hub_object" => [["hub"]]}}
+        }
+
+        log =
+          capture_log(fn ->
+            assert {:ok, asked, {:selective, ["hub"]}} =
+                     Stages.points_to(solve(answers), [], "full", "selective", "insensitive")
+
+            assert List.last(asked) == "selective"
+          end)
+
+        assert log =~ "var_points_to reached 9 rows, over 8"
+      end
+    end
+
+    test "a type's `limit:` passed is no budget: no other program is tried" do
+      stop = {:value_limit, "object", 9, 8}
+      # Asking for any program but the full one would raise.
+      answers = %{"full" => {:error, stop}}
+
+      assert Stages.points_to(solve(answers), [], "full", "selective", "insensitive") ==
+               {:error, stop, []}
+
+      log = capture_log(fn -> assert Stages.failed(stop) == {:error, {:points_to, stop}} end)
+      assert log =~ "more values of the type `object` than its `limit:` of 8"
+    end
+  end
+
+  describe "values/4" do
+    test "a type's `limit:` passed fails the stage by the type's name" do
+      stop = {:value_limit, "ident", 3, 2}
+
+      assert Stages.values(solve(%{"full" => {:error, stop}}), [], "full", "unknown") ==
+               {:error, stop, []}
+
+      log = capture_log(fn -> assert Stages.values_failed(stop) == {:error, {:values, stop}} end)
+      assert log =~ "`ident`"
+    end
+  end
+end

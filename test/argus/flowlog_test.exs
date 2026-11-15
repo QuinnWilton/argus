@@ -25,6 +25,34 @@ defmodule Argus.FlowLogTest.Paths do
   end
 end
 
+defmodule Argus.FlowLogTest.Trails do
+  @moduledoc """
+  A program that holds values of a type with a `limit:`: the trail to
+  each node of `edge` from `a`, built by the recursion that walks, and
+  each node as a `mark`, built below it.
+  """
+  use Herbrand.Rules
+
+  type trail :: start() | via(node: symbol, rest: trail), limit: 3
+  type mark :: seen(node: symbol) | twice(mark: mark), limit: 3
+
+  relation edge(from: symbol, to: symbol), mode: :mutable
+  input edge
+  relation walk(node: symbol, trail: trail)
+  output walk
+  relation marked(mark: mark)
+  output marked
+
+  rule walk("a", {:start}), do: edge("a", _)
+
+  rule walk(b, {:via, b, t}) do
+    walk(a, t)
+    edge(a, b)
+  end
+
+  rule marked({:seen, b}), do: edge(_, b)
+end
+
 defmodule Argus.FlowLogTest do
   @moduledoc """
   argus's FlowLog engines on a small program of their own: what the tool
@@ -338,6 +366,41 @@ defmodule Argus.FlowLogTest do
       # Whichever engine `:auto` runs it in.
       assert {:error, {:limitsize, "reach", _, 6}} = FlowLog.run(long, limited)
       assert {:ok, %{"reach" => ^reach}} = FlowLog.run(four, limited)
+    end
+
+    test "a solve that passes a type's `limit:` names the type, not the relation that counts",
+         %{tmp_dir: tmp} do
+      {:ok, trails} = FlowLog.write(__MODULE__.Trails, Path.join(tmp, "trails.dl"))
+      {:ok, plan} = FlowLog.Values.read(trails)
+
+      # A chain of three: the trails to n1, n2 and n3, and two marks.
+      short = facts!(Path.join(tmp, "short"), edge: [["a", "n2"], ["n2", "n3"]])
+      assert {:ok, %{"walk" => [_, _, _]}} = FlowLog.run(short, trails, engine: :generic)
+
+      # Past it in the recursion that builds a trail, counted as it grows.
+      long = facts!(Path.join(tmp, "long"), edge: [["a", "n2"] | chain(8)])
+
+      assert {:error, {:value_limit, "trail", rows, 3} = reason} =
+               FlowLog.run(long, trails, engine: :generic)
+
+      assert rows > 3
+      refute FlowLog.describe_error(reason) =~ "__"
+
+      assert FlowLog.describe_error({:value_limit, "trail", 4, 3}) ==
+               "the solve holds more values of the type `trail` than its `limit:` of 3, " <>
+                 "with 4 and growing"
+
+      # Past it in what is built below any recursion, counted whole.
+      wide = facts!(Path.join(tmp, "wide"), edge: for(i <- 1..6, do: ["z", "m#{i}"]))
+
+      assert {:error, {:value_limit, "mark", _, 3}} =
+               FlowLog.run(wide, trails, engine: :generic)
+
+      # The plan names each relation the engine may stop at; a relation's
+      # own limit is the relation's.
+      assert plan.limited |> Map.values() |> Enum.sort() |> Enum.dedup() == ~w(mark trail)
+      own = {:limitsize, "walk", 7, 6}
+      assert FlowLog.Values.stopped(plan, own) == own
     end
 
     test "an engine a limit stopped refuses every later commit, alike on either engine",

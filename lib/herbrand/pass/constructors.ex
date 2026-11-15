@@ -374,6 +374,7 @@ defmodule Herbrand.Pass.Constructors do
         end),
       collision: if(collides?(plan), do: @collision),
       bound: if(reached?(plan), do: @bound),
+      limited: Map.new(plan.joined ++ counted_types(plan)),
       checked: plan.checked?
     }
   end

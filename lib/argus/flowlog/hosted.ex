@@ -121,6 +121,7 @@ defmodule Argus.FlowLog.Hosted do
       bits: boundary.bits,
       collision: boundary.collision,
       bound: boundary.bound,
+      limited: boundary.limited,
       outputs:
         Map.new(boundary.outputs, fn {name, {relation, types}} ->
           {name, {relation, Enum.map(types, &top_column(schema, &1))}}

@@ -41,6 +41,10 @@ defmodule Herbrand.Values.Boundary do
     * `bound` — the lowered output that holds the name of a list type a
       rule would have built a list of past its `max:`, or `nil` when the
       program builds no list of a bounded type;
+    * `limited` — for each relation of the lowered program that is held
+      to a type's `limit:` (it counts the type's values), by its name,
+      the type: an engine that stops at one names the relation, and the
+      stop is the type's (`Herbrand.Pass.refusal/4`);
     * `inputs` — for each input of the program as written that has a
       column of a union or list type, by its relation's name, the
       lowered relation that holds its rows, the type of each column, and
@@ -72,6 +76,7 @@ defmodule Herbrand.Values.Boundary do
     :constructors,
     :collision,
     bound: nil,
+    limited: %{},
     inputs: %{},
     given: %{},
     salt: 0,
@@ -93,6 +98,7 @@ defmodule Herbrand.Values.Boundary do
           },
           collision: String.t() | nil,
           bound: String.t() | nil,
+          limited: %{String.t() => String.t()},
           checked: boolean()
         }
 end

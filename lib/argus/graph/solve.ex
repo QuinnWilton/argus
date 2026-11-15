@@ -661,8 +661,15 @@ defmodule Argus.Graph.Solve do
          :ok <- answered(db, io, written) do
       Runtime.hold(Map.values(written))
       {:ok, written}
+    else
+      {:error, reason} -> {:error, stopped(io, reason)}
     end
   end
+
+  # An engine names the relation it stopped at, which in a program that
+  # holds union values may be one that counts a type's.
+  defp stopped(%{values: plan}, reason) when plan != nil, do: Values.stopped(plan, reason)
+  defp stopped(_io, reason), do: reason
 
   # A solve of a program that holds union values as ids has an answer
   # only when its collision output is empty (`Argus.FlowLog.Values`): two

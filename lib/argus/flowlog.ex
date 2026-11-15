@@ -196,6 +196,11 @@ defmodule Argus.FlowLog do
   def describe_error({:rules_not_written, module, {:unlowered, message}}),
     do: "#{inspect(module)} cannot be lowered for FlowLog: #{message}"
 
+  def describe_error({:value_limit, type, rows, limit}),
+    do:
+      "the solve holds more values of the type `#{type}` than its `limit:` of #{limit}, " <>
+        "with #{rows} and growing"
+
   def describe_error({:value_bound, type}),
     do: "the solve would have built a list of the type `#{type}` past its `max:`"
 
@@ -518,6 +523,8 @@ defmodule Argus.FlowLog do
                  {:ok, result} <- written(rules_path, result) do
               copy_outputs(out, built.manifest, Keyword.get(opts, :output_dir))
               {:ok, result}
+            else
+              {:error, reason} -> {:error, stopped(rules_path, reason)}
             end
           after
             Engine.stop(engine)
@@ -538,6 +545,15 @@ defmodule Argus.FlowLog do
       {:ok, plan} -> Values.check_dir(plan, facts_dir)
       :none -> :ok
       {:error, _} = error -> error
+    end
+  end
+
+  # An engine names the relation it stopped at, which in a program with
+  # a sidecar may be one that counts a type's values.
+  defp stopped(rules_path, reason) do
+    case Values.read(rules_path) do
+      {:ok, plan} -> Values.stopped(plan, reason)
+      _none -> reason
     end
   end
 
