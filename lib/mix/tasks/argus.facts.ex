@@ -25,7 +25,10 @@ defmodule Mix.Tasks.Argus.Facts do
   names a file of Elixir that evaluates to how each type's values are
   spelled (`Argus.Values.Renaming`): the gate of a change that makes a
   column a value's, whose rows are to be equal to the rows before once
-  the values are spelled as those rows spelled them. `--extractor
+  the values are spelled as those rows spelled them. A relation whose
+  rows are not as wide in one directory as in the other (two columns
+  became one value's) is read by the renaming where it says how, and is
+  listed either way. `--extractor
   MODULE` (repeatable) names an extractor whose own relations and types
   the directories hold.
   """

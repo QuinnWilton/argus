@@ -265,4 +265,123 @@ defmodule Argus.Facts.DiffValuesTest do
     assert {:ok, %{differing: [%{relation: "supervisor_site", only: {1, 0}}]}} =
              Diff.compare(before, moved, renaming: renaming)
   end
+
+  describe "a relation written in another shape" do
+    # `site_depends` as it was written while an origin was two columns
+    # of text (and a function already a value), and as it is.
+    setup %{tmp_dir: dir} do
+      declared = Argus.Values.declared()
+
+      rows = [
+        ["M:f/1#3", "M:f/1", {:param, "0"}],
+        ["M:f/1#5", "M:f/1", {:call, "M:g/0"}],
+        ["M:g/0#2", "M:g/0", {:site, "M:g/0#1"}]
+      ]
+
+      now = Argus.Values.encode(%{site_depends: rows}, declared)
+      functions = Map.new(now.func_id__mfa__given, fn [id, m, f, a] -> {"#{m}:#{f}/#{a}", id} end)
+
+      before = %{
+        site_depends:
+          for [site, func, origin] <- rows do
+            [kind, source] =
+              case origin do
+                {:param, pos} -> ["param", pos]
+                {:call, callee} -> ["call", callee]
+                {:site, site} -> ["site", site]
+              end
+
+            [site, Map.fetch!(functions, func), kind, source]
+          end,
+        func_id__mfa__given: now.func_id__mfa__given
+      }
+
+      write = fn name, facts ->
+        to = Path.join(dir, name)
+        File.mkdir_p!(to)
+
+        for {relation, rows} <- facts,
+            do: write_lines(to, relation, Enum.map(rows, &Enum.join(&1, "\t")))
+
+        to
+      end
+
+      renaming = %{
+        "origin" => fn
+          {:param, pos} -> ["param", pos]
+          {:call, callee} -> ["call", callee]
+          {:site, site} -> ["site", site]
+        end
+      }
+
+      %{before: write.("before", before), now: write.("now", now), renaming: renaming}
+    end
+
+    test "is read by the renaming, a function in it as its ID on both sides", ctx do
+      for {a, b, widths} <- [{ctx.before, ctx.now, {[4], [3]}}, {ctx.now, ctx.before, {[3], [4]}}] do
+        assert {:ok, result} = Diff.compare(a, b, renaming: ctx.renaming)
+        assert result.differing == []
+        assert result.reshaped == [%{relation: "site_depends", columns: widths, read: true}]
+
+        assert Enum.any?(
+                 Diff.render(result, a, b),
+                 &(&1 =~ "1 relation(s) of another shape" and &1 =~ "read as the renaming spells")
+               )
+      end
+    end
+
+    test "names a row only one side holds as both sides spell it", ctx do
+      moved = seeded(ctx.now, "moved", :site_depends, fn [_line | rest] -> rest end)
+
+      assert {:ok, %{differing: [difference], reshaped: [%{read: true}]}} =
+               Diff.compare(ctx.before, moved, renaming: ctx.renaming)
+
+      assert %{relation: "site_depends", rows: {3, 2}, only: {1, 0}, first: {[row], []}} =
+               difference
+
+      assert [_site, "M:" <> _function, kind, _source] = row
+      assert kind in ["param", "call", "site"]
+    end
+
+    test "is compared as written, and differs, where the renaming does not say its columns",
+         ctx do
+      # Without the renaming an origin is one column, which the rows
+      # before are not as wide as.
+      assert {:ok, result} = Diff.compare(ctx.before, ctx.now)
+      assert [%{relation: "site_depends", only: {3, 3}}] = result.differing
+      assert [%{relation: "site_depends", columns: {[4], [3]}, read: false}] = result.reshaped
+
+      assert Enum.any?(
+               Diff.render(result, ctx.before, ctx.now),
+               &(&1 =~ "of another shape" and &1 =~ "compared as written")
+             )
+    end
+
+    test "is named where the relation holds no value", ctx do
+      # `line_info` declares no column of a value's type.
+      for {dir, rows} <- [{ctx.before, ["M:f/1#3\t7\tlib/m.ex"]}, {ctx.now, ["M:f/1#3\t7"]}],
+          do: write_lines(dir, :line_info, rows)
+
+      assert {:ok, result} = Diff.compare(ctx.before, ctx.now, renaming: ctx.renaming)
+      assert [%{relation: "line_info"}] = result.differing
+      assert %{relation: "line_info", columns: {[3], [2]}, read: false} in result.reshaped
+    end
+
+    test "a cell that is no id is the text the column held before it was a value's", ctx do
+      # The directory holds functions as values, and one row written
+      # with the function's ID as text.
+      [first | rest] = lines(ctx.now, :site_depends)
+      [site, _function, origin] = String.split(first, "\t")
+
+      text =
+        seeded(ctx.now, "text", :site_depends, fn _ ->
+          [Enum.join([site, "M:f/1", origin], "\t") | rest]
+        end)
+
+      assert {:ok, %{differing: []} = result} =
+               Diff.compare(ctx.now, text, renaming: ctx.renaming)
+
+      refute is_map_key(result, :reshaped)
+    end
+  end
 end

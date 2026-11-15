@@ -28,6 +28,24 @@ defmodule Argus.Facts.Diff do
   with the renaming that says how the old rows spelled the value: the
   rows are to be equal after it.
 
+  ## A relation written in another shape
+
+  A change that makes two columns one value's leaves the relation a
+  column narrower, and a directory says nothing of the shape it was
+  written in. So a row that is not as wide as its relation is declared
+  is read by the renaming: a column whose type the renaming names stood
+  as the text columns the renaming spells it in (as many as it spells
+  the other directory's values in), and every other column is one
+  column, a value where the directory holds values of its type. A
+  function in a relation that lost a column to an `origin` is then its
+  ID on both sides. Where the widths do not add up so, the rows are
+  compared as they were written, and differ. Either way the relation is
+  listed as reshaped, with each side's columns (`reshaped`).
+
+  A cell that is no id (an id is digits alone) in a column of a type
+  the directory holds values of is the text it is: the column was text
+  when the directory was written, whatever else it holds of the type.
+
   The given relations are read for the values and are not compared.
   Which columns hold values is what the schema declares
   (`Argus.Schema.valued/0`), the relations a stage publishes with one
@@ -59,7 +77,20 @@ defmodule Argus.Facts.Diff do
           required(:differing) => [difference()],
           required(:one_sided) =>
             {[{String.t(), non_neg_integer()}], [{String.t(), non_neg_integer()}]},
-          optional(:given) => [String.t()]
+          optional(:given) => [String.t()],
+          optional(:reshaped) => [reshaped()]
+        }
+
+  @typedoc """
+  A relation whose rows are not as wide in one directory as in the
+  other: the widths each side's rows have, and whether the renaming
+  said how to read the side that is not as the relation is declared
+  (`read: false` is rows compared as they were written).
+  """
+  @type reshaped :: %{
+          relation: String.t(),
+          columns: {[pos_integer()], [pos_integer()]},
+          read: boolean()
         }
 
   @shown 5
@@ -112,20 +143,29 @@ defmodule Argus.Facts.Diff do
         timeout: :infinity,
         max_concurrency: min(System.schedulers_online(), 4)
       )
-      |> Enum.reduce_while({:ok, []}, fn
-        {:ok, :same}, {:ok, differing} -> {:cont, {:ok, differing}}
-        {:ok, %{} = difference}, {:ok, differing} -> {:cont, {:ok, [difference | differing]}}
-        {:ok, {:error, _} = error}, _acc -> {:halt, error}
+      |> Enum.reduce_while({:ok, {[], []}}, fn
+        {:ok, {:error, _} = error}, _acc ->
+          {:halt, error}
+
+        {:ok, {verdict, reshaped}}, {:ok, {differing, reshapes}} ->
+          differing = if verdict == :same, do: differing, else: [verdict | differing]
+          {:cont, {:ok, {differing, List.wrap(reshaped) ++ reshapes}}}
       end)
       |> case do
-        {:ok, differing} ->
+        {:ok, {differing, reshaped}} ->
           result = %{
             compared: both,
             differing: Enum.reverse(differing),
             one_sided: {left_rows, right_rows}
           }
 
-          {:ok, if(given == [], do: result, else: Map.put(result, :given, Enum.sort(given)))}
+          result = if given == [], do: result, else: Map.put(result, :given, Enum.sort(given))
+
+          {:ok,
+           if(reshaped == [],
+             do: result,
+             else: Map.put(result, :reshaped, Enum.reverse(reshaped))
+           )}
 
         {:error, _} = error ->
           error
@@ -179,10 +219,33 @@ defmodule Argus.Facts.Diff do
 
     [summary] ++
       given ++
+      render_reshaped(Map.get(result, :reshaped, []), left, right) ++
       render_one_sided(only_left, left) ++
       render_one_sided(only_right, right) ++
       Enum.flat_map(differing, &render_difference(&1, left, right))
   end
+
+  defp render_reshaped(reshaped, left, right) do
+    {read, unread} = Enum.split_with(reshaped, & &1.read)
+
+    listed = fn relations ->
+      Enum.map_join(relations, ", ", fn %{relation: name, columns: {a, b}} ->
+        "#{name} (#{columns(a)}, #{columns(b)})"
+      end)
+    end
+
+    for {relations, how} <- [
+          {read, "read as the renaming spells their values"},
+          {unread, "compared as written"}
+        ],
+        relations != [] do
+      "#{length(relations)} relation(s) of another shape in #{left} than in #{right}, #{how}: " <>
+        listed.(relations)
+    end
+  end
+
+  defp columns([]), do: "no row"
+  defp columns(widths), do: Enum.map_join(widths, " or ", &Integer.to_string/1) <> " columns"
 
   defp render_one_sided([], _dir), do: []
 
@@ -233,25 +296,162 @@ defmodule Argus.Facts.Diff do
       case Map.get(values.columns, name) do
         # Equal bytes are equal sets, and most relations of an unchanged
         # tree are equal bytes: only the rest are split into rows.
+        nil when a == b ->
+          {:same, nil}
+
         nil ->
-          if a == b, do: :same, else: rows_differ(name, rows(a), rows(b), shown)
+          {rows_differ(name, rows(a), rows(b), shown),
+           reshaped(name, widths(Argus.Tsv.decode(a)), widths(Argus.Tsv.decode(b)), false)}
 
         # A relation that holds values: each side's rows as the values
         # it holds spell them, where the side holds values at all.
         kinds ->
           try do
-            rows_differ(
-              name,
-              spelled(a, kinds, held_left, values.renaming),
-              spelled(b, kinds, held_right, values.renaming),
-              shown
-            )
+            valued(name, {Argus.Tsv.decode(a), held_left}, {Argus.Tsv.decode(b), held_right}, %{
+              kinds: kinds,
+              renaming: values.renaming,
+              shown: shown
+            })
           rescue
             # An id no given row holds, or a renaming that answers no text.
             error in ArgumentError -> {:error, {:unspelled, name, Exception.message(error)}}
           end
       end
     end
+  end
+
+  defp valued(name, {rows_a, held_a}, {rows_b, held_b}, %{kinds: kinds} = how) do
+    {declared_a, spans_a} = declared(rows_a, held_a, how)
+    {declared_b, spans_b} = declared(rows_b, held_b, how)
+
+    # How wide each column stood as text: what the renaming spelled the
+    # rows of the declared shape in, when every one of them agrees.
+    spans =
+      case Enum.uniq(spans_a ++ spans_b) do
+        [spans] -> spans
+        _none_or_several -> nil
+      end
+
+    {other_a, read_a?} = undeclared(rows_a, held_a, spans, how)
+    {other_b, read_b?} = undeclared(rows_b, held_b, spans, how)
+
+    {rows_differ(name, lines(declared_a ++ other_a), lines(declared_b ++ other_b), how.shown),
+     reshaped(name, widths(rows_a), widths(rows_b), read_a? and read_b?, length(kinds))}
+  end
+
+  # The rows of a side that are as wide as the relation is declared,
+  # each id spelled as the value it stands for, and the columns each
+  # declared column was spelled in by the rows that hold a value in
+  # every column of one. A side that holds no value holds text.
+  defp declared(rows, nil, how), do: declared(rows, %{}, how)
+
+  defp declared(rows, tables, %{kinds: kinds, renaming: renaming}) do
+    width = length(kinds)
+
+    spelled =
+      for row <- rows, length(row) == width do
+        Enum.zip_with(row, kinds, fn
+          column, nil ->
+            {:text, [column]}
+
+          cell, type ->
+            case cell(cell, type, tables) do
+              {:text, text} -> {:text, [text]}
+              {:value, value} -> {:value, Renaming.spell(value, type, renaming)}
+            end
+        end)
+      end
+
+    spans =
+      for columns <- spelled,
+          kinds
+          |> Enum.zip(columns)
+          |> Enum.all?(fn {kind, {held, _}} -> kind == nil or held == :value end),
+          uniq: true,
+          do: Enum.map(columns, fn {_held, columns} -> length(columns) end)
+
+    {Enum.map(spelled, fn columns -> Enum.flat_map(columns, &elem(&1, 1)) end), spans}
+  end
+
+  # The rows of a side that are not as wide as the relation is declared:
+  # written before a column was a value's. Read by `spans` where they
+  # add up to the row (a type the renaming names as its text, any other
+  # column as one cell), and as they are where they do not.
+  defp undeclared(rows, nil, spans, how), do: undeclared(rows, %{}, spans, how)
+
+  defp undeclared(rows, tables, spans, %{kinds: kinds, renaming: renaming}) do
+    width = length(kinds)
+    others = Enum.reject(rows, &(length(&1) == width))
+
+    cond do
+      others == [] ->
+        {[], true}
+
+      spans == nil ->
+        {others, false}
+
+      true ->
+        layout =
+          Enum.zip_with(kinds, spans, fn
+            nil, 1 ->
+              {nil, 1}
+
+            type, span ->
+              if is_map_key(renaming, to_string(type)), do: {nil, span}, else: {type, 1}
+          end)
+
+        wide = layout |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+        read? = Enum.all?(others, &(length(&1) == wide))
+
+        {if(read?, do: Enum.map(others, &taken(&1, layout, tables)), else: others), read?}
+    end
+  end
+
+  defp taken(row, layout, tables) do
+    {columns, []} =
+      Enum.flat_map_reduce(layout, row, fn
+        {nil, span}, rest ->
+          Enum.split(rest, span)
+
+        {type, 1}, [cell | rest] ->
+          case cell(cell, type, tables) do
+            {:text, text} -> {[text], rest}
+            {:value, value} -> {Renaming.spell(value, type, %{}), rest}
+          end
+      end)
+
+    columns
+  end
+
+  # A cell of a column that holds a value: the value its id stands for,
+  # or the text it is where the directory was written before the column
+  # held one (no table of the type, or a cell that is no id).
+  defp cell(cell, type, tables) do
+    if is_map_key(tables, type) and id?(cell),
+      do: {:value, Argus.Values.value(cell, type, tables)},
+      else: {:text, cell}
+  end
+
+  defp id?(cell), do: cell != "" and cell |> String.to_charlist() |> Enum.all?(&(&1 in ?0..?9))
+
+  defp widths(rows), do: rows |> Enum.map(&length/1) |> Enum.uniq() |> Enum.sort()
+
+  # A relation is reshaped where a row is not as wide as the relation is
+  # declared, or, of a relation that declares no value, where the two
+  # sides' rows are not as wide as each other.
+  defp reshaped(name, widths_a, widths_b, read?, declared \\ nil) do
+    odd? =
+      if declared,
+        do: Enum.any?(widths_a ++ widths_b, &(&1 != declared)),
+        else: widths_a != [] and widths_b != [] and widths_a != widths_b
+
+    if odd?, do: %{relation: name, columns: {widths_a, widths_b}, read: read?}
+  end
+
+  defp lines(rows) do
+    MapSet.new(rows, fn row ->
+      row |> Argus.Tsv.encode_row() |> IO.iodata_to_binary() |> String.trim_trailing("\n")
+    end)
   end
 
   # What the comparison knows of values: each valued relation's columns
@@ -333,36 +533,6 @@ defmodule Argus.Facts.Diff do
   rescue
     # An id that two different given rows hold.
     error in ArgumentError -> {:error, {:values_collide, dir, Exception.message(error)}}
-  end
-
-  # A side's rows as lines, each id spelled as the value it stands for.
-  # A side that holds no value, and a row that is not as wide as the
-  # relation is declared (written before the column was a value's), is
-  # as it is.
-  defp spelled(bytes, _kinds, nil, _renaming), do: rows(bytes)
-
-  defp spelled(bytes, kinds, tables, renaming) do
-    width = length(kinds)
-    kinds = Enum.map(kinds, &if(is_map_key(tables, &1), do: &1))
-
-    bytes
-    |> Argus.Tsv.decode()
-    |> MapSet.new(fn row ->
-      row =
-        if length(row) == width do
-          values =
-            Enum.zip_with(row, kinds, fn
-              column, nil -> column
-              id, type -> Argus.Values.value(id, type, tables)
-            end)
-
-          Renaming.row(values, kinds, renaming)
-        else
-          row
-        end
-
-      row |> Argus.Tsv.encode_row() |> IO.iodata_to_binary() |> String.trim_trailing("\n")
-    end)
   end
 
   defp rows_differ(name, rows_a, rows_b, shown) do

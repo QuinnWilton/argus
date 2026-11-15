@@ -260,6 +260,17 @@ which a change appeared; older names and APIs may have changed since then.
   analysis says what tells its kinds apart with the optional `kind/2`
   callback (`Argus.Analysis`); without it a finding's kind is its relation.
   Titles, details and reports are as they were.
+- **`mix argus.facts diff` compares a relation written in another shape.** A
+  change that makes two columns one value's leaves the relation a column
+  narrower, and a directory written before it could not be read where the
+  relation also held a function: every row was reported. A row that is not
+  as wide as its relation is declared is now read by the renaming (a type
+  the renaming names stood as the text columns it spells, every other column
+  as one, a value where the directory holds values of its type), and the
+  report lists each relation whose rows are not as wide on one side as on
+  the other, with each side's columns and whether it was read so or compared
+  as written (`Argus.Facts.Diff`, `reshaped`). A cell that is no id in a
+  column of a value's type is the text it is.
 - **`mix argus.changes` reports what moved in argus's programs since an
   earlier commit**: the programs whose plan changed, and the relations each
   reads or writes that were added, removed or reshaped (`Argus.Changes`). It
