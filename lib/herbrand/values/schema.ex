@@ -150,6 +150,13 @@ defmodule Herbrand.Values.Schema do
   defp kind(_schema, {:list, _element, _max}, _seen), do: :unknown
   defp kind(_schema, primitive, _seen) when is_atom(primitive), do: {:scalar, primitive}
 
+  @doc "Whether a type is a nominal subtype: a name for a string or a number that is a type of its own."
+  @spec subtype?(t(), IR.column_type()) :: boolean()
+  def subtype?(%__MODULE__{types: types}, {:named, name}),
+    do: match?(%{kind: :subtype}, types[key(name)])
+
+  def subtype?(_schema, _type), do: false
+
   @doc "The declared name of the union or list type a type is, or `nil` for any other."
   @spec value(t(), IR.column_type()) :: String.t() | nil
   def value(schema, type) do

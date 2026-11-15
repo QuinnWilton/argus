@@ -2427,6 +2427,21 @@ defmodule Herbrand.Pass.Constructors do
               end
             end)
 
+          # A compared term may hold a value of a field's parent type:
+          # the comparison is a join, which a subtype's column takes.
+          # Its row is a head, which does not, so the value is read as
+          # the field's type there.
+          columns =
+            Enum.zip_with(
+              columns,
+              Schema.columns(state.ctx.schema, constructor),
+              fn column, %{type: type} ->
+                if not constant?(column) and Schema.subtype?(state.ctx.schema, type),
+                  do: %IR.Cast{expr: column, type: type},
+                  else: column
+              end
+            )
+
           rule = %IR.Rule{
             heads: [%IR.Atom{relation: {:compare, constructor}, args: [var | columns]}],
             body: open ++ Enum.reverse(binds) ++ [%IR.Compare{op: :eq, left: var, right: id}]

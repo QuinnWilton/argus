@@ -976,6 +976,35 @@ defmodule Herbrand.Conformance.Values do
     output back
   end
 
+  defmodule NominalCompared do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type site_id :: subtype(symbol)
+    type place :: at(site: site_id) | nowhere()
+
+    relation placed(name: symbol, place: place), mode: :mutable
+    input placed
+    relation text(text: symbol), mode: :mutable
+    input text
+
+    # The term is never built: a string is compared in the field, as a
+    # column of the subtype joins a column of its parent.
+    relation elsewhere(name: symbol, text: symbol)
+
+    rule elsewhere(n, t) do
+      placed(n, p)
+      text(t)
+      p != {:at, t}
+    end
+
+    relation unplaced(text: symbol)
+    rule unplaced(t), do: text(t) and not placed(_, {:at, t})
+
+    output elsewhere
+    output unplaced
+  end
+
   defmodule Sealed do
     @moduledoc false
     use Herbrand.Rules
@@ -1594,6 +1623,21 @@ defmodule Herbrand.Conformance.Values do
         inputs: %{"spec" => []},
         expect: {:rejected, "H150"}
       },
+      c(
+        "a term that is only compared holds a string in a field of a nominal subtype",
+        ~w[value.subtype value.union],
+        [:nominal_type],
+        NominalCompared,
+        %{
+          "placed" => [["a", {:at, "s1"}], ["b", {:nowhere}]],
+          "text" => [["s1"], ["s2"]]
+        },
+        {:ok,
+         %{
+           "elsewhere" => [["a", "s2"], ["b", "s1"], ["b", "s2"]],
+           "unplaced" => [["s2"]]
+         }}
+      ),
       %Case{
         name: "a sealed subtype's values are a column's, a constant, or its makers'",
         rules: ~w[value.sealed],
