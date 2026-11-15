@@ -292,7 +292,11 @@ defmodule Herbrand.FlowLog do
   `solve` is not called.
 
   A stop costs as many solves as the limited relations have layers of
-  rows below their limits, so a host that can live with the chances
+  rows below their limits, and each is the last one's with the rows a
+  gate newly allows: a host whose engine keeps a program's rows between
+  solves gives it those rows alone (`solve` is called with the same
+  gated program every time), and one that starts an engine for each
+  pays a start a layer. A host that can live with the chances
   "Identity" gives reads a stop with `answer/2` alone.
   """
   @spec confirm(Prepared.t(), solved(), Gate.solve()) :: answer()

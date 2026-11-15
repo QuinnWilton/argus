@@ -5,6 +5,17 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`Argus.FlowLog.solve/3` confirms a stop in one engine.** A limit the
+  engine stops at in a program that holds values is confirmed by solves of
+  the program with its limits gated, one for each layer of rows below the
+  limits, and each started an engine of its own: a recursion that builds a
+  value a step to a `limit:` of two thousand was two thousand engines, and
+  did not answer in a quarter of an hour. The gated solves are now commits
+  to one engine, which is given only the rows each layer adds. `:timeout`
+  bounds the call's solves together (it bounded each alone), and
+  `confirm: false` reads a stop as the limit or bound it names without
+  solving again.
+
 - **Breaking: a function is the value `mfa(mod, name, arity)`.** `func_id`
   was a subtype of `symbol` that held the text `"Mod:name/arity"`, built and
   read by the rules as text. It is a union with one constructor

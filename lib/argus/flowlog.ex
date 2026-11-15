@@ -577,7 +577,12 @@ defmodule Argus.FlowLog do
   engine stops at in a program that holds values is confirmed before
   it is answered (`Herbrand.FlowLog.confirm/3`): the program is solved
   again with its limits gated, over the same inputs, so the answer is
-  the collision where two values under one id made the stop.
+  the collision where two values under one id made the stop. The gated
+  program is solved once for each layer of rows its limited relations
+  hold below their limits, in one engine that is given only the rows
+  each layer adds: a recursion that builds one value a step to a
+  `limit:` of a thousand is two engines and a thousand commits, not a
+  thousand engines.
 
   `program` is a rule module (`Herbrand.Rules`), which is the program
   linked from it, a whole program (what `Herbrand.Link.link!/1` or
@@ -590,9 +595,19 @@ defmodule Argus.FlowLog do
 
   ## Options
 
-  Those of `run/3` (`:timeout`, `:workers`, `:profile`), those of
-  `engine/2` (`:engine`), and:
+  Those of `run/3` (`:workers`, `:profile`, which is of the first
+  solve), those of `engine/2` (`:engine`), and:
 
+    * `:timeout` — milliseconds the call's solves may run together, the
+      first and every one that confirms it (default five minutes, or
+      `:infinity`): a call out of time is `{:error, :flowlog_timeout}`,
+      whichever solve it was in. Lowering the program and starting an
+      engine are not cut short, and count;
+    * `:confirm` — `false` reads a stop as the limit or the bound it
+      names and solves nothing again (`Herbrand.FlowLog.answer/2`): for
+      a host that can live with the chances that two values share an id
+      (`docs/herbrand/semantics.md`, "Identity"), or whose limit is
+      higher than it wants to pay commits for;
     * `:values` — how union values and lists are lowered to ids
       (`t:Herbrand.FlowLog.option/0`); ignored for a prepared program,
       which was lowered with its own.

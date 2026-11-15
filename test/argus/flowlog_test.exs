@@ -25,6 +25,25 @@ defmodule Argus.FlowLogTest.Paths do
   end
 end
 
+defmodule Argus.FlowLogTest.Chain do
+  @moduledoc """
+  A recursion that does not end: each round builds one value more of a
+  type with a `limit:`, so the solve stops at the limit, and confirming
+  the stop takes a gated solve for each value below it.
+  """
+  use Herbrand.Rules
+
+  type chain :: stop() | link(next: chain), limit: 6
+
+  relation seed(site: symbol), mode: :mutable
+  input seed
+  relation grown(site: symbol, chain: chain)
+  output grown
+
+  rule grown(s, {:stop}), do: seed(s)
+  rule grown(s, {:link, c}), do: grown(s, c)
+end
+
 defmodule Argus.FlowLogTest.Trails do
   @moduledoc """
   A program that holds values of a type with a `limit:`: the trail to
@@ -765,6 +784,79 @@ defmodule Argus.FlowLogTest do
 
       assert {:error, %Argus.MissingRelationError{relation: "weight", reason: :enoent}} =
                FlowLog.solve(written(), {:facts, facts}, engine: :generic)
+    end
+
+    # What the engines this process starts did: how many started, and
+    # how many commits they answered. A handler runs in the engine's own
+    # process, whose parent is whoever started it, so the engines of
+    # tests running beside this one are not counted.
+    defp counting(solve) do
+      counts = :counters.new(2, [])
+      id = {__MODULE__, make_ref()}
+      events = [[:argus, :flowlog, :engine, :start], [:argus, :flowlog, :engine, :commit]]
+      :telemetry.attach_many(id, events, &__MODULE__.count/4, {self(), counts})
+
+      try do
+        {solve.(), %{engines: :counters.get(counts, 1), commits: :counters.get(counts, 2)}}
+      after
+        :telemetry.detach(id)
+      end
+    end
+
+    @doc false
+    def count([:argus, :flowlog, :engine, event], _measurements, _metadata, {owner, counts}) do
+      if match?([^owner | _], Process.get(:"$ancestors")) do
+        :counters.add(counts, if(event == :start, do: 1, else: 2), 1)
+      end
+    end
+
+    defp limited_chain(limit) do
+      linked = Herbrand.Link.link!(__MODULE__.Chain)
+
+      statements =
+        Enum.map(linked.statements, fn
+          %Herbrand.IR.TypeDecl{name: "chain"} = type -> %{type | limit: limit}
+          other -> other
+        end)
+
+      %{linked | statements: statements}
+    end
+
+    test "a stop is confirmed in one engine, however many layers the limit is deep" do
+      inputs = %{"seed" => [["a"]]}
+
+      for limit <- [6, 60] do
+        program = limited_chain(limit)
+        assert Herbrand.Reference.solve(program, inputs) == {:bound, "chain"}
+
+        {answer, counted} = counting(fn -> FlowLog.solve(program, inputs, engine: :generic) end)
+
+        assert answer == {:bound, "chain"}
+        # The solve that stopped, and the gated program's.
+        assert counted.engines == 2
+        # A gated solve for each value the limit lets the recursion build.
+        assert counted.commits > limit
+      end
+    end
+
+    test "confirm: false reads the stop as it is, and solves nothing again" do
+      {answer, counted} =
+        counting(fn ->
+          FlowLog.solve(__MODULE__.Chain, %{"seed" => [["a"]]}, engine: :generic, confirm: false)
+        end)
+
+      assert answer == {:bound, "chain"}
+      assert counted == %{engines: 1, commits: 0}
+    end
+
+    test "a call with no time left solves nothing" do
+      {answer, counted} =
+        counting(fn ->
+          FlowLog.solve(__MODULE__.Chain, %{"seed" => [["a"]]}, engine: :generic, timeout: 0)
+        end)
+
+      assert answer == {:error, :flowlog_timeout}
+      assert counted == %{engines: 0, commits: 0}
     end
   end
 

@@ -26,21 +26,187 @@ defmodule Argus.FlowLog.Hosted do
         ) :: Herbrand.FlowLog.answer()
   def solve(program, inputs, opts \\ []) do
     {prepare, opts} = Keyword.split(opts, [:values])
+    {confirm?, opts} = Keyword.pop(opts, :confirm, true)
+    deadline = deadline(Keyword.get(opts, :timeout, FlowLog.default_timeout()))
 
     with {:ok, prepared} <- prepared(program, prepare) do
       dir = scratch_dir()
 
       try do
         with {:ok, facts} <- solve_facts(prepared, inputs, dir) do
-          # A limit the engine stops at is confirmed by solves of the
-          # program with its limits gated, over the same facts and the
-          # gates' files (`Herbrand.FlowLog.confirm/3`).
-          again = fn gated, files -> run(gated, gated_facts(facts, files, dir), dir, opts) end
-          Herbrand.FlowLog.confirm(prepared, run(prepared, facts, dir, opts), again)
+          solved = run(prepared, facts, dir, opts, deadline)
+
+          if confirm? do
+            confirmed(prepared, solved, facts, dir, opts, deadline)
+          else
+            Herbrand.FlowLog.answer(prepared, solved)
+          end
         end
       after
         File.rm_rf(dir)
       end
+    end
+  end
+
+  # A limit the engine stops at is confirmed by solves of the program
+  # with its limits gated, over the same facts and the gates' files
+  # (`Herbrand.FlowLog.confirm/3`). There are as many of them as the
+  # limited relations have layers of rows, and each differs from the
+  # last by the rows a gate newly allows, so they are commits to one
+  # engine, which derives only what the new rows add. A solve of its
+  # own for each would start an engine and plan the program every time.
+  defp confirmed(prepared, solved, facts, dir, opts, deadline) do
+    # The engine is started by the first gated solve, and none is where
+    # no stop is provisional. It is kept in this process's dictionary:
+    # `t:Herbrand.FlowLog.Gate.solve/0` is given nothing to carry from
+    # one solve to the next.
+    key = {__MODULE__, :gated, make_ref()}
+
+    again = fn gated, files ->
+      session =
+        Process.get(key) ||
+          {:start, Path.join(dir, "gated_#{System.unique_integer([:positive])}")}
+
+      {solved, session} = gated_solve(session, gated, facts, files, opts, deadline)
+      Process.put(key, session)
+      solved
+    end
+
+    try do
+      Herbrand.FlowLog.confirm(prepared, solved, again)
+    after
+      case Process.delete(key) do
+        %{engine: engine} -> FlowLog.Engine.stop(engine)
+        _none -> :ok
+      end
+    end
+  end
+
+  # The first gated solve: the gated program's engine, given every
+  # input, the first solve's from where they are (the directory may be
+  # a caller's) and the gates' from files of this solve's own.
+  defp gated_solve({:start, dir}, gated, facts, files, opts, deadline) do
+    path = Path.join(dir, "program.dl")
+    out = Path.join(dir, "out")
+    File.mkdir_p!(out)
+    File.write!(path, gated.text)
+
+    # A profile is of the first solve, which has written it.
+    opts = Keyword.delete(opts, :profile)
+
+    with {:ok, built} <- FlowLog.engine(path, opts),
+         {:ok, given} <- facts_inputs(facts, built.manifest, files),
+         workers = FlowLog.workers(Keyword.get(opts, :workers, :auto), bytes(given)),
+         {:ok, engine} <- FlowLog.start_engine(built, Keyword.put(opts, :workers, workers)) do
+      session = %{engine: engine, dir: dir, out: out, manifest: built.manifest, round: 0}
+      commit(session, gated, Map.merge(given, gate_files(session, files)), %{}, deadline)
+    else
+      {:error, _reason} = error -> {error, :failed}
+    end
+  end
+
+  # A later one: the gates' files that moved, and of the outputs those
+  # the engine wrote again.
+  defp gated_solve(%{} = session, gated, _facts, files, _opts, deadline) do
+    session = %{session | round: session.round + 1}
+    commit(session, gated, gate_files(session, files), session.read, deadline)
+  end
+
+  # An engine that failed a commit answers nothing again.
+  defp gated_solve(:failed, _gated, _facts, _files, _opts, _deadline),
+    do: {{:error, :flowlog_engine_down}, :failed}
+
+  defp commit(session, gated, inputs, read, deadline) do
+    with {:ok, timeout} <- remaining(deadline),
+         {:ok, %{written: written}} <-
+           FlowLog.Engine.commit(session.engine, session.out, inputs, %{}, timeout),
+         {:ok, read} <- read_outputs(gated.manifest, session.out, written, read) do
+      {{:ok, read}, session |> Map.put(:read, read) |> Map.put(:given, given(session, inputs))}
+    else
+      {:error, reason} ->
+        FlowLog.Engine.stop(session.engine)
+        {stopped({:error, reason}), :failed}
+    end
+  end
+
+  # The gates' files as this round writes them, each named to the engine
+  # by its relation. One whose rows are those of the round before is not
+  # named again; the file an input was last committed from is kept until
+  # the next one replaces it, since the engine reads it to tell what
+  # moved.
+  defp gate_files(session, files) do
+    names = Map.new(session.manifest.inputs, &{&1.file, &1.name})
+    last = Map.get(session, :given, %{})
+
+    for {file, rows} <- files,
+        name = Map.fetch!(names, file),
+        content = Argus.Tsv.encode(rows),
+        match?(nil, last[name]) or elem(last[name], 1) != :erlang.md5(content),
+        into: %{} do
+      path = Path.join(session.dir, "#{session.round}_#{file}")
+      File.write!(path, content)
+      {name, path}
+    end
+  end
+
+  # What each gate's input was last committed as: its file and a digest
+  # of its content. The file before it is no longer read.
+  defp given(session, inputs) do
+    last = Map.get(session, :given, %{})
+
+    for {name, path} <- inputs,
+        String.starts_with?(path, session.dir <> "/"),
+        reduce: last do
+      given ->
+        with {previous, _digest} <- given[name], do: File.rm(previous)
+        Map.put(given, name, {path, :erlang.md5(File.read!(path))})
+    end
+  end
+
+  # Every input the gated program reads that the gates do not give, from
+  # the first solve's facts.
+  defp facts_inputs(facts, manifest, files) do
+    Enum.reduce_while(manifest.inputs, {:ok, %{}}, fn %{name: name, file: file}, {:ok, acc} ->
+      path = Path.expand(Path.join(facts, file))
+
+      cond do
+        is_map_key(files, file) ->
+          {:cont, {:ok, acc}}
+
+        File.regular?(path, [:raw]) ->
+          {:cont, {:ok, Map.put(acc, name, path)}}
+
+        true ->
+          {:halt,
+           {:error, %Argus.MissingRelationError{relation: name, path: path, reason: :enoent}}}
+      end
+    end)
+  end
+
+  defp bytes(inputs) do
+    inputs
+    |> Map.values()
+    |> Enum.map(fn path ->
+      case Argus.RawFile.stat(path) do
+        {:ok, %File.Stat{size: size}} -> size
+        {:error, _reason} -> 0
+      end
+    end)
+    |> Enum.sum()
+  end
+
+  # When a call that may run for `timeout` milliseconds must have
+  # answered, on the VM's monotonic clock.
+  defp deadline(:infinity), do: :infinity
+  defp deadline(timeout), do: System.monotonic_time(:millisecond) + timeout
+
+  # What is left of the call's time for one more solve.
+  defp remaining(:infinity), do: {:ok, :infinity}
+
+  defp remaining(deadline) do
+    case deadline - System.monotonic_time(:millisecond) do
+      left when left > 0 -> {:ok, left}
+      _spent -> {:error, :flowlog_timeout}
     end
   end
 
@@ -257,40 +423,33 @@ defmodule Argus.FlowLog.Hosted do
 
   # One solve of a prepared program over a directory of facts, in a
   # directory of its own under the scratch one.
-  defp run(prepared, facts, scratch, opts) do
+  defp run(prepared, facts, scratch, opts, deadline) do
     dir = Path.join(scratch, "solve_#{System.unique_integer([:positive])}")
     path = Path.join(dir, "program.dl")
     out = Path.join(dir, "out")
     File.mkdir_p!(out)
     File.write!(path, prepared.text)
 
-    facts
-    |> FlowLog.run(path, Keyword.put(opts, :output_dir, out))
-    |> solved(prepared, out)
-  end
-
-  # The facts of the first solve with the gates' files beside them: the
-  # first solve's files are linked, since the directory may be a
-  # caller's.
-  defp gated_facts(facts, files, scratch) do
-    dir = Path.join(scratch, "gated_#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-
-    for file <- File.ls!(facts), not is_map_key(files, file) do
-      File.ln_s!(Path.expand(Path.join(facts, file)), Path.join(dir, file))
+    with {:ok, timeout} <- remaining(deadline),
+         {:ok, _csv} <-
+           FlowLog.run(facts, path, Keyword.merge(opts, output_dir: out, timeout: timeout)) do
+      read_outputs(prepared.manifest, out, Enum.map(prepared.manifest.outputs, & &1.file), %{})
+    else
+      {:error, _reason} = error -> stopped(error)
     end
-
-    for {file, rows} <- files, do: File.write!(Path.join(dir, file), Argus.Tsv.encode(rows))
-    dir
   end
 
-  # What the engine did, in Herbrand's words (`t:Herbrand.FlowLog.solved/0`).
-  # Every output the manifest names is read, a `.facts` one included, from
-  # the copies `run/3` leaves: it answers the `.csv` ones only, and sorted
-  # as text, which is not the order of typed rows.
-  defp solved({:ok, _csv}, prepared, out) do
-    Enum.reduce_while(prepared.manifest.outputs, {:ok, %{}}, fn %{name: name, file: file},
-                                                                {:ok, files} ->
+  # What the engine wrote, in Herbrand's words (`t:Herbrand.FlowLog.solved/0`):
+  # each output the manifest names among `written`, a `.facts` one
+  # included, read from the copies an engine leaves and added to `read`
+  # (`run/3` answers the `.csv` ones only, and sorted as text, which is
+  # not the order of typed rows).
+  defp read_outputs(manifest, out, written, read) do
+    written = MapSet.new(written)
+
+    manifest.outputs
+    |> Enum.filter(&MapSet.member?(written, &1.file))
+    |> Enum.reduce_while({:ok, read}, fn %{name: name, file: file}, {:ok, files} ->
       path = Path.join(out, file)
 
       case Argus.RawFile.read(path) do
@@ -304,10 +463,10 @@ defmodule Argus.FlowLog.Hosted do
     end)
   end
 
-  defp solved({:error, {:limitsize, relation, rows, limit}}, _prepared, _out),
+  defp stopped({:error, {:limitsize, relation, rows, limit}}),
     do: {:limit, %{relation: relation, limit: limit, rows: rows}}
 
-  defp solved({:error, _reason} = error, _prepared, _out), do: error
+  defp stopped({:error, _reason} = error), do: error
 
   defp scratch_dir do
     dir =
