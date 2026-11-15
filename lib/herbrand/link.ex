@@ -248,14 +248,7 @@ defmodule Herbrand.Link do
         Program.declarations(%IR.Program{statements: statements})
       rescue
         error in Program.Error ->
-          reraise Error,
-                  [
-                    kind: :unresolved,
-                    module: entry,
-                    relation: error.name,
-                    message: "#{inspect(entry)} does not link: #{error.message}"
-                  ],
-                  __STACKTRACE__
+          reraise Error, unresolved(error, entry, entries), __STACKTRACE__
       end
 
     ctx = %{declarations: declarations, origins: origins, statements: statements}
@@ -313,6 +306,59 @@ defmodule Herbrand.Link do
   # ---------------------------------------------------------------------------
   # Includes
   # ---------------------------------------------------------------------------
+
+  # A program whose names do not resolve, as a link error. A relation
+  # declared twice says where: the two declarations are often in two
+  # modules, one of them a library's that the entry includes whole, and
+  # the name alone says neither.
+  defp unresolved(%Program.Error{kind: :duplicate_relation, name: name} = error, entry, entries) do
+    sites =
+      for {%IR.Relation{name: declared}, {module, id}} <- entries,
+          key(declared) == key(name) do
+        %{module: module, file: module.__herbrand__(:file), line: module.__herbrand__(:spans)[id]}
+      end
+
+    case sites do
+      [_, _ | _] ->
+        # Reported at the declaration the entry's author can change: the
+        # entry's own, or else the last one linked.
+        at = Enum.find(sites, List.last(sites), &(&1.module == entry))
+
+        places =
+          Enum.map_join(sites, " and ", fn site ->
+            "in #{inspect(site.module)} (#{site.file}:#{site.line})"
+          end)
+
+        detail =
+          "relation `#{name}` is declared twice: #{places}. A program has one relation " <>
+            "of a name: rename one, or include less of the other's module"
+
+        [
+          kind: :unresolved,
+          module: entry,
+          relation: name,
+          file: at.file,
+          line: at.line,
+          detail: detail,
+          message: "#{inspect(entry)} does not link: #{detail}"
+        ]
+
+      # Declared twice inside a component, which has one place.
+      _elsewhere ->
+        unplaced(error, entry)
+    end
+  end
+
+  defp unresolved(%Program.Error{} = error, entry, _entries), do: unplaced(error, entry)
+
+  defp unplaced(%Program.Error{} = error, entry) do
+    [
+      kind: :unresolved,
+      module: entry,
+      relation: error.name,
+      message: "#{inspect(entry)} does not link: #{error.message}"
+    ]
+  end
 
   # The IR's structs as a module's statements hold them, or `nil` for a
   # module compiled before a rule module kept them.

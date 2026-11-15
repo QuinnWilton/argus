@@ -5,6 +5,11 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A relation declared twice says where.** The link error for a name two
+  modules declare (a program's own relation and one of a library it
+  includes whole) names both declarations, each with its module, file and
+  line, and is reported at the entry module's own.
+
 - **A rule module of a stale build is refused by name.** A rule module
   keeps its statements as Herbrand's IR structs were when it was compiled.
   One left from before a struct gained a field made the first pass to read

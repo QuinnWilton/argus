@@ -306,6 +306,45 @@ defmodule Herbrand.LinkTest do
       assert Enum.sort(Herbrand.IR.structs()) == Enum.sort(structs)
     end
 
+    test "a relation two modules declare, with both declarations" do
+      Code.compile_string(
+        """
+        defmodule Herbrand.LinkTest.Library do
+          use Herbrand.Rules, library: true
+
+          relation other(x: symbol), mode: :mutable
+          relation size(x: symbol, n: number), mode: :mutable
+        end
+        """,
+        "lib/library.ex"
+      )
+
+      [{module, _}] =
+        Code.compile_string(
+          """
+          defmodule Herbrand.LinkTest.Collides do
+            use Herbrand.Rules
+            include Herbrand.LinkTest.Library
+
+            relation size(x: symbol)
+          end
+          """,
+          "lib/collides.ex"
+        )
+
+      assert {:error, %Link.Error{kind: :unresolved, relation: "size"} = error} =
+               Link.link(module)
+
+      # At the declaration the entry's author wrote.
+      assert {error.file, error.line} == {"lib/collides.ex", 5}
+
+      assert error.message =~
+               "relation `size` is declared twice: in Herbrand.LinkTest.Library " <>
+                 "(lib/library.ex:5) and in Herbrand.LinkTest.Collides (lib/collides.ex:5)"
+
+      assert error.message =~ "rename one, or include less of the other's module"
+    end
+
     test "a circular include" do
       Code.compile_string("""
       defmodule Herbrand.LinkTest.CycleA do
