@@ -106,7 +106,8 @@ defmodule Argus.Extractors.Arguments do
     end
   end
 
-  # A kernel's typed rows as the text every fact is written as.
+  # A kernel's typed rows as the text every fact is written as. A value
+  # of a union type (`arg_tuple`'s identity) is handed on as it is.
   defp encode(rows) do
     Enum.map(rows, fn row ->
       row
@@ -114,6 +115,7 @@ defmodule Argus.Extractors.Arguments do
       |> Enum.map(fn
         value when is_binary(value) -> value
         value when is_integer(value) -> Integer.to_string(value)
+        value when is_tuple(value) -> value
       end)
     end)
   end

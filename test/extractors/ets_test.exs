@@ -15,11 +15,11 @@ defmodule Argus.Extractors.ETSTest do
       ops = Map.new(facts[:ets_operation], fn [id, func, _t, op, _k] -> {id, {func, op}} end)
 
       keyed =
-        for [id, source, key] <- facts[:ets_key],
+        for [id, key] <- facts[:ets_key],
             {func, "match_object"} <- [ops[id]],
-            do: {func |> String.split(":") |> List.last(), source, key}
+            do: {func |> String.split(":") |> List.last(), key}
 
-      assert keyed == [{"bump/1", "param", "0"}]
+      assert keyed == [{"bump/1", {:param, 0}}]
     end
   end
 
@@ -56,7 +56,7 @@ defmodule Argus.Extractors.ETSTest do
       ops =
         Map.new(facts[:ets_operation], fn [id, func, _t, op, _k] -> {id, {short(func), op}} end)
 
-      for [id, source, key] <- facts[:ets_key], do: {ops[id], {source, key}}
+      for [id, key] <- facts[:ets_key], do: {ops[id], key}
     end
 
     defp short(func), do: func |> String.split(":") |> List.last()
@@ -64,9 +64,9 @@ defmodule Argus.Extractors.ETSTest do
     test "self() is the calling process, however many calls of it" do
       keys = keys(Argus.Test.Fixtures.MissingRow.OwnRow)
 
-      assert {{"hit/0", "lookup"}, {"self", ""}} in keys
-      assert {{"hit/0", "update_counter"}, {"self", ""}} in keys
-      assert {{"done/0", "delete"}, {"self", ""}} in keys
+      assert {{"hit/0", "lookup"}, {:self}} in keys
+      assert {{"hit/0", "update_counter"}, {:self}} in keys
+      assert {{"done/0", "delete"}, {:self}} in keys
     end
 
     test "the key matched out of a row a lookup found is the key it asked for" do
@@ -74,21 +74,21 @@ defmodule Argus.Extractors.ETSTest do
       # compared with the parameter, not the parameter.
       keys = keys(:races_pinned_delete)
 
-      assert {{"delete_node/1", "lookup"}, {"param", "0"}} in keys
-      assert {{"delete_node/1", "delete"}, {"param", "0"}} in keys
+      assert {{"delete_node/1", "lookup"}, {:param, 0}} in keys
+      assert {{"delete_node/1", "delete"}, {:param, 0}} in keys
     end
 
     test "the key of a row another lookup found is that lookup's" do
       keys = keys(:races_pinned_other)
 
-      assert {{"move/2", "lookup"}, {"param", "0"}} in keys
-      assert {{"move/2", "lookup"}, {"param", "1"}} in keys
-      assert {{"move/2", "delete"}, {"param", "1"}} in keys
+      assert {{"move/2", "lookup"}, {:param, 0}} in keys
+      assert {{"move/2", "lookup"}, {:param, 1}} in keys
+      assert {{"move/2", "delete"}, {:param, 1}} in keys
     end
 
     test "a tuple spelled out at each site is named by its elements" do
       keys = keys(Argus.Test.Fixtures.MissingRow.InlineTupleKey)
-      key = {"tuple", "{param 0, param 1}"}
+      key = {:tuple, "{param 0, param 1}"}
 
       assert {{"log/2", "lookup"}, key} in keys
       assert {{"log/2", "update_counter"}, key} in keys

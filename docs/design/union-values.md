@@ -17,8 +17,14 @@ builder is handed the value and matches its constructor
 `mfa(mod, name, arity)` ("A function" below). The dependence relations
 (`Argus.Schema.Dependence`) hold what a value or a decision depends on as an
 `origin` (`param(pos) | call(callee) | site(site)`), which
-`Argus.Extractors.Dependence` hands as the tuple it already computed. The
-machinery below is what they travel on.
+`Argus.Extractors.Dependence` hands as the tuple it already computed. What
+names a value where two sites are joined on it (a key, a table, a process's
+name) is an `ident` (`literal(value) | param(pos) | field(key) | element(index,
+param) | local(site) | self() | tuple(spelled) | dynamic() | any()` and four
+more, "An identity" below), which the ETS, Mnesia, registry, shared-store,
+timer and argument producers hand through `Argus.Extractor.Identity.value/1`,
+and an ETS table is a `table_ident` the rules build. The machinery below is
+what they travel on.
 
 ## A type, and a column of it
 
@@ -140,6 +146,35 @@ hands and reads the text; text that spells a function's ID is the function.
 The inline `runs_server` reads a server's start as the `module` a call's
 target would name, and `runs_text` spells a `runs` for a column of text
 (`unreceived_message.runs`).
+
+## An identity
+
+`Argus.Extractor.Identity` names the value a register holds in the words two
+sites can be joined on, and a fact held that as two columns of text: a source's
+word and a value the word gave its meaning (`"param"` and `"0"`, `"element 1"`
+and `"0"`, `"self"` and `""`). It is one column of the type `ident`
+(`Argus.Schema.Types`), a position a number in it. The extractors still compute
+the pair, and hand the value where they add the fact
+(`Argus.Extractor.Identity.value/1`: `{:param, 0}`, `{:element, 1, 0}`,
+`{:self}`); the shared-store extractor hands two forms of its own, `held(func,
+value)` for a value only the function's bytecode names and `mapped(transform,
+of)` for a store or a key a pure helper is applied to.
+
+Three constructors are the rules' and no producer hands them: `table(table)`,
+an ETS table as the resource of a check-then-act (`table_resource`,
+`Argus.Rules.Clientlib.Tables`), and `part(index, of)` and `mapped(transform,
+of)` around what a caller's argument names (`Argus.Rules.Clientlib.SharedStoreClaim`).
+The last two hold an `ident`, so the type holds itself. It declares no
+`limit:`: every rule that builds one builds it around a value a fact gives,
+never around one its own recursion derived, which is what the growth lint
+(`H110`) holds a rule to, so no value is deeper than a `mapped` of a `part`
+and nothing is counted while the recursion runs.
+
+An ETS table is a `table_ident` (`named(name) | new(site) | slice(site, field) |
+field(mod, path) | handed_in(pos, way_in)`), built by the rules from
+`ets_table_path`, `ets_new` and points-to. An analysis output that names a
+table for a finding holds a `table_ident` or a `table_shown`, and the finding's
+builder matches the decoded tuple (`Argus.Analyses.Races`).
 
 ## A producer hands the value
 
@@ -362,9 +397,17 @@ builds a value, decide its text. So:
 - **The base producer's rows hold functions and one other value.** `:base`
   (the emitter and its derivations) writes a function in most of its
   relations and a `module` in `spawn_call`, both as the text host code holds
-  them; `Argus.Extractors.TermFlow`, `Argus.Extractors.Supervision` and
-  `Argus.Extractors.Dependence` are the shipped producers that hand values
+  them; `Argus.Extractors.TermFlow`, `Argus.Extractors.Supervision`,
+  `Argus.Extractors.Dependence` and the producers of an `ident`
+  (`Argus.Extractors.ETS`, `Mnesia`, `ProcessRegistry`, `SharedStore`,
+  `ErrorHandling` and `Arguments`) are the shipped producers that hand values
   of the other types.
+- **An output's key shown without its kind is text.** `ets_check_then_act`,
+  `ets_broad_delete`, `mnesia_check_then_act` and `shared_store_claim` show a
+  key (and the last a store) as the half of the pair they always showed, which
+  `key_text` spells from the `ident`; a Mnesia record is its table's name and
+  that text. Two identities of different constructors that are shown alike
+  are one row there, as they were.
 - **A relation the values stage publishes holds none.** One shipped stage hands
   a value on, so the check of two stages' rows runs only for a session's own.
 - **Lists and records in a fact relation's type** cannot be declared: a type of

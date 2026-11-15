@@ -457,7 +457,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule request_tag(func: c, site: id, kind: kind, tag: tag) do
       request(id, f, kind)
       process_message_var(id: id, func: f, api_kind: kind, source: {:param, q})
-      call_arg_tuple(caller: c, callee: f, arg_pos: n, index: 0, source: "literal", value: tag)
+      call_arg_tuple(caller: c, callee: f, arg_pos: n, index: 0, value: {:literal, tag})
       q = to_string(n)
     end
 
@@ -551,7 +551,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     relation spelled_arg(caller: func_id, func: func_id, pos: symbol)
 
     rule spelled_arg(c, f, to_string(n)) do
-      call_arg_tuple(caller: c, callee: f, arg_pos: n, index: 0, source: "literal")
+      call_arg_tuple(caller: c, callee: f, arg_pos: n, index: 0, value: {:literal, _})
     end
 
     rule spelled_arg(c, f, to_string(n)) do

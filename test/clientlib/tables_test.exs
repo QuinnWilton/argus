@@ -8,12 +8,12 @@ defmodule Argus.Clientlib.TablesTest.Rules do
   include Argus.Rules.Clientlib.Vocabulary
   include Argus.Rules.Clientlib.Tables
 
-  relation op_table(func: func_id, op: symbol, kind: symbol, ident: symbol)
+  relation op_table(func: func_id, op: symbol, table: table_ident)
   output op_table
 
-  rule op_table(func: f, op: o, kind: k, ident: t) do
+  rule op_table(func: f, op: o, table: t) do
     ets_operation(id: id, func: f, operation: o)
-    ets_table(id, k, t)
+    ets_table(id, t)
   end
 
   relation op_any(func: func_id, op: symbol)
@@ -24,16 +24,16 @@ defmodule Argus.Clientlib.TablesTest.Rules do
     may_touch_any_table(id)
   end
 
-  relation site_of(site: symbol, kind: symbol, ident: symbol)
+  relation site_of(site: symbol, table: table_ident)
   output site_of
-  rule site_of(n, k, t), do: site_table(n, k, t)
+  rule site_of(n, t), do: site_table(n, t)
 end
 
 defmodule Argus.Clientlib.TablesTest do
   @moduledoc """
-  clientlib/tables.dl's one table identity (EtsTable): which tables an
-  operation may touch, by kind and identity, as every analysis that asks
-  "the same table?" reads it.
+  clientlib/tables.dl's one table identity (`table_ident`): which tables an
+  operation may touch, as every analysis that asks "the same table?" reads
+  it.
   """
   use ExUnit.Case, async: true
   @moduletag :flowlog
@@ -98,32 +98,32 @@ defmodule Argus.Clientlib.TablesTest do
   end
 
   defp tables(results, func_part, op) do
-    for [f, o, k, t] <- results["op_table"], f =~ func_part, o == op, uniq: true, do: {k, t}
+    for [f, o, t] <- results["op_table"], f =~ func_part, o == op, uniq: true, do: t
   end
 
   defp any?(results, func_part, op),
     do: Enum.any?(results["op_any"], fn [f, o] -> f =~ func_part and o == op end)
 
   test "a table a helper returns is its :ets.new/2's named table", %{full: r} do
-    assert tables(r, "EnsuredCache:put_if_absent", "lookup") == [{"named", ":ensured_cache"}]
-    assert tables(r, "EnsuredCache:put_if_absent", "insert") == [{"named", ":ensured_cache"}]
+    assert tables(r, "EnsuredCache:put_if_absent", "lookup") == [{:named, ":ensured_cache"}]
+    assert tables(r, "EnsuredCache:put_if_absent", "insert") == [{:named, ":ensured_cache"}]
   end
 
   test "two unnamed tables made under one atom are two sites", %{full: r} do
-    [{"new", seen}] = tables(r, "TwoTablesOneName:copy", "lookup")
-    [{"new", totals}] = Enum.uniq(tables(r, "TwoTablesOneName:copy", "insert"))
+    [{:new, seen}] = tables(r, "TwoTablesOneName:copy", "lookup")
+    [{:new, totals}] = Enum.uniq(tables(r, "TwoTablesOneName:copy", "insert"))
     assert seen != totals
   end
 
   test "a handed-in table is named by the way in, below it too", %{full: r} do
-    [{"handed_in", ident}] = tables(r, "HandedDebounce:log", "lookup")
-    assert ident =~ ~r/^param 0 of .*HandedDebounce:log\/3$/
-    assert tables(r, "HandedDebounce:drop", "delete") == [{"handed_in", ident}]
+    [{:handed_in, 0, way_in} = handed] = tables(r, "HandedDebounce:log", "lookup")
+    assert way_in =~ ~r/HandedDebounce:log\/3$/
+    assert tables(r, "HandedDebounce:drop", "delete") == [handed]
     assert any?(r, "HandedDebounce:drop", "delete")
   end
 
   test "a parameter the program fills with its own table is that table", %{full: r} do
-    assert [{"new", _site}] = tables(r, "OwnPrivateTable:log", "lookup")
+    assert [{:new, _site}] = tables(r, "OwnPrivateTable:log", "lookup")
     refute any?(r, "OwnPrivateTable:log", "lookup")
   end
 
@@ -132,6 +132,6 @@ defmodule Argus.Clientlib.TablesTest do
     assert tables(r, "EnsuredCache:put_if_absent", "lookup") == []
     assert any?(r, "EnsuredCache:put_if_absent", "lookup")
     # What the other fixtures' operations name is left alone.
-    assert [{"new", _}] = tables(r, "OwnPrivateTable:log", "lookup")
+    assert [{:new, _}] = tables(r, "OwnPrivateTable:log", "lookup")
   end
 end

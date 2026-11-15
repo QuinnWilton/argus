@@ -509,7 +509,7 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
       facts = TestFacts.decode(facts)
 
-      assert [[_id, func, "field", ":check_tref", "-1"]] = facts[:timer_cancel]
+      assert [[_id, func, {:field, ":check_tref"}]] = facts[:timer_cancel]
       assert func =~ "maybe_cancel_timer/2"
     end
 

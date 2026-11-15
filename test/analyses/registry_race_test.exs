@@ -51,7 +51,7 @@ defmodule Argus.Analyses.RegistryRaceTest do
   defp races(%{batch: batch}, modules) do
     {:ok, results} = Batch.analyze(batch, modules)
 
-    for [_mod, func, lookup, create, _key_source, key, _check, _act] <- results["registry_race"],
+    for [_mod, func, lookup, create, key, _check, _act] <- results["registry_race"],
         do: {func |> String.split(":") |> List.last(), lookup, create, key}
   end
 
@@ -59,26 +59,26 @@ defmodule Argus.Analyses.RegistryRaceTest do
   defp sites(%{batch: batch}, modules) do
     {:ok, results} = Batch.analyze(batch, modules)
 
-    for [_mod, func, _lookup, _create, _key_source, _key, check, act] <- results["registry_race"],
+    for [_mod, func, _lookup, _create, _key, check, act] <- results["registry_race"],
         do: {short(func), short(check), short(act)}
   end
 
   defp short(id), do: id |> String.split("#") |> hd() |> String.split(".") |> List.last()
 
-  test "the key_source field's doc names every source the rule reports", ctx do
+  test "the key field's doc names every kind of identity the rule reports", ctx do
     {:ok, results} = Batch.analyze(ctx.batch, @batched)
 
-    {:key_source, :symbol, doc} =
+    {:key, {:value, :ident}, doc} =
       Races.output_relations()
       |> Enum.find(&(&1.name == :registry_race))
       |> Map.fetch!(:fields)
-      |> List.keyfind(:key_source, 0)
+      |> List.keyfind(:key, 0)
 
-    sources = for [_, _, _, _, source, _, _, _] <- results["registry_race"], do: source
-    assert sources != []
+    kinds = for [_, _, _, _, key, _, _] <- results["registry_race"], do: elem(key, 0)
+    assert kinds != []
 
-    for source <- Enum.uniq(sources) do
-      assert doc =~ String.replace(source, ~r/\d+$/, "N"), "#{source} is not in: #{doc}"
+    for kind <- Enum.uniq(kinds) do
+      assert doc =~ Atom.to_string(kind), "#{kind} is not in: #{doc}"
     end
   end
 
@@ -102,21 +102,23 @@ defmodule Argus.Analyses.RegistryRaceTest do
 
   describe "registry_race" do
     test "whereis, then a named start of the same parameter, in a plain API", ctx do
-      assert [{"ensure/1", "whereis", "start_link", "0"}] = races(ctx, [C.WhereisThenStart])
+      assert [{"ensure/1", "whereis", "start_link", {:param, 0}}] =
+               races(ctx, [C.WhereisThenStart])
     end
 
     test "whereis, then a named Agent start of the same name", ctx do
       assert [{"set/1", "whereis", "start_link", key}] = races(ctx, [C.AgentWhereisThenStart])
-      assert key == inspect(C.AgentWhereisThenStart)
+      assert key == {:literal, inspect(C.AgentWhereisThenStart)}
     end
 
     test "Registry.lookup, then start_child, the result returned untaken", ctx do
-      assert [{"get_or_start/1", "registry_lookup", "start_child", "0"}] =
+      assert [{"get_or_start/1", "registry_lookup", "start_child", {:param, 0}}] =
                races(ctx, [C.LookupThenStartChild])
     end
 
     test "whereis of a literal, then register of the same literal", ctx do
-      assert [{"claim/0", "whereis", "register", ":leader"}] = races(ctx, [C.WhereisThenRegister])
+      assert [{"claim/0", "whereis", "register", {:literal, ":leader"}}] =
+               races(ctx, [C.WhereisThenRegister])
     end
 
     test "a LiveView doing it runs once per socket", ctx do
@@ -125,7 +127,8 @@ defmodule Argus.Analyses.RegistryRaceTest do
     end
 
     test "a later clause keeps its parameters across the first clause's return", ctx do
-      assert [{"ensure/2", "whereis", "start_link", "1"}] = races(ctx, [C.LaterClauseName])
+      assert [{"ensure/2", "whereis", "start_link", {:param, 1}}] =
+               races(ctx, [C.LaterClauseName])
     end
 
     test "taking the loser's outcome, in the function or its caller, is the fix", ctx do
@@ -152,14 +155,14 @@ defmodule Argus.Analyses.RegistryRaceTest do
       solve = fn modules ->
         {:ok, results} = Argus.analyze(modules, :races)
 
-        for [_, func, lookup, create, _, key, _, _] <- results["registry_race"],
+        for [_, func, lookup, create, key, _, _] <- results["registry_race"],
             do: {func |> String.split(":") |> List.last(), lookup, create, key}
       end
 
       assert solve.([C.LeaderOwner]) == []
 
       assert solve.([C.LeaderOwner, C.LeaderRival]) == [
-               {"handle_call/3", "whereis", "register", ":leader"}
+               {"handle_call/3", "whereis", "register", {:literal, ":leader"}}
              ]
     end
 
@@ -168,11 +171,12 @@ defmodule Argus.Analyses.RegistryRaceTest do
     end
 
     test "whereis, then unregister", ctx do
-      assert [{"release/1", "whereis", "unregister", "0"}] = races(ctx, [C.UnregisterIfPresent])
+      assert [{"release/1", "whereis", "unregister", {:param, 0}}] =
+               races(ctx, [C.UnregisterIfPresent])
     end
 
     test "Process.registered/0 decides a register of any name", ctx do
-      assert [{"claim/1", "registered", "register", ""}] = races(ctx, [C.RegisterIfUnlisted])
+      assert [{"claim/1", "registered", "register", {:any}}] = races(ctx, [C.RegisterIfUnlisted])
     end
 
     test "unregister's ArgumentError rescued is the loser's outcome taken", ctx do
@@ -227,13 +231,13 @@ defmodule Argus.Analyses.RegistryRaceTest do
   describe "registry_race through GenServer.whereis/1" do
     test "of a {:via, Registry, ...} name, then a start_child", ctx do
       assert races(ctx, [C.ViaWhereisThenStartChild]) == [
-               {"ensure/1", "via_whereis", "start_child", ""}
+               {"ensure/1", "via_whereis", "start_child", {:dynamic}}
              ]
     end
 
     test "of a local name, then a named start of it", ctx do
       assert races(ctx, [C.LocalWhereisThenStart]) == [
-               {"ensure/1", "whereis", "start_link", "0"}
+               {"ensure/1", "whereis", "start_link", {:param, 0}}
              ]
     end
   end
@@ -247,8 +251,7 @@ defmodule Argus.Analyses.RegistryRaceTest do
         "M:ensure/1",
         "whereis",
         "start_link",
-        "param",
-        "0",
+        {:param, 0},
         "M:ensure/1#4",
         "M:ensure/1#9"
       ]
@@ -268,8 +271,7 @@ defmodule Argus.Analyses.RegistryRaceTest do
         "M:ensure/2",
         "whereis",
         "start_link",
-        "param",
-        "1",
+        {:param, 1},
         "M:ensure/2#4",
         "M:ensure/2#9"
       ]
@@ -277,17 +279,13 @@ defmodule Argus.Analyses.RegistryRaceTest do
       f = Races.finding(:registry_race, row)
       assert f.detail =~ "asks whether the name in its second argument is registered"
 
-      for {source, key, said} <- [
-            {"literal", ":cache", "asks whether :cache is registered"},
-            {"field", ":name", "asks whether the name held under :name is registered"},
-            {"local", "M:ensure/2#3", "asks whether the name is registered"},
-            {"dynamic", "", "asks whether the name is registered"}
+      for {key, said} <- [
+            {{:literal, ":cache"}, "asks whether :cache is registered"},
+            {{:field, ":name"}, "asks whether the name held under :name is registered"},
+            {{:local, "M:ensure/2#3"}, "asks whether the name is registered"},
+            {{:dynamic}, "asks whether the name is registered"}
           ] do
-        f =
-          Races.finding(
-            :registry_race,
-            List.replace_at(List.replace_at(row, 4, source), 5, key)
-          )
+        f = Races.finding(:registry_race, List.replace_at(row, 4, key))
 
         assert f.detail =~ said
       end
@@ -299,8 +297,7 @@ defmodule Argus.Analyses.RegistryRaceTest do
         "M:ensure/1",
         "whereis",
         "start_link",
-        "param",
-        "0",
+        {:param, 0},
         "M:lookup/1#4",
         "M:start/1#9"
       ]
@@ -318,8 +315,7 @@ defmodule Argus.Analyses.RegistryRaceTest do
         "M:release/1",
         "whereis",
         "unregister",
-        "param",
-        "0",
+        {:param, 0},
         "M:release/1#7",
         "M:release/1#14"
       ]

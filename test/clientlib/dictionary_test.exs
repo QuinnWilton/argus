@@ -8,12 +8,12 @@ defmodule Argus.Clientlib.DictionaryTest.Rules do
   include Argus.Rules.Clientlib.Order
   include Argus.Rules.Clientlib.Dictionary
 
-  relation op_table(func: func_id, op: symbol, kind: symbol, ident: symbol)
+  relation op_table(func: func_id, op: symbol, table: table_ident)
   output op_table
 
-  rule op_table(func: f, op: o, kind: k, ident: t) do
+  rule op_table(func: f, op: o, table: t) do
     ets_operation(id: id, func: f, operation: o)
-    ets_table(id, k, t)
+    ets_table(id, t)
   end
 
   relation op_any(func: func_id, op: symbol)
@@ -28,7 +28,7 @@ defmodule Argus.Clientlib.DictionaryTest.Rules do
   output kept
 
   rule kept(f) do
-    kept_by_its_process("new", n)
+    kept_by_its_process({:new, n})
     ets_new(id: n, func: f)
   end
 
@@ -36,7 +36,7 @@ defmodule Argus.Clientlib.DictionaryTest.Rules do
   output public
 
   rule public(f) do
-    table_public("new", n)
+    table_public({:new, n})
     ets_new(id: n, func: f)
   end
 
@@ -44,9 +44,7 @@ defmodule Argus.Clientlib.DictionaryTest.Rules do
   output skipped
 
   rule skipped(f, g, name) do
-    skips_default(f, op, table)
-    table = {kind, name}
-    kind = "named"
+    skips_default(f, op, {:named, name})
     ets_operation(id: op, func: g)
   end
 end
@@ -90,7 +88,7 @@ defmodule Argus.Clientlib.DictionaryTest do
   end
 
   defp tables(r, func_part, op) do
-    for [f, o, k, t] <- r["op_table"], f =~ func_part, o == op, uniq: true, do: {k, t}
+    for [f, o, t] <- r["op_table"], f =~ func_part, o == op, uniq: true, do: t
   end
 
   defp any?(r, func_part, op),
@@ -102,14 +100,14 @@ defmodule Argus.Clientlib.DictionaryTest do
     test "is what the same process put: the operand names the table made", %{r: r} do
       # set_option/2 reads the key through a helper; the default arm names
       # the options table beside it.
-      assert [{"named", ":dict_options"}, {"new", site}] =
+      assert [{:named, ":dict_options"}, {:new, site}] =
                Enum.sort(tables(r, "TmpOptions:set_option", "insert"))
 
       assert site =~ "TmpOptions:create_tmp"
     end
 
     test "a server's callback reads back what its init/1 put", %{r: r} do
-      assert [{"new", site}] = tables(r, "OwnTable:handle_call", "update_counter")
+      assert [{:new, site}] = tables(r, "OwnTable:handle_call", "update_counter")
       assert site =~ "OwnTable:init"
       refute any?(r, "OwnTable:handle_call", "update_counter")
     end
@@ -122,7 +120,7 @@ defmodule Argus.Clientlib.DictionaryTest do
     test "a key computed at run time is not followed, a literal one is", %{r: r} do
       assert tables(r, "ComputedKey:run/2", "insert") == []
       assert any?(r, "ComputedKey:run/2", "insert")
-      assert [{"new", site}] = tables(r, "ComputedKey:run_literal", "insert")
+      assert [{:new, site}] = tables(r, "ComputedKey:run_literal", "insert")
       assert site =~ "ComputedKey:run_literal"
     end
   end

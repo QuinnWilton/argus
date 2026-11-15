@@ -37,7 +37,7 @@ defmodule Argus.Analyses.Padl2010RaceTest do
   defp fa(id), do: id |> String.split("#") |> hd() |> String.split(":") |> List.last()
 
   defp registry(ctx, modules) do
-    for [_mod, func, lookup, act_api, _key_source, key, check, act] <-
+    for [_mod, func, lookup, act_api, key, check, act] <-
           rows(ctx, modules, "registry_race"),
         do: {fa(func), lookup, act_api, key, fa(check), fa(act)}
   end
@@ -45,18 +45,18 @@ defmodule Argus.Analyses.Padl2010RaceTest do
   describe "Sect. 3.1, the process registry" do
     test "Fig. 1: proc_reg/1 registers the name its whereis found free", ctx do
       assert registry(ctx, [:padl2010_proc_reg]) == [
-               {"proc_reg/1", "whereis", "register", "0", "proc_reg/1", "proc_reg/1"}
+               {"proc_reg/1", "whereis", "register", {:param, 0}, "proc_reg/1", "proc_reg/1"}
              ]
     end
 
     test "deciding with registered() is the same race on every name", ctx do
-      assert [{"register_if_free/1", "registered", "register", "", _, _}] =
+      assert [{"register_if_free/1", "registered", "register", {:any}, _, _}] =
                registry(ctx, [:padl2010_registered])
     end
 
     test "Dialyzer's second registry warning: whereis, then unregister", ctx do
       assert registry(ctx, [:dialyzer_whereis_unregister]) == [
-               {"stop/1", "whereis", "unregister", "0", "stop/1", "stop/1"}
+               {"stop/1", "whereis", "unregister", {:param, 0}, "stop/1", "stop/1"}
              ]
     end
   end
@@ -68,7 +68,7 @@ defmodule Argus.Analyses.Padl2010RaceTest do
 
       # Both inserts, one race: the first is the finding, the second its
       # frame.
-      assert [[_, f, ":some_tab_name", ":some_key", _, write, "lost_update"]] = rows
+      assert [[_, f, {:by_name, ":some_tab_name"}, ":some_key", _, write, "lost_update"]] = rows
       assert fa(f) == "ets_inc/2"
 
       assert [[^write, "also_writes", _, _]] =
@@ -115,7 +115,7 @@ defmodule Argus.Analyses.Padl2010RaceTest do
     end
 
     test "a statically known call is followed into the function that registers", ctx do
-      assert {"known/1", "whereis", "register", "0", "known/1", "register_self/1"} in registry(
+      assert {"known/1", "whereis", "register", {:param, 0}, "known/1", "register_self/1"} in registry(
                ctx,
                [
                  :padl2010_higher_order
@@ -133,7 +133,7 @@ defmodule Argus.Analyses.Padl2010RaceTest do
     test "a loop: the read decides the write of the next iteration", ctx do
       rows = rows(ctx, [:padl2010_loop], "ets_check_then_act")
 
-      assert [[_, f, ":loop_hits", ":hits", read, write, "lost_update"]] = rows
+      assert [[_, f, {:by_name, ":loop_hits"}, ":hits", read, write, "lost_update"]] = rows
       assert fa(f) == "tick/2"
 
       # Both inserts sit before the lookup in the loop body; the second is

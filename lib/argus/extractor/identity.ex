@@ -5,6 +5,11 @@ defmodule Argus.Extractor.Identity do
   instruction that made it (`key_identity/4`), and the same for an
   element of a tuple (`tuple_element_identity/5`). A lookup and a create
   that agree on it name the same thing.
+
+  The walks answer a source's word and a value (`{"param", "0"}`), which
+  is what they compare with one another. A fact holds the identity as
+  one value of the schema's type `ident` (`{:param, 0}`), which `value/1`
+  answers and a producer hands where it adds the fact.
   """
 
   alias Argus.Extractor.Helpers
@@ -64,6 +69,41 @@ defmodule Argus.Extractor.Identity do
           {:ok, [identity()]} | :error
   def key_elements(instrs, idx, register, origins \\ nil),
     do: instrs |> identify(idx, register, origins) |> elements()
+
+  @typedoc """
+  An identity as a fact holds it: a value of the schema's type `ident`
+  (`Argus.Schema.Types`), the constructor's name and its fields.
+  """
+  @type value ::
+          {:literal, String.t()}
+          | {:param, non_neg_integer()}
+          | {:field, String.t()}
+          | {:element, non_neg_integer(), non_neg_integer()}
+          | {:local, String.t()}
+          | {:self}
+          | {:tuple, String.t()}
+          | {:dynamic}
+          | {:any}
+
+  @doc """
+  The value of the type `ident` an identity is: what a producer hands
+  where a relation's column holds one. A position is a number there, and
+  an identity with nothing to say beyond its word (`self`, `dynamic`,
+  `any`) is the word alone.
+  """
+  @spec value(identity()) :: value()
+  def value({"literal", spelled}), do: {:literal, spelled}
+  def value({"param", pos}), do: {:param, String.to_integer(pos)}
+  def value({"field", key}), do: {:field, key}
+
+  def value({"element " <> index, pos}),
+    do: {:element, String.to_integer(index), String.to_integer(pos)}
+
+  def value({"local", site}), do: {:local, site}
+  def value({"self", ""}), do: {:self}
+  def value({"tuple", spelled}), do: {:tuple, spelled}
+  def value({"dynamic", ""}), do: {:dynamic}
+  def value({"any", ""}), do: {:any}
 
   @spec pair(identified()) :: identity()
   defp pair({source, key, _elements}), do: {source, key}

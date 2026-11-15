@@ -3,6 +3,7 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
 
   alias Argus.Analyses.Races
   alias Argus.Test.Batch
+  alias Argus.Test.Facts, as: TestFacts
   alias Argus.Test.Fixtures.PublishOrder, as: P
 
   # Every test reads its fixtures' rows from one solve of them all
@@ -37,8 +38,7 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
   defp published(%{batch: batch}, modules) do
     {:ok, results} = Batch.analyze(batch, modules)
 
-    for [_mod, func, _ak, a, _bk, b, publish, complete, reader] <-
-          results["ets_publish_order"],
+    for [_mod, func, a, b, publish, complete, reader] <- results["ets_publish_order"],
         uniq: true,
         do: {short(func), a, b, short(publish), short(complete), short(reader)}
   end
@@ -50,8 +50,9 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
       assert [{"intern/2", forward, reverse, "intern/2", "intern/2", "resolve/2"}] =
                published(ctx, [P.MapFields])
 
-      assert String.ends_with?(forward, "MapFields :forward")
-      assert String.ends_with?(reverse, "MapFields :reverse")
+      assert {:field, mod, ":forward"} = forward
+      assert {:field, ^mod, ":reverse"} = reverse
+      assert String.ends_with?(mod, "MapFields")
     end
 
     test "the same tables written row first, value second, stay quiet", ctx do
@@ -59,12 +60,15 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
     end
 
     test "two named tables, the id handed out by a lookup of the first", ctx do
-      assert [{"register/2", ":users_by_name", ":users_by_id", _, _, "name_of/1"}] =
+      assert [
+               {"register/2", {:named, ":users_by_name"}, {:named, ":users_by_id"}, _, _,
+                "name_of/1"}
+             ] =
                published(ctx, [P.NamedTables])
     end
 
     test "update_counter/3 on the missing row raises as lookup_element/3 does", ctx do
-      assert [{"open/2", ":sessions", ":session_hits", _, _, "hit/1"}] =
+      assert [{"open/2", {:named, ":sessions"}, {:named, ":session_hits"}, _, _, "hit/1"}] =
                published(ctx, [P.CountedById])
     end
 
@@ -72,8 +76,10 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
       assert [{"register/2", first, second, "register/2", "register/2", "name_of/2"}] =
                published(ctx, [P.LocalPair])
 
-      assert first =~ "LocalPair:new/0#"
-      assert second =~ "LocalPair:new/0#"
+      assert {:new, first_site} = first
+      assert {:new, second_site} = second
+      assert first_site =~ "LocalPair:new/0#"
+      assert second_site =~ "LocalPair:new/0#"
       assert first != second
       assert published(ctx, [P.LocalPairSafe]) == []
     end
@@ -86,7 +92,10 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
     end
 
     test "the row a helper writes after the value is published", ctx do
-      assert [{"add/1", ":people_by_name", ":people_by_id", "add/1", "index/2", "name_of/1"}] =
+      assert [
+               {"add/1", {:named, ":people_by_name"}, {:named, ":people_by_id"}, "add/1",
+                "index/2", "name_of/1"}
+             ] =
                published(ctx, [P.HelperCompletes])
 
       assert published(ctx, [P.HelperFirst]) == []
@@ -95,7 +104,7 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
     test "a reader that is never handed a value from the first table stays quiet", ctx do
       assert published(ctx, [P.KeyFromElsewhere]) == []
 
-      assert [{"add/1", ":boats_by_name", ":boats_by_id", _, _, "name_at/1"}] =
+      assert [{"add/1", {:named, ":boats_by_name"}, {:named, ":boats_by_id"}, _, _, "name_at/1"}] =
                published(ctx, [P.KeyFromFirst])
     end
 
@@ -104,12 +113,18 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
     end
 
     test "a reader that rescues only other code after the read is reported", ctx do
-      assert [{"register/2", ":peers_by_name", ":peers_by_id", _, _, "name_of/2"}] =
+      assert [
+               {"register/2", {:named, ":peers_by_name"}, {:named, ":peers_by_id"}, _, _,
+                "name_of/2"}
+             ] =
                published(ctx, [P.UnrelatedRescueReader])
     end
 
     test "a reader that rescues another exception is reported", ctx do
-      assert [{"register/2", ":nodes_by_name", ":nodes_by_id", _, _, "name_of/1"}] =
+      assert [
+               {"register/2", {:named, ":nodes_by_name"}, {:named, ":nodes_by_id"}, _, _,
+                "name_of/1"}
+             ] =
                published(ctx, [P.WrongRescueReader])
     end
 
@@ -133,11 +148,12 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
           extractors: [Argus.Extractors.ETS]
         )
 
+      facts = TestFacts.decode(facts)
       [lookup] = for [id, _, _, "lookup", _] <- facts.ets_operation, do: id
-      paths = for [^lookup, source, root, path] <- facts.ets_table_path, do: {source, root, path}
+      paths = for [^lookup, root, path] <- facts.ets_table_path, do: {root, path}
 
-      assert {"literal", ":debounce_buckets", ""} in paths
-      assert {"param", "0", ":table_name"} in paths
+      assert {{:literal, ":debounce_buckets"}, ""} in paths
+      assert {{:param, 0}, ":table_name"} in paths
     end
 
     test "take is a read and a write" do
@@ -152,27 +168,29 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
 
     test "ets_table_path names each table by the parameter field it is read from" do
       {:ok, facts} = Argus.Pipeline.extract([P.MapFields], extractors: [Argus.Extractors.ETS])
+      facts = TestFacts.decode(facts)
 
       paths =
-        for [id, source, root, path] <- facts.ets_table_path,
+        for [id, root, path] <- facts.ets_table_path,
             uniq: true,
-            do: {short(id), source, root, path}
+            do: {short(id), root, path}
 
-      assert {"intern/2", "param", "0", ":forward"} in paths
-      assert {"intern/2", "param", "0", ":reverse"} in paths
-      assert {"resolve/2", "param", "0", ":reverse"} in paths
+      assert {"intern/2", {:param, 0}, ":forward"} in paths
+      assert {"intern/2", {:param, 0}, ":reverse"} in paths
+      assert {"resolve/2", {:param, 0}, ":reverse"} in paths
     end
 
     test "ets_value and ets_effect_order join the id written into one table to the other's key" do
       {:ok, facts} = Argus.Pipeline.extract([P.MapFields], extractors: [Argus.Extractors.ETS])
+      facts = TestFacts.decode(facts)
 
       [insert_new] = for [id, _, _, "insert_new", _] <- facts.ets_operation, do: id
       [insert] = for [id, _, _, "insert", _] <- facts.ets_operation, do: id
 
-      assert [[^insert_new, "1", "local", made]] =
+      assert [[^insert_new, "1", {:local, made}]] =
                Enum.filter(facts.ets_value, &(hd(&1) == insert_new))
 
-      assert [^insert, "local", ^made] = Enum.find(facts.ets_key, &(hd(&1) == insert))
+      assert [^insert, {:local, ^made}] = Enum.find(facts.ets_key, &(hd(&1) == insert))
 
       assert Enum.any?(facts.ets_effect_order, &match?([_, ^insert_new, ^insert], &1))
       refute Enum.any?(facts.ets_effect_order, &match?([_, ^insert, ^insert_new], &1))
@@ -184,10 +202,8 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
       row = [
         "M",
         "M:intern/2",
-        "field",
-        ":forward",
-        "field",
-        ":reverse",
+        {:field, "M", ":forward"},
+        {:field, "M", ":reverse"},
         "M:intern/2#33",
         "M:intern/2#57",
         "M:resolve/2#8"
@@ -210,13 +226,11 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
     end
 
     test "the label names a field table by its path and a named table by its name" do
-      label = fn kind, table ->
+      label = fn table ->
         row = [
           "M",
           "M:add/1",
-          kind,
-          ":by_name",
-          kind,
+          {:named, ":by_name"},
           table,
           "M:add/1#3",
           "M:add/1#9",
@@ -226,10 +240,10 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
         Races.finding(:ets_publish_order, row).at_label
       end
 
-      assert label.("field", "M :state.:by_id") ==
+      assert label.({:field, "M", ":state.:by_id"}) ==
                "this publishes the value before its row in :state.:by_id exists"
 
-      assert label.("named", ":by_id") ==
+      assert label.({:named, ":by_id"}) ==
                "this publishes the value before its row in :by_id exists"
     end
   end

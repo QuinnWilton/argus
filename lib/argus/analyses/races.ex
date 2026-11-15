@@ -7,15 +7,14 @@ defmodule Argus.Analyses.Races do
   is born or returned to, through helpers, arguments and loops
   (`clientlib/check_then_act.dl`), and `func` is where they meet.
 
-  - `registry_race(mod, func, lookup_api, create_api, key_source, key,
-    check, act)` — a lookup of a process name decides a start,
+  - `registry_race(mod, func, lookup_api, create_api, key, check, act)` — a lookup of a process name decides a start,
     registration or unregistration of the same name, the losing outcome
     is taken nowhere, and a second claimant can act in the window: more
     than one process runs `func`, or another process claims the same
     name (two servers that each start one cache on first use): the
     lookup-then-start race, and its release twin,
-    lookup-then-unregister. `key_source` says how `func` names the key
-    (`literal`, `param`, `field`, `local`, `dynamic` or `any`).
+    lookup-then-unregister. `key` says how `func` names the name
+    (an `ident`: `literal`, `param`, `field`, `local`, `dynamic` or `any`).
   - `shared_store_claim(mod, func, store, key, read, write)` — a ConCache
     lookup's absence result controls a separate mark of the same cache/key,
     concurrent callers can enter the pair, and the claim verdict escapes.
@@ -68,8 +67,8 @@ defmodule Argus.Analyses.Races do
     Mnesia finding: the same race's other writes (`also_writes`), the
     other reads deciding the write (`read`), and, for a pair one process
     runs, the writers outside that process (`other_writer`).
-  - `ets_publish_order(mod, func, published_kind, published_in,
-    completed_kind, completed_in, publish, complete, reader)` — not a
+  - `ets_publish_order(mod, func, published_in, completed_in, publish,
+    complete, reader)` — not a
     check-then-act but a race on the same stores: `func` writes a row of
     one table holding a value (`publish`), and only then the row another
     table keys by that value (`complete`). Between the two, a process
@@ -77,7 +76,7 @@ defmodule Argus.Analyses.Races do
     with a read that raises on a missing row (`reader`:
     `:ets.lookup_element/3`, `:ets.update_counter/3`) crashes with
     `badarg`. The two writes may be `func`'s own or its callees'.
-  - `ets_missing_row(mod, func, table_kind, table, check, act, remover)` —
+  - `ets_missing_row(mod, func, table, check, act, remover)` —
     a read decides that a row is there (`check`) and an operation that
     raises when it is not acts on it (`act`: `:ets.update_counter/3`,
     `:ets.lookup_element/3`), while `remover`, a take or delete of the
@@ -190,10 +189,9 @@ defmodule Argus.Analyses.Races do
           {:lookup_api, :symbol, "whereis | registry_lookup | via_whereis | registered"},
           {:create_api, :symbol,
            "register | start_link | start | start_via | registry_register | start_child | unregister"},
-          {:key_source, :symbol,
-           "literal | param | element N (of a parameter) | field | local | dynamic | any"},
-          {:key, :symbol,
-           "the name, as func identifies it: the literal, a parameter's position, a field's key"},
+          {:key, {:value, :ident},
+           "what names the name in func: a literal, a parameter, an element of one, a field, " <>
+             "the instruction that made it, `dynamic()` or `any()`"},
           {:check, :symbol, "instruction ID of the lookup"},
           {:act, :symbol, "instruction ID of the start or registration"}
         ],
@@ -206,8 +204,9 @@ defmodule Argus.Analyses.Races do
         fields: [
           {:mod, :symbol, "the module"},
           {:func, :symbol, "the function where the read's result meets the write"},
-          {:name, :symbol,
-           "the table: its name, or `param N` for one func's callers outside the program hand in"},
+          {:name, {:value, :table_shown},
+           "the table: by its name, the field it is kept under, or the parameter func's " <>
+             "callers outside the program hand it in"},
           {:key, :symbol, "the key, as func identifies it"},
           {:read, :symbol, "instruction ID of the read"},
           {:write, :symbol, "instruction ID of the write it decides or feeds"},
@@ -270,11 +269,9 @@ defmodule Argus.Analyses.Races do
         fields: [
           {:mod, :symbol, "the module"},
           {:func, :symbol, "the function making both writes"},
-          {:published_kind, :symbol, "named | new | field: how the first table is known"},
-          {:published_in, :symbol,
+          {:published_in, {:value, :table_ident},
            "the first table: its name, the :ets.new/2 site, or the module and field path"},
-          {:completed_kind, :symbol, "named | new | field: how the second table is known"},
-          {:completed_in, :symbol, "the second table, likewise"},
+          {:completed_in, {:value, :table_ident}, "the second table, likewise"},
           {:publish, :symbol, "instruction ID of the write that makes the value findable"},
           {:complete, :symbol, "instruction ID of the later write of the row keyed by it"},
           {:reader, :symbol, "instruction ID of a read of the second table that raises on a miss"}
@@ -288,9 +285,9 @@ defmodule Argus.Analyses.Races do
         fields: [
           {:mod, :symbol, "the module"},
           {:func, :symbol, "the function holding the delete"},
-          {:name, :symbol,
-           "the table: its name, `field F` for one of the tables a site makes per element, " <>
-             "or `an argument` for one the program's users hand in"},
+          {:name, {:value, :table_shown},
+           "the table: by its name, the field one of the tables a site makes per element " <>
+             "is kept under, or `an_argument()` for one the program's users hand in"},
           {:key, :symbol, "the key, as func identifies it"},
           {:before, :symbol, "instruction ID of the read of the key's rows, or of the kill"},
           {:delete, :symbol, "instruction ID of the delete by key"},
@@ -320,8 +317,8 @@ defmodule Argus.Analyses.Races do
         fields: [
           {:mod, :symbol, "the module"},
           {:func, :symbol, "the function where the read's result meets the act"},
-          {:table_kind, :symbol, "named | new | field"},
-          {:table, :symbol, "the table, as table_kind spells it"},
+          {:table, {:value, :table_ident},
+           "the table: its name, the :ets.new/2 site, or the module and field path"},
           {:check, :symbol, "instruction ID of the read that decides the row is there"},
           {:act, :symbol, "instruction ID of the operation that raises when it is not"},
           {:remover, :symbol, "instruction ID of a take or delete another process can run"}
@@ -333,6 +330,21 @@ defmodule Argus.Analyses.Races do
       Argus.Findings.Tooling.relation()
     ]
   end
+
+  @typedoc "An ETS table's identity, a value of the schema's type `table_ident`."
+  @type table_ident ::
+          {:named, String.t()}
+          | {:new, String.t()}
+          | {:slice, String.t(), String.t()}
+          | {:field, String.t(), String.t()}
+          | {:handed_in, non_neg_integer(), String.t()}
+
+  @typedoc "How a finding names an ETS table, a value of the schema's type `table_shown`."
+  @type table_shown ::
+          {:by_name, String.t()}
+          | {:under_field, String.t()}
+          | {:in_param, non_neg_integer()}
+          | {:an_argument}
 
   @impl true
   def kind(:registry_race, [_, _, _, "unregister" | _]), do: "unregister"
@@ -348,11 +360,11 @@ defmodule Argus.Analyses.Races do
   def kind(_relation, _row), do: nil
 
   @impl true
-  def finding(:registry_race, [mod, func, lookup_api, "unregister", key_source, key, check, act]) do
+  def finding(:registry_race, [mod, func, lookup_api, "unregister", key, check, act]) do
     Findings.new(
       :warning,
       "Lookup-then-unregister race on a process name",
-      "#{func} asks whether #{describe_key(key_source, key)} is registered " <>
+      "#{func} asks whether #{describe_key(key)} is registered " <>
         "(#{lookup(lookup_api)}#{Findings.elsewhere(check, func)}) and unregisters it" <>
         "#{Findings.elsewhere(act, func)} when the answer is yes. The name can go " <>
         "between the two — its process exits and is unregistered with it, or another " <>
@@ -368,11 +380,11 @@ defmodule Argus.Analyses.Races do
     )
   end
 
-  def finding(:registry_race, [mod, func, lookup_api, create_api, key_source, key, check, act]) do
+  def finding(:registry_race, [mod, func, lookup_api, create_api, key, check, act]) do
     Findings.new(
       :warning,
       "Lookup-then-start race on a process name",
-      "#{func} asks whether #{describe_key(key_source, key)} is registered " <>
+      "#{func} asks whether #{describe_key(key)} is registered " <>
         "(#{lookup(lookup_api)}#{Findings.elsewhere(check, func)}) and " <>
         "#{create(create_api)}#{Findings.elsewhere(act, func)} when the answer is no. " <>
         "Nothing holds the name between the two: a second caller that asks in the same " <>
@@ -520,17 +532,15 @@ defmodule Argus.Analyses.Races do
   def finding(:ets_publish_order, [
         mod,
         func,
-        published_kind,
         published_in,
-        completed_kind,
         completed_in,
         publish,
         complete,
         reader
       ]) do
-    first = describe_table(published_kind, published_in)
-    second = describe_table(completed_kind, completed_in)
-    row_in = label_table(completed_kind, completed_in)
+    first = describe_table(published_in)
+    second = describe_table(completed_in)
+    row_in = label_table(completed_in)
 
     Findings.new(
       :warning,
@@ -604,8 +614,8 @@ defmodule Argus.Analyses.Races do
     )
   end
 
-  def finding(:ets_missing_row, [mod, func, kind, table, check, act, remover]) do
-    name = describe_table(kind, table)
+  def finding(:ets_missing_row, [mod, func, table, check, act, remover]) do
+    name = describe_table(table)
 
     Findings.new(
       :warning,
@@ -760,66 +770,54 @@ defmodule Argus.Analyses.Races do
   # The table an ETS check-then-act touches, and why another process can
   # write it: a public table by its name, or one its callers outside the
   # program hand in, by the parameter it arrives in.
-  defp ets_table_prose("param " <> position = name) do
-    case Integer.parse(position) do
-      {n, ""} when n in 0..9 ->
-        {"the table in its #{ordinal(n)} argument",
-         "The table is its callers', and each writes it from its own process, " <>
-           "which only a public table allows:"}
-
-      _ ->
-        {name, "The table is public and"}
-    end
+  @spec ets_table_prose(table_shown()) :: {String.t(), String.t()}
+  defp ets_table_prose({:in_param, n}) when n in 0..9 do
+    {"the table in its #{ordinal(n)} argument",
+     "The table is its callers', and each writes it from its own process, " <>
+       "which only a public table allows:"}
   end
+
+  defp ets_table_prose({:in_param, n}), do: {"param #{n}", "The table is public and"}
 
   # One of the tables a site makes per element, kept under a field
   # (races.dl's `race_table`).
-  defp ets_table_prose("field " <> field),
+  defp ets_table_prose({:under_field, field}),
     do: {"the table kept under #{field}", "The table is public and"}
 
-  defp ets_table_prose(name), do: {name, "The table is public and"}
+  defp ets_table_prose({:by_name, name}), do: {name, "The table is public and"}
+  defp ets_table_prose({:an_argument}), do: {"an argument", "The table is public and"}
 
-  defp ets_delete_table("an argument"), do: "the table its callers hand in"
+  defp ets_delete_table({:an_argument}), do: "the table its callers hand in"
   defp ets_delete_table(name), do: name |> ets_table_prose() |> elem(0)
 
-  # A "field" table is spelled with its module, which the prose has.
-  defp describe_table("field", ident), do: "the table held under #{field_path(ident)}"
-  defp describe_table("new", site), do: "the table made at #{site}"
+  # A field table's module is left out: the prose has it.
+  @spec describe_table(table_ident()) :: String.t()
+  defp describe_table({:field, _mod, path}), do: "the table held under #{path}"
+  defp describe_table({:new, site}), do: "the table made at #{site}"
+  defp describe_table({:slice, site, field}), do: "the table made at #{site} #{field}"
 
-  # A handed-in table is spelled "param P of F" (clientlib/tables.dl): the
-  # table the program's users pass F there.
-  defp describe_table("handed_in", ident) do
-    with ["param", position, "of", way_in] <- String.split(ident, " ", parts: 4),
-         {n, ""} when n in 0..9 <- Integer.parse(position) do
-      "the table callers pass #{way_in} as its #{ordinal(n)} argument"
-    else
-      _ -> "the table callers hand in (#{ident})"
-    end
-  end
+  # A handed-in table is the one the program's users pass the function
+  # `way_in` at a position.
+  defp describe_table({:handed_in, n, way_in}) when n in 0..9,
+    do: "the table callers pass #{way_in} as its #{ordinal(n)} argument"
 
-  defp describe_table(_named, name), do: name
+  defp describe_table({:handed_in, n, way_in}),
+    do: "the table callers hand in (param #{n} of #{way_in})"
+
+  defp describe_table({:named, name}), do: name
 
   # A label sits beside the code, which shows the map the table is read
   # from, so it names a field table by its path alone (`:reverse`), as it
   # names a named table by its name.
-  defp label_table("field", ident), do: field_path(ident)
-  defp label_table(kind, ident), do: describe_table(kind, ident)
+  defp label_table({:field, _mod, path}), do: path
+  defp label_table(table), do: describe_table(table)
 
-  defp field_path(ident), do: ident |> String.split(" ", parts: 2) |> List.last()
-
-  # The name as the function sees it. A parameter's key is its position,
-  # which reads as a number only to the facts.
-  defp describe_key("literal", key) when key != "", do: key
-  defp describe_key("field", key) when key != "", do: "the name held under #{key}"
-
-  defp describe_key("param", position) do
-    case Integer.parse(position) do
-      {n, ""} when n in 0..9 -> "the name in its #{ordinal(n)} argument"
-      _ -> "the name"
-    end
-  end
-
-  defp describe_key(_local_dynamic_or_any, _key), do: "the name"
+  # The name as the function sees it.
+  @spec describe_key(tuple()) :: String.t()
+  defp describe_key({:literal, key}) when key != "", do: key
+  defp describe_key({:field, key}) when key != "", do: "the name held under #{key}"
+  defp describe_key({:param, n}) when n in 0..9, do: "the name in its #{ordinal(n)} argument"
+  defp describe_key(_another), do: "the name"
 
   # An argument's place, counted from 0.
   defp ordinal(n),

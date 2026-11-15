@@ -10,8 +10,8 @@ defmodule Argus.Extractors.MnesiaTest do
     {:ok, facts} = Argus.Pipeline.extract([module], extractors: [Mnesia])
     facts = TestFacts.decode(facts)
 
-    for [_id, func, op, kind, ts, t, ks, k] <- Map.get(facts, :mnesia_operation, []),
-        do: {func |> String.split(":") |> List.last(), op, kind, {ts, t}, {ks, k}}
+    for [_id, func, op, kind, table, key] <- Map.get(facts, :mnesia_operation, []),
+        do: {func |> String.split(":") |> List.last(), op, kind, table, key}
   end
 
   defp order(module) do
@@ -33,28 +33,28 @@ defmodule Argus.Extractors.MnesiaTest do
 
   test "dirty_read/2 and a record written with dirty_write/1: table and key from the record" do
     assert Enum.sort(ops(:padl2010_time_stamp)) == [
-             {"create_time_stamp_table/0", "dirty_read", "read", {"literal", ":time_stamp"},
-              {"literal", ":ref_count"}},
-             {"create_time_stamp_table/0", "dirty_write", "write", {"literal", ":time_stamp"},
-              {"literal", ":ref_count"}}
+             {"create_time_stamp_table/0", "dirty_read", "read", {:literal, ":time_stamp"},
+              {:literal, ":ref_count"}},
+             {"create_time_stamp_table/0", "dirty_write", "write", {:literal, ":time_stamp"},
+              {:literal, ":ref_count"}}
            ]
   end
 
   test "dirty_read/1 on a {table, key} literal" do
-    assert {"create_time_stamp_table/0", "dirty_read", "read", {"literal", ":time_stamp"},
-            {"literal", ":ref_count"}} in ops(:padl2010_snmp_shadow_table)
+    assert {"create_time_stamp_table/0", "dirty_read", "read", {:literal, ":time_stamp"},
+            {:literal, ":ref_count"}} in ops(:padl2010_snmp_shadow_table)
   end
 
   test "a key that is the function's parameter, in the tuple and in the record" do
     rows = ops(C.MnesiaHelpers)
 
-    assert {"get/1", "dirty_read", "read", {"literal", ":counters"}, {"param", "0"}} in rows
+    assert {"get/1", "dirty_read", "read", {:literal, ":counters"}, {:param, 0}} in rows
 
-    assert {"put/2", "dirty_write", "write", {"literal", ":counters"}, {"param", "0"}} in rows
+    assert {"put/2", "dirty_write", "write", {:literal, ":counters"}, {:param, 0}} in rows
   end
 
   test "a key built at runtime is named by what it is built of" do
-    [{_, "dirty_read", _, _, {"tuple", read_key}}, {_, "dirty_write", _, _, {"tuple", write_key}}] =
+    [{_, "dirty_read", _, _, {:tuple, read_key}}, {_, "dirty_write", _, _, {:tuple, write_key}}] =
       ops(C.MnesiaComputedKey) |> Enum.sort_by(&elem(&1, 1))
 
     assert read_key == write_key
@@ -65,18 +65,18 @@ defmodule Argus.Extractors.MnesiaTest do
   test "a key two definitions reach is not named" do
     keys = for {_, op, _, _, key} <- ops(C.MnesiaJoinedKey), do: {op, key}
 
-    assert {"dirty_write", {"dynamic", ""}} in keys
+    assert {"dirty_write", {:dynamic}} in keys
 
-    assert {"dirty_read", {"tuple", "{param 0, literal :a}"}} =
+    assert {"dirty_read", {:tuple, "{param 0, literal :a}"}} =
              List.keyfind(keys, "dirty_read", 0)
   end
 
   test "a transaction's write and the atomic counter are writes, but not dirty ones" do
-    assert [{"-bump/1-fun-0-/1", "write", "write", {"literal", ":counters"}, {"param", "0"}}] =
+    assert [{"-bump/1-fun-0-/1", "write", "write", {:literal, ":counters"}, {:param, 0}}] =
              ops(C.MnesiaTransaction)
 
     assert [
-             {"bump/1", "dirty_update_counter", "write", {"literal", ":counters"}, {"param", "0"}}
+             {"bump/1", "dirty_update_counter", "write", {:literal, ":counters"}, {:param, 0}}
            ] = ops(C.MnesiaUpdateCounter)
   end
 

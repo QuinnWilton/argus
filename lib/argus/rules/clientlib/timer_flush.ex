@@ -119,7 +119,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
   relation helper_cancels_field(caller: func_id, site: instr_id, cancel: instr_id, key: symbol)
 
   rule helper_cancels_field(caller: g, site: s, cancel: cancel, key: key) do
-    timer_cancel(id: cancel, func: c, source: "field", key: key)
+    timer_cancel(id: cancel, func: c, ref: {:field, key})
     call_instr(g, c, s)
     function_def(func: c, mod: mod)
     function_def(func: g, mod: mod)

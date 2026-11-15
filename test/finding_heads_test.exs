@@ -25,15 +25,9 @@ defmodule Argus.FindingHeadsTest do
   # renders under at least one of them.
   @fillers ["M:f/1#3", "M:f/1", "M", "", "dynamic", "3"]
 
-  # The values a free column of the `where` type takes, each with every
-  # filler: an instruction, none, and one the bytecode did not show.
-  @wheres [{:at, "M:f/1#3"}, {:nowhere}, {:somewhere}]
-
-  # And of the `span_end` type: the handler's end, none, and a wrapper.
-  @ends [{:ends_at, "M:f/1#3"}, {:unended}, {:wrapper, "M:f/1"}]
-
-  # And of the `some_func` type: a function, and none.
-  @funcs [{:func, "M:f/1"}, {:no_func}]
+  # A free column of a union type takes a value of each of the type's
+  # constructors (`samples/1`), each with every filler: read from the
+  # schema's types, so a type an output comes to hold needs no list here.
 
   for mod <- Analysis.builtin_analysis_modules(),
       function_exported?(mod, :rules_file, 0),
@@ -76,14 +70,19 @@ defmodule Argus.FindingHeadsTest do
   # ── Rendering ───────────────────────────────────────────────────────
 
   defp assert_renders(mod, relation, row_template) do
+    # Every column of one type takes the same value in an attempt, and
+    # the types a row holds take theirs in every combination.
+    types = for {:sample, type} <- row_template, uniq: true, do: type
+
     attempts =
-      for filler <- @fillers, where <- @wheres, span_end <- @ends, func <- @funcs do
+      for filler <- @fillers, chosen <- cartesian(Enum.map(types, &samples/1)) do
+        values = Map.new(Enum.zip(types, chosen))
+
         row =
           Enum.map(row_template, fn
             :free -> filler
-            :where -> where
-            :span_end -> span_end
-            :some_func -> func
+            {:sample, type} -> Map.fetch!(values, type)
+            {:constant, value} -> value
             value -> value
           end)
 
@@ -133,46 +132,72 @@ defmodule Argus.FindingHeadsTest do
     relation.fields
     |> Enum.zip(shape)
     |> Enum.map(fn
-      # A head writes a `where` as the id the lowering computed: a number
-      # for a constructor with no field, a variable for an instruction.
-      {{_name, {:value, :where}, _doc}, {:lit, id}} -> [where(id)]
-      {{_name, {:value, :where}, _doc}, :free} -> [:where]
-      {{_name, {:value, :span_end}, _doc}, {:lit, id}} -> [span_end(id)]
-      {{_name, {:value, :span_end}, _doc}, :free} -> [:span_end]
-      {{_name, {:value, :some_func}, _doc}, {:lit, id}} -> [some_func(id)]
-      {{_name, {:value, :some_func}, _doc}, :free} -> [:some_func]
-      {_field, {:lit, value}} -> [value]
-      {{_name, :number, _doc}, :free} -> ["3"]
-      {{_name, _kind, doc}, :free} -> alternatives(doc) || [:free]
+      # A head writes a value as the id the lowering computed: a number
+      # for a constructor with no field, a variable for any other. A type
+      # host code holds as text is handed to a builder as text, and is a
+      # column of text here.
+      {{_name, {:value, type}, _doc} = field, written} ->
+        cond do
+          Argus.Values.spelled?(type) -> text_column(field, written)
+          written == :free -> [{:sample, type}]
+          true -> [constant(type, elem(written, 1))]
+        end
+
+      {field, written} ->
+        text_column(field, written)
     end)
     |> cartesian()
   end
 
-  defp where(id) do
+  defp text_column(_field, {:lit, value}), do: [value]
+  defp text_column({_name, :number, _doc}, :free), do: ["3"]
+  defp text_column({_name, _kind, doc}, :free), do: alternatives(doc) || [:free]
+
+  # The value of the type a head wrote as a constant: the constructor
+  # with no field whose id it is, or any value of the type where the
+  # lowering wrote an id this cannot read back.
+  defp constant(type, id) do
     declared = Argus.Values.declared([])
 
-    Enum.find(@wheres, :where, fn value ->
-      is_tuple(value) and tuple_size(value) == 1 and
-        Integer.to_string(Argus.Values.id(value, :where, declared)) == id
-    end)
+    found =
+      Enum.find(samples(type), fn value ->
+        tuple_size(value) == 1 and
+          Integer.to_string(Argus.Values.id(value, type, declared)) == id
+      end)
+
+    if found, do: {:constant, found}, else: {:sample, type}
   end
 
-  defp span_end(id) do
-    declared = Argus.Values.declared([])
-
-    Enum.find(@ends, :span_end, fn value ->
-      tuple_size(value) == 1 and
-        Integer.to_string(Argus.Values.id(value, :span_end, declared)) == id
-    end)
+  # A value of each constructor of a schema type, its fields filled by
+  # their kinds: what a builder is handed for a column of the type.
+  defp samples(type) do
+    types = Map.new(Argus.Schema.types(), &{&1.name, &1.constructors})
+    for constructor <- Map.fetch!(types, type), do: sample(constructor, types, [type])
   end
 
-  defp some_func(id) do
-    declared = Argus.Values.declared([])
+  defp sample(%{name: name, fields: fields}, types, within) do
+    List.to_tuple([name | Enum.map(fields, fn {_field, kind} -> field(kind, types, within) end)])
+  end
 
-    Enum.find(@funcs, :some_func, fn value ->
-      tuple_size(value) == 1 and
-        Integer.to_string(Argus.Values.id(value, :some_func, declared)) == id
+  defp field(:instr_id, _types, _within), do: "M:f/1#3"
+  defp field(:module_name, _types, _within), do: "M"
+  defp field(:symbol, _types, _within), do: ":name"
+  defp field(kind, _types, _within) when kind in [:number, :int64, :label], do: 0
+  defp field(:func_id, _types, _within), do: "M:f/1"
+  defp field({:value, :func_id}, _types, _within), do: "M:f/1"
+
+  # A value inside a value: of the first constructor that holds none of
+  # the types around it, so a type that holds itself ends.
+  defp field({:value, type}, types, within) do
+    types
+    |> Map.fetch!(type)
+    |> Enum.find(fn %{fields: fields} ->
+      not Enum.any?(fields, fn {_field, kind} ->
+        match?({:value, inner} when inner == type, kind) or
+          (match?({:value, _inner}, kind) and elem(kind, 1) in within)
+      end)
     end)
+    |> sample(types, [type | within])
   end
 
   defp cartesian([]), do: [[]]

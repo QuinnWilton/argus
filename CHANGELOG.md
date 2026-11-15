@@ -213,6 +213,101 @@ which a change appeared; older names and APIs may have changed since then.
   `Argus.Extractors.Dependence` hands. No analysis output changed shape and
   no finding moved.
 
+- **Breaking for readers of fact files, for rule modules and for readers of
+  the races' outputs: what names a value is an `ident`, and an ETS table a
+  `table_ident`.** A key, a table or a name was two columns of text, a source
+  (`literal`, `param`, `field`, `element N`, `local`, `self`, `tuple`,
+  `dynamic`, `any`) and a value whose meaning the source's word decided (a
+  spelling, a position, a map key, an instruction's ID, nothing). It is one
+  column of the union (`Argus.Schema.Types`, `Argus.Rules.Types`)
+
+  ```elixir
+  type ident ::
+         literal(value: symbol) | param(pos: number) | field(key: symbol)
+         | element(index: number, param: number) | local(site: instr_id)
+         | held(func: func_id, value: symbol) | self() | tuple(spelled: symbol)
+         | dynamic() | any()
+         | table(table: table_ident)
+         | part(index: number, of: ident) | mapped(transform: func_id, of: ident)
+  ```
+
+  A position is a number. `held` is what the shared-store extractor wrote as
+  a `local` whose text was a function and a value. The last three are the
+  rules': a table as a check-then-act's resource, and the shared-store
+  rules' "element N of" and "mapped F" prefixes of a source's word.
+
+  **Fact relations.** Each pair is one column: `arg_tuple.value`,
+  `creating_operation.key`, `ets_key.key`, `ets_key_element.element`,
+  `ets_value.value`, `ets_call_arg.value` (whose `pos` is a number),
+  `ets_table_path.root`, `mnesia_operation.table` and `.key`,
+  `name_lookup.key`, `name_release.key`, `shared_store_operation.store` and
+  `.key` (a `mapped` where the extractor prefixed the source with a
+  transform), `shared_store_argument.value`, `shared_store_lock.store` and
+  `.key`, and `timer_cancel.ref` in the place of its `source`, `key` and
+  `param`. A fact file holds the value's id there, with the constructors'
+  rows beside it (`ident__param__given` and its like), and
+  `Argus.Facts.decode/2` answers the value (`{:param, 0}`, `{:literal,
+  ":cache"}`, `{:element, 1, 0}`, `{:self}`), which is what the extractors
+  hand (`Argus.Extractor.Identity.value/1`). The arguments stage's
+  `call_arg_tuple` holds one in `value`.
+
+  **An ETS table** was a kind (`named`, `new`, `field`, `handed_in`) and a
+  text glued for the kind (`"Mod path"`, `"param 0 of Mod:f/1"`, and for one
+  of the tables a site makes per element `"site field"`). It is
+
+  ```elixir
+  type table_ident ::
+         named(name: symbol) | new(site: instr_id) | slice(site: instr_id, field: symbol)
+         | field(mod: module_name, path: symbol) | handed_in(pos: number, way_in: func_id)
+  ```
+
+  in `Argus.Rules.Clientlib.Tables` (`ets_table`, `site_table`, `param_table`,
+  `table_made_at`, `table_public` and the rest hold one column `table`; the
+  record type `EtsTable` and `table_source` are gone, and `table_resource`
+  reads a table as a check-then-act's resource).
+
+  **Rule modules.** A rule matches the constructor where it compared the
+  word, and carries one variable where it carried two:
+
+  ```elixir
+  # before
+  ets_key(r, "param", p)
+  ets_key(id: w, source: ks)
+  ks != "literal"
+  rows.meets(f: f, c: r, a: w, rs: ts, r: t, ks: ks, k: k)
+  param_table(func: f, pos: p, kind: "handed_in", ident: t)
+
+  # after
+  ets_key(r, {:param, p})
+  ets_key(id: w, key: k)
+  k != {:literal, _}
+  rows.meets(f: f, c: r, a: w, r: resource, k: k)
+  param_table(f, p, {:handed_in, q, way_in})
+  ```
+
+  `CheckThenAct`'s relations hold a resource and a key in `r` and `k` (`check`,
+  `act`, `needs`, `lift`, `carries`, `returns_check`, `acts_if`, `joined`,
+  `met`, `deferred`, `lifted`, `meets`); `acts_if` says when the act runs as
+  an `act_when` (`always() | when_param(pos)`); `liftable`, `global_identity`,
+  `module_identity`, `either_any` and `may_agree` over source words are
+  constructor tests and a table of shapes (`shapes_agree`,
+  `shapes_may_agree`). A position these relations hold is a number, joined
+  with an argument's position as it is. `key_text` answers the text a row
+  shows for an identity, for the outputs below that show a key without what
+  kind of key it is.
+
+  **Outputs** (`Argus.Analyses.Races`). `registry_race` holds `key`, an
+  `ident`, where `key_source` and `key` stood; `ets_publish_order` holds
+  `published_in` and `completed_in`, and `ets_missing_row` holds `table`,
+  each a `table_ident` where a kind and a text stood; `ets_check_then_act` and
+  `ets_broad_delete` hold `name` as a `table_shown` (`by_name(name) |
+  under_field(field) | in_param(pos) | an_argument()`) where they held
+  `"field F"`, `"param N"` and `"an argument"` as text. A decoded row holds
+  the value (`{:handed_in, 0, "Mod:f/1"}`), which a finding builder matches.
+  The `key` of `ets_check_then_act`, `ets_broad_delete`, `mnesia_check_then_act`
+  and `shared_store_claim` (and the last one's `store`) is the text it was.
+  No finding's text changed and no finding moved.
+
 - **Breaking for rule modules: a module's name is the sealed type
   `module_name`.** The module of a function (`mfa(mod, name, arity)`), of a
   `module` (`mod(name)`, `via_registry(registry)`) and of a `runs`

@@ -44,15 +44,15 @@ defmodule Argus.Analyses.EtsMissingRowTest do
   defp missing(%{batch: batch}, modules) do
     {:ok, results} = Batch.analyze(batch, modules)
 
-    for [_mod, func, kind, table, check, act, remover] <- results["ets_missing_row"],
+    for [_mod, func, table, check, act, remover] <- results["ets_missing_row"],
         uniq: true,
-        do: {short(func), kind, table, short(check), short(act), short(remover)}
+        do: {short(func), table, short(check), short(act), short(remover)}
   end
 
   describe "ets_missing_row on a table the callers hand in" do
     test "a removal below the same way in is on the same table", ctx do
       assert [
-               {"log/3", "handed_in", "param 0 of " <> way_in, "log/3", "log/3", "drop/2"}
+               {"log/3", {:handed_in, 0, way_in}, "log/3", "log/3", "drop/2"}
              ] = missing(ctx, [Fixture.HandedDebounce])
 
       assert way_in =~ "HandedDebounce:log/3"
@@ -69,17 +69,17 @@ defmodule Argus.Analyses.EtsMissingRowTest do
 
   describe "ets_missing_row" do
     test "a count after a lookup, while a timer's flush takes the row (sequin's shape)", ctx do
-      assert [{"log/1", "named", ":debounce_buckets", "log/1", "log/1", "flush/2"}] =
+      assert [{"log/1", {:named, ":debounce_buckets"}, "log/1", "log/1", "flush/2"}] =
                missing(ctx, [Fixture.Debounce, Fixture.Debounce.Config])
     end
 
     test "a composite key spelled out at the check and again at the act is one key", ctx do
-      assert [{"log/2", "named", ":inline_tuple_buckets", "log/2", "log/2", "flush/1"}] =
+      assert [{"log/2", {:named, ":inline_tuple_buckets"}, "log/2", "log/2", "flush/1"}] =
                missing(ctx, [Fixture.InlineTupleKey])
     end
 
     test "a named table made under a name that arrives at runtime is shared", ctx do
-      assert [{"log/2", "named", ":config_buckets", "log/2", "log/2", "flush/1"}] =
+      assert [{"log/2", {:named, ":config_buckets"}, "log/2", "log/2", "flush/1"}] =
                missing(ctx, [Fixture.NameFromConfig])
     end
 
@@ -98,7 +98,7 @@ defmodule Argus.Analyses.EtsMissingRowTest do
 
   describe "ets_missing_row: where the miss is rescued" do
     test "a rescue around unrelated code after the act does not take its miss", ctx do
-      assert [{"log/2", "named", ":unrelated_rescue_buckets", "log/2", "log/2", "flush/1"}] =
+      assert [{"log/2", {:named, ":unrelated_rescue_buckets"}, "log/2", "log/2", "flush/1"}] =
                missing(ctx, [Fixture.UnrelatedRescue])
     end
 
@@ -111,17 +111,17 @@ defmodule Argus.Analyses.EtsMissingRowTest do
     end
 
     test "one caller that does not rescue keeps it reported", ctx do
-      assert [{"do_log/1", "named", ":one_caller_rescue_buckets", _, _, "flush/1"}] =
+      assert [{"do_log/1", {:named, ":one_caller_rescue_buckets"}, _, _, "flush/1"}] =
                missing(ctx, [Fixture.OneCallerRescues])
     end
 
     test "a rescue of another exception around the act does not take its miss", ctx do
-      assert [{"log/1", "named", ":wrong_rescue_buckets", "log/1", "log/1", "flush/1"}] =
+      assert [{"log/1", {:named, ":wrong_rescue_buckets"}, "log/1", "log/1", "flush/1"}] =
                missing(ctx, [Fixture.WrongRescue])
     end
 
     test "a rescue that raises the miss again does not take it", ctx do
-      assert [{"log/1", "named", ":reraising_rescue_buckets", "log/1", "log/1", "flush/1"}] =
+      assert [{"log/1", {:named, ":reraising_rescue_buckets"}, "log/1", "log/1", "flush/1"}] =
                missing(ctx, [Fixture.ReraisingRescue])
     end
 
@@ -130,7 +130,7 @@ defmodule Argus.Analyses.EtsMissingRowTest do
     end
 
     test "the same closure handed to a call outside the rescue is reported", ctx do
-      assert [{_, "named", ":closure_unguarded_buckets", _, _, "flush/1"}] =
+      assert [{_, {:named, ":closure_unguarded_buckets"}, _, _, "flush/1"}] =
                missing(ctx, [Fixture.ClosureCallerUnguarded])
     end
   end
@@ -141,30 +141,30 @@ defmodule Argus.Analyses.EtsMissingRowTest do
     end
 
     test "a remover of whichever process's row it is handed can take it", ctx do
-      assert [{"hit/0", "named", ":reaped_row_counts", "hit/0", "hit/0", "reap/1"}] =
+      assert [{"hit/0", {:named, ":reaped_row_counts"}, "hit/0", "hit/0", "reap/1"}] =
                missing(ctx, [Fixture.OwnRowReaped])
     end
 
     test "a literal row's remover takes only that row", ctx do
       # total/0's pair is raced by reset_total/0 alone; hit/1's keyed rows by neither.
-      assert [{"total/0", "named", ":sentinel_counts", "total/0", "total/0", "reset_total/0"}] =
+      assert [{"total/0", {:named, ":sentinel_counts"}, "total/0", "total/0", "reset_total/0"}] =
                missing(ctx, [Fixture.SentinelRow])
     end
   end
 
   describe "ets_missing_row across functions" do
     test "the act in a helper the found-row branch calls", ctx do
-      assert [{"log/1", "named", ":helper_act_buckets", "log/1", "bump/1", "flush/1"}] =
+      assert [{"log/1", {:named, ":helper_act_buckets"}, "log/1", "bump/1", "flush/1"}] =
                missing(ctx, [Fixture.HelperAct])
     end
 
     test "the check in a helper that returns it", ctx do
-      assert [{"log/1", "named", ":helper_check_buckets", "exists?/1", "log/1", "flush/1"}] =
+      assert [{"log/1", {:named, ":helper_check_buckets"}, "exists?/1", "log/1", "flush/1"}] =
                missing(ctx, [Fixture.HelperCheck])
     end
 
     test "the act in another module", ctx do
-      assert [{"log/1", "named", ":cross_module_buckets", "log/1", "bump/1", "flush/1"}] =
+      assert [{"log/1", {:named, ":cross_module_buckets"}, "log/1", "bump/1", "flush/1"}] =
                missing(ctx, [Fixture.CrossModuleAct, Fixture.Counter])
     end
   end
@@ -176,8 +176,7 @@ defmodule Argus.Analyses.EtsMissingRowTest do
       row = [
         "M",
         "M:log/1",
-        "named",
-        ":buckets",
+        {:named, ":buckets"},
         "M:log/1#49",
         "M:log/1#73",
         "M:flush/2#7"
@@ -198,8 +197,7 @@ defmodule Argus.Analyses.EtsMissingRowTest do
       row = [
         "M",
         "M:log/3",
-        "handed_in",
-        "param 0 of M:log/3",
+        {:handed_in, 0, "M:log/3"},
         "M:log/3#4",
         "M:log/3#20",
         "M:drop/2#3"

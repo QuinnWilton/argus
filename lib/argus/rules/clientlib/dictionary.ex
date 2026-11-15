@@ -218,9 +218,9 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   `func` sets key on every path to op, so op cannot use table as the dictionary-read
   fallback.
   """
-  relation skips_default(func: func_id, operation: instr_id, table: EtsTable)
+  relation skips_default(func: func_id, operation: instr_id, table: table_ident)
 
-  rule skips_default(f, op, {"named", name}) do
+  rule skips_default(f, op, {:named, name}) do
     default_of_key(op, name, k)
     reaches_default_at(func: f, operation: op)
     not unset_on_the_way(f, op, k)

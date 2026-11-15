@@ -95,6 +95,76 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :table_ident,
+        doc: """
+        Which ETS table a row means: one registered under a name, whoever makes it;
+        the unnamed table an `:ets.new/2` site makes; one of the tables such a site
+        makes per element, by the field it is kept under; one known only by the map
+        path a function of the module reads it from; or the table the program's
+        users pass a function of its interface, by that function and the parameter's
+        position from 0. No producer hands one: the rules build them
+        (`Argus.Rules.Clientlib.Tables`).
+        """,
+        constructors: [
+          %{name: :named, fields: [name: :symbol]},
+          %{name: :new, fields: [site: :instr_id]},
+          %{name: :slice, fields: [site: :instr_id, field: :symbol]},
+          %{name: :field, fields: [mod: :module_name, path: :symbol]},
+          %{name: :handed_in, fields: [pos: :number, way_in: {:value, :func_id}]}
+        ]
+      },
+      %{
+        name: :table_shown,
+        doc: """
+        How a finding names the ETS table it is about: by the name it is registered
+        under or its `:ets.new/2` site gives it; by the field one of the tables a site
+        makes per element is kept under; by the position, from 0, of the parameter the
+        function's callers outside the program hand it in; or as an argument, where no
+        one function's parameter says more.
+        """,
+        constructors: [
+          %{name: :by_name, fields: [name: :symbol]},
+          %{name: :under_field, fields: [field: :symbol]},
+          %{name: :in_param, fields: [pos: :number]},
+          %{name: :an_argument, fields: []}
+        ]
+      },
+      %{
+        name: :ident,
+        doc: """
+        What names a value inside one function, in the words two sites can be joined
+        on (`Argus.Extractor.Identity`): a literal, by its spelling; the function's
+        parameter, by its position from 0; a map field, by its key; element `index`
+        (from 0) of the tuple parameter `param` holds; the one instruction that made
+        the value; a value the function holds that only its own bytecode names
+        (`Argus.Extractors.SharedStore`); the calling process; a tuple of named values,
+        by their spelling; nothing (`dynamic`); or every value (`any`: a read of all
+        names, a write of all rows). Two sites that agree on it name the same thing.
+        The rules build three more around these. `table` is an ETS table as a
+        check-then-act's resource (`Argus.Rules.Clientlib.Tables`). `part` is element
+        `index` of the value a caller names, and `mapped` is what a pure function of
+        one argument makes of the value named: the shared-store rules follow a store
+        or a key through both, and the shared-store extractor hands `mapped` for a
+        key it sees normalized. Neither is built around a value of the recursion that
+        builds it, so no value is deeper than `mapped` of a `part`.
+        """,
+        constructors: [
+          %{name: :literal, fields: [value: :symbol]},
+          %{name: :param, fields: [pos: :number]},
+          %{name: :field, fields: [key: :symbol]},
+          %{name: :element, fields: [index: :number, param: :number]},
+          %{name: :local, fields: [site: :instr_id]},
+          %{name: :held, fields: [func: {:value, :func_id}, value: :symbol]},
+          %{name: :self, fields: []},
+          %{name: :tuple, fields: [spelled: :symbol]},
+          %{name: :dynamic, fields: []},
+          %{name: :any, fields: []},
+          %{name: :table, fields: [table: {:value, :table_ident}]},
+          %{name: :part, fields: [index: :number, of: {:value, :ident}]},
+          %{name: :mapped, fields: [transform: {:value, :func_id}, of: {:value, :ident}]}
+        ]
+      },
+      %{
         name: :where,
         doc: """
         The instruction a row points at; or none, where nothing of the kind is there to

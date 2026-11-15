@@ -293,10 +293,10 @@ defmodule Argus.Clientlib.CallArgumentsTest do
 
     test "the first two elements of a tuple the caller builds", %{facts: facts} do
       assert Enum.sort(from(facts, :call_arg_tuple, "tuple/2")) == [
-               ["0", "0", "literal", ":users"],
-               ["0", "1", "param", "0"],
-               ["1", "0", "field", ":table"],
-               ["1", "1", "literal", "7"]
+               ["0", "0", {:literal, ":users"}],
+               ["0", "1", {:param, 0}],
+               ["1", "0", {:field, ":table"}],
+               ["1", "1", {:literal, "7"}]
              ]
     end
 

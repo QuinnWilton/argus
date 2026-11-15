@@ -183,8 +183,8 @@ Template analysis carries necessary literal conditions back through exact call
 sites, so a caller passing a flag that disables evaluation can be distinguished
 from another call to the same helper that enables it.
 
-`EtsTable` identifies tables by name, allocation site, or module field when stronger
-identity is unavailable. `CheckThenAct` carries resource/key identities through
+A `table_ident` identifies tables by name, allocation site, or module field when stronger
+identity is unavailable. `CheckThenAct` carries a resource and a key, each an `ident`, through
 callers and relates a check to the act it controls or supplies. The
 [race analysis](../analyses/races.md#interference-model) adds competing processes and concrete harm.
 

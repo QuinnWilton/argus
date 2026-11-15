@@ -4,7 +4,7 @@ defmodule Argus.Rules.Analyses.Races do
   publication-order races and deletes by key that take other processes' rows. A finding
   requires a conflicting concurrent operation and a harmful result that no serial
   ordering produces.
-  `CheckThenAct` follows dependent checks and acts across functions. `EtsTable`
+  `CheckThenAct` follows dependent checks and acts across functions. `table_ident`
   provides shared table identity. One `RunsConcurrently` instance classifies the
   processes running all candidate pairs and writes. See
   docs/analyses/races.md#interference-model and
@@ -46,13 +46,15 @@ defmodule Argus.Rules.Analyses.Races do
 
   @doc """
   A lookup observes a free name and controls a claim, but another process can claim it
-  first. The losing outcome is unhandled. `func` is their meeting point.
+  first. The losing outcome is unhandled. `func` is their meeting point, and `name` what
+  names the name there, such as a literal or the caller's parameter, shared by the lookup
+  and the claim.
   """
   relation lookup_then_claim_race(
              func: func_id,
              lookup: instr_id,
              claim: instr_id,
-             name: ProcessName
+             name: ident
            )
 
   rule lookup_then_claim_race(func: func, lookup: lookup, claim: claim, name: name) do
@@ -62,54 +64,50 @@ defmodule Argus.Rules.Analyses.Races do
     not loser_dropped(func, claim)
   end
 
-  # A process name's key and source, such as a literal or caller parameter, shared by the
-  # lookup and claim.
-  type ProcessName :: record(key_source: symbol, key: symbol)
-
   @doc """
   The lookup's absence result controls the claim, possibly across helpers. For
   start_child's hidden name, require an explicit nil check.
   """
-  relation decides_claim(func: func_id, lookup: instr_id, claim: instr_id, name: ProcessName)
+  relation decides_claim(func: func_id, lookup: instr_id, claim: instr_id, name: ident)
 
-  rule decides_claim(func: f, lookup: c, claim: a, name: {ks, k}) do
-    names.meets(f: f, c: c, a: a, ks: ks, k: k)
+  rule decides_claim(func: f, lookup: c, claim: a, name: k) do
+    names.meets(f: f, c: c, a: a, k: k)
     name_act(act: a, api: api)
     api != "start_child"
   end
 
-  rule decides_claim(func: f, lookup: c, claim: a, name: {ks, k}) do
-    names.meets(f: f, c: c, a: a, ks: ks, k: k)
+  rule decides_claim(func: f, lookup: c, claim: a, name: k) do
+    names.meets(f: f, c: c, a: a, k: k)
     name_lookup(id: c, checked: "checked")
   end
 
   # The resource is the registry: the local one (empty) or a Registry.
-  rule names.check(site: c, func: f, rs: "literal", r: scope, ks: ks, k: k) do
-    name_lookup(id: c, func: f, scope: scope, source: ks, key: k)
+  rule names.check(site: c, func: f, r: {:literal, scope}, k: k) do
+    name_lookup(id: c, func: f, scope: scope, key: k)
     scope != "dynamic"
   end
 
-  rule names.check(site: c, func: f, rs: "dynamic", r: "", ks: ks, k: k) do
-    name_lookup(id: c, func: f, scope: "dynamic", source: ks, key: k)
+  rule names.check(site: c, func: f, r: {:dynamic}, k: k) do
+    name_lookup(id: c, func: f, scope: "dynamic", key: k)
   end
 
-  rule names.act(site: a, func: f, rs: "any", r: "", ks: "any", k: "") do
+  rule names.act(site: a, func: f, r: {:any}, k: {:any}) do
     creating_operation(id: a, func: f, api: "start_child")
   end
 
-  rule names.act(site: a, func: f, rs: "literal", r: scope, ks: ks, k: k) do
-    creating_operation(id: a, func: f, api: api, scope: scope, source: ks, key: k)
+  rule names.act(site: a, func: f, r: {:literal, scope}, k: k) do
+    creating_operation(id: a, func: f, api: api, scope: scope, key: k)
     api != "start_child"
     scope != "dynamic"
   end
 
-  rule names.act(site: a, func: f, rs: "dynamic", r: "", ks: ks, k: k) do
-    creating_operation(id: a, func: f, api: api, scope: "dynamic", source: ks, key: k)
+  rule names.act(site: a, func: f, r: {:dynamic}, k: k) do
+    creating_operation(id: a, func: f, api: api, scope: "dynamic", key: k)
     api != "start_child"
   end
 
-  rule names.act(site: a, func: f, rs: "literal", r: "", ks: ks, k: k) do
-    name_release(id: a, func: f, source: ks, key: k)
+  rule names.act(site: a, func: f, r: {:literal, ""}, k: k) do
+    name_release(id: a, func: f, key: k)
   end
 
   relation name_act(act: instr_id, func: func_id, api: symbol), inline: true
@@ -261,28 +259,29 @@ defmodule Argus.Rules.Analyses.Races do
   relation claims_name(act: instr_id, func: func_id, scope: symbol, key: symbol)
 
   rule claims_name(act: a, func: g, scope: scope, key: k) do
-    creating_operation(id: a, func: g, api: api, scope: scope, source: "literal", key: k)
+    creating_operation(id: a, func: g, api: api, scope: scope, key: {:literal, k})
     api != "start_child"
   end
 
   rule claims_name(act: a, func: g, scope: "", key: k) do
-    name_release(id: a, func: g, source: "literal", key: k)
+    name_release(id: a, func: g, key: {:literal, k})
   end
 
   # A helper claiming the name its parameter holds claims, in each caller,
   # the literals that caller hands it: its own, or ones its own callers
   # hand it through any chain of wrappers (the values stage's arg_value).
   rule claims_name(act: a, func: g, scope: scope, key: k) do
-    creating_operation(id: a, func: h, api: api, scope: scope, source: "param", key: q)
+    creating_operation(id: a, func: h, api: api, scope: scope, key: {:param, q})
     api != "start_child"
-    arg_value(caller: g, callee: h, pos: q, value: k)
+    arg_value(caller: g, callee: h, pos: q_text, value: k)
+    q_text = to_string(q)
   end
 
   rule runs.seed(g), do: claims_name(func: g)
 
   relation pair_scope(func: func_id, act: instr_id, scope: symbol), inline: true
 
-  rule pair_scope(f, a, scope), do: names.meets(f: f, a: a, rs: "literal", r: scope)
+  rule pair_scope(f, a, scope), do: names.meets(f: f, a: a, r: {:literal, scope})
 
   @doc """
   Another process claims the pair's name while the pair's own process is
@@ -291,7 +290,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation other_claimant(func: func_id, act: instr_id)
 
   rule other_claimant(f, a) do
-    names.meets(f: f, a: a, ks: "literal", k: k)
+    names.meets(f: f, a: a, k: {:literal, k})
     pair_scope(f, a, scope)
     claims_name(act: a2, func: g, scope: scope, key: k)
     a2 != a
@@ -316,8 +315,7 @@ defmodule Argus.Rules.Analyses.Races do
              func: func_id,
              lookup_api: symbol,
              create_api: symbol,
-             key_source: symbol,
-             key: symbol,
+             key: ident,
              check: instr_id,
              act: instr_id
            )
@@ -329,13 +327,11 @@ defmodule Argus.Rules.Analyses.Races do
          func: func,
          lookup_api: lookup_api,
          create_api: create_api,
-         key_source: key_source,
          key: key,
          check: lookup,
          act: claim
        ) do
-    lookup_then_claim_race(func: func, lookup: lookup, claim: claim, name: row)
-    row = {key_source, key}
+    lookup_then_claim_race(func: func, lookup: lookup, claim: claim, name: key)
     name_lookup(id: lookup, api: lookup_api)
     name_act(act: claim, api: create_api)
     function_def(func: func, mod: mod)
@@ -363,21 +359,22 @@ defmodule Argus.Rules.Analyses.Races do
   facts plain_write_operation: [{"insert"}, {"delete"}, {"delete_object"}, {"update_element"}]
 
   @doc """
-  Represent the operation's table as its local parameter or possible EtsTable
-  identities. Translate parameters at each call to preserve caller-specific tables.
+  Represent the operation's table as its local parameter or as the resource its
+  possible table identities are (`table_resource`). Translate parameters at each call
+  to preserve caller-specific tables.
   """
-  relation ets_table_ident(id: instr_id, ts: symbol, t: symbol)
+  relation ets_table_ident(id: instr_id, resource: ident)
 
-  rule ets_table_ident(id, "param", to_string(p)) do
+  rule ets_table_ident(id, {:param, p}) do
     ets_operation(id: id, table_ref: "dynamic")
     ets_operation_param(id, p)
   end
 
-  rule ets_table_ident(id, ts, t) do
+  rule ets_table_ident(id, r) do
     ets_operation(id: id)
     not handed_table(id)
-    race_table(id, k, t)
-    table_source(k, ts)
+    race_table(id, t)
+    table_resource(t, r)
   end
 
   relation handed_table(id: instr_id)
@@ -399,37 +396,37 @@ defmodule Argus.Rules.Analyses.Races do
   # fallback, where points-to found no table) may touch the site's table under that field.
 
   @doc """
-  The table an operation touches, as the races below compare tables: its EtsTable
-  identity, a sliced site's tables told apart by their fields.
+  The table an operation touches, as the races below compare tables: its identity
+  (`ets_table`), a sliced site's tables told apart by their fields (`slice`).
   """
-  relation race_table(id: instr_id, kind: symbol, ident: symbol)
+  relation race_table(id: instr_id, table: table_ident)
 
-  rule race_table(id, k, t) do
-    ets_table(id, k, t)
-    k != "new"
+  rule race_table(id, t) do
+    ets_table(id, t)
+    (t = {:named, _}) or (t = {:field, _, _}) or (t = {:handed_in, _, _})
   end
 
-  rule race_table(id, "new", t) do
-    ets_table(id, "new", t)
-    not sliced_site(t)
+  rule race_table(id, {:new, n}) do
+    ets_table(id, {:new, n})
+    not sliced_site(n)
   end
 
-  rule race_table(id, "new", t) do
-    ets_table(id, "new", n)
+  rule race_table(id, {:slice, n, s}) do
+    ets_table(id, {:new, n})
     operation_field(id, s)
-    sliced_table(t, n, s)
+    sliced_table(n, s)
   end
 
-  rule race_table(id, "new", t) do
-    ets_table(id, "new", n)
+  rule race_table(id, {:slice, n, s}) do
+    ets_table(id, {:new, n})
     open_field(id)
-    sliced_table(ident: t, site: n)
+    sliced_table(n, s)
   end
 
-  rule race_table(id, "new", t) do
-    ets_table(id: id, kind: "field")
+  rule race_table(id, {:slice, n, s}) do
+    ets_table(id, {:field, _, _})
     operation_field(id, s)
-    sliced_table(ident: t, field: s)
+    sliced_table(n, s)
   end
 
   relation table_per_element(site: instr_id)
@@ -449,7 +446,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation site_field(site: instr_id, field: symbol)
 
   rule site_field(n, s) do
-    ets_table(id, "new", n)
+    ets_table(id, {:new, n})
     table_per_element(n)
     ets_table_field(id, s)
   end
@@ -462,10 +459,10 @@ defmodule Argus.Rules.Analyses.Races do
     s != s2
   end
 
-  @doc "The table a sliced site keeps under one field, spelled \"site field\"."
-  relation sliced_table(ident: symbol, site: instr_id, field: symbol)
+  @doc "A sliced site and a field it keeps a table under: the table `slice(site, field)`."
+  relation sliced_table(site: instr_id, field: symbol)
 
-  rule sliced_table(n <> " " <> s, n, s) do
+  rule sliced_table(n, s) do
     sliced_site(n)
     site_field(n, s)
   end
@@ -480,8 +477,9 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule operation_field(id, s) do
     ets_operation(id: id, func: g)
-    ets_table_path(id: id, source: "param", root: p, path: "")
-    param_field(g, p, s)
+    ets_table_path(id: id, root: {:param, p}, path: "")
+    param_field(g, p_text, s)
+    p_text = to_string(p)
   end
 
   @doc "An operation one of whose tables no field names."
@@ -494,13 +492,13 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule open_field(id) do
     ets_operation(id: id)
-    ets_table_path(id: id, source: src, path: "")
-    src != "param"
+    ets_table_path(id: id, root: root, path: "")
+    root != {:param, _}
   end
 
   rule open_field(id) do
     ets_operation(id: id, func: g)
-    ets_table_path(id: id, source: "param", root: p, path: "")
+    ets_table_path(id: id, root: {:param, p}, path: "")
     param_open(g, p)
   end
 
@@ -513,39 +511,35 @@ defmodule Argus.Rules.Analyses.Races do
   those param_open asks about. A field a caller reads the table from is param_field's
   (clientlib/imports.dl).
   """
-  relation field_param_needed(func: func_id, pos: symbol)
+  relation field_param_needed(func: func_id, pos: number)
 
   rule field_param_needed(g, p) do
     ets_operation(id: id, func: g)
-    ets_table_path(id: id, source: "param", root: p, path: "")
-    ets_table(id, "new", n)
+    ets_table_path(id: id, root: {:param, p}, path: "")
+    ets_table(id, {:new, n})
     sliced_site(n)
   end
 
-  rule field_param_needed(c, to_string(m)) do
-    field_param_needed(g, p)
+  rule field_param_needed(c, m) do
+    field_param_needed(g, n)
     call_arg_forward(caller: c, callee: g, arg_pos: n, forward_pos: m)
-    p = to_string(n)
   end
 
   @doc """
   A caller hands the parameter something no field names, or the parameter has callers
   out of view.
   """
-  relation param_open(func: func_id, pos: symbol), demand: field_param_needed(func, pos)
+  relation param_open(func: func_id, pos: number), demand: field_param_needed(func, pos)
 
-  rule param_open(g, p) do
+  rule param_open(g, n) do
     call_arg(caller: c, callee: g, arg_pos: n)
-    p = to_string(n)
     not call_arg_field(caller: c, callee: g, arg_pos: n)
     not call_arg_forward(caller: c, callee: g, arg_pos: n)
   end
 
-  rule param_open(g, p) do
+  rule param_open(g, n) do
     call_arg_forward(caller: c, callee: g, arg_pos: n, forward_pos: m)
-    p = to_string(n)
-    param_open(c, q)
-    q = to_string(m)
+    param_open(c, m)
   end
 
   rule param_open(g, p) do
@@ -556,55 +550,30 @@ defmodule Argus.Rules.Analyses.Races do
     not field_param_filled(g, p)
   end
 
-  relation field_param_filled(func: func_id, pos: symbol), demand: field_param_needed(func, pos)
+  relation field_param_filled(func: func_id, pos: number), demand: field_param_needed(func, pos)
 
-  rule field_param_filled(g, p) do
-    call_arg(callee: g, arg_pos: n)
-    p = to_string(n)
-  end
-
-  rule field_param_filled(g, p) do
-    call_arg_field(callee: g, arg_pos: n)
-    p = to_string(n)
-  end
-
-  rule field_param_filled(g, p) do
-    call_arg_forward(callee: g, arg_pos: n)
-    p = to_string(n)
-  end
+  rule field_param_filled(g, n), do: call_arg(callee: g, arg_pos: n)
+  rule field_param_filled(g, n), do: call_arg_field(callee: g, arg_pos: n)
+  rule field_param_filled(g, n), do: call_arg_forward(callee: g, arg_pos: n)
 
   @doc "A race table some site makes :public: a sliced table by its site's options."
-  relation race_table_public(kind: symbol, ident: symbol)
+  relation race_table_public(table: table_ident)
 
-  rule race_table_public(k, t), do: table_public(k, t)
+  rule race_table_public(t), do: table_public(t)
 
-  rule race_table_public("new", t) do
-    sliced_table(ident: t, site: n)
-    table_public("new", n)
+  rule race_table_public({:slice, n, s}) do
+    sliced_table(n, s)
+    table_public({:new, n})
   end
 
-  rule rows.check(site: read, func: func, rs: table_kind, r: table, ks: key_kind, k: key) do
+  rule rows.check(site: read, func: func, r: table, k: key) do
     deciding_read(read, func)
-
-    local_table_and_key(
-      operation: read,
-      table_kind: table_kind,
-      table: table,
-      key_kind: key_kind,
-      key: key
-    )
+    local_table_and_key(read, table, key)
   end
 
-  rule rows.act(site: write, func: func, rs: table_kind, r: table, ks: key_kind, k: key) do
+  rule rows.act(site: write, func: func, r: table, k: key) do
     plain_write(write, func)
-
-    local_table_and_key(
-      operation: write,
-      table_kind: table_kind,
-      table: table,
-      key_kind: key_kind,
-      key: key
-    )
+    local_table_and_key(write, table, key)
   end
 
   @doc """
@@ -628,46 +597,33 @@ defmodule Argus.Rules.Analyses.Races do
   An operation's table and key, the table in its own function's terms
   (ets_table_ident) or as clientlib/tables.dl knows it (ets_table).
   """
-  relation local_table_and_key(
-             operation: instr_id,
-             table_kind: symbol,
-             table: symbol,
-             key_kind: symbol,
-             key: symbol
-           )
+  relation local_table_and_key(operation: instr_id, table: ident, key: ident)
+  relation table_and_key(operation: instr_id, table: table_ident, key: ident)
 
-  relation table_and_key(
-             operation: instr_id,
-             table_kind: symbol,
-             table: symbol,
-             key_kind: symbol,
-             key: symbol
-           )
-
-  rule local_table_and_key(operation: op, table_kind: ts, table: t, key_kind: ks, key: k) do
-    ets_table_ident(op, ts, t)
-    operation_key(op, ks, k)
+  rule local_table_and_key(op, r, k) do
+    ets_table_ident(op, r)
+    operation_key(op, k)
   end
 
-  rule table_and_key(operation: op, table_kind: tk, table: t, key_kind: ks, key: k) do
-    ets_table(op, tk, t)
-    operation_key(op, ks, k)
+  rule table_and_key(op, t, k) do
+    ets_table(op, t)
+    operation_key(op, k)
   end
 
   @doc """
   Use the inserted object's first element as key unless a known custom keypos selects
   element N - 1, supplied by ets_value.
   """
-  relation operation_key(operation: instr_id, key_kind: symbol, key: symbol)
+  relation operation_key(operation: instr_id, key: ident)
 
-  rule operation_key(op, ks, k) do
-    ets_key(op, ks, k)
+  rule operation_key(op, k) do
+    ets_key(op, k)
     not keyed_past_zero(operation: op)
   end
 
-  rule operation_key(op, ks, k) do
+  rule operation_key(op, k) do
     keyed_past_zero(op, v)
-    ets_value(id: op, pos: pos, source: ks, value: k)
+    ets_value(id: op, pos: pos, value: k)
     to_string(pos + 1) == v
   end
 
@@ -676,8 +632,8 @@ defmodule Argus.Rules.Analyses.Races do
   rule keyed_past_zero(op, v) do
     ets_operation(id: op, operation: o, kind: "write")
     ets_insert_operation(o)
-    ets_table(op, tk, t)
-    site_table(n, tk, t)
+    ets_table(op, t)
+    site_table(n, t)
     ets_option(n, "keypos", v)
     v != "1"
   end
@@ -694,14 +650,14 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule ets_accessor(g, w, "param") do
     lone_ets_operation(g, w)
-    operation_key(operation: w, key_kind: ks)
-    ks != "literal"
-    ks != "dynamic"
+    operation_key(w, k)
+    k != {:literal, _}
+    k != {:dynamic}
   end
 
   rule ets_accessor(g, w, "fixed") do
     lone_ets_operation(g, w)
-    operation_key(operation: w, key_kind: "literal")
+    operation_key(w, {:literal, _})
   end
 
   relation lone_ets_operation(func: func_id, operation: instr_id)
@@ -754,43 +710,44 @@ defmodule Argus.Rules.Analyses.Races do
   rule reported_at(f, op, op), tier: 1, do: rows.meets(f: f, a: op)
 
   @doc """
-  The read controls or supplies the write on one row in `func`. Use shared `EtsTable`
+  The read controls or supplies the write on one row in `func`. Use the shared table
   identity or the table supplied through func's parameter. Exclude dictionary fallback
   tables when func has already set the dictionary key (`skips_default`).
   """
   relation decides_write(func: func_id, read: instr_id, write: instr_id, row: EtsRow)
 
-  rule decides_write(func: f, read: r, write: w, row: {table, ks, k}) do
-    rows.meets(f: f, c: r, a: w, rs: ts, r: t, ks: ks, k: k)
-    table_in(func: f, source: ts, ident: t, table: table)
+  rule decides_write(func: f, read: r, write: w, row: {table, k}) do
+    rows.meets(f: f, c: r, a: w, r: resource, k: k)
+    table_in(f, resource, table)
     not skips_default(f, r, table)
     not skips_default(f, w, table)
   end
 
   @doc "The table a pair meets on in `func`, from how func's terms name it."
-  relation table_in(func: func_id, source: symbol, ident: symbol, table: EtsTable)
+  relation table_in(func: func_id, resource: ident, table: table_ident)
 
-  rule table_in(func: f, source: ts, ident: t, table: {k, t}) do
-    rows.meets(f: f, rs: ts, r: t)
-    table_source(k, ts)
+  rule table_in(f, resource, table) do
+    rows.meets(f: f, r: resource)
+    table_resource(table, resource)
   end
 
-  rule table_in(func: f, source: "param", ident: p, table: {k, t}) do
-    rows.meets(f: f, rs: "param", r: p)
-    param_table(func: f, pos: p, kind: k, ident: t)
-    not sliced_kind(k, t)
+  rule table_in(f, {:param, p}, table) do
+    rows.meets(f: f, r: {:param, p})
+    param_table(f, p, table)
+    not sliced_whole(table)
   end
 
   # A sliced site's table handed in as a parameter: any of its fields' tables.
-  rule table_in(func: f, source: "param", ident: p, table: {"new", t}) do
-    rows.meets(f: f, rs: "param", r: p)
-    param_table(func: f, pos: p, kind: "new", ident: n)
-    sliced_table(ident: t, site: n)
+  rule table_in(f, {:param, p}, {:slice, n, s}) do
+    rows.meets(f: f, r: {:param, p})
+    param_table(f, p, {:new, n})
+    sliced_table(n, s)
   end
 
-  relation sliced_kind(kind: symbol, ident: instr_id)
+  @doc "A sliced site's table as points-to knows it: the one site, whatever the field."
+  relation sliced_whole(table: table_ident)
 
-  rule sliced_kind("new", n), do: sliced_site(n)
+  rule sliced_whole({:new, n}), do: sliced_site(n)
 
   @doc """
   The same pairs, by the table and the key alone: what the rivals and
@@ -800,13 +757,12 @@ defmodule Argus.Rules.Analyses.Races do
              func: func_id,
              read: instr_id,
              write: instr_id,
-             table: EtsTable,
-             key: symbol
+             table: table_ident,
+             key: ident
            )
 
   rule reads_then_writes(func: f, read: r, write: w, table: table, key: k) do
-    decides_write(func: f, read: r, write: w, row: row)
-    row = {table, _, k}
+    decides_write(func: f, read: r, write: w, row: {table, k})
   end
 
   # Externally supplied tables
@@ -818,6 +774,9 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule runs.seed(f), do: reads_then_writes(func: f)
 
+  rule shown_key(k), do: decides_write(row: {_, k})
+  rule shown_key(k), do: broad_delete(key: k)
+
   @doc """
   Rival writes
 
@@ -827,12 +786,12 @@ defmodule Argus.Rules.Analyses.Races do
   are excluded. A rival alone is insufficient; the next section requires a harm
   witness.
   """
-  relation rival_table(table: EtsTable), inline: true
+  relation rival_table(table: table_ident), inline: true
 
   rule rival_table(table), do: contended(table: table)
 
   @doc "The tables a pair, or a delete by key after a read or a kill (below), is on in `func`."
-  relation contended(func: func_id, table: EtsTable), inline: true
+  relation contended(func: func_id, table: table_ident), inline: true
 
   rule contended(f, table), do: reads_then_writes(func: f, table: table)
   rule contended(f, table), do: broad_delete(func: f, table: table)
@@ -840,15 +799,15 @@ defmodule Argus.Rules.Analyses.Races do
   rule runs.seed(f), do: contended(func: f)
 
   @doc "The tables a write or a counter bump may touch (clientlib/tables.dl)."
-  relation ets_operation_table(id: instr_id, table: EtsTable)
+  relation ets_operation_table(id: instr_id, table: table_ident)
 
-  rule ets_operation_table(id, {k, t}) do
-    race_table(id, k, t)
+  rule ets_operation_table(id, t) do
+    race_table(id, t)
     ets_operation(id: id)
   end
 
   @doc "A write of a table some pair touches, in the function holding it."
-  relation table_write(write: instr_id, func: func_id, table: EtsTable)
+  relation table_write(write: instr_id, func: func_id, table: table_ident)
 
   rule table_write(w, g, table) do
     ets_operation(id: w, func: g, operation: op, kind: "write")
@@ -866,109 +825,102 @@ defmodule Argus.Rules.Analyses.Races do
     op != "give_away"
   end
 
-  @doc """
-  The write's locally constructed key. A "minted" key is freshly generated and cannot
-  equal another independently generated key.
-  """
-  relation write_key(write: instr_id, key_kind: symbol, key: symbol)
+  # The row a rival write is of, as the function that may make it names it: by the key's
+  # identity; freshly minted at the write, which no independently generated key equals; or
+  # as a tuple or an element of a parameter a caller of the write's function builds and
+  # hands in, which the facts do not name further.
+  type rival_key ::
+         keyed(key: ident) | minted(write: instr_id) | caller_tuple() | caller_element()
 
-  rule write_key(w, "minted", w) do
+  @doc "The write's locally constructed key."
+  relation write_key(write: instr_id, key: rival_key)
+
+  rule write_key(w, {:minted, w}) do
     table_write(write: w)
     minted_key(w)
   end
 
-  rule write_key(w, ks, k) do
+  rule write_key(w, {:keyed, k}) do
     table_write(write: w)
-    operation_key(w, ks, k)
+    operation_key(w, k)
     not minted_key(w)
   end
 
   # A write with no key the extractor names (select_delete, delete_all_
   # objects, deleting the table) touches any row.
-  rule write_key(w, "any", "") do
+  rule write_key(w, {:keyed, {:any}}) do
     table_write(write: w)
     not operation_key(operation: w)
   end
 
   @doc """
-  rival_write(w, h, table, ks, k): calling `h` may make write `w` of
-  `table`, at the row h names (ks, k).
+  rival_write(w, h, table, key): calling `h` may make write `w` of
+  `table`, at the row h names `key`.
   """
-  relation rival_write(
-             write: instr_id,
-             func: func_id,
-             table: EtsTable,
-             key_kind: symbol,
-             key: symbol
-           )
+  relation rival_write(write: instr_id, func: func_id, table: table_ident, key: rival_key)
 
-  rule rival_write(write: w, func: g, table: table, key_kind: ks, key: k) do
+  rule rival_write(write: w, func: g, table: table, key: key) do
     table_write(w, g, table)
-    write_key(w, ks, k)
-    ks != "param"
+    write_key(w, key)
+    key != {:keyed, {:param, _}}
   end
 
   @doc "A parameter key, carried up to every caller that fills it."
-  relation param_write(write: instr_id, func: func_id, table: EtsTable, pos: symbol)
+  relation param_write(write: instr_id, func: func_id, table: table_ident, pos: number)
 
   rule param_write(write: w, func: g, table: table, pos: q) do
     table_write(w, g, table)
-    write_key(w, "param", q)
+    write_key(w, {:keyed, {:param, q}})
   end
 
-  rule param_write(write: w, func: h, table: table, pos: to_string(p)) do
-    param_write(write: w, func: g, table: table, pos: q)
+  rule param_write(write: w, func: h, table: table, pos: p) do
+    param_write(write: w, func: g, table: table, pos: n)
     call_arg_forward(caller: h, callee: g, arg_pos: n, forward_pos: p)
-    q = to_string(n)
   end
 
-  rule rival_write(write: w, func: h, table: table, key_kind: "literal", key: v) do
-    param_write(write: w, func: g, table: table, pos: q)
+  rule rival_write(write: w, func: h, table: table, key: {:keyed, {:literal, v}}) do
+    param_write(write: w, func: g, table: table, pos: n)
     call_arg(caller: h, callee: g, arg_pos: n, value: v)
     v != "dynamic"
-    q = to_string(n)
   end
 
   # A tuple the caller builds: `add({tab, :where_to_write}, v)`.
-  rule rival_write(write: w, func: h, table: table, key_kind: "tuple", key: "") do
-    param_write(write: w, func: g, table: table, pos: q)
+  rule rival_write(write: w, func: h, table: table, key: {:caller_tuple}) do
+    param_write(write: w, func: g, table: table, pos: n)
     call_arg_tuple(caller: h, callee: g, arg_pos: n)
-    q = to_string(n)
   end
 
   # Anything else a caller computes is a key the facts cannot name.
-  rule rival_write(write: w, func: h, table: table, key_kind: "dynamic", key: "") do
-    param_write(write: w, func: g, table: table, pos: q)
+  rule rival_write(write: w, func: h, table: table, key: {:keyed, {:dynamic}}) do
+    param_write(write: w, func: g, table: table, pos: n)
     call_arg(caller: h, callee: g, arg_pos: n, value: "dynamic")
-    q = to_string(n)
   end
 
-  rule rival_write(write: w, func: h, table: table, key_kind: "element", key: "") do
-    param_write(write: w, func: g, table: table, pos: q)
+  rule rival_write(write: w, func: h, table: table, key: {:caller_element}) do
+    param_write(write: w, func: g, table: table, pos: n)
     call_arg_element(caller: h, callee: g, arg_pos: n)
-    q = to_string(n)
   end
 
   # External callers may supply any key. The same applies to parameters with no visible
   # caller, including passed closures and dynamically applied functions.
-  rule rival_write(write: w, func: g, table: table, key_kind: "param", key: q) do
+  rule rival_write(write: w, func: g, table: table, key: {:keyed, {:param, q}}) do
     param_write(write: w, func: g, table: table, pos: q)
     runs.outside_caller(g)
   end
 
-  rule rival_write(write: w, func: g, table: table, key_kind: "param", key: q) do
+  rule rival_write(write: w, func: g, table: table, key: {:keyed, {:param, q}}) do
     param_write(write: w, func: g, table: table, pos: q)
     not param_filled(g, q)
   end
 
-  relation param_filled(func: func_id, pos: symbol)
+  relation param_filled(func: func_id, pos: number)
 
-  rule param_filled(g, to_string(n)) do
+  rule param_filled(g, n) do
     param_write(func: g)
     call_arg(callee: g, arg_pos: n)
   end
 
-  rule param_filled(g, to_string(n)) do
+  rule param_filled(g, n) do
     param_write(func: g)
     call_arg_forward(callee: g, arg_pos: n)
   end
@@ -978,47 +930,53 @@ defmodule Argus.Rules.Analyses.Races do
   self() rows, and minted keys. Literal keys are also assumed distinct from computed
   keys; collisions where computation reproduces a literal are a known blind spot.
   """
-  relation keys_apart(ks: symbol, k: symbol, ks2: symbol, k2: symbol), demand: key_asked(ks, k)
+  relation keys_apart(key: ident, rival: rival_key), demand: key_asked(key)
 
-  rule keys_apart(ks: ks, k: k, ks2: "literal", k2: k2) do
-    ks = "literal"
-    rival_write(key_kind: "literal", key: k2)
+  rule keys_apart(key, {:keyed, {:literal, k2}}) do
+    key = {:literal, k}
+    rival_write(key: {:keyed, {:literal, k2}})
     k != k2
   end
 
-  rule keys_apart(ks: "literal", k: k, ks2: "tuple", k2: k2) do
+  # A literal that is no tuple, and a tuple: one a write spells, or one its caller builds.
+  rule keys_apart(key, rival) do
+    key = {:literal, k}
     not match("[{].*", k)
-    rival_write(key_kind: "tuple", key: k2)
+    rival_write(key: rival)
+    (rival = {:keyed, {:tuple, _}}) or (rival = {:caller_tuple})
   end
 
-  rule keys_apart(ks: "tuple", k: k, ks2: "literal", k2: k2) do
-    rival_write(key_kind: "literal", key: k2)
+  rule keys_apart(key, {:keyed, {:literal, k2}}) do
+    key = {:tuple, _}
+    rival_write(key: {:keyed, {:literal, k2}})
     not match("[{].*", k2)
   end
 
-  rule keys_apart(ks: "literal", k: k, ks2: "self", k2: k2) do
-    rival_write(key_kind: "self", key: k2)
+  rule keys_apart(key, {:keyed, {:self}}) do
+    key = {:literal, _}
+    rival_write(key: {:keyed, {:self}})
   end
 
-  rule keys_apart(ks: "self", k: k, ks2: ks2, k2: k2) do
-    rival_write(key_kind: ks2, key: k2)
-    (ks2 = "literal") or (ks2 = "self")
+  rule keys_apart(key, rival) do
+    key = {:self}
+    rival_write(key: rival)
+    (rival = {:keyed, {:literal, _}}) or (rival = {:keyed, {:self}})
   end
 
-  rule keys_apart(ks: ks, k: k, ks2: "minted", k2: k2) do
-    rival_write(key_kind: "minted", key: k2)
+  rule keys_apart(key, {:minted, w}) do
+    rival_write(key: {:minted, w})
   end
 
-  rule keys_apart(ks: ks, k: k, ks2: "literal", k2: k2) do
-    ks != "literal"
-    ks != "any"
-    ks != "tuple"
-    rival_write(key_kind: "literal", key: k2)
+  rule keys_apart(key, {:keyed, {:literal, k2}}) do
+    key != {:literal, _}
+    key != {:any}
+    key != {:tuple, _}
+    rival_write(key: {:keyed, {:literal, k2}})
   end
 
-  rule keys_apart(ks: "literal", k: k, ks2: ks2, k2: k2) do
-    rival_write(key_kind: ks2, key: k2)
-    computed_in_view(ks2)
+  rule keys_apart(key, rival) do
+    key = {:literal, _}
+    computed_in_view(rival)
   end
 
   # Two tuple keys of different arity, or with different literals at one position, are
@@ -1027,8 +985,9 @@ defmodule Argus.Rules.Analyses.Races do
   # computed key. A parameter element may be any value, so it is apart from nothing;
   # elements compare by position and literal alone, which mean the same in every
   # function.
-  rule keys_apart(ks: "tuple", k: k, ks2: "tuple", k2: k2) do
-    rival_write(key_kind: "tuple", key: k2)
+  rule keys_apart(key, {:keyed, {:tuple, k2}}) do
+    key = {:tuple, k}
+    rival_write(key: {:keyed, {:tuple, k2}})
     tuple_elements_apart(k, k2)
   end
 
@@ -1048,31 +1007,31 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule tuple_elements_apart(k, k2) do
     tuple_key_pair(k, k2)
-    tuple_key_element(key: k, pos: p, source: "literal", value: v)
-    tuple_key_element(key: k2, pos: p, source: "literal", value: v2)
+    tuple_key_element(key: k, pos: p, element: {:literal, v})
+    tuple_key_element(key: k2, pos: p, element: {:literal, v2})
     v != v2
   end
 
   rule tuple_elements_apart(k, k2) do
     tuple_key_pair(k, k2)
-    tuple_key_element(key: k, pos: p, source: "literal")
-    tuple_key_element(key: k2, pos: p, source: s2)
-    computed_element(s2)
+    tuple_key_element(key: k, pos: p, element: {:literal, _})
+    tuple_key_element(key: k2, pos: p, element: e2)
+    computed_element(e2)
   end
 
   rule tuple_elements_apart(k, k2) do
     tuple_key_pair(k, k2)
-    tuple_key_element(key: k, pos: p, source: s)
-    computed_element(s)
-    tuple_key_element(key: k2, pos: p, source: "literal")
+    tuple_key_element(key: k, pos: p, element: e)
+    computed_element(e)
+    tuple_key_element(key: k2, pos: p, element: {:literal, _})
   end
 
   @doc "A pair's tuple key and a rival's, both with known elements."
   relation tuple_key_pair(k: symbol, k2: symbol)
 
   rule tuple_key_pair(k, k2) do
-    key_asked("tuple", k)
-    rival_write(key_kind: "tuple", key: k2)
+    key_asked({:tuple, k})
+    rival_write(key: {:keyed, {:tuple, k2}})
     tuple_key_position(key: k)
     tuple_key_position(key: k2)
   end
@@ -1081,11 +1040,11 @@ defmodule Argus.Rules.Analyses.Races do
   A tuple key's elements, by the key's spelling: one spelling, one shape. A spelling a
   match pattern also has is left out, since there `:_` is a wildcard and not a literal.
   """
-  relation tuple_key_element(key: symbol, pos: number, source: symbol, value: symbol)
+  relation tuple_key_element(key: symbol, pos: number, element: ident)
 
-  rule tuple_key_element(key: k, pos: p, source: s, value: v) do
-    ets_key(op, "tuple", k)
-    ets_key_element(id: op, pos: p, source: s, value: v)
+  rule tuple_key_element(key: k, pos: p, element: e) do
+    ets_key(op, {:tuple, k})
+    ets_key_element(id: op, pos: p, element: e)
     not pattern_tuple_key(k)
   end
 
@@ -1096,12 +1055,12 @@ defmodule Argus.Rules.Analyses.Races do
   relation pattern_tuple_key(key: symbol)
 
   rule pattern_tuple_key(k) do
-    ets_key(op, "tuple", k)
+    ets_key(op, {:tuple, k})
     ets_operation(id: op, operation: "match")
   end
 
   rule pattern_tuple_key(k) do
-    ets_key(op, "tuple", k)
+    ets_key(op, {:tuple, k})
     ets_operation(id: op, operation: "match_object")
   end
 
@@ -1109,26 +1068,25 @@ defmodule Argus.Rules.Analyses.Races do
   Elements a function computes, as computed_in_view's keys are computed, and the
   calling process, which no literal is.
   """
-  relation computed_element(source: symbol)
+  relation computed_element(element: ident)
 
-  facts computed_element: [{"local"}, {"field"}, {"self"}]
-
-  rule computed_element(s) do
-    tuple_key_element(source: s)
-    match("element [0-9]+", s)
+  rule computed_element(e) do
+    tuple_key_element(element: e)
+    (e = {:local, _}) or (e = {:field, _}) or (e = {:self}) or (e = {:element, _, _})
   end
 
   @doc """
   Computed keys include local/dynamic values, map fields, and parameter elements.
   External or unfilled parameters may name any key.
   """
-  relation computed_in_view(key_kind: symbol)
+  relation computed_in_view(rival: rival_key)
 
-  facts computed_in_view: [{"dynamic"}, {"local"}, {"field"}, {"element"}]
+  rule computed_in_view(rival) do
+    rival_write(key: rival)
 
-  rule computed_in_view(ks) do
-    rival_write(key_kind: ks)
-    match("element [0-9]+", ks)
+    (rival = {:keyed, {:dynamic}}) or (rival = {:keyed, {:local, _}}) or
+      (rival = {:keyed, {:field, _}}) or (rival = {:keyed, {:element, _, _}}) or
+      (rival = {:caller_element})
   end
 
   @doc """
@@ -1136,29 +1094,22 @@ defmodule Argus.Rules.Analyses.Races do
   table it is on.
   The keys keys_apart is asked about: a pair's, and a broad delete's.
   """
-  relation key_asked(key_kind: symbol, key: symbol), inline: true
+  relation key_asked(key: ident), inline: true
 
-  rule key_asked(ks, k), do: pair_key(key_kind: ks, key: k)
-  rule key_asked(ks, k), do: broad_delete(key_kind: ks, key: k)
+  rule key_asked(k), do: pair_key(key: k)
+  rule key_asked(k), do: broad_delete(key: k)
 
-  relation pair_key(func: func_id, table: EtsTable, key_kind: symbol, key: symbol)
+  relation pair_key(func: func_id, table: table_ident, key: ident)
 
-  rule pair_key(func: f, table: table, key_kind: ks, key: k) do
-    decides_write(func: f, row: row)
-    row = {table, ks, k}
+  rule pair_key(func: f, table: table, key: k) do
+    decides_write(func: f, row: {table, k})
   end
 
-  relation pair_key_of(
-             func: func_id,
-             read: instr_id,
-             write: instr_id,
-             key_kind: symbol,
-             key: symbol
-           )
+  relation pair_key_of(func: func_id, read: instr_id, write: instr_id, key: ident)
 
-  rule pair_key_of(func: f, read: r, write: w, key_kind: ks, key: k) do
+  rule pair_key_of(func: f, read: r, write: w, key: k) do
     reads_then_writes(func: f, read: r, write: w)
-    rows.meets(f: f, c: r, a: w, ks: ks, k: k)
+    rows.meets(f: f, c: r, a: w, k: k)
   end
 
   rule runs.seed(h), do: rival_write(func: h)
@@ -1240,17 +1191,17 @@ defmodule Argus.Rules.Analyses.Races do
   rule rival(func: f, read: r, write: w, rival_write: w, rival_func: f) do
     reads_then_writes(func: f, read: r, write: w)
     not runs.single_process(f)
-    pair_key_of(func: f, read: r, write: w, key_kind: ks)
-    ks != "self"
+    pair_key_of(func: f, read: r, write: w, key: k)
+    k != {:self}
     not held_row(w)
   end
 
   rule rival(func: f, read: r, write: w, rival_write: w2, rival_func: h) do
     reads_then_writes(func: f, read: r, write: w, table: table)
-    pair_key_of(func: f, read: r, write: w, key_kind: ks, key: k)
-    rival_write(write: w2, func: h, table: table, key_kind: ks2, key: k2)
+    pair_key_of(func: f, read: r, write: w, key: k)
+    rival_write(write: w2, func: h, table: table, key: k2)
     w2 != w
-    not keys_apart(ks: ks, k: k, ks2: ks2, k2: k2)
+    not keys_apart(k, k2)
     concurrent(f, h, w2)
   end
 
@@ -1261,21 +1212,21 @@ defmodule Argus.Rules.Analyses.Races do
   rule rival(func: f, read: r, write: w, rival_write: w, rival_func: h) do
     reads_then_writes(func: f, read: r, write: w, table: table)
     runs.single_process(f)
-    pair_key_of(func: f, read: r, write: w, key_kind: ks, key: k)
-    rival_write(write: w, func: h, table: table, key_kind: ks2, key: k2)
+    pair_key_of(func: f, read: r, write: w, key: k)
+    rival_write(write: w, func: h, table: table, key: k2)
     h != f
-    not keys_apart(ks: ks, k: k, ks2: ks2, k2: k2)
+    not keys_apart(k, k2)
     concurrent(f, h, w)
   end
 
   rule rival(func: f, read: r, write: w, rival_write: w, rival_func: h) do
     reads_then_writes(func: f, read: r, write: w, table: table)
     not runs.single_process(f)
-    pair_key_of(func: f, read: r, write: w, key_kind: ks, key: k)
-    rival_write(write: w, func: h, table: table, key_kind: ks2, key: k2)
+    pair_key_of(func: f, read: r, write: w, key: k)
+    rival_write(write: w, func: h, table: table, key: k2)
     not writer_walk.reaches(f, h)
     not writer_walk.reaches(h, f)
-    not keys_apart(ks: ks, k: k, ks2: ks2, k2: k2)
+    not keys_apart(k, k2)
     concurrent(f, h, w)
   end
 
@@ -1401,7 +1352,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule stores_counters(w) do
     ets_operation(id: w, operation: op, kind: "write")
     ets_insert_operation(op)
-    ets_value(id: w, source: "local", value: made)
+    ets_value(id: w, value: {:local, made})
     remote_call(id: made, mod: m, func: "new", arity: 2)
     (m = ":atomics") or (m = ":counters")
   end
@@ -1749,7 +1700,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule decision_reach.root(h, h), do: decision_hands(helper: h)
 
   @doc "changes_table(func, table): func writes the ETS table `table`."
-  relation changes_table(func: func_id, table: EtsTable)
+  relation changes_table(func: func_id, table: table_ident)
 
   rule changes_table(k, table) do
     ets_operation(id: s, func: k, kind: "write")
@@ -1783,7 +1734,7 @@ defmodule Argus.Rules.Analyses.Races do
   A decision-controlled write to another shared store. Further writes to the pair's own
   table belong to the same race.
   """
-  relation other_state_write(site: instr_id, table: EtsTable)
+  relation other_state_write(site: instr_id, table: table_ident)
 
   rule other_state_write(s, table) do
     rival_table(table)
@@ -2094,7 +2045,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule minted_key(w) do
     makes_row(w)
-    operation_key(w, "local", made)
+    operation_key(w, {:local, made})
     remote_call(id: made, mod: m, func: n, arity: a)
     minting_call(m, n, a)
   end
@@ -2103,16 +2054,16 @@ defmodule Argus.Rules.Analyses.Races do
   The table's row-creating writes all use freshly minted keys. Require at least one
   such write and no other key source.
   """
-  relation mints_rows(kind: symbol, table: symbol)
-  relation names_rows(kind: symbol, table: symbol)
+  relation mints_rows(table: table_ident)
+  relation names_rows(table: table_ident)
 
-  rule mints_rows(k, t) do
-    race_table(w, k, t)
+  rule mints_rows(t) do
+    race_table(w, t)
     minted_key(w)
   end
 
-  rule names_rows(k, t) do
-    race_table(w, k, t)
+  rule names_rows(t) do
+    race_table(w, t)
     makes_row(w)
     not minted_key(w)
   end
@@ -2121,11 +2072,11 @@ defmodule Argus.Rules.Analyses.Races do
   Every row uses a minted key, so only its creator can name it. Holding the table alone
   does not establish access to a specific row.
   """
-  relation mints_every_row(kind: symbol, table: symbol)
+  relation mints_every_row(table: table_ident)
 
-  rule mints_every_row(k, t) do
-    mints_rows(k, t)
-    not names_rows(k, t)
+  rule mints_every_row(t) do
+    mints_rows(t)
+    not names_rows(t)
   end
 
   @doc """
@@ -2136,8 +2087,8 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule on_table_not_all_minted(w) do
     reads_then_writes(write: w)
-    race_table(w, k, t)
-    not mints_every_row(k, t)
+    race_table(w, t)
+    not mints_every_row(t)
   end
 
   relation held_row(write: instr_id)
@@ -2159,18 +2110,15 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation on_public_table(row: EtsRow)
 
-  rule on_public_table({{tk, t}, ks, k}) do
+  rule on_public_table(row) do
     decides_write(row: row)
-    row = {table_id, ks, k}
-    table_id = {tk, t}
-    race_table_public(tk, t)
+    row = {table, _}
+    race_table_public(table)
   end
 
-  rule on_public_table({{"handed_in", t}, ks, k}) do
+  rule on_public_table(row) do
     decides_write(row: row)
-    row = {table_id, ks, k}
-    table_id = {table_kind, t}
-    table_kind = "handed_in"
+    row = {{:handed_in, _, _}, _}
   end
 
   @doc """
@@ -2219,7 +2167,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation ets_race(
              mod: module_name,
              func: func_id,
-             name: symbol,
+             name: table_shown,
              key: symbol,
              read: instr_id,
              write: instr_id,
@@ -2236,7 +2184,8 @@ defmodule Argus.Rules.Analyses.Races do
          kind: harm
        ) do
     read_then_write_race(func: func, read: read, write: write, row: row, harm: harm)
-    row = {table, _, key}
+    row = {table, k}
+    key_text(k, key)
     table_shown_as(func, table, name)
     reported_at(func, read, read_at)
     reported_at(func, write, write_at)
@@ -2247,40 +2196,29 @@ defmodule Argus.Rules.Analyses.Races do
   Display tables by registered name, allocation name, field-site names, or the
   receiving zero-based parameter for externally supplied tables.
   """
-  relation table_shown_as(func: func_id, table: EtsTable, name: symbol)
+  relation table_shown_as(func: func_id, table: table_ident, name: table_shown)
 
-  rule table_shown_as(f, {"named", t}, t) do
-    decides_write(func: f, row: row)
-    row = {table_id, _, _}
-    table_id = {table_kind, t}
-    table_kind = "named"
+  rule table_shown_as(f, {:named, t}, {:by_name, t}) do
+    decides_write(func: f, row: {{:named, t}, _})
   end
 
-  rule table_shown_as(f, {tk, t}, name) do
-    decides_write(func: f, row: row)
-    row = {table_id, _, _}
-    table_id = {tk, t}
-    tk != "named"
-    tk != "handed_in"
-    table_made_at(tk, t, n)
+  # A table known by where it is made or kept, by the name its site gives it.
+  rule table_shown_as(f, table, {:by_name, name}) do
+    decides_write(func: f, row: {table, _})
+    (table = {:new, _}) or (table = {:field, _, _})
+    table_made_at(table, n)
     ets_new(id: n, name: name)
   end
 
   # A sliced site's table, by the field it is kept under.
-  rule table_shown_as(f, {"new", t}, "field " <> s) do
-    decides_write(func: f, row: row)
-    row = {table_id, _, _}
-    table_id = {tk, t}
-    tk = "new"
-    sliced_table(ident: t, field: s)
+  rule table_shown_as(f, {:slice, n, s}, {:under_field, s}) do
+    decides_write(func: f, row: {{:slice, n, s}, _})
   end
 
-  rule table_shown_as(f, {"handed_in", t}, "param " <> p) do
-    decides_write(func: f, row: row)
-    row = {table_id, _, _}
-    table_id = {table_kind, t}
-    table_kind = "handed_in"
-    param_table(func: f, pos: p, kind: "handed_in", ident: t)
+  rule table_shown_as(f, table, {:in_param, p}) do
+    decides_write(func: f, row: {table, _})
+    table = {:handed_in, _, _}
+    param_table(f, p, table)
   end
 
   @doc """
@@ -2332,7 +2270,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation ets_check_then_act(
              mod: module_name,
              func: func_id,
-             name: symbol,
+             name: table_shown,
              key: symbol,
              read: instr_id,
              write: instr_id,
@@ -2449,45 +2387,28 @@ defmodule Argus.Rules.Analyses.Races do
              func: func_id,
              before: instr_id,
              delete: instr_id,
-             table: EtsTable,
-             key_kind: symbol,
-             key: symbol,
+             table: table_ident,
+             key: ident,
              kind: symbol
            )
 
-  rule broad_delete(
-         func: f,
-         before: r,
-         delete: d,
-         table: table,
-         key_kind: ks,
-         key: k,
-         kind: "after_read"
-       ) do
+  rule broad_delete(func: f, before: r, delete: d, table: table, key: k, kind: "after_read") do
     key_delete(d, f)
     ets_operation(id: r, func: f, operation: op, kind: "read")
     row_read_operation(op)
     delete_order.runs_after(r, d)
-    operation_key(r, ks, k)
-    ks != "dynamic"
-    operation_key(d, ks, k)
+    operation_key(r, k)
+    k != {:dynamic}
+    operation_key(d, k)
     ets_operation_table(r, table)
     ets_operation_table(d, table)
   end
 
-  rule broad_delete(
-         func: f,
-         before: e,
-         delete: d,
-         table: table,
-         key_kind: ks,
-         key: k,
-         kind: "after_kill"
-       ) do
+  rule broad_delete(func: f, before: e, delete: d, table: table, key: k, kind: "after_kill") do
     kills(e, f)
     key_delete(d, f)
     delete_order.runs_after(e, d)
-    operation_key(d, ks, k)
+    operation_key(d, k)
     ets_operation_table(d, table)
   end
 
@@ -2497,7 +2418,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule own_row_write(w, op) do
     ets_operation(id: w, operation: op, kind: "write")
     ets_insert_operation(op)
-    ets_value(id: w, source: "self")
+    ets_value(id: w, value: {:self})
   end
 
   @doc "Another process can make its own row under the deleted key, through `rival_func`."
@@ -2510,27 +2431,25 @@ defmodule Argus.Rules.Analyses.Races do
            )
 
   rule takes_own_row(func: f, before: b, delete: d, rival_write: w2, rival_func: h) do
-    broad_delete(func: f, before: b, delete: d, table: table, key_kind: ks, key: k, kind: kind)
-    rival_write(write: w2, func: h, table: table, key_kind: ks2, key: k2)
+    broad_delete(func: f, before: b, delete: d, table: table, key: k, kind: kind)
+    rival_write(write: w2, func: h, table: table, key: k2)
     own_row_write(w2, op)
     (kind = "after_kill") or (op = "insert")
-    not keys_apart(ks: ks, k: k, ks2: ks2, k2: k2)
+    not keys_apart(k, k2)
     concurrent(f, h, w2)
   end
 
   @doc "A table another process can write: public, or handed in by the program's users."
-  relation writable_elsewhere(table: EtsTable)
+  relation writable_elsewhere(table: table_ident)
 
   rule writable_elsewhere(table) do
     contended(table: table)
-    table = {tk, t}
-    race_table_public(tk, t)
+    race_table_public(table)
   end
 
   rule writable_elsewhere(table) do
     contended(table: table)
-    table = {tk, _}
-    tk = "handed_in"
+    table = {:handed_in, _, _}
   end
 
   @doc """
@@ -2559,7 +2478,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation ets_broad_delete(
              mod: module_name,
              func: func_id,
-             name: symbol,
+             name: table_shown,
              key: symbol,
              before: instr_id,
              delete: instr_id,
@@ -2568,41 +2487,34 @@ defmodule Argus.Rules.Analyses.Races do
 
   output ets_broad_delete
 
-  rule ets_broad_delete(mod: mod, func: f, name: name, key: k, before: b, delete: d, kind: kind) do
+  rule ets_broad_delete(mod: mod, func: f, name: name, key: key, before: b, delete: d, kind: kind) do
     broad_deletes.reported(func: f, read: b, write: d, kind: kind)
     broad_delete(func: f, before: b, delete: d, table: table, key: k, kind: kind)
+    key_text(k, key)
     writable_elsewhere(table)
     deleted_table_shown_as(table, name)
     in_module(f, mod)
   end
 
-  relation deleted_table_shown_as(table: EtsTable, name: symbol)
+  relation deleted_table_shown_as(table: table_ident, name: table_shown)
 
-  rule deleted_table_shown_as(table, t) do
-    contended(table: table)
-    table = {tk, t}
-    tk = "named"
+  rule deleted_table_shown_as({:named, t}, {:by_name, t}) do
+    contended(table: {:named, t})
   end
 
-  rule deleted_table_shown_as(table, "field " <> s) do
-    contended(table: table)
-    table = {tk, t}
-    tk = "new"
-    sliced_table(ident: t, field: s)
+  rule deleted_table_shown_as({:slice, n, s}, {:under_field, s}) do
+    contended(table: {:slice, n, s})
   end
 
-  rule deleted_table_shown_as(table, name) do
-    contended(table: table)
-    table = {tk, t}
-    tk = "new"
-    table_made_at(tk, t, n)
-    ets_new(id: n, name: name)
+  rule deleted_table_shown_as({:new, n}, {:by_name, name}) do
+    contended(table: {:new, n})
+    table_made_at({:new, n}, made)
+    ets_new(id: made, name: name)
   end
 
-  rule deleted_table_shown_as(table, "an argument") do
+  rule deleted_table_shown_as(table, {:an_argument}) do
     contended(table: table)
-    table = {tk, _}
-    tk = "handed_in"
+    table = {:handed_in, _, _}
   end
 
   relation ets_broad_delete_frame(delete: instr_id, role: symbol, site: instr_id, func: func_id)
@@ -2624,7 +2536,7 @@ defmodule Argus.Rules.Analyses.Races do
   # publishing V; a losing insert_new publication may require cleanup.
   # Resolve writes through same-process helpers and translate parameter keys into caller
   # terms. `ets_effect_order` orders them within one iteration. Join value/key identities
-  # and `EtsTable` identities without requiring a literal V.
+  # and table identities without requiring a literal V.
 
   @doc """
   A writer publishes a value before its keyed row exists, and a concurrent reader can
@@ -2659,8 +2571,8 @@ defmodule Argus.Rules.Analyses.Races do
   relation looks_up_row_of(reader: instr_id, complete: instr_id)
 
   rule looks_up_row_of(r, w2) do
-    readable_elsewhere(w2, bk, b)
-    ets_table(r, bk, b)
+    readable_elsewhere(w2, b)
+    ets_table(r, b)
   end
 
   @doc """
@@ -2670,17 +2582,17 @@ defmodule Argus.Rules.Analyses.Races do
   relation finds_published_value(reader: instr_id, publish: instr_id)
 
   rule finds_published_value(r, w1) do
-    ets_table(w1, ak, a)
-    handed_out_from(ak, a)
-    key_may_come_from(r, ak, a)
+    ets_table(w1, a)
+    handed_out_from(a)
+    key_may_come_from(r, a)
   end
 
   @doc "A table some read hands a value out of (hands_out, below)."
-  relation handed_out_from(kind: symbol, table: symbol)
+  relation handed_out_from(table: table_ident)
 
-  rule handed_out_from(ak, a) do
+  rule handed_out_from(a) do
     ets_operation(id: ra, kind: "read")
-    ets_table(ra, ak, a)
+    ets_table(ra, a)
     hands_out(ra)
   end
 
@@ -2742,55 +2654,48 @@ defmodule Argus.Rules.Analyses.Races do
   The insert's key and the values past it, in `func`'s terms. A literal
   means the same everywhere; a parameter is what the call passes.
   """
-  relation key_in(func: func_id, at: instr_id, w: instr_id, source: symbol, key: symbol)
+  relation key_in(func: func_id, at: instr_id, w: instr_id, key: ident)
 
-  rule key_in(func: f, at: w, w: w, source: s, key: k) do
+  rule key_in(func: f, at: w, w: w, key: k) do
     insert_at(f, w, w)
-    ets_key(w, s, k)
+    ets_key(w, k)
   end
 
-  rule key_in(func: f, at: c, w: w, source: "literal", key: k) do
+  rule key_in(func: f, at: c, w: w, key: {:literal, k}) do
     insert_at(f, c, w)
     c != w
     same_stack_site(c, f, g)
-    key_in(func: g, w: w, source: "literal", key: k)
+    key_in(func: g, w: w, key: {:literal, k})
   end
 
-  rule key_in(func: f, at: c, w: w, source: s, key: k) do
+  rule key_in(func: f, at: c, w: w, key: k) do
     insert_at(f, c, w)
     c != w
     same_stack_site(c, f, g)
-    key_in(func: g, w: w, source: "param", key: p)
-    ets_call_arg(id: c, callee: g, pos: p, source: s, value: k)
+    key_in(func: g, w: w, key: {:param, p})
+    ets_call_arg(id: c, callee: g, pos: p, value: k)
   end
 
-  relation value_in(
-             func: func_id,
-             at: instr_id,
-             w: instr_id,
-             pos: number,
-             source: symbol,
-             value: symbol
-           )
+  relation value_in(func: func_id, at: instr_id, w: instr_id, pos: number, value: ident)
 
-  rule value_in(func: f, at: w, w: w, pos: pos, source: s, value: v) do
+  rule value_in(func: f, at: w, w: w, pos: pos, value: v) do
     insert_at(f, w, w)
-    ets_value(id: w, pos: pos, source: s, value: v)
+    ets_value(id: w, pos: pos, value: v)
   end
 
-  rule value_in(func: f, at: c, w: w, pos: pos, source: "literal", value: v) do
+  rule value_in(func: f, at: c, w: w, pos: pos, value: {:literal, v}) do
     insert_at(f, c, w)
     c != w
     same_stack_site(c, f, g)
-    value_in(func: g, w: w, pos: pos, source: "literal", value: v)
+    value_in(func: g, w: w, pos: pos, value: {:literal, v})
   end
 
-  rule value_in(func: f, at: c, w: w, pos: pos, source: s, value: v) do
+  rule value_in(func: f, at: c, w: w, pos: pos, value: v) do
     insert_at(f, c, w)
     c != w
     same_stack_site(c, f, g)
-    value_in(func: g, w: w, pos: pos, source: "param", value: p)
-    ets_call_arg(id: c, callee: g, pos: p, source: s, value: v)
+    value_in(func: g, w: w, pos: pos, value: {:param, p})
+    ets_call_arg(id: c, callee: g, pos: p, value: v)
   end
 
   @doc """
@@ -2804,9 +2709,9 @@ defmodule Argus.Rules.Analyses.Races do
     insert_at(f, a1, w1)
     insert_at(f, a2, w2)
     w1 != w2
-    value_in(func: f, at: a1, w: w1, source: vs, value: v)
-    vs != "literal"
-    key_in(func: f, at: a2, w: w2, source: vs, key: v)
+    value_in(func: f, at: a1, w: w1, value: v)
+    v != {:literal, _}
+    key_in(func: f, at: a2, w: w2, key: v)
   end
 
   @doc """
@@ -2821,20 +2726,9 @@ defmodule Argus.Rules.Analyses.Races do
     ets_table(id: w1)
     ets_table(id: w2)
     insert_at(f, a1, w1)
-    value_in(func: f, at: a1, w: w1, source: vs, value: v)
-    key_in(func: f, at: a1, w: w1, source: ks)
-    key_in(func: f, w: w2, source: vs, key: v)
-    vs != ks
-  end
-
-  rule publishes_early(f, w1, w2) do
-    publish_candidate(f, w1, w2)
-    ets_table(id: w1)
-    ets_table(id: w2)
-    insert_at(f, a1, w1)
-    value_in(func: f, at: a1, w: w1, source: vs, value: v)
+    value_in(func: f, at: a1, w: w1, value: v)
     key_in(func: f, at: a1, w: w1, key: k)
-    key_in(func: f, w: w2, source: vs, key: v)
+    key_in(func: f, w: w2, key: v)
     v != k
   end
 
@@ -2879,32 +2773,27 @@ defmodule Argus.Rules.Analyses.Races do
   The operation may access a table readable by another process.
   table_readable_elsewhere resolves field tables through their extracted names.
   """
-  relation readable_elsewhere(id: instr_id, kind: symbol, ident: symbol)
+  relation readable_elsewhere(id: instr_id, table: table_ident)
 
-  rule readable_elsewhere(id, k, t) do
-    ets_table(id, k, t)
-    table_readable_elsewhere(k, t)
+  rule readable_elsewhere(id, t) do
+    ets_table(id, t)
+    table_readable_elsewhere(t)
   end
 
   @doc """
   Candidate readers raise on missing rows in a completing table. Exclude literal keys,
   which cannot have been obtained from the published value.
   """
-  relation gap_reader(
-             reader: instr_id,
-             reader_func: func_id,
-             published_kind: symbol,
-             published: symbol
-           )
+  relation gap_reader(reader: instr_id, reader_func: func_id, published: table_ident)
 
-  rule gap_reader(reader: r, reader_func: g, published_kind: ak, published: a) do
+  rule gap_reader(reader: r, reader_func: g, published: a) do
     publishes_early(publish: w1, complete: w2)
-    ets_table(w1, ak, a)
-    handed_out_from(ak, a)
+    ets_table(w1, a)
+    handed_out_from(a)
     fails_if_row_missing(r, g)
     looks_up_row_of(r, w2)
-    ets_key(id: r, source: ks)
-    ks != "literal"
+    ets_key(id: r, key: k)
+    k != {:literal, _}
   end
 
   @doc """
@@ -2917,13 +2806,14 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule key_needed(g, {:param, p}) do
     gap_reader(reader: r, reader_func: g)
-    ets_key(r, "param", p)
+    ets_key(r, {:param, n})
+    p = to_string(n)
   end
 
   rule key_needed(g, s) do
     gap_reader(reader: r, reader_func: g)
-    ets_key(id: r, source: ks)
-    ks != "param"
+    ets_key(id: r, key: k)
+    k != {:param, _}
     site_reads(site: r, func: g, origin: s)
   end
 
@@ -2938,23 +2828,23 @@ defmodule Argus.Rules.Analyses.Races do
     returns_depends(h, s)
   end
 
-  relation from_table(func: func_id, origin: origin, tk: symbol, t: symbol),
+  relation from_table(func: func_id, origin: origin, table: table_ident),
     demand: key_needed(func, origin)
 
-  rule from_table(func: g, origin: {:site, ra}, tk: tk, t: t) do
+  rule from_table(func: g, origin: {:site, ra}, table: t) do
     ets_operation(id: ra, func: g, kind: "read")
-    ets_table(ra, tk, t)
+    ets_table(ra, t)
   end
 
-  rule from_table(func: g, origin: {:call, h}, tk: tk, t: t) do
+  rule from_table(func: g, origin: {:call, h}, table: t) do
     returns_depends(h, s)
-    from_table(func: h, origin: s, tk: tk, t: t)
+    from_table(func: h, origin: s, table: t)
   end
 
-  rule from_table(func: g, origin: {:param, p}, tk: tk, t: t) do
+  rule from_table(func: g, origin: {:param, p}, table: t) do
     call_arg_reads(caller: c, callee: g, arg_pos: n, origin: s)
     p = to_string(n)
-    from_table(func: c, origin: s, tk: tk, t: t)
+    from_table(func: c, origin: s, table: t)
   end
 
   @doc "Sources whose origin the program does not show."
@@ -2998,36 +2888,38 @@ defmodule Argus.Rules.Analyses.Races do
   both mappings share one table, require evidence that the reader extracted V there;
   otherwise it might be reading the already-published row itself.
   """
-  relation key_may_come_from(r: instr_id, tk: symbol, t: symbol)
+  relation key_may_come_from(r: instr_id, table: table_ident)
 
-  rule key_may_come_from(r, tk, t) do
-    gap_reader(reader: r, reader_func: g, published_kind: tk, published: t)
-    ets_key(r, "param", p)
-    from_table(func: g, origin: {:param, p}, tk: tk, t: t)
+  rule key_may_come_from(r, t) do
+    gap_reader(reader: r, reader_func: g, published: t)
+    ets_key(r, {:param, n})
+    p = to_string(n)
+    from_table(func: g, origin: {:param, p}, table: t)
   end
 
-  rule key_may_come_from(r, tk, t) do
-    gap_reader(reader: r, reader_func: g, published_kind: tk, published: t)
-    ets_key(r, "param", p)
+  rule key_may_come_from(r, t) do
+    gap_reader(reader: r, reader_func: g, published: t)
+    ets_key(r, {:param, n})
+    p = to_string(n)
     open_source(g, {:param, p})
-    not ets_table(r, tk, t)
+    not ets_table(r, t)
   end
 
-  rule key_may_come_from(r, tk, t) do
-    gap_reader(reader: r, reader_func: g, published_kind: tk, published: t)
-    ets_key(id: r, source: ks)
-    ks != "param"
+  rule key_may_come_from(r, t) do
+    gap_reader(reader: r, reader_func: g, published: t)
+    ets_key(id: r, key: k)
+    k != {:param, _}
     site_reads(site: r, func: g, origin: s)
-    from_table(func: g, origin: s, tk: tk, t: t)
+    from_table(func: g, origin: s, table: t)
   end
 
-  rule key_may_come_from(r, tk, t) do
-    gap_reader(reader: r, reader_func: g, published_kind: tk, published: t)
-    ets_key(id: r, source: ks)
-    ks != "param"
+  rule key_may_come_from(r, t) do
+    gap_reader(reader: r, reader_func: g, published: t)
+    ets_key(id: r, key: k)
+    k != {:param, _}
     site_reads(site: r, func: g, origin: s)
     open_source(g, s)
-    not ets_table(r, tk, t)
+    not ets_table(r, t)
   end
 
   @doc """
@@ -3067,17 +2959,12 @@ defmodule Argus.Rules.Analyses.Races do
     runs.beside_single_process(f, g)
   end
 
-  @doc """
-  Table identity is its kind plus name, allocation site, or module and field path for
-  "named", "new", or "field", respectively.
-  """
+  @doc "The two tables, each as the `table_ident` its operation is on."
   relation ets_publish_order(
              mod: module_name,
              func: func_id,
-             published_kind: symbol,
-             published_in: symbol,
-             completed_kind: symbol,
-             completed_in: symbol,
+             published_in: table_ident,
+             completed_in: table_ident,
              publish: instr_id,
              complete: instr_id,
              reader: instr_id
@@ -3088,9 +2975,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule ets_publish_order(
          mod: mod,
          func: writer,
-         published_kind: pub_kind,
          published_in: pub_table,
-         completed_kind: row_kind,
          completed_in: row_table,
          publish: publish,
          complete: complete,
@@ -3098,9 +2983,9 @@ defmodule Argus.Rules.Analyses.Races do
        ) do
     publish_order_race(writer: writer, publish: publish, complete: complete, reader: reader)
     in_module(writer, mod)
-    ets_table(publish, pub_kind, pub_table)
-    ets_table(complete, row_kind, row_table)
-    ets_table(reader, row_kind, row_table)
+    ets_table(publish, pub_table)
+    ets_table(complete, row_table)
+    ets_table(reader, row_table)
   end
 
   # Rows removed between check and use
@@ -3114,38 +2999,23 @@ defmodule Argus.Rules.Analyses.Races do
 
   instance missing = CheckThenAct
 
-  # Use table_source identities on both sides. Names, allocation sites and handed-in
-  # tables retain identity across functions; fields retain it within their module.
-  rule missing.check(site: read, func: func, rs: source, r: table, ks: key_kind, k: key) do
+  # Use each table as a resource (`table_resource`) on both sides. Names, allocation
+  # sites and handed-in tables retain identity across functions; fields retain it
+  # within their module.
+  rule missing.check(site: read, func: func, r: resource, k: key) do
     deciding_read(read, func)
-
-    table_and_key(
-      operation: read,
-      table_kind: table_kind,
-      table: table,
-      key_kind: key_kind,
-      key: key
-    )
-
-    table_source(table_kind, source)
+    table_and_key(read, table, key)
+    table_resource(table, resource)
   end
 
-  rule missing.act(site: act, func: func, rs: source, r: table, ks: key_kind, k: key) do
+  rule missing.act(site: act, func: func, r: resource, k: key) do
     raises_if_row_missing(act, func)
-
-    table_and_key(
-      operation: act,
-      table_kind: table_kind,
-      table: table,
-      key_kind: key_kind,
-      key: key
-    )
-
-    table_source(table_kind, source)
+    table_and_key(act, table, key)
+    table_resource(table, resource)
   end
 
-  # Express the rule through whole-table helper relations. Each table carries both
-  # EtsTable identity columns, keeping kind handling inside the helpers.
+  # Express the rule through whole-table helper relations. Each carries the table's
+  # identity as one value, keeping what kind of table it is inside the helpers.
 
   @doc "A read that decides whether a row is there."
   relation checks_row_exists(check: instr_id)
@@ -3198,43 +3068,43 @@ defmodule Argus.Rules.Analyses.Races do
   unresolved names, or supplied externally are assumed shared; no visible allocation
   proves them private.
   """
-  relation shared_table(act: instr_id, table: EtsTable)
+  relation shared_table(act: instr_id, table: table_ident)
 
-  rule shared_table(act, {tk, t}), do: readable_elsewhere(act, tk, t)
+  rule shared_table(act, t), do: readable_elsewhere(act, t)
 
-  rule shared_table(act, {tk, t}) do
-    ets_table(act, tk, t)
-    table_made_out_of_view(tk, t)
+  rule shared_table(act, t) do
+    ets_table(act, t)
+    table_made_out_of_view(t)
   end
 
   @doc """
   An operation that deletes rows of the table: take, delete,
   delete_object, select_delete, match_delete, or deleting them all.
   """
-  relation removes_rows(remover: instr_id, table: EtsTable)
+  relation removes_rows(remover: instr_id, table: table_ident)
 
-  rule removes_rows(d, {tk, t}) do
+  rule removes_rows(d, t) do
     ets_operation(id: d, operation: op)
     ets_removal_operation(op)
-    ets_table(d, tk, t)
+    ets_table(d, t)
   end
 
   @doc "The pairs the rule asks about, for the questions it asks of processes."
-  relation found_row_act(func: func_id, table: EtsTable)
+  relation found_row_act(func: func_id, table: table_ident)
 
   rule found_row_act(func, table) do
     decides(func: func, use: act, row: row)
-    row = {table, _, _}
+    row = {table, _}
     fails_if_row_missing(act, func)
     shared_table(act, table)
   end
 
   @doc "The keys of those pairs, the only keys a removal's key is compared with."
-  relation found_key(key_kind: symbol, key: symbol)
+  relation found_key(key: ident)
 
-  rule found_key(ks, k) do
+  rule found_key(k) do
     decides(func: func, use: act, row: row)
-    row = {table, ks, k}
+    row = {table, k}
     fails_if_row_missing(act, func)
     shared_table(act, table)
   end
@@ -3250,43 +3120,42 @@ defmodule Argus.Rules.Analyses.Races do
   rule runs.seed(f), do: found_row_act(func: f)
   rule runs.seed(h), do: remover_in(func: h)
 
-  @doc "The remover's key can never be the pair's key (ks, k)."
-  relation keyed_apart(remover: instr_id, key_kind: symbol, key: symbol)
+  @doc "The remover's key can never be the pair's key."
+  relation keyed_apart(remover: instr_id, key: ident)
 
-  rule keyed_apart(d, "self", "") do
+  rule keyed_apart(d, {:self}) do
     remover_in(remover: d)
-    ets_key(d, "self", "")
+    ets_key(d, {:self})
   end
 
-  rule keyed_apart(d, "self", "") do
+  rule keyed_apart(d, {:self}) do
     remover_in(remover: d)
-    ets_key(id: d, source: "literal")
+    ets_key(id: d, key: {:literal, _})
   end
 
-  rule keyed_apart(d, "literal", k) do
+  rule keyed_apart(d, {:literal, k}) do
     remover_in(remover: d)
-    ets_key(d, "self", "")
-    found_key("literal", k)
+    ets_key(d, {:self})
+    found_key({:literal, k})
   end
 
-  rule keyed_apart(d, "literal", k) do
+  rule keyed_apart(d, {:literal, k}) do
     remover_in(remover: d)
-    ets_key(d, "literal", k2)
-    found_key("literal", k)
+    ets_key(d, {:literal, k2})
+    found_key({:literal, k})
     k != k2
   end
 
-  rule keyed_apart(d, ks, k) do
+  rule keyed_apart(d, key) do
     remover_in(remover: d)
-    ets_key(id: d, source: "literal")
-    found_key(ks, k)
-    ks != "literal"
-    ks != "self"
-    ks != "any"
+    ets_key(id: d, key: {:literal, _})
+    found_key(key)
+    key != {:literal, _}
+    key != {:self}
+    key != {:any}
   end
 
-  # A row is a table plus a key, represented using CheckThenAct's key kind and value.
-  type EtsRow :: record(table: EtsTable, key_kind: symbol, key: symbol)
+  type EtsRow :: record(table: table_ident, key: ident)
 
   @doc """
   In `func`, the check's result decides whether the use runs, on one row
@@ -3294,38 +3163,37 @@ defmodule Argus.Rules.Analyses.Races do
   """
   relation decides(func: func_id, check: instr_id, use: instr_id, row: EtsRow)
 
-  rule decides(func: func, check: check, use: use, row: {{tk, t}, ks, k}) do
-    missing.meets(f: func, c: check, a: use, rs: source, r: t, ks: ks, k: k)
-    table_source(tk, source)
+  rule decides(func: func, check: check, use: use, row: {table, k}) do
+    missing.meets(f: func, c: check, a: use, r: resource, k: k)
+    table_resource(table, resource)
   end
 
   @doc "The use's table is one other processes can reach."
   relation on_shared_table(use: instr_id)
 
   rule on_shared_table(use) do
-    ets_table(use, tk, t)
-    shared_table(use, table_id)
-    table_id = {tk, t}
+    ets_table(use, t)
+    shared_table(use, t)
   end
 
   @doc "A removal on the row's table whose key can be the row's key."
   relation removes_row(remove: instr_id, row: EtsRow)
 
   rule removes_row(remove, row) do
-    decided_row(row: row, table: table, key_kind: ks, key: k)
+    decided_row(row: row, table: table, key: k)
     removes_rows(remove, table)
-    not keyed_apart(remove, ks, k)
+    not keyed_apart(remove, k)
   end
 
   @doc """
   A row some check decides, with its table and key as columns of their own, so a
   negation can read them.
   """
-  relation decided_row(row: EtsRow, table: EtsTable, key_kind: symbol, key: symbol)
+  relation decided_row(row: EtsRow, table: table_ident, key: ident)
 
-  rule decided_row(row: row, table: table, key_kind: ks, key: k) do
+  rule decided_row(row: row, table: table, key: k) do
     decides(row: row)
-    row = {table, ks, k}
+    row = {table, k}
   end
 
   @doc """
@@ -3371,8 +3239,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation ets_missing_row(
              mod: module_name,
              func: func_id,
-             table_kind: symbol,
-             table: symbol,
+             table: table_ident,
              check: instr_id,
              act: instr_id,
              remover: instr_id
@@ -3383,15 +3250,13 @@ defmodule Argus.Rules.Analyses.Races do
   rule ets_missing_row(
          mod: mod,
          func: func,
-         table_kind: table_kind,
          table: table,
          check: check,
          act: use,
          remover: remove
        ) do
     missing_row_race(func: func, check: check, use: use, remove: remove, row: row)
-    row = {table_id, _, _}
-    table_id = {table_kind, table}
+    row = {table, _}
     in_module(func, mod)
   end
 
@@ -3452,27 +3317,23 @@ defmodule Argus.Rules.Analyses.Races do
 
   instance records = CheckThenAct
 
-  rule records.check(site: read, func: func, rs: table_kind, r: table, ks: key_kind, k: key) do
+  rule records.check(site: read, func: func, r: table, k: key) do
     mnesia_operation(
       id: read,
       func: func,
       kind: "read",
-      table_source: table_kind,
       table: table,
-      key_source: key_kind,
       key: key
     )
   end
 
-  rule records.act(site: write, func: func, rs: table_kind, r: table, ks: key_kind, k: key) do
+  rule records.act(site: write, func: func, r: table, k: key) do
     mnesia_operation(
       id: write,
       func: func,
       operation: op,
       kind: "write",
-      table_source: table_kind,
       table: table,
-      key_source: key_kind,
       key: key
     )
 
@@ -3495,63 +3356,68 @@ defmodule Argus.Rules.Analyses.Races do
              key: symbol
            )
 
-  rule reads_then_writes_record(func: f, read: r, write: w, table: t, key: k) do
-    records.meets(f: f, c: r, a: w, rs: "literal", r: t, k: k)
+  # The record's key is the half of its identity a row shows (`key_text`), as the
+  # table is its name: two keys that are shown alike are one record here.
+  rule reads_then_writes_record(func: f, read: r, write: w, table: t, key: key) do
+    records.meets(f: f, c: r, a: w, r: {:literal, t}, k: k)
+    key_text(k, key)
   end
 
-  rule reads_then_writes_record(func: f, read: r, write: w, table: t, key: k) do
-    records.meets(f: f, c: r, a: w, rs: "param", r: p, k: k)
+  rule reads_then_writes_record(func: f, read: r, write: w, table: t, key: key) do
+    records.meets(f: f, c: r, a: w, r: {:param, p}, k: k)
+    key_text(k, key)
     record_table_at_param(f, p, t)
   end
 
-  rule reads_then_writes_record(func: f, read: r, write: w, table: t, key: k) do
-    records.meets(f: f, c: r, a: w, rs: "element 0", r: p, k: k)
+  rule reads_then_writes_record(func: f, read: r, write: w, table: t, key: key) do
+    records.meets(f: f, c: r, a: w, r: {:element, 0, p}, k: k)
+    key_text(k, key)
     table_at_record(f, p, t)
   end
 
-  @doc "The table parameters a check/act meeting point or a write names its table by."
-  relation record_table_needed(func: func_id, pos: symbol), inline: true
+  rule shown_key(k), do: records.meets(k: k)
 
-  rule record_table_needed(f, p), do: records.meets(f: f, rs: "param", r: p)
+  @doc "The table parameters a check/act meeting point or a write names its table by."
+  relation record_table_needed(func: func_id, pos: number)
+
+  rule record_table_needed(f, p), do: records.meets(f: f, r: {:param, p})
 
   @doc """
   The tables such a parameter may name: the literals its callers hand it through any
   chain of forwarding callers (the values stage's param_value).
   """
-  relation record_table_at_param(func: func_id, pos: symbol, name: symbol),
-    demand: record_table_needed(func, pos)
+  relation record_table_at_param(func: func_id, pos: number, name: symbol)
 
+  # The values stage spells a position in digits.
   rule record_table_at_param(f, p, name) do
-    param_value(f, p, name)
+    record_table_needed(f, p)
+    param_value(f, p_text, name)
+    p_text = to_string(p)
   end
 
   @doc """
   A whole record's first tuple element names its Mnesia table. Resolve that element
   through forwarding callers.
   """
-  relation record_param_needed(func: func_id, pos: symbol)
+  relation record_param_needed(func: func_id, pos: number)
 
-  rule record_param_needed(f, p), do: records.meets(f: f, rs: "element 0", r: p)
+  rule record_param_needed(f, p), do: records.meets(f: f, r: {:element, 0, p})
 
-  rule record_param_needed(c, to_string(m)) do
-    record_param_needed(f, p)
+  rule record_param_needed(c, m) do
+    record_param_needed(f, n)
     call_arg_forward(caller: c, callee: f, arg_pos: n, forward_pos: m)
-    p = to_string(n)
   end
 
-  relation table_at_record(func: func_id, pos: symbol, name: symbol),
+  relation table_at_record(func: func_id, pos: number, name: symbol),
     demand: record_param_needed(func, pos)
 
-  rule table_at_record(f, p, t) do
-    call_arg_tuple(callee: f, arg_pos: n, index: 0, source: "literal", value: t)
-    p = to_string(n)
+  rule table_at_record(f, n, t) do
+    call_arg_tuple(callee: f, arg_pos: n, index: 0, value: {:literal, t})
   end
 
-  rule table_at_record(f, p, t) do
+  rule table_at_record(f, n, t) do
     call_arg_forward(caller: c, callee: f, arg_pos: n, forward_pos: m)
-    p = to_string(n)
-    table_at_record(c, m_text, t)
-    m_text = to_string(m)
+    table_at_record(c, m, t)
   end
 
   rule runs.seed(f), do: reads_then_writes_record(func: f)
@@ -3630,21 +3496,21 @@ defmodule Argus.Rules.Analyses.Races do
   relation mnesia_write_table(write: instr_id, func: func_id, table: symbol)
 
   rule mnesia_write_table(w, f, t) do
-    mnesia_operation(id: w, func: f, kind: "write", table_source: "literal", table: t)
+    mnesia_operation(id: w, func: f, kind: "write", table: {:literal, t})
   end
 
   rule mnesia_write_table(w, f, t) do
-    mnesia_operation(id: w, func: f, kind: "write", table_source: "param", table: p)
+    mnesia_operation(id: w, func: f, kind: "write", table: {:param, p})
     record_table_at_param(f, p, t)
   end
 
   rule mnesia_write_table(w, f, t) do
-    mnesia_operation(id: w, func: f, kind: "write", table_source: "element 0", table: p)
+    mnesia_operation(id: w, func: f, kind: "write", table: {:element, 0, p})
     table_at_record(f, p, t)
   end
 
   rule record_param_needed(f, p) do
-    mnesia_operation(func: f, kind: "write", table_source: "element 0", table: p)
+    mnesia_operation(func: f, kind: "write", table: {:element, 0, p})
   end
 
   # A dirty write stores a value derived from a Mnesia read along some caller path. See
@@ -3660,7 +3526,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   rule record_table_needed(f, p) do
-    mnesia_operation(func: f, kind: "write", table_source: "param", table: p)
+    mnesia_operation(func: f, kind: "write", table: {:param, p})
   end
 
   @doc """
@@ -3726,16 +3592,16 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule records_apart(w, w2) do
     racing_record_pair(write: w)
-    mnesia_operation(id: w, key_source: "literal", key: k)
+    mnesia_operation(id: w, key: {:literal, k})
     mnesia_write_table(write: w2)
-    mnesia_operation(id: w2, key_source: "literal", key: k2)
+    mnesia_operation(id: w2, key: {:literal, k2})
     k != k2
   end
 
   rule records_apart(w, w2) do
     racing_record_pair(write: w)
     mnesia_write_table(write: w2)
-    mnesia_operation(id: w2, key_source: "local", key: made)
+    mnesia_operation(id: w2, key: {:local, made})
     minted_value(made)
   end
 
@@ -3808,7 +3674,7 @@ defmodule Argus.Rules.Analyses.Races do
   @doc "A read that finds records by something other than their key."
   relation searches(read: instr_id)
 
-  rule searches(r), do: mnesia_operation(id: r, kind: "read", key_source: "any")
+  rule searches(r), do: mnesia_operation(id: r, kind: "read", key: {:any})
 
   # Made of this pair's read (PairCarries, clientlib/check_then_act.dl).
   instance record_carried = PairCarries, pair: racing_record_pair, fresh: fill_source

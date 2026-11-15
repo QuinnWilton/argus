@@ -103,11 +103,11 @@ defmodule Argus.Analyses.EtsCheckActTest do
 
   describe "ets_check_then_act" do
     test "a public table read then inserted on the same key from an API", ctx do
-      assert [{"put_if_absent/2", ":public_cache", "0"}] = races(ctx, [C.PublicCache])
+      assert [{"put_if_absent/2", {:by_name, ":public_cache"}, "0"}] = races(ctx, [C.PublicCache])
     end
 
     test "a write in the last branch, after two returns, still names its key", ctx do
-      assert [{"bump/2", ":branch_cache", "0"}] = races(ctx, [C.LaterBranchKey])
+      assert [{"bump/2", {:by_name, ":branch_cache"}, "0"}] = races(ctx, [C.LaterBranchKey])
     end
 
     test "insert_new is the atomic form", ctx do
@@ -117,7 +117,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
     test "a Broadway processor's read-then-write races the other processors", ctx do
       # One row per write: the absent key's insert and the count's.
       assert Enum.uniq(races(ctx, [C.BroadwayCount])) == [
-               {"handle_message/3", ":broadway_counts", ":seen"}
+               {"handle_message/3", {:by_name, ":broadway_counts"}, ":seen"}
              ]
     end
 
@@ -130,26 +130,26 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "the same cache with no client in view is API, clear/0 included", ctx do
-      assert [{"handle_call/3", ":serialized_sessions", _}] =
+      assert [{"handle_call/3", {:by_name, ":serialized_sessions"}, _}] =
                Enum.uniq(races(ctx, [C.SerializedSessionCache]))
     end
 
     test "a function outside callers can call reaches the cache's clear/0" do
-      assert [{"handle_call/3", ":serialized_sessions", _}] =
+      assert [{"handle_call/3", {:by_name, ":serialized_sessions"}, _}] =
                Enum.uniq(
                  races(:alone, [C.SerializedSessionCache, C.SessionAccounts, C.SessionAdmin])
                )
     end
 
     test "another process that inserts into the serialized cache's table races it" do
-      assert [{"handle_call/3", ":serialized_sessions", _}] =
+      assert [{"handle_call/3", {:by_name, ":serialized_sessions"}, _}] =
                Enum.uniq(
                  races(:alone, [C.SerializedSessionCache, C.SessionAccounts, C.SessionImporter])
                )
     end
 
     test "another process that deletes from it races it too: the write puts a revoked row back" do
-      assert [{"handle_call/3", ":serialized_sessions", _}] =
+      assert [{"handle_call/3", {:by_name, ":serialized_sessions"}, _}] =
                Enum.uniq(
                  races(:alone, [C.SerializedSessionCache, C.SessionAccounts, C.SessionReaper])
                )
@@ -160,7 +160,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "another process that writes the row whole still races it" do
-      assert [{"handle_call/3", ":touched_sessions", _}] =
+      assert [{"handle_call/3", {:by_name, ":touched_sessions"}, _}] =
                Enum.uniq(races(:alone, [C.SerializedTouch, C.TouchClient, C.TouchImporter]))
     end
 
@@ -177,16 +177,17 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "another process that writes counts by key while the counter runs races it" do
-      assert [{"handle_call/3", ":serialized_counts", _}] =
+      assert [{"handle_call/3", {:by_name, ":serialized_counts"}, _}] =
                Enum.uniq(races(:alone, [C.SeedingOwner, C.SerializedCounter, C.CountImporter]))
     end
 
     test "a table of records keyed past the tag (keypos: 2)", ctx do
-      assert [{"deposit/2", ":accts", "0"}] = Enum.uniq(races(ctx, [C.RecordTable]))
+      assert [{"deposit/2", {:by_name, ":accts"}, "0"}] = Enum.uniq(races(ctx, [C.RecordTable]))
     end
 
     test "a match on the key is a read that decides; a match with no key names none", ctx do
-      assert [{"bump/1", ":matched_counts", "0"}] = Enum.uniq(races(ctx, [C.MatchThenWrite]))
+      assert [{"bump/1", {:by_name, ":matched_counts"}, "0"}] =
+               Enum.uniq(races(ctx, [C.MatchThenWrite]))
     end
 
     test "different keys are not a race", ctx do
@@ -200,7 +201,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "a tuple key's own row deleted elsewhere is still a race, and only it", ctx do
-      assert [{"handle_cast/2", ":races_exposure_same_row", key}] =
+      assert [{"handle_cast/2", {:by_name, ":races_exposure_same_row"}, key}] =
                races(ctx, [Rows.SameRow])
 
       assert key =~ "literal :meta"
@@ -226,14 +227,14 @@ defmodule Argus.Analyses.EtsCheckActTest do
 
     test "a refill that mints the value it hands out is reported: each racer returns its own",
          ctx do
-      assert [{"token/1", ":tokens", "0"}] = races(ctx, [C.TokenMint])
-      assert [{"id/1", ":ids", "0"}] = races(ctx, [C.IdMint])
+      assert [{"token/1", {:by_name, ":tokens"}, "0"}] = races(ctx, [C.TokenMint])
+      assert [{"id/1", {:by_name, ":ids"}, "0"}] = races(ctx, [C.IdMint])
     end
 
     test "the refill is reported on a table the program writes back from a read", ctx do
       found = races(ctx, [C.RefillWrittenBack])
-      assert {"get/1", ":counted_cache", "0"} in found
-      assert {"bump/1", ":counted_cache", "0"} in found
+      assert {"get/1", {:by_name, ":counted_cache"}, "0"} in found
+      assert {"bump/1", {:by_name, ":counted_cache"}, "0"} in found
     end
 
     test "a count kept in a literal row of its own does not write the filled rows back", ctx do
@@ -245,7 +246,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "a claim whose decision a caller acts on is reported", ctx do
-      assert [{"claim/1", ":claims", "0"}] = races(ctx, [C.Claim])
+      assert [{"claim/1", {:by_name, ":claims"}, "0"}] = races(ctx, [C.Claim])
     end
 
     test "an upsert past a lookup that found the row is no claim", ctx do
@@ -263,16 +264,16 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "a guard on what the row holds is reported, whatever the racers return", ctx do
-      assert [{"put/2", ":serials_ok", "0"}] = races(ctx, [C.SerialsOk])
+      assert [{"put/2", {:by_name, ":serials_ok"}, "0"}] = races(ctx, [C.SerialsOk])
     end
 
     test "a marker whose decision also sends is reported: both racers send", ctx do
-      assert [{"handle/2", ":notified", "0"}] = races(ctx, [C.NotifyOnce])
+      assert [{"handle/2", {:by_name, ":notified"}, "0"}] = races(ctx, [C.NotifyOnce])
     end
 
     test "a delete decided by the row's owner is reported: it can take the next owner's row",
          ctx do
-      assert [{"release/2", ":locks", "0"}] = races(ctx, [C.LockRelease])
+      assert [{"release/2", {:by_name, ":locks"}, "0"}] = races(ctx, [C.LockRelease])
     end
 
     test "a trip checked against the clock, whose helper tells the other nodes, is not", ctx do
@@ -284,8 +285,8 @@ defmodule Argus.Analyses.EtsCheckActTest do
 
       # A delete whose decision also tells another process — itself, or
       # in a helper it decides the call of — has both racers tell it.
-      assert [{"check/1", ":captchas", _}] = races(ctx, [C.CaptchaCheck])
-      assert [{"check/1", ":inline_captchas", _}] = races(ctx, [C.CaptchaCheckInline])
+      assert [{"check/1", {:by_name, ":captchas"}, _}] = races(ctx, [C.CaptchaCheck])
+      assert [{"check/1", {:by_name, ":inline_captchas"}, _}] = races(ctx, [C.CaptchaCheckInline])
     end
 
     test "a delete_object of the owner's own row is not", ctx do
@@ -293,11 +294,11 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "a first insert over a key update_counter counts into is reported", ctx do
-      assert [{"hit/1", ":hits", "0"}] = races(ctx, [C.CounterClobber])
+      assert [{"hit/1", {:by_name, ":hits"}, "0"}] = races(ctx, [C.CounterClobber])
     end
 
     test "a row holding a counter array is counted in, not filled", ctx do
-      assert [{"hit/2", ":window_counters", _}] = races(ctx, [C.WindowCounters])
+      assert [{"hit/2", {:by_name, ":window_counters"}, _}] = races(ctx, [C.WindowCounters])
     end
   end
 
@@ -311,19 +312,19 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "a table that also makes rows at keys its callers name is reported", ctx do
-      assert [{"put/3", "Argus.Test.Fixtures.CheckThenAct.HeldParametersNamed", "0"}] =
+      assert [{"put/3", {:by_name, "Argus.Test.Fixtures.CheckThenAct.HeldParametersNamed"}, "0"}] =
                races(ctx, [C.HeldParametersNamed])
     end
 
     test "a write back with insert is reported: it can put a removed row back", ctx do
-      assert [{"put/3", "Argus.Test.Fixtures.CheckThenAct.HeldParametersInsert", "0"}] =
+      assert [{"put/3", {:by_name, "Argus.Test.Fixtures.CheckThenAct.HeldParametersInsert"}, "0"}] =
                races(ctx, [C.HeldParametersInsert])
     end
   end
 
   describe "a table the program's users hand in" do
     test "is named by the parameter it arrives in: hammer#129's first insert", ctx do
-      assert [{"hit/3", "param 0", "1"}] = races(ctx, [C.HandedCounters])
+      assert [{"hit/3", {:in_param, 0}, "1"}] = races(ctx, [C.HandedCounters])
     end
 
     test "insert_new, hammer#130's fix, is quiet", ctx do
@@ -339,7 +340,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
     test "a shared key through one-line accessors meets at the calls, in the caller", ctx do
       {:ok, results} = Batch.analyze(ctx.batch, [C.GvarAccessors, C.GvarUsers])
 
-      assert [[_mod, func, ":gvar", "0", read, write, "lost_update"]] =
+      assert [[_mod, func, {:by_name, ":gvar"}, "0", read, write, "lost_update"]] =
                for([_, _, _, "0" | _] = row <- results["ets_check_then_act"], do: row)
 
       assert short(func) == "add/2"
@@ -367,7 +368,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
       # incr/0 reads `:count` through get/1 and hands put/2 the same
       # literal and the read plus one: the pair is incr/0's, reported at
       # its calls as the inline pair would be.
-      assert [[_, func, ":counter_accessors", ":count", read, write, "lost_update"]] =
+      assert [[_, func, {:by_name, ":counter_accessors"}, ":count", read, write, "lost_update"]] =
                results["ets_check_then_act"]
 
       assert short(func) == "incr/0"
@@ -380,7 +381,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
 
       # incr/0 calls set_count/1 but reaches count/0 through next/0: the
       # write is the call, the read the lookup inside count/0.
-      assert [[_, func, ":counter_chain", ":count", read, write, _kind]] =
+      assert [[_, func, {:by_name, ":counter_chain"}, ":count", read, write, _kind]] =
                results["ets_check_then_act"]
 
       assert short(func) == "incr/0"
@@ -389,7 +390,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
 
       {:ok, results} = Batch.analyze(ctx.batch, [C.AccessorThroughHelper])
 
-      assert [[_, func, ":accessor_helper", "0", read, write, _kind]] =
+      assert [[_, func, {:by_name, ":accessor_helper"}, "0", read, write, _kind]] =
                results["ets_check_then_act"]
 
       assert short(func) == "incr/1"
@@ -398,7 +399,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "accessors whose bodies name the row meet where both are called", ctx do
-      assert [{"sync/1", ":decisions", ":serial"}] = races(ctx, [C.SerialAccessors])
+      assert [{"sync/1", {:by_name, ":decisions"}, ":serial"}] = races(ctx, [C.SerialAccessors])
     end
   end
 
@@ -408,7 +409,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
       {:ok, results} = Batch.analyze(ctx.batch, [C.HelperCache])
 
       sites =
-        for [_mod, func, ":helper_cache", "0", read, write, _kind] <-
+        for [_mod, func, {:by_name, ":helper_cache"}, "0", read, write, _kind] <-
               results["ets_check_then_act"],
             do: {short(func), short(read), short(write)}
 
@@ -435,7 +436,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
     test "a write two reads decide at one rank is reported at the earlier read", ctx do
       {:ok, results} = solve(ctx, [C.CheckedTwice])
 
-      assert [[_mod, func, ":checked_twice", _key, read, write, _kind]] =
+      assert [[_mod, func, {:by_name, ":checked_twice"}, _key, read, write, _kind]] =
                results["ets_check_then_act"]
 
       assert short(func) == "claim/1"
@@ -468,7 +469,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "an unnamed public table handed to a helper by its reference", ctx do
-      assert [{"count/2", ":unnamed_counts", "1"} | _] = races(ctx, [C.UnnamedTable])
+      assert [{"count/2", {:by_name, ":unnamed_counts"}, "1"} | _] = races(ctx, [C.UnnamedTable])
     end
 
     test "two unnamed tables made under one atom are two tables", ctx do
@@ -484,11 +485,11 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "one field's table read and written is one table", ctx do
-      assert [{"claim/2", "field :claims", "1"}] = races(ctx, [F.SameField])
+      assert [{"claim/2", {:under_field, ":claims"}, "1"}] = races(ctx, [F.SameField])
     end
 
     test "a table no field names may be any of the site's", ctx do
-      assert [{"claim/2", "field :claims", "1"}] = races(ctx, [F.UnfieldedTable])
+      assert [{"claim/2", {:under_field, ":claims"}, "1"}] = races(ctx, [F.UnfieldedTable])
     end
   end
 
@@ -498,7 +499,9 @@ defmodule Argus.Analyses.EtsCheckActTest do
       # write touch that table. reload/1 sets nothing, and abort/1 erases
       # the key again before the pair: both touch the public options table,
       # and the pair's one finding is at one of them.
-      assert [{func, ":dict_options", ":hosts"}] = Enum.uniq(races(ctx, [D.TmpOptions]))
+      assert [{func, {:by_name, ":dict_options"}, ":hosts"}] =
+               Enum.uniq(races(ctx, [D.TmpOptions]))
+
       assert func in ["abort/1", "reload/1"]
     end
 
@@ -507,13 +510,14 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "a kept table whose reference is sent on is shared", ctx do
-      assert [{"bump/2", ":shared_caller_table", _} | _] = races(ctx, [D.SharedCallerTable])
+      assert [{"bump/2", {:by_name, ":shared_caller_table"}, _} | _] =
+               races(ctx, [D.SharedCallerTable])
     end
   end
 
   describe "ets_check_then_act on the one table identity" do
     test "a named table a helper makes is public by the helper's options", ctx do
-      assert [{"put_if_absent/2", ":helper_named", "0"}] =
+      assert [{"put_if_absent/2", {:by_name, ":helper_named"}, "0"}] =
                races(ctx, [C.NamedThroughHelper])
     end
 
@@ -522,7 +526,8 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "a table a helper returns is the table its :ets.new/2 makes", ctx do
-      assert [{"put_if_absent/2", ":ensured_cache", "0"}] = races(ctx, [C.EnsuredCache])
+      assert [{"put_if_absent/2", {:by_name, ":ensured_cache"}, "0"}] =
+               races(ctx, [C.EnsuredCache])
     end
 
     test "two tables two helpers return are two tables", ctx do
@@ -537,7 +542,7 @@ defmodule Argus.Analyses.EtsCheckActTest do
       row = [
         "M",
         "M:put_if_absent/2",
-        ":cache",
+        {:by_name, ":cache"},
         "0",
         "M:put_if_absent/2#4",
         "M:put_if_absent/2#9",
@@ -553,14 +558,23 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "names one of the tables a site makes per element by the field it is kept under" do
-      row = ["M", "M:claim/2", "field :claims", "1", "M:claim/2#4", "M:claim/2#9", "claim"]
+      row = [
+        "M",
+        "M:claim/2",
+        {:under_field, ":claims"},
+        "1",
+        "M:claim/2#4",
+        "M:claim/2#9",
+        "claim"
+      ]
+
       f = Races.finding(:ets_check_then_act, row)
 
       assert f.detail =~ "reads a key of the table kept under :claims"
     end
 
     test "names a table the callers hand in by its argument, and says why it is shared" do
-      row = ["M", "M:hit/3", "param 0", "1", "M:hit/3#4", "M:hit/3#9", "lost_update"]
+      row = ["M", "M:hit/3", {:in_param, 0}, "1", "M:hit/3#4", "M:hit/3#9", "lost_update"]
       f = Races.finding(:ets_check_then_act, row)
 
       assert f.detail =~ "reads a key of the table in its first argument"
@@ -570,7 +584,16 @@ defmodule Argus.Analyses.EtsCheckActTest do
     end
 
     test "names the helpers when the read and the write sit outside the meeting function" do
-      row = ["M", "M:bump/1", ":cache", "0", "M:fetch/1#6", "M:store/2#15", "lost_update"]
+      row = [
+        "M",
+        "M:bump/1",
+        {:by_name, ":cache"},
+        "0",
+        "M:fetch/1#6",
+        "M:store/2#15",
+        "lost_update"
+      ]
+
       f = Races.finding(:ets_check_then_act, row)
 
       assert f.detail =~ "in M.fetch/1"

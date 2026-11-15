@@ -85,8 +85,7 @@ defmodule Argus.Schema.CallValues do
           {:api, :symbol,
            "register | start_link | start | start_via | registry_register | start_child"},
           {:scope, :symbol, "the Registry, for start_via and registry_register; empty otherwise"},
-          {:source, :symbol, "literal | param | field | local | dynamic"},
-          {:key, :symbol, "the name claimed; empty when the source is dynamic"}
+          {:key, {:value, :ident}, "what names the name claimed; `dynamic()` where nothing does"}
         ],
         doc: """
         A call that registers a name or starts a process, including via registration and \
@@ -98,13 +97,11 @@ defmodule Argus.Schema.CallValues do
         layer: 2,
         fields: [
           {:id, :instr_id, "instruction ID of the ETS operation"},
-          {:source, :symbol, "literal | param | field | local | dynamic"},
-          {:key, :symbol,
-           "the key: an inspected literal, a parameter index, a map key, or the instruction that made it"}
+          {:key, {:value, :ident}, "what names the key"}
         ],
         doc: """
         The identity of an ETS key operand; for `insert` and `insert_new`, the object's \
-        first element. Matching `source` and `key` values identify the same row.
+        first element. Two operations with the same `key` name the same row.
         """
       },
       %{
@@ -113,11 +110,10 @@ defmodule Argus.Schema.CallValues do
         fields: [
           {:id, :instr_id, "instruction ID of the ETS operation"},
           {:pos, :number, "0-based element position"},
-          {:source, :symbol, "literal | param | field | local | element N | self | tuple"},
-          {:value, :symbol, "as ets_key spells its key"}
+          {:element, {:value, :ident}, "what names the element"}
         ],
         doc: """
-        An element of a tuple key `ets_key` names `tuple`, in `ets_key` vocabulary \
+        An element of a tuple key `ets_key` names `tuple`, named as `ets_key` names a key \
         (`Identity.key_elements/4`). Every element has a row: a key of n elements has \
         rows at positions 0 to n - 1. Not emitted for match patterns.
         """
@@ -127,9 +123,8 @@ defmodule Argus.Schema.CallValues do
         layer: 2,
         fields: [
           {:id, :instr_id, "instruction ID of the ETS operation"},
-          {:source, :symbol, "literal | param | local"},
-          {:root, :symbol,
-           "the inspected name, the parameter's 0-based position, or the instruction that made the value"},
+          {:root, {:value, :ident},
+           "what the path starts from: `literal` (the name), `param` or `local` (the instruction that made the value)"},
           {:path, :symbol,
            "the map keys read from the root, joined by \".\"; empty for the root itself"}
         ],
@@ -191,12 +186,11 @@ defmodule Argus.Schema.CallValues do
         fields: [
           {:id, :instr_id, "instruction ID of the insert or insert_new"},
           {:pos, :number, "0-based element position, 1 and up (element 0 is ets_key)"},
-          {:source, :symbol, "literal | param | field | local"},
-          {:value, :symbol, "as ets_key spells its key"}
+          {:value, {:value, :ident}, "what names the element"}
         ],
         doc: """
-        An identifiable non-key element written by ETS `insert` or `insert_new`, using \
-        `ets_key` vocabulary. Supports joins where one table stores another table's key. \
+        An identifiable non-key element written by ETS `insert` or `insert_new`, named \
+        as `ets_key` names a key. Supports joins where one table stores another table's key. \
         Unresolved elements are omitted.
         """
       },
@@ -220,12 +214,11 @@ defmodule Argus.Schema.CallValues do
         fields: [
           {:id, :instr_id, "a call ets_effect_order orders"},
           {:callee, :func_id, "the function called"},
-          {:pos, :symbol, "0-based argument position, as a symbol"},
-          {:source, :symbol, "literal | param | field | local"},
-          {:value, :symbol, "as ets_key spells its key"}
+          {:pos, :number, "0-based argument position"},
+          {:value, {:value, :ident}, "what names the argument"}
         ],
         doc: """
-        A call argument's identity in `ets_key` vocabulary. Translates a callee's \
+        A call argument's identity, named as `ets_key` names a key. Translates a callee's \
         parameter-based insert key into the caller's terms.
         """
       },
@@ -237,12 +230,8 @@ defmodule Argus.Schema.CallValues do
           {:func, :func_id, "function containing the call"},
           {:operation, :symbol, "dirty_read | dirty_write | dirty_delete | dirty_delete_object"},
           {:kind, :symbol, "read | write"},
-          {:table_source, :symbol, "literal | param | field | local | dynamic"},
-          {:table, :symbol,
-           "the table: an inspected literal, a parameter index, a map key, or the instruction that made it"},
-          {:key_source, :symbol, "literal | param | field | local | dynamic"},
-          {:key, :symbol,
-           "the key: an inspected literal, a parameter index, a map key, or the instruction that made it"}
+          {:table, {:value, :ident}, "what names the table"},
+          {:key, {:value, :ident}, "what names the key"}
         ],
         doc: """
         A Mnesia dirty operation's table and key, outside transaction serialization. \
@@ -286,15 +275,13 @@ defmodule Argus.Schema.CallValues do
           {:func, :func_id, "function containing the lookup"},
           {:api, :symbol, "whereis | registry_lookup | via_whereis | registered"},
           {:scope, :symbol, "the Registry, for registry_lookup and via_whereis; empty otherwise"},
-          {:source, :symbol, "literal | param | field | local | dynamic, or any for registered"},
-          {:key, :symbol,
-           "the name: an inspected literal, a parameter index, a map key, or the instruction that made it"},
+          {:key, {:value, :ident}, "what names the name looked up; `any()` for registered"},
           {:checked, :symbol, "checked | unchecked: is the result tested against nil before use"}
         ],
         doc: """
         A process-name lookup, its name identity, and whether the result is checked for \
         `nil` or `[]` before use. Joins creating operations on the same name. \
-        `Process.registered/0` and `:erlang.registered/0` use source `any`.
+        `Process.registered/0` and `:erlang.registered/0` look up `any()`.
         """
       },
       %{
@@ -415,9 +402,7 @@ defmodule Argus.Schema.CallValues do
           {:id, :instr_id, "instruction ID of the call"},
           {:func, :func_id, "function containing the call"},
           {:api, :symbol, "unregister"},
-          {:source, :symbol, "literal | param | field | local | dynamic"},
-          {:key, :symbol,
-           "the name: an inspected literal, a parameter index, a map key, or the instruction that made it"}
+          {:key, {:value, :ident}, "what names the name released"}
         ],
         doc: """
         A `Process.unregister/1` or `:erlang.unregister/1` call. Raises if the name is \

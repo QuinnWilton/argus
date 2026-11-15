@@ -40,7 +40,10 @@ defmodule Argus.Analyses.EtsBroadDeleteTest do
 
   describe "a delete by key after a read of the key's rows" do
     test "takes a waiter's row made after the read: roux 0.3.4's release_dedup/2", ctx do
-      assert deletes(ctx, B.ReleaseWaiters) == [{"release/1", ":release_waiters", "after_read"}]
+      assert deletes(ctx, B.ReleaseWaiters) == [
+               {"release/1", {:by_name, ":release_waiters"}, "after_read"}
+             ]
+
       assert frames(ctx, B.ReleaseWaiters, "rival") == ["wait/1"]
     end
 
@@ -51,7 +54,10 @@ defmodule Argus.Analyses.EtsBroadDeleteTest do
 
   describe "a delete by key after a kill" do
     test "takes a claim made after the kill: roux 0.3.4's kill_task/4", ctx do
-      assert deletes(ctx, B.CancelClaim) == [{"cancel/2", ":cancel_claims", "after_kill"}]
+      assert deletes(ctx, B.CancelClaim) == [
+               {"cancel/2", {:by_name, ":cancel_claims"}, "after_kill"}
+             ]
+
       assert frames(ctx, B.CancelClaim, "rival") == ["claim/1"]
     end
 
@@ -68,7 +74,7 @@ defmodule Argus.Analyses.EtsBroadDeleteTest do
     end
 
     test "on tables one closure makes, kept under fields, names the field", ctx do
-      assert deletes(ctx, B.TaskTables) == [{"cancel/3", "field :claims", "after_kill"}]
+      assert deletes(ctx, B.TaskTables) == [{"cancel/3", {:under_field, ":claims"}, "after_kill"}]
       # The waiters' delete after the same kill is the same finding.
       assert frames(ctx, B.TaskTables, "also_deletes") == ["cancel/3"]
     end
@@ -82,7 +88,16 @@ defmodule Argus.Analyses.EtsBroadDeleteTest do
     @describetag flowlog: false
 
     test "after a read anchors the delete and relates the read" do
-      row = ["M", "M:release/1", ":waiters", "0", "M:release/1#4", "M:release/1#9", "after_read"]
+      row = [
+        "M",
+        "M:release/1",
+        {:by_name, ":waiters"},
+        "0",
+        "M:release/1#4",
+        "M:release/1#9",
+        "after_read"
+      ]
+
       f = Races.finding(:ets_broad_delete, row)
 
       assert f.severity == :warning
@@ -96,7 +111,7 @@ defmodule Argus.Analyses.EtsBroadDeleteTest do
       row = [
         "M",
         "M:cancel/3",
-        "field :claims",
+        {:under_field, ":claims"},
         "1",
         "M:cancel/3#4",
         "M:cancel/3#9",

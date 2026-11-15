@@ -126,9 +126,8 @@ defmodule Argus.Schema.Arguments do
           {:id, :instr_id, "instruction ID of the call"},
           {:pos, :number, "0-based argument position"},
           {:index, :number, "0-based position of the element in the tuple (0 or 1)"},
-          {:source, :symbol, "literal | param | field | element N"},
-          {:value, :symbol,
-           "the literal's spelling, the parameter's position, the map key, or for `element N` the parameter whose element N it is"}
+          {:value, {:value, :ident},
+           "what names the element: `literal`, `param`, `field`, or `element` of a parameter"}
         ],
         doc: """
         What one of the first two elements of a tuple argument is: a tuple the \

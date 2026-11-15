@@ -203,10 +203,10 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation cancel_site(cancel: func_id, key: symbol, id: instr_id)
 
-  rule cancel_site(c, key, id), do: timer_cancel(id: id, func: c, source: "field", key: key)
+  rule cancel_site(c, key, id), do: timer_cancel(id: id, func: c, ref: {:field, key})
 
   rule cancel_site(c, key, id) do
-    timer_cancel(id: id, func: c, source: "param", param: pos)
+    timer_cancel(id: id, func: c, ref: {:param, pos})
     param_field(c, p, key)
     p = to_string(pos)
   end
@@ -328,7 +328,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation cancels_timer_kept_in_local(cancel: instr_id, arm: instr_id)
 
   rule cancels_timer_kept_in_local(cancel, arm) do
-    timer_cancel(id: cancel, func: c, source: "local", key: arm)
+    timer_cancel(id: cancel, func: c, ref: {:local, arm})
     timer_arm(id: arm, func: c, target: "self")
   end
 
@@ -777,7 +777,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   relation ref_param(cancel: instr_id, func: func_id, pos: number)
 
   rule ref_param(cancel, c, pos) do
-    timer_cancel(id: cancel, func: c, source: "param", param: pos)
+    timer_cancel(id: cancel, func: c, ref: {:param, pos})
   end
 
   rule ref_param(cancel, g, gpos) do
@@ -3802,7 +3802,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   """
   relation cancels_param(func: func_id, pos: number)
 
-  rule cancels_param(g, pos), do: timer_cancel(func: g, source: "param", param: pos)
+  rule cancels_param(g, pos), do: timer_cancel(func: g, ref: {:param, pos})
 
   rule cancels_param(g, pos) do
     call_arg_forward(caller: g, callee: h, arg_pos: hpos, forward_pos: pos)
@@ -3811,7 +3811,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   relation cancel_call(func: func_id, site: instr_id, key: symbol)
 
-  rule cancel_call(f, s, key), do: timer_cancel(id: s, func: f, source: "field", key: key)
+  rule cancel_call(f, s, key), do: timer_cancel(id: s, func: f, ref: {:field, key})
 
   rule cancel_call(f, s, key) do
     call_arg_field(caller: f, callee: g, arg_pos: pos, key: key)

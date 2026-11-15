@@ -1,13 +1,13 @@
 defmodule Argus.Rules.Clientlib.Tables do
   @moduledoc """
-  Shared ETS table identities.
-  `named`: registered atom name.
-  `new`: unnamed allocation site, followed by points-to.
-  `field`: unresolved parameter-map path within one module.
-  `handed_in`: an external entry's forwarded table parameter.
-  Equality requires the same kind and identity. Different kinds may alias at runtime
-  but are not unified without evidence. Relations expose kind/ident columns; EtsTable
-  packages them as a value.
+  Shared ETS table identities, as values of the type `table_ident`.
+  `named(name)`: registered atom name.
+  `new(site)`: unnamed allocation site, followed by points-to.
+  `field(mod, path)`: unresolved parameter-map path within one module.
+  `handed_in(pos, way_in)`: an external entry's forwarded table parameter.
+  `slice(site, field)` is the races' own: one of the tables a site makes per element.
+  Two operations are on one table when their identities are equal. Different
+  constructors may alias at runtime but are not unified without evidence.
   An operation may touch several tables, including fallback-expression arms. Literal
   names propagate through arguments (the values stage); stored atom names resolve only when tied to a
   known allocation. Points-to follows references through terms, state, closures, and
@@ -17,8 +17,6 @@ defmodule Argus.Rules.Clientlib.Tables do
   """
 
   use Herbrand.Rules
-
-  type EtsTable :: record(kind: symbol, ident: symbol)
 
   # ── Tables as objects ───────────────────────────────────────────────
 
@@ -40,12 +38,12 @@ defmodule Argus.Rules.Clientlib.Tables do
 
   rule site_name(n, name) do
     ets_new(id: n, name: "dynamic")
-    ets_table_path(id: n, source: "literal", root: name, path: "")
+    ets_table_path(id: n, root: {:literal, name}, path: "")
   end
 
   rule site_name(n, name) do
     ets_new(n, f, "dynamic")
-    ets_table_path(id: n, source: "param", root: p, path: "")
+    ets_table_path(id: n, root: {:param, p}, path: "")
     name_at_param(f, p, name)
   end
 
@@ -53,19 +51,19 @@ defmodule Argus.Rules.Clientlib.Tables do
   An allocation may create a named table or a site-specific unnamed table. Unknown
   runtime options permit both possibilities.
   """
-  relation site_table(site: instr_id, kind: symbol, ident: symbol)
+  relation site_table(site: instr_id, table: table_ident)
 
-  rule site_table(n, "named", name) do
+  rule site_table(n, {:named, name}) do
     named_site(n)
     site_name(n, name)
   end
 
-  rule site_table(n, "new", n) do
+  rule site_table(n, {:new, n}) do
     ets_new(id: n)
     not named_site(n)
   end
 
-  rule site_table(n, "named", name) do
+  rule site_table(n, {:named, name}) do
     site_name(n, name)
     not named_site(n)
     not ets_options_known(n)
@@ -77,81 +75,75 @@ defmodule Argus.Rules.Clientlib.Tables do
   Track table parameters used by operations or creation sites and parameters forwarding
   into them. Analyses can add further seeds.
   """
-  relation table_param_needed(func: func_id, pos: symbol)
+  relation table_param_needed(func: func_id, pos: number)
 
   rule table_param_needed(f, p) do
-    ets_table_path(id: id, source: "param", root: p, path: "")
+    ets_table_path(id: id, root: {:param, p}, path: "")
     ets_operation(id: id, func: f)
   end
 
   rule table_param_needed(f, p) do
-    ets_table_path(id: id, source: "param", root: p, path: "")
+    ets_table_path(id: id, root: {:param, p}, path: "")
     ets_new(id: id, func: f)
   end
 
-  rule table_param_needed(f, to_string(p)) do
+  rule table_param_needed(f, p) do
     ets_operation_param(id, p)
     ets_operation(id: id, func: f)
   end
 
-  rule table_param_needed(c, to_string(m)) do
-    table_param_needed(f, p)
+  rule table_param_needed(c, m) do
+    table_param_needed(f, n)
     call_arg_forward(caller: c, callee: f, arg_pos: n, forward_pos: m)
-    p = to_string(n)
   end
 
   @doc """
   A literal a caller passes the parameter, directly or through a chain of
   callers forwarding their own (the values stage's param_value).
   """
-  relation name_at_param(func: func_id, pos: symbol, name: symbol),
-    demand: table_param_needed(func, pos)
+  relation name_at_param(func: func_id, pos: number, name: symbol)
 
+  # The values stage spells a position in digits.
   rule name_at_param(f, p, name) do
-    param_value(f, p, name)
+    table_param_needed(f, p)
+    param_value(f, p_text, name)
+    p_text = to_string(p)
   end
 
   @doc """
   Resolve the allocation whose reference reaches a parameter, directly from a caller's
   matching ets_tid_arg or through forwarding.
   """
-  relation tid_at_param(func: func_id, pos: symbol, site: instr_id),
+  relation tid_at_param(func: func_id, pos: number, site: instr_id),
     demand: table_param_needed(func, pos)
 
   rule tid_at_param(f, p, n) do
-    ets_tid_arg(caller: c, callee: f, arg_pos: k, name: name)
-    p = to_string(k)
+    ets_tid_arg(caller: c, callee: f, arg_pos: p, name: name)
     ets_new(n, c, name)
   end
 
   rule tid_at_param(f, p, n) do
-    call_arg_forward(caller: c, callee: f, arg_pos: k, forward_pos: m)
-    p = to_string(k)
-    tid_at_param(c, m_text, n)
-    m_text = to_string(m)
+    call_arg_forward(caller: c, callee: f, arg_pos: p, forward_pos: m)
+    tid_at_param(c, m, n)
   end
 
   @doc """
   A visible caller supplies its own value to this parameter, directly or through a
   forwarding chain.
   """
-  relation table_filled_in_view(func: func_id, pos: symbol), demand: table_param_needed(func, pos)
+  relation table_filled_in_view(func: func_id, pos: number), demand: table_param_needed(func, pos)
 
   rule table_filled_in_view(f, p) do
-    call_arg(callee: f, arg_pos: n)
-    p = to_string(n)
+    call_arg(callee: f, arg_pos: p)
   end
 
   rule table_filled_in_view(f, p) do
-    ets_tid_arg(callee: f, arg_pos: n)
-    p = to_string(n)
+    ets_tid_arg(callee: f, arg_pos: p)
   end
 
   rule table_filled_in_view(f, p) do
-    call_arg_forward(caller: c, callee: f, arg_pos: n, forward_pos: m)
-    p = to_string(n)
-    table_filled_in_view(c, m_text)
-    m_text = to_string(m)
+    call_arg_forward(caller: c, callee: f, arg_pos: p, forward_pos: m)
+    table_filled_in_view(c, m)
   end
 
   @doc """
@@ -159,7 +151,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   `way_in_pos`, then wrappers forward it to `func`. Runtime callback state is excluded;
   see ways_in.dl.
   """
-  relation param_from_outside(func: func_id, pos: symbol, way_in: func_id, way_in_pos: symbol),
+  relation param_from_outside(func: func_id, pos: number, way_in: func_id, way_in_pos: number),
     demand: table_param_needed(func, pos)
 
   rule param_from_outside(func: f, pos: p, way_in: f, way_in_pos: p) do
@@ -168,10 +160,8 @@ defmodule Argus.Rules.Clientlib.Tables do
   end
 
   rule param_from_outside(func: f, pos: p, way_in: w, way_in_pos: q) do
-    call_arg_forward(caller: c, callee: f, arg_pos: n, forward_pos: m)
-    p = to_string(n)
-    param_from_outside(func: c, pos: m_text, way_in: w, way_in_pos: q)
-    m_text = to_string(m)
+    call_arg_forward(caller: c, callee: f, arg_pos: p, forward_pos: m)
+    param_from_outside(func: c, pos: m, way_in: w, way_in_pos: q)
   end
 
   @doc """
@@ -179,66 +169,64 @@ defmodule Argus.Rules.Clientlib.Tables do
   references, or an external handed-in table with no visible caller supplying it.
   Handed-in allocation options are unknown.
   """
-  relation param_table(func: func_id, pos: symbol, kind: symbol, ident: symbol)
+  relation param_table(func: func_id, pos: number, table: table_ident)
 
-  rule param_table(func: f, pos: p, kind: "named", ident: name), do: name_at_param(f, p, name)
+  rule param_table(f, p, {:named, name}), do: name_at_param(f, p, name)
 
-  rule param_table(func: f, pos: p, kind: k, ident: t) do
+  rule param_table(f, p, t) do
     tid_at_param(f, p, n)
-    site_table(n, k, t)
+    site_table(n, t)
   end
 
-  rule param_table(func: f, pos: p, kind: "handed_in", ident: "param " <> q <> " of " <> text) do
+  rule param_table(f, p, {:handed_in, q, w}) do
     param_from_outside(func: f, pos: p, way_in: w, way_in_pos: q)
-    func_text(w, text)
     not table_filled_in_view(f, p)
   end
 
   # ── Operations ──────────────────────────────────────────────────────
 
-  relation known_table(id: instr_id, kind: symbol, ident: symbol)
+  relation known_table(id: instr_id, table: table_ident)
 
   # A name spelled at the operation, alone or as one arm.
-  rule known_table(id, "named", name) do
+  rule known_table(id, {:named, name}) do
     ets_operation(id: id)
-    ets_table_path(id: id, source: "literal", root: name, path: "")
+    ets_table_path(id: id, root: {:literal, name}, path: "")
   end
 
   # What the parameter holds.
-  rule known_table(id, k, t) do
+  rule known_table(id, t) do
     ets_operation(id: id, func: f)
-    ets_table_path(id: id, source: "param", root: p, path: "")
-    param_table(func: f, pos: p, kind: k, ident: t)
+    ets_table_path(id: id, root: {:param, p}, path: "")
+    param_table(f, p, t)
   end
 
-  rule known_table(id, k, t) do
+  rule known_table(id, t) do
     ets_operation(id: id, func: f)
     ets_operation_param(id, p)
-    param_table(func: f, pos: p_text, kind: k, ident: t)
-    p_text = to_string(p)
+    param_table(f, p, t)
   end
 
   # Points-to table identities for an operand. Field-insensitive results of a selective stage are
   # supersets, so they cannot establish a specific table identity.
-  rule known_table(id, k, t) do
+  rule known_table(id, t) do
     table_use(id: id, func: f, source: s)
     var_table(func: f, source: s, table: x)
     not approximated_table(x)
     table_allocation(id: n, table: x)
-    site_table(n, k, t)
+    site_table(n, t)
   end
 
   # A creation site is the table it makes.
-  rule known_table(n, k, t), do: site_table(n, k, t)
+  rule known_table(n, t), do: site_table(n, t)
 
   @doc "The tables operation (or creation site) `id` may touch."
-  relation ets_table(id: instr_id, kind: symbol, ident: symbol), prefer: [by: [:id]]
+  relation ets_table(id: instr_id, table: table_ident), prefer: [by: [:id]]
 
-  rule ets_table(id, k, t), do: known_table(id, k, t)
+  rule ets_table(id, t), do: known_table(id, t)
 
   # Nothing better: the map field of a parameter it was read under.
-  rule ets_table(id, "field", mod <> " " <> path), tier: 1 do
-    ets_table_path(id: id, source: "param", path: path)
+  rule ets_table(id, {:field, mod, path}), tier: 1 do
+    ets_table_path(id: id, root: {:param, _}, path: path)
     path != ""
     ets_operation(id: id, func: f)
     function_def(func: f, mod: mod)
@@ -251,12 +239,13 @@ defmodule Argus.Rules.Clientlib.Tables do
   sites. Field tables use ets_operation's extracted table name as a fallback. Handed-in tables
   have no visible allocation.
   """
-  relation table_made_at(kind: symbol, ident: symbol, site: instr_id)
+  relation table_made_at(table: table_ident, site: instr_id)
 
-  rule table_made_at(k, t, n), do: site_table(n, k, t)
+  rule table_made_at(t, n), do: site_table(n, t)
 
-  rule table_made_at("field", t, n) do
-    ets_table(id, "field", t)
+  rule table_made_at(t, n) do
+    ets_table(id, t)
+    t = {:field, _, _}
     ets_operation(id: id, table_ref: name)
     name != "dynamic"
     ets_new(id: n, name: name)
@@ -266,14 +255,18 @@ defmodule Argus.Rules.Clientlib.Tables do
   Tables without a visible allocation, including externally created named tables and
   handed-in references. Their privacy is unknown.
   """
-  relation table_made_out_of_view(kind: symbol, ident: symbol)
+  relation table_made_out_of_view(table: table_ident)
 
-  rule table_made_out_of_view("named", t) do
-    ets_table(kind: "named", ident: t)
-    not table_made_at(kind: "named", ident: t)
+  rule table_made_out_of_view(t) do
+    ets_table(table: t)
+    t = {:named, _}
+    not table_made_at(table: t)
   end
 
-  rule table_made_out_of_view("handed_in", t), do: ets_table(kind: "handed_in", ident: t)
+  rule table_made_out_of_view(t) do
+    ets_table(table: t)
+    t = {:handed_in, _, _}
+  end
 
   @doc """
   An unresolved operation, or one known only through a field/handed-in identity, may
@@ -294,11 +287,11 @@ defmodule Argus.Rules.Clientlib.Tables do
   """
   relation names_a_table(id: instr_id)
 
-  rule names_a_table(id), do: ets_table(id: id, kind: "named")
+  rule names_a_table(id), do: ets_table(id, {:named, _})
 
   rule names_a_table(id) do
-    ets_table(id, k, t)
-    table_made_at(kind: k, ident: t)
+    ets_table(id, t)
+    table_made_at(table: t)
   end
 
   # ── Access ──────────────────────────────────────────────────────────
@@ -307,36 +300,36 @@ defmodule Argus.Rules.Clientlib.Tables do
   A table some site makes :private, readable by its owner alone, or one
   only the process that made it can reach (kept_by_its_process).
   """
-  relation table_private(kind: symbol, ident: symbol)
+  relation table_private(table: table_ident)
 
-  rule table_private(k, t) do
-    table_made_at(k, t, n)
+  rule table_private(t) do
+    table_made_at(t, n)
     ets_option(n, "access", "private")
   end
 
-  rule table_private(k, t), do: kept_by_its_process(k, t)
+  rule table_private(t), do: kept_by_its_process(t)
 
   @doc """
   A table another process can read: made somewhere the program shows,
   and not private.
   """
-  relation table_readable_elsewhere(kind: symbol, ident: symbol)
+  relation table_readable_elsewhere(table: table_ident)
 
-  rule table_readable_elsewhere(k, t) do
-    table_made_at(kind: k, ident: t)
-    not table_private(k, t)
+  rule table_readable_elsewhere(t) do
+    table_made_at(table: t)
+    not table_private(t)
   end
 
   @doc """
   A table some site makes :public, which any process that reaches it can
   write: every process, unless only its maker reaches it.
   """
-  relation table_public(kind: symbol, ident: symbol)
+  relation table_public(table: table_ident)
 
-  rule table_public(k, t) do
-    table_made_at(k, t, n)
+  rule table_public(t) do
+    table_made_at(t, n)
     ets_option(n, "access", "public")
-    not kept_by_its_process(k, t)
+    not kept_by_its_process(t)
   end
 
   @doc """
@@ -344,36 +337,37 @@ defmodule Argus.Rules.Clientlib.Tables do
   away, has a separate instance per process. No other process holds its reference,
   regardless of table access options.
   """
-  relation kept_by_its_process(kind: symbol, ident: instr_id)
+  relation kept_by_its_process(table: table_ident)
 
-  rule kept_by_its_process("new", n) do
-    site_table(n, "new", n)
+  rule kept_by_its_process({:new, n}) do
+    site_table(n, {:new, n})
     table_allocation(id: n, table: x)
     kept_in_dictionary(x)
-    not handed_to_another("new", n)
+    not handed_to_another({:new, n})
   end
 
   @doc "A table some :ets.give_away/3 hands to another process."
-  relation handed_to_another(kind: symbol, ident: symbol)
+  relation handed_to_another(table: table_ident)
 
-  rule handed_to_another(k, t) do
+  rule handed_to_another(t) do
     ets_operation(id: id, operation: "give_away")
-    ets_table(id, k, t)
+    ets_table(id, t)
   end
 
   # ── Tables across calls ─────────────────────────────────────────────
 
   @doc """
-  CheckThenAct table identities: names, allocation sites and handed-in tables survive
-  all calls (global_identity); module fields survive calls within that module
-  (module_identity). Ordinary CheckThenAct "field" keys do not cross calls.
+  A table as a check-then-act's resource (`CheckThenAct`), which carries an `ident`: a
+  named table is its name, a literal, so that a parameter a caller fills with the name
+  meets it; any other is the `table` it is. Names, allocation sites and handed-in
+  tables survive all calls and module fields survive calls within that module (the
+  component's `crosses_calls` and `crosses_module_calls`).
   """
-  relation table_source(kind: symbol, source: symbol)
+  relation table_resource(table: table_ident, resource: ident), inline: true
 
-  facts table_source: [
-          {"named", "literal"},
-          {"new", "new"},
-          {"field", "module field"},
-          {"handed_in", "handed_in"}
-        ]
+  rule table_resource(t, {:literal, name}), do: t = {:named, name}
+
+  rule table_resource(t, {:table, t}) do
+    (t = {:new, _}) or (t = {:slice, _, _}) or (t = {:field, _, _}) or (t = {:handed_in, _, _})
+  end
 end

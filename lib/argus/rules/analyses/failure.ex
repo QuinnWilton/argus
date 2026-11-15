@@ -950,8 +950,7 @@ defmodule Argus.Rules.Analyses.Failure do
       id: lookup,
       func: func,
       api: "whereis",
-      source: "literal",
-      key: name,
+      key: {:literal, name},
       checked: "unchecked"
     )
   end
@@ -1362,7 +1361,7 @@ defmodule Argus.Rules.Analyses.Failure do
   # A lookup_element of a row the table's owner seeds and nothing removes.
   rule cannot_fail(site) do
     call_result(id: site, callee: {:mfa, ":ets", "lookup_element", 3}, target: t)
-    ets_key(site, "literal", k)
+    ets_key(site, {:literal, k})
     seeded_row(t, k)
   end
 
@@ -1482,7 +1481,7 @@ defmodule Argus.Rules.Analyses.Failure do
     always_holds_table(t, m)
     ets_operation(id: w, func: g, table_ref: t, operation: op, kind: "write")
     ets_insert_operation(op)
-    ets_key(w, "literal", k)
+    ets_key(w, {:literal, k})
     not conditional_call(w)
     init_always_runs(m, g)
     not removes_literal_key(t, k)
@@ -1494,24 +1493,24 @@ defmodule Argus.Rules.Analyses.Failure do
   # Clearing covers every literal key in that table.
   rule removes_literal_key(t, k) do
     ets_operation(id: w, table_ref: t, operation: op, kind: "write")
-    ets_key(w, "literal", k)
+    ets_key(w, {:literal, k})
     ets_removal_operation(op)
   end
 
   rule removes_literal_key(t, k) do
     ets_operation(id: w, table_ref: t, operation: op, kind: "write")
-    ets_key(id: w, source: ks)
-    ks != "literal"
+    ets_key(id: w, key: key)
+    key != {:literal, _}
     ets_removal_operation(op)
     ets_operation(id: w2, table_ref: t)
-    ets_key(w2, "literal", k)
+    ets_key(w2, {:literal, k})
   end
 
   rule removes_literal_key(t, k) do
     ets_operation(table_ref: t, operation: op, kind: "write")
     ets_removes_every_key(op)
     ets_operation(id: w2, table_ref: t)
-    ets_key(w2, "literal", k)
+    ets_key(w2, {:literal, k})
   end
 
   rule own.seed(f, f) do

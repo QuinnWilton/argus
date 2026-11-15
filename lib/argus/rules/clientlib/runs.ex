@@ -210,14 +210,14 @@ defmodule Argus.Rules.Clientlib.Runs do
   rule self_message(site: c, func: f, kind: "info", tag: t) do
     self_arms_param(g, k)
     call_instr(f, g, c)
-    call_arg_tuple(caller: f, callee: g, arg_pos: k, index: 0, source: "literal", value: t)
+    call_arg_tuple(caller: f, callee: g, arg_pos: k, index: 0, value: {:literal, t})
   end
 
   rule self_message(site: c, func: f, kind: "info", tag: "*") do
     self_arms_param(g, k)
     call_instr(f, g, c)
     call_arg(caller: f, callee: g, arg_pos: k, value: "dynamic")
-    not call_arg_tuple(caller: f, callee: g, arg_pos: k, index: 0, source: "literal")
+    not call_arg_tuple(caller: f, callee: g, arg_pos: k, index: 0, value: {:literal, _})
   end
 
   rule self_message(site: c, func: f, kind: "info", tag: "*") do
@@ -342,7 +342,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     function_def(func: h, mod: fm)
 
     call_arg(caller: f, callee: h, arg_pos: 0, value: t) or
-      call_arg_tuple(caller: f, callee: h, arg_pos: 0, index: 0, source: "literal", value: t)
+      call_arg_tuple(caller: f, callee: h, arg_pos: 0, index: 0, value: {:literal, t})
 
     t != "dynamic"
   end
@@ -353,7 +353,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     not hands_on(func: f, callee: h, site: c)
     function_def(func: f, mod: fm)
     function_def(func: h, mod: fm)
-    not call_arg_tuple(caller: f, callee: h, arg_pos: 0, index: 0, source: "literal")
+    not call_arg_tuple(caller: f, callee: h, arg_pos: 0, index: 0, value: {:literal, _})
 
     call_arg(caller: f, callee: h, arg_pos: 0, value: "dynamic") or
       not call_arg(caller: f, callee: h, arg_pos: 0)
@@ -443,7 +443,7 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   rule published(t) do
     call_arg(callee: g, value: t) or
-      call_arg_tuple(callee: g, index: 0, source: "literal", value: t)
+      call_arg_tuple(callee: g, index: 0, value: {:literal, t})
 
     g = {:mfa, "Phoenix.PubSub", n, a}
     match("(local_|direct_)?broadcast(_from)?!?", n)
@@ -455,7 +455,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     publishes_param(f, k)
 
     call_arg(callee: f, arg_pos: k, value: t) or
-      call_arg_tuple(callee: f, arg_pos: k, index: 0, source: "literal", value: t)
+      call_arg_tuple(callee: f, arg_pos: k, index: 0, value: {:literal, t})
   end
 
   rule outside_message("info", t) do

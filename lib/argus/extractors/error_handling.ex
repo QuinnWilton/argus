@@ -501,11 +501,10 @@ defmodule Argus.Extractors.ErrorHandling do
 
       {:ok, "cancel"} ->
         id = InstrId.mint(ctx.func_id, ctx.idx)
-        {source, key, param} = cancel_source(ctx)
 
         facts
         |> add_fact(:mailbox_writer, [id, ctx.func_id, "cancel"])
-        |> add_fact(:timer_cancel, [id, ctx.func_id, source, key, to_string(param)])
+        |> add_fact(:timer_cancel, [id, ctx.func_id, cancel_source(ctx)])
 
       {:ok, kind} ->
         id = InstrId.mint(ctx.func_id, ctx.idx)
@@ -723,16 +722,16 @@ defmodule Argus.Extractors.ErrorHandling do
   defp cancel_source(ctx) do
     case map_field_of(ctx.instrs, ctx.idx, {:x, 0}) do
       {:ok, key} ->
-        {"field", key, -1}
+        {:field, key}
 
       :dynamic ->
         case map_read_key(ctx.instrs, ctx.idx) do
           {:ok, key} ->
-            {"field", key, -1}
+            {:field, key}
 
           :no ->
             case arg_position(ctx.instrs, ctx.idx, {:x, 0}) do
-              {:ok, n} -> {"param", "", n}
+              {:ok, n} -> {:param, n}
               :no -> local_cancel_source(ctx)
             end
         end
@@ -815,8 +814,8 @@ defmodule Argus.Extractors.ErrorHandling do
 
   defp local_cancel_source(ctx) do
     case key_identity(ctx.instrs, ctx.idx, {:x, 0}, Map.get(ctx, :origins)) do
-      {"local", site} -> {"local", site, -1}
-      _other -> {"dynamic", "", -1}
+      {"local", site} -> {:local, site}
+      _other -> {:dynamic}
     end
   end
 

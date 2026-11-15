@@ -3,6 +3,7 @@ defmodule Argus.Analyses.SharedStoreClaimTest do
   @moduletag :flowlog
 
   alias Argus.Test.Batch
+  alias Argus.Test.Facts, as: TestFacts
   alias Argus.Test.Fixtures.SharedStoreClaim, as: C
 
   @modules [
@@ -30,6 +31,38 @@ defmodule Argus.Analyses.SharedStoreClaimTest do
   defp claims(ctx, module) do
     {:ok, results} = Batch.analyze(ctx.batch, List.wrap(module))
     results["shared_store_claim"]
+  end
+
+  describe "facts" do
+    @describetag flowlog: false
+
+    # {function, operation, store, key} of each shared-store operation.
+    defp operations(module) do
+      {:ok, facts} =
+        Argus.Pipeline.extract([module], extractors: [Argus.Extractors.SharedStore])
+
+      for [_site, func, operation, store, key] <-
+            TestFacts.decode(facts).shared_store_operation,
+          do: {func |> String.split(":") |> List.last(), operation, store, key}
+    end
+
+    test "a key a pure helper normalizes is what the helper makes of the value named" do
+      normalize = inspect(C.Helpers) <> ":normalize/1"
+
+      assert {"mark/2", "put", {:param, 0}, {:mapped, normalize, {:param, 1}}} in operations(
+               C.Helpers
+             )
+    end
+
+    test "a key the function reads and writes as it is handed it is the parameter" do
+      operations = operations(C.Claim)
+      assert operations != []
+
+      for {_func, _operation, store, key} <- operations do
+        assert {:param, _} = store
+        assert {:param, _} = key
+      end
+    end
   end
 
   test "concurrent callers can both receive a successful claim", ctx do

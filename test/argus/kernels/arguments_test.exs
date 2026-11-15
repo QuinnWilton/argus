@@ -189,10 +189,10 @@ defmodule Argus.Kernels.ArgumentsTest do
 
     test "the first two elements of a tuple the function builds", %{rows: rows} do
       assert Enum.sort(of(rows, :arg_tuple, "tuple/2")) == [
-               {0, 0, "literal", ":users"},
-               {0, 1, "param", "0"},
-               {1, 0, "field", ":table"},
-               {1, 1, "literal", "7"}
+               {0, 0, {:literal, ":users"}},
+               {0, 1, {:param, 0}},
+               {1, 0, {:field, ":table"}},
+               {1, 1, {:literal, "7"}}
              ]
     end
 

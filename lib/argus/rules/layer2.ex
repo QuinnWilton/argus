@@ -110,9 +110,7 @@ defmodule Argus.Rules.Layer2 do
   What one of the first two elements of a tuple argument is: a tuple the function builds, a literal one, a record updated in place, or one taken from a row a read found. Only an argument that is no parameter and no atom, number or binary, and only an element that is named.
 
   """
-  relation arg_tuple(id: instr_id, pos: number, index: number, source: symbol, value: symbol),
-    mode: :mutable
-
+  relation arg_tuple(id: instr_id, pos: number, index: number, value: ident), mode: :mutable
   input arg_tuple
 
   @doc """
@@ -551,8 +549,7 @@ defmodule Argus.Rules.Layer2 do
              func: func_id,
              api: symbol,
              scope: symbol,
-             source: symbol,
-             key: symbol
+             key: ident
            ),
            mode: :mutable
 
@@ -683,18 +680,10 @@ defmodule Argus.Rules.Layer2 do
   input etf_decode_site
 
   @doc """
-  A call argument's identity in `ets_key` vocabulary. Translates a callee's parameter-based insert key into the caller's terms.
+  A call argument's identity, named as `ets_key` names a key. Translates a callee's parameter-based insert key into the caller's terms.
 
   """
-  relation ets_call_arg(
-             id: instr_id,
-             callee: func_id,
-             pos: symbol,
-             source: symbol,
-             value: symbol
-           ),
-           mode: :mutable
-
+  relation ets_call_arg(id: instr_id, callee: func_id, pos: number, value: ident), mode: :mutable
   input ets_call_arg
 
   @doc """
@@ -705,19 +694,17 @@ defmodule Argus.Rules.Layer2 do
   input ets_effect_order
 
   @doc """
-  The identity of an ETS key operand; for `insert` and `insert_new`, the object's first element. Matching `source` and `key` values identify the same row.
+  The identity of an ETS key operand; for `insert` and `insert_new`, the object's first element. Two operations with the same `key` name the same row.
 
   """
-  relation ets_key(id: instr_id, source: symbol, key: symbol), mode: :mutable
+  relation ets_key(id: instr_id, key: ident), mode: :mutable
   input ets_key
 
   @doc """
-  An element of a tuple key `ets_key` names `tuple`, in `ets_key` vocabulary (`Identity.key_elements/4`). Every element has a row: a key of n elements has rows at positions 0 to n - 1. Not emitted for match patterns.
+  An element of a tuple key `ets_key` names `tuple`, named as `ets_key` names a key (`Identity.key_elements/4`). Every element has a row: a key of n elements has rows at positions 0 to n - 1. Not emitted for match patterns.
 
   """
-  relation ets_key_element(id: instr_id, pos: number, source: symbol, value: symbol),
-    mode: :mutable
-
+  relation ets_key_element(id: instr_id, pos: number, element: ident), mode: :mutable
   input ets_key_element
 
   @doc """
@@ -783,9 +770,7 @@ defmodule Argus.Rules.Layer2 do
   An ETS table operand's root and map access path (`Resolve.access_path/4`). Distinguishes tables stored under different keys of one map. Conflicting writers have no row; a fallback expression such as `cfg.table || @default` has a path for each arm.
 
   """
-  relation ets_table_path(id: instr_id, source: symbol, root: symbol, path: symbol),
-    mode: :mutable
-
+  relation ets_table_path(id: instr_id, root: ident, path: symbol), mode: :mutable
   input ets_table_path
 
   @doc """
@@ -798,10 +783,10 @@ defmodule Argus.Rules.Layer2 do
   input ets_tid_arg
 
   @doc """
-  An identifiable non-key element written by ETS `insert` or `insert_new`, using `ets_key` vocabulary. Supports joins where one table stores another table's key. Unresolved elements are omitted.
+  An identifiable non-key element written by ETS `insert` or `insert_new`, named as `ets_key` names a key. Supports joins where one table stores another table's key. Unresolved elements are omitted.
 
   """
-  relation ets_value(id: instr_id, pos: number, source: symbol, value: symbol), mode: :mutable
+  relation ets_value(id: instr_id, pos: number, value: ident), mode: :mutable
   input ets_value
 
   @doc """
@@ -1017,10 +1002,8 @@ defmodule Argus.Rules.Layer2 do
              func: func_id,
              operation: symbol,
              kind: symbol,
-             table_source: symbol,
-             table: symbol,
-             key_source: symbol,
-             key: symbol
+             table: ident,
+             key: ident
            ),
            mode: :mutable
 
@@ -1082,7 +1065,7 @@ defmodule Argus.Rules.Layer2 do
   input monitor_released_after
 
   @doc """
-  A process-name lookup, its name identity, and whether the result is checked for `nil` or `[]` before use. Joins creating operations on the same name. `Process.registered/0` and `:erlang.registered/0` use source `any`.
+  A process-name lookup, its name identity, and whether the result is checked for `nil` or `[]` before use. Joins creating operations on the same name. `Process.registered/0` and `:erlang.registered/0` look up `any()`.
 
   """
   relation name_lookup(
@@ -1090,8 +1073,7 @@ defmodule Argus.Rules.Layer2 do
              func: func_id,
              api: symbol,
              scope: symbol,
-             source: symbol,
-             key: symbol,
+             key: ident,
              checked: symbol
            ),
            mode: :mutable
@@ -1102,9 +1084,7 @@ defmodule Argus.Rules.Layer2 do
   A `Process.unregister/1` or `:erlang.unregister/1` call. Raises if the name is already unregistered, including when a preceding lookup becomes stale.
 
   """
-  relation name_release(id: instr_id, func: func_id, api: symbol, source: symbol, key: symbol),
-    mode: :mutable
-
+  relation name_release(id: instr_id, func: func_id, api: symbol, key: ident), mode: :mutable
   input name_release
 
   @doc "Named process registration detected in code."
@@ -1537,8 +1517,7 @@ defmodule Argus.Rules.Layer2 do
              callee: func_id,
              position: number,
              transform: some_func,
-             source: symbol,
-             value: symbol
+             value: ident
            ),
            mode: :mutable
 
@@ -1561,15 +1540,7 @@ defmodule Argus.Rules.Layer2 do
   input shared_store_gate
 
   @doc "The cache/key pair ConCache.isolated serializes, translated to the closure's parameters."
-  relation shared_store_lock(
-             func: func_id,
-             store_source: symbol,
-             store: symbol,
-             key_source: symbol,
-             key: symbol
-           ),
-           mode: :mutable
-
+  relation shared_store_lock(func: func_id, store: ident, key: ident), mode: :mutable
   input shared_store_lock
 
   @doc "An individual shared-cache read or non-atomic write, identified by store and key."
@@ -1577,10 +1548,8 @@ defmodule Argus.Rules.Layer2 do
              site: instr_id,
              func: func_id,
              operation: symbol,
-             store_source: symbol,
-             store: symbol,
-             key_source: symbol,
-             key: symbol
+             store: ident,
+             key: ident
            ),
            mode: :mutable
 
@@ -2103,9 +2072,7 @@ defmodule Argus.Rules.Layer2 do
   The source of a cancelled timer reference: a map field, a parameter resolved through `call_arg_field`, a local `send_after` site, or unknown.
 
   """
-  relation timer_cancel(id: instr_id, func: func_id, source: symbol, key: symbol, param: number),
-    mode: :mutable
-
+  relation timer_cancel(id: instr_id, func: func_id, ref: ident), mode: :mutable
   input timer_cancel
 
   @doc """

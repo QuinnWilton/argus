@@ -733,6 +733,30 @@ defmodule Argus.Extractor.HelpersTest do
     end
   end
 
+  describe "Identity.value/1" do
+    test "an identity is the value of the type `ident` a fact holds, a position a number" do
+      for {identity, value} <- [
+            {{"literal", ":cache"}, {:literal, ":cache"}},
+            {{"param", "2"}, {:param, 2}},
+            {{"field", ":name"}, {:field, ":name"}},
+            {{"element 1", "0"}, {:element, 1, 0}},
+            {{"element 12", "3"}, {:element, 12, 3}},
+            {{"local", "M:f/1#4"}, {:local, "M:f/1#4"}},
+            {{"self", ""}, {:self}},
+            {{"tuple", "{param 0, literal :a}"}, {:tuple, "{param 0, literal :a}"}},
+            {{"dynamic", ""}, {:dynamic}},
+            {{"any", ""}, {:any}}
+          ] do
+        assert Identity.value(identity) == value
+      end
+    end
+
+    test "what a walk answers is a value" do
+      literal = Identity.key_identity([{:move, {:literal, :cache}, {:x, 1}}], 1, {:x, 1})
+      assert Identity.value(literal) == {:literal, ":cache"}
+    end
+  end
+
   describe "tuple_element_identity/4" do
     test "an element of a tuple built just before is identified on its own" do
       instrs = [

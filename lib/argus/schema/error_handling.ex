@@ -388,10 +388,9 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the cancel_timer site"},
           {:func, :func_id, "the function"},
-          {:source, :symbol, "'field' | 'param' | 'local' | 'dynamic'"},
-          {:key, :symbol,
-           "the inspected map key the ref was read from; for 'local', the arming site; else ''"},
-          {:param, :number, "the parameter position when source is 'param', else -1"}
+          {:ref, {:value, :ident},
+           "what names the reference: `field` (the map key it was read from), `param`, " <>
+             "`local` (the arming site) or `dynamic()`"}
         ],
         doc: """
         The source of a cancelled timer reference: a map field, a parameter resolved \

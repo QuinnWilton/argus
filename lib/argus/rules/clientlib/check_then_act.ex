@@ -3,13 +3,14 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   Check-then-act dependencies across functions. A check must control an act or supply
   its data; ordering alone is insufficient. Compose per-function dependence summaries
   through returned results, arguments, and loops.
-  Consumers supply checks and acts with resource/key identities in key_identity
-  vocabulary. Translate parameters and tuple elements at calls. Literal,
-  allocation-site, and handed-in table identities cross unchanged; module-owned table
-  fields cross within that module. Unresolved local/field identities do not cross.
+  Consumers supply checks and acts with a resource and a key, each an `ident`: what
+  names it in the function holding the site. Parameters and tuple elements are
+  translated at calls. A literal, `any()`, and a table an allocation site makes or the
+  program's users hand in cross unchanged; a module's field table crosses within that
+  module. A local or a field identity does not cross.
   Captured closure arguments and unknown higher-order calls are not followed.
-  `meets(f, check, act, rs, r, ks, k)` identifies a dependent pair sharing a known
-  identity, or `any`, in f's terms. Pairs may first match in a caller that unifies
+  `meets(f, check, act, r, k)` identifies a dependent pair sharing a known
+  identity, or `any()`, in f's terms. Pairs may first match in a caller that unifies
   distinct parameter identities.
   Requires imports.dl and the dependence, argument-value, forwarding, field, element,
   and tuple relations used below. See Christakis and Sagonas, PADL 2010.
@@ -28,113 +29,166 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   end
 
   @doc """
-  An identity a caller's arguments can rename: a parameter, or an element
-  of one ("element 0" is the first).
+  The elements of a parameter a caller's arguments can rename: those some call hands
+  on, or builds a tuple around (0 is the first). A parameter itself always can be.
   """
-  relation liftable(source: symbol)
+  relation liftable_index(index: number)
 
-  fact liftable("param")
+  rule liftable_index(i), do: call_arg_element(index: i)
+  rule liftable_index(i), do: call_arg_tuple(index: i)
 
-  rule liftable(s) do
-    call_arg_element(index: i)
-    s = "element " <> to_string(i)
-  end
+  # What an identity is to the question of whether two may be one: `any()`; a literal;
+  # one a caller's arguments can rename (a parameter, or an element of one at a liftable
+  # index); or any other.
+  type ident_shape :: one_of("any", "liftable", "literal", "other")
 
-  rule liftable(s) do
-    call_arg_tuple(index: i)
-    s = "element " <> to_string(i)
+  @doc "Shapes that agree whatever the identities are: either is `any()`."
+  relation shapes_agree(a: ident_shape, b: ident_shape)
+
+  facts shapes_agree: [
+          {"any", "any"},
+          {"any", "liftable"},
+          {"any", "literal"},
+          {"any", "other"},
+          {"liftable", "any"},
+          {"literal", "any"},
+          {"other", "any"}
+        ]
+
+  @doc """
+  Shapes that may agree once a caller's arguments are written in: those that agree, two
+  renamable identities, and a renamable one with a literal.
+  """
+  relation shapes_may_agree(a: ident_shape, b: ident_shape)
+
+  rule shapes_may_agree(a, b), do: shapes_agree(a, b)
+
+  facts shapes_may_agree: [
+          {"liftable", "liftable"},
+          {"liftable", "literal"},
+          {"literal", "liftable"}
+        ]
+
+  @doc """
+  Identities crossing calls unchanged: literals, `any()`, and the tables an allocation
+  site makes or the program's users hand in (`table_resource`).
+  """
+  relation crosses_calls(s: ident), inline: true
+
+  rule crosses_calls(s) do
+    (s = {:literal, _}) or (s = {:any}) or (s = {:table, {:new, _}}) or
+      (s = {:table, {:slice, _, _}}) or (s = {:table, {:handed_in, _, _}})
   end
 
   @doc """
-  Identities crossing calls unchanged: literals, any, unnamed allocation sites, and
-  externally supplied tables. table_source maps EtsTable kinds into this vocabulary.
+  The half of an identity a row shows beside what kind of identity it is: a literal's
+  spelling, a parameter's position, a field's key, the instruction that made a local
+  value, a tuple's spelling, and nothing for the calling process, `dynamic()` and
+  `any()`. A `part` and a `mapped` show what the identity inside shows. An analysis whose
+  output holds a key so asks for it with a rule of `shown_key`. A table has none: an
+  analysis shows a table by its own words.
   """
-  relation global_identity(source: symbol)
+  relation key_text(key: ident, text: symbol)
 
-  facts global_identity: [{"literal"}, {"any"}, {"new"}, {"handed_in"}]
+  relation shown_key(key: ident)
 
-  @doc """
-  Module-field table identities cross same-module calls only. Ordinary map-field key
-  identities are function-local and do not cross.
-  """
-  relation module_identity(source: symbol)
+  rule shown_key(k), do: shown_key({:part, _, k})
+  rule shown_key(k), do: shown_key({:mapped, _, k})
 
-  fact module_identity("module field")
+  rule key_text(k, text), do: shown_key(k) and (k = {:literal, text})
+  rule key_text(k, to_string(p)), do: shown_key(k) and (k = {:param, p})
+  rule key_text(k, text), do: shown_key(k) and (k = {:field, text})
+  rule key_text(k, to_string(p)), do: shown_key(k) and (k = {:element, _, p})
+  rule key_text(k, site), do: shown_key(k) and (k = {:local, site})
+  rule key_text(k, text), do: shown_key(k) and (k = {:tuple, text})
+
+  rule key_text(k, held <> " value " <> text) do
+    shown_key(k)
+    k = {:held, f, text}
+    func_text(f, held)
+  end
+
+  rule key_text(k, "") do
+    shown_key(k)
+    (k = {:self}) or (k = {:dynamic}) or (k = {:any})
+  end
+
+  rule key_text(k, text) do
+    shown_key(k)
+    (k = {:part, _, inner}) or (k = {:mapped, _, inner})
+    key_text(inner, text)
+  end
+
+  # When a callee's act runs: whenever the callee does, or as its parameter decides.
+  type act_when :: always() | when_param(pos: symbol)
 
   component CheckThenAct do
-    relation check(site: instr_id, func: func_id, rs: symbol, r: symbol, ks: symbol, k: symbol)
-    relation act(site: instr_id, func: func_id, rs: symbol, r: symbol, ks: symbol, k: symbol)
+    relation check(site: instr_id, func: func_id, r: ident, k: ident)
+    relation act(site: instr_id, func: func_id, r: ident, k: ident)
 
-    # lift(f, g, s, v, s2, v2) translates callee identity (s, v) into caller identity
-    # (s2, v2). Translate only identities used by g's summaries.
+    # lift(f, g, s, s2) translates callee identity s into caller identity s2.
+    # Translate only identities used by g's summaries.
 
-    relation needs(g: func_id, s: symbol, v: symbol)
+    relation needs(g: func_id, s: ident)
 
-    rule [needs(g, rs, r), needs(g, ks, k)], do: returns_check(g: g, rs: rs, r: r, ks: ks, k: k)
-    rule [needs(g, rs, r), needs(g, ks, k)], do: acts_if(h: g, rs: rs, r: r, ks: ks, k: k)
+    rule [needs(g, r), needs(g, k)], do: returns_check(g: g, r: r, k: k)
+    rule [needs(g, r), needs(g, k)], do: acts_if(h: g, r: r, k: k)
 
-    rule [needs(g, rs, r), needs(g, ks, k), needs(g, rs2, r2), needs(g, ks2, k2)] do
-      deferred(f: g, rs: rs, r: r, ks: ks, k: k, rs2: rs2, r2: r2, ks2: ks2, k2: k2)
+    rule [needs(g, r), needs(g, k), needs(g, r2), needs(g, k2)] do
+      deferred(f: g, r: r, k: k, r2: r2, k2: k2)
     end
 
-    relation lift(f: func_id, g: func_id, s: symbol, v: symbol, s2: symbol, v2: symbol)
+    relation lift(f: func_id, g: func_id, s: ident, s2: ident)
 
-    rule lift(f: f, g: g, s: s, v: v, s2: s, v2: v) do
-      needs(g, s, v)
-      global_identity(s)
+    rule lift(f: f, g: g, s: s, s2: s) do
+      needs(g, s)
+      crosses_calls(s)
       call_edge(f, g)
     end
 
-    rule lift(f: f, g: g, s: s, v: v, s2: s, v2: v) do
-      needs(g, s, v)
-      module_identity(s)
+    # A module's field table crosses same-module calls only. An ordinary map-field
+    # key is function-local and does not cross.
+    rule lift(f: f, g: g, s: s, s2: s) do
+      needs(g, s)
+      s = {:table, {:field, _, _}}
       call_edge(f, g)
       function_def(func: f, mod: m)
       function_def(func: g, mod: m)
     end
 
-    rule lift(f: f, g: g, s: "param", v: q, s2: "param", v2: to_string(p)) do
-      needs(g, "param", q)
+    rule lift(f: f, g: g, s: {:param, n}, s2: {:param, p}) do
+      needs(g, {:param, n})
       call_arg_forward(caller: f, callee: g, arg_pos: n, forward_pos: p)
-      q = to_string(n)
     end
 
-    rule lift(f: f, g: g, s: "param", v: q, s2: "literal", v2: v) do
-      needs(g, "param", q)
+    rule lift(f: f, g: g, s: {:param, n}, s2: {:literal, v}) do
+      needs(g, {:param, n})
       call_arg(caller: f, callee: g, arg_pos: n, value: v)
       v != "dynamic"
-      q = to_string(n)
     end
 
-    rule lift(f: f, g: g, s: "param", v: q, s2: "field", v2: key) do
-      needs(g, "param", q)
+    rule lift(f: f, g: g, s: {:param, n}, s2: {:field, key}) do
+      needs(g, {:param, n})
       call_arg_field(caller: f, callee: g, arg_pos: n, key: key)
-      q = to_string(n)
     end
 
     # An element of what the caller passes: `elem(record, 1)` handed on.
-    rule lift(f: f, g: g, s: "param", v: q, s2: s, v2: to_string(p)) do
-      needs(g, "param", q)
+    rule lift(f: f, g: g, s: {:param, n}, s2: {:element, i, p}) do
+      needs(g, {:param, n})
       call_arg_element(caller: f, callee: g, arg_pos: n, param_pos: p, index: i)
-      q = to_string(n)
-      s = "element " <> to_string(i)
     end
 
     # A forwarded parameter element keeps its index; a constructed tuple element resolves
     # to the value the caller placed there.
-    rule lift(f: f, g: g, s: s, v: q, s2: s, v2: to_string(p)) do
-      needs(g, s, q)
-      s != "param"
-      liftable(s)
+    rule lift(f: f, g: g, s: {:element, i, n}, s2: {:element, i, p}) do
+      needs(g, {:element, i, n})
+      liftable_index(i)
       call_arg_forward(caller: f, callee: g, arg_pos: n, forward_pos: p)
-      q = to_string(n)
     end
 
-    rule lift(f: f, g: g, s: s, v: q, s2: s2, v2: v2) do
-      needs(g, s, q)
-      call_arg_tuple(caller: f, callee: g, arg_pos: n, index: i, source: s2, value: v2)
-      q = to_string(n)
-      s = "element " <> to_string(i)
+    rule lift(f: f, g: g, s: {:element, i, n}, s2: s2) do
+      needs(g, {:element, i, n})
+      call_arg_tuple(caller: f, callee: g, arg_pos: n, index: i, value: s2)
     end
 
     # Check carriers
@@ -143,45 +197,37 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     # identity. Parameters are not carriers here; their caller determines the check and
     # meeting point.
 
-    relation carries(
-               f: func_id,
-               origin: origin,
-               c: instr_id,
-               rs: symbol,
-               r: symbol,
-               ks: symbol,
-               k: symbol
-             )
+    relation carries(f: func_id, origin: origin, c: instr_id, r: ident, k: ident)
 
-    rule carries(f: f, origin: {:site, c}, c: c, rs: rs, r: r, ks: ks, k: k) do
-      check(site: c, func: f, rs: rs, r: r, ks: ks, k: k)
+    rule carries(f: f, origin: {:site, c}, c: c, r: r, k: k) do
+      check(site: c, func: f, r: r, k: k)
     end
 
     # A helper returns the check, or something decided by or made from it.
-    rule carries(f: f, origin: {:call, g}, c: c, rs: rs2, r: r2, ks: ks2, k: k2) do
-      returns_check(g: g, c: c, rs: rs, r: r, ks: ks, k: k)
-      lift(f: f, g: g, s: rs, v: r, s2: rs2, v2: r2)
-      lift(f: f, g: g, s: ks, v: k, s2: ks2, v2: k2)
+    rule carries(f: f, origin: {:call, g}, c: c, r: r2, k: k2) do
+      returns_check(g: g, c: c, r: r, k: k)
+      lift(f: f, g: g, s: r, s2: r2)
+      lift(f: f, g: g, s: k, s2: k2)
     end
 
     # A helper is handed the check and returns something made from it.
-    rule carries(f: f, origin: {:call, g}, c: c, rs: rs, r: r, ks: ks, k: k) do
-      carries(f: f, origin: src, c: c, rs: rs, r: r, ks: ks, k: k)
+    rule carries(f: f, origin: {:call, g}, c: c, r: r, k: k) do
+      carries(f: f, origin: src, c: c, r: r, k: k)
       call_arg_depends(caller: f, callee: g, arg_pos: n, origin: src)
       returns_depends(g, {:param, n_text})
       n_text = to_string(n)
     end
 
-    relation returns_check(g: func_id, c: instr_id, rs: symbol, r: symbol, ks: symbol, k: symbol)
+    relation returns_check(g: func_id, c: instr_id, r: ident, k: ident)
 
-    rule returns_check(g: g, c: c, rs: rs, r: r, ks: ks, k: k) do
+    rule returns_check(g: g, c: c, r: r, k: k) do
       returns_depends(g, src)
-      carries(f: g, origin: src, c: c, rs: rs, r: r, ks: ks, k: k)
+      carries(f: g, origin: src, c: c, r: r, k: k)
     end
 
     # Reachable acts
     #
-    # `acts_if` records an act in a callee's terms, optionally dependent on parameter q.
+    # `acts_if` records an act in a callee's terms, optionally dependent on a parameter.
     # Derive it only below calls controlled or fed by a check carrier.
 
     relation reach_needed(h: func_id)
@@ -201,32 +247,23 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       call_edge(h, g)
     end
 
-    relation acts_if(
-               h: func_id,
-               a: instr_id,
-               cond: symbol,
-               q: symbol,
-               rs: symbol,
-               r: symbol,
-               ks: symbol,
-               k: symbol
-             )
+    relation acts_if(h: func_id, a: instr_id, cond: act_when, r: ident, k: ident)
 
-    rule acts_if(h: h, a: a, cond: "any", q: "", rs: rs, r: r, ks: ks, k: k) do
+    rule acts_if(h: h, a: a, cond: {:always}, r: r, k: k) do
       reach_needed(h)
-      act(site: a, func: h, rs: rs, r: r, ks: ks, k: k)
+      act(site: a, func: h, r: r, k: k)
     end
 
-    rule acts_if(h: h, a: a, cond: "param", q: q, rs: rs, r: r, ks: ks, k: k) do
+    rule acts_if(h: h, a: a, cond: {:when_param, q}, r: r, k: k) do
       reach_needed(h)
-      act(site: a, func: h, rs: rs, r: r, ks: ks, k: k)
+      act(site: a, func: h, r: r, k: k)
       site_depends(site: a, func: h, origin: {:param, q})
     end
 
     # The act depends on what a helper returns from h's parameter.
-    rule acts_if(h: h, a: a, cond: "param", q: p, rs: rs, r: r, ks: ks, k: k) do
+    rule acts_if(h: h, a: a, cond: {:when_param, p}, r: r, k: k) do
       reach_needed(h)
-      act(site: a, func: h, rs: rs, r: r, ks: ks, k: k)
+      act(site: a, func: h, r: r, k: k)
       site_depends(site: a, func: h, origin: {:call, g})
       returns_depends(g, {:param, n_text})
       n_text = to_string(n)
@@ -234,72 +271,108 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     # Everything a callee reaches, h reaches.
-    rule acts_if(h: h, a: a, cond: "any", q: "", rs: rs2, r: r2, ks: ks2, k: k2) do
+    rule acts_if(h: h, a: a, cond: {:always}, r: r2, k: k2) do
       reach_needed(h)
       call_edge(h, g)
-      acts_if(h: g, a: a, rs: rs, r: r, ks: ks, k: k)
-      lift(f: h, g: g, s: rs, v: r, s2: rs2, v2: r2)
-      lift(f: h, g: g, s: ks, v: k, s2: ks2, v2: k2)
+      acts_if(h: g, a: a, r: r, k: k)
+      lift(f: h, g: g, s: r, s2: r2)
+      lift(f: h, g: g, s: k, s2: k2)
     end
 
     # Each semi-naive version starts from its new tuples: a new act of g
     # looks up g's callers, a new lift its (h, g) edge.
 
     # h's parameter decides the call.
-    rule acts_if(h: h, a: a, cond: "param", q: p, rs: rs2, r: r2, ks: ks2, k: k2) do
+    rule acts_if(h: h, a: a, cond: {:when_param, p}, r: r2, k: k2) do
       reach_needed(h)
       call_decided(caller: h, callee: g, origin: {:param, p})
-      acts_if(h: g, a: a, rs: rs, r: r, ks: ks, k: k)
-      lift(f: h, g: g, s: rs, v: r, s2: rs2, v2: r2)
-      lift(f: h, g: g, s: ks, v: k, s2: ks2, v2: k2)
+      acts_if(h: g, a: a, r: r, k: k)
+      lift(f: h, g: g, s: r, s2: r2)
+      lift(f: h, g: g, s: k, s2: k2)
     end
 
     # Propagate parameter dependence from relevant callee acts, joining arguments by
     # callee and position. Self-calls cover loop iterations without scanning every
     # parameter flow.
-    rule acts_if(h: h, a: a, cond: "param", q: p, rs: rs2, r: r2, ks: ks2, k: k2) do
-      acts_if(h: g, a: a, cond: "param", q: q, rs: rs, r: r, ks: ks, k: k)
+    rule acts_if(h: h, a: a, cond: {:when_param, p}, r: r2, k: k2) do
+      acts_if(h: g, a: a, cond: {:when_param, q}, r: r, k: k)
       param_arg(h: h, g: g, q: q, p: p)
       reach_needed(h)
-      lift(f: h, g: g, s: rs, v: r, s2: rs2, v2: r2)
-      lift(f: h, g: g, s: ks, v: k, s2: ks2, v2: k2)
+      lift(f: h, g: g, s: r, s2: r2)
+      lift(f: h, g: g, s: k, s2: k2)
     end
 
-    # Identity-source compatibility
+    # Identity compatibility
     #
-    # Compute source compatibility once over sources present in checks, acts, and lifted
-    # identities. Separate relations avoid expanding repeated disjunctions into many
-    # copies of the same joins (each branch of a disjunction is a rule of its own).
+    # Whether two identities may be one is a matter of their shapes alone, so it is
+    # worked out once over the shapes (`shapes_agree`, `shapes_may_agree`) and each
+    # identity a check, an act or a lift holds is given its shape here. A rule that
+    # asked the constructors of both identities itself would be a rule for every pair
+    # of them.
 
-    relation source(s: symbol)
+    relation present(s: ident)
 
-    rule source(s), do: check(rs: s)
-    rule source(s), do: check(ks: s)
-    rule source(s), do: act(rs: s)
-    rule source(s), do: act(ks: s)
-    rule source(s), do: lift(s2: s)
+    rule present(s), do: check(r: s)
+    rule present(s), do: check(k: s)
+    rule present(s), do: act(r: s)
+    rule present(s), do: act(k: s)
+    rule present(s), do: lift(s2: s)
 
-    @doc "Either identity is `any`: they agree whatever the values."
-    relation either_any(s: symbol, s2: symbol)
+    relation shape(s: ident, shape: ident_shape)
 
-    rule either_any("any", s2), do: source(s2)
-    rule either_any(s, "any"), do: source(s)
+    rule shape(s, "any"), do: present(s) and (s = {:any})
+    rule shape(s, "literal"), do: present(s) and (s = {:literal, _})
+    rule shape(s, "liftable"), do: present(s) and (s = {:param, _})
+
+    rule shape(s, "liftable") do
+      present(s)
+      s = {:element, i, _}
+      liftable_index(i)
+    end
+
+    rule shape(s, "other") do
+      present(s)
+      s = {:element, i, _}
+      not liftable_index(i)
+    end
+
+    rule shape(s, "other") do
+      present(s)
+
+      (s = {:field, _}) or (s = {:local, _}) or (s = {:held, _, _}) or (s = {:self}) or
+        (s = {:tuple, _}) or (s = {:dynamic}) or (s = {:table, _}) or (s = {:part, _, _}) or
+        (s = {:mapped, _, _})
+    end
+
+    @doc "Both are known and equal, or either is `any()`."
+    relation agree(s: ident, s2: ident), inline: true
+
+    rule agree(s, s2), do: (s = s2) and s != {:dynamic}
+
+    rule agree(s, s2) do
+      shape(s, a)
+      shape(s2, b)
+      shapes_agree(a, b)
+    end
 
     @doc """
     Identities agree now or may agree after caller substitution: parameter-derived
     identities can match each other or literals.
     """
-    relation may_agree(s: symbol, s2: symbol)
+    relation may_agree(s: ident, s2: ident), inline: true
 
-    rule may_agree(s, s2), do: either_any(s, s2)
+    rule may_agree(s, s2), do: (s = s2) and s != {:dynamic}
 
     rule may_agree(s, s2) do
-      liftable(s)
-      liftable(s2)
+      shape(s, a)
+      shape(s2, b)
+      shapes_may_agree(a, b)
     end
 
-    rule may_agree(s, "literal"), do: liftable(s)
-    rule may_agree("literal", s2), do: liftable(s2)
+    @doc "Two identities that differ, neither of them `any()`."
+    relation apart(s: ident, s2: ident), inline: true
+
+    rule apart(s, s2), do: s != s2 and s != {:any} and s2 != {:any}
 
     # Pair meetings
     #
@@ -310,21 +383,17 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
                f: func_id,
                c: instr_id,
                a: instr_id,
-               rs: symbol,
-               r: symbol,
-               ks: symbol,
-               k: symbol,
-               rs2: symbol,
-               r2: symbol,
-               ks2: symbol,
-               k2: symbol
+               r: ident,
+               k: ident,
+               r2: ident,
+               k2: ident
              )
 
-    rule joined(f: f, c: c, a: a, rs: rs, r: r, ks: ks, k: k, rs2: rs2, r2: r2, ks2: ks2, k2: k2) do
-      carries(f: f, origin: src, c: c, rs: rs, r: r, ks: ks, k: k)
-      decides(f: f, origin: src, a: a, rs: rs2, r: r2, ks: ks2, k: k2)
-      ((rs = rs2) and (r = r2) and rs != "dynamic") or may_agree(rs, rs2)
-      ((ks = ks2) and (k = k2) and ks != "dynamic") or may_agree(ks, ks2)
+    rule joined(f: f, c: c, a: a, r: r, k: k, r2: r2, k2: k2) do
+      carries(f: f, origin: src, c: c, r: r, k: k)
+      decides(f: f, origin: src, a: a, r: r2, k: k2)
+      may_agree(r, r2)
+      may_agree(k, k2)
     end
 
     @doc """
@@ -335,58 +404,42 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
     rule carrier(f, src), do: carries(f: f, origin: src)
 
-    relation decides(
-               f: func_id,
-               origin: origin,
-               a: instr_id,
-               rs: symbol,
-               r: symbol,
-               ks: symbol,
-               k: symbol
-             )
+    relation decides(f: func_id, origin: origin, a: instr_id, r: ident, k: ident)
 
     # The act is in f.
-    rule decides(f: f, origin: src, a: a, rs: rs, r: r, ks: ks, k: k) do
+    rule decides(f: f, origin: src, a: a, r: r, k: k) do
       carrier(f, src)
       site_depends(site: a, func: f, origin: src)
-      act(site: a, func: f, rs: rs, r: r, ks: ks, k: k)
+      act(site: a, func: f, r: r, k: k)
     end
 
     # The carrier decides a call that reaches the act.
-    rule decides(f: f, origin: src, a: a, rs: rs2, r: r2, ks: ks2, k: k2) do
+    rule decides(f: f, origin: src, a: a, r: r2, k: k2) do
       carrier(f, src)
       call_decided(caller: f, callee: g, origin: src)
-      acts_if(h: g, a: a, rs: rs, r: r, ks: ks, k: k)
-      lift(f: f, g: g, s: rs, v: r, s2: rs2, v2: r2)
-      lift(f: f, g: g, s: ks, v: k, s2: ks2, v2: k2)
+      acts_if(h: g, a: a, r: r, k: k)
+      lift(f: f, g: g, s: r, s2: r2)
+      lift(f: f, g: g, s: k, s2: k2)
     end
 
     # The carrier is handed to a callee whose act depends on it.
-    rule decides(f: f, origin: src, a: a, rs: rs2, r: r2, ks: ks2, k: k2) do
+    rule decides(f: f, origin: src, a: a, r: r2, k: k2) do
       carrier(f, src)
       call_arg_depends(caller: f, callee: g, arg_pos: n, origin: src)
-      acts_if(h: g, a: a, cond: "param", q: n_text, rs: rs, r: r, ks: ks, k: k)
+      acts_if(h: g, a: a, cond: {:when_param, n_text}, r: r, k: k)
       n_text = to_string(n)
-      lift(f: f, g: g, s: rs, v: r, s2: rs2, v2: r2)
-      lift(f: f, g: g, s: ks, v: k, s2: ks2, v2: k2)
+      lift(f: f, g: g, s: r, s2: r2)
+      lift(f: f, g: g, s: k, s2: k2)
     end
 
-    relation met(
-               f: func_id,
-               c: instr_id,
-               a: instr_id,
-               rs: symbol,
-               r: symbol,
-               ks: symbol,
-               k: symbol
-             )
+    relation met(f: func_id, c: instr_id, a: instr_id, r: ident, k: ident)
 
-    rule met(f: f, c: c, a: a, rs: rs, r: r, ks: ks, k: k) do
-      joined(f: f, c: c, a: a, rs: rs, r: r, ks: ks, k: k, rs2: rs2, r2: r2, ks2: ks2, k2: k2)
-      # Identities agree when both are known and equal, or either is any. Use
-      # positive comparisons so recursive rules need no negation.
-      ((rs2 = rs) and (r2 = r) and rs != "dynamic") or either_any(rs, rs2)
-      ((ks2 = ks) and (k2 = k) and ks != "dynamic") or either_any(ks, ks2)
+    # Identities agree when both are known and equal, or either is any. The
+    # comparisons are positive so recursive rules need no negation.
+    rule met(f: f, c: c, a: a, r: r, k: k) do
+      joined(f: f, c: c, a: a, r: r, k: k, r2: r2, k2: k2)
+      agree(r, r2)
+      agree(k, k2)
     end
 
     @doc """
@@ -397,82 +450,46 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
                f: func_id,
                c: instr_id,
                a: instr_id,
-               rs: symbol,
-               r: symbol,
-               ks: symbol,
-               k: symbol,
-               rs2: symbol,
-               r2: symbol,
-               ks2: symbol,
-               k2: symbol
+               r: ident,
+               k: ident,
+               r2: ident,
+               k2: ident
              )
 
-    rule deferred(
-           f: f,
-           c: c,
-           a: a,
-           rs: rs,
-           r: r,
-           ks: ks,
-           k: k,
-           rs2: rs2,
-           r2: r2,
-           ks2: ks2,
-           k2: k2
-         ) do
-      joined(f: f, c: c, a: a, rs: rs, r: r, ks: ks, k: k, rs2: rs2, r2: r2, ks2: ks2, k2: k2)
-
-      (rs != rs2 and rs != "any" and rs2 != "any") or (r != r2 and rs != "any" and rs2 != "any") or
-        (ks != ks2 and ks != "any" and ks2 != "any") or (k != k2 and ks != "any" and ks2 != "any")
+    rule deferred(f: f, c: c, a: a, r: r, k: k, r2: r2, k2: k2) do
+      joined(f: f, c: c, a: a, r: r, k: k, r2: r2, k2: k2)
+      apart(r, r2) or apart(k, k2)
     end
 
     relation lifted(
                f: func_id,
                c: instr_id,
                a: instr_id,
-               rs: symbol,
-               r: symbol,
-               ks: symbol,
-               k: symbol,
-               rs2: symbol,
-               r2: symbol,
-               ks2: symbol,
-               k2: symbol
+               r: ident,
+               k: ident,
+               r2: ident,
+               k2: ident
              )
 
-    rule lifted(f: h, c: c, a: a, rs: xs, r: x, ks: ys, k: y, rs2: xs2, r2: x2, ks2: ys2, k2: y2) do
-      deferred(f: g, c: c, a: a, rs: rs, r: r, ks: ks, k: k, rs2: rs2, r2: r2, ks2: ks2, k2: k2)
-      lift(f: h, g: g, s: rs, v: r, s2: xs, v2: x)
-      lift(f: h, g: g, s: ks, v: k, s2: ys, v2: y)
-      lift(f: h, g: g, s: rs2, v: r2, s2: xs2, v2: x2)
-      lift(f: h, g: g, s: ks2, v: k2, s2: ys2, v2: y2)
+    rule lifted(f: h, c: c, a: a, r: x, k: y, r2: x2, k2: y2) do
+      deferred(f: g, c: c, a: a, r: r, k: k, r2: r2, k2: k2)
+      lift(f: h, g: g, s: r, s2: x)
+      lift(f: h, g: g, s: k, s2: y)
+      lift(f: h, g: g, s: r2, s2: x2)
+      lift(f: h, g: g, s: k2, s2: y2)
     end
 
-    rule met(f: h, c: c, a: a, rs: xs, r: x, ks: ys, k: y) do
-      lifted(f: h, c: c, a: a, rs: xs, r: x, ks: ys, k: y, rs2: xs2, r2: x2, ks2: ys2, k2: y2)
-      ((xs2 = xs) and (x2 = x) and xs != "dynamic") or either_any(xs, xs2)
-      ((ys2 = ys) and (y2 = y) and ys != "dynamic") or either_any(ys, ys2)
+    rule met(f: h, c: c, a: a, r: x, k: y) do
+      lifted(f: h, c: c, a: a, r: x, k: y, r2: x2, k2: y2)
+      agree(x, x2)
+      agree(y, y2)
     end
 
-    rule deferred(
-           f: h,
-           c: c,
-           a: a,
-           rs: xs,
-           r: x,
-           ks: ys,
-           k: y,
-           rs2: xs2,
-           r2: x2,
-           ks2: ys2,
-           k2: y2
-         ) do
-      lifted(f: h, c: c, a: a, rs: xs, r: x, ks: ys, k: y, rs2: xs2, r2: x2, ks2: ys2, k2: y2)
-      ((xs = xs2) and (x = x2) and xs != "dynamic") or may_agree(xs, xs2)
-      ((ys = ys2) and (y = y2) and ys != "dynamic") or may_agree(ys, ys2)
-
-      (xs != xs2 and xs != "any" and xs2 != "any") or (x != x2 and xs != "any" and xs2 != "any") or
-        (ys != ys2 and ys != "any" and ys2 != "any") or (y != y2 and ys != "any" and ys2 != "any")
+    rule deferred(f: h, c: c, a: a, r: x, k: y, r2: x2, k2: y2) do
+      lifted(f: h, c: c, a: a, r: x, k: y, r2: x2, k2: y2)
+      may_agree(x, x2)
+      may_agree(y, y2)
+      apart(x, x2) or apart(y, y2)
     end
 
     @doc """
@@ -501,18 +518,10 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       met(f: g, c: c, a: a)
     end
 
-    relation meets(
-               f: func_id,
-               c: instr_id,
-               a: instr_id,
-               rs: symbol,
-               r: symbol,
-               ks: symbol,
-               k: symbol
-             )
+    relation meets(f: func_id, c: instr_id, a: instr_id, r: ident, k: ident)
 
-    rule meets(f: f, c: c, a: a, rs: rs, r: r, ks: ks, k: k) do
-      met(f: f, c: c, a: a, rs: rs, r: r, ks: ks, k: k)
+    rule meets(f: f, c: c, a: a, r: r, k: k) do
+      met(f: f, c: c, a: a, r: r, k: k)
       not met_below(f, c, a)
     end
   end

@@ -91,9 +91,9 @@ defmodule Argus.Rules.Clientlib.CallArguments do
   end
 
   # A row's key that is a literal is spelled, and no tuple.
-  rule call_arg_tuple(caller: f, callee: g, arg_pos: p, index: n, source: source, value: v) do
+  rule call_arg_tuple(caller: f, callee: g, arg_pos: p, index: n, value: v) do
     callee_site(id: i, caller: f, callee: g)
-    arg_tuple(id: i, pos: p, index: n, source: source, value: v)
+    arg_tuple(id: i, pos: p, index: n, value: v)
     tracked_position(p)
     not arg_row_key(id: i, pos: p)
   end

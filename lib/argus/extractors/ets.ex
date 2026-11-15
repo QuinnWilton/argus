@@ -18,11 +18,11 @@ defmodule Argus.Extractors.ETS do
   - `ets_operation(id, func, table_ref, op, kind)` — ETS read/write/delete operation
   - `ets_operation_param(id, pos)` — the table operand of that operation is the
     function's own parameter `pos`, so a caller's literal names the table
-  - `ets_key(id, source, key)` — what identifies the key operand of an
+  - `ets_key(id, key)` — the `ident` that names the key operand of an
     operation (`Argus.Extractor.Identity.key_identity/4`); for `insert`/`insert_new` the
     key is the first element of the object tuple, and for `match`/`match_object`
     the first element of the pattern, when it is not a wildcard
-  - `ets_key_element(id, pos, source, value)` — what identifies element
+  - `ets_key_element(id, pos, element)` — what names element
     `pos` (from 0) of a key `ets_key` names a `tuple`
     (`Argus.Extractor.Identity.key_elements/4`), every element in order;
     not for a match pattern, whose `:_` is a wildcard
@@ -30,7 +30,7 @@ defmodule Argus.Extractors.ETS do
     `caller`, or in the environment of a closure it builds, the argument is
     the table `:ets.new(name, ...)` returned in `caller`: an unnamed table
     handed to the code that uses it
-  - `ets_table_path(id, source, root, path)` — where the table operand of
+  - `ets_table_path(id, root, path)` — where the table operand of
     an operation was read from (`Resolve.access_path/4`): a literal name,
     a parameter or a local value, and the map keys read from it. Two
     tables one function was handed in one map (`%{forward: f, reverse:
@@ -46,14 +46,14 @@ defmodule Argus.Extractors.ETS do
     unset (`undefined`, `nil` or `false`), and that value otherwise:
     `case get_tmp_config() do undefined -> :options; t -> t end`, or
     `Process.get(:tab) || :options`
-  - `ets_value(id, pos, source, value)` — what identifies element `pos`
+  - `ets_value(id, pos, value)` — what names element `pos`
     (1 and up) of the object an `insert`/`insert_new` writes, as
     `ets_key` identifies element 0
   - `ets_effect_order(func, first, then)` — two effects of one function,
     each an `insert`/`insert_new` or a call into project code, `then`
     reachable from `first` without closing a loop; at least one of the two
     is an insert or a call to a function of this module that inserts
-  - `ets_call_arg(id, callee, pos, source, value)` — what identifies
+  - `ets_call_arg(id, callee, pos, value)` — what names
     argument `pos` of the call at `id` that `ets_effect_order` orders, in
     `ets_key`'s vocabulary: how a callee's key or value reads in its
     caller
@@ -501,10 +501,11 @@ defmodule Argus.Extractors.ETS do
 
   defp call_args(facts, id, %{instrs: instrs, idx: idx, mfa: {_m, _f, arity}} = site, origins) do
     for pos <- 0..(min(arity, @max_args) - 1)//1,
-        {source, value} = key_identity(instrs, idx, {:x, pos}, origins),
+        {source, _value} = identity = key_identity(instrs, idx, {:x, pos}, origins),
         source != "dynamic",
         reduce: facts do
-      acc -> add_fact(acc, :ets_call_arg, [id, callee(site), to_string(pos), source, value])
+      acc ->
+        add_fact(acc, :ets_call_arg, [id, callee(site), to_string(pos), Identity.value(identity)])
     end
   end
 
@@ -612,21 +613,21 @@ defmodule Argus.Extractors.ETS do
   defp handle_call(facts, _ctx, _mfa, _fields), do: facts
 
   defp maybe_key(facts, id, ctx, func) when func in @keyed_ops do
-    {source, key} = key_identity(ctx.instrs, ctx.idx, {:x, 1}, ctx.origins)
+    key = key_identity(ctx.instrs, ctx.idx, {:x, 1}, ctx.origins)
 
     facts
-    |> add_fact(:ets_key, [id, source, key])
+    |> add_fact(:ets_key, [id, Identity.value(key)])
     |> key_elements(id, Identity.key_elements(ctx.instrs, ctx.idx, {:x, 1}, ctx.origins))
   end
 
   # The key of an inserted object is its first element; a list of objects
   # says nothing about any one key.
   defp maybe_key(facts, id, ctx, func) when func in @object_ops do
-    {source, key} = tuple_element_identity(ctx.instrs, ctx.idx, {:x, 1}, 0, ctx.origins)
+    key = tuple_element_identity(ctx.instrs, ctx.idx, {:x, 1}, 0, ctx.origins)
     elements = Identity.tuple_element_elements(ctx.instrs, ctx.idx, {:x, 1}, 0, ctx.origins)
 
     facts
-    |> add_fact(:ets_key, [id, source, key])
+    |> add_fact(:ets_key, [id, Identity.value(key)])
     |> key_elements(id, elements)
   end
 
@@ -639,13 +640,13 @@ defmodule Argus.Extractors.ETS do
       {"literal", ":" <> name} = identity ->
         if String.starts_with?(name, ["_", "\"$", "$"]),
           do: facts,
-          else: add_fact(facts, :ets_key, [id | Tuple.to_list(identity)])
+          else: add_fact(facts, :ets_key, [id, Identity.value(identity)])
 
       {"dynamic", _} ->
         facts
 
-      {source, key} ->
-        add_fact(facts, :ets_key, [id, source, key])
+      identity ->
+        add_fact(facts, :ets_key, [id, Identity.value(identity)])
     end
   end
 
@@ -655,8 +656,9 @@ defmodule Argus.Extractors.ETS do
   # `{id, :seq}` or `{:collected, id, name}` without reading the key's
   # spelling. A match pattern's are left out: its `:_` is a wildcard.
   defp key_elements(facts, id, {:ok, elements}) do
-    for {{source, value}, pos} <- Enum.with_index(elements), reduce: facts do
-      acc -> add_fact(acc, :ets_key_element, [id, Integer.to_string(pos), source, value])
+    for {element, pos} <- Enum.with_index(elements), reduce: facts do
+      acc ->
+        add_fact(acc, :ets_key_element, [id, Integer.to_string(pos), Identity.value(element)])
     end
   end
 
@@ -673,7 +675,7 @@ defmodule Argus.Extractors.ETS do
 
     facts =
       for {source, root, path} <- paths, reduce: facts do
-        acc -> add_fact(acc, :ets_table_path, [id, source, root, path])
+        acc -> add_fact(acc, :ets_table_path, [id, Identity.value({source, root}), path])
       end
 
     paths
@@ -830,11 +832,11 @@ defmodule Argus.Extractors.ETS do
   # element nothing identifies is left out, as is a list of objects.
   defp maybe_values(facts, id, ctx, func) when func in @object_ops do
     for pos <- 1..@max_value_pos,
-        {source, value} =
-          tuple_element_identity(ctx.instrs, ctx.idx, {:x, 1}, pos, ctx.origins),
+        {source, _value} =
+          identity = tuple_element_identity(ctx.instrs, ctx.idx, {:x, 1}, pos, ctx.origins),
         source != "dynamic",
         reduce: facts do
-      acc -> add_fact(acc, :ets_value, [id, to_string(pos), source, value])
+      acc -> add_fact(acc, :ets_value, [id, to_string(pos), Identity.value(identity)])
     end
   end
 

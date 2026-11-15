@@ -240,17 +240,16 @@ defmodule Argus.Rules.Staged.Arguments do
 
   @doc """
   Element `index` (0 or 1) of a tuple argument constructed by the
-  caller, as `(source, value)` in the vocabulary of key identities:
-  `literal`, `param`, `field` or `element N`. Identifies record tables
-  and keys or ETS object keys. Unresolved elements are omitted.
+  caller, as the `ident` that names it: `literal`, `param`, `field` or
+  `element`. Identifies record tables and keys or ETS object keys.
+  Unresolved elements are omitted.
   """
   relation call_arg_tuple(
              caller: func_id,
              callee: func_id,
              arg_pos: number,
              index: number,
-             source: symbol,
-             value: symbol
+             value: ident
            ),
            shared: true
 

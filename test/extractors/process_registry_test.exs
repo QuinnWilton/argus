@@ -60,13 +60,13 @@ defmodule Argus.Extractors.ProcessRegistryTest do
              ]
 
       created =
-        for [_id, func, api, "", source, key] <- facts[:creating_operation],
-            do: {func |> String.split(":") |> List.last(), api, source, key}
+        for [_id, func, api, "", key] <- facts[:creating_operation],
+            do: {func |> String.split(":") |> List.last(), api, key}
 
       assert Enum.sort(created) == [
-               {"start_named/1", "start_link", "literal", ":named_agent"},
-               {"start_named_mfa/0", "start_link", "literal", ":named_mfa_agent"},
-               {"start_unlinked/1", "start", "literal", ":unlinked_agent"}
+               {"start_named/1", "start_link", {:literal, ":named_agent"}},
+               {"start_named_mfa/0", "start_link", {:literal, ":named_mfa_agent"}},
+               {"start_unlinked/1", "start", {:literal, ":unlinked_agent"}}
              ]
     end
   end
@@ -102,7 +102,7 @@ defmodule Argus.Extractors.ProcessRegistryTest do
                  [server, ":sup_erlang"]
                ])
 
-      keys = for [_id, _func, _api, "", "literal", key] <- facts[:creating_operation], do: key
+      keys = for [_id, _func, _api, "", {:literal, key}] <- facts[:creating_operation], do: key
       assert "{:global, :g_erlang}" in keys
       refute ":g_erlang" in keys
     end
@@ -114,22 +114,22 @@ defmodule Argus.Extractors.ProcessRegistryTest do
 
       assert by_function(facts[:name_lookup]) == [
                # A comparison whose boolean is a value checks, as a test does.
-               ["alive?/1", "whereis", "", "param", "0", "checked"],
+               ["alive?/1", "whereis", "", {:param, 0}, "checked"],
                # The pid survives a call on the stack.
-               ["checked_after_call/1", "whereis", "", "param", "0", "checked"],
-               ["checked_erlang_whereis/1", "whereis", "", "param", "0", "checked"],
-               ["checked_whereis/1", "whereis", "", "param", "0", "checked"],
-               ["compared_with_empty/1", "whereis", "", "param", "0", "unchecked"],
+               ["checked_after_call/1", "whereis", "", {:param, 0}, "checked"],
+               ["checked_erlang_whereis/1", "whereis", "", {:param, 0}, "checked"],
+               ["checked_whereis/1", "whereis", "", {:param, 0}, "checked"],
+               ["compared_with_empty/1", "whereis", "", {:param, 0}, "unchecked"],
                # A comparison with self() checks when the pid is not read
                # where they differ; dispatch_by_pid/2 sends to it there,
                # and it may be nil.
-               ["dispatch/2", "whereis", "", "param", "0", "checked"],
-               ["dispatch_by_pid/2", "whereis", "", "param", "0", "unchecked"],
-               ["erlang_whereis/1", "whereis", "", "param", "0", "unchecked"],
-               ["find_process/1", "whereis", "", "param", "0", "unchecked"],
-               ["registered_self?/1", "whereis", "", "param", "0", "checked"],
-               ["started?/1", "whereis", "", "param", "0", "checked"],
-               ["unchecked_whereis/1", "whereis", "", "param", "0", "unchecked"]
+               ["dispatch/2", "whereis", "", {:param, 0}, "checked"],
+               ["dispatch_by_pid/2", "whereis", "", {:param, 0}, "unchecked"],
+               ["erlang_whereis/1", "whereis", "", {:param, 0}, "unchecked"],
+               ["find_process/1", "whereis", "", {:param, 0}, "unchecked"],
+               ["registered_self?/1", "whereis", "", {:param, 0}, "checked"],
+               ["started?/1", "whereis", "", {:param, 0}, "checked"],
+               ["unchecked_whereis/1", "whereis", "", {:param, 0}, "unchecked"]
              ]
     end
   end
@@ -139,19 +139,19 @@ defmodule Argus.Extractors.ProcessRegistryTest do
       facts =
         ProcessRegistry.extract(disassemble(Argus.Test.Fixtures.CheckThenAct.RegisterIfUnlisted))
 
-      assert [[_id, _func, "registered", "", "any", "", "checked"]] = facts[:name_lookup]
+      assert [[_id, _func, "registered", "", {:any}, "checked"]] = facts[:name_lookup]
     end
 
     test ":erlang.registered/0 too" do
       facts = ProcessRegistry.extract(disassemble(:padl2010_registered))
-      assert [[_id, _func, "registered", "", "any", "", _]] = facts[:name_lookup]
+      assert [[_id, _func, "registered", "", {:any}, _]] = facts[:name_lookup]
     end
 
     test "unregister releases a name, identified like a lookup's" do
       facts =
         ProcessRegistry.extract(disassemble(Argus.Test.Fixtures.CheckThenAct.UnregisterIfPresent))
 
-      assert [[_id, func, "unregister", "param", "0"]] = facts[:name_release]
+      assert [[_id, func, "unregister", {:param, 0}]] = facts[:name_release]
       assert func =~ "release/1"
       refute Map.has_key?(facts, :creating_operation)
     end

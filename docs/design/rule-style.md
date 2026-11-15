@@ -404,6 +404,36 @@ on it and answers `dynamic_module()` for the word. A rule with a text that
 names a module reads one of the two; one that joins the text against a column
 of names (`function_def(mod: m)`) has a name already, as with any subtype.
 
+**What names a value is an `ident`**, and an ETS table a `table_ident`
+(`Argus.Rules.Types`). A key, a table or a process's name that two sites are
+joined on is one column of the union: `literal(value)`, `param(pos)`,
+`field(key)`, `element(index, param)`, `local(site)`, `self()`,
+`tuple(spelled)`, `dynamic()`, `any()`. A rule matches the constructor it
+wants, holds two identities apart with `!=`, and carries one variable; a
+position in it is a number, joined with an argument's position as it is:
+
+```elixir
+rule param_write(write: w, func: g, table: table, pos: q) do
+  table_write(w, g, table)
+  write_key(w, {:keyed, {:param, q}})
+end
+
+rule ets_accessor(g, w, "param") do
+  lone_ets_operation(g, w)
+  operation_key(w, k)
+  k != {:literal, _}
+  k != {:dynamic}
+end
+```
+
+A test over every constructor of both of two identities is a rule for every
+pair of them, so where a rule asks how two identities stand to one another
+it asks their shapes (`CheckThenAct`'s `shape`, `shapes_may_agree`). A
+vocabulary an analysis adds to (`races`' `rival_key`: a key, or one minted
+at the write) is a union of its own around the `ident`, not more words in
+it. An output that shows an identity without its constructor asks for the
+text with `key_text` (`Argus.Rules.Clientlib.CheckThenAct`).
+
 Declare a new relation's columns with the types of what they hold. A column
 that holds either kind on purpose stays `symbol`: a tagged union such as
 `carries.source`, a site where `kind` is `"site"` and a function where it is

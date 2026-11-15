@@ -126,10 +126,10 @@ defmodule Argus.Soundness.UnreadTest do
       facts = Argus.Test.Facts.decode(facts)
 
       starts =
-        for [_id, func, _api, _scope, source, _key] <- facts[:creating_operation],
-            do: {func, source}
+        for [_id, func, _api, _scope, key] <- facts[:creating_operation],
+            do: {func, key}
 
-      assert {inspect(U.PartialStarts) <> ":start_link/1", "dynamic"} in starts
+      assert {inspect(U.PartialStarts) <> ":start_link/1", {:dynamic}} in starts
       refute Enum.any?(starts, fn {func, _} -> func =~ "start_unnamed" end)
     end
 

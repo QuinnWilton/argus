@@ -217,7 +217,7 @@ defmodule Argus.Kernels.Arguments do
     Enum.reduce(@tuple_elements, rows, fn index, rows ->
       case Identity.tuple_element_identity(instrs, idx, register, index, nil) do
         {"dynamic", _} -> rows
-        {source, value} -> add(rows, :arg_tuple, {id, pos, index, source, value})
+        identity -> add(rows, :arg_tuple, {id, pos, index, Identity.value(identity)})
       end
     end)
   end

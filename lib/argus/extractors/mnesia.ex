@@ -10,18 +10,18 @@ defmodule Argus.Extractors.Mnesia do
 
   ## Emitted facts
 
-  - `mnesia_operation(id, func, op, kind, table_source, table, key_source, key)`
+  - `mnesia_operation(id, func, op, kind, table, key)`
     — a dirty read (`dirty_read`, `dirty_match_object`, `dirty_select`,
     `dirty_index_read`, `dirty_index_match_object`) or write (`dirty_write`, `dirty_delete`,
     `dirty_delete_object`), or a write that is not dirty but changes the
     table under one (a transaction's `write`, `delete` or
-    `delete_object`, and `dirty_update_counter`), with the table and the key it touches in the
-    vocabulary of `Identity.key_identity/3`. The one-argument forms carry
+    `delete_object`, and `dirty_update_counter`), with the table and the key it touches, each
+    the `ident` that names it (`Identity.key_identity/4`). The one-argument forms carry
     both in a tuple: `dirty_read({table, key})`, `dirty_delete({table,
     key})`, and a record whose first element is its table and whose
     second is its key. A read that finds records by something other than
     their key — a match spec, a secondary index, a pattern whose key is
-    `:_` — reads every key of its table: `any`.
+    `:_` — reads every key of its table: `any()`.
   - `mnesia_write_order(func, first, then)` — two of the function's writes
     (`kind` "write" above), `then` reachable from `first` within one trip
     through the function (`CfgFunction.precedes?/3`). Two writes
@@ -253,18 +253,16 @@ defmodule Argus.Extractors.Mnesia do
   defp handle_call(facts, _ctx, _mfa), do: facts
 
   defp add_op(facts, ctx, op, kind, table_at, key_at) do
-    {table_source, table} = identity(ctx, table_at)
-    {key_source, key} = ctx |> identity(key_at) |> wildcard()
+    table = identity(ctx, table_at)
+    key = ctx |> identity(key_at) |> wildcard()
 
     add_fact(facts, :mnesia_operation, [
       InstrId.mint(ctx.func_id, ctx.idx),
       ctx.func_id,
       op,
       kind,
-      table_source,
-      table,
-      key_source,
-      key
+      Identity.value(table),
+      Identity.value(key)
     ])
   end
 

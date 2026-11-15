@@ -431,8 +431,8 @@ defmodule Argus.Rules.Analyses.Ets do
 
   rule touches_made_table(id, create) do
     ets_operation(id: id)
-    ets_table(id, k, t)
-    table_made_at(k, t, create)
+    ets_table(id, t)
+    table_made_at(t, create)
   end
 
   @doc """
@@ -583,7 +583,7 @@ defmodule Argus.Rules.Analyses.Ets do
   relation overwrites_row(id: instr_id)
 
   rule overwrites_row(id) do
-    ets_key(id: id, source: "literal")
+    ets_key(id: id, key: {:literal, _})
     touches_made_table(id, t)
     not bag_table(t)
     not keyed_elsewhere(t)
@@ -733,8 +733,8 @@ defmodule Argus.Rules.Analyses.Ets do
 
   rule read_names(read: read, reader: reader, create: create, name: name) do
     read_while_owner_restarts(reader: reader, read: read, create: create)
-    table_read(site: read, reader: reader, kind: "named", ident: name)
-    table_made_at("named", name, create)
+    table_read(site: read, reader: reader, table: {:named, name})
+    table_made_at({:named, name}, create)
   end
 
   rule read_names(read: read, reader: reader, create: create, name: name) do
@@ -746,8 +746,8 @@ defmodule Argus.Rules.Analyses.Ets do
   relation reads_named_table(read: instr_id, reader: func_id, create: instr_id)
 
   rule reads_named_table(read, reader, create) do
-    table_read(site: read, reader: reader, kind: "named", ident: name)
-    table_made_at("named", name, create)
+    table_read(site: read, reader: reader, table: {:named, name})
+    table_made_at({:named, name}, create)
   end
 
   @doc """
@@ -800,20 +800,20 @@ defmodule Argus.Rules.Analyses.Ets do
   A read that raises if its identified table disappears. Attribute parameter-based
   reads to the caller supplying a literal name, while retaining the actual read site.
   """
-  relation table_read(site: instr_id, reader: func_id, kind: symbol, ident: symbol)
+  relation table_read(site: instr_id, reader: func_id, table: table_ident)
 
-  rule table_read(site: site, reader: reader, kind: k, ident: t) do
+  rule table_read(site: site, reader: reader, table: t) do
     ets_operation(id: site, func: reader, kind: "read")
     raises_if_table_missing(site)
     not ets_operation_param(id: site)
-    ets_table(site, k, t)
+    ets_table(site, t)
   end
 
   # A table read in a helper whose table parameter receives a literal name, through any
   # chain of callers forwarding it (the values stage's param_origin). The caller spelling
   # the name is the reader; the lookup remains the site. Literal names resolve only to
   # named tables.
-  rule table_read(site: site, reader: caller, kind: "named", ident: name) do
+  rule table_read(site: site, reader: caller, table: {:named, name}) do
     ets_operation(id: site, func: reader, table_ref: "dynamic", kind: "read")
     raises_if_table_missing(site)
     table_param(site, p)
@@ -832,8 +832,8 @@ defmodule Argus.Rules.Analyses.Ets do
   relation reads_made_table(read: instr_id, reader: func_id, create: instr_id)
 
   rule reads_made_table(read, reader, create) do
-    table_read(site: read, reader: reader, kind: k, ident: t)
-    table_made_at(k, t, create)
+    table_read(site: read, reader: reader, table: t)
+    table_made_at(t, create)
   end
 
   @doc """
@@ -999,8 +999,8 @@ defmodule Argus.Rules.Analyses.Ets do
 
   rule reads_table_made_in_view(site) do
     ets_operation(id: site, table_ref: "dynamic", kind: "read")
-    ets_table(site, k, t)
-    table_made_at(kind: k, ident: t)
+    ets_table(site, t)
+    table_made_at(table: t)
   end
 
   @doc """

@@ -77,9 +77,7 @@ defmodule Argus.Exclusions.RacesTest do
             drop: [
               :mod,
               :func,
-              :published_kind,
               :published_in,
-              :completed_kind,
               :completed_in,
               :publish,
               :complete
@@ -106,7 +104,7 @@ defmodule Argus.Exclusions.RacesTest do
     test "a start in a helper whose result the meeting function reads", ctx do
       assert [["Excl.Races.StartResultRead.Sink:ensure/1", "whereis", "start"]] =
                Rows.where(results(ctx, @start_result_read), :races, "registry_race",
-                 drop: [:mod, :key_source, :key, :check, :act]
+                 drop: [:mod, :key, :check, :act]
                )
     end
   end
@@ -114,13 +112,13 @@ defmodule Argus.Exclusions.RacesTest do
   describe "kept: a lost update whose write is in a helper" do
     # races.dl, harmless_race: !carries_read(w), in both of its rules.
     test "a table the caller hands in, written back by a helper with the read plus a cost", ctx do
-      assert ets_races(ctx, [R.HandedTableCharge]) == [{"charge/3", "param 0", "1"}]
+      assert ets_races(ctx, [R.HandedTableCharge]) == [{"charge/3", {:in_param, 0}, "1"}]
     end
 
     # races.dl, harmless_race: !carries_read(w), in its second rule (the
     # decision stays in the function).
     test "a table the caller hands in, written back by a helper with the read plus one", ctx do
-      assert ets_races(ctx, [R.HandedTableHits]) == [{"hit/2", "param 0", "1"}]
+      assert ets_races(ctx, [R.HandedTableHits]) == [{"hit/2", {:in_param, 0}, "1"}]
     end
 
     # races.dl, harmless_record_race: !record_carries_read(w).
@@ -141,7 +139,7 @@ defmodule Argus.Exclusions.RacesTest do
     # races.dl, ets_race: !runs.single_process(func).
     test "a handed table's only writer is the one sweeper process the library spawns", ctx do
       assert ets_races(ctx, [R.SingleSweeper]) == []
-      assert ets_races(ctx, [R.OpenBump]) == [{"bump/1", "param 0", ":generation"}]
+      assert ets_races(ctx, [R.OpenBump]) == [{"bump/1", {:in_param, 0}, ":generation"}]
     end
 
     # races.dl, racing_record_pair: !serialized_by_lock(f, t).
@@ -211,7 +209,9 @@ defmodule Argus.Exclusions.RacesTest do
     # both miss both answer :miss. (The retired !record_recomputed(r, w)
     # labelled it a fill.)
     test "a warmer that stores a render on a miss and answers :hit or :miss claims", ctx do
-      assert record_races(ctx, [R.Prerender]) == [{"warm/1", ":excl_races_pages", "claim"}]
+      assert record_races(ctx, [R.Prerender]) == [
+               {"warm/1", ":excl_races_pages", "claim"}
+             ]
     end
   end
 end

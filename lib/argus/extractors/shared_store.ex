@@ -248,8 +248,8 @@ defmodule Argus.Extractors.SharedStore do
   defp operation(facts, %{mfa: mfa} = ctx) do
     if site?(mfa) do
       {_, operation, _} = mfa
-      {store_transform, store_source, store} = identity(ctx, {:x, 0})
-      {key_transform, key_source, key} = identity(ctx, {:x, 1})
+      {store_transform, store} = identity(ctx, {:x, 0})
+      {key_transform, key} = identity(ctx, {:x, 1})
 
       facts
       |> expression(store_transform)
@@ -258,10 +258,8 @@ defmodule Argus.Extractors.SharedStore do
         InstrId.mint(ctx.func_id, ctx.idx),
         ctx.func_id,
         Atom.to_string(operation),
-        source(store_transform, store_source),
-        store,
-        source(key_transform, key_source),
-        key
+        mapped(store_transform, store),
+        mapped(key_transform, key)
       ])
     else
       facts
@@ -270,7 +268,7 @@ defmodule Argus.Extractors.SharedStore do
 
   defp arguments(facts, %{mfa: {mod, fun, arity}} = ctx) do
     Enum.reduce(0..(min(arity, 4) - 1)//1, facts, fn pos, acc ->
-      {transform, source, value} = identity(ctx, {:x, pos})
+      {transform, value} = identity(ctx, {:x, pos})
 
       acc
       |> expression(transform)
@@ -280,7 +278,6 @@ defmodule Argus.Extractors.SharedStore do
         InstrId.func_id(mod, fun, arity),
         to_string(pos),
         if(transform == "", do: {:no_func}, else: {:func, transform}),
-        source,
         value
       ])
     end)
@@ -292,12 +289,17 @@ defmodule Argus.Extractors.SharedStore do
     with true <- exclusive_callback?(ctx),
          {:closure, {mod, fun, arity}} <- Resolve.fun_origin(ctx.instrs, ctx.idx, {:x, 2}),
          {at, env} when is_list(env) <- closure_environment(ctx, {mod, fun, arity}),
-         {ss, sv} <- exact_key_identity(ctx, ctx.idx, {:x, 0}),
-         {ks, kv} <- exact_key_identity(ctx, ctx.idx, {:x, 1}),
-         true <- ss != "dynamic" and ks != "dynamic",
-         {cs, cv} <- captured_identity(ctx, at, env, arity, {ss, sv}),
-         {ck, ckval} <- captured_identity(ctx, at, env, arity, {ks, kv}) do
-      add_fact(facts, :shared_store_lock, [InstrId.func_id(mod, fun, arity), cs, cv, ck, ckval])
+         store = exact_key_identity(ctx, ctx.idx, {:x, 0}),
+         key = exact_key_identity(ctx, ctx.idx, {:x, 1}),
+         true <- store != {:dynamic} and key != {:dynamic},
+         captured_store when captured_store != nil <-
+           captured_identity(ctx, at, env, arity, store),
+         captured_key when captured_key != nil <- captured_identity(ctx, at, env, arity, key) do
+      add_fact(facts, :shared_store_lock, [
+        InstrId.func_id(mod, fun, arity),
+        captured_store,
+        captured_key
+      ])
     else
       _ -> facts
     end
@@ -329,14 +331,14 @@ defmodule Argus.Extractors.SharedStore do
     end)
   end
 
-  defp captured_identity(_ctx, _at, _env, _arity, {"literal", _} = identity), do: identity
+  defp captured_identity(_ctx, _at, _env, _arity, {:literal, _} = identity), do: identity
 
   defp captured_identity(ctx, at, env, arity, wanted) do
     env
     |> Enum.with_index(arity - length(env))
     |> Enum.find_value(fn {register, pos} ->
       if exact_key_identity(ctx, at, register) == wanted,
-        do: {"param", to_string(pos)}
+        do: {:param, pos}
     end)
   end
 
@@ -348,8 +350,7 @@ defmodule Argus.Extractors.SharedStore do
             transform = InstrId.func_id(mod, fun, 1)
 
             if MapSet.member?(ctx.transforms, transform) do
-              {source, value} = exact_key_identity(ctx, at, {:x, 0})
-              {transform, source, value}
+              {transform, exact_key_identity(ctx, at, {:x, 0})}
             end
 
           _ ->
@@ -362,31 +363,37 @@ defmodule Argus.Extractors.SharedStore do
   end
 
   defp plain_identity(ctx, register) do
-    {source, value} = exact_key_identity(ctx, ctx.idx, register)
-    {"", source, value}
+    {"", exact_key_identity(ctx, ctx.idx, register)}
   end
 
   # Identity's field vocabulary is intentionally coarse for several older
   # analyses. A cache key or resource must retain the containing map here: two
-  # options maps with the same :cache field are not one store.
+  # options maps with the same :cache field are not one store: such a
+  # value is `held`, named by the function and what its bytecode says of
+  # the value there.
+  @spec exact_key_identity(map(), non_neg_integer(), Resolve.register()) ::
+          Identity.value() | {:held, String.t(), String.t()}
   defp exact_key_identity(ctx, at, register) do
     case Identity.key_identity(ctx.instrs, at, register, ctx.origins) do
       {"field", _} ->
         case SecurityValues.identity_at(ctx.instrs, at, register) do
-          nil -> {"dynamic", ""}
-          value -> {"local", ctx.func_id <> " value " <> Terms.spell(value)}
+          nil -> {:dynamic}
+          value -> {:held, ctx.func_id, Terms.spell(value)}
         end
 
       identity ->
-        identity
+        Identity.value(identity)
     end
   end
 
   defp expression(facts, ""), do: facts
   defp expression(facts, transform), do: add_fact(facts, :shared_store_transform, [transform])
-  defp source(_transform, "dynamic"), do: "dynamic"
-  defp source("", source), do: source
-  defp source(transform, source), do: "mapped #{transform} #{source}"
+
+  # A store or a key a pure helper is applied to is what the helper makes
+  # of the value named; one nothing names stays nothing.
+  defp mapped(_transform, {:dynamic}), do: {:dynamic}
+  defp mapped("", identity), do: identity
+  defp mapped(transform, identity), do: {:mapped, transform, identity}
 
   # Only leaf unary functions: no unknown calls, local calls, dynamic execution,
   # process-specific BIFs, receives or message effects can stand for a stable key.

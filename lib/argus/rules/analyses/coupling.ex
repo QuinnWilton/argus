@@ -510,7 +510,7 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   rule caches_pid(mod, init, name) do
     init_function(mod, init)
-    name_lookup(func: init, api: "whereis", source: "literal", key: name)
+    name_lookup(func: init, api: "whereis", key: {:literal, name})
   end
 
   @doc """

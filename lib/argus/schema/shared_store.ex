@@ -12,12 +12,10 @@ defmodule Argus.Schema.SharedStore do
           {:site, :instr_id, "the ConCache call"},
           {:func, :func_id, "the containing function"},
           {:operation, :symbol, "get | put"},
-          {:store_source, :symbol,
-           "identity source, optionally prefixed by a pure unary transform"},
-          {:store, :symbol, "the store identity"},
-          {:key_source, :symbol,
-           "identity source, optionally prefixed by a pure unary transform"},
-          {:key, :symbol, "the key identity"}
+          {:store, {:value, :ident},
+           "what names the store, `mapped` where a pure unary helper is applied to it"},
+          {:key, {:value, :ident},
+           "what names the key, `mapped` where a pure unary helper is applied to it"}
         ],
         doc: "An individual shared-cache read or non-atomic write, identified by store and key."
       },
@@ -31,8 +29,7 @@ defmodule Argus.Schema.SharedStore do
           {:position, :number, "0-based argument position"},
           {:transform, {:value, :some_func},
            "pure unary leaf helper applied to the argument, or `no_func()`"},
-          {:source, :symbol, "Identity.key_identity source of the argument or transform input"},
-          {:value, :symbol, "the argument or transform input identity"}
+          {:value, {:value, :ident}, "what names the argument, or the transform's input"}
         ],
         doc:
           "Call arguments retain local origins and stable unary normalization for shared row identity."
@@ -93,10 +90,8 @@ defmodule Argus.Schema.SharedStore do
         layer: 2,
         fields: [
           {:func, :func_id, "the actual ConCache.isolated/3 closure"},
-          {:store_source, :symbol, "the protected cache identity in the closure"},
-          {:store, :symbol, "protected cache"},
-          {:key_source, :symbol, "the protected key identity in the closure"},
-          {:key, :symbol, "protected key"}
+          {:store, {:value, :ident}, "what names the protected cache in the closure"},
+          {:key, {:value, :ident}, "what names the protected key in the closure"}
         ],
         doc:
           "The cache/key pair ConCache.isolated serializes, translated to the closure's parameters."

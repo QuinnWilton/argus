@@ -63,6 +63,61 @@ defmodule Argus.Rules.Types do
   # instruction.
   type origin :: param(pos: symbol) | call(callee: func_id) | site(site: instr_id)
 
+  # Which ETS table a row means: one registered under a name, whoever makes it;
+  # the unnamed table an `:ets.new/2` site makes; one of the tables such a site
+  # makes per element, by the field it is kept under; one known only by the map
+  # path a function of the module reads it from; or the table the program's
+  # users pass a function of its interface, by that function and the parameter's
+  # position from 0. No producer hands one: the rules build them
+  # (`Argus.Rules.Clientlib.Tables`).
+  type table_ident ::
+         named(name: symbol)
+         | new(site: instr_id)
+         | slice(site: instr_id, field: symbol)
+         | field(mod: module_name, path: symbol)
+         | handed_in(pos: number, way_in: func_id)
+
+  # How a finding names the ETS table it is about: by the name it is registered
+  # under or its `:ets.new/2` site gives it; by the field one of the tables a site
+  # makes per element is kept under; by the position, from 0, of the parameter the
+  # function's callers outside the program hand it in; or as an argument, where no
+  # one function's parameter says more.
+  type table_shown ::
+         by_name(name: symbol)
+         | under_field(field: symbol)
+         | in_param(pos: number)
+         | an_argument()
+
+  # What names a value inside one function, in the words two sites can be joined
+  # on (`Argus.Extractor.Identity`): a literal, by its spelling; the function's
+  # parameter, by its position from 0; a map field, by its key; element `index`
+  # (from 0) of the tuple parameter `param` holds; the one instruction that made
+  # the value; a value the function holds that only its own bytecode names
+  # (`Argus.Extractors.SharedStore`); the calling process; a tuple of named values,
+  # by their spelling; nothing (`dynamic`); or every value (`any`: a read of all
+  # names, a write of all rows). Two sites that agree on it name the same thing.
+  # The rules build three more around these. `table` is an ETS table as a
+  # check-then-act's resource (`Argus.Rules.Clientlib.Tables`). `part` is element
+  # `index` of the value a caller names, and `mapped` is what a pure function of
+  # one argument makes of the value named: the shared-store rules follow a store
+  # or a key through both, and the shared-store extractor hands `mapped` for a
+  # key it sees normalized. Neither is built around a value of the recursion that
+  # builds it, so no value is deeper than `mapped` of a `part`.
+  type ident ::
+         literal(value: symbol)
+         | param(pos: number)
+         | field(key: symbol)
+         | element(index: number, param: number)
+         | local(site: instr_id)
+         | held(func: func_id, value: symbol)
+         | self()
+         | tuple(spelled: symbol)
+         | dynamic()
+         | any()
+         | table(table: table_ident)
+         | part(index: number, of: ident)
+         | mapped(transform: func_id, of: ident)
+
   # The instruction a row points at; or none, where nothing of the kind is there to
   # point at (a path's first edge that is no instruction of its function, a
   # finding with only its function or its module to go by); or one that is there
