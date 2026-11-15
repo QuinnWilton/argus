@@ -1539,19 +1539,13 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   @doc """
   The argument of the monitor call that names the process:
-  `:erlang.monitor/2,3`'s second (Process.monitor/1 compiles to it),
-  `Process.monitor/1,2`'s first.
+  `:erlang.monitor/2,3`'s second. `Process.monitor/1,2` compiles to it.
   """
   relation monitored_arg(site: instr_id, func: func_id, arg: number)
 
   rule monitored_arg(s, f, 1) do
     monitor_call(id: s, func: f)
     remote_call(id: s, caller: f, mod: ":erlang", func: "monitor")
-  end
-
-  rule monitored_arg(s, f, 0) do
-    monitor_call(id: s, func: f)
-    remote_call(id: s, caller: f, mod: "Process", func: "monitor")
   end
 
   @doc """
@@ -2978,13 +2972,13 @@ defmodule Argus.Rules.Analyses.Mailbox do
     runs_in_server(m, f)
   end
 
+  # `Port.open/2` compiles to `:erlang.open_port/2`, and `Port.connect/2`,
+  # called or captured, to `:erlang.port_connect/2`.
   relation port_opened(id: instr_id, func: func_id), inline: true
 
   rule port_opened(id, f) do
     remote_call(id: id, caller: f, mod: ":erlang", func: "open_port", arity: 2)
   end
-
-  rule port_opened(id, f), do: remote_call(id: id, caller: f, mod: "Port", func: "open", arity: 2)
 
   @doc """
   `func`, a function it calls in its process, or the function a closure of it is
@@ -3005,12 +2999,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
     remote_call(caller: f, mod: ":erlang", func: "port_connect", arity: 2)
   end
 
-  rule port_handoff.seed(f), do: remote_call(caller: f, mod: "Port", func: "connect", arity: 2)
-
   rule port_handoff.seed(f),
     do: fun_handed(caller: f, callee: {:mfa, ":erlang", "port_connect", 2})
-
-  rule port_handoff.seed(f), do: fun_handed(caller: f, callee: {:mfa, "Port", "connect", 2})
 
   rule info_message(
          server: {:mod, m},
