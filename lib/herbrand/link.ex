@@ -32,6 +32,7 @@ defmodule Herbrand.Link.Error do
           | :positional_too_wide
           | :incomplete
           | :unresolved
+          | :stale
 
   @type t :: %__MODULE__{
           kind: kind(),
@@ -313,6 +314,39 @@ defmodule Herbrand.Link do
   # Includes
   # ---------------------------------------------------------------------------
 
+  # The IR's structs as a module's statements hold them, or `nil` for a
+  # module compiled before a rule module kept them.
+  defp shape(module) do
+    module.__herbrand__(:shape)
+  rescue
+    FunctionClauseError -> nil
+  end
+
+  # A module compiled against another IR than the one loaded: its
+  # statements are that IR's structs, and the first pass to read a field
+  # they lack would raise a `KeyError` that names neither the module nor
+  # what to do.
+  defp stale(module) do
+    recompile =
+      case Application.get_application(module) do
+        nil ->
+          "`mix compile --force`"
+
+        app ->
+          "`mix compile --force` in its project, `mix deps.compile #{app} --force` where it is a dependency"
+      end
+
+    detail =
+      "#{inspect(module)} was compiled against another build of Herbrand than the one " <>
+        "loaded, so its rules are held as that build's IR: its build is stale. " <>
+        "Recompile it: #{recompile}"
+
+    file = module.__herbrand__(:file)
+
+    [kind: :stale, module: module, file: file, line: 1, detail: detail] ++
+      [message: "#{file}: #{detail}"]
+  end
+
   # The statements of `module` and of what it includes, each with where it
   # was written: `{statement, {module, id}}`.
   defp splice(module, stack, done) do
@@ -329,6 +363,7 @@ defmodule Herbrand.Link do
       raise Error, kind: :not_rules, module: List.first(stack, module), message: message
     end
 
+    if shape(module) != IR.shape(), do: raise(Error, stale(module))
     %IR.Program{statements: statements} = module.__herbrand__(:ir)
 
     {entries, done} =

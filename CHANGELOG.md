@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A rule module of a stale build is refused by name.** A rule module
+  keeps its statements as Herbrand's IR structs were when it was compiled.
+  One left from before a struct gained a field made the first pass to read
+  the field raise (`KeyError: key :demand not found`, in
+  `lib/argus/dl/embedded.ex` when argus was a path dependency), with nothing
+  to say which build was stale. A module now keeps the IR's shape
+  (`Herbrand.IR.shape/0`), and the linker refuses one of another shape:
+  `Herbrand.Link.Error`, `:stale`, naming the module and the command that
+  recompiles it.
+
 - **`demand:` binds what a head takes apart.** A rule of a demanded
   relation whose head takes a key apart (`appended([name | rest], right,
   ...)`, `area({:box, w, h}, ...)`) was refused where it was compiled, "the

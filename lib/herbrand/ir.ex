@@ -586,6 +586,70 @@ defmodule Herbrand.IR do
   @spec primitives() :: [primitive(), ...]
   def primitives, do: @primitives
 
+  # Every struct of the IR, for `shape/0`. `Herbrand.LinkTest` holds the
+  # list to the modules there are.
+  @structs [
+    Program,
+    Span,
+    Field,
+    Relation,
+    TypeDecl,
+    Rule,
+    Fact,
+    Include,
+    Input,
+    Output,
+    Limit,
+    Component,
+    Init,
+    Atom,
+    Not,
+    StringConstraint,
+    Compare,
+    Or,
+    Var,
+    Wildcard,
+    Int,
+    Str,
+    Float,
+    Bool,
+    BinOp,
+    Call,
+    Tuple,
+    Construct,
+    Cons,
+    Nil,
+    Cast,
+    Aggregate
+  ]
+
+  @shape :crypto.hash(
+           :sha256,
+           :erlang.term_to_binary(
+             for struct <- @structs do
+               {struct, struct.__struct__() |> Map.keys() |> Enum.sort()}
+             end
+           )
+         )
+
+  @doc """
+  A digest of the fields of every struct of the IR, as this build of
+  Herbrand declares them.
+
+  A rule module keeps its statements as these structs, made when it was
+  compiled, and keeps this digest with them (`__herbrand__(:shape)`). A
+  module whose digest is another's was compiled against another IR: a
+  struct of it may lack a field this build reads, so the linker refuses
+  it and says to recompile (`Herbrand.Link.Error`, `:stale`) where the
+  first pass to read the field would raise a `KeyError`.
+  """
+  @spec shape() :: binary()
+  def shape, do: @shape
+
+  @doc "The struct modules `shape/0` is of."
+  @spec structs() :: [module(), ...]
+  def structs, do: @structs
+
   @doc """
   The relation references of a body's literals, in order, with how each is
   read: every atom, negated or not, including those inside disjunctions and

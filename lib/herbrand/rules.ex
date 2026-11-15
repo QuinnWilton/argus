@@ -32,7 +32,10 @@ defmodule Herbrand.Rules do
       directory it was compiled from;
     * `__herbrand__(:includes)` — the modules it includes, in order;
     * `__herbrand__(:digest)` — a digest of all of the above, which
-      changes when a statement or the line of one does.
+      changes when a statement or the line of one does;
+    * `__herbrand__(:shape)` — the IR's structs as they were when the
+      module was compiled (`Herbrand.IR.shape/0`), by which the linker
+      tells a module of a stale build.
 
   A module stands alone. The macros read nothing but their own arguments,
   so `include Other.Module` records a name and creates no compile-time
@@ -618,6 +621,8 @@ defmodule Herbrand.Rules do
       @spec __herbrand__(:file) :: Path.t()
       @spec __herbrand__(:includes) :: [module()]
       @spec __herbrand__(:digest) :: binary()
+      @spec __herbrand__(:shape) :: binary()
+      def __herbrand__(:shape), do: unquote(IR.shape())
       def __herbrand__(:ir), do: :erlang.binary_to_term(unquote(pack(program)))
       def __herbrand__(:spans), do: :erlang.binary_to_term(unquote(pack(spans)))
       def __herbrand__(:docs), do: :erlang.binary_to_term(unquote(pack(docs)))

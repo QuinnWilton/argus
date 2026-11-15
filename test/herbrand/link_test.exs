@@ -250,6 +250,62 @@ defmodule Herbrand.LinkTest do
       assert error.message =~ "includes Herbrand.LinkTest.Nowhere, which is not a rule module"
     end
 
+    test "a module of a stale build, with what to recompile" do
+      # A rule module keeps its statements as the IR's structs were when
+      # it was compiled: one compiled against another IR says another
+      # shape, or none.
+      [{stale, _}] =
+        Code.compile_string("""
+        defmodule Herbrand.LinkTest.Stale do
+          def __herbrand__(:shape), do: "the structs of another build"
+          def __herbrand__(:file), do: "lib/stale.ex"
+        end
+        """)
+
+      [{older, _}] =
+        Code.compile_string("""
+        defmodule Herbrand.LinkTest.Older do
+          def __herbrand__(:file), do: "lib/older.ex"
+        end
+        """)
+
+      [{includer, _}] =
+        Code.compile_string("""
+        defmodule Herbrand.LinkTest.IncludesStale do
+          use Herbrand.Rules
+          include Herbrand.LinkTest.Stale
+        end
+        """)
+
+      for {entry, module, file} <- [
+            {stale, stale, "lib/stale.ex"},
+            {older, older, "lib/older.ex"},
+            {includer, stale, "lib/stale.ex"}
+          ] do
+        assert {:error, %Link.Error{kind: :stale, module: ^module, file: ^file} = error} =
+                 Link.link(entry)
+
+        assert error.message =~ "#{inspect(module)} was compiled against another build"
+        assert error.message =~ "its build is stale"
+        assert error.message =~ "mix compile --force"
+      end
+
+      assert includer.__herbrand__(:shape) == Herbrand.IR.shape()
+    end
+
+    test "the IR's shape is of every struct the IR has" do
+      {:ok, modules} = :application.get_key(Application.get_application(Herbrand.IR), :modules)
+
+      structs =
+        for module <- modules,
+            match?("Elixir.Herbrand.IR." <> _struct, Atom.to_string(module)),
+            Code.ensure_loaded?(module) and function_exported?(module, :__struct__, 0),
+            do: module
+
+      assert structs != []
+      assert Enum.sort(Herbrand.IR.structs()) == Enum.sort(structs)
+    end
+
     test "a circular include" do
       Code.compile_string("""
       defmodule Herbrand.LinkTest.CycleA do
