@@ -20,10 +20,6 @@ defmodule Argus.ReferenceAgreementTest do
   @moduletag :flowlog
   @moduletag timeout: 3_600_000
 
-  @stages ~w[
-    stage0 arguments points_to points_to_selective points_to_field_insensitive values values_unknown
-  ]
-
   # Fixture modules that between them give every stage and analysis rows
   # to derive: processes and the calls between them, supervisors, tables,
   # secrets, shutdown and mailboxes.
@@ -42,9 +38,11 @@ defmodule Argus.ReferenceAgreementTest do
   # The entry points, as `Herbrand.GateTest` finds them.
   defp programs do
     root = Path.expand(Argus.Dl.shipped())
-    analyses = Path.wildcard(Path.join(root, "analyses/*.dl"))
-    stages = Enum.map(@stages, &Path.join(root, &1 <> ".dl"))
-    for path <- analyses ++ stages, do: {Path.basename(path, ".dl"), path}
+
+    for module <- Argus.Rules.entries() do
+      path = Path.join(root, Argus.Rules.path(module))
+      {Path.basename(path, ".dl"), path}
+    end
   end
 
   # Each program whose relations differ between the engines over
@@ -96,7 +94,7 @@ defmodule Argus.ReferenceAgreementTest do
     {:ok, facts} = Argus.Analysis.extract_facts(modules(), Argus.Analysis.Catalog.names())
     on_exit(fn -> File.rm_rf(Path.dirname(facts)) end)
 
-    assert length(programs()) > length(@stages)
+    assert programs() != []
     assert disagreements(facts, 120_000) == []
   end
 

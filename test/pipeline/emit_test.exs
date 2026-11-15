@@ -921,16 +921,18 @@ defmodule Argus.Pipeline.EmitTest do
     # finds a function's solution at once only for the list it was first
     # asked with. When each pass mapped a list of its own, every query
     # compared two equal lists of the whole function: quadratic, a minute
-    # on a generated lexer of fifty thousand instructions. This function
-    # took more than a minute then and takes about a second now; the
-    # bound is far from both.
-    @calls 24_000
+    # on a generated lexer of fifty thousand instructions. No clock is
+    # held to a bound here, which a busy machine would miss: the same
+    # function at four times the size is timed beside it, and takes about
+    # four times as long when the work is linear and sixteen when it is
+    # not.
+    @calls 6_000
 
-    test "is emitted in time that does not grow with its square" do
+    defp emit_calls(calls) do
       module = Argus.Test.ManyCalls
 
       body =
-        Enum.flat_map(1..@calls, fn n ->
+        Enum.flat_map(1..calls, fn n ->
           [{:move, {:integer, n}, {:x, 0}}, {:call, 7, {module, :step, 7}}]
         end)
 
@@ -940,9 +942,17 @@ defmodule Argus.Pipeline.EmitTest do
            body ++ [:return]}
 
       {micros, facts} = :timer.tc(fn -> Emit.emit_module(module, [], [function]) end)
+      assert length(facts.local_call) == calls
+      micros
+    end
 
-      assert length(facts.local_call) == @calls
-      assert micros < 20_000_000, "emitting #{@calls} calls took #{div(micros, 1000)} ms"
+    test "is emitted in time that does not grow with its square" do
+      # The least of three runs each, so that one pause does not decide it.
+      small = Enum.min(for _ <- 1..3, do: emit_calls(@calls))
+      large = Enum.min(for _ <- 1..3, do: emit_calls(4 * @calls))
+
+      assert large < 10 * small,
+             "#{4 * @calls} calls took #{div(large, 1000)} ms, #{@calls} took #{div(small, 1000)} ms"
     end
   end
 end

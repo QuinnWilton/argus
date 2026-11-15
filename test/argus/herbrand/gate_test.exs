@@ -23,17 +23,16 @@ defmodule Herbrand.GateTest do
 
   defp root, do: Path.expand(Argus.Dl.shipped())
 
-  @stages ~w[
-    stage0 arguments points_to points_to_selective points_to_field_insensitive values values_unknown
-  ]
-
-  # The entry points: every analysis's program and the stages'. The tree
-  # holds no other file: a program's file is the program whole.
+  # The entry points: every analysis's program and the stages'
+  # (`Argus.Rules.entries/0`). The tree holds no other file: a program's
+  # file is the program whole.
   defp programs do
     root = root()
-    analyses = Path.wildcard(Path.join(root, "analyses/*.dl"))
-    stages = Enum.map(@stages, &Path.join(root, &1 <> ".dl"))
-    for path <- analyses ++ stages, do: {Path.relative_to(path, root), path}
+
+    for module <- Argus.Rules.entries() do
+      relative = Argus.Rules.path(module)
+      {relative, Path.join(root, relative)}
+    end
   end
 
   # `check` over every program at once; the names of those it fails,

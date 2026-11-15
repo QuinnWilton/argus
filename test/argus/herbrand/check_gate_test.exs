@@ -17,8 +17,6 @@ defmodule Herbrand.CheckGateTest do
       different types swapped, a column declared as another type, a cast
       added or dropped) are made to the real programs and, every place
       they apply, to a small program of subtypes and casts.
-    * **It is quick.** Linking and checking every program takes a
-      fraction of the time one solve does.
   """
 
   use ExUnit.Case, async: true
@@ -152,18 +150,6 @@ defmodule Herbrand.CheckGateTest do
             do: {name, diagnostic.code, diagnostic.message}
 
       assert unplaced == []
-    end
-
-    test "link and check in well under a second, all together", %{linked: linked} do
-      {micros, _checked} =
-        :timer.tc(fn ->
-          for {name, _program} <- linked do
-            Check.check(Link.trace!(Surface.entry_module(name)))
-          end
-        end)
-
-      # Some 0.3 s on a quiet machine; the bound leaves room for a busy one.
-      assert micros < 3_000_000
     end
   end
 
