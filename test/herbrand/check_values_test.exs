@@ -133,16 +133,84 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H101]: no constructor is named `circel`
+     error[H101]: no constructor of `shape` is named `circel`
         ╭─[lib/rules/misspelt.ex:11:14]
         │
       9 │   rule out(x) do
      10 │     n(x)
      11 │     made(_, {:circel, x})
         •              ───┬───
-        •                 ╰── here
+        •                 ╰── a `shape` is held here
      12 │   end
      13 │ end
+        │
+        ╰─────
+          note: a `shape` is made with `circle`, `dot`, `square`
+          note: a tuple that opens with an atom is a union value: the constructor, then its fields
+          help: did you mean `circle`?
+     """},
+    {"a term of no constructor where a number is held", MisspeltNumber,
+     {"lib/rules/misspelt_number.ex",
+      ~S"""
+      defmodule Herbrand.CheckValuesTest.MisspeltNumber do
+        use Herbrand.Rules
+
+        include Herbrand.CheckValuesTest.Shapes
+
+        relation out(x: number)
+        output out
+
+        rule out(x) do
+          n(x)
+          n({:circel, x})
+        end
+      end
+      """},
+     ~S"""
+     error[H101]: no constructor is named `circel`, and a `number` is held here
+        ╭─[lib/rules/misspelt_number.ex:11:8]
+        │
+      9 │   rule out(x) do
+     10 │     n(x)
+     11 │     n({:circel, x})
+        •        ───┬───
+        •           ╰── here
+     12 │   end
+     13 │ end
+        │
+        ╰─────
+          note: a tuple that opens with an atom is a union value: the constructor, then its fields
+          help: did you mean `circle`?
+     """},
+    {"a term of no constructor where nothing says what is held", MisspeltNowhere,
+     {"lib/rules/misspelt_nowhere.ex",
+      ~S"""
+      defmodule Herbrand.CheckValuesTest.MisspeltNowhere do
+        use Herbrand.Rules
+
+        include Herbrand.CheckValuesTest.Shapes
+
+        relation out(x: number)
+        output out
+
+        rule out(x) do
+          n(x)
+          v = {:circel, x}
+          v != v
+        end
+      end
+      """},
+     ~S"""
+     error[H101]: no constructor is named `circel`
+        ╭─[lib/rules/misspelt_nowhere.ex:12:5]
+        │
+     10 │     n(x)
+     11 │     v = {:circel, x}
+     12 │     v != v
+        •     ──┬───
+        •       ╰── here
+     13 │   end
+     14 │ end
         │
         ╰─────
           note: a tuple that opens with an atom is a union value: the constructor, then its fields
@@ -166,7 +234,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H101]: `:circle` is given 2 fields and `circle` has 1
+     error[H101]: `:circle` is given 2 fields and `shape`'s `circle` has 1
         ╭─[lib/rules/wide.ex:11:10]
         │
       9 │   rule out(x) do

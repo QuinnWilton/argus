@@ -1054,12 +1054,12 @@ defmodule Herbrand.Check.Types do
           ]
         })
 
-      {:ok, %{fields: fields, name: declared}} ->
+      {:ok, %{fields: fields, name: declared, type: union}} ->
         fault(%{
           code: "H101",
           message:
-            "`:#{name}` is given #{count(length(args), "field")} and `#{declared}` has " <>
-              "#{length(fields)}",
+            "`:#{name}` is given #{count(length(args), "field")} and `#{name(union)}`'s " <>
+              "`#{declared}` has #{length(fields)}",
           at: {path, ":" <> name},
           label:
             if(fields == [],
@@ -1069,19 +1069,54 @@ defmodule Herbrand.Check.Types do
         })
 
       :error ->
-        fault(%{
+        fault(unnamed(name, constructors, path, held))
+    end
+  end
+
+  # A term whose name no union declares. Where its place asks for a
+  # union, the fault names it and what a value of it is made with, and
+  # the nearest name is looked for among those first.
+  defp unnamed(name, constructors, path, held) do
+    every = for {_key, declared} <- constructors, %{name: declared} <- declared, do: declared
+    note = "a tuple that opens with an atom is a union value: the constructor, then its fields"
+
+    of =
+      for {_key, declared} <- constructors,
+          %{name: declared, type: type} <- declared,
+          match?({:union, _}, held) and lowered(type) == lowered(held),
+          do: declared
+
+    case {held, Enum.sort(of)} do
+      {{:union, _}, [_ | _] = of} ->
+        %{
+          code: "H101",
+          message: "no constructor of `#{name(held)}` is named `#{name}`",
+          at: {path, ":" <> name},
+          label: "a `#{name(held)}` is held here",
+          help: nearest(name, of) || nearest(name, every),
+          notes: [
+            "a `#{name(held)}` is made with #{Enum.map_join(of, ", ", &"`#{&1}`")}",
+            note
+          ]
+        }
+
+      {nil, _none} ->
+        %{
           code: "H101",
           message: "no constructor is named `#{name}`",
           at: {path, ":" <> name},
-          help:
-            nearest(
-              name,
-              for({_key, declared} <- constructors, %{name: declared} <- declared, do: declared)
-            ),
-          notes: [
-            "a tuple that opens with an atom is a union value: the constructor, then its fields"
-          ]
-        })
+          help: nearest(name, every),
+          notes: [note]
+        }
+
+      {held, _none} ->
+        %{
+          code: "H101",
+          message: "no constructor is named `#{name}`, and a `#{name(held)}` is held here",
+          at: {path, ":" <> name},
+          help: nearest(name, every),
+          notes: [note]
+        }
     end
   end
 
