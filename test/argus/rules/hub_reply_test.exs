@@ -32,7 +32,7 @@ defmodule Argus.Rules.HubReplyTest do
       given_call(id: id, func: f, process: p)
     end
 
-    rule server_process(p, m), do: given_call(process: p, mod: m)
+    rule server_process(p, {:mod, m}), do: given_call(process: p, mod: m)
 
     # What a handler returns: under or below the reply's payload, or
     # somewhere unknown.

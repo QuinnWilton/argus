@@ -31,7 +31,7 @@ defmodule Argus.Rules.BlockingTiersTest do
     end
 
     rule reaches_tag_dependency(w, to), do: given_tag(w, to)
-    rule sync_site_or_empty(w, to, {:at, site}), do: given_site(w, to, site)
+    rule sync_site_or_empty(w, {:mod, to}, {:at, site}), do: given_site(w, to, site)
   end
 
   test "an edge of a cycle is by tag where the witness reaches the module through one, and static otherwise" do

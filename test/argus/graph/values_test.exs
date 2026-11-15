@@ -210,8 +210,21 @@ defmodule Argus.Graph.ValuesTest do
 
         assert plan.bound == nil
 
-        # It is given the rows of the constructors it reads, and of no other.
-        assert plan.given |> Map.keys() |> MapSet.new() == read_given
+        # It is given the rows of the constructors it reads. The plan may
+        # name one more that the engine does not load: a constructor with
+        # no field that the program only writes as a constant, whose
+        # relation no rule reads (blocking's `dynamic_module`).
+        planned = plan.given |> Map.keys() |> MapSet.new()
+        assert MapSet.subset?(read_given, planned)
+
+        for relation <- MapSet.difference(planned, read_given) do
+          {type, constructor, _columns} = plan.given[relation]
+          declared = Enum.find(Argus.Schema.types(), &(Atom.to_string(&1.name) == type))
+
+          assert %{fields: []} =
+                   Enum.find(declared.constructors, &(Atom.to_string(&1.name) == constructor))
+        end
+
         assert MapSet.size(read_given) > 0
 
         for {relation, {type, constructor, _columns}} <- plan.given do
@@ -232,14 +245,21 @@ defmodule Argus.Graph.ValuesTest do
 
         if program in @publishing do
           assert Enum.sort(valued) == [
+                   {"server_process", [:text, {:value, "module"}]},
                    {"var_process", [function, {:value, "source"}, :text]},
                    {"var_table", [function, {:value, "source"}, :text]}
                  ]
 
-          assert Map.keys(plan.types) == ["func_id", "source"]
+          assert Map.keys(plan.types) == ["func_id", "module", "source"]
 
-          assert read_given ==
-                   MapSet.filter(given, &String.starts_with?(&1, ["func_id__", "source__"]))
+          held = MapSet.filter(given, &String.starts_with?(&1, ["func_id__", "source__"]))
+          assert MapSet.subset?(held, read_given)
+
+          # Beside them, what a start runs, where a rule reads it.
+          assert Enum.all?(
+                   MapSet.difference(read_given, held),
+                   &String.starts_with?(&1, "runs__")
+                 )
         else
           for {_name, columns} <- valued, column <- columns, column not in [:text, function] do
             assert {:value, type} = column

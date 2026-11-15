@@ -56,13 +56,21 @@ defmodule Argus.ClientlibTest.Rules do
   end
 
   rule out("deferral", m, k), do: deferral_path(m, k)
-  rule out("init_dependency", m, to), do: init_dependency(mod: m, to_mod: to, kind: "call")
 
-  rule out("handler_dependency", m, to) do
-    handler_dependency(mod: m, callback: "handle_call", to_mod: to, kind: "call")
+  rule out("init_dependency", m, to) do
+    init_dependency(mod: m, to_mod: t, kind: "call")
+    module_text(t, to)
   end
 
-  rule out("module_dep", m, to), do: module_sync_dependency(from_mod: m, to_mod: to)
+  rule out("handler_dependency", m, to) do
+    handler_dependency(mod: m, callback: "handle_call", to_mod: t, kind: "call")
+    module_text(t, to)
+  end
+
+  rule out("module_dep", m, to) do
+    module_sync_dependency(from_mod: m, to_mod: t)
+    module_text(t, to)
+  end
 end
 
 defmodule Argus.ClientlibTest do

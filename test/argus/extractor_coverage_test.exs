@@ -68,6 +68,21 @@ defmodule Argus.ExtractorCoverageTest do
     |> Enum.map(& &1.name)
   end
 
+  # The given relations of the types no fact relation has a column of
+  # (`module`: a call's target is derived, by the rules): no extractor
+  # hands such a value, and a program is given the rows by the stages
+  # that publish one (`Argus.Graph.Solve`).
+  defp handed do
+    all = Enum.map(Schema.all(), & &1.name)
+    by_facts = MapSet.new(given(all))
+
+    Schema.types()
+    |> Argus.Values.given()
+    |> Enum.map(& &1.name)
+    |> Enum.reject(&MapSet.member?(by_facts, &1))
+    |> MapSet.new()
+  end
+
   # What stage 0 and the arguments stage publish: derived from the
   # facts by their rules, not emitted by any extractor (`Argus.Staged`).
   defp derived do
@@ -99,6 +114,7 @@ defmodule Argus.ExtractorCoverageTest do
     project = Schema.layer_4() |> Enum.map(& &1.name) |> MapSet.new()
     outputs = extractor_outputs()
     derived = derived()
+    handed = handed()
     staged = Analysis.points_to_relations()
     {:ok, stage_reads} = Argus.FlowLog.input_relations(Analysis.points_to_rules_path())
     values = Analysis.values_relations()
@@ -119,6 +135,7 @@ defmodule Argus.ExtractorCoverageTest do
           not MapSet.member?(priors, atom),
           not MapSet.member?(project, atom),
           not MapSet.member?(derived, atom),
+          not MapSet.member?(handed, atom),
           not MapSet.member?(@instrumentation, atom),
           not MapSet.member?(produced, atom) do
         "#{mod.name()} reads #{relation}, but none of its extractors " <>

@@ -16,8 +16,12 @@ defmodule Argus.Clientlib.HubObjectsTest.Forced do
   rule hub_object(p) do
     stage_mode("selective")
     instance(p, b)
-    process_start(process: b, kind: "server", runs: m)
-    m = "Argus.Test.Fixtures.PidFlow.TargetA"
+
+    process_start(
+      process: b,
+      kind: "server",
+      runs: {:runs_module, "Argus.Test.Fixtures.PidFlow.TargetA"}
+    )
   end
 
   output field_insensitive_process_use

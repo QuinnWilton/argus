@@ -60,13 +60,32 @@ defmodule Argus.Test.Idioms do
     end
   end
 
-  # A function's column takes the function's ID, as a test writes one,
-  # and hands the reference engine the value; an answer's functions are
-  # read back as IDs.
-  defp value({:named, "func_id"}, id) when is_binary(id), do: Argus.Values.function(id)
+  # A column of a type host code holds as text (a function's ID, a
+  # module, what a process runs: `Argus.Values.spelled/2`) takes the
+  # text, as a test writes it, and hands the reference engine the value;
+  # an answer's values of those types are read back as the text.
+  @spelled %{"func_id" => :func_id, "module" => :module, "runs" => :runs}
+
+  defp value({:named, type}, text) when is_map_key(@spelled, type) and is_binary(text),
+    do: text |> then(&Argus.Values.spelled(@spelled[type], &1)) |> inner()
+
   defp value(_type, value), do: value
 
+  # A function inside a value is the value too.
+  defp inner({:runs_function, id}) when is_binary(id),
+    do: {:runs_function, Argus.Values.function(id)}
+
+  defp inner(value), do: value
+
   defp id({:mfa, _mod, _name, _arity} = function), do: Argus.Values.function_id(function)
+
+  defp id({tag, _} = value) when tag in [:mod, :via_registry],
+    do: Argus.Values.spelling(:module, value)
+
+  defp id({:dynamic_module}), do: "dynamic"
+  defp id({:runs_function, function}), do: id(function)
+  defp id({:runs_module, mod}), do: mod
+  defp id({:runs_dynamic}), do: "dynamic"
 
   defp id(value) when is_tuple(value),
     do: value |> Tuple.to_list() |> Enum.map(&id/1) |> List.to_tuple()
@@ -76,6 +95,8 @@ defmodule Argus.Test.Idioms do
   defp blank(type) when type in [:int32, :int64], do: 0
   defp blank({:named, "label"}), do: 0
   defp blank({:named, "func_id"}), do: {:mfa, "", "", 0}
+  defp blank({:named, "module"}), do: {:dynamic_module}
+  defp blank({:named, "runs"}), do: {:runs_dynamic}
   defp blank(_type), do: ""
 end
 
@@ -353,7 +374,7 @@ defmodule Argus.Test.Idioms.Concurrent do
   rule entry_reaches(e, f), do: runs.entry_reaches(e, f)
   output entry_reaches
 
-  relation requested(mod: symbol, kind: symbol, tag: symbol)
+  relation requested(mod: module, kind: symbol, tag: symbol)
   rule requested(m, k, t), do: runs.requested(m, k, t)
   output requested
 end
