@@ -1,0 +1,101 @@
+defmodule Argus.Test.Fixtures.Kinds.SelfMessage do
+  @moduledoc """
+  Where a server's messages to itself come from, and whether a clause
+  that takes one can run again. Distilled from aprs.me, whose LiveViews
+  re-arm their timers from helpers and whose broadcasts go out through a
+  task wrapper around a wrapper of `Phoenix.PubSub.broadcast/3`, and
+  from Anubis's session server.
+  """
+
+  defmodule RearmsInCatchAll do
+    @moduledoc """
+    A helper called from a clause that takes any message arms `:tick`:
+    whichever message arrived, the callback may have sent it.
+    """
+    use GenServer
+
+    @impl true
+    def init(arg), do: {:ok, arg}
+
+    @impl true
+    def handle_info(_message, state) do
+      rearm()
+      {:noreply, state}
+    end
+
+    defp rearm, do: Process.send_after(self(), :tick, 1_000)
+  end
+
+  defmodule RearmsInClause do
+    @moduledoc "The same helper called from the clause that takes `:tick`: that clause sent it."
+    use GenServer
+
+    @impl true
+    def init(arg), do: {:ok, arg}
+
+    @impl true
+    def handle_info(:tick, state) do
+      rearm()
+      {:noreply, state}
+    end
+
+    def handle_info(:stop, state), do: {:stop, :normal, state}
+
+    defp rearm, do: Process.send_after(self(), :tick, 1_000)
+  end
+
+  defmodule Bus do
+    @moduledoc "A wrapper of the broadcast, and a wrapper of that one that goes through a task."
+    @compile {:no_warn_undefined, [Phoenix.PubSub]}
+
+    def broadcast(topic, message), do: Phoenix.PubSub.broadcast(:fixture_pubsub, topic, message)
+
+    def relay(topic, message), do: broadcast(topic, message)
+
+    def broadcast_async(topic, message) do
+      Task.start(fn -> broadcast(topic, message) end)
+    end
+  end
+
+  defmodule Announcer do
+    @moduledoc "Publishes `:reload` through both wrappers."
+    alias Argus.Test.Fixtures.Kinds.SelfMessage.Bus
+
+    def announce, do: Bus.relay("config", :reload)
+  end
+
+  defmodule LoadsOnce do
+    @moduledoc "init/1 sends `:warm` once and nothing else does: the clause runs once."
+    use GenServer
+
+    @impl true
+    def init(arg) do
+      send(self(), :warm)
+      {:ok, arg}
+    end
+
+    @impl true
+    def handle_info(:warm, state), do: {:noreply, load(state)}
+
+    defp load(state), do: Application.get_env(:argus_fixture, :cache, state)
+  end
+
+  defmodule LoadsOnBroadcast do
+    @moduledoc """
+    The same server for `:reload`, which the announcer also publishes:
+    the clause runs each time another process broadcasts.
+    """
+    use GenServer
+
+    @impl true
+    def init(arg) do
+      send(self(), :reload)
+      {:ok, arg}
+    end
+
+    @impl true
+    def handle_info(:reload, state), do: {:noreply, load(state)}
+
+    defp load(state), do: Application.get_env(:argus_fixture, :cache, state)
+  end
+end

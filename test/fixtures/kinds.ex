@@ -90,6 +90,52 @@ defmodule Argus.Test.Kinds do
     :ok
   end
 
+  @typedoc "The decoded rows of a program's outputs, by relation."
+  @type rows :: %{String.t() => [[term()]]}
+
+  @doc """
+  The rows of each output of `rules` over `modules`, decoded: a function
+  is its ID, a value its term. `rules` is a rule module of the test's
+  own that includes the modules it asks about and names the relations
+  as outputs; it is how a test holds a relation no finding shows.
+
+      defmodule Rules do
+        use Herbrand.Rules
+
+        include Argus.Rules.Analyses.Mailbox
+        include Argus.Rules.Clientlib.Runs
+
+        output once_clause
+      end
+  """
+  @spec rows([module()], module()) :: rows()
+  def rows(modules, rules) do
+    assert {:ok, rows} = Memo.analyze(modules, {:rules, rules})
+    rows
+  end
+
+  @doc """
+  The rows of `relation` that name `module` in some column: the module,
+  a function of it or an instruction of it, alone or inside a value.
+  """
+  @spec rows_of(rows(), String.t(), module()) :: [[term()]]
+  def rows_of(rows, relation, module) do
+    name = inspect(module)
+    rows |> Map.fetch!(relation) |> Enum.filter(fn row -> Enum.any?(row, &names?(&1, name)) end)
+  end
+
+  defp names?(cell, name) when is_binary(cell),
+    do: cell == name or String.starts_with?(cell, name <> ":")
+
+  defp names?(cell, name) when is_tuple(cell),
+    do: cell |> Tuple.to_list() |> Enum.any?(&names?(&1, name))
+
+  defp names?(_cell, _name), do: false
+
+  @doc "A function's ID, as a decoded row holds it."
+  @spec func(module(), atom(), arity()) :: String.t()
+  def func(module, name, arity), do: "#{inspect(module)}:#{name}/#{arity}"
+
   @doc "Holds that a related frame of `finding` is in `module`."
   @spec assert_frame_in(Argus.Findings.finding(), module()) :: :ok
   def assert_frame_in(finding, module) do
