@@ -14,7 +14,8 @@ defmodule Argus.Kinds.SelfMessageTest do
   @moduledoc """
   Where a server's messages to itself come from: a helper's timer is
   the callback's, under the clause that called the helper where one is
-  named. And whether a clause can run again: one that only `init/1`
+  named, and a cast to itself carries the tag it spells or any. And
+  whether a clause can run again: one that only `init/1`
   feeds runs once, unless another module broadcasts its message.
   """
 
@@ -72,6 +73,30 @@ defmodule Argus.Kinds.SelfMessageTest do
       for row <- produced do
         assert [{:from, _handle_info}, _part, _module, "info", ":expire"] = row
       end
+    end
+  end
+
+  describe "a cast a server makes to itself" do
+    test "of a request it was handed is one of any tag", %{rows: rows} do
+      module = Fixture.CastsWhatItWasSent
+
+      assert rows_of(rows, "produced", module) ==
+               [[{:from, func(module, :handle_info, 2)}, ":retry", inspect(module), "cast", "*"]]
+    end
+
+    test "of a request it spells is one of that tag", %{rows: rows} do
+      module = Fixture.CastsFlush
+
+      assert rows_of(rows, "produced", module) ==
+               [
+                 [
+                   {:from, func(module, :handle_info, 2)},
+                   ":retry",
+                   inspect(module),
+                   "cast",
+                   ":flush"
+                 ]
+               ]
     end
   end
 

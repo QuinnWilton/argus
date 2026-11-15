@@ -60,6 +60,46 @@ defmodule Argus.Test.Fixtures.Kinds.SelfMessage do
     def handle_info({:expire, item}, items), do: {:noreply, List.delete(items, item)}
   end
 
+  defmodule CastsWhatItWasSent do
+    @moduledoc "A cast to itself of a request it was handed: any `handle_cast/2` clause may take it."
+    use GenServer
+
+    @impl true
+    def init(arg), do: {:ok, arg}
+
+    @impl true
+    def handle_info({:retry, request}, state) do
+      GenServer.cast(self(), request)
+      {:noreply, state}
+    end
+
+    @impl true
+    def handle_cast(:flush, state), do: {:noreply, flush(state)}
+    def handle_cast(:reset, _state), do: {:noreply, flush([])}
+
+    defp flush(state), do: Application.get_env(:argus_fixture, :flushed, state)
+  end
+
+  defmodule CastsFlush do
+    @moduledoc "The same cast with the request spelled: the clause for `:flush` takes it."
+    use GenServer
+
+    @impl true
+    def init(arg), do: {:ok, arg}
+
+    @impl true
+    def handle_info({:retry, _request}, state) do
+      GenServer.cast(self(), :flush)
+      {:noreply, state}
+    end
+
+    @impl true
+    def handle_cast(:flush, state), do: {:noreply, flush(state)}
+    def handle_cast(:reset, _state), do: {:noreply, flush([])}
+
+    defp flush(state), do: Application.get_env(:argus_fixture, :flushed, state)
+  end
+
   defmodule Bus do
     @moduledoc "A wrapper of the broadcast, and a wrapper of that one that goes through a task."
     @compile {:no_warn_undefined, [Phoenix.PubSub]}
