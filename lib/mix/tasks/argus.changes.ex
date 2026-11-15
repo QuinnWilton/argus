@@ -69,7 +69,10 @@ defmodule Mix.Tasks.Argus.Changes do
       |> git()
       |> String.split("\n", trim: true)
       |> Enum.find_value(fn sha ->
-        with {:ok, state} <- Changes.recorded(sha), do: {:ok, sha, state}
+        case Changes.recorded(sha) do
+          {:ok, state} -> {:ok, sha, state}
+          :error -> nil
+        end
       end)
 
     found ||
