@@ -327,6 +327,66 @@ defmodule Herbrand.ValuesSharedNamesTest do
     end
   end
 
+  describe "the generated programs" do
+    # `Herbrand.Test.GenerateValues` declares a second union under three
+    # of the first's names, so every property over its programs holds
+    # the lowering to the definition where a name is two unions'. This is
+    # what that is worth: the rules are drawn, their terms are of both
+    # unions, and each of the places the generator knows is reached.
+    test "hold one name as two unions' in every place the generator draws" do
+      :rand.seed(:exsss, {3, 1, 4})
+      choices = fn -> for _ <- 1..500, do: :rand.uniform(256) - 1 end
+      programs = for _ <- 1..200, do: GenerateValues.build(choices.()).program
+
+      both =
+        Enum.count(programs, fn program ->
+          assert errors(program) == []
+          said = said_unions(Herbrand.Values.Resolve.program(program))
+          "item" in said and "mark" in said
+        end)
+
+      assert both * 3 > length(programs)
+
+      # A rule of the shared layer by what its body and head hold.
+      shapes =
+        for %IR.Program{statements: statements} <- programs,
+            %IR.Rule{heads: [%IR.Atom{relation: "m" <> _, args: head}], body: body} <- statements,
+            uniq: true,
+            do: {length(head), Enum.map(body, &shape/1)}
+
+      assert Enum.any?(shapes, fn {_width, body} -> :negated in body end)
+      assert Enum.any?(shapes, fn {_width, body} -> :apart in body end)
+      assert Enum.any?(shapes, fn {_width, body} -> :given in body end)
+      assert Enum.any?(shapes, fn {_width, body} -> :counted in body end)
+    end
+  end
+
+  # The unions the terms of a resolved program say they are of.
+  defp said_unions(%IR.Program{statements: statements}) do
+    for %IR.Rule{heads: heads, body: body} <- statements,
+        literal <- heads ++ body,
+        union <- said_in(literal),
+        uniq: true,
+        do: union
+  end
+
+  defp said_in(%IR.Construct{type: type, args: args}),
+    do: if(type, do: [type], else: []) ++ Enum.flat_map(args, &said_in/1)
+
+  defp said_in(%IR.Atom{args: args}), do: args |> IR.values() |> Enum.flat_map(&said_in/1)
+  defp said_in(%IR.Not{literal: literal}), do: said_in(literal)
+  defp said_in(%IR.Aggregate{body: body}), do: Enum.flat_map(body, &said_in/1)
+  defp said_in(%IR.Compare{left: left, right: right}), do: said_in(left) ++ said_in(right)
+  defp said_in(%_struct{} = value), do: value |> IR.parts() |> Enum.flat_map(&said_in/1)
+  defp said_in(_other), do: []
+
+  defp shape(%IR.Not{}), do: :negated
+  defp shape(%IR.Atom{}), do: :atom
+  defp shape(%IR.Compare{op: :ne}), do: :apart
+  defp shape(%IR.Compare{right: %IR.Aggregate{}}), do: :counted
+  defp shape(%IR.Compare{op: :eq}), do: :given
+  defp shape(_other), do: :other
+
   describe "a term no place gives a union" do
     test "is refused where two terms are compared with each other" do
       program =

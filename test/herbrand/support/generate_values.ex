@@ -64,14 +64,24 @@ defmodule Herbrand.Test.GenerateValues do
       rule's variables on a side of `!=`. The constants are values the
       inputs give or values one field away from them, so that at ids
       of a few bits a compared term and a given value of its
-      constructor often share one.
+      constructor often share one;
+
+    * in half of the programs a second union, `mark`, whose
+      constructors are named as three of `item`'s are (`leaf` and `tag`
+      with each other's field types, `unit` with none), an input that
+      gives its values, and rules that hold terms of both unions
+      (`shares/1`): built side by side in one head, taken apart side by
+      side, given by `=`, held apart by `!=` with and without `_`, in a
+      negated and in a counted atom. Each term is of the union its place
+      asks for (`Herbrand.Values.Resolve`), and read as the other union
+      it is another value under another id, or no value at all.
 
   ## What it does not
 
   Components (a hand-written case has them); witnesses; a field
   computed by a partial function; nominal subtypes in fields.
   `limited/0` makes the same programs with a limit in every one, a
-  relation's own among them.
+  relation's own among them, and without the second union's rules.
   """
 
   alias Herbrand.Check.Normal
@@ -93,6 +103,8 @@ defmodule Herbrand.Test.GenerateValues do
          {"unit", []}
        ]},
     items: {:list, :item},
+    # Named as three of `item`'s constructors are, and no value of it.
+    mark: {:union, [{"leaf", [:symbol]}, {"tag", [:int32]}, {"unit", []}]},
     names: {:list, :symbol},
     rec: {:tuple, [:int32, :names]},
     recs: {:list, :rec}
@@ -151,7 +163,7 @@ defmodule Herbrand.Test.GenerateValues do
 
     if rem(kind, 3) == 0 do
       %{program: %IR.Program{statements: statements} = program} =
-        made = build(rest ++ [0, which, size])
+        made = build(rest ++ [0, which, size], shared: false)
 
       derived =
         for %IR.Rule{heads: [%IR.Atom{relation: name} | _]} <- statements, uniq: true, do: name
@@ -165,7 +177,7 @@ defmodule Herbrand.Test.GenerateValues do
     else
       # `bound/1` reads a kind of 3 as a type's limit, of one more than
       # the size's remainder.
-      build(rest ++ [3, which, rem(size, 4)])
+      build(rest ++ [3, which, rem(size, 4)], shared: false)
     end
   end
 
@@ -214,9 +226,14 @@ defmodule Herbrand.Test.GenerateValues do
     ]
   end
 
-  @doc "The program a list of choices makes."
-  @spec build([non_neg_integer()]) :: generated()
-  def build(choices) do
+  @doc """
+  The program a list of choices makes. `shared: false` leaves out the
+  rules of the second union (`shares/1`), for `limited/0`: its programs
+  are counted on to pass a limit at ids of a few bits, where each given
+  value more collides before one is passed.
+  """
+  @spec build([non_neg_integer()], shared: boolean()) :: generated()
+  def build(choices, opts \\ []) do
     st = %{choices: choices, fresh: 0}
     {inputs, st} = inputs(st)
 
@@ -238,19 +255,177 @@ defmodule Herbrand.Test.GenerateValues do
       body: [%IR.Atom{relation: "in_s", args: [%IR.Var{name: "x"}]}]
     }
 
-    layers = layers ++ [%{relations: [last], statements: [reads]}, compares(inputs, choices, nil)]
+    shared =
+      if Keyword.get(opts, :shared, true),
+        do: shares(choices),
+        else: %{relations: [], statements: [], inputs: [], rows: %{}}
+
+    layers =
+      layers ++
+        [%{relations: [last], statements: [reads]}, compares(inputs, choices, nil), shared]
+
     relations = Enum.flat_map(layers, & &1.relations)
 
     statements =
       types(bound(choices)) ++
-        Enum.flat_map(base, fn relation ->
+        Enum.flat_map(base ++ shared.inputs, fn relation ->
           [declaration(relation), %IR.Input{relation: relation.name}]
         end) ++
         Enum.map(relations, &declaration/1) ++
         Enum.flat_map(layers, & &1.statements) ++
         for(relation <- relations, written?(relation), do: %IR.Output{relation: relation.name})
 
-    %{program: %IR.Program{statements: statements}, inputs: inputs}
+    %{program: %IR.Program{statements: statements}, inputs: Map.merge(inputs, shared.rows)}
+  end
+
+  # ---------------------------------------------------------------------------
+  # Constructors two unions name alike
+  # ---------------------------------------------------------------------------
+
+  # Relations whose rules hold terms of `item` and of `mark`, which name
+  # three constructors alike, with an input that gives `mark`'s values.
+  # No term says its union: each stands where a column, a field or the
+  # other side of a comparison asks for one. Their choices are read from
+  # the end of the choices, before those of `compares/3`, so the rest of
+  # the program is the one the same choices made before these were.
+  @shared [
+    :built,
+    :swapped,
+    :units,
+    :apart,
+    :given,
+    :differs,
+    :held,
+    :equal,
+    :negated,
+    :counted,
+    :constant,
+    :rebuilt
+  ]
+
+  defp shares(choices) do
+    st = %{choices: choices |> Enum.drop(-63) |> Enum.take(-40), fresh: 0}
+    {some, st} = pick(st, 2)
+
+    if some == 0 do
+      %{relations: [], statements: [], inputs: [], rows: %{}}
+    else
+      # A row or two: at ids of a few bits every given value more is a
+      # collision more among the given ones, which answers before a rule
+      # of the program is read.
+      {count, st} = pick(st, 2)
+
+      {rows, st} =
+        times(st, count + 1, fn st ->
+          {name, st} = choose(st, @symbols)
+          {mark, st} = given_value(st, :mark, 0)
+          {[name, mark], st}
+        end)
+
+      {made, _st} =
+        Enum.map_reduce(0..3, st, fn at, st ->
+          {kind, st} = choose(st, @shared)
+          share(kind, "m#{at}", st)
+        end)
+
+      %{
+        relations: Enum.map(made, &elem(&1, 0)),
+        statements: Enum.map(made, &elem(&1, 1)),
+        inputs: [%{name: "in_m", types: [:symbol, :mark], layer: 0, kind: :input}],
+        rows: %{"in_m" => Enum.uniq(rows)}
+      }
+    end
+  end
+
+  defp share(kind, name, st) do
+    x = %IR.Var{name: "x"}
+    n = %IR.Var{name: "n"}
+    m = %IR.Var{name: "m"}
+    any = %IR.Wildcard{}
+    term = fn constructor, args -> %IR.Construct{constructor: constructor, args: args} end
+    atom = fn relation, args -> %IR.Atom{relation: relation, args: args} end
+
+    made = fn types, head, body ->
+      {%{name: name, types: types, layer: 0, kind: :plain},
+       %IR.Rule{heads: [atom.(name, head)], body: body}}
+    end
+
+    case kind do
+      # One name in two columns of one head: an `item` and a `mark`.
+      :built ->
+        head = [term.("leaf", [n]), term.("tag", [n])]
+        {made.([:item, :mark], head, [atom.("in_n", [n])]), st}
+
+      :swapped ->
+        head = [term.("tag", [x]), term.("leaf", [x])]
+        {made.([:item, :mark], head, [atom.("in_s", [x])]), st}
+
+      :units ->
+        head = [x, term.("unit", []), term.("unit", [])]
+        {made.([:symbol, :item, :mark], head, [atom.("in_s", [x])]), st}
+
+      # Taken apart side by side, each from an input that gives it.
+      :apart ->
+        body = [
+          atom.("in_m", [any, term.("leaf", [x])]),
+          atom.("in_v", [term.("leaf", [n]), any])
+        ]
+
+        {made.([:symbol, :int32], [x, n], body), st}
+
+      # A given `item` met again as the `mark` of its contents.
+      :given ->
+        body = [
+          atom.("in_v", [term.("tag", [x]), any]),
+          atom.("in_m", [any, term.("leaf", [x])])
+        ]
+
+        {made.([:symbol], [x], body), st}
+
+      :differs ->
+        body = [atom.("in_m", [x, m]), %IR.Compare{op: :ne, left: m, right: term.("unit", [])}]
+        {made.([:symbol], [x], body), st}
+
+      :held ->
+        {constructor, st} = choose(st, ["leaf", "tag"])
+        apart = %IR.Compare{op: :ne, left: m, right: term.(constructor, [any])}
+        {made.([:symbol], [x], [atom.("in_m", [x, m]), apart]), st}
+
+      # A variable given a term by `=`: its column says the union.
+      :equal ->
+        body = [atom.("in_s", [x]), %IR.Compare{op: :eq, left: m, right: term.("leaf", [x])}]
+        {made.([:symbol, :mark], [x, m], body), st}
+
+      :negated ->
+        body = [
+          atom.("in_s", [x]),
+          %IR.Not{literal: atom.("in_m", [any, term.("leaf", [x])])}
+        ]
+
+        {made.([:symbol], [x], body), st}
+
+      :counted ->
+        counted = %IR.Aggregate{op: :count, body: [atom.("in_m", [any, term.("leaf", [x])])]}
+        body = [atom.("in_s", [x]), %IR.Compare{op: :eq, left: n, right: counted}]
+        {made.([:symbol, :int32], [x, n], body), st}
+
+      # A term of constants, of each union, where a rule only compares it.
+      :constant ->
+        {number, st} = choose(st, @numbers)
+        {string, st} = choose(st, @symbols)
+
+        body = [
+          atom.("in_m", [x, term.("tag", [%IR.Int{value: number}])]),
+          %IR.Not{literal: atom.("in_v", [term.("tag", [%IR.Str{value: string}]), any])}
+        ]
+
+        {made.([:symbol], [x], body), st}
+
+      # A given `mark` built again as the `item` named alike.
+      :rebuilt ->
+        body = [atom.("in_m", [x, term.("tag", [n])])]
+        {made.([:symbol, :item, :mark], [x, term.("leaf", [n]), term.("tag", [n])], body), st}
+    end
   end
 
   # The one bound a program declares, if it declares one: a list type's
@@ -397,9 +572,11 @@ defmodule Herbrand.Test.GenerateValues do
         y = %IR.Var{name: "y"}
         tag = &%IR.Construct{constructor: "tag", args: [&1]}
 
+        # `tag` is `mark`'s name too, and neither side of the first pair
+        # stands where a union is asked for: one side says which.
         {{left, right}, st} =
           choose(st, [
-            {tag.(x), tag.(y)},
+            {said(tag.(x), :item), tag.(y)},
             {%IR.Construct{constructor: "wrap", args: [tag.(x)]},
              %IR.Construct{constructor: "wrap", args: [tag.(y)]}}
           ])
@@ -408,6 +585,14 @@ defmodule Herbrand.Test.GenerateValues do
         {rule.(plain, [reads, %IR.Atom{relation: "in_s", args: [y]}, differs]), st}
     end
   end
+
+  # A term that stands where nothing asks for a union (a variable no
+  # column holds is given it, or two terms are compared), under a name
+  # `mark` has too: it says which union it is of.
+  defp said(%IR.Construct{constructor: name} = term, type) when name in ["leaf", "tag", "unit"],
+    do: %IR.Cast{expr: term, type: ir_type(type)}
+
+  defp said(value, _type), do: value
 
   # A term of constants for a column: a value the column's input gives,
   # that value one field away, or one of the contents the inputs are
@@ -648,6 +833,23 @@ defmodule Herbrand.Test.GenerateValues do
         {inner, st} = given_value(st, :item, depth - 1)
         {rest, st} = given_value(st, :items, depth - 1)
         {{:pair, inner, rest}, st}
+    end
+  end
+
+  defp given_value(st, :mark, _depth) do
+    {kind, st} = pick(st, 3)
+
+    case kind do
+      0 ->
+        {{:unit}, st}
+
+      1 ->
+        {s, st} = choose(st, @symbols)
+        {{:leaf, s}, st}
+
+      2 ->
+        {n, st} = choose(st, @numbers)
+        {{:tag, n}, st}
     end
   end
 
@@ -1041,7 +1243,7 @@ defmodule Herbrand.Test.GenerateValues do
           else
             given = var(name, like.type, recursive?, true)
 
-            {[%IR.Compare{op: :eq, left: %IR.Var{name: name}, right: value}],
+            {[%IR.Compare{op: :eq, left: %IR.Var{name: name}, right: said(value, like.type)}],
              {vars ++ [given], st}}
           end
 
