@@ -360,8 +360,11 @@ collision forced at a width of one bit), a session can be extended
 - `stages:` are programs solved as stages, in the order given, each over the facts
   and what the stages before it publish (its outputs written to a `.facts` file).
 
-It is the graph's interface, not an option of `Argus.analyze/3`: the tests of this
-machinery set it, and a frontend with rules and extractors of its own could.
+The producers are also an option of `Argus.analyze/3` and
+`Argus.Analysis.extract_facts/3` (`extractors:`, with the rule module that reads
+their relations: `Argus.Analysis`, "With an extractor and options of its own"). The
+stages are the graph's interface alone: the tests of this machinery set them, and a
+frontend with staged programs of its own could.
 
 ## Comparing rows that hold values
 

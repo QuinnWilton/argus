@@ -33,8 +33,11 @@ defmodule Argus.Run do
       whose file has not moved is not read again, and only what an edit
       reached runs. Without one (the default) nothing is kept but the
       store.
-    * `:inputs` — for a rule module, rows for inputs of its own
-      (`Argus.Analysis`, "Options of its own"): `analyze/3` takes it.
+    * `:extractors`, `:inputs` — for a rule module, the extractors of
+      its package's own and rows for inputs of its own
+      (`Argus.Analysis`, "With an extractor and options of its own").
+      `analyze/3` takes both and `extract_facts/3` the first;
+      `run_analyses/2`, which runs argus's own analyses, neither.
     * `:stamps` — the code directories' stamps
       (`Argus.Graph.set_environment/2`): read when the call keeps a
       manifest, unless given (`Argus.Graph.Environment.stamps/1`, read
@@ -68,7 +71,7 @@ defmodule Argus.Run do
       if names == [] do
         {:ok, %Findings{}}
       else
-        in_session(modules, names, opts, fn db -> findings(db, names, opts) end)
+        in_session(modules, names, [], opts, fn db -> findings(db, names, opts) end)
       end
     end
   end
@@ -77,23 +80,56 @@ defmodule Argus.Run do
   @spec analyze([atom() | String.t()], Analysis.analysis(), keyword()) ::
           {:ok, Analysis.result()} | {:error, term()}
   def analyze(modules, analysis, opts) do
+    {extractors, opts} = own_extractors(opts)
     {inputs, opts} = Keyword.pop(opts, :inputs)
     check_options!(opts)
     Argus.Priors.check!(opts)
-    if inputs, do: own_inputs!(inputs)
+    if inputs, do: own_inputs!(inputs, extractors)
 
     with {:ok, analysis} <- Analysis.Catalog.written(analysis, inputs),
          {:ok, _path} <- Analysis.Catalog.rules_path(analysis) do
-      in_session(modules, [analysis], opts, fn db ->
+      in_session(modules, [analysis], extractors, opts, fn db ->
         Graph.Findings.results(db, @program, analysis)
       end)
     end
   end
 
+  # The extractors of a caller's own (`extractors:`): modules that
+  # implement `Argus.Extractor` and are none of argus's, which run for
+  # every analysis whatever is asked.
+  defp own_extractors(opts) do
+    {extractors, opts} = Keyword.pop(opts, :extractors, [])
+    shipped = Graph.Extraction.extractors()
+
+    for extractor <- extractors do
+      cond do
+        extractor in shipped ->
+          raise ArgumentError,
+                ":extractors: #{inspect(extractor)} is one of argus's own, which run for " <>
+                  "every analysis: `extractors:` names the extractors of a package's own"
+
+        not (is_atom(extractor) and Code.ensure_loaded?(extractor) and
+               function_exported?(extractor, :extract, 1) and
+                 function_exported?(extractor, :declarations, 0)) ->
+          raise ArgumentError,
+                ":extractors: #{inspect(extractor)} is no extractor the query graph can run: " <>
+                  "it implements `Argus.Extractor` and declares its relations " <>
+                  "(`declarations/0`, which `Argus.Extractor.Declarations.from_rules/2` answers)"
+
+        true ->
+          :ok
+      end
+    end
+
+    {Enum.uniq(extractors), opts}
+  end
+
   # Rows are given to inputs of the program's own. A relation the facts
   # or a stage holds has its rows from them, and a program handed others
   # under its name would be solved over two answers to one question.
-  defp own_inputs!(inputs) do
+  defp own_inputs!(inputs, extractors) do
+    extracted = for extractor <- extractors, relation <- extractor.relations(), do: relation
+
     for {name, _rows} <- inputs do
       relation = to_string(name)
 
@@ -101,6 +137,7 @@ defmodule Argus.Run do
         cond do
           Enum.any?(Argus.Schema.names(), &(Atom.to_string(&1) == relation)) -> "argus's facts"
           Argus.Staged.columns(relation) != :error -> "a stage"
+          Enum.any?(extracted, &(Atom.to_string(&1) == relation)) -> "an extractor"
           true -> nil
         end
 
@@ -133,11 +170,14 @@ defmodule Argus.Run do
   @spec extract_facts([atom() | String.t()], [Analysis.analysis()], keyword()) ::
           {:ok, Path.t()} | {:error, term()}
   def extract_facts(modules, analyses, opts) do
+    {extractors, opts} = own_extractors(opts)
     check_options!(opts)
     Argus.Priors.check!(opts)
 
     with {:ok, analyses} <- Analysis.Catalog.written_each(analyses) do
-      in_session(modules, analyses, opts, fn db -> materialize(db, analyses, opts) end)
+      in_session(modules, analyses, extractors, opts, fn db ->
+        materialize(db, analyses, extractors, opts)
+      end)
     end
   end
 
@@ -155,8 +195,8 @@ defmodule Argus.Run do
         "its root), and `manifest:` keeps the graph between calls",
     solve_cache: "solves are kept in the blob store's action cache: `store:` names one",
     extractors:
-      "every built-in extractor runs, once for every analysis: for another extractor's " <>
-        "rows, extract with Argus.Pipeline.extract/2 and solve with Argus.Analysis.run_rules/3",
+      "every built-in extractor runs, once for every analysis: an extractor of a package's " <>
+        "own is given to Argus.analyze/3 with the rule module that reads its relations",
     relations:
       "a solve reads every relation its program reads: for a facts directory, use " <>
         "Argus.Analysis.extract_facts/3",
@@ -186,7 +226,7 @@ defmodule Argus.Run do
   # A session over the modules as the program, with the environment and
   # the priors set; `fun` runs with its database. With a manifest the
   # session is restored from it and kept in it after `fun`.
-  defp in_session(modules, analyses, opts, fun) do
+  defp in_session(modules, analyses, extractors, opts, fun) do
     with {:ok, beams} <- Disassemble.resolve_paths(modules) do
       manifest = Keyword.get(opts, :manifest)
       session = Graph.open(store: Keyword.get(opts, :store), manifest: manifest)
@@ -218,6 +258,10 @@ defmodule Argus.Run do
             [trees: trees, stamps: stamps] ++
               Keyword.take(opts, [:timeout, :workers])
           )
+
+        # A kept session may hold the extension of the call before.
+        if extractors != [] or Graph.Extension.get(db) != nil,
+          do: Graph.extend(db, producers: extractors)
 
         :ok = Graph.set_priors(db, @program, priors(opts))
         :ok = Graph.set_dependencies(db, @program, Keyword.get(opts, :dependencies, []))
@@ -328,21 +372,27 @@ defmodule Argus.Run do
   # relations only the in-process passes read
   # (`Argus.Schema.in_process_only/0`), the ones a custom program among
   # the analyses reads, and no other.
-  defp materialize(db, analyses, opts) do
+  defp materialize(db, analyses, extractors, opts) do
     in_process = Argus.Schema.in_process_only()
     traced? = :coverage in analyses
 
+    # The types and relations of the call's own extractors, with the
+    # schema's.
+    %{types: types, columns: columns} = Graph.Extension.declared(db)
+    own = Enum.sort(Map.keys(columns) -- Map.keys(Argus.Schema.valued()))
+
     # The rows of each constructor the facts' values are of: what a
     # program over the directory is given them from (`Argus.Values`).
-    given = for %{name: name} <- Argus.Values.given(Argus.Schema.types()), do: name
+    given = for %{name: name} <- Argus.Values.given(types), do: name
 
     with {:ok, read} <- in_process_read(analyses, in_process) do
-      extracted = (Argus.Schema.names() -- in_process) ++ read ++ given
-      materialize(db, analyses, opts, extracted, traced?)
+      extracted = (Argus.Schema.names() -- in_process) ++ own ++ read ++ given
+      producers = producers(analyses) ++ extractors
+      materialize(db, analyses, opts, extracted, {producers, Map.keys(types)}, traced?)
     end
   end
 
-  defp materialize(db, analyses, opts, extracted, traced?) do
+  defp materialize(db, analyses, opts, extracted, {producers, types}, traced?) do
     {relations, empty} =
       Enum.reduce(extracted, {[], []}, fn
         :imprecision, {relations, empty} when not traced? ->
@@ -355,12 +405,12 @@ defmodule Argus.Run do
           {[{relation, Graph.Relations.relation(db, {@program, relation})} | relations], empty}
       end)
 
-    with :ok <- values_checked(db),
+    with :ok <- values_checked(db, types),
          {:ok, work} <- work_dir(),
          dir = Path.join(work, "facts"),
          :ok <- File.mkdir_p(dir),
          {:ok, files} <-
-           Graph.Relations.files(db, @program, Enum.reverse(relations), producers(analyses)),
+           Graph.Relations.files(db, @program, Enum.reverse(relations), producers),
          :ok <- link_all(db, files, dir),
          :ok <- empty_files(empty, dir),
          :ok <- stage(db, :stage0, dir),
@@ -426,8 +476,8 @@ defmodule Argus.Run do
   # The directory's programs take the values they are given as checked
   # (`Argus.Rules.tree/1`): the facts' are, of every type the schema
   # declares, before a file of them is written.
-  defp values_checked(db) do
-    Enum.reduce_while(Argus.Schema.types(), :ok, fn %{name: type}, :ok ->
+  defp values_checked(db, types) do
+    Enum.reduce_while(Enum.sort(types), :ok, fn type, :ok ->
       case Graph.Solve.values_checked(db, {@program, Atom.to_string(type)}) do
         :ok -> {:cont, :ok}
         {:error, _} = error -> {:halt, error}

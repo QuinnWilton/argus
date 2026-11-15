@@ -123,25 +123,37 @@ defmodule Argus.Analysis do
   relation that holds union values (a `source`: `call_arg_var`,
   `var_process`), since the type is declared by the modules included.
 
-  ### Options of its own
+  ### With an extractor and options of its own
 
-  The options a program's rules read are input relations of its own,
-  which nothing extracts. They are handed as rows:
+  A package that brings facts of its own hands its extractors with its
+  rule module, and the options its rules read as rows:
 
       Argus.analyze(modules, {:rules, MyApp.Rules.Slow},
+        extractors: [MyApp.Extractor],
         inputs: %{threshold: [[200]], skipped: [["init"], ["terminate"]]}
       )
 
-  `:inputs` is a list of rows by relation, each row a list of values
-  (`t:inputs/0`). They become facts of the program
-  (`Herbrand.Program.given/2`), so a solve is kept by them as it is by
-  the rules, and a relation given no rows holds none. A relation of the
-  facts or of a stage is not given this way.
-  `Argus.Analysis.run_rules/3` takes the option too.
+    * `:extractors` — modules of the package's own (`Argus.Extractor`),
+      run over every module beside argus's, in the query graph: their
+      rows are kept in the store by each module's content and the
+      extractor's code, as argus's own are, and a later call extracts
+      only what moved. Each declares its relations
+      (`c:Argus.Extractor.declarations/0`), which
+      `Argus.Extractor.Declarations.from_rules/2` reads off the rule
+      module, so they are written once, as `relation ..., mode: :mutable`
+      and `input`. `Argus.Analysis.extract_facts/3` takes the option
+      too, and writes those relations' files beside the schema's.
+    * `:inputs` — rows for input relations that are the program's own
+      and that nothing extracts: a list of rows by relation, each row a
+      list of values (`t:inputs/0`). They become facts of the program
+      (`Herbrand.Program.given/2`), so a solve is kept by them as it is
+      by the rules, and a relation given no rows holds none. A relation
+      of the facts or of a stage is not given this way.
+      `Argus.Analysis.run_rules/3` takes the option too.
 
-  A relation the program reads that neither the facts, a stage nor
-  `:inputs` gives is `Argus.MissingRelationError`, by its name, and
-  never an empty relation.
+  A relation the program reads that neither the facts, a stage, an
+  extractor nor `:inputs` gives is `Argus.MissingRelationError`, by its
+  name, and never an empty relation.
 
   `{:custom, "path/to/unused.dl"}` runs FlowLog text. The text is
   self-contained: argus ships no file for it to `.include`, so it
@@ -407,9 +419,9 @@ defmodule Argus.Analysis do
   list of rows, sorted. Each row is a list of strings.
 
   Takes `Argus.Findings.run/2`'s options but `:analyses`, and for a
-  rule module `:inputs` (see "Options of its own" above); the batch
-  pipeline's went with it in 0.20 and raise
-  (`Argus.Run.check_options!/1`).
+  rule module `:extractors` and `:inputs` (see "With an extractor and
+  options of its own" above); the batch pipeline's went with it in 0.20
+  and raise (`Argus.Run.check_options!/1`).
   """
   @spec run(modules :: [atom() | String.t()], analysis(), keyword()) ::
           {:ok, result()} | {:error, term()}

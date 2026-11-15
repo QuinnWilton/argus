@@ -21,10 +21,24 @@ defmodule Argus.Extractor do
         end
       end
 
-  A built-in analysis names its extractors in `extractors/0`. For standalone
-  experiments, pass custom producers through `:extractors` to
-  `Argus.Pipeline.run/3` or `Argus.Debug.capture!/4`. See the runnable extension
-  in `examples/contributor/` and CONTRIBUTING.md for built-in registration.
+  A built-in analysis names its extractors in `extractors/0`. See the
+  runnable extension in `examples/contributor/` and CONTRIBUTING.md for
+  built-in registration.
+
+  ## An extractor of a package's own
+
+  A package outside argus hands its extractors with the rule module that
+  reads their relations, and they run in the query graph beside argus's
+  own, their rows kept in the store as argus's are:
+
+      Argus.analyze(modules, {:rules, MyApp.Rules}, extractors: [MyExtractor])
+
+  Such an extractor declares its relations (`c:declarations/0`), and the
+  rule module has declared them already, as inputs: answer
+  `Argus.Extractor.Declarations.from_rules/2`, and they are written
+  once. `Argus.Analysis` ("With an extractor and options of its own")
+  has the rest. For a facts directory with no graph, pass the extractors
+  to `Argus.Pipeline.run/3` or `Argus.Debug.capture!/4`.
   """
 
   @typedoc """
@@ -99,7 +113,18 @@ defmodule Argus.Extractor do
   value (`{:known, ":lists", "map", 2}`), and the pipeline writes its
   id, with the rows of its constructors under their given relations
   (`Argus.Values.encode/3`). An extractor that declares nothing hands
-  strings alone, as every column of the schema's relations is today.
+  strings alone, and the query graph does not run it: a program reads
+  an extractor's relation there by its declaration.
+
+  A column's kind is one of `t:Argus.Schema.field_type/0`: `:symbol`,
+  `:number`, `:int64`, `:instr_id`, `:func_id` (the extractor hands the
+  function's ID, `Argus.InstrId.func_id/3`), `:label`, `:module_name`,
+  or `{:value, type}` for a union declared here or by argus's schema.
+
+  The rule module that reads the relations declares them too, as its
+  inputs. Rather than write them twice, answer what it says:
+
+      def declarations, do: Argus.Extractor.Declarations.from_rules(MyApp.Rules.Facts, relations())
   """
   @callback declarations() :: %{
               optional(:types) => [Argus.Values.type()],

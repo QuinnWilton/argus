@@ -5,6 +5,19 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A package's extractors go with its rule module: `extractors:`.**
+  `Argus.analyze(modules, {:rules, M}, extractors: [E])` runs the
+  extractors of a package's own in the query graph, beside argus's: their
+  rows are kept in the store by each module's content and the extractor's
+  code, and the rule module reads their relations as it reads argus's.
+  Before, such a program answered `Argus.MissingRelationError` there, and
+  ran only over a directory `Argus.Pipeline.run/3` wrote, with nothing kept
+  between runs. `Argus.Analysis.extract_facts/3` takes the option too. An
+  extractor's relations are declared once, in the rule module, as inputs:
+  `Argus.Extractor.Declarations.from_rules/2` answers
+  `c:Argus.Extractor.declarations/0` from them. See `Argus.Analysis`, "With
+  an extractor and options of its own".
+
 - **`inputs:` hands a rule module the rows of its own inputs.** The options
   a custom program's rules read are input relations nothing extracts, and
   had to be written as `.facts` files into a directory by hand.

@@ -1,0 +1,239 @@
+defmodule Argus.Analysis.PackageTest.Extractor do
+  @moduledoc """
+  An extractor of a package's own: how wide each function is, as a
+  value. Its relations are declared by the rule module that reads them.
+  """
+
+  @behaviour Argus.Extractor
+
+  alias Argus.Analysis.PackageTest
+
+  @impl true
+  def relations, do: [:width_of]
+
+  @impl true
+  def declarations,
+    do: Argus.Extractor.Declarations.from_rules(PackageTest.Facts, relations())
+
+  @impl true
+  def extract(%{module: module, functions: functions}) do
+    PackageTest.extracted(module)
+
+    %{
+      width_of:
+        for {:function, name, arity, _entry, _instructions} <- functions do
+          width = if arity > 1, do: {:wide, arity}, else: {:narrow}
+          [Argus.InstrId.func_id(module, name, arity), width, Atom.to_string(name)]
+        end
+    }
+  end
+end
+
+defmodule Argus.Analysis.PackageTest.Facts do
+  @moduledoc "The extractor's relation, declared once, for the rules and for argus."
+  use Herbrand.Rules
+
+  include Argus.Rules.Types
+
+  type width :: narrow() | wide(arity: number)
+  type spelling :: subtype(symbol)
+
+  relation width_of(func: func_id, width: width, spelled: spelling), mode: :mutable
+  input width_of
+end
+
+defmodule Argus.Analysis.PackageTest.Wide do
+  @moduledoc """
+  A package's program: its extractor's facts, argus's own, and two
+  options of its own (the least arity to report, and names to leave
+  out).
+  """
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  include Argus.Analysis.PackageTest.Facts
+
+  relation at_least(arity: number), mode: :mutable
+  input at_least
+  relation skipped(name: symbol), mode: :mutable
+  input skipped
+
+  relation wide_function(func: func_id, arity: number)
+  output wide_function
+
+  rule wide_function(f, n) do
+    width_of(func: f, width: {:wide, n})
+    at_least(least)
+    n >= least
+    function_def(func: f, name: name)
+    not skipped(name)
+  end
+end
+
+defmodule Argus.Analysis.PackageTest do
+  @moduledoc """
+  A package that brings an extractor and options with its rule module:
+  `extractors:` and `inputs:` of `Argus.analyze/3`, through the query
+  graph.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Argus.Analysis
+  alias Argus.Extractor.Declarations
+  alias Argus.Test.Fixtures.PidFlow
+
+  @moduletag :flowlog
+  @moduletag :tmp_dir
+
+  @modules [PidFlow.Hub, PidFlow.Listener]
+  @rules {:rules, __MODULE__.Wide}
+  @extractors [__MODULE__.Extractor]
+
+  @doc "Counts a module the extractor was run over, for the test that asks."
+  @spec extracted(module()) :: :ok
+  def extracted(module) do
+    case :persistent_term.get({__MODULE__, :extracted}, nil) do
+      nil -> :ok
+      counter -> :counters.add(counter, 1, if(module in @modules, do: 1, else: 0))
+    end
+  end
+
+  # The functions of the modules: their IDs, names and arities, from
+  # argus's own facts.
+  defp functions do
+    {:ok, facts} = Argus.Pipeline.extract(@modules, extractors: [])
+
+    for [_func, mod, name, arity, _exported] <- facts.function_def,
+        do: {"#{mod}:#{name}/#{arity}", name, String.to_integer(arity)}
+  end
+
+  defp wide(least, skipped) do
+    for({func, name, arity} <- functions(), arity >= max(least, 2), name not in skipped) do
+      [func, Integer.to_string(arity)]
+    end
+    |> Enum.sort()
+  end
+
+  # The rows as text orders them: the graph answers them in the order of
+  # the functions' ids.
+  defp analyze(inputs, opts \\ []) do
+    with {:ok, rows} <-
+           Argus.analyze(@modules, @rules, [extractors: @extractors, inputs: inputs] ++ opts) do
+      {:ok, sorted(rows)}
+    end
+  end
+
+  defp sorted(rows), do: Map.new(rows, fn {name, rows} -> {name, Enum.sort(rows)} end)
+
+  test "the extractor's facts and the options reach the rules, through the graph" do
+    assert [_ | _] = expected = wide(2, [])
+    assert analyze(%{at_least: [[2]], skipped: []}) == {:ok, %{"wide_function" => expected}}
+
+    # Other rows are another program: nothing is answered from the first.
+    {_func, name, _arity} = Enum.find(functions(), fn {_func, _name, arity} -> arity >= 2 end)
+    assert wide(2, [name]) != expected
+
+    assert analyze(%{"at_least" => [[2]], "skipped" => [[name]]}) ==
+             {:ok, %{"wide_function" => wide(2, [name])}}
+
+    assert wide(3, []) != expected
+    assert analyze(%{at_least: [[3]], skipped: []}) == {:ok, %{"wide_function" => wide(3, [])}}
+  end
+
+  test "what is not handed is missing by name, never empty" do
+    assert {:error, %Argus.MissingRelationError{relation: "width_of", reason: :unwritten}} =
+             Argus.analyze(@modules, @rules, inputs: %{at_least: [[2]], skipped: []})
+
+    assert {:error, %Argus.MissingRelationError{relation: missing, reason: :unwritten}} =
+             Argus.analyze(@modules, @rules, extractors: @extractors, inputs: %{skipped: []})
+
+    assert missing == "at_least"
+  end
+
+  test "the store keeps the extractor's rows between calls", %{tmp_dir: dir} do
+    counter = :counters.new(1, [])
+    :persistent_term.put({__MODULE__, :extracted}, counter)
+    on_exit(fn -> :persistent_term.erase({__MODULE__, :extracted}) end)
+    store = Path.join(dir, "store")
+
+    assert {:ok, first} = analyze(%{at_least: [[2]], skipped: []}, store: store)
+    assert :counters.get(counter, 1) == length(@modules)
+
+    # The same modules again, under other options: solved again, and
+    # extracted by no one.
+    assert {:ok, _other} = analyze(%{at_least: [[3]], skipped: []}, store: store)
+    assert analyze(%{at_least: [[2]], skipped: []}, store: store) == {:ok, first}
+    assert :counters.get(counter, 1) == length(@modules)
+  end
+
+  test "a facts directory holds the extractor's relations, and is solved with the options" do
+    assert {:ok, facts} = Analysis.extract_facts(@modules, [@rules], extractors: @extractors)
+    on_exit(fn -> Argus.Test.Files.rm_rf!(Path.dirname(facts)) end)
+
+    assert File.read!(Path.join(facts, "width_of.facts")) != ""
+
+    assert {:ok, rows} =
+             Analysis.run_rules(facts, @rules, inputs: %{at_least: [[2]], skipped: []})
+
+    assert sorted(rows) == %{"wide_function" => wide(2, [])}
+  end
+
+  test "the extractor's declarations are the rule module's" do
+    assert Declarations.from_rules(__MODULE__.Facts, [:width_of]) == %{
+             types: [
+               %{
+                 name: :width,
+                 constructors: [
+                   %{name: :narrow, fields: []},
+                   %{name: :wide, fields: [arity: :number]}
+                 ]
+               }
+             ],
+             relations: [
+               %{
+                 name: :width_of,
+                 fields: [func: :func_id, width: {:value, :width}, spelled: :symbol]
+               }
+             ]
+           }
+
+    # Through the program that includes them, too.
+    assert Declarations.from_rules(__MODULE__.Wide, [:width_of]) ==
+             Declarations.from_rules(__MODULE__.Facts, [:width_of])
+
+    assert_raise ArgumentError, ~r/declares no input relation `wide_function`/, fn ->
+      Declarations.from_rules(__MODULE__.Wide, [:wide_function])
+    end
+  end
+
+  test "an option that cannot mean what it says is refused, saying why" do
+    assert_raise ArgumentError, ~r/`function_def` is a relation of argus's facts/, fn ->
+      analyze(%{function_def: []})
+    end
+
+    assert_raise ArgumentError, ~r/`call_edge` is a relation of a stage/, fn ->
+      analyze(%{call_edge: []})
+    end
+
+    assert_raise ArgumentError, ~r/`width_of` is a relation of an extractor/, fn ->
+      analyze(%{width_of: []})
+    end
+
+    assert_raise ArgumentError, ~r/"two" is no value of the type `int32`.*`at_least.arity`/, fn ->
+      analyze(%{at_least: [["two"]], skipped: []})
+    end
+
+    assert_raise ArgumentError, ~r/Argus.Extractors.ETS is one of argus's own/, fn ->
+      Argus.analyze(@modules, @rules, extractors: [Argus.Extractors.ETS])
+    end
+
+    assert_raise ArgumentError, ~r/String is no extractor the query graph can run/, fn ->
+      Argus.analyze(@modules, @rules, extractors: [String])
+    end
+
+    assert_raise ArgumentError, ~r/gives rows to the inputs of a rule module's own/, fn ->
+      Argus.analyze(@modules, :ets, inputs: %{at_least: [[2]]})
+    end
+  end
+end

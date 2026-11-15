@@ -55,7 +55,7 @@ defmodule Argus.Findings.RunTest do
             {:facts_dir, "/tmp/facts", "run_rules"},
             {:cache, "/tmp/store", "store:"},
             {:solve_cache, "/tmp/solves", "store:"},
-            {:extractors, [Argus.Extractors.OTP], "Argus.Pipeline.extract/2"},
+            {:extractors, [Argus.Extractors.OTP], "of a package's own"},
             {:relations, :all, "extract_facts"}
           ] do
         for call <- [
