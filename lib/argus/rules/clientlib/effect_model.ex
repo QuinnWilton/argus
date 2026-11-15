@@ -34,7 +34,9 @@ defmodule Argus.Rules.Clientlib.EffectModel do
 
   @doc """
   Struct and message construction are not effects. Handle them explicitly because
-  Kernel as a whole is not classified pure.
+  Kernel as a whole is not classified pure, and neither is Access. A call into a
+  module that is (`pure_module`: Enum, Map, Keyword, `:lists`, `:maps`) is never an
+  `unknown_call`, so it needs no arm here.
   """
   relation structural_call(api: symbol)
 
@@ -46,31 +48,6 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   rule structural_call(api) do
     unknown_call(api: api)
     match("Access\\..*", api)
-  end
-
-  rule structural_call(api) do
-    unknown_call(api: api)
-    match("Enum\\..*", api)
-  end
-
-  rule structural_call(api) do
-    unknown_call(api: api)
-    match("Map\\..*", api)
-  end
-
-  rule structural_call(api) do
-    unknown_call(api: api)
-    match("Keyword\\..*", api)
-  end
-
-  rule structural_call(api) do
-    unknown_call(api: api)
-    match(":lists\\..*", api)
-  end
-
-  rule structural_call(api) do
-    unknown_call(api: api)
-    match(":maps\\..*", api)
   end
 
   @doc """
