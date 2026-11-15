@@ -26,7 +26,8 @@ defmodule Argus.Kinds.RequestReachTest do
         {ControllerAtoms, {:intern, 0}, "atom/transitive/controller", ControllerQuiet},
         {ControllerDecodes, {:decode, 0}, "deserialization/transitive/controller",
          ControllerQuiet},
-        {WorkerCode, {:evaluate, 0}, "code/transitive/oban_job", WorkerCodeUnreached}
+        {WorkerCode, {:evaluate, 0}, "code/transitive/oban_job", WorkerCodeUnreached},
+        {ComponentAtoms, {:handle_event, 3}, "atom/fed/live_component", ComponentExistingAtoms}
       ] do
     test "#{kind}: #{inspect(reported)} and not #{inspect(quiet)}", %{found: found} do
       kind = "sink_reachable/" <> unquote(kind)

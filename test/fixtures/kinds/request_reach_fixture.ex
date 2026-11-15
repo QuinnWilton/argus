@@ -163,6 +163,24 @@ defmodule Argus.Test.Fixtures.Kinds.RequestReach do
     def evaluate, do: Code.eval_string(Settings.source())
   end
 
+  defmodule ComponentAtoms do
+    @moduledoc "Reported: a LiveComponent event's parameters name an atom."
+    @behaviour Phoenix.LiveComponent
+
+    def handle_event("select", params, socket) do
+      {:noreply, {socket, String.to_atom(params["tab"])}}
+    end
+  end
+
+  defmodule ComponentExistingAtoms do
+    @moduledoc "Quiet: the same event, no new atom."
+    @behaviour Phoenix.LiveComponent
+
+    def handle_event("select", params, socket) do
+      {:noreply, {socket, String.to_existing_atom(params["tab"])}}
+    end
+  end
+
   defmodule Evaluates do
     @moduledoc "Reported: an exported function evaluates source no request reaches."
     def run, do: Code.eval_string(Settings.source())
