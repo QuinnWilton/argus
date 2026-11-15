@@ -198,6 +198,35 @@ defmodule Herbrand.SealedTypesTest do
     end
   end
 
+  describe "a value of the parent type, as it is reported" do
+    test "is sent to the type's makers, and never to a cast" do
+      assert [%Diagnostic{code: "H028", notes: notes, help: help} | _] =
+               errors(program("rule name(text), do: raw(text)"))
+
+      assert Enum.any?(notes, &(&1 =~ "made by a rule of `spelled` or `read_name`"))
+      assert help =~ "read `text` from a column that is `name`"
+      assert help =~ "`as(text, name)` is refused, since `name` is sealed"
+    end
+
+    test "is offered the cast where the type is not sealed" do
+      [{module, _binary}] =
+        Code.compile_string("""
+        defmodule Herbrand.SealedTypesTest.Open do
+          use Herbrand.Rules
+          type name :: subtype(symbol)
+          relation raw(text: symbol), mode: :mutable
+          input raw
+          relation name(name: name)
+          output name
+          rule name(text), do: raw(text)
+        end
+        """)
+
+      assert [%Diagnostic{code: "H028", help: help}] = errors(Link.link!(module))
+      assert help =~ "or write `as(text, name)` if it is one"
+    end
+  end
+
   describe "a computed value" do
     test "is refused where the type is held" do
       for source <- [

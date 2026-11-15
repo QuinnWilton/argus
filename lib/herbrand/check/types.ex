@@ -2244,11 +2244,22 @@ defmodule Herbrand.Check.Types do
 
     {notes, help} =
       if widens?(expected, found, env) do
-        {[
-           "every `#{name(expected)}` is a `#{name(found)}`, and not every `#{name(found)}` is a `#{name(expected)}`"
-         ],
-         "read `#{value}` from a column that is `#{name(expected)}`, or write " <>
-           "`as(#{value}, #{name(expected)})` if it is one"}
+        every =
+          "every `#{name(expected)}` is a `#{name(found)}`, and not every `#{name(found)}` is a `#{name(expected)}`"
+
+        # A cast to a sealed type is `H180`: the way to one is a
+        # relation that makes it.
+        case sealing(expected, env, Map.get(env, :sealed, %{})) do
+          [] ->
+            {[every],
+             "read `#{value}` from a column that is `#{name(expected)}`, or write " <>
+               "`as(#{value}, #{name(expected)})` if it is one"}
+
+          [{type, makers} | _] ->
+            {[every, made_by(type, makers, env)],
+             "read `#{value}` from a column that is `#{name(expected)}`: " <>
+               "`as(#{value}, #{name(expected)})` is refused, since `#{name(type)}` is sealed"}
+        end
       else
         {[same_representation(found, expected, env)], relate(found, expected, value, env)}
       end

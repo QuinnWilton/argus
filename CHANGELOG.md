@@ -5,6 +5,10 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`H028` no longer suggests a cast to a sealed type.** Its help for a value
+  of the parent type offered `as(x, module_name)`, which `H180` refuses. For
+  a sealed type it names the relations that make one instead.
+
 - **A relation declared twice says where.** The link error for a name two
   modules declare (a program's own relation and one of a library it
   includes whole) names both declarations, each with its module, file and
