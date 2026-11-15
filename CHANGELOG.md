@@ -5,6 +5,11 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A fault in a rule's body is reported at its literal's line.** A rule
+  module's own compile errors for a body literal (an expression as an
+  atom's argument, a `not` over more than one atom) named the rule's first
+  line; they name the line the literal is written on.
+
 - **An inline relation's rule may leave a head's column to its reader.**
   `rule origin(x, y, "")` of an inline relation, where nothing in the body
   names `y`, drew `H050` ("the variable `y` is used once"; "write `_`"),

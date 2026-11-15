@@ -989,6 +989,30 @@ defmodule Herbrand.RulesTest do
       assert compile_error("rule a(x), do: x = _") =~ "not a value"
     end
 
+    test "a fault in a body's literal is at the literal's line, not the rule's" do
+      source = """
+      defmodule Herbrand.RulesTest.BadLine#{System.unique_integer([:positive])} do
+        use Herbrand.Rules
+
+        rule a(x) do
+          b(x)
+          c(x, y)
+          d(y + 1)
+          not (x < y)
+        end
+      end
+      """
+
+      error = assert_raise CompileError, fn -> Code.compile_string(source, "bad.ex") end
+      assert error.description =~ "bind the expression first"
+      assert error.line == 7
+
+      negated = String.replace(source, "    d(y + 1)\n", "")
+      error = assert_raise CompileError, fn -> Code.compile_string(negated, "bad.ex") end
+      assert error.description =~ "`not` negates one atom"
+      assert error.line == 7
+    end
+
     test "literals and statements of the wrong shape" do
       assert compile_error("rule a(x), do: x") =~ "a body literal is a relation applied"
       assert compile_error("rule a(x), do: not (b(x) or c(x))") =~ "`not` negates one atom"

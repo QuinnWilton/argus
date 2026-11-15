@@ -1622,6 +1622,8 @@ defmodule Herbrand.Rules do
   end
 
   defp literals({op, _meta, [operand]} = ast, env, line) when op in [:not, :!] do
+    env = at(env, ast, line)
+
     negated =
       case operand do
         {name, _, [left, right]} when is_map_key(@string_constraints, name) ->
@@ -1648,6 +1650,8 @@ defmodule Herbrand.Rules do
   end
 
   defp literals({op, _meta, [left, right]} = ast, env, line) when is_map_key(@compare_ops, op) do
+    env = at(env, ast, line)
+
     compare = %IR.Compare{
       op: Map.fetch!(@compare_ops, op),
       left: expr(left, env),
@@ -1659,9 +1663,17 @@ defmodule Herbrand.Rules do
 
   defp literals({name, _meta, [left, right]} = ast, env, line)
        when is_map_key(@string_constraints, name),
-       do: [{string_constraint(name, left, right, env), {line_of(ast, line), []}}]
+       do: [
+         {string_constraint(name, left, right, at(env, ast, line)), {line_of(ast, line), []}}
+       ]
 
-  defp literals(ast, env, line), do: [{reading_atom(ast, env), {line_of(ast, line), []}}]
+  defp literals(ast, env, line),
+    do: [{reading_atom(ast, at(env, ast, line)), {line_of(ast, line), []}}]
+
+  # The rule's environment at a literal's own line, so that a fault in
+  # the literal is reported where it is written and not at the rule's
+  # first line.
+  defp at(env, ast, line), do: %{env | line: line_of(ast, line)}
 
   # `a or b or c` is one disjunction of three; `a or (b or c)` holds a
   # disjunction as its second alternative, as the dialect's `(a ; (b ; c))`.
