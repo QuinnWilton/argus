@@ -87,14 +87,9 @@ defmodule Argus.Rules.Clientlib.Receive do
   end
 
   rule link_site(id, f) do
-    remote_call(id: id, caller: f, mod: "Process", func: "link", arity: 1)
-  end
-
-  rule link_site(id, f) do
     remote_call(id: id, caller: f, mod: ":erlang", func: "open_port", arity: 2)
   end
 
-  rule link_site(id, f), do: remote_call(id: id, caller: f, mod: "Port", func: "open", arity: 2)
   rule link_site(id, f), do: call_site(id: id, caller: f, callee_func: "start_link")
 
   @doc "The function makes a link its receive can be told of (link_site)."

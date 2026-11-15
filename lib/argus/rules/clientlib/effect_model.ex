@@ -192,14 +192,13 @@ defmodule Argus.Rules.Clientlib.EffectModel do
         ]
 
   @doc """
-  Message sends from a BEAM send instruction or :erlang.send/2,3 and Process.send/3
-  calls.
+  Message sends from a BEAM send instruction or :erlang.send/2,3, which
+  `send/2` and `Process.send/3` compile to.
   """
   relation sends_message(site: instr_id, func: func_id), inline: true
 
   rule sends_message(id, f), do: send_message(id, f)
   rule sends_message(id, f), do: remote_call(id: id, caller: f, mod: ":erlang", func: "send")
-  rule sends_message(id, f), do: remote_call(id: id, caller: f, mod: "Process", func: "send")
 
   @doc """
   Library calls that do not raise for arguments of the types their specs

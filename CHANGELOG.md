@@ -585,7 +585,8 @@ which a change appeared; older names and APIs may have changed since then.
   read `Process.monitor/1,2`, `Port.open/2` and `Port.connect/2` beside
   the `:erlang` calls Elixir compiles them to, called or captured, so
   the first spelling never reached a rule from Elixir code. Those arms
-  are gone. A module written in another language that calls Elixir's
+  are gone, and so are `link_site`'s for `Process.link/1` and
+  `Port.open/2` and `sends_message`'s for `Process.send/3`. A module written in another language that calls Elixir's
   wrapper by that name is no longer read as the `:erlang` call is.
 - **Breaking: what a function acts through is a `via`.** Two fact relations
   held a callee's ID or a marker word in one column of text (`"self"` for the
