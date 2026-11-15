@@ -58,17 +58,27 @@ defmodule Argus.Rules.Analyses.Ets do
     function_def(func: c, mod: m)
   end
 
-  relation process_root(root: func_id, process: symbol, mod: symbol, kind: symbol)
+  # A process a table may be held by, named for what starts it: the function
+  # a spawn enters, a server's callback module, a behaviour's or an
+  # application's. A union and not a glued text ("spawn " <> function), so
+  # that two of them are one process only when they are of one kind.
+  type root ::
+         spawned(func: func_id)
+         | server(mod: symbol)
+         | behaviour(mod: symbol)
+         | app(mod: symbol)
 
-  rule process_root(root: c, process: "server " <> m, mod: m, kind: "server") do
+  relation process_root(root: func_id, process: root, mod: symbol, kind: symbol)
+
+  rule process_root(root: c, process: {:server, m}, mod: m, kind: "server") do
     process_entry(m, c)
   end
 
-  rule process_root(root: g, process: "server " <> m, mod: m, kind: "server"), do: own_start(g, m)
+  rule process_root(root: g, process: {:server, m}, mod: m, kind: "server"), do: own_start(g, m)
 
   # Special-process sys callbacks run in the process handling sys:handle_system_msg/6,
   # including callbacks that resume its loop.
-  rule process_root(root: c, process: "server " <> m, mod: m, kind: "server") do
+  rule process_root(root: c, process: {:server, m}, mod: m, kind: "server") do
     own_start(mod: m)
     function_def(func: c, mod: m, name: n, arity: a)
     sys_callback(n, a)
@@ -84,27 +94,25 @@ defmodule Argus.Rules.Analyses.Ets do
           {"system_replace_state", 2}
         ]
 
-  rule process_root(root: g, process: "spawn " <> text, mod: m, kind: "spawn") do
+  rule process_root(root: g, process: {:spawned, g}, mod: m, kind: "spawn") do
     process_start(kind: kind, runs: {:runs_function, g})
     kind != "server"
     function_def(func: g, mod: m)
-    func_text(g, text)
     not own_start(g, m)
   end
 
-  rule process_root(root: g, process: "spawn " <> text, mod: m, kind: "spawn") do
+  rule process_root(root: g, process: {:spawned, g}, mod: m, kind: "spawn") do
     fun_handed_to(fun: g, callee: h)
     fun_sink(h, "start")
     function_def(func: g, mod: m)
-    func_text(g, text)
     not own_start(g, m)
   end
 
-  rule process_root(root: c, process: "app " <> m, mod: m, kind: "app") do
+  rule process_root(root: c, process: {:app, m}, mod: m, kind: "app") do
     application_start(m, c)
   end
 
-  rule process_root(root: f, process: "behaviour " <> m, mod: m, kind: "behaviour") do
+  rule process_root(root: f, process: {:behaviour, m}, mod: m, kind: "behaviour") do
     behaves_as(m, b)
     b != "Application"
     not process_behaviour_module(m)
@@ -187,7 +195,7 @@ defmodule Argus.Rules.Analyses.Ets do
   end
 
   @doc "The process `proc` (of module `mod`) runs `func` on its own stack."
-  relation owner_reaches(process: symbol, mod: symbol, func: func_id)
+  relation owner_reaches(process: root, mod: symbol, func: func_id)
 
   rule owner_reaches(p, m, t) do
     process_root(root: c, process: p, mod: m)
@@ -198,7 +206,7 @@ defmodule Argus.Rules.Analyses.Ets do
   Process proc may own the table allocated at site: some path on its stack creates it.
   failure.dl's always_holds_table requires every path.
   """
-  relation may_hold_table(name: symbol, process: symbol, mod: symbol, site: instr_id)
+  relation may_hold_table(name: symbol, process: root, mod: symbol, site: instr_id)
 
   rule may_hold_table(name: name, process: p, mod: mod, site: id) do
     ets_new(id, func, name)
@@ -221,7 +229,7 @@ defmodule Argus.Rules.Analyses.Ets do
   An unnamed table returned by a behaviour module, directly or nested in a returned
   term. return_var and field_store track it as caller-owned data.
   """
-  relation handed_back(site: instr_id, process: symbol)
+  relation handed_back(site: instr_id, process: root)
 
   rule handed_back(id, p) do
     process_root(process: p, kind: "behaviour")
@@ -257,7 +265,7 @@ defmodule Argus.Rules.Analyses.Ets do
   """
   relation table_dies_with_owner(
              table: symbol,
-             owner: symbol,
+             owner: root,
              owner_mod: symbol,
              create: instr_id
            )
@@ -283,7 +291,7 @@ defmodule Argus.Rules.Analyses.Ets do
   keepers, whose lifetime is independent of the module's supervision. A start function
   spawning its own implementation is a server root.
   """
-  relation module_process(owner: symbol, mod: symbol)
+  relation module_process(owner: root, mod: symbol)
 
   rule module_process(p, mod) do
     process_root(process: p, mod: mod, kind: kind)
@@ -295,7 +303,7 @@ defmodule Argus.Rules.Analyses.Ets do
   recreates the table. Transient, temporary, and unresolved policies do not establish
   recovery.
   """
-  relation restarted_by_supervisor(owner: symbol)
+  relation restarted_by_supervisor(owner: root)
 
   rule restarted_by_supervisor(p) do
     module_process(p, mod)
@@ -306,7 +314,7 @@ defmodule Argus.Rules.Analyses.Ets do
   An application process or root supervisor owns the table for the application's
   lifetime, so it is not lost while that application continues.
   """
-  relation lives_with_application(owner: symbol)
+  relation lives_with_application(owner: root)
 
   rule lives_with_application(p) do
     module_process(p, mod)
@@ -499,7 +507,7 @@ defmodule Argus.Rules.Analyses.Ets do
   end
 
   @doc "`owner` is a process module's own process (process_root's \"server\")."
-  relation runs_as_server(owner: symbol)
+  relation runs_as_server(owner: root)
 
   rule runs_as_server(p) do
     process_root(process: p, mod: mod, kind: "server")
@@ -616,7 +624,7 @@ defmodule Argus.Rules.Analyses.Ets do
              reader: func_id,
              read: instr_id,
              create: instr_id,
-             owner: symbol,
+             owner: root,
              owner_mod: symbol
            )
 
@@ -648,7 +656,7 @@ defmodule Argus.Rules.Analyses.Ets do
              read: instr_id,
              reader: func_id,
              create: instr_id,
-             owner: symbol,
+             owner: root,
              owner_mod: symbol
            )
 
@@ -828,7 +836,7 @@ defmodule Argus.Rules.Analyses.Ets do
   count even when an internal process also reaches the reader; unassigned readers are
   treated as external.
   """
-  relation reader_outlives(reader: func_id, process: symbol, owner: symbol)
+  relation reader_outlives(reader: func_id, process: root, owner: symbol)
 
   rule reader_outlives(reader, p, owner) do
     read_owner(p, owner, reader)
@@ -850,7 +858,7 @@ defmodule Argus.Rules.Analyses.Ets do
     not runs_somewhere(reader)
   end
 
-  relation read_owner(process: symbol, owner: symbol, reader: func_id)
+  relation read_owner(process: root, owner: symbol, reader: func_id)
 
   rule read_owner(p, owner, reader) do
     may_hold_table(process: p, mod: owner, site: create)
@@ -894,7 +902,7 @@ defmodule Argus.Rules.Analyses.Ets do
   linked spawned processes do not trap exits; treating them as ending suppresses
   findings.
   """
-  relation ended_with(process: symbol, owner: symbol, q: symbol, qm: symbol)
+  relation ended_with(process: root, owner: symbol, q: root, qm: symbol)
 
   rule ended_with(process: p, owner: owner, q: q, qm: qm) do
     read_owner(p, owner, reader)
@@ -915,17 +923,16 @@ defmodule Argus.Rules.Analyses.Ets do
   The process `q` (process_root's "spawn <function it runs>") is
   spawned linked by a function the process `r` runs.
   """
-  relation linked_by(q: symbol, starter: symbol)
+  relation linked_by(q: root, starter: root)
 
-  rule linked_by("spawn " <> g, r) do
-    process_start(id: id, func: s, kind: "spawn", runs: runs)
-    runs_text(runs, g)
+  rule linked_by({:spawned, g}, r) do
+    process_start(id: id, func: s, kind: "spawn", runs: {:runs_function, g})
     spawn_call(id: id, caller: s, variant: "spawn_link")
     owner_reaches(process: r, func: s)
   end
 
   @doc "`r` is the owner's process p, or a process that ends with it."
-  relation ends_by(process: symbol, owner: symbol, r: symbol)
+  relation ends_by(process: root, owner: symbol, r: root)
 
   rule ends_by(p, owner, p), do: read_owner(process: p, owner: owner)
 
@@ -941,7 +948,7 @@ defmodule Argus.Rules.Analyses.Ets do
   application, so there is no in-application restart window. Workers, shared
   supervisors, sidecar keepers, and child-owned tables have separate lifetimes.
   """
-  relation application_lifetime(process: symbol)
+  relation application_lifetime(process: root)
 
   rule application_lifetime(p), do: process_root(process: p, kind: "app")
 
@@ -958,7 +965,7 @@ defmodule Argus.Rules.Analyses.Ets do
   visible allocation are excluded.
   """
   relation computed_read(
-             process: symbol,
+             process: root,
              owner: symbol,
              reader: func_id,
              site: instr_id,
@@ -994,7 +1001,7 @@ defmodule Argus.Rules.Analyses.Ets do
   The owner's server makes the table at `id` under a computed name, and
   no heir takes it over.
   """
-  relation computed_name_held(process: symbol, owner: symbol, id: instr_id)
+  relation computed_name_held(process: root, owner: symbol, id: instr_id)
 
   rule computed_name_held(p, owner, id) do
     ets_new(id, creator, "dynamic")

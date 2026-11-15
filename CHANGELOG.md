@@ -129,6 +129,11 @@ which a change appeared; older names and APIs may have changed since then.
   was. An extractor hands the text as before. No output relation changed
   shape and no finding or finding text moved.
 
+- The ETS analysis names a process root as the value `spawned(func) |
+  server(mod) | behaviour(mod) | app(mod)` (the type `root` of
+  `Argus.Rules.Analyses.Ets`) where it glued `"spawn "`, `"server "`,
+  `"behaviour "` or `"app "` to a name. No output held the text.
+
 - **Herbrand: two unions may declare a constructor of one name.** A
   constructor's name was one constructor's in the whole program (`H100`), so
   every union argus's rules declare took its names from a program that
