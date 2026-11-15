@@ -219,7 +219,7 @@ defmodule Argus.Analyses.Shutdown do
           {:how, :symbol, "Task.shutdown | Process.exit"},
           {:start, :symbol, "where the task starts"},
           {:program, :symbol, "the call that runs the external program"},
-          {:api, :symbol, "System.cmd | System.shell | :os.cmd | Port.open | :erlang.open_port"},
+          {:api, :symbol, "System.cmd | System.shell | :os.cmd | :erlang.open_port"},
           {:via, :symbol, "the function of the task's body making that call"}
         ],
         key: [:start, :program],

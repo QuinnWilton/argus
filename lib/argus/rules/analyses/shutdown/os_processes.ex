@@ -28,10 +28,6 @@ defmodule Argus.Rules.Analyses.Shutdown.OsProcesses do
     remote_call(id: id, caller: f, mod: ":os", func: "cmd")
   end
 
-  rule port_program_call(id, f, "Port.open") do
-    remote_call(id: id, caller: f, mod: "Port", func: "open", arity: 2)
-  end
-
   rule port_program_call(id, f, ":erlang.open_port") do
     remote_call(id: id, caller: f, mod: ":erlang", func: "open_port", arity: 2)
   end
