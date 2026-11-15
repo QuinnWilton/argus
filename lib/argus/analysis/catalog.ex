@@ -147,8 +147,14 @@ defmodule Argus.Analysis.Catalog do
         digest = :sha256 |> :crypto.hash(Enum.map(parts, &[<<byte_size(&1)::64>>, &1]))
         dir = Path.join(base, Base.encode16(digest, case: :lower))
 
-        # Another run's rename may win: the directory is the same.
-        _ = File.rename(aside, dir)
+        # Another run's rename may win: the directory is the same. So is
+        # it for another module whose program is the same text, and that
+        # one's file has that module's name: this one's is put beside it.
+        with {:error, _} <- File.rename(aside, dir),
+             false <- File.exists?(Path.join(dir, name)) do
+          beside!(aside, dir)
+        end
+
         {:ok, {:custom, Path.join(dir, name)}}
       else
         {:error, reason} -> {:error, {:rules_not_written, module, reason}}
@@ -156,6 +162,17 @@ defmodule Argus.Analysis.Catalog do
     after
       File.rm_rf(aside)
     end
+  end
+
+  # Each file of `aside` moved into `dir` under its own name, the
+  # program's sidecar before the program, so a reader that finds the
+  # program finds its sidecar too.
+  defp beside!(aside, dir) do
+    for file <- aside |> File.ls!() |> Enum.sort_by(&String.ends_with?(&1, ".dl")) do
+      File.rename!(Path.join(aside, file), Path.join(dir, file))
+    end
+
+    :ok
   end
 
   @doc """

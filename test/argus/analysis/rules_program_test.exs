@@ -13,6 +13,21 @@ defmodule Argus.Analysis.RulesProgramTest.Exported do
   end
 end
 
+defmodule Argus.Analysis.RulesProgramTest.ExportedAgain do
+  @moduledoc "The same program as `Exported`, under another module's name."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+
+  relation exported_caller(func: func_id, callee: func_id)
+  output exported_caller
+
+  rule exported_caller(f, g) do
+    function_def(func: f, exported: 1)
+    call_edge(f, g)
+  end
+end
+
 defmodule Argus.Analysis.RulesProgramTest.Unused do
   @moduledoc "The program `Argus.Analysis`'s documentation shows, as it shows it."
   use Herbrand.Rules
@@ -81,6 +96,20 @@ defmodule Argus.Analysis.RulesProgramTest do
     assert Catalog.written(:mailbox) == {:ok, :mailbox}
     assert Catalog.written({:custom, "x.dl"}) == {:ok, {:custom, "x.dl"}}
     assert Catalog.written_each([:mailbox, @rules]) == {:ok, [:mailbox, {:custom, path}]}
+  end
+
+  test "two modules of the same program are each written, in the one directory" do
+    assert {:ok, {:custom, path}} = Catalog.written(@rules)
+    assert {:ok, {:custom, again}} = Catalog.written({:rules, __MODULE__.ExportedAgain})
+
+    assert Path.dirname(again) == Path.dirname(path)
+    assert Path.basename(again) == "exported_again.dl"
+    assert File.read!(again) == File.read!(path)
+
+    assert {:ok, %{"exported_caller" => [_ | _] = rows}} = Argus.analyze(@modules, @rules)
+
+    assert Argus.analyze(@modules, {:rules, __MODULE__.ExportedAgain}) ==
+             {:ok, %{"exported_caller" => rows}}
   end
 
   test "the program the documentation shows runs as shown" do
