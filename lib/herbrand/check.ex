@@ -66,7 +66,7 @@ defmodule Herbrand.Check do
 
     * **Union values and lists** — `H100` a union or list type that is
       not declared whole: with no constructor, a constructor the
-      program declares twice, a field named twice, in a component,
+      union declares twice, a field named twice, in a component,
       written in place where a type is named, or given a subtype;
       `H101` a term of no constructor or of the wrong number of
       fields, `H102` a term where another type is held and `H103` an
@@ -75,7 +75,9 @@ defmodule Herbrand.Check do
       term of a negated atom that names a variable nothing else binds
       (`Herbrand.Check.Safety`); `H105` a list's `max:` that is not
       from 1 to 254, a `limit:` of no value, and a `limit:` on a type
-      that is neither a union nor a list; `H111` a relation or a type
+      that is neither a union nor a list; `H107` a term whose
+      constructor two unions declare, in a place that asks for neither
+      (`Herbrand.Values.Resolve`); `H111` a relation or a type
       named as lowering names a constructor's relations
       (`Herbrand.Pass.Constructors`).
 
@@ -206,6 +208,7 @@ defmodule Herbrand.Check do
   alias Herbrand.Link.Origins
   alias Herbrand.Pass
   alias Herbrand.Program
+  alias Herbrand.Values.Resolve
   alias Herbrand.Values.Schema
 
   @typedoc """
@@ -399,6 +402,7 @@ defmodule Herbrand.Check do
   defp flat(flat, ctx) do
     {types, type_faults} = types(flat.types, ctx)
     {relations, broken, relation_faults} = relations(flat.relations, types, ctx)
+    {flat, ambiguous} = resolved(flat, ctx)
     {flat, binding_faults} = bindings(flat, relations, ctx)
     # A fault of the rule a binding stands for says which binding.
     ctx = Map.put(ctx, :bindings, Map.new(flat.bindings, &{{&1.id, &1.via}, &1}))
@@ -444,6 +448,7 @@ defmodule Herbrand.Check do
     variables = variables(flat.rules)
 
     type_faults ++
+      ambiguous ++
       bounds(flat.types, ctx) ++
       reserved(flat, types, ctx) ++
       relation_faults ++
@@ -465,6 +470,52 @@ defmodule Herbrand.Check do
       growth(recursions, state, flat.types, ctx) ++
       unreached(state, flat.relations, ctx) ++
       derived_inputs(state, ctx)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Which union a term is of
+  # ---------------------------------------------------------------------------
+
+  # Two unions may each declare a constructor of one name, and a term
+  # that names it is of the union its place asks for
+  # (`Herbrand.Values.Resolve`). Every check after this one reads the
+  # rules and facts with that written into their terms. A term no place
+  # gives a union is reported here, once, and read on as the first
+  # union's.
+  defp resolved(flat, ctx) do
+    resolve =
+      Resolve.context(
+        Schema.new(for({decl, _origin} <- flat.types, do: decl)),
+        for(relation <- flat.relations, do: {relation.name, relation.fields})
+      )
+
+    {rules, rule_faults} = Enum.map_reduce(flat.rules, [], &resolved(&1, &2, resolve, ctx))
+    {facts, faults} = Enum.map_reduce(flat.facts, rule_faults, &resolved(&1, &2, resolve, ctx))
+    {%{flat | rules: rules, facts: facts}, Enum.reverse(faults)}
+  end
+
+  defp resolved({statement, origin}, faults, resolve, ctx) do
+    {statement, ambiguities} = Resolve.statement(statement, resolve)
+
+    faults =
+      Enum.reduce(ambiguities, faults, fn {name, unions}, faults ->
+        fault = %{
+          code: "H107",
+          message:
+            "`:#{name}` is a constructor of #{Enum.map_join(unions, " and of ", &"`#{&1}`")}, " <>
+              "and nothing says which this term is of",
+          at: {[], ":" <> name},
+          notes: [
+            "a term is of the union its place asks for: the column it stands in, the field " <>
+              "of the term around it, or the other side of its comparison"
+          ],
+          help: "say which: `as({:#{name}, ...}, #{hd(unions)})`"
+        }
+
+        [diagnostic(:error, fault, origin, ctx) | faults]
+      end)
+
+    {{statement, origin}, faults}
   end
 
   # ---------------------------------------------------------------------------
@@ -622,34 +673,29 @@ defmodule Herbrand.Check do
           end
         end)
 
-      case types.constructors do
-        %{^key => %{type: {:union, other}}} ->
-          fault = %{
-            code: "H100",
-            message: "the constructor `#{constructor}` is declared twice",
-            at: {[], constructor},
-            notes: [
-              if(other == name,
-                do: "`#{name}` declares it twice",
-                else: "`#{other}` declares one of that name"
-              ),
-              "a term names its constructor and nothing else, so a constructor's name is " <>
-                "one constructor's in the whole program"
-            ]
-          }
+      declared = Map.get(types.constructors, key, [])
 
-          {types, faults ++ [fault | twice] ++ Enum.reverse(unknown)}
+      # Two unions may each declare a constructor of one name: a term
+      # is of the union its place asks for (`Herbrand.Values.Resolve`).
+      if Enum.any?(declared, &(&1.type == {:union, name})) do
+        fault = %{
+          code: "H100",
+          message: "the constructor `#{constructor}` is declared twice",
+          at: {[], constructor},
+          notes: ["`#{name}` declares it twice"]
+        }
 
-        _new ->
-          entry = %{
-            name: constructor,
-            type: {:union, name},
-            tid: {:type, name},
-            fields: Enum.reverse(resolved)
-          }
+        {types, faults ++ [fault | twice] ++ Enum.reverse(unknown)}
+      else
+        entry = %{
+          name: constructor,
+          type: {:union, name},
+          tid: {:type, name},
+          fields: Enum.reverse(resolved)
+        }
 
-          {%{types | constructors: Map.put(types.constructors, key, entry)},
-           faults ++ twice ++ Enum.reverse(unknown)}
+        {%{types | constructors: Map.put(types.constructors, key, declared ++ [entry])},
+         faults ++ twice ++ Enum.reverse(unknown)}
       end
     end)
   end
@@ -2306,6 +2352,7 @@ defmodule Herbrand.Check do
 
     values.constructors
     |> Enum.sort()
+    |> Enum.flat_map(fn {key, declared} -> Enum.map(declared, &{key, &1}) end)
     |> Enum.find_value(fn
       {_key, %{type: {:union, ^name}, name: constructor, fields: fields}} ->
         Enum.find_value(fields, fn

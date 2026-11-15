@@ -57,6 +57,8 @@ defmodule Herbrand.Check.Types do
   #     another union, a list where no list is held, a field or an
   #     element of the wrong type, or a list compared with nothing that
   #     says which list type it is;
+  #   * `H107` a term whose constructor two unions declare, where no
+  #     place says which union it is of (`Herbrand.Values.Resolve`);
   #   * `H103` an order, arithmetic, a string function or an aggregate
   #     over a union value or a list, and a term compared inside an
   #     aggregate otherwise than as an atom's argument.
@@ -85,7 +87,8 @@ defmodule Herbrand.Check.Types do
   @typedoc """
   What a rule is checked against: each relation's columns by its key,
   each named tuple type's component types, each subtype's parent, each
-  constructor by its name in lower case, and each list type's element.
+  name's constructors by the name in lower case (one for each union
+  that declares it), and each list type's element.
   """
   @type env :: %{
           required(:relations) => %{String.t() => %{name: String.t(), columns: [column()]}},
@@ -93,7 +96,7 @@ defmodule Herbrand.Check.Types do
           required(:parents) => %{tid() => tid()},
           optional(:members) => %{tid() => [String.t()]},
           optional(:names) => %{String.t() => %{name: String.t(), data: data(), tid: tid()}},
-          optional(:constructors) => %{String.t() => constructor()},
+          optional(:constructors) => %{String.t() => [constructor()]},
           optional(:lists) => %{data() => %{data: data(), tid: tid()}}
         }
 
@@ -834,12 +837,77 @@ defmodule Herbrand.Check.Types do
   # Union values and lists
   # ---------------------------------------------------------------------------
 
-  defp constructor!(%IR.Construct{constructor: name, args: args}, bindings, path) do
+  @doc """
+  The constructor a term names where a `held` type is asked (`nil`
+  where nothing asks). A term that says its union is that union's
+  (`Herbrand.Values.Resolve` wrote it, of a name two unions declare);
+  any other is the constructor of the one union that declares its name,
+  or of the union held. `{:shared, constructors}` is a name several
+  unions declare, none of them the term's own or the one held.
+  """
+  @spec constructor(map(), IR.Construct.t(), kind() | nil) ::
+          {:ok, constructor()} | {:shared, [constructor(), ...]} | :error
+  def constructor(env, %IR.Construct{constructor: name, type: said}, held \\ nil) do
+    declared = Map.get(Map.get(env, :constructors, %{}), String.downcase(name), [])
+
+    of = fn union ->
+      Enum.find(declared, &match?({:union, ^union}, lowered(&1.type)))
+    end
+
+    cond do
+      declared == [] ->
+        :error
+
+      is_binary(said) ->
+        with %{} = found <- of.(String.downcase(said)) || :error, do: {:ok, found}
+
+      match?([_only], declared) ->
+        {:ok, hd(declared)}
+
+      found = match?({:union, _}, held) && of.(String.downcase(elem(held, 1))) ->
+        {:ok, found}
+
+      true ->
+        {:shared, declared}
+    end
+  end
+
+  defp lowered({:union, name}), do: {:union, String.downcase(name)}
+
+  # The type a name stands for, as a place holds it.
+  defp held({:type, name}, env) do
+    case Map.get(env, :names, %{}) do
+      %{^name => %{data: data}} -> data
+      names -> with %{data: data} <- Map.get(names, String.downcase(name)), do: data
+    end
+  end
+
+  defp held(_other, _env), do: nil
+
+  defp constructor!(%IR.Construct{constructor: name, args: args} = term, bindings, path, held) do
     constructors = Map.get(bindings.env, :constructors, %{})
 
-    case Map.fetch(constructors, String.downcase(name)) do
+    case constructor(bindings.env, term, held) do
       {:ok, %{fields: fields} = constructor} when length(fields) == length(args) ->
         constructor
+
+      {:shared, declared} ->
+        unions = Enum.map_join(declared, " and of ", &"`#{name(&1.type)}`")
+
+        fault(%{
+          code: if(held == nil, do: "H107", else: "H102"),
+          message:
+            if(held == nil,
+              do:
+                "`:#{name}` is a constructor of #{unions}, and nothing says which this term is of",
+              else: "`:#{name}` is a constructor of #{unions}, and a `#{name(held)}` is held here"
+            ),
+          at: {path, ":" <> name},
+          notes: [
+            "a term is of the union its place asks for: the column it stands in, the field " <>
+              "of the term around it, or the other side of its comparison"
+          ]
+        })
 
       {:ok, %{fields: fields, name: declared}} ->
         fault(%{
@@ -860,7 +928,11 @@ defmodule Herbrand.Check.Types do
           code: "H101",
           message: "no constructor is named `#{name}`",
           at: {path, ":" <> name},
-          help: nearest(name, for({_key, %{name: declared}} <- constructors, do: declared)),
+          help:
+            nearest(
+              name,
+              for({_key, declared} <- constructors, %{name: declared} <- declared, do: declared)
+            ),
           notes: [
             "a tuple that opens with an atom is a union value: the constructor, then its fields"
           ]
@@ -914,8 +986,8 @@ defmodule Herbrand.Check.Types do
     end
   end
 
-  defp bind_pattern(%IR.Construct{args: args} = term, _type, bindings, path, _held, _field) do
-    constructor = constructor!(term, bindings, path)
+  defp bind_pattern(%IR.Construct{args: args} = term, type, bindings, path, _held, _field) do
+    constructor = constructor!(term, bindings, path, type)
 
     args
     |> Enum.zip(constructor.fields)
@@ -949,7 +1021,7 @@ defmodule Herbrand.Check.Types do
   # A value written where `expected` is held: a term of that type, field
   # by field, or any other value of it. `held` says what holds it.
   defp value!(%IR.Construct{args: args} = term, expected, bindings, path, held) do
-    constructor = constructor!(term, bindings, path)
+    constructor = constructor!(term, bindings, path, expected)
 
     if expected != constructor.type do
       fault(%{
@@ -1369,7 +1441,7 @@ defmodule Herbrand.Check.Types do
   # A union value is of its constructor's type. A list is of whichever
   # list type its place asks, which it does not say itself.
   defp infer(%IR.Construct{} = term, bindings, path),
-    do: constructor!(term, bindings, path).type
+    do: constructor!(term, bindings, path, nil).type
 
   defp infer(%IR.Cons{}, _bindings, _path), do: nil
   defp infer(%IR.Nil{}, _bindings, _path), do: nil
@@ -1626,11 +1698,9 @@ defmodule Herbrand.Check.Types do
   defp name_pattern(%IR.Var{name: var}, tid, _env, path, bindings) when tid != nil,
     do: Map.put_new(bindings, var, %{type: tid, path: path, relation: "a term", column: "value"})
 
-  defp name_pattern(%IR.Construct{constructor: name, args: args}, _tid, env, path, bindings) do
-    key = String.downcase(name)
-
-    case Map.get(env, :constructors, %{}) do
-      %{^key => %{fields: fields}} when length(fields) == length(args) ->
+  defp name_pattern(%IR.Construct{args: args} = term, tid, env, path, bindings) do
+    case constructor(env, term, held(tid, env)) do
+      {:ok, %{fields: fields}} when length(fields) == length(args) ->
         args
         |> Enum.zip(fields)
         |> Enum.reduce(bindings, fn {arg, field}, bindings ->
@@ -1794,10 +1864,10 @@ defmodule Herbrand.Check.Types do
     :ok
   end
 
-  defp member!(%IR.Construct{constructor: name, args: args}, _tid, env, bindings, path) do
+  defp member!(%IR.Construct{args: args} = term, tid, env, bindings, path) do
     fields =
-      case Map.get(Map.get(env, :constructors, %{}), String.downcase(name)) do
-        %{fields: fields} when length(fields) == length(args) -> Enum.map(fields, & &1.tid)
+      case constructor(env, term, held(tid, env)) do
+        {:ok, %{fields: fields}} when length(fields) == length(args) -> Enum.map(fields, & &1.tid)
         _unknown -> Enum.map(args, fn _ -> nil end)
       end
 
@@ -2025,11 +2095,9 @@ defmodule Herbrand.Check.Types do
   end
 
   # A term's fields are head values of the fields' types.
-  defp widening(%IR.Construct{constructor: name, args: args}, _expected, env, bindings) do
-    key = String.downcase(name)
-
-    case Map.get(env, :constructors, %{}) do
-      %{^key => %{fields: fields}} ->
+  defp widening(%IR.Construct{args: args} = term, expected, env, bindings) do
+    case constructor(env, term, held(expected, env)) do
+      {:ok, %{fields: fields}} ->
         args
         |> Enum.zip(fields)
         |> Enum.find_value(fn {arg, field} -> widening(arg, field.tid, env, bindings) end)

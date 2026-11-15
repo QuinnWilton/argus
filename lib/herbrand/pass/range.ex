@@ -105,6 +105,7 @@ defmodule Herbrand.Pass.Range do
 
   alias Herbrand.IR
   alias Herbrand.Pass
+  alias Herbrand.Values.Resolve
   alias Herbrand.Values.Schema
 
   # A range of constants up to this many numbers is written as facts.
@@ -196,6 +197,9 @@ defmodule Herbrand.Pass.Range do
             "the component `#{name}` is not instantiated; ranges are lowered in a program " <>
               "with none (`Herbrand.Pass.Instantiate`)"
     end
+
+    # A term of a name two unions declare says which it is of.
+    %IR.Program{statements: statements} = program = Resolve.program(program)
 
     ctx = %{
       relations:
@@ -764,8 +768,8 @@ defmodule Herbrand.Pass.Range do
 
   defp typed(%IR.Var{name: name}, type, _ctx), do: [{name, type}]
 
-  defp typed(%IR.Construct{constructor: constructor, args: args}, _type, ctx) do
-    case Schema.constructor(ctx.schema, constructor) do
+  defp typed(%IR.Construct{args: args} = term, _type, ctx) do
+    case Schema.constructor(ctx.schema, term) do
       {:ok, %{fields: fields}} when length(fields) == length(args) ->
         args
         |> Enum.zip(fields)

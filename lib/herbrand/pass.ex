@@ -125,6 +125,7 @@ defmodule Herbrand.Pass do
   alias Herbrand.Pass.Prefer
   alias Herbrand.Pass.Range
   alias Herbrand.Pass.Witness
+  alias Herbrand.Values.Resolve
 
   @typedoc "A feature of the language that a pass lowers."
   @type feature ::
@@ -342,6 +343,11 @@ defmodule Herbrand.Pass do
       do: Instantiate.traced!(program, separator: @flat_separator, bindings: :read),
       else: Instantiate.lower(program)
   end
+
+  # An inline relation's rule is written into readers that ask for
+  # other columns than its own, so a term of a name two unions declare
+  # says which it is of before any is.
+  defp run(Inline, program, _opts, _held), do: program |> Resolve.program() |> Inline.lower()
 
   defp run(pass, program, _opts, _held), do: pass.lower(program)
 

@@ -150,9 +150,17 @@ defmodule Herbrand.Rules do
       type size :: record(coefficient: number, factors: factors)
 
   A constructor with no field is written `nothing()`. Both are declared
-  at the top level, by name, and a constructor's name is one
-  constructor's in the whole program. A type is known by its name: two
-  list types of one element are two types.
+  at the top level, by name. A type is known by its name: two list
+  types of one element are two types.
+
+  Two unions may each declare a constructor of one name
+  (`type where :: at(site: symbol) | nowhere()` beside `type place ::
+  at(x: number, y: number) | nowhere()`). A term names its constructor
+  and not its union, and is of the union its place asks for: the column
+  of the atom, head or fact it stands in, the field of the term around
+  it, or the other side of its comparison. Where no place says, `as`
+  does (`as({:nowhere}, place)`), and a term that nothing gives a union
+  is refused (`H107`).
 
   A type that holds itself has values without end, and a recursion that
   builds a value around one it reads may never be done. Two bounds make

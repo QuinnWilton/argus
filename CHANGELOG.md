@@ -77,6 +77,20 @@ which a change appeared; older names and APIs may have changed since then.
   `BoundedFromFunction`, `BackwardUnguardedSameProcessToFunction` or
   `OwnStackBeforeAckToFunction`.
 
+- **Herbrand: two unions may declare a constructor of one name.** A
+  constructor's name was one constructor's in the whole program (`H100`), so
+  every union argus's rules declare took its names from a program that
+  includes them. A term is now of the union its place asks for: the column of
+  the atom, head or fact it stands in, the field of the term around it, the
+  other side of its `=` or `!=`, or the union `as` names
+  (`as({:nowhere}, place)`). A term of a shared name that no place gives a
+  union is the new error `H107`, which names the unions; `H100` remains for
+  one union that declares a name twice. `Herbrand.IR.Construct` has a `type`
+  field, `nil` as written and the union's name once
+  `Herbrand.Values.Resolve` has read a term of a shared name, and
+  `Herbrand.Values.Schema.constructor/2` takes the term. Ids, relation names
+  and the lowered text of a program in which no name is shared are unchanged.
+
 - **Herbrand: instances that differ in a type their component declares
   link.** A component may leave a type to the components that inherit it
   (`component Backward, extends: BackwardWalk do type target :: symbol end`),

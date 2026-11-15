@@ -54,7 +54,7 @@ defmodule Herbrand.Values.Schema do
 
   @type t :: %__MODULE__{
           types: %{String.t() => IR.TypeDecl.t()},
-          constructors: %{String.t() => constructor()}
+          constructors: %{String.t() => [constructor(), ...]}
         }
 
   @cell "cons"
@@ -66,8 +66,10 @@ defmodule Herbrand.Values.Schema do
   @doc """
   The schema of a program whose components are instantiated, or of its
   type declarations. Names are matched without regard to case; of two
-  declarations of one name, or two constructors of one name, the first
-  stands (`Herbrand.Check` refuses the program).
+  declarations of one name, or two constructors of one name in one
+  union, the first stands (`Herbrand.Check` refuses the program). Two
+  unions may each declare a constructor of one name: a term is of the
+  union its place asks for (`Herbrand.Values.Resolve`).
   """
   @spec new(IR.Program.t() | [IR.TypeDecl.t()]) :: t()
   def new(%IR.Program{statements: statements}),
@@ -82,8 +84,15 @@ defmodule Herbrand.Values.Schema do
     constructors =
       for %IR.TypeDecl{name: type, kind: :alias, type: {:union, constructors}} <- decls,
           {name, fields} <- constructors,
+          # A type declared twice is its first declaration.
+          types[key(type)].type == {:union, constructors},
           reduce: %{} do
-        acc -> Map.put_new(acc, key(name), %{type: type, name: name, fields: fields})
+        acc ->
+          Map.update(acc, key(name), [%{type: type, name: name, fields: fields}], fn declared ->
+            if Enum.any?(declared, &(key(&1.type) == key(type))),
+              do: declared,
+              else: declared ++ [%{type: type, name: name, fields: fields}]
+          end)
       end
 
     %__MODULE__{types: types, constructors: constructors}
@@ -192,10 +201,56 @@ defmodule Herbrand.Values.Schema do
     end
   end
 
-  @doc "The constructor of this name, of whichever union declares it."
-  @spec constructor(t(), String.t()) :: {:ok, constructor()} | :error
-  def constructor(%__MODULE__{constructors: constructors}, name),
-    do: Map.fetch(constructors, key(name))
+  @doc """
+  The constructor a term names. A term that says its union
+  (`Herbrand.Values.Resolve` writes it where two unions declare the
+  name) is that union's; any other is the constructor of the one union
+  that declares the name. `:error` for a name no union declares, for a
+  union that does not declare it, and for a name several unions declare
+  that the term does not say the union of.
+  """
+  @spec constructor(t(), IR.Construct.t() | String.t()) :: {:ok, constructor()} | :error
+  def constructor(%__MODULE__{} = schema, %IR.Construct{constructor: name, type: type}),
+    do: constructor(schema, name, type)
+
+  def constructor(%__MODULE__{} = schema, name) when is_binary(name),
+    do: constructor(schema, name, nil)
+
+  @doc "The constructor of this name of a union, by the union's name, or of the one union that declares it (`nil`)."
+  @spec constructor(t(), String.t(), String.t() | nil) :: {:ok, constructor()} | :error
+  def constructor(%__MODULE__{constructors: constructors}, name, nil) do
+    case constructors do
+      %{^name => [only]} -> {:ok, only}
+      _none_or_several -> lowered(constructors, name)
+    end
+  end
+
+  def constructor(%__MODULE__{} = schema, name, type) when is_binary(type) do
+    with declared when is_binary(declared) <- value(schema, {:named, type}),
+         %{} = found <-
+           Enum.find(declaring(schema, name), &(key(&1.type) == key(declared))) do
+      {:ok, found}
+    else
+      _other -> :error
+    end
+  end
+
+  defp lowered(constructors, name) do
+    case Map.get(constructors, key(name)) do
+      [only] -> {:ok, only}
+      _none_or_several -> :error
+    end
+  end
+
+  @doc "The constructors of this name, one for each union that declares it, in the order the unions are declared."
+  @spec declaring(t(), String.t()) :: [constructor()]
+  def declaring(%__MODULE__{constructors: constructors}, name),
+    do: Map.get(constructors, key(name), [])
+
+  @doc "Whether two unions declare a constructor of one name."
+  @spec shared?(t()) :: boolean()
+  def shared?(%__MODULE__{constructors: constructors}),
+    do: Enum.any?(constructors, fn {_key, declared} -> match?([_, _ | _], declared) end)
 
   @doc """
   The constructors of a union or list type, by its name: a union's as

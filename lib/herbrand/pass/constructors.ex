@@ -267,6 +267,7 @@ defmodule Herbrand.Pass.Constructors do
   alias Herbrand.Pass.Instantiate
   alias Herbrand.Values
   alias Herbrand.Values.Boundary
+  alias Herbrand.Values.Resolve
   alias Herbrand.Values.Schema
 
   @collision "herbrand__collision"
@@ -383,6 +384,8 @@ defmodule Herbrand.Pass.Constructors do
 
   defp plan(program, opts) do
     {flat, placed, written} = flat(program)
+    # A term of a name two unions declare says which it is of.
+    flat = Resolve.program(flat)
     schema = Schema.new(flat)
 
     relations =
@@ -973,8 +976,8 @@ defmodule Herbrand.Pass.Constructors do
   # the body as an atom of the variable until the rule's equalities are
   # settled, `others/2`, and is then a test of the id, `tagged/3`). Any
   # other value is matched with each of them in turn.
-  defp ways(%IR.Var{}, %IR.Construct{constructor: name, args: args} = term, field, schema) do
-    case Schema.constructor(schema, name) do
+  defp ways(%IR.Var{}, %IR.Construct{args: args} = term, field, schema) do
+    case Schema.constructor(schema, term) do
       {:ok, %{fields: fields} = constructor} when length(fields) == length(args) ->
         others =
           case Schema.tag(schema, constructor) do
@@ -997,14 +1000,16 @@ defmodule Herbrand.Pass.Constructors do
   defp other(%IR.Wildcard{}, _field, _schema), do: []
 
   defp other(%IR.Construct{constructor: name, args: args} = term, field, schema) do
-    case Schema.constructor(schema, name) do
+    case Schema.constructor(schema, term) do
       {:ok, %{type: type, fields: fields}} when length(fields) == length(args) ->
         others =
           for %{name: other, fields: fields} <- Schema.constructors(schema, type),
               String.downcase(other) != String.downcase(name) do
+            # Of the term's own union, where it says which.
             {%IR.Construct{
                constructor: other,
-               args: Enum.map(fields, fn _ -> %IR.Wildcard{} end)
+               args: Enum.map(fields, fn _ -> %IR.Wildcard{} end),
+               type: term.type
              }, nil}
           end
 
@@ -1471,10 +1476,10 @@ defmodule Herbrand.Pass.Constructors do
       Enum.reduce_while(body, [], fn
         %IR.Atom{
           relation: {:other, {place, _width}},
-          args: [%IR.Construct{constructor: name}]
+          args: [%IR.Construct{} = term]
         },
         kept ->
-          {:ok, constructor} = Schema.constructor(schema, name)
+          {:ok, constructor} = Schema.constructor(schema, term)
 
           case Schema.tag(schema, constructor) do
             {^place, _width} -> {:halt, :never}
@@ -1838,8 +1843,8 @@ defmodule Herbrand.Pass.Constructors do
     end
   end
 
-  defp own_type(%IR.Construct{constructor: name}, state) do
-    case Schema.constructor(state.ctx.schema, name) do
+  defp own_type(%IR.Construct{} = term, state) do
+    case Schema.constructor(state.ctx.schema, term) do
       {:ok, %{type: type}} -> {:named, type}
       :error -> nil
     end
@@ -2531,8 +2536,8 @@ defmodule Herbrand.Pass.Constructors do
     }
   end
 
-  defp constructor!(%IR.Construct{constructor: name, args: args}, _type, state) do
-    case Schema.constructor(state.ctx.schema, name) do
+  defp constructor!(%IR.Construct{constructor: name, args: args} = term, _type, state) do
+    case Schema.constructor(state.ctx.schema, term) do
       {:ok, %{fields: fields} = constructor} when length(fields) == length(args) ->
         constructor
 

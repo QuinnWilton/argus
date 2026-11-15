@@ -505,11 +505,48 @@ defmodule Herbrand.Conformance.Values do
 
     include Herbrand.Conformance.Values.Base
 
+    # `circle` is `shape`'s too, and `dot` with another field.
+    type solid :: cube(side: number) | circle(r: number) | dot(at: number)
+
+    relation flat(x: number, shape: shape)
+    relation ball(x: number, solid: solid)
+
+    rule flat(x, {:circle, x}), do: n(x)
+    rule flat(0, {:dot}), do: n(_)
+    rule ball(x, {:circle, x}), do: n(x)
+    rule ball(0, {:dot, x}), do: n(x)
+
+    relation round(of: symbol, x: number)
+
+    rule round("shape", x) do
+      flat(x, s)
+      s != {:dot}
+    end
+
+    rule round("solid", x) do
+      ball(_, s)
+      s = {:dot, x}
+    end
+
+    output flat
+    output ball
+    output round
+  end
+
+  defmodule Unplaced do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Values.Base
+
     type solid :: cube(side: number) | circle(r: number)
 
     relation out(x: number)
 
-    rule out(x), do: n(x)
+    rule out(x) do
+      n(x)
+      {:circle, x} != {:circle, 1}
+    end
 
     output out
   end
@@ -1141,12 +1178,25 @@ defmodule Herbrand.Conformance.Values do
         {:rejected, "H102"}
       ),
       c(
-        "a constructor's name is one constructor's in the whole program",
+        "two unions may declare a constructor of one name, and a term is of the union its place holds",
         ~w[value.union],
         [],
         Twice,
         @numbers,
-        {:rejected, "H100"}
+        {:ok,
+         %{
+           "flat" => [[0, {:dot}], [1, {:circle, 1}], [2, {:circle, 2}]],
+           "ball" => [[0, {:dot, 1}], [0, {:dot, 2}], [1, {:circle, 1}], [2, {:circle, 2}]],
+           "round" => [["shape", 1], ["shape", 2], ["solid", 1], ["solid", 2]]
+         }}
+      ),
+      c(
+        "a term of a name two unions declare is of one of them, which its place says",
+        ~w[value.union],
+        [],
+        Unplaced,
+        @numbers,
+        {:rejected, "H107"}
       ),
       c(
         "no relation is named as a constructor's relations are",

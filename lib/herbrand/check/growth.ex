@@ -58,8 +58,8 @@ defmodule Herbrand.Check.Growth do
 
   @typedoc """
   The union and list types of a program, as `Herbrand.Check` resolves
-  them: each constructor by its name in lower case, with its type and
-  its fields' types, and each list type's element type.
+  them: each name's constructors by the name in lower case, with their
+  types and fields' types, and each list type's element type.
   """
   @type values :: %{
           required(:constructors) => %{optional(String.t()) => map()},
@@ -149,9 +149,9 @@ defmodule Herbrand.Check.Growth do
 
   # Every term the head spells with the type it is of and the variables
   # of union and list types that stand inside it, outermost first.
-  defp builds(%IR.Construct{constructor: name, args: args} = term, _data, values) do
-    case values.constructors[String.downcase(name)] do
-      %{type: type, fields: fields} when length(fields) == length(args) ->
+  defp builds(%IR.Construct{args: args} = term, data, values) do
+    case Types.constructor(values, term, data) do
+      {:ok, %{type: type, fields: fields}} when length(fields) == length(args) ->
         parts = Enum.zip(args, Enum.map(fields, & &1.data))
         [{term, type, inside(parts, values)} | Enum.flat_map(parts, &builds(&1, values))]
 
@@ -253,7 +253,8 @@ defmodule Herbrand.Check.Growth do
   # Each union and list type with the union and list types it holds.
   defp holds(values) do
     unions =
-      for {_key, %{type: type, fields: fields}} <- values.constructors,
+      for {_key, declared} <- values.constructors,
+          %{type: type, fields: fields} <- declared,
           field <- fields,
           held <- held(field.data),
           do: {type, held}

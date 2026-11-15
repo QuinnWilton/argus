@@ -72,6 +72,13 @@ each column's type.
   is read as the type through a cast, as for any subtype.
 - <a id="value.union"></a>A union type names its constructors, each with typed fields. A value of the
   type is one constructor and a value for each of its fields.
+  Two unions may declare a constructor of one name; they are two
+  constructors, and a value of one union is no value of the other. A term
+  names its constructor alone, and is of the union its place holds: the
+  column of the atom, head or fact it is an argument of, the field of the
+  term around it, the other side of its comparison, or the union `as` names
+  (`as({:nowhere}, place)`). A term of such a name in a place that holds no
+  union is refused (`H107`).
 - <a id="value.list"></a>A list of `t` is empty, or is a head of type `t` and a tail that is a list of
   `t`. A list type is known by its name: two list types of one element type
   are two types, and a value of one is no value of the other.

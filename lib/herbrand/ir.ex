@@ -505,10 +505,23 @@ defmodule Herbrand.IR do
     head it is built from values; on one side of `=`, as an atom's
     argument or inside another term it may be a pattern, where `_` skips
     a field.
+
+    A term is written without its union: `type` is `nil`. Two unions may
+    declare a constructor of one name, and a term that names one is of
+    the union its place asks for: the column it stands in, the field of
+    the term around it, the other side of its comparison. Where a name
+    is declared twice, `type` is that union's name once the program is
+    read (`Herbrand.Values.Resolve`), so that nothing after reads the
+    name alone.
     """
     @enforce_keys [:constructor, :args]
-    defstruct [:constructor, :args]
-    @type t :: %__MODULE__{constructor: String.t(), args: [Herbrand.IR.expr()]}
+    defstruct [:constructor, :args, type: nil]
+
+    @type t :: %__MODULE__{
+            constructor: String.t(),
+            args: [Herbrand.IR.expr()],
+            type: String.t() | nil
+          }
   end
 
   defmodule Cons do

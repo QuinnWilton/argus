@@ -1,7 +1,8 @@
 defmodule Herbrand.CheckValuesTest do
   @moduledoc """
   What the checker says of union values and lists (`H100` to `H106`,
-  `H111`, and `H035` of a term's fields), as a reader sees it:
+  `H111`, and `H035` of a term's fields; `H107` and a name two unions
+  declare are `Herbrand.ValuesSharedNamesTest`'s), as a reader sees it:
   each fault rendered against the rule module it was written in, at the
   construct the author wrote.
   """
@@ -39,38 +40,6 @@ defmodule Herbrand.CheckValuesTest do
   # the shapes above (a file and its text), and the one error it makes,
   # as rendered.
   @goldens [
-    {"a constructor two unions declare", Twice,
-     {"lib/rules/twice.ex",
-      ~S"""
-      defmodule Herbrand.CheckValuesTest.Twice do
-        use Herbrand.Rules
-
-        include Herbrand.CheckValuesTest.Shapes
-
-        type solid :: cube(side: number) | circle(r: number)
-
-        relation out(x: number)
-        output out
-
-        rule out(x), do: n(x)
-      end
-      """},
-     ~S"""
-     error[H100]: the constructor `circle` is declared twice
-       ╭─[lib/rules/twice.ex:6:38]
-       │
-     4 │   include Herbrand.CheckValuesTest.Shapes
-     5 │
-     6 │   type solid :: cube(side: number) | circle(r: number)
-       •                                      ──┬───
-       •                                        ╰── here
-     7 │
-     8 │   relation out(x: number)
-       │
-       ╰─────
-         note: `shape` declares one of that name
-         note: a term names its constructor and nothing else, so a constructor's name is one constructor's in the whole program
-     """},
     {"a list type declared in a component", Inside,
      {"lib/rules/inside.ex",
       ~S"""

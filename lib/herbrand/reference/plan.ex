@@ -43,6 +43,7 @@ defmodule Herbrand.Reference.Plan do
   alias Herbrand.Program
   alias Herbrand.Reference.Error
   alias Herbrand.Reference.Value
+  alias Herbrand.Values.Resolve
   alias Herbrand.Values.Schema
 
   @typedoc "A relation's name in lower case, which is what references are matched on."
@@ -180,7 +181,8 @@ defmodule Herbrand.Reference.Plan do
     end
 
     %IR.Program{statements: statements} =
-      instantiated = program |> demanded() |> instantiate() |> inlined() |> decided()
+      instantiated =
+      program |> demanded() |> instantiate() |> Resolve.program() |> inlined() |> decided()
 
     schema = Schema.new(instantiated)
     types = types(statements, schema)
@@ -504,9 +506,9 @@ defmodule Herbrand.Reference.Plan do
     |> List.to_tuple()
   end
 
-  defp constant!(%IR.Construct{constructor: constructor, args: args}, name, _type, typing) do
+  defp constant!(%IR.Construct{constructor: constructor, args: args} = term, name, _type, typing) do
     types =
-      case fields(constructor, typing) do
+      case fields(term, typing) do
         types when is_list(types) and length(types) == length(args) -> types
         _unknown -> Enum.map(args, fn _ -> nil end)
       end
@@ -742,8 +744,8 @@ defmodule Herbrand.Reference.Plan do
 
   # The types of a constructor's fields, resolved, or `nil` for a name
   # that is no constructor.
-  defp fields(constructor, %{declared: {declared, schema}}) do
-    case Schema.constructor(schema, constructor) do
+  defp fields(%IR.Construct{} = term, %{declared: {declared, schema}}) do
+    case Schema.constructor(schema, term) do
       {:ok, %{fields: fields}} -> for {_name, type} <- fields, do: named(type, declared)
       :error -> nil
     end
@@ -820,8 +822,8 @@ defmodule Herbrand.Reference.Plan do
   defp give(%IR.Call{name: name, args: args}, type, types) when name in ["min", "max", "range"],
     do: Enum.reduce(args, types, &give(&1, type, &2))
 
-  defp give(%IR.Construct{constructor: constructor, args: args}, _type, types) do
-    case fields(constructor, types) do
+  defp give(%IR.Construct{args: args} = term, _type, types) do
+    case fields(term, types) do
       fields when is_list(fields) and length(fields) == length(args) ->
         args |> Enum.zip(fields) |> Enum.reduce(types, fn {a, t}, types -> give(a, t, types) end)
 
@@ -857,8 +859,8 @@ defmodule Herbrand.Reference.Plan do
 
   defp type_of(%IR.Call{name: "hash"}, _types), do: :uint64
 
-  defp type_of(%IR.Construct{constructor: constructor}, %{declared: {_declared, schema}}) do
-    case Schema.constructor(schema, constructor) do
+  defp type_of(%IR.Construct{} = term, %{declared: {_declared, schema}}) do
+    case Schema.constructor(schema, term) do
       {:ok, %{type: type}} -> {:union, type}
       :error -> nil
     end
@@ -1222,7 +1224,7 @@ defmodule Herbrand.Reference.Plan do
   defp pattern(%IR.Wildcard{}, bound, _ctx, _type), do: {:skip, bound}
 
   defp pattern(%IR.Construct{constructor: constructor, args: args} = term, bound, ctx, type) do
-    fields = fields(constructor, ctx.types)
+    fields = fields(term, ctx.types)
 
     if whole?(term, bound) or not is_list(fields) or length(fields) != length(args) do
       {{:value, expr(term, ctx, type)}, bound}
@@ -1310,9 +1312,9 @@ defmodule Herbrand.Reference.Plan do
   defp expr(%IR.Call{name: name}, _ctx, _type),
     do: raise(Error, kind: :unsupported, message: "the reference has no function `#{name}`")
 
-  defp expr(%IR.Construct{constructor: constructor, args: args}, ctx, _type) do
+  defp expr(%IR.Construct{constructor: constructor, args: args} = term, ctx, _type) do
     fields =
-      case fields(constructor, ctx.types) do
+      case fields(term, ctx.types) do
         fields when is_list(fields) and length(fields) == length(args) ->
           fields
 
