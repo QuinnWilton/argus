@@ -5,6 +5,17 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`demand:` binds what a head takes apart.** A rule of a demanded
+  relation whose head takes a key apart (`appended([name | rest], right,
+  ...)`, `area({:box, w, h}, ...)`) was refused where it was compiled, "the
+  head's variable is bound by no literal of the body", unless it wrote the
+  guard itself, which said the demand twice. The guard is the demand
+  relation's atom over the key and the key taken apart, so it binds the
+  variables of the term's parts, and the rule module's check now knows it.
+  `H174` warns of the guard written by hand over such a head, as it does
+  over a variable. A variable inside a computation (`n + 1`) is still the
+  body's to bind.
+
 - **A package's extractors go with its rule module: `extractors:`.**
   `Argus.analyze(modules, {:rules, M}, extractors: [E])` runs the
   extractors of a package's own in the query graph, beside argus's: their

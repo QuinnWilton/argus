@@ -1148,6 +1148,36 @@ defmodule Herbrand.Conformance.Values do
     output holds
   end
 
+  defmodule Asked do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Values.Base
+
+    type run :: list(symbol, max: 4)
+
+    # A demand closed under tails: a list is joined by joining its tail.
+    relation joining(left: run, right: run)
+    rule joining(["a", "b"], ["c"]), do: n(1)
+    rule joining(rest, right), do: joining([_ | rest], right)
+
+    relation joined(left: run, right: run, whole: run), demand: joining(left, right)
+    rule joined([], right, right), do: joining([], right)
+    rule joined([name | rest], right, [name | whole]), do: joined(rest, right, whole)
+    output joined
+
+    # A union's value as the key: its fields are the guard's to give.
+    relation measured(shape: shape)
+    rule measured({:circle, x}), do: n(x)
+    rule measured({:dot}), do: n(1)
+
+    relation area(shape: shape, size: number), demand: measured(shape)
+    rule area({:circle, r}, 3 * r * r), do: r > 0
+    rule area({:square, side}, side * side), do: side > 0
+    fact area({:dot}, 0)
+    output area
+  end
+
   defp c(name, rules, features, module, inputs, expect, pins \\ %{}) do
     %Case{
       name: name,
@@ -1392,6 +1422,22 @@ defmodule Herbrand.Conformance.Values do
              ["d", {:via, "d", {:via, "c", {:here}}}]
            ],
            "deep" => [["c"], ["d"]]
+         }}
+      ),
+      c(
+        "a key a demanded relation's head takes apart is asked for whole, and gives the head's variables their values",
+        ~w[demand.value demand.guard match.term],
+        [:demand, :lists, :recursion, :facts, :arithmetic],
+        Asked,
+        @numbers,
+        {:ok,
+         %{
+           "joined" => [
+             [[], ["c"], ["c"]],
+             [["a", "b"], ["c"], ["a", "b", "c"]],
+             [["b"], ["c"], ["b", "c"]]
+           ],
+           "area" => [[{:dot}, 0], [{:circle, 1}, 3], [{:circle, 2}, 12]]
          }}
       ),
       c(

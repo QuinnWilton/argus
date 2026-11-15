@@ -24,9 +24,11 @@ defmodule Herbrand.Check.Demand do
   #     several heads that take different guards, and a component's
   #     rule of a demanded relation the component does not declare;
   #   * `H174`, a warning — a rule that writes its relation's guard
-  #     itself, beside other literals. A rule whose whole body is the
-  #     guard is how a rule with variables says "every key asked for",
-  #     since a rule has a body, and is no fault.
+  #     itself, beside other literals: the demand relation's atom over
+  #     the head's own key values, a term the head takes apart among
+  #     them. A rule whose whole body is the guard is how a rule with
+  #     variables says "every key asked for", since a rule has a body,
+  #     and is no fault.
   #
   # A fact of a demanded relation is no fault: it is the rule whose body
   # is the guard, and holds where its key is asked for. An inline demand
@@ -410,6 +412,7 @@ defmodule Herbrand.Check.Demand do
         from > 1,
         {relation, _entry} = Map.fetch!(sound, key(head.relation)),
         %IR.Atom{relation: guard, args: asked} = Enum.at(body, from),
+        asked = spelled_out(asked, Enum.drop(body, from + 1)),
         {%IR.Atom{relation: name, args: ^asked}, index} <-
           body |> Enum.take(from) |> Enum.with_index(),
         key(name) == key(guard) do
@@ -428,6 +431,24 @@ defmodule Herbrand.Check.Demand do
 
       {:warning, fault, origin}
     end
+  end
+
+  # The guard's arguments as an author would write them: a key the head
+  # computes or takes apart is held in a variable of the guard's own,
+  # by an equality after its atom, and is that value here. So a rule
+  # that writes `asked([x | rest])` beside the head `r([x | rest], ...)`
+  # writes the guard, as one that writes `asked(x)` beside `r(x, ...)`
+  # does.
+  defp spelled_out(asked, equalities) do
+    values =
+      for %IR.Compare{op: :eq, left: %IR.Var{name: name}, right: value} <- equalities,
+          into: %{},
+          do: {name, value}
+
+    Enum.map(asked, fn
+      %IR.Var{name: name} = var -> Map.get(values, name, var)
+      other -> other
+    end)
   end
 
   defp count(1, what), do: "1 #{what}"

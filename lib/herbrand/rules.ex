@@ -279,7 +279,21 @@ defmodule Herbrand.Rules do
   reads no row, so `not site_request(f, _, _)` holds there. A rule of
   the relation leaves the guard to the declaration (`H174` warns of one
   that writes it beside other literals), and may leave a key's variable
-  to it: the guard binds it. A rule has a body, so one that holds of
+  to it: the guard binds it, and where the head takes the key apart
+  (a list's cell, a union's value, a record) it binds the variables of
+  the parts:
+
+      relation appended(left: names, right: names, whole: names),
+        demand: appending(left, right)
+
+      rule appended([name | rest], right, [name | whole]) do
+        appended(rest, right, whole)
+      end
+
+  is read with `appending([name | rest], right)` in its body, which
+  gives `name`, `rest` and `right` their values. A variable inside a
+  computation (`n + 1`) is the body's to bind, as anywhere. A rule has
+  a body, so one that holds of
   every key asked for writes the guard alone (`rule site_request(f,
   "", "none"), do: site_demand(f)`). `Herbrand.Check` holds a demand to `H170` to `H173`, and
   `Herbrand.Pass.Demand` writes the guards in for an engine.
@@ -1870,12 +1884,24 @@ defmodule Herbrand.Rules do
             args -> for {value, field} <- Enum.zip(args, fields), field in columns, do: value
           end
 
-        for %IR.Var{name: name} <- values, do: name
+        Enum.flat_map(values, &taken_apart/1)
 
       _plain ->
         []
     end
   end
+
+  # The variables the guard binds of one key value: the value itself
+  # where it is a variable, and where it is a term (a list's cell, a
+  # union's value, a record), which the guard takes apart, the
+  # variables its parts are. One inside a computation (`n + 1`) is the
+  # body's to bind.
+  defp taken_apart(%IR.Var{name: name}), do: [name]
+
+  defp taken_apart(%struct{} = term) when struct in [IR.Construct, IR.Cons, IR.Tuple],
+    do: term |> IR.parts() |> Enum.flat_map(&taken_apart/1)
+
+  defp taken_apart(_other), do: []
 
   # A head's variable has its value from the body, unless the head is of
   # an inline relation, whose reader may give it one, or the variable

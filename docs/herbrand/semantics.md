@@ -260,7 +260,14 @@ nothing for any other. `demand: asked(x)` on `reaches(x, y)` makes
 - <a id="demand.value"></a>A variable or a constant of the head stands in the atom as it is. Any
   other value (`x + 1`, a term, an aggregate) is asked for by its value: the
   atom holds a variable nothing else in the rule names, and the rule holds
-  that variable equal to the value.
+  that variable equal to the value. The equality is a literal of the rule as
+  any other ("Terms"): where the value is a term, it takes the key apart, and
+  a variable of the term has its value from the key. So a head may take a
+  key apart with nothing in the body to bind what it names:
+  `appended([n | rest], right, [n | whole]) :- appended(rest, right, whole).`
+  under `demand: appending(left, right)` is asked `appending([n | rest],
+  right)`. A variable inside a computation is bound by the rest of the body
+  or not at all.
 - <a id="demand.fact"></a>A fact is a rule with no body, so a fact of a demanded relation holds
   where the demand relation holds its key, and nowhere else.
 - <a id="demand.ordinary"></a>The demand relation is a relation as any other: rules and facts derive

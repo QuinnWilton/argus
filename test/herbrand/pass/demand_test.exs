@@ -255,6 +255,98 @@ defmodule Herbrand.Pass.DemandTest do
     rule out("outer", f, t), do: outer.inner.hop(f, t)
   end
 
+  # Keys a head takes apart: a list by its cell, a union's value by its
+  # fields, a record by its components. The guard binds what they name.
+  defmodule Apart do
+    use Herbrand.Rules
+
+    include Herbrand.Pass.DemandTest.Base
+
+    type names :: list(symbol, max: 5)
+    type shape :: dot() | line(length: number) | box(width: number, height: number)
+    type span :: record(from: symbol, to: symbol)
+
+    relation joining(left: names, right: names)
+    rule joining([f, t], ["end"]), do: edge(f, t)
+    rule joining(rest, right), do: joining([_ | rest], right)
+
+    relation joined(left: names, right: names, whole: names), demand: joining(left, right)
+    rule joined([], right, right), do: joining([], right)
+    rule joined([name | rest], right, [name | whole]), do: joined(rest, right, whole)
+    output joined
+
+    relation measured(shape: shape)
+    rule measured({:line, w}), do: weight(_, w)
+    rule measured({:box, w, w + 1}), do: weight(_, w)
+    rule measured({:dot}), do: want(_)
+
+    relation area(shape: shape, size: number), demand: measured(shape)
+    rule area({:line, w}, 0), do: want(_)
+    rule area({:box, w, h}, w * h), do: w > 0
+    fact area({:dot}, 0)
+    output area
+
+    relation spanned(span: span)
+    rule spanned({f, t}), do: edge(f, t) and want(f)
+
+    # A key in part computed: the guard gives `t`, and the body `f`.
+    relation back(span: span, by: symbol), demand: spanned(span)
+    rule back({f <> "", t}, t), do: edge(f, _)
+
+    relation backed(from: symbol, to: symbol, by: symbol)
+    output backed
+    rule backed(f, t, by), do: back({f, t}, by)
+  end
+
+  defmodule ApartByHand do
+    use Herbrand.Rules
+
+    include Herbrand.Pass.DemandTest.Base
+
+    type names :: list(symbol, max: 5)
+    type shape :: dot() | line(length: number) | box(width: number, height: number)
+    type span :: record(from: symbol, to: symbol)
+
+    relation joining(left: names, right: names)
+    rule joining([f, t], ["end"]), do: edge(f, t)
+    rule joining(rest, right), do: joining([_ | rest], right)
+
+    relation joined(left: names, right: names, whole: names)
+    output joined
+    rule joined([], right, right), do: joining([], right)
+
+    rule joined([name | rest], right, [name | whole]) do
+      joining([name | rest], right)
+      joined(rest, right, whole)
+    end
+
+    relation measured(shape: shape)
+    rule measured({:line, w}), do: weight(_, w)
+    rule measured({:box, w, w + 1}), do: weight(_, w)
+    rule measured({:dot}), do: want(_)
+
+    relation area(shape: shape, size: number)
+    output area
+    rule area({:line, w}, 0), do: measured({:line, w}) and want(_)
+    rule area({:box, w, h}, w * h), do: measured({:box, w, h}) and w > 0
+    rule area({:dot}, 0), do: measured({:dot})
+
+    relation spanned(span: span)
+    rule spanned({f, t}), do: edge(f, t) and want(f)
+
+    relation back(span: span, by: symbol)
+
+    rule back({f <> "", t}, t) do
+      spanned({from, t})
+      from = f <> ""
+      edge(f, _)
+    end
+
+    relation backed(from: symbol, to: symbol, by: symbol)
+    output backed
+    rule backed(f, t, by), do: back({f, t}, by)
+  end
+
   @inputs %{
     "edge" => [["a", "b"], ["b", "c"], ["c", "d"], ["x", "y"], ["y", "x"]],
     "want" => [["b"]],
@@ -803,6 +895,105 @@ defmodule Herbrand.Pass.DemandTest do
 
       assert Answers.reference(linked.program, %{"n" => [["a"], ["b"]], "size" => [["a", 1]]}) ==
                {:ok, %{"out" => [["b"]]}}
+    end
+
+    test "a key the head takes apart is bound by the guard, as the guard by hand binds it" do
+      apart = Link.trace!(Apart)
+      by_hand = Link.trace!(ApartByHand)
+      assert Check.check(apart) == []
+      assert errors(by_hand) == []
+
+      assert {:ok, %{"joined" => joined, "area" => area, "backed" => back}} =
+               expected = Answers.reference(by_hand.program, @inputs)
+
+      assert [["a", "b"], ["end"], ["a", "b", "end"]] in joined
+      assert [["b"], ["end"], ["b", "end"]] in joined
+      assert [{:box, 2, 3}, 6] in area and [{:line, 1}, 0] in area and [{:dot}, 0] in area
+      assert back == [["b", "c", "c"]]
+
+      assert Answers.reference(apart.program, @inputs) == expected
+      # Lowered for an engine, values as ids, and read back.
+      assert Answers.confirmed(apart.program, @inputs) == expected
+
+      # The guard is the demand relation's atom over the key, then the
+      # key taken apart, ahead of what the author wrote.
+      lowered = Pass.lower(apart, :flowlog, instantiate: false)
+      refute Demand.used?(lowered.program)
+
+      assert [%IR.Rule{body: [guard, apart_at | _body]}] =
+               for(
+                 %IR.Rule{heads: [%IR.Atom{relation: "joined", args: [%IR.Cons{} | _]}]} = rule <-
+                   Demand.lower(apart.program) |> elem(0) |> Map.fetch!(:statements),
+                 do: rule
+               )
+
+      assert %IR.Atom{relation: "joining", args: [%IR.Var{name: key}, %IR.Var{name: "right"}]} =
+               guard
+
+      assert %IR.Compare{op: :eq, left: %IR.Var{name: ^key}, right: %IR.Cons{}} = apart_at
+    end
+
+    test "warns of a guard written by hand over a key the head takes apart" do
+      {linked, _sources} =
+        module(
+          "ApartToo",
+          @prelude <>
+            """
+            type names :: list(symbol, max: 3)
+            relation listed(names: names)
+            rule listed([x, x]), do: asked(x)
+            relation o(names: names, first: symbol), demand: listed(names)
+
+            rule o([x | rest], x) do
+              listed([x | rest])
+              size(x, _)
+            end
+
+            rule out(x), do: o(_, x)
+            """
+        )
+
+      assert [%Diagnostic{code: "H174", severity: :warning} = diagnostic] = Check.check(linked)
+      assert diagnostic.message == "this rule writes the guard of `o` itself"
+
+      # Another key than the head's is another question, and no fault.
+      {linked, _sources} =
+        module(
+          "ApartOther",
+          @prelude <>
+            """
+            type names :: list(symbol, max: 3)
+            relation listed(names: names)
+            rule listed([x, x]), do: asked(x)
+            relation o(names: names, first: symbol), demand: listed(names)
+
+            rule o([x | rest], x) do
+              listed([x, x])
+              size(x, _)
+              rest != []
+            end
+
+            rule out(x), do: o(_, x)
+            """
+        )
+
+      assert Check.check(linked) == []
+    end
+
+    test "leaves a variable inside a key's computation to the body" do
+      assert_raise CompileError, ~r/the head's variable `x` is bound by no literal/, fn ->
+        module(
+          "ApartComputed",
+          @prelude <>
+            """
+            type sizes :: list(number, max: 3)
+            relation sized(sizes: sizes)
+            rule sized([n]), do: size(_, n)
+            relation o(sizes: sizes), demand: sized(sizes)
+            rule o([x + 1 | rest]), do: rest = []
+            """
+        )
+      end
     end
 
     test "still refuses a head's variable that nothing binds, the guard included" do
