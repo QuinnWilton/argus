@@ -30,45 +30,48 @@ defmodule Argus.Extractors.Dependence do
 
   ## Emitted facts
 
-  - `site_depends(site, func, kind, source)` — a shared-state operation
+  Each relation holds a source in one column, the value `origin`
+  (`Argus.Schema.Types`): `param(pos)`, `call(callee)` or `site(site)`.
+
+  - `site_depends(site, func, origin)` — a shared-state operation
     runs only because of the source, or is handed a value made from it.
-  - `call_decided(caller, callee, kind, source)` — some call to `callee`
+  - `call_decided(caller, callee, origin)` — some call to `callee`
     runs only because of a test on the source. Building a closure counts
     as a call to it.
-  - `call_arg_depends(caller, callee, arg_pos, kind, source)` — at some
+  - `call_arg_depends(caller, callee, arg_pos, origin)` — at some
     call to `callee`, the argument depends on the source. A closure's
     captured variable in environment slot `i` is its parameter
     `arity - env_len + i`, as in `Argus.Extractors.ParamFlow`.
-  - `returns_depends(func, kind, source)` — what the function returns
+  - `returns_depends(func, origin)` — what the function returns
     depends on the source.
-  - `site_reads(site, func, kind, source)`, `call_arg_reads(caller,
-    callee, arg_pos, kind, source)` and `returns_reads(func, kind, source)`
+  - `site_reads(site, func, origin)`, `call_arg_reads(caller,
+    callee, arg_pos, origin)` and `returns_reads(func, origin)`
     — the same questions by data alone: what the operation's, the
     argument's or the returned value is made of, not what it runs under. A check-then-act race that writes back what it read is a
     lost update; one whose write only runs because of the read, with a
     value from elsewhere, may be a refill both racers agree on.
-  - `sink_reads(site, func, arg_pos, kind, source)` — what argument
+  - `sink_reads(site, func, arg_pos, origin)` — what argument
     `arg_pos` of the sink call at `site` (`Argus.Apis.sink?/1`: atom
     creation, deserialization, code execution) is made
     of, by data alone. The runtime's calls on the way carry their
     arguments through, where ParamFlow's `sink_arg_derived` follows only
     the propagators it lists: `String.to_atom(Macro.underscore(name))` is
     made of `name` here and of nothing there.
-  - `field_decides(func, kind, source, pos)` — a test in the function
+  - `field_decides(func, origin, pos)` — a test in the function
     decides on element `pos` of a tuple the source holds (a
     `get_tuple_element`, or `element/2` with a literal index), or on a
     value made from one. A check that decides only whether a lookup found
     a row tests no element; `[{^k, cur}] when cur >= serial` tests the
     row's key (element 0) and its value (element 1). An
     `:ets.lookup_element/3` answer is element 1 of its row.
-  - `field_compared(func, kind, source, pos, other_kind, other_source)` —
+  - `field_compared(func, origin, pos, other)` —
     what a comparison (a test, or a comparison BIF) compares element `pos`
     of the source's tuple with: the other operand's sources, by data
     alone, that the element is not made of itself. `cur >= serial`
     compares element 1 of the row with parameter 1; `blocked > now`, a
     clock read, has no row. The control half is left out: every value
     under a key match would otherwise be compared with the key.
-  - `effect_decided(func, kind, source)` — a message send, or a runtime
+  - `effect_decided(func, origin)` — a message send, or a runtime
     call that changes something outside the function
     (`Argus.EffectModel`: a process, a port, a file, the network, a
     node; logging, clocks, randomness and the process dictionary are not
@@ -802,7 +805,8 @@ defmodule Argus.Extractors.Dependence do
     end)
   end
 
-  defp encode({:param, k}), do: ["param", to_string(k)]
-  defp encode({:call, callee}), do: ["call", callee]
-  defp encode({:site, site}), do: ["site", site]
+  # A source is handed as the value it is (`origin`, `Argus.Schema.Types`).
+  defp encode({:param, k}) when is_integer(k), do: [{:param, Integer.to_string(k)}]
+  defp encode({:call, callee} = source) when is_binary(callee), do: [source]
+  defp encode({:site, site} = source) when is_binary(site), do: [source]
 end

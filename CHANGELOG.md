@@ -134,6 +134,52 @@ which a change appeared; older names and APIs may have changed since then.
   `Argus.Rules.Analyses.Ets`) where it glued `"spawn "`, `"server "`,
   `"behaviour "` or `"app "` to a name. No output held the text.
 
+- **Breaking for readers of fact files and for rule modules: what a value
+  depends on is an `origin`.** The eleven dependence relations
+  (`Argus.Schema.Dependence`: `site_depends`, `call_decided`,
+  `call_arg_depends`, `returns_depends`, `returns_reads`, `site_reads`,
+  `sink_reads`, `call_arg_reads`, `field_decides`, `field_compared`,
+  `effect_decided`) held a source as two columns of text, `kind` (`param`,
+  `call`, `site`) and `source` (a position, a function's ID, an
+  instruction's ID). They hold one column, `origin`, of the union
+
+  ```elixir
+  type origin :: param(pos: symbol) | call(callee: func_id) | site(site: instr_id)
+  ```
+
+  and `field_compared` holds its second source in `other`. `param` is also a
+  constructor of `source`; a term is of the union its place asks for.
+
+  A rule matches what it wants, and a call's source is the callee itself, so
+  the lookups of a function by its text are gone from these rules:
+
+  ```elixir
+  # before
+  site_depends(site: a, func: h, kind: "call", source: called)
+  function_of_text(called, g)
+  returns_depends(g, "param", q)
+  sink_reads(site: id, arg_pos: 0, kind: kind)
+  kind != "param"
+
+  # after
+  site_depends(site: a, func: h, origin: {:call, g})
+  returns_depends(g, {:param, q})
+  sink_reads(site: id, arg_pos: 0, origin: origin)
+  origin != {:param, _}
+  ```
+
+  The relations the rules derive from them carry the value in one column
+  (`CheckThenAct`'s `carries`, `decides`, `fresh`; `MadeOfRead`'s `asked` and
+  `made`; `races`' `key_needed`, `from_table`, `open_source`, `fill_source`).
+
+  **Fact files.** Each of the eleven loses a column: where `kind` and
+  `source` stood is the value's id, with `origin__param__given`,
+  `origin__call__given` and `origin__site__given` beside them.
+  `Argus.Facts.decode/2` answers the value (`{:param, "0"}`, `{:call,
+  "Mod:name/1"}`, `{:site, "Mod:name/1#3"}`), which is what
+  `Argus.Extractors.Dependence` hands. No analysis output changed shape and
+  no finding moved.
+
 - **Breaking for rule modules: a module's name is the sealed type
   `module_name`.** The module of a function (`mfa(mod, name, arity)`), of a
   `module` (`mod(name)`, `via_registry(registry)`) and of a `runs`

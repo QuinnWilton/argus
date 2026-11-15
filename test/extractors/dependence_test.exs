@@ -37,8 +37,8 @@ defmodule Argus.Extractors.DependenceTest do
     do: Enum.filter(rows, &String.contains?(Enum.at(&1, pos), fragment))
 
   defp site_deps(facts, fragment) do
-    for [site, _func, kind, source] <- in_func(facts.site_depends, 0, fragment),
-        do: {site, kind, source}
+    for [site, _func, origin] <- in_func(facts.site_depends, 0, fragment),
+        do: {site, origin}
   end
 
   # The instruction IDs of the calls to `mfa` in functions matching `fragment`.
@@ -68,13 +68,13 @@ defmodule Argus.Extractors.DependenceTest do
       facts: facts
     } do
       [lookup] = sites_at("LaterBranchKey:bump/2", {:ets, :lookup, 2})
-      tested = for [_f, "site", ^lookup, pos] <- facts.field_decides, do: pos
+      tested = for [_f, {:site, ^lookup}, pos] <- facts.field_decides, do: pos
 
       # `[{_key, count}] when count >= limit` tests the row's element 1.
       assert "1" in tested
 
       [cache_lookup] = sites_at("PublicCache:put_if_absent/2", {:ets, :lookup, 2})
-      assert for([_f, "site", ^cache_lookup, _pos] <- facts.field_decides, do: true) == []
+      assert for([_f, {:site, ^cache_lookup}, _pos] <- facts.field_decides, do: true) == []
     end
   end
 
@@ -83,21 +83,21 @@ defmodule Argus.Extractors.DependenceTest do
       [lookup] = sites_at("LaterBranchKey:bump/2", {:ets, :lookup, 2})
 
       compared =
-        for [_f, "site", ^lookup, pos, kind, source] <- facts.field_compared,
-            do: {pos, kind, source}
+        for [_f, {:site, ^lookup}, pos, other] <- facts.field_compared,
+            do: {pos, other}
 
       # `when count >= limit`: element 1 against the second parameter.
-      assert {"1", "param", "1"} in compared
+      assert {"1", {:param, "1"}} in compared
     end
   end
 
   describe "effect_decided" do
     test "a send under a lookup's decision", %{facts: facts} do
       [lookup] = sites_at("NotifyOnce:handle/2", {:ets, :lookup, 2})
-      assert Enum.any?(facts.effect_decided, &match?([_, "site", ^lookup], &1))
+      assert Enum.any?(facts.effect_decided, &match?([_, {:site, ^lookup}], &1))
 
       [cache_lookup] = sites_at("PublicCache:put_if_absent/2", {:ets, :lookup, 2})
-      refute Enum.any?(facts.effect_decided, &match?([_, "site", ^cache_lookup], &1))
+      refute Enum.any?(facts.effect_decided, &match?([_, {:site, ^cache_lookup}], &1))
     end
   end
 
@@ -106,7 +106,7 @@ defmodule Argus.Extractors.DependenceTest do
       [whereis] = sites_at("WhereisThenStart:ensure", {Process, :whereis, 1})
       [start] = sites_at("WhereisThenStart:ensure", {GenServer, :start_link, 3})
 
-      assert {start, "site", whereis} in site_deps(facts, "WhereisThenStart:ensure")
+      assert {start, {:site, whereis}} in site_deps(facts, "WhereisThenStart:ensure")
     end
 
     test "a write after the case depends on the read through the value merged there",
@@ -114,7 +114,7 @@ defmodule Argus.Extractors.DependenceTest do
       [read] = sites_at("MnesiaCounter:bump", {:mnesia, :dirty_read, 2})
       [write] = sites_at("MnesiaCounter:bump", {:mnesia, :dirty_write, 1})
 
-      assert {write, "site", read} in site_deps(facts, "MnesiaCounter:bump")
+      assert {write, {:site, read}} in site_deps(facts, "MnesiaCounter:bump")
     end
 
     test "a start under a decision the lookup's decision decides depends on the lookup",
@@ -122,12 +122,12 @@ defmodule Argus.Extractors.DependenceTest do
       [whereis] = sites_at("NestedDecision:ensure", {Process, :whereis, 1})
       [start] = sites_at("NestedDecision:ensure", {GenServer, :start_link, 3})
 
-      assert {start, "site", whereis} in site_deps(facts, "NestedDecision:ensure")
+      assert {start, {:site, whereis}} in site_deps(facts, "NestedDecision:ensure")
     end
 
     test "a clause's act depends on the parameter the clauses dispatch on", %{facts: facts} do
       [start] = sites_at("DispatchHelper:do_ensure", {GenServer, :start_link, 3})
-      assert {start, "param", "0"} in site_deps(facts, "DispatchHelper:do_ensure")
+      assert {start, {:param, "0"}} in site_deps(facts, "DispatchHelper:do_ensure")
     end
   end
 
@@ -135,8 +135,8 @@ defmodule Argus.Extractors.DependenceTest do
     test "a call the lookup decides: call_decided", %{facts: facts} do
       [whereis] = sites_at("StartHelper:ensure", {Process, :whereis, 1})
 
-      assert [_, "Argus.Test.Fixtures.CheckThenAct.StartHelper:start/1", "site", ^whereis] =
-               Enum.find(facts.call_decided, &match?([_, _, "site", ^whereis], &1))
+      assert [_, "Argus.Test.Fixtures.CheckThenAct.StartHelper:start/1", {:site, ^whereis}] =
+               Enum.find(facts.call_decided, &match?([_, _, {:site, ^whereis}], &1))
     end
 
     test "an argument made from the lookup: call_arg_depends", %{facts: facts} do
@@ -146,15 +146,14 @@ defmodule Argus.Extractors.DependenceTest do
                "Argus.Test.Fixtures.CheckThenAct.DispatchHelper:ensure/1",
                "Argus.Test.Fixtures.CheckThenAct.DispatchHelper:do_ensure/2",
                "0",
-               "site",
-               whereis
+               {:site, whereis}
              ] in facts.call_arg_depends
     end
 
     test "a helper returning its lookup: returns_depends", %{facts: facts} do
       [whereis] = sites_at("LookupHelper:lookup", {Process, :whereis, 1})
 
-      assert ["Argus.Test.Fixtures.CheckThenAct.LookupHelper:lookup/1", "site", whereis] in facts.returns_depends
+      assert ["Argus.Test.Fixtures.CheckThenAct.LookupHelper:lookup/1", {:site, whereis}] in facts.returns_depends
     end
 
     test "returns_reads: what a function returns by data, not what it chooses under", %{
@@ -163,22 +162,22 @@ defmodule Argus.Extractors.DependenceTest do
       [whereis] = sites_at("LookupHelper:lookup", {Process, :whereis, 1})
 
       # The getter hands out what the lookup found.
-      assert ["Argus.Test.Fixtures.CheckThenAct.LookupHelper:lookup/1", "site", whereis] in facts.returns_reads
+      assert ["Argus.Test.Fixtures.CheckThenAct.LookupHelper:lookup/1", {:site, whereis}] in facts.returns_reads
 
       # claim/1 answers :ok or {:error, :taken} on what its read found: the
       # answer depends on the read, and is made of none of it.
       [read] = sites_at("MnesiaClaim:claim/1", {:mnesia, :dirty_read, 2})
       claim = "Argus.Test.Fixtures.CheckThenAct.MnesiaClaim:claim/1"
 
-      assert [claim, "site", read] in facts.returns_depends
-      refute [claim, "site", read] in facts.returns_reads
+      assert [claim, {:site, read}] in facts.returns_depends
+      refute [claim, {:site, read}] in facts.returns_reads
     end
 
     test "a closure's captured variable is its environment parameter", %{facts: facts} do
       [new] = sites_at(":padl2010_ets_inc:run", {:ets, :new, 2})
 
       assert Enum.any?(facts.call_arg_depends, fn
-               [":padl2010_ets_inc:run/0", callee, _slot, "site", ^new] ->
+               [":padl2010_ets_inc:run/0", callee, _slot, {:site, ^new}] ->
                  callee =~ "-run/0-fun-0-"
 
                _ ->
@@ -201,15 +200,15 @@ defmodule Argus.Extractors.DependenceTest do
       # delete_node/1's delete takes the row's element 0, which the
       # compiler hands it for the pinned Node: made of the parameter.
       [delete] = sites_in(facts, "delete_node/1", {:ets, :delete, 2})
-      reads = for [^delete, _f, kind, src] <- facts.site_reads, do: {kind, src}
+      reads = for [^delete, _f, origin] <- facts.site_reads, do: origin
 
-      assert {"param", "0"} in reads
-      refute Enum.any?(reads, &match?({"site", _}, &1))
+      assert {:param, "0"} in reads
+      refute Enum.any?(reads, &match?({:site, _}, &1))
     end
 
     test "a function answering a delete of it answers nothing the row held", %{keyed: facts} do
       [lookup] = sites_in(facts, "invalidate/1", {:ets, :lookup, 2})
-      returns = for [f, "site", src] <- facts.returns_reads, f =~ "invalidate/1", do: src
+      returns = for [f, {:site, src}] <- facts.returns_reads, f =~ "invalidate/1", do: src
       refute lookup in returns
     end
   end
@@ -237,18 +236,17 @@ defmodule Argus.Extractors.DependenceTest do
       facts = TestFacts.decode(facts)
 
       %{
-        sinks:
-          for([_site, func, pos, kind, source] <- facts.sink_reads, do: {func, pos, kind, source})
+        sinks: for([_site, func, pos, origin] <- facts.sink_reads, do: {func, pos, origin})
       }
     end
 
     test "a sink's argument is made of a parameter through the runtime's calls", %{sinks: sinks} do
-      assert {"Argus.Test.Fixtures.AtomCallerInput:key/1", "0", "param", "0"} in sinks
-      assert {"Argus.Test.Fixtures.AtomSources:input/1", "0", "param", "0"} in sinks
+      assert {"Argus.Test.Fixtures.AtomCallerInput:key/1", "0", {:param, "0"}} in sinks
+      assert {"Argus.Test.Fixtures.AtomSources:input/1", "0", {:param, "0"}} in sinks
     end
 
     test "a lookup of the environment is not made of the variable's name", %{sinks: sinks} do
-      refute Enum.any?(sinks, fn {func, _, _, _} -> func =~ "cookie!" end)
+      refute Enum.any?(sinks, fn {func, _, _} -> func =~ "cookie!" end)
     end
   end
 
@@ -258,7 +256,14 @@ defmodule Argus.Extractors.DependenceTest do
 
       for relation <- [:call_decided, :call_arg_depends, :returns_depends],
           row <- facts[relation] do
-        callee_and_sources = tl(row)
+        # A callee, a position, and what the row depends on: a call by
+        # its callee, a parameter or a site by its text.
+        callee_and_sources =
+          Enum.map(tl(row), fn
+            {_kind, named} -> named
+            text -> text
+          end)
+
         refute Enum.any?(callee_and_sources, &String.starts_with?(&1, runtime)), inspect(row)
       end
     end

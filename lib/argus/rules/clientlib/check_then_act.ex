@@ -24,7 +24,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   relation param_arg(h: func_id, g: func_id, q: symbol, p: symbol)
 
   rule param_arg(h: h, g: g, q: to_string(n), p: p) do
-    call_arg_depends(caller: h, callee: g, arg_pos: n, kind: "param", source: p)
+    call_arg_depends(caller: h, callee: g, arg_pos: n, origin: {:param, p})
   end
 
   @doc """
@@ -145,8 +145,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
     relation carries(
                f: func_id,
-               kind: symbol,
-               source: symbol,
+               origin: origin,
                c: instr_id,
                rs: symbol,
                r: symbol,
@@ -154,32 +153,30 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
                k: symbol
              )
 
-    rule carries(f: f, kind: "site", source: c, c: c, rs: rs, r: r, ks: ks, k: k) do
+    rule carries(f: f, origin: {:site, c}, c: c, rs: rs, r: r, ks: ks, k: k) do
       check(site: c, func: f, rs: rs, r: r, ks: ks, k: k)
     end
 
     # A helper returns the check, or something decided by or made from it.
-    rule carries(f: f, kind: "call", source: called, c: c, rs: rs2, r: r2, ks: ks2, k: k2) do
+    rule carries(f: f, origin: {:call, g}, c: c, rs: rs2, r: r2, ks: ks2, k: k2) do
       returns_check(g: g, c: c, rs: rs, r: r, ks: ks, k: k)
       lift(f: f, g: g, s: rs, v: r, s2: rs2, v2: r2)
       lift(f: f, g: g, s: ks, v: k, s2: ks2, v2: k2)
-      func_text(g, called)
     end
 
     # A helper is handed the check and returns something made from it.
-    rule carries(f: f, kind: "call", source: called, c: c, rs: rs, r: r, ks: ks, k: k) do
-      carries(f: f, kind: kind, source: src, c: c, rs: rs, r: r, ks: ks, k: k)
-      call_arg_depends(caller: f, callee: g, arg_pos: n, kind: kind, source: src)
-      returns_depends(g, "param", n_text)
+    rule carries(f: f, origin: {:call, g}, c: c, rs: rs, r: r, ks: ks, k: k) do
+      carries(f: f, origin: src, c: c, rs: rs, r: r, ks: ks, k: k)
+      call_arg_depends(caller: f, callee: g, arg_pos: n, origin: src)
+      returns_depends(g, {:param, n_text})
       n_text = to_string(n)
-      func_text(g, called)
     end
 
     relation returns_check(g: func_id, c: instr_id, rs: symbol, r: symbol, ks: symbol, k: symbol)
 
     rule returns_check(g: g, c: c, rs: rs, r: r, ks: ks, k: k) do
-      returns_depends(g, kind, src)
-      carries(f: g, kind: kind, source: src, c: c, rs: rs, r: r, ks: ks, k: k)
+      returns_depends(g, src)
+      carries(f: g, origin: src, c: c, rs: rs, r: r, ks: ks, k: k)
     end
 
     # Reachable acts
@@ -190,13 +187,13 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     relation reach_needed(h: func_id)
 
     rule reach_needed(g) do
-      carries(f: f, kind: kind, source: src)
-      call_decided(caller: f, callee: g, kind: kind, source: src)
+      carries(f: f, origin: src)
+      call_decided(caller: f, callee: g, origin: src)
     end
 
     rule reach_needed(g) do
-      carries(f: f, kind: kind, source: src)
-      call_arg_depends(caller: f, callee: g, kind: kind, source: src)
+      carries(f: f, origin: src)
+      call_arg_depends(caller: f, callee: g, origin: src)
     end
 
     rule reach_needed(g) do
@@ -223,18 +220,17 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule acts_if(h: h, a: a, cond: "param", q: q, rs: rs, r: r, ks: ks, k: k) do
       reach_needed(h)
       act(site: a, func: h, rs: rs, r: r, ks: ks, k: k)
-      site_depends(site: a, func: h, kind: "param", source: q)
+      site_depends(site: a, func: h, origin: {:param, q})
     end
 
     # The act depends on what a helper returns from h's parameter.
     rule acts_if(h: h, a: a, cond: "param", q: p, rs: rs, r: r, ks: ks, k: k) do
       reach_needed(h)
       act(site: a, func: h, rs: rs, r: r, ks: ks, k: k)
-      site_depends(site: a, func: h, kind: "call", source: called)
-      returns_depends(g, "param", n_text)
+      site_depends(site: a, func: h, origin: {:call, g})
+      returns_depends(g, {:param, n_text})
       n_text = to_string(n)
-      call_arg_depends(caller: h, callee: g, arg_pos: n, kind: "param", source: p)
-      func_text(g, called)
+      call_arg_depends(caller: h, callee: g, arg_pos: n, origin: {:param, p})
     end
 
     # Everything a callee reaches, h reaches.
@@ -252,7 +248,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     # h's parameter decides the call.
     rule acts_if(h: h, a: a, cond: "param", q: p, rs: rs2, r: r2, ks: ks2, k: k2) do
       reach_needed(h)
-      call_decided(caller: h, callee: g, kind: "param", source: p)
+      call_decided(caller: h, callee: g, origin: {:param, p})
       acts_if(h: g, a: a, rs: rs, r: r, ks: ks, k: k)
       lift(f: h, g: g, s: rs, v: r, s2: rs2, v2: r2)
       lift(f: h, g: g, s: ks, v: k, s2: ks2, v2: k2)
@@ -325,8 +321,8 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
              )
 
     rule joined(f: f, c: c, a: a, rs: rs, r: r, ks: ks, k: k, rs2: rs2, r2: r2, ks2: ks2, k2: k2) do
-      carries(f: f, kind: kind, source: src, c: c, rs: rs, r: r, ks: ks, k: k)
-      decides(f: f, kind: kind, source: src, a: a, rs: rs2, r: r2, ks: ks2, k: k2)
+      carries(f: f, origin: src, c: c, rs: rs, r: r, ks: ks, k: k)
+      decides(f: f, origin: src, a: a, rs: rs2, r: r2, ks: ks2, k: k2)
       ((rs = rs2) and (r = r2) and rs != "dynamic") or may_agree(rs, rs2)
       ((ks = ks2) and (k = k2) and ks != "dynamic") or may_agree(ks, ks2)
     end
@@ -335,14 +331,13 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     Compute which value sources decide each act once, then join to the checks those
     values carry. This avoids repeating the act traversal per check.
     """
-    relation carrier(f: func_id, kind: symbol, source: symbol)
+    relation carrier(f: func_id, origin: origin)
 
-    rule carrier(f, kind, src), do: carries(f: f, kind: kind, source: src)
+    rule carrier(f, src), do: carries(f: f, origin: src)
 
     relation decides(
                f: func_id,
-               kind: symbol,
-               source: symbol,
+               origin: origin,
                a: instr_id,
                rs: symbol,
                r: symbol,
@@ -351,25 +346,25 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
              )
 
     # The act is in f.
-    rule decides(f: f, kind: kind, source: src, a: a, rs: rs, r: r, ks: ks, k: k) do
-      carrier(f, kind, src)
-      site_depends(site: a, func: f, kind: kind, source: src)
+    rule decides(f: f, origin: src, a: a, rs: rs, r: r, ks: ks, k: k) do
+      carrier(f, src)
+      site_depends(site: a, func: f, origin: src)
       act(site: a, func: f, rs: rs, r: r, ks: ks, k: k)
     end
 
     # The carrier decides a call that reaches the act.
-    rule decides(f: f, kind: kind, source: src, a: a, rs: rs2, r: r2, ks: ks2, k: k2) do
-      carrier(f, kind, src)
-      call_decided(caller: f, callee: g, kind: kind, source: src)
+    rule decides(f: f, origin: src, a: a, rs: rs2, r: r2, ks: ks2, k: k2) do
+      carrier(f, src)
+      call_decided(caller: f, callee: g, origin: src)
       acts_if(h: g, a: a, rs: rs, r: r, ks: ks, k: k)
       lift(f: f, g: g, s: rs, v: r, s2: rs2, v2: r2)
       lift(f: f, g: g, s: ks, v: k, s2: ks2, v2: k2)
     end
 
     # The carrier is handed to a callee whose act depends on it.
-    rule decides(f: f, kind: kind, source: src, a: a, rs: rs2, r: r2, ks: ks2, k: k2) do
-      carrier(f, kind, src)
-      call_arg_depends(caller: f, callee: g, arg_pos: n, kind: kind, source: src)
+    rule decides(f: f, origin: src, a: a, rs: rs2, r: r2, ks: ks2, k: k2) do
+      carrier(f, src)
+      call_arg_depends(caller: f, callee: g, arg_pos: n, origin: src)
       acts_if(h: g, a: a, cond: "param", q: n_text, rs: rs, r: r, ks: ks, k: k)
       n_text = to_string(n)
       lift(f: f, g: g, s: rs, v: r, s2: rs2, v2: r2)
@@ -485,27 +480,25 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     Prefer the meeting closest to the check. Walk one returned-call edge at a time from
     actual meetings; self-recursion remains a local meeting.
     """
-    relation carried_through(f: func_id, c: instr_id, g: symbol)
+    relation carried_through(f: func_id, c: instr_id, g: func_id)
 
     rule carried_through(f, c, called) do
       met(f: f, c: c)
-      carries(f: f, kind: "call", source: called, c: c)
+      carries(f: f, origin: {:call, called}, c: c)
     end
 
     rule carried_through(f, c, called) do
-      carried_through(f, c, through)
-      carries(f: g, kind: "call", source: called, c: c)
-      func_text(g, through)
+      carried_through(f, c, g)
+      carries(f: g, origin: {:call, called}, c: c)
     end
 
     relation met_below(f: func_id, c: instr_id, a: instr_id)
 
     rule met_below(f, c, a) do
       met(f: f, c: c, a: a)
-      carried_through(f, c, through)
+      carried_through(f, c, g)
       g != f
       met(f: g, c: c, a: a)
-      func_text(g, through)
     end
 
     relation meets(
@@ -653,19 +646,19 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     A value in `func`, on the path of the pair meeting in `meet`, that
     carries `read`.
     """
-    relation carried(meet: func_id, func: func_id, kind: symbol, source: symbol, read: instr_id)
+    relation carried(meet: func_id, func: func_id, origin: origin, read: instr_id)
 
     relation sends(meet: func_id, read: instr_id)
 
     rule sends(m, r) do
-      carried(meet: m, func: f, kind: kind, source: src, read: r)
-      effect_decided(f, kind, src)
+      carried(meet: m, func: f, origin: src, read: r)
+      effect_decided(f, src)
       delivers_message(f)
     end
 
     rule sends(m, r) do
-      carried(meet: m, func: f, kind: kind, source: src, read: r)
-      call_decided(caller: f, callee: g, kind: kind, source: src)
+      carried(meet: m, func: f, origin: src, read: r)
+      call_decided(caller: f, callee: g, origin: src)
       delivers_message(g)
     end
   end
@@ -685,43 +678,40 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
     rule returns_read(g) do
       read(r)
-      returns_reads(g, "site", r)
+      returns_reads(g, {:site, r})
     end
 
     rule returns_read(g) do
-      returns_reads(g, "call", called)
+      returns_reads(g, {:call, g2})
       returns_read(g2)
-      func_text(g2, called)
     end
 
     @doc "The values the question reaches, in the function holding them."
-    relation asked(func: func_id, kind: symbol, source: symbol)
+    relation asked(func: func_id, origin: origin)
 
-    rule asked(h, k, s) do
+    rule asked(h, s) do
       write(w, h)
-      site_reads(site: w, func: h, kind: k, source: s)
+      site_reads(site: w, func: h, origin: s)
     end
 
-    rule asked(c, k, s) do
-      asked(h, "param", p)
-      call_arg_reads(caller: c, callee: h, arg_pos: n, kind: k, source: s)
+    rule asked(c, s) do
+      asked(h, {:param, p})
+      call_arg_reads(caller: c, callee: h, arg_pos: n, origin: s)
       p = to_string(n)
     end
 
-    rule asked(h, k, s) do
-      asked(h, "call", called)
-      returns_reads(g, "param", q)
-      call_arg_reads(caller: h, callee: g, arg_pos: n, kind: k, source: s)
+    rule asked(h, s) do
+      asked(h, {:call, g})
+      returns_reads(g, {:param, q})
+      call_arg_reads(caller: h, callee: g, arg_pos: n, origin: s)
       q = to_string(n)
-      func_text(g, called)
     end
 
-    rule asked(h, k, s) do
-      asked(h, "call", called)
+    rule asked(h, s) do
+      asked(h, {:call, g})
       maps_param(g, q)
-      call_arg_reads(caller: h, callee: g, arg_pos: n, kind: k, source: s)
+      call_arg_reads(caller: h, callee: g, arg_pos: n, origin: s)
       q = to_string(n)
-      func_text(g, called)
     end
 
     @doc """
@@ -731,82 +721,76 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     relation map_needed(func: func_id)
 
     rule map_needed(g) do
-      asked(kind: "call", source: called)
-      function_of_text(called, g)
+      asked(origin: {:call, g})
     end
 
     rule map_needed(g2) do
       map_needed(g)
-      returns_depends(g, "call", called)
-      function_of_text(called, g2)
+      returns_depends(g, {:call, g2})
     end
 
     relation maps_param(func: func_id, pos: symbol), demand: map_needed(func)
 
     rule maps_param(g, q) do
-      returns_depends(g, "param", q)
+      returns_depends(g, {:param, q})
     end
 
     rule maps_param(g, q) do
-      returns_reads(g, "param", q)
+      returns_reads(g, {:param, q})
     end
 
     rule maps_param(g, q) do
-      returns_depends(g, "call", called)
-      call_arg_depends(caller: g, callee: g2, arg_pos: n, kind: "param", source: q)
+      returns_depends(g, {:call, g2})
+      call_arg_depends(caller: g, callee: g2, arg_pos: n, origin: {:param, q})
       maps_param(g2, n_text)
       n_text = to_string(n)
-      func_text(g2, called)
     end
 
-    relation made(func: func_id, kind: symbol, source: symbol)
+    relation made(func: func_id, origin: origin)
 
-    rule made(h, "site", r) do
-      asked(h, "site", r)
+    rule made(h, {:site, r}) do
+      asked(h, {:site, r})
       read(r)
     end
 
-    rule made(h, "call", called) do
-      asked(h, "call", called)
+    rule made(h, {:call, g}) do
+      asked(h, {:call, g})
       returns_read(g)
-      func_text(g, called)
     end
 
-    rule made(h, "call", called) do
-      asked(h, "call", called)
-      returns_reads(g, "param", q)
-      call_arg_reads(caller: h, callee: g, arg_pos: n, kind: k, source: s)
+    rule made(h, {:call, g}) do
+      asked(h, {:call, g})
+      returns_reads(g, {:param, q})
+      call_arg_reads(caller: h, callee: g, arg_pos: n, origin: s)
       q = to_string(n)
-      made(h, k, s)
-      func_text(g, called)
+      made(h, s)
     end
 
     # A helper mapping read-derived input to a selected result still transforms the read,
     # even without copying its bytes. For example, two callers mapping queued to running
     # can lose a state transition. `maps_param` includes control-selected returns;
     # `returns_reads` tracks data alone.
-    rule made(h, "call", called) do
-      asked(h, "call", called)
+    rule made(h, {:call, g}) do
+      asked(h, {:call, g})
       maps_param(g, q)
-      call_arg_reads(caller: h, callee: g, arg_pos: n, kind: k, source: s)
+      call_arg_reads(caller: h, callee: g, arg_pos: n, origin: s)
       q = to_string(n)
-      made(h, k, s)
-      func_text(g, called)
+      made(h, s)
     end
 
-    rule made(h, "param", p) do
-      asked(h, "param", p)
-      call_arg_reads(caller: c, callee: h, arg_pos: n, kind: k, source: s)
+    rule made(h, {:param, p}) do
+      asked(h, {:param, p})
+      call_arg_reads(caller: c, callee: h, arg_pos: n, origin: s)
       p = to_string(n)
-      made(c, k, s)
+      made(c, s)
     end
 
     relation stores(write: instr_id)
 
     rule stores(w) do
       write(w, h)
-      site_reads(site: w, func: h, kind: k, source: s)
-      made(h, k, s)
+      site_reads(site: w, func: h, origin: s)
+      made(h, s)
     end
   end
 
@@ -830,44 +814,40 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule returns_read(g, r) do
       pair(read: r)
       read_in(r, g)
-      returns_reads(g, "site", r)
+      returns_reads(g, {:site, r})
     end
 
     rule returns_read(g, r) do
       returns_read(k, r)
-      returns_reads(g, "call", called)
-      func_text(k, called)
+      returns_reads(g, {:call, k})
     end
 
     @doc "In the meeting function, the value (kind, src) is made of the read."
-    relation value(func: func_id, kind: symbol, source: symbol, read: instr_id)
+    relation value(func: func_id, origin: origin, read: instr_id)
 
-    rule value(func: f, kind: "site", source: r, read: r) do
+    rule value(func: f, origin: {:site, r}, read: r) do
       pair(func: f, read: r)
       read_in(r, f)
     end
 
-    rule value(func: f, kind: "call", source: called, read: r) do
+    rule value(func: f, origin: {:call, g}, read: r) do
       pair(func: f, read: r)
       call_edge(f, g)
       returns_read(g, r)
-      func_text(g, called)
     end
 
-    rule value(func: f, kind: "call", source: called, read: r) do
-      value(func: f, kind: kind, source: src, read: r)
-      call_arg_reads(caller: f, callee: g, arg_pos: n, kind: kind, source: src)
-      returns_reads(g, "param", n_text)
+    rule value(func: f, origin: {:call, g}, read: r) do
+      value(func: f, origin: src, read: r)
+      call_arg_reads(caller: f, callee: g, arg_pos: n, origin: src)
+      returns_reads(g, {:param, n_text})
       n_text = to_string(n)
-      func_text(g, called)
     end
 
-    rule value(func: f, kind: "call", source: called, read: r) do
-      value(func: f, kind: kind, source: src, read: r)
-      call_arg_reads(caller: f, callee: g, arg_pos: n, kind: kind, source: src)
+    rule value(func: f, origin: {:call, g}, read: r) do
+      value(func: f, origin: src, read: r)
+      call_arg_reads(caller: f, callee: g, arg_pos: n, origin: src)
       maps_param(g, n_text)
       n_text = to_string(n)
-      func_text(g, called)
     end
 
     @doc """
@@ -877,35 +857,32 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     relation map_needed(func: func_id)
 
     rule map_needed(g) do
-      value(func: f, kind: kind, source: src)
-      call_arg_reads(caller: f, callee: g, kind: kind, source: src)
+      value(func: f, origin: src)
+      call_arg_reads(caller: f, callee: g, origin: src)
     end
 
     rule map_needed(g) do
       pair(write: w)
       write_in(w, h)
-      site_reads(site: w, func: h, kind: "call", source: called)
-      function_of_text(called, g)
+      site_reads(site: w, func: h, origin: {:call, g})
     end
 
     rule map_needed(g2) do
       map_needed(g)
-      returns_depends(g, "call", called)
-      function_of_text(called, g2)
+      returns_depends(g, {:call, g2})
     end
 
     relation maps_param(func: func_id, pos: symbol), demand: map_needed(func)
 
     rule maps_param(g, q) do
-      returns_depends(g, "param", q)
+      returns_depends(g, {:param, q})
     end
 
     rule maps_param(g, q) do
-      returns_depends(g, "call", called)
-      call_arg_depends(caller: g, callee: g2, arg_pos: n, kind: "param", source: q)
+      returns_depends(g, {:call, g2})
+      call_arg_depends(caller: g, callee: g2, arg_pos: n, origin: {:param, q})
       maps_param(g2, n_text)
       n_text = to_string(n)
-      func_text(g2, called)
     end
 
     @doc """
@@ -915,13 +892,13 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     relation path_param(meet: func_id, read: instr_id, func: func_id, pos: symbol)
 
     rule path_param(meet: f, read: r, func: g, pos: to_string(n)) do
-      value(func: f, kind: kind, source: src, read: r)
-      call_arg_reads(caller: f, callee: g, arg_pos: n, kind: kind, source: src)
+      value(func: f, origin: src, read: r)
+      call_arg_reads(caller: f, callee: g, arg_pos: n, origin: src)
     end
 
     rule path_param(meet: f, read: r, func: h, pos: to_string(n)) do
       path_param(meet: f, read: r, func: g, pos: p)
-      call_arg_reads(caller: g, callee: h, arg_pos: n, kind: "param", source: p)
+      call_arg_reads(caller: g, callee: h, arg_pos: n, origin: {:param, p})
     end
 
     @doc """
@@ -933,8 +910,8 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule carries(f, r, w) do
       pair(f, r, w)
       write_in(w, f)
-      site_reads(site: w, func: f, kind: kind, source: src)
-      value(func: f, kind: kind, source: src, read: r)
+      site_reads(site: w, func: f, origin: src)
+      value(func: f, origin: src, read: r)
     end
 
     # Read-derived parameters reaching the write, including forwarding helpers and loop
@@ -942,30 +919,28 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     rule carries(f, r, w) do
       pair(f, r, w)
       write_in(w, h)
-      site_reads(site: w, func: h, kind: "param", source: p)
+      site_reads(site: w, func: h, origin: {:param, p})
       path_param(meet: f, read: r, func: h, pos: p)
     end
 
     rule carries(f, r, w) do
       pair(f, r, w)
       write_in(w, h)
-      site_reads(site: w, func: h, kind: "call", source: called)
-      call_arg_reads(caller: h, callee: g, arg_pos: n, kind: "param", source: p)
+      site_reads(site: w, func: h, origin: {:call, g})
+      call_arg_reads(caller: h, callee: g, arg_pos: n, origin: {:param, p})
       path_param(meet: f, read: r, func: h, pos: p)
-      returns_reads(g, "param", n_text)
+      returns_reads(g, {:param, n_text})
       n_text = to_string(n)
-      func_text(g, called)
     end
 
     rule carries(f, r, w) do
       pair(f, r, w)
       write_in(w, h)
-      site_reads(site: w, func: h, kind: "call", source: called)
-      call_arg_reads(caller: h, callee: g, arg_pos: n, kind: "param", source: p)
+      site_reads(site: w, func: h, origin: {:call, g})
+      call_arg_reads(caller: h, callee: g, arg_pos: n, origin: {:param, p})
       path_param(meet: f, read: r, func: h, pos: p)
       maps_param(g, n_text)
       n_text = to_string(n)
-      func_text(g, called)
     end
 
     @doc "Where the pairs meet, a value made of their read."
@@ -973,27 +948,27 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
     rule answers(f, r) do
       pair(func: f, read: r)
-      value(func: f, kind: kind, source: src, read: r)
-      returns_reads(f, kind, src)
+      value(func: f, origin: src, read: r)
+      returns_reads(f, src)
     end
 
     @doc """
     A pair's write stores a fresh call result or other-store read, computed at the
     meeting function, in a helper, or forwarded down to the write.
     """
-    relation fresh(kind: symbol, source: symbol)
+    relation fresh(origin: origin)
 
-    relation fresh_param(meet: func_id, func: func_id, pos: symbol, kind: symbol, source: symbol)
+    relation fresh_param(meet: func_id, func: func_id, pos: symbol, origin: origin)
 
-    rule fresh_param(meet: f, func: g, pos: to_string(n), kind: kind, source: src) do
+    rule fresh_param(meet: f, func: g, pos: to_string(n), origin: src) do
       pair(func: f)
-      call_arg_reads(caller: f, callee: g, arg_pos: n, kind: kind, source: src)
-      fresh(kind, src)
+      call_arg_reads(caller: f, callee: g, arg_pos: n, origin: src)
+      fresh(src)
     end
 
-    rule fresh_param(meet: f, func: h, pos: to_string(n), kind: kind, source: src) do
-      fresh_param(meet: f, func: g, pos: p, kind: kind, source: src)
-      call_arg_reads(caller: g, callee: h, arg_pos: n, kind: "param", source: p)
+    rule fresh_param(meet: f, func: h, pos: to_string(n), origin: src) do
+      fresh_param(meet: f, func: g, pos: p, origin: src)
+      call_arg_reads(caller: g, callee: h, arg_pos: n, origin: {:param, p})
     end
 
     @doc """
@@ -1004,23 +979,22 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
                func: func_id,
                read: instr_id,
                write: instr_id,
-               kind: symbol,
-               source: symbol
+               origin: origin
              )
 
-    rule fresh_used(func: f, read: r, write: w, kind: kind, source: src) do
+    rule fresh_used(func: f, read: r, write: w, origin: src) do
       pair(f, r, w)
       write_in(w, h)
-      site_reads(site: w, func: h, kind: kind, source: src)
-      fresh(kind, src)
+      site_reads(site: w, func: h, origin: src)
+      fresh(src)
     end
 
-    rule fresh_used(func: f, read: r, write: w, kind: kind, source: src) do
+    rule fresh_used(func: f, read: r, write: w, origin: src) do
       pair(f, r, w)
       write_in(w, h)
       h != f
-      site_reads(site: w, func: h, kind: "param", source: p)
-      fresh_param(meet: f, func: h, pos: p, kind: kind, source: src)
+      site_reads(site: w, func: h, origin: {:param, p})
+      fresh_param(meet: f, func: h, pos: p, origin: src)
     end
 
     relation fills(func: func_id, read: instr_id, write: instr_id)

@@ -165,14 +165,8 @@ defmodule Argus.Rules.Layer2 do
   A call argument dependent on the source through data or control flow. Unlike `call_arg_derived`, includes control dependence and call-result sources. Function-level.
 
   """
-  relation call_arg_depends(
-             caller: func_id,
-             callee: func_id,
-             arg_pos: number,
-             kind: symbol,
-             source: symbol
-           ),
-           mode: :mutable
+  relation call_arg_depends(caller: func_id, callee: func_id, arg_pos: number, origin: origin),
+    mode: :mutable
 
   input call_arg_depends
 
@@ -198,14 +192,8 @@ defmodule Argus.Rules.Layer2 do
   The data-only subset of `call_arg_depends`, for calls but not closures. Function-level.
 
   """
-  relation call_arg_reads(
-             caller: func_id,
-             callee: func_id,
-             arg_pos: number,
-             kind: symbol,
-             source: symbol
-           ),
-           mode: :mutable
+  relation call_arg_reads(caller: func_id, callee: func_id, arg_pos: number, origin: origin),
+    mode: :mutable
 
   input call_arg_reads
 
@@ -253,9 +241,7 @@ defmodule Argus.Rules.Layer2 do
   A call controlled by a test on the source. Closure construction counts as a call. Function-level.
 
   """
-  relation call_decided(caller: func_id, callee: func_id, kind: symbol, source: symbol),
-    mode: :mutable
-
+  relation call_decided(caller: func_id, callee: func_id, origin: origin), mode: :mutable
   input call_decided
 
   @doc """
@@ -663,7 +649,7 @@ defmodule Argus.Rules.Layer2 do
   A send or external runtime effect controlled by a test on the source. Includes process, port, file, network, and node effects classified by `Argus.EffectModel`; excludes logging. Project calls use `call_decided`. Function-level.
 
   """
-  relation effect_decided(func: func_id, kind: symbol, source: symbol), mode: :mutable
+  relation effect_decided(func: func_id, origin: origin), mode: :mutable
   input effect_decided
 
   @doc """
@@ -829,15 +815,8 @@ defmodule Argus.Rules.Layer2 do
   A comparison between tuple element `pos` of one source and data derived from another. Comparisons with untracked values have no row. Function-level.
 
   """
-  relation field_compared(
-             func: func_id,
-             kind: symbol,
-             source: symbol,
-             pos: number,
-             other_kind: symbol,
-             other_source: symbol
-           ),
-           mode: :mutable
+  relation field_compared(func: func_id, origin: origin, pos: number, other: origin),
+    mode: :mutable
 
   input field_compared
 
@@ -845,7 +824,7 @@ defmodule Argus.Rules.Layer2 do
   A test on tuple element `pos` of the source, or data derived from that element. Shape-only tests do not count. Key comparisons use the key position; `:ets.lookup_element/3` results use position 1. Function-level.
 
   """
-  relation field_decides(func: func_id, kind: symbol, source: symbol, pos: number), mode: :mutable
+  relation field_decides(func: func_id, origin: origin, pos: number), mode: :mutable
   input field_decides
 
   @doc """
@@ -1392,7 +1371,7 @@ defmodule Argus.Rules.Layer2 do
   A return value dependent on the source, such as a parameter or call result.
 
   """
-  relation returns_depends(func: func_id, kind: symbol, source: symbol), mode: :mutable
+  relation returns_depends(func: func_id, origin: origin), mode: :mutable
   input returns_depends
 
   @doc """
@@ -1406,7 +1385,7 @@ defmodule Argus.Rules.Layer2 do
   The data-only subset of `returns_depends`: the return contains data from the source. Returning a status selected by a test on the source does not qualify.
 
   """
-  relation returns_reads(func: func_id, kind: symbol, source: symbol), mode: :mutable
+  relation returns_reads(func: func_id, origin: origin), mode: :mutable
   input returns_reads
 
   @doc """
@@ -1714,14 +1693,8 @@ defmodule Argus.Rules.Layer2 do
   A sink argument's data sources (`Argus.Extractors.Dependence`). Follows data through runtime calls beyond the propagators recognized by `sink_arg_derived`, such as `Macro.underscore/1` before atom creation.
 
   """
-  relation sink_reads(
-             site: instr_id,
-             func: func_id,
-             arg_pos: number,
-             kind: symbol,
-             source: symbol
-           ),
-           mode: :mutable
+  relation sink_reads(site: instr_id, func: func_id, arg_pos: number, origin: origin),
+    mode: :mutable
 
   input sink_reads
 
@@ -1729,16 +1702,14 @@ defmodule Argus.Rules.Layer2 do
   An operation controlled by a test on the source or receiving data derived from it. A site source is another shared-state operation's result, such as the check in a check-then-act sequence.
 
   """
-  relation site_depends(site: instr_id, func: func_id, kind: symbol, source: symbol),
-    mode: :mutable
-
+  relation site_depends(site: instr_id, func: func_id, origin: origin), mode: :mutable
   input site_depends
 
   @doc """
   The data-only subset of `site_depends`: operation arguments contain data from the source. Running an operation because of a test on the source does not qualify.
 
   """
-  relation site_reads(site: instr_id, func: func_id, kind: symbol, source: symbol), mode: :mutable
+  relation site_reads(site: instr_id, func: func_id, origin: origin), mode: :mutable
   input site_reads
 
   @doc """

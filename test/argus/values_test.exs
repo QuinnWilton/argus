@@ -307,6 +307,22 @@ defmodule Argus.ValuesTest do
   # The relation with a column of the `runs` type, and the column.
   @started [process_start: :runs]
 
+  # The dependence relations: each holds what a value or a decision
+  # depends on in its `origin` column, and one a second in `other`.
+  @depending [
+    :site_depends,
+    :call_decided,
+    :call_arg_depends,
+    :returns_depends,
+    :returns_reads,
+    :site_reads,
+    :sink_reads,
+    :call_arg_reads,
+    :field_decides,
+    :field_compared,
+    :effect_decided
+  ]
+
   @sourced [
     :call_arg_var,
     :return_var,
@@ -405,7 +421,8 @@ defmodule Argus.ValuesTest do
                @sourced ++
                  @placed ++
                  Keyword.keys(@ended) ++
-                 Keyword.keys(@named) ++ Keyword.keys(@through) ++ Keyword.keys(@started)
+                 Keyword.keys(@named) ++
+                 Keyword.keys(@through) ++ Keyword.keys(@started) ++ @depending
              )
 
     assert all_valued |> Map.drop(Map.keys(valued)) |> Map.keys() |> Enum.sort() ==
@@ -439,6 +456,12 @@ defmodule Argus.ValuesTest do
         is_map_key(Map.new(@started), relation) ->
           assert held == [{@started[relation], {:value, :runs}}]
 
+        relation == :field_compared ->
+          assert held == [origin: {:value, :origin}, other: {:value, :origin}]
+
+        relation in @depending ->
+          assert held == [origin: {:value, :origin}]
+
         true ->
           assert held == [source: {:value, :source}]
           assert MapSet.member?(processes, relation)
@@ -450,7 +473,8 @@ defmodule Argus.ValuesTest do
         name not in (@sourced ++
                        @placed ++
                        Keyword.keys(@ended) ++
-                       Keyword.keys(@named) ++ Keyword.keys(@through) ++ Keyword.keys(@started)) do
+                       Keyword.keys(@named) ++
+                       Keyword.keys(@through) ++ Keyword.keys(@started) ++ @depending) do
       assert for({_, {:value, _}, _doc} = field <- fields, do: field) == [], inspect(name)
     end
 

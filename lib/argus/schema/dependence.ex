@@ -15,9 +15,8 @@ defmodule Argus.Schema.Dependence do
           {:site, :instr_id,
            "a shared-state operation: a name lookup, claim or release, an ETS or dirty Mnesia op"},
           {:func, :func_id, "the function containing it"},
-          {:kind, :symbol, "param | call | site"},
-          {:source, :symbol,
-           "the parameter's position, the callee's function ID, or the shared-state operation's instruction ID"}
+          {:origin, {:value, :origin},
+           "the parameter, the call (by its callee) or the shared-state operation it depends on"}
         ],
         doc: """
         An operation controlled by a test on the source or receiving data derived from \
@@ -31,8 +30,7 @@ defmodule Argus.Schema.Dependence do
         fields: [
           {:caller, :func_id, "the calling function"},
           {:callee, :func_id, "the callee, or a closure the caller builds"},
-          {:kind, :symbol, "param | call | site"},
-          {:source, :symbol, "as site_depends"}
+          {:origin, {:value, :origin}, "as site_depends"}
         ],
         doc: """
         A call controlled by a test on the source. Closure construction counts as a \
@@ -47,8 +45,7 @@ defmodule Argus.Schema.Dependence do
           {:callee, :func_id, "the callee, or a closure the caller builds"},
           {:arg_pos, :number,
            "0-based argument position, or the closure's environment parameter"},
-          {:kind, :symbol, "param | call | site"},
-          {:source, :symbol, "as site_depends"}
+          {:origin, {:value, :origin}, "as site_depends"}
         ],
         doc: """
         A call argument dependent on the source through data or control flow. Unlike \
@@ -61,8 +58,7 @@ defmodule Argus.Schema.Dependence do
         layer: 2,
         fields: [
           {:func, :func_id, "the function"},
-          {:kind, :symbol, "param | call | site"},
-          {:source, :symbol, "as site_depends"}
+          {:origin, {:value, :origin}, "as site_depends"}
         ],
         doc: """
         A return value dependent on the source, such as a parameter or call result.
@@ -73,8 +69,7 @@ defmodule Argus.Schema.Dependence do
         layer: 2,
         fields: [
           {:func, :func_id, "the function"},
-          {:kind, :symbol, "param | call | site"},
-          {:source, :symbol, "as site_depends"}
+          {:origin, {:value, :origin}, "as site_depends"}
         ],
         doc: """
         The data-only subset of `returns_depends`: the return contains data from the \
@@ -87,8 +82,7 @@ defmodule Argus.Schema.Dependence do
         fields: [
           {:site, :instr_id, "a shared-state operation, as site_depends"},
           {:func, :func_id, "the function containing it"},
-          {:kind, :symbol, "param | call | site"},
-          {:source, :symbol, "as site_depends"}
+          {:origin, {:value, :origin}, "as site_depends"}
         ],
         doc: """
         The data-only subset of `site_depends`: operation arguments contain data from \
@@ -103,8 +97,7 @@ defmodule Argus.Schema.Dependence do
           {:site, :instr_id, "a sink call: atom creation, deserialization or code execution"},
           {:func, :func_id, "the function containing it"},
           {:arg_pos, :number, "0-based argument position"},
-          {:kind, :symbol, "param | call | site"},
-          {:source, :symbol, "as site_depends"}
+          {:origin, {:value, :origin}, "as site_depends"}
         ],
         doc: """
         A sink argument's data sources (`Argus.Extractors.Dependence`). Follows data \
@@ -119,8 +112,7 @@ defmodule Argus.Schema.Dependence do
           {:caller, :func_id, "the calling function"},
           {:callee, :func_id, "the callee"},
           {:arg_pos, :number, "0-based argument position"},
-          {:kind, :symbol, "param | call | site"},
-          {:source, :symbol, "as site_depends"}
+          {:origin, {:value, :origin}, "as site_depends"}
         ],
         doc: """
         The data-only subset of `call_arg_depends`, for calls but not closures. \
@@ -132,8 +124,7 @@ defmodule Argus.Schema.Dependence do
         layer: 2,
         fields: [
           {:func, :func_id, "the function"},
-          {:kind, :symbol, "param | call | site"},
-          {:source, :symbol, "as site_depends"},
+          {:origin, {:value, :origin}, "as site_depends"},
           {:pos, :number,
            "the tuple element tested, from 0: an ETS row's key is 0, a Mnesia record's 1"}
         ],
@@ -148,11 +139,9 @@ defmodule Argus.Schema.Dependence do
         layer: 2,
         fields: [
           {:func, :func_id, "the function"},
-          {:kind, :symbol, "param | call | site"},
-          {:source, :symbol, "as site_depends"},
+          {:origin, {:value, :origin}, "as site_depends"},
           {:pos, :number, "the tuple element tested, as field_decides"},
-          {:other_kind, :symbol, "param | call | site"},
-          {:other_source, :symbol, "as site_depends"}
+          {:other, {:value, :origin}, "what it is compared with, as site_depends"}
         ],
         doc: """
         A comparison between tuple element `pos` of one source and data derived from \
@@ -164,8 +153,7 @@ defmodule Argus.Schema.Dependence do
         layer: 2,
         fields: [
           {:func, :func_id, "the function"},
-          {:kind, :symbol, "param | call | site"},
-          {:source, :symbol, "as site_depends"}
+          {:origin, {:value, :origin}, "as site_depends"}
         ],
         doc: """
         A send or external runtime effect controlled by a test on the source. Includes \

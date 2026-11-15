@@ -14,8 +14,11 @@ nowhere() | somewhere()`), which `supervisor_site` holds and an analysis's
 output holds where its row may have no instruction to point at; a finding
 builder is handed the value and matches its constructor
 (`Argus.Findings.Anchor`). The third is in nearly every relation: a function,
-`mfa(mod, name, arity)` ("A function" below). The machinery below is what
-they travel on.
+`mfa(mod, name, arity)` ("A function" below). The dependence relations
+(`Argus.Schema.Dependence`) hold what a value or a decision depends on as an
+`origin` (`param(pos) | call(callee) | site(site)`), which
+`Argus.Extractors.Dependence` hands as the tuple it already computed. The
+machinery below is what they travel on.
 
 ## A type, and a column of it
 

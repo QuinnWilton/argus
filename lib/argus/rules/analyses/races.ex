@@ -183,50 +183,46 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule act_result_read(a) do
     name_act(act: a)
-    site_depends(kind: "site", source: a)
+    site_depends(origin: {:site, a})
   end
 
   rule act_result_read(a) do
     name_act(act: a)
-    call_decided(kind: "site", source: a)
+    call_decided(origin: {:site, a})
   end
 
   rule act_result_read(a) do
     name_act(act: a)
-    call_arg_depends(kind: "site", source: a)
+    call_arg_depends(origin: {:site, a})
   end
 
   relation act_returned_by(act: instr_id, func: func_id)
 
   rule act_returned_by(a, g) do
     name_act(act: a)
-    returns_depends(g, "site", a)
+    returns_depends(g, {:site, a})
   end
 
   rule act_returned_by(a, h) do
     act_returned_by(a, g)
-    returns_depends(h, "call", called)
-    func_text(g, called)
+    returns_depends(h, {:call, g})
   end
 
   relation result_used(func: func_id)
 
   rule result_used(g) do
     act_returned_by(func: g)
-    func_text(g, called)
-    site_depends(kind: "call", source: called)
+    site_depends(origin: {:call, g})
   end
 
   rule result_used(g) do
     act_returned_by(func: g)
-    func_text(g, called)
-    call_decided(kind: "call", source: called)
+    call_decided(origin: {:call, g})
   end
 
   rule result_used(g) do
     act_returned_by(func: g)
-    func_text(g, called)
-    call_arg_depends(kind: "call", source: called)
+    call_arg_depends(origin: {:call, g})
   end
 
   @doc """
@@ -1361,26 +1357,26 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule counts_in(w, h) do
     rival_write(write: w, func: h)
-    rival_value(write: w, func: h, kind: k, source: s)
-    rival_made.made(h, k, s)
+    rival_value(write: w, func: h, origin: s)
+    rival_made.made(h, s)
   end
 
   @doc """
   Translate a rival's stored value into the function naming its key, through the same
   lifted caller chain used for the key.
   """
-  relation rival_value(write: instr_id, func: func_id, kind: symbol, source: symbol)
+  relation rival_value(write: instr_id, func: func_id, origin: origin)
 
-  rule rival_value(write: w, func: g, kind: k, source: s) do
+  rule rival_value(write: w, func: g, origin: s) do
     table_write(write: w, func: g)
     value_write(w)
-    site_reads(site: w, func: g, kind: k, source: s)
+    site_reads(site: w, func: g, origin: s)
   end
 
-  rule rival_value(write: w, func: h, kind: k, source: s) do
-    rival_value(write: w, func: g, kind: "param", source: p)
+  rule rival_value(write: w, func: h, origin: s) do
+    rival_value(write: w, func: g, origin: {:param, p})
     param_write(write: w, func: g)
-    call_arg_reads(caller: h, callee: g, arg_pos: n, kind: k, source: s)
+    call_arg_reads(caller: h, callee: g, arg_pos: n, origin: s)
     p = to_string(n)
   end
 
@@ -1395,8 +1391,8 @@ defmodule Argus.Rules.Analyses.Races do
     value_write(w)
   end
 
-  rule rival_made.asked(h, k, s) do
-    rival_value(write: w, func: h, kind: k, source: s)
+  rule rival_made.asked(h, s) do
+    rival_value(write: w, func: h, origin: s)
     rival_write(write: w, func: h)
   end
 
@@ -1414,18 +1410,18 @@ defmodule Argus.Rules.Analyses.Races do
   A refill obtains its value from a call or another store, such as Mnesia or a
   registry. Other values are local to the writer.
   """
-  relation fill_source(kind: symbol, source: symbol)
+  relation fill_source(origin: origin)
 
-  rule fill_source("call", g), do: site_reads(kind: "call", source: g)
-  rule fill_source("call", g), do: call_arg_reads(kind: "call", source: g)
+  rule fill_source({:call, g}), do: site_reads(origin: {:call, g})
+  rule fill_source({:call, g}), do: call_arg_reads(origin: {:call, g})
 
-  rule fill_source("site", r) do
-    site_reads(kind: "site", source: r)
+  rule fill_source({:site, r}) do
+    site_reads(origin: {:site, r})
     not ets_operation(id: r)
   end
 
-  rule fill_source("site", r) do
-    call_arg_reads(kind: "site", source: r)
+  rule fill_source({:site, r}) do
+    call_arg_reads(origin: {:site, r})
     not ets_operation(id: r)
   end
 
@@ -1521,9 +1517,8 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule mints(g) do
     function_def(func: g)
-    returns_depends(g, "call", called)
+    returns_depends(g, {:call, g2})
     mints(g2)
-    func_text(g2, called)
   end
 
   @doc """
@@ -1534,10 +1529,9 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule mint_handed_out(w) do
     rows.act(site: w, func: h)
-    site_reads(site: w, func: h, kind: "call", source: called)
+    site_reads(site: w, func: h, origin: {:call, g})
     mints(g)
-    func_text(g, called)
-    returns_depends(h, "call", called)
+    returns_depends(h, {:call, g})
     result_leaves(h)
   end
 
@@ -1550,26 +1544,22 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule result_leaves(h) do
     rows.act(func: h)
-    func_text(h, called)
-    site_depends(kind: "call", source: called)
+    site_depends(origin: {:call, h})
   end
 
   rule result_leaves(h) do
     rows.act(func: h)
-    func_text(h, called)
-    call_decided(kind: "call", source: called)
+    call_decided(origin: {:call, h})
   end
 
   rule result_leaves(h) do
     rows.act(func: h)
-    func_text(h, called)
-    call_arg_depends(kind: "call", source: called)
+    call_arg_depends(origin: {:call, h})
   end
 
   rule result_leaves(h) do
     rows.act(func: h)
-    func_text(h, called)
-    returns_depends(kind: "call", source: called)
+    returns_depends(origin: {:call, h})
   end
 
   @doc """
@@ -1580,23 +1570,21 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule decision_returned(f, f, c) do
     reads_then_writes(func: f, read: c)
-    rows.carries(f: f, kind: kind, source: src, c: c)
-    returns_depends(f, kind, src)
+    rows.carries(f: f, origin: src, c: c)
+    returns_depends(f, src)
   end
 
   rule decision_returned(f, g, c) do
     decision_returned(f, h, c)
-    func_text(h, called)
-    rows.carries(f: g, kind: "call", source: called, c: c)
-    returns_depends(g, "call", called)
+    rows.carries(f: g, origin: {:call, h}, c: c)
+    returns_depends(g, {:call, h})
   end
 
   relation decision_escapes(meet: func_id, check: instr_id)
 
   rule decision_escapes(f, c) do
     decision_returned(f, g, c)
-    func_text(g, called)
-    call_decided(kind: "call", source: called)
+    call_decided(origin: {:call, g})
   end
 
   rule decision_escapes(f, c) do
@@ -1627,8 +1615,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule pair_path(f, c, g) do
     reads_then_writes(func: f, read: c)
-    rows.carried_through(f, c, through)
-    function_of_text(through, g)
+    rows.carried_through(f, c, g)
   end
 
   @doc """
@@ -1640,16 +1627,16 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule tests_row_fields(f, r) do
     pair_path(f, r, g)
-    rows.carries(f: g, kind: kind, source: src, c: r)
-    field_decides(func: g, kind: kind, source: src, pos: pos)
+    rows.carries(f: g, origin: src, c: r)
+    field_decides(func: g, origin: src, pos: pos)
     pos >= 1
   end
 
   rule tests_row_fields(f, r) do
     pair_path(f, r, g)
-    rows.carries(f: g, kind: kind, source: src, c: r)
-    call_arg_depends(caller: g, callee: h, arg_pos: n, kind: kind, source: src)
-    field_decides(func: h, kind: "param", source: q, pos: pos)
+    rows.carries(f: g, origin: src, c: r)
+    call_arg_depends(caller: g, callee: h, arg_pos: n, origin: src)
+    field_decides(func: h, origin: {:param, q}, pos: pos)
     q = to_string(n)
     pos >= 1
   end
@@ -1663,35 +1650,35 @@ defmodule Argus.Rules.Analyses.Races do
   rule guards_row(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
     pair_path(f, r, g)
-    rows.carries(f: g, kind: kind, source: src, c: r)
-    field_compared(func: g, kind: kind, source: src, pos: pos, other_kind: ok, other_source: os)
+    rows.carries(f: g, origin: src, c: r)
+    field_compared(func: g, origin: src, pos: pos, other: os)
     pos >= 1
     rows.act(site: w, func: g)
-    site_reads(site: w, func: g, kind: ok, source: os)
+    site_reads(site: w, func: g, origin: os)
   end
 
   rule guards_row(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
     pair_path(f, r, g)
-    rows.carries(f: g, kind: kind, source: src, c: r)
-    field_compared(func: g, kind: kind, source: src, pos: pos, other_kind: ok, other_source: os)
+    rows.carries(f: g, origin: src, c: r)
+    field_compared(func: g, origin: src, pos: pos, other: os)
     pos >= 1
     rows.act(site: w, func: h)
-    site_reads(site: w, func: h, kind: "param", source: q)
-    call_arg_reads(caller: g, callee: h, arg_pos: n, kind: ok, source: os)
+    site_reads(site: w, func: h, origin: {:param, q})
+    call_arg_reads(caller: g, callee: h, arg_pos: n, origin: os)
     q = to_string(n)
   end
 
   rule guards_row(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
     pair_path(f, r, g)
-    rows.carries(f: g, kind: kind, source: src, c: r)
-    call_arg_depends(caller: g, callee: h, arg_pos: n, kind: kind, source: src)
-    field_compared(func: h, kind: "param", source: q, pos: pos, other_kind: ok, other_source: os)
+    rows.carries(f: g, origin: src, c: r)
+    call_arg_depends(caller: g, callee: h, arg_pos: n, origin: src)
+    field_compared(func: h, origin: {:param, q}, pos: pos, other: os)
     q = to_string(n)
     pos >= 1
     rows.act(site: w, func: h)
-    site_reads(site: w, func: h, kind: ok, source: os)
+    site_reads(site: w, func: h, origin: os)
   end
 
   @doc """
@@ -1703,15 +1690,15 @@ defmodule Argus.Rules.Analyses.Races do
   rule decides_more(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
     pair_path(f, r, g)
-    rows.carries(f: g, kind: kind, source: src, c: r)
-    effect_decided(g, kind, src)
+    rows.carries(f: g, origin: src, c: r)
+    effect_decided(g, src)
   end
 
   rule decides_more(f, r, w) do
     reads_then_writes(func: f, read: r, write: w, table: table)
     pair_path(f, r, g)
-    rows.carries(f: g, kind: kind, source: src, c: r)
-    site_depends(site: s, func: g, kind: kind, source: src)
+    rows.carries(f: g, origin: src, c: r)
+    site_depends(site: s, func: g, origin: src)
     s != w
     other_state_write(s, table)
   end
@@ -1747,8 +1734,8 @@ defmodule Argus.Rules.Analyses.Races do
   rule decision_hands(meet: f, read: r, write: w, helper: h) do
     reads_then_writes(func: f, read: r, write: w)
     pair_path(f, r, g)
-    rows.carries(f: g, kind: kind, source: src, c: r)
-    call_arg_reads(caller: g, callee: h, kind: kind, source: src)
+    rows.carries(f: g, origin: src, c: r)
+    call_arg_reads(caller: g, callee: h, origin: src)
   end
 
   # What the helper runs in its caller's process.
@@ -1822,9 +1809,9 @@ defmodule Argus.Rules.Analyses.Races do
   # path or one call down (DecisionSends, clientlib/check_then_act.dl).
   instance row_sends = DecisionSends
 
-  rule row_sends.carried(meet: f, func: g, kind: kind, source: src, read: r) do
+  rule row_sends.carried(meet: f, func: g, origin: src, read: r) do
     pair_path(f, r, g)
-    rows.carries(f: g, kind: kind, source: src, c: r)
+    rows.carries(f: g, origin: src, c: r)
   end
 
   @doc """
@@ -1851,18 +1838,17 @@ defmodule Argus.Rules.Analyses.Races do
   relation fills_from_source(func: func_id, read: instr_id, write: instr_id)
 
   rule fills_from_source(f, r, w) do
-    ets_carried.fresh_used(func: f, read: r, write: w, kind: kind, source: src)
-    changing_source(kind, src)
+    ets_carried.fresh_used(func: f, read: r, write: w, origin: src)
+    changing_source(src)
   end
 
-  relation changing_source(kind: symbol, source: symbol)
+  relation changing_source(origin: origin)
 
-  rule changing_source("site", s), do: fill_source("site", s)
+  rule changing_source({:site, s}), do: fill_source({:site, s})
 
-  rule changing_source("call", called) do
-    fill_source("call", called)
+  rule changing_source({:call, g}) do
+    fill_source({:call, g})
     reads_state(g)
-    func_text(g, called)
   end
 
   @doc """
@@ -1872,27 +1858,24 @@ defmodule Argus.Rules.Analyses.Races do
   relation reads_state(func: func_id)
 
   rule reads_state(g) do
-    fill_source("call", called)
+    fill_source({:call, g})
     unknown_call(callee: g)
-    func_text(g, called)
   end
 
   rule reads_state(g) do
-    fill_source("call", called)
+    fill_source({:call, g})
     protocol_dispatch(id: id)
     remote_call(id: id, mod: m, func: n, arity: a)
     g = {:mfa, m, n, a}
-    func_text(g, called)
   end
 
   rule reads_state(g) do
-    fill_source("call", called)
+    fill_source({:call, g})
     impure_call(id: id, category: category, mode: "read")
     category != "time"
     category != "random"
     remote_call(id: id, mod: m, func: n, arity: a)
     g = {:mfa, m, n, a}
-    func_text(g, called)
   end
 
   rule reads_state(g), do: state_reader(g)
@@ -2872,17 +2855,17 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule hands_out(r) do
     ets_operation(id: r, operation: "lookup")
-    returns_depends(kind: "site", source: r)
+    returns_depends(origin: {:site, r})
   end
 
   rule hands_out(r) do
     ets_operation(id: r, operation: "lookup")
-    site_reads(kind: "site", source: r)
+    site_reads(origin: {:site, r})
   end
 
   rule hands_out(r) do
     ets_operation(id: r, operation: "lookup")
-    call_arg_reads(kind: "site", source: r)
+    call_arg_reads(origin: {:site, r})
   end
 
   rule hands_out(r) do
@@ -2930,91 +2913,85 @@ defmodule Argus.Rules.Analyses.Races do
   The key must derive from the published table or an unknown external parameter/call
   result. Keys known to come from unrelated sources cannot hold its published values.
   """
-  relation key_needed(func: func_id, kind: symbol, source: symbol)
+  relation key_needed(func: func_id, origin: origin)
 
-  rule key_needed(g, "param", p) do
+  rule key_needed(g, {:param, p}) do
     gap_reader(reader: r, reader_func: g)
     ets_key(r, "param", p)
   end
 
-  rule key_needed(g, k, s) do
+  rule key_needed(g, s) do
     gap_reader(reader: r, reader_func: g)
     ets_key(id: r, source: ks)
     ks != "param"
-    site_reads(site: r, func: g, kind: k, source: s)
+    site_reads(site: r, func: g, origin: s)
   end
 
-  rule key_needed(c, k, s) do
-    key_needed(g, "param", p)
-    call_arg_reads(caller: c, callee: g, arg_pos: n, kind: k, source: s)
+  rule key_needed(c, s) do
+    key_needed(g, {:param, p})
+    call_arg_reads(caller: c, callee: g, arg_pos: n, origin: s)
     p = to_string(n)
   end
 
-  rule key_needed(h, k, s) do
-    key_needed(kind: "call", source: called)
-    returns_depends(h, k, s)
-    func_text(h, called)
+  rule key_needed(h, s) do
+    key_needed(origin: {:call, h})
+    returns_depends(h, s)
   end
 
-  relation from_table(func: func_id, kind: symbol, source: symbol, tk: symbol, t: symbol),
-    demand: key_needed(func, kind, source)
+  relation from_table(func: func_id, origin: origin, tk: symbol, t: symbol),
+    demand: key_needed(func, origin)
 
-  rule from_table(func: g, kind: "site", source: ra, tk: tk, t: t) do
+  rule from_table(func: g, origin: {:site, ra}, tk: tk, t: t) do
     ets_operation(id: ra, func: g, kind: "read")
     ets_table(ra, tk, t)
   end
 
-  rule from_table(func: g, kind: "call", source: called, tk: tk, t: t) do
-    returns_depends(h, k, s)
-    from_table(func: h, kind: k, source: s, tk: tk, t: t)
-    func_text(h, called)
+  rule from_table(func: g, origin: {:call, h}, tk: tk, t: t) do
+    returns_depends(h, s)
+    from_table(func: h, origin: s, tk: tk, t: t)
   end
 
-  rule from_table(func: g, kind: "param", source: p, tk: tk, t: t) do
-    call_arg_reads(caller: c, callee: g, arg_pos: n, kind: k, source: s)
+  rule from_table(func: g, origin: {:param, p}, tk: tk, t: t) do
+    call_arg_reads(caller: c, callee: g, arg_pos: n, origin: s)
     p = to_string(n)
-    from_table(func: c, kind: k, source: s, tk: tk, t: t)
+    from_table(func: c, origin: s, tk: tk, t: t)
   end
 
   @doc "Sources whose origin the program does not show."
-  relation open_source(func: func_id, kind: symbol, source: symbol)
+  relation open_source(func: func_id, origin: origin)
 
-  rule open_source(g, "param", p) do
-    key_needed(g, "param", p)
+  rule open_source(g, {:param, p}) do
+    key_needed(g, {:param, p})
     api_export(g)
   end
 
-  rule open_source(g, "param", p) do
-    key_needed(g, "param", p)
+  rule open_source(g, {:param, p}) do
+    key_needed(g, {:param, p})
     fun_ref(callee: g)
   end
 
-  rule open_source(g, "call", called) do
-    key_needed(g, "call", called)
+  rule open_source(g, {:call, called}) do
+    key_needed(g, {:call, called})
     not returns_tracked(called)
   end
 
-  rule open_source(g, k, s) do
-    key_needed(g, "param", p)
-    call_arg_reads(caller: c, callee: g, arg_pos: n, kind: k, source: s)
+  rule open_source(g, s) do
+    key_needed(g, {:param, p})
+    call_arg_reads(caller: c, callee: g, arg_pos: n, origin: s)
     p = to_string(n)
-    open_source(c, k, s)
+    open_source(c, s)
   end
 
-  rule open_source(g, "call", called) do
-    key_needed(g, "call", called)
-    returns_depends(h, k, s)
-    open_source(h, k, s)
-    func_text(h, called)
+  rule open_source(g, {:call, h}) do
+    key_needed(g, {:call, h})
+    returns_depends(h, s)
+    open_source(h, s)
   end
 
-  @doc "A function returns_depends has a row of, as a call source spells it."
-  relation returns_tracked(called: symbol)
+  @doc "A function returns_depends has a row of."
+  relation returns_tracked(called: func_id)
 
-  rule returns_tracked(called) do
-    returns_depends(func: h)
-    func_text(h, called)
-  end
+  rule returns_tracked(h), do: returns_depends(func: h)
 
   @doc """
   An unknown-origin key may be the published value when it reads a different table. If
@@ -3026,13 +3003,13 @@ defmodule Argus.Rules.Analyses.Races do
   rule key_may_come_from(r, tk, t) do
     gap_reader(reader: r, reader_func: g, published_kind: tk, published: t)
     ets_key(r, "param", p)
-    from_table(func: g, kind: "param", source: p, tk: tk, t: t)
+    from_table(func: g, origin: {:param, p}, tk: tk, t: t)
   end
 
   rule key_may_come_from(r, tk, t) do
     gap_reader(reader: r, reader_func: g, published_kind: tk, published: t)
     ets_key(r, "param", p)
-    open_source(g, "param", p)
+    open_source(g, {:param, p})
     not ets_table(r, tk, t)
   end
 
@@ -3040,16 +3017,16 @@ defmodule Argus.Rules.Analyses.Races do
     gap_reader(reader: r, reader_func: g, published_kind: tk, published: t)
     ets_key(id: r, source: ks)
     ks != "param"
-    site_reads(site: r, func: g, kind: k, source: s)
-    from_table(func: g, kind: k, source: s, tk: tk, t: t)
+    site_reads(site: r, func: g, origin: s)
+    from_table(func: g, origin: s, tk: tk, t: t)
   end
 
   rule key_may_come_from(r, tk, t) do
     gap_reader(reader: r, reader_func: g, published_kind: tk, published: t)
     ets_key(id: r, source: ks)
     ks != "param"
-    site_reads(site: r, func: g, kind: k, source: s)
-    open_source(g, k, s)
+    site_reads(site: r, func: g, origin: s)
+    open_source(g, s)
     not ets_table(r, tk, t)
   end
 
@@ -3847,23 +3824,21 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule record_decision_returned(f, f, c) do
     reads_then_writes_record(func: f, read: c)
-    records.carries(f: f, kind: kind, source: src, c: c)
-    returns_depends(f, kind, src)
+    records.carries(f: f, origin: src, c: c)
+    returns_depends(f, src)
   end
 
   rule record_decision_returned(f, g, c) do
     record_decision_returned(f, h, c)
-    func_text(h, called)
-    records.carries(f: g, kind: "call", source: called, c: c)
-    returns_depends(g, "call", called)
+    records.carries(f: g, origin: {:call, h}, c: c)
+    returns_depends(g, {:call, h})
   end
 
   relation record_decision_escapes(meet: func_id, check: instr_id)
 
   rule record_decision_escapes(f, c) do
     record_decision_returned(f, g, c)
-    func_text(g, called)
-    call_decided(kind: "call", source: called)
+    call_decided(origin: {:call, g})
   end
 
   rule record_decision_escapes(f, c) do
@@ -3879,16 +3854,15 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule record_path(f, c, g) do
     reads_then_writes_record(func: f, read: c)
-    records.carried_through(f, c, through)
-    function_of_text(through, g)
+    records.carried_through(f, c, g)
   end
 
   # The ETS rule's decision_sends, for records (DecisionSends).
   instance record_sends = DecisionSends
 
-  rule record_sends.carried(meet: f, func: g, kind: kind, source: src, read: r) do
+  rule record_sends.carried(meet: f, func: g, origin: src, read: r) do
     record_path(f, r, g)
-    records.carries(f: g, kind: kind, source: src, c: r)
+    records.carries(f: g, origin: src, c: r)
   end
 
   relation record_decision_sends(meet: func_id, read: instr_id), inline: true
@@ -3904,22 +3878,22 @@ defmodule Argus.Rules.Analyses.Races do
   rule guards_record(f, r, w) do
     reads_then_writes_record(func: f, read: r, write: w)
     record_path(f, r, g)
-    records.carries(f: g, kind: kind, source: src, c: r)
-    field_compared(func: g, kind: kind, source: src, pos: pos, other_kind: ok, other_source: os)
+    records.carries(f: g, origin: src, c: r)
+    field_compared(func: g, origin: src, pos: pos, other: os)
     pos >= 2
     records.act(site: w, func: g)
-    site_reads(site: w, func: g, kind: ok, source: os)
+    site_reads(site: w, func: g, origin: os)
   end
 
   rule guards_record(f, r, w) do
     reads_then_writes_record(func: f, read: r, write: w)
     record_path(f, r, g)
-    records.carries(f: g, kind: kind, source: src, c: r)
-    field_compared(func: g, kind: kind, source: src, pos: pos, other_kind: ok, other_source: os)
+    records.carries(f: g, origin: src, c: r)
+    field_compared(func: g, origin: src, pos: pos, other: os)
     pos >= 2
     records.act(site: w, func: h)
-    site_reads(site: w, func: h, kind: "param", source: q)
-    call_arg_reads(caller: g, callee: h, arg_pos: n, kind: ok, source: os)
+    site_reads(site: w, func: h, origin: {:param, q})
+    call_arg_reads(caller: g, callee: h, arg_pos: n, origin: os)
     q = to_string(n)
   end
 
@@ -3956,14 +3930,14 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule decides_more_here(f, r, w) do
     racing_record_pair(f, r, w)
-    records.carries(f: f, kind: kind, source: src, c: r)
-    effect_decided(f, kind, src)
+    records.carries(f: f, origin: src, c: r)
+    effect_decided(f, src)
   end
 
   rule decides_more_here(f, r, w) do
     racing_record_pair(f, r, w)
-    records.carries(f: f, kind: kind, source: src, c: r)
-    site_depends(site: s, func: f, kind: kind, source: src)
+    records.carries(f: f, origin: src, c: r)
+    site_depends(site: s, func: f, origin: src)
     s != w
     shared_write(s)
     not other_branch(s, w)
@@ -4061,17 +4035,17 @@ defmodule Argus.Rules.Analyses.Races do
   rule tests_record_fields(f, r) do
     racing_record_pair(func: f, read: r)
     record_path(f, r, g)
-    records.carries(f: g, kind: kind, source: src, c: r)
-    field_decides(func: g, kind: kind, source: src, pos: pos)
+    records.carries(f: g, origin: src, c: r)
+    field_decides(func: g, origin: src, pos: pos)
     pos >= 2
   end
 
   rule tests_record_fields(f, r) do
     racing_record_pair(func: f, read: r)
     record_path(f, r, g)
-    records.carries(f: g, kind: kind, source: src, c: r)
-    call_arg_depends(caller: g, callee: h, arg_pos: n, kind: kind, source: src)
-    field_decides(func: h, kind: "param", source: q, pos: pos)
+    records.carries(f: g, origin: src, c: r)
+    call_arg_depends(caller: g, callee: h, arg_pos: n, origin: src)
+    field_decides(func: h, origin: {:param, q}, pos: pos)
     q = to_string(n)
     pos >= 2
   end

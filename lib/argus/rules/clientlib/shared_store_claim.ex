@@ -187,10 +187,9 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
 
   rule shared_absence_value(func: f, kind: "call", source: site, read: r, value: v) do
     shared_absence_return(g, r, v)
-    shared_claim.carries(f: f, kind: "call", source: called, c: r)
+    shared_claim.carries(f: f, origin: {:call, g}, c: r)
     call_site(id: site, caller: f, callee_mod: m, callee_func: n, arity: a)
     g = {:mfa, m, n, a}
-    func_text(g, called)
   end
 
   relation shared_absence_return(func: func_id, read: instr_id, value: symbol)
@@ -529,8 +528,8 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
 
   rule shared_claim_verdict(f, f, r) do
     shared_claim.meets(f: f, c: r)
-    shared_claim.carries(f: f, kind: kind, source: src, c: r)
-    returns_depends(f, kind, src)
+    shared_claim.carries(f: f, origin: src, c: r)
+    returns_depends(f, src)
     not shared_claim_values.answers(f, r)
   end
 
@@ -541,15 +540,14 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     shared_absent_mark(func: f, read: r, anchor: anchor)
     shared_absence_value(func: f, kind: kind, source: src, read: r, value: ":ok")
     shared_store_gate(site: anchor, func: f, kind: kind, source: src, value: ":ok")
-    shared_claim.carries(f: f, kind: dependency_kind, source: dependency_source, c: r)
-    returns_depends(f, dependency_kind, dependency_source)
+    shared_claim.carries(f: f, origin: dependency_source, c: r)
+    returns_depends(f, dependency_source)
   end
 
   rule shared_claim_verdict(f, g, r) do
     shared_claim_verdict(f, h, r)
-    func_text(h, called)
-    returns_depends(g, "call", called)
-    shared_claim.carries(f: g, kind: "call", source: called, c: r)
+    returns_depends(g, {:call, h})
+    shared_claim.carries(f: g, origin: {:call, h}, c: r)
   end
 
   rule shared_claim_verdict(f, g, r) do
@@ -567,8 +565,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
 
   rule shared_claim_escapes(f, r) do
     shared_claim_verdict(f, g, r)
-    func_text(g, called)
-    call_decided(kind: "call", source: called)
+    call_decided(origin: {:call, g})
   end
 
   rule runs.seed(f), do: shared_claim.meets(f: f)

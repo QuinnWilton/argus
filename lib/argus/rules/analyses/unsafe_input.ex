@@ -130,13 +130,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule other_source(id) do
     config_candidate(id: id)
-    sink_reads(site: id, arg_pos: 0, kind: kind)
-    kind != "param"
+    sink_reads(site: id, arg_pos: 0, origin: origin)
+    origin != {:param, _}
   end
 
   rule other_source(id) do
     config_candidate(id: id)
-    sink_reads(site: id, func: f, arg_pos: 0, kind: "param", source: p)
+    sink_reads(site: id, func: f, arg_pos: 0, origin: {:param, p})
     not sink_param_followed(id, f, p)
   end
 
@@ -152,13 +152,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule other_source(id) do
     config_chain(g, k, id)
-    call_arg_reads(callee: g, arg_pos: k, kind: kind)
-    kind != "param"
+    call_arg_reads(callee: g, arg_pos: k, origin: origin)
+    origin != {:param, _}
   end
 
   rule other_source(id) do
     config_chain(g, k, id)
-    call_arg_reads(caller: c, callee: g, arg_pos: k, kind: "param", source: q)
+    call_arg_reads(caller: c, callee: g, arg_pos: k, origin: {:param, q})
     not call_param_followed(caller: c, callee: g, pos: k, param: q)
   end
 
@@ -395,7 +395,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule constant_input(id) do
     decoded_input(id, func, pos)
-    sink_reads(site: id, func: func, arg_pos: pos, kind: "param")
+    sink_reads(site: id, func: func, arg_pos: pos, origin: {:param, _})
     not varying_input(id)
   end
 
@@ -410,13 +410,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule varying_input(id) do
     decoded_input(id, func, pos)
-    sink_reads(site: id, func: func, arg_pos: pos, kind: kind)
-    kind != "param"
+    sink_reads(site: id, func: func, arg_pos: pos, origin: origin)
+    origin != {:param, _}
   end
 
   rule varying_input(id) do
     decoded_input(id, func, pos)
-    sink_reads(site: id, func: func, arg_pos: pos, kind: "param", source: p)
+    sink_reads(site: id, func: func, arg_pos: pos, origin: {:param, p})
     not literal_fed(func, p)
   end
 
@@ -433,7 +433,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule literal_fed_candidate(f, p) do
     decoded_input(id, f, pos)
-    sink_reads(site: id, func: f, arg_pos: pos, kind: "param", source: p)
+    sink_reads(site: id, func: f, arg_pos: pos, origin: {:param, p})
   end
 
   rule literal_fed_candidate(f, p), do: etf_outside_param(func: f, param: p)
@@ -1209,17 +1209,16 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule atom_input.seed(func, p, id) do
     sink(id: id, func: func, kind: "atom", safety: "")
-    sink_reads(site: id, func: func, arg_pos: 0, kind: "param", source: p)
+    sink_reads(site: id, func: func, arg_pos: 0, origin: {:param, p})
   end
 
   # Made of what a local helper returns of its own parameter.
   rule atom_input.seed(func, p, id) do
     sink(id: id, func: func, kind: "atom", safety: "")
-    sink_reads(site: id, func: func, arg_pos: 0, kind: "call", source: called)
-    returns_reads(g, "param", q)
-    call_arg_reads(caller: func, callee: g, arg_pos: n, kind: "param", source: p)
+    sink_reads(site: id, func: func, arg_pos: 0, origin: {:call, g})
+    returns_reads(g, {:param, q})
+    call_arg_reads(caller: func, callee: g, arg_pos: n, origin: {:param, p})
     q = to_string(n)
-    func_text(g, called)
   end
 
   rule atom_input.reaches(f, p, t) do
@@ -1318,16 +1317,15 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule code_input.seed(func, p, id) do
     sink(id: id, func: func, kind: "code")
-    sink_reads(site: id, func: func, arg_pos: 0, kind: "param", source: p)
+    sink_reads(site: id, func: func, arg_pos: 0, origin: {:param, p})
   end
 
   rule code_input.seed(func, p, id) do
     sink(id: id, func: func, kind: "code")
-    sink_reads(site: id, func: func, arg_pos: 0, kind: "call", source: called)
-    returns_reads(g, "param", q)
-    call_arg_reads(caller: func, callee: g, arg_pos: n, kind: "param", source: p)
+    sink_reads(site: id, func: func, arg_pos: 0, origin: {:call, g})
+    returns_reads(g, {:param, q})
+    call_arg_reads(caller: func, callee: g, arg_pos: n, origin: {:param, p})
     q = to_string(n)
-    func_text(g, called)
   end
 
   rule code_input.reaches(f, p, t) do
@@ -1556,7 +1554,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule inflate_input.seed(func, p, id) do
     sink(id: id, func: func, kind: "decompression", safety: "")
     sink_data_arg(id, func, arg)
-    sink_reads(site: id, func: func, arg_pos: arg, kind: "param", source: p)
+    sink_reads(site: id, func: func, arg_pos: arg, origin: {:param, p})
   end
 
   rule caller_input(id) do
@@ -1650,18 +1648,17 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule command_input.seed(func, p, id) do
     sink(id: id, func: func, kind: "command", safety: "")
     command_arg(id, arg)
-    sink_reads(site: id, func: func, arg_pos: arg, kind: "param", source: p)
+    sink_reads(site: id, func: func, arg_pos: arg, origin: {:param, p})
   end
 
   # Made of what a helper returns of its own parameter.
   rule command_input.seed(func, p, id) do
     sink(id: id, func: func, kind: "command", safety: "")
     command_arg(id, arg)
-    sink_reads(site: id, func: func, arg_pos: arg, kind: "call", source: called)
-    returns_reads(g, "param", q)
-    call_arg_reads(caller: func, callee: g, arg_pos: n, kind: "param", source: p)
+    sink_reads(site: id, func: func, arg_pos: arg, origin: {:call, g})
+    returns_reads(g, {:param, q})
+    call_arg_reads(caller: func, callee: g, arg_pos: n, origin: {:param, p})
     q = to_string(n)
-    func_text(g, called)
   end
 
   rule command_input.reaches(f, p, t) do

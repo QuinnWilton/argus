@@ -56,6 +56,13 @@ defmodule Argus.Rules.Types do
          | self()
          | remote(site: instr_id)
 
+  # What a value or a decision inside one function depends on: a parameter of the
+  # function, by its position from 0 (in digits, as a `source` spells one); the
+  # result of a call it makes, by the callee; or the result of a shared-state
+  # operation in it (a name lookup, an ETS or Mnesia read), by the operation's
+  # instruction.
+  type origin :: param(pos: symbol) | call(callee: func_id) | site(site: instr_id)
+
   # The instruction a row points at; or none, where nothing of the kind is there to
   # point at (a path's first edge that is no instruction of its function, a
   # finding with only its function or its module to go by); or one that is there

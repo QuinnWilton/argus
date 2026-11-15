@@ -80,6 +80,21 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :origin,
+        doc: """
+        What a value or a decision inside one function depends on: a parameter of the
+        function, by its position from 0 (in digits, as a `source` spells one); the
+        result of a call it makes, by the callee; or the result of a shared-state
+        operation in it (a name lookup, an ETS or Mnesia read), by the operation's
+        instruction.
+        """,
+        constructors: [
+          %{name: :param, fields: [pos: :symbol]},
+          %{name: :call, fields: [callee: {:value, :func_id}]},
+          %{name: :site, fields: [site: :instr_id]}
+        ]
+      },
+      %{
         name: :where,
         doc: """
         The instruction a row points at; or none, where nothing of the kind is there to

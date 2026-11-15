@@ -83,7 +83,7 @@ defmodule Argus.Rules.Clientlib.Reach do
     rule reaches(f, p, t), do: seed(f, p, t)
 
     rule reaches(f, p, t) do
-      call_arg_reads(caller: f, callee: g, arg_pos: k, kind: "param", source: p)
+      call_arg_reads(caller: f, callee: g, arg_pos: k, origin: {:param, p})
       reaches(g, k_text, t)
       k_text = to_string(k)
     end
