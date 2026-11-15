@@ -181,6 +181,25 @@ defmodule Argus.Test.Fixtures.Kinds.RequestReach do
     end
   end
 
+  defmodule FrameAtoms do
+    @moduledoc "Reported: a WebSocket frame's text names an atom."
+    @behaviour WebSock
+
+    def handle_in({text, _opts}, state), do: {:ok, {String.to_atom(text), state}}
+  end
+
+  defmodule FrameExistingAtoms do
+    @moduledoc "Quiet: the same frame, no new atom."
+    @behaviour WebSock
+
+    def handle_in({text, _opts}, state), do: {:ok, {String.to_existing_atom(text), state}}
+  end
+
+  defmodule NotAWebSock do
+    @moduledoc "The same clause in a module that is no WebSock handler: no entry reaches it."
+    def handle_in({text, _opts}, state), do: {:ok, {String.to_atom(text), state}}
+  end
+
   defmodule Evaluates do
     @moduledoc "Reported: an exported function evaluates source no request reaches."
     def run, do: Code.eval_string(Settings.source())
