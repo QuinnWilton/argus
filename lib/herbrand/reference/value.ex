@@ -324,6 +324,9 @@ defmodule Herbrand.Reference.Value do
 
   def float(value, :f32) when is_float(value) do
     case <<value::float-32>> do
+      # A value nearer zero than the least `f32` rounds to a zero, which
+      # is the one zero whatever side it came from.
+      <<rounded::float-32>> when rounded == 0 -> 0.0
       <<rounded::float-32>> -> rounded
       # Past the greatest `f32`, the bits are an infinity's, which is no
       # Elixir float.

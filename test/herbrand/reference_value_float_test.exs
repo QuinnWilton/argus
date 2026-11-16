@@ -150,6 +150,10 @@ defmodule Herbrand.Reference.ValueFloatTest do
     end
 
     assert Value.float(-0.0, :f64) === 0.0
+    # A value that rounds to an `f32` zero from below is the one zero too.
+    assert Value.float(-1.0e-60, :f32) === 0.0
+    assert Value.arith(:mul, :f32, -1.0e-30, 1.0e-30) === 0.0
+    assert Value.arith(:mul, :f32, 1.0e-30, 1.0e-30) === 0.0
     assert Value.least([2.0, :nan, :neg_infinity]) == :neg_infinity
     assert Value.greatest([2.0, :nan, :infinity]) == :nan
     assert Value.compare_all([1, :nan], [1, :infinity]) == :gt
