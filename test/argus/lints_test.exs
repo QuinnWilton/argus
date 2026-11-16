@@ -391,14 +391,15 @@ defmodule Argus.LintsTest do
           %{module: module, name: name, entry: entry, linked: Link.trace!(entry)}
         end
 
-      # Stage 0 as it would be with `call_tag`'s output forgotten.
+      # The arguments stage as it would be with `sync_call_site`'s output
+      # forgotten: `sync_call` still reads it there, so the stage derives it.
       forgetful =
         Enum.map(programs, fn
-          %{entry: Argus.Rules.Stage0, linked: linked} = program ->
+          %{entry: Argus.Rules.Arguments, linked: linked} = program ->
             statements =
               Enum.reject(
                 linked.program.statements,
-                &match?(%Herbrand.IR.Output{relation: "call_tag"}, &1)
+                &match?(%Herbrand.IR.Output{relation: "sync_call_site"}, &1)
               )
 
             %{program | linked: Link.Linked.new(%{linked.program | statements: statements})}
@@ -411,13 +412,17 @@ defmodule Argus.LintsTest do
       found = Closure.check(forgetful, Argus.Rules.stages(), schema)
 
       assert found != []
-      assert Enum.all?(found, &(&1.code == "A001" and &1.message =~ "reads `call_tag`"))
+
+      assert Enum.all?(
+               found,
+               &(&1.code == "A001" and &1.message =~ "reads `sync_call_site`")
+             )
 
       assert Enum.all?(
                found,
                &(&1.notes == [
-                   "the `stage0` program (Argus.Rules.Stage0) derives a relation of this name " <>
-                     "and does not write it to `call_tag.facts`"
+                   "the `arguments` program (Argus.Rules.Arguments) derives a relation of this name " <>
+                     "and does not write it to `sync_call_site.facts`"
                  ])
              )
     end

@@ -200,6 +200,72 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
 
   rule async_cast(f, t), do: async_cast_site(_, f, t)
 
+  # ── The request a call or a cast sends ─────────────────────────────
+
+  @doc """
+  A GenServer call or cast, by which it is: its request is argument 1.
+  """
+  relation server_request(id: instr_id, caller: func_id, kind: symbol)
+
+  rule server_request(id, caller, "call") do
+    remote_call(id: id, caller: caller, mod: gs, func: "call")
+    (gs = "GenServer") or (gs = ":gen_server")
+  end
+
+  rule server_request(id, caller, "cast") do
+    remote_call(id: id, caller: caller, mod: gs, func: "cast", arity: 2)
+    (gs = "GenServer") or (gs = ":gen_server")
+  end
+
+  @doc """
+  The request's leading atom and its shape (0 for a bare atom, N for an
+  N-tuple), each way a site's request is read.
+
+  The argument facts say what the request is where it is one term on
+  every path, wherever the function built it: the compiler builds a
+  request in `x0` and swaps it into place when the server is a later
+  parameter (`def fetch(key, server)`, a closure over the server), and
+  a read of the register the call takes it from sees the swap and no
+  tuple. Where the paths disagree there is no one term, and each
+  path's literal written straight into `x1` is read by its reaching
+  definition (def_use), so it is the write that feeds the call rather
+  than the one textually nearest it.
+  """
+  relation request_shape(id: instr_id, tag: symbol, arity: number)
+
+  rule request_shape(id, tag, n) do
+    server_request(id: id)
+    arg_term(id: id, pos: 1, kind: "tuple", value: term)
+    term_element(term: term, index: 0, kind: "atom", value: tag)
+    term_size(term, n)
+  end
+
+  rule request_shape(id, tag, 0) do
+    server_request(id: id)
+    arg_term(id: id, pos: 1, kind: "atom", value: tag)
+    match(":.*", tag)
+  end
+
+  rule request_shape(id, tag, n) do
+    server_request(id: id)
+    def_use(write_id, id)
+    tuple_literal(id: write_id, reg: "x1", tag: tag, size: n)
+  end
+
+  rule request_shape(id, tag, 0) do
+    server_request(id: id)
+    def_use(write_id, id)
+    literal_value(write_id, "x1", tag)
+    match(":.*", tag)
+  end
+
+  rule call_tag(id: id, caller: caller, kind: kind, tag: tag) do
+    server_request(id, caller, kind)
+    request_shape(id: id, tag: tag)
+  end
+
+  rule call_tag_arity(id, n), do: request_shape(id: id, arity: n)
+
   @doc """
   A gen_event call with the event manager it names: any atom its first
   argument holds, `dynamic` when it holds none.

@@ -58,6 +58,8 @@ defmodule Argus.Rules.Arguments do
   output node_operation, file: "node_operation.facts"
   output distributed_store_operation, file: "distributed_store_operation.facts"
   output call_imprecision, file: "call_imprecision.facts"
+  output call_tag, file: "call_tag.facts"
+  output call_tag_arity, file: "call_tag_arity.facts"
 
   # What each call hands its callee, by caller and callee.
   include Argus.Rules.Clientlib.CallArguments

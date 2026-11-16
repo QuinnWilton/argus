@@ -60,25 +60,6 @@ defmodule Argus.Rules.Staged.Stage0 do
   relation unconditional_call_edge(caller: func_id, callee: func_id), shared: true
 
   @doc """
-  The message tag a GenServer.call/cast site sends: the first element of
-  a tuple, or a bare atom. Derived in stage 0, once, over def_use —
-  reaching definitions, so it is the write that feeds the call rather
-  than the one textually nearest it — and staged as a small, stable
-  relation, so that the analyses attributing dynamic-target calls by tag
-  never read the positional value-flow relations themselves.
-  """
-  relation call_tag(id: instr_id, caller: func_id, kind: symbol, tag: symbol), shared: true
-
-  @doc """
-  The shape of the message a call_tag site sends: 0 for the bare atom,
-  N for an N-tuple whose first element is the tag. A handler clause that
-  takes messages by shape alone (callback_open) takes the request in one
-  shape only: `cmd when is_atom(cmd)` takes `:version`, not
-  `{:version, n}`.
-  """
-  relation call_tag_arity(id: instr_id, arity: number), shared: true
-
-  @doc """
   Which function each call a fun is handed to calls (fun_handed names
   the call by its instruction): the caller, the fun, and the callee
   (`mod:func/arity`: `Enum:each/2`, `:telemetry:attach/4`, a local

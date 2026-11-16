@@ -60,11 +60,20 @@ defmodule Argus.Kinds.AttributedByTagTest do
     assert inferred(rows, Fixture.ThroughClosure) == [{{:nowhere}, @store}]
   end
 
-  @tag skip:
-         "call_tag reads a request built in x1 alone: one built in x0 and swapped in has no tag"
   test "through a closure that builds the request from its own argument, the same",
        %{waits: rows} do
     assert inferred(rows, Fixture.ThroughElementClosure) == [{{:nowhere}, @store}]
+  end
+
+  test "through a helper that takes the key before the pid, as through one that takes it after",
+       %{waits: rows} do
+    assert [{{:at, site}, @store}] = inferred(rows, Fixture.ThroughHelperKeyFirst)
+    assert String.starts_with?(site, func(Fixture.ThroughHelperKeyFirst, :handle_call, 3) <> "#")
+  end
+
+  test "through a helper that asks one of two requests, by the one the store has a clause for",
+       %{waits: rows} do
+    assert [{{:at, _site}, @store}] = inferred(rows, Fixture.ThroughHelperOnTwoPaths)
   end
 
   test "through a task it awaits, the handler reaches the call", %{waits: rows} do

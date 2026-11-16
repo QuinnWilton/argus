@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A request built before its server is read by its tag.** `call_tag` read
+  a GenServer call's or cast's request only where the tuple was written
+  straight into the argument's register. Where the compiler builds it first
+  and swaps it into place (a closure over the server, a helper that takes
+  the key before the pid: `def fetch(key, server)`), the call had no tag,
+  and nothing that puts a call down to a server by its request saw it. The
+  tag is read off the argument facts too, which follow the swap. `call_tag`
+  and `call_tag_arity` are the arguments stage's now, not stage 0's: a
+  facts directory holds them after `derive_arguments/2`.
+
 - **A package's analysis runs and reports as argus's own do.** A module
   outside argus that implements `Argus.Analysis` with `rules/0` stands
   wherever a run names its analyses, alone or with rows for its inputs:

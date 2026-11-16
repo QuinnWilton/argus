@@ -97,55 +97,6 @@ defmodule Argus.Rules.Stage0 do
 
   output unconditional_call_edge, file: "unconditional_call_edge.facts"
 
-  # call_tag.
-  rule call_tag(id: id, caller: caller, kind: "call", tag: tag) do
-    remote_call(id: id, caller: caller, mod: gs, func: "call")
-    (gs = "GenServer") or (gs = ":gen_server")
-    def_use(write_id, id)
-    tuple_literal(id: write_id, reg: "x1", tag: tag)
-  end
-
-  rule call_tag(id: id, caller: caller, kind: "call", tag: tag) do
-    remote_call(id: id, caller: caller, mod: gs, func: "call")
-    (gs = "GenServer") or (gs = ":gen_server")
-    def_use(write_id, id)
-    literal_value(write_id, "x1", tag)
-    match(":.*", tag)
-  end
-
-  rule call_tag(id: id, caller: caller, kind: "cast", tag: tag) do
-    remote_call(id: id, caller: caller, mod: gs, func: "cast", arity: 2)
-    (gs = "GenServer") or (gs = ":gen_server")
-    def_use(write_id, id)
-    tuple_literal(id: write_id, reg: "x1", tag: tag)
-  end
-
-  rule call_tag(id: id, caller: caller, kind: "cast", tag: tag) do
-    remote_call(id: id, caller: caller, mod: gs, func: "cast", arity: 2)
-    (gs = "GenServer") or (gs = ":gen_server")
-    def_use(write_id, id)
-    literal_value(write_id, "x1", tag)
-    match(":.*", tag)
-  end
-
-  output call_tag, file: "call_tag.facts"
-
-  # call_tag_arity.
-  rule call_tag_arity(id, n) do
-    call_tag(id: id)
-    def_use(write_id, id)
-    tuple_literal(id: write_id, reg: "x1", size: n)
-  end
-
-  rule call_tag_arity(id, 0) do
-    call_tag(id: id)
-    def_use(write_id, id)
-    literal_value(write_id, "x1", tag)
-    match(":.*", tag)
-  end
-
-  output call_tag_arity, file: "call_tag_arity.facts"
-
   # fun_handed_to.
   rule fun_handed_to(f, g, callee) do
     fun_handed(id: id, caller: f, callee: g)

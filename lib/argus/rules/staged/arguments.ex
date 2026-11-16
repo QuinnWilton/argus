@@ -38,6 +38,28 @@ defmodule Argus.Rules.Staged.Arguments do
            ),
            shared: true
 
+  @doc """
+  The message tag a GenServer.call/cast site sends: the first element of
+  a tuple, or a bare atom. Read off the request argument, once, and
+  staged as a small, stable relation, so that the analyses attributing
+  dynamic-target calls by tag never read the argument facts or the
+  positional value-flow relations themselves. A site has a tag for each
+  request it may send: the one term it is on every path
+  (`arg_term`, through copies and the swap that puts a request built
+  first into place), and each literal a path writes straight into the
+  argument's register where the paths disagree.
+  """
+  relation call_tag(id: instr_id, caller: func_id, kind: symbol, tag: symbol), shared: true
+
+  @doc """
+  The shape of the message a call_tag site sends: 0 for the bare atom,
+  N for an N-tuple whose first element is the tag. A handler clause that
+  takes messages by shape alone (callback_open) takes the request in one
+  shape only: `cmd when is_atom(cmd)` takes `:version`, not
+  `{:version, n}`.
+  """
+  relation call_tag_arity(id: instr_id, arity: number), shared: true
+
   @doc "GenServer.cast target detected in code."
   relation async_cast(caller_func: func_id, callee_mod: module), shared: true
 

@@ -3,8 +3,9 @@ defmodule Argus.Test.Fixtures.Kinds.AttributedByTag do
   A synchronous call to a pid the code does not name, whose request
   only one server in the program has a clause for: the call is put down
   to that server by its tag. The servers below reach such a call from
-  `handle_call/3` through a helper, through a closure, and through a
-  task they await; one makes it in `init/1`.
+  `handle_call/3` through a helper (which takes the pid first, or last,
+  or asks one of two requests), through a closure, and through a task
+  they await; one makes it in `init/1`.
   """
 
   defmodule Store do
@@ -66,6 +67,46 @@ defmodule Argus.Test.Fixtures.Kinds.AttributedByTag do
     @impl true
     def handle_call({:read_all, keys}, _from, store) do
       {:reply, Enum.map(keys, fn key -> GenServer.call(store, {:fetch_row, key}) end), store}
+    end
+  end
+
+  defmodule ThroughHelperKeyFirst do
+    @moduledoc """
+    `handle_call/3` calls a helper that takes the key before the pid: the
+    compiler builds the request first and swaps it into its place.
+    """
+    use GenServer
+
+    def start_link(store), do: GenServer.start_link(__MODULE__, store)
+
+    @impl true
+    def init(store), do: {:ok, store}
+
+    @impl true
+    def handle_call({:read, key}, _from, store), do: {:reply, read(key, store), store}
+
+    defp read(key, store), do: GenServer.call(store, {:fetch_row, key})
+  end
+
+  defmodule ThroughHelperOnTwoPaths do
+    @moduledoc """
+    `handle_call/3` calls a helper that asks the pid one of two requests:
+    no one term is its request, and the store has a clause for one.
+    """
+    use GenServer
+
+    def start_link(store), do: GenServer.start_link(__MODULE__, store)
+
+    @impl true
+    def init(store), do: {:ok, store}
+
+    @impl true
+    def handle_call({:read, key, whole?}, _from, store),
+      do: {:reply, read(store, key, whole?), store}
+
+    defp read(store, key, whole?) do
+      request = if whole?, do: {:fetch_all, key}, else: {:fetch_row, key}
+      GenServer.call(store, request)
     end
   end
 
