@@ -41,6 +41,36 @@ defmodule Argus.Extractors.ReplyTest do
     end
   end
 
+  describe "callback_return_opaque" do
+    alias Argus.Test.Fixtures.Kinds.HandsOffOrAnswers, as: H
+
+    defp opaque(mod) do
+      for [id, func, callback] <- Map.get(extract(mod), :callback_return_opaque, []) do
+        assert String.starts_with?(id, func <> "#")
+        {func, callback}
+      end
+      |> Enum.uniq()
+    end
+
+    test "a fun's answer and a term read from the state are returns of no known tag" do
+      assert opaque(H.TailCallsHandedFun) == [
+               {inspect(H.TailCallsHandedFun) <> ":handle_call/3", "handle_call"}
+             ]
+
+      assert opaque(H.TailReadsField) == [
+               {inspect(H.TailReadsField) <> ":handle_call/3", "handle_call"}
+             ]
+    end
+
+    test "a tuple built with a literal tag is not, and neither is a tail call" do
+      # Every return of each is a literal `{:noreply, _}`, `{:ok, _}` or
+      # `{:reply, _, _}`, or is left to a tail call.
+      for mod <- [H.DefersAll, H.TailCallsModule, H.TailCallsHandedModule, R.StopsNormally] do
+        assert opaque(mod) == []
+      end
+    end
+  end
+
   describe "callback_timeout" do
     test "integer timeouts are recorded in every position; :hibernate and {:continue, _} are not" do
       facts = extract(R.TimesOut)

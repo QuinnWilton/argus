@@ -16,6 +16,9 @@ defmodule Argus.Extractors.Reply do
   ## Emitted facts
 
   - `callback_return(id, func, callback, tag)` — a literal return tag
+  - `callback_return_opaque(id, func, callback)` — a return whose value
+    the callback did not build with a literal tag: a parameter, a term
+    read from the state, a fun's answer
   - `callback_stop_reason(id, func, reason)` — a literal atom or
     `{:shutdown, term}` reason in a `{:stop, reason, ...}` return
   - `callback_timeout(id, func, callback, timeout_ms)` — an integer timeout in
@@ -35,7 +38,7 @@ defmodule Argus.Extractors.Reply do
 
   import Argus.Extractor.Helpers, only: [cfg: 3]
   import Argus.Extractor.Facts, only: [add_fact: 3, is_int64: 1]
-  import Argus.Extractor.Shapes, only: [return_shapes: 1]
+  import Argus.Extractor.Shapes, only: [opaque_returns: 1, return_shapes: 1]
 
   # Callbacks whose return shape is a contract worth recording. Bounded on
   # purpose: return tags are only meaningful where a behaviour ascribes
@@ -53,6 +56,7 @@ defmodule Argus.Extractors.Reply do
     do: [
       :callback_drops_from,
       :callback_return,
+      :callback_return_opaque,
       :callback_stop_reason,
       :callback_timeout
     ]
@@ -70,6 +74,7 @@ defmodule Argus.Extractors.Reply do
 
           acc
           |> emit_returns(func_id, callback, shapes)
+          |> emit_opaque_returns(func_id, callback, instrs)
           |> emit_dropped_from(func_id, callback, instrs, cfg(module_data, name, arity), shapes)
 
         :error ->
@@ -90,6 +95,14 @@ defmodule Argus.Extractors.Reply do
 
       _other, acc ->
         acc
+    end)
+  end
+
+  # A return no `callback_return` row can speak for: what comes back is
+  # not a tuple the callback built with a literal tag.
+  defp emit_opaque_returns(facts, func_id, callback, instrs) do
+    Enum.reduce(opaque_returns(instrs), facts, fn idx, acc ->
+      add_fact(acc, :callback_return_opaque, [InstrId.mint(func_id, idx), func_id, callback])
     end)
   end
 

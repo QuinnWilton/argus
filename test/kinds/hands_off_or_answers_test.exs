@@ -30,13 +30,10 @@ defmodule Argus.Kinds.HandsOffOrAnswersTest do
     assert_reports(found, Fixture.TailCallsHandedModule, {:handle_call, 3}, @kind)
   end
 
-  @tag skip: "no fact says a return is a fun's answer: a call_fun is never a tail call"
   test "one clause returning what a function it is handed answers may", %{found: found} do
     assert_reports(found, Fixture.TailCallsHandedFun, {:handle_call, 3}, @kind)
   end
 
-  @tag skip:
-         "no fact says a return's shape is not known: only a literal tuple or a tail call is seen"
   test "one clause returning a term read from the state may", %{found: found} do
     assert_reports(found, Fixture.TailReadsField, {:handle_call, 3}, @kind)
   end

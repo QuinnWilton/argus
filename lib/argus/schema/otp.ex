@@ -41,7 +41,24 @@ defmodule Argus.Schema.Otp do
         doc: """
         A literal OTP callback return tag built into `{x,0}` immediately before return. \
         Tail calls have no row because the callee supplies the shape. Absence means \
-        unknown.
+        unknown: `callback_return_opaque` says where a return is.
+        """
+      },
+      %{
+        name: :callback_return_opaque,
+        layer: 2,
+        fields: [
+          {:id, :instr_id, "instruction ID of the return"},
+          {:func, :func_id, "the callback function"},
+          {:callback, :symbol, "callback name: 'handle_call' | 'init' | ..."}
+        ],
+        doc: """
+        A return of an OTP callback that may hand back a value the callback did not \
+        build with a literal tag: a parameter, a term read out of one, the result of a \
+        call that is no tail call (a fun applied, a call inside a `try`), or a tuple \
+        whose first element is computed. No `callback_return` row says what such a \
+        return answers, so a rule that needs every return's tag reads this as "any". \
+        A tail call has no row here either: `tail_call` says where one is.
         """
       },
       %{

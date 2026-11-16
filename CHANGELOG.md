@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A hand-off server that may answer in the handler is a bottleneck
+  again.** A server five modules wait on is not reported where every return
+  of its `handle_call/3` defers the reply. A reply was seen only as a
+  literal tuple or a tail call, so a clause returning what a fun it is
+  handed answers (`fun.(from, state)`) or a term read from the state
+  counted as deferring, and the fan-in finding was wrongly withheld. A new
+  fact, `callback_return_opaque(id, func, callback)`, says where a callback
+  returns a value it did not build with a literal tag, and such a return
+  may be an answer.
+
 - **A request built before its server is read by its tag.** `call_tag` read
   a GenServer call's or cast's request only where the tuple was written
   straight into the argument's register. Where the compiler builds it first

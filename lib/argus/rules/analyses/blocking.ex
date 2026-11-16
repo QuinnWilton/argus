@@ -1122,7 +1122,9 @@ defmodule Argus.Rules.Analyses.Blocking do
   in another process, answering with GenServer.reply/2 later (argus's
   Builder), keeps its mailbox moving while the work runs. Every return of
   the handler must defer: a reply built in the handler, or a return left
-  to a tail call (whose shape is unknown), may be the slow path. Deferring
+  to a tail call (whose shape is unknown), or a value the handler did not
+  build (a fun's answer, a term read from the state:
+  callback_return_opaque), may be the slow path. Deferring
   to a continuation or a message of its own does the work on the server's
   own stack, and still counts.
   """
@@ -1142,6 +1144,11 @@ defmodule Argus.Rules.Analyses.Blocking do
     handle_call_function(func: h)
     callback_return(func: h, callback: "handle_call", tag: tag)
     tag != ":noreply"
+  end
+
+  rule may_answer_in_handler(h) do
+    handle_call_function(func: h)
+    callback_return_opaque(func: h, callback: "handle_call")
   end
 
   rule may_answer_in_handler(h) do

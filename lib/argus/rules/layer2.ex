@@ -293,13 +293,20 @@ defmodule Argus.Rules.Layer2 do
   input callback_ref_head
 
   @doc """
-  A literal OTP callback return tag built into `{x,0}` immediately before return. Tail calls have no row because the callee supplies the shape. Absence means unknown.
+  A literal OTP callback return tag built into `{x,0}` immediately before return. Tail calls have no row because the callee supplies the shape. Absence means unknown: `callback_return_opaque` says where a return is.
 
   """
   relation callback_return(id: instr_id, func: func_id, callback: symbol, tag: symbol),
     mode: :mutable
 
   input callback_return
+
+  @doc """
+  A return of an OTP callback that may hand back a value the callback did not build with a literal tag: a parameter, a term read out of one, the result of a call that is no tail call (a fun applied, a call inside a `try`), or a tuple whose first element is computed. No `callback_return` row says what such a return answers, so a rule that needs every return's tag reads this as "any". A tail call has no row here either: `tail_call` says where one is.
+
+  """
+  relation callback_return_opaque(id: instr_id, func: func_id, callback: symbol), mode: :mutable
+  input callback_return_opaque
 
   @doc """
   A literal reason in an OTP callback's `{:stop, reason, ...}` return: an atom or `{:shutdown, term}` literal. Computed reasons have no row; absence means unknown.

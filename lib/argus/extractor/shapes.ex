@@ -60,6 +60,41 @@ defmodule Argus.Extractor.Shapes do
     (returned ++ legacy) |> Enum.uniq() |> Enum.sort()
   end
 
+  @doc """
+  The index of each `return` that may return a value the function did
+  not build as a tuple with a literal atom first, nor load as a
+  literal: a parameter, a term read out of one, the result of a call
+  that is no tail call (a fun's, a call inside a `try`), or a tuple
+  whose first element is computed. One writer of that kind among those
+  that reach the return's `x0` is enough. In instruction order.
+
+  A tail call has no `return`, so none is here: its callee supplies the
+  value.
+  """
+  @spec opaque_returns([tuple() | atom()]) :: [non_neg_integer()]
+  def opaque_returns(instrs) do
+    for {:return, idx} <- Enum.with_index(instrs),
+        Enum.any?(Resolve.writers(instrs, idx, {:x, 0}), &opaque?(&1, instrs)),
+        do: idx
+  end
+
+  defp opaque?({:param, _k}, _instrs), do: true
+
+  defp opaque?(writer, instrs) do
+    case Enum.at(instrs, writer) do
+      {:put_tuple2, _dst, {:list, [{:atom, _tag} | _]}} -> false
+      # The legacy builder, whose elements follow it: read by
+      # `return_shapes/1` where it is read at all.
+      {:put_tuple, _size, _dst} -> false
+      {:move, {:atom, _}, _dst} -> false
+      {:move, {:integer, _}, _dst} -> false
+      {:move, {:float, _}, _dst} -> false
+      {:move, {:literal, _}, _dst} -> false
+      {:move, nil, _dst} -> false
+      _other -> true
+    end
+  end
+
   # The usual tuple-to-x0 followed by return needs no reaching-definitions walk.
   # Labels and all other instructions clear this shortcut, preserving joins.
   defp direct_write(dst, idx), do: if(Instr.register(dst) == {:x, 0}, do: idx)
