@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`mix argus --list` names the configured packages' analyses.** After
+  argus's own analyses and sets, it lists each analysis of a package the
+  project's configuration names, by the name `severity:`, `ignore:` and
+  the command line take, with its description and module. A project
+  that names one is compiled first, since the modules are its own or its
+  dependencies'.
+
 - **`Argus.Located.from_finding/1` takes a placed finding apart.**
   `Argus.run_analyses/2` answers findings with their place written in
   and `Argus.locate/3` answers `Argus.Located` structs; the new function

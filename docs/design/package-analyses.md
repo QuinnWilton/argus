@@ -185,7 +185,7 @@ that keeps the steps apart.
 | `Argus.run_analyses/2`, `Argus.analyze/3` | yes: the module is loaded in the caller's VM |
 | the `:argus` Mix compiler, `mix argus` | yes: the package is a dependency of the project, compiled and loaded when the task runs; named in `argus: [analyses: ...]`, and by its name in `severity:`, `ignore:` and on the command line |
 | the `argus` escript, the rebar3 plugin | no: the escript holds argus's code alone, and keeps the analyzed project's ebins off its code path by design. A module named in `argus.config` is an unknown analysis there |
-| `mix argus --list` | lists the built-ins |
+| `mix argus --list` | lists the built-ins, then the analyses of the packages the project's configuration names, by name (the project is compiled first when it names any) |
 
 A package that wants a task of its own no longer needs one for
 reporting: the project's configuration names its analyses and `mix

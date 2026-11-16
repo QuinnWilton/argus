@@ -11,7 +11,7 @@ defmodule Mix.Tasks.Argus do
       mix argus coupling ets         # specific analyses
       mix argus security             # a named set
       mix argus --all                # every builtin analysis
-      mix argus --list               # what's available
+      mix argus --list               # what's available, and the configured packages' analyses
       mix argus --format json        # machine-readable findings
       mix argus --fail-above 0       # fail when findings exceed the count
       mix argus --fail-on warning    # fail on a warning or an error
@@ -39,6 +39,7 @@ defmodule Mix.Tasks.Argus do
   use Mix.Task
 
   alias Argus.CLI.Options
+  alias Argus.Project
 
   @recursive true
 
@@ -58,13 +59,34 @@ defmodule Mix.Tasks.Argus do
         Mix.shell().info(@moduledoc)
 
       :list ->
-        IO.write(Argus.CLI.list())
+        IO.write(Argus.CLI.list(configured()))
 
       :analyze ->
-        Argus.Project.Mix.compile!()
+        Project.Mix.compile!()
         analyze(options)
     end
   end
+
+  # The analyses of packages the project's configuration names
+  # (`Argus.Package`, `Argus.Analysis.Package`), for `--list`. Their
+  # modules are the project's own or its dependencies', so the project
+  # is compiled before the configuration is read; one that names
+  # argus's analyses alone is listed without compiling anything.
+  defp configured do
+    {raw, _origin} = Argus.Config.Source.mix()
+    entries = if Keyword.keyword?(raw), do: List.wrap(Keyword.get(raw, :analyses, [])), else: []
+
+    if Enum.any?(entries, &module_entry?/1) do
+      Project.Mix.compile!()
+      Argus.Config.load().packaged
+    else
+      %{}
+    end
+  end
+
+  defp module_entry?({module, _options}) when is_atom(module), do: true
+  defp module_entry?(entry) when is_atom(entry), do: match?("Elixir." <> _, Atom.to_string(entry))
+  defp module_entry?(_entry), do: false
 
   defp analyze(options) do
     config = Argus.CLI.override(Argus.Config.load(), options)

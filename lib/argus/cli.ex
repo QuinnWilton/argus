@@ -312,9 +312,14 @@ defmodule Argus.CLI do
 
   # ── list, gc, version ────────────────────────────────────────────────
 
-  @doc "The analyses (the default set marked) and the named sets, as `argus list` prints them."
-  @spec list() :: String.t()
-  def list do
+  @doc """
+  The analyses (the default set marked) and the named sets, as `argus
+  list` prints them, and after them the analyses of packages a
+  project's configuration names (`t:Argus.Config.t/0`'s `packaged`),
+  each by the name it is selected, overridden and ignored by.
+  """
+  @spec list(%{optional(atom()) => Argus.Analysis.Package.spec()}) :: String.t()
+  def list(packaged \\ %{}) do
     default = Argus.Graph.default_analyses()
     all = all_analyses()
 
@@ -332,7 +337,22 @@ defmodule Argus.CLI do
       |> Enum.map_join("\n", fn {name, members} -> "    #{name}: #{Enum.join(members, " ")}" end)
 
     "Available analyses (* = in the default set):\n\n#{rows}\n\n" <>
-      "Sets (as an analysis name in config or on the command line):\n\n#{sets}\n"
+      "Sets (as an analysis name in config or on the command line):\n\n#{sets}\n" <>
+      packaged_list(packaged)
+  end
+
+  defp packaged_list(packaged) when map_size(packaged) == 0, do: ""
+
+  defp packaged_list(packaged) do
+    rows =
+      packaged
+      |> Enum.sort()
+      |> Enum.map_join("\n", fn {name, spec} ->
+        module = Argus.Analysis.Package.module(spec)
+        "    #{name} — #{module.description()} (#{inspect(module)})"
+      end)
+
+    "\nAnalyses of packages this project's configuration names:\n\n#{rows}\n"
   end
 
   defp gc(options) do

@@ -649,6 +649,18 @@ defmodule Argus.Analysis.PackageTest do
              }
 
       assert Argus.Config.analyses([:wide_shapes], :cli, config.packaged) == [:wide_shapes]
+
+      # And the list of what is available names them, after argus's own.
+      listed = Argus.CLI.list(config.packaged)
+      assert String.starts_with?(listed, Argus.CLI.list())
+
+      assert String.replace_prefix(listed, Argus.CLI.list(), "") == """
+
+             Analyses of packages this project's configuration names:
+
+                 nullary_shapes — nullary functions (Argus.Test.Package.Nullary)
+                 wide_shapes — wide functions (Argus.Test.Package.Wide)
+             """
     end
 
     test "a placed finding of run_analyses/2 is locate/3's, taken apart and put back", %{
