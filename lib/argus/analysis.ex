@@ -90,10 +90,12 @@ defmodule Argus.Analysis do
   Without `finding/2`, each row is a generic `:info` finding carrying the
   relation's `doc` and the row's columns.
 
-  The built-ins are the modules of the `:argus_beam` application, so a
-  module defined elsewhere is not selectable by name. Solve its program
-  with `run/3` (`{:rules, MyApp.Rules.Unused}`), then turn the rows into
-  findings with `Argus.Findings.build(MyApp.Analyses.Unused, results)`.
+  The built-ins are the modules of the `:argus_beam` application, and are
+  selected by name. A module defined elsewhere is selected as itself,
+  wherever a run names its analyses ("An analysis of a package's own"
+  below):
+
+      Argus.run_analyses(modules, analyses: [:mailbox, MyApp.Analyses.Unused])
 
   ## A program of your own
 
@@ -159,6 +161,48 @@ defmodule Argus.Analysis do
   moves lines solves nothing): rules read no line, and findings are
   placed after the solve (`Argus.locate/3`).
 
+  ### An analysis of a package's own
+
+  A module that implements this behaviour with `c:rules/0` is an
+  analysis as argus's own are (`Argus.Analysis.Package`): it is solved
+  on the query graph, its findings are built by its `c:finding/2` with
+  the program's own table of instructions, placed in the source, and
+  reported under its `c:name/0`.
+
+      defmodule MyApp.Analyses.Slow do
+        @behaviour Argus.Analysis
+
+        def name, do: :slow
+        def description, do: "calls slower than a threshold"
+        def rules, do: MyApp.Rules.Slow
+        def extractors, do: [MyApp.Extractor]
+        def inputs, do: %{threshold: [[200]], skipped: []}
+        def output_relations, do: [%{name: :slow_call, fields: [...], doc: "..."}]
+        def finding(:slow_call, [site, ms]), do: Argus.Findings.new(...)
+      end
+
+    * `c:extractors/0` names the package's extractors, which run as
+      `extractors:` does; argus's own run whatever is named.
+    * `c:inputs/0` (optional) is the rows of the program's own inputs.
+      A caller replaces a relation's with `{MyApp.Analyses.Slow,
+      inputs: %{threshold: [[500]]}}` where it names the analysis.
+
+  Where it is named:
+
+    * `Argus.run_analyses(modules, analyses: [:mailbox,
+      MyApp.Analyses.Slow])` answers its findings beside the built-ins',
+      each with its file and line.
+    * `Argus.analyze(modules, MyApp.Analyses.Slow)` answers its rows.
+    * A Mix project's `argus: [analyses: [:default,
+      MyApp.Analyses.Slow]]` runs it in the `:argus` compiler and in
+      `mix argus`, where `severity:`, `ignore: [findings: ...]`,
+      `--fail-on` and `mix argus slow` take its name (`Argus.Config`).
+      The `argus` escript and the rebar3 plugin, which run it, hold
+      argus's code alone and load no package's module.
+
+  A caller that wants the steps apart solves with `run/3`, builds with
+  `Argus.Findings.build/2` and places with `Argus.locate/3`.
+
   `{:custom, "path/to/unused.dl"}` runs FlowLog text. The text is
   self-contained: argus ships no file for it to `.include`, so it
   declares each relation it reads (`.decl function_def(func: symbol,
@@ -170,6 +214,7 @@ defmodule Argus.Analysis do
 
   alias Argus.Analysis.Catalog
   alias Argus.Analysis.Extraction
+  alias Argus.Analysis.Package
   alias Argus.Analysis.Sets
 
   # Behaviour callbacks.
@@ -231,8 +276,22 @@ defmodule Argus.Analysis do
   """
   @callback rules() :: module()
 
+  @doc """
+  The extractors whose facts the program reads. Argus's own all run for
+  every analysis; an analysis of a package's own names its package's
+  here (`Argus.Extractor`), and a run that names the analysis runs them
+  (`Argus.Analysis.Package`).
+  """
   @callback extractors() :: [module()]
   @callback output_relations() :: [output_relation()]
+
+  @doc """
+  Rows for the inputs of the program's own (`t:inputs/0`): the options
+  an analysis of a package's own hands its rules, where the caller that
+  names it gives none. Only read for an analysis that defines
+  `c:rules/0`.
+  """
+  @callback inputs() :: inputs()
 
   @doc """
   Converts one output-relation row into finding attributes.
@@ -269,7 +328,7 @@ defmodule Argus.Analysis do
   """
   @callback kind(relation :: atom(), row :: [term()]) :: String.t() | nil
 
-  @optional_callbacks rules_file: 0, rules: 0, finding: 2, evidence: 2, kind: 2
+  @optional_callbacks rules_file: 0, rules: 0, inputs: 0, finding: 2, evidence: 2, kind: 2
 
   # Public API types.
 
@@ -439,9 +498,12 @@ defmodule Argus.Analysis do
   Takes `Argus.Findings.run/2`'s options but `:analyses`, and for a
   rule module `:extractors` and `:inputs` (see "With an extractor and
   options of its own" above); the batch pipeline's went with it in 0.20
-  and raise (`Argus.Run.check_options!/1`).
+  and raise (`Argus.Run.check_options!/1`). An analysis module of a
+  package's own (`Argus.Analysis.Package`) is solved with the
+  extractors and the inputs it names, and takes `:inputs` to replace a
+  relation's rows.
   """
-  @spec run(modules :: [atom() | String.t()], analysis(), keyword()) ::
+  @spec run(modules :: [atom() | String.t()], analysis() | Package.spec(), keyword()) ::
           {:ok, result()} | {:error, term()}
   def run(modules, analysis, opts \\ []), do: Argus.Run.analyze(modules, analysis, opts)
 

@@ -39,7 +39,11 @@ defmodule Argus do
 
   See `Argus.Analysis.run/3` for details.
   """
-  @spec analyze([atom() | String.t()], Argus.Analysis.analysis(), keyword()) ::
+  @spec analyze(
+          [atom() | String.t()],
+          Argus.Analysis.analysis() | Argus.Analysis.Package.spec(),
+          keyword()
+        ) ::
           {:ok, Argus.Analysis.result()} | {:error, term()}
   defdelegate analyze(modules, analysis, opts \\ []), to: Argus.Analysis, as: :run
 
@@ -70,7 +74,9 @@ defmodule Argus do
   takes (the token a finding names in its line, the end of a block);
   `Argus.Located.to_finding/1` writes the place into the finding and
   its frames, as `run_analyses/2` returns them. A finding anchored
-  outside `modules` has no file.
+  outside `modules` has no file. `run_analyses/2` does all of this in
+  one call for an analysis module (`Argus.Analysis`, "An analysis of a
+  package's own").
 
   Takes `:store` and `:manifest` (`Argus.Run`).
   """

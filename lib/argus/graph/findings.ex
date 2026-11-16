@@ -15,7 +15,10 @@ defmodule Argus.Graph.Findings do
       place. They read the analysis's code as a value
       (`Argus.Graph.Code`'s `analysis_code`), whose prose and identity
       rules build them: an edit to one analysis rebuilds its findings
-      alone.
+      alone. An analysis of a package's own is keyed by its module
+      and its program (`Argus.Analysis.Package.key/1`): its rows are
+      that program's solve, and its code the digest the session's
+      extension holds.
     * `extraction_errors(program)` — each module extraction could not
       read at all (`step: "module"`), and each step it recorded as
       failing on a module (the `extraction_error` relation: an extractor
@@ -35,15 +38,24 @@ defmodule Argus.Graph.Findings do
     store: :blob,
     transient: &match?({:error, _}, &1),
     returns: {:ok, [Argus.Findings.finding()], [Build.failure()]} | {:error, term()} do
-    with {:ok, results} <- results(db, program, analysis),
-         {module, _digest} <- Runtime.query(db, :analysis_code, analysis) do
+    {code, solved} = named(analysis)
+
+    with {:ok, results} <- results(db, program, solved),
+         {module, _digest} <- Runtime.query(db, :analysis_code, code) do
       {findings, failures} = Build.build(module, results, Sites.of_program(db, program))
       {:ok, findings, failures}
     else
-      :unknown -> {:error, {:unknown_analysis, analysis}}
+      :unknown -> {:error, {:unknown_analysis, code}}
       {:error, _} = error -> error
     end
   end
+
+  # What an analysis's code is asked by, and its program: a built-in's
+  # name for both, and for one of a package's own
+  # (`t:Argus.Analysis.Package.key/0`) its module and the program it was
+  # written as.
+  defp named({module, {:custom, _path} = program}) when is_atom(module), do: {module, program}
+  defp named(analysis), do: {analysis, analysis}
 
   @doc """
   An analysis's solved output rows, restricted to the relations it

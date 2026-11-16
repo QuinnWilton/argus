@@ -1,0 +1,208 @@
+defmodule Argus.Analysis.Package do
+  @moduledoc """
+  An analysis of a package's own, as a run takes it: a module outside
+  argus that implements `Argus.Analysis` and names its program as a
+  rule module (`c:Argus.Analysis.rules/0`).
+
+  Wherever a run names its analyses (`Argus.run_analyses/2`'s
+  `:analyses`, a project's `analyses:`), such a module stands beside
+  argus's own names, alone or with rows for its program's inputs:
+
+      MyApp.Analyses.Wide
+      {MyApp.Analyses.Wide, inputs: %{at_least: [[3]]}}
+
+  `load/1` makes one ready to run: its name, its program written as the
+  query graph reads it (`Argus.Analysis.Catalog.written/2`), and the
+  extractors that are its package's. From there it is solved, built and
+  placed as a built-in is (`key/1` is what the graph knows it by), and
+  its findings carry its name.
+
+    * Its extractors (`c:Argus.Analysis.extractors/0`) that are none of
+      argus's run over every module beside argus's
+      (`Argus.Graph.extend/2`); argus's own run whatever is named.
+    * Its inputs are the rows `c:Argus.Analysis.inputs/0` answers, each
+      relation's replaced by the rows given with the module
+      (`inputs:`). A relation given by neither is a missing relation.
+
+  The design is `docs/design/package-analyses.md`.
+  """
+
+  alias Argus.Analysis
+  alias Argus.Analysis.Catalog
+
+  @enforce_keys [:module, :name, :program, :extractors]
+  defstruct [:module, :name, :program, :extractors]
+
+  @typedoc "An analysis module, or one with rows for its program's inputs."
+  @type spec :: module() | {module(), [inputs: Analysis.inputs()]}
+
+  @typedoc """
+  A package's analysis ready to run: its module and name, its program
+  as written (`{:custom, path}`), and its package's own extractors.
+  """
+  @type t :: %__MODULE__{
+          module: module(),
+          name: atom(),
+          program: {:custom, Path.t()},
+          extractors: [module()]
+        }
+
+  @typedoc "What the query graph knows a package's analysis by: its module and its program."
+  @type key :: {module(), {:custom, Path.t()}}
+
+  @doc """
+  Whether `spec` names an analysis of a package's own: a loaded module
+  (alone, or with options) that exports `name/0`, `rules/0` and
+  `output_relations/0`. One of argus's built-ins names a file, not a
+  rule module, and is none.
+
+      iex> Argus.Analysis.Package.package?(Argus.Analyses.Mailbox)
+      false
+
+      iex> Argus.Analysis.Package.package?(:mailbox)
+      false
+  """
+  @spec package?(term()) :: boolean()
+  def package?({module, opts}) when is_atom(module) and is_list(opts), do: package?(module)
+
+  def package?(module) when is_atom(module) and module not in [nil, true, false] do
+    Code.ensure_loaded?(module) and function_exported?(module, :rules, 0) and
+      function_exported?(module, :name, 0) and function_exported?(module, :output_relations, 0)
+  end
+
+  def package?(_other), do: false
+
+  @doc "The module a spec names."
+  @spec module(spec()) :: module()
+  def module({module, _opts}), do: module
+  def module(module) when is_atom(module), do: module
+
+  @doc """
+  A selection's package analyses and the rest of it: a list is split,
+  and a named set (which holds argus's own alone) is left as it is.
+  """
+  @spec split(term()) :: {[spec()], term()}
+  def split(selection) when is_list(selection), do: Enum.split_with(selection, &package?/1)
+  def split(selection), do: {[], selection}
+
+  @doc """
+  The analysis ready to run: its program written with its inputs.
+
+  `{:error, reason}` when the program cannot be written
+  (`Argus.Analysis.Catalog.written/2`). Raises `ArgumentError` for a
+  module that cannot stand beside argus's analyses (its name is one of
+  theirs, or a set's), an option that is not `inputs:`, an extractor
+  that is none, or rows that are no rows of an input of the program's
+  own.
+  """
+  @spec load(spec()) :: {:ok, t()} | {:error, term()}
+  def load(module) when is_atom(module), do: load({module, []})
+
+  def load({module, opts}) when is_atom(module) and is_list(opts) do
+    unless package?(module) do
+      raise ArgumentError,
+            "#{inspect(module)} is no analysis of a package's own: it implements " <>
+              "`Argus.Analysis` and names its program with `rules/0` (a rule module)"
+    end
+
+    opts = Keyword.validate!(opts, [:inputs])
+    name = name!(module)
+    extractors = Enum.uniq(module.extractors()) -- Argus.Graph.Extraction.extractors()
+    Argus.Run.check_extractors!(extractors)
+    inputs = inputs(module, Keyword.get(opts, :inputs))
+    if inputs, do: Argus.Run.check_inputs!(inputs, extractors)
+
+    with {:ok, program} <- Catalog.written({:rules, module.rules()}, inputs) do
+      {:ok, %__MODULE__{module: module, name: name, program: program, extractors: extractors}}
+    end
+  end
+
+  @doc "`load/1` for each of `specs`, or the first one's error."
+  @spec load_all([spec()]) :: {:ok, [t()]} | {:error, term()}
+  def load_all(specs) when is_list(specs) do
+    Enum.reduce_while(specs, {:ok, []}, fn spec, {:ok, acc} ->
+      case load(spec) do
+        {:ok, package} -> {:cont, {:ok, [package | acc]}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, packages} -> {:ok, same_names!(Enum.reverse(packages))}
+      error -> error
+    end
+  end
+
+  @doc "What the query graph knows the analysis by (`t:key/0`)."
+  @spec key(t()) :: key()
+  def key(%__MODULE__{module: module, program: program}), do: {module, program}
+
+  @doc """
+  The name a package's analysis reports under, which is none of
+  argus's: not a built-in's, and not a set's. Raises `ArgumentError`
+  otherwise, since a finding's analysis would then name two.
+  """
+  @spec name!(module()) :: atom()
+  def name!(module) when is_atom(module) do
+    name = module.name()
+
+    cond do
+      not is_atom(name) or name in [nil, true, false] ->
+        raise ArgumentError, "#{inspect(module)}.name/0 answers no name: #{inspect(name)}"
+
+      name in Catalog.names() ->
+        raise ArgumentError,
+              "#{inspect(module)} is named #{inspect(name)}, which is one of argus's own " <>
+                "analyses: a package's analysis has a name of its own"
+
+      match?({:ok, _}, Analysis.set(name)) ->
+        raise ArgumentError,
+              "#{inspect(module)} is named #{inspect(name)}, which is a set of argus's " <>
+                "analyses: a package's analysis has a name of its own"
+
+      true ->
+        name
+    end
+  end
+
+  # Two analyses of one name would report under one code, and one's
+  # findings be taken for the other's.
+  defp same_names!(packages) do
+    case packages |> Enum.uniq_by(& &1.module) |> Enum.group_by(& &1.name, & &1.module) do
+      groups when map_size(groups) == length(packages) ->
+        packages
+
+      groups ->
+        case Enum.find(groups, fn {_name, modules} -> length(modules) > 1 end) do
+          {name, modules} ->
+            raise ArgumentError,
+                  "the analyses #{Enum.map_join(modules, " and ", &inspect/1)} are both " <>
+                    "named #{inspect(name)}: each analysis of a run has a name of its own"
+
+          nil ->
+            raise ArgumentError,
+                  "an analysis is named more than once: " <>
+                    Enum.map_join(packages, ", ", &inspect(&1.module))
+        end
+    end
+  end
+
+  # The rows the analysis declares, each relation's replaced by the
+  # caller's; nil when neither gives any (a program with no input of its
+  # own).
+  defp inputs(module, given) do
+    declared = if function_exported?(module, :inputs, 0), do: module.inputs()
+
+    case {declared, given} do
+      {nil, nil} -> nil
+      {declared, given} -> Map.merge(by_name(declared || %{}), by_name(given || %{}))
+    end
+  end
+
+  defp by_name(inputs) when is_map(inputs) or is_list(inputs),
+    do: Map.new(inputs, fn {relation, rows} -> {to_string(relation), rows} end)
+
+  defp by_name(other) do
+    raise ArgumentError,
+          "inputs are rows by relation (a map, `Argus.Analysis.inputs/0`), got: #{inspect(other)}"
+  end
+end

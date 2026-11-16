@@ -173,13 +173,16 @@ defmodule Argus.CLI do
   @doc """
   `config` with the command line's overrides: its analyses (validated
   as the configuration's are) or every analysis, and `--include-deps`.
+  An analysis of a package's own the configuration names
+  (`Argus.Analysis.Package`) is selected by its name, and is one of
+  every analysis.
   """
   @spec override(Argus.Config.t(), Options.t()) :: Argus.Config.t()
   def override(%Argus.Config{} = config, %Options{} = options) do
     analyses =
       cond do
-        options.all -> all_analyses()
-        options.analyses -> Argus.Config.analyses(options.analyses, :cli)
+        options.all -> all_analyses() ++ Enum.sort(Map.keys(config.packaged))
+        options.analyses -> Argus.Config.analyses(options.analyses, :cli, config.packaged)
         true -> config.analyses
       end
 

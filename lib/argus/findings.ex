@@ -251,7 +251,11 @@ defmodule Argus.Findings do
     frontends run unconfigured), `:security`, `:effects` and `:otp`. A
     name is a concern (`:startup`, `:mailbox`, ...); an unknown name is
     `{:error, {:unknown_analysis, name}}`, anything else
-    `{:error, {:invalid_analyses, value}}`.
+    `{:error, {:invalid_analyses, value}}`. In a list, an analysis of a
+    package's own stands as its module, alone or with rows for its
+    inputs (`{MyApp.Analyses.Slow, inputs: %{threshold: [[500]]}}`:
+    `Argus.Analysis.Package`); its extractors run, and its findings
+    come back with the built-ins', under its name.
   - `:store` — the blob store the facts and solves are kept in (a
     `Roux.Blob`, or its root; default `Argus.Graph.store/0`): a run
     extracts only what no earlier run kept for the same code, and

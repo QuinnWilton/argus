@@ -48,6 +48,20 @@ defmodule Argus.Config do
   `:effects`) stands for its members. Findings report under their
   analysis's code (`[argus.mailbox]`).
 
+  An analysis of a package's own stands in `analyses:` as its module,
+  alone or with rows for its program's inputs
+  (`Argus.Analysis.Package`):
+
+      argus: [analyses: [:default, MyApp.Analyses.Wide]]
+      argus: [analyses: [:default, {MyApp.Analyses.Wide, inputs: %{at_least: [[3]]}}]]
+
+  It is run, reported and failed on as argus's own are, under its own
+  name (`[argus.wide]`), which `severity:`, `ignore: [findings: ...]`
+  and `mix argus wide` take. Its module is loaded where the run is made,
+  so this is for a Mix project, whose dependencies the `:argus` compiler
+  and `mix argus` run beside; the `argus` escript holds argus's code
+  alone and knows no such module.
+
   Severity overrides are keyed the same way: an analysis or a set (each
   member takes the severity); later entries win. `ignore: [modules: ...]`
   takes module names and regexes (in Erlang terms, a string is a regex),
@@ -84,6 +98,7 @@ defmodule Argus.Config do
   fails the run.
   """
 
+  alias Argus.Analysis.Package
   alias Argus.ConfigError
 
   @enforce_keys [
@@ -98,7 +113,7 @@ defmodule Argus.Config do
     :priors,
     :origin
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [packaged: %{}]
 
   @typedoc """
   An `ignore: [findings: ...]` entry: as written (`entry`), and the
@@ -121,6 +136,7 @@ defmodule Argus.Config do
 
   @type t :: %__MODULE__{
           analyses: [atom()],
+          packaged: %{optional(atom()) => Argus.Analysis.Package.spec()},
           severity: %{optional(atom()) => :error | :warning | :info},
           ignore_modules: [Regex.t() | module()],
           ignore_files: [String.t()],
@@ -175,12 +191,19 @@ defmodule Argus.Config do
 
     unknown_keys!(ctx, [:ignore], ignore, @ignore_keys)
 
+    # The analyses of a package's own the configuration names, by the
+    # name each reports under: names `severity:` and `ignore:` take too.
+    analyses = Keyword.get(raw, :analyses, Argus.Graph.default_analyses())
+    packaged = packaged!(ctx, analyses)
+    own = Map.keys(packaged)
+
     %__MODULE__{
-      analyses: analyses!(ctx, Keyword.get(raw, :analyses, Argus.Graph.default_analyses())),
-      severity: severity!(ctx, Keyword.get(raw, :severity, [])),
+      analyses: analyses!(ctx, analyses, packaged),
+      packaged: packaged,
+      severity: severity!(ctx, Keyword.get(raw, :severity, []), own),
       ignore_modules: ignore_modules!(ctx, Keyword.get(ignore, :modules, [])),
       ignore_files: ignore_files!(ctx, Keyword.get(ignore, :files, [])),
-      ignore_findings: ignore_findings!(ctx, Keyword.get(ignore, :findings, [])),
+      ignore_findings: ignore_findings!(ctx, Keyword.get(ignore, :findings, []), own),
       include_deps: boolean!(ctx, :include_deps, Keyword.get(raw, :include_deps, false)),
       fail_on: enum!(ctx, [:fail_on], Keyword.get(raw, :fail_on, :error), [:error, :warning]),
       engine: enum!(ctx, [:engine], Keyword.get(raw, :engine, :warn), [:warn, :require]),
@@ -294,10 +317,14 @@ defmodule Argus.Config do
   @doc """
   The analyses `names` select — concerns and sets, validated as
   `analyses:` is — for a caller that names them apart from the rest of
-  the configuration (the command line).
+  the configuration (the command line). `packaged` is the analyses of a
+  package's own a configuration names (`t:t/0`'s `packaged`), each
+  selectable by its name.
   """
-  @spec analyses([atom()], origin()) :: [atom()]
-  def analyses(names, origin \\ :cli), do: analyses!(ConfigError.context(origin), names)
+  @spec analyses([atom()], origin(), %{optional(atom()) => Argus.Analysis.Package.spec()}) ::
+          [atom()]
+  def analyses(names, origin \\ :cli, packaged \\ %{}),
+    do: analyses!(ConfigError.context(origin), names, packaged)
 
   defp keyword!(ctx, key, value, expected) do
     if Keyword.keyword?(value),
@@ -383,8 +410,58 @@ defmodule Argus.Config do
     )
   end
 
-  defp analyses!(ctx, names) when is_list(names) do
-    known = Argus.Analysis.builtin_analyses()
+  # The analyses of a package's own among `analyses:`, by name: each a
+  # module that implements `Argus.Analysis` with `rules/0`, alone or
+  # with `inputs:` (`Argus.Analysis.Package`).
+  defp packaged!(ctx, entries) when is_list(entries) do
+    for entry <- entries, Package.package?(entry), reduce: %{} do
+      packaged ->
+        name = package_name!(ctx, entry)
+        module = Package.module(entry)
+
+        case packaged do
+          %{^name => other} when other != entry ->
+            fail(
+              ctx,
+              [:analyses],
+              entry,
+              "#{show(ctx, module)} and #{show(ctx, Package.module(other))} both report as " <>
+                "#{show(ctx, name)} (or one is named twice): each analysis has a name of its own"
+            )
+
+          _ ->
+            Map.put(packaged, name, entry)
+        end
+    end
+  end
+
+  defp packaged!(_ctx, _other), do: %{}
+
+  defp package_name!(ctx, entry) do
+    with {_module, opts} <- entry,
+         false <- Keyword.keyword?(opts) and Keyword.keys(opts) -- [:inputs] == [] do
+      fail(
+        ctx,
+        [:analyses],
+        entry,
+        "an analysis module takes `inputs:` (rows by relation) and nothing else, " <>
+          "got: #{show(ctx, entry)}"
+      )
+    end
+
+    Package.name!(Package.module(entry))
+  rescue
+    error in ArgumentError -> fail(ctx, [:analyses], entry, Exception.message(error))
+  end
+
+  defp analyses!(ctx, names, packaged) when is_list(names) do
+    known = Argus.Analysis.builtin_analyses() ++ Map.keys(packaged)
+
+    # A package's analysis is selected by the name it reports under.
+    names =
+      Enum.map(names, fn entry ->
+        if Package.package?(entry), do: Package.name!(Package.module(entry)), else: entry
+      end)
 
     case Enum.find(names, &(not (is_atom(&1) and resolvable?(&1, known)))) do
       nil ->
@@ -404,7 +481,7 @@ defmodule Argus.Config do
     end
   end
 
-  defp analyses!(ctx, other),
+  defp analyses!(ctx, other, _packaged),
     do:
       fail(ctx, [:analyses], other, "analyses must be a list of atoms, got: #{show(ctx, other)}")
 
@@ -574,8 +651,8 @@ defmodule Argus.Config do
   # Keys name what `analyses:` accepts: a concern or a set (every member
   # takes the severity). Later entries win, so `[default: :warning, mailbox:
   # :error]` raises one concern above the rest of its set.
-  defp severity!(ctx, pairs) when is_list(pairs) do
-    known = Argus.Analysis.builtin_analyses()
+  defp severity!(ctx, pairs, own) when is_list(pairs) do
+    known = Argus.Analysis.builtin_analyses() ++ own
 
     ctx
     |> keyword!([:severity], pairs, "severity must be a keyword list")
@@ -607,13 +684,13 @@ defmodule Argus.Config do
     |> Map.new()
   end
 
-  defp severity!(ctx, other),
+  defp severity!(ctx, other, _own),
     do: fail(ctx, [:severity], other, "severity must be a keyword list, got: #{show(ctx, other)}")
 
   # `{analysis, module}` or `{analysis, {module, function, arity}}`; the
   # analysis a concern or a set, as severity: takes it.
-  defp ignore_findings!(ctx, entries) when is_list(entries) do
-    known = Argus.Analysis.builtin_analyses()
+  defp ignore_findings!(ctx, entries, own) when is_list(entries) do
+    known = Argus.Analysis.builtin_analyses() ++ own
 
     Enum.flat_map(entries, fn
       {analysis, target} = entry when is_atom(analysis) ->
@@ -643,7 +720,7 @@ defmodule Argus.Config do
     end)
   end
 
-  defp ignore_findings!(ctx, other),
+  defp ignore_findings!(ctx, other, _own),
     do:
       fail(
         ctx,

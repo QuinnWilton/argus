@@ -30,6 +30,7 @@ defmodule Argus.Driver do
   tries it again.
   """
 
+  alias Argus.Analysis.Package
   alias Argus.Driver.Result
   alias Argus.Graph
   alias Roux.Input
@@ -137,7 +138,8 @@ defmodule Argus.Driver do
       {located, notices} =
         if solver? do
           :ok = Graph.set_priors(db, @program, config.priors)
-          located = Graph.located(db, @program, config.analyses)
+          {entries, unwritten} = packaged(db, config)
+          located = Map.merge(Graph.located(db, @program, entries), unwritten)
           {located, extraction_notices(db, discovered) ++ points_to_notices(db)}
         else
           {%{}, [:engine_unavailable]}
@@ -155,6 +157,47 @@ defmodule Argus.Driver do
     after
       Roux.Session.close(session)
     end
+  end
+
+  # The run's analyses as the graph is asked for them: argus's own by
+  # name, and each of a package's own (`config.packaged`,
+  # `Argus.Analysis.Package`) by its name and its key, its program
+  # written and the session extended with its extractors and its
+  # module. One whose program cannot be written degrades with the
+  # reason, as one whose solve fails does, and the others still report.
+  #
+  # A kept session may hold the extension of a run before, which a
+  # configuration that names no package's analysis any more clears.
+  defp packaged(db, config) do
+    {packages, unwritten} =
+      for name <- config.analyses, spec = config.packaged[name], reduce: {[], %{}} do
+        {packages, unwritten} ->
+          case Package.load(spec) do
+            {:ok, package} -> {[package | packages], unwritten}
+            {:error, reason} -> {packages, Map.put(unwritten, name, {:error, reason})}
+          end
+      end
+
+    packages = Enum.reverse(packages)
+
+    if packages != [] or Graph.Extension.get(db) != nil do
+      Graph.extend(db,
+        producers: packages |> Enum.flat_map(& &1.extractors) |> Enum.uniq(),
+        analyses: Enum.map(packages, & &1.module)
+      )
+    end
+
+    keys = Map.new(packages, &{&1.name, Package.key(&1)})
+
+    entries =
+      for name <- config.analyses, not is_map_key(unwritten, name) do
+        case keys do
+          %{^name => key} -> {name, key}
+          _ -> name
+        end
+      end
+
+    {entries, unwritten}
   end
 
   # Whether the run moved an input or computed an entry the manifest

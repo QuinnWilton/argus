@@ -41,8 +41,10 @@ defmodule Argus.Run do
     * `:extractors`, `:inputs` — for a rule module, the extractors of
       its package's own and rows for inputs of its own
       (`Argus.Analysis`, "With an extractor and options of its own").
-      `analyze/3` takes both and `extract_facts/3` the first;
-      `run_analyses/2`, which runs argus's own analyses, neither.
+      `analyze/3` takes both and `extract_facts/3` the first.
+      `run_analyses/2` takes neither: an analysis of a package's own
+      named there brings its extractors and its inputs itself
+      (`Argus.Analysis.Package`).
     * `:stamps` — the code directories' stamps
       (`Argus.Graph.set_environment/2`): read when the call keeps a
       manifest, unless given (`Argus.Graph.Environment.stamps/1`, read
@@ -53,6 +55,7 @@ defmodule Argus.Run do
   """
 
   alias Argus.Analysis
+  alias Argus.Analysis.Package
   alias Argus.Analysis.Sets
   alias Argus.Findings
   alias Argus.Findings.Degradation
@@ -68,28 +71,85 @@ defmodule Argus.Run do
     check_options!(opts)
     Argus.Priors.check!(opts)
     {selection, opts} = Keyword.pop(opts, :analyses, :all)
+    {own, selection} = Package.split(selection)
 
     with {:ok, requests} <- Sets.resolve(selection),
+         {:ok, packages} <- Package.load_all(own),
          :ok <- ensure_engine() do
-      names = Enum.map(requests, & &1.name())
+      # Each analysis by its name and what the graph knows it by.
+      entries =
+        Enum.map(requests, &{&1.name(), &1.name()}) ++
+          Enum.map(packages, &{&1.name, Package.key(&1)})
 
-      if names == [] do
+      if entries == [] do
         {:ok, %Findings{}}
       else
-        in_session(modules, names, [], opts, fn db -> findings(db, names, opts) end)
+        programs = Enum.map(packages, & &1.program)
+
+        in_session(modules, programs, packages, opts, fn db ->
+          findings(db, entries, opts)
+        end)
       end
     end
   end
 
   @doc "`Argus.analyze/3` over the graph: the analysis's output rows."
-  @spec analyze([atom() | String.t()], Analysis.analysis(), keyword()) ::
+  @spec analyze([atom() | String.t()], Analysis.analysis() | Package.spec(), keyword()) ::
           {:ok, Analysis.result()} | {:error, term()}
   def analyze(modules, analysis, opts) do
+    if Package.package?(analysis),
+      do: analyze_package(modules, analysis, opts),
+      else: analyze_program(modules, analysis, opts)
+  end
+
+  # An analysis module of a package's own: its program, with the
+  # extractors and the inputs it declares. The call's `inputs:` replace
+  # the module's by relation, as a spec's do.
+  defp analyze_package(modules, analysis, opts) do
+    {inputs, opts} = Keyword.pop(opts, :inputs)
+
+    if Keyword.has_key?(opts, :extractors) do
+      raise ArgumentError,
+            ":extractors: #{inspect(Package.module(analysis))} names its own extractors " <>
+              "(`extractors/0`): `extractors:` goes with a rule module (`{:rules, module}`)"
+    end
+
+    check_options!(opts)
+    Argus.Priors.check!(opts)
+
+    spec =
+      case {analysis, inputs} do
+        {spec, nil} ->
+          spec
+
+        {{module, given}, inputs} ->
+          {module, Keyword.update(given, :inputs, inputs, &merge(&1, inputs))}
+
+        {module, inputs} ->
+          {module, inputs: inputs}
+      end
+
+    with {:ok, package} <- Package.load(spec) do
+      in_session(modules, [package.program], [package], opts, fn db ->
+        Graph.Findings.results(db, @program, package.program)
+      end)
+    end
+  end
+
+  defp merge(under, over) do
+    name = fn inputs ->
+      Map.new(inputs, fn {relation, rows} -> {to_string(relation), rows} end)
+    end
+
+    Map.merge(name.(under), name.(over))
+  end
+
+  defp analyze_program(modules, analysis, opts) do
     {extractors, opts} = own_extractors(opts)
     {inputs, opts} = Keyword.pop(opts, :inputs)
     check_options!(opts)
     Argus.Priors.check!(opts)
-    if inputs, do: own_inputs!(inputs, extractors)
+    if inputs, do: check_inputs!(inputs, extractors)
 
     with {:ok, analysis} <- Analysis.Catalog.written(analysis, inputs),
          {:ok, _path} <- Analysis.Catalog.rules_path(analysis) do
@@ -118,6 +178,14 @@ defmodule Argus.Run do
   # every analysis whatever is asked.
   defp own_extractors(opts) do
     {extractors, opts} = Keyword.pop(opts, :extractors, [])
+    {check_extractors!(extractors), opts}
+  end
+
+  @doc false
+  # The extractors of a package's own, each once: raises for one of
+  # argus's, and for a module the graph cannot run as an extractor.
+  @spec check_extractors!([module()]) :: [module()]
+  def check_extractors!(extractors) when is_list(extractors) do
     shipped = Graph.Extraction.extractors()
 
     for extractor <- extractors do
@@ -140,13 +208,15 @@ defmodule Argus.Run do
       end
     end
 
-    {Enum.uniq(extractors), opts}
+    Enum.uniq(extractors)
   end
 
+  @doc false
   # Rows are given to inputs of the program's own. A relation the facts
   # or a stage holds has its rows from them, and a program handed others
   # under its name would be solved over two answers to one question.
-  defp own_inputs!(inputs, extractors) do
+  @spec check_inputs!(Analysis.inputs(), [module()]) :: :ok
+  def check_inputs!(inputs, extractors) do
     extracted = for extractor <- extractors, relation <- extractor.relations(), do: relation
 
     for {name, _rows} <- inputs do
@@ -245,7 +315,13 @@ defmodule Argus.Run do
   # A session over the modules as the program, with the environment and
   # the priors set; `fun` runs with its database. With a manifest the
   # session is restored from it and kept in it after `fun`.
-  defp in_session(modules, analyses, extractors, opts, fun) do
+  #
+  # `extension` is what the session runs beyond argus's own: the
+  # extractors of a caller's own, or the package analyses a run names
+  # (their extractors, and their modules: `Argus.Graph.extend/2`).
+  defp in_session(modules, analyses, extension, opts, fun) do
+    {extractors, own} = extension(extension)
+
     with {:ok, beams} <- Disassemble.resolve_paths(modules) do
       manifest = Keyword.get(opts, :manifest)
       session = Graph.open(store: Keyword.get(opts, :store), manifest: manifest)
@@ -279,8 +355,8 @@ defmodule Argus.Run do
           )
 
         # A kept session may hold the extension of the call before.
-        if extractors != [] or Graph.Extension.get(db) != nil,
-          do: Graph.extend(db, producers: extractors)
+        if extractors != [] or own != [] or Graph.Extension.get(db) != nil,
+          do: Graph.extend(db, producers: extractors, analyses: own)
 
         :ok = Graph.set_priors(db, @program, priors(opts))
         :ok = Graph.set_dependencies(db, @program, Keyword.get(opts, :dependencies, []))
@@ -293,6 +369,12 @@ defmodule Argus.Run do
     end
   end
 
+  defp extension([%Package{} | _] = packages),
+    do:
+      {packages |> Enum.flat_map(& &1.extractors) |> Enum.uniq(), Enum.map(packages, & &1.module)}
+
+  defp extension(extractors), do: {extractors, []}
+
   defp priors(opts) do
     case Keyword.get(opts, :priors, :off) do
       :off -> :off
@@ -300,9 +382,9 @@ defmodule Argus.Run do
     end
   end
 
-  defp findings(db, names, opts) do
+  defp findings(db, entries, opts) do
     outcomes =
-      names
+      entries
       |> Task.async_stream(&run_one(db, &1),
         max_concurrency: Keyword.get(opts, :concurrency, min(System.schedulers_online(), 4)),
         ordered: true,
@@ -327,10 +409,12 @@ defmodule Argus.Run do
     {:ok, %{collect(outcomes) | extraction_errors: errors}}
   end
 
-  defp run_one(db, name) do
+  # One analysis, by its name and what the graph knows it by: a
+  # built-in's name, a package's module and program.
+  defp run_one(db, {name, key}) do
     {elapsed_us, result} =
       :timer.tc(fn ->
-        {Graph.Locate.located(db, {@program, name}), findings_of(db, name)}
+        {Graph.Locate.located(db, {@program, key}), findings_of(db, key)}
       end)
 
     duration_ms = div(elapsed_us, 1000)
@@ -355,7 +439,7 @@ defmodule Argus.Run do
 
   # The findings `located` placed, read again for the rows a builder
   # raised on: a hit, the query having just run.
-  defp findings_of(db, name), do: Graph.Findings.findings(db, {@program, name})
+  defp findings_of(db, key), do: Graph.Findings.findings(db, {@program, key})
 
   defp collect(outcomes) do
     findings =

@@ -22,7 +22,10 @@ defmodule Argus.Graph.Code do
       none, and comes back the same.
     * `analysis_code(analysis)` — the module of a built-in analysis and
       the digest of its code: its program's files and its findings read
-      it. An edit to one analysis moves only its own.
+      it. An edit to one analysis moves only its own. An analysis of a
+      package's own is asked by its module, and answered with the
+      digest the session's extension holds for it
+      (`Argus.Graph.Extension`).
   """
 
   alias Argus.Graph.Extension
@@ -93,8 +96,14 @@ defmodule Argus.Graph.Code do
 
   defquery :analysis_code, key: analysis, code: {__MODULE__, :roots, []} do
     case Argus.Analysis.fetch_module(analysis) do
-      {:ok, module} -> {module, digest([module], db)}
-      :error -> :unknown
+      {:ok, module} ->
+        {module, digest([module], db)}
+
+      :error ->
+        case Extension.analysis(db, analysis) do
+          {:ok, digest} -> {analysis, digest}
+          :error -> :unknown
+        end
     end
   end
 

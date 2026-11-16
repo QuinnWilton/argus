@@ -2,8 +2,8 @@ defmodule Argus.Graph.Extension do
   @moduledoc """
   What a session runs beyond what argus ships: producers of a caller's
   own, with the relations and union types they declare, and programs of
-  a caller's own that run as stages (the `extension` input,
-  `Argus.Graph.extend/2`).
+  a caller's own that run as stages, and analyses of a package's own
+  (the `extension` input, `Argus.Graph.extend/2`).
 
     * A *producer* is an extractor (`Argus.Extractor`) run over every
       module beside argus's own. Its rows are a segment of each module's
@@ -18,6 +18,13 @@ defmodule Argus.Graph.Extension do
       stages publish is read from the later one, and a file one of
       argus's own stages publishes is never an extension's.
 
+    * An *analysis* is a module of a package's own that implements
+      `Argus.Analysis` (`Argus.Analysis.Package`). The graph reaches its
+      code by name, as it does a built-in's, so the module's digest is
+      held here: its findings read it (`analysis_code`,
+      `Argus.Graph.Code`), and are built again when its prose or its
+      identity rules move.
+
   Union values run through both (`Argus.Values`,
   `Argus.FlowLog.Values`): a producer hands values, written as ids under
   the session's `value_ids` with each constructor's given rows; a stage
@@ -27,43 +34,68 @@ defmodule Argus.Graph.Extension do
   (`Argus.Graph.Solve`).
 
   Nothing argus ships sets an extension, and no shipped program holds a
-  value: this is what the tests of that machinery run on, and what a
-  frontend with rules and extractors of its own would set.
+  value: it is set for a run that names a package's extractors or
+  analyses (`Argus.Run`, `Argus.Driver`), and by the tests of that
+  machinery.
   """
 
   alias Roux.Runtime
 
   @typedoc """
   The `extension` input: each producer with the digest of the code it
-  runs, the types and the relations' columns the producers declare, and
-  the stages' program files, in the order they run.
+  runs, the types and the relations' columns the producers declare,
+  the stages' program files, in the order they run, and each analysis
+  module with the digest of its code (no key when there is none, as an
+  extension kept before there were any has none).
   """
   @type t :: %{
-          producers: %{module() => term()},
-          types: [Argus.Values.type()],
-          columns: %{atom() => [{atom(), Argus.Schema.field_type()}]},
-          stages: [Path.t()]
+          required(:producers) => %{module() => term()},
+          required(:types) => [Argus.Values.type()],
+          required(:columns) => %{atom() => [{atom(), Argus.Schema.field_type()}]},
+          required(:stages) => [Path.t()],
+          optional(:analyses) => %{module() => term()}
         }
 
   @doc """
-  The input's value for `producers:` (extractor modules) and `stages:`
-  (program files, in the order they run), each producer by the digest
-  `digest` gives its code. Raises `ArgumentError` for declarations that
-  cannot stand beside the schema's (`Argus.Values.declared/1`).
+  The input's value for `producers:` (extractor modules), `stages:`
+  (program files, in the order they run) and `analyses:` (analysis
+  modules), each producer by the digest `digest` gives its code and
+  each analysis by the one `analysis_digest` gives its own. Raises
+  `ArgumentError` for declarations that cannot stand beside the
+  schema's (`Argus.Values.declared/1`).
   """
-  @spec new(keyword(), (module() -> term())) :: t()
-  def new(opts, digest) when is_list(opts) and is_function(digest, 1) do
-    opts = Keyword.validate!(opts, producers: [], stages: [])
+  @spec new(keyword(), (module() -> term()), (module() -> term())) :: t()
+  def new(opts, digest, analysis_digest \\ fn _module -> nil end)
+      when is_list(opts) and is_function(digest, 1) and is_function(analysis_digest, 1) do
+    opts = Keyword.validate!(opts, producers: [], stages: [], analyses: [])
     producers = Enum.uniq(opts[:producers])
     %{types: types, columns: columns} = Argus.Values.declared(producers)
     shipped = Argus.Schema.types()
 
-    %{
+    extension = %{
       producers: Map.new(producers, &{&1, digest.(&1)}),
       types: types |> Map.values() |> Enum.reject(&(&1 in shipped)) |> Enum.sort_by(& &1.name),
       columns: Map.drop(columns, Map.keys(Argus.Schema.valued())),
       stages: Enum.map(opts[:stages], &Path.expand/1)
     }
+
+    case Enum.uniq(opts[:analyses]) do
+      [] -> extension
+      analyses -> Map.put(extension, :analyses, Map.new(analyses, &{&1, analysis_digest.(&1)}))
+    end
+  end
+
+  @doc """
+  The digest the session's extension holds for an analysis module of a
+  package's own, or `:error` for a module it does not name. Depends on
+  the input when called in a query.
+  """
+  @spec analysis(Roux.Database.t(), module()) :: {:ok, term()} | :error
+  def analysis(db, module) when is_atom(module) do
+    case get(db) do
+      %{analyses: %{^module => digest}} -> {:ok, digest}
+      _none -> :error
+    end
   end
 
   @doc "The session's extension, or `nil`. Depends on the input when called in a query."

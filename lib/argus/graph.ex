@@ -343,18 +343,26 @@ defmodule Argus.Graph do
       may read;
     * `:stages` — program files, solved in this order as stages: each
       reads the facts and what the stages before it publish, and any
-      other program reads what they publish.
+      other program reads what they publish;
+    * `:analyses` — analysis modules of a package's own
+      (`Argus.Analysis.Package`), each held by the digest of its code:
+      what `located/4` builds a package's findings with.
 
   Also sets each stage's `dl_tree`. Returns whether anything moved.
   Raises `ArgumentError` for declarations that cannot stand beside the
   schema's.
   """
-  @spec extend(Roux.Database.t(), producers: [module()], stages: [Path.t()]) :: boolean()
+  @spec extend(Roux.Database.t(),
+          producers: [module()],
+          stages: [Path.t()],
+          analyses: [module()]
+        ) :: boolean()
   def extend(db, opts) do
     extension =
       Extension.new(
         opts,
-        &GraphCode.digest(GraphCode.producer_roots(&1), db)
+        &GraphCode.digest(GraphCode.producer_roots(&1), db),
+        &GraphCode.digest([&1], db)
       )
 
     trees = Enum.map(extension.stages, &Programs.tree({:custom, &1}))
@@ -405,14 +413,27 @@ defmodule Argus.Graph do
   An analysis that raises — rules and code out of step, a bug — is
   degraded with `{:crashed, banner}`, and the others still report.
 
+  An analysis is a built-in's name, or `{name, key}` for one of a
+  package's own (`Argus.Analysis.Package.key/1`), which the session's
+  extension names (`extend/2`); the answer is by name.
+
   `:concurrency` bounds how many analyses solve at once (default: the
   schedulers).
   """
-  @spec located(Roux.Database.t(), term(), [atom()], keyword()) ::
+  @spec located(
+          Roux.Database.t(),
+          term(),
+          [atom() | {atom(), Argus.Analysis.Package.key()}],
+          keyword()
+        ) ::
           %{optional(atom()) => {:ok, [Argus.Located.t()]} | {:error, term()}}
   def located(db, program, analyses, opts \\ []) do
     analyses
-    |> Task.async_stream(&{&1, located_one(db, program, &1)},
+    |> Enum.map(fn
+      {name, key} -> {name, key}
+      name -> {name, name}
+    end)
+    |> Task.async_stream(fn {name, key} -> {name, located_one(db, program, key)} end,
       max_concurrency: Keyword.get(opts, :concurrency, System.schedulers_online()),
       ordered: true,
       # Each solve is bounded by the solver's own timeout.

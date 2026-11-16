@@ -1,0 +1,112 @@
+# A package's analyses
+
+How an analysis written outside argus runs and reports as argus's own
+do. The API is `Argus.Analysis` ("An analysis of a package's own") and
+`Argus.Analysis.Package`; this note says why it is shaped so.
+
+## What a package brings
+
+- **Rules**: a rule module (`Herbrand.Rules`) that includes argus's
+  library.
+- **Facts of its own**, sometimes: an extractor (`Argus.Extractor`)
+  whose relations the rule module declares as inputs.
+- **Options**: rows for input relations nothing extracts.
+- **Prose**: which output rows are findings, their severity, titles
+  and anchors.
+
+Before, the first three had one entry point (`Argus.analyze/3` with
+`extractors:` and `inputs:`), which answers rows, and the fourth had
+`Argus.Findings.build/2`, which answers findings that name no line.
+Placing them and reporting them beside argus's own was argus's
+internals: a second extraction for `line_info`, a hand-written placer,
+and a Mix task assembled from the functions `mix argus` is made of.
+
+## The design
+
+One thing names all four: **an analysis module**, the behaviour the
+built-ins already implement.
+
+```elixir
+defmodule MyApp.Analyses.Slow do
+  @behaviour Argus.Analysis
+
+  def name, do: :slow
+  def description, do: "calls slower than a threshold"
+  def rules, do: MyApp.Rules.Slow                  # in place of rules_file/0
+  def extractors, do: [MyApp.Extractor]            # the package's own
+  def inputs, do: %{threshold: [[200]]}            # optional
+  def output_relations, do: [...]
+  def finding(:slow_call, row), do: ...
+end
+```
+
+and it stands **wherever a run names its analyses**, as itself or with
+rows that replace its inputs by relation:
+
+```elixir
+Argus.run_analyses(modules, analyses: [:mailbox, MyApp.Analyses.Slow])
+Argus.run_analyses(modules, analyses: [{MyApp.Analyses.Slow, inputs: %{threshold: [[500]]}}])
+Argus.analyze(modules, MyApp.Analyses.Slow)
+
+# mix.exs
+argus: [analyses: [:default, MyApp.Analyses.Slow], severity: [slow: :error]]
+```
+
+The module is the name. No registry is kept: a built-in is found by
+its name among argus's modules, and a package's analysis is handed in.
+`extractors:` and `inputs:` are not options of `run_analyses/2`, the
+driver or the command line: with several analyses in one run, whose
+they are is the question, and the analysis answers it.
+
+### In the query graph
+
+A package's analysis is keyed by its module and its written program
+(`Argus.Analysis.Package.key/1`):
+
+- its **program** is the rule module written with its inputs as facts
+  (`Argus.Analysis.Catalog.written/2`), in a directory named by its
+  text, so the solve is keyed by rules and options together and needs
+  no new input;
+- its **extractors** are the session's producers and its **module** one
+  of the session's analyses (the `extension` input,
+  `Argus.Graph.extend/2`), each held by the digest of its code: an edit
+  to the extractor extracts again, an edit to the prose builds the
+  findings again, and neither touches the other;
+- `findings` builds from the program's solve with the module's
+  `finding/2` and the program's table of instructions, and `located`
+  places them. Both are the queries argus's own analyses run.
+
+So a package's findings are line-free, kept and placed as argus's are,
+and a warm run of a project that names one validates and writes
+nothing.
+
+### Lines
+
+A rule reads no line: `line_info` is handed to no solve (an edit that
+only moves lines must solve nothing), and a program that reads it on
+the graph is refused by name. Findings are placed after the solve, by
+`located` for an analysis module and by `Argus.locate/3` for a caller
+that keeps the steps apart.
+
+### Where it is coherent, and where not
+
+| Entry | A package's analysis |
+|---|---|
+| `Argus.run_analyses/2`, `Argus.analyze/3` | yes: the module is loaded in the caller's VM |
+| the `:argus` Mix compiler, `mix argus` | yes: the package is a dependency of the project, compiled and loaded when the task runs; named in `argus: [analyses: ...]`, and by its name in `severity:`, `ignore:` and on the command line |
+| the `argus` escript, the rebar3 plugin | no: the escript holds argus's code alone, and keeps the analyzed project's ebins off its code path by design. A module named in `argus.config` is an unknown analysis there |
+| `mix argus --list` | lists the built-ins |
+
+A package that wants a task of its own no longer needs one for
+reporting: the project's configuration names its analyses and `mix
+argus` reports them. What is left to a package's task is its own
+command line.
+
+## Not done
+
+- **A set of a package's own** (`:nx` for four analyses). A list of
+  modules does it today.
+- **Loading a package's analysis in the escript**, which would mean
+  running project-supplied code in the analyzer.
+- **Erlang-term configuration** of inputs (`argus.config`): the files
+  are the escript's.

@@ -5,6 +5,20 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A package's analysis runs and reports as argus's own do.** A module
+  outside argus that implements `Argus.Analysis` with `rules/0` stands
+  wherever a run names its analyses, alone or with rows for its inputs:
+  `Argus.run_analyses(modules, analyses: [:mailbox, MyApp.Analyses.Slow])`,
+  `Argus.analyze(modules, MyApp.Analyses.Slow)`, and a Mix project's
+  `argus: [analyses: [:default, {MyApp.Analyses.Slow, inputs: %{...}}]]`,
+  which the `:argus` compiler and `mix argus` run. Its `extractors/0` are
+  its package's and run beside argus's; the optional `inputs/0` callback
+  gives its program's own inputs their rows. Its findings are built with
+  the program's table of instructions, placed, and reported under its
+  name, which `severity:`, `ignore: [findings: ...]` and the command line
+  take. The escript and the rebar3 plugin load no package's module.
+  `docs/design/package-analyses.md` has the design.
+
 - **A program that reads `line_info` on the query graph is refused by
   name.** The graph hands a solve every relation of the facts but
   `line_info`, so that an edit that only moves lines solves nothing. A rule

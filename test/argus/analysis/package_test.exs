@@ -73,7 +73,8 @@ end
 defmodule Argus.Analysis.PackageTest.Analysis do
   @moduledoc """
   The package's analysis: its program (a rule module, and no file of
-  argus's tree), its extractor, and the prose of its findings.
+  argus's tree), its extractor, its options, and the prose of its
+  findings.
   """
 
   @behaviour Argus.Analysis
@@ -94,6 +95,9 @@ defmodule Argus.Analysis.PackageTest.Analysis do
   def extractors, do: [PackageTest.Extractor]
 
   @impl true
+  def inputs, do: %{at_least: [[2]], skipped: []}
+
+  @impl true
   def output_relations do
     [
       %{
@@ -110,6 +114,27 @@ defmodule Argus.Analysis.PackageTest.Analysis do
       at: Findings.at_func(func)
     )
   end
+end
+
+defmodule Argus.Analysis.PackageTest.Named do
+  @moduledoc "An analysis that takes the name of one of argus's own."
+
+  @behaviour Argus.Analysis
+
+  @impl true
+  def name, do: :mailbox
+
+  @impl true
+  def description, do: "not the mailbox analysis"
+
+  @impl true
+  def rules, do: Argus.Analysis.PackageTest.Wide
+
+  @impl true
+  def extractors, do: []
+
+  @impl true
+  def output_relations, do: []
 end
 
 defmodule Argus.Analysis.PackageTest do
@@ -231,6 +256,177 @@ defmodule Argus.Analysis.PackageTest do
     finding = placed |> hd() |> Argus.Located.refine() |> Argus.Located.to_finding()
     assert finding.file == hd(placed).file
     assert is_integer(finding.line)
+  end
+
+  describe "the package's analysis module, named where a run names its analyses" do
+    # The functions a finding of the analysis names.
+    defp reported(findings) do
+      for(%{analysis: :wide, mfa: {m, f, a}} <- findings, do: Argus.InstrId.func_id(m, f, a))
+      |> Enum.sort()
+    end
+
+    defp funcs(rows), do: Enum.map(rows, &hd/1)
+
+    test "run_analyses/2 answers its findings, placed, beside a built-in's", %{tmp_dir: dir} do
+      store = Path.join(dir, "store")
+
+      assert {:ok, found} =
+               Argus.run_analyses(@modules,
+                 analyses: [:structure, __MODULE__.Analysis],
+                 store: store
+               )
+
+      assert found.degraded == []
+      assert Enum.sort(for entry <- found.ran, do: entry.analysis) == [:structure, :wide]
+      assert [_ | _] = funcs(wide(2, []))
+      assert reported(found.findings) == funcs(wide(2, []))
+
+      {:ok, facts} = Argus.Pipeline.extract(@modules, extractors: [])
+      lines = Argus.Lines.from_facts(facts)
+
+      for %{analysis: :wide, mfa: {module, _, _} = mfa} = finding <- found.findings do
+        assert finding.kind == "wide_function"
+        assert finding.file == List.to_string(module.module_info(:compile)[:source])
+        assert finding.line == Argus.Lines.resolve(lines, mfa)
+      end
+
+      # Its options, replaced by relation where it is named.
+      assert wide(3, []) != wide(2, [])
+
+      assert {:ok, fewer} =
+               Argus.run_analyses(@modules,
+                 analyses: [{__MODULE__.Analysis, inputs: %{at_least: [[3]]}}],
+                 store: store
+               )
+
+      assert reported(fewer.findings) == funcs(wide(3, []))
+    end
+
+    test "analyze/3 answers its rows, with its extractors and its inputs" do
+      assert {:ok, rows} = Argus.analyze(@modules, __MODULE__.Analysis)
+      assert sorted(rows)["wide_function"] == wide(2, [])
+
+      assert {:ok, rows} =
+               Argus.analyze(@modules, __MODULE__.Analysis, inputs: %{at_least: [[3]]})
+
+      assert sorted(rows)["wide_function"] == wide(3, [])
+
+      assert_raise ArgumentError, ~r/names its own extractors/, fn ->
+        Argus.analyze(@modules, __MODULE__.Analysis, extractors: @extractors)
+      end
+    end
+
+    test "one that cannot stand beside argus's own is refused, saying why" do
+      assert_raise ArgumentError, ~r/is named :mailbox, which is one of argus's own/, fn ->
+        Argus.run_analyses(@modules, analyses: [__MODULE__.Named])
+      end
+
+      assert_raise ArgumentError, ~r/unknown keys \[:rows\]/, fn ->
+        Argus.run_analyses(@modules, analyses: [{__MODULE__.Analysis, rows: %{}}])
+      end
+
+      assert_raise ArgumentError, ~r/`function_def` is a relation of argus's facts/, fn ->
+        Argus.run_analyses(@modules,
+          analyses: [{__MODULE__.Analysis, inputs: %{function_def: []}}]
+        )
+      end
+
+      # A module that is no analysis is a name nobody has.
+      assert Argus.run_analyses(@modules, analyses: [String]) ==
+               {:error, {:unknown_analysis, String}}
+    end
+
+    test "a project's configuration names it, and its name where a name goes" do
+      config =
+        Argus.Config.load(
+          analyses: [:structure, {__MODULE__.Analysis, inputs: %{at_least: [[3]]}}],
+          severity: [wide: :error],
+          ignore: [findings: [{:wide, __MODULE__}]]
+        )
+
+      assert config.analyses == [:structure, :wide]
+      assert config.packaged == %{wide: {__MODULE__.Analysis, inputs: %{at_least: [[3]]}}}
+      assert config.severity == %{wide: :error}
+      assert [%{analyses: [:wide]}] = config.ignore_findings
+
+      # The command line selects it by that name.
+      assert Argus.Config.analyses([:wide, :mailbox], :cli, config.packaged) == [:wide, :mailbox]
+
+      assert_raise Argus.ConfigError, ~r/unknown analyses/, fn ->
+        Argus.Config.analyses([:wide], :cli)
+      end
+
+      assert_raise Argus.ConfigError, ~r/is named :mailbox, which is one of argus's own/, fn ->
+        Argus.Config.load(analyses: [__MODULE__.Named])
+      end
+
+      assert_raise Argus.ConfigError,
+                   ~r/takes `inputs:` \(rows by relation\) and nothing else/,
+                   fn ->
+                     Argus.Config.load(analyses: [{__MODULE__.Analysis, rows: %{}}])
+                   end
+
+      assert_raise Argus.ConfigError, ~r/severity names unknown analysis/, fn ->
+        Argus.Config.load(analyses: [:structure], severity: [wide: :error])
+      end
+    end
+  end
+
+  describe "the driver, for a project whose configuration names the analysis" do
+    @describetag timeout: 300_000
+
+    defp drive(root, raw) do
+      {:ok, project} = Argus.Project.load(:rebar3, root)
+      config = Argus.Config.load(raw)
+      result = Argus.Driver.run(config, project: project)
+      {result, Argus.Report.build(result.located, config, root)}
+    end
+
+    defp at(entry, root), do: {Path.relative_to(entry.file, root), entry.line}
+
+    test "its findings are reported beside argus's own, and the next run is warm", %{
+      tmp_dir: dir
+    } do
+      root = Argus.Test.Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
+      analysis = {__MODULE__.Analysis, inputs: %{at_least: [[3]]}}
+
+      {result, entries} = drive(root, analyses: [:failure, analysis], severity: [wide: :error])
+
+      assert result.notices == []
+      assert %{failure: {:ok, _}, wide: {:ok, _}} = result.located
+      assert [_ | _] = Enum.filter(entries, &(&1.analysis == :failure))
+
+      # The project's functions of three arguments, each at its own line.
+      wide = Enum.filter(entries, &(&1.analysis == :wide))
+      assert Enum.all?(wide, &(&1.severity == :error))
+
+      assert Enum.sort(Enum.map(wide, &at(&1, root))) == [
+               {"apps/shop/src/shop_notifier.erl", 20},
+               {"apps/shop/src/shop_sonar.erl", 21}
+             ]
+
+      # Rendered as any finding is, under its own code.
+      text = Argus.Report.Pentiment.format(hd(wide), root, color: false)
+      assert text =~ "[argus.wide]"
+      assert text =~ "Wide function"
+
+      {warm, warm_entries} =
+        drive(root, analyses: [:failure, analysis], severity: [wide: :error])
+
+      refute warm.changed?
+      assert warm_entries == entries
+
+      # Its name is taken where an analysis's is: one module's left out.
+      {_result, kept} =
+        drive(root, analyses: [analysis], ignore: [findings: [{:wide, :shop_sonar}]])
+
+      assert Enum.map(kept, &at(&1, root)) == [{"apps/shop/src/shop_notifier.erl", 20}]
+
+      # A configuration that names it no more runs argus's own alone.
+      {plain, entries} = drive(root, analyses: [:failure])
+      assert Map.keys(plain.located) == [:failure]
+      assert Enum.all?(entries, &(&1.analysis == :failure))
+    end
   end
 
   test "what is not handed is missing by name, never empty" do
