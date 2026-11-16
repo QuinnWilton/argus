@@ -666,8 +666,19 @@ defmodule Argus.Analysis.PackageTest do
         Argus.run_analyses(@modules, analyses: [{Package, wide: 2}])
       end
 
-      assert_raise Argus.ConfigError, ~r/unknown keys \[:wide\]/, fn ->
-        Argus.Config.load(analyses: [{Package, wide: 2}])
+      # A configuration says whose refusal it is, and where the entry
+      # is among the analyses it names.
+      error =
+        assert_raise Argus.ConfigError, ~r/unknown keys \[:wide\]/, fn ->
+          Argus.Config.load(analyses: [:default, Package.Optional, {Package, wide: 2}])
+        end
+
+      assert error.key == [:analyses, Package]
+      assert error.message =~ "argus: Argus.Test.Package: unknown keys [:wide]"
+      assert error.message =~ "at: :argus → :analyses → Argus.Test.Package"
+
+      assert_raise ArgumentError, ~r/^Argus.Test.Package: unknown keys \[:wide\]/, fn ->
+        Argus.run_analyses(@modules, analyses: [{Package, wide: 2}])
       end
 
       assert_raise ArgumentError, ~r/takes its options as a keyword list/, fn ->

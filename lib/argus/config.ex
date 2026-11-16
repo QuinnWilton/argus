@@ -452,7 +452,7 @@ defmodule Argus.Config do
         selection
 
       {:error, {:refused, entry, message}} ->
-        fail(ctx, [:analyses], entry, message)
+        fail(ctx, [:analyses | entry_step(entry)], entry, message)
 
       {:error, {:unknown, [unknown | _] = unknowns, known}} ->
         unknown_name!(
@@ -469,6 +469,12 @@ defmodule Argus.Config do
   defp select!(ctx, other, _packaged),
     do:
       fail(ctx, [:analyses], other, "analyses must be a list of atoms, got: #{show(ctx, other)}")
+
+  # Where a refused entry is: under `analyses:`, at its module, which
+  # is how a reader finds it in a list that names several.
+  defp entry_step({module, _options}) when is_atom(module), do: [module]
+  defp entry_step(module) when is_atom(module), do: [module]
+  defp entry_step(_entries), do: []
 
   # An analysis module of a package's own takes rows and nothing else.
   defp spec_options!(ctx, {module, opts} = entry) when is_atom(module) do

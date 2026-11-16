@@ -61,8 +61,10 @@ defmodule Argus.Package do
   when the configuration is loaded (`Argus.Config`), by which time the
   dependencies are.
 
-  Both callbacks raise `ArgumentError` for options the package does not
-  take, which a configuration reports at the entry (`Argus.ConfigError`).
+  The callbacks raise `ArgumentError` for options the package does not
+  take, which a configuration reports at the entry (`Argus.ConfigError`:
+  `at: :argus → :analyses → MyPkg`), under the package's name: a message
+  that does not name the module (`Keyword.validate!/2`'s) is given it.
 
   ## Rows nobody claims
 

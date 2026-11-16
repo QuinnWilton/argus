@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A refused package option says whose it is.** The error for options
+  a package does not take starts with the package's module where the
+  package's own message does not name it (`MyPkg: unknown keys
+  [:unsupported_type] ...`), in a configuration and in
+  `Argus.run_analyses/2`, and a configuration error's path ends at the
+  entry (`at: :argus → :analyses → MyPkg`).
+
 - **`mix argus --timings` says what each analysis took.** After the
   report, on stderr whatever the format: each analysis's time in
   milliseconds, the part of it spent writing a package's program
