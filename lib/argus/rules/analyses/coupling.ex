@@ -995,7 +995,9 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   @doc """
   The start_child call `via` reaches for this child, and the monitor it
-  reaches; empty when the function is known but not the instruction.
+  reaches. There always is one: a child that is no task is a
+  `DynamicSupervisor.start_child/2` call's (`dynamic_child`), which stage 0
+  keeps as a call site.
   """
   relation start_site_of(via: func_id, supervisor: module, child: module_name, site: where)
 
@@ -1004,20 +1006,6 @@ defmodule Argus.Rules.Analyses.Coupling do
     module_reach.reaches(via, s)
     dynamic_child(sup, child, s)
     call_site(id: id, caller: s, callee_mod: "DynamicSupervisor", callee_func: "start_child")
-  end
-
-  rule start_site_of(via: via, supervisor: sup, child: child, site: {:nowhere}) do
-    starts_and_monitors(supervisor: sup, child: child, via: via)
-    not start_site_of_known(via, sup, child)
-  end
-
-  relation start_site_of_known(via: func_id, supervisor: module, child: module_name)
-
-  rule start_site_of_known(via, sup, child) do
-    starts_and_monitors(supervisor: sup, child: child, via: via)
-    module_reach.reaches(via, s)
-    dynamic_child(sup, child, s)
-    call_site(caller: s, callee_mod: "DynamicSupervisor", callee_func: "start_child")
   end
 
   relation monitor_site_of(via: func_id, site: instr_id)
