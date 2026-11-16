@@ -5,6 +5,14 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **An analysis outside argus names its program as a rule module.** The
+  `Argus.Analysis` behaviour required `rules_file/0`, a file of argus's own
+  tree, of every analysis, so a package's analysis module (the one
+  `Argus.Findings.build/2` builds findings with) answered a file name it
+  did not have. `rules/0` names a rule module instead, and each of the two
+  callbacks is optional beside the other. The moduledoc's example of a
+  custom analysis is written with it.
+
 - **An `exit/2` or a `link/1` at a literal atom is no signal and no link.**
   The VM takes a pid or a port there and refuses a registered name with
   `badarg`, so nothing is stopped and nothing linked. `exit_call` named the

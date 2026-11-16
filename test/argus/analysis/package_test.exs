@@ -70,6 +70,48 @@ defmodule Argus.Analysis.PackageTest.Wide do
   end
 end
 
+defmodule Argus.Analysis.PackageTest.Analysis do
+  @moduledoc """
+  The package's analysis: its program (a rule module, and no file of
+  argus's tree), its extractor, and the prose of its findings.
+  """
+
+  @behaviour Argus.Analysis
+
+  alias Argus.Analysis.PackageTest
+  alias Argus.Findings
+
+  @impl true
+  def name, do: :wide
+
+  @impl true
+  def description, do: "functions of many arguments"
+
+  @impl true
+  def rules, do: PackageTest.Wide
+
+  @impl true
+  def extractors, do: [PackageTest.Extractor]
+
+  @impl true
+  def output_relations do
+    [
+      %{
+        name: :wide_function,
+        fields: [{:func, :func_id, "the function"}, {:arity, :number, "its arity"}],
+        doc: "A function of many arguments."
+      }
+    ]
+  end
+
+  @impl true
+  def finding(:wide_function, [func, arity]) do
+    Findings.new(:warning, "Wide function", "#{func} takes #{arity} arguments.",
+      at: Findings.at_func(func)
+    )
+  end
+end
+
 defmodule Argus.Analysis.PackageTest do
   @moduledoc """
   A package that brings an extractor and options with its rule module:
@@ -139,6 +181,22 @@ defmodule Argus.Analysis.PackageTest do
 
     assert wide(3, []) != expected
     assert analyze(%{at_least: [[3]], skipped: []}) == {:ok, %{"wide_function" => wide(3, [])}}
+  end
+
+  test "an analysis names its program as a rule module, and no file" do
+    optional = Argus.Analysis.behaviour_info(:optional_callbacks)
+    assert {:rules, 0} in optional and {:rules_file, 0} in optional
+    refute function_exported?(__MODULE__.Analysis, :rules_file, 0)
+
+    assert {:ok, rows} = analyze(%{at_least: [[2]], skipped: []})
+    findings = Argus.Findings.build(__MODULE__.Analysis, rows)
+
+    found =
+      for %{mfa: {module, name, arity}} = finding <- findings,
+          do: {finding.analysis, finding.kind, Argus.InstrId.func_id(module, name, arity)}
+
+    assert Enum.sort(found) ==
+             for([func, _arity] <- wide(2, []), do: {:wide, "wide_function", func})
   end
 
   test "what is not handed is missing by name, never empty" do

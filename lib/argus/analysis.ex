@@ -45,9 +45,10 @@ defmodule Argus.Analysis do
 
   ## Defining a custom analysis
 
-  Create a module that implements `@behaviour Argus.Analysis`, and build
-  its findings with `Argus.Findings`' constructors (`new/4`, the `at_*`
-  anchors, `related/3`, `heuristic/3`):
+  Create a module that implements `@behaviour Argus.Analysis`, name its
+  program (a rule module, `c:rules/0`: "A program of your own" below),
+  and build its findings with `Argus.Findings`' constructors (`new/4`,
+  the `at_*` anchors, `related/3`, `heuristic/3`):
 
       defmodule MyApp.Analyses.Unused do
         @behaviour Argus.Analysis
@@ -61,7 +62,7 @@ defmodule Argus.Analysis do
         def description, do: "find unused functions"
 
         @impl true
-        def rules_file, do: "unused.dl"
+        def rules, do: MyApp.Rules.Unused
 
         @impl true
         def extractors, do: []
@@ -91,8 +92,8 @@ defmodule Argus.Analysis do
 
   The built-ins are the modules of the `:argus_beam` application, so a
   module defined elsewhere is not selectable by name. Solve its program
-  with `run/3`, then turn the rows into findings with
-  `Argus.Findings.build(MyApp.Analyses.Unused, results)`.
+  with `run/3` (`{:rules, MyApp.Rules.Unused}`), then turn the rows into
+  findings with `Argus.Findings.build(MyApp.Analyses.Unused, results)`.
 
   ## A program of your own
 
@@ -212,7 +213,21 @@ defmodule Argus.Analysis do
 
   @callback name() :: atom()
   @callback description() :: String.t()
+
+  @doc """
+  The analysis's program, as a file of the tree argus ships
+  (`Argus.Dl.root/0`): what a built-in analysis names. An analysis
+  defines this or `c:rules/0`.
+  """
   @callback rules_file() :: String.t()
+
+  @doc """
+  The analysis's program, as a rule module (`Herbrand.Rules`): what an
+  analysis outside argus names, which has no file in argus's tree. It is
+  solved as `{:rules, module}` is ("A program of your own").
+  """
+  @callback rules() :: module()
+
   @callback extractors() :: [module()]
   @callback output_relations() :: [output_relation()]
 
@@ -251,7 +266,7 @@ defmodule Argus.Analysis do
   """
   @callback kind(relation :: atom(), row :: [term()]) :: String.t() | nil
 
-  @optional_callbacks finding: 2, evidence: 2, kind: 2
+  @optional_callbacks rules_file: 0, rules: 0, finding: 2, evidence: 2, kind: 2
 
   # Public API types.
 
