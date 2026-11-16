@@ -5,6 +5,15 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **An `exit/2` or a `link/1` at a literal atom is no signal and no link.**
+  The VM takes a pid or a port there and refuses a registered name with
+  `badarg`, so nothing is stopped and nothing linked. `exit_call` named the
+  atom as the signal's target, and `process_link` named the module as
+  linked, which kept `coupling` from reporting a pair of siblings as
+  dependent across a restart. `exit_call`'s target is `self` or `dynamic`,
+  `process_link`'s linked module is always `dynamic`, and `coupling` reads a
+  link from the pid points-to resolves alone.
+
 - **A table known only by its field is another module's only on evidence.**
   The races gave an ETS operation whose table is known only as the field it
   is read from (`db.claims`, in a function nothing in view calls) the table

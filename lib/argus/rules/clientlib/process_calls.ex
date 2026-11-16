@@ -60,11 +60,8 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
 
   rule exit_call(i, f, "self"), do: exit_site(id: i, func: f, target: -1)
 
-  rule exit_call(i, f, target) do
-    exit_site(id: i, func: f, target: p)
-    arg_term(id: i, pos: p, kind: "atom", value: target)
-  end
-
+  # `exit/2` takes a pid or a port and no registered name: at an atom it
+  # raises `badarg` and sends nothing, so such a call is no exit signal.
   rule exit_call(i, f, "dynamic") do
     exit_site(id: i, func: f, target: p)
     p >= 0
@@ -95,12 +92,8 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
     function_def(func: f, mod: mod)
   end
 
-  rule process_link(from, {:mod, to}) do
-    link_api_site(i, _, from)
-    arg_term(id: i, pos: 0, kind: "atom", value: spelled)
-    module_named(spelled, to)
-  end
-
+  # `link/1` takes a pid or a port and no registered name: at an atom it
+  # raises `badarg` and links nothing, so such a call is no link.
   rule process_link(from, {:dynamic_module}) do
     link_api_site(i, _, from)
     not arg_term(id: i, pos: 0, kind: "atom")

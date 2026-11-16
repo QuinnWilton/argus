@@ -1260,3 +1260,10 @@ defmodule Argus.Test.Fixtures.NarrowedRescue do
 
   defp close(socket), do: :gen_tcp.close(socket)
 end
+
+defmodule Argus.Test.Fixtures.ExitNamedCaller do
+  @moduledoc false
+
+  # `exit/2` takes no registered name: this raises `badarg` and stops nothing.
+  def kill_named, do: Process.exit(:exit_named_registered, :kill)
+end

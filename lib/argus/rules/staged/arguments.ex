@@ -345,9 +345,9 @@ defmodule Argus.Rules.Staged.Arguments do
   relation trap_flag_unread(id: instr_id, func: func_id, mod: symbol), shared: true
 
   @doc """
-  Explicit Process.exit/2 or :erlang.exit/1,2 call: the process the
-  signal is sent to as an inspected atom, `self` for the calling
-  process, or `dynamic`.
+  Explicit Process.exit/2 or :erlang.exit/1,2 call: `self` where the
+  signal is the calling process's own, `dynamic` where it is sent to a
+  pid or a port. A call at a literal atom sends none (`badarg`).
   """
   relation exit_call(id: instr_id, func: func_id, target: symbol), shared: true
 

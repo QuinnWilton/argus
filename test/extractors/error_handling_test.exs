@@ -399,6 +399,10 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
       assert [[_id, ":kill"]] = facts[:exit_reason]
     end
+
+    test "an exit at an atom, which the VM refuses, is no exit call" do
+      assert Calls.facts(Argus.Test.Fixtures.ExitNamedCaller)[:exit_call] == []
+    end
   end
 
   describe "extract/1 — ignored error results" do

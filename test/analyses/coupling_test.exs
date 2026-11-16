@@ -38,57 +38,51 @@ defmodule Argus.Analyses.CouplingTest do
       assert Rows.where(results, :startup, "blocks_on_peer", ordering: "later") == []
     end
 
-    test "linked coupled pairs are excluded (the hazard is mitigated)" do
-      # Hand-authored facts pin the negation exactly: A's init/1 registers
-      # with its sibling B, whose handler keeps it as an ETS row, under a
-      # one_for_one supervisor — coupling; adding a process link between
-      # them removes the finding, because the exit propagates and both
-      # restart together.
-      base = registered()
-
-      assert [[_sup, "A", "B", "restart_isolation", "table", _site, _store, "A:init/1#2" | _]] =
-               coupling_rows(base)
-
-      linked = Map.put(base, :process_link, [["A", "B"]])
-      assert coupling_rows(linked) == []
-    end
-
     test "a link to a pid the points-to analysis resolves excludes the pair" do
       # LinkA joins LinkB when it starts, and links to LinkB's registered
       # pid: process_link's target is "dynamic", process_signal_var names it, and
-      # the points-to analysis resolves the name to LinkB's server.
-      paths =
+      # the points-to analysis resolves the name to LinkB's server. With the
+      # link the exit propagates and both restart together; without it LinkB
+      # keeps a pid of a LinkA that may be gone.
+      linked = fn prefix, link ->
         compile_beams("""
-        defmodule Argus.CouplingTest.LinkSup do
+        defmodule Argus.CouplingTest.#{prefix}Sup do
           use Supervisor
           def init(_) do
-            Supervisor.init([Argus.CouplingTest.LinkA, Argus.CouplingTest.LinkB],
+            Supervisor.init([Argus.CouplingTest.#{prefix}A, Argus.CouplingTest.#{prefix}B],
               strategy: :one_for_one
             )
           end
         end
 
-        defmodule Argus.CouplingTest.LinkA do
+        defmodule Argus.CouplingTest.#{prefix}A do
           use GenServer
           def start_link(_), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
 
           def init(_) do
-            Process.link(Process.whereis(Argus.CouplingTest.LinkB))
-            :ok = GenServer.call(Argus.CouplingTest.LinkB, {:join, self()})
+            #{link}
+            :ok = GenServer.call(Argus.CouplingTest.#{prefix}B, {:join, self()})
             {:ok, nil}
           end
         end
 
-        defmodule Argus.CouplingTest.LinkB do
+        defmodule Argus.CouplingTest.#{prefix}B do
           use GenServer
           def start_link(_), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
           def init(_), do: {:ok, %{members: []}}
           def handle_call({:join, pid}, _from, s), do: {:reply, :ok, %{s | members: [pid | s.members]}}
         end
         """)
+      end
 
-      assert {:ok, results} = Memo.analyze(paths, :coupling)
+      link = "Process.link(Process.whereis(Argus.CouplingTest.LinkB))"
+      assert {:ok, results} = Memo.analyze(linked.("Link", link), :coupling)
       assert results["sibling_dependency"] == []
+
+      assert {:ok, results} = Memo.analyze(linked.("NoLink", ":ok"), :coupling)
+
+      assert [[_sup, "Argus.CouplingTest.NoLinkA", "Argus.CouplingTest.NoLinkB" | _]] =
+               results["sibling_dependency"]
     end
 
     test "a temporary spec the start hands over leaves the supervisor out" do

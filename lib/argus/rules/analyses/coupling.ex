@@ -163,12 +163,10 @@ defmodule Argus.Rules.Analyses.Coupling do
   rule linked(a, {:mod, b}), do: links_to(b, a)
 
   @doc """
-  Links from `from` to `to`: explicit links, supervisor-child links, or dynamic PID
-  links resolved by points-to analysis.
+  Links from `from` to `to`: supervisor-child links, and a link to a pid, which
+  points-to resolves. A link names no module in its code: `link/1` refuses an atom.
   """
   relation links_to(from: module_name, to: module)
-
-  rule links_to(from, to), do: process_link(from, to)
 
   rule links_to(sup, {:mod, child}), do: supervisor_child(supervisor: sup, child_mod: child)
 

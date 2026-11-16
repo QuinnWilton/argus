@@ -266,6 +266,10 @@ defmodule Argus.Extractors.OTPTest do
       assert [["process_link_target", _, "process_link", "dynamic"] | _] =
                Enum.filter(facts.call_imprecision, &(Enum.at(&1, 2) == "process_link"))
     end
+
+    test "a link at an atom, which the VM refuses, is no link" do
+      assert Calls.facts(Argus.Test.Fixtures.LinkNamedModule).process_link == []
+    end
   end
 
   describe "extract/1 — what a callback's return asks of its loop" do
