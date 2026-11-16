@@ -8,13 +8,16 @@ defmodule Argus.Kinds.SelfMessageTest.Rules do
   output produced
   output once_clause
   output runs_again
+  output hands_on
 end
 
 defmodule Argus.Kinds.SelfMessageTest do
   @moduledoc """
   Where a server's messages to itself come from: a helper's timer is
   the callback's, under the clause that called the helper where one is
-  named, and a cast to itself carries the tag it spells or any. And
+  named, a timer a helper arms with the message it is handed carries
+  the tag its caller spells, and a cast to itself carries the tag it
+  spells or any. Where a state machine's clauses are. And
   whether a clause can run again: one that only `init/1`
   feeds runs once, unless another module broadcasts its message.
   """
@@ -73,6 +76,41 @@ defmodule Argus.Kinds.SelfMessageTest do
       for row <- produced do
         assert [{:from, _handle_info}, _part, _module, "info", ":expire"] = row
       end
+    end
+  end
+
+  describe "a timer armed by a helper that is handed the message" do
+    # The tags `init/1` may send the server through the helper.
+    defp armed_at_start(rows, module) do
+      for [{:start}, _part, _module, "info", tag] <- rows_of(rows, "produced", module), do: tag
+    end
+
+    test "carries the tag of the tuple its caller spells", %{rows: rows} do
+      assert armed_at_start(rows, Fixture.ArmsTaggedTuple) == [":poll"]
+    end
+
+    test "carries any tag where its caller computes the message", %{rows: rows} do
+      assert armed_at_start(rows, Fixture.ArmsWhatItComputes) == ["*"]
+    end
+
+    test "carries any tag where the message is past the arguments a call is read at",
+         %{rows: rows} do
+      assert armed_at_start(rows, Fixture.ArmsFifthArgument) == ["*"]
+    end
+  end
+
+  describe "a state machine's event function" do
+    test "hands its clauses on to the same function of another module with the whole event",
+         %{rows: rows} do
+      module = Fixture.HandsEventOn
+
+      assert [[_module, from, to, _site, "internal"]] = rows_of(rows, "hands_on", module)
+      assert from == func(module, :handle_event, 4)
+      assert to == func(Fixture.HandsEventOn.Events, :handle_event, 4)
+    end
+
+    test "keeps them where it hands on the content alone", %{rows: rows} do
+      assert rows_of(rows, "hands_on", Fixture.HandsContentOn) == []
     end
   end
 

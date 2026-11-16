@@ -180,4 +180,122 @@ defmodule Argus.Test.Fixtures.Kinds.SelfMessage do
 
     defp load(state), do: Application.get_env(:argus_fixture, :cache, state)
   end
+
+  defmodule ArmsTaggedTuple do
+    @moduledoc "A helper arms the message it is handed: a tuple its caller tags `:poll`."
+    use GenServer
+
+    @impl true
+    def init(source) do
+      arm({:poll, source})
+      {:ok, source}
+    end
+
+    @impl true
+    def handle_info({:poll, _source}, state), do: {:noreply, state}
+
+    defp arm(message), do: Process.send_after(self(), message, 1_000)
+  end
+
+  defmodule ArmsWhatItComputes do
+    @moduledoc "The same helper handed a message its caller computes: one of any tag."
+    use GenServer
+
+    @impl true
+    def init(source) do
+      arm(next(source))
+      {:ok, source}
+    end
+
+    @impl true
+    def handle_info(_message, state), do: {:noreply, state}
+
+    defp next(source), do: {source, :erlang.unique_integer()}
+    defp arm(message), do: Process.send_after(self(), message, 1_000)
+  end
+
+  defmodule ArmsFifthArgument do
+    @moduledoc """
+    A helper whose message is its fifth parameter, past the positions a
+    call's arguments are read at: one of any tag, whatever is spelled.
+    """
+    use GenServer
+
+    @impl true
+    def init(source) do
+      arm(source, :low, 1_000, [], :poll)
+      {:ok, source}
+    end
+
+    @impl true
+    def handle_info(_message, state) do
+      arm(state, :high, 10, [], :sweep)
+      {:noreply, state}
+    end
+
+    defp arm(_source, _priority, delay, _options, message),
+      do: Process.send_after(self(), message, delay)
+  end
+
+  defmodule HandsEventOn do
+    @moduledoc """
+    A state machine whose `handle_event/4` answers a ping and hands any
+    other event, its type and its content, to the function of the same
+    name in another module: that function is where its clauses are.
+    """
+    @behaviour :gen_statem
+
+    alias Argus.Test.Fixtures.Kinds.SelfMessage.HandsEventOn.Events
+
+    @impl true
+    def callback_mode, do: :handle_event_function
+
+    @impl true
+    def init(_arg), do: {:ok, :idle, %{}}
+
+    @impl true
+    def handle_event({:call, from}, :ping, _state, data),
+      do: {:keep_state, data, [{:reply, from, :pong}]}
+
+    def handle_event(type, content, state, data),
+      do: Events.handle_event(type, content, state, data)
+
+    defmodule Events do
+      @moduledoc "The clauses `HandsEventOn` hands its events to."
+      def handle_event(:cast, :start, :idle, data),
+        do: {:keep_state, data, [{:next_event, :internal, :go}]}
+
+      def handle_event(:internal, :go, :idle, data), do: {:next_state, :busy, data}
+      def handle_event(_type, _content, _state, data), do: {:keep_state, data}
+    end
+  end
+
+  defmodule HandsContentOn do
+    @moduledoc """
+    Beside it: the content alone is handed on, to a function of another
+    name. The clauses stay `handle_event/4`'s.
+    """
+    @behaviour :gen_statem
+
+    alias Argus.Test.Fixtures.Kinds.SelfMessage.HandsContentOn.Events
+
+    @impl true
+    def callback_mode, do: :handle_event_function
+
+    @impl true
+    def init(_arg), do: {:ok, :idle, %{}}
+
+    @impl true
+    def handle_event({:call, from}, :ping, _state, data),
+      do: {:keep_state, data, [{:reply, from, :pong}]}
+
+    def handle_event(_type, content, state, data), do: Events.on(content, state, data)
+
+    defmodule Events do
+      @moduledoc "What `HandsContentOn` does with an event's content."
+      def on(:start, :idle, data), do: {:keep_state, data, [{:next_event, :internal, :go}]}
+      def on(:go, :idle, data), do: {:next_state, :busy, data}
+      def on(_content, _state, data), do: {:keep_state, data}
+    end
+  end
 end
