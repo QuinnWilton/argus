@@ -284,7 +284,34 @@ defmodule Herbrand.Reference do
   end
 
   defp load(plan, inputs) do
-    by_key = Map.new(inputs, fn {name, rows} -> {String.downcase(name), {name, rows}} end)
+    by_key =
+      Enum.reduce(inputs, %{}, fn {name, rows}, by_key ->
+        if not is_binary(name) do
+          raise Error,
+            kind: :bad_input,
+            message: "an input is named by a string, and rows are given for #{inspect(name)}"
+        end
+
+        if not is_list(rows) or List.improper?(rows) do
+          raise Error,
+            kind: :bad_input,
+            message: "the rows given for `#{name}` are no list: #{inspect(rows)}"
+        end
+
+        # Names are matched without regard to case, so two that differ
+        # only by it are one relation given twice.
+        key = String.downcase(name)
+
+        case by_key do
+          %{^key => {other, _rows}} ->
+            raise Error,
+              kind: :bad_input,
+              message: "rows are given for `#{other}` and for `#{name}`, which are one relation"
+
+          _first ->
+            Map.put(by_key, key, {name, rows})
+        end
+      end)
 
     # An input no output depends on is not in the plan, and its rows are
     # not read: only rows for what is no input at all are refused.
@@ -442,7 +469,9 @@ defmodule Herbrand.Reference do
     )
   end
 
-  defp of_type?(value, :symbol, _plan), do: is_binary(value)
+  # A string is text: FlowLog reads an input's file as UTF-8, and a
+  # string's length and substrings count its characters.
+  defp of_type?(value, :symbol, _plan), do: is_binary(value) and String.valid?(value)
   defp of_type?(value, type, _plan) when type in [:f32, :f64], do: Value.float?(value)
   defp of_type?(value, :bool, _plan), do: is_boolean(value)
 

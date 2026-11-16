@@ -284,6 +284,29 @@ defmodule Herbrand.ReferenceTest do
                Reference.solve(parse(@reach), Map.put(@edges, "nothing", []))
     end
 
+    test "a name that is no string, rows that are no list, and one relation given twice" do
+      for inputs <- [
+            %{edge: [["a", "b"]]},
+            %{"edge" => nil},
+            %{"edge" => %{}},
+            %{"edge" => [["a", "b"] | :more]},
+            %{"edge" => [["a", "b"]], "EDGE" => [["b", "c"]]}
+          ] do
+        assert {:error, %Error{kind: :bad_input}} = Reference.solve(parse(@reach), inputs),
+               inspect(inputs)
+      end
+
+      assert {:error, %Error{message: message}} =
+               Reference.solve(parse(@reach), %{"edge" => [], "Edge" => []})
+
+      assert message =~ "one relation"
+    end
+
+    test "a string that is not text" do
+      assert {:error, %Error{kind: :bad_input}} =
+               Reference.solve(parse(@reach), %{"edge" => [[<<255, 97>>, "b"]]})
+    end
+
     test "a row that is not of its relation's columns" do
       for row <- [["a"], ["a", 1], ["a", "b", "c"], "ab", [:a, :b]] do
         assert {:error, %Error{kind: :bad_input}} =
