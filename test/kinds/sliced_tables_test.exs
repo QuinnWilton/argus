@@ -13,8 +13,7 @@ defmodule Argus.Kinds.SlicedTablesTest do
   touches the one under the field every caller read it from, and any of
   them once a caller hands it something no field names: a relay that
   callers out of view reach, a table picked where the call is made. A
-  function that calls itself is such a site too, and a reader whose
-  table is known only by its field touches the table under that field.
+  function that calls itself is such a site too.
   """
 
   use ExUnit.Case, async: true
@@ -55,10 +54,5 @@ defmodule Argus.Kinds.SlicedTablesTest do
 
   test "a site in a function that calls itself makes a table for each field", %{rows: rows} do
     assert slices(rows, Fixture.BuiltByRecursion, :run, 1) == [":claims", ":owners"]
-  end
-
-  test "a table known only by its field is the table under that field, not its sibling",
-       %{rows: rows} do
-    assert slices(rows, Fixture.KnownByField, :peek, 2) |> Enum.uniq() == [":claims"]
   end
 end

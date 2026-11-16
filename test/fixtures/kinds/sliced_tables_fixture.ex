@@ -112,13 +112,4 @@ defmodule Argus.Test.Fixtures.Kinds.SlicedTables do
     defp build([name | rest], tables),
       do: build(rest, Map.put(tables, name, :ets.new(name, [:public])))
   end
-
-  defmodule KnownByField do
-    @moduledoc """
-    A reader nothing in view calls: its table is known only as the
-    field it is read from, which is a field the sliced sites keep a
-    table under.
-    """
-    def peek(db, key), do: :ets.lookup(db.claims, key)
-  end
 end

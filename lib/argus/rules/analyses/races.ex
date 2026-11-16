@@ -402,7 +402,8 @@ defmodule Argus.Rules.Analyses.Races do
   # field is a table of its own: different fields are assumed to hold different tables,
   # and one table kept under two fields is a blind spot. An operation whose table no field
   # names may touch any of them, and one tables.dl knows only by its field (the `field`
-  # fallback, where points-to found no table) may touch the site's table under that field.
+  # fallback, where points-to found no table) may touch the site's table under that field
+  # where its module makes the site's tables or reads one from that field (`slice_kept_in`).
 
   @doc """
   The table an operation touches, as the races below compare tables: its identity
@@ -433,9 +434,31 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   rule race_table(id, {:slice, n, s}) do
-    ets_table(id, {:field, _, _})
+    ets_table(id, {:field, mod, _})
     operation_field(id, s)
+    slice_kept_in(n, s, mod)
+  end
+
+  @doc """
+  The modules a sliced site's table under a field belongs to: the one that makes it,
+  and those with an operation that reads it from that field. A table known only by its
+  field is the site's where its module is one of them. Elsewhere the two share a
+  field's name and nothing else, and the table stays the field it was read from.
+  """
+  relation slice_kept_in(site: instr_id, field: symbol, mod: module_name)
+
+  rule slice_kept_in(n, s, mod) do
     sliced_table(n, s)
+    ets_new(id: n, func: f)
+    function_def(func: f, mod: mod)
+  end
+
+  rule slice_kept_in(n, s, mod) do
+    sliced_table(n, s)
+    ets_table(id, {:new, n})
+    ets_table_field(id, s)
+    ets_operation(id: id, func: f)
+    function_def(func: f, mod: mod)
   end
 
   relation table_per_element(site: instr_id)

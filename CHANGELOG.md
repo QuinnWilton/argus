@@ -5,6 +5,15 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A table known only by its field is another module's only on evidence.**
+  The races gave an ETS operation whose table is known only as the field it
+  is read from (`db.claims`, in a function nothing in view calls) the table
+  under that field of every per-element `:ets.new/2` site in the program, so
+  a claim in a module that merely has a field of the same name was reported
+  as a race on another module's public table. The operation is given a
+  site's table only where its module makes the site's tables or has an
+  operation that reads one from that field.
+
 - **`mix herbrand.nominal` types no column with a closed type its rules
   break.** A column one closed type reached was typed with it though a rule
   or a fact wrote a string the type does not list into the column, and the
