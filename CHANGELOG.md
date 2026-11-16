@@ -5,6 +5,15 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`Herbrand.Rules.facts/2` waits for the rule module, and
+  `Herbrand.Rules.relations/1` reads its declarations.** `facts/2` in
+  another module's body (a table read into a module attribute) failed
+  with "is no rule module" on a build that reached the reader first,
+  and passed on one that did not; it waits for the module's compilation.
+  `relations/1` answers each relation a module declares with its
+  columns' types and whether it is an input or an output, for host code
+  that must agree with them.
+
 - **A package is named once, with its options in its user's words.** A
   module that implements `Argus.Package` (`analyses/1`, and `inputs/1`
   from the user's options to its rules' rows) stands where a run names

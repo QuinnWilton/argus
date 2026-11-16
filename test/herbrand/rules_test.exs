@@ -814,6 +814,84 @@ defmodule Herbrand.RulesTest do
                Enum.map(stated, fn args -> Enum.map(args, &untyped/1) end)
     end
 
+    test "a module's relations are read with their columns and what the module makes of them" do
+      [{declared, _beam}] =
+        Code.compile_string("""
+        defmodule Herbrand.RulesTest.Declared#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+          type where :: at(site: symbol) | nowhere()
+          relation threshold(least: number), mode: :mutable
+          input threshold
+          relation found(origin: where, name: symbol, depth: min(number))
+          output found
+          relation helper(name: symbol)
+
+          rule helper(name) do
+            found(name: name)
+          end
+
+          rule found({:nowhere}, "none", n) do
+            threshold(n)
+          end
+        end
+        """)
+
+      assert Herbrand.Rules.relations(declared) == [
+               %{name: :threshold, columns: [least: :int32], input?: true, output?: false},
+               %{
+                 name: :found,
+                 columns: [origin: {:named, "where"}, name: :symbol, depth: {:min, :int32}],
+                 input?: false,
+                 output?: true
+               },
+               %{name: :helper, columns: [name: :symbol], input?: false, output?: false}
+             ]
+
+      assert_raise ArgumentError, ~r/String is no rule module/, fn ->
+        Herbrand.Rules.relations(String)
+      end
+    end
+
+    @tag :tmp_dir
+    test "a module body that reads a rule module's tables waits for it, in any build order", %{
+      tmp_dir: dir
+    } do
+      unique = System.unique_integer([:positive])
+      rules = "Herbrand.RulesTest.Late#{unique}"
+      reader = "Herbrand.RulesTest.Reader#{unique}"
+
+      # The reader's file first, and the rule module's slower to start:
+      # a build that reached the reader before the rules.
+      File.write!(Path.join(dir, "a_reader.ex"), """
+      defmodule #{reader} do
+        @keys Herbrand.Rules.facts(#{rules}, :option_key)
+        @columns hd(Herbrand.Rules.relations(#{rules})).columns
+        def keys, do: @keys
+        def columns, do: @columns
+      end
+      """)
+
+      File.write!(Path.join(dir, "b_rules.ex"), """
+      Process.sleep(200)
+
+      defmodule #{rules} do
+        use Herbrand.Rules
+        relation option_key(function: symbol, key: symbol)
+        fact option_key("sum", "axes")
+      end
+      """)
+
+      files = [Path.join(dir, "a_reader.ex"), Path.join(dir, "b_rules.ex")]
+
+      assert {:ok, modules, _warnings} =
+               Kernel.ParallelCompiler.compile(files, return_diagnostics: true)
+
+      reader = Module.concat([reader])
+      assert reader in modules
+      assert reader.keys() == [["sum", "axes"]]
+      assert reader.columns() == [function: :symbol, key: :symbol]
+    end
+
     test "a relation with no fact has no rows, and a module that is none is refused" do
       assert Herbrand.Rules.facts(Tables, :unstated) == []
       assert Herbrand.Rules.facts(Tables, :no_such_relation) == []

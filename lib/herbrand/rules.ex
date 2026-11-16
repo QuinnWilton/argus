@@ -604,19 +604,79 @@ defmodule Herbrand.Rules do
   message from the rules' own tables reads them here, and needs nothing
   of `Herbrand.IR`.
 
+  Called in another module's body (a table read into a module
+  attribute), it waits for the rule module to be compiled, in whatever
+  order a build reaches the two.
+
   Raises `ArgumentError` for a module that is no rule module.
   """
   @spec facts(module(), atom() | String.t()) :: [[Herbrand.Values.value()]]
   def facts(module, relation)
       when is_atom(module) and (is_atom(relation) or is_binary(relation)) do
-    unless rules?(module) do
-      raise ArgumentError, "#{inspect(module)} is no rule module (`use Herbrand.Rules`)"
-    end
-
+    compiled_rules!(module)
     name = to_string(relation)
 
     for %IR.Fact{relation: ^name, args: args} <- module.__herbrand__(:ir).statements,
         do: Enum.map(args, &constant/1)
+  end
+
+  @doc """
+  The relations a rule module declares, in the order it declares them:
+  each one's name, its columns with their types, and whether the module
+  names it an input or an output.
+
+      Herbrand.Rules.relations(MyApp.Rules.Options)
+      #=> [%{name: :option_key, input?: false, output?: false,
+      #=>    columns: [function: :symbol, key: :symbol, position: :int32]}]
+
+  A column's type is as `Herbrand.IR` holds one
+  (`t:Herbrand.IR.column_type/0`): a primitive by its name (`:symbol`,
+  `:int32` for `number`), a declared type as `{:named, "where"}`, a
+  lattice column as `{:min, type}`. For host code that must agree with
+  a relation's columns (a table of findings, a relation written to
+  match another) and would otherwise repeat them.
+
+  It reads the module's own statements, as `facts/2` does, and waits
+  for the module's compilation as it does. Raises `ArgumentError` for a
+  module that is no rule module.
+  """
+  @spec relations(module()) :: [
+          %{
+            name: atom(),
+            columns: [{atom(), IR.column_type()}],
+            input?: boolean(),
+            output?: boolean()
+          }
+        ]
+  def relations(module) when is_atom(module) do
+    compiled_rules!(module)
+    statements = module.__herbrand__(:ir).statements
+    inputs = for %IR.Input{relation: name} <- statements, into: MapSet.new(), do: name
+    outputs = for %IR.Output{relation: name} <- statements, into: MapSet.new(), do: name
+
+    for %IR.Relation{name: name, fields: fields} <- statements do
+      %{
+        name: String.to_atom(name),
+        columns:
+          for(%IR.Field{name: field, type: type} <- fields, do: {String.to_atom(field), type}),
+        input?: MapSet.member?(inputs, name),
+        output?: MapSet.member?(outputs, name)
+      }
+    end
+  end
+
+  # A rule module, compiled: inside a compilation this waits for a
+  # module the build has not reached yet (`Code.ensure_compiled/1`),
+  # where `Code.ensure_loaded?/1` answers that there is none, so that a
+  # body which read a rule module's tables compiled or failed by the
+  # order of the build.
+  defp compiled_rules!(module) do
+    unless match?({:module, ^module}, Code.ensure_compiled(module)) and
+             function_exported?(module, :__herbrand__, 1) do
+      raise ArgumentError, "#{inspect(module)} is no rule module (`use Herbrand.Rules`)"
+    end
+
+    :ok
   end
 
   # A fact's argument as the value it is. A fact holds constants alone.
