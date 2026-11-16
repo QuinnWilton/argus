@@ -354,8 +354,7 @@ defmodule Herbrand.Reference do
   defp count(value, {:union, name}, plan, counted) do
     [tag | fields] = Tuple.to_list(value)
 
-    %{fields: declared} =
-      Enum.find(Schema.constructors(plan.schema, name), &(&1.name == Atom.to_string(tag)))
+    %{fields: declared} = constructor(plan, name, tag)
 
     counted = one(value, name, plan, counted)
 
@@ -401,7 +400,7 @@ defmodule Herbrand.Reference do
          Enum.all?(Enum.zip(row, relation.types), fn {value, type} ->
            of_type?(value, type, plan)
          end) do
-      held(row, relation.types)
+      held(row, relation.types, plan)
     else
       raise Error,
         kind: :bad_input,
@@ -410,15 +409,38 @@ defmodule Herbrand.Reference do
   end
 
   # A row as it is held: a float as its type holds it, zero as one zero,
-  # in a tuple too. A value never holds a float it was not given so.
-  defp held(row, types), do: row |> Enum.zip(types) |> Enum.map(fn {v, t} -> hold(v, t) end)
+  # at any depth of a tuple, a union value or a list. A value never holds
+  # a float it was not given so.
+  defp held(row, types, plan),
+    do: row |> Enum.zip(types) |> Enum.map(fn {v, t} -> hold(v, t, plan) end)
 
-  defp hold(value, type) when type in [:f32, :f64], do: Value.float(value, type)
+  defp hold(value, type, _plan) when type in [:f32, :f64], do: Value.float(value, type)
 
-  defp hold(value, {:tuple, types}),
-    do: value |> Tuple.to_list() |> held(types) |> List.to_tuple()
+  defp hold(value, {:tuple, types}, plan),
+    do: value |> Tuple.to_list() |> held(types, plan) |> List.to_tuple()
 
-  defp hold(value, _type), do: value
+  defp hold(value, {:union, name}, plan) do
+    [tag | fields] = Tuple.to_list(value)
+    %{fields: declared} = constructor(plan, name, tag)
+    types = for {_field, type} <- declared, do: Plan.type(plan, type)
+    List.to_tuple([tag | held(fields, types, plan)])
+  end
+
+  defp hold(value, {:list, name}, plan) do
+    [%{fields: [{_head, element}, _tail]}] = Schema.constructors(plan.schema, name)
+    element = Plan.type(plan, element)
+    Enum.map(value, &hold(&1, element, plan))
+  end
+
+  defp hold(value, _scalar, _plan), do: value
+
+  # The constructor of a union a value's tag names, or `nil`.
+  defp constructor(plan, union, tag) do
+    Enum.find(
+      Schema.constructors(plan.schema, union),
+      &(is_atom(tag) and &1.name == Atom.to_string(tag))
+    )
+  end
 
   defp of_type?(value, :symbol, _plan), do: is_binary(value)
   defp of_type?(value, type, _plan) when type in [:f32, :f64], do: Value.float?(value)
@@ -432,9 +454,8 @@ defmodule Herbrand.Reference do
   # A union value is its constructor's name and a value for each field.
   defp of_type?(value, {:union, name}, plan) do
     with true <- is_tuple(value) and tuple_size(value) > 0,
-         [tag | given] when is_atom(tag) <- Tuple.to_list(value),
-         %{fields: fields} when length(fields) == length(given) <-
-           Enum.find(Schema.constructors(plan.schema, name), &(&1.name == Atom.to_string(tag))) do
+         [tag | given] = Tuple.to_list(value),
+         %{fields: fields} when length(fields) == length(given) <- constructor(plan, name, tag) do
       Enum.all?(Enum.zip(given, fields), fn {v, {_field, type}} ->
         of_type?(v, Plan.type(plan, type), plan)
       end)

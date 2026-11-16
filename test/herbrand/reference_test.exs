@@ -271,6 +271,74 @@ defmodule Herbrand.ReferenceTest do
       end
     end
 
+    test "a float inside an input's union value or list is held as its type holds it" do
+      var = &%IR.Var{name: &1}
+      field = &%IR.Field{name: &1, type: &2}
+
+      program = %IR.Program{
+        statements: [
+          %IR.TypeDecl{name: "pt", kind: :alias, type: {:union, [{"at", [{"x", :f32}]}]}},
+          %IR.TypeDecl{name: "fs", kind: :alias, type: {:list, :f32, nil}},
+          %IR.Relation{name: "given", fields: [field.("p", {:named, "pt"})], mode: :mutable},
+          %IR.Input{relation: "given"},
+          %IR.Relation{name: "listed", fields: [field.("l", {:named, "fs"})], mode: :mutable},
+          %IR.Input{relation: "listed"},
+          %IR.Relation{name: "a", fields: [field.("x", :f32)], mode: :mutable},
+          %IR.Input{relation: "a"},
+          %IR.Relation{name: "xs", fields: [field.("x", :f32)]},
+          %IR.Output{relation: "xs"},
+          %IR.Relation{name: "both", fields: [field.("x", :f32)]},
+          %IR.Output{relation: "both"},
+          %IR.Relation{name: "heads", fields: [field.("x", :f32)]},
+          %IR.Output{relation: "heads"},
+          %IR.Rule{
+            heads: [%IR.Atom{relation: "xs", args: [var.("x")]}],
+            body: [
+              %IR.Atom{
+                relation: "given",
+                args: [%IR.Construct{constructor: "at", args: [var.("x")]}]
+              }
+            ]
+          },
+          %IR.Rule{
+            heads: [%IR.Atom{relation: "both", args: [var.("x")]}],
+            body: [
+              %IR.Atom{
+                relation: "given",
+                args: [%IR.Construct{constructor: "at", args: [var.("x")]}]
+              },
+              %IR.Atom{relation: "a", args: [var.("x")]}
+            ]
+          },
+          %IR.Rule{
+            heads: [%IR.Atom{relation: "heads", args: [var.("x")]}],
+            body: [
+              %IR.Atom{
+                relation: "listed",
+                args: [%IR.Cons{head: var.("x"), tail: %IR.Wildcard{}}]
+              }
+            ]
+          }
+        ]
+      }
+
+      assert {:ok, rows} =
+               Reference.solve(program, %{
+                 "given" => [[{:at, -0.0}], [{:at, 0.0}], [{:at, 0.1}]],
+                 "listed" => [[[-0.0]], [[0.0, 0.1]]],
+                 "a" => [[0.0], [0.1]]
+               })
+
+      # One zero, and `0.1` as the `f32` nearest it, which is what the
+      # scalar column `a` holds too: the join finds both.
+      tenth = Value.float(0.1, :f32)
+      assert [[zero], [^tenth]] = rows["xs"]
+      assert zero === 0.0
+      assert rows["both"] == rows["xs"]
+      assert [[head]] = rows["heads"]
+      assert head === 0.0
+    end
+
     test "names that do not resolve, unchecked" do
       program = %IR.Program{
         statements: [
