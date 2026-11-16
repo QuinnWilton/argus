@@ -9,6 +9,12 @@ defmodule Herbrand.ReferencePropertyTest do
 
   FlowLog is held to the same programs where there is an engine
   (`Herbrand.FlowLog.ReferencePropertyTest`, in the engine's host).
+
+  Programs over floats and over union values and lists that hold them
+  (`Herbrand.Test.GenerateFloats`) are held to the definition alone: a
+  float has one term at its width wherever it stands, an answer does
+  not depend on how a host spelled an input's floats or a rule its
+  constructors, and the two modes agree.
   """
 
   use ExUnit.Case, async: true
@@ -17,7 +23,9 @@ defmodule Herbrand.ReferencePropertyTest do
   alias Herbrand.Check
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Test.Answers
+  alias Herbrand.Reference
   alias Herbrand.Test.Generate
+  alias Herbrand.Test.GenerateFloats
   alias Herbrand.Test.Property
 
   defp runs(default), do: Property.runs(default)
@@ -81,6 +89,67 @@ defmodule Herbrand.ReferencePropertyTest do
 
       assert not match?({:error, _}, semi_naive), Emit.emit(program)
       assert semi_naive == naive, Emit.emit(program)
+    end
+  end
+
+  describe "floats, and the values that hold them" do
+    # An answer's floats are compared as terms: `==` holds the two zeros
+    # equal, and one of them is no value the engine may answer.
+    defp shown(%{program: program, inputs: inputs}),
+      do: inspect({program.statements |> Enum.filter(&is_struct(&1, Herbrand.IR.Rule)), inputs})
+
+    test "each output of the menu checks and solves alone" do
+      inputs = %{
+        "a" => [[0.0], [-0.0], [0.1], [3.0e38], [-1.0e-30], [:nan]],
+        "w" => [[0.1], [-0.0], [:infinity]],
+        "given" => [[{:at, -0.0}], [{:at, 0.1}], [{:wide, 0.1}], [{:none}]],
+        "listed" => [[[-0.0, 0.1]], [[]]]
+      }
+
+      for name <- GenerateFloats.outputs() do
+        %{program: program} = GenerateFloats.build([name], inputs)
+        assert Enum.filter(Check.check(program), &Herbrand.Diagnostic.error?/1) == [], name
+        assert {:ok, %{^name => _rows}} = Reference.solve(program, inputs), name
+      end
+    end
+
+    property "a generated program checks, and its two modes agree" do
+      check all(%{program: program, inputs: inputs} = made <- GenerateFloats.program()) do
+        errors = program |> Check.check() |> Enum.filter(&Herbrand.Diagnostic.error?/1)
+        assert errors == [], shown(made)
+
+        assert {:ok, semi_naive} = Reference.solve(program, inputs), shown(made)
+        assert {:ok, naive} = Reference.solve(program, inputs, mode: :naive)
+        assert semi_naive === naive, shown(made)
+      end
+    end
+
+    property "every float of an answer is the one term of its value at its width" do
+      check all(
+              %{program: program, inputs: inputs, types: types} = made <- GenerateFloats.program()
+            ) do
+        assert {:ok, answer} = Reference.solve(program, inputs)
+
+        for {name, rows} <- answer, row <- rows, {value, type} <- Enum.zip(row, types[name]) do
+          assert GenerateFloats.held?(value, type), "#{name}: #{inspect(row)} of #{shown(made)}"
+        end
+      end
+    end
+
+    property "an answer does not depend on how an input's floats are spelled" do
+      check all(%{program: program, inputs: inputs} = made <- GenerateFloats.program()) do
+        assert Reference.solve(program, inputs) ===
+                 Reference.solve(program, GenerateFloats.normal(inputs)),
+               shown(made)
+      end
+    end
+
+    property "an answer does not depend on the case a term spells its constructor in" do
+      check all(%{program: program, inputs: inputs} = made <- GenerateFloats.program()) do
+        assert Reference.solve(program, inputs) ===
+                 Reference.solve(GenerateFloats.respelled(program), inputs),
+               shown(made)
+      end
     end
   end
 end
