@@ -16,6 +16,9 @@ defmodule Argus.Findings.Build do
   the row is another analysis's, or no finding at all. So several
   analyses share one output relation, each taking the rows of its own
   kinds, and a finding's `kind` names the relation the rules write.
+  An analysis that skips a row builds the evidence frames of the
+  findings it reports alone, so the frames of a shared relation are
+  built once among the analyses that share it, not once by each.
 
   A builder that raises on a row costs that row only: the row is
   reported with its raw columns (a generic finding, or a generic frame
@@ -59,17 +62,16 @@ defmodule Argus.Findings.Build do
     results = Map.take(results, Map.keys(relations))
     has_builder? = function_exported?(mod, :finding, 2)
     joins = Evidence.joins(mod, relations)
-    {evidence, evidence_failures} = Evidence.frames(mod, relations, results, joins, &guarded/4)
     tooling = tooling(relations, results)
 
-    {findings, failures} =
+    {built, skipped?, failures} =
       for {relation_string, rows} <- Enum.sort(results),
           relation = Map.fetch!(relations, relation_string),
           not Map.has_key?(relation, :evidence),
           not Map.has_key?(relation, :retier),
           row <- Rows.dedupe(relation, rows),
-          reduce: {[], []} do
-        {findings, failures} ->
+          reduce: {[], false, []} do
+        {built, skipped?, failures} ->
           {attrs, failures} =
             if has_builder? do
               guarded(relation, row, failures, fn -> built!(mod, relation, row) end)
@@ -78,27 +80,42 @@ defmodule Argus.Findings.Build do
             end
 
           case attrs do
-            :skip ->
-              {findings, failures}
-
-            attrs ->
-              related = Evidence.for_row(evidence, joins, relation, row)
-
-              finding =
-                attrs
-                |> Map.update(:related, [], &(&1 ++ related))
-                |> Tooling.retier(tooling)
-                |> Map.delete(:floor)
-                |> Map.put(:kind, kind(mod, relation, row))
-                |> Map.put(:analysis, mod.name())
-                |> Map.put(:concern, mod.name())
-                |> Names.render()
-
-              {[finding | findings], failures}
+            :skip -> {built, true, failures}
+            attrs -> {[{relation, row, attrs} | built], skipped?, failures}
           end
       end
 
-    {Enum.reverse(findings), Enum.reverse(failures) ++ evidence_failures}
+    built = Enum.reverse(built)
+
+    # An analysis that skipped a row shares its relations with others
+    # (categories by kind): it builds the frames of the findings it
+    # reports, and leaves each other's to the analysis that reports it.
+    wanted =
+      if skipped? do
+        for {relation, row, _attrs} <- built,
+            key = Evidence.key(joins, relation, row),
+            into: MapSet.new(),
+            do: key
+      end
+
+    {evidence, evidence_failures} =
+      Evidence.frames(mod, relations, results, joins, &guarded/4, wanted)
+
+    findings =
+      for {relation, row, attrs} <- built do
+        related = Evidence.for_row(evidence, joins, relation, row)
+
+        attrs
+        |> Map.update(:related, [], &(&1 ++ related))
+        |> Tooling.retier(tooling)
+        |> Map.delete(:floor)
+        |> Map.put(:kind, kind(mod, relation, row))
+        |> Map.put(:analysis, mod.name())
+        |> Map.put(:concern, mod.name())
+        |> Names.render()
+      end
+
+    {findings, Enum.reverse(failures) ++ evidence_failures}
   end
 
   # A row's finding, or `:skip` for a row the analysis reports nothing

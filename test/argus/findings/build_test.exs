@@ -56,6 +56,68 @@ defmodule Argus.Findings.BuildTest do
     assert [%{label: "witness", mfa: {Foo, :f, 0}}] = finding.related
   end
 
+  for {module, mine} <- [{Odd, "odd"}, {Even, "even"}] do
+    defmodule Module.concat(__MODULE__, module) do
+      @moduledoc false
+      # A category over the shared relations: the findings of its kind,
+      # and a message to the test for each evidence row it renders.
+      alias Argus.Findings.BuildTest.CustomEvidence
+
+      def name, do: unquote(String.to_atom(mine))
+      defdelegate output_relations, to: CustomEvidence
+
+      def finding(:finding, [unquote(mine) <> _ = mod]),
+        do: CustomEvidence.finding(:finding, [mod])
+
+      def finding(:finding, _another), do: :skip
+
+      def evidence(:witness, row) do
+        send(self(), {:rendered, name(), row})
+        CustomEvidence.evidence(:witness, row)
+      end
+    end
+  end
+
+  test "analyses that share a relation each build the frames of the findings they report" do
+    results = %{
+      "finding" => [["odd1"], ["even2"], ["odd3"]],
+      "witness" => [
+        ["odd1", "Foo:f/0#1"],
+        ["even2", "Foo:f/0#2"],
+        ["even2", "boom"],
+        ["odd3", "Foo:f/0#3"],
+        ["nobody", "Foo:f/0#4"]
+      ]
+    }
+
+    assert {odd, []} = Build.build(__MODULE__.Odd, results)
+
+    assert {even, [%{relation: :witness, row: ["even2", "boom"]}]} =
+             Build.build(__MODULE__.Even, results)
+
+    # Each finding has its frames, as the whole relation's builder gives them.
+    {whole, _failures} = Build.build(CustomEvidence, results)
+    frames = fn findings -> Enum.sort(Enum.map(findings, &{&1.module, &1.related})) end
+    assert frames.(odd ++ even) == frames.(whole)
+    assert Enum.all?(odd ++ even, &(&1.related != []))
+
+    # And each evidence row of a reported finding was rendered once, by
+    # the analysis that reports it; the row that joins no finding by none.
+    rendered = fn name ->
+      Stream.repeatedly(fn ->
+        receive do
+          {:rendered, ^name, row} -> row
+        after
+          0 -> nil
+        end
+      end)
+      |> Enum.take_while(&(&1 != nil))
+    end
+
+    assert rendered.(:odd) == [["odd1", "Foo:f/0#1"], ["odd3", "Foo:f/0#3"]]
+    assert rendered.(:even) == [["even2", "Foo:f/0#2"], ["even2", "boom"]]
+  end
+
   test "relations the analysis does not declare are ignored" do
     assert {[], []} = Build.build(CustomEvidence, %{"call_reachable" => [["x", "y"]]})
   end

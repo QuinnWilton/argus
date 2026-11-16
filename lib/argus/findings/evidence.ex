@@ -7,7 +7,7 @@ defmodule Argus.Findings.Evidence do
   on: columns}` (`t:Argus.Analysis.evidence/0`) joins the finding
   relation on those columns. `Argus.Findings.build/2` reads the joins
   once per build (`joins/2`), renders each deduplicated evidence row
-  through the analysis's `evidence/2` callback (`frames/5`), and appends
+  through the analysis's `evidence/2` callback (`frames/6`), and appends
   a finding's frames to its `related` (`for_row/4`) — the cycle edges of
   a call cycle, the callers queued on a bottleneck, the routes a sink
   sits behind.
@@ -78,23 +78,31 @@ defmodule Argus.Findings.Evidence do
   other sites do this", not a census). Each row is rendered by
   `mod.evidence/2` under `guard`; the failures it records come back
   beside the frames.
+
+  `wanted` names the findings whose frames are built (`key/3` of each):
+  an analysis that skips rows of a relation it shares builds the frames
+  of the rows it reports and no other's, so the frames of a relation
+  are built once among the analyses that share it, by the one that
+  reports each finding. Without it every evidence row is rendered.
   """
   @spec frames(
           module(),
           %{String.t() => Analysis.output_relation()},
           %{String.t() => [[String.t()]]},
           joins(),
-          guard()
+          guard(),
+          MapSet.t({atom(), [String.t()]}) | nil
         ) :: {frames(), [map()]}
-  def frames(mod, relations, results, joins, guard) do
+  def frames(mod, relations, results, joins, guard, wanted \\ nil) do
     {frames, failures} =
       for {of, {evidence_name, positions}} <- joins,
           evidence = Map.fetch!(relations, Atom.to_string(evidence_name)),
           row <-
             Rows.dedupe(evidence, Rows.sort(Map.get(results, Atom.to_string(evidence_name), []))),
+          key = {of, Enum.map(positions, fn {at, _} -> joined(Enum.at(row, at)) end)},
+          wanted == nil or MapSet.member?(wanted, key),
           reduce: {%{}, []} do
         {acc, failures} ->
-          key = {of, Enum.map(positions, fn {at, _} -> joined(Enum.at(row, at)) end)}
           limit = Map.get(evidence.evidence, :limit)
 
           case Map.get(acc, key, {0, []}) do
@@ -113,17 +121,29 @@ defmodule Argus.Findings.Evidence do
      Enum.reverse(failures)}
   end
 
+  @doc """
+  What a finding row of `relation` joins its evidence by: the relation
+  and the values of the join columns, or nil for a relation with no
+  evidence.
+  """
+  @spec key(joins(), Analysis.output_relation(), [String.t()]) :: {atom(), [String.t()]} | nil
+  def key(joins, relation, row) do
+    case Map.fetch(joins, relation.name) do
+      {:ok, {_evidence_name, positions}} ->
+        {relation.name, Enum.map(positions, fn {_, at} -> joined(Enum.at(row, at)) end)}
+
+      :error ->
+        nil
+    end
+  end
+
   @doc "The frames a finding row of `relation` joins, in row order."
   @spec for_row(frames(), joins(), Analysis.output_relation(), [String.t()]) ::
           [Findings.related()]
   def for_row(frames, joins, relation, row) do
-    case Map.fetch(joins, relation.name) do
-      {:ok, {_evidence_name, positions}} ->
-        join = Enum.map(positions, fn {_, at} -> joined(Enum.at(row, at)) end)
-        Map.get(frames, {relation.name, join}, [])
-
-      :error ->
-        []
+    case key(joins, relation, row) do
+      nil -> []
+      key -> Map.get(frames, key, [])
     end
   end
 

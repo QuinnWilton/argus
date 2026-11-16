@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Analyses that share a relation build its evidence once between
+  them.** An analysis that skips rows (`finding/2` answers `:skip`)
+  renders the evidence frames of the findings it reports and no
+  other's, where each of a package's categories rendered every
+  evidence row of the shared relations before skipping. An analysis
+  that skips nothing builds as before.
+
 - **`Argus.Analysis.run_rules/3` keeps nothing under `ARGUS_NO_CACHE`.**
   Without `store:` it wrote a rule module's program in the default
   store even when the environment said to keep nothing; it writes it
