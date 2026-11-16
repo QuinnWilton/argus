@@ -251,26 +251,35 @@ defmodule Argus.FlowLog.Hosted do
 
   # The code a written program is made by: this module, and every
   # module of Herbrand's, which names its passes by more than its
-  # import tables show. Found once per VM among the modules of the
-  # applications that hold them.
+  # import tables show. Found among the modules of the applications
+  # that hold them, and read each time: a VM that compiles again
+  # (`recompile` in a shell, a language server) may hold a pass it did
+  # not hold before.
   defp lowering do
-    key = {__MODULE__, :lowering}
+    herbrand =
+      for app <- [:argus_beam, :herbrand],
+          module <- application_modules(app),
+          match?("Elixir.Herbrand." <> _, Atom.to_string(module)),
+          do: module
 
-    case :persistent_term.get(key, nil) do
-      nil ->
-        herbrand =
-          for app <- [:argus_beam, :herbrand],
-              module <- Application.spec(app, :modules) || [],
-              match?("Elixir.Herbrand." <> _, Atom.to_string(module)),
-              do: module
-
-        roots = Enum.sort([__MODULE__, Herbrand | herbrand])
-        :persistent_term.put(key, roots)
-        roots
-
-      roots ->
-        roots
+    # An identity over this module alone would not move with a pass, and
+    # a program lowered by the pass before would be found again.
+    if herbrand == [] do
+      raise "no application lists a module of Herbrand's (looked in :argus_beam and " <>
+              ":herbrand): the code that lowers a rule module cannot be versioned"
     end
+
+    Enum.sort(Enum.uniq([__MODULE__, Herbrand | herbrand]))
+  end
+
+  # An application's modules are known once it is loaded, which a VM
+  # that only has the code on its path (an escript, a VM given
+  # `:code.add_paths/1`) has not done. Loading starts nothing. One the
+  # path does not hold (Herbrand's own, while it ships inside argus)
+  # lists none.
+  defp application_modules(app) do
+    _ = Application.load(app)
+    Application.spec(app, :modules) || []
   end
 
   @doc """
