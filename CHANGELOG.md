@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`Herbrand.Rules.facts/2` reads a rule module's facts as rows.** Host
+  code that words a message from the rules' own tables read them out of
+  `Herbrand.IR`'s structs. `Herbrand.Rules.facts(Module, :relation)`
+  answers each fact's columns as values, a union's as a tuple and a list's
+  as a list: what `Herbrand.Program.given/2` takes for a row.
+
 - **`Task.Supervisor`'s starts that take options after an MFA are starts.**
   `async/5`, `async_nolink/5` and `start_child/5` had no row in
   `spawn_api`, so a task started that way was no process start: its body

@@ -734,6 +734,91 @@ defmodule Herbrand.RulesTest do
     end
   end
 
+  describe "facts/2" do
+    defmodule Tables do
+      @moduledoc false
+      use Herbrand.Rules
+
+      type where :: at(site: symbol) | nowhere()
+      type keys :: list(symbol)
+      type place :: record(x: number, y: number)
+
+      relation option_key(function: symbol, key: symbol, position: number)
+      relation shaped(origin: where, keys: keys, place: place, exact: bool)
+      relation unstated(name: symbol)
+
+      facts option_key: [
+              {"sum", "axes", 1},
+              {"sum", "keep_axes", 1}
+            ]
+
+      fact option_key("mean", "axes", 1)
+      fact shaped({:at, "a"}, ["x", "y"], {1, 2}, true)
+      fact shaped({:nowhere}, [], {0, 0}, false)
+    end
+
+    test "a module's facts of a relation are rows of values, in the order stated" do
+      assert Herbrand.Rules.facts(Tables, :option_key) == [
+               ["sum", "axes", 1],
+               ["sum", "keep_axes", 1],
+               ["mean", "axes", 1]
+             ]
+
+      assert Herbrand.Rules.facts(Tables, "option_key") ==
+               Herbrand.Rules.facts(Tables, :option_key)
+    end
+
+    test "a union's value, a list and a record are read as a row is given" do
+      rows = Herbrand.Rules.facts(Tables, :shaped)
+
+      assert rows == [
+               [{:at, "a"}, ["x", "y"], {1, 2}, true],
+               [{:nowhere}, [], {0, 0}, false]
+             ]
+
+      # What is read is what `Herbrand.Program.given/2` takes: the rows
+      # given to a program that inputs the relation are these facts.
+      [{inputs, _beam}] =
+        Code.compile_string("""
+        defmodule Herbrand.RulesTest.Given#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+          type where :: at(site: symbol) | nowhere()
+          type keys :: list(symbol)
+          type place :: record(x: number, y: number)
+          relation shaped(origin: where, keys: keys, place: place, exact: bool), mode: :mutable
+          input shaped
+        end
+        """)
+
+      given = Herbrand.Program.given(inputs.__herbrand__(:ir), %{shaped: rows})
+      stated = for %IR.Fact{relation: "shaped", args: args} <- statements(Tables), do: args
+
+      assert for(%IR.Fact{args: args} <- given.statements, do: Enum.map(args, &untyped/1)) ==
+               Enum.map(stated, fn args -> Enum.map(args, &untyped/1) end)
+    end
+
+    test "a relation with no fact has no rows, and a module that is none is refused" do
+      assert Herbrand.Rules.facts(Tables, :unstated) == []
+      assert Herbrand.Rules.facts(Tables, :no_such_relation) == []
+
+      assert_raise ArgumentError, ~r/String is no rule module/, fn ->
+        Herbrand.Rules.facts(String, :option_key)
+      end
+    end
+
+    # A constructed value without the union `given/2` resolved it to.
+    defp untyped(%IR.Construct{args: args} = term),
+      do: %{term | type: nil, args: Enum.map(args, &untyped/1)}
+
+    defp untyped(%IR.Cons{head: head, tail: tail}),
+      do: %IR.Cons{head: untyped(head), tail: untyped(tail)}
+
+    defp untyped(%IR.Tuple{elements: elements}),
+      do: %IR.Tuple{elements: Enum.map(elements, &untyped/1)}
+
+    defp untyped(other), do: other
+  end
+
   describe "union values and lists" do
     defp types(source) do
       [{module, _beam}] =

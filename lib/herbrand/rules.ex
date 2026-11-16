@@ -571,6 +571,74 @@ defmodule Herbrand.Rules do
     Code.ensure_loaded?(module) and function_exported?(module, :__herbrand__, 1)
   end
 
+  @doc """
+  The facts a rule module states of `relation`, as rows: each fact's
+  columns in the order the relation declares them, each a value as
+  Elixir holds one (`t:Herbrand.Values.value/0`), in the order the
+  module states them.
+
+      defmodule MyApp.Rules.Options do
+        use Herbrand.Rules
+
+        relation option_key(function: symbol, key: symbol, position: number)
+
+        facts option_key: [
+                {"sum", "axes", 1},
+                {"sum", "keep_axes", 1}
+              ]
+      end
+
+      Herbrand.Rules.facts(MyApp.Rules.Options, :option_key)
+      #=> [["sum", "axes", 1], ["sum", "keep_axes", 1]]
+
+  A value is text for a `symbol`, an integer, a float or a boolean for
+  a number or a `bool`, a tuple that starts with the constructor's name
+  for a union's value (`{:mfa, "Mod", "name", 1}`), a list for a list's,
+  and a tuple of the fields' values for a record's: what
+  `Herbrand.Program.given/2` takes for a row, so a table read here can
+  be given back.
+
+  It reads the module's own statements, outside its components: a table
+  a module includes is asked of the module that states it. A relation
+  the module states no fact of has no rows. Host code that words a
+  message from the rules' own tables reads them here, and needs nothing
+  of `Herbrand.IR`.
+
+  Raises `ArgumentError` for a module that is no rule module.
+  """
+  @spec facts(module(), atom() | String.t()) :: [[Herbrand.Values.value()]]
+  def facts(module, relation)
+      when is_atom(module) and (is_atom(relation) or is_binary(relation)) do
+    unless rules?(module) do
+      raise ArgumentError, "#{inspect(module)} is no rule module (`use Herbrand.Rules`)"
+    end
+
+    name = to_string(relation)
+
+    for %IR.Fact{relation: ^name, args: args} <- module.__herbrand__(:ir).statements,
+        do: Enum.map(args, &constant/1)
+  end
+
+  # A fact's argument as the value it is. A fact holds constants alone.
+  defp constant(%IR.Int{value: value}), do: value
+  defp constant(%IR.Str{value: value}), do: value
+  defp constant(%IR.Bool{value: value}), do: value
+  defp constant(%IR.Float{text: text}), do: text |> Float.parse() |> elem(0)
+  defp constant(%IR.Nil{}), do: []
+  defp constant(%IR.Cons{head: head, tail: tail}), do: [constant(head) | constant(tail)]
+
+  defp constant(%IR.Tuple{elements: elements}),
+    do: elements |> Enum.map(&constant/1) |> List.to_tuple()
+
+  defp constant(%IR.Cast{expr: expr}), do: constant(expr)
+
+  defp constant(%IR.Construct{constructor: constructor, args: args}),
+    do: List.to_tuple([String.to_atom(constructor) | Enum.map(args, &constant/1)])
+
+  defp constant(other) do
+    raise ArgumentError, "a fact holds constants, and this is none: #{inspect(other)}"
+  end
+
   defmacro __using__(opts) do
     library? =
       case opts do
