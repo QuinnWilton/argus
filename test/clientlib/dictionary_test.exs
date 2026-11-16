@@ -70,7 +70,8 @@ defmodule Argus.Clientlib.DictionaryTest do
     Dictionary.SharedCallerTable,
     Dictionary.OwnTable,
     Dictionary.OtherProcess,
-    Dictionary.ComputedKey
+    Dictionary.ComputedKey,
+    Dictionary.TmpEach
   ]
 
   setup_all do
@@ -149,6 +150,16 @@ defmodule Argus.Clientlib.DictionaryTest do
 
       assert Enum.any?(ops, &(&1 =~ "TmpOptions:set_option"))
       assert Enum.any?(ops, &(&1 =~ "TmpOptions:get_option"))
+    end
+
+    test "is set aside after a call that follows the put, and kept through a closure",
+         %{r: r} do
+      # The closure `Enum.each/2` runs has no place in validate_each/1 for
+      # the put to come before.
+      skips = for [f, _op, ":dict_each_options"] <- r["skipped"], uniq: true, do: f
+
+      assert Enum.any?(skips, &(&1 =~ "TmpEach:validate_one/1"))
+      refute Enum.any?(skips, &(&1 =~ "TmpEach:validate_each/1"))
     end
 
     test "is kept where nothing set the key, or an erase undid it", %{r: r} do

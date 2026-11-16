@@ -52,6 +52,16 @@ defmodule Argus.Kinds.DictionaryPidTest do
     assert_asks_own_server(rows, Fixture.UpdatedTerm, func(Fixture.UpdatedTerm, :ask, 0))
   end
 
+  test "registered under a name the call is made to", %{rows: rows} do
+    module = Fixture.RegisteredFromDictionary
+    assert_asks_own_server(rows, module, func(module, :run, 0))
+  end
+
+  test "a pid looked up by one name and registered under a second", %{rows: rows} do
+    module = Fixture.RegisteredUnderSecondName
+    assert_asks_own_server(rows, module, func(module, :run, 0))
+  end
+
   test "a key put by another process names no target", %{rows: rows} do
     assert rows_of(rows, "asks", Fixture.PutElsewhere) == []
   end

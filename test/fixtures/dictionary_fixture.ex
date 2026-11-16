@@ -199,4 +199,37 @@ defmodule Argus.Test.Fixtures.Dictionary do
       :ets.insert(Process.get({:computed, :fixed}), {key, 1})
     end
   end
+
+  defmodule TmpEach do
+    @moduledoc """
+    TmpOptions' write, reached two ways after the key is set: by a call,
+    which comes after the put, and by a closure handed to `Enum.each/2`,
+    which has no place in the function to come after anything.
+    """
+    def start, do: :ets.new(:dict_each_options, [:named_table, :public])
+
+    def validate_one(host) do
+      create_tmp()
+      set_option(host, true)
+    end
+
+    def validate_each(hosts) do
+      create_tmp()
+      Enum.each(hosts, fn host -> set_option(host, true) end)
+    end
+
+    def set_option(key, value) do
+      tab =
+        case get_tmp() do
+          nil -> :dict_each_options
+          t -> t
+        end
+
+      :ets.insert(tab, {key, value})
+    end
+
+    defp create_tmp, do: Process.put(:dict_each_options, :ets.new(:tmp_each_options, [:private]))
+
+    defp get_tmp, do: Process.get(:dict_each_options)
+  end
 end

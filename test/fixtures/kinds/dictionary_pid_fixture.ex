@@ -98,4 +98,28 @@ defmodule Argus.Test.Fixtures.Kinds.DictionaryPid do
       GenServer.call(context.server, :ping)
     end
   end
+
+  defmodule RegisteredFromDictionary do
+    @moduledoc "The read value is registered under a name, and the call is to the name."
+    alias Argus.Test.Fixtures.Kinds.DictionaryPid.Server
+
+    def run do
+      {:ok, pid} = Server.start_link(:registered)
+      Process.put(:fixture_registered_server, pid)
+      Process.register(Process.get(:fixture_registered_server), :fixture_dictionary_name)
+      GenServer.call(:fixture_dictionary_name, :ping)
+    end
+  end
+
+  defmodule RegisteredUnderSecondName do
+    @moduledoc "A pid registered under one name is looked up and registered under a second, which the call names."
+    alias Argus.Test.Fixtures.Kinds.DictionaryPid.Server
+
+    def run do
+      {:ok, pid} = Server.start_link(:renamed)
+      Process.register(pid, :fixture_first_name)
+      Process.register(Process.whereis(:fixture_first_name), :fixture_second_name)
+      GenServer.call(:fixture_second_name, :ping)
+    end
+  end
 end
