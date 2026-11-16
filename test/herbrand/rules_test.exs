@@ -734,6 +734,23 @@ defmodule Herbrand.RulesTest do
     end
   end
 
+  describe "a rule with no body" do
+    test "is refused, saying what to write" do
+      source = """
+      defmodule Herbrand.RulesTest.Bodiless#{System.unique_integer([:positive])} do
+        use Herbrand.Rules
+        relation edge(from: symbol, to: symbol)
+        rule edge("a", "b")
+      end
+      """
+
+      error = assert_raise CompileError, fn -> Code.compile_string(source, "bodiless.ex") end
+      assert error.line == 4
+      assert error.description =~ ~S|a rule has a body: `rule edge("a", "b") do ... end`|
+      assert error.description =~ "is a `fact`"
+    end
+  end
+
   describe "facts/2" do
     defmodule Tables do
       @moduledoc false
@@ -1183,8 +1200,11 @@ defmodule Herbrand.RulesTest do
                Enum.sort(Herbrand.Rules.locals_without_parens())
     end
 
-    assert Enum.sort(Herbrand.Rules.locals_without_parens()) ==
-             Enum.sort(Herbrand.Rules.__info__(:macros) -- [__using__: 1, __before_compile__: 1])
+    # `rule/1` states nothing: it is there to refuse a rule with no body.
+    statements =
+      Herbrand.Rules.__info__(:macros) -- [__using__: 1, __before_compile__: 1, rule: 1]
+
+    assert Enum.sort(Herbrand.Rules.locals_without_parens()) == Enum.sort(statements)
   end
 
   test "the IR is kept as one compressed binary, not as a literal" do

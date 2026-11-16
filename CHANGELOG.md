@@ -5,6 +5,11 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A rule with no body says what it lacks.** `rule made_at({:at, call},
+  call)` failed with "undefined function rule/1". It says a rule has a
+  body, that a row with no condition is a `fact`, and how a rule of an
+  inline relation says what its head's columns are.
+
 - **`Herbrand.Rules.facts/2` reads a rule module's facts as rows.** Host
   code that words a message from the rules' own tables read them out of
   `Herbrand.IR`'s structs. `Herbrand.Rules.facts(Module, :relation)`

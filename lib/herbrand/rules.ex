@@ -656,7 +656,8 @@ defmodule Herbrand.Rules do
       end
 
     quote do
-      import Herbrand.Rules, only: unquote(@locals_without_parens)
+      # `rule/1` is there to say what a rule with no body lacks.
+      import Herbrand.Rules, only: unquote(@locals_without_parens ++ [rule: 1])
       Module.put_attribute(__MODULE__, :herbrand_frames, [[]])
       Module.put_attribute(__MODULE__, :herbrand_library, unquote(library?))
       @before_compile Herbrand.Rules
@@ -1156,6 +1157,19 @@ defmodule Herbrand.Rules do
       {body, opts} when body != :none -> rule(heads, opts, body, __CALLER__)
       _other -> not_a_rule(opts, __CALLER__)
     end
+  end
+
+  @doc false
+  # A head alone: refused here, where the compiler would only say that
+  # no `rule/1` is imported.
+  @spec rule(Macro.t()) :: no_return()
+  defmacro rule(head) do
+    fail(
+      __CALLER__,
+      "a rule has a body: `rule #{Macro.to_string(head)} do ... end`. A row that holds " <>
+        "with no condition is a `fact`; a rule of an inline relation says what its head's " <>
+        "columns are in its body (`rule made_at(origin, call), do: origin = {:at, call}`)"
+    )
   end
 
   @doc """
