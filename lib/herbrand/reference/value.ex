@@ -117,17 +117,13 @@ defmodule Herbrand.Reference.Value do
   end
 
   # A power of a signed integer to a negative exponent is 0, but for the
-  # bases whose every power is 1 or -1.
-  defp power(type, base, exponent) do
-    {_bits, signed} = Map.fetch!(@bits, type)
-
-    cond do
-      signed and base == 1 -> 1
-      signed and base == -1 -> if rem(exponent, 2) == 0, do: 1, else: -1
-      exponent < 0 -> 0
-      true -> power_within(base, exponent, type)
-    end
-  end
+  # bases whose every power is 1 or -1. Those bases never leave the width,
+  # so they are answered here whatever the type's sign: multiplying them
+  # out would take as many steps as the exponent.
+  defp power(_type, 1, _exponent), do: 1
+  defp power(_type, -1, exponent), do: if(rem(exponent, 2) == 0, do: 1, else: -1)
+  defp power(_type, _base, exponent) when exponent < 0, do: 0
+  defp power(type, base, exponent), do: power_within(base, exponent, type)
 
   # Every base here but 0 grows in magnitude with each multiplication,
   # so the first product outside the width decides.

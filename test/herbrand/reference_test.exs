@@ -355,6 +355,12 @@ defmodule Herbrand.ReferenceTest do
       assert Value.arith(:pow, :int32, -1, @min) == 1
       assert Value.arith(:pow, :int32, 1, @min) == 1
 
+      # The bases whose every power is 1 or 0 are answered without
+      # multiplying them out, in an unsigned type too.
+      assert Value.arith(:pow, :uint64, 1, 4_000_000_000_000) == 1
+      assert Value.arith(:pow, :uint64, 0, 4_000_000_000_000) == 0
+      assert Value.arith(:pow, :uint8, 2, 4_000_000_000_000) == :none
+
       # As FlowLog's generic engine answers for -8, 5 and a count of 33.
       assert Value.arith(:bshl, :int32, -8, 1) == -16
       assert Value.arith(:bshr, :int32, -8, 1) == -4
