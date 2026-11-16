@@ -132,6 +132,30 @@ defmodule Herbrand.ReferenceTest do
       end
     end
 
+    test "a relation read in full keeps no index, and a lattice's rows are still replaced" do
+      program =
+        parse("""
+        .decl e(k: number, d: number) mutable
+        .input e
+        .decl best(k: number, d: min<number>)
+        best(k, d) :- e(k, d).
+        .decl o(k: number, d: number)
+        .output o
+        o(k, d) :- best(k, d).
+        .decl one(d: number)
+        .output one
+        one(d) :- best(1, d).
+        """)
+
+      plan = Herbrand.Reference.Plan.build(program)
+      assert plan.indexes == %{"best" => [[0]]}
+
+      rows = for(k <- 1..50, do: [k, 5]) ++ for(k <- 1..50, do: [k, 1])
+
+      assert Reference.solve(program, %{"e" => rows}) ==
+               {:ok, %{"o" => for(k <- 1..50, do: [k, 1]), "one" => [[1]]}}
+    end
+
     test "names resolve without regard to case" do
       assert Reference.solve(parse(@reach), %{"EDGE" => [["a", "b"], ["b", "c"]]}) ==
                {:ok, %{"far" => [["c"]]}}

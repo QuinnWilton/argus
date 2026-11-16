@@ -1387,10 +1387,14 @@ defmodule Herbrand.Reference.Plan do
   # Indexes
   # ---------------------------------------------------------------------------
 
-  # Every set of columns some step finds a relation's rows by.
+  # Every set of columns some step finds a relation's rows by. A step
+  # that finds them by no column reads the relation's rows themselves, so
+  # no index is kept for it: one would hold every row under one key, and
+  # make each replaced lattice row a walk of them all.
   defp indexes(strata) do
     for(stratum <- strata, rule <- stratum.rules, steps <- [rule.full | rule.deltas], do: steps)
     |> Enum.flat_map(&lookups/1)
+    |> Enum.reject(fn {_relation, positions} -> positions == [] end)
     |> Enum.uniq()
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
