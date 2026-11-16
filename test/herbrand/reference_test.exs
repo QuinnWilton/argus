@@ -532,6 +532,10 @@ defmodule Herbrand.ReferenceTest do
       assert Value.match?(Value.pattern("a|b"), "b")
       refute Value.match?(Value.pattern("a|b"), "ab")
       assert Value.pattern("(") == :invalid
+      # A source that is no pattern alone is none inside the group that
+      # holds it to the whole string.
+      assert Value.pattern("a)|(?:b") == :invalid
+      assert Value.pattern("a)(b") == :invalid
       refute Value.match?(:invalid, "(")
       refute Value.match?(Value.pattern(".*"), <<255>>)
     end

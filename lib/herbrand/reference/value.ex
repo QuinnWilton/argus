@@ -206,9 +206,13 @@ defmodule Herbrand.Reference.Value do
   """
   @spec pattern(String.t()) :: pattern()
   def pattern(source) do
+    # The source is compiled alone first: one that is no pattern (`a)|(?:b`)
+    # can become one inside the group that holds it to the whole string.
     # `\\z`, not `$`, which would also match before a final newline.
-    case :re.compile(["\\A(?:", source, ")\\z"], [:unicode, :ucp]) do
-      {:ok, compiled} -> {:ok, compiled}
+    with {:ok, _alone} <- :re.compile(source, [:unicode, :ucp]),
+         {:ok, compiled} <- :re.compile(["\\A(?:", source, ")\\z"], [:unicode, :ucp]) do
+      {:ok, compiled}
+    else
       {:error, _reason} -> :invalid
     end
   end
