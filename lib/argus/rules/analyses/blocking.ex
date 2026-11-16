@@ -1157,15 +1157,11 @@ defmodule Argus.Rules.Analyses.Blocking do
     not never_returns(m, f, a)
   end
 
+  # A call that runs what it is handed (`dispatch_call`) is a remote call or
+  # an apply: in tail position it is the rule above's or this one's.
   rule may_answer_in_handler(h) do
     handle_call_function(func: h)
     dynamic_call(id: id, caller: h)
-    tail_call(id)
-  end
-
-  rule may_answer_in_handler(h) do
-    handle_call_function(func: h)
-    dispatch_call(id: id, caller: h)
     tail_call(id)
   end
 
