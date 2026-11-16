@@ -57,6 +57,26 @@ defmodule Herbrand.ReferenceTest do
       assert Reference.solve(program, inputs) == Reference.solve(program, @edges)
     end
 
+    test "arithmetic over float constants alone is computed in floats" do
+      for {column, value, expected} <- [
+            {"symbol", "to_string(1.5 + 2.5)", "4"},
+            {"number", "ftoi(1.5 * 2.0)", 3},
+            {"symbol", "to_string(max(1.5, 2.5) - 0.5)", "2"}
+          ] do
+        program =
+          parse("""
+          .decl a(x: symbol) mutable
+          .input a
+          .decl o(v: #{column})
+          .output o
+          o(#{value}) :- a(_), 1.5 + 2.5 < 5.0.
+          """)
+
+        assert Reference.solve(program, %{"a" => [["k"]]}) == {:ok, %{"o" => [[expected]]}},
+               value
+      end
+    end
+
     test "names resolve without regard to case" do
       assert Reference.solve(parse(@reach), %{"EDGE" => [["a", "b"], ["b", "c"]]}) ==
                {:ok, %{"far" => [["c"]]}}

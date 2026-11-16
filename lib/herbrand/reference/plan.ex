@@ -1268,7 +1268,7 @@ defmodule Herbrand.Reference.Plan do
   defp expr(%IR.Float{text: text}, _ctx, type), do: {:const, float!(text, type)}
 
   defp expr(%IR.BinOp{op: op, left: left, right: right} = binop, ctx, type) do
-    type = number(type_of(binop, ctx.types) || type)
+    type = arithmetic(type_of(binop, ctx.types) || type, binop)
 
     if Value.float_type?(type) and op not in [:add, :sub, :mul, :div, :mod] do
       # A float power's last bits are the platform's, and floats have no bits to shift.
@@ -1287,7 +1287,7 @@ defmodule Herbrand.Reference.Plan do
 
   defp expr(%IR.Call{name: name, args: [_, _ | _] = args} = call, ctx, type)
        when name in ["min", "max"] do
-    type = number(type_of(call, ctx.types) || type)
+    type = arithmetic(type_of(call, ctx.types) || type, call)
     {:extremum, String.to_atom(name), Enum.map(args, &expr(&1, ctx, type))}
   end
 
@@ -1354,8 +1354,22 @@ defmodule Herbrand.Reference.Plan do
     do:
       raise(Error, kind: :unsupported, message: "the reference cannot evaluate #{inspect(other)}")
 
-  # The type of a number that nothing else types.
+  # The type arithmetic is computed at: the one its operands or its place
+  # give it, and the constants' own where it holds nothing else.
+  defp arithmetic(type, expr) do
+    if Value.integer_type?(type) or Value.float_type?(type), do: type, else: literal_type(expr)
+  end
+
+  # The type of a number that nothing else types: an `f32` where a float
+  # constant stands anywhere in its arithmetic, and an `int32` otherwise.
   defp literal_type(%IR.Float{}), do: :f32
+
+  defp literal_type(%IR.BinOp{left: left, right: right}),
+    do: if(:f32 in [literal_type(left), literal_type(right)], do: :f32, else: :int32)
+
+  defp literal_type(%IR.Call{name: name, args: args}) when name in ["min", "max"],
+    do: if(Enum.any?(args, &(literal_type(&1) == :f32)), do: :f32, else: :int32)
+
   defp literal_type(_other), do: :int32
 
   # ---------------------------------------------------------------------------
