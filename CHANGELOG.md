@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`Argus.Located.from_finding/1` takes a placed finding apart.**
+  `Argus.run_analyses/2` answers findings with their place written in
+  and `Argus.locate/3` answers `Argus.Located` structs; the new function
+  is the inverse of `to_finding/1`, for a caller that wants the one
+  shape from both. `locate/3`'s doc says its answer is not yet refined
+  by the source.
+
 - **`Herbrand.Rules.facts/2` waits for the rule module, and
   `Herbrand.Rules.relations/1` reads its declarations.** `facts/2` in
   another module's body (a table read into a module attribute) failed

@@ -70,10 +70,13 @@ defmodule Argus do
         {finding.file, finding.line, finding.title}
       end
 
-  `Argus.Located.refine/1` is the last step every report of argus's
-  takes (the token a finding names in its line, the end of a block);
-  `Argus.Located.to_finding/1` writes the place into the finding and
-  its frames, as `run_analyses/2` returns them. A finding anchored
+  What `locate/3` answers is placed by the bytecode alone, not yet
+  refined: `Argus.Located.refine/1` is the last step every report of
+  argus's takes (the token a finding names in its line, the end of a
+  block); `Argus.Located.to_finding/1` writes the place into the
+  finding and its frames, as `run_analyses/2` returns them (refined),
+  and `Argus.Located.from_finding/1` takes it out again, for a caller
+  that wants the one shape from both. A finding anchored
   outside `modules` has no file. `run_analyses/2` does all of this in
   one call for an analysis module (`Argus.Analysis`, "An analysis of a
   package's own").

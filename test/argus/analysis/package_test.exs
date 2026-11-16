@@ -651,6 +651,29 @@ defmodule Argus.Analysis.PackageTest do
       assert Argus.Config.analyses([:wide_shapes], :cli, config.packaged) == [:wide_shapes]
     end
 
+    test "a placed finding of run_analyses/2 is locate/3's, taken apart and put back", %{
+      tmp_dir: dir
+    } do
+      store = Path.join(dir, "store")
+      assert {:ok, found} = Argus.run_analyses(@modules, analyses: [Package], store: store)
+      assert [_ | _] = found.findings
+
+      for finding <- found.findings do
+        located = Argus.Located.from_finding(finding)
+        assert %Argus.Located{file: file, line: line} = located
+        assert {file, line} == {finding.file, finding.line}
+        refute Map.has_key?(located.finding, :file)
+        assert Argus.Located.to_finding(located) == finding
+      end
+
+      # What `locate/3` answers for the same findings, before the
+      # source refines it, is the same shape.
+      unplaced = Enum.map(found.findings, &Argus.Located.from_finding(&1).finding)
+      assert {:ok, located} = Argus.locate(@modules, unplaced, store: store)
+      assert Enum.map(located, & &1.finding) == unplaced
+      assert Enum.map(located, & &1.file) == Enum.map(found.findings, & &1.file)
+    end
+
     test "analyses over one program given different rows are refused" do
       differing = [Package.Wide, {Package.Nullary, inputs: %{at_least: [[2]]}}]
 

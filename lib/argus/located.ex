@@ -151,4 +151,31 @@ defmodule Argus.Located do
       related: related
     })
   end
+
+  @doc """
+  The inverse of `to_finding/1`: a finding with its place written into
+  it, as `Argus.run_analyses/2` returns one, as the located finding
+  `Argus.locate/3` answers, its place and each frame's taken out of it.
+  For a caller that holds both shapes and wants one. A finding with no
+  place written in is placed nowhere.
+
+  What `run_analyses/2` returns is refined by its source already
+  (`refine/1`), and what `locate/3` answers is not, until its caller
+  refines it.
+  """
+  @spec from_finding(Findings.finding()) :: t()
+  def from_finding(%{} = finding) do
+    frames = Map.get(finding, :related, [])
+    place = &Map.merge(nowhere(), Map.take(&1, [:file, :line, :end_line]))
+    unplaced = &Map.drop(&1, [:file, :line, :end_line])
+    %{file: file, line: line, end_line: end_line} = place.(finding)
+
+    %__MODULE__{
+      finding: finding |> unplaced.() |> Map.put(:related, Enum.map(frames, unplaced)),
+      file: file,
+      line: line,
+      end_line: end_line,
+      related: Enum.map(frames, place)
+    }
+  end
 end
