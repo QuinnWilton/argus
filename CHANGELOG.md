@@ -33,6 +33,13 @@ which a change appeared; older names and APIs may have changed since then.
   callbacks is optional beside the other. The moduledoc's example of a
   custom analysis is written with it.
 
+- **A module with no Docs chunk at a long path extracts cleanly on OTP 28.**
+  Before OTP 29, `:beam_lib` names the file that lacks a chunk by an atom of
+  its path, and raises `system_limit` for a path longer than 255 characters.
+  The docs extractor then failed on every such module (any Erlang module
+  without `-moduledoc`, in a deep build directory) and the run reported an
+  extraction error for each. A chunk that cannot be asked for is no chunk.
+
 - **An `exit/2` or a `link/1` at a literal atom is no signal and no link.**
   The VM takes a pid or a port there and refuses a registered name with
   `badarg`, so nothing is stopped and nothing linked. `exit_call` named the

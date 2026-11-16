@@ -94,5 +94,10 @@ defmodule Argus.Extractors.Docs do
   rescue
     # A chunk that does not decode is no chunk.
     ArgumentError -> :error
+    # Before OTP 29, `:beam_lib` says which file lacks the chunk by an
+    # atom of its path, and for a path longer than an atom may be it
+    # raises `system_limit` in place of the answer. The chunk is no more
+    # there for that.
+    SystemLimitError -> :error
   end
 end
