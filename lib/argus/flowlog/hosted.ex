@@ -340,6 +340,8 @@ defmodule Argus.FlowLog.Hosted do
   """
   @spec plan(Herbrand.Values.Boundary.t()) :: FlowLog.Values.plan()
   def plan(%Herbrand.Values.Boundary{schema: schema} = boundary) do
+    checked = checked(boundary)
+
     %{
       salt: boundary.salt,
       bits: boundary.bits,
@@ -371,8 +373,23 @@ defmodule Argus.FlowLog.Hosted do
         Map.new(boundary.given, fn {constructor, relation} ->
           {relation, {constructor.type, constructor.name, declared(schema, constructor)}}
         end),
-      checked: checked(boundary)
+      checked: checked,
+      held: given_relations(boundary, Enum.uniq(checked ++ Map.keys(boundary.uncounted)))
     }
+  end
+
+  # The given relation of each constructor of each type whose given
+  # values are checked or counted for the program: the one it reads, or
+  # the one the lowering would have it read (`type__constructor__given`,
+  # `Herbrand.Pass.Constructors`), since a value of a constructor the
+  # program reads none of is still a value of the type.
+  defp given_relations(%Herbrand.Values.Boundary{schema: schema, given: given}, types) do
+    Map.new(types, fn type ->
+      {type,
+       for constructor <- Schema.constructors(schema, type) do
+         Map.get_lazy(given, constructor, fn -> "#{type}__#{constructor.name}__given" end)
+       end}
+    end)
   end
 
   # The types whose given values the program takes as checked: every

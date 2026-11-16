@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A facts directory's given values are read by the files the program's
+  plan names.** `Argus.FlowLog.Values.check_dir/2` looked for a type's
+  given files by the type's name as a prefix, so a type `a` was held to
+  the values of a type `a__b` too, and a file it could not read raised.
+  The plan now names each constructor's given relation (`held`), and an
+  unreadable one is `{:error, {:unreadable_given, path, reason}}`. A
+  sidecar written by an earlier version has no such key and is refused
+  as unreadable: write the program again (`Argus.FlowLog.write/3`; a
+  run writes its own again by itself).
+
 - **Analyses that share a relation build its evidence once between
   them.** An analysis that skips rows (`finding/2` answers `:skip`)
   renders the evidence frames of the findings it reports and no

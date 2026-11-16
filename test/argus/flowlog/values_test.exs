@@ -192,6 +192,39 @@ defmodule Argus.FlowLog.ValuesTest do
     end
   end
 
+  describe "check_dir/2" do
+    @describetag :tmp_dir
+
+    setup do
+      {:ok, prepared} =
+        Herbrand.FlowLog.prepare(Herbrand.Link.link!(Shapes), values: [given: :checked])
+
+      %{plan: Hosted.plan(prepared.boundary)}
+    end
+
+    test "a type's given values are its own files, and no file of a type named past it",
+         %{plan: plan, tmp_dir: dir} do
+      assert "shape" in Values.checked(plan)
+      [relation | _] = plan.held["shape"]
+
+      # Two rows under one id, of a constructor of another type whose
+      # name begins with this one's.
+      File.write!(Path.join(dir, "shape__more__thing__given.facts"), "7\ta\n7\tb\n")
+      assert Values.check_dir(plan, dir) == :ok
+
+      File.write!(Path.join(dir, relation <> ".facts"), "7\ta\n7\tb\n")
+      assert {:error, {:value_collision, "shape", _ids}} = Values.check_dir(plan, dir)
+    end
+
+    test "a given file that cannot be read is an error, and nothing is raised",
+         %{plan: plan, tmp_dir: dir} do
+      [relation | _] = plan.held["shape"]
+      path = Path.join(dir, relation <> ".facts")
+      File.mkdir_p!(path)
+
+      assert {:error, {:unreadable_given, ^path, _reason}} = Values.check_dir(plan, dir)
+    end
+  end
   describe "handed/2" do
     alias Argus.Test.Values.{Direct, Reader, StageA, StageB}
 

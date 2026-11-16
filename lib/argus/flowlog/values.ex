@@ -94,7 +94,11 @@ defmodule Argus.FlowLog.Values do
       of, for a program lowered with `given: :checked`
       (`t:Herbrand.Values.given_option/0`), and none for any other. A
       solve of such a program does not look for two given values under
-      one id, so whoever gives it its inputs has (`checked/1`).
+      one id, so whoever gives it its inputs has (`checked/1`);
+    * `held` — each type of `checked` and of `uncounted`, by name, with
+      the given relation of each of its constructors: where a facts
+      directory holds the type's given values (`check_dir/2`), those of
+      a constructor the program reads none of among them.
   """
   @type plan :: %{
           salt: non_neg_integer(),
@@ -118,7 +122,8 @@ defmodule Argus.FlowLog.Values do
             }
           },
           given: %{String.t() => {String.t(), String.t(), [declared()]}},
-          checked: [String.t()]
+          checked: [String.t()],
+          held: %{String.t() => [String.t()]}
         }
 
   @doc """
@@ -165,7 +170,8 @@ defmodule Argus.FlowLog.Values do
             outputs: %{},
             types: %{},
             given: %{},
-            checked: _
+            checked: _,
+            held: %{}
           } = plan} <- term(bytes) do
       {:ok, plan}
     else
@@ -322,8 +328,9 @@ defmodule Argus.FlowLog.Values do
   @doc """
   Holds a facts directory's given values to one row for each id, for a
   program that takes them as checked (`t:plan/0`'s `checked`): each
-  given relation of each such type (`type__constructor__given.facts`)
-  is read, and two different rows of one under one id are `{:error,
+  given relation of each such type (`type__constructor__given.facts`,
+  as the plan names them) is read, and two different rows of one under
+  one id are `{:error,
   {:value_collision, type, {salt, bits}}}`, the answer a solve that
   looked would give.
 
@@ -343,32 +350,54 @@ defmodule Argus.FlowLog.Values do
           :ok
           | {:error, {:value_collision, String.t(), {non_neg_integer(), 1..64}}}
           | {:error, {:value_limit, String.t(), non_neg_integer(), non_neg_integer()}}
+          | {:error, {:unreadable_given, Path.t(), File.posix()}}
   def check_dir(%{checked: types, uncounted: uncounted} = plan, facts_dir) do
-    given = fn type ->
-      [facts_dir, type <> "__*__given.facts"]
-      |> Path.join()
-      |> Path.wildcard()
-      |> Enum.map(&File.read!/1)
-    end
+    wanted = Enum.uniq(types ++ Map.keys(uncounted))
 
-    collided =
-      Enum.find(types, fn type ->
-        Enum.any?(given.(type), &(Argus.Values.collided([&1]) != nil))
+    with {:ok, given} <- given_contents(plan, wanted, facts_dir) do
+      collided =
+        Enum.find(types, fn type ->
+          Enum.any?(Map.fetch!(given, type), &(Argus.Values.collided([&1]) != nil))
+        end)
+
+      past = fn ->
+        uncounted
+        |> Enum.sort()
+        |> Enum.find_value(:ok, fn {type, limit} ->
+          rows = given |> Map.fetch!(type) |> Enum.map(&Argus.Values.held([&1])) |> Enum.sum()
+          if rows > limit, do: {:error, {:value_limit, type, rows, limit}}
+        end)
+      end
+
+      case collided do
+        nil -> past.()
+        type -> {:error, {:value_collision, type, {plan.salt, plan.bits}}}
+      end
+    end
+  end
+
+  # The text of each given relation of each type, by type: the files the
+  # plan names (`t:plan/0`'s `held`), so a type whose name another's
+  # begins with holds none of that one's. A file that is not there is a
+  # constructor nothing gave a value of.
+  defp given_contents(%{held: held}, types, facts_dir) do
+    Enum.reduce_while(types, {:ok, %{}}, fn type, {:ok, given} ->
+      held
+      |> Map.fetch!(type)
+      |> Enum.reduce_while({:ok, []}, fn relation, {:ok, contents} ->
+        path = Path.join(facts_dir, relation <> ".facts")
+
+        case File.read(path) do
+          {:ok, content} -> {:cont, {:ok, [content | contents]}}
+          {:error, :enoent} -> {:cont, {:ok, contents}}
+          {:error, reason} -> {:halt, {:error, {:unreadable_given, path, reason}}}
+        end
       end)
-
-    past = fn ->
-      uncounted
-      |> Enum.sort()
-      |> Enum.find_value(:ok, fn {type, limit} ->
-        rows = type |> given.() |> Enum.map(&Argus.Values.held([&1])) |> Enum.sum()
-        if rows > limit, do: {:error, {:value_limit, type, rows, limit}}
-      end)
-    end
-
-    case collided do
-      nil -> past.()
-      type -> {:error, {:value_collision, type, {plan.salt, plan.bits}}}
-    end
+      |> case do
+        {:ok, contents} -> {:cont, {:ok, Map.put(given, type, contents)}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
   end
 
   # Written aside and renamed, so a reader sees the file whole.
