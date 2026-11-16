@@ -23,6 +23,10 @@ defmodule Argus.Analysis.Package do
     * Its inputs are the rows `c:Argus.Analysis.inputs/0` answers, each
       relation's replaced by the rows given with the module
       (`inputs:`). A relation given by neither is a missing relation.
+    * Analyses that name one rule module are one program, written once
+      and solved once, and are given the same rows (`same_rows!/1`). A
+      package of several is named once, with its user's options
+      (`Argus.Package`), and is these specs where a run reads them.
 
   The design is `docs/design/package-analyses.md`.
   """
@@ -117,12 +121,17 @@ defmodule Argus.Analysis.Package do
   module with the same rows share what the first wrote, as they share
   its solve, and only the first's `load_us` counts it. (A warm run
   writes none: `Argus.Analysis.Catalog.written/3`.)
+
+  Analyses that name one rule module are given the same rows
+  (`same_rows!/1`), or the call raises `ArgumentError`.
   """
   @spec load_each([spec()], store: Roux.Blob.t() | Path.t()) :: [{:ok, t()} | {:error, term()}]
   def load_each(specs, run \\ []) when is_list(specs) and is_list(run) do
+    checked = Enum.map(specs, &checked/1)
+    same_rows!(checked)
+
     {loaded, _written} =
-      Enum.map_reduce(specs, %{}, fn spec, written ->
-        {module, extractors, inputs} = checked(spec)
+      Enum.map_reduce(checked, %{}, fn {module, extractors, inputs}, written ->
         key = {module.rules(), inputs}
 
         {program, load_us, written} =
@@ -152,6 +161,48 @@ defmodule Argus.Analysis.Package do
       end)
 
     loaded
+  end
+
+  @doc """
+  Holds the analyses of a run that name one rule module to the same
+  rows for its inputs, raising `ArgumentError` otherwise.
+
+  Two analyses over one program are solved together. Given different
+  rows they would be two programs and two solves, with nothing to say
+  so: the options of one package written twice, differently. A package
+  named once with its options (`Argus.Package`) cannot differ.
+  """
+  @spec same_rows!([spec()]) :: :ok
+  def same_rows!(specs) when is_list(specs) do
+    specs
+    |> Enum.map(fn
+      {_module, _extractors, _inputs} = checked -> checked
+      spec -> checked(spec)
+    end)
+    |> Enum.group_by(fn {module, _extractors, _inputs} -> module.rules() end)
+    |> Enum.each(fn {rules, [{first, _, rows} | rest]} ->
+      case Enum.find(rest, fn {_module, _extractors, other} -> other != rows end) do
+        nil ->
+          :ok
+
+        {second, _extractors, other} ->
+          raise ArgumentError,
+                "#{inspect(first)} and #{inspect(second)} name one program " <>
+                  "(#{inspect(rules)}) and are given different rows for " <>
+                  "#{differing(rows, other)}: analyses over one program are solved " <>
+                  "together, over the same rows. Give each the same `inputs:`, or name " <>
+                  "their package once with its options (`Argus.Package`)"
+      end
+    end)
+  end
+
+  defp differing(rows, other) do
+    relations =
+      for relation <- Enum.uniq(Map.keys(rows || %{}) ++ Map.keys(other || %{})),
+          (rows || %{})[relation] != (other || %{})[relation],
+          do: "`#{relation}`"
+
+    Enum.join(Enum.sort(relations), ", ")
   end
 
   # A spec as a module, its package's own extractors and its inputs,

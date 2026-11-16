@@ -97,7 +97,8 @@ defmodule Argus.Run do
     check_options!(opts)
     Argus.Priors.check!(opts)
     {selection, opts} = Keyword.pop(opts, :analyses, :all)
-    {own, selection} = Package.split(selection)
+    # A package named once is its analyses, each with its options' rows.
+    {own, selection} = selection |> Argus.Package.expand() |> Package.split()
 
     with_store(opts, fn store, opts ->
       with {:ok, requests} <- Sets.resolve(selection),

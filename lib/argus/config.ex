@@ -56,6 +56,16 @@ defmodule Argus.Config do
       argus: [analyses: [:default, MyApp.Analyses.Wide]]
       argus: [analyses: [:default, {MyApp.Analyses.Wide, inputs: %{at_least: [[3]]}}]]
 
+  and a package of several as its module, once, with its options as the
+  package words them (`Argus.Package`):
+
+      argus: [analyses: [:default, {MyPkg, unsupported_types: [:c128]}]]
+
+  which stands for the package's analyses, each given the rows the
+  options mean. Analyses that name one program are given the same rows:
+  two entries that give them different ones are an error, not two
+  solves.
+
   It is run, reported and failed on as argus's own are, under its own
   name (`[argus.wide]`), which `severity:`, `ignore: [findings: ...]`
   and `mix argus wide` take. Its module is loaded where the run is made,
@@ -201,7 +211,7 @@ defmodule Argus.Config do
 
     # The analyses of a package's own the configuration names, by the
     # name each reports under: names `severity:` and `ignore:` take too.
-    analyses = Keyword.get(raw, :analyses, Argus.Graph.default_analyses())
+    analyses = expand!(ctx, Keyword.get(raw, :analyses, Argus.Graph.default_analyses()))
     packaged = packaged!(ctx, analyses)
     own = Map.keys(packaged)
 
@@ -419,6 +429,25 @@ defmodule Argus.Config do
     )
   end
 
+  # A package named once (`Argus.Package`: its module, alone or with its
+  # user's options) is its analyses, each with the rows the options
+  # give. Options the package refuses are an error at the entry.
+  defp expand!(ctx, entries) when is_list(entries) do
+    Enum.flat_map(entries, fn entry ->
+      if Argus.Package.package?(entry) do
+        try do
+          Argus.Package.analyses(entry)
+        rescue
+          error in ArgumentError -> fail(ctx, [:analyses], entry, Exception.message(error))
+        end
+      else
+        [entry]
+      end
+    end)
+  end
+
+  defp expand!(_ctx, other), do: other
+
   # The analyses of a package's own among `analyses:`, by name: each a
   # module that implements `Argus.Analysis` with `rules/0`, alone or
   # with `inputs:` (`Argus.Analysis.Package`).
@@ -442,9 +471,20 @@ defmodule Argus.Config do
             Map.put(packaged, name, entry)
         end
     end
+    |> same_rows!(ctx)
   end
 
   defp packaged!(_ctx, _other), do: %{}
+
+  # Analyses over one program are given the same rows
+  # (`Argus.Analysis.Package.same_rows!/1`).
+  defp same_rows!(packaged, ctx) do
+    :ok = Package.same_rows!(Map.values(packaged))
+    packaged
+  rescue
+    error in ArgumentError ->
+      fail(ctx, [:analyses], Map.values(packaged), Exception.message(error))
+  end
 
   defp package_name!(ctx, entry) do
     with {_module, opts} <- entry,

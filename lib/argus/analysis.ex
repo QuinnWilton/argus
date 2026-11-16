@@ -243,6 +243,13 @@ defmodule Argus.Analysis do
   write with what `c:kind/2` reads off the row (`call_error/axis`),
   whichever analysis reports it.
 
+  A package of several analyses gives its user one module to name,
+  with options in the user's own words, which it turns into rows once
+  for all of them (`Argus.Package`): `analyses: [{MyPkg,
+  unsupported_types: [:c128]}]`. Analyses that name one rule module
+  are one program and are given the same rows; different rows for two
+  of them are refused (`Argus.Analysis.Package.same_rows!/1`).
+
   Where it is named:
 
     * `Argus.run_analyses(modules, analyses: [:mailbox,

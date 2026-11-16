@@ -134,6 +134,42 @@ row), which breaks what everything else assumes of an analysis: one
 name, one code, one entry in `ran`. Nothing checks that categories
 partition a relation; a row every category skips is reported by none.
 
+### Options once
+
+A package of several analyses is named once, with its options in its
+user's words. Its module implements `Argus.Package`:
+
+```elixir
+defmodule MyPkg do
+  @behaviour Argus.Package
+  def analyses(_options), do: [MyPkg.Analyses.Shapes, MyPkg.Analyses.Types]
+  def inputs(options), do: %{unsupported_type: rows(options[:unsupported_types])}
+end
+
+# mix.exs
+argus: [analyses: [:default, {MyPkg, unsupported_types: [:c128]}]]
+```
+
+- The entry is a plain term, so a `mix.exs` (read before the
+  dependencies are loaded) can write it; it is expanded when the
+  configuration is loaded, into each analysis with the rows the
+  options mean. There is no set name for the package: the analyses
+  keep their own names for `severity:`, `ignore:` and the command line.
+- Rows are the rules' vocabulary and options the user's; `inputs/1` is
+  where the package converts one to the other, once for all its
+  analyses, so they cannot be given different rows by accident.
+- **Analyses over one program are given the same rows**
+  (`Argus.Analysis.Package.same_rows!/1`). Two entries that name one
+  rule module with different rows used to be a second program and a
+  second solve with no word; they are an error at the configuration,
+  which names both modules and the relations that differ. A package
+  that does want two solves has two rule modules.
+
+Not built: options on a single analysis module in its own words (it
+takes `inputs:` rows; a one-analysis package can be a package), and a
+choice of program by what the run selects (`analyses/1` is given the
+options, not the command line's selection).
+
 ### Lines
 
 A rule reads no line: `line_info` is handed to no solve (an edit that
@@ -158,8 +194,9 @@ command line.
 
 ## Not done
 
-- **A set of a package's own** (`:nx` for four analyses). A list of
-  modules does it today.
+- **A set name of a package's own** (`:nx` for four analyses, to write
+  in `severity:` or on the command line). The package's module stands
+  for them in `analyses:`.
 - **Loading a package's analysis in the escript**, which would mean
   running project-supplied code in the analyzer.
 - **Erlang-term configuration** of inputs (`argus.config`): the files

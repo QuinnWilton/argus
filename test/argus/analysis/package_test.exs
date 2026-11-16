@@ -152,6 +152,9 @@ defmodule Argus.Analysis.PackageTest do
   alias Argus.Test.Fixtures.PidFlow
   alias Argus.Test.Package
 
+  doctest Argus.Analysis.Package
+  doctest Argus.Package
+
   @moduletag :flowlog
   @moduletag :tmp_dir
 
@@ -439,7 +442,8 @@ defmodule Argus.Analysis.PackageTest do
 
     test "is loaded once by the analyses that share it", %{tmp_dir: dir} do
       store = Path.join(dir, "store")
-      specs = [Package.Shapes, Package.Arities, {Package.Shapes, inputs: %{at_least: [[2]]}}]
+      # Two over one program, and one over another.
+      specs = [Package.Shapes, Package.Arities, __MODULE__.Analysis]
 
       {loaded, written} =
         writes(store, fn -> Analysis.Package.load_each(specs, store: store) end)
@@ -448,7 +452,7 @@ defmodule Argus.Analysis.PackageTest do
       assert shapes.program == arities.program
       assert other.program != shapes.program
       assert arities.load_us == 0
-      assert written == [{Package.Rules, true}, {Package.Rules, true}]
+      assert written == [{Package.Rules, true}, {__MODULE__.Wide, true}]
     end
 
     test "is written again once the store has collected it", %{tmp_dir: dir} do
@@ -582,6 +586,90 @@ defmodule Argus.Analysis.PackageTest do
       assert raw.mfa == {Mod, :stop, 0}
       assert Enum.any?(raw.help, &(&1 =~ "answers a finding (`Argus.Findings.new/4`) or `:skip`"))
       assert %{relation: :shape, exception: %ArgumentError{}} = failure
+    end
+  end
+
+  describe "a package named once, with its user's options" do
+    test "is its analyses, each given the rows the options mean", %{tmp_dir: dir} do
+      assert Argus.Package.package?(Package)
+      refute Argus.Package.package?(Package.Wide)
+      refute Analysis.Package.package?(Package)
+
+      assert Argus.Package.expand([:structure, {Package, wide_from: 2}]) == [
+               :structure,
+               {Package.Wide, inputs: %{at_least: [[2]]}},
+               {Package.Nullary, inputs: %{at_least: [[2]]}}
+             ]
+
+      store = Path.join(dir, "store")
+      run = fn analyses -> Argus.run_analyses(@modules, analyses: analyses, store: store) end
+
+      # One program for the package, whatever its options.
+      assert {{:ok, found}, [{Package.Rules, true}]} = writes(store, fn -> run.([Package]) end)
+
+      assert Enum.sort(for entry <- found.ran, do: entry.analysis) == [
+               :nullary_shapes,
+               :wide_shapes
+             ]
+
+      assert {{:ok, wider}, [{Package.Rules, true}]} =
+               writes(store, fn -> run.([{Package, wide_from: 2}]) end)
+
+      wide = fn found -> Enum.count(found.findings, &(&1.analysis == :wide_shapes)) end
+      assert wide.(wider) > wide.(found)
+      assert wide.(found) > 0
+    end
+
+    test "refuses options it does not take, where it is named" do
+      assert_raise ArgumentError, ~r/unknown keys \[:wide\]/, fn ->
+        Argus.run_analyses(@modules, analyses: [{Package, wide: 2}])
+      end
+
+      assert_raise Argus.ConfigError, ~r/unknown keys \[:wide\]/, fn ->
+        Argus.Config.load(analyses: [{Package, wide: 2}])
+      end
+
+      assert_raise ArgumentError, ~r/takes its options as a keyword list/, fn ->
+        Argus.Package.expand([{Package, [2]}])
+      end
+    end
+
+    test "a configuration names it once, and its analyses by their names" do
+      config =
+        Argus.Config.load(
+          analyses: [:structure, {Package, wide_from: 2}],
+          severity: [wide_shapes: :error]
+        )
+
+      assert config.analyses == [:structure, :wide_shapes, :nullary_shapes]
+
+      assert config.packaged == %{
+               wide_shapes: {Package.Wide, inputs: %{at_least: [[2]]}},
+               nullary_shapes: {Package.Nullary, inputs: %{at_least: [[2]]}}
+             }
+
+      assert Argus.Config.analyses([:wide_shapes], :cli, config.packaged) == [:wide_shapes]
+    end
+
+    test "analyses over one program given different rows are refused" do
+      differing = [Package.Wide, {Package.Nullary, inputs: %{at_least: [[2]]}}]
+
+      message =
+        ~r/Package.Wide and Argus.Test.Package.Nullary name one program \(Argus.Test.Package.Rules\) and are given different rows for `at_least`/
+
+      assert_raise ArgumentError, message, fn ->
+        Argus.run_analyses(@modules, analyses: differing)
+      end
+
+      assert_raise Argus.ConfigError, message, fn -> Argus.Config.load(analyses: differing) end
+
+      # The same rows written twice are one program.
+      same = [{Package.Wide, inputs: %{at_least: [[2]]}}, {Package, wide_from: 2}]
+
+      assert %{packaged: %{wide_shapes: _, nullary_shapes: _}} =
+               Argus.Config.load(analyses: Enum.drop(same, 1) ++ [:structure])
+
+      assert :ok = Analysis.Package.same_rows!(Argus.Package.expand(same))
     end
   end
 

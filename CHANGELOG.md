@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A package is named once, with its options in its user's words.** A
+  module that implements `Argus.Package` (`analyses/1`, and `inputs/1`
+  from the user's options to its rules' rows) stands where a run names
+  its analyses: `argus: [analyses: [:default, {MyPkg, unsupported_types:
+  [:c128]}]]`, or `Argus.run_analyses(modules, analyses: [MyPkg])`. It
+  is expanded to its analyses, each given the same rows, when the
+  configuration is loaded. Analyses that name one rule module and are
+  given different rows are refused, naming both and the relations that
+  differ, where they were silently a second program and a second solve.
+
 - **An analysis may take part of a relation.** `finding/2` answers
   `:skip` for a row it reports nothing for, so a package whose
   categories are by a column's value (a `kind`) writes one analysis

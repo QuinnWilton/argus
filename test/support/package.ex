@@ -153,3 +153,25 @@ for {module, name, kind} <- [{Wide, :wide_shapes, "wide"}, {Nullary, :nullary_sh
     defdelegate kind(relation, row), to: Shapes
   end
 end
+
+defmodule Argus.Test.Package do
+  @moduledoc """
+  The suite's package, as its user names it: its categories by kind,
+  and one option in the user's own words (`wide_from:`, the least arity
+  that is wide), which it turns into its rules' rows.
+  """
+
+  @behaviour Argus.Package
+
+  @impl true
+  def analyses(options) do
+    _ = Keyword.validate!(options, wide_from: 3)
+    [Argus.Test.Package.Wide, Argus.Test.Package.Nullary]
+  end
+
+  @impl true
+  def inputs(options) do
+    options = Keyword.validate!(options, wide_from: 3)
+    %{at_least: [[options[:wide_from]]]}
+  end
+end
