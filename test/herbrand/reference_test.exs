@@ -3,7 +3,7 @@ defmodule Herbrand.ReferenceTest do
   `Herbrand.Reference.solve/3` as a function: its answers' shapes, its
   options, and each way it refuses a program or its inputs. What the
   answers are is held by the semantics' cases
-  (`Herbrand.ReferenceCasesTest`).
+  (`Herbrand.ReferenceConformanceTest`).
   """
 
   use ExUnit.Case, async: true
@@ -241,6 +241,79 @@ defmodule Herbrand.ReferenceTest do
         assert Reference.solve(parse(@copied), inputs, check: false, mode: mode) ==
                  {:ok, %{"dist" => final, "seen" => final}}
       end
+    end
+  end
+
+  describe "a recursion with no last round" do
+    @growing """
+    .decl s(x: symbol)
+    .output s
+    s("a").
+    s(cat(x, "a")) :- s(x).
+    """
+
+    test "is given up after the solve's rounds, in either mode" do
+      for mode <- [:naive, :semi_naive] do
+        assert {:error, %Error{kind: :no_fixpoint, message: message}} =
+                 Reference.solve(parse(@growing), %{}, mode: mode, max_rounds: 20)
+
+        assert message =~ "`s`"
+        assert message =~ "20 rounds"
+      end
+
+      # The default is a number of rounds too: the solve returns.
+      assert {:error, %Error{kind: :no_fixpoint}} = Reference.solve(parse(@growing), %{})
+    end
+
+    test "a recursion that ends within the rounds is not given up" do
+      chain = for i <- 1..30, do: ["n#{i}", "n#{i + 1}"]
+      program = parse(@reach)
+
+      assert {:ok, answer} = Reference.solve(program, %{"edge" => chain}, relations: :all)
+      assert length(answer["reach"]) == div(30 * 31, 2)
+
+      for mode <- [:naive, :semi_naive] do
+        assert Reference.solve(program, %{"edge" => chain},
+                 mode: mode,
+                 max_rounds: 40,
+                 relations: :all
+               ) == {:ok, answer}
+
+        assert {:error, %Error{kind: :no_fixpoint}} =
+                 Reference.solve(program, %{"edge" => chain}, mode: mode, max_rounds: 5)
+
+        assert {:ok, ^answer} =
+                 Reference.solve(program, %{"edge" => chain},
+                   mode: mode,
+                   max_rounds: :infinity,
+                   relations: :all
+                 )
+      end
+    end
+  end
+
+  describe "options and inputs that are malformed" do
+    test "an option solve/3 does not have, or a value an option does not take, raises" do
+      for opts <- [
+            [mode: :seminaive],
+            [relations: :every],
+            [check: nil],
+            [max_rounds: 0],
+            [max_rounds: 1.5],
+            [chek: false],
+            [:naive],
+            %{mode: :naive}
+          ] do
+        assert_raise ArgumentError, fn -> Reference.solve(parse(@reach), @edges, opts) end
+      end
+
+      assert_raise ArgumentError, ~r/`:chek` is no option/, fn ->
+        Reference.solve(parse(@reach), @edges, chek: false)
+      end
+    end
+
+    test "inputs that are no map raise" do
+      assert_raise ArgumentError, fn -> Reference.solve(parse(@reach), [{"edge", []}]) end
     end
   end
 

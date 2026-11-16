@@ -13,12 +13,17 @@ defmodule Herbrand.Reference.Error do
     * `:unsupported` — a feature the reference does not hold (`mean`,
       a `sum` of floats, a float `^`, `ord`, external functions);
     * `:bad_input` — rows for a relation that is no input of the
-      program, or a row that is not of its relation's columns;
+      program, a row that is not of its relation's columns, a name that
+      is no string or rows that are no list, or rows given twice for one
+      relation under names that differ only in case;
     * `:missing_input` — no rows given for an input an output depends
       on;
-    * `:no_fixpoint` — a recursion through a lattice that never
-      settles, in a program solved unchecked (`check: false`): the
-      checker refuses the reads that cause one (`H042`).
+    * `:no_fixpoint` — a recursion that is not solved within the
+      solve's rounds (`:max_rounds`): one that builds new strings or
+      improves a lattice value for ever. Also a recursion through a
+      lattice that comes back to rows it held, in a program solved
+      unchecked (`check: false`): the checker refuses the reads that
+      cause one (`H042`).
   """
 
   defexception [:kind, :message, diagnostics: []]
@@ -127,8 +132,9 @@ defmodule Herbrand.Reference do
 
   The argument reads arithmetic over the integers. It does not cover a
   value that leaves its type's width on the way round a recursion, and
-  it says nothing of a recursion whose values improve for ever, which
-  neither mode ends.
+  it says nothing of a recursion that has no last round (one that builds
+  a longer string each round, or whose lattice values improve for ever):
+  either mode gives it up after `:max_rounds` rounds, as `:no_fixpoint`.
 
   The generated-program property (`Herbrand.ReferencePropertyTest`)
   holds the two modes to each other on programs the checker accepts,
@@ -196,6 +202,10 @@ defmodule Herbrand.Reference do
   @typedoc "A relation that outgrew its limit: it held `rows` when the solve stopped."
   @type exceeded :: %{relation: String.t(), limit: non_neg_integer(), rows: pos_integer()}
 
+  # A recursion over rows a test or a host gives ends long before this
+  # many rounds; one that builds for ever would otherwise never return.
+  @max_rounds 100_000
+
   @typedoc """
   Options of `solve/3`:
 
@@ -203,12 +213,16 @@ defmodule Herbrand.Reference do
     * `:relations` — `:outputs` (the default) to answer the program's
       outputs, or `:all` for every relation an output depends on;
     * `:check` — whether to refuse a program `Herbrand.Check` finds an
-      error in (default `true`).
+      error in (default `true`);
+    * `:max_rounds` — how many rounds a stratum's recursion may take
+      before the solve gives it up as `:no_fixpoint`: a positive number
+      (the default is #{@max_rounds}), or `:infinity` for no end.
   """
   @type option ::
           {:mode, :semi_naive | :naive}
           | {:relations, :outputs | :all}
           | {:check, boolean()}
+          | {:max_rounds, pos_integer() | :infinity}
 
   @doc """
   Solves `program` over `inputs`: each output's rows, sorted.
@@ -218,13 +232,24 @@ defmodule Herbrand.Reference do
 
   A limit reached is not an error: it is the program's own answer about
   its inputs, `{:limit, exceeded}`.
+
+  Raises `ArgumentError` for inputs that are no map, and for an option
+  it does not have or a value an option does not take.
   """
   @spec solve(IR.Program.t(), rows(), [option()]) ::
           {:ok, rows()} | {:limit, exceeded()} | {:bound, String.t()} | {:error, Error.t()}
-  def solve(%IR.Program{} = program, inputs, opts \\ []) when is_map(inputs) do
-    ctx = %{naive: Keyword.get(opts, :mode, :semi_naive) == :naive}
+  def solve(%IR.Program{} = program, inputs, opts \\ []) do
+    opts = options!(opts)
 
-    if Keyword.get(opts, :check, true), do: check!(program)
+    if not is_map(inputs) or is_struct(inputs) do
+      raise ArgumentError,
+            "the inputs are a map of each input relation's name to its rows, got: " <>
+              inspect(inputs)
+    end
+
+    ctx = %{naive: opts.mode == :naive, max_rounds: opts.max_rounds}
+
+    if opts.check, do: check!(program)
     plan = Plan.build(program)
 
     # A bound reached ends the solve from wherever a row is found.
@@ -244,7 +269,7 @@ defmodule Herbrand.Reference do
 
       db ->
         named =
-          case Keyword.get(opts, :relations, :outputs) do
+          case opts.relations do
             :outputs -> plan.outputs
             :all -> for {key, relation} <- plan.relations, do: {relation.name, key}
           end
@@ -253,6 +278,46 @@ defmodule Herbrand.Reference do
          Map.new(named, fn {name, key} -> {name, db[key].rows |> Map.keys() |> Enum.sort()} end)}
     end
   end
+
+  @options %{
+    mode: {:semi_naive, "`:semi_naive` or `:naive`"},
+    relations: {:outputs, "`:outputs` or `:all`"},
+    check: {true, "a boolean"},
+    max_rounds: {@max_rounds, "a positive integer or `:infinity`"}
+  }
+
+  # The options as a map with every default, or an `ArgumentError`: an
+  # option misspelt or given a value it does not take would otherwise
+  # be read as its default, and the solve would answer another question.
+  defp options!(opts) do
+    if not Keyword.keyword?(opts) do
+      raise ArgumentError, "the options are a keyword list, got: " <> inspect(opts)
+    end
+
+    Enum.reduce(opts, Map.new(@options, fn {name, {default, _takes}} -> {name, default} end), fn
+      {name, value}, acc when is_map_key(@options, name) ->
+        if not option?(name, value) do
+          {_default, takes} = @options[name]
+
+          raise ArgumentError,
+                "the option `#{inspect(name)}` takes #{takes}, got: " <> inspect(value)
+        end
+
+        Map.put(acc, name, value)
+
+      {name, _value}, _acc ->
+        raise ArgumentError,
+              "`#{inspect(name)}` is no option of `Herbrand.Reference.solve/3`, which has " <>
+                Enum.map_join(Enum.sort(Map.keys(@options)), ", ", &"`#{inspect(&1)}`")
+    end)
+  end
+
+  defp option?(:mode, value), do: value in [:semi_naive, :naive]
+  defp option?(:relations, value), do: value in [:outputs, :all]
+  defp option?(:check, value), do: is_boolean(value)
+
+  defp option?(:max_rounds, value),
+    do: value == :infinity or (is_integer(value) and value > 0)
 
   defp check!(program) do
     errors =
@@ -627,7 +692,15 @@ defmodule Herbrand.Reference do
     base = Map.take(db, stratum.relations)
 
     lattice = Enum.any?(stratum.relations, &(plan.relations[&1].lattice != nil))
-    round = %{rules: recursive, base: base, stratum: stratum, plan: plan, lattice: lattice}
+
+    round = %{
+      rules: recursive,
+      base: base,
+      stratum: stratum,
+      plan: plan,
+      lattice: lattice,
+      max_rounds: ctx.max_rounds
+    }
 
     result =
       with {:ok, db} <- within_limits(db, stratum, plan) do
@@ -636,17 +709,17 @@ defmodule Herbrand.Reference do
             {:ok, db}
 
           ctx.naive ->
-            whole_rounds(db, %{}, round)
+            whole_rounds(db, %{}, round, 0)
 
           # Adding alone is the answer where no row can be replaced. A
           # recursion through a lattice is finished by whole rounds, which
           # drop what only a replaced value derived.
           lattice ->
-            with {:ok, db} <- adding_rounds(db, rows(db, stratum.relations), round),
-                 do: whole_rounds(db, %{}, round)
+            with {:ok, db} <- adding_rounds(db, rows(db, stratum.relations), round, 0),
+                 do: whole_rounds(db, %{}, round, 0)
 
           true ->
-            adding_rounds(db, rows(db, stratum.relations), round)
+            adding_rounds(db, rows(db, stratum.relations), round, 0)
         end
       end
 
@@ -668,15 +741,29 @@ defmodule Herbrand.Reference do
 
   # The semi-naive rounds: `delta` is what the last round added, and a
   # round's rows are added to the relations. Done when a round adds
-  # nothing.
-  defp adding_rounds(db, delta, round) do
+  # nothing. `taken` counts the rounds so far.
+  defp adding_rounds(db, delta, round, taken) do
     if Enum.all?(delta, fn {_key, rows} -> rows == [] end) do
       {:ok, db}
     else
+      within_rounds!(taken, round)
       {db, added} = merge(db, round(db, delta, round), round.plan)
 
       with {:ok, db} <- within_limits(db, round.stratum, round.plan),
-           do: adding_rounds(db, added, round)
+           do: adding_rounds(db, added, round, taken + 1)
+    end
+  end
+
+  # A recursion that has no last round (it builds a longer string each
+  # time, or improves a lattice value for ever) is given up by a count of
+  # its rounds, which is the same on every machine.
+  defp within_rounds!(taken, %{max_rounds: max} = round) do
+    if max != :infinity and taken >= max do
+      raise Error,
+        kind: :no_fixpoint,
+        message:
+          "the recursion of #{Enum.map_join(round.stratum.relations, ", ", &"`#{&1}`")} is not " <>
+            "solved after #{max} rounds (`:max_rounds`)"
     end
   end
 
@@ -687,7 +774,8 @@ defmodule Herbrand.Reference do
   # instead will never be done. `seen` holds the rounds so far, a plain
   # map as a set: dialyzer reads a `MapSet` threaded through this
   # recursion as a broken opaque term.
-  defp whole_rounds(db, seen, round) do
+  defp whole_rounds(db, seen, round, taken) do
+    within_rounds!(taken, round)
     relations = round.stratum.relations
     derived = round(db, rows(db, relations), round)
     {next, _added} = merge(Map.merge(db, round.base), derived, round.plan)
@@ -699,7 +787,7 @@ defmodule Herbrand.Reference do
 
         # Without a lattice a round only adds rows, and cannot come back.
         not round.lattice ->
-          whole_rounds(next, seen, round)
+          whole_rounds(next, seen, round, taken + 1)
 
         true ->
           digest = digest(next, relations)
@@ -712,7 +800,7 @@ defmodule Herbrand.Reference do
                   "rows it has held before, and never settles"
           end
 
-          whole_rounds(next, Map.put(seen, digest, true), round)
+          whole_rounds(next, Map.put(seen, digest, true), round, taken + 1)
       end
     end
   end
