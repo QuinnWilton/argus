@@ -439,7 +439,10 @@ defmodule Argus.Schema.Bytecode do
         doc: """
         The source line active at an instruction, resolved from the BEAM Line chunk. \
         Each marker applies until the next. No row is emitted before the first marker, \
-        under a no-location marker (reference 0), or without a parseable Line chunk.
+        under a no-location marker (reference 0), or without a parseable Line chunk. \
+        A facts directory holds it; a solve on the query graph is handed every relation \
+        but this one, and a program that reads it there is refused by name \
+        (`Argus.MissingRelationError`): findings are placed after the solve (`Argus.locate/3`).
         """
       },
 

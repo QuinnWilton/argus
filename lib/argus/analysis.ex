@@ -154,7 +154,10 @@ defmodule Argus.Analysis do
 
   A relation the program reads that neither the facts, a stage, an
   extractor nor `:inputs` gives is `Argus.MissingRelationError`, by its
-  name, and never an empty relation.
+  name, and never an empty relation. So is `line_info`, the one relation
+  of the facts no solve on the query graph is handed (an edit that only
+  moves lines solves nothing): rules read no line, and findings are
+  placed after the solve (`Argus.locate/3`).
 
   `{:custom, "path/to/unused.dl"}` runs FlowLog text. The text is
   self-contained: argus ships no file for it to `.include`, so it

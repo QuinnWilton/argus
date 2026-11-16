@@ -135,6 +135,20 @@ defmodule Argus.Graph.Relations do
   defp sha(text), do: :sha256 |> :crypto.hash(text) |> Base.encode16(case: :lower)
 
   @doc """
+  The relations of the schema no solve on the graph is handed:
+  `line_info`, which `module_semantic` leaves out of every module's
+  digests so that an edit that only moves lines moves nothing a solve
+  reads. `relation/2` would answer the empty relation for one, so a
+  program that reads one is refused by name
+  (`Argus.MissingRelationError`, `:left_out`) and never solved over no
+  rows. Every other relation of the facts has its rows on the graph: an
+  in-process one is extracted for the program that reads it, and the
+  imprecision trace is always written.
+  """
+  @spec left_out() :: [atom()]
+  def left_out, do: [:line_info]
+
+  @doc """
   The digest of the program's `line_info`, which no relation digest
   covers (`module_semantic` leaves it out: a line that moves moves
   nothing a solve reads): a Merkle of its modules' chunk digests, as

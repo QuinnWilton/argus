@@ -33,6 +33,17 @@ defmodule Argus.Graph.UnknownInputTest.Empty do
   rule seen(f), do: call_edge(caller: f)
 end
 
+defmodule Argus.Graph.UnknownInputTest.Lines do
+  @moduledoc "A program that reads `line_info`, which the graph hands to no solve."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+  relation line_of(at: instr_id, line: number)
+  output line_of
+
+  rule line_of(at, line), do: line_info(at, line)
+end
+
 defmodule Argus.Graph.UnknownInputTest do
   @moduledoc """
   A program that reads an input nobody writes fails loudly, however it
@@ -46,6 +57,10 @@ defmodule Argus.Graph.UnknownInputTest do
   rule reading it derived nothing, without a word. A relation of the
   schema that the program's modules have no rows for is still the empty
   relation it is.
+
+  `line_info` is the one relation of the schema the graph hands to no
+  solve (an edit that only moves lines solves nothing), and a program
+  that reads it there is refused the same way, not solved over no rows.
   """
 
   use ExUnit.Case, async: true
@@ -95,6 +110,54 @@ defmodule Argus.Graph.UnknownInputTest do
     after
       Files.rm_rf!(Path.dirname(dir))
     end
+  end
+
+  test "line_info, which the graph hands to no solve, is refused by name there", ctx do
+    assert Relations.left_out() == [:line_info]
+    rules = {:rules, __MODULE__.Lines}
+
+    assert {:error, %Argus.MissingRelationError{} = error} =
+             Argus.analyze(@modules, rules, store: ctx.store)
+
+    assert error.relation == "line_info"
+    assert error.reason == :left_out
+    assert Exception.message(error) =~ "is handed to no solve on the query graph"
+    assert Exception.message(error) =~ "Argus.locate/3"
+
+    # A facts directory holds its file, and a solve over one reads it.
+    {:ok, dir} = Analysis.extract_facts(@modules, [rules], store: ctx.store)
+
+    try do
+      assert {:ok, %{"line_of" => [_ | _]}} = Analysis.run_rules(dir, rules)
+    after
+      Files.rm_rf!(Path.dirname(dir))
+    end
+  end
+
+  test "every other relation the modules have rows for is handed to a solve", ctx do
+    # The rows as extraction writes them, every extractor's, the
+    # imprecision trace among them as the graph always writes it.
+    {:ok, facts} =
+      Argus.Pipeline.extract(@modules,
+        extractors: Argus.Graph.Extraction.extractors(),
+        trace_imprecision: true
+      )
+
+    extracted =
+      for {relation, [_ | _]} <- facts,
+          relation in Argus.Schema.names(),
+          relation not in Argus.Schema.in_process_only(),
+          relation not in Relations.left_out(),
+          into: MapSet.new(),
+          do: Atom.to_string(relation)
+
+    assert MapSet.member?(extracted, "function_def")
+    assert [_ | _] = facts.line_info
+
+    assert {:ok, %{"nonempty" => rows}} =
+             Argus.analyze(@modules, {:rules, Argus.Test.EveryRelation}, store: ctx.store)
+
+    assert MapSet.new(rows, fn [relation] -> relation end) == extracted
   end
 
   test "a relation of the schema with no rows is still an empty relation, on both", ctx do

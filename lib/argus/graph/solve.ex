@@ -46,7 +46,9 @@ defmodule Argus.Graph.Solve do
       neither never waits for one, nor degrades with it), a relation
       of the schema from `relation` (`Argus.Graph.Relations`). An input
       that is neither is an `Argus.MissingRelationError`, as its missing
-      file is to a solve over a facts directory, never an empty relation.
+      file is to a solve over a facts directory, never an empty relation;
+      and so is `line_info`, the one relation of the schema the graph
+      hands to no solve (`Argus.Graph.Relations.left_out/0`).
       An input that is given a constructor's rows (a program that holds
       union values, `Argus.FlowLog.Values`) is the facts' given relation
       of that constructor together with the rows each stage the program
@@ -321,10 +323,17 @@ defmodule Argus.Graph.Solve do
   # so (`Argus.FlowLog.run/3`); here it would have been an empty
   # relation, and the rules reading it silently without rows. So it is
   # the same error.
+  #
+  # A relation the graph hands to no solve (`Relations.left_out/0`:
+  # `line_info`) has no digest a solve could be keyed by, and would be
+  # read the same way: without rows. Refused by its name too.
   defp relation_input(db, program, name, file) do
     case schema_relation(db, name) do
       {:ok, relation} ->
-        {:ok, {:relation, relation, Runtime.query(db, :relation, {program, relation})}}
+        if relation in Relations.left_out(),
+          do:
+            {:error, %Argus.MissingRelationError{relation: name, path: file, reason: :left_out}},
+          else: {:ok, {:relation, relation, Runtime.query(db, :relation, {program, relation})}}
 
       :error ->
         {:error, %Argus.MissingRelationError{relation: name, path: file, reason: :unwritten}}

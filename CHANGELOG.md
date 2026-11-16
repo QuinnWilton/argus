@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A program that reads `line_info` on the query graph is refused by
+  name.** The graph hands a solve every relation of the facts but
+  `line_info`, so that an edit that only moves lines solves nothing. A rule
+  module that read it through `Argus.analyze/3` linked, checked clean and
+  derived nothing, where the docs promise a missing relation is an error.
+  It is `Argus.MissingRelationError` now (reason `:left_out`), saying what
+  to use: `Argus.locate/3` to place findings, or a facts directory, which
+  holds the relation's file. `line_info` is the only such relation
+  (`Argus.Graph.Relations.left_out/0`).
+
 - **`Argus.locate/3` places findings built from rows.** A caller that
   solves a rule module with `Argus.analyze/3` and builds its findings with
   `Argus.Findings.build/2` had no way to place them: the graph's own

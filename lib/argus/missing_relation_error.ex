@@ -18,6 +18,13 @@ defmodule Argus.MissingRelationError do
   reads what nothing writes. That is this error too, with the reason
   `:unwritten` and the file the program would read (`Argus.Graph.Solve`).
 
+  One relation the schema declares is handed to no solve there, by
+  design: `line_info` (`Argus.Graph.Relations.left_out/0`). A line that
+  moves moves no row a solve reads, so an edit that only moves lines
+  solves nothing. A program that reads it on the graph is refused with
+  the reason `:left_out`, where it would have read no row; a facts
+  directory holds the relation's file, and a solve over one reads it.
+
   Returned as `{:error, %Argus.MissingRelationError{}}` where a reader
   answers with tagged tuples, raised where it answers with a value.
   """
@@ -27,12 +34,13 @@ defmodule Argus.MissingRelationError do
   @typedoc """
   The relation (its name, as its file is named), the file, and why it
   could not be read (`:enoent` when it is not there, `:unwritten` when
-  nothing would ever write it).
+  nothing would ever write it, `:left_out` when the query graph hands
+  it to no solve).
   """
   @type t :: %__MODULE__{
           relation: String.t(),
           path: Path.t(),
-          reason: File.posix() | :badarg | :terminated | :system_limit | :unwritten
+          reason: File.posix() | :badarg | :terminated | :system_limit | :unwritten | :left_out
         }
 
   @impl true
@@ -41,6 +49,16 @@ defmodule Argus.MissingRelationError do
       "of Argus.Schema, and no stage publishes it. It is not read as an empty relation: a " <>
       "program that reads it would find no rows and say nothing. Check the name, or " <>
       "output it from the stage that derives it"
+  end
+
+  def message(%__MODULE__{relation: relation, path: path, reason: :left_out}) do
+    "the #{relation} relation (#{path}) is handed to no solve on the query graph: a line " <>
+      "that moves moves no row a solve reads, so that an edit that only moves lines solves " <>
+      "nothing. It is not read as an empty relation: a program that reads it would find no " <>
+      "rows and say nothing. To place findings, hand them to Argus.locate/3, or run the " <>
+      "analysis with Argus.run_analyses/2, which places them; to read lines in rules, solve " <>
+      "over a facts directory, which holds the relation's file " <>
+      "(Argus.Analysis.extract_facts/3, then Argus.Analysis.run_rules/3)"
   end
 
   def message(%__MODULE__{relation: relation, path: path, reason: reason}) do
