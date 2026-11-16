@@ -113,6 +113,24 @@ defmodule Mix.Tasks.ArgusTest do
     end)
   end
 
+  test "--timings says what each analysis took, and leaves stdout the findings", context do
+    in_project(context, fn _log ->
+      compile!()
+
+      timings =
+        capture_io(:stderr, fn ->
+          json = capture_io(fn -> Mix.Task.rerun("argus", ["--format", "json", "--timings"]) end)
+          assert length(JSON.decode!(json)) == 3
+        end)
+
+      # A line an analysis, in the run's order, after the heading.
+      assert [_title, heading, coupling, mailbox] = String.split(timings, "\n", trim: true)
+      assert String.split(heading) == ~w(analysis total load findings)
+      assert ["coupling", _total, "0", _findings] = String.split(coupling)
+      assert ["mailbox", _total, "0", _findings] = String.split(mailbox)
+    end)
+  end
+
   test "--fail-on raises on a finding at the severity or above", context do
     in_project(context, fn _log ->
       compile!()

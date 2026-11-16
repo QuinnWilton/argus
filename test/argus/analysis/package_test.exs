@@ -887,6 +887,13 @@ defmodule Argus.Analysis.PackageTest do
       assert text =~ "[argus.wide]"
       assert text =~ "Wide function"
 
+      # What each cost the run, in the run's order: the package's
+      # analysis with the time its program took to write inside its own.
+      assert [%{analysis: :failure, load_ms: 0}, %{analysis: :wide} = took] = result.timings
+      assert took.load_ms <= took.duration_ms
+      assert took.finding_count == length(wide)
+      assert Argus.Report.Text.timings(result.timings) =~ ~r/^  wide +\d+ +\d+ +2$/m
+
       {warm, warm_entries} =
         drive(root, analyses: [:failure, analysis], severity: [wide: :error])
 

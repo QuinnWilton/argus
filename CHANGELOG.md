@@ -5,6 +5,14 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`mix argus --timings` says what each analysis took.** After the
+  report, on stderr whatever the format: each analysis's time in
+  milliseconds, the part of it spent writing a package's program
+  (`load`), and the findings it placed. The escript takes the flag too.
+  `Argus.Driver.Result` carries the same as `timings`, shaped as
+  `Argus.run_analyses/2`'s `ran`, and `Argus.Graph.located_timed/4`
+  answers the time each analysis took beside `located/4`'s answer.
+
 - **`Argus.Package.unclaimed/3` answers the rows nobody claims.**
   Analyses that share an output relation each skip the rows that are
   not their own, and a row every one of them skips was reported by none

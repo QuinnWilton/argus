@@ -19,6 +19,7 @@ defmodule Mix.Tasks.Argus do
       mix argus --force              # ignore the manifest, recompute everything
       mix argus --offline            # make no network call (`Argus.Offline`)
       mix argus --color always       # color the frames even into a pipe
+      mix argus --timings            # after the report: what each analysis took
 
   The command line is the `argus` escript's (`Argus.CLI.Options`), less
   what Mix decides (the project, its ebins, its state), and the report is

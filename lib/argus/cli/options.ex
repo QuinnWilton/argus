@@ -42,6 +42,7 @@ defmodule Argus.CLI.Options do
             state_dir: nil,
             config: nil,
             color: :auto,
+            timings: false,
             grace: nil,
             keep: nil
 
@@ -67,6 +68,7 @@ defmodule Argus.CLI.Options do
           state_dir: Path.t() | nil,
           config: Path.t() | nil,
           color: :auto | :always | :never,
+          timings: boolean(),
           grace: non_neg_integer() | nil,
           keep: non_neg_integer() | nil
         }
@@ -81,6 +83,7 @@ defmodule Argus.CLI.Options do
     force: :boolean,
     offline: :boolean,
     color: :string,
+    timings: :boolean,
     help: :boolean
   ]
 
@@ -200,6 +203,7 @@ defmodule Argus.CLI.Options do
            state_dir: opts[:state_dir],
            config: opts[:config],
            color: color,
+           timings: Keyword.get(opts, :timings, false),
            grace: opts[:grace],
            keep: opts[:keep]
        }}
@@ -314,6 +318,7 @@ defmodule Argus.CLI.Options do
       --fail-above N       exit 1 when there are more than N findings
       --fail-on SEVERITY   exit 1 on a finding at error, warning or info
                            severity or above (as configured)
+      --timings            after the report, on stderr: what each analysis took
 
     Exit status: 0 done, 1 findings over --fail-above or --fail-on, 2 a usage, project
     or configuration error, 3 the analyses could not run or did not finish

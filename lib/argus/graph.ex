@@ -428,18 +428,46 @@ defmodule Argus.Graph do
         ) ::
           %{optional(atom()) => {:ok, [Argus.Located.t()]} | {:error, term()}}
   def located(db, program, analyses, opts \\ []) do
-    analyses
-    |> Enum.map(fn
-      {name, key} -> {name, key}
-      name -> {name, name}
-    end)
-    |> Task.async_stream(fn {name, key} -> {name, located_one(db, program, key)} end,
-      max_concurrency: Keyword.get(opts, :concurrency, System.schedulers_online()),
-      ordered: true,
-      # Each solve is bounded by the solver's own timeout.
-      timeout: :infinity
-    )
-    |> Map.new(fn {:ok, result} -> result end)
+    {located, _microseconds} = located_timed(db, program, analyses, opts)
+    located
+  end
+
+  @doc """
+  `located/4`, and beside its answer the microseconds each analysis
+  took of the run, by name: solving, building and placing, or finding
+  again what a run before kept. The analyses run side by side, so one
+  may wait on a solve another started, and the times do not add up to
+  the run's.
+  """
+  @spec located_timed(
+          Roux.Database.t(),
+          term(),
+          [atom() | {atom(), Argus.Analysis.Package.key()}],
+          keyword()
+        ) ::
+          {%{optional(atom()) => {:ok, [Argus.Located.t()]} | {:error, term()}},
+           %{optional(atom()) => non_neg_integer()}}
+  def located_timed(db, program, analyses, opts \\ []) do
+    timed =
+      analyses
+      |> Enum.map(fn
+        {name, key} -> {name, key}
+        name -> {name, name}
+      end)
+      |> Task.async_stream(
+        fn {name, key} ->
+          {microseconds, located} = :timer.tc(fn -> located_one(db, program, key) end)
+          {name, located, microseconds}
+        end,
+        max_concurrency: Keyword.get(opts, :concurrency, System.schedulers_online()),
+        ordered: true,
+        # Each solve is bounded by the solver's own timeout.
+        timeout: :infinity
+      )
+      |> Enum.map(fn {:ok, result} -> result end)
+
+    {Map.new(timed, fn {name, located, _microseconds} -> {name, located} end),
+     Map.new(timed, fn {name, _located, microseconds} -> {name, microseconds} end)}
   end
 
   defp located_one(db, program, analysis) do

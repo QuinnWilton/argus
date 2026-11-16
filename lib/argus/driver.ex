@@ -139,14 +139,16 @@ defmodule Argus.Driver do
 
       solver? = Argus.FlowLog.available?()
 
-      {located, notices} =
+      {located, timings, notices} =
         if solver? do
           :ok = Graph.set_priors(db, @program, config.priors)
-          {entries, unwritten} = packaged(db, config)
-          located = Map.merge(Graph.located(db, @program, entries), unwritten)
-          {located, extraction_notices(db, discovered) ++ points_to_notices(db)}
+          {entries, unwritten, loads} = packaged(db, config)
+          {located, took} = Graph.located_timed(db, @program, entries)
+
+          {Map.merge(located, unwritten), timings(config.analyses, located, took, loads),
+           extraction_notices(db, discovered) ++ points_to_notices(db)}
         else
-          {%{}, [:engine_unavailable]}
+          {%{}, [], [:engine_unavailable]}
         end
 
       changed? = force? or moved?(session)
@@ -156,10 +158,28 @@ defmodule Argus.Driver do
       %Result{
         located: located,
         notices: notices ++ Enum.map(duplicates, &{:duplicate, &1}),
-        changed?: changed?
+        changed?: changed?,
+        timings: timings
       }
     after
       Roux.Session.close(session)
+    end
+  end
+
+  # What each analysis that reported cost the run, in the run's order:
+  # the time to write its program (a package's, written before anything
+  # is solved) and then to solve, build and place.
+  defp timings(names, located, took, loads) do
+    for name <- names, match?(%{^name => {:ok, _}}, located) do
+      {:ok, findings} = Map.fetch!(located, name)
+      load = Map.get(loads, name, 0)
+
+      %{
+        analysis: name,
+        duration_ms: div(load + Map.fetch!(took, name), 1000),
+        load_ms: div(load, 1000),
+        finding_count: length(findings)
+      }
     end
   end
 
@@ -172,6 +192,7 @@ defmodule Argus.Driver do
   # written and the session extended with its extractors and its
   # module. One whose program cannot be written degrades with the
   # reason, as one whose solve fails does, and the others still report.
+  # Beside them, the microseconds each program took to write.
   #
   # A kept session may hold the extension of a run before, which a
   # configuration that names no package's analysis any more clears.
@@ -207,7 +228,7 @@ defmodule Argus.Driver do
         end
       end
 
-    {entries, unwritten}
+    {entries, unwritten, Map.new(packages, &{&1.name, &1.load_us})}
   end
 
   # Whether the run moved an input or computed an entry the manifest

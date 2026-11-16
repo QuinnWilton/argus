@@ -261,8 +261,10 @@ defmodule Argus.CLI do
   the exit status (1 when there are more findings than `--fail-above`,
   or one at `--fail-on`'s severity or above, 3 when an analysis
   degraded, else 0). Ignored files are matched
-  relative to `root`; paths are shown relative to `cwd`. Shared by the
-  escript and `mix argus`.
+  relative to `root`; paths are shown relative to `cwd`. With
+  `--timings`, what each analysis took follows on stderr
+  (`Argus.Report.Text.timings/1`). Shared by the escript and `mix
+  argus`.
   """
   @spec report(
           Argus.Driver.Result.t(),
@@ -283,6 +285,9 @@ defmodule Argus.CLI do
         Enum.each(notices, &IO.puts(:stderr, Report.Text.notice(&1)))
         Report.Json.print(entries, cwd)
     end
+
+    # On stderr whatever the format: stdout stays the findings.
+    if options.timings, do: IO.write(:stderr, Report.Text.timings(result.timings))
 
     status =
       cond do

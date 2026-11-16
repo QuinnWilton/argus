@@ -45,6 +45,51 @@ defmodule Argus.Report.Text do
     IO.write(:stderr, format(entries, notices, cwd, opts))
   end
 
+  @doc """
+  What each analysis took (`mix argus --timings`), a line an analysis
+  in the run's order: its time in milliseconds, the part of it spent
+  writing its program (a package's: `load`), and the findings it
+  placed, before any is ignored.
+
+      argus: timings, in milliseconds (the analyses run side by side, so they overlap):
+        analysis     total  load  findings
+        mailbox       1204     0         3
+        wide_shapes    310   152        12
+  """
+  @spec timings([Argus.Findings.ran_entry()]) :: String.t()
+  def timings(ran) do
+    rows =
+      [["analysis", "total", "load", "findings"]] ++
+        for entry <- ran do
+          [
+            Atom.to_string(entry.analysis),
+            Integer.to_string(entry.duration_ms),
+            Integer.to_string(entry.load_ms),
+            Integer.to_string(entry.finding_count)
+          ]
+        end
+
+    widths =
+      for column <- 0..3, do: rows |> Enum.map(&String.length(Enum.at(&1, column))) |> Enum.max()
+
+    lines =
+      for [name | numbers] <- rows do
+        [name_width | number_widths] = widths
+
+        padded =
+          Enum.zip_with(numbers, number_widths, fn text, width ->
+            String.pad_leading(text, width)
+          end)
+
+        ["  ", String.pad_trailing(name, name_width), "  ", Enum.join(padded, "  "), "\n"]
+      end
+
+    IO.iodata_to_binary([
+      "argus: timings, in milliseconds (the analyses run side by side, so they overlap):\n",
+      lines
+    ])
+  end
+
   @doc "A notice as the text report prints it."
   @spec notice(Notice.t()) :: String.t()
   def notice(%Notice{message: message}), do: "argus: " <> message

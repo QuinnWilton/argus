@@ -12,6 +12,12 @@ defmodule Argus.Driver.Result do
       degraded is not among them: `located` says so.
     * `changed?` — whether the run found anything moved since the last
       (a Mix compiler's `:ok` against `:noop`).
+    * `timings` — what each analysis that reported cost the run, in the
+      order the run names them (`t:Argus.Findings.ran_entry/0`, as
+      `Argus.run_analyses/2`'s `ran`): `duration_ms`, and within it
+      `load_ms`, the time a package's program took to write. The
+      analyses run side by side, so the durations overlap; a warm run's
+      are what finding the kept answers took.
 
   ## Notices
 
@@ -34,7 +40,7 @@ defmodule Argus.Driver.Result do
   """
 
   @enforce_keys [:located, :notices, :changed?]
-  defstruct [:located, :notices, :changed?]
+  defstruct [:located, :notices, :changed?, timings: []]
 
   @typedoc "A module extraction could not fully read."
   @type extraction_error :: %{
@@ -58,7 +64,8 @@ defmodule Argus.Driver.Result do
   @type t :: %__MODULE__{
           located: %{optional(atom()) => {:ok, [Argus.Located.t()]} | {:error, term()}},
           notices: [notice()],
-          changed?: boolean()
+          changed?: boolean(),
+          timings: [Argus.Findings.ran_entry()]
         }
 
   @doc "The analyses that degraded, with why."

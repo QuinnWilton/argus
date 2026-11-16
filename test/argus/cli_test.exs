@@ -197,11 +197,27 @@ defmodule Argus.CLITest do
       assert message =~ "name the analyses once"
     end
 
-    test "--offline is the escript's and mix argus's alike" do
+    test "--offline and --timings are the escript's and mix argus's alike" do
       for mode <- [:escript, :mix] do
         assert {:ok, %Options{offline: true}} = Options.parse(["--offline"], mode)
         assert {:ok, %Options{offline: false}} = Options.parse([], mode)
+        assert {:ok, %Options{timings: true}} = Options.parse(["--timings"], mode)
+        assert {:ok, %Options{timings: false}} = Options.parse([], mode)
       end
+    end
+
+    test "--timings is a table of what each analysis took" do
+      ran = [
+        %{analysis: :mailbox, duration_ms: 1204, load_ms: 0, finding_count: 3},
+        %{analysis: :wide_shapes, duration_ms: 310, load_ms: 152, finding_count: 12}
+      ]
+
+      assert Argus.Report.Text.timings(ran) == """
+             argus: timings, in milliseconds (the analyses run side by side, so they overlap):
+               analysis     total  load  findings
+               mailbox       1204     0         3
+               wide_shapes    310   152        12
+             """
     end
   end
 end
