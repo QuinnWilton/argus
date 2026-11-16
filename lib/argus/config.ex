@@ -61,10 +61,14 @@ defmodule Argus.Config do
 
       argus: [analyses: [:default, {MyPkg, unsupported_types: [:c128]}]]
 
-  which stands for the package's analyses, each given the rows the
-  options mean. Analyses that name one program are given the same rows:
-  two entries that give them different ones are an error, not two
-  solves.
+  which stands for the analyses the package runs by default, each given
+  the rows the options mean. A package may offer more than it runs by
+  default (`c:Argus.Package.default/1`): each of those is known by its
+  name too, to `severity:`, `ignore:`, `mix argus NAME`, `--all` and
+  `--list`, and runs on every run once it is named beside the package
+  (`analyses: [:default, MyPkg, :backend]`). Analyses that name one
+  program are given the same rows: two entries that give them different
+  ones are an error, not two solves.
 
   It is run, reported and failed on as argus's own are, under its own
   name (`[argus.wide]`), which `severity:`, `ignore: [findings: ...]`
@@ -153,6 +157,9 @@ defmodule Argus.Config do
 
   @type t :: %__MODULE__{
           analyses: [atom()],
+          # Every analysis of a package's own the configuration knows,
+          # by name: those it runs (`analyses`) and those a package it
+          # names offers besides.
           packaged: %{optional(atom()) => Argus.Analysis.Package.spec()},
           severity: %{optional(atom()) => :error | :warning | :info},
           ignore_modules: [Regex.t() | module()],
@@ -211,8 +218,12 @@ defmodule Argus.Config do
 
     # The analyses of a package's own the configuration names, by the
     # name each reports under: names `severity:` and `ignore:` take too.
-    analyses = expand!(ctx, Keyword.get(raw, :analyses, Argus.Graph.default_analyses()))
-    packaged = packaged!(ctx, analyses)
+    # A package's are all it offers, whichever of them it runs when none
+    # is named (`Argus.Package`).
+    {analyses, offered} =
+      expand!(ctx, Keyword.get(raw, :analyses, Argus.Graph.default_analyses()))
+
+    packaged = packaged!(ctx, analyses, offered)
     own = Map.keys(packaged)
 
     %__MODULE__{
@@ -430,29 +441,32 @@ defmodule Argus.Config do
   end
 
   # A package named once (`Argus.Package`: its module, alone or with its
-  # user's options) is its analyses, each with the rows the options
-  # give. Options the package refuses are an error at the entry.
+  # user's options) is, where it stands, the analyses it runs when none
+  # is named, each with the rows the options give; beside the entries,
+  # every analysis the packages offer. Options the package refuses are
+  # an error at the entry.
   defp expand!(ctx, entries) when is_list(entries) do
-    Enum.flat_map(entries, fn entry ->
+    Enum.flat_map_reduce(entries, [], fn entry, offered ->
       if Argus.Package.package?(entry) do
         try do
-          Argus.Package.analyses(entry)
+          {Argus.Package.default(entry), offered ++ Argus.Package.analyses(entry)}
         rescue
           error in ArgumentError -> fail(ctx, [:analyses], entry, Exception.message(error))
         end
       else
-        [entry]
+        {[entry], offered}
       end
     end)
   end
 
-  defp expand!(_ctx, other), do: other
+  defp expand!(_ctx, other), do: {other, []}
 
   # The analyses of a package's own among `analyses:`, by name: each a
   # module that implements `Argus.Analysis` with `rules/0`, alone or
-  # with `inputs:` (`Argus.Analysis.Package`).
-  defp packaged!(ctx, entries) when is_list(entries) do
-    for entry <- entries, Package.package?(entry), reduce: %{} do
+  # with `inputs:` (`Argus.Analysis.Package`), and those the packages
+  # named there offer.
+  defp packaged!(ctx, entries, offered) when is_list(entries) do
+    for entry <- entries ++ offered, Package.package?(entry), reduce: %{} do
       packaged ->
         name = package_name!(ctx, entry)
         module = Package.module(entry)
@@ -474,7 +488,7 @@ defmodule Argus.Config do
     |> same_rows!(ctx)
   end
 
-  defp packaged!(_ctx, _other), do: %{}
+  defp packaged!(_ctx, _other, _offered), do: %{}
 
   # Analyses over one program are given the same rows
   # (`Argus.Analysis.Package.same_rows!/1`).

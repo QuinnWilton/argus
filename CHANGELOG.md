@@ -5,6 +5,18 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A package may offer an analysis it does not run by default.** With
+  the optional `c:Argus.Package.default/1`, `analyses/1` answers every
+  analysis the package has and `default/1` those that run where the
+  package is named and none of its analyses is. The others are known as
+  argus's own non-default analyses are: `mix argus NAME` and `--all` run
+  them, `--list` shows them (the ones the configuration runs are
+  marked), `severity:` and `ignore:` take their names, and naming one
+  beside its package (`analyses: [:default, MyPkg, :backend]`) runs it
+  on every run. `Argus.Package.expand/1` and `run_analyses/2` take a
+  package as its default analyses; `Argus.Package.analyses/1` still
+  answers all of them. `Argus.CLI.list/1` takes the configuration.
+
 - **`mix argus --list` names the configured packages' analyses.** After
   argus's own analyses and sets, it lists each analysis of a package the
   project's configuration names, by the name `severity:`, `ignore:` and

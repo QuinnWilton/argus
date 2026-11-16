@@ -651,16 +651,93 @@ defmodule Argus.Analysis.PackageTest do
       assert Argus.Config.analyses([:wide_shapes], :cli, config.packaged) == [:wide_shapes]
 
       # And the list of what is available names them, after argus's own.
-      listed = Argus.CLI.list(config.packaged)
+      listed = Argus.CLI.list(config)
       assert String.starts_with?(listed, Argus.CLI.list())
 
       assert String.replace_prefix(listed, Argus.CLI.list(), "") == """
 
-             Analyses of packages this project's configuration names:
+             Analyses of packages this project's configuration names (* = run when none is named):
+
+               * nullary_shapes — nullary functions (Argus.Test.Package.Nullary)
+               * wide_shapes — wide functions (Argus.Test.Package.Wide)
+             """
+    end
+
+    test "an analysis it offers and does not run by default is known by its name" do
+      rows = [inputs: %{at_least: [[2]]}]
+      package = {Package.Optional, wide_from: 2}
+
+      assert Argus.Package.default(package) == [{Package.Wide, rows}]
+      assert Argus.Package.analyses(package) == [{Package.Wide, rows}, {Package.Nullary, rows}]
+      assert Argus.Package.expand([:structure, package]) == [:structure, {Package.Wide, rows}]
+      assert Argus.Package.default({Package.Optional, only_named: true}) == []
+
+      # A package without the callback runs every analysis it offers.
+      assert Argus.Package.default(Package) == Argus.Package.analyses(Package)
+
+      config =
+        Argus.Config.load(
+          analyses: [:structure, package],
+          severity: [nullary_shapes: :error],
+          ignore: [findings: [{:nullary_shapes, __MODULE__}]]
+        )
+
+      # Run when none is named: the default one. Known: both.
+      assert config.analyses == [:structure, :wide_shapes]
+      assert Enum.sort(Map.keys(config.packaged)) == [:nullary_shapes, :wide_shapes]
+      assert config.packaged.nullary_shapes == {Package.Nullary, rows}
+      assert config.severity == %{nullary_shapes: :error}
+      assert [%{analyses: [:nullary_shapes]}] = config.ignore_findings
+
+      # By name on the command line, and with `--all`.
+      named = %Argus.CLI.Options{analyses: [:nullary_shapes]}
+      assert Argus.CLI.override(config, named).analyses == [:nullary_shapes]
+
+      every = Argus.CLI.override(config, %Argus.CLI.Options{all: true}).analyses
+      assert :nullary_shapes in every and :wide_shapes in every and :ets in every
+
+      # Listed, the one the configuration runs marked.
+      assert String.replace_prefix(Argus.CLI.list(config), Argus.CLI.list(), "") == """
+
+             Analyses of packages this project's configuration names (* = run when none is named):
 
                  nullary_shapes — nullary functions (Argus.Test.Package.Nullary)
-                 wide_shapes — wide functions (Argus.Test.Package.Wide)
+               * wide_shapes — wide functions (Argus.Test.Package.Wide)
              """
+
+      # Named beside its package, it runs on every run.
+      always = Argus.Config.load(analyses: [package, :nullary_shapes])
+      assert always.analyses == [:wide_shapes, :nullary_shapes]
+      assert Argus.CLI.list(always) =~ "  * nullary_shapes"
+
+      # A package may run none of its analyses unasked.
+      none = Argus.Config.load(analyses: [:structure, {Package.Optional, only_named: true}])
+      assert none.analyses == [:structure]
+      assert Enum.sort(Map.keys(none.packaged)) == [:nullary_shapes, :wide_shapes]
+    end
+
+    test "run_analyses/2 runs the analyses the package runs by default", %{tmp_dir: dir} do
+      assert {:ok, found} =
+               Argus.run_analyses(@modules,
+                 analyses: [Package.Optional],
+                 store: Path.join(dir, "store")
+               )
+
+      assert [%{analysis: :wide_shapes}] = found.ran
+      assert [_ | _] = found.findings
+    end
+
+    test "a default that names an analysis the package does not offer is refused" do
+      defmodule Stray do
+        @behaviour Argus.Package
+        def analyses(_options), do: [Package.Wide]
+        def default(_options), do: [Package.Nullary]
+      end
+
+      message = ~r/Stray.default\/1 answers the analyses that run when none is named/
+
+      assert_raise ArgumentError, message, fn -> Argus.Package.default(Stray) end
+      assert_raise Argus.ConfigError, message, fn -> Argus.Config.load(analyses: [Stray]) end
     end
 
     test "a placed finding of run_analyses/2 is locate/3's, taken apart and put back", %{

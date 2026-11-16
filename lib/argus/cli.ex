@@ -174,8 +174,9 @@ defmodule Argus.CLI do
   `config` with the command line's overrides: its analyses (validated
   as the configuration's are) or every analysis, and `--include-deps`.
   An analysis of a package's own the configuration names
-  (`Argus.Analysis.Package`) is selected by its name, and is one of
-  every analysis.
+  (`Argus.Analysis.Package`), or that a package it names offers
+  (`Argus.Package`), is selected by its name, and is one of every
+  analysis, whether or not the configuration runs it.
   """
   @spec override(Argus.Config.t(), Options.t()) :: Argus.Config.t()
   def override(%Argus.Config{} = config, %Options{} = options) do
@@ -314,12 +315,13 @@ defmodule Argus.CLI do
 
   @doc """
   The analyses (the default set marked) and the named sets, as `argus
-  list` prints them, and after them the analyses of packages a
+  list` prints them, and after them the analyses of the packages a
   project's configuration names (`t:Argus.Config.t/0`'s `packaged`),
-  each by the name it is selected, overridden and ignored by.
+  each by the name it is selected, overridden and ignored by: every
+  analysis a package offers, those the configuration runs marked.
   """
-  @spec list(%{optional(atom()) => Argus.Analysis.Package.spec()}) :: String.t()
-  def list(packaged \\ %{}) do
+  @spec list(Argus.Config.t() | nil) :: String.t()
+  def list(config \\ nil) do
     default = Argus.Graph.default_analyses()
     all = all_analyses()
 
@@ -338,21 +340,24 @@ defmodule Argus.CLI do
 
     "Available analyses (* = in the default set):\n\n#{rows}\n\n" <>
       "Sets (as an analysis name in config or on the command line):\n\n#{sets}\n" <>
-      packaged_list(packaged)
+      packaged_list(config)
   end
 
-  defp packaged_list(packaged) when map_size(packaged) == 0, do: ""
+  defp packaged_list(nil), do: ""
+  defp packaged_list(%Argus.Config{packaged: packaged}) when map_size(packaged) == 0, do: ""
 
-  defp packaged_list(packaged) do
+  defp packaged_list(%Argus.Config{packaged: packaged, analyses: configured}) do
     rows =
       packaged
       |> Enum.sort()
       |> Enum.map_join("\n", fn {name, spec} ->
         module = Argus.Analysis.Package.module(spec)
-        "    #{name} — #{module.description()} (#{inspect(module)})"
+        marker = if name in configured, do: "*", else: " "
+        "  #{marker} #{name} — #{module.description()} (#{inspect(module)})"
       end)
 
-    "\nAnalyses of packages this project's configuration names:\n\n#{rows}\n"
+    "\nAnalyses of packages this project's configuration names " <>
+      "(* = run when none is named):\n\n#{rows}\n"
   end
 
   defp gc(options) do

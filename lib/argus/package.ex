@@ -35,6 +35,26 @@ defmodule Argus.Package do
   and are selected, overridden and ignored, under their own names
   (`mix argus shapes`, `severity: [types: :error]`).
 
+  ## Analyses that run only when asked for
+
+  A package may offer an analysis it does not run by default, as argus
+  does (`:ets`, `:blocking`): `c:analyses/1` answers every analysis the
+  package has, and the optional `c:default/1` those that run where the
+  package is named and none of its analyses is:
+
+      @impl true
+      def analyses(_options), do: [Shapes, Types, Backend]
+
+      @impl true
+      def default(_options), do: [Shapes, Types]
+
+  A plain `mix argus` and the `:argus` compiler then run `shapes` and
+  `types`. `backend` is run by its name (`mix argus backend`, or beside
+  the package where the analyses are named: `analyses: [:default,
+  MyPkg, :backend]`) and by `mix argus --all`; `mix argus --list` shows
+  all three and marks the two; `severity:` and `ignore:` take all
+  three names. Without `c:default/1` every analysis runs.
+
   A `mix.exs` is read before the project's dependencies are loaded, and
   names the package's module without calling it: the entry is expanded
   when the configuration is loaded (`Argus.Config`), by which time the
@@ -63,7 +83,14 @@ defmodule Argus.Package do
   """
   @callback inputs(options :: keyword()) :: Argus.Analysis.inputs()
 
-  @optional_callbacks inputs: 1
+  @doc """
+  The analyses that run where the package is named and none of its
+  analyses is: some of those `c:analyses/1` answers for the same
+  options, or none. Optional: without it every analysis runs.
+  """
+  @callback default(options :: keyword()) :: [module()]
+
+  @optional_callbacks inputs: 1, default: 1
 
   @doc """
   Whether `spec` names a package: a loaded module (alone, or with
@@ -84,25 +111,57 @@ defmodule Argus.Package do
   def package?(_other), do: false
 
   @doc """
-  A selection with each package in it replaced by its analyses, as
-  `t:Argus.Analysis.Package.spec/0`s, in its place. Anything else (a
-  name, a set, an analysis module) is left as it is, and so is a
-  selection that is no list.
+  A selection with each package in it replaced by the analyses it runs
+  by default (`default/1`), as `t:Argus.Analysis.Package.spec/0`s, in
+  its place. Anything else (a name, a set, an analysis module) is left
+  as it is, and so is a selection that is no list.
 
   Raises `ArgumentError` for options that are no keyword list, and for a
   package whose `analyses/1` answers anything but analysis modules of a
-  package's own.
+  package's own, or whose `default/1` answers any that `analyses/1`
+  does not.
   """
   @spec expand(term()) :: term()
   def expand(selection) when is_list(selection) do
     Enum.flat_map(selection, fn entry ->
-      if package?(entry), do: analyses(entry), else: [entry]
+      if package?(entry), do: default(entry), else: [entry]
     end)
   end
 
   def expand(selection), do: selection
 
-  @doc "The analyses of one package, each with the rows its options give (`expand/1`)."
+  @doc """
+  The analyses one package runs where none of its own is named, each
+  with the rows its options give: what `c:default/1` answers, and every
+  one of `analyses/1` for a package without it.
+  """
+  @spec default(spec()) :: [Package.spec()]
+  def default(module) when is_atom(module), do: default({module, []})
+
+  def default({module, options} = spec) when is_atom(module) do
+    offered = analyses(spec)
+
+    if function_exported?(module, :default, 1) do
+      default = module.default(options)
+
+      unless is_list(default) and Enum.all?(default, &is_atom/1) and
+               default -- Enum.map(offered, &Package.module/1) == [] do
+        raise ArgumentError,
+              "#{inspect(module)}.default/1 answers the analyses that run when none is " <>
+                "named, each one of those analyses/1 answers " <>
+                "(#{inspect(Enum.map(offered, &Package.module/1))}), got: #{inspect(default)}"
+      end
+
+      Enum.filter(offered, &(Package.module(&1) in default))
+    else
+      offered
+    end
+  end
+
+  @doc """
+  Every analysis one package offers, each with the rows its options
+  give: those it runs by default (`default/1`) and those a run names.
+  """
   @spec analyses(spec()) :: [Package.spec()]
   def analyses(module) when is_atom(module), do: analyses({module, []})
 

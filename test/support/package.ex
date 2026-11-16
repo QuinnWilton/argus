@@ -175,3 +175,31 @@ defmodule Argus.Test.Package do
     %{at_least: [[options[:wide_from]]]}
   end
 end
+
+defmodule Argus.Test.Package.Optional do
+  @moduledoc """
+  The suite's package with an analysis that runs only when asked for:
+  it offers both categories, and runs the wide one where none is named
+  (or, with `only_named: true`, none at all).
+  """
+
+  @behaviour Argus.Package
+
+  alias Argus.Test.Package
+
+  @impl true
+  def analyses(options) do
+    _ = options!(options)
+    [Package.Wide, Package.Nullary]
+  end
+
+  @impl true
+  def default(options) do
+    if options!(options)[:only_named], do: [], else: [Package.Wide]
+  end
+
+  @impl true
+  def inputs(options), do: %{at_least: [[options!(options)[:wide_from]]]}
+
+  defp options!(options), do: Keyword.validate!(options, wide_from: 3, only_named: false)
+end

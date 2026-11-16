@@ -10,7 +10,7 @@ defmodule Mix.Tasks.Argus do
       mix argus                      # the configured analyses
       mix argus coupling ets         # specific analyses
       mix argus security             # a named set
-      mix argus --all                # every builtin analysis
+      mix argus --all                # every analysis: argus's, and the configured packages'
       mix argus --list               # what's available, and the configured packages' analyses
       mix argus --format json        # machine-readable findings
       mix argus --fail-above 0       # fail when findings exceed the count
@@ -78,9 +78,7 @@ defmodule Mix.Tasks.Argus do
 
     if Enum.any?(entries, &module_entry?/1) do
       Project.Mix.compile!()
-      Argus.Config.load().packaged
-    else
-      %{}
+      Argus.Config.load()
     end
   end
 
