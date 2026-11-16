@@ -49,6 +49,16 @@ They live in `~/.cache/argus/flowlog` (`ARGUS_FLOWLOG_DIR` names another directo
 `ARGUS_CARGO` another `cargo`); `mix argus.flowlog clean` removes those of earlier
 releases.
 
+What a run computes (each module's facts, each solve, a rule module of your own as
+it is written for the engine) is kept in a blob store, `~/.cache/argus/store`, shared
+by every project. `ARGUS_CACHE_DIR` names another, and so does `store:` in a
+project's `argus:` configuration (a directory, relative to the project) or on a
+call (`Argus.run_analyses(modules, store: dir)`); a run that names its store reads
+and writes no other, which is how a CI job or a package's tests keep to themselves.
+`ARGUS_NO_CACHE=1` keeps nothing. The toolchain directory above is apart from the
+store on purpose: it is a build cache (the engines, and argus's own rules as files),
+keyed by the text of each program and holding nothing of the code analyzed.
+
 ### Mix
 
 Add Argus to your dependencies:

@@ -107,7 +107,7 @@ defmodule Argus.Analysis.RulesProgramTest do
     assert Catalog.rules_path(@rules) == {:ok, path}
 
     assert Path.basename(path) == "exported.dl"
-    assert String.starts_with?(path, Path.join(Argus.Dirs.dl(), "rules") <> "/")
+    assert String.starts_with?(path, Path.join([Argus.Graph.store_root(), "dl", "rules"]) <> "/")
     # The program whole: it includes nothing.
     refute File.read!(path) =~ ".include"
     # Nothing is left of the writing.

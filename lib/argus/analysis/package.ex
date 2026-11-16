@@ -11,7 +11,7 @@ defmodule Argus.Analysis.Package do
       MyApp.Analyses.Wide
       {MyApp.Analyses.Wide, inputs: %{at_least: [[3]]}}
 
-  `load/1` makes one ready to run: its name, its program written as the
+  `load/2` makes one ready to run: its name, its program written as the
   query graph reads it (`Argus.Analysis.Catalog.written/2`), and the
   extractors that are its package's. From there it is solved, built and
   placed as a built-in is (`key/1` is what the graph knows it by), and
@@ -94,11 +94,16 @@ defmodule Argus.Analysis.Package do
   theirs, or a set's), an option that is not `inputs:`, an extractor
   that is none, or rows that are no rows of an input of the program's
   own.
-  """
-  @spec load(spec()) :: {:ok, t()} | {:error, term()}
-  def load(module) when is_atom(module), do: load({module, []})
 
-  def load({module, opts}) when is_atom(module) and is_list(opts) do
+  `store:` is the blob store of the run (a `Roux.Blob`, or the root of
+  one): the program is written under it, and under the default store
+  without one.
+  """
+  @spec load(spec(), store: Roux.Blob.t() | Path.t()) :: {:ok, t()} | {:error, term()}
+  def load(spec, run \\ [])
+  def load(module, run) when is_atom(module), do: load({module, []}, run)
+
+  def load({module, opts}, run) when is_atom(module) and is_list(opts) and is_list(run) do
     unless package?(module) do
       raise ArgumentError,
             "#{inspect(module)} is no analysis of a package's own: it implements " <>
@@ -112,16 +117,16 @@ defmodule Argus.Analysis.Package do
     inputs = inputs(module, Keyword.get(opts, :inputs))
     if inputs, do: Argus.Run.check_inputs!(inputs, extractors)
 
-    with {:ok, program} <- Catalog.written({:rules, module.rules()}, inputs) do
+    with {:ok, program} <- Catalog.written({:rules, module.rules()}, inputs, run) do
       {:ok, %__MODULE__{module: module, name: name, program: program, extractors: extractors}}
     end
   end
 
-  @doc "`load/1` for each of `specs`, or the first one's error."
-  @spec load_all([spec()]) :: {:ok, [t()]} | {:error, term()}
-  def load_all(specs) when is_list(specs) do
+  @doc "`load/2` for each of `specs`, or the first one's error."
+  @spec load_all([spec()], store: Roux.Blob.t() | Path.t()) :: {:ok, [t()]} | {:error, term()}
+  def load_all(specs, run \\ []) when is_list(specs) and is_list(run) do
     Enum.reduce_while(specs, {:ok, []}, fn spec, {:ok, acc} ->
-      case load(spec) do
+      case load(spec, run) do
         {:ok, package} -> {:cont, {:ok, [package | acc]}}
         {:error, _} = error -> {:halt, error}
       end

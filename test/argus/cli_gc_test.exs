@@ -1,15 +1,18 @@
 defmodule Argus.CLIGcTest do
   @moduledoc """
-  `argus gc` collects the blob store the environment names, and the rule
-  trees other builds unpacked there; a store another user could have
-  written is refused, and the rules are never unpacked into a root the
-  store did not make.
+  `argus gc` collects the blob store the environment names, the rule
+  trees other builds unpacked, and the written rule modules no run used
+  for a week; a store another user could have written is refused, and a
+  rule module is never written into a root the store did not make.
   """
 
   # ARGUS_CACHE_DIR is VM-wide.
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureIO
+
+  alias Argus.Analysis.Catalog
+  alias Argus.Test.Package
 
   @moduletag :tmp_dir
 
@@ -40,18 +43,29 @@ defmodule Argus.CLIGcTest do
     past = System.os_time(:second) - Roux.Blob.window(blob) - 60
     File.touch!(Roux.Blob.path(blob, digest), past)
 
+    # A tree an earlier argus unpacked in the store, and a rule module
+    # written there that no run has used for a week beside one used
+    # today.
     old = Path.join([store, "dl", String.duplicate("0", 64)])
     File.mkdir_p!(old)
     File.touch!(old, System.os_time(:second) - 2 * 24 * 60 * 60)
     current = Argus.Dl.Embedded.unpack!(Path.join(store, "dl"))
 
+    {:ok, {:custom, used}} = Catalog.written({:rules, Package.Rules}, %{at_least: [[2]]})
+    {:ok, {:custom, unused}} = Catalog.written({:rules, Package.Rules}, %{at_least: [[3]]})
+    assert String.starts_with?(used, Path.join([store, "dl", "rules"]) <> "/")
+    File.touch!(Path.dirname(unused), System.os_time(:second) - 8 * 24 * 60 * 60)
+
     output = capture_io(fn -> assert Argus.CLI.run(["gc", "--grace", "0"]) == 0 end)
 
     assert output =~ "removed 1 ("
     assert output =~ "removed 1 unpacked rule trees of other versions"
+    assert output =~ "removed 1 written rule modules unused for a week"
     refute Roux.Blob.member?(blob, digest)
     refute File.exists?(old)
     assert File.dir?(current)
+    assert File.regular?(used)
+    refute File.exists?(unused)
   end
 
   test "a collection that could not read a root says it removed no entry", %{store: store} do
@@ -80,9 +94,10 @@ defmodule Argus.CLIGcTest do
     assert stderr =~ "chmod go-w #{store}"
   end
 
-  test "the rules' directory is under a store root the store made", %{store: store} do
+  test "a rule module is written under a store root the store made", %{store: store} do
     refute File.exists?(store)
-    assert Argus.Dirs.dl() == Path.join(store, "dl")
+    assert {:ok, {:custom, path}} = Catalog.written({:rules, Package.Rules}, %{at_least: [[2]]})
+    assert String.starts_with?(path, Path.join([store, "dl", "rules"]) <> "/")
     assert %File.Stat{mode: mode} = File.stat!(store)
     assert Bitwise.band(mode, 0o777) == 0o700
     assert File.regular?(Path.join(store, "FORMAT"))

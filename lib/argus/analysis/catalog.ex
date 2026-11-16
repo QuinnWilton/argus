@@ -105,33 +105,38 @@ defmodule Argus.Analysis.Catalog do
   raises `Herbrand.Link.Error`, as it does where it is compiled, and
   rows that are no rows of an input of the program raise
   `ArgumentError`.
-  """
-  @spec written(Analysis.analysis(), Analysis.inputs() | nil) ::
-          {:ok, atom() | {:custom, Path.t()}} | {:error, term()}
-  def written(analysis, inputs \\ nil)
 
-  def written({:rules, module}, inputs) when is_atom(module) do
+  `store:` is the blob store the program is written under (a
+  `Roux.Blob`, or the root of one): the store of the run that solves
+  it, so that a run over a store of its own writes nothing in another.
+  Without one it is the default store (`Argus.Graph.store_root/0`).
+  """
+  @spec written(Analysis.analysis(), Analysis.inputs() | nil, store: Roux.Blob.t() | Path.t()) ::
+          {:ok, atom() | {:custom, Path.t()}} | {:error, term()}
+  def written(analysis, inputs \\ nil, opts \\ [])
+
+  def written({:rules, module}, inputs, opts) when is_atom(module) do
     if Code.ensure_loaded?(module) and function_exported?(module, :__herbrand__, 1) do
-      write(module, inputs)
+      write(module, inputs, rules_dir(Keyword.get(opts, :store)))
     else
       {:error, {:rules_not_written, module, :not_a_rule_module}}
     end
   end
 
-  def written(analysis, nil), do: {:ok, analysis}
+  def written(analysis, nil, _opts), do: {:ok, analysis}
 
-  def written(analysis, _inputs) do
+  def written(analysis, _inputs, _opts) do
     raise ArgumentError,
           "`inputs:` gives rows to the inputs of a rule module's own (`{:rules, module}`), " <>
             "not to #{inspect(analysis)}: a program's file reads its inputs from files"
   end
 
-  @doc "`written/1` for each of `analyses`, or the first one's error."
-  @spec written_each([Analysis.analysis()]) ::
+  @doc "`written/3` for each of `analyses` (with no inputs), or the first one's error."
+  @spec written_each([Analysis.analysis()], store: Roux.Blob.t() | Path.t()) ::
           {:ok, [atom() | {:custom, Path.t()}]} | {:error, term()}
-  def written_each(analyses) when is_list(analyses) do
+  def written_each(analyses, opts \\ []) when is_list(analyses) do
     Enum.reduce_while(analyses, {:ok, []}, fn analysis, {:ok, acc} ->
-      case written(analysis) do
+      case written(analysis, nil, opts) do
         {:ok, written} -> {:cont, {:ok, [written | acc]}}
         {:error, _} = error -> {:halt, error}
       end
@@ -145,9 +150,8 @@ defmodule Argus.Analysis.Catalog do
   # Written aside and moved to the directory its content names, so two
   # runs that write one module agree, and a program once there is never
   # written again.
-  defp write(module, inputs) do
+  defp write(module, inputs, base) do
     name = (module |> Module.split() |> List.last() |> Macro.underscore()) <> ".dl"
-    base = Path.join(Argus.Dirs.dl(), "rules")
     aside = Path.join(base, ".#{:os.getpid()}-#{System.unique_integer([:positive])}")
 
     try do
@@ -184,6 +188,13 @@ defmodule Argus.Analysis.Catalog do
     end
   end
 
+  # Where a store keeps the rule modules written under it. A root is
+  # opened as a store first, so that it is made, and judged, as one
+  # (`Argus.Dirs.open_store/0` does the same for the default).
+  defp rules_dir(nil), do: rules_dir(Argus.Dirs.open_store())
+  defp rules_dir(%Roux.Blob{root: root}), do: Path.join([root, "dl", "rules"])
+  defp rules_dir(root) when is_binary(root), do: rules_dir(Roux.Blob.open!(root))
+
   # Each file of `aside` moved into `dir` under its own name, the
   # program's sidecar before the program, so a reader that finds the
   # program finds its sidecar too.
@@ -198,14 +209,18 @@ defmodule Argus.Analysis.Catalog do
   @doc """
   The FlowLog program an analysis runs: a built-in's `rules_file/0`
   under `Argus.Dl.root/0`, a custom program's own path, or the file a
-  rule module is written as (`written/1`). Either file must exist.
+  rule module is written as (`written/3`, under `store:`). Either file
+  must exist.
   """
-  @spec rules_path(Analysis.analysis()) :: {:ok, Path.t()} | {:error, term()}
-  def rules_path({:rules, module}) do
-    with {:ok, {:custom, path}} <- written({:rules, module}), do: {:ok, path}
+  @spec rules_path(Analysis.analysis(), store: Roux.Blob.t() | Path.t()) ::
+          {:ok, Path.t()} | {:error, term()}
+  def rules_path(analysis, opts \\ [])
+
+  def rules_path({:rules, module}, opts) do
+    with {:ok, {:custom, path}} <- written({:rules, module}, nil, opts), do: {:ok, path}
   end
 
-  def rules_path({:custom, path}) do
+  def rules_path({:custom, path}, _opts) do
     if File.exists?(path) do
       {:ok, path}
     else
@@ -213,7 +228,7 @@ defmodule Argus.Analysis.Catalog do
     end
   end
 
-  def rules_path(name) when is_atom(name) do
+  def rules_path(name, _opts) when is_atom(name) do
     case fetch(name) do
       {:ok, mod} ->
         path = Argus.Dl.path(mod.rules_file())

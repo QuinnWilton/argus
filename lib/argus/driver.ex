@@ -10,7 +10,8 @@ defmodule Argus.Driver do
   run with nothing moved validates the graph and writes nothing. What a
   run computes lives in the blob store the manifest names by digest
   (`Argus.Graph.store/0`), shared by every project and worktree on the
-  machine.
+  machine, unless the project's configuration names one of its own
+  (`store:`, `Argus.Config`).
 
   The beams are synced with `Roux.Sources`: a beam whose size and
   modification time match the last run's is not read, unless it was
@@ -78,7 +79,9 @@ defmodule Argus.Driver do
       current Mix project;
     * `:manifest` — the manifest to keep the graph in, default
       `manifest_file/1`;
-    * `:store` — the blob store, default `Argus.Graph.store/0`;
+    * `:store` — the blob store, default the configuration's (`store:`,
+      a directory taken from the project's root), else
+      `Argus.Graph.store/0`;
     * `:force` — start cold, ignoring the manifest (it is written
       afresh).
   """
@@ -88,7 +91,8 @@ defmodule Argus.Driver do
     manifest = Keyword.get_lazy(opts, :manifest, fn -> manifest_file(project) end)
     force? = Keyword.get(opts, :force, false)
 
-    session = Graph.open(store: Keyword.get(opts, :store), manifest: manifest, force: force?)
+    store = Keyword.get(opts, :store) || configured_store(config, project)
+    session = Graph.open(store: store, manifest: manifest, force: force?)
     # The session ends with the run, which solves each program once.
     :ok = Argus.FlowLog.Pool.keep(session.db.supervisor, false)
 
@@ -159,6 +163,9 @@ defmodule Argus.Driver do
     end
   end
 
+  defp configured_store(%Argus.Config{store: nil}, _project), do: nil
+  defp configured_store(%Argus.Config{store: dir}, project), do: Path.expand(dir, project.root)
+
   # The run's analyses as the graph is asked for them: argus's own by
   # name, and each of a package's own (`config.packaged`,
   # `Argus.Analysis.Package`) by its name and its key, its program
@@ -172,7 +179,7 @@ defmodule Argus.Driver do
     {packages, unwritten} =
       for name <- config.analyses, spec = config.packaged[name], reduce: {[], %{}} do
         {packages, unwritten} ->
-          case Package.load(spec) do
+          case Package.load(spec, store: db.blob) do
             {:ok, package} -> {[package | packages], unwritten}
             {:error, reason} -> {packages, Map.put(unwritten, name, {:error, reason})}
           end

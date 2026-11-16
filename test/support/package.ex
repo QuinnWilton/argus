@@ -1,0 +1,78 @@
+defmodule Argus.Test.Package.Rules do
+  @moduledoc """
+  The program of a package of the suite's own (`Argus.Test.Package`):
+  each function's shape, by kind, in one relation, with an option of
+  its own (the least arity that is wide).
+  """
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+
+  relation at_least(arity: number), mode: :mutable
+  input at_least
+
+  relation shape(func: func_id, kind: symbol, arity: number)
+  output shape
+
+  rule shape(f, "wide", n) do
+    function_def(func: f, arity: n)
+    at_least(least)
+    n >= least
+  end
+
+  rule shape(f, "nullary", 0) do
+    function_def(func: f, arity: 0)
+  end
+end
+
+defmodule Argus.Test.Package.Shapes do
+  @moduledoc """
+  An analysis of the suite's package: every shape its program finds.
+  On the code path of every peer (`Argus.Test.Peer`), as a dependency's
+  analysis is on a project's.
+  """
+
+  @behaviour Argus.Analysis
+
+  alias Argus.Findings
+
+  @impl true
+  def name, do: :shapes
+
+  @impl true
+  def description, do: "functions by their shape"
+
+  @impl true
+  def rules, do: Argus.Test.Package.Rules
+
+  @impl true
+  def extractors, do: []
+
+  @impl true
+  def inputs, do: %{at_least: [[3]]}
+
+  @impl true
+  def output_relations do
+    [
+      %{
+        name: :shape,
+        fields: [
+          {:func, :func_id, "the function"},
+          {:kind, :symbol, "its shape"},
+          {:arity, :number, "its arity"}
+        ],
+        doc: "A function of a shape."
+      }
+    ]
+  end
+
+  @impl true
+  def finding(:shape, [func, kind, arity]) do
+    Findings.new(:info, "A #{kind} function", "#{func} takes #{arity} arguments.",
+      at: Findings.at_func(func)
+    )
+  end
+
+  @impl true
+  def kind(:shape, [_func, kind, _arity]), do: kind
+end

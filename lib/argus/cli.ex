@@ -343,13 +343,20 @@ defmodule Argus.CLI do
         {:ok, store} ->
           gc_opts = Enum.reject([grace: options.grace, keep: options.keep], &is_nil(elem(&1, 1)))
           stats = Roux.Blob.gc(store, gc_opts)
-          rules = gc_rules(Argus.Dirs.dl())
+          # argus's own rules, unpacked beside the toolchain, and the
+          # trees an earlier argus unpacked in the store.
+          rules = gc_rules(Argus.Dl.unpacked()) + gc_rules(Path.join(dir, "dl"))
+          programs = gc_programs(Path.join([dir, "dl", "rules"]))
 
           IO.puts(
             "argus gc: #{dir}: removed #{stats.removed} " <>
               "(#{stats.bytes} bytes), kept #{stats.kept}" <>
               if(rules > 0,
                 do: "; removed #{rules} unpacked rule trees of other versions",
+                else: ""
+              ) <>
+              if(programs > 0,
+                do: "; removed #{programs} written rule modules unused for a week",
                 else: ""
               ) <>
               if(stats.partial,
@@ -382,9 +389,30 @@ defmodule Argus.CLI do
 
     for name <- ls(dir),
         name != current,
+        Regex.match?(~r/\A[0-9a-f]{64}\z/, name),
         path = Path.join(dir, name),
         match?(
           {:ok, %File.Stat{mtime: mtime}} when mtime < day_ago,
+          File.stat(path, time: :posix)
+        ),
+        reduce: 0 do
+      removed ->
+        File.rm_rf(path)
+        removed + 1
+    end
+  end
+
+  # The programs rule modules were written as under the store
+  # (`Argus.Analysis.Catalog.written/3`), each in a directory its text
+  # names, touched when a run finds it again: those no run used for a
+  # week, as a kept solve is collected.
+  defp gc_programs(dir) do
+    week_ago = System.os_time(:second) - 7 * 24 * 60 * 60
+
+    for name <- ls(dir),
+        path = Path.join(dir, name),
+        match?(
+          {:ok, %File.Stat{mtime: mtime}} when mtime < week_ago,
           File.stat(path, time: :posix)
         ),
         reduce: 0 do

@@ -5,7 +5,7 @@ defmodule Argus.EscriptTest do
   tools (`Argus.Test.Projects`), with a store of its own.
 
   It prints what `Argus.CLI.run/1` prints in this VM, exits as it
-  exits, unpacks its rules into the store on its first run, and keys
+  exits, unpacks its rules beside the toolchain on its first run, and keys
   the project's manifest on its own digest.
 
   Tagged `:escript` (building it takes a while, in `:prod`): `mix test
@@ -83,10 +83,10 @@ defmodule Argus.EscriptTest do
     assert findings(json, root) == findings(in_vm, root)
     assert [_, _] = findings(json, root)
 
-    # Its rules, unpacked on the first run; the manifest, keyed on the
-    # escript's own digest.
-    assert [digest] = File.ls!(Path.join(context.store, "dl"))
-    assert digest == Argus.Dl.Embedded.digest()
+    # Its rules, unpacked on the first run, beside the toolchain and
+    # not in its store; the manifest, keyed on the escript's own digest.
+    assert File.dir?(Path.join(Argus.Dl.unpacked(), Argus.Dl.Embedded.digest()))
+    refute File.exists?(Path.join(context.store, "dl"))
 
     assert File.read!(Path.join(root, "_build/default/argus/escript")) ==
              :crypto.hash(:sha256, File.read!(context.bin)) |> Base.encode16(case: :lower)

@@ -231,6 +231,13 @@ defmodule Argus.Analysis do
       The `argus` escript and the rebar3 plugin, which run it, hold
       argus's code alone and load no package's module.
 
+  A package's tests keep to a store of their own by naming it on each
+  call (`store: tmp_dir`), and its CI or a scratch project by
+  `ARGUS_CACHE_DIR` or `store:` in the project's `argus:`: facts, solves
+  and the program as written all go there, and the store every project
+  shares is neither read nor written. The engine toolchain is the one
+  thing shared still ("What a run writes, and where" in `Argus.Run`).
+
   A caller that wants the steps apart solves with `run/3`, builds with
   `Argus.Findings.build/2` and places with `Argus.locate/3`.
 
@@ -561,7 +568,7 @@ defmodule Argus.Analysis do
   """
   @spec input_relations(analysis(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
   def input_relations(analysis, opts \\ []) do
-    with {:ok, rules_path} <- Catalog.rules_path(analysis) do
+    with {:ok, rules_path} <- Catalog.rules_path(analysis, Keyword.take(opts, [:store])) do
       Argus.FlowLog.input_relations(rules_path, Keyword.take(opts, [:progress]))
     end
   end
@@ -574,15 +581,19 @@ defmodule Argus.Analysis do
   analysis was included in its analyses list.
 
   `:inputs` gives a rule module the rows of inputs of its own
-  (`t:inputs/0`), which then need no file.
+  (`t:inputs/0`), which then need no file. `:store` is the blob store a
+  rule module's program is written under (a `Roux.Blob`, or the root of
+  one; the default store without it): the one thing a solve over a
+  facts directory keeps.
 
   Returns `{:ok, results}` or `{:error, reason}`.
   """
   @spec run_rules(Path.t(), analysis(), keyword()) :: {:ok, result()} | {:error, term()}
   def run_rules(facts_dir, analysis, opts \\ []) do
     {inputs, opts} = Keyword.pop(opts, :inputs)
+    {store, opts} = Keyword.pop(opts, :store)
 
-    with {:ok, analysis} <- Catalog.written(analysis, inputs),
+    with {:ok, analysis} <- Catalog.written(analysis, inputs, store: store),
          {:ok, rules_path} <- Catalog.rules_path(analysis),
          :ok <- reads_text(rules_path),
          :ok <- Extraction.ensure_stage0(facts_dir, opts),

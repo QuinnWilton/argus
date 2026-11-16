@@ -1,0 +1,143 @@
+defmodule Argus.Analysis.PackageStoreTest do
+  @moduledoc """
+  A run that names its store keeps to it: nothing it writes, a rule
+  module's program among it, lands in the default store, and nothing is
+  read from there.
+
+  Each test runs in a VM of its own whose default store is a directory
+  nothing else uses, with every file call of the VM watched
+  (`Argus.Test.Watch`).
+  """
+
+  use ExUnit.Case, async: true
+  use Argus.Test.Peer
+
+  alias Argus.Test.Fixtures.PidFlow
+  alias Argus.Test.Package
+  alias Argus.Test.Peer
+  alias Argus.Test.Watch
+
+  @moduletag :flowlog
+  @moduletag :tmp_dir
+  @moduletag timeout: 300_000
+
+  @modules [PidFlow.Hub, PidFlow.Listener]
+
+  # Runs `fun` (which is handed nothing, and names `store` itself) in a
+  # peer, watched: the calls that named the peer's default store, the
+  # one made here to see that the watch sees, and the default's root.
+  defp watched(fun) do
+    peer = Peer.start!(store: :own)
+
+    Peer.run(peer, fn ->
+      default = Argus.Graph.store_root()
+      control = Path.join(default, "control")
+
+      {result, calls, _seen} =
+        Watch.under(default, fn ->
+          result = fun.()
+          _ = File.stat(control)
+          result
+        end)
+
+      {seen, escaped} = Enum.split_with(calls, &Watch.names?(&1, control))
+      %{result: result, escaped: escaped, control: seen, default: default}
+    end)
+  end
+
+  defp programs(store), do: Path.wildcard(Path.join([store, "dl", "rules", "*", "*.dl"]))
+
+  test "the library's entries write a rule module's program under the store they name", %{
+    tmp_dir: dir
+  } do
+    store = Path.join(dir, "store")
+    modules = @modules
+
+    watched =
+      watched(fn ->
+        {:ok, rows} =
+          Argus.analyze(modules, {:rules, Package.Rules},
+            inputs: %{at_least: [[2]]},
+            store: store
+          )
+
+        {:ok, found} =
+          Argus.run_analyses(modules, analyses: [:structure, Package.Shapes], store: store)
+
+        {:ok, _rows} = Argus.analyze(modules, Package.Shapes, store: store)
+        {:ok, placed} = Argus.locate(modules, found.findings, store: store)
+
+        {:ok, facts} =
+          Argus.Analysis.extract_facts(modules, [{:rules, Package.Rules}], store: store)
+
+        solved =
+          Argus.Analysis.run_rules(facts, {:rules, Package.Rules},
+            inputs: %{at_least: [[2]]},
+            store: store
+          )
+
+        File.rm_rf!(Path.dirname(facts))
+        %{rows: rows, found: found, placed: length(placed), solved: solved}
+      end)
+
+    assert [_ | _] = watched.control
+    assert watched.escaped == []
+    refute File.exists?(watched.default)
+
+    %{rows: rows, found: found, solved: solved} = watched.result
+    assert [_ | _] = rows["shape"]
+    assert solved == {:ok, rows}
+    assert found.degraded == []
+    assert Enum.any?(found.findings, &(&1.analysis == :shapes))
+    assert watched.result.placed == length(found.findings)
+
+    # The module as three programs (with each option's rows, and with
+    # none for the facts directory), all here.
+    assert [_, _, _] = programs(store)
+  end
+
+  test "a run without a cache writes its program in the store it removes", %{tmp_dir: _dir} do
+    peer = Peer.start!(store: :own, env: [{"ARGUS_NO_CACHE", "1"}])
+    modules = @modules
+
+    {default, tmp, found} =
+      Peer.run(peer, fn ->
+        {:ok, found} = Argus.run_analyses(modules, analyses: [Package.Shapes])
+        {Argus.Graph.store_root(), System.tmp_dir!(), found}
+      end)
+
+    assert Enum.any?(found.findings, &(&1.analysis == :shapes))
+    refute File.exists?(default)
+    assert Path.wildcard(Path.join(tmp, "roux-blob-*")) == []
+  end
+
+  test "the driver keeps a project's run in the store its configuration names", %{tmp_dir: dir} do
+    root = Argus.Test.Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
+
+    watched =
+      watched(fn ->
+        {:ok, project} = Argus.Project.load(:rebar3, root)
+        config = Argus.Config.load(analyses: [:failure, Package.Shapes], store: "kept/store")
+        result = Argus.Driver.run(config, project: project)
+        Map.new(result.located, fn {name, {status, _}} -> {name, status} end)
+      end)
+
+    assert [_ | _] = watched.control
+    assert watched.escaped == []
+    refute File.exists?(watched.default)
+    assert watched.result == %{failure: :ok, shapes: :ok}
+
+    # Relative to the project, and the program with it.
+    assert [_] = programs(Path.join(root, "kept/store"))
+  end
+
+  test "a store is a directory's path" do
+    assert Argus.Config.load(store: "s").store == "s"
+    assert Argus.Config.load([store: ~c"s"], {:file, "argus.config"}).store == "s"
+    assert Argus.Config.load([]).store == nil
+
+    assert_raise Argus.ConfigError, ~r/store must be a directory's path/, fn ->
+      Argus.Config.load(store: :here)
+    end
+  end
+end

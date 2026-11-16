@@ -143,7 +143,7 @@ defmodule Argus.FlowLog.PrebuiltTest do
   end
 
   test "with Rust, the tool and the bundled engines are installed, never compiled",
-       %{peer: peer, root: root, stage0: stage0, digest: digest} = context do
+       %{peer: peer, root: root, digest: digest} = context do
     offer = offered(context)
 
     Peer.run(peer, fn ->
@@ -151,6 +151,9 @@ defmodule Argus.FlowLog.PrebuiltTest do
       Application.put_env(:argus_beam, :flowlog_prebuilt, offer)
 
       assert {:ok, %Toolchain{kind: :rust} = toolchain} = Toolchain.ensure(progress: false)
+      # argus's own rules are unpacked under the cache root, so its
+      # stage 0 is the file there (`Argus.Dl`).
+      stage0 = Argus.Dl.path("stage0.dl")
       assert :ok = FlowLog.prebuild([stage0], progress: false)
       assert File.regular?(Program.executable(toolchain, digest))
       # Nothing was built: Cargo wrote no log, and no target directory.
@@ -253,14 +256,14 @@ defmodule Argus.FlowLog.PrebuiltTest do
   end
 
   test "an installed tool that does not run here is replaced, with the engines beside it",
-       %{peer: peer, root: root, stage0: stage0, digest: digest} = context do
+       %{peer: peer, root: root, digest: digest} = context do
     offer = offered(context)
 
     install = fn ->
       System.put_env("ARGUS_FLOWLOG_DIR", root)
       Application.put_env(:argus_beam, :flowlog_prebuilt, offer)
       assert {:ok, %Toolchain{kind: :rust} = toolchain} = Toolchain.ensure(progress: false)
-      assert :ok = FlowLog.prebuild([stage0], progress: false)
+      assert :ok = FlowLog.prebuild([Argus.Dl.path("stage0.dl")], progress: false)
       toolchain
     end
 
@@ -282,13 +285,13 @@ defmodule Argus.FlowLog.PrebuiltTest do
       assert Toolchain.runs(Toolchain.tool(toolchain)) == :ok
       refute File.exists?(engine)
 
-      assert :ok = FlowLog.prebuild([stage0], progress: false)
+      assert :ok = FlowLog.prebuild([Argus.Dl.path("stage0.dl")], progress: false)
       assert File.regular?(engine)
     end)
   end
 
   test "with Rust, a bundle whose tool does not run here is tried once per VM, and quietly",
-       %{peer: peer, root: root, broken: broken, stage0: stage0, tmp_dir: tmp} do
+       %{peer: peer, root: root, broken: broken, tmp_dir: tmp} do
     offer = offered(broken)
     runs = Path.join(tmp, "tool-runs")
 
@@ -305,6 +308,10 @@ defmodule Argus.FlowLog.PrebuiltTest do
       System.put_env("ARGUS_FLOWLOG_DIR", root)
       System.put_env("ARGUS_TEST_TOOL_RUNS", runs)
       Application.put_env(:argus_beam, :flowlog_prebuilt, offer)
+
+      # argus's own rules are unpacked under the cache root, so its
+      # stage 0 is the file there (`Argus.Dl`).
+      stage0 = Argus.Dl.path("stage0.dl")
 
       {engines, log} =
         ExUnit.CaptureLog.with_log(fn ->

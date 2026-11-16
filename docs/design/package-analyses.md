@@ -64,9 +64,9 @@ A package's analysis is keyed by its module and its written program
 (`Argus.Analysis.Package.key/1`):
 
 - its **program** is the rule module written with its inputs as facts
-  (`Argus.Analysis.Catalog.written/2`), in a directory named by its
-  text, so the solve is keyed by rules and options together and needs
-  no new input;
+  (`Argus.Analysis.Catalog.written/3`), under the run's store
+  (`<store>/dl/rules/`), in a directory named by its text, so the solve
+  is keyed by rules and options together and needs no new input;
 - its **extractors** are the session's producers and its **module** one
   of the session's analyses (the `extension` input,
   `Argus.Graph.extend/2`), each held by the digest of its code: an edit
@@ -79,6 +79,18 @@ A package's analysis is keyed by its module and its written program
 So a package's findings are line-free, kept and placed as argus's are,
 and a warm run of a project that names one validates and writes
 nothing.
+
+### Where a run writes
+
+Everything a run keeps of a package's analysis is under the store the
+run names (`store:` on a call or in `argus:`, else `ARGUS_CACHE_DIR`):
+facts, solves, traces and the written program. A package's tests pass
+`store: tmp_dir` and are hermetic. Two things are not a run's and are
+kept with the engine toolchain instead (`ARGUS_FLOWLOG_DIR`): argus's
+own rules as files, the same for every store, and for each program
+solved its plan (and compiled engine), keyed by the program's text.
+The toolchain is minutes to build, so it is shared on purpose; the
+table is in `Argus.Run`, "What a run writes, and where".
 
 ### Lines
 

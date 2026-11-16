@@ -319,8 +319,10 @@ defmodule Argus.CLI.Options do
     or configuration error, 3 the analyses could not run or did not finish
     (no Rust to build the engines with, an analysis that degraded).
 
-    The blob store is $ARGUS_CACHE_DIR, else $XDG_CACHE_HOME/argus/store,
-    else ~/.cache/argus/store; `argus gc` collects it.
+    The blob store is the configuration's `store`, else $ARGUS_CACHE_DIR, else
+    $XDG_CACHE_HOME/argus/store, else ~/.cache/argus/store; `argus gc` collects
+    the one the environment names. The engine toolchain and argus's own rules
+    are kept apart from it, in $ARGUS_FLOWLOG_DIR (~/.cache/argus/flowlog).
     """
   end
 end

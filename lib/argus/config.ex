@@ -26,7 +26,8 @@ defmodule Argus.Config do
             ],
             include_deps: false,
             fail_on: :error,
-            engine: :warn
+            engine: :warn,
+            store: "_build/argus"
           ]
         ]
       end
@@ -96,6 +97,12 @@ defmodule Argus.Config do
   Rust, or one too old to build them; `Argus.FlowLog.Toolchain`):
   `:warn` (the default) reports it and skips the analyses, `:require`
   fails the run.
+  `store:` names the blob store the project's runs keep their facts,
+  solves and written programs in: a directory, taken from the project's
+  root when it is relative. Without it a run uses the one every project
+  of the user shares (`$ARGUS_CACHE_DIR`, else `~/.cache/argus/store`:
+  `Argus.Graph.store_root/0`). "What a run writes, and where" in
+  `Argus.Run` says what else a run writes.
   """
 
   alias Argus.Analysis.Package
@@ -113,7 +120,7 @@ defmodule Argus.Config do
     :priors,
     :origin
   ]
-  defstruct @enforce_keys ++ [packaged: %{}]
+  defstruct @enforce_keys ++ [packaged: %{}, store: nil]
 
   @typedoc """
   An `ignore: [findings: ...]` entry: as written (`entry`), and the
@@ -144,6 +151,7 @@ defmodule Argus.Config do
           include_deps: boolean(),
           fail_on: :error | :warning,
           engine: :warn | :require,
+          store: Path.t() | nil,
           priors: priors(),
           origin: origin()
         }
@@ -157,7 +165,7 @@ defmodule Argus.Config do
   @type origin :: :inline | :cli | {:mix, Path.t()} | {:rebar3, Path.t()} | {:file, Path.t()}
 
   @severities [:error, :warning, :info]
-  @keys [:analyses, :severity, :ignore, :include_deps, :fail_on, :engine, :priors]
+  @keys [:analyses, :severity, :ignore, :include_deps, :fail_on, :engine, :store, :priors]
   @ignore_keys [:modules, :files, :findings]
 
   # Keys the rebar3 plugin reads from `{argus_plugin, [...]}`: written
@@ -207,6 +215,7 @@ defmodule Argus.Config do
       include_deps: boolean!(ctx, :include_deps, Keyword.get(raw, :include_deps, false)),
       fail_on: enum!(ctx, [:fail_on], Keyword.get(raw, :fail_on, :error), [:error, :warning]),
       engine: enum!(ctx, [:engine], Keyword.get(raw, :engine, :warn), [:warn, :require]),
+      store: store!(ctx, Keyword.get(raw, :store)),
       priors: priors!(ctx, Keyword.get(raw, :priors, :off)),
       origin: origin
     }
@@ -804,6 +813,11 @@ defmodule Argus.Config do
       fail(ctx, key, value, "#{expected}, got: #{show(ctx, value)}")
     end
   end
+
+  defp store!(_ctx, nil), do: nil
+
+  defp store!(ctx, value),
+    do: string!(ctx, [:store], value, "store must be a directory's path (a string)")
 
   defp boolean!(_ctx, _key, value) when is_boolean(value), do: value
 

@@ -9,13 +9,14 @@ defmodule Argus.Dirs do
   (`Argus.Project`'s `state_dir`); only content-addressed values, which
   any run may share, live here.
 
-  The Datalog rules an escript carries are unpacked under the store
-  (`dl/0`), one directory per tree of rules (`Argus.Dl`).
-
   The store's root is made by `Roux.Blob.open/1` alone (mode `0700`),
   which refuses one another user could have written (`Roux.Blob.TrustError`):
-  what it holds is decoded as trusted, and so are the rules unpacked in
-  it. Nothing else here makes it.
+  what it holds is decoded as trusted, and so are the programs written
+  in it (`Argus.Analysis.Catalog.written/3`). Nothing else here makes it.
+
+  What is no run's but a product of argus's build is kept elsewhere,
+  with the engine toolchain (`Argus.FlowLog.Toolchain.root/0`): the
+  toolchain itself, and argus's own rules as files (`Argus.Dl`).
   """
 
   require Logger
@@ -107,16 +108,5 @@ defmodule Argus.Dirs do
           "keeps nothing for the next: set ARGUS_CACHE_DIR to a directory you can write"
       )
     end
-  end
-
-  @doc """
-  Where an escript unpacks the Datalog rules it carries: the store's
-  root opened first (`open_store/0`), so that it is made (and judged) as
-  a store, never by the unpack's `mkdir -p`.
-  """
-  @spec dl() :: Path.t()
-  def dl do
-    %Roux.Blob{root: root} = open_store()
-    Path.join(root, "dl")
   end
 end

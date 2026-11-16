@@ -14,8 +14,10 @@ defmodule Argus.DlTest do
   # Some file of the tree: a program's.
   @program "stage0.dl"
 
-  test "the rules are the tree the code carries, unpacked under the store" do
-    assert Argus.Dl.shipped() == Path.join(Argus.Dirs.dl(), Embedded.digest())
+  test "the rules are the tree the code carries, unpacked beside the toolchain" do
+    assert Argus.Dl.unpacked() == Path.join(Argus.FlowLog.Toolchain.root(), "dl")
+    assert Argus.Dl.shipped() == Path.join(Argus.Dl.unpacked(), Embedded.digest())
+    refute String.starts_with?(Argus.Dl.shipped(), Argus.Graph.store_root() <> "/")
     assert File.regular?(Path.join(Argus.Dl.root(), @program))
     assert Argus.Dl.path(@program) == Path.join(Argus.Dl.root(), @program)
 

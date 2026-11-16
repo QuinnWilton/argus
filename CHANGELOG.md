@@ -5,6 +5,20 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A run that names its store keeps to it.** A rule module's program
+  (`{:rules, module}`, or an analysis module's `rules/0`) was written
+  under the default store whatever store the call named, and argus's own
+  rules were unpacked there too. The program is written under the run's
+  store (`<store>/dl/rules/`), and argus's own rules are unpacked beside
+  the engine toolchain (`ARGUS_FLOWLOG_DIR`, default
+  `~/.cache/argus/flowlog/dl/`), which is the build cache they belong
+  to. A project names a store of its own with `store:` in its `argus:`
+  configuration; `Argus.Analysis.run_rules/3` takes `store:`. "What a
+  run writes, and where" in `Argus.Run` lists each place and the
+  variable that moves it. `Argus.Dirs.dl/0` is `Argus.Dl.unpacked/0`,
+  and `argus gc` also removes written rule modules no run used for a
+  week.
+
 - **What a row holds is written down.** `Argus.Analysis` ("What a row
   holds") says what `Argus.analyze/3` answers for a column of each type: a
   union's value as a tuple that starts with its constructor's name, argus's

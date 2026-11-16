@@ -29,6 +29,8 @@ defmodule Argus.Run do
   `:priors` and `:priors_opts` (`Argus.Findings.run/2`):
 
     * `:store` — the blob store: a `Roux.Blob`, or the root of one.
+      Everything the call keeps is under it ("What a run writes, and
+      where", below).
     * `:dependencies` — the modules among the program's that are a
       fetched dependency's, not the program's own code
       (`dependency_module`, `Argus.Schema.Project`): what `mix argus`
@@ -49,6 +51,30 @@ defmodule Argus.Run do
       (`Argus.Graph.set_environment/2`): read when the call keeps a
       manifest, unless given (`Argus.Graph.Environment.stamps/1`, read
       once for many calls in one VM).
+
+  ## What a run writes, and where
+
+  | What | Where | Moved by |
+  |---|---|---|
+  | each module's facts, each solve's outputs, the traces that find them again, and a rule module's program as it is written for the engine (`dl/rules/`) | the blob store | `store:` on a call, `store:` in a project's `argus:`, else `ARGUS_CACHE_DIR`; default `~/.cache/argus/store` (`$XDG_CACHE_HOME/argus/store`) |
+  | the graph between calls | the manifest | `manifest:`; a project's is in its build directory |
+  | the engine toolchain: the tool, argus's own programs' compiled engines, and for each program solved a directory under `engines/` named by the digest of its text (its plan for the generic engine, and its compiled engine once built) and a run log under `logs/` | the toolchain directory (`Argus.FlowLog.Toolchain`) | `ARGUS_FLOWLOG_DIR`; default `~/.cache/argus/flowlog` |
+  | a solve's scratch files, removed when it returns | the system's temporary directory, or the store's `scratch/` | `TMPDIR` |
+
+  So a call with `store:` (or a VM with `ARGUS_CACHE_DIR`) keeps what
+  it extracts, solves and writes in that store and reads no other,
+  which is how a package's tests and a CI run keep to themselves; under
+  `ARGUS_NO_CACHE` the store is a temporary one. The toolchain
+  directory is deliberately not the store's: it is a build cache, and
+  building it again for each store would take minutes. What it holds of
+  a program is keyed by the program's text and says nothing of the
+  modules analyzed; a run that must leave nothing of its programs there
+  either sets `ARGUS_FLOWLOG_DIR`, and builds (or fetches) the
+  toolchain once for that directory.
+
+  `Argus.Analysis.run_rules/3` solves over a facts directory and opens
+  no store, but a rule module's program is still written under one: the
+  default, or its `store:`.
 
   The batch pipeline's options went with it in 0.20, and Souffle's with
   it in 0.22: each raises, naming what replaces it (`check_options!/1`).
@@ -73,23 +99,49 @@ defmodule Argus.Run do
     {selection, opts} = Keyword.pop(opts, :analyses, :all)
     {own, selection} = Package.split(selection)
 
-    with {:ok, requests} <- Sets.resolve(selection),
-         {:ok, packages} <- Package.load_all(own),
-         :ok <- ensure_engine() do
-      # Each analysis by its name and what the graph knows it by.
-      entries =
-        Enum.map(requests, &{&1.name(), &1.name()}) ++
-          Enum.map(packages, &{&1.name, Package.key(&1)})
+    with_store(opts, fn store, opts ->
+      with {:ok, requests} <- Sets.resolve(selection),
+           {:ok, packages} <- Package.load_all(own, store: store),
+           :ok <- ensure_engine() do
+        # Each analysis by its name and what the graph knows it by.
+        entries =
+          Enum.map(requests, &{&1.name(), &1.name()}) ++
+            Enum.map(packages, &{&1.name, Package.key(&1)})
 
-      if entries == [] do
-        {:ok, %Findings{}}
-      else
-        programs = Enum.map(packages, & &1.program)
+        if entries == [] do
+          {:ok, %Findings{}}
+        else
+          programs = Enum.map(packages, & &1.program)
 
-        in_session(modules, programs, packages, opts, fn db ->
-          findings(db, entries, opts)
-        end)
+          in_session(modules, programs, packages, opts, fn db ->
+            findings(db, entries, opts)
+          end)
+        end
       end
+    end)
+  end
+
+  # The call's store, opened before anything is written: a rule
+  # module's program is written under the store of the run that solves
+  # it (`Argus.Analysis.Catalog.written/3`), before the session over it
+  # opens. `fun` takes it, and the options naming it.
+  #
+  # A temporary store of the call's own (`ARGUS_NO_CACHE`) goes with the
+  # call whether or not a session opened over it.
+  defp with_store(opts, fun) do
+    given = Keyword.get(opts, :store)
+
+    store =
+      case given do
+        nil -> Graph.store()
+        %Roux.Blob{} = store -> store
+        root when is_binary(root) -> Roux.Blob.open!(root)
+      end
+
+    try do
+      fun.(store, Keyword.put(opts, :store, store))
+    after
+      if given == nil and store.temporary?, do: Roux.Blob.destroy(store)
     end
   end
 
@@ -129,11 +181,13 @@ defmodule Argus.Run do
           {module, inputs: inputs}
       end
 
-    with {:ok, package} <- Package.load(spec) do
-      in_session(modules, [package.program], [package], opts, fn db ->
-        Graph.Findings.results(db, @program, package.program)
-      end)
-    end
+    with_store(opts, fn store, opts ->
+      with {:ok, package} <- Package.load(spec, store: store) do
+        in_session(modules, [package.program], [package], opts, fn db ->
+          Graph.Findings.results(db, @program, package.program)
+        end)
+      end
+    end)
   end
 
   defp merge(under, over) do
@@ -151,12 +205,14 @@ defmodule Argus.Run do
     Argus.Priors.check!(opts)
     if inputs, do: check_inputs!(inputs, extractors)
 
-    with {:ok, analysis} <- Analysis.Catalog.written(analysis, inputs),
-         {:ok, _path} <- Analysis.Catalog.rules_path(analysis) do
-      in_session(modules, [analysis], extractors, opts, fn db ->
-        Graph.Findings.results(db, @program, analysis)
-      end)
-    end
+    with_store(opts, fn store, opts ->
+      with {:ok, analysis} <- Analysis.Catalog.written(analysis, inputs, store: store),
+           {:ok, _path} <- Analysis.Catalog.rules_path(analysis) do
+        in_session(modules, [analysis], extractors, opts, fn db ->
+          Graph.Findings.results(db, @program, analysis)
+        end)
+      end
+    end)
   end
 
   @doc """
@@ -263,11 +319,13 @@ defmodule Argus.Run do
     check_options!(opts)
     Argus.Priors.check!(opts)
 
-    with {:ok, analyses} <- Analysis.Catalog.written_each(analyses) do
-      in_session(modules, analyses, extractors, opts, fn db ->
-        materialize(db, analyses, extractors, opts)
-      end)
-    end
+    with_store(opts, fn store, opts ->
+      with {:ok, analyses} <- Analysis.Catalog.written_each(analyses, store: store) do
+        in_session(modules, analyses, extractors, opts, fn db ->
+          materialize(db, analyses, extractors, opts)
+        end)
+      end
+    end)
   end
 
   # ── Options ─────────────────────────────────────────────────────────
