@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **The JSON report carries each finding's `kind`.** `mix argus --format
+  json` writes `"kind"` after `"analysis"`: the output relation that
+  reported the finding and what tells it from the relation's other
+  kinds (`"task_result_defect/never_awaited"`), the stable name to
+  filter and tally by. `Argus.Report.Entry` has the field.
+
 - **A refused package option says whose it is.** The error for options
   a package does not take starts with the package's module where the
   package's own message does not name it (`MyPkg: unknown keys

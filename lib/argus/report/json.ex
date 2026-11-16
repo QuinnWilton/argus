@@ -7,6 +7,7 @@ defmodule Argus.Report.Json do
       [
         {
           "analysis": "coupling",
+          "kind": "sibling_dependency/restart_isolation",
           "severity": "warning",
           "file": "lib/my_app/application.ex",
           "line": 12,
@@ -23,6 +24,12 @@ defmodule Argus.Report.Json do
 
   Paths are relative to where the run was asked from. `analysis` is the
   analysis's name (the code a text report shows is `argus.<analysis>`).
+  `kind` says what kind of finding it is within the analysis
+  (`t:Argus.Findings.kind/0`): the output relation that reported it,
+  then what tells it from the relation's other kinds
+  (`"task_result_defect/never_awaited"`). It is the name to filter and tally
+  by: a title may be reworded, and one analysis's titles may come from
+  several kinds. `null` only for an entry built by hand without one.
   `provenance` is `"heuristic"` for a finding that rests on a prior
   (argus's layer-3 relations, `priors:` in the configuration), and
   `confidence` is then the prior's probability in thousandths; a
@@ -55,6 +62,7 @@ defmodule Argus.Report.Json do
   defp entry(%Entry{} = entry, cwd) do
     object(
       analysis: Atom.to_string(entry.analysis),
+      kind: entry.kind,
       severity: Atom.to_string(entry.severity),
       file: Report.relative(entry.file, cwd),
       line: entry.line,

@@ -217,7 +217,7 @@ defmodule Argus.Test.ReportShapes do
     end)
   end
 
-  @finding_keys ~w(analysis severity file line end_line title at_label detail help provenance confidence related)
+  @finding_keys ~w(analysis kind severity file line end_line title at_label detail help provenance confidence related)
   @frame_keys ~w(label file line end_line)
 
   @doc """

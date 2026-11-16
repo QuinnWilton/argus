@@ -72,6 +72,7 @@ defmodule Argus.Report.GoldenTest do
     for %{file: file} = finding <- findings, file != nil do
       %{
         "analysis" => Atom.to_string(finding.analysis),
+        "kind" => finding.kind,
         "severity" => Atom.to_string(finding.severity),
         "file" => Argus.Report.relative(file, cwd),
         "line" => finding.line,

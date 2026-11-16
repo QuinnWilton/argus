@@ -21,6 +21,11 @@ defmodule Argus.Report.Entry do
   Each related frame is refined the same way; a frame, or a finding,
   outside the program (no file) is left out.
 
+  `kind` is the finding's (`t:Argus.Findings.kind/0`): the relation
+  that reported it and what tells it from the relation's other kinds,
+  a name that stays when the title is reworded. No text report shows
+  it; the JSON report does.
+
   `file` is absolute; the renderers show it relative to where the run
   was asked from. `ignore` says how to leave the finding out, in the
   configuration's own syntax (`Argus.Config.ignore_hint/2`, which
@@ -42,7 +47,7 @@ defmodule Argus.Report.Entry do
     :confidence,
     :ignore
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [kind: nil]
 
   @typedoc "A related frame: its label and where it is."
   @type frame :: %{
@@ -54,6 +59,7 @@ defmodule Argus.Report.Entry do
 
   @type t :: %__MODULE__{
           analysis: atom(),
+          kind: Argus.Findings.kind() | nil,
           severity: Argus.Findings.severity(),
           file: String.t(),
           line: pos_integer(),
@@ -80,6 +86,7 @@ defmodule Argus.Report.Entry do
 
     %__MODULE__{
       analysis: finding.analysis,
+      kind: Map.get(finding, :kind),
       severity: finding.severity,
       file: refined.file,
       line: refined.line,

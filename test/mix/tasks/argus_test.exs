@@ -87,6 +87,7 @@ defmodule Mix.Tasks.ArgusTest do
       assert length(entries) == 3
 
       assert [first] = Enum.filter(entries, &(&1["analysis"] == "coupling"))
+      assert first["kind"] == "sibling_dependency/restart_isolation"
       assert first["severity"] == "warning"
       assert first["file"] == "lib/depot/application.ex"
       assert is_integer(first["line"])
