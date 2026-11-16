@@ -77,6 +77,61 @@ defmodule Herbrand.ReferenceTest do
       end
     end
 
+    test "a term names its constructor without regard to case, and its value has one tag" do
+      var = &%IR.Var{name: &1}
+
+      shapes = fn spelled, limit ->
+        %IR.Program{
+          statements: [
+            %IR.TypeDecl{
+              name: "shape",
+              kind: :alias,
+              type: {:union, [{"circle", [{"r", :int32}]}, {"dot", []}]},
+              limit: limit
+            },
+            %IR.Relation{
+              name: "given",
+              fields: [%IR.Field{name: "s", type: {:named, "shape"}}],
+              mode: :mutable
+            },
+            %IR.Input{relation: "given"},
+            %IR.Relation{name: "radius", fields: [%IR.Field{name: "r", type: :int32}]},
+            %IR.Output{relation: "radius"},
+            %IR.Relation{name: "made", fields: [%IR.Field{name: "s", type: {:named, "shape"}}]},
+            %IR.Output{relation: "made"},
+            %IR.Fact{
+              relation: "made",
+              args: [%IR.Construct{constructor: spelled, args: [%IR.Int{value: 9}]}]
+            },
+            %IR.Rule{
+              heads: [%IR.Atom{relation: "radius", args: [var.("r")]}],
+              body: [
+                %IR.Atom{
+                  relation: "given",
+                  args: [%IR.Construct{constructor: spelled, args: [var.("r")]}]
+                }
+              ]
+            },
+            %IR.Rule{
+              heads: [
+                %IR.Atom{
+                  relation: "made",
+                  args: [%IR.Construct{constructor: spelled, args: [%IR.Int{value: 7}]}]
+                }
+              ],
+              body: [%IR.Atom{relation: "given", args: [%IR.Wildcard{}]}]
+            }
+          ]
+        }
+      end
+
+      for spelled <- ["circle", "Circle"], limit <- [nil, 10] do
+        assert Reference.solve(shapes.(spelled, limit), %{"given" => [[{:circle, 3}]]}) ==
+                 {:ok, %{"made" => [[{:circle, 7}], [{:circle, 9}]], "radius" => [[3]]}},
+               inspect({spelled, limit})
+      end
+    end
+
     test "names resolve without regard to case" do
       assert Reference.solve(parse(@reach), %{"EDGE" => [["a", "b"], ["b", "c"]]}) ==
                {:ok, %{"far" => [["c"]]}}

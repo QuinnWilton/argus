@@ -506,7 +506,7 @@ defmodule Herbrand.Reference.Plan do
     |> List.to_tuple()
   end
 
-  defp constant!(%IR.Construct{constructor: constructor, args: args} = term, name, _type, typing) do
+  defp constant!(%IR.Construct{args: args} = term, name, _type, typing) do
     types =
       case fields(term, typing) do
         types when is_list(types) and length(types) == length(args) -> types
@@ -518,7 +518,7 @@ defmodule Herbrand.Reference.Plan do
       |> Enum.zip(types)
       |> Enum.map(fn {arg, type} -> constant!(arg, name, type, typing) end)
 
-    List.to_tuple([String.to_atom(constructor) | values])
+    List.to_tuple([tag(term, typing) | values])
   end
 
   defp constant!(%IR.Cons{head: head, tail: tail}, name, type, typing) do
@@ -748,6 +748,17 @@ defmodule Herbrand.Reference.Plan do
     case Schema.constructor(schema, term) do
       {:ok, %{fields: fields}} -> for {_name, type} <- fields, do: named(type, declared)
       :error -> nil
+    end
+  end
+
+  # The atom a union value of a term's constructor is tagged with: the
+  # constructor's name as its union declares it, however the term spells
+  # it, since names are matched without regard to case and a value has
+  # one spelling.
+  defp tag(%IR.Construct{constructor: written} = term, %{declared: {_declared, schema}}) do
+    case Schema.constructor(schema, term) do
+      {:ok, %{name: declared}} -> String.to_atom(declared)
+      :error -> String.to_atom(written)
     end
   end
 
@@ -1223,7 +1234,7 @@ defmodule Herbrand.Reference.Plan do
 
   defp pattern(%IR.Wildcard{}, bound, _ctx, _type), do: {:skip, bound}
 
-  defp pattern(%IR.Construct{constructor: constructor, args: args} = term, bound, ctx, type) do
+  defp pattern(%IR.Construct{args: args} = term, bound, ctx, type) do
     fields = fields(term, ctx.types)
 
     if whole?(term, bound) or not is_list(fields) or length(fields) != length(args) do
@@ -1234,7 +1245,7 @@ defmodule Herbrand.Reference.Plan do
         |> Enum.zip(fields)
         |> Enum.map_reduce(bound, fn {arg, field}, bound -> pattern(arg, bound, ctx, field) end)
 
-      {{:union, String.to_atom(constructor), patterns}, bound}
+      {{:union, tag(term, ctx.types), patterns}, bound}
     end
   end
 
@@ -1324,7 +1335,7 @@ defmodule Herbrand.Reference.Plan do
             message: "`:#{constructor}` is no constructor of #{length(args)} fields"
       end
 
-    {:construct, String.to_atom(constructor),
+    {:construct, tag(term, ctx.types),
      args |> Enum.zip(fields) |> Enum.map(fn {arg, field} -> expr(arg, ctx, field) end)}
   end
 
