@@ -23,12 +23,11 @@ defmodule Argus.Kinds.YieldOnUnknownStartTest do
   end
 
   test "a start whose body is not read may", %{found: found} do
-    assert_reports(found, Fixture.BodyNotRead, {:stop, 2}, @kind)
+    assert_reports(found, Fixture.BodyNotRead, {:stop, 3}, @kind)
   end
 
-  @tag skip: "spawn_api has no row for Task.Supervisor's starts that take options after an MFA"
   test "a five-argument start's function is read as the four-argument one's is",
        %{found: found} do
-    refute_reports(found, Fixture.BodyNotRead, @kind)
+    refute_reports(found, Fixture.OptionsAfterArguments, @kind)
   end
 end

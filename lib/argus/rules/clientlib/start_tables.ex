@@ -102,6 +102,10 @@ defmodule Argus.Rules.Clientlib.StartTables do
   timer runs its MFA in a process of its own when it fires). `kind` is
   `agent` for an Agent, a server of `Agent.Server`'s callbacks whose
   state the closures it is handed run on, and `spawn` otherwise.
+
+  A start that takes options after what it runs has a row for each
+  arity: `Task.Supervisor`'s take them after a closure (one argument
+  more) and after an MFA (five arguments).
   """
   relation spawn_api(
              mod: symbol,
@@ -123,12 +127,15 @@ defmodule Argus.Rules.Clientlib.StartTables do
           {"Task.Supervisor", "async", 2, "spawn", "task", "fun", 1},
           {"Task.Supervisor", "async", 3, "spawn", "task", "fun", 1},
           {"Task.Supervisor", "async", 4, "spawn", "task", "mfa", 1},
+          {"Task.Supervisor", "async", 5, "spawn", "task", "mfa", 1},
           {"Task.Supervisor", "async_nolink", 2, "spawn", "task", "fun", 1},
           {"Task.Supervisor", "async_nolink", 3, "spawn", "task", "fun", 1},
           {"Task.Supervisor", "async_nolink", 4, "spawn", "task", "mfa", 1},
+          {"Task.Supervisor", "async_nolink", 5, "spawn", "task", "mfa", 1},
           {"Task.Supervisor", "start_child", 2, "spawn", "ok", "fun", 1},
           {"Task.Supervisor", "start_child", 3, "spawn", "ok", "fun", 1},
           {"Task.Supervisor", "start_child", 4, "spawn", "ok", "mfa", 1},
+          {"Task.Supervisor", "start_child", 5, "spawn", "ok", "mfa", 1},
           {":erlang", "spawn_opt", 2, "spawn", "pid", "fun", 0},
           {":erlang", "spawn_opt", 4, "spawn", "pid", "mfa", 0},
           {":proc_lib", "spawn", 1, "spawn", "pid", "fun", 0},
@@ -206,7 +213,8 @@ defmodule Argus.Rules.Clientlib.StartTables do
           {":gen_udp", "open", 2, "ignored"},
           {"Task.Supervisor", "start_child", 2, "lost"},
           {"Task.Supervisor", "start_child", 3, "lost"},
-          {"Task.Supervisor", "start_child", 4, "lost"}
+          {"Task.Supervisor", "start_child", 4, "lost"},
+          {"Task.Supervisor", "start_child", 5, "lost"}
         ]
 
   @doc """

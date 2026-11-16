@@ -5,6 +5,14 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`Task.Supervisor`'s starts that take options after an MFA are starts.**
+  `async/5`, `async_nolink/5` and `start_child/5` had no row in
+  `spawn_api`, so a task started that way was no process start: its body
+  was not read, its handle not followed, and a yield on it reported as one
+  that may miss a crash whatever the body did. They are listed, with
+  `start_child/4` and the three in `supervisor_call_api` and
+  `start_child/5` in `checked_result_api`.
+
 - **A hand-off server that may answer in the handler is a bottleneck
   again.** A server five modules wait on is not reported where every return
   of its `handle_call/3` defers the reply. A reply was seen only as a
