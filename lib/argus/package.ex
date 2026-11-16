@@ -63,6 +63,23 @@ defmodule Argus.Package do
 
   Both callbacks raise `ArgumentError` for options the package does not
   take, which a configuration reports at the entry (`Argus.ConfigError`).
+
+  ## Rows nobody claims
+
+  Categories that share a report relation each skip the rows of the
+  others' kinds (`c:Argus.Analysis.finding/2` answers `:skip`), and a
+  row every category skips is reported by none: a kind added to the
+  rules and to no category's list goes missing without a word. No run
+  can say so, since a run that leaves out an analysis the package
+  offers would say it of that analysis's rows. A package's tests can:
+
+      test "every row the rules report is some analysis's" do
+        assert {:ok, []} = Argus.Package.unclaimed(MyPkg, fixture_modules, store: tmp_dir)
+      end
+
+  `unclaimed/3` solves the package's programs over the modules and
+  answers each row that every analysis the package offers skips, with
+  its relation and the analyses that declare it.
   """
 
   alias Argus.Analysis.Package
@@ -187,5 +204,35 @@ defmodule Argus.Package do
     else
       analyses
     end
+  end
+
+  @doc """
+  The rows nobody claims: the package's programs solved over `modules`
+  (`Argus.analyze/3`, with its `opts`: `store:` among them), and each
+  row of an output relation that every analysis the package offers
+  (`analyses/1`, whether or not it runs by default) skips
+  (`Argus.Analysis.Package.unclaimed/2`). `{:ok, []}` when each row is
+  some analysis's; `{:error, reason}` when a program could not be
+  solved.
+  """
+  @spec unclaimed(spec(), [atom() | String.t()], keyword()) ::
+          {:ok, [Package.unclaimed()]} | {:error, term()}
+  def unclaimed(package, modules, opts \\ []) when is_list(modules) and is_list(opts) do
+    package
+    |> analyses()
+    |> Enum.group_by(&Package.module(&1).rules())
+    |> Enum.sort()
+    |> Enum.reduce_while({:ok, []}, fn {_rules, [first | _] = specs}, {:ok, unclaimed} ->
+      # One solve answers every output of the program, whichever of
+      # its analyses asks.
+      case Argus.analyze(modules, first, opts) do
+        {:ok, rows} ->
+          skipped = Package.unclaimed(Enum.map(specs, &Package.module/1), rows)
+          {:cont, {:ok, unclaimed ++ skipped}}
+
+        {:error, _} = error ->
+          {:halt, error}
+      end
+    end)
   end
 end

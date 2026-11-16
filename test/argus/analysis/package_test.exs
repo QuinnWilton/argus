@@ -589,6 +589,47 @@ defmodule Argus.Analysis.PackageTest do
     end
   end
 
+  describe "rows that no analysis of a package claims" do
+    defmodule Lone do
+      @moduledoc "A package that offers one category of the two its rules report."
+      @behaviour Argus.Package
+
+      @impl true
+      def analyses(_options), do: [Package.Wide]
+    end
+
+    test "are answered with their relation and the analyses that skip them", %{tmp_dir: dir} do
+      store = Path.join(dir, "store")
+
+      # Every row is one category's, whether or not it runs by default.
+      assert {:ok, []} = Argus.Package.unclaimed(Package, @modules, store: store)
+      assert {:ok, []} = Argus.Package.unclaimed(Package.Optional, @modules, store: store)
+
+      # A package without the nullary category leaves those rows to no one.
+      assert {:ok, [_ | _] = unclaimed} = Argus.Package.unclaimed(Lone, @modules, store: store)
+
+      for row <- unclaimed do
+        assert %{relation: :shape, row: [_func, "nullary", "0"], analyses: [:wide_shapes]} = row
+      end
+
+      # They are the rows the missing category reports.
+      assert {:ok, found} = Argus.run_analyses(@modules, analyses: [Package], store: store)
+      nullary = Enum.filter(found.findings, &(&1.analysis == :nullary_shapes))
+      assert length(unclaimed) == length(nullary)
+    end
+
+    test "a builder that raises on a row has not skipped it" do
+      # The builder matches three columns, and this row has two.
+      rows = %{"shape" => [["Mod:stop/0", "nullary"]]}
+
+      assert_raise FunctionClauseError, fn ->
+        Package.Shapes.finding(:shape, hd(rows["shape"]))
+      end
+
+      assert Analysis.Package.unclaimed([Package.Shapes], rows) == []
+    end
+  end
+
   describe "a package named once, with its user's options" do
     test "is its analyses, each given the rows the options mean", %{tmp_dir: dir} do
       assert Argus.Package.package?(Package)

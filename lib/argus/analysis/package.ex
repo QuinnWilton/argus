@@ -27,6 +27,9 @@ defmodule Argus.Analysis.Package do
       and solved once, and are given the same rows (`same_rows!/1`). A
       package of several is named once, with its user's options
       (`Argus.Package`), and is these specs where a run reads them.
+    * Analyses that share an output relation each report the rows that
+      are their own and skip the rest; `unclaimed/2` answers the rows
+      every one of them skips.
 
   The design is `docs/design/package-analyses.md`.
   """
@@ -234,6 +237,63 @@ defmodule Argus.Analysis.Package do
       nil -> {:ok, same_names!(for {:ok, package} <- loaded, do: package)}
       error -> error
     end
+  end
+
+  @typedoc """
+  A row no analysis reports: its relation, the row, and the analyses
+  that declare the relation and each skip it.
+  """
+  @type unclaimed :: %{relation: atom(), row: [term()], analyses: [atom()]}
+
+  @doc """
+  The rows of `results` that nobody claims: each row of a relation
+  that every one of `modules` declaring it answers `:skip` for
+  (`c:Argus.Analysis.finding/2`).
+
+  Analyses that share an output relation each take the rows of their
+  own kinds, and nothing in a run says when a row is no one's: a kind
+  the rules gained and no category lists is reported by none. Given
+  every analysis a package offers over one program and that program's
+  rows (`Argus.analyze/3`'s answer for any of them), this is the check;
+  `Argus.Package.unclaimed/3` solves and asks for a whole package.
+
+  A relation's rows are deduplicated by its key first, as a build does
+  (`Argus.Findings.Rows`), evidence and tooling relations are no
+  findings and are left out, and a builder that raises on a row or
+  answers anything but `:skip` has not skipped it.
+
+      iex> rows = %{"shape" => [["Mod:run/3", "wide", "3"], ["Mod:stop/0", "nullary", "0"]]}
+      iex> Argus.Analysis.Package.unclaimed([Argus.Test.Package.Wide], rows)
+      [%{relation: :shape, row: ["Mod:stop/0", "nullary", "0"], analyses: [:wide_shapes]}]
+      iex> both = [Argus.Test.Package.Wide, Argus.Test.Package.Nullary]
+      iex> Argus.Analysis.Package.unclaimed(both, rows)
+      []
+  """
+  @spec unclaimed([module()], Analysis.result()) :: [unclaimed()]
+  def unclaimed(modules, results) when is_list(modules) and is_map(results) do
+    declaring =
+      for module <- modules,
+          relation <- module.output_relations(),
+          not Map.has_key?(relation, :evidence),
+          not Map.has_key?(relation, :retier),
+          reduce: %{} do
+        declaring ->
+          Map.update(declaring, relation.name, {relation, [module]}, fn {first, modules} ->
+            {first, modules ++ [module]}
+          end)
+      end
+
+    for {name, {relation, modules}} <- Enum.sort(declaring),
+        row <- Argus.Findings.Rows.dedupe(relation, Map.get(results, Atom.to_string(name), [])),
+        Enum.all?(modules, &skips?(&1, name, row)) do
+      %{relation: name, row: row, analyses: Enum.map(modules, & &1.name())}
+    end
+  end
+
+  defp skips?(module, relation, row) do
+    function_exported?(module, :finding, 2) and module.finding(relation, row) == :skip
+  rescue
+    _raised -> false
   end
 
   @doc "What the query graph knows the analysis by (`t:key/0`)."

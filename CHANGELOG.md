@@ -5,6 +5,15 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`Argus.Package.unclaimed/3` answers the rows nobody claims.**
+  Analyses that share an output relation each skip the rows that are
+  not their own, and a row every one of them skips was reported by none
+  with nothing to say so. For a package's tests, `unclaimed/3` solves
+  the package's programs over the given modules and answers each such
+  row with its relation and the analyses that skip it, over every
+  analysis the package offers; `Argus.Analysis.Package.unclaimed/2` is
+  the same question of rows already solved.
+
 - **`Argus.run_analyses/2` takes the list a configuration takes.** A
   set's name stands for its members inside a list
   (`analyses: [:default, MyPkg]` was `{:error, {:unknown_analysis,
