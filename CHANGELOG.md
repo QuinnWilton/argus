@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **What a row holds is written down.** `Argus.Analysis` ("What a row
+  holds") says what `Argus.analyze/3` answers for a column of each type: a
+  union's value as a tuple that starts with its constructor's name, argus's
+  and a program's own alike, a function as its ID, a number as text; and
+  how `Argus.FlowLog.solve/3`'s typed rows differ.
+
 - **`Herbrand.Check.check/2` answers for the modules asked.** A program
   that includes a library's rule modules is checked whole, and its check
   listed what it found in the library too (each relation of it the program

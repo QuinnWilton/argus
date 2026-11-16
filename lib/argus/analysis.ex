@@ -126,6 +126,37 @@ defmodule Argus.Analysis do
   relation that holds union values (a `source`: `call_arg_var`,
   `var_process`), since the type is declared by the modules included.
 
+  ### What a row holds
+
+  `run/3` (and `run_rules/3`) answer each output relation's rows, a
+  list for each row with one element for each column, by the column's
+  type:
+
+  | Column | In a row |
+  |---|---|
+  | `symbol`, an `instr_id`, a `module_name`, any subtype of text | the text |
+  | `number`, any integer type | its decimal digits, as text (`"3"`) |
+  | `func_id` | the function's ID, `"Mod:name/arity"` (`Argus.InstrId`) |
+  | `module`, `runs`, `object` | the text host code holds one as (`Argus.Values.spelling/2`: a module's name or `"dynamic"`) |
+  | any other union: argus's (`where`, `source`, `ident`, ...) or the program's own | the value: a tuple that starts with the constructor's name, then a value for each field (`{:at, "Mod:f/1#3"}`, `{:nowhere}`, `{:wide, 3}`) |
+  | a list | a list of its elements' values |
+
+  Inside a value a field is typed: a number is an integer and a nested
+  union a tuple; a function, a module, a `runs` or an object is still
+  the text it is spelled as. A finding builder matches a value's
+  constructor (`Argus.Findings.at_where/1` takes a `where`), and a
+  program's own union needs no declaration outside its rule module to
+  be read back. An output column may be text, a number, a union or a
+  list; a `bool` or a record is no column of an output, and the engine
+  refuses a program that has one, naming the column.
+
+  `Argus.FlowLog.solve/3`, which solves a rule module over rows or a
+  facts directory without the graph, answers every column typed: a
+  number an integer, a function `{:mfa, "Mod", "name", 1}`, a module
+  `{:mod, "Mod"}`. `Argus.Values.spelled/2` reads the four types above
+  back from their text, and `String.to_integer/1` a number; there is no
+  converter of a whole row.
+
   ### With an extractor and options of its own
 
   A package that brings facts of its own hands its extractors with its
@@ -342,7 +373,13 @@ defmodule Argus.Analysis do
   what `Herbrand.Program.given/2` takes.
   """
   @type inputs :: %{optional(atom() | String.t()) => [[term()]]}
-  @type result :: %{String.t() => [[String.t()]]}
+  @typedoc """
+  An analysis's output rows by relation: each row a list with an
+  element for each column, text for every column but one of a union or
+  a list type, which holds the value (see "What a row holds" in the
+  module's documentation).
+  """
+  @type result :: %{String.t() => [[String.t() | Herbrand.Values.value()]]}
 
   # ── Concerns and sets (Argus.Analysis.Sets) ─────────────────────────
 
