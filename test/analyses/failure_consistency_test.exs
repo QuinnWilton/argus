@@ -174,6 +174,10 @@ defmodule Argus.Analyses.FailureConsistencyTest do
       assert hd(f.help) == "catch the error in that try, as the other sites do"
     end
 
+    test "a site in a try that takes two other classes names both, in a fixed order" do
+      assert {{"error", "try", "exit throw"}, _finding} = stands([C.TwoWrongClassesDeviant])
+    end
+
     test "a site every way into which passes a try of another class says so" do
       assert {{"error", "callers", ""}, f} = stands([C.CallersWrongClass])
 

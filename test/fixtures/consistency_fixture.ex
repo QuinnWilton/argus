@@ -1157,4 +1157,35 @@ defmodule Argus.Test.Fixtures.Consistency do
 
     def d(m), do: send(:collector, m)
   end
+
+  defmodule TwoWrongClassesDeviant do
+    @moduledoc """
+    WrongClassDeviant, its fourth site in a try that catches an exit and
+    a throw: two classes, neither the badarg.
+    """
+    def a(k) do
+      :ets.update_counter(:two_wrong_classes, k, 1)
+    rescue
+      ArgumentError -> 0
+    end
+
+    def b(k) do
+      :ets.update_counter(:two_wrong_classes, k, 2)
+    rescue
+      ArgumentError -> 0
+    end
+
+    def c(k) do
+      :ets.update_counter(:two_wrong_classes, k, 3)
+    rescue
+      ArgumentError -> 0
+    end
+
+    def d(k) do
+      :ets.update_counter(:two_wrong_classes, k, 4)
+    catch
+      :exit, _ -> 0
+      :throw, _ -> 0
+    end
+  end
 end
