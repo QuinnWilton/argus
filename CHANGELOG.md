@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`Argus.Analysis.run_rules/3` keeps nothing under `ARGUS_NO_CACHE`.**
+  Without `store:` it wrote a rule module's program in the default
+  store even when the environment said to keep nothing; it writes it
+  in a temporary store that goes with the call, as a run does, and so
+  does `Argus.Analysis.input_relations/2`.
+
 - **The JSON report carries each finding's `kind`.** `mix argus --format
   json` writes `"kind"` after `"analysis"`: the output relation that
   reported the finding and what tells it from the relation's other

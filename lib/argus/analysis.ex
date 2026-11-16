@@ -608,10 +608,33 @@ defmodule Argus.Analysis do
   """
   @spec input_relations(analysis(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
   def input_relations(analysis, opts \\ []) do
-    with {:ok, rules_path} <- Catalog.rules_path(analysis, Keyword.take(opts, [:store])) do
-      Argus.FlowLog.input_relations(rules_path, Keyword.take(opts, [:progress]))
+    with_program_store(analysis, Keyword.get(opts, :store), fn store ->
+      with {:ok, rules_path} <- Catalog.rules_path(analysis, store: store) do
+        Argus.FlowLog.input_relations(rules_path, Keyword.take(opts, [:progress]))
+      end
+    end)
+  end
+
+  # The store a rule module's program is written under by a call that
+  # opens no session: the one it names, else the default, and under
+  # `ARGUS_NO_CACHE` a temporary one that goes with the call, as a
+  # run's does. Nothing else is written, so only a rule module needs
+  # one.
+  defp with_program_store({:rules, _module}, nil, fun) do
+    if Argus.Dirs.keep?() do
+      fun.(nil)
+    else
+      store = Roux.Blob.temporary()
+
+      try do
+        fun.(store)
+      after
+        Roux.Blob.destroy(store)
+      end
     end
   end
+
+  defp with_program_store(_analysis, store, fun), do: fun.(store)
 
   @doc """
   Runs a single analysis's Datalog rules against an existing facts directory.
@@ -624,7 +647,9 @@ defmodule Argus.Analysis do
   (`t:inputs/0`), which then need no file. `:store` is the blob store a
   rule module's program is written under (a `Roux.Blob`, or the root of
   one; the default store without it): the one thing a solve over a
-  facts directory keeps.
+  facts directory keeps. Under `ARGUS_NO_CACHE` a call that names no
+  store keeps nothing: the program is written in a temporary store that
+  goes with the call.
 
   Returns `{:ok, results}` or `{:error, reason}`.
   """
@@ -633,15 +658,17 @@ defmodule Argus.Analysis do
     {inputs, opts} = Keyword.pop(opts, :inputs)
     {store, opts} = Keyword.pop(opts, :store)
 
-    with {:ok, analysis} <- Catalog.written(analysis, inputs, store: store),
-         {:ok, rules_path} <- Catalog.rules_path(analysis),
-         :ok <- reads_text(rules_path),
-         :ok <- Extraction.ensure_stage0(facts_dir, opts),
-         :ok <- Extraction.ensure_arguments(facts_dir, opts),
-         :ok <- Extraction.ensure_points_to(facts_dir, [analysis], opts),
-         :ok <- Extraction.ensure_values(facts_dir, [analysis], opts) do
-      Argus.FlowLog.run(facts_dir, rules_path, opts)
-    end
+    with_program_store(analysis, store, fn store ->
+      with {:ok, analysis} <- Catalog.written(analysis, inputs, store: store),
+           {:ok, rules_path} <- Catalog.rules_path(analysis),
+           :ok <- reads_text(rules_path),
+           :ok <- Extraction.ensure_stage0(facts_dir, opts),
+           :ok <- Extraction.ensure_arguments(facts_dir, opts),
+           :ok <- Extraction.ensure_points_to(facts_dir, [analysis], opts),
+           :ok <- Extraction.ensure_values(facts_dir, [analysis], opts) do
+        Argus.FlowLog.run(facts_dir, rules_path, opts)
+      end
+    end)
   end
 
   # A program with no sidecar is `.dl` text (or a rule module that

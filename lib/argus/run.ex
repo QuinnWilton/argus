@@ -73,8 +73,9 @@ defmodule Argus.Run do
   toolchain once for that directory.
 
   `Argus.Analysis.run_rules/3` solves over a facts directory and opens
-  no store, but a rule module's program is still written under one: the
-  default, or its `store:`.
+  no store, but a rule module's program is still written under one: its
+  `store:`, else the default, and under `ARGUS_NO_CACHE` a temporary
+  one that goes with the call.
 
   The batch pipeline's options went with it in 0.20, and Souffle's with
   it in 0.22: each raises, naming what replaces it (`check_options!/1`).

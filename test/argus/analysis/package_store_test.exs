@@ -111,6 +111,29 @@ defmodule Argus.Analysis.PackageStoreTest do
     assert Path.wildcard(Path.join(tmp, "roux-blob-*")) == []
   end
 
+  test "a solve over a facts directory without a cache keeps no program", %{tmp_dir: _dir} do
+    peer = Peer.start!(store: :own, env: [{"ARGUS_NO_CACHE", "1"}])
+    modules = @modules
+
+    {default, tmp, solved, read} =
+      Peer.run(peer, fn ->
+        rules = {:rules, Package.Rules}
+        {:ok, facts} = Argus.Analysis.extract_facts(modules, [rules])
+
+        # Neither call names a store: the program each writes is in a
+        # temporary one, gone when it returns.
+        solved = Argus.Analysis.run_rules(facts, rules, inputs: %{at_least: [[2]]})
+        read = Argus.Analysis.input_relations(rules)
+        File.rm_rf!(Path.dirname(facts))
+        {Argus.Graph.store_root(), System.tmp_dir!(), solved, read}
+      end)
+
+    assert {:ok, %{"shape" => [_ | _]}} = solved
+    assert {:ok, [_ | _]} = read
+    refute File.exists?(default)
+    assert Path.wildcard(Path.join(tmp, "roux-blob-*")) == []
+  end
+
   test "the driver keeps a project's run in the store its configuration names", %{tmp_dir: dir} do
     root = Argus.Test.Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
 
