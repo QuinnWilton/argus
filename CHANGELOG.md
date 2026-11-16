@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`Argus.run_analyses/2` takes the list a configuration takes.** A
+  set's name stands for its members inside a list
+  (`analyses: [:default, MyPkg]` was `{:error, {:unknown_analysis,
+  :default}}`), and an analysis a package in the list offers is named
+  by its name. `Argus.Analysis.Selection.resolve/2` is the one
+  expansion `Argus.Config`, the command line and `run_analyses/2` share.
+
 - **A package may offer an analysis it does not run by default.** With
   the optional `c:Argus.Package.default/1`, `analyses/1` answers every
   analysis the package has and `default/1` those that run where the

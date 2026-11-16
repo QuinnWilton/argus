@@ -82,6 +82,7 @@ defmodule Argus.Run do
 
   alias Argus.Analysis
   alias Argus.Analysis.Package
+  alias Argus.Analysis.Selection
   alias Argus.Analysis.Sets
   alias Argus.Findings
   alias Argus.Findings.Degradation
@@ -97,11 +98,23 @@ defmodule Argus.Run do
     check_options!(opts)
     Argus.Priors.check!(opts)
     {selection, opts} = Keyword.pop(opts, :analyses, :all)
-    # A package named once is its analyses, each with its options' rows.
-    {own, selection} = selection |> Argus.Package.expand() |> Package.split()
 
+    # The selection as a configuration reads one: sets and names, and a
+    # package as the analyses it runs by default, each with its
+    # options' rows (`Argus.Analysis.Selection`).
+    case Selection.resolve(selection) do
+      {:ok, %Selection{analyses: names, packaged: packaged}} ->
+        {own, builtin} = Enum.split_with(names, &is_map_key(packaged, &1))
+        run_selected(modules, builtin, Enum.map(own, &Map.fetch!(packaged, &1)), opts)
+
+      {:error, fault} ->
+        Selection.error(fault)
+    end
+  end
+
+  defp run_selected(modules, builtin, own, opts) do
     with_store(opts, fn store, opts ->
-      with {:ok, requests} <- Sets.resolve(selection),
+      with {:ok, requests} <- Sets.resolve(builtin),
            {:ok, packages} <- Package.load_all(own, store: store),
            :ok <- ensure_engine() do
         # Each analysis by its name, what the graph knows it by, and

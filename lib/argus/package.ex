@@ -25,7 +25,7 @@ defmodule Argus.Package do
       # mix.exs
       argus: [analyses: [:default, {MyPkg, unsupported_types: [:c128]}]]
 
-      Argus.run_analyses(modules, analyses: [MyPkg])
+      Argus.run_analyses(modules, analyses: [:default, {MyPkg, unsupported_types: [:c128]}])
 
   and is there what `expand/1` makes of it: each module `c:analyses/1`
   answers, with the rows `c:inputs/1` answers (each relation's replacing
@@ -50,8 +50,9 @@ defmodule Argus.Package do
 
   A plain `mix argus` and the `:argus` compiler then run `shapes` and
   `types`. `backend` is run by its name (`mix argus backend`, or beside
-  the package where the analyses are named: `analyses: [:default,
-  MyPkg, :backend]`) and by `mix argus --all`; `mix argus --list` shows
+  the package where the analyses are named, in a configuration or in
+  `Argus.run_analyses/2`: `analyses: [:default, MyPkg, :backend]`) and
+  by `mix argus --all`; `mix argus --list` shows
   all three and marks the two; `severity:` and `ignore:` take all
   three names. Without `c:default/1` every analysis runs.
 

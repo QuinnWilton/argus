@@ -120,6 +120,7 @@ defmodule Argus.Config do
   """
 
   alias Argus.Analysis.Package
+  alias Argus.Analysis.Selection
   alias Argus.ConfigError
 
   @enforce_keys [
@@ -220,14 +221,13 @@ defmodule Argus.Config do
     # name each reports under: names `severity:` and `ignore:` take too.
     # A package's are all it offers, whichever of them it runs when none
     # is named (`Argus.Package`).
-    {analyses, offered} =
-      expand!(ctx, Keyword.get(raw, :analyses, Argus.Graph.default_analyses()))
+    %Selection{analyses: analyses, packaged: packaged} =
+      select!(ctx, Keyword.get(raw, :analyses, Argus.Graph.default_analyses()), %{})
 
-    packaged = packaged!(ctx, analyses, offered)
     own = Map.keys(packaged)
 
     %__MODULE__{
-      analyses: analyses!(ctx, analyses, packaged),
+      analyses: analyses,
       packaged: packaged,
       severity: severity!(ctx, Keyword.get(raw, :severity, []), own),
       ignore_modules: ignore_modules!(ctx, Keyword.get(ignore, :modules, [])),
@@ -354,7 +354,7 @@ defmodule Argus.Config do
   @spec analyses([atom()], origin(), %{optional(atom()) => Argus.Analysis.Package.spec()}) ::
           [atom()]
   def analyses(names, origin \\ :cli, packaged \\ %{}),
-    do: analyses!(ConfigError.context(origin), names, packaged)
+    do: select!(ConfigError.context(origin), names, packaged).analyses
 
   defp keyword!(ctx, key, value, expected) do
     if Keyword.keyword?(value),
@@ -440,99 +440,21 @@ defmodule Argus.Config do
     )
   end
 
-  # A package named once (`Argus.Package`: its module, alone or with its
-  # user's options) is, where it stands, the analyses it runs when none
-  # is named, each with the rows the options give; beside the entries,
-  # every analysis the packages offer. Options the package refuses are
-  # an error at the entry.
-  defp expand!(ctx, entries) when is_list(entries) do
-    Enum.flat_map_reduce(entries, [], fn entry, offered ->
-      if Argus.Package.package?(entry) do
-        try do
-          {Argus.Package.default(entry), offered ++ Argus.Package.analyses(entry)}
-        rescue
-          error in ArgumentError -> fail(ctx, [:analyses], entry, Exception.message(error))
-        end
-      else
-        {[entry], offered}
-      end
-    end)
-  end
+  # What `analyses:` names (`Argus.Analysis.Selection`, the expansion
+  # `Argus.run_analyses/2` shares): the names to run, and the analyses
+  # of a package's own known by name. An entry a package or an analysis
+  # module refuses is an error at the entry.
+  defp select!(ctx, entries, packaged) when is_list(entries) do
+    Enum.each(entries, &spec_options!(ctx, &1))
 
-  defp expand!(_ctx, other), do: {other, []}
+    case Selection.resolve(entries, packaged) do
+      {:ok, selection} ->
+        selection
 
-  # The analyses of a package's own among `analyses:`, by name: each a
-  # module that implements `Argus.Analysis` with `rules/0`, alone or
-  # with `inputs:` (`Argus.Analysis.Package`), and those the packages
-  # named there offer.
-  defp packaged!(ctx, entries, offered) when is_list(entries) do
-    for entry <- entries ++ offered, Package.package?(entry), reduce: %{} do
-      packaged ->
-        name = package_name!(ctx, entry)
-        module = Package.module(entry)
+      {:error, {:refused, entry, message}} ->
+        fail(ctx, [:analyses], entry, message)
 
-        case packaged do
-          %{^name => other} when other != entry ->
-            fail(
-              ctx,
-              [:analyses],
-              entry,
-              "#{show(ctx, module)} and #{show(ctx, Package.module(other))} both report as " <>
-                "#{show(ctx, name)} (or one is named twice): each analysis has a name of its own"
-            )
-
-          _ ->
-            Map.put(packaged, name, entry)
-        end
-    end
-    |> same_rows!(ctx)
-  end
-
-  defp packaged!(_ctx, _other, _offered), do: %{}
-
-  # Analyses over one program are given the same rows
-  # (`Argus.Analysis.Package.same_rows!/1`).
-  defp same_rows!(packaged, ctx) do
-    :ok = Package.same_rows!(Map.values(packaged))
-    packaged
-  rescue
-    error in ArgumentError ->
-      fail(ctx, [:analyses], Map.values(packaged), Exception.message(error))
-  end
-
-  defp package_name!(ctx, entry) do
-    with {_module, opts} <- entry,
-         false <- Keyword.keyword?(opts) and Keyword.keys(opts) -- [:inputs] == [] do
-      fail(
-        ctx,
-        [:analyses],
-        entry,
-        "an analysis module takes `inputs:` (rows by relation) and nothing else, " <>
-          "got: #{show(ctx, entry)}"
-      )
-    end
-
-    Package.name!(Package.module(entry))
-  rescue
-    error in ArgumentError -> fail(ctx, [:analyses], entry, Exception.message(error))
-  end
-
-  defp analyses!(ctx, names, packaged) when is_list(names) do
-    known = Argus.Analysis.builtin_analyses() ++ Map.keys(packaged)
-
-    # A package's analysis is selected by the name it reports under.
-    names =
-      Enum.map(names, fn entry ->
-        if Package.package?(entry), do: Package.name!(Package.module(entry)), else: entry
-      end)
-
-    case Enum.find(names, &(not (is_atom(&1) and resolvable?(&1, known)))) do
-      nil ->
-        names |> Enum.flat_map(&resolve/1) |> Enum.uniq()
-
-      unknown ->
-        unknowns = Enum.reject(names, &(is_atom(&1) and resolvable?(&1, known)))
-
+      {:error, {:unknown, [unknown | _] = unknowns, known}} ->
         unknown_name!(
           ctx,
           [:analyses],
@@ -544,9 +466,25 @@ defmodule Argus.Config do
     end
   end
 
-  defp analyses!(ctx, other, _packaged),
+  defp select!(ctx, other, _packaged),
     do:
       fail(ctx, [:analyses], other, "analyses must be a list of atoms, got: #{show(ctx, other)}")
+
+  # An analysis module of a package's own takes rows and nothing else.
+  defp spec_options!(ctx, {module, opts} = entry) when is_atom(module) do
+    if Package.package?(module) and
+         not (Keyword.keyword?(opts) and Keyword.keys(opts) -- [:inputs] == []) do
+      fail(
+        ctx,
+        [:analyses],
+        entry,
+        "an analysis module takes `inputs:` (rows by relation) and nothing else, " <>
+          "got: #{show(ctx, entry)}"
+      )
+    end
+  end
+
+  defp spec_options!(_ctx, _entry), do: :ok
 
   # Every name a user may write where an analysis goes: a concern or a
   # set.

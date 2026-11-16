@@ -5,6 +5,7 @@ defmodule Argus.Analysis.SetsTest do
   alias Argus.Analysis.Sets
 
   doctest Argus.Analysis.Sets
+  doctest Argus.Analysis.Selection
 
   test "a set resolves to its analyses' modules, in the set's order" do
     {:ok, names} = Sets.set(:default)

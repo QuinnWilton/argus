@@ -727,6 +727,29 @@ defmodule Argus.Analysis.PackageTest do
       assert [_ | _] = found.findings
     end
 
+    test "run_analyses/2 takes the list a configuration takes", %{tmp_dir: dir} do
+      store = Path.join(dir, "store")
+      ran = fn {:ok, found} -> Enum.map(found.ran, & &1.analysis) end
+      run = fn analyses -> Argus.run_analyses(@modules, analyses: analyses, store: store) end
+      package = {Package.Optional, wide_from: 2}
+
+      # A set beside a package, and an analysis the package offers, by
+      # its name: what `analyses:` in a `mix.exs` says.
+      selection = [:effects, package, :nullary_shapes, :structure]
+      config = Argus.Config.load(analyses: selection)
+      assert config.analyses == [:effects, :wide_shapes, :nullary_shapes, :structure]
+      assert Enum.sort(ran.(run.(selection))) == Enum.sort(config.analyses)
+
+      # A name of the package's is known only beside the package.
+      assert run.([:nullary_shapes]) == {:error, {:unknown_analysis, :nullary_shapes}}
+      assert run.([:effects, :nope]) == {:error, {:unknown_analysis, :nope}}
+      assert run.(:nope) == {:error, {:invalid_analyses, :nope}}
+
+      # A set alone, as before, and in a list.
+      assert ran.(run.(:effects)) == [:effects]
+      assert ran.(run.([:effects, :effects])) == [:effects]
+    end
+
     test "a default that names an analysis the package does not offer is refused" do
       defmodule Stray do
         @behaviour Argus.Package

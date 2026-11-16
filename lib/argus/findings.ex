@@ -251,18 +251,24 @@ defmodule Argus.Findings do
 
   ## Options
 
-  - `:analyses` — a named set or a list of analysis names (default
-    `:all`). The sets are `Argus.Analysis.sets/0`'s: `:all` (every
+  - `:analyses` — a named set, or a list as a project's `analyses:`
+    takes one (default `:all`; `Argus.Analysis.Selection` expands
+    both). The sets are `Argus.Analysis.sets/0`'s: `:all` (every
     built-in analysis except `:coverage`, which measures the extractor
     pipeline rather than the analyzed code), `:default` (what the
-    frontends run unconfigured), `:security`, `:effects` and `:otp`. A
-    name is a concern (`:startup`, `:mailbox`, ...); an unknown name is
-    `{:error, {:unknown_analysis, name}}`, anything else
-    `{:error, {:invalid_analyses, value}}`. In a list, an analysis of a
-    package's own stands as its module, alone or with rows for its
-    inputs (`{MyApp.Analyses.Slow, inputs: %{threshold: [[500]]}}`:
-    `Argus.Analysis.Package`); its extractors run, and its findings
-    come back with the built-ins', under its name.
+    frontends run unconfigured), `:security`, `:effects` and `:otp`. In
+    a list, an entry is a concern's name (`:startup`, `:mailbox`, ...),
+    a set's name, which stands for its members (`[:default, :ets]`), an
+    analysis of a package's own as its module, alone or with rows for
+    its inputs (`{MyApp.Analyses.Slow, inputs: %{threshold: [[500]]}}`:
+    `Argus.Analysis.Package`), a package, alone or with its options
+    (`{MyPkg, unsupported_types: [:c128]}`: `Argus.Package`), which
+    stands for the analyses it runs by default, or the name of an
+    analysis a package in the list offers. A package's extractors run,
+    and its findings come back with the built-ins', under its
+    analyses' names. An entry that names nothing is
+    `{:error, {:unknown_analysis, entry}}`, a selection that is neither
+    a set nor a list `{:error, {:invalid_analyses, value}}`.
   - `:store` — the blob store the facts and solves are kept in (a
     `Roux.Blob`, or its root; default `Argus.Graph.store/0`): a run
     extracts only what no earlier run kept for the same code, and
