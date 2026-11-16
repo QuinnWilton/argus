@@ -67,7 +67,10 @@ defmodule Argus.FlowLog.Hosted do
         Process.get(key) ||
           {:start, Path.join(dir, "gated_#{System.unique_integer([:positive])}")}
 
-      {solved, session} = gated_solve(session, gated, facts, files, opts, deadline)
+      # The engine is held under the key from the moment it starts
+      # (`held/2`), so one that a later step of the solve raises over
+      # is stopped below all the same.
+      {solved, session} = gated_solve(session, gated, facts, files, opts, deadline, key)
       Process.put(key, session)
       solved
     end
@@ -85,7 +88,7 @@ defmodule Argus.FlowLog.Hosted do
   # The first gated solve: the gated program's engine, given every
   # input, the first solve's from where they are (the directory may be
   # a caller's) and the gates' from files of this solve's own.
-  defp gated_solve({:start, dir}, gated, facts, files, opts, deadline) do
+  defp gated_solve({:start, dir}, gated, facts, files, opts, deadline, key) do
     path = Path.join(dir, "program.dl")
     out = Path.join(dir, "out")
     File.mkdir_p!(out)
@@ -98,7 +101,9 @@ defmodule Argus.FlowLog.Hosted do
          {:ok, given} <- facts_inputs(facts, built.manifest, files),
          workers = FlowLog.workers(Keyword.get(opts, :workers, :auto), bytes(given)),
          {:ok, engine} <- FlowLog.start_engine(built, Keyword.put(opts, :workers, workers)) do
-      session = %{engine: engine, dir: dir, out: out, manifest: built.manifest, round: 0}
+      session =
+        held(key, %{engine: engine, dir: dir, out: out, manifest: built.manifest, round: 0})
+
       commit(session, gated, Map.merge(given, gate_files(session, files)), %{}, deadline)
     else
       {:error, _reason} = error -> {error, :failed}
@@ -107,14 +112,22 @@ defmodule Argus.FlowLog.Hosted do
 
   # A later one: the gates' files that moved, and of the outputs those
   # the engine wrote again.
-  defp gated_solve(%{} = session, gated, _facts, files, _opts, deadline) do
+  defp gated_solve(%{} = session, gated, _facts, files, _opts, deadline, _key) do
     session = %{session | round: session.round + 1}
     commit(session, gated, gate_files(session, files), session.read, deadline)
   end
 
   # An engine that failed a commit answers nothing again.
-  defp gated_solve(:failed, _gated, _facts, _files, _opts, _deadline),
+  defp gated_solve(:failed, _gated, _facts, _files, _opts, _deadline, _key),
     do: {{:error, :flowlog_engine_down}, :failed}
+
+  # A session whose engine has started, where `confirmed/6` finds it to
+  # stop: writing a gate's file or reading an output back may raise
+  # before the solve that started the engine answers.
+  defp held(key, session) do
+    Process.put(key, session)
+    session
+  end
 
   defp commit(session, gated, inputs, read, deadline) do
     with {:ok, timeout} <- remaining(deadline),
