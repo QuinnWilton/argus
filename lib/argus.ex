@@ -44,6 +44,41 @@ defmodule Argus do
   defdelegate analyze(modules, analysis, opts \\ []), to: Argus.Analysis, as: :run
 
   @doc """
+  Places findings in the modules' source: the file, the line and the
+  line a span ends on, for each finding and each of its related frames
+  (`Argus.Located`).
+
+  For findings a caller built from rows it solved itself: the rows of
+  `analyze/3` for a rule module, made findings by
+  `Argus.Findings.build/2` with the caller's analysis module. Findings
+  name instructions, functions and modules and never lines, and a rule
+  reads no line (`line_info` is handed to no solve); this is the step
+  that finds them, from each module's line table. Over the store the
+  solve used (`store:`, as `analyze/3` takes it) no module is extracted
+  again.
+
+      {:ok, rows} = Argus.analyze(modules, {:rules, MyApp.Rules.Wide})
+      findings = Argus.Findings.build(MyApp.Analyses.Wide, rows)
+      {:ok, located} = Argus.locate(modules, findings)
+
+      for placed <- located do
+        finding = placed |> Argus.Located.refine() |> Argus.Located.to_finding()
+        {finding.file, finding.line, finding.title}
+      end
+
+  `Argus.Located.refine/1` is the last step every report of argus's
+  takes (the token a finding names in its line, the end of a block);
+  `Argus.Located.to_finding/1` writes the place into the finding and
+  its frames, as `run_analyses/2` returns them. A finding anchored
+  outside `modules` has no file.
+
+  Takes `:store` and `:manifest` (`Argus.Run`).
+  """
+  @spec locate([atom() | String.t()], [Argus.Findings.finding()], keyword()) ::
+          {:ok, [Argus.Located.t()]} | {:error, term()}
+  defdelegate locate(modules, findings, opts \\ []), to: Argus.Run
+
+  @doc """
   Runs analyses and returns structured findings.
 
   Extracts facts from the given modules (atoms or `.beam` paths) once,

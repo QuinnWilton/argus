@@ -113,6 +113,18 @@ defmodule Argus.Graph.Locate do
     end
   end
 
+  @doc """
+  `findings` placed in `program`'s source, as `located` places an
+  analysis's: for findings built outside the graph, from rows a caller
+  solved itself (`Argus.locate/3`). A finding anchored in no module of
+  the program is placed nowhere (`Argus.Located.nowhere/0`).
+  """
+  @spec place_all(Roux.Database.t(), term(), [Argus.Findings.finding()]) :: [Located.t()]
+  def place_all(db, program, findings) when is_list(findings) do
+    modules = Runtime.query(db, :program_modules, program)
+    Enum.map(findings, &locate(db, modules, &1))
+  end
+
   defp locate(db, modules, finding) do
     %{file: file, line: line, end_line: end_line} = place(db, modules, finding)
 

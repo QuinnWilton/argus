@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`Argus.locate/3` places findings built from rows.** A caller that
+  solves a rule module with `Argus.analyze/3` and builds its findings with
+  `Argus.Findings.build/2` had no way to place them: the graph's own
+  placing took argus's analyses only, so a package extracted a facts
+  directory a second time to read `line_info` and placed each finding by
+  hand. `Argus.locate(modules, findings, opts)` answers each finding as an
+  `Argus.Located` (file, line, the line a span ends on, and the same for
+  each related frame), from the modules' line tables in the store the
+  solve used.
+
 - **An analysis outside argus names its program as a rule module.** The
   `Argus.Analysis` behaviour required `rules_file/0`, a file of argus's own
   tree, of every analysis, so a package's analysis module (the one

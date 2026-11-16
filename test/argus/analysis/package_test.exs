@@ -199,6 +199,40 @@ defmodule Argus.Analysis.PackageTest do
              for([func, _arity] <- wide(2, []), do: {:wide, "wide_function", func})
   end
 
+  test "findings built from the rows are placed, with no facts directory", %{tmp_dir: dir} do
+    store = Path.join(dir, "store")
+    assert {:ok, rows} = analyze(%{at_least: [[2]], skipped: []}, store: store)
+
+    outside = %{"wide_function" => [["Elsewhere.Module:run/3", "3"]]}
+
+    findings =
+      Argus.Findings.build(__MODULE__.Analysis, rows) ++
+        Argus.Findings.build(__MODULE__.Analysis, outside)
+
+    assert {:ok, located} = Argus.locate(@modules, findings, store: store)
+    assert Enum.map(located, & &1.finding) == findings
+
+    # Where each function starts, as the facts' own lines say.
+    {:ok, facts} = Argus.Pipeline.extract(@modules, extractors: [])
+    lines = Argus.Lines.from_facts(facts)
+
+    {[elsewhere], placed} = Enum.split_with(located, &(&1.file == nil))
+    assert elsewhere.finding.mfa == {Elsewhere.Module, :run, 3}
+    assert elsewhere.line == nil
+    assert [_ | _] = placed
+
+    for %Argus.Located{finding: %{mfa: {module, _name, _arity} = mfa}} = place <- placed do
+      assert place.file == List.to_string(module.module_info(:compile)[:source])
+      assert place.line == Argus.Lines.resolve(lines, mfa)
+      assert place.line > 1
+    end
+
+    # As `run_analyses/2` returns a finding: its place written into it.
+    finding = placed |> hd() |> Argus.Located.refine() |> Argus.Located.to_finding()
+    assert finding.file == hd(placed).file
+    assert is_integer(finding.line)
+  end
+
   test "what is not handed is missing by name, never empty" do
     assert {:error, %Argus.MissingRelationError{relation: "width_of", reason: :unwritten}} =
              Argus.analyze(@modules, @rules, inputs: %{at_least: [[2]], skipped: []})

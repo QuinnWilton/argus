@@ -12,6 +12,11 @@ defmodule Argus.Run do
   `ARGUS_NO_CACHE` the store is a temporary one, removed when the call
   returns.
 
+  `locate/3` places findings a caller built itself, from the rows of
+  `analyze/3` (`Argus.Findings.build/3`): the same modules over the
+  same store are extracted by no one, and only their line tables are
+  read.
+
   Each finding and related frame says where it is (`file`, `line`,
   `end_line`: `Argus.Located`), refined by its source as every
   frontend's report is (`Argus.Located.refine/1`): the line a fragment
@@ -92,6 +97,20 @@ defmodule Argus.Run do
         Graph.Findings.results(db, @program, analysis)
       end)
     end
+  end
+
+  @doc """
+  `Argus.locate/3` over the graph: each finding placed by the modules'
+  line tables.
+  """
+  @spec locate([atom() | String.t()], [Findings.finding()], keyword()) ::
+          {:ok, [Located.t()]} | {:error, term()}
+  def locate(modules, findings, opts) when is_list(findings) do
+    check_options!(opts)
+
+    in_session(modules, [], [], opts, fn db ->
+      {:ok, Graph.Locate.place_all(db, @program, findings)}
+    end)
   end
 
   # The extractors of a caller's own (`extractors:`): modules that
