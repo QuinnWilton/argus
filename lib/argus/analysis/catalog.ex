@@ -106,6 +106,13 @@ defmodule Argus.Analysis.Catalog do
   rows that are no rows of an input of the program raise
   `ArgumentError`.
 
+  The store remembers where it wrote the program, under what the
+  program is written from (`Argus.FlowLog.identity/2`, and the rows), so
+  a module that has not moved, with the same rows, is found again and
+  neither linked nor lowered. Each call says which it did:
+  `[:argus, :program, :written]` (`:telemetry`), with the `duration`
+  (native units) and `%{module:, lowered?:, store:}`.
+
   `store:` is the blob store the program is written under (a
   `Roux.Blob`, or the root of one): the store of the run that solves
   it, so that a run over a store of its own writes nothing in another.
@@ -117,7 +124,7 @@ defmodule Argus.Analysis.Catalog do
 
   def written({:rules, module}, inputs, opts) when is_atom(module) do
     if Code.ensure_loaded?(module) and function_exported?(module, :__herbrand__, 1) do
-      write(module, inputs, rules_dir(Keyword.get(opts, :store)))
+      write(module, inputs, store(Keyword.get(opts, :store)))
     else
       {:error, {:rules_not_written, module, :not_a_rule_module}}
     end
@@ -147,11 +154,62 @@ defmodule Argus.Analysis.Catalog do
     end
   end
 
+  # The module's program under `store`: found where a run before wrote
+  # it, when nothing it is written from has moved, else written.
+  #
+  # What it is written from is the rule modules it reaches, the code
+  # that links and lowers them, and the rows given it
+  # (`Argus.FlowLog.identity/2`). The store remembers the directory
+  # under that, so a warm run links and lowers nothing: thirteen
+  # analyses over one program cost one lookup each, where each cost a
+  # link and a lowering of the whole program. A directory since
+  # collected is written again.
+  defp write(module, inputs, %Roux.Blob{} = store) do
+    start = System.monotonic_time()
+    name = (module |> Module.split() |> List.last() |> Macro.underscore()) <> ".dl"
+    base = rules_dir(store)
+    key = written_key(module, inputs, store)
+
+    {result, lowered?} =
+      case kept(store, key, base, name) do
+        {:ok, path} -> {{:ok, {:custom, path}}, false}
+        :miss -> {lower(module, inputs, base, name, store, key), true}
+      end
+
+    :telemetry.execute(
+      [:argus, :program, :written],
+      %{duration: System.monotonic_time() - start},
+      %{module: module, lowered?: lowered?, store: store.root}
+    )
+
+    result
+  end
+
+  defp written_key(module, inputs, store) do
+    case Argus.FlowLog.identity(module, store: store) do
+      {:ok, identity} -> {:ok, {__MODULE__, :written, module, identity, inputs}}
+      :error -> :error
+    end
+  end
+
+  defp kept(store, {:ok, key}, base, name) do
+    with {:ok, digest} when is_binary(digest) <- Roux.Blob.recall(store, key),
+         dir = Path.join(base, digest),
+         true <- File.regular?(Path.join(dir, name)) do
+      # Used: `argus gc` collects the programs no run has used for a week.
+      _ = File.touch(dir)
+      {:ok, Path.join(dir, name)}
+    else
+      _miss_or_collected -> :miss
+    end
+  end
+
+  defp kept(_store, :error, _base, _name), do: :miss
+
   # Written aside and moved to the directory its content names, so two
   # runs that write one module agree, and a program once there is never
   # written again.
-  defp write(module, inputs, base) do
-    name = (module |> Module.split() |> List.last() |> Macro.underscore()) <> ".dl"
+  defp lower(module, inputs, base, name, store, key) do
     aside = Path.join(base, ".#{:os.getpid()}-#{System.unique_integer([:positive])}")
 
     try do
@@ -168,8 +226,12 @@ defmodule Argus.Analysis.Catalog do
             {:error, :enoent} -> [File.read!(path)]
           end
 
-        digest = :sha256 |> :crypto.hash(Enum.map(parts, &[<<byte_size(&1)::64>>, &1]))
-        dir = Path.join(base, Base.encode16(digest, case: :lower))
+        digest =
+          :sha256
+          |> :crypto.hash(Enum.map(parts, &[<<byte_size(&1)::64>>, &1]))
+          |> Base.encode16(case: :lower)
+
+        dir = Path.join(base, digest)
 
         # Another run's rename may win: the directory is the same. So is
         # it for another module whose program is the same text, and that
@@ -179,6 +241,7 @@ defmodule Argus.Analysis.Catalog do
           beside!(aside, dir)
         end
 
+        with {:ok, key} <- key, do: Roux.Blob.remember(store, key, digest)
         {:ok, {:custom, Path.join(dir, name)}}
       else
         {:error, reason} -> {:error, {:rules_not_written, module, reason}}
@@ -188,12 +251,14 @@ defmodule Argus.Analysis.Catalog do
     end
   end
 
-  # Where a store keeps the rule modules written under it. A root is
-  # opened as a store first, so that it is made, and judged, as one
-  # (`Argus.Dirs.open_store/0` does the same for the default).
-  defp rules_dir(nil), do: rules_dir(Argus.Dirs.open_store())
+  # The store a program is written under. A root is opened as a store
+  # first, so that it is made, and judged, as one, and so is the
+  # default.
+  defp store(nil), do: Argus.Dirs.open_store()
+  defp store(%Roux.Blob{} = store), do: store
+  defp store(root) when is_binary(root), do: Roux.Blob.open!(root)
+
   defp rules_dir(%Roux.Blob{root: root}), do: Path.join([root, "dl", "rules"])
-  defp rules_dir(root) when is_binary(root), do: rules_dir(Roux.Blob.open!(root))
 
   # Each file of `aside` moved into `dir` under its own name, the
   # program's sidecar before the program, so a reader that finds the

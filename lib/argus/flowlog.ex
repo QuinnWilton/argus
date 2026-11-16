@@ -672,6 +672,26 @@ defmodule Argus.FlowLog do
   end
 
   @doc """
+  What the program `write/3` writes from a rule module depends on,
+  besides the rows given it: the digest of every rule module it reaches
+  through its includes (`Herbrand.Link.digests/1`), and of the code
+  that links and lowers it (Herbrand's, and `Argus.FlowLog.Hosted`'s),
+  kept with `:store` (a `Roux.Blob`) as a query's code version is. Two
+  calls that answer the same would write the same text for the same
+  rows, so a caller that kept the first need not lower again.
+
+  `:error` when it cannot be told without linking: a module that
+  reaches one that is no rule module, or code with no object file to
+  read (a rule module compiled in memory still has its digest).
+  """
+  @spec identity(module(), keyword()) :: {:ok, term()} | :error
+  def identity(module, opts \\ []) when is_atom(module) do
+    # Named at run time, as in `solve/3`.
+    hosted = Module.concat(__MODULE__, "Hosted")
+    hosted.identity(module, opts)
+  end
+
+  @doc """
   Starts `built`'s engine (`engine/2`), linked to the caller, as `run/3`
   starts it: with `:workers` threads (default `default_workers/0`),
   logging to the toolchain's log for the program, and profiled into the

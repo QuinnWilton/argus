@@ -147,8 +147,10 @@ defmodule Argus.Analysis.PackageTest do
   use ExUnit.Case, async: true
 
   alias Argus.Analysis
+  alias Argus.Analysis.Catalog
   alias Argus.Extractor.Declarations
   alias Argus.Test.Fixtures.PidFlow
+  alias Argus.Test.Package
 
   @moduletag :flowlog
   @moduletag :tmp_dir
@@ -369,6 +371,143 @@ defmodule Argus.Analysis.PackageTest do
       assert_raise Argus.ConfigError, ~r/severity names unknown analysis/, fn ->
         Argus.Config.load(analyses: [:structure], severity: [wide: :error])
       end
+    end
+  end
+
+  describe "the program of several analyses" do
+    @doc false
+    def written(_event, _measurements, metadata, {pid, root}) do
+      if Path.expand(metadata.store) == root, do: send(pid, {:written, metadata})
+      :ok
+    end
+
+    # The programs written under `store` while `fun` runs, each as
+    # `{rule module, lowered?}`: every write says which it did
+    # (`Argus.Analysis.Catalog.written/3`).
+    defp writes(store, fun) do
+      id = {__MODULE__, make_ref()}
+      target = {self(), Path.expand(store)}
+      :ok = :telemetry.attach(id, [:argus, :program, :written], &__MODULE__.written/4, target)
+
+      try do
+        {fun.(), drain([])}
+      after
+        :telemetry.detach(id)
+      end
+    end
+
+    defp drain(seen) do
+      receive do
+        {:written, %{module: module, lowered?: lowered?}} -> drain([{module, lowered?} | seen])
+      after
+        0 -> Enum.reverse(seen)
+      end
+    end
+
+    test "is written once for them all, and by no warm run", %{tmp_dir: dir} do
+      store = Path.join(dir, "store")
+      analyses = [Package.Shapes, :structure, Package.Arities]
+      run = fn -> Argus.run_analyses(@modules, analyses: analyses, store: store) end
+
+      # Cold: one link and one lowering for the two analyses.
+      assert {{:ok, cold}, [{Package.Rules, true}]} = writes(store, run)
+      assert cold.degraded == []
+
+      assert Enum.sort(for entry <- cold.ran, do: entry.analysis) == [
+               :arities,
+               :shapes,
+               :structure
+             ]
+
+      # What an analysis cost says what its program cost: the first
+      # that names the program, and no other.
+      by_name = Map.new(cold.ran, &{&1.analysis, &1})
+      assert by_name.shapes.load_ms <= by_name.shapes.duration_ms
+      assert by_name.arities.load_ms == 0
+      assert by_name.structure.load_ms == 0
+
+      # Warm: found where it was written, and lowered by no one.
+      assert {{:ok, warm}, [{Package.Rules, false}]} = writes(store, run)
+      assert warm.findings == cold.findings
+
+      # Other rows are another program, written once and then found.
+      other = [{Package.Shapes, inputs: %{at_least: [[2]]}}]
+      rerun = fn -> Argus.run_analyses(@modules, analyses: other, store: store) end
+      assert {{:ok, _}, [{Package.Rules, true}]} = writes(store, rerun)
+      assert {{:ok, _}, [{Package.Rules, false}]} = writes(store, rerun)
+    end
+
+    test "is loaded once by the analyses that share it", %{tmp_dir: dir} do
+      store = Path.join(dir, "store")
+      specs = [Package.Shapes, Package.Arities, {Package.Shapes, inputs: %{at_least: [[2]]}}]
+
+      {loaded, written} =
+        writes(store, fn -> Analysis.Package.load_each(specs, store: store) end)
+
+      assert [{:ok, shapes}, {:ok, arities}, {:ok, other}] = loaded
+      assert shapes.program == arities.program
+      assert other.program != shapes.program
+      assert arities.load_us == 0
+      assert written == [{Package.Rules, true}, {Package.Rules, true}]
+    end
+
+    test "is written again once the store has collected it", %{tmp_dir: dir} do
+      store = Path.join(dir, "store")
+      write = fn -> Catalog.written({:rules, Package.Rules}, nil, store: store) end
+
+      assert {{:ok, {:custom, path}}, [{Package.Rules, true}]} = writes(store, write)
+      assert {{:ok, {:custom, ^path}}, [{Package.Rules, false}]} = writes(store, write)
+
+      File.rm_rf!(Path.dirname(path))
+      assert {{:ok, {:custom, ^path}}, [{Package.Rules, true}]} = writes(store, write)
+      assert File.regular?(path)
+    end
+
+    # A rule module of this test's own, compiled with `arity` in its
+    # one rule: the same name, and another digest for another arity.
+    defp compile_moving(arity) do
+      module = Argus.Analysis.PackageTest.Moving
+      :code.purge(module)
+      :code.delete(module)
+
+      Code.compile_string("""
+      defmodule Argus.Analysis.PackageTest.Moving do
+        use Herbrand.Rules
+
+        include Argus.Rules.Clientlib.Imports
+
+        relation moving(func: func_id)
+        output moving
+
+        rule moving(f) do
+          function_def(func: f, arity: #{arity})
+        end
+      end
+      """)
+
+      module
+    end
+
+    test "is written again when the rule module is edited, and found when it is not", %{
+      tmp_dir: dir
+    } do
+      store = Path.join(dir, "store")
+      module = compile_moving(0)
+      write = fn -> Catalog.written({:rules, module}, nil, store: store) end
+
+      assert {{:ok, {:custom, first}}, [{^module, true}]} = writes(store, write)
+
+      # Compiled again as it was: the same module to the store.
+      ^module = compile_moving(0)
+      assert {{:ok, {:custom, ^first}}, [{^module, false}]} = writes(store, write)
+
+      # Edited: another program, lowered; and the first again, found.
+      ^module = compile_moving(1)
+      assert {{:ok, {:custom, second}}, [{^module, true}]} = writes(store, write)
+      assert second != first
+
+      ^module = compile_moving(0)
+      assert {{:ok, {:custom, ^first}}, [{^module, false}]} = writes(store, write)
     end
   end
 

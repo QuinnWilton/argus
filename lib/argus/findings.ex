@@ -191,10 +191,17 @@ defmodule Argus.Findings do
           optional(:end_line) => pos_integer() | nil
         }
 
-  @typedoc "Per-analysis run record for analyses that completed."
+  @typedoc """
+  Per-analysis run record for analyses that completed. `duration_ms`
+  is what the analysis cost the run after extraction, and `load_ms` the
+  part of it spent writing its program: none for one of argus's own,
+  whose programs a build wrote, and for a package's analysis whose
+  program another analysis of the run wrote first, or a run before.
+  """
   @type ran_entry :: %{
           analysis: atom(),
           duration_ms: non_neg_integer(),
+          load_ms: non_neg_integer(),
           finding_count: non_neg_integer()
         }
 

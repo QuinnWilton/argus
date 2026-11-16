@@ -76,3 +76,40 @@ defmodule Argus.Test.Package.Shapes do
   @impl true
   def kind(:shape, [_func, kind, _arity]), do: kind
 end
+
+defmodule Argus.Test.Package.Arities do
+  @moduledoc """
+  A second analysis of the suite's package over the same program, with
+  the same options: the two share one written program and one solve.
+  """
+
+  @behaviour Argus.Analysis
+
+  alias Argus.Findings
+  alias Argus.Test.Package.Shapes
+
+  @impl true
+  def name, do: :arities
+
+  @impl true
+  def description, do: "functions by their arity"
+
+  @impl true
+  defdelegate rules, to: Shapes
+
+  @impl true
+  defdelegate extractors, to: Shapes
+
+  @impl true
+  defdelegate inputs, to: Shapes
+
+  @impl true
+  defdelegate output_relations, to: Shapes
+
+  @impl true
+  def finding(:shape, [func, _kind, arity]) do
+    Findings.new(:info, "A function of #{arity}", "#{func} takes #{arity} arguments.",
+      at: Findings.at_func(func)
+    )
+  end
+end

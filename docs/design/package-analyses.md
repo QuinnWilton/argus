@@ -80,6 +80,15 @@ So a package's findings are line-free, kept and placed as argus's are,
 and a warm run of a project that names one validates and writes
 nothing.
 
+The program is the one thing made before the session opens, and
+linking and lowering a large one takes seconds. So it is written once
+for the analyses of a run that name the same rule module with the same
+rows, and the store remembers where, under the digests of the rule
+modules it reaches, of the code that lowers them, and the rows: a warm
+run looks it up and lowers nothing. `[:argus, :program, :written]`
+(`lowered?:`) says which happened, and `ran`'s `load_ms` is the time
+it took the analysis that paid for it.
+
 ### Where a run writes
 
 Everything a run keeps of a package's analysis is under the store the

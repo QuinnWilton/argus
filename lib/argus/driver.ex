@@ -176,10 +176,13 @@ defmodule Argus.Driver do
   # A kept session may hold the extension of a run before, which a
   # configuration that names no package's analysis any more clears.
   defp packaged(db, config) do
+    named = for name <- config.analyses, spec = config.packaged[name], do: {name, spec}
+    loaded = Package.load_each(Enum.map(named, &elem(&1, 1)), store: db.blob)
+
     {packages, unwritten} =
-      for name <- config.analyses, spec = config.packaged[name], reduce: {[], %{}} do
+      for {{name, _spec}, loaded} <- Enum.zip(named, loaded), reduce: {[], %{}} do
         {packages, unwritten} ->
-          case Package.load(spec, store: db.blob) do
+          case loaded do
             {:ok, package} -> {[package | packages], unwritten}
             {:error, reason} -> {packages, Map.put(unwritten, name, {:error, reason})}
           end

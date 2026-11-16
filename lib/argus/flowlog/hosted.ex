@@ -238,6 +238,41 @@ defmodule Argus.FlowLog.Hosted do
     end
   end
 
+  @doc "See `Argus.FlowLog.identity/2`."
+  @spec identity(module(), keyword()) :: {:ok, term()} | :error
+  def identity(entry, opts \\ []) when is_atom(entry) do
+    with {:ok, modules} <- Herbrand.Link.digests(entry),
+         {:ok, code} <- Roux.Code.digest(lowering(), Keyword.take(opts, [:store])) do
+      {:ok, {Enum.sort(modules), code}}
+    else
+      _unlinked_or_unversioned -> :error
+    end
+  end
+
+  # The code a written program is made by: this module, and every
+  # module of Herbrand's, which names its passes by more than its
+  # import tables show. Found once per VM among the modules of the
+  # applications that hold them.
+  defp lowering do
+    key = {__MODULE__, :lowering}
+
+    case :persistent_term.get(key, nil) do
+      nil ->
+        herbrand =
+          for app <- [:argus_beam, :herbrand],
+              module <- Application.spec(app, :modules) || [],
+              match?("Elixir.Herbrand." <> _, Atom.to_string(module)),
+              do: module
+
+        roots = Enum.sort([__MODULE__, Herbrand | herbrand])
+        :persistent_term.put(key, roots)
+        roots
+
+      roots ->
+        roots
+    end
+  end
+
   @doc """
   The relations of the program linked from a rule module that hold a
   value, each with the type of each of its columns that holds one

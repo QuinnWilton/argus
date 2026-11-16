@@ -5,6 +5,19 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A package's program is written once, and not at all when nothing
+  moved.** Each package analysis a run named linked, lowered and wrote
+  its program again, warm or cold, so thirteen analyses over one program
+  paid for thirteen. Analyses that name one rule module with the same
+  rows share one written program for the run
+  (`Argus.Analysis.Package.load_each/2`), and the store remembers where
+  a program was written under the digests of its rule modules, the code
+  that lowers them and its rows (`Argus.FlowLog.identity/2`), so a warm
+  run links and lowers nothing. Each write says which it did
+  (`[:argus, :program, :written]`, `lowered?:`), and an analysis's entry
+  in `Argus.Findings`' `ran` counts its program's time: `load_ms`, inside
+  `duration_ms`.
+
 - **A run that names its store keeps to it.** A rule module's program
   (`{:rules, module}`, or an analysis module's `rules/0`) was written
   under the default store whatever store the call named, and argus's own

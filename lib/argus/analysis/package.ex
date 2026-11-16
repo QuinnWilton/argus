@@ -31,20 +31,23 @@ defmodule Argus.Analysis.Package do
   alias Argus.Analysis.Catalog
 
   @enforce_keys [:module, :name, :program, :extractors]
-  defstruct [:module, :name, :program, :extractors]
+  defstruct [:module, :name, :program, :extractors, load_us: 0]
 
   @typedoc "An analysis module, or one with rows for its program's inputs."
   @type spec :: module() | {module(), [inputs: Analysis.inputs()]}
 
   @typedoc """
   A package's analysis ready to run: its module and name, its program
-  as written (`{:custom, path}`), and its package's own extractors.
+  as written (`{:custom, path}`), its package's own extractors, and the
+  microseconds its program took to write (`load_us`: none for an
+  analysis whose program another of the run's had written already).
   """
   @type t :: %__MODULE__{
           module: module(),
           name: atom(),
           program: {:custom, Path.t()},
-          extractors: [module()]
+          extractors: [module()],
+          load_us: non_neg_integer()
         }
 
   @typedoc "What the query graph knows a package's analysis by: its module and its program."
@@ -100,10 +103,62 @@ defmodule Argus.Analysis.Package do
   without one.
   """
   @spec load(spec(), store: Roux.Blob.t() | Path.t()) :: {:ok, t()} | {:error, term()}
-  def load(spec, run \\ [])
-  def load(module, run) when is_atom(module), do: load({module, []}, run)
+  def load(spec, run \\ []) when is_list(run) do
+    [loaded] = load_each([spec], run)
+    loaded
+  end
 
-  def load({module, opts}, run) when is_atom(module) and is_list(opts) and is_list(run) do
+  @doc """
+  `load/2` for each of `specs`, in their order, each with its own
+  answer: one whose program cannot be written does not cost the others
+  theirs.
+
+  A program is written once for the run: analyses that name one rule
+  module with the same rows share what the first wrote, as they share
+  its solve, and only the first's `load_us` counts it. (A warm run
+  writes none: `Argus.Analysis.Catalog.written/3`.)
+  """
+  @spec load_each([spec()], store: Roux.Blob.t() | Path.t()) :: [{:ok, t()} | {:error, term()}]
+  def load_each(specs, run \\ []) when is_list(specs) and is_list(run) do
+    {loaded, _written} =
+      Enum.map_reduce(specs, %{}, fn spec, written ->
+        {module, extractors, inputs} = checked(spec)
+        key = {module.rules(), inputs}
+
+        {program, load_us, written} =
+          case written do
+            %{^key => program} ->
+              {program, 0, written}
+
+            _ ->
+              {load_us, program} =
+                :timer.tc(fn -> Catalog.written({:rules, module.rules()}, inputs, run) end)
+
+              {program, load_us, Map.put(written, key, program)}
+          end
+
+        with {:ok, program} <- program do
+          {{:ok,
+            %__MODULE__{
+              module: module,
+              name: name!(module),
+              program: program,
+              extractors: extractors,
+              load_us: load_us
+            }}, written}
+        else
+          {:error, _} = error -> {error, written}
+        end
+      end)
+
+    loaded
+  end
+
+  # A spec as a module, its package's own extractors and its inputs,
+  # each checked.
+  defp checked(module) when is_atom(module), do: checked({module, []})
+
+  defp checked({module, opts}) when is_atom(module) and is_list(opts) do
     unless package?(module) do
       raise ArgumentError,
             "#{inspect(module)} is no analysis of a package's own: it implements " <>
@@ -111,28 +166,21 @@ defmodule Argus.Analysis.Package do
     end
 
     opts = Keyword.validate!(opts, [:inputs])
-    name = name!(module)
+    _name = name!(module)
     extractors = Enum.uniq(module.extractors()) -- Argus.Graph.Extraction.extractors()
     Argus.Run.check_extractors!(extractors)
     inputs = inputs(module, Keyword.get(opts, :inputs))
     if inputs, do: Argus.Run.check_inputs!(inputs, extractors)
-
-    with {:ok, program} <- Catalog.written({:rules, module.rules()}, inputs, run) do
-      {:ok, %__MODULE__{module: module, name: name, program: program, extractors: extractors}}
-    end
+    {module, extractors, inputs}
   end
 
   @doc "`load/2` for each of `specs`, or the first one's error."
   @spec load_all([spec()], store: Roux.Blob.t() | Path.t()) :: {:ok, [t()]} | {:error, term()}
   def load_all(specs, run \\ []) when is_list(specs) and is_list(run) do
-    Enum.reduce_while(specs, {:ok, []}, fn spec, {:ok, acc} ->
-      case load(spec, run) do
-        {:ok, package} -> {:cont, {:ok, [package | acc]}}
-        {:error, _} = error -> {:halt, error}
-      end
-    end)
-    |> case do
-      {:ok, packages} -> {:ok, same_names!(Enum.reverse(packages))}
+    loaded = load_each(specs, run)
+
+    case Enum.find(loaded, &match?({:error, _}, &1)) do
+      nil -> {:ok, same_names!(for {:ok, package} <- loaded, do: package)}
       error -> error
     end
   end

@@ -103,10 +103,11 @@ defmodule Argus.Run do
       with {:ok, requests} <- Sets.resolve(selection),
            {:ok, packages} <- Package.load_all(own, store: store),
            :ok <- ensure_engine() do
-        # Each analysis by its name and what the graph knows it by.
+        # Each analysis by its name, what the graph knows it by, and
+        # the time its program took to write.
         entries =
-          Enum.map(requests, &{&1.name(), &1.name()}) ++
-            Enum.map(packages, &{&1.name, Package.key(&1)})
+          Enum.map(requests, &{&1.name(), &1.name(), 0}) ++
+            Enum.map(packages, &{&1.name, Package.key(&1), &1.load_us})
 
         if entries == [] do
           {:ok, %Findings{}}
@@ -469,20 +470,27 @@ defmodule Argus.Run do
 
   # One analysis, by its name and what the graph knows it by: a
   # built-in's name, a package's module and program.
-  defp run_one(db, {name, key}) do
+  #
+  # Its duration is what it cost the run: writing its program (a
+  # package's, which is written before the session opens) and then
+  # solving, building and placing.
+  defp run_one(db, {name, key, load_us}) do
     {elapsed_us, result} =
       :timer.tc(fn ->
         {Graph.Locate.located(db, {@program, key}), findings_of(db, key)}
       end)
 
-    duration_ms = div(elapsed_us, 1000)
-
     case result do
       {{:ok, located}, {:ok, _findings, failures}} ->
         # Placed; refined by the caller (`findings/3`).
-        ran =
-          {:ran, %{analysis: name, duration_ms: duration_ms, finding_count: length(located)},
-           located}
+        entry = %{
+          analysis: name,
+          duration_ms: div(load_us + elapsed_us, 1000),
+          load_ms: div(load_us, 1000),
+          finding_count: length(located)
+        }
+
+        ran = {:ran, entry, located}
 
         [ran | Degradation.rows(name, failures)]
 
