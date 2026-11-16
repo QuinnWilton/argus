@@ -224,8 +224,19 @@ defmodule Herbrand.Check do
     * `:closed` — whether every relation the program reads must be
       derived in it or given to it (`H008`; default `false`, since
       FlowLog accepts a program that is not).
+    * `:of` — whose diagnostics to answer: an application, a list of
+      them, or a function of a rule module. Only the diagnostics at a
+      rule module of those applications (`Application.get_application/1`),
+      or one the function answers true for, come back, with every
+      diagnostic that has no place. A program that includes a library's
+      rule modules is checked whole, and what the check finds in the
+      library is the library's to fix: a relation of it that this
+      program does not read (`H051`), say. Default: every diagnostic.
   """
-  @type option :: {:interface, boolean()} | {:closed, boolean()}
+  @type option ::
+          {:interface, boolean()}
+          | {:closed, boolean()}
+          | {:of, atom() | [atom()] | (module() -> boolean())}
 
   @doc """
   Every fault of a linked program, in the order of the files and lines
@@ -265,6 +276,23 @@ defmodule Herbrand.Check do
       &{&1.code, &1.message, &1.span && {&1.span.file, &1.span.line, &1.span.token}}
     )
     |> Enum.sort_by(&{&1.span == nil, &1.span && &1.span.file, &1.span && &1.span.line})
+    |> of(Keyword.get(opts, :of))
+  end
+
+  # The diagnostics at the rule modules asked for (`:of`), and those at
+  # no module.
+  defp of(diagnostics, nil), do: diagnostics
+
+  defp of(diagnostics, own?) when is_function(own?, 1) do
+    Enum.filter(diagnostics, fn
+      %Diagnostic{span: %Span{module: module}} when module != nil -> own?.(module)
+      _placeless -> true
+    end)
+  end
+
+  defp of(diagnostics, applications) when is_atom(applications) or is_list(applications) do
+    applications = List.wrap(applications)
+    of(diagnostics, &(Application.get_application(&1) in applications))
   end
 
   @doc """

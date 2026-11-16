@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`Herbrand.Check.check/2` answers for the modules asked.** A program
+  that includes a library's rule modules is checked whole, and its check
+  listed what it found in the library too (each relation of it the program
+  does not read, `H051`). `of:` takes an application, several, or a
+  function of a rule module, and only the diagnostics at those modules come
+  back.
+
 - **A rule with no body says what it lacks.** `rule made_at({:at, call},
   call)` failed with "undefined function rule/1". It says a rule has a
   body, that a row with no condition is a `fact`, and how a rule of an

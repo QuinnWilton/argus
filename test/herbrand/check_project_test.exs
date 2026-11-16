@@ -125,6 +125,45 @@ defmodule Herbrand.CheckProjectTest do
         do: String.trim_trailing(name, "`")
   end
 
+  describe "check/2 with :of" do
+    # `Sources` reads half of `Lib`: the other half is unreached in this
+    # program, and so is its own `aside`.
+    defp unreached_at(diagnostics) do
+      for(%{code: "H051", span: span} <- diagnostics, do: {span.module, span.token})
+      |> Enum.sort()
+    end
+
+    test "answers the diagnostics at the modules asked for, and no library's" do
+      linked = Link.trace!(Sources)
+
+      assert unreached_at(Check.check(linked)) == [
+               {Lib, "loops"},
+               {Lib, "sinks"},
+               {Sources, "aside"}
+             ]
+
+      assert unreached_at(Check.check(linked, of: &(&1 == Sources))) == [{Sources, "aside"}]
+
+      assert unreached_at(Check.check(linked, of: &(&1 == Lib))) == [
+               {Lib, "loops"},
+               {Lib, "sinks"}
+             ]
+
+      # By application: these modules are no application's, and argus's
+      # own rule modules are `:argus_beam`'s.
+      assert Check.check(linked, of: :no_such_application) == []
+      assert Check.check(linked, of: [:no_such_application]) == []
+    end
+
+    test "keeps a diagnostic that has no place" do
+      # A bare program has no record of where it was written.
+      program = Link.trace!(Sources).program
+      assert [_ | _] = bare = Check.check(program)
+      assert Enum.all?(bare, &(&1.span == nil))
+      assert Check.check(program, of: :no_such_application) == bare
+    end
+  end
+
   test "one program alone warns of every library relation it does not read" do
     assert %{Sources => {[_, _], diagnostics}} = checked([Sources])
     assert unreached(diagnostics) == ~w[sinks loops aside]
