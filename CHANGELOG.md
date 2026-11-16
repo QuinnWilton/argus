@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **An analysis may take part of a relation.** `finding/2` answers
+  `:skip` for a row it reports nothing for, so a package whose
+  categories are by a column's value (a `kind`) writes one analysis
+  module for each over the same output relations, with no relation
+  copied for each category, and a finding's `kind` names the relation
+  the rules write. An answer that is neither a finding nor `:skip`
+  (`nil`) costs its row, shown raw with what to answer, where it
+  crashed the analysis. `Argus.Analysis`, "Several analyses over one
+  relation".
+
 - **A package's program is written once, and not at all when nothing
   moved.** Each package analysis a run named linked, lowered and wrote
   its program again, warm or cold, so thirteen analyses over one program

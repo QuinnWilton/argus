@@ -101,6 +101,39 @@ solved its plan (and compiled engine), keyed by the program's text.
 The toolchain is minutes to build, so it is shared on purpose; the
 table is in `Argus.Run`, "What a run writes, and where".
 
+### Part of a relation
+
+An analysis reports under one name, and a package with a few generic
+report relations has its categories by a column's value: its rules
+write `call_error(site, kind, ...)` and the user selects, overrides and
+ignores `shapes` or `options`. Each category is an analysis module over
+the same program and the same output relations, and `finding/2` answers
+`:skip` for a row that is not its own:
+
+```elixir
+def finding(:call_error, [_site, kind | _]) when kind not in @kinds, do: :skip
+def finding(:call_error, row), do: MyPkg.Findings.build(:call_error, row)
+```
+
+- The program has no relation per category, so nothing in the rules
+  knows the categories and a finding's `kind` is the relation the
+  rules write (`call_error/axis`) whichever analysis reports it.
+- The modules share the written program and the solve, as any two
+  that name one rule module with the same rows do.
+- A row is deduplicated by its relation's key before it is offered, so
+  a category sees the same representative row any other does.
+- Any other answer than a finding or `:skip` is a builder's fault and
+  costs that row, as a raise does. (`nil` used to take the analysis
+  down.)
+
+Considered and not built: a filter declared on the output relation
+(`where: {:kind, [...]}`), which says the same thing in data but adds a
+second place for "which rows" beside the builder that already matches
+on them; and one module reporting under several names (`name/2` of a
+row), which breaks what everything else assumes of an analysis: one
+name, one code, one entry in `ran`. Nothing checks that categories
+partition a relation; a row every category skips is reported by none.
+
 ### Lines
 
 A rule reads no line: `line_info` is handed to no solve (an edit that

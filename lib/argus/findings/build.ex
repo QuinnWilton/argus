@@ -12,6 +12,11 @@ defmodule Argus.Findings.Build do
   `Argus.Findings.Tooling`), it is stamped with the analysis's name, and
   its prose is put in plain names (`Argus.Findings.Names`).
 
+  A `finding/2` that answers `:skip` for a row reports nothing for it:
+  the row is another analysis's, or no finding at all. So several
+  analyses share one output relation, each taking the rows of its own
+  kinds, and a finding's `kind` names the relation the rules write.
+
   A builder that raises on a row costs that row only: the row is
   reported with its raw columns (a generic finding, or a generic frame
   for an evidence row) under a help line that says so, and the failure
@@ -67,25 +72,52 @@ defmodule Argus.Findings.Build do
         {findings, failures} ->
           {attrs, failures} =
             if has_builder? do
-              guarded(relation, row, failures, fn -> mod.finding(relation.name, row) end)
+              guarded(relation, row, failures, fn -> built!(mod, relation, row) end)
             else
               {generic_finding(relation, row), failures}
             end
 
-          finding =
-            attrs
-            |> Map.update(:related, [], &(&1 ++ Evidence.for_row(evidence, joins, relation, row)))
-            |> Tooling.retier(tooling)
-            |> Map.delete(:floor)
-            |> Map.put(:kind, kind(mod, relation, row))
-            |> Map.put(:analysis, mod.name())
-            |> Map.put(:concern, mod.name())
-            |> Names.render()
+          case attrs do
+            :skip ->
+              {findings, failures}
 
-          {[finding | findings], failures}
+            attrs ->
+              related = Evidence.for_row(evidence, joins, relation, row)
+
+              finding =
+                attrs
+                |> Map.update(:related, [], &(&1 ++ related))
+                |> Tooling.retier(tooling)
+                |> Map.delete(:floor)
+                |> Map.put(:kind, kind(mod, relation, row))
+                |> Map.put(:analysis, mod.name())
+                |> Map.put(:concern, mod.name())
+                |> Names.render()
+
+              {[finding | findings], failures}
+          end
       end
 
     {Enum.reverse(findings), Enum.reverse(failures) ++ evidence_failures}
+  end
+
+  # A row's finding, or `:skip` for a row the analysis reports nothing
+  # for. Anything else is the builder's fault, and costs the row as a
+  # raise does (`guarded/4`): `nil` taken for a finding took the whole
+  # analysis down.
+  defp built!(mod, relation, row) do
+    case mod.finding(relation.name, row) do
+      :skip ->
+        :skip
+
+      %{} = attrs ->
+        attrs
+
+      other ->
+        raise ArgumentError,
+              "#{inspect(mod)}.finding/2 answers a finding (`Argus.Findings.new/4`) or `:skip` " <>
+                "for a row it reports nothing for, and answered #{inspect(other)}"
+    end
   end
 
   # A finding's kind: its relation, and what its analysis reads off the
@@ -129,7 +161,7 @@ defmodule Argus.Findings.Build do
     exception ->
       note =
         "Argus could not render this #{relation.name} row " <>
-          "(#{Exception.message(exception)}) and shows its raw columns; this is a bug in Argus"
+          "(#{Exception.message(exception)}) and shows its raw columns; this is a bug in the analysis"
 
       fallback =
         if Map.has_key?(relation, :evidence) do

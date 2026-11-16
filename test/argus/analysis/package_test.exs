@@ -511,6 +511,80 @@ defmodule Argus.Analysis.PackageTest do
     end
   end
 
+  describe "analyses that each take part of one relation" do
+    defmodule Declines do
+      @moduledoc "An analysis whose builder answers nothing for a row it should skip."
+      @behaviour Argus.Analysis
+
+      @impl true
+      def name, do: :declines
+
+      @impl true
+      def description, do: "answers nil"
+
+      @impl true
+      def rules, do: Package.Rules
+
+      @impl true
+      def extractors, do: []
+
+      @impl true
+      defdelegate output_relations, to: Package.Shapes
+
+      @impl true
+      def finding(:shape, [_func, "wide", _arity] = row), do: Package.Shapes.finding(:shape, row)
+      def finding(:shape, _row), do: nil
+    end
+
+    defp by_function(findings),
+      do: findings |> Enum.map(&{&1.mfa, &1.kind, &1.title, &1.line}) |> Enum.sort()
+
+    test "report the rows of their own kinds, under the relation's name", %{tmp_dir: dir} do
+      store = Path.join(dir, "store")
+      analyses = [Package.Wide, Package.Nullary, Package.Shapes]
+
+      assert {{:ok, found}, [{Package.Rules, true}]} =
+               writes(store, fn ->
+                 Argus.run_analyses(@modules, analyses: analyses, store: store)
+               end)
+
+      assert found.degraded == []
+      of = fn name -> Enum.filter(found.findings, &(&1.analysis == name)) end
+
+      assert [_ | _] = wide = of.(:wide_shapes)
+      assert [_ | _] = nullary = of.(:nullary_shapes)
+      assert Enum.all?(wide, &(&1.kind == "shape/wide"))
+      assert Enum.all?(nullary, &(&1.kind == "shape/nullary"))
+
+      # Every row is one category's: the two are the whole relation's
+      # findings, each once, at the same lines.
+      assert by_function(wide ++ nullary) == by_function(of.(:shapes))
+    end
+
+    test "a row skipped is no finding, and an answer that is none costs its row alone" do
+      rows = %{
+        "shape" => [["Mod:run/3", "wide", "3"], ["Mod:stop/0", "nullary", "0"]]
+      }
+
+      assert [%{analysis: :wide_shapes, kind: "shape/wide", mfa: {Mod, :run, 3}}] =
+               Argus.Findings.build(Package.Wide, rows)
+
+      assert [%{analysis: :nullary_shapes, kind: "shape/nullary", mfa: {Mod, :stop, 0}}] =
+               Argus.Findings.build(Package.Nullary, rows)
+
+      # `nil` for a row is the builder's fault: the row is shown raw,
+      # the failure says what to answer, and the other row is built.
+      assert {findings, [failure]} = Argus.Findings.Build.build(Declines, rows)
+      assert [built] = Enum.filter(findings, &(&1.title == "A wide function"))
+      assert [raw] = findings -- [built]
+
+      assert built.title == "A wide function"
+      assert raw.mfa == {Mod, :stop, 0}
+      assert Enum.any?(raw.help, &(&1 =~ "answers a finding (`Argus.Findings.new/4`) or `:skip`"))
+      assert %{relation: :shape, exception: %ArgumentError{}} = failure
+    end
+  end
+
   describe "the driver, for a project whose configuration names the analysis" do
     @describetag timeout: 300_000
 

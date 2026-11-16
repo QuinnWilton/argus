@@ -113,3 +113,43 @@ defmodule Argus.Test.Package.Arities do
     )
   end
 end
+
+for {module, name, kind} <- [{Wide, :wide_shapes, "wide"}, {Nullary, :nullary_shapes, "nullary"}] do
+  defmodule Module.concat(Argus.Test.Package, module) do
+    @moduledoc """
+    A category of the suite's package by a column's value: the rows of
+    the shared relation that are of its kind, and no other's.
+    """
+
+    @behaviour Argus.Analysis
+
+    alias Argus.Test.Package.Shapes
+
+    @kind kind
+
+    @impl true
+    def name, do: unquote(name)
+
+    @impl true
+    def description, do: "#{@kind} functions"
+
+    @impl true
+    defdelegate rules, to: Shapes
+
+    @impl true
+    defdelegate extractors, to: Shapes
+
+    @impl true
+    defdelegate inputs, to: Shapes
+
+    @impl true
+    defdelegate output_relations, to: Shapes
+
+    @impl true
+    def finding(:shape, [_func, @kind, _arity] = row), do: Shapes.finding(:shape, row)
+    def finding(:shape, _another_kind), do: :skip
+
+    @impl true
+    defdelegate kind(relation, row), to: Shapes
+  end
+end

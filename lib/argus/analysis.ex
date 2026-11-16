@@ -218,6 +218,31 @@ defmodule Argus.Analysis do
       A caller replaces a relation's with `{MyApp.Analyses.Slow,
       inputs: %{threshold: [[500]]}}` where it names the analysis.
 
+  #### Several analyses over one relation
+
+  An analysis reports under one name, and a package's categories are
+  often by a column's value (a `kind`) rather than by relation. Each
+  category is then an analysis module that names the same program,
+  declares the same output relations, and answers `:skip` for the rows
+  that are not its own:
+
+      defmodule MyApp.Analyses.Shapes do
+        @behaviour Argus.Analysis
+        @kinds ~w(broadcast axis)
+
+        def name, do: :shapes
+        def rules, do: MyApp.Rules.Tensors
+        def output_relations, do: MyApp.Analyses.relations()
+        def finding(:call_error, [_site, kind | _]) when kind not in @kinds, do: :skip
+        def finding(:call_error, row), do: MyApp.Analyses.finding(:call_error, row)
+        def kind(:call_error, [_site, kind | _]), do: kind
+      end
+
+  The modules share one written program and one solve, every row is
+  some category's, and a finding's `kind` is the relation the rules
+  write with what `c:kind/2` reads off the row (`call_error/axis`),
+  whichever analysis reports it.
+
   Where it is named:
 
     * `Argus.run_analyses(modules, analyses: [:mailbox,
@@ -348,8 +373,16 @@ defmodule Argus.Analysis do
   before conversion, and `finding/2` receives one deterministic
   representative (the lexicographically least row), so finding counts do
   not depend on how many sites witness the same defect.
+
+  `:skip` reports nothing for the row. It is how an analysis takes part
+  of a relation: where a program writes a few generic relations and a
+  column says which kind each row is, each category is an analysis that
+  declares the relation and skips the rows of the other categories'
+  kinds ("Several analyses over one relation", above). Any other answer
+  (`nil`, say) is a fault of the builder, reported for that row as a
+  raise is.
   """
-  @callback finding(relation :: atom(), row :: [String.t()]) :: Argus.Findings.attrs()
+  @callback finding(relation :: atom(), row :: [String.t()]) :: Argus.Findings.attrs() | :skip
 
   @doc """
   Converts one row of an evidence relation into a related frame of the
