@@ -1,6 +1,6 @@
 defmodule Argus.Analyses.BoundedSinkTest do
   use ExUnit.Case, async: true
-  @moduletag :souffle
+  @moduletag :flowlog
 
   alias Argus.Test.Fixtures.BoundedConversion
   alias Argus.Test.Fixtures.BoundedMapKey

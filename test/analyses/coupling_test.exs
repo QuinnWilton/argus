@@ -408,7 +408,7 @@ defmodule Argus.Analyses.CouplingTest do
   end
 
   describe "sibling_dependency: restart_isolation, recovered" do
-    @describetag :souffle
+    @describetag :flowlog
 
     # The callers whose registration with a keeper a restart loses.
     defp isolated_callers(modules) do

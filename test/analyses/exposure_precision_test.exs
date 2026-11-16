@@ -64,7 +64,7 @@ defmodule Argus.Analyses.ExposurePrecisionTest do
     assert Enum.any?(fields[":api_key_hash"].help, &String.contains?(&1, "test support"))
   end
 
-  @tag :souffle
+  @tag :flowlog
   test "a secret's name with a word for something about it is metadata" do
     mod = Argus.Test.Fixtures.RacesExposureSecretQualifiers
     assert {:ok, results} = Memo.analyze([mod], :exposure)

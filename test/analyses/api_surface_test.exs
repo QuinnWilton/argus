@@ -7,7 +7,7 @@ defmodule Argus.Analyses.ApiSurfaceTest do
   """
 
   use ExUnit.Case, async: true
-  @moduletag :souffle
+  @moduletag :flowlog
 
   alias Argus.Test.Fixtures.ApiSurface
   alias Argus.Test.Memo
