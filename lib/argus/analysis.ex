@@ -238,23 +238,30 @@ defmodule Argus.Analysis do
         def kind(:call_error, [_site, kind | _]), do: kind
       end
 
-  The modules share one written program and one solve, every row is
-  some category's, and a finding's `kind` is the relation the rules
-  write with what `c:kind/2` reads off the row (`call_error/axis`),
-  whichever analysis reports it.
+  The modules share one written program and one solve, and a finding's
+  `kind` is the relation the rules write with what `c:kind/2` reads off
+  the row (`call_error/axis`), whichever analysis reports it. Each
+  builds the evidence frames of the findings it reports alone. A row
+  every category skips is reported by none, and no run says so: hold
+  the categories to the rules in the package's tests, with
+  `Argus.Package.unclaimed/3` (`assert {:ok, []} = ...`).
 
   A package of several analyses gives its user one module to name,
   with options in the user's own words, which it turns into rows once
   for all of them (`Argus.Package`): `analyses: [{MyPkg,
-  unsupported_types: [:c128]}]`. Analyses that name one rule module
-  are one program and are given the same rows; different rows for two
-  of them are refused (`Argus.Analysis.Package.same_rows!/1`).
+  unsupported_types: [:c128]}]`. It may offer analyses it runs only
+  when they are named (`c:Argus.Package.default/1`). Analyses that name
+  one rule module are one program and are given the same rows;
+  different rows for two of them are refused
+  (`Argus.Analysis.Package.same_rows!/1`).
 
   Where it is named:
 
     * `Argus.run_analyses(modules, analyses: [:mailbox,
       MyApp.Analyses.Slow])` answers its findings beside the built-ins',
-      each with its file and line.
+      each with its file and line. The list is a configuration's
+      (`Argus.Analysis.Selection`): a set's name and a package stand
+      there too (`[:default, {MyPkg, unsupported_types: [:c128]}]`).
     * `Argus.analyze(modules, MyApp.Analyses.Slow)` answers its rows.
     * A Mix project's `argus: [analyses: [:default,
       MyApp.Analyses.Slow]]` runs it in the `:argus` compiler and in
@@ -269,6 +276,10 @@ defmodule Argus.Analysis do
   and the program as written all go there, and the store every project
   shares is neither read nor written. The engine toolchain is the one
   thing shared still ("What a run writes, and where" in `Argus.Run`).
+  A call that forgets its `store:` writes to the shared store with no
+  sign, so a package's `test_helper.exs` does well to set
+  `ARGUS_CACHE_DIR` too: to a temporary directory, or to one that must
+  never appear, which a test can then check.
 
   A caller that wants the steps apart solves with `run/3`, builds with
   `Argus.Findings.build/2` and places with `Argus.locate/3`.
