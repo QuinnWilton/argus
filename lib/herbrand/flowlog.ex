@@ -145,7 +145,7 @@ defmodule Herbrand.FlowLog do
       gives it, and there are no rows;
     * `{:bound, type}` — a list of the type would have been longer than
       its `max:`, or the solve built more values of the type than its
-      `limit:`, and there are no rows;
+      `bound:`, and there are no rows;
     * `{:collision, type}` — two values of the type were given one id, so
       no row of the solve means anything, and neither does a limit it
       stopped at: lower the program again with another salt or more

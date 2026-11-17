@@ -706,7 +706,7 @@ compared.
 - <a id="bound.max"></a>A list type may bound its length (`max:`, from 1 to 254). A solve that
   builds a list of the type longer than its bound answers that the bound was
   reached, and names the type. A list at its bound is built as any other.
-- <a id="bound.limit"></a>A union or list type may limit its values (`limit:`). A solve that builds
+- <a id="bound.limit"></a>A union or list type may limit its values (`bound:`). A solve that builds
   more distinct values of the type than its limit answers that the bound was
   reached, and names the type. A type at its limit is solved as any other.
 - <a id="bound.answer"></a>A solve in which a bound was reached answers no output. No row is ever
@@ -716,7 +716,7 @@ compared.
 - When several bounds are reached, or a bound and a limit, which one the
   answer names is not specified.
 
-A bound is a matter of the type whose values are built. A `limit:` on one type
+A bound is a matter of the type whose values are built. A `bound:` on one type
 does not count the values of another that holds it, and a `max:` bounds a
 list's length, not how deep the values it holds may nest. `Herbrand.Check`
 warns of a recursion that builds a value around one it reads where no type of
@@ -727,7 +727,7 @@ FlowLog holds a value as an id (see "Identity"), and
 `Herbrand.Pass.Constructors` lowers both bounds onto it. A list of a type with
 a `max:` carries its length in its id, so the rule that would build one too
 long derives an output of its own instead of the list, and the recursion ends
-because nothing is built. A type's `limit:` is a limit ("Limits") on a
+because nothing is built. A type's `bound:` is a limit ("Limits") on a
 relation that counts the type's values, given ones with built ones, and,
 where a rule of a recursion
 builds them, on the relation they are built into, which the engine counts
@@ -906,7 +906,7 @@ engine a row of each value's constructor, for the value and for every value
 inside it, and `decode/2` reads an output's ids back.
 
 <a id="value.given"></a>A value an input gives is the value a rule or a fact builds from the same
-contents: the two are equal, a rule takes either apart, and a `limit:` counts
+contents: the two are equal, a rule takes either apart, and a `bound:` counts
 them once ("Bounds"). An engine that holds ids computes a given value's id as
 it computes a built one's, so the two share an id, and it finds a collision
 among given values, or between a given value and a built one, as it finds one

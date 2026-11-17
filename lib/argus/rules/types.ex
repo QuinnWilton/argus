@@ -60,7 +60,7 @@ defmodule Argus.Rules.Types do
          | built(call: instr_id, term: object)
          | outside(callee: func_id)
          | child(supervisor: module_name, pos: number),
-       limit: 100_000_000
+       bound: 100_000_000
 
   # Where a value comes from, as seen inside one function: its own parameter, the
   # result of a call it makes, the reply to a call it sends, a field it loads, a

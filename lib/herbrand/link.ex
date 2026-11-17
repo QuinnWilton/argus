@@ -180,7 +180,7 @@ defmodule Herbrand.Link do
   written. In any other program the declaration is made `mutable` and an
   `input` of the relation follows it, so the program is the one a module
   declaring `input r(...)` would link
-  to. A rule that says `extends_input: true` adds rows to an input, and
+  to. A rule that says `derives_input: true` adds rows to an input, and
   does not make the program the relation's deriver.
 
   The `input` the linker adds is written where the relation is declared:
@@ -574,7 +574,7 @@ defmodule Herbrand.Link do
     facts = for {%IR.Fact{relation: name}, _origin} <- flat.facts, do: key(name)
 
     heads =
-      for {%IR.Rule{heads: heads, extends_input: false}, _origin} <- flat.rules,
+      for {%IR.Rule{heads: heads, derives_input: false}, _origin} <- flat.rules,
           %IR.Atom{relation: name} <- heads,
           do: key(name)
 

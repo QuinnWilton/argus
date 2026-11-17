@@ -89,7 +89,7 @@ defmodule Herbrand.SharedTest do
 
     include Herbrand.SharedTest.Graph
 
-    rule link(t, f), extends_input: true, do: link(f, t)
+    rule link(t, f), derives_input: true, do: link(f, t)
 
     relation out(node: symbol)
     rule out(t), do: link(_, t)
@@ -254,7 +254,7 @@ defmodule Herbrand.SharedTest do
         """).program
 
       assert Program.manifest!(Link.link!(Reader)) == Program.manifest!(by_hand)
-      assert Check.diagnostics(Link.trace!(Reader), closed: true) == []
+      assert Check.diagnostics(Link.trace!(Reader), complete: true) == []
     end
 
     test "the manifest lists it like any input, and prunes one nothing reads" do
@@ -267,7 +267,7 @@ defmodule Herbrand.SharedTest do
 
       assert "link" in linked.computed
       assert "link" in inputs(linked.program)
-      assert Check.diagnostics(linked, closed: true) == []
+      assert Check.diagnostics(linked, complete: true) == []
     end
   end
 

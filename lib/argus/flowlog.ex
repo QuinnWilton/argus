@@ -207,7 +207,7 @@ defmodule Argus.FlowLog do
 
   def describe_error({:value_limit, type, rows, limit}),
     do:
-      "the solve holds more values of the type `#{type}` than its `limit:` of #{limit}, " <>
+      "the solve holds more values of the type `#{type}` than its `bound:` of #{limit}, " <>
         "holding #{rows}"
 
   def describe_error({:value_bound, type}),

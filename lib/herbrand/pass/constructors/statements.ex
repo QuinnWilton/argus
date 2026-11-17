@@ -165,7 +165,7 @@ defmodule Herbrand.Pass.Constructors.Statements do
 
   # What says a bound was reached: the output of list types built past
   # their `max:`, and a limit on each relation that counts the values of
-  # a type with a `limit:`. A type's values are counted whole in its
+  # a type with a `bound:`. A type's values are counted whole in its
   # `__ids` relation, which holds every value of every constructor once
   # the rules that build them are done, and, where a recursion builds
   # them, in the relation it builds them into: an engine stops there
@@ -186,7 +186,7 @@ defmodule Herbrand.Pass.Constructors.Statements do
 
     limits =
       for {relation, type} <- plan.joined ++ counted_types(plan), uniq: true do
-        %IR.Limit{relation: relation, rows: Schema.limit(plan.schema, type)}
+        %IR.Limit{relation: relation, rows: Schema.bound(plan.schema, type)}
       end
 
     Enum.map(reached ++ limits, &{&1, last})

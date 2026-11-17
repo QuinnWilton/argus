@@ -135,7 +135,7 @@ defmodule Herbrand.ValuesPropertyTest do
     bounded? = fn program, kind ->
       Enum.any?(program.statements, fn
         %IR.TypeDecl{type: {:list, _element, max}} when kind == :max -> max != nil
-        %IR.TypeDecl{limit: limit} when kind == :limit -> limit != nil
+        %IR.TypeDecl{bound: limit} when kind == :limit -> limit != nil
         _other -> false
       end)
     end

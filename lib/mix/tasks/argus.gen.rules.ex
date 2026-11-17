@@ -141,7 +141,7 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
         [""] ++ comment ++ ["type #{name} :: #{spelled}#{limit(type)}"]
       end)
 
-    # Twice: a union with an option after it (`limit:`) is laid out from
+    # Twice: a union with an option after it (`bound:`) is laid out from
     # one line as `mix format` does not leave it, and from that as it does.
     (body ++ declarations ++ ["end", ""])
     |> Enum.join("\n")
@@ -161,7 +161,7 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
 
   # A type whose values a rule may build from others of it says how many
   # a program may hold (`Herbrand.Rules.type/2`).
-  defp limit(%{limit: limit}) when is_integer(limit), do: ", limit: #{limit}"
+  defp limit(%{limit: limit}) when is_integer(limit), do: ", bound: #{limit}"
   defp limit(_unbounded), do: ""
 
   defp constructor(%{name: name, fields: fields}) do

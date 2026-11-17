@@ -23,7 +23,7 @@ defmodule Herbrand.Test.LimitCases do
     use Herbrand.Rules
 
     type where :: at(site: symbol)
-    type chain :: stop() | link(next: chain), limit: 2
+    type chain :: stop() | link(next: chain), bound: 2
 
     input held(where: where)
     input seen(site: symbol)
@@ -56,7 +56,7 @@ defmodule Herbrand.Test.LimitCases do
     @moduledoc false
     use Herbrand.Rules
 
-    type path :: empty() | via(site: symbol, rest: path), limit: 3
+    type path :: empty() | via(site: symbol, rest: path), bound: 3
 
     input edge(from: symbol, to: symbol)
     input extra(site: symbol)

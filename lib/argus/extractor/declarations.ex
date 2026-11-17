@@ -132,7 +132,7 @@ defmodule Argus.Extractor.Declarations do
           end
       }
 
-      type = if decl.limit, do: Map.put(type, :limit, decl.limit), else: type
+      type = if decl.bound, do: Map.put(type, :limit, decl.bound), else: type
 
       inner =
         for %{fields: fields} <- type.constructors, {_field, {:value, held}} <- fields, do: held

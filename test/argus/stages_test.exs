@@ -44,7 +44,7 @@ defmodule Argus.StagesTest do
       end
     end
 
-    test "a type's `limit:` passed is no budget: no other program is tried" do
+    test "a type's `bound:` passed is no budget: no other program is tried" do
       stop = {:value_limit, "object", 9, 8}
       # Asking for any program but the full one would raise.
       answers = %{"full" => {:error, stop}}
@@ -53,12 +53,12 @@ defmodule Argus.StagesTest do
                {:error, stop, []}
 
       log = capture_log(fn -> assert Stages.failed(stop) == {:error, {:points_to, stop}} end)
-      assert log =~ "more values of the type `object` than its `limit:` of 8"
+      assert log =~ "more values of the type `object` than its `bound:` of 8"
     end
   end
 
   describe "values/4" do
-    test "a type's `limit:` passed fails the stage by the type's name" do
+    test "a type's `bound:` passed fails the stage by the type's name" do
       stop = {:value_limit, "ident", 3, 2}
 
       assert Stages.values(solve(%{"full" => {:error, stop}}), [], "full", "unknown") ==

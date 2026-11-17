@@ -266,13 +266,13 @@ defmodule Herbrand.IR do
     checker's alone too.
     """
     @enforce_keys [:name, :kind, :type]
-    defstruct [:name, :kind, :type, limit: nil, members: nil, made_by: nil]
+    defstruct [:name, :kind, :type, bound: nil, members: nil, made_by: nil]
 
     @type t :: %__MODULE__{
             name: String.t(),
             kind: :alias | :subtype,
             type: Herbrand.IR.type(),
-            limit: integer() | nil,
+            bound: integer() | nil,
             members: [String.t()] | nil,
             made_by: [String.t()] | nil
           }
@@ -281,7 +281,7 @@ defmodule Herbrand.IR do
   defmodule Rule do
     @moduledoc """
     A rule: one or more heads, each derived from the body, a conjunction of
-    literals. `extends_input` says the rule derives rows of an input
+    literals. `derives_input` says the rule derives rows of an input
     relation on purpose; FlowLog's text has no word for it. `tier` is
     the rule's place in the preference of the relations it derives
     (`Herbrand.IR.Relation`): a row of a later tier stands only where no
@@ -289,12 +289,12 @@ defmodule Herbrand.IR do
     unless the rule says.
     """
     @enforce_keys [:heads, :body]
-    defstruct [:heads, :body, extends_input: false, tier: 0]
+    defstruct [:heads, :body, derives_input: false, tier: 0]
 
     @type t :: %__MODULE__{
             heads: [Herbrand.IR.Atom.t(), ...],
             body: [Herbrand.IR.literal(), ...],
-            extends_input: boolean(),
+            derives_input: boolean(),
             tier: non_neg_integer()
           }
   end

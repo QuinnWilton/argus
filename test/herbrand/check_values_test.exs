@@ -677,7 +677,7 @@ defmodule Herbrand.CheckValuesTest do
           name: "shape",
           kind: :alias,
           type: {:union, [{"dot", []} | constructors]},
-          limit: limit
+          bound: limit
         }
       end
 
@@ -878,17 +878,17 @@ defmodule Herbrand.CheckValuesTest do
       for max <- [0, -1, 255, 1_000], do: assert(codes(program([list.(max)])) == ["H105"])
 
       union = fn limit ->
-        %IR.TypeDecl{name: "t", kind: :alias, type: {:union, [{"one", []}]}, limit: limit}
+        %IR.TypeDecl{name: "t", kind: :alias, type: {:union, [{"one", []}]}, bound: limit}
       end
 
       for limit <- [1, 1_000_000], do: assert(codes(program([union.(limit)])) == [])
       for limit <- [0, -3], do: assert(codes(program([union.(limit)])) == ["H105"])
 
-      assert codes(program([%{list.(nil) | limit: 10}])) == []
+      assert codes(program([%{list.(nil) | bound: 10}])) == []
 
-      record = %IR.TypeDecl{name: "r", kind: :alias, type: {:tuple, [{"a", :symbol}]}, limit: 3}
-      subtype = %IR.TypeDecl{name: "id", kind: :subtype, type: :symbol, limit: 3}
-      alias_of = %IR.TypeDecl{name: "u", kind: :alias, type: {:named, "t"}, limit: 3}
+      record = %IR.TypeDecl{name: "r", kind: :alias, type: {:tuple, [{"a", :symbol}]}, bound: 3}
+      subtype = %IR.TypeDecl{name: "id", kind: :subtype, type: :symbol, bound: 3}
+      alias_of = %IR.TypeDecl{name: "u", kind: :alias, type: {:named, "t"}, bound: 3}
 
       assert codes(program([record])) == ["H105"]
       assert codes(program([subtype])) == ["H105"]

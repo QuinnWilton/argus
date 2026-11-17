@@ -76,7 +76,7 @@ defmodule Argus.ValuesRulesTest do
         ]
       )
 
-    assert limited =~ "type chain :: link(next: chain) | last(), limit: 5"
+    assert limited =~ "type chain :: link(next: chain) | last(), bound: 5"
     formatted = limited |> Code.format_string!(formatter()) |> IO.iodata_to_binary()
     assert limited == formatted <> "\n"
 
@@ -159,7 +159,7 @@ defmodule Argus.ValuesRulesTest do
     # A type that limits its values limits them in the module as the
     # schema says, and no other type has a limit.
     limits =
-      for %Herbrand.IR.TypeDecl{name: name, type: {:union, _constructors}, limit: limit} <-
+      for %Herbrand.IR.TypeDecl{name: name, type: {:union, _constructors}, bound: limit} <-
             Argus.Rules.Types.__herbrand__(:ir).statements,
           into: %{},
           do: {name, limit}
@@ -179,7 +179,7 @@ defmodule Argus.ValuesRulesTest do
 
       named =
         for layer <- layers,
-            [_, relation, fields] <- Regex.scan(~r/^  relation (\w+)\(([^)]*)\)/m, layer),
+            [_, relation, fields] <- Regex.scan(~r/^  input (\w+)\(([^)]*)\)/m, layer),
             fields =~ ~r/: #{name}\b/,
             do: String.to_atom(relation)
 

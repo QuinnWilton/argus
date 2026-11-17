@@ -391,7 +391,7 @@ defmodule Herbrand.Check.TypeDecls do
           Herbrand.Diagnostic.t()
         ]
   def bounds(decls, ctx) do
-    for {%IR.TypeDecl{name: name, type: type, limit: limit} = decl, origin} <- decls,
+    for {%IR.TypeDecl{name: name, type: type, bound: limit} = decl, origin} <- decls,
         fault <- bound_faults(name, type, limit, Schema.declares?(decl)) do
       diagnostic(:error, fault, origin, ctx)
     end
@@ -412,7 +412,7 @@ defmodule Herbrand.Check.TypeDecls do
               ],
               help:
                 "bound it at 254 or fewer, or limit how many lists a solve builds " <>
-                  "(`type #{name} :: list(...), limit: n`)"
+                  "(`type #{name} :: list(...), bound: n`)"
             }
           ]
 
@@ -432,7 +432,7 @@ defmodule Herbrand.Check.TypeDecls do
               message: "`#{name}` limits its values, and is neither a union nor a list type",
               at: {[], name},
               notes: [
-                "`limit:` counts the values a solve builds of a union or a list type, where " <>
+                "`bound:` counts the values a solve builds of a union or a list type, where " <>
                   "it is declared; any other type's values are not built"
               ],
               help: "limit a relation's rows with `limit relation, n`"
@@ -446,7 +446,7 @@ defmodule Herbrand.Check.TypeDecls do
               message: "the type `#{name}` limits its values to #{limit}",
               at: {[], name},
               notes: ["a type with a limit has at least one value in a solve"],
-              help: "give `limit:` a number of values from 1"
+              help: "give `bound:` a number of values from 1"
             }
           ]
 

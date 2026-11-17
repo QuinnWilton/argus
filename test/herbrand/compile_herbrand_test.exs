@@ -21,7 +21,7 @@ defmodule Herbrand.CompileHerbrandTest do
   @moduletag timeout: 300_000
 
   # `loose` is read and nothing derives it or gives it: an error of a
-  # closed program (`H008`), and none of one that is not.
+  # complete program (`H008`), and none of one that is not.
   @rules """
   defmodule HerbrandCompiled.Reach do
     use Herbrand.Rules
@@ -41,7 +41,7 @@ defmodule Herbrand.CompileHerbrandTest do
 
   @program """
   defmodule HerbrandCompiled.Reachability do
-    use Herbrand.Program, entry: HerbrandCompiled.Reach, closed: true
+    use Herbrand.Program, entry: HerbrandCompiled.Reach, complete: true
   end
   """
 
@@ -123,7 +123,10 @@ defmodule Herbrand.CompileHerbrandTest do
       # The rule modules are the ones checked before: only the program's
       # own declaration moved, and what the last check found is no
       # longer what a check finds.
-      File.write!(declared, rename.(String.replace(@program, "closed: true", "closed: false")))
+      File.write!(
+        declared,
+        rename.(String.replace(@program, "complete: true", "complete: false"))
+      )
 
       assert {:ok, []} = compile!()
       assert checks(program) == 2

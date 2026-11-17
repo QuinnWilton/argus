@@ -2,7 +2,7 @@ defmodule Herbrand.Conformance.Bounds do
   @moduledoc false
 
   # The conformance cases of bounds: a list type's `max:` and a union or
-  # list type's `limit:` (`docs/herbrand/semantics.md`, "Bounds").
+  # list type's `bound:` (`docs/herbrand/semantics.md`, "Bounds").
   #
   # Each case's program is a rule module defined here, as the cases of
   # values are (`Herbrand.Conformance.Values`).
@@ -42,7 +42,7 @@ defmodule Herbrand.Conformance.Bounds do
 
     include Herbrand.Conformance.Bounds.Base
 
-    type trail :: start(at: symbol) | step(at: symbol, before: trail), limit: 4
+    type trail :: start(at: symbol) | step(at: symbol, before: trail), bound: 4
 
     relation went(at: symbol, how: trail)
     output went
@@ -61,7 +61,7 @@ defmodule Herbrand.Conformance.Bounds do
 
     include Herbrand.Conformance.Bounds.Base
 
-    type flag :: yes() | no(), limit: 1
+    type flag :: yes() | no(), bound: 1
 
     relation said(x: number, flag: flag)
     output said
@@ -80,7 +80,7 @@ defmodule Herbrand.Conformance.Bounds do
 
     include Herbrand.Conformance.Bounds.Base
 
-    type box :: box(text: symbol), limit: 1
+    type box :: box(text: symbol), bound: 1
 
     relation boxed(box: box, number: number)
     output boxed
@@ -138,7 +138,7 @@ defmodule Herbrand.Conformance.Bounds do
 
     include Herbrand.Conformance.Bounds.Base
 
-    type letters :: list(symbol), limit: 2
+    type letters :: list(symbol), bound: 2
 
     relation spelled(x: number, letters: letters)
     output spelled
@@ -158,7 +158,7 @@ defmodule Herbrand.Conformance.Bounds do
 
     include Herbrand.Conformance.Bounds.Base
 
-    type pick :: pick(x: number), limit: 2
+    type pick :: pick(x: number), bound: 2
 
     relation chosen(key: symbol, pick: pick), prefer: [by: [:key]]
     output chosen
@@ -173,7 +173,7 @@ defmodule Herbrand.Conformance.Bounds do
 
     include Herbrand.Conformance.Bounds.Base
 
-    type key :: key(x: symbol), limit: 2
+    type key :: key(x: symbol), bound: 2
 
     relation best(key: key, cost: min(number), via: witness(symbol))
     output best
@@ -187,7 +187,7 @@ defmodule Herbrand.Conformance.Bounds do
 
     include Herbrand.Conformance.Bounds.Base
 
-    type token :: token(x: number), limit: 2
+    type token :: token(x: number), bound: 2
 
     relation first(token: token)
     output first
@@ -257,7 +257,7 @@ defmodule Herbrand.Conformance.Bounds do
 
     include Herbrand.Conformance.Bounds.Base
 
-    type trail :: start(at: symbol) | step(at: symbol, before: trail), limit: 4
+    type trail :: start(at: symbol) | step(at: symbol, before: trail), bound: 4
 
     input from(at: symbol, how: trail)
     relation went(at: symbol, how: trail)

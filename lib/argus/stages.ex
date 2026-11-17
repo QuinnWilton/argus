@@ -8,7 +8,7 @@ defmodule Argus.Stages do
   each program counts its fixpoint's rows and writes `points_to_overflow`,
   the relations that reached the budget (`Argus.Rules.PointsTo`), or its
   engine stops it as one of them grows past (`{:limitsize, ...}`), which
-  reads as the same overflow. A stop at a type's `limit:`
+  reads as the same overflow. A stop at a type's `bound:`
   (`{:value_limit, ...}`, `Argus.FlowLog.Values.stopped/2`) is no budget
   outgrown: no smaller program is tried, and the stage fails by the
   type's name.

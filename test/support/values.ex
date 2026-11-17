@@ -286,7 +286,7 @@ defmodule Argus.Test.Values do
     rule via(f, c), do: kept(f, {:direct, c})
   end
 
-  # Programs that hold values of a type with a `limit:` and build none:
+  # Programs that hold values of a type with a `bound:` and build none:
   # the world's types declared again, one of them limited, with the
   # relation the program reads and one rule that only carries.
 
@@ -297,7 +297,7 @@ defmodule Argus.Test.Values do
     include Argus.Rules.Types
 
     type callee :: known(mod: symbol, name: symbol, arity: number) | erlang(name: symbol),
-      limit: 1
+      bound: 1
 
     type target :: aimed(site: instr_id, callee: callee) | idle()
 
@@ -319,7 +319,7 @@ defmodule Argus.Test.Values do
     include Argus.Rules.Types
 
     type callee :: known(mod: symbol, name: symbol, arity: number) | erlang(name: symbol),
-      limit: 1_000_000
+      bound: 1_000_000
 
     type target :: aimed(site: instr_id, callee: callee) | idle()
 
@@ -343,7 +343,7 @@ defmodule Argus.Test.Values do
     type callee :: known(mod: symbol, name: symbol, arity: number) | erlang(name: symbol)
 
     type hop :: direct(callee: callee) | from(func: func_id, callee: callee),
-      limit: 1
+      bound: 1
 
     input reach(caller: func_id, hop: hop)
     relation same_hop(caller: func_id, other: func_id)
@@ -365,7 +365,7 @@ defmodule Argus.Test.Values do
     type callee :: known(mod: symbol, name: symbol, arity: number) | erlang(name: symbol)
 
     type hop :: direct(callee: callee) | from(func: func_id, callee: callee),
-      limit: 1_000_000
+      bound: 1_000_000
 
     input reach(caller: func_id, hop: hop)
     relation same_hop(caller: func_id, other: func_id)

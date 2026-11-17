@@ -53,7 +53,7 @@ defmodule Herbrand.Check.Interface do
   # out of the program.
   @doc false
   @spec underived(map(), Herbrand.Check.Report.ctx()) :: [Diagnostic.t()]
-  def underived(_state, %{closed?: false}), do: []
+  def underived(_state, %{complete?: false}), do: []
 
   def underived(state, ctx) do
     derived =
@@ -74,7 +74,7 @@ defmodule Herbrand.Check.Interface do
         ],
         help:
           "if another program derives it, declare it `shared: true` in a module both " <>
-            "include; if it is given from outside, mark it with `input #{relation.name}`"
+            "include; if it is given from outside, declare it `input #{relation.name}(...)`"
       }
 
       diagnostic(:error, fault, relation.origin, ctx)

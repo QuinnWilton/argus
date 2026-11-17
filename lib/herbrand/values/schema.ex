@@ -197,10 +197,10 @@ defmodule Herbrand.Values.Schema do
   by the type's name, or `nil` for a type that limits none and for any
   other type.
   """
-  @spec limit(t(), String.t()) :: integer() | nil
-  def limit(%__MODULE__{types: types} = schema, name) do
+  @spec bound(t(), String.t()) :: integer() | nil
+  def bound(%__MODULE__{types: types} = schema, name) do
     with declared when is_binary(declared) <- value(schema, {:named, name}),
-         %IR.TypeDecl{limit: limit} = decl <- Map.get(types, key(declared)),
+         %IR.TypeDecl{bound: limit} = decl <- Map.get(types, key(declared)),
          true <- declares?(decl) do
       limit
     else

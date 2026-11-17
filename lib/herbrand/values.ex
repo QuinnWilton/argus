@@ -42,11 +42,11 @@ defmodule Herbrand.Values.Boundary do
       rule would have built a list of past its `max:`, or `nil` when the
       program builds no list of a bounded type;
     * `limited` — for each relation of the lowered program that is held
-      to a type's `limit:` (it counts the type's values), by its name,
+      to a type's `bound:` (it counts the type's values), by its name,
       the type: an engine that stops at one names the relation, and the
       stop is the type's (`Herbrand.Lowered.stop/2`);
     * `uncounted` — for a program lowered to take its given values as
-      checked, each type with a `limit:` that an input's values may be
+      checked, each type with a `bound:` that an input's values may be
       of and the program builds no value of, with the limit: every value
       of it the solve holds is a given one, the solve counts none, and
       whoever gives the rows answers for their number
@@ -184,7 +184,7 @@ defmodule Herbrand.Values do
   ## Bounds
 
   A solve that would build a list past its type's `max:`, or more
-  values of a type than its `limit:`, answers `{:bound, type}` and no
+  values of a type than its `bound:`, answers `{:bound, type}` and no
   rows (`docs/herbrand/semantics.md`, "Bounds"). The lowered program
   says the first in an output of its own, which `decode/2` reads, and
   the second by stopping at a limit on a relation that counts the
@@ -555,7 +555,7 @@ defmodule Herbrand.Values do
   `type` under one id: no row of such a solve means anything. Answers
   `{:bound, type}` when a rule of the solve would have built a list of
   `type` longer than the type's `max:`: the solve has no rows, as one
-  that reaches a type's `limit:` has none (`Herbrand.Lowered.stop/2`).
+  that reaches a type's `bound:` has none (`Herbrand.Lowered.stop/2`).
   """
   @spec decode(%{String.t() => [[value()]]}, Boundary.t()) ::
           {:ok, %{String.t() => [[value()]]}}
@@ -802,7 +802,7 @@ defmodule Herbrand.Values do
   at any depth, share an id, whether or not the solve reads their
   constructor's rows. Answers `{:bound, type}` for a list longer than its
   type's `max:`, which is the solve's answer for such inputs: no id
-  says such a list's length. A type's `limit:` is left to the solve,
+  says such a list's length. A type's `bound:` is left to the solve,
   which counts given values with built ones, except where a program
   lowered to take its given values as checked builds no value of the
   type (the boundary's `uncounted`): its solve holds only the values

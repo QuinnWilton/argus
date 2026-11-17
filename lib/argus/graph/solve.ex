@@ -549,7 +549,7 @@ defmodule Argus.Graph.Solve do
     end
   end
 
-  # A program that builds no value of a type with a `limit:` counts
+  # A program that builds no value of a type with a `bound:` counts
   # none: every value of the type it holds is one it is given, and the
   # given ones are counted here (`Argus.FlowLog.Values`, `uncounted`).
   # They are the rows of the type's constructors that the facts hold

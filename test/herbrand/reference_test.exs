@@ -95,7 +95,7 @@ defmodule Herbrand.ReferenceTest do
               name: "shape",
               kind: :alias,
               type: {:union, [{"circle", [{"r", :int32}]}, {"dot", []}]},
-              limit: limit
+              bound: limit
             },
             %IR.Relation{
               name: "given",
@@ -994,7 +994,7 @@ defmodule Herbrand.ReferenceTest do
     test "an input's values are built by the solve that reads them" do
       program = %IR.Program{
         statements: [
-          %IR.TypeDecl{name: "names", kind: :alias, type: {:list, :symbol, 2}, limit: 3},
+          %IR.TypeDecl{name: "names", kind: :alias, type: {:list, :symbol, 2}, bound: 3},
           %IR.Relation{
             name: "given",
             fields: [%IR.Field{name: "names", type: {:named, "names"}}],

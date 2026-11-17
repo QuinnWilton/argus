@@ -854,7 +854,7 @@ defmodule Herbrand.ProgramTest do
                entry: Rules,
                name: "reachability",
                interface: true,
-               closed: true,
+               complete: true,
                lints: []
              }
 
@@ -862,7 +862,7 @@ defmodule Herbrand.ProgramTest do
                entry: Static,
                name: "static edges",
                interface: false,
-               closed: true,
+               complete: true,
                lints: []
              }
 
@@ -958,11 +958,11 @@ defmodule Herbrand.ProgramTest do
       assert_raise CompileError, ~r/not `closd:`/, fn -> compile.("closd: false") end
 
       assert_raise CompileError, ~r/not `interfce:`, `lint:`/, fn ->
-        compile.("interfce: false, closed: false, lint: [Some.Lint]")
+        compile.("interfce: false, complete: false, lint: [Some.Lint]")
       end
 
-      assert [{module, _}] = compile.(~s(name: "p", interface: false, closed: false, lints: []))
-      assert %{closed: false, interface: false} = module.__herbrand_program__()
+      assert [{module, _}] = compile.(~s(name: "p", interface: false, complete: false, lints: []))
+      assert %{complete: false, interface: false} = module.__herbrand_program__()
     end
   end
 

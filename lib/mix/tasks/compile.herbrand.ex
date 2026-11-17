@@ -51,7 +51,7 @@ defmodule Mix.Tasks.Compile.Herbrand do
   of the programs together run again when any program or lint changed.
   So are the program's own declaration (`use Herbrand.Program`'s
   options) and the checker itself (`checker/0`): a program whose
-  `closed:` changed, and every program after Herbrand is upgraded or
+  `complete:` changed, and every program after Herbrand is upgraded or
   edited, is checked again.
 
   ## Options

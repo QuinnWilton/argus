@@ -242,7 +242,7 @@ defmodule Herbrand.Reference.Plan do
 
   defp bounds(schema) do
     for name <- Schema.declared(schema),
-        bound = %{max: Schema.max(schema, name), limit: Schema.limit(schema, name)},
+        bound = %{max: Schema.max(schema, name), limit: Schema.bound(schema, name)},
         bound.max != nil or bound.limit != nil,
         into: %{},
         do: {name, bound}

@@ -77,7 +77,7 @@ defmodule Herbrand.Check do
       a witness column over a value (`Herbrand.Check.Types`); `H104` a
       term of a negated atom that names a variable nothing else binds
       (`Herbrand.Check.Safety`); `H105` a list's `max:` that is not
-      from 1 to 254, a `limit:` of no value, and a `limit:` on a type
+      from 1 to 254, a `bound:` of no value, and a `bound:` on a type
       that is neither a union nor a list; `H107` a term whose
       constructor two unions declare, in a place that asks for neither
       (`Herbrand.Values.Resolve`); `H111` a relation or a type
@@ -157,9 +157,9 @@ defmodule Herbrand.Check do
   reported as a warning, with the same code. A lattice read in a rule
   no output reaches is not checked: the rule never runs.
 
-  ## What a closed program adds
+  ## What a complete program adds
 
-  One error is not FlowLog's, and is asked for (`closed: true`, which a
+  One error is not FlowLog's, and is asked for (`complete: true`, which a
   program module's check asks unless the module says otherwise):
 
     * `H008` — a relation that a rule an output depends on reads, that
@@ -181,12 +181,12 @@ defmodule Herbrand.Check do
       `:herbrand` compiler reports it only for a relation the project's
       own modules declare (`Mix.Tasks.Compile.Herbrand`);
     * `H052` — a rule that derives an input relation, which FlowLog
-      accepts, unless the rule says it means to (`extends_input: true`);
+      accepts, unless the rule says it means to (`derives_input: true`);
     * `H174` — a rule of a demanded relation that writes the
       relation's guard itself, beside other literals;
     * `H110` — a rule of a recursion that builds a union value or a
       list around one the recursion gave it, of types that bound
-      neither a list's length (`max:`) nor their values (`limit:`): a
+      neither a list's length (`max:`) nor their values (`bound:`): a
       solve of it may never be done (`Herbrand.Check.Growth`).
 
   ## Codes that only linking gives
@@ -233,7 +233,7 @@ defmodule Herbrand.Check do
       every input declared `mutable`, input and output columns of strings
       and numbers, no two outputs written to one file, and no name the
       engine cannot take (`H060`, `H061`, `H062`; default `true`).
-    * `:closed` — whether every relation the program reads must be
+    * `:complete` — whether every relation the program reads must be
       derived in it or given to it (`H008`; default `false`, since
       FlowLog accepts a program that is not).
     * `:of` — whose diagnostics to answer: an application, a list of
@@ -247,7 +247,7 @@ defmodule Herbrand.Check do
   """
   @type option ::
           {:interface, boolean()}
-          | {:closed, boolean()}
+          | {:complete, boolean()}
           | {:of, atom() | [atom()] | (module() -> boolean())}
 
   @doc """
@@ -306,7 +306,7 @@ defmodule Herbrand.Check do
       program: program,
       origins: origins,
       interface?: Keyword.get(opts, :interface, true),
-      closed?: Keyword.get(opts, :closed, false)
+      complete?: Keyword.get(opts, :complete, false)
     }
 
     whole!(program.statements)
@@ -947,7 +947,7 @@ defmodule Herbrand.Check do
   # given, written, limited or chosen among (`H130`).
   defp inline_declarations(declared, all, relations, io, flat, ctx) do
     later =
-      for {%IR.Rule{heads: heads, tier: tier, extends_input: extends?}, _origin} <- flat.rules,
+      for {%IR.Rule{heads: heads, tier: tier, derives_input: extends?}, _origin} <- flat.rules,
           tier != 0 or extends?,
           %IR.Atom{relation: name} <- heads,
           into: %{} do
@@ -1275,7 +1275,7 @@ defmodule Herbrand.Check do
   # nothing reads as a relation is no rule of the program: it was
   # checked where the inline relations were (`inline/6`).
   defp rewritten(rule, origin, env, broken, inline, ctx) do
-    extends? = rule.extends_input
+    extends? = rule.derives_input
     tier = rule.tier
 
     rule
@@ -1549,7 +1549,7 @@ defmodule Herbrand.Check do
     sound = for {index, _rule} = entry <- live, Map.fetch!(entries, index).ok?, do: entry
 
     bounded =
-      for {%IR.TypeDecl{name: name, type: type, limit: limit} = decl, _origin} <- decls,
+      for {%IR.TypeDecl{name: name, type: type, bound: limit} = decl, _origin} <- decls,
           Schema.declares?(decl),
           limit != nil or match?({:list, _element, max} when max != nil, type),
           do: name

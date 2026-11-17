@@ -1,6 +1,6 @@
-defmodule Herbrand.ClosedTest do
+defmodule Herbrand.CompleteTest do
   @moduledoc """
-  A closed program (`H008`): every relation a rule reads is derived in
+  A complete program (`H008`): every relation a rule reads is derived in
   it, given to it, or shared with the program that derives it.
   """
 
@@ -21,7 +21,7 @@ defmodule Herbrand.ClosedTest do
   defmodule Producer do
     use Herbrand.Rules
 
-    include Herbrand.ClosedTest.Graph
+    include Herbrand.CompleteTest.Graph
 
     rule link(f, t), do: raw(f, t)
     output link, file: "link.facts"
@@ -31,7 +31,7 @@ defmodule Herbrand.ClosedTest do
   defmodule Orphan do
     use Herbrand.Rules
 
-    include Herbrand.ClosedTest.Graph
+    include Herbrand.CompleteTest.Graph
 
     relation ghost(node: symbol)
     relation seen(node: symbol)
@@ -43,15 +43,15 @@ defmodule Herbrand.ClosedTest do
   end
 
   defmodule ProducerProgram do
-    use Herbrand.Program, entry: Herbrand.ClosedTest.Producer
+    use Herbrand.Program, entry: Herbrand.CompleteTest.Producer
   end
 
   defmodule OrphanProgram do
-    use Herbrand.Program, entry: Herbrand.ClosedTest.Orphan
+    use Herbrand.Program, entry: Herbrand.CompleteTest.Orphan
   end
 
   defmodule OpenProgram do
-    use Herbrand.Program, entry: Herbrand.ClosedTest.Orphan, closed: false
+    use Herbrand.Program, entry: Herbrand.CompleteTest.Orphan, complete: false
   end
 
   defmodule Ghosts do
@@ -64,7 +64,7 @@ defmodule Herbrand.ClosedTest do
   end
 
   describe "a relation nothing derives (H008)" do
-    test "is an error of a closed program, at its declaration" do
+    test "is an error of a complete program, at its declaration" do
       linked = Link.trace!(Orphan)
 
       assert [
@@ -75,7 +75,8 @@ defmodule Herbrand.ClosedTest do
                  span: %{module: Orphan, token: "ghost"},
                  help: help
                }
-             ] = Check.diagnostics(linked, closed: true) |> Enum.filter(&(&1.severity == :error))
+             ] =
+               Check.diagnostics(linked, complete: true) |> Enum.filter(&(&1.severity == :error))
 
       assert help =~ "shared: true"
     end
@@ -85,8 +86,8 @@ defmodule Herbrand.ClosedTest do
       refute Check.errors?(found)
 
       # `seen` is declared, underived and unread: a warning (H051) at most.
-      closed = Check.diagnostics(Link.trace!(Orphan), closed: true)
-      assert [%{code: "H051"}] = Enum.filter(closed, &(&1.message =~ "`seen`"))
+      complete = Check.diagnostics(Link.trace!(Orphan), complete: true)
+      assert [%{code: "H051"}] = Enum.filter(complete, &(&1.message =~ "`seen`"))
     end
 
     test "a program module asks, unless it says it is open" do
@@ -102,15 +103,15 @@ defmodule Herbrand.ClosedTest do
       other = Link.trace!(Ghosts)
 
       checked = %{
-        Orphan => {Map.keys(linked.modules), Check.diagnostics(linked, closed: true)},
-        Ghosts => {Map.keys(other.modules), Check.diagnostics(other, closed: true)}
+        Orphan => {Map.keys(linked.modules), Check.diagnostics(linked, complete: true)},
+        Ghosts => {Map.keys(other.modules), Check.diagnostics(other, complete: true)}
       }
 
       assert [%{notes: notes}] =
                Enum.filter(Check.project(checked)[Orphan], &(&1.code == "H008"))
 
       assert List.last(notes) ==
-               "in this project, `Herbrand.ClosedTest.Ghosts` derives a relation of this name"
+               "in this project, `Herbrand.CompleteTest.Ghosts` derives a relation of this name"
 
       # Alone, the project knows of no module that derives it.
       alone = Map.take(checked, [Orphan])

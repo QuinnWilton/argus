@@ -898,7 +898,7 @@ defmodule Argus.Values do
   @doc ~S"""
   How many values a constructor's given relation holds: its different
   rows, over every place that holds some (`collided/1` says what
-  `contents` are). What a type's `limit:` counts, for a program that
+  `contents` are). What a type's `bound:` counts, for a program that
   leaves its given values to be counted (`Argus.FlowLog.Values`,
   `uncounted`).
 

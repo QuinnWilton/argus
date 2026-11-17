@@ -88,7 +88,7 @@ defmodule Herbrand.Pass do
 
   A lowered program's limits are on relations a pass may have made: a
   witness relation's rows are counted where its values are solved
-  (`Herbrand.Pass.Witness`), and the values of a type with a `limit:`
+  (`Herbrand.Pass.Witness`), and the values of a type with a `bound:`
   are counted in relations of the constructor pass. An engine that
   stops at one names the relation it counted. `Herbrand.Lowered.stop/2`
   reads that name back as the written program's answer: the relation

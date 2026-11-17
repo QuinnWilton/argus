@@ -69,7 +69,7 @@ defmodule Herbrand.Rules do
   out as the program is linked (`Herbrand.Link`): where a rule or a fact
   derives it, it is a derived relation; where none does, it is an input
   of that program, read from outside exactly as though the module
-  declared it `input call_edge(...)`. A rule marked `extends_input: true` adds
+  declared it `input call_edge(...)`. A rule marked `derives_input: true` adds
   rows to it and leaves it an input. Only a relation declared at the top
   level is shared, never a component's.
 
@@ -172,7 +172,7 @@ defmodule Herbrand.Rules do
 
       type factors :: list(symbol, max: 6)        # at most six elements
       type context :: canonical(function: symbol) | called(site: symbol, caller: context),
-           limit: 1_000_000                        # at most a million contexts in a solve
+           bound: 1_000_000                        # at most a million contexts in a solve
 
   No row is dropped at a bound: a solve that would pass one answers no
   rows at all, and names the type. The checker warns of a recursion
@@ -407,7 +407,7 @@ defmodule Herbrand.Rules do
     * `output name`, `output name, file: "rows.csv"`, `limit name, rows`.
     * `rule head do ... end` — one body literal per line. `rule head, do:
       literal` for a one-line body, `rule [head, head] do ... end` for
-      several heads. `rule head, extends_input: true do ... end` says the
+      several heads. `rule head, derives_input: true do ... end` says the
       rule adds rows to an input relation on purpose, which is otherwise
       a warning; say why in a comment above it. `rule head, tier: 1 do
       ... end` puts the rule in a later tier of its relation's
@@ -831,7 +831,7 @@ defmodule Herbrand.Rules do
   defmacro type(declaration, opts \\ []) do
     env = __CALLER__
     {made_by, opts} = type_makers(opts, env)
-    limit = type_limit(opts, env)
+    bound = type_bound(opts, env)
 
     case declaration do
       {:"::", _meta, [name, {:subtype, _, [type]}]} ->
@@ -840,7 +840,7 @@ defmodule Herbrand.Rules do
             name: type_name(name, env),
             kind: :subtype,
             type: type_ref(type, env),
-            limit: limit,
+            bound: bound,
             made_by: made_by
           },
           env
@@ -852,7 +852,7 @@ defmodule Herbrand.Rules do
             name: type_name(name, env),
             kind: :subtype,
             type: :symbol,
-            limit: limit,
+            bound: bound,
             members: members!(members, env),
             made_by: made_by
           },
@@ -872,7 +872,7 @@ defmodule Herbrand.Rules do
             name: type_name(name, env),
             kind: :alias,
             type: declared_type(type, env),
-            limit: limit
+            bound: bound
           },
           env
         )
@@ -882,14 +882,18 @@ defmodule Herbrand.Rules do
     end
   end
 
-  defp type_limit([], _env), do: nil
-  defp type_limit([limit: limit], _env) when is_integer(limit), do: limit
+  defp type_bound([], _env), do: nil
+  defp type_bound([bound: bound], _env) when is_integer(bound), do: bound
 
-  defp type_limit(other, env) do
+  defp type_bound(other, env) do
     fail(
       env,
-      "a type's options are `limit: n`, a whole number of values, and `made_by: [relation, " <>
-        "...]`, not `#{Macro.to_string(other)}`"
+      "a type's options are `bound: n`, a whole number of values, and `made_by: [relation, " <>
+        "...]`, not `#{Macro.to_string(other)}`" <>
+        if(Keyword.keyword?(other) and Keyword.has_key?(other, :limit),
+          do: "; `limit` is a relation's, of rows (`limit name, rows`)",
+          else: ""
+        )
     )
   end
 
@@ -1078,7 +1082,7 @@ defmodule Herbrand.Rules do
   @doc """
   Declares a relation read from outside the program: `input name(field:
   type, ...)`. No rule derives it (one that adds rows to it says
-  `extends_input: true`), and an engine is given its rows and their
+  `derives_input: true`), and an engine is given its rows and their
   changes between solves. `library: true` is as on a relation.
 
   An `@doc` just before it is the relation's.
@@ -1281,7 +1285,7 @@ defmodule Herbrand.Rules do
   end
 
   @doc """
-  States a rule with options: `rule head, extends_input: true do ... end`
+  States a rule with options: `rule head, derives_input: true do ... end`
   for one that derives rows of an input relation on purpose, `rule head,
   tier: 1 do ... end` for one in a later tier of its relation's
   preference. In one line: `rule head, tier: 1, do: literal`.
@@ -1298,23 +1302,29 @@ defmodule Herbrand.Rules do
   end
 
   defp rule_options(opts, env) do
-    with [] <- Keyword.keys(opts) -- [:extends_input, :tier],
+    # `extends_input:` is read until the rule modules written with it are rewritten.
+    opts =
+      Enum.map(opts, fn {key, value} ->
+        {if(key == :extends_input, do: :derives_input, else: key), value}
+      end)
+
+    with [] <- Keyword.keys(opts) -- [:derives_input, :tier],
          true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
-         extends? when is_boolean(extends?) <- Keyword.get(opts, :extends_input, false),
+         extends? when is_boolean(extends?) <- Keyword.get(opts, :derives_input, false),
          tier when is_integer(tier) and tier >= 0 <- Keyword.get(opts, :tier, 0) do
       {extends?, tier}
     else
       _other ->
         fail(
           env,
-          "a rule's options are `extends_input: true` and `tier: n` (a whole number, 0 " <>
+          "a rule's options are `derives_input: true` and `tier: n` (a whole number, 0 " <>
             "the earliest), not `#{Macro.to_string(opts)}`"
         )
     end
   end
 
   defp rule(heads, opts, body, env) do
-    {extends_input?, tier} = rule_options(opts, env)
+    {derives_input?, tier} = rule_options(opts, env)
     line = env.line
     heads = if is_list(heads), do: heads, else: [heads]
     if heads == [], do: fail(env, "a rule has at least one head")
@@ -1338,7 +1348,7 @@ defmodule Herbrand.Rules do
       end
 
     {body, trees} = literals |> record_patterns(heads) |> Enum.unzip()
-    rule = %IR.Rule{heads: heads, body: body, extends_input: extends_input?, tier: tier}
+    rule = %IR.Rule{heads: heads, body: body, derives_input: derives_input?, tier: tier}
     check_rule(rule, env)
     push(rule, env, lines: [{[], line} | head_lines] ++ literal_lines(trees, []))
   end

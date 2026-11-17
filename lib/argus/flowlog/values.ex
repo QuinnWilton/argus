@@ -27,7 +27,7 @@ defmodule Argus.FlowLog.Values do
       another program is given for the ids it reads from it, so that the
       query graph can route them (`Argus.Graph.Solve`);
     * `stopped/2` reads an engine's stop at a relation the lowering
-      holds to a type's `limit:` as the type's;
+      holds to a type's `bound:` as the type's;
     * `refused/2` reads the collision and bound outputs of a solve: a
       solve that answers a row of either has no other answer, and the
       query graph fails it (`Argus.Graph.Solve`) before any row of it is
@@ -74,9 +74,9 @@ defmodule Argus.FlowLog.Values do
     * `salt`, `bits` — how the program's ids were computed;
     * `collision`, `bound` — the outputs that say a solve has no answer,
       or `nil`;
-    * `limited` — each relation the lowering holds to a type's `limit:`
+    * `limited` — each relation the lowering holds to a type's `bound:`
       (it counts the type's values), by name, with the type;
-    * `uncounted` — each type with a `limit:` whose values the program
+    * `uncounted` — each type with a `bound:` whose values the program
       holds and builds none of, by name, with the limit: its solve
       counts nothing, so whoever gives it its inputs holds the given
       values of the type to the limit (`check_dir/2`,
@@ -421,10 +421,10 @@ defmodule Argus.FlowLog.Values do
 
   @doc """
   An engine's error as the written program's. A stop at a relation the
-  lowering holds to a type's `limit:` (`{:limitsize, relation, rows,
+  lowering holds to a type's `bound:` (`{:limitsize, relation, rows,
   limit}`, where `relation` counts the type's values) is the type's:
   `{:value_limit, type, rows, limit}`, the program holding more values of
-  `type` than its `limit:`. Any other reason is as it was, a relation's
+  `type` than its `bound:`. Any other reason is as it was, a relation's
   own `.limitsize` among them.
   """
   @spec stopped(plan(), term()) :: term()

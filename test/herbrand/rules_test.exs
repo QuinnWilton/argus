@@ -708,7 +708,7 @@ defmodule Herbrand.RulesTest do
     end
 
     test "a rule's tier, alone and beside its other option, in a block and in one line" do
-      assert %IR.Rule{tier: 0, extends_input: false} = body("rule a(x), do: b(x)")
+      assert %IR.Rule{tier: 0, derives_input: false} = body("rule a(x), do: b(x)")
       assert %IR.Rule{tier: 2} = body("rule a(x), tier: 2, do: b(x)")
 
       assert %IR.Rule{tier: 1, body: [_, _]} =
@@ -719,12 +719,12 @@ defmodule Herbrand.RulesTest do
                end
                """)
 
-      assert %IR.Rule{tier: 3, extends_input: true} =
-               body("rule a(x), extends_input: true, tier: 3, do: b(x)")
+      assert %IR.Rule{tier: 3, derives_input: true} =
+               body("rule a(x), derives_input: true, tier: 3, do: b(x)")
 
-      assert %IR.Rule{tier: 0, extends_input: true} =
+      assert %IR.Rule{tier: 0, derives_input: true} =
                body("""
-               rule a(x), extends_input: true do
+               rule a(x), derives_input: true do
                  b(x)
                end
                """)
@@ -1097,20 +1097,20 @@ defmodule Herbrand.RulesTest do
         defmodule Herbrand.RulesTest.Bounded#{System.unique_integer([:positive])} do
           use Herbrand.Rules
           type factors :: list(symbol, max: 6)
-          type names :: list(symbol), limit: 10
+          type names :: list(symbol), bound: 10
 
           type context :: canonical(function: symbol) | called(site: symbol, caller: context),
-               limit: 1_000_000
+               bound: 1_000_000
 
-          type id :: subtype(symbol), limit: 3
+          type id :: subtype(symbol), bound: 3
         end
         """)
 
       assert [
-               %IR.TypeDecl{name: "factors", type: {:list, :symbol, 6}, limit: nil},
-               %IR.TypeDecl{name: "names", type: {:list, :symbol, nil}, limit: 10},
-               %IR.TypeDecl{name: "context", type: {:union, [_, _]}, limit: 1_000_000},
-               %IR.TypeDecl{name: "id", kind: :subtype, limit: 3}
+               %IR.TypeDecl{name: "factors", type: {:list, :symbol, 6}, bound: nil},
+               %IR.TypeDecl{name: "names", type: {:list, :symbol, nil}, bound: 10},
+               %IR.TypeDecl{name: "context", type: {:union, [_, _]}, bound: 1_000_000},
+               %IR.TypeDecl{name: "id", kind: :subtype, bound: 3}
              ] = statements(module)
     end
 
@@ -1119,8 +1119,8 @@ defmodule Herbrand.RulesTest do
                "written `list(type)` or `list(type, max: n)`"
 
       assert compile_error("type t :: list(symbol, max: :many)") =~ "`list(type, max: n)`"
-      assert compile_error("type t :: list(symbol), limit: :few") =~ "`limit: n`"
-      assert compile_error("type t :: a(x: symbol), bound: 3") =~ "`limit: n`"
+      assert compile_error("type t :: list(symbol), bound: :few") =~ "`bound: n`"
+      assert compile_error("type t :: a(x: symbol), limit: 3") =~ "`limit` is a relation's"
       assert compile_error("type t :: a(symbol)") =~ "a constructor is written"
       assert compile_error("type t :: a(x: symbol) | 3") =~ "a constructor is written"
       assert compile_error("type t :: a(x: symbol, x: number)") =~ "name `x` twice"

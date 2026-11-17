@@ -267,7 +267,7 @@ defmodule Herbrand.ValuesSharedNamesTest do
   defp twinned(%IR.Program{statements: statements} = program) do
     twins =
       for %IR.TypeDecl{name: name, kind: :alias, type: {:union, _}} = decl <- statements,
-          do: %{decl | name: name <> "_twin", limit: nil}
+          do: %{decl | name: name <> "_twin", bound: nil}
 
     %{program | statements: twins ++ statements}
   end

@@ -27,12 +27,12 @@ end
 defmodule Argus.FlowLogTest.Chain do
   @moduledoc """
   A recursion that does not end: each round builds one value more of a
-  type with a `limit:`, so the solve stops at the limit, and the stop is
+  type with a `bound:`, so the solve stops at the limit, and the stop is
   read from what the engine wrote as it stopped.
   """
   use Herbrand.Rules
 
-  type chain :: stop() | link(next: chain), limit: 6
+  type chain :: stop() | link(next: chain), bound: 6
 
   input seed(site: symbol)
   relation grown(site: symbol, chain: chain)
@@ -44,14 +44,14 @@ end
 
 defmodule Argus.FlowLogTest.Trails do
   @moduledoc """
-  A program that holds values of a type with a `limit:`: the trail to
+  A program that holds values of a type with a `bound:`: the trail to
   each node of `edge` from `a`, built by the recursion that walks, and
   each node as a `mark`, built below it.
   """
   use Herbrand.Rules
 
-  type trail :: start() | via(node: symbol, rest: trail), limit: 3
-  type mark :: seen(node: symbol) | twice(mark: mark), limit: 3
+  type trail :: start() | via(node: symbol, rest: trail), bound: 3
+  type mark :: seen(node: symbol) | twice(mark: mark), bound: 3
 
   input edge(from: symbol, to: symbol)
   relation walk(node: symbol, trail: trail)
@@ -384,7 +384,7 @@ defmodule Argus.FlowLogTest do
       assert {:ok, %{"reach" => ^reach}} = FlowLog.run(four, limited)
     end
 
-    test "a solve that passes a type's `limit:` names the type, not the relation that counts",
+    test "a solve that passes a type's `bound:` names the type, not the relation that counts",
          %{tmp_dir: tmp} do
       {:ok, trails} = FlowLog.write(__MODULE__.Trails, Path.join(tmp, "trails.dl"))
       {:ok, plan} = FlowLog.Values.read(trails)
@@ -403,7 +403,7 @@ defmodule Argus.FlowLogTest do
       refute FlowLog.describe_error(reason) =~ "__"
 
       assert FlowLog.describe_error({:value_limit, "trail", 4, 3}) ==
-               "the solve holds more values of the type `trail` than its `limit:` of 3, " <>
+               "the solve holds more values of the type `trail` than its `bound:` of 3, " <>
                  "holding 4"
 
       # Past it in what is built below any recursion, counted whole.
@@ -887,7 +887,7 @@ defmodule Argus.FlowLogTest do
 
       statements =
         Enum.map(linked.statements, fn
-          %Herbrand.IR.TypeDecl{name: "chain"} = type -> %{type | limit: limit}
+          %Herbrand.IR.TypeDecl{name: "chain"} = type -> %{type | bound: limit}
           other -> other
         end)
 

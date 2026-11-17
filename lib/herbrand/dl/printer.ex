@@ -730,9 +730,9 @@ defmodule Herbrand.Dl.Printer do
           ]
       end
 
-    limit = if decl.limit, do: [", limit: ", Integer.to_string(decl.limit)], else: []
+    bound = if decl.bound, do: [", bound: ", Integer.to_string(decl.bound)], else: []
 
-    {decl, ["type ", type_name(name, ctx, entry.start), " :: ", type, makers, limit, "\n"], []}
+    {decl, ["type ", type_name(name, ctx, entry.start), " :: ", type, makers, bound, "\n"], []}
   end
 
   defp statement(%IR.Input{relation: relation, params: []}, entry, ctx),
@@ -837,7 +837,7 @@ defmodule Herbrand.Dl.Printer do
 
     comments = literal_comments(entry, length(body), ctx)
     lines = Enum.map(body, &literal(&1, :line, ctx, entry.start))
-    extends = if rule.extends_input, do: ", extends_input: true", else: []
+    extends = if rule.derives_input, do: ", derives_input: true", else: []
     tier = if rule.tier == 0, do: [], else: [", tier: ", Integer.to_string(rule.tier)]
     head_text = [head_text, extends, tier]
     oneline = IO.iodata_to_binary(["rule ", head_text, ", do: ", lines])

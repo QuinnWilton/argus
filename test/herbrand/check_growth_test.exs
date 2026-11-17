@@ -214,11 +214,11 @@ defmodule Herbrand.CheckGrowthTest do
     end
 
     test "a build on a cycle with a type that limits its values" do
-      types = String.replace(@types, "before: trail)", "before: trail), limit: 100")
+      types = String.replace(@types, "before: trail)", "before: trail), bound: 100")
       assert messages(@walk, types) == []
 
       # A bound on any type of the cycle quiets a build on it.
-      types = String.replace(@types, "hold(outer: outer)", "hold(outer: outer), limit: 100")
+      types = String.replace(@types, "hold(outer: outer)", "hold(outer: outer), bound: 100")
 
       assert messages(
                """
@@ -275,6 +275,6 @@ defmodule Herbrand.CheckGrowthTest do
     assert rendered =~ "a new `trail` for every `how` the recursion finds"
     assert rendered =~ "a `trail` holds a `trail`, so its values have no end"
     assert found.help =~ "list(e, max: n)"
-    assert found.help =~ "type trail :: ..., limit: n"
+    assert found.help =~ "type trail :: ..., bound: n"
   end
 end

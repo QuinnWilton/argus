@@ -180,7 +180,7 @@ defmodule Herbrand.Pass.Constructors do
   #
   # ## Bounds
   #
-  # A list type's `max:` and a type's `limit:` make a solve answer that a
+  # A list type's `max:` and a type's `bound:` make a solve answer that a
   # bound was reached where it would build a list too long or a value too
   # many (`docs/herbrand/semantics.md`, "Bounds").
   #
@@ -211,7 +211,7 @@ defmodule Herbrand.Pass.Constructors do
   # constants, or one the rule builds) is tested here, and an engine is
   # asked nothing.
   #
-  # A type's `limit:` is a limit on `type__ids`, which holds every value
+  # A type's `bound:` is a limit on `type__ids`, which holds every value
   # of every constructor of the type, given ones with built ones. A
   # program lowered with `given: :checked` that builds no value of the
   # type has no such relation: it holds only given values of it, and
@@ -331,7 +331,7 @@ defmodule Herbrand.Pass.Constructors do
       written program's inputs as the lowered program's
       (`Herbrand.Values.encode/2`);
     * `counted` — the type whose values each relation the pass holds to
-      a type's `limit:` counts, by the relation's name in lower case.
+      a type's `bound:` counts, by the relation's name in lower case.
   """
   @type lowered :: %{
           program: IR.Program.t(),
@@ -562,7 +562,7 @@ defmodule Herbrand.Pass.Constructors do
     )
   end
 
-  # The types whose values the solve counts against their `limit:`,
+  # The types whose values the solve counts against their `bound:`,
   # each with its limit, and those it leaves to whoever gives it its
   # values. It counts every limited type it holds a value of, or, with
   # its given values answered for ahead of it (`checked?`), those it
@@ -572,7 +572,7 @@ defmodule Herbrand.Pass.Constructors do
   defp counts(made, given, schema, checked?) do
     limited = fn constructors ->
       for %{type: type} <- constructors,
-          limit = Schema.limit(schema, type),
+          limit = Schema.bound(schema, type),
           limit != nil,
           into: %{},
           do: {type, limit}
@@ -1209,7 +1209,7 @@ defmodule Herbrand.Pass.Constructors do
   # only by an id some relation's row holds, so a row no relation's
   # value stands for changes no answer (`docs/herbrand/semantics.md`,
   # "Identity"). Such a row is counted where values are counted, so a
-  # type with a `limit:` and a list are built where the rule derives,
+  # type with a `bound:` and a list are built where the rule derives,
   # as before; and it may share an id with another value, which the
   # solve says as it says any collision.
   #
@@ -2521,7 +2521,7 @@ defmodule Herbrand.Pass.Constructors do
   end
 
   defp limited?(constructor, state),
-    do: Schema.limit(state.ctx.schema, constructor.type) != nil
+    do: Schema.bound(state.ctx.schema, constructor.type) != nil
 
   # The length of a list from its tail's column: one more than a
   # constant's, than that of a list the rule has just built, or than the

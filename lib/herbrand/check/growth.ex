@@ -7,7 +7,7 @@ defmodule Herbrand.Check.Growth do
   # A type that holds itself has values without end, and a recursion that
   # wraps a value it reads in a new one each round may never be done. Two
   # declarations make such a solve answer that a bound was reached
-  # instead: `max:` on a list type and `limit:` on a union or list type
+  # instead: `max:` on a list type and `bound:` on a union or list type
   # (`docs/herbrand/semantics.md`, "Bounds"). The lint reports the rules
   # that grow a value where neither is declared.
   #
@@ -30,7 +30,7 @@ defmodule Herbrand.Check.Growth do
   #      tail);
   #   5. no type on that cycle bounds anything: none of the types that
   #      `T` reaches and that reach `T` is a list with `max:` or has a
-  #      `limit:`.
+  #      `bound:`.
   #
   # ## What is not
   #
@@ -47,7 +47,7 @@ defmodule Herbrand.Check.Growth do
   #
   # A bound on one type of a cycle quiets every build on it, and does not
   # always stop them: with `type t :: a(t: t) | b(u: u)` and `type u ::
-  # c(t: t)`, a `limit:` on `u` bounds no recursion that builds `a`
+  # c(t: t)`, a `bound:` on `u` bounds no recursion that builds `a`
   # around `a`. A build is certainly stopped when its own type has the
   # bound.
 
@@ -73,7 +73,7 @@ defmodule Herbrand.Check.Growth do
   with its fault. `entries` are the rules `graph` was made of,
   `relations` the program's relations by key with their columns, and
   `bounded` the names of the union and list types that declare a `max:`
-  or a `limit:`.
+  or a `bound:`.
   """
   @spec check([Stratify.entry()], Stratify.graph(), %{String.t() => map()}, values(), [
           String.t()
@@ -140,7 +140,7 @@ defmodule Herbrand.Check.Growth do
       ],
       help:
         "bound a list's length (`type t :: list(e, max: n)`), or limit a type's values " <>
-          "(`type #{built} :: ..., limit: n`)"
+          "(`type #{built} :: ..., bound: n`)"
     }
   end
 

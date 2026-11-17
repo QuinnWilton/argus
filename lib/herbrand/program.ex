@@ -72,7 +72,7 @@ defmodule Herbrand.Program do
       module's last part, in snake case);
     * `:interface` — whether the program must be one an incremental
       engine can host (default `true`; see `Herbrand.Check`);
-    * `:closed` — whether every relation the program reads must be
+    * `:complete` — whether every relation the program reads must be
       derived in it or given to it (default `true`; see `Herbrand.Check`);
     * `:lints` — the project's own checks of the program
       (`Herbrand.Lint`), as modules named in full (default none).
@@ -99,7 +99,7 @@ defmodule Herbrand.Program do
           entry: module(),
           name: String.t(),
           interface: boolean(),
-          closed: boolean(),
+          complete: boolean(),
           lints: [module()]
         }
 
@@ -115,7 +115,7 @@ defmodule Herbrand.Program do
 
     # An option misspelt would be left at its default, and the program
     # checked as another program than the one its author wrote.
-    case Keyword.keys(opts) -- [:entry, :name, :interface, :closed, :lints] do
+    case Keyword.keys(opts) -- [:entry, :name, :interface, :complete, :lints] do
       [] ->
         :ok
 
@@ -124,7 +124,7 @@ defmodule Herbrand.Program do
           file: env.file,
           line: env.line,
           description:
-            "a program's options are `entry:`, `name:`, `interface:`, `closed:` and `lints:`, " <>
+            "a program's options are `entry:`, `name:`, `interface:`, `complete:` and `lints:`, " <>
               "not " <> Enum.map_join(unknown, ", ", &"`#{&1}:`")
     end
 
@@ -163,13 +163,13 @@ defmodule Herbrand.Program do
     default = env.module |> Module.split() |> List.last() |> Macro.underscore()
     name = Keyword.get(opts, :name, default)
     interface = Keyword.get(opts, :interface, true)
-    closed = Keyword.get(opts, :closed, true)
+    complete = Keyword.get(opts, :complete, true)
 
-    if not is_binary(name) or not is_boolean(interface) or not is_boolean(closed) do
+    if not is_binary(name) or not is_boolean(interface) or not is_boolean(complete) do
       raise CompileError,
         file: env.file,
         line: env.line,
-        description: "`name:` takes a string, and `interface:` and `closed:` a boolean each"
+        description: "`name:` takes a string, and `interface:` and `complete:` a boolean each"
     end
 
     declaration =
@@ -177,7 +177,7 @@ defmodule Herbrand.Program do
         entry: entry,
         name: name,
         interface: interface,
-        closed: closed,
+        complete: complete,
         lints: lints
       })
 
@@ -211,17 +211,17 @@ defmodule Herbrand.Program do
   engine (`Herbrand.Pass.lower/3`): what `Herbrand.FlowLog.Emit` writes
   for FlowLog, each statement still with the module it was written in.
   The program is checked as it declares itself (`interface:`,
-  `closed:`), since a pass is given a program the checker accepts: one
+  `complete:`), since a pass is given a program the checker accepts: one
   that does not link is the linker's error, and one the checker refuses
   is its diagnostics.
   """
   @spec lower(module(), Herbrand.Pass.engine()) ::
           {:ok, Herbrand.Lowered.t()} | {:error, Link.Error.t() | [Diagnostic.t()]}
   def lower(module, engine) when is_atom(module) and is_atom(engine) do
-    %{interface: interface, closed: closed} = declared!(module)
+    %{interface: interface, complete: complete} = declared!(module)
 
     with {:ok, linked} <- link(module),
-         {:ok, elaborated} <- Check.check(linked, interface: interface, closed: closed),
+         {:ok, elaborated} <- Check.check(linked, interface: interface, complete: complete),
          do: {:ok, Herbrand.Pass.lower(elaborated, engine)}
   end
 
@@ -233,12 +233,12 @@ defmodule Herbrand.Program do
   """
   @spec check(module()) :: [Diagnostic.t()]
   def check(module) when is_atom(module) do
-    %{interface: interface, closed: closed, lints: lints} = declaration = declared!(module)
+    %{interface: interface, complete: complete, lints: lints} = declaration = declared!(module)
 
     missing_lints(module, lints) ++
       case link(module) do
         {:ok, linked} ->
-          found = Check.diagnostics(linked, interface: interface, closed: closed)
+          found = Check.diagnostics(linked, interface: interface, complete: complete)
 
           if Check.errors?(found) do
             found

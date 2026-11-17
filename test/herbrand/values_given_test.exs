@@ -131,7 +131,7 @@ defmodule Herbrand.ValuesGivenTest do
     @moduledoc false
     use Herbrand.Rules
 
-    type mark :: red(n: number) | blue(), limit: 5
+    type mark :: red(n: number) | blue(), bound: 5
 
     input held(func: symbol, mark: mark)
     relation same(a: symbol, b: symbol)
@@ -148,7 +148,7 @@ defmodule Herbrand.ValuesGivenTest do
     @moduledoc false
     use Herbrand.Rules
 
-    type mark :: red(n: number) | blue(), limit: 5
+    type mark :: red(n: number) | blue(), bound: 5
 
     input held(func: symbol, mark: mark)
     input n(n: number)
@@ -293,7 +293,7 @@ defmodule Herbrand.ValuesGivenTest do
     @moduledoc false
     use Herbrand.Rules
 
-    type where :: at(site: symbol), limit: 2
+    type where :: at(site: symbol), bound: 2
 
     input held(func: symbol, where: where)
     input seen(func: symbol, site: symbol)

@@ -54,7 +54,7 @@ defmodule Herbrand.Test.GenerateValues do
       counted against a bound;
 
     * in half of the programs one bound: a list type's `max:` or a
-      type's `limit:`, small enough that some solves reach it and
+      type's `bound:`, small enough that some solves reach it and
       answer the bound;
 
     * in two programs of three, rules that hold an input's values to
@@ -140,7 +140,7 @@ defmodule Herbrand.Test.GenerateValues do
 
   @doc """
   A generator of programs that always hold something to a number: a
-  type's `limit:`, of one to four values, in two programs of three, and
+  type's `bound:`, of one to four values, in two programs of three, and
   in the third a limit of nought to three rows on one of the relations
   the program derives. Everything else is `program/0`'s, so at ids of a
   few bits a solve often has two values under one id and a limit to
@@ -723,7 +723,7 @@ defmodule Herbrand.Test.GenerateValues do
             {:tuple, for({field, at} <- Enum.with_index(fields), do: {"c#{at}", ir_type(field)})}
         end
 
-      %IR.TypeDecl{name: Atom.to_string(name), kind: :alias, type: declared, limit: limit}
+      %IR.TypeDecl{name: Atom.to_string(name), kind: :alias, type: declared, bound: limit}
     end
   end
 

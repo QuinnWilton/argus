@@ -166,7 +166,7 @@ an ETS table as the resource of a check-then-act (`table_resource`,
 `Argus.Rules.Clientlib.Tables`), and `part(index, of)` and `mapped(transform,
 of)` around what a caller's argument names (`Argus.Rules.Clientlib.SharedStoreClaim`).
 The last two hold an `ident`, so the type holds itself. It declares no
-`limit:`: every rule that builds one builds it around a value a fact gives,
+`bound:`: every rule that builds one builds it around a value a fact gives,
 never around one its own recursion derived, which is what the growth lint
 (`H110`) holds a rule to, so no value is deeper than a `mapped` of a `part`
 and nothing is counted while the recursion runs.
@@ -197,7 +197,7 @@ type object ::
        | built(call: instr_id, term: object)
        | outside(callee: func_id)
        | child(supervisor: module_name, pos: number),
-     limit: 100_000_000
+     bound: 100_000_000
 ```
 
 so a term, a process and a table cannot be confused or joined by accident,

@@ -163,7 +163,7 @@ defmodule Herbrand.Check.Warnings do
         notes: [
           "FlowLog accepts it: the relation holds the rows it is given and the rows derived"
         ],
-        help: "if that is meant, say so: `rule #{relation.name}(...), extends_input: true do`"
+        help: "if that is meant, say so: `rule #{relation.name}(...), derives_input: true do`"
       }
 
       diagnostic(:warning, fault, origin, ctx)

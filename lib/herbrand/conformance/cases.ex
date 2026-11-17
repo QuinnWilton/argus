@@ -199,7 +199,7 @@ defmodule Herbrand.Conformance.Cases do
       c(
         "a relation holds its inputs, its facts and what its rules derive, each row once",
         ~w[model.holds value.set],
-        [:facts, :extends_input],
+        [:facts, :derives_input],
         @graph <>
           """
           edge("x", "y").
@@ -2204,7 +2204,7 @@ defmodule Herbrand.Conformance.Cases do
       c(
         "a later tier that derives an input is refused",
         ~w[prefer.refused],
-        [:prefer, :extends_input],
+        [:prefer, :derives_input],
         @graph <>
           """
           .decl out(x: symbol, y: symbol)
@@ -2332,7 +2332,7 @@ defmodule Herbrand.Conformance.Cases do
       c(
         "an input that rules extend is held to its limit, its input rows counted",
         ~w[limit.derived],
-        [:limit, :extends_input],
+        [:limit, :derives_input],
         """
         .decl seen(x: symbol) mutable
         .input seen

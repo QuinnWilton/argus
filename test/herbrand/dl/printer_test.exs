@@ -320,7 +320,7 @@ defmodule Herbrand.Dl.PrinterTest do
         %{
           where
           | type: {:union, [{"at", [{"site", :symbol}]}, {"nowhere", []}]},
-            limit: 1_000
+            bound: 1_000
         },
         %{path | type: {:list, {:named, "where"}, 4}},
         plain
@@ -331,7 +331,7 @@ defmodule Herbrand.Dl.PrinterTest do
 
       assert printed.source =~ ~s|type restart :: one_of("permanent", "temporary")\n|
       assert printed.source =~ "type name :: subtype(symbol), made_by: [spelled, one.read]\n"
-      assert printed.source =~ "type where :: at(site: symbol) \| nowhere(), limit: 1000\n"
+      assert printed.source =~ "type where :: at(site: symbol) \| nowhere(), bound: 1000\n"
       assert printed.source =~ "type path :: list(where, max: 4)\n"
       assert printed.source =~ "type plain :: subtype(symbol)\n"
     end

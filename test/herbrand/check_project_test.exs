@@ -108,7 +108,7 @@ defmodule Herbrand.CheckProjectTest do
     output out
 
     # The edges both ways, as a caller of this module reads them.
-    rule edge(t, f), extends_input: true, do: edge(f, t)
+    rule edge(t, f), derives_input: true, do: edge(f, t)
     rule edge(n, n), do: out(n)
   end
 
@@ -192,7 +192,7 @@ defmodule Herbrand.CheckProjectTest do
     assert [%{code: "H052", span: %{line: line}, help: help}] =
              Enum.filter(diagnostics, &(&1.code == "H052"))
 
-    assert help =~ "extends_input: true"
+    assert help =~ "derives_input: true"
 
     # The warning is of the rule that does not say so.
     assert __ENV__.file |> File.read!() |> String.split("\n") |> Enum.at(line - 1) =~
