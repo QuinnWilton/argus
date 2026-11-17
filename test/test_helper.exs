@@ -67,7 +67,9 @@ end
 # schema, the keys or what a producer reads, so they run in CI and on
 # request (`mix test --include identity_verify`), not on every edit. The
 # graph's incremental≡batch gate (`@tag :parity`) solves every analysis a
-# dozen times over: CI runs it, and so does a change to the graph
+# dozen times over, and the kinds fixtures' isolation check beside it
+# solves each family alone: CI runs them, and so does a change to the
+# graph or to a rule that reads across modules
 # (`mix test --include parity`). The closed-issue corpus (`@tag :corpus`)
 # clones and compiles some 160 trees of real projects, and analyzes them
 # even warm for minutes: CI runs it nightly, and so does a rule change

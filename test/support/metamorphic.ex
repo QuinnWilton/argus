@@ -168,6 +168,14 @@ defmodule Argus.Test.Metamorphic do
     end)
   end
 
+  @doc "The modules of a program, each as the fixtures name it (`local_name/2`)."
+  @spec modules(Program.t()) :: MapSet.t(String.t())
+  def modules(%Program{beams: beams, root: root}) do
+    MapSet.new(beams, fn beam ->
+      beam |> Path.basename(".beam") |> String.to_atom() |> local_name(root)
+    end)
+  end
+
   @doc """
   A module of a program as the fixtures name it: its root left off
   (`Argus.Morph.Base.FieldNamesake.Keeps` is `"FieldNamesake.Keeps"`).

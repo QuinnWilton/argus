@@ -105,11 +105,18 @@ defmodule Argus.Test.Metamorphic.Relations do
   @spec fetch!(atom()) :: t()
   def fetch!(name), do: Enum.find(@relations, &(&1.name == name)) || raise(KeyError, key: name)
 
+  @typedoc "A program as written and what argus reports of it, whole and by place."
+  @type solved :: %{
+          program: Program.t(),
+          findings: [Argus.Findings.finding()],
+          places: MapSet.t(Metamorphic.place())
+        }
+
   @doc """
   The kinds fixtures as they are written, built and solved once for
   the run (`base/3`), by whichever relation asks first.
   """
-  @spec fixtures() :: %{program: Program.t(), places: MapSet.t(Metamorphic.place())}
+  @spec fixtures() :: solved()
   def fixtures do
     Metamorphic.once(:fixtures, fn ->
       base(Metamorphic.families(), "Base", Metamorphic.suite_dir!("argus_morph_base"))
@@ -197,16 +204,9 @@ defmodule Argus.Test.Metamorphic.Relations do
   """
   @spec check_knobs!(knobs()) :: :ok
   def check_knobs!(%{family: family, chain: chain} = knobs) do
-    source =
-      Enum.find_value(Metamorphic.families(), fn {name, source} -> name == family && source end) ||
-        raise ArgumentError, "no kinds fixture family is named #{inspect(family)}"
-
+    source = source!(family)
+    alone = alone(family)
     tag = Macro.camelize(family)
-
-    alone =
-      Metamorphic.once({:alone, family}, fn ->
-        base([{family, source}], "Alone" <> tag, Metamorphic.suite_dir!("argus_morph_alone"))
-      end)
 
     dir = Argus.Test.Files.tmp_dir!("argus_morph_chain")
     label = "Chain#{System.unique_integer([:positive])}" <> tag
@@ -227,6 +227,26 @@ defmodule Argus.Test.Metamorphic.Relations do
       root: root,
       knobs: knobs
     })
+  end
+
+  @doc """
+  One family as it is written, built and solved alone, once for the
+  run by whichever caller asks first.
+  """
+  @spec alone(Metamorphic.family()) :: solved()
+  def alone(family) do
+    Metamorphic.once({:alone, family}, fn ->
+      base(
+        [{family, source!(family)}],
+        "Alone" <> Macro.camelize(family),
+        Metamorphic.suite_dir!("argus_morph_alone")
+      )
+    end)
+  end
+
+  defp source!(family) do
+    Enum.find_value(Metamorphic.families(), fn {name, source} -> name == family && source end) ||
+      raise ArgumentError, "no kinds fixture family is named #{inspect(family)}"
   end
 
   defp step(:rename, source, root), do: rename_families(source, root)
@@ -277,11 +297,11 @@ defmodule Argus.Test.Metamorphic.Relations do
   and solved: what every relation compares against. `label` names the
   program; `dir` holds its beams.
   """
-  @spec base([{Metamorphic.family(), String.t()}], String.t(), Path.t()) ::
-          %{program: Program.t(), places: MapSet.t(Metamorphic.place())}
+  @spec base([{Metamorphic.family(), String.t()}], String.t(), Path.t()) :: solved()
   def base(families, label, dir) do
     program = Metamorphic.build(families, label, dir)
-    %{program: program, places: places(program)}
+    findings = Metamorphic.findings(program)
+    %{program: program, findings: findings, places: Metamorphic.places(findings, program.root)}
   end
 
   @doc """
