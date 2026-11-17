@@ -327,6 +327,11 @@ defmodule Argus.FlowLog do
   def describe_error({:unlowered, message}) when is_binary(message),
     do: "the program cannot be lowered for FlowLog: #{message}"
 
+  def describe_error({:unchecked, diagnostics}) when is_list(diagnostics) do
+    "the program does not check:\n" <>
+      Enum.map_join(diagnostics, "\n", &Herbrand.Diagnostic.format/1)
+  end
+
   def describe_error({:not_found, module}),
     do: "no compiled module #{inspect(module)} was found to analyze"
 
@@ -830,7 +835,9 @@ defmodule Argus.FlowLog do
   from it), a whole one (`Herbrand.Link.link!/1`, or `trace!/1`), or one
   already prepared (`Herbrand.FlowLog.prepare/2`). `:values` is
   how its values are lowered to ids (`t:Herbrand.FlowLog.option/0`). A
-  program the lowering refuses is `{:error, {:unlowered, message}}`.
+  program the checker refuses is `{:error, {:unchecked, diagnostics}}`
+  (its errors), and one the lowering refuses is
+  `{:error, {:unlowered, message}}`.
 
   `:given` is rows for inputs of the program's own, by relation
   (`Herbrand.Program.given/2`): they are written into the program as
