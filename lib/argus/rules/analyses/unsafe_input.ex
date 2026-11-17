@@ -1713,9 +1713,11 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   @doc """
-  A delegate of a decode: the function a decode site calls, and the delegate that one
-  calls in turn. A delegate makes its one call and nothing else
-  (`Argus.Extractors.EtfAllocation`).
+  A delegate of a decode: the function of the program a decode site calls, and the one
+  that function calls in turn. It is a delegate that makes its one call and nothing
+  else (`Argus.Extractors.EtfAllocation`), or a decoder the table lists that the
+  program itself defines, called by its own module (Ash's
+  `non_executable_binary_to_term/1`, which calls its `/2` with no options).
   """
   relation decode_delegate(func: func_id)
 
