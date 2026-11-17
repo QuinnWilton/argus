@@ -100,6 +100,42 @@ defmodule Argus.Rules.Clientlib.ApiTables do
         ]
 
   @doc """
+  A request to a `gen_server` sent by a call whose message and target
+  the model of requests does not follow: a request sent ahead of its
+  answer (`send_request`), a call to the server of that name on several
+  nodes (`multi_call`), a cast to them (`abcast`). `kind` is the
+  callback it enters: `call` for `handle_call/3`, `cast` for
+  `handle_cast/2`.
+
+  `target` is the argument naming the server. One that spells a
+  module's name asks that module's server for any clause of the kind;
+  any other may be asking any server (`Argus.Rules.Clientlib.Concurrency`,
+  `requested`).
+  """
+  relation opaque_request_api(
+             mod: symbol,
+             name: symbol,
+             arity: number,
+             kind: symbol,
+             target: number
+           )
+
+  facts opaque_request_api: [
+          {":gen_server", "send_request", 2, "call", 0},
+          {":gen_server", "send_request", 4, "call", 0},
+          {":gen_server", "multi_call", 2, "call", 0},
+          {":gen_server", "multi_call", 3, "call", 1},
+          {":gen_server", "multi_call", 4, "call", 1},
+          {"GenServer", "multi_call", 2, "call", 0},
+          {"GenServer", "multi_call", 3, "call", 1},
+          {"GenServer", "multi_call", 4, "call", 1},
+          {":gen_server", "abcast", 2, "cast", 0},
+          {":gen_server", "abcast", 3, "cast", 1},
+          {"GenServer", "abcast", 2, "cast", 0},
+          {"GenServer", "abcast", 3, "cast", 1}
+        ]
+
+  @doc """
   A gen_event call to the event manager its first argument names, a
   module atom or not at all: `relation` is `sync_call` for one that
   waits for the handlers and `async_cast` for one that does not.

@@ -15,6 +15,8 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
   use Herbrand.Rules
 
+  include Argus.Rules.Clientlib.ApiTables
+
   # called_by_other_module is clientlib/ways_in.dl's.
 
   # Whose process runs a function: a module's, entered at its callbacks
@@ -430,8 +432,9 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     Resolved targets select servers; unresolved targets may reach any server. Count all
     call sites, including otherwise unused exports.
     Assume external callers use an offered API. A library-facing server with no own
-    request API may receive any raw request. This model covers GenServer and
-    :gen_server calls/casts.
+    request API may receive any raw request. This model follows the tag and the
+    target of GenServer and :gen_server calls and casts; a request sent some other
+    way (opaque_request_api) admits any clause, of the server it names or of any.
     """
     relation request(site: instr_id, func: func_id, kind: symbol)
 
@@ -585,6 +588,42 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       request_kind(kind)
       not called_by_other_module(m)
       not offers_requests(m)
+    end
+
+    # A request sent through a call the model follows no tag of
+    # (`opaque_request_api`) may be for any clause: of the server whose
+    # module it names, or of any server where it names none. A clause
+    # only such a call asks for is requested, and what it starts is
+    # started.
+    rule requested({:mod, m}, kind, "*") do
+      opaque_request(site: id, kind: kind, target: p)
+      arg_term(id: id, pos: p, kind: "atom", value: spelled)
+      module_named(spelled, m)
+      server_process(mod: {:mod, m})
+    end
+
+    rule requested({:mod, m}, kind, "*") do
+      opaque_request(site: id, kind: kind)
+      not names_server(id)
+      server_process(mod: {:mod, m})
+    end
+
+    @doc "A request sent by a call the model does not follow, with where its server is named."
+    relation opaque_request(site: instr_id, kind: symbol, target: number)
+
+    rule opaque_request(site: id, kind: kind, target: p) do
+      remote_call(id: id, mod: gs, func: name, arity: a)
+      opaque_request_api(mod: gs, name: name, arity: a, kind: kind, target: p)
+    end
+
+    @doc "The opaque request at `site` names a server's module as its target."
+    relation names_server(site: instr_id)
+
+    rule names_server(id) do
+      opaque_request(site: id, target: p)
+      arg_term(id: id, pos: p, kind: "atom", value: spelled)
+      module_named(spelled, m)
+      server_process(mod: {:mod, m})
     end
 
     @doc "Some function of the server's module makes a call or cast to it."
