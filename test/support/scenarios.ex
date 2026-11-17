@@ -1,0 +1,1066 @@
+defmodule Argus.Test.Scenarios do
+  @moduledoc """
+  Generated programs with a known flaw: what a property of the analyses
+  is checked over, beside the hand-written kinds fixtures.
+
+  A scenario is a map of knobs, never source text (`t:knobs/0`).
+  `render/3` writes the module the knobs describe, twice over: with
+  the flaw planted, and repaired by the fix a person would make.
+  `expectation/1` says which finding the planted module must be
+  reported as, by kind and function. So three things are held of every
+  scenario (`check!/2`), none of them by an expected value written
+  beside a fixture:
+
+    * **planted**: the planted module is reported, with that kind, at
+      that function;
+    * **repaired**: the repaired module is reported as nothing of that
+      kind's family;
+    * **noise**: the module is reported alike with its noise knobs at
+      their plainest.
+
+  There are three sorts of knob, kept apart.
+
+    * The *class* is the flaw that is planted (`classes/0`).
+    * *Shape* knobs choose among spellings of the same flaw that the
+      rules read by different paths: which form of an API makes the
+      call (so that every form a table lists is asked about at the
+      level of a finding), whether the call is in a helper, which
+      callback holds it, whether the server is an Elixir `GenServer` or
+      a bare `:gen_server`, which of several fixes repairs it.
+    * *Noise* knobs must not matter: statements before the flaw,
+      unrelated functions, dead code, unrelated clauses and where they
+      stand.
+
+  Each knob's generator lists its plainest value first, and StreamData
+  shrinks toward it: a failure shrinks to the plainest program that
+  still fails, and compiles at every step, since only knobs shrink.
+
+  A combination of knobs argus is known to get wrong is listed in
+  `test/kinds/scenario_exceptions.exs` with its reason
+  (`t:exception/0`). A scenario an exception matches must fail the
+  property it names, so the list only shrinks deliberately.
+  """
+
+  import ExUnit.Assertions
+  import StreamData
+
+  alias Argus.Test.Metamorphic
+
+  @typedoc "The knobs that must not matter."
+  @type noise :: %{
+          pre: 0..2,
+          fillers: 0..2,
+          fillers_first: boolean(),
+          dead: boolean(),
+          clauses: 0..2,
+          clauses_first: boolean()
+        }
+
+  @typedoc "A scenario: its class, its shape knobs by name, and its noise."
+  @type knobs :: %{
+          required(:class) => atom(),
+          required(:noise) => noise(),
+          optional(atom()) => term()
+        }
+
+  @typedoc """
+  What a scenario's planted module must be reported as: the analysis,
+  the kind (a prefix of it), the kind's family, which the repaired
+  module must show nothing of (a prefix too), and the function, or
+  `:any` where a shape knob moves the flaw between functions.
+  """
+  @type expectation :: %{
+          analysis: atom(),
+          kind: String.t(),
+          family: String.t(),
+          function: {atom(), arity()} | :any
+        }
+
+  @typedoc "The properties held of a scenario."
+  @type property :: :planted | :repaired | :noise
+
+  @typedoc """
+  Knob values argus is known to get wrong: every scenario whose knobs
+  hold `knobs` (a value, or a list of values any of which matches)
+  fails `property`. Noise knobs are named under `:noise`.
+  """
+  @type exception :: %{
+          name: String.t(),
+          property: property(),
+          knobs: %{optional(atom()) => term()},
+          reason: String.t()
+        }
+
+  @plain_noise %{
+    pre: 0,
+    fillers: 0,
+    fillers_first: false,
+    dead: false,
+    clauses: 0,
+    clauses_first: false
+  }
+
+  @classes [
+    :monitor_wait,
+    :unhandled_message,
+    :ets_claim,
+    :timer_cancel,
+    :dropped_start,
+    :kills_monitored
+  ]
+
+  # The analyses the classes' findings are of: a program of scenarios
+  # is solved by these alone.
+  @analyses [:mailbox, :races, :startup, :shutdown]
+
+  @doc "The flaws a scenario can plant."
+  @spec classes() :: [atom()]
+  def classes, do: @classes
+
+  @doc "The noise knobs at their plainest."
+  @spec plain_noise() :: noise()
+  def plain_noise, do: @plain_noise
+
+  @doc "A scenario with its noise knobs at their plainest."
+  @spec plain(knobs()) :: knobs()
+  def plain(knobs), do: %{knobs | noise: @plain_noise}
+
+  # ── Generators ─────────────────────────────────────────────────────
+
+  # Each class's shape knobs and the values each takes, plainest first.
+  @shapes %{
+    monitor_wait: [
+      monitor: [:process_monitor, :erlang_monitor],
+      # The monitor taken where the wait is, or by a one-line helper.
+      helper: [:inline, :watch],
+      # The repair: the release spelled in the timeout's arm, or in a helper.
+      release: [:inline, :helper],
+      demonitor: [:process_demonitor, :erlang_demonitor]
+    ],
+    unhandled_message: [
+      send: [:send, :send_after, :erlang_send_after, :process_send, :erlang_send],
+      # The send in the callback, or in a helper the callback calls.
+      where: [:inline, :helper],
+      callback: [:init, :handle_cast, :handle_call, :handle_info, :handle_continue],
+      server: [:elixir, :raw],
+      # The start spelled in `start_link/1`, or by a helper handed the module.
+      start: [:inline, :helper],
+      message: [:atom, :tuple]
+    ],
+    ets_claim: [
+      # The table: named, kept under a field of a struct the module
+      # makes, or one of two a per-element `:ets.new/2` makes.
+      table: [:named, :field, :sliced],
+      # A `run/1` that makes the tables and claims from two processes.
+      # Without it the claim is a library function, its callers out of view.
+      driver: [true, false],
+      check: [:lookup, :member],
+      # The read, the write or both in a helper handed the table.
+      helper: [:inline, :act, :check, :both],
+      # The repair: the one operation that reads and writes, or the
+      # write made to another table than the one that was read.
+      repair: [:insert_new, :other_table]
+    ],
+    timer_cancel: [
+      arm: [:process_send_after, :erlang_send_after],
+      cancel: [:process_cancel_timer, :erlang_cancel_timer],
+      # The timer armed in the function that stores it, or by a helper.
+      schedule: [:inline, :helper],
+      # The cancel in the callback, or in a helper handed the state.
+      where: [:inline, :helper],
+      callback: [:handle_cast, :handle_call]
+    ],
+    dropped_start: [
+      # Every start `checked_result_api` lists (`start_forms/0`).
+      form: :start_forms,
+      # The start in the function that drops its answer, or in a
+      # helper that hands the answer back to it.
+      where: [:inline, :helper],
+      # The repair: the answer matched, or taken apart by a case.
+      check: [:match, :case]
+    ],
+    kills_monitored: [
+      # Every stop `process_stop_api` lists (`stop_forms/0`), and an
+      # exit signal, which is no stop to the table.
+      stop: :stop_forms,
+      # The stop in the callback, or in a helper handed the pid.
+      helper: [:inline, :helper],
+      # The repair: the monitor released by the callback before the
+      # stop, by the function that forgets the process, or by a helper
+      # called beside the one that stops.
+      release: [:caller, :callee, :sibling]
+    ]
+  }
+
+  @doc "The shape knobs of `class` and the values each takes, plainest first."
+  @spec shapes(atom()) :: keyword([term()])
+  def shapes(class) do
+    for {knob, values} <- Map.fetch!(@shapes, class) do
+      {knob,
+       case values do
+         :start_forms -> start_forms()
+         :stop_forms -> stop_forms() ++ [:exit_kill]
+         values -> values
+       end}
+    end
+  end
+
+  @doc "Knobs for a scenario of any class."
+  @spec knobs() :: StreamData.t(knobs())
+  def knobs, do: one_of(Enum.map(@classes, &knobs/1))
+
+  @doc "Knobs for a scenario of `class`."
+  @spec knobs(atom()) :: StreamData.t(knobs())
+  def knobs(class) do
+    shape = for {knob, values} <- shapes(class), into: %{}, do: {knob, member_of(values)}
+    fixed_map(Map.merge(shape, %{class: constant(class), noise: noise()}))
+  end
+
+  @doc """
+  Every scenario of `class` with no noise: each combination of its
+  shape knobs' values, the plainest first.
+  """
+  @spec every(atom()) :: [knobs()]
+  def every(class) do
+    class
+    |> shapes()
+    |> Enum.reverse()
+    |> Enum.reduce([%{class: class, noise: @plain_noise}], fn {knob, values}, scenarios ->
+      for value <- values, scenario <- scenarios, do: Map.put(scenario, knob, value)
+    end)
+  end
+
+  defp noise do
+    fixed_map(%{
+      pre: integer(0..2),
+      fillers: integer(0..2),
+      fillers_first: boolean(),
+      dead: boolean(),
+      clauses: integer(0..2),
+      clauses_first: boolean()
+    })
+  end
+
+  # ── API forms ──────────────────────────────────────────────────────
+
+  # How each start whose dropped answer is reported is spelled, by the
+  # row of `checked_result_api` that lists it. `name` is an atom of the
+  # module's own, for the forms that register one.
+  @start_spellings %{
+    {"GenServer", "start_link", 2} => "GenServer.start_link(__MODULE__, arg)",
+    {"GenServer", "start_link", 3} => "GenServer.start_link(__MODULE__, arg, [])",
+    {"GenServer", "start", 2} => "GenServer.start(__MODULE__, arg)",
+    {"GenServer", "start", 3} => "GenServer.start(__MODULE__, arg, [])",
+    {":gen_server", "start_link", 3} => ":gen_server.start_link(__MODULE__, arg, [])",
+    {":gen_server", "start_link", 4} =>
+      ":gen_server.start_link({:local, :NAME}, __MODULE__, arg, [])",
+    {":gen_server", "start", 3} => ":gen_server.start(__MODULE__, arg, [])",
+    {":gen_server", "start", 4} => ":gen_server.start({:local, :NAME}, __MODULE__, arg, [])",
+    {"Agent", "start_link", 1} => "Agent.start_link(fn -> arg end)",
+    {"Agent", "start_link", 2} => "Agent.start_link(fn -> arg end, [])",
+    {"Agent", "start_link", 3} => "Agent.start_link(Map, :new, [arg])",
+    {"Agent", "start_link", 4} => "Agent.start_link(Map, :new, [arg], [])",
+    {"Agent", "start", 1} => "Agent.start(fn -> arg end)",
+    {"Agent", "start", 2} => "Agent.start(fn -> arg end, [])",
+    {"Agent", "start", 3} => "Agent.start(Map, :new, [arg])",
+    {"Agent", "start", 4} => "Agent.start(Map, :new, [arg], [])",
+    {"Supervisor", "start_link", 2} => "Supervisor.start_link([], strategy: arg)"
+  }
+
+  # A start the table lists that no scenario spells, and why.
+  @unspelled_starts %{
+    {"Supervisor", "start_link", 3} =>
+      "takes a supervisor's callback module, which the scenario's server is not"
+  }
+
+  @doc """
+  The forms of a start a `:dropped_start` scenario draws from: the
+  rows of `checked_result_api` that are starts, each as `{module,
+  function, arity}`, plainest first. A row with no spelling here and
+  no stated reason raises: a start added to the table is asked about
+  at the level of a finding, or said not to be.
+  """
+  @spec start_forms() :: [{String.t(), String.t(), arity()}]
+  def start_forms do
+    listed =
+      for [mod, name, arity, _fate] <- start_rows(),
+          name in ["start", "start_link"],
+          do: {mod, name, arity}
+
+    missing =
+      Enum.reject(
+        listed,
+        &(Map.has_key?(@start_spellings, &1) or Map.has_key?(@unspelled_starts, &1))
+      )
+
+    stale =
+      Enum.reject(Map.keys(@start_spellings) ++ Map.keys(@unspelled_starts), &(&1 in listed))
+
+    if missing != [] or stale != [] do
+      raise ArgumentError,
+            "the start forms of Argus.Test.Scenarios and the rows of checked_result_api " <>
+              "disagree: no spelling for #{inspect(missing)}; no row for #{inspect(stale)}"
+    end
+
+    first = {"GenServer", "start_link", 2}
+    [first | Enum.sort(Enum.filter(listed, &Map.has_key?(@start_spellings, &1)) -- [first])]
+  end
+
+  # How each stop of a process is spelled, by the row of
+  # `process_stop_api` that lists it. `PID` is the process stopped.
+  @stop_spellings %{
+    {"GenServer", "stop", 1} => "GenServer.stop(PID)",
+    {"GenServer", "stop", 2} => "GenServer.stop(PID, :normal)",
+    {"GenServer", "stop", 3} => "GenServer.stop(PID, :normal, 5_000)",
+    {"Agent", "stop", 1} => "Agent.stop(PID)",
+    {"Agent", "stop", 2} => "Agent.stop(PID, :normal)",
+    {"Agent", "stop", 3} => "Agent.stop(PID, :normal, 5_000)",
+    {":gen_server", "stop", 1} => ":gen_server.stop(PID)",
+    {":gen_server", "stop", 3} => ":gen_server.stop(PID, :normal, 5_000)",
+    {":gen_statem", "stop", 1} => ":gen_statem.stop(PID)",
+    {":gen_statem", "stop", 3} => ":gen_statem.stop(PID, :normal, 5_000)",
+    {":proc_lib", "stop", 1} => ":proc_lib.stop(PID)",
+    {":proc_lib", "stop", 3} => ":proc_lib.stop(PID, :normal, 5_000)",
+    {"Supervisor", "terminate_child", 2} => "Supervisor.terminate_child(:scenario_sup, PID)",
+    {"DynamicSupervisor", "terminate_child", 2} =>
+      "DynamicSupervisor.terminate_child(:scenario_sup, PID)",
+    {":supervisor", "terminate_child", 2} => ":supervisor.terminate_child(:scenario_sup, PID)"
+  }
+
+  @doc """
+  The forms of a stop a `:kills_monitored` scenario draws from: every
+  row of `process_stop_api`, plainest first. A row with no spelling
+  here, and a spelling with no row, raise.
+  """
+  @spec stop_forms() :: [{String.t(), String.t(), arity()}]
+  def stop_forms do
+    rows = Argus.Tables.rows(Argus.Rules.Clientlib.ProcessTables)["process_stop_api"]
+    listed = for [mod, name, arity, _target] <- rows, do: {mod, name, arity}
+    spelled = Map.keys(@stop_spellings)
+
+    if Enum.sort(listed) != Enum.sort(spelled) do
+      raise ArgumentError,
+            "the stop forms of Argus.Test.Scenarios and the rows of process_stop_api " <>
+              "disagree: no spelling for #{inspect(listed -- spelled)}; no row for " <>
+              inspect(spelled -- listed)
+    end
+
+    first = {"GenServer", "stop", 1}
+    [first | Enum.sort(listed -- [first])]
+  end
+
+  defp start_rows do
+    Argus.Tables.rows(Argus.Rules.Clientlib.StartTables)["checked_result_api"]
+  end
+
+  # ── Rendering ──────────────────────────────────────────────────────
+
+  @doc """
+  What the planted module of a scenario must be reported as
+  (`t:expectation/0`).
+  """
+  @spec expectation(knobs()) :: expectation()
+  # A helper's monitor is reported at the helper, which takes it.
+  def expectation(%{class: :monitor_wait, helper: helper}) do
+    %{
+      analysis: :mailbox,
+      kind: "monitor_leak/wait",
+      family: "monitor_leak",
+      function: if(helper == :watch, do: {:watch, 1}, else: {:wait, 1})
+    }
+  end
+
+  def expectation(%{class: :unhandled_message, callback: callback, where: where}) do
+    %{
+      analysis: :mailbox,
+      kind: "unhandled_info/",
+      family: "unhandled_info",
+      function: if(where == :helper, do: {:notify, 0}, else: {callback, callback_arity(callback)})
+    }
+  end
+
+  def expectation(%{class: :ets_claim}) do
+    %{
+      analysis: :races,
+      kind: "ets_check_then_act/write",
+      family: "ets_check_then_act",
+      function: :any
+    }
+  end
+
+  def expectation(%{class: :timer_cancel, callback: callback, where: where}) do
+    %{
+      analysis: :mailbox,
+      kind: "timer_cancel_without_flush",
+      family: "timer_cancel_without_flush",
+      function: if(where == :helper, do: :any, else: {callback, callback_arity(callback)})
+    }
+  end
+
+  def expectation(%{class: :dropped_start, where: where}) do
+    %{
+      analysis: :startup,
+      kind: "ignored_start_result",
+      family: "ignored_start_result",
+      function: if(where == :helper, do: :any, else: {:boot, 1})
+    }
+  end
+
+  def expectation(%{class: :kills_monitored}) do
+    %{
+      analysis: :shutdown,
+      kind: "kills_monitored_child",
+      family: "kills_monitored_child",
+      function: :any
+    }
+  end
+
+  defp callback_arity(:init), do: 1
+  defp callback_arity(:handle_call), do: 3
+
+  defp callback_arity(callback) when callback in [:handle_cast, :handle_info, :handle_continue],
+    do: 2
+
+  @doc """
+  The source of the module a scenario describes, named `name`: with
+  the flaw (`:planted`) or with its fix (`:repaired`). `tag` is text
+  no other module of the program is rendered with, for the names that
+  are identities across a program (a named table, a registered name).
+  """
+  @spec render(knobs(), String.t(), :planted | :repaired, String.t()) :: String.t()
+  def render(%{noise: noise} = knobs, name, variant, tag) when variant in [:planted, :repaired] do
+    fillers = fillers(noise.fillers)
+    {first, last} = if noise.fillers_first, do: {fillers, ""}, else: {"", fillers}
+
+    "defmodule #{name} do\n" <>
+      first <>
+      body(knobs, variant == :planted, tag) <>
+      last <>
+      if(noise.dead, do: dead_code(), else: "") <>
+      "end\n"
+  end
+
+  # ── Noise ──────────────────────────────────────────────────────────
+
+  # Every function the noise adds is named `noise_…`: `check!/2` reads
+  # no finding at one.
+  @noise_prefix "noise_"
+
+  @statements [
+    "_ = :erlang.system_time()",
+    "_ = Enum.map([1, 2, 3], fn x -> x * 2 end)"
+  ]
+
+  defp pre(%{noise: %{pre: count}}),
+    do: @statements |> Enum.take(count) |> Enum.map_join("", &("    " <> &1 <> "\n"))
+
+  @fillers [
+    """
+      def noise_tally(a, b), do: noise_tally_step({a, b}, [a | List.wrap(b)])
+      defp noise_tally_step(pair, list), do: Enum.map(list, fn item -> {item, pair} end)
+    """,
+    """
+      def noise_label(a, b) do
+        case Map.get(%{k: a}, :k) do
+          x when is_integer(x) -> x + 1
+          _ -> if is_list(b), do: length(b), else: b
+        end
+      end
+    """
+  ]
+
+  defp fillers(count), do: @fillers |> Enum.take(count) |> Enum.join("\n")
+
+  defp dead_code do
+    """
+      def noise_dead(a, b), do: noise_dead_step({a, b}, [a | List.wrap(b)])
+      defp noise_dead_step(x, y), do: Enum.map(y, fn e -> {e, x} end)
+    """
+  end
+
+  # Clauses of `handle_cast/2` for requests the scenario is not about,
+  # before the scenario's own clauses or after them.
+  defp cast_clauses(%{noise: %{clauses: count, clauses_first: first?}}, own) do
+    extra =
+      for n <- 1..count//1, into: "" do
+        "  def handle_cast({:noise_note_#{n}, _value}, state), do: {:noreply, state}\n"
+      end
+
+    if first?, do: extra <> own, else: own <> extra
+  end
+
+  # ── The classes ────────────────────────────────────────────────────
+
+  # A wait on a monitor that can end by its timeout with the monitor
+  # still in place.
+  defp body(%{class: :monitor_wait} = k, planted?, _tag) do
+    monitor =
+      case {k.helper, k.monitor} do
+        {:watch, _} -> "watch(pid)"
+        {:inline, form} -> monitor_call(form)
+      end
+
+    release =
+      cond do
+        planted? -> ""
+        k.release == :helper -> "        release(ref)\n"
+        true -> "        #{demonitor_call(k.demonitor)}\n"
+      end
+
+    helpers =
+      if(k.helper == :watch, do: "  defp watch(pid), do: #{monitor_call(k.monitor)}\n", else: "") <>
+        if(not planted? and k.release == :helper,
+          do: "  defp release(ref), do: #{demonitor_call(k.demonitor)}\n",
+          else: ""
+        )
+
+    """
+      def wait(pid) do
+    #{pre(k)}    ref = #{monitor}
+
+        receive do
+          {:DOWN, ^ref, :process, _pid, _reason} -> :down
+        after
+          1000 ->
+    #{release}        :timeout
+        end
+      end
+
+    #{helpers}
+    """
+  end
+
+  # A server that sends itself a message it has no clause for.
+  defp body(%{class: :unhandled_message} = k, planted?, _tag) do
+    {message, pattern} =
+      case k.message do
+        :atom -> {":tock", ":tock"}
+        :tuple -> {"{:loaded, :defaults}", "{:loaded, _what}"}
+      end
+
+    send =
+      case k.send do
+        :send -> "send(self(), #{message})"
+        :send_after -> "Process.send_after(self(), #{message}, 1_000)"
+        :erlang_send_after -> ":erlang.send_after(1_000, self(), #{message})"
+        :process_send -> "Process.send(self(), #{message}, [])"
+        :erlang_send -> ":erlang.send(self(), #{message})"
+      end
+
+    {sent, notify} =
+      case k.where do
+        :inline -> {send, ""}
+        :helper -> {"notify()", "  defp notify, do: #{send}\n"}
+      end
+
+    core = fn callback -> if k.callback == callback, do: pre(k) <> "    #{sent}\n", else: "" end
+
+    {behaviour, start_call} =
+      case k.server do
+        :elixir -> {"  use GenServer\n", "GenServer.start_link(MODULE, arg)"}
+        :raw -> {"  @behaviour :gen_server\n", ":gen_server.start_link(MODULE, arg, [])"}
+      end
+
+    start =
+      case k.start do
+        :inline ->
+          "  def start_link(arg), do: #{String.replace(start_call, "MODULE", "__MODULE__")}\n"
+
+        :helper ->
+          "  def start_link(arg), do: start(__MODULE__, arg)\n" <>
+            "  defp start(module, arg), do: #{String.replace(start_call, "MODULE", "module")}\n"
+      end
+
+    init =
+      if k.callback == :handle_continue,
+        do: "  def init(arg), do: {:ok, arg, {:continue, :load}}\n",
+        else: "  def init(arg) do\n#{core.(:init)}    {:ok, arg}\n  end\n"
+
+    continue =
+      if k.callback == :handle_continue,
+        do:
+          "  def handle_continue(:load, state) do\n#{core.(:handle_continue)}    {:noreply, state}\n  end\n",
+        else: ""
+
+    tick =
+      "  def handle_info(:tick, state) do\n#{core.(:handle_info)}    {:noreply, state}\n  end\n"
+
+    taken = "  def handle_info(#{pattern}, state), do: {:noreply, state}\n"
+
+    info =
+      cond do
+        planted? -> tick
+        k.noise.clauses_first -> taken <> tick
+        true -> tick <> taken
+      end
+
+    behaviour <>
+      start <>
+      init <>
+      "  def handle_call(:ask, _from, state) do\n#{core.(:handle_call)}    {:reply, :ok, state}\n  end\n" <>
+      cast_clauses(
+        k,
+        "  def handle_cast(:poke, state) do\n#{core.(:handle_cast)}    {:noreply, state}\n  end\n"
+      ) <>
+      info <>
+      continue <>
+      notify
+  end
+
+  # A claim on an ETS row: a read that finds no row decides the write
+  # of one, and another process can write it between the two. Repaired
+  # by the one operation that does both; and no claim at all where the
+  # write is to another table than the read's.
+  defp body(%{class: :ets_claim} = k, planted?, tag) do
+    {table, other, head, new} = ets_tables(k, tag)
+    written = if planted? or k.repair == :insert_new, do: table, else: other
+    atomic? = not planted? and k.repair == :insert_new
+
+    {check, absent} =
+      case k.check do
+        :lookup -> {":ets.lookup(TABLE, key)", "[]"}
+        :member -> {":ets.member(TABLE, key)", "false"}
+      end
+
+    check_call =
+      if k.helper in [:check, :both],
+        do: "read(#{table}, key)",
+        else: String.replace(check, "TABLE", table)
+
+    act_call =
+      if k.helper in [:act, :both],
+        do: "put(#{written}, key)",
+        else: ":ets.insert(#{written}, {key, self()})"
+
+    # The repair that writes another table also reads it, in the
+    # claiming function itself: the other table is one the function
+    # knows, and still not the one its check read.
+    answer = if written == table, do: ":ok", else: ":ets.member(#{other}, key)"
+
+    claim =
+      if atomic? do
+        """
+          def claim(#{head}) do
+        #{pre(k)}    if :ets.insert_new(#{table}, {key, self()}), do: :ok, else: :taken
+          end
+        """
+      else
+        """
+          def claim(#{head}) do
+        #{pre(k)}    case #{check_call} do
+              #{absent} ->
+                #{act_call}
+                #{answer}
+
+              _ ->
+                :taken
+            end
+          end
+        """
+      end
+
+    helpers =
+      if(not atomic? and k.helper in [:check, :both],
+        do: "  defp read(table, key), do: #{String.replace(check, "TABLE", "table")}\n",
+        else: ""
+      ) <>
+        if(not atomic? and k.helper in [:act, :both],
+          do: "  defp put(table, key), do: :ets.insert(table, {key, self()})\n",
+          else: ""
+        )
+
+    driver =
+      cond do
+        not k.driver ->
+          ""
+
+        k.table == :named ->
+          "  def run(key) do\n    new()\n    spawn(fn -> claim(key) end)\n    claim(key)\n  end\n"
+
+        true ->
+          "  def run(key) do\n    db = new()\n    spawn(fn -> claim(db, key) end)\n    claim(db, key)\n  end\n"
+      end
+
+    new <> driver <> claim <> helpers
+  end
+
+  # A server that cancels a timer it armed for itself and does not take
+  # the message the timer may already have sent.
+  defp body(%{class: :timer_cancel} = k, planted?, _tag) do
+    arm =
+      case k.arm do
+        :process_send_after -> "Process.send_after(self(), :tick, 1_000)"
+        :erlang_send_after -> ":erlang.send_after(1_000, self(), :tick)"
+      end
+
+    cancel =
+      case k.cancel do
+        :process_cancel_timer -> "Process.cancel_timer(state.timer)"
+        :erlang_cancel_timer -> ":erlang.cancel_timer(state.timer)"
+      end
+
+    cancelled =
+      if planted? do
+        "    if state.timer, do: #{cancel}\n"
+      else
+        """
+            if state.timer do
+              if #{cancel} == false do
+                receive do
+                  :tick -> :ok
+                after
+                  0 -> :ok
+                end
+              end
+            end
+        """
+      end
+
+    {reset, release} =
+      case k.where do
+        :inline ->
+          {cancelled, ""}
+
+        :helper ->
+          {"    release(state)\n", "  defp release(state) do\n#{cancelled}    :ok\n  end\n"}
+      end
+
+    {armed, schedule} =
+      case k.schedule do
+        :inline -> {arm, ""}
+        :helper -> {"schedule()", "  defp schedule, do: #{arm}\n"}
+      end
+
+    own_cast =
+      if k.callback == :handle_cast,
+        do:
+          "  def handle_cast(:reset, state) do\n#{pre(k)}#{reset}    {:noreply, arm(state)}\n  end\n",
+        else: "  def handle_cast(:poke, state), do: {:noreply, state}\n"
+
+    call =
+      if k.callback == :handle_call,
+        do:
+          "  def handle_call(:reset, _from, state) do\n#{pre(k)}#{reset}    {:reply, :ok, arm(state)}\n  end\n",
+        else: ""
+
+    "  use GenServer\n" <>
+      "  def start_link(arg), do: GenServer.start_link(__MODULE__, arg)\n" <>
+      "  def init(_arg), do: {:ok, arm(%{timer: nil})}\n" <>
+      call <>
+      cast_clauses(k, own_cast) <>
+      "  def handle_info(:tick, state), do: {:noreply, arm(state)}\n" <>
+      "  defp arm(state), do: Map.put(state, :timer, #{armed})\n" <>
+      schedule <>
+      release
+  end
+
+  # A start whose answer is dropped: the process that did not start is
+  # found out about later, by whoever calls it.
+  defp body(%{class: :dropped_start} = k, planted?, tag) do
+    start =
+      @start_spellings |> Map.fetch!(k.form) |> String.replace(":NAME", ":scenario_#{tag}")
+
+    {start, helper} =
+      case k.where do
+        :inline -> {start, ""}
+        :helper -> {"start(arg)", "  defp start(arg), do: #{start}\n"}
+      end
+
+    use =
+      cond do
+        planted? ->
+          "    #{start}\n    :done\n"
+
+        k.check == :match ->
+          "    {:ok, _pid} = #{start}\n    :done\n"
+
+        true ->
+          "    case #{start} do\n      {:ok, _pid} -> :done\n      other -> {:failed, other}\n    end\n"
+      end
+
+    "  use GenServer\n" <>
+      "  def init(arg), do: {:ok, arg}\n" <>
+      "  def boot(arg) do\n#{pre(k)}#{use}  end\n" <>
+      helper
+  end
+
+  # A server that stops a process it monitors: the monitor's `:DOWN`
+  # then arrives for a process the server has forgotten, and its clause
+  # takes the stop for a crash.
+  defp body(%{class: :kills_monitored} = k, planted?, _tag) do
+    stop_call =
+      case k.stop do
+        :exit_kill -> "Process.exit(PID, :kill)"
+        form -> Map.fetch!(@stop_spellings, form)
+      end
+
+    stop =
+      case k.helper do
+        :inline -> String.replace(stop_call, "PID", "Map.fetch!(watched, ref)")
+        :helper -> "stop(Map.fetch!(watched, ref))"
+      end
+
+    release = if planted?, do: :none, else: k.release
+
+    before_stop =
+      case release do
+        :caller -> "    Process.demonitor(ref, [:flush])\n"
+        :sibling -> "    release(ref)\n"
+        _ -> ""
+      end
+
+    forget = if release == :callee, do: "forget(watched, ref)", else: "Map.delete(watched, ref)"
+
+    helpers =
+      if(k.helper == :helper,
+        do: "  defp stop(pid), do: #{String.replace(stop_call, "PID", "pid")}\n",
+        else: ""
+      ) <>
+        case release do
+          :callee ->
+            "  defp forget(watched, ref) do\n    Process.demonitor(ref, [:flush])\n    Map.delete(watched, ref)\n  end\n"
+
+          :sibling ->
+            "  defp release(ref), do: Process.demonitor(ref, [:flush])\n"
+
+          _ ->
+            ""
+        end
+
+    own_cast =
+      "  def handle_cast({:drop, ref}, watched) do\n" <>
+        pre(k) <> before_stop <> "    #{stop}\n    {:noreply, #{forget}}\n  end\n"
+
+    """
+      use GenServer
+      def init(_arg), do: {:ok, %{}}
+
+      def handle_call({:watch, pid}, _from, watched) do
+        {:reply, :ok, Map.put(watched, Process.monitor(pid), pid)}
+      end
+
+    #{cast_clauses(k, own_cast)}
+      def handle_info({:DOWN, ref, :process, _pid, reason}, watched) do
+        {:noreply, watched |> Map.delete(ref) |> Map.put(:crashed, reason)}
+      end
+
+    #{helpers}
+    """
+  end
+
+  defp monitor_call(:process_monitor), do: "Process.monitor(pid)"
+  defp monitor_call(:erlang_monitor), do: ":erlang.monitor(:process, pid)"
+
+  defp demonitor_call(:process_demonitor), do: "Process.demonitor(ref, [:flush])"
+  defp demonitor_call(:erlang_demonitor), do: ":erlang.demonitor(ref, [:flush])"
+
+  # The table a claim is on and another the module makes, as the claim
+  # spells them; the claim's parameters; and what makes the tables.
+  defp ets_tables(%{table: :named}, tag) do
+    new = """
+      def new do
+        :ets.new(:claims_#{tag}, [:named_table, :public, :set])
+        :ets.new(:owners_#{tag}, [:named_table, :public, :set])
+        :ok
+      end
+    """
+
+    {":claims_#{tag}", ":owners_#{tag}", "key", new}
+  end
+
+  defp ets_tables(%{table: :field}, tag) do
+    new = """
+      defstruct [:claims, :owners]
+
+      def new do
+        %__MODULE__{
+          claims: :ets.new(:claims_#{tag}, [:public]),
+          owners: :ets.new(:owners_#{tag}, [:public])
+        }
+      end
+    """
+
+    {"db.claims", "db.owners", "db, key", new}
+  end
+
+  defp ets_tables(%{table: :sliced}, _tag) do
+    new = """
+      defstruct [:claims, :owners]
+
+      def new do
+        tables =
+          Map.new([claims: :set, owners: :set], fn {name, type} ->
+            {name, :ets.new(name, [type, :public])}
+          end)
+
+        %__MODULE__{claims: tables.claims, owners: tables.owners}
+      end
+    """
+
+    {"db.claims", "db.owners", "db, key", new}
+  end
+
+  # ── Checking ───────────────────────────────────────────────────────
+
+  @doc "The exceptions a file lists (`t:exception/0`)."
+  @spec read_exceptions(Path.t()) :: [exception()]
+  def read_exceptions(path) do
+    {exceptions, _bindings} = Code.eval_file(path)
+    exceptions
+  end
+
+  @doc "Whether `exception` is about the scenario `knobs` describe."
+  @spec matches?(exception(), knobs()) :: boolean()
+  def matches?(%{knobs: wanted}, knobs), do: holds?(wanted, knobs)
+
+  defp holds?(wanted, knobs) do
+    Enum.all?(wanted, fn
+      {:noise, noise} -> holds?(noise, knobs.noise)
+      {knob, values} when is_list(values) -> Map.get(knobs, knob, :no_such_knob) in values
+      {knob, value} -> Map.get(knobs, knob, :no_such_knob) == value
+    end)
+  end
+
+  @doc """
+  Holds the three properties of every scenario of `scenarios`, in one
+  program solved once: each scenario's planted and repaired modules,
+  and both again with the noise at its plainest where it is not. With
+  `bystanders: true` the program stands beside modules that call
+  nothing of it (`Argus.Test.Metamorphic.Relations.bystanders/0`),
+  which must change nothing.
+
+  A property an exception names for a scenario must fail of it; any
+  other failure, and an excepted property that holds, fail the test
+  with the scenario's knobs and source.
+  """
+  @spec check!([knobs()], keyword()) :: :ok
+  def check!(scenarios, opts \\ []) do
+    exceptions = Keyword.get(opts, :exceptions, [])
+    label = "Scenario#{System.unique_integer([:positive])}"
+    dir = Argus.Test.Files.tmp_dir!("argus_scenarios")
+
+    rendered =
+      for {knobs, index} <- Enum.with_index(scenarios),
+          {variant, noise} <- variants(knobs),
+          into: %{} do
+        local = "S#{index}." <> variant_name(variant, noise)
+        knobs = if noise == :plain, do: plain(knobs), else: knobs
+        name = "Argus.Test.Fixtures.Kinds." <> local
+
+        {{index, variant, noise},
+         {local, render(knobs, name, variant, "#{label}_#{index}_#{variant}_#{noise}")}}
+      end
+
+    source = rendered |> Enum.sort() |> Enum.map_join("\n", fn {_key, {_local, text}} -> text end)
+
+    families =
+      [{"scenarios", source}] ++
+        if(Keyword.get(opts, :bystanders, false),
+          do: [{"bystanders", Metamorphic.Relations.bystanders()}],
+          else: []
+        )
+
+    program = Metamorphic.build(families, label, dir)
+
+    assert program.warnings |> Map.values() |> List.flatten() == [],
+           "the scenarios compile with warnings, which is the generator's fault:\n" <>
+             inspect(program.warnings, pretty: true) <> "\n\n" <> source
+
+    places =
+      program
+      |> Metamorphic.findings(analyses: @analyses)
+      |> Metamorphic.places(program.root)
+      |> Enum.reject(fn {_analysis, _kind, _module, function, _arity} ->
+        String.starts_with?(Atom.to_string(function), @noise_prefix)
+      end)
+      |> Enum.group_by(&elem(&1, 2), fn {analysis, kind, _module, function, arity} ->
+        {analysis, kind, function, arity}
+      end)
+
+    at = fn index, variant, noise ->
+      {local, _text} = Map.fetch!(rendered, {index, variant, noise})
+      places |> Map.get(local, []) |> Enum.sort()
+    end
+
+    failures =
+      for {knobs, index} <- Enum.with_index(scenarios),
+          {property, failed?, detail} <- verdicts(knobs, index, at),
+          excepted = Enum.filter(exceptions, &(&1.property == property and matches?(&1, knobs))),
+          failed? != (excepted != []) do
+        text = fn variant ->
+          {_local, text} = Map.fetch!(rendered, {index, variant, :noisy})
+          text
+        end
+
+        failure(knobs, property, failed?, detail, excepted, text)
+      end
+
+    if failures != [] do
+      raise ExUnit.AssertionError, message: Enum.join(failures, "\n\n")
+    end
+
+    :ok
+  end
+
+  defp variants(%{noise: noise}) do
+    noisy = [{:planted, :noisy}, {:repaired, :noisy}]
+    if noise == @plain_noise, do: noisy, else: noisy ++ [{:planted, :plain}, {:repaired, :plain}]
+  end
+
+  defp variant_name(variant, noise),
+    do: Macro.camelize("#{variant}") <> if(noise == :plain, do: "Plain", else: "")
+
+  # Each property of one scenario: whether it fails, and what was seen.
+  defp verdicts(knobs, index, at) do
+    expected = expectation(knobs)
+    planted = at.(index, :planted, :noisy)
+    repaired = at.(index, :repaired, :noisy)
+
+    fires? =
+      Enum.any?(planted, fn {analysis, kind, function, arity} ->
+        analysis == expected.analysis and String.starts_with?(kind, expected.kind) and
+          (expected.function == :any or expected.function == {function, arity})
+      end)
+
+    left =
+      Enum.filter(repaired, fn {analysis, kind, _function, _arity} ->
+        analysis == expected.analysis and String.starts_with?(kind, expected.family)
+      end)
+
+    noise =
+      if knobs.noise == @plain_noise do
+        []
+      else
+        for variant <- [:planted, :repaired],
+            plain = at.(index, variant, :plain),
+            noisy = at.(index, variant, :noisy),
+            plain != noisy,
+            do: {variant, plain: plain, with_noise: noisy}
+      end
+
+    [
+      {:planted, not fires?, "the planted module is reported as #{inspect(planted)}"},
+      {:repaired, left != [], "the repaired module is reported as #{inspect(left)}"},
+      {:noise, noise != [], "the noise changes the report: #{inspect(noise)}"}
+    ]
+  end
+
+  defp failure(knobs, property, true, detail, [], text) do
+    expected = expectation(knobs)
+
+    "a scenario fails its #{property} property (expected #{expected.analysis} " <>
+      "#{expected.kind} at #{inspect(expected.function)}): #{detail}\n" <>
+      "knobs: #{inspect(knobs, limit: :infinity)}\n" <>
+      "If argus is known to get this wrong, list the knob values in " <>
+      "test/kinds/scenario_exceptions.exs with the reason.\n\n" <>
+      "── planted ──\n" <> text.(:planted) <> "\n── repaired ──\n" <> text.(:repaired)
+  end
+
+  defp failure(knobs, property, false, _detail, excepted, _text) do
+    names = Enum.map_join(excepted, ", ", &inspect(&1.name))
+
+    "a scenario holds its #{property} property, which the exception #{names} says " <>
+      "it does not: narrow the exception's knobs, or remove it\n" <>
+      "knobs: #{inspect(knobs, limit: :infinity)}"
+  end
+end

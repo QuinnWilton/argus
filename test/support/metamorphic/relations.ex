@@ -436,13 +436,16 @@ defmodule Argus.Test.Metamorphic.Relations do
 
   # ── Modules that call nothing of the program ───────────────────────
 
-  # What a program may find itself beside: servers that take any
-  # request, a process that registers a name it is handed, a module
-  # that writes tables it is handed. None names a fixture, so each
-  # stands for the code out of view that a closed-world premise ("no
-  # one else has a clause for this request", "no one else writes this
-  # table") is a premise about.
-  defp bystanders do
+  @doc """
+  The source of what a program may find itself beside: servers that
+  take any request, a process that registers a name it is handed, a
+  module that writes tables it is handed. None names a fixture, so each
+  stands for the code out of view that a closed-world premise ("no
+  one else has a clause for this request", "no one else writes this
+  table") is a premise about.
+  """
+  @spec bystanders() :: String.t()
+  def bystanders do
     ~S'''
     defmodule Argus.Test.Fixtures.Kinds.Bystanders do
       defmodule Server do
