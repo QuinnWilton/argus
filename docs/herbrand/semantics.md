@@ -220,8 +220,10 @@ atom holds nothing equal: that column of the head is not read.
   negation of the reader's.
 - <a id="inline.negated"></a>An inline relation whose rules only test what they are given is a
   predicate: each rule's body is comparisons and string tests of its head's
-  variables, with `or` and `not` among them, and holds no atom and no
-  aggregate. A negated atom of one that gives every column a value (no `_`)
+  variables, with `or` and `not` among them, and holds no atom, no
+  aggregate, and no value that may have none (arithmetic that can leave its
+  type's width, a division or a remainder but by a constant above zero, a
+  partial function such as `to_number`). A negated atom of one that gives every column a value (no `_`)
   holds where no rule of the relation holds of those values, and is read so,
   with nothing computed: `not small(x)` with `small(x) :- x < 3.` is `x >= 3`.
   A rule fails where one of its tests fails, so the negation of a relation of

@@ -234,7 +234,7 @@ defmodule Herbrand.Pass.InlineTest do
             @inputs <>
               """
               .decl near(x: number, y: number)
-              near(x, y) :- x - y < 2, y - x < 2.
+              near(x, y) :- x / 2 = y / 2, x % 3 != 1.
               near(x, y) :- (x = 0 ; y = 0), x != y.
               .decl is(x: number, y: number)
               .output is
@@ -247,13 +247,24 @@ defmodule Herbrand.Pass.InlineTest do
           inline: ["near"]
         )
 
-      rows = for x <- -3..3, y <- -3..3, do: [x, y]
+      # The ends of the type's width among them: every value the rules
+      # test has a value there too.
+      ends = [-2_147_483_648, 2_147_483_647]
+
+      rows =
+        Enum.sort(
+          for x <- Enum.to_list(-3..3) ++ ends, y <- Enum.to_list(-3..3) ++ ends, do: [x, y]
+        )
+
       assert {:ok, %{"is" => is, "isnt" => isnt}} = Answers.reference(program, %{"e" => rows})
       assert Enum.sort(is ++ isnt) == rows
       assert is -- isnt == is
 
       # What the rules say of each pair, worked out here.
-      near? = fn [x, y] -> (x - y < 2 and y - x < 2) or ((x == 0 or y == 0) and x != y) end
+      near? = fn [x, y] ->
+        (div(x, 2) == div(y, 2) and rem(x, 3) != 1) or ((x == 0 or y == 0) and x != y)
+      end
+
       assert is == Enum.filter(rows, near?)
 
       # The lowered program, which holds no inline relation, says the same.
@@ -262,6 +273,85 @@ defmodule Herbrand.Pass.InlineTest do
 
       assert Answers.reference(lowered, %{"e" => rows}) ==
                Answers.reference(program, %{"e" => rows})
+    end
+  end
+
+  describe "a relation whose tests compute what may have no value" do
+    # `x + y` leaves the width at the ends of it, where no rule of the
+    # relation holds, so its negation does: the opposite comparison has
+    # no value there either, and would hold of nothing.
+    @ends [[2_147_483_647, 1], [-2_147_483_648, -1], [1, 2], [20, 30]]
+
+    defp sums(rule) do
+      Conformance.mark(
+        Answers.parse(
+          @inputs <>
+            """
+            .decl small(x: number, y: number)
+            #{rule}
+            .decl is(x: number, y: number)
+            .output is
+            is(x, y) :- e(x, y), small(x, y).
+            .decl isnt(x: number, y: number)
+            .output isnt
+            isnt(x, y) :- e(x, y), !small(x, y).
+            """
+        ),
+        inline: ["small"]
+      )
+    end
+
+    test "is no predicate: negated, its rules stand alone or the program is refused" do
+      program = sums("small(x, y) :- x + y < 10.")
+      assert "H132" in for(d <- Herbrand.Check.check(program, interface: false), do: d.code)
+
+      for rule <- [
+            "small(x, y) :- x * y < 10.",
+            "small(x, y) :- x / y < 10.",
+            "small(x, y) :- x % 0 < 10.",
+            "small(x, y) :- x / -1 < y.",
+            "small(x, y) :- to_number(to_string(x)) < y.",
+            "small(x, y) :- x < 10, y - 1 < 10."
+          ] do
+        codes = for d <- Herbrand.Check.check(sums(rule), interface: false), do: d.code
+        assert "H132" in codes, rule
+      end
+    end
+
+    test "negated, is read as the relation it is, and holds where no rule has a value" do
+      program = sums("small(x, y) :- e(x, y), x + y < 10.")
+
+      assert {:ok, %{"is" => [[1, 2]], "isnt" => isnt}} =
+               Answers.reference(program, %{"e" => @ends})
+
+      assert isnt == Enum.sort(@ends -- [[1, 2]])
+
+      lowered = Pass.lower(program, :flowlog)
+      assert Pass.used(lowered) == []
+
+      assert Answers.reference(lowered, %{"e" => @ends}) ==
+               Answers.reference(program, %{"e" => @ends})
+    end
+
+    test "read by a rule that leaves a computed column unread, holds only where it has a value" do
+      # The relation with `inline:` taken off means the same.
+      plain =
+        Answers.parse(
+          @inputs <>
+            """
+            .decl next(x: number, y: number)
+            next(x, x + 1) :- e(x, _).
+            .decl o(x: number)
+            .output o
+            o(x) :- next(x, _).
+            """
+        )
+
+      rows = [[1, 0], [2_147_483_647, 0]]
+      assert Answers.reference(plain, %{"e" => rows}) == {:ok, %{"o" => [[1]]}}
+
+      program = Conformance.mark(plain, inline: ["next"])
+      assert Answers.reference(program, %{"e" => rows}) == {:ok, %{"o" => [[1]]}}
     end
   end
 

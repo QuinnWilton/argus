@@ -58,7 +58,12 @@ defmodule Herbrand.Pass.Inline do
   # `not match("via:.*", m)`. A rule of several tests fails in as many
   # ways, and the reader is a rule for each choice of one way a rule.
   # A comparison's negation is the opposite comparison, which is exact
-  # for every type: floats order totally (`docs/herbrand/semantics.md`).
+  # for every type where both sides have a value: floats order totally
+  # (`docs/herbrand/semantics.md`). A side that may have none (arithmetic
+  # that leaves its type's width, a division, `to_number`) makes the test
+  # fail by having none, and the opposite comparison fails then too. So a
+  # relation is such a predicate only where every value its rules test
+  # always has one (`total?/1`); any other is read as a relation.
   # The atom gives every column a value (no `_`): a test of a column
   # nothing names would ask whether any value passes.
   #
@@ -304,12 +309,40 @@ defmodule Herbrand.Pass.Inline do
   defp blank?(value), do: value |> IR.parts() |> Enum.any?(&blank?/1)
 
   # Whether a rule only tests what its head is given: no atom, no
-  # aggregate, and no variable but the head's own.
+  # aggregate, no variable but the head's own, and no value that may
+  # have none.
   defp test?({head, body}) do
     given = for %IR.Var{name: name} <- head, into: %{}, do: {name, true}
 
     Enum.all?(head, &tested_value?(&1, given)) and Enum.all?(body, &test_literal?(&1, given))
   end
+
+  # The functions that have a value for every value of their arguments.
+  @total_calls ~w[cat strlen to_string hash min max]
+
+  # The operators that have a value for every value of their operands,
+  # whatever type those are of.
+  @total_ops [:band, :bor, :bxor, :bshr, :bshru]
+
+  # Whether a value always has a value where its variables do. Nothing
+  # here says which type a value is of, so arithmetic is taken as an
+  # integer's, which leaves its width: `+`, `-`, `*`, `^` and a left
+  # shift may have no value, and so may a division or a remainder but by
+  # a constant above zero (by zero there is none, and the least integer
+  # divided by -1 leaves the width).
+  defp total?(%IR.BinOp{op: op, left: left, right: right}) when op in @total_ops,
+    do: total?(left) and total?(right)
+
+  defp total?(%IR.BinOp{op: op, left: left, right: %IR.Int{value: by}})
+       when op in [:div, :mod] and by > 0,
+       do: total?(left)
+
+  defp total?(%IR.BinOp{}), do: false
+
+  defp total?(%IR.Call{name: name, args: args}),
+    do: name in @total_calls and Enum.all?(args, &total?/1)
+
+  defp total?(value), do: value |> IR.parts() |> Enum.all?(&total?/1)
 
   defp test_literal?(%IR.Compare{left: left, right: right}, given),
     do: tested_value?(left, given) and tested_value?(right, given)
@@ -331,7 +364,7 @@ defmodule Herbrand.Pass.Inline do
   defp tested_value?(%IR.Call{name: "range"}, _given), do: false
 
   defp tested_value?(value, given),
-    do: value |> IR.parts() |> Enum.all?(&tested_value?(&1, given))
+    do: total?(value) and value |> IR.parts() |> Enum.all?(&tested_value?(&1, given))
 
   @doc """
   The inline relations each inline relation's rules read, by key: what
@@ -548,8 +581,12 @@ defmodule Herbrand.Pass.Inline do
 
           {Map.put(given, var, own), equalities, guards, state}
 
-        {%IR.Wildcard{}, _value}, acc ->
-          acc
+        # A column the reader does not read still has a value in every
+        # row of the relation: one the rule computes is held to have it.
+        {%IR.Wildcard{}, value}, {given, equalities, guards, state} = acc ->
+          if total?(value),
+            do: acc,
+            else: {given, [{:valued, value} | equalities], guards, state}
 
         {arg, %IR.Var{name: var}}, {given, equalities, guards, state}
         when not is_map_key(given, var) ->
@@ -574,7 +611,13 @@ defmodule Herbrand.Pass.Inline do
         {Map.put(renamed, var, %IR.Var{name: name}), state}
       end)
 
-    equalities = for {arg, value} <- Enum.reverse(equalities), do: {arg, replace(value, renamed)}
+    equalities =
+      for equality <- Enum.reverse(equalities) do
+        case equality do
+          {:valued, value} -> {replace(value, renamed), replace(value, renamed)}
+          {arg, value} -> {arg, replace(value, renamed)}
+        end
+      end
 
     if Enum.any?(equalities, &(constants(&1) == :differ)) do
       {:never, state}
