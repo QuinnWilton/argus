@@ -56,27 +56,36 @@ defmodule Herbrand.Reference do
 
   Everything `Herbrand.Check` accepts but `mean`, a `sum` of floats, a
   float `^`, `ord` and external functions: components and instances
-  (`Herbrand.Pass.Instantiate`), inline relations
-  (`Herbrand.Pass.Inline`), ranges, floats, tuples, nominal types, union
-  values and lists, `min` and `max` lattice columns, witness columns,
-  preference, aggregates, negation, disjunction, several heads, head
-  expressions, `hash`, `min`, `max`, `to_float`, `ftoi`, facts and
-  limits.
+  (`Herbrand.Pass.Instantiate`), demand, inline relations, ranges,
+  floats, tuples, nominal types, union values and lists, `min` and `max`
+  lattice columns, witness columns, preference, aggregates, negation,
+  disjunction, several heads, head expressions, `hash`, `min`, `max`,
+  `to_float`, `ftoi`, facts and limits.
 
-  Witnesses, preference and values are evaluated here from their
-  definitions, not through the passes that lower them for other engines
-  (`Herbrand.Pass`): a relation with witnesses keeps, for each key, the
-  row that is best by its lattice value and then least by its
-  witnesses, round by round as any lattice relation; a relation with a
-  preference is solved tier by tier, a tier's rows standing where no
-  earlier tier has a row of their group; a union value is a tuple of
-  its constructor's name and its fields' values and a list is a list
-  (`Herbrand.Values`), a term in a head builds one, and a term matched
-  with one is taken apart field by field. No value has an id here, so
-  no solve answers a collision. A pass is held to the definition by
-  solving a program here before and after it, and `hash` is FlowLog's
+  Every feature another engine needs lowered is evaluated here from its
+  definition, and through none of the passes that lower it
+  (`Herbrand.Pass`): a demanded relation's rules are read with their
+  guard; an atom of an inline relation is its rules' bodies with an
+  equality for each column, and a negated predicate is each rule
+  holding in no way (`Herbrand.Reference.Inline`); a range gives its
+  numbers; a relation with witnesses keeps, for each key, the row that
+  is best by its lattice value and then least by its witnesses, round
+  by round as any lattice relation; a relation with a preference is
+  solved tier by tier, a tier's rows standing where no earlier tier has
+  a row of their group, and inside a recursion round by round, each
+  round keeping so; a union value is a tuple of its constructor's name
+  and its fields' values and a list is a list (`Herbrand.Values`), a
+  term in a head builds one, and a term matched with one is taken apart
+  field by field. No value has an id here, so no solve answers a
+  collision. A pass is held to the definition by solving a program here
+  before and after it, and `hash` is FlowLog's
   (`Herbrand.Values.hash/1`), so a lowered program computes here the ids
   it computes there.
+
+  The one thing shared with the passes is what comes before any of
+  them: a component's instances are made by
+  `Herbrand.Pass.Instantiate`, and a rule is read as one head and one
+  conjunction by `Herbrand.Check.Normal`.
 
   An input's rows may hold values, written as `Herbrand.Values` writes
   them. An engine that holds ids is given them as ids and constructor
@@ -100,6 +109,16 @@ defmodule Herbrand.Reference do
   rows are added to the relations. In the naive mode the delta is every
   row. A stratum with no lattice relation is solved when a round adds
   nothing, and that is the naive mode's answer.
+
+  A stratum that derives a relation with a preference is solved in
+  whole rounds in either mode: each round's relations are the stratum's
+  seeds and what the rules derive from the round before, and of the
+  relation with the preference the rows that some tier derives with no
+  earlier tier deriving a row of their group. Outside a recursion the
+  first round is the answer. Inside one the rounds end where the
+  checker accepted the program (`H074`), and `:no_fixpoint` is the
+  answer for one solved unchecked whose rounds come back to rows they
+  held.
 
   A lattice relation holds one row for each value of its other columns:
   adding a row whose lattice value is better replaces the one held.
@@ -374,8 +393,18 @@ defmodule Herbrand.Reference do
         read ->
           {reads, needs} = read(rule.full, {[], []})
           # A preference keeps a row where an earlier tier has none of
-          # its group: what it reads, it needs whole.
-          {reads, needs} = if stratum.prefer, do: {[], reads ++ needs}, else: {reads, needs}
+          # its group: what it reads, it needs whole. Inside its own
+          # recursion it stands only where what lies below decides it
+          # (`prefer.decided`), so a row kept of a round cut short is a
+          # row of the relation, and what it reads of the recursion it
+          # only reads.
+          {reads, needs} =
+            if rule.head in stratum.prefer do
+              {own, below} = Enum.split_with(reads, &(&1 in stratum.relations))
+              {own, below ++ needs}
+            else
+              {reads, needs}
+            end
 
           Map.update(read, rule.head, {reads, needs}, fn {r, n} -> {reads ++ r, needs ++ n} end)
       end
@@ -450,16 +479,21 @@ defmodule Herbrand.Reference do
     plan.strata
     |> Enum.drop(at + 1)
     |> Enum.reduce(db, fn stratum, db ->
-      rules = Enum.reject(stratum.rules, &(standing[&1.head] == :withheld))
-      stratum = %{stratum | rules: rules}
+      once =
+        Enum.filter(stratum.rules, &(standing[&1.head] != :withheld and &1.deltas == []))
 
-      if stratum.prefer != nil and rules != [] do
-        preferred(stratum, db, plan)
-      else
-        once = Enum.filter(rules, &(&1.deltas == []))
-        derived = Enum.reduce(once, %{}, &derive(&1.full, &1, db, %{}, &2))
-        {db, _added} = merge(db, derived, plan)
-        db
+      cond do
+        once == [] ->
+          db
+
+        stratum.prefer != [] ->
+          base = Map.take(db, stratum.relations)
+          preferred_round(%{stratum | rules: once}, db, base, plan)
+
+        true ->
+          derived = Enum.reduce(once, %{}, &derive(&1.full, &1, db, %{}, &2))
+          {db, _added} = merge(db, derived, plan)
+          db
       end
     end)
   end
@@ -815,8 +849,29 @@ defmodule Herbrand.Reference do
   # One stratum
   # ---------------------------------------------------------------------------
 
-  defp stratum(%{prefer: key} = stratum, db, plan, _ctx) when key != nil,
-    do: within_limits(preferred(stratum, db, plan), stratum, plan)
+  # A stratum that holds a relation with a preference is solved in
+  # whole rounds, in either mode: which rows stand is said of the rows a
+  # round's tiers derive (`preferred_round/4`), and no round's rows are
+  # added to the last's. Outside a recursion the first round is the
+  # answer.
+  defp stratum(%{prefer: [_ | _]} = stratum, db, plan, ctx) do
+    base = Map.take(db, stratum.relations)
+
+    if stratum.recursive do
+      round = %{
+        rules: stratum.rules,
+        base: base,
+        stratum: stratum,
+        plan: plan,
+        returns: true,
+        max_rounds: ctx.max_rounds
+      }
+
+      whole_rounds(db, %{}, round, 0)
+    else
+      within_limits(preferred_round(stratum, db, base, plan), stratum, plan)
+    end
+  end
 
   defp stratum(stratum, db, plan, ctx) do
     {once, recursive} = Enum.split_with(stratum.rules, &(&1.deltas == []))
@@ -834,7 +889,7 @@ defmodule Herbrand.Reference do
       base: base,
       stratum: stratum,
       plan: plan,
-      lattice: lattice,
+      returns: lattice,
       max_rounds: ctx.max_rounds
     }
 
@@ -859,42 +914,61 @@ defmodule Herbrand.Reference do
     end
   end
 
-  # A stratum whose relation has a preference: the rows each tier
-  # derives, kept where no earlier tier has a row of their group.
-  defp preferred(%{prefer: key} = stratum, db, plan) do
-    if stratum.recursive do
-      raise Error,
-        kind: :unstratified,
-        message: "`#{plan.relations[key].name}` has a preference and is derived in a recursion"
-    end
-
-    # The rows each tier derives, earliest first. The relation's input
-    # rows and facts are of tier 0.
+  # One round of a stratum that holds a preference, as the preference
+  # is written (`prefer.keeps`): every rule's rows over the relations of
+  # the round before, and of a relation with a preference those that
+  # some tier derives with no earlier tier deriving a row of their
+  # group. `base` is the stratum's relations before any round: their
+  # input rows and facts, which are of tier 0.
+  #
+  # Inside a recursion this is the whole of how a preference is solved:
+  # nothing here asks whether what lies below decides it. Where it does
+  # (`prefer.decided`, which `Herbrand.Check` holds a program to), each
+  # round keeps what the conditions' negations would, so the rounds end
+  # at the relations of that reading, and `Herbrand.Pass.Decided` is held
+  # to them. Where it does not, the rounds may never settle, and the
+  # solve says so (`:no_fixpoint`).
+  defp preferred_round(stratum, db, base, plan) do
     by_tier =
       stratum.rules
       |> Enum.group_by(& &1.tier)
       |> Map.put_new(0, [])
       |> Enum.sort()
       |> Enum.map(fn {tier, rules} ->
-        derived = Enum.reduce(rules, %{}, &derive(&1.full, &1, db, %{}, &2))
-        seeds = if tier == 0, do: Map.keys(db[key].rows), else: []
-        seeds ++ Map.get(derived, key, [])
+        {tier, Enum.reduce(rules, %{}, &derive(&1.full, &1, db, %{}, &2))}
       end)
 
-    # A row stands where no earlier tier has a row of its group.
-    by = plan.relations[key].prefer
+    Enum.reduce(stratum.relations, Map.merge(db, base), fn key, db ->
+      # The rows each tier derives, earliest first.
+      tiers =
+        for {tier, derived} <- by_tier do
+          seeds = if tier == 0, do: Map.keys(base[key].rows), else: []
+          seeds ++ Map.get(derived, key, [])
+        end
 
+      # Outside a recursion a row a later tier derives for a group an
+      # earlier one reaches is not kept, and its values were built all
+      # the same. Inside one the later rule holds only where no earlier
+      # rule's condition does, and builds nothing elsewhere.
+      db = if stratum.recursive, do: db, else: built(db, key, Enum.concat(tiers), plan)
+      {db, _added} = merge(db, %{key => standing(tiers, plan.relations[key].prefer)}, plan)
+      db
+    end)
+  end
+
+  # Of the rows each tier derives, those that stand: every row of a
+  # relation with no preference, and of one with a preference each row
+  # no earlier tier has a row of the group of.
+  defp standing(tiers, nil), do: Enum.concat(tiers)
+
+  defp standing(tiers, by) do
     {kept, _groups} =
-      Enum.flat_map_reduce(by_tier, %{}, fn rows, earlier ->
+      Enum.flat_map_reduce(tiers, %{}, fn rows, earlier ->
         kept = Enum.reject(rows, &is_map_key(earlier, at(&1, by)))
         {kept, Enum.reduce(rows, earlier, &Map.put(&2, at(&1, by), true))}
       end)
 
-    # A row a later tier derives for a group an earlier one reaches is
-    # not kept, and its values were built all the same.
-    db = built(db, key, Enum.concat(by_tier), plan)
-    {db, _added} = merge(db, %{key => kept}, plan)
-    db
+    kept
   end
 
   defp rows(db, relations), do: Map.new(relations, &{&1, Map.keys(db[&1].rows)})
@@ -945,16 +1019,16 @@ defmodule Herbrand.Reference do
   defp whole_rounds(db, seen, round, taken) do
     within_rounds!(taken, round)
     relations = round.stratum.relations
-    derived = round(db, rows(db, relations), round)
-    {next, _added} = merge(Map.merge(db, round.base), derived, round.plan)
+    next = whole_round(db, round)
 
     with {:ok, next} <- within_limits(next, round.stratum, round.plan) do
       cond do
         Enum.all?(relations, &(next[&1].rows == db[&1].rows)) ->
           {:ok, db}
 
-        # Without a lattice a round only adds rows, and cannot come back.
-        not round.lattice ->
+        # With no lattice and no preference a round only adds rows, and
+        # cannot come back.
+        not round.returns ->
           whole_rounds(next, seen, round, taken + 1)
 
         true ->
@@ -971,6 +1045,15 @@ defmodule Herbrand.Reference do
           whole_rounds(next, Map.put(seen, digest, true), round, taken + 1)
       end
     end
+  end
+
+  defp whole_round(db, %{stratum: %{prefer: [_ | _]} = stratum} = round),
+    do: preferred_round(stratum, db, round.base, round.plan)
+
+  defp whole_round(db, round) do
+    derived = round(db, rows(db, round.stratum.relations), round)
+    {next, _added} = merge(Map.merge(db, round.base), derived, round.plan)
+    next
   end
 
   defp digest(db, relations) do

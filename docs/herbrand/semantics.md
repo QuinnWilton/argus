@@ -213,7 +213,10 @@ positive atom means the same as one rule for each rule of the inline
 relation, with that rule's body in the atom's place, its variables kept apart
 from the reader's, and each argument of the atom held equal to what the
 rule's head has in that column. A fact is a rule with no body. `_` in the
-atom holds nothing equal: that column of the head is not read.
+atom holds nothing equal: that column of the head is not read. The column has
+a value all the same, as it has in every row of a relation: a rule whose head
+computes there a value that has none (`x / 0`, a `max` over nothing) is no way
+the atom holds.
 
 - <a id="inline.reader"></a>A rule of an inline relation may leave variables of its head to the rule
   that reads it: `small(x) :- x < 3.` holds of no rows that could be listed,
@@ -228,7 +231,11 @@ atom holds nothing equal: that column of the head is not read.
   variables, with `or` and `not` among them, and holds no atom, no
   aggregate, and no value that may have none (arithmetic that can leave its
   type's width, a division or a remainder but by a constant above zero, a
-  partial function such as `to_number`). A negated atom of one that gives every column a value (no `_`)
+  partial function such as `to_number`). What always has a value is a
+  variable, a constant, a term or a record of such, `band`, `bor`, `bxor`,
+  `bshr`, `bshru`, a division or a remainder by a constant above zero, and
+  `cat`, `strlen`, `to_string`, `hash`, `min` and `max` of such. A negated
+  atom of one that gives every column a value (no `_`)
   holds where no rule of the relation holds of those values, and is read so,
   with nothing computed: `not small(x)` with `small(x) :- x < 3.` is `x >= 3`.
   A rule fails where one of its tests fails, so the negation of a relation of
@@ -246,11 +253,16 @@ atom holds nothing equal: that column of the head is not read.
   that are not inline.
 
 FlowLog has no inline relation. `Herbrand.Pass.Inline` writes each into its
-readers. That rewriting is the definition above, so the reference engine
-reads a program through the same pass, and the pass is held to something
-else: where every rule of an inline relation binds its head's variables
-itself, the program means the same with `inline` taken off, and the cases
-and generated programs hold the two to each other.
+readers, with the reader's values where the rule's variables stood and a
+negated predicate as the opposite comparisons. The reference engine reads a
+program through no such pass. It reads an atom of an inline relation as the
+sentences above say it (`Herbrand.Reference.Inline`): a positive atom as its
+rules' bodies, each with its variables apart and an equality for each column,
+and a negated predicate as each rule holding of those values in no way. The
+pass is held to its answers, on the cases and on generated programs. Where
+every rule of an inline relation binds its head's variables itself, the
+program means the same with `inline` taken off, which holds the reference
+engine's reading in turn.
 
 ### Demand
 
@@ -506,6 +518,15 @@ group, so the program means what it means with the preference taken off and
 each later rule holding the negation of each earlier rule's condition
 (`Herbrand.Pass.Decided`). Outside a recursion that reading and the one
 above give the same rows.
+
+<a id="prefer.rounds"></a>Said without the rules' shape: a recursion that derives a relation with a
+preference is solved in rounds, each round's relations being what the rules
+derive from the round before, and of the relation with the preference the
+rows "keeps" above keeps of them. Where the preference is decided below the
+recursion, a round keeps a later tier's row exactly where no earlier rule's
+condition holds of its group, whatever the round, so the rounds end at the
+relations of the reading with negations. The reference engine solves such a
+recursion so, and `Herbrand.Pass.Decided` is held to it.
 
 <a id="prefer.refused"></a>`Herbrand.Check` refuses any other relation with a preference that is derived
 inside a recursion

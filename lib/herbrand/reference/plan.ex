@@ -3,11 +3,14 @@ defmodule Herbrand.Reference.Plan do
 
   # A program made ready for `Herbrand.Reference` to evaluate: its
   # components instantiated, its demanded relations' rules read with
-  # their guards (here, from the declarations), its inline relations written into the rules
-  # that read them (`Herbrand.Pass.Inline`), its rules rewritten to one head and one
-  # conjunction each (`Herbrand.Check.Normal`), its relations put in
-  # strata, and each rule's body put in an order in which every literal
-  # can be evaluated.
+  # their guards (here, from the declarations), its inline relations read
+  # as their definition says (`Herbrand.Reference.Inline`), its rules
+  # rewritten to one head and one conjunction each
+  # (`Herbrand.Check.Normal`), its relations put in strata, and each
+  # rule's body put in an order in which every literal can be evaluated.
+  #
+  # No pass that lowers a feature is run on the way: the plan is of the
+  # program as written, and each pass is held to its answer.
   #
   # ## Strata
   #
@@ -40,11 +43,10 @@ defmodule Herbrand.Reference.Plan do
   alias Herbrand.Check.Normal
   alias Herbrand.Graph
   alias Herbrand.IR
-  alias Herbrand.Pass.Decided
-  alias Herbrand.Pass.Inline
   alias Herbrand.Pass.Instantiate
   alias Herbrand.Program
   alias Herbrand.Reference.Error
+  alias Herbrand.Reference.Inline
   alias Herbrand.Reference.Value
   alias Herbrand.Typing
   alias Herbrand.Values.Resolve
@@ -130,14 +132,14 @@ defmodule Herbrand.Reference.Plan do
         }
 
   @typedoc """
-  One stratum. `prefer` is the relation of the stratum that has a
-  preference, when one does.
+  One stratum. `prefer` is the relations of the stratum that have a
+  preference.
   """
   @type stratum :: %{
           relations: [key()],
           rules: [rule()],
           recursive: boolean(),
-          prefer: nil | key()
+          prefer: [key()]
         }
 
   @type t :: %__MODULE__{
@@ -186,7 +188,7 @@ defmodule Herbrand.Reference.Plan do
 
     %IR.Program{statements: statements} =
       instantiated =
-      program |> instantiate() |> demanded() |> Resolve.program() |> inlined() |> decided()
+      program |> instantiate() |> demanded() |> Resolve.program() |> Inline.read()
 
     schema = Schema.new(instantiated)
     typing = Typing.context(instantiated)
@@ -216,7 +218,7 @@ defmodule Herbrand.Reference.Plan do
           relations: members,
           rules: planned,
           recursive: Enum.any?(planned, &(&1.deltas != [])),
-          prefer: Enum.find(members, &(relations[&1].prefer != nil))
+          prefer: Enum.filter(members, &(relations[&1].prefer != nil))
         }
       end
 
@@ -328,31 +330,6 @@ defmodule Herbrand.Reference.Plan do
 
     guard = %IR.Atom{relation: demand, args: key}
     %{rule | heads: [head], body: [guard | Enum.concat(held)] ++ body}
-  end
-
-  # An inline relation means its rules written into its readers, and
-  # that is how the program is read (`Herbrand.Pass.Inline`).
-  defp inlined(program) do
-    if Inline.used?(program) do
-      {written, _sources} = Inline.lower(program)
-      written
-    else
-      program
-    end
-  rescue
-    # The pass refuses an inline relation that reads itself, and says so
-    # by name: a fault of its own is not the program's.
-    error in Herbrand.Pass.Error ->
-      reraise Error, [kind: :unstratified, message: Exception.message(error)], __STACKTRACE__
-  end
-
-  # A preference inside a recursion that what lies below it decides
-  # means the negations it is read as (`Herbrand.Pass.Decided`), and
-  # that is how the program is read. Any other is refused where its
-  # stratum is solved.
-  defp decided(program) do
-    {read, _sources} = Decided.rewrite(program)
-    read
   end
 
   defp instantiate(program) do

@@ -62,6 +62,21 @@ which a change appeared; older names and APIs may have changed since then.
     a record written where a head's column holds a union, and a record
     that holds a list compared with a value of another type.
 
+- **Herbrand's reference engine runs a program as written, through no
+  pass.** `Herbrand.Reference` no longer reads a program through
+  `Herbrand.Pass.Inline` or `Herbrand.Pass.Decided`. An atom of an
+  inline relation is read from the definition
+  (`Herbrand.Reference.Inline`): a positive atom as its rules' bodies
+  with an equality for each column, and a negated predicate as each
+  rule holding of the values in no way. A relation with a preference
+  inside a recursion is solved in whole rounds, each keeping the rows
+  the preference keeps (`prefer.rounds` in the semantics), whatever the
+  rules' shape. So "the lowered program answers as the written one"
+  holds the two passes to something that is not themselves. A program
+  solved unchecked whose preference is not decided below its recursion
+  answers `:no_fixpoint` where its rounds do not settle; it was
+  `:unstratified`.
+
 - **Fixes from the line-level reviews of what earlier reviews left
   unread.** Each has a fixture pair under `test/fixtures/kinds/`.
   Findings that no longer appear:

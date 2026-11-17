@@ -2137,7 +2137,7 @@ defmodule Herbrand.Conformance.Cases do
       ),
       c(
         "a preference inside a recursion stands where what decides it lies below the recursion",
-        ~w[prefer.decided],
+        ~w[prefer.decided prefer.rounds],
         [:prefer, :recursion, :negation],
         """
         .decl start(f: symbol, s: symbol) mutable
