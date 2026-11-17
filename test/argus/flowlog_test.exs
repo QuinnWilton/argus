@@ -380,7 +380,7 @@ defmodule Argus.FlowLogTest do
       end
 
       assert FlowLog.describe_error({:limitsize, "reach", 7, 6}) ==
-               "reach outgrew its limit of 6 rows (.limitsize), with 7 and growing"
+               "reach outgrew its limit of 6 rows (.limitsize), holding 7"
 
       # Whichever engine `:auto` runs it in.
       assert {:error, {:limitsize, "reach", _, 6}} = FlowLog.run(long, limited)
@@ -407,7 +407,7 @@ defmodule Argus.FlowLogTest do
 
       assert FlowLog.describe_error({:value_limit, "trail", 4, 3}) ==
                "the solve holds more values of the type `trail` than its `limit:` of 3, " <>
-                 "with 4 and growing"
+                 "holding 4"
 
       # Past it in what is built below any recursion, counted whole.
       wide = facts!(Path.join(tmp, "wide"), edge: for(i <- 1..6, do: ["z", "m#{i}"]))
@@ -422,44 +422,71 @@ defmodule Argus.FlowLogTest do
       assert FlowLog.Values.stopped(plan, own) == own
     end
 
-    test "an engine a limit stopped refuses every later commit, alike on either engine",
+    test "an engine a limit stopped publishes what it derived and refuses every later commit, " <>
+           "alike on either engine",
          %{tmp_dir: tmp} do
       limited = limited!(tmp)
       long = facts!(Path.join(tmp, "long"), edge: chain(20))
       four = facts!(Path.join(tmp, "four"), edge: chain(4))
 
-      for kind <- [:generic, :compiled] do
-        {:ok, %{kind: ^kind} = built} = FlowLog.engine(limited, engine: kind, progress: false)
-        engine = start!(built)
-        out = Path.join(tmp, "out-#{kind}")
-        File.mkdir_p!(out)
+      # Every pair of the chain that reaches: the fixpoint the engine
+      # was stopped short of.
+      fixpoint = for i <- 1..20, j <- 1..20, i < j, into: MapSet.new(), do: ["n#{i}", "n#{j}"]
 
-        assert {:error, {:limitsize, "reach", _, 6}} =
-                 Engine.commit(
-                   engine,
-                   out,
-                   %{"edge" => Path.join(long, "edge.facts")},
-                   %{},
-                   60_000
-                 ),
-               "#{kind}"
+      stops =
+        for kind <- [:generic, :compiled] do
+          {:ok, %{kind: ^kind} = built} = FlowLog.engine(limited, engine: kind, progress: false)
+          engine = start!(built)
+          out = Path.join(tmp, "out-#{kind}")
+          File.mkdir_p!(out)
 
-        # The stopped commit loaded nothing, so the engine holds no edges to
-        # diff the next file against; and stopped part way through its
-        # epoch, it takes no other.
-        assert {:error, {:flowlog_error, "poisoned", message}} =
-                 Engine.commit(
-                   engine,
-                   out,
-                   %{"edge" => Path.join(four, "edge.facts")},
-                   %{},
-                   60_000
-                 ),
-               "#{kind}"
+          assert {:stopped, %{relation: "reach", limit: 6} = stop} =
+                   Engine.commit(
+                     engine,
+                     out,
+                     %{"edge" => Path.join(long, "edge.facts")},
+                     %{},
+                     60_000
+                   ),
+                 "#{kind}"
 
-        assert message =~ "reach outgrew its limit of 6 rows", "#{kind}"
-        assert File.ls!(out) == [], "#{kind}"
-      end
+          assert Engine.limit(stop) == {:limitsize, "reach", stop.rows, 6}
+          assert stop.rows > 6, "#{kind}"
+
+          # The loop that derives `reach` was cut at a round: what it
+          # held is written, rows of the fixpoint and no others, the rows
+          # that passed the limit among them.
+          assert stop.standing == %{"reach.csv" => :prefix}, "#{kind}"
+          assert stop.written == ["reach.csv"], "#{kind}"
+          assert File.ls!(out) == ["reach.csv"], "#{kind}"
+
+          published = out |> Path.join("reach.csv") |> File.read!() |> FlowLog.decode_output()
+          assert stop.sizes == %{"reach.csv" => length(published)}, "#{kind}"
+          assert length(published) >= stop.rows, "#{kind}"
+          assert MapSet.subset?(MapSet.new(published), fixpoint), "#{kind}"
+          assert length(published) < MapSet.size(fixpoint), "#{kind}"
+
+          # The stopped commit loaded nothing, and the engine holds the
+          # fixpoint of no input: it takes no other commit, and writes
+          # nothing more.
+          assert {:error, {:flowlog_error, "poisoned", message}} =
+                   Engine.commit(
+                     engine,
+                     out,
+                     %{"edge" => Path.join(four, "edge.facts")},
+                     %{},
+                     60_000
+                   ),
+                 "#{kind}"
+
+          assert message =~ "reach outgrew its limit of 6 rows", "#{kind}"
+          assert File.ls!(out) == ["reach.csv"], "#{kind}"
+          stop.rows
+        end
+
+      # A limit is tested against the rows a relation holds at a round,
+      # which is the program's and no engine's.
+      assert [rows, rows] = stops
     end
 
     test "a missing input file is an error, never an empty relation", %{

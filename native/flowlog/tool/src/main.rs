@@ -415,7 +415,8 @@ fn glue(inputs: &[Io], outputs: &[Io], digest: &str) -> String {
     );
     let _ = writeln!(
         s,
-        "use crate::host::Fields;\nuse crate::host::Refusal;\nuse crate::host::Relation;"
+        "use crate::host::Fields;\nuse crate::host::Refusal;\nuse crate::host::Relation;\n\
+         use crate::host::Stopped;"
     );
     let _ = writeln!(
         s,
@@ -436,12 +437,31 @@ fn glue(inputs: &[Io], outputs: &[Io], digest: &str) -> String {
          fn abort(&mut self) {{ self.engine.abort() }}\n    \
          fn stage(&mut self, index: usize, lines: &[&[u8]], insert: bool) -> Result<(), String> {{\n        \
          stage(&mut self.engine, index, lines, insert)\n    }}\n    \
-         fn commit(&mut self, changes: &mut Changes) -> Result<(), Refusal> {{\n        \
+         fn commit(&mut self, changes: &mut Changes) -> Result<(), Stopped> {{\n        \
+         use flowlog_runtime::limit::Refused;\n        \
+         let refusal = |exceeded: &flowlog_runtime::limit::LimitExceeded| {{\n            \
+         Refusal::limitsize(\n                \
+         &exceeded.relation,\n                exceeded.rows,\n                \
+         i64::try_from(exceeded.limit).unwrap_or(i64::MAX),\n            )\n        }};\n        \
          match self.engine.try_commit() {{\n            \
          Ok(results) => {{\n                drain(results, changes);\n                Ok(())\n            }}\n            \
-         Err(exceeded) => Err(Refusal::limitsize(\n                \
-         exceeded.relation,\n                exceeded.rows,\n                \
-         i64::try_from(exceeded.limit).unwrap_or(i64::MAX),\n            )),\n        \
+         // The stop names every output's standing, by the name the\n            \
+         // program spells, as OUTPUTS does. A withheld output's\n            \
+         // changes are empty already.\n            \
+         Err(Refused::Stopped(stop)) => {{\n                \
+         let stop = *stop;\n                \
+         let standing = OUTPUTS\n                    .iter()\n                    \
+         .map(|output| {{\n                        stop.standing\n                            \
+         .iter()\n                            \
+         .find(|(name, _)| *name == output.name)\n                            \
+         .map(|(_, standing)| *standing)\n                            \
+         .expect(\"a stop names every output's standing\")\n                    }})\n                    \
+         .collect();\n                \
+         let refusal = refusal(&stop.exceeded);\n                \
+         drain(stop.results, changes);\n                \
+         Err(Stopped {{ refusal, standing }})\n            }}\n            \
+         Err(Refused::AfterStop(exceeded)) => Err(Stopped {{\n                \
+         refusal: refusal(&exceeded),\n                standing: Vec::new(),\n            }}),\n        \
          }}\n    }}\n}}\n"
     );
     let table = |s: &mut String, name: &str, ios: &[Io]| {

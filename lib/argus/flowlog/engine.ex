@@ -31,6 +31,28 @@ defmodule Argus.FlowLog.Engine do
   only the relations whose identity moved, and the file each was last
   committed from, which it names for a caller that names none.
 
+  ## A commit a limit stops
+
+  A relation that outgrows its `.limitsize` stops the commit, and the
+  commit still ends: the engine cuts every loop at a round, derives the
+  rest of the program once from what the loops held, and writes it.
+  `commit/6` answers `{:stopped, stop}` (`t:stop/0`): the relation, and
+  each output's *standing*, which is all a reader may take the output's
+  file for.
+
+    * `:whole` — the output's rows, all of them;
+    * `:prefix` — rows of the output and no others; some may be missing;
+    * `:bound` — a lattice output: each row's value is one the rules
+      derived for its key, where the fixpoint holds that or a better one;
+    * `:withheld` — the output's rules negate or aggregate a relation cut
+      short. The engine wrote no file for it, and removed an earlier
+      commit's.
+
+  Nothing follows from a row's absence, a file's size or its being
+  empty in an output that is not `:whole`. The engine takes no commit
+  afterwards. The contract is the fork's (`docs/design/limitsize.md`
+  there).
+
   ## Telemetry
 
     * `[:argus, :flowlog, :engine, :start]` — an engine started and
@@ -43,7 +65,7 @@ defmodule Argus.FlowLog.Engine do
 
   use GenServer
 
-  @protocol 1
+  @protocol 2
 
   @typedoc "An engine process."
   @type t :: pid()
@@ -55,6 +77,23 @@ defmodule Argus.FlowLog.Engine do
           sizes: %{String.t() => non_neg_integer()},
           inputs: %{String.t() => map()},
           micros: map()
+        }
+
+  @typedoc "What an output's file holds after a commit a limit stopped (see the moduledoc)."
+  @type standing :: :whole | :prefix | :bound | :withheld
+
+  @typedoc """
+  A commit a relation's `.limitsize` stopped: the relation, the rows it
+  held in the round the engine stopped at, its limit, the output files
+  written, their rows, and every output's standing by its file.
+  """
+  @type stop :: %{
+          relation: String.t(),
+          rows: non_neg_integer(),
+          limit: non_neg_integer(),
+          written: [String.t()],
+          sizes: %{String.t() => non_neg_integer()},
+          standing: %{String.t() => standing()}
         }
 
   # ── Client ───────────────────────────────────────────────────────────
@@ -85,6 +124,8 @@ defmodule Argus.FlowLog.Engine do
   `out_dir`; `identities` (`%{relation => term}`) are what this process
   remembers the inputs as afterwards. A commit that does not finish
   within `timeout` kills the engine and is `{:error, :flowlog_timeout}`.
+  A commit a limit stops is `{:stopped, stop}`, with what it wrote in
+  `out_dir` (see the moduledoc); the engine answers no commit after it.
   """
   @spec commit(
           t(),
@@ -94,7 +135,7 @@ defmodule Argus.FlowLog.Engine do
           timeout(),
           keyword()
         ) ::
-          {:ok, commit_result()} | {:error, term()}
+          {:ok, commit_result()} | {:stopped, stop()} | {:error, term()}
   def commit(engine, out_dir, inputs, identities, timeout, opts \\ []) do
     GenServer.call(
       engine,
@@ -112,6 +153,14 @@ defmodule Argus.FlowLog.Engine do
 
   defp call_timeout(:infinity), do: :infinity
   defp call_timeout(timeout), do: timeout
+
+  @doc """
+  The limit a stopped commit names, as the error of a solve that has no
+  answer for it: `{:limitsize, relation, rows, limit}`.
+  """
+  @spec limit(stop()) :: {:limitsize, String.t(), non_neg_integer(), non_neg_integer()}
+  def limit(%{relation: relation, rows: rows, limit: limit}),
+    do: {:limitsize, relation, rows, limit}
 
   @doc """
   What each input was last committed as (`%{relation => identity}`) and
@@ -261,6 +310,12 @@ defmodule Argus.FlowLog.Engine do
              files: Map.merge(state.files, files)
          }}
 
+      # The engine holds one round of each loop it cut, and nothing of
+      # what was committed: what this process remembers of it is as it
+      # was, and the engine refuses whatever it is asked next.
+      {:stopped, stop} ->
+        {:reply, {:stopped, stop}, state}
+
       {:error, {:flowlog_engine_exit, _, _} = reason} ->
         {:stop, :normal, {:error, reason}, state}
 
@@ -342,6 +397,23 @@ defmodule Argus.FlowLog.Engine do
           %{
             "ok" => false,
             "kind" => "limitsize",
+            "detail" => %{"relation" => relation, "rows" => rows, "limit" => limit},
+            "stopped" => %{"written" => written, "sizes" => sizes, "standing" => standing}
+          } ->
+            {:stopped,
+             %{
+               relation: relation,
+               rows: rows,
+               limit: limit,
+               written: written,
+               sizes: sizes,
+               standing: Map.new(standing, fn {file, word} -> {file, standing(word)} end)
+             }}
+
+          # A commit refused after an earlier stop: nothing was written.
+          %{
+            "ok" => false,
+            "kind" => "limitsize",
             "detail" => %{"relation" => relation, "rows" => rows, "limit" => limit}
           } ->
             {:error, {:limitsize, relation, rows, limit}}
@@ -359,6 +431,11 @@ defmodule Argus.FlowLog.Engine do
       timeout -> {:error, :flowlog_timeout}
     end
   end
+
+  defp standing("whole"), do: :whole
+  defp standing("prefix"), do: :prefix
+  defp standing("bound"), do: :bound
+  defp standing("withheld"), do: :withheld
 
   defp log_tail(nil), do: ""
 

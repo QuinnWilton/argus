@@ -148,7 +148,7 @@ defmodule Argus.FlowLog do
   def describe_error({:needs_rust, _} = reason), do: Toolchain.describe(reason)
 
   def describe_error({:limitsize, relation, rows, limit}),
-    do: "#{relation} outgrew its limit of #{limit} rows (.limitsize), with #{rows} and growing"
+    do: "#{relation} outgrew its limit of #{limit} rows (.limitsize), holding #{rows}"
 
   def describe_error({:generic_refused, path, refusal}),
     do:
@@ -208,7 +208,7 @@ defmodule Argus.FlowLog do
   def describe_error({:value_limit, type, rows, limit}),
     do:
       "the solve holds more values of the type `#{type}` than its `limit:` of #{limit}, " <>
-        "with #{rows} and growing"
+        "holding #{rows}"
 
   def describe_error({:value_bound, type}),
     do: "the solve would have built a list of the type `#{type}` past its `max:`"
@@ -485,9 +485,10 @@ defmodule Argus.FlowLog do
     * `auto` (the default) — the program's compiled engine when it is
       installed or a release's bundle holds it, else the generic engine,
       which runs at once; a program the generic engine refuses is built.
-      Either engine stops a solve as a relation outgrows its `.limitsize`
-      (`{:limitsize, relation, rows, limit}`), counting its rows as they
-      are derived;
+      Either engine stops a solve once a relation holds more rows than
+      its `.limitsize` at some round (`{:limitsize, relation, rows,
+      limit}`), by one count that both share, and writes what it had
+      derived (`Argus.FlowLog.Engine`, "A commit a limit stops");
     * `compiled` — the compiled engine, built when missing;
     * `generic` — the generic engine; a program it refuses is an error.
 
@@ -699,6 +700,7 @@ defmodule Argus.FlowLog do
               copy_outputs(out, built.manifest, Keyword.get(opts, :output_dir))
               {:ok, result}
             else
+              {:stopped, stop} -> {:error, stopped(plan, Engine.limit(stop))}
               {:error, reason} -> {:error, stopped(plan, reason)}
             end
           after

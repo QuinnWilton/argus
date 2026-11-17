@@ -192,6 +192,9 @@ defmodule Argus.FlowLog.Solve do
          {:ok, solved} <- adopt_outputs(store, outputs, out, if(rewrite, do: %{}, else: previous)) do
       :ok = Engine.put_outputs(engine, solved)
       {:ok, solved}
+    else
+      {:stopped, stop} -> {:error, Engine.limit(stop)}
+      {:error, _reason} = error -> error
     end
   end
 

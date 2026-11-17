@@ -136,6 +136,10 @@ defmodule Argus.FlowLog.Hosted do
          {:ok, read} <- read_outputs(gated.manifest, session.out, written, read) do
       {{:ok, read}, session |> Map.put(:read, read) |> Map.put(:given, given(session, inputs))}
     else
+      {:stopped, stop} ->
+        FlowLog.Engine.stop(session.engine)
+        {stopped({:error, FlowLog.Engine.limit(stop)}), :failed}
+
       {:error, reason} ->
         FlowLog.Engine.stop(session.engine)
         {stopped({:error, reason}), :failed}

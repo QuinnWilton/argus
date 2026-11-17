@@ -283,7 +283,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
           Mix.raise("argus: " <> Exception.message(error))
 
         {:error, reason} ->
-          # A solve stopped part way (a `.limitsize`) still measured.
+          # A solve a `.limitsize` stopped still measured.
           if report && File.regular?(report), do: print_profile(report)
           Mix.raise("argus: " <> FlowLog.describe_error(reason))
       end

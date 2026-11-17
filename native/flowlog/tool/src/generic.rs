@@ -50,6 +50,7 @@ use flowlog_planner::planner::ProgramPlanner;
 use flowlog_planner::planner::Transformation;
 use flowlog_planner::planner::TransformationArgument;
 use flowlog_planner::planner::TransformationFlow;
+use flowlog_planner::planner::derivations;
 use flowlog_runtime::builtin::Ftoi;
 use flowlog_runtime::builtin::ToFloat;
 use flowlog_runtime::builtin::float_of_text;
@@ -76,8 +77,12 @@ use flowlog_runtime::hash::Field;
 use flowlog_runtime::hash::Hasher;
 use flowlog_runtime::intern;
 use flowlog_runtime::intern::Symbol;
+use flowlog_runtime::limit;
+use flowlog_runtime::limit::Limits;
+use flowlog_runtime::limit::Standing;
 use flowlog_runtime::ordered_float::OrderedFloat;
 use flowlog_runtime::regex::Regex;
+use flowlog_runtime::time::Round;
 use flowlog_runtime::timely;
 use flowlog_runtime::timely::container::PushInto;
 use flowlog_runtime::timely::dataflow::Scope;
@@ -97,6 +102,7 @@ use crate::host::Dataflow;
 use crate::host::Fields;
 use crate::host::Refusal;
 use crate::host::Relation;
+use crate::host::Stopped;
 use crate::host::push_escaped;
 use crate::host::push_float;
 use crate::profile::Profile;
@@ -1671,6 +1677,8 @@ struct InputPlan {
 #[derive(Serialize, Deserialize)]
 struct Output {
     relation: u64,
+    /// The relation's position in `Plan::derived`.
+    derived: usize,
 }
 
 /// The program, planned and compiled: what every worker builds its
@@ -1682,20 +1690,38 @@ struct Plan {
     outputs: Vec<Output>,
     /// The relations the program holds to a number of rows (`.limitsize`).
     limits: Vec<Limit>,
+    /// How each relation is derived, in the program's order: what each
+    /// one's standing is decided from once a limit has cut loops short
+    /// (`flowlog_runtime::limit::standings`). A loop is named by its
+    /// stratum's position in `strata`.
+    derived: Vec<Derived>,
     /// What each collection is, to name the operators built of it: a
     /// relation's name, or the expression of relations a step computes.
     #[serde(default)]
     labels: HashMap<u64, String>,
 }
 
-/// A relation the program holds to `rows` (`.limitsize R(n=rows)`): as it
-/// grows past them, the engine stops the commit, as Soufflé stops a solve,
-/// rather than derive a fixpoint the program has said it will not use.
+/// A relation the program holds to `rows` (`.limitsize R(n=rows)`): once
+/// it holds more, the engine cuts every loop and ends the commit as
+/// stopped, rather than derive a fixpoint the program has said it will
+/// not use. The count, the cut and what the outputs are worth afterwards
+/// are the fork's (`flowlog_runtime::limit`), as a compiled engine's are.
 #[derive(Serialize, Deserialize)]
 struct Limit {
     relation: u64,
     name: String,
     rows: i64,
+}
+
+/// One relation's derivation (`flowlog_planner::planner::Derivation`), as
+/// a plan keeps it.
+#[derive(Serialize, Deserialize)]
+struct Derived {
+    name: String,
+    lattice: bool,
+    loops: Vec<usize>,
+    reads: Vec<usize>,
+    needs: Vec<usize>,
 }
 
 /// The relations `program` holds to a number of rows (`.limitsize`), by
@@ -1720,33 +1746,6 @@ fn limits(program: &Program) -> Vec<Limit> {
             })
         })
         .collect()
-}
-
-/// What the workers share while a commit runs: each limited relation's
-/// rows, and the first limit any of them passed.
-struct Monitor {
-    rows: Vec<std::sync::atomic::AtomicI64>,
-    exceeded: std::sync::atomic::AtomicUsize,
-}
-
-impl Monitor {
-    const NONE: usize = usize::MAX;
-
-    fn new(limits: usize) -> Self {
-        Monitor {
-            rows: (0..limits)
-                .map(|_| std::sync::atomic::AtomicI64::new(0))
-                .collect(),
-            exceeded: std::sync::atomic::AtomicUsize::new(Self::NONE),
-        }
-    }
-
-    fn exceeded(&self) -> Option<usize> {
-        match self.exceeded.load(std::sync::atomic::Ordering::Relaxed) {
-            Self::NONE => None,
-            index => Some(index),
-        }
-    }
 }
 
 fn column(data_type: &DataType) -> Result<Column, String> {
@@ -1889,6 +1888,16 @@ impl Plan {
                     .collect::<Result<Vec<_>, String>>()?;
                 Ok(Output {
                     relation: relation.fingerprint(),
+                    derived: program
+                        .relations()
+                        .iter()
+                        .position(|other| other.fingerprint() == relation.fingerprint())
+                        .ok_or_else(|| {
+                            format!(
+                                "planner error: output `{}` is no relation",
+                                relation.raw_name()
+                            )
+                        })?,
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
@@ -1898,6 +1907,16 @@ impl Plan {
             strata,
             outputs,
             limits: limits(program),
+            derived: derivations(program, planner.strata())
+                .into_iter()
+                .map(|derivation| Derived {
+                    name: derivation.name,
+                    lattice: derivation.lattice,
+                    loops: derivation.loops,
+                    reads: derivation.reads,
+                    needs: derivation.needs,
+                })
+                .collect(),
             labels: HashMap::new(),
         };
         plan.share_maps();
@@ -2535,9 +2554,10 @@ type PairLayout<T> = (Pairs, Vec<()>, Vec<T>, Vec<Diff>, OffsetList);
 type PairSpine<T> = Spine<Rc<OrdKeyBatch<PairLayout<T>>>>;
 type PairBuilder<T> = RcBuilder<OrdKeyBuilder<PairLayout<T>, Vec<((Kv, ()), T, Diff)>>>;
 
-/// A scope's time: the outer epoch, or a loop's inside it.
-trait Time: Timestamp + Lattice + Ord + Refines<Epoch> {}
-impl<T: Timestamp + Lattice + Ord + Refines<Epoch>> Time for T {}
+/// A scope's time: the outer epoch, or a loop's inside it. Either is an
+/// epoch and a round of it, which a row budget counts by.
+trait Time: Timestamp + Lattice + Ord + Refines<Epoch> + Round {}
+impl<T: Timestamp + Lattice + Ord + Refines<Epoch> + Round> Time for T {}
 
 /// An arrangement a join reads: one built in this scope, or one built
 /// outside a loop and entered into it, which the loop reads without
@@ -2902,62 +2922,13 @@ fn build_head<'scope, T>(
         None => dedup(union, &env.label(head.relation)),
         Some(merge) => build_merge(union, merge, &env.label(head.relation)),
     };
-    // A limited relation's rows, counted as they are derived: inside a
-    // loop, every iteration's changes, which sum to its rows so far.
+    // A limited relation's rows, counted by the time they change at: in
+    // a loop, the rows it holds at each round.
     let bound = match watch.limit(head.relation, stratum) {
         None => bound,
-        Some((index, rows)) => counted(bound, Arc::clone(&watch.monitor), index, rows),
+        Some(index) => watch.limits.counted(index, bound),
     };
     env.bind(head.relation, bound);
-}
-
-/// `collection`, its changes added to the rows `monitor` holds at
-/// `index`, which passes its limit once they are more than `rows`.
-///
-/// Everything one activation delivers is added at once, as a compiled
-/// engine adds it (`flowlog_runtime::limit`). A row that replaces another,
-/// a lattice relation's better value, is an insertion and a retraction
-/// that the merge hands over together: added one at a time, a relation
-/// holding exactly its limit would be counted past it between the two.
-fn counted<'scope, T: Time>(
-    collection: Coll<'scope, T>,
-    monitor: Arc<Monitor>,
-    index: usize,
-    rows: i64,
-) -> Coll<'scope, T> {
-    use flowlog_runtime::timely::dataflow::channels::pact::Pipeline;
-    use flowlog_runtime::timely::dataflow::operators::Operator;
-    use std::sync::atomic::Ordering;
-    collection
-        .inner
-        .unary(Pipeline, "Limit", move |_, _| {
-            move |input, output| {
-                let mut added = 0;
-                input.for_each_time(|time, data| {
-                    let mut session = output.session(&time);
-                    for batch in data {
-                        added += batch
-                            .iter()
-                            .map(|(_, _, diff)| i64::from(*diff))
-                            .sum::<i64>();
-                        session.give_container(batch);
-                    }
-                });
-                if added == 0 {
-                    return;
-                }
-                let held = monitor.rows[index].fetch_add(added, Ordering::Relaxed) + added;
-                if held > rows {
-                    let _ = monitor.exceeded.compare_exchange(
-                        Monitor::NONE,
-                        index,
-                        Ordering::Relaxed,
-                        Ordering::Relaxed,
-                    );
-                }
-            }
-        })
-        .as_collection()
 }
 
 /// `union`'s rows, each once.
@@ -3021,17 +2992,19 @@ fn build_merge<'scope, T: Time>(
         })
 }
 
-/// The plan's limits and the monitor counting against them.
+/// The plan's limits and the engine's count against them.
 struct Watch {
-    limits: &'static [Limit],
+    limited: &'static [Limit],
     /// Each limit's relation's last binding, by the position of the
     /// stratum binding it; `None` for a relation no stratum binds.
     last: Vec<Option<usize>>,
-    monitor: Arc<Monitor>,
+    /// The rows each limited relation holds, by its position in
+    /// `limited`, and the cut of every loop, by its stratum's position.
+    limits: Limits,
 }
 
 impl Watch {
-    fn new(plan: &'static Plan, monitor: Arc<Monitor>) -> Self {
+    fn new(plan: &'static Plan, limits: Limits) -> Self {
         let last = plan
             .limits
             .iter()
@@ -3045,23 +3018,35 @@ impl Watch {
             })
             .collect();
         Watch {
-            limits: &plan.limits,
+            limited: &plan.limits,
             last,
-            monitor,
+            limits,
         }
     }
 
     /// The limit `relation` is counted against at its binding in the
-    /// stratum at `stratum`, by its index, and its rows. A relation bound
-    /// by several strata is counted at the last alone: it unions every
-    /// earlier binding as its seed, so its rows are each counted once,
-    /// where counting every binding would count the seed's twice.
-    fn limit(&self, relation: u64, stratum: usize) -> Option<(usize, i64)> {
+    /// stratum at `stratum`, by its index. A relation bound by several
+    /// strata is counted at the last alone: it unions every earlier
+    /// binding as its seed, so its rows are each counted once, where
+    /// counting every binding would count the seed's twice.
+    fn limit(&self, relation: u64, stratum: usize) -> Option<usize> {
         let index = self
-            .limits
+            .limited
             .iter()
             .position(|limit| limit.relation == relation)?;
-        (self.last[index] == Some(stratum)).then(|| (index, self.limits[index].rows))
+        (self.last[index] == Some(stratum)).then_some(index)
+    }
+
+    /// What a loop of the stratum at `stratum` feeds back: `next`, until
+    /// a relation outgrows its limit, and then only the rounds the loop
+    /// had fed back by then (`Limits::cut`). A program with no limit
+    /// never stops, and its loops feed back untouched.
+    fn cut<'scope, T: Time>(&self, stratum: usize, next: Coll<'scope, T>) -> Coll<'scope, T> {
+        if self.limited.is_empty() {
+            next
+        } else {
+            self.limits.cut(stratum, next)
+        }
     }
 }
 
@@ -3155,7 +3140,7 @@ fn build<'scope>(
                         build_head(&mut env_in, head, earlier, watch, position);
                     }
                     for (fp, variable) in variables {
-                        variable.set(env_in.get(fp));
+                        variable.set(watch.cut(position, env_in.get(fp)));
                     }
                     recursion
                         .leave
@@ -3226,7 +3211,9 @@ pub struct Generic {
     commands: Vec<mpsc::Sender<Command>>,
     done: mpsc::Receiver<()>,
     sinks: Vec<Sink>,
-    monitor: Arc<Monitor>,
+    /// Each host output's relation, by its position in `plan.derived`.
+    derived_at: Vec<usize>,
+    limits: Limits,
     profile: Option<Arc<Profile>>,
     workers: Option<JoinHandle<()>>,
 }
@@ -3450,8 +3437,17 @@ impl Generic {
         ));
         let (done_tx, done) = mpsc::channel();
         let worker_sinks = sinks.clone();
-        let monitor = Arc::new(Monitor::new(plan.limits.len()));
-        let worker_monitor = Arc::clone(&monitor);
+        let derived_at: Vec<usize> = output_order
+            .iter()
+            .map(|&i| plan.outputs[i].derived)
+            .collect();
+        let budgets: Vec<(&str, u64)> = plan
+            .limits
+            .iter()
+            .map(|limit| (limit.name.as_str(), u64::try_from(limit.rows).unwrap_or(0)))
+            .collect();
+        let limits = Limits::new(&budgets);
+        let worker_limits = limits.clone();
         let profile = profile.map(Profile::new);
         let worker_profile = profile.clone();
         let handle = std::thread::spawn(move || {
@@ -3475,7 +3471,7 @@ impl Generic {
                     register.insert::<TimelyEventBuilder, _>("timely", profile.operators(index));
                 }
                 let building = std::time::Instant::now();
-                let watch = Watch::new(plan, Arc::clone(&worker_monitor));
+                let watch = Watch::new(plan, worker_limits.clone());
                 let mut sessions = worker.dataflow::<Epoch, _, _>(|scope| {
                     build(scope, plan, &worker_sinks, &mut probe, &watch)
                 });
@@ -3505,11 +3501,13 @@ impl Generic {
                         session.advance_to(epoch);
                         session.flush();
                     }
-                    // A relation past its limit stops every worker: the
-                    // commit is refused, and the engine with it.
-                    worker.step_while(|| {
-                        probe.less_than(&epoch) && worker_monitor.exceeded().is_none()
-                    });
+                    // A relation past its limit cuts every loop, so the
+                    // epoch ends all the same. A count tests a time when
+                    // its operator is next scheduled, which the end of
+                    // the epoch does not wait for: closing the epoch the
+                    // sessions just left tests what is left of it.
+                    worker.step_while(|| probe.less_than(&epoch));
+                    worker_limits.close(epoch - 1);
                     release_freed();
                     if done_tx.send(()).is_err() {
                         break;
@@ -3541,7 +3539,8 @@ impl Generic {
             commands: senders,
             done,
             sinks: sinks_in_order,
-            monitor,
+            derived_at,
+            limits,
             profile,
             workers: Some(handle),
         })
@@ -3619,7 +3618,16 @@ impl Dataflow for Generic {
         release_freed();
     }
 
-    fn commit(&mut self, changes: &mut Changes) -> Result<(), Refusal> {
+    fn commit(&mut self, changes: &mut Changes) -> Result<(), Stopped> {
+        // A stopped engine holds one round of each loop it cut, the
+        // fixpoint of no input: it applies nothing again.
+        if let Some(exceeded) = self.limits.exceeded() {
+            self.staged.clear();
+            return Err(Stopped {
+                refusal: refusal(&exceeded),
+                standing: Vec::new(),
+            });
+        }
         self.epoch += 1;
         // Every worker loads a share of the rows, moved to it: the
         // exchange sends each row to its worker anyway, and no row is
@@ -3653,13 +3661,36 @@ impl Dataflow for Generic {
         {
             eprintln!("generic engine: cannot write the profile: {error}");
         }
-        if let Some(index) = self.monitor.exceeded() {
-            let limit = &self.plan.limits[index];
-            let rows = self.monitor.rows[index].load(std::sync::atomic::Ordering::Relaxed);
-            return Err(Refusal::limitsize(&limit.name, rows, limit.rows));
-        }
+        // Every worker has finished the epoch, so a stop is known now. Its
+        // loops ended at a round each, and what was derived from them is
+        // in the sinks: each output is worth what its standing says, and
+        // a withheld one's changes are dropped.
+        let stopped = self.limits.exceeded().map(|exceeded| {
+            let table: Vec<limit::Derived<'_>> = self
+                .plan
+                .derived
+                .iter()
+                .map(|derived| limit::Derived {
+                    name: &derived.name,
+                    lattice: derived.lattice,
+                    loops: &derived.loops,
+                    reads: &derived.reads,
+                    needs: &derived.needs,
+                })
+                .collect();
+            let standings = limit::standings(&table, &self.limits.cut_loops());
+            Stopped {
+                refusal: refusal(&exceeded),
+                standing: self.derived_at.iter().map(|&at| standings[at]).collect(),
+            }
+        });
         for (index, sink) in self.sinks.iter().enumerate() {
             let updates = std::mem::take(&mut *sink.lock().expect("an output sink"));
+            if let Some(stopped) = &stopped
+                && stopped.standing[index] == Standing::Withheld
+            {
+                continue;
+            }
             // Consolidate, as the workers' shares arrive apart.
             let mut net: HashMap<Row, Diff> = HashMap::new();
             for (row, diff) in updates {
@@ -3691,8 +3722,17 @@ impl Dataflow for Generic {
                 changes.record(index, line, diff.signum());
             }
         }
-        Ok(())
+        stopped.map_or(Ok(()), Err)
     }
+}
+
+/// The refusal of a commit `exceeded` stopped.
+fn refusal(exceeded: &limit::LimitExceeded) -> Refusal {
+    Refusal::limitsize(
+        &exceeded.relation,
+        exceeded.rows,
+        i64::try_from(exceeded.limit).unwrap_or(i64::MAX),
+    )
 }
 
 impl Drop for Generic {

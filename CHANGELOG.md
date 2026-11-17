@@ -5,6 +5,18 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **An engine a `.limitsize` stops writes what it had derived.** The
+  FlowLog fork (pinned at `e5276f7`) ends a commit past a limit by
+  cutting every loop at a round and deriving the rest of the program
+  once from what the loops held, where it stopped stepping and wrote
+  nothing. `Argus.FlowLog.Engine.commit/6` answers `{:stopped, stop}`:
+  the relation, the output files written and each output's standing
+  (`:whole`, `:prefix`, `:bound`, or `:withheld`, which is not written).
+  A limit is tested against the rows a relation holds at a round, so
+  both engines report the same count, and the generic engine counts with
+  the fork's own `Limits`. The engine protocol is 2; the toolchain and
+  every engine are built again.
+
 - **A monitor released in a helper beside the one that stops the
   process is released.** `kills_monitored_child` looked for the
   `Process.demonitor` in the function that stops the process, in its
