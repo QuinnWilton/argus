@@ -406,7 +406,7 @@ defmodule Herbrand.Program do
             Enum.with_index(module.__herbrand__(:ir).statements) do
         {String.downcase(name),
          %Diagnostic.Span{
-           file: module.__herbrand__(:file),
+           file: Link.file(module),
            line: Map.get(spans, [index], 1),
            module: module,
            token: name

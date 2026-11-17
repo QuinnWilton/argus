@@ -138,8 +138,20 @@ defmodule Mix.Tasks.Herbrand.Nominal do
           {{file, line}, field} <- column.sites,
           do: {file, {line, field, type}}
 
+    # Only the project's own sources are rewritten: a program may include
+    # rule modules of a dependency, whose declarations are its own
+    # project's to change.
+    {own, foreign} =
+      edits
+      |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+      |> Enum.split_with(fn {file, _edits} -> own_source?(file) end)
+
+    for {file, _edits} <- Enum.sort(foreign) do
+      Mix.shell().info("Left as it is, since it is no source of this project: #{file}")
+    end
+
     files =
-      for {file, edits} <- Enum.group_by(edits, &elem(&1, 0), &elem(&1, 1)) do
+      for {file, edits} <- own do
         File.write!(file, Nominal.retype(File.read!(file), edits))
         file
       end
@@ -148,5 +160,17 @@ defmodule Mix.Tasks.Herbrand.Nominal do
       Mix.Task.run("format", files)
       Mix.shell().info("\nRewrote #{length(files)} files.")
     end
+  end
+
+  # Whether a file is under one of the directories the project compiles.
+  defp own_source?(file) do
+    path = Path.expand(file)
+
+    Mix.Project.config()
+    |> Keyword.get(:elixirc_paths, ["lib"])
+    |> Enum.any?(fn dir ->
+      root = Path.expand(dir)
+      path == root or String.starts_with?(path, root <> "/")
+    end)
   end
 end

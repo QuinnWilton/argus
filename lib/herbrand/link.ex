@@ -269,7 +269,7 @@ defmodule Herbrand.Link do
         statements: origins,
         modules:
           for module <- modules, into: %{} do
-            {module, %{file: module.__herbrand__(:file), spans: module.__herbrand__(:spans)}}
+            {module, %{file: file(module), spans: module.__herbrand__(:spans)}}
           end
       },
       modules: for(module <- modules, into: %{}, do: {module, module.__herbrand__(:digest)})
@@ -315,7 +315,7 @@ defmodule Herbrand.Link do
     sites =
       for {%IR.Relation{name: declared}, {module, id}} <- entries,
           key(declared) == key(name) do
-        %{module: module, file: module.__herbrand__(:file), line: module.__herbrand__(:spans)[id]}
+        %{module: module, file: file(module), line: module.__herbrand__(:spans)[id]}
       end
 
     case sites do
@@ -387,10 +387,35 @@ defmodule Herbrand.Link do
         "loaded, so its rules are held as that build's IR: its build is stale. " <>
         "Recompile it: #{recompile}"
 
-    file = module.__herbrand__(:file)
+    file = file(module)
 
     [kind: :stale, module: module, file: file, line: 1, detail: detail] ++
       [message: "#{file}: #{detail}"]
+  end
+
+  # A rule module's source file as it is found from the working
+  # directory.
+  #
+  # A module records its file relative to the directory it was compiled
+  # from (`__herbrand__(:file)`), which for a dependency is the
+  # dependency's own: read from the project that depends on it, `lib/x.ex`
+  # would name no file, or an unrelated file of the project's. Where the
+  # module still says where it was compiled from, and the file is there,
+  # this is that file from here (`deps/shared/lib/x.ex`); otherwise it is
+  # the file as recorded.
+  @doc false
+  @spec file(module()) :: Path.t()
+  def file(module) when is_atom(module) do
+    recorded = module.__herbrand__(:file)
+
+    with source when is_list(source) <- module.module_info(:compile)[:source],
+         source = List.to_string(source),
+         true <- String.ends_with?(source, recorded),
+         true <- File.regular?(source) do
+      Path.relative_to_cwd(source)
+    else
+      _not_found -> recorded
+    end
   end
 
   # The statements of `module` and of what it includes, each with where it
@@ -795,6 +820,6 @@ defmodule Herbrand.Link do
   # module kept one, else its statement's.
   defp place(module, id, path \\ []) do
     spans = module.__herbrand__(:spans)
-    [module: module, file: module.__herbrand__(:file), line: spans[id ++ path] || spans[id]]
+    [module: module, file: file(module), line: spans[id ++ path] || spans[id]]
   end
 end

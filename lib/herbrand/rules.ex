@@ -29,7 +29,8 @@ defmodule Herbrand.Rules do
       literal starts on, by node id (`t:Herbrand.IR.id/0`);
     * `__herbrand__(:docs)` — each relation's `@doc`, by statement id;
     * `__herbrand__(:file)` — the module's source file, relative to the
-      directory it was compiled from;
+      directory it was compiled from (a linked program names it as it
+      is found from the directory the program is linked in);
     * `__herbrand__(:includes)` — the modules it includes, in order;
     * `__herbrand__(:digest)` — a digest of all of the above, which
       changes when a statement or the line of one does;

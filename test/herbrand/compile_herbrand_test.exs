@@ -148,6 +148,53 @@ defmodule Herbrand.CompileHerbrandTest do
     end)
   end
 
+  test "a dependency's rule module is found from the project that includes it", %{tmp_dir: dir} do
+    tag = :erlang.phash2(dir)
+    host = Path.join(dir, "host")
+    dependency = Path.join(host, "deps/shared")
+    File.mkdir_p!(Path.join(host, "lib"))
+    File.mkdir_p!(Path.join(dependency, "lib"))
+
+    # Two files of one relative name: the dependency's rule module, with
+    # a rule at fault, and an unrelated file of the project's.
+    File.write!(Path.join(dependency, "lib/shared.ex"), """
+    defmodule HerbrandShared#{tag} do
+      use Herbrand.Rules
+
+      relation edge(from: symbol, to: number), mode: :mutable
+      input edge
+      relation out(node: symbol)
+      output out
+      rule out(n), do: edge(m, n) and edge(n, m)
+    end
+    """)
+
+    File.write!(
+      Path.join(host, "lib/shared.ex"),
+      String.duplicate("# The project's own file.\n", 12)
+    )
+
+    # Mix compiles a dependency from the dependency's own directory.
+    [{module, _binary}] =
+      File.cd!(dependency, fn -> Code.compile_file("lib/shared.ex") end)
+
+    assert module.__herbrand__(:file) == "lib/shared.ex"
+
+    File.cd!(host, fn ->
+      linked = Herbrand.Link.trace!(module)
+
+      assert [%Herbrand.Diagnostic{span: span} = diagnostic | _] =
+               Enum.filter(Herbrand.Check.check(linked), &Herbrand.Diagnostic.error?/1)
+
+      assert span.file == "deps/shared/lib/shared.ex"
+
+      shown = Herbrand.Diagnostic.format(diagnostic, colors: false)
+      assert shown =~ "deps/shared/lib/shared.ex:8"
+      assert shown =~ "rule out(n), do: edge(m, n) and edge(n, m)"
+      refute shown =~ "The project's own file"
+    end)
+  end
+
   test "the checker's identity stands while Herbrand's modules do" do
     assert is_binary(Compiler.checker())
     assert Compiler.checker() == Compiler.checker()
