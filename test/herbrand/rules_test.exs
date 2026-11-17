@@ -397,6 +397,23 @@ defmodule Herbrand.RulesTest do
              ] = rule.body
     end
 
+    test "FlowLog's words for a string test are a relation's name, and the check says the surface's" do
+      [{module, _}] =
+        Code.compile_string("""
+        defmodule Herbrand.RulesTest.OldTests#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+          input b(x: symbol)
+          relation a(x: symbol)
+          rule a(x), do: b(x) and match("a.*", x)
+        end
+        """)
+
+      assert {:error, %Herbrand.Link.Error{kind: :unknown_relation} = error} =
+               Herbrand.Link.link(module)
+
+      assert Herbrand.Check.link_error(error).help =~ "matches?(text, pattern)"
+    end
+
     test "both spellings of equality are the one comparison, beside the others" do
       rule =
         body("""

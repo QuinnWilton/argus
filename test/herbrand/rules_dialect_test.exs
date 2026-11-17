@@ -160,6 +160,9 @@ defmodule Herbrand.RulesDialectTest do
     assert compile_error("rule out(c), do: c = count(n(x, y) and not n(y, x))").description =~
              "cannot negate the atom `n`"
 
+    # A float's whole part is spelled as Elixir spells it.
+    assert compile_error("rule out(ftoi(x)), do: n(x, _)").description =~ "`trunc(x)`"
+
     # `over:` is the one option an aggregate takes.
     assert compile_error("rule out(c), do: c = min(x, of: n(x, y))").description =~
              "min(value, over: atom(...) and ...)"

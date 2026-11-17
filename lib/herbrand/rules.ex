@@ -568,12 +568,7 @@ defmodule Herbrand.Rules do
   # The string tests, each written with the text it is asked of first, as
   # `String.contains?/2` is. The IR holds FlowLog's order: what is looked
   # for, then the text.
-  @string_constraints %{
-    matches?: :match,
-    contains?: :contains,
-    match: :match,
-    contains: :contains
-  }
+  @string_constraints %{matches?: :match, contains?: :contains}
 
   @doc """
   The statement macros, as the `locals_without_parens` a formatter needs
@@ -1877,10 +1872,6 @@ defmodule Herbrand.Rules do
 
   defp alternatives(ast, env, line), do: [literals(ast, env, line)]
 
-  # FlowLog's order, read until the rule modules written with it are rewritten.
-  defp string_constraint(name, sought, text, env) when name in [:match, :contains],
-    do: string_constraint(:"#{name}#{if name == :match, do: "es"}?", text, sought, env)
-
   defp string_constraint(name, text, sought, env) do
     %IR.StringConstraint{
       op: Map.fetch!(@string_constraints, name),
@@ -1992,9 +1983,8 @@ defmodule Herbrand.Rules do
       is_map_key(@string_constraints, name) ->
         fail(env, "`#{text}(...)` is a condition, not a value")
 
-      # Read until the rule modules written with it are rewritten.
       text == "ftoi" ->
-        %IR.Call{name: "trunc", args: Enum.map(args, &expr(&1, env))}
+        fail(env, "a float's whole part is `trunc(x)`, as in Elixir, not `ftoi(x)`")
 
       text =~ ~r/^[a-z][A-Za-z0-9_]*$/ ->
         %IR.Call{name: text, args: Enum.map(args, &expr(&1, env))}
