@@ -291,5 +291,13 @@ defmodule Herbrand.ValuesHandedTest do
     assert {:collision, type} = Values.refused(rows, from)
     assert type in ["where", "origin"]
     assert Values.decode(rows, from) == Values.refused(rows, from)
+
+    # Of two types that collide the first by name is answered, in
+    # whatever order the engine wrote the rows that say so.
+    both = [["where"], ["origin"]]
+
+    for order <- [both, Enum.reverse(both)] do
+      assert Values.refused(%{from.collision => order}, from) == {:collision, "origin"}
+    end
   end
 end

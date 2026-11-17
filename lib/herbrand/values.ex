@@ -562,12 +562,18 @@ defmodule Herbrand.Values do
     collided = boundary.collision && Map.get(rows, boundary.collision, [])
     reached = boundary.bound && Map.get(rows, boundary.bound, [])
 
-    case {collided, reached} do
-      {[[type | _] | _], _reached} -> {:collision, type}
-      {_none, [[type | _] | _]} -> {:bound, type}
-      _neither -> :ok
+    # Of several types the first by name is answered, as `collided/1`
+    # answers it: the order an engine wrote its rows in is its own.
+    case {first_type(collided), first_type(reached)} do
+      {type, _reached} when is_binary(type) -> {:collision, type}
+      {nil, type} when is_binary(type) -> {:bound, type}
+      {nil, nil} -> :ok
     end
   end
+
+  defp first_type(nil), do: nil
+  defp first_type([]), do: nil
+  defp first_type(rows), do: rows |> Enum.map(&hd/1) |> Enum.min()
 
   # ---------------------------------------------------------------------------
   # From one program to the next
