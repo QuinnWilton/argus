@@ -267,6 +267,14 @@ defmodule Herbrand.FlowLog.EmitTest do
     assert Parser.parse_string!(text).program == program
   end
 
+  test "a string that is not UTF-8 is refused, since FlowLog's text spells none" do
+    program = %IR.Program{
+      statements: [%IR.Fact{relation: "p", args: [%IR.Str{value: <<?a, 255, ?b>>}]}]
+    }
+
+    assert_raise ArgumentError, ~r/the byte 255/, fn -> Emit.emit(program) end
+  end
+
   test "arithmetic keeps its grouping with no more parentheses than it needs" do
     for {source, written} <- [
           {"a + b * c", "a + b * c"},

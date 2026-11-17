@@ -557,4 +557,11 @@ defmodule Herbrand.FlowLog.Emit do
     do: escape(rest, [["\\x", Base.encode16(<<c>>)] | acc])
 
   defp escape(<<c::utf8, rest::binary>>, acc), do: escape(rest, [<<c::utf8>> | acc])
+
+  # FlowLog's text is UTF-8, and so is every string it holds.
+  defp escape(<<byte, _rest::binary>>, _acc) do
+    raise ArgumentError,
+          "a string constant holds the byte #{byte} where no character of UTF-8 stands, " <>
+            "and FlowLog's text spells none"
+  end
 end
