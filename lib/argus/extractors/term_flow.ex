@@ -1696,10 +1696,13 @@ defmodule Argus.Extractors.TermFlow do
   defp selector(nil), do: inspect([])
   defp selector(_register), do: "*"
 
+  # A key with a part nobody knows (`{:worker, id}`) is no one field:
+  # two such keys spell alike and need not be equal, and a put under
+  # the spelling would overwrite what an earlier put under it holds.
   defp literal_selector(instrs, idx, pos) do
     case Resolve.resolve_register(instrs, idx, {:x, pos}) do
-      {:ok, key} when key != :dynamic -> Terms.spell(key)
-      _ -> "*"
+      {:ok, key} -> if literal?(key), do: Terms.spell(key), else: "*"
+      :dynamic -> "*"
     end
   end
 
