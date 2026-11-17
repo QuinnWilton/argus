@@ -534,6 +534,54 @@ defmodule Herbrand.ReferenceTest do
       assert head === 0.0
     end
 
+    test "a negated atom over a term with no value holds of nothing, with rows or none" do
+      var = &%IR.Var{name: &1}
+      field = &%IR.Field{name: &1, type: &2}
+
+      # `r + 2147483647` leaves its width for every `r` above zero, so
+      # the term is no value, and its negation holds of none either.
+      program = %IR.Program{
+        statements: [
+          %IR.TypeDecl{
+            name: "shape",
+            kind: :alias,
+            type: {:union, [{"circle", [{"r", :int32}]}]}
+          },
+          %IR.Relation{name: "n", fields: [field.("r", :int32)], mode: :mutable},
+          %IR.Input{relation: "n"},
+          %IR.Relation{name: "seen", fields: [field.("s", {:named, "shape"})], mode: :mutable},
+          %IR.Input{relation: "seen"},
+          %IR.Relation{name: "unseen", fields: [field.("r", :int32)]},
+          %IR.Output{relation: "unseen"},
+          %IR.Rule{
+            heads: [%IR.Atom{relation: "unseen", args: [var.("r")]}],
+            body: [
+              %IR.Atom{relation: "n", args: [var.("r")]},
+              %IR.Not{
+                literal: %IR.Atom{
+                  relation: "seen",
+                  args: [
+                    %IR.Construct{
+                      constructor: "circle",
+                      args: [
+                        %IR.BinOp{op: :add, left: var.("r"), right: %IR.Int{value: 2_147_483_647}}
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+
+      for seen <- [[], [[{:circle, 5}]]] do
+        assert Reference.solve(program, %{"n" => [[0], [1]], "seen" => seen}, check: false) ==
+                 {:ok, %{"unseen" => [[0]]}},
+               inspect(seen)
+      end
+    end
+
     test "names that do not resolve, unchecked" do
       program = %IR.Program{
         statements: [

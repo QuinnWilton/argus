@@ -881,13 +881,16 @@ defmodule Herbrand.Reference do
 
     absent =
       if Enum.any?(columns, &match?({:match, _}, &1)) do
-        Enum.reduce_while(rows, true, fn row, true ->
-          case read(columns, row, binding, env) do
-            :no -> {:cont, true}
-            :none -> {:halt, false}
-            _matched -> {:halt, false}
-          end
-        end)
+        # With no row to match, nothing has asked whether the terms have
+        # values: one that has none holds of nothing here too.
+        valued?(columns, binding, env) and
+          Enum.reduce_while(rows, true, fn row, true ->
+            case read(columns, row, binding, env) do
+              :no -> {:cont, true}
+              :none -> {:halt, false}
+              _matched -> {:halt, false}
+            end
+          end)
       else
         rows == []
       end
@@ -980,6 +983,28 @@ defmodule Herbrand.Reference do
       value -> run(rest, Map.put(binding, var, value), env, acc, found)
     end
   end
+
+  # Whether every value a negated atom's terms compute has a value.
+  defp valued?(columns, binding, env) do
+    Enum.all?(columns, fn
+      {:match, pattern} -> pattern_valued?(pattern, binding, env)
+      _plain -> true
+    end)
+  end
+
+  defp pattern_valued?({:value, expr}, binding, env), do: value(expr, binding, env) != :none
+
+  defp pattern_valued?({kind, patterns}, binding, env) when kind == :tuple,
+    do: Enum.all?(patterns, &pattern_valued?(&1, binding, env))
+
+  defp pattern_valued?({:union, _tag, patterns}, binding, env),
+    do: Enum.all?(patterns, &pattern_valued?(&1, binding, env))
+
+  defp pattern_valued?({:cons, head, tail}, binding, env),
+    do: pattern_valued?(head, binding, env) and pattern_valued?(tail, binding, env)
+
+  defp pattern_valued?(skip_or_bind, _binding, _env) when skip_or_bind == :skip, do: true
+  defp pattern_valued?({:bind, _name}, _binding, _env), do: true
 
   defp aggregate(:count, values, type),
     do: Value.sum(Enum.map(values, fn _ -> 1 end), type)
