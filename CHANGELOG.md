@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **The message for two values under one id says what can be done.** It
+  told the reader to lower the program again with another salt and to
+  call `Argus.Graph.set_value_ids/2`, which no run of argus's analyses
+  can do: their programs are compiled with their salt. It now says to
+  report it, and names the salt options only for a program and facts
+  of a caller's own (`Argus.FlowLog.write/3`, `Argus.Pipeline.run/3`).
+
 - **A value whose field holds bytes that are not UTF-8 text has the id
   the rules compute for it.** `Argus.Values` hashed a string field's
   raw bytes, and an engine holds such a byte as a character of its own

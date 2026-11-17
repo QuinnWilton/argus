@@ -441,8 +441,10 @@ defmodule Argus.FlowLog.Values do
 
     * `{:error, {:value_collision, type, {salt, bits}}}` — two values of
       `type` were given one id under the salt and width the program was
-      lowered with. No row of the solve means anything; the program and
-      its inputs' values are to be lowered again with another salt.
+      lowered with. No row of the solve means anything. A program and
+      facts of a caller's own are written again with another salt; a
+      run of argus's shipped programs, which are compiled with theirs,
+      has no such setting (`Argus.FlowLog.describe_error/1` says so).
     * `{:error, {:value_bound, type}}` — the solve would have built a
       list of `type` past its `max:`.
   """

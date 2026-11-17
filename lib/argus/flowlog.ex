@@ -161,9 +161,11 @@ defmodule Argus.FlowLog do
   def describe_error({:value_collision, type, {salt, bits}}),
     do:
       "two values of the type `#{type}` were given one id (salt #{salt}, #{bits} bits), so no " <>
-        "row of the solve means anything: lower the program, and the values its inputs " <>
-        "hold, again with another salt (`values: [salt: #{salt + 1}]`; for a session's " <>
-        "facts, `Argus.Graph.set_value_ids/2`)"
+        "row of the solve means anything. A run of argus's analyses has no setting for the " <>
+        "salt, which its programs are compiled with: report it to argus with the type, the " <>
+        "salt and the project analyzed. A program of your own over a facts directory is " <>
+        "written again with another salt, and so are the facts (`values: [salt: " <>
+        "#{salt + 1}]` to `Argus.FlowLog.write/3` and to `Argus.Pipeline.run/3`)"
 
   def describe_error({:value_ids, {salt, bits}, {source, {their_salt, their_bits}}}) do
     whose =
