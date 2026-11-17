@@ -32,6 +32,32 @@ which a change appeared; older names and APIs may have changed since then.
   private delegate whose decode is itself reported as unsafe, and a
   decode's delegate is one whichever of its parameters holds the bytes
   (`etf_decode_site` gains the column `bytes`).
+- **Herbrand's checker answers an elaborated program, and lowering
+  answers once.**
+  - `Herbrand.Check.check/2` answers `{:ok, elaborated}` or `{:error,
+    diagnostics}`; `Herbrand.Check.diagnostics/2` is the list it used to
+    answer. A `Herbrand.Elaborated` is the checked program with what
+    follows from its types written out, and is what
+    `Herbrand.Pass.lower/3`, `Herbrand.FlowLog.prepare/2` and
+    `Herbrand.Reference.solve/3` read: each takes one, or checks the
+    linked program it is given first (`interface: false`) and refuses
+    one the checker refuses (`Herbrand.Pass.Error`, `{:error,
+    {:unchecked, errors}}`, the error `:unchecked`).
+    `Herbrand.Elaborated.unchecked/1` takes a program as it is, for a
+    program a pass made and for tests. The reference engine's `check:`
+    option is gone.
+  - `-x` of a float is accepted, and is `0.0 - x`. It was `H016`.
+  - `Herbrand.Pass.lower/3` answers a `Herbrand.Lowered`: the program,
+    its origins, the boundary, and what each limit of the lowered
+    program is of the written one (`Herbrand.Lowered.stop/2`), from one
+    run of the passes. `Herbrand.Pass.boundary/3` and
+    `Herbrand.Pass.refusal/4` are gone, with
+    `Herbrand.FlowLog.Prepared`'s `values`; `prepared.lowered` is the
+    `Herbrand.Lowered`. `Herbrand.Program.lower/2` checks the program
+    as it declares itself and answers `{:ok, lowered}`.
+  - Refused where they were accepted and could not be lowered (`H102`):
+    a record written where a head's column holds a union, and a record
+    that holds a list compared with a value of another type.
 
 - **Fixes from the line-level reviews of what earlier reviews left
   unread.** Each has a fixture pair under `test/fixtures/kinds/`.
