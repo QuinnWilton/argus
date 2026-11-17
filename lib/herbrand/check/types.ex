@@ -1766,6 +1766,20 @@ defmodule Herbrand.Check.Types do
     l = infer(left, bindings, path)
     r = infer(right, bindings, path)
 
+    # `-w` is read as `0 - w` (`Herbrand.Rules`), and that zero is a whole
+    # number: of a float it is this fault, said of what the author wrote
+    # and not of a `0` the source does not hold.
+    if op == :sub and match?(%IR.Int{value: 0}, left) and defaulted(r) in [:f32, :f64] do
+      fault(%{
+        code: "H016",
+        message: "a `#{name(defaulted(r))}` is negated as a whole number is",
+        at: {path, spelled(right)},
+        label: "`-x` is read as `0 - x`, and `0` is no `#{name(defaulted(r))}`",
+        notes: ["nothing converts between types: `number` and `f64` do not subtract"],
+        help: "write `0.0 - #{spelled(right) || "x"}`"
+      })
+    end
+
     if l != nil and r != nil and merge(l, r) == nil do
       fault(%{
         code: "H016",

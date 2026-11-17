@@ -56,6 +56,55 @@ defmodule Herbrand.CheckTest do
     Check.check(%IR.Program{statements: base ++ statements})
   end
 
+  describe "a float negated" do
+    defp negating(value) do
+      name = "Herbrand.CheckTest.Negates#{System.unique_integer([:positive])}"
+
+      [{module, _binary}] =
+        Code.compile_string(
+          """
+          defmodule #{name} do
+            use Herbrand.Rules
+            relation weight(a: symbol, w: f64, n: number), mode: :mutable
+            input weight
+            relation neg(a: symbol, w: f64)
+            output neg
+            relation whole(a: symbol, n: number)
+            output whole
+            rule neg(a, #{value}), do: weight(a, w, _)
+            rule whole(a, -n), do: weight(a, _, n)
+          end
+          """,
+          "negates.ex"
+        )
+
+      linked = Herbrand.Link.trace!(module)
+
+      errors =
+        for %Diagnostic{severity: :error} = diagnostic <- Check.check(linked, interface: false),
+            do: diagnostic
+
+      {errors, linked.program}
+    end
+
+    test "as a whole number is, is a fault said of what the author wrote" do
+      assert {[%Diagnostic{code: "H016", message: message, label: label, help: help, span: span}],
+              _program} = negating("-w")
+
+      assert message == "a `f64` is negated as a whole number is"
+      assert label =~ "`-x` is read as `0 - x`"
+      assert help == "write `0.0 - w`"
+      assert span.token == "w"
+    end
+
+    test "from a float zero is no fault, and a whole number is negated as before" do
+      assert {[], program} = negating("0.0 - w")
+
+      assert Herbrand.Reference.solve(program, %{"weight" => [["a", 1.5, 2], ["b", -0.25, -3]]}) ==
+               {:ok, %{"neg" => [["a", -1.5], ["b", 0.25]], "whole" => [["a", -2], ["b", 3]]}}
+    end
+  end
+
   describe "two relations at fault together" do
     # Enough outputs that a map of them is no longer in its keys' order.
     @fillers Enum.map_join(1..40, fn i ->
