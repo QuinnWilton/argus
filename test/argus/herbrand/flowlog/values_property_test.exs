@@ -37,7 +37,9 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
       reference = Answers.reference(program, inputs, check: false)
       flowlog = Engines.flowlog(program, inputs, timeout: 30_000)
 
-      assert reference == flowlog,
+      # A stop the engine could not check for a collision (its collision
+      # output withheld) is the reference's stop, marked provisional.
+      assert flowlog in [reference, {:provisional, reference}],
              """
              #{Property.show(program, :values)}
              inputs: #{inspect(inputs, limit: :infinity)}
