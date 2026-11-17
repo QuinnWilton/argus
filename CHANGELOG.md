@@ -2567,6 +2567,12 @@ which a change appeared; older names and APIs may have changed since then.
   answers `:bad_input` for the row. argus's own facts, which do hold
   such bytes, are written by `Argus.Values` and hashed as its engine
   holds them (`Argus.Tsv.held/1`).
+- **An inline relation's column that an aggregate computes has a value
+  only where the aggregate has one.** A reader that left the column
+  unread (`least(k, _)`) was written in without it, and held for a key
+  whose `min` or `max` is over no match, or whose sum leaves its type's
+  width. The aggregate is now kept, given to a variable of the rule's
+  own; a count, which always has a value, is still left out.
 
 ## 0.25.0 — 2026-10-22
 

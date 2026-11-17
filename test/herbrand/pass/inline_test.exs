@@ -355,6 +355,56 @@ defmodule Herbrand.Pass.InlineTest do
     end
   end
 
+  describe "a column an aggregate computes, which the reader leaves unread" do
+    # `w` holds the keys asked about, of which 3 has no row of `e`.
+    defp aggregated(value) do
+      Answers.parse(
+        @inputs <>
+          """
+          .decl w(k: number) mutable
+          .input w
+          .decl least(k: number, low: number)
+          least(k, #{value}) :- w(k).
+          .decl o(k: number)
+          .output o
+          o(k) :- least(k, _).
+          """
+      )
+    end
+
+    @rows %{"e" => [[1, 5], [1, 7], [2, 9]], "w" => [[1], [2], [3]]}
+
+    # The written program, the one with `least` inline, and that one
+    # lowered: the first says what the other two mean.
+    defp readings(value, rows) do
+      plain = aggregated(value)
+      program = Conformance.mark(plain, inline: ["least"])
+      assert Herbrand.Check.check(program, interface: false) == []
+
+      for program <- [plain, program, Pass.lower(program, :flowlog)] do
+        assert {:ok, %{"o" => keys}} = Answers.reference(program, rows)
+        List.flatten(keys)
+      end
+    end
+
+    test "holds only where a least or a greatest has a value: over no match it has none" do
+      for op <- ~w[min max] do
+        assert readings("#{op} v : e(k, v)", @rows) == [[1, 2], [1, 2], [1, 2]], op
+      end
+    end
+
+    test "holds only where a sum stays in its type's width" do
+      assert readings("sum v : e(k, v)", @rows) == [[1, 2, 3], [1, 2, 3], [1, 2, 3]]
+
+      wide = %{"e" => [[1, 2_147_483_647], [1, 1], [2, 9]], "w" => [[1], [2], [3]]}
+      assert readings("sum v : e(k, v)", wide) == [[2, 3], [2, 3], [2, 3]]
+    end
+
+    test "holds of every key where it is a count, which is 0 over no match" do
+      assert readings("count : e(k, _)", @rows) == [[1, 2, 3], [1, 2, 3], [1, 2, 3]]
+    end
+  end
+
   test "the lowering for FlowLog writes inline relations in before it lowers a range" do
     program =
       Conformance.mark(

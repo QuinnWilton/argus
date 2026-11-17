@@ -339,6 +339,10 @@ defmodule Herbrand.Pass.Inline do
 
   defp total?(%IR.BinOp{}), do: false
 
+  # A count always has a value. A `min` or a `max` over no match has
+  # none, and neither has a sum that leaves its type's width.
+  defp total?(%IR.Aggregate{op: op}), do: op == :count
+
   defp total?(%IR.Call{name: name, args: args}),
     do: name in @total_calls and Enum.all?(args, &total?/1)
 
@@ -583,10 +587,21 @@ defmodule Herbrand.Pass.Inline do
 
         # A column the reader does not read still has a value in every
         # row of the relation: one the rule computes is held to have it.
+        # An aggregate is written once: two of one spelling would share
+        # the variables each is taken over, so a variable of the rule's
+        # own is given the value instead.
         {%IR.Wildcard{}, value}, {given, equalities, guards, state} = acc ->
-          if total?(value),
-            do: acc,
-            else: {given, [{:valued, value} | equalities], guards, state}
+          cond do
+            total?(value) ->
+              acc
+
+            aggregate_reads(value) != [] ->
+              {name, state} = fresh("valued", n, state)
+              {given, [{%IR.Var{name: name}, value} | equalities], guards, state}
+
+            true ->
+              {given, [{:valued, value} | equalities], guards, state}
+          end
 
         {arg, %IR.Var{name: var}}, {given, equalities, guards, state}
         when not is_map_key(given, var) ->
