@@ -815,7 +815,7 @@ defmodule Argus.Graph.Solve do
       end
     end
 
-    given = io |> Map.get(:values, %{}) |> Map.get(:given, %{})
+    given = if io.values, do: io.values.given, else: %{}
 
     result =
       Solve.run(db.blob, key, fn -> placed(db, program, inputs, given) end, outputs, engine,
