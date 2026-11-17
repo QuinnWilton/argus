@@ -40,6 +40,8 @@ defmodule Argus.FlowLog.Values do
       text the engine wrote.
   """
 
+  alias Argus.FlowLog.Engine
+
   @typedoc "A solve's rows of text by relation name."
   @type rows :: %{String.t() => [[String.t()]]}
 
@@ -463,14 +465,14 @@ defmodule Argus.FlowLog.Values do
   """
   @spec halted(
           plan() | nil,
-          Argus.FlowLog.Engine.stop(),
+          Engine.stop(),
           %{String.t() => String.t()},
           (String.t() -> {:ok, [[String.t()]]} | {:error, term()})
         ) :: term()
-  def halted(nil, stop, _files, _read), do: Argus.FlowLog.Engine.limit(stop)
+  def halted(nil, stop, _files, _read), do: Engine.limit(stop)
 
   def halted(%{collision: collision} = plan, %{standing: standing} = stop, files, read) do
-    limit = stopped(plan, Argus.FlowLog.Engine.limit(stop))
+    limit = stopped(plan, Engine.limit(stop))
     file = collision && Map.get(files, collision)
 
     if file != nil and Map.get(standing, file) in [:whole, :prefix] do
