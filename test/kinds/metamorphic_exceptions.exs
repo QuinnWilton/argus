@@ -152,6 +152,8 @@
       "LookupCaught.CallRescuingError",
       "LookupCaught.ReturnedCatchingExit",
       "MessageFed.RunsCallers",
+      "MessageOfAnswer.SendOfLiteral",
+      "MessageOfAnswer.TimerOfLiteral",
       "MulticallForms.AcrossNodes",
       "MulticallForms.WithTimeout",
       "OpenTupleRequest.TakesPairs",
