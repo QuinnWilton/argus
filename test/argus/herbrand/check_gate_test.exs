@@ -138,7 +138,7 @@ defmodule Herbrand.CheckGateTest do
           diagnostic.code
         end
 
-      assert codes == ["H051"]
+      assert codes == ["H0311"]
     end
 
     test "read as one project, have no warning at all", %{linked: linked} do

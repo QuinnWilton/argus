@@ -160,9 +160,9 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
              } = diagnostic
 
       assert diagnostic.file == Path.join(File.cwd!(), "lib/reach.ex")
-      assert diagnostic.message =~ "[H012] field types disagree: `m` is a `number` here"
+      assert diagnostic.message =~ "[H0401] field types disagree: `m` is a `number` here"
 
-      assert printed =~ "error[H012]: field types disagree"
+      assert printed =~ "error[H0401]: field types disagree"
       assert printed =~ "lib/reach.ex:14:15"
       assert printed =~ "`m` is a `symbol` here (`reaches.to`)"
       assert checks(program) == 2
@@ -222,8 +222,8 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
 
       assert {:ok, [warning], printed} = compile!()
       assert %{severity: :warning, position: {10, 8}} = warning
-      assert warning.message =~ "[H052] this rule derives `edge`, which is an input"
-      assert printed =~ "warning[H052]"
+      assert warning.message =~ "[H0310] this rule derives `edge`, which is an input"
+      assert printed =~ "warning[H0310]"
 
       # A warning that stands is printed again, as Mix prints a
       # module's while the module stands.
@@ -248,12 +248,12 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
       assert {:ok, [warning], _printed} = compile!()
 
       assert {{:error, [^warning]}, printed} = run(["--warnings-as-errors"])
-      assert printed =~ "warning[H052]"
+      assert printed =~ "warning[H0310]"
       assert printed =~ "--warnings-as-errors"
       assert checks(program) == 1
 
       assert {{:error, [^warning]}, printed} = run(["--force", "--warnings-as-errors"])
-      assert printed =~ "warning[H052]"
+      assert printed =~ "warning[H0310]"
       assert checks(program) == 2
 
       # Without the flag a standing warning fails nothing, and
@@ -292,7 +292,7 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
 
     in_project(peer, project, fn ->
       assert {:ok, [warning], _printed} = compile!()
-      assert warning.message =~ "[H052] this rule derives `said`"
+      assert warning.message =~ "[H0310] this rule derives `said`"
 
       # The first program's rule changes: it is checked again, and the
       # second's warning stands.
@@ -306,7 +306,7 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
       edit!(reach, rename.(@reach))
       elixir!()
       assert {{:error, [^warning]}, printed} = run(["--warnings-as-errors"])
-      assert printed =~ "warning[H052]"
+      assert printed =~ "warning[H0310]"
     end)
   end
 
@@ -334,9 +334,9 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
       edit!(reach, String.replace(rename.(@reach), "Edges", "Nowhere"))
 
       assert {:error, [diagnostic], printed} = compile!()
-      assert diagnostic.message =~ "[H006]"
+      assert diagnostic.message =~ "[H0106]"
       assert diagnostic.message =~ "which is not a rule module"
-      assert printed =~ "error[H006]"
+      assert printed =~ "error[H0106]"
       assert %{digests: nil, checks: 1} = Compiler.entries()[program]
     end)
   end
@@ -384,9 +384,9 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
       # Both programs include the library, and each alone would warn of
       # what the other reads; `light` is reported, and once.
       assert {:ok, [warning], printed} = compile!()
-      assert warning.message =~ "[H051] no output depends on relation `light`"
+      assert warning.message =~ "[H0311] no output depends on relation `light`"
       assert warning.file == Path.join(File.cwd!(), "lib/edges.ex")
-      assert length(String.split(printed, "warning[H051]")) == 2
+      assert length(String.split(printed, "warning[H0311]")) == 2
       refute printed =~ "relation `heavy`"
     end)
   end
@@ -416,14 +416,14 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
 
     in_project(peer, project, fn ->
       assert {:ok, [warning], printed} = compile!()
-      assert warning.message =~ "[H051] no output depends on relation `idle`"
+      assert warning.message =~ "[H0311] no output depends on relation `idle`"
       assert warning.file == Path.join(File.cwd!(), "lib/reach.ex")
       refute printed =~ "relation `spare`"
 
       # The check found both: only the report leaves the other
       # application's out.
       unreached =
-        for %{code: "H051", span: span} <- Compiler.entries()[program].diagnostics,
+        for %{code: "H0311", span: span} <- Compiler.entries()[program].diagnostics,
             do: span.module
 
       assert Herbrand.Test.ForeignRules in unreached
@@ -437,7 +437,7 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
 
       assert [Herbrand.Test.ForeignRules] =
                for(
-                 %{code: "H051", span: span} <- Compiler.entries()[program].diagnostics,
+                 %{code: "H0311", span: span} <- Compiler.entries()[program].diagnostics,
                  do: span.module
                )
     end)

@@ -43,7 +43,7 @@ defmodule Herbrand.Test.Oracle do
   # The errors that are Herbrand's own: FlowLog accepts a lattice value
   # read in its recursion in a way that is not monotone, and may then
   # not terminate.
-  @own ~w[H042]
+  @own ~w[H0703]
 
   @doc """
   Whether `Herbrand.Check` finds an error FlowLog would: `:accept`, or
@@ -62,12 +62,12 @@ defmodule Herbrand.Test.Oracle do
   # so named, so its verdict on a program with one is a verdict on
   # another program: it may accept it, or refuse it for what the test
   # lacks.
-  @misread ~w[H062]
+  @misread ~w[H1304]
 
   @doc """
   `:agree`, or how the two verdicts on a program differ, in words a
   failing test can show. A program whose text FlowLog reads as another
-  program (`H062`) has no verdict of FlowLog's to differ from.
+  program (`H1304`) has no verdict of FlowLog's to differ from.
   """
   @spec compare(Path.t(), Linked.t() | IR.Program.t(), Path.t()) :: :agree | String.t()
   def compare(tool, program, path) do

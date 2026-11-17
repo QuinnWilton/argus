@@ -161,7 +161,7 @@ defmodule Herbrand.FlowLog.NamesTest do
       assert Engines.flowlog_text(text, meant, inputs, timeout: 30_000) ==
                {:ok, %{"out" => [["a", "a"]]}}
 
-      assert "H062" in for(
+      assert "H1304" in for(
                %{severity: :error, code: code} <- Herbrand.Check.diagnostics(meant),
                do: code
              )
@@ -232,7 +232,7 @@ defmodule Herbrand.FlowLog.NamesTest do
         assert {:reject, said} = Oracle.flowlog(tool, program, path)
         assert said =~ "expected variable"
 
-        assert {:reject, ["H060 FlowLog's program text cannot name a column `#{word}`"]} ==
+        assert {:reject, ["H1301 FlowLog's program text cannot name a column `#{word}`"]} ==
                  Oracle.herbrand(program)
       end
 

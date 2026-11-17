@@ -168,7 +168,7 @@ of)` around what a caller's argument names (`Argus.Rules.Clientlib.SharedStoreCl
 The last two hold an `ident`, so the type holds itself. It declares no
 `bound:`: every rule that builds one builds it around a value a fact gives,
 never around one its own recursion derived, which is what the growth lint
-(`H110`) holds a rule to, so no value is deeper than a `mapped` of a `part`
+(`H1116`) holds a rule to, so no value is deeper than a `mapped` of a `part`
 and nothing is counted while the recursion runs.
 
 An ETS table is a `table_ident` (`named(name) | new(site) | slice(site, field) |
@@ -239,7 +239,7 @@ compare rows see the names they saw, a source read back holds the name
 (`{:term, "Demo:run/1#3"}`), and no renaming is needed to compare a
 directory written before with one written after.
 
-Two constructors hold an object, so the type limits its values (`H110`,
+Two constructors hold an object, so the type limits its values (`H1116`,
 `docs/herbrand/semantics.md`, "Bounds"). Neither is built without end as the
 rules stand (a pair is a tuple and is asked for no pair, and a `built`
 instance wraps a term a function returns, which a fact gives); the limit is

@@ -25,7 +25,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   # preserves the mapping. Projecting an element from one exact caller value retains
   # that value's identity (`part`). Each is built around what one argument names
   # (`shared_store_argument`), never around an identity these rules lifted: nothing is
-  # projected twice or mapped twice, and the growth lint (`H110`) holds every rule here
+  # projected twice or mapped twice, and the growth lint (`H1116`) holds every rule here
   # to that.
 
   rule shared_claim.lift(f: f, g: g, s: {:param, n}, s2: v) do

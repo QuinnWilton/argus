@@ -48,8 +48,8 @@ defmodule Argus.Rules.ModuleNamesTest do
       |> Enum.map(& &1.code)
       |> Enum.uniq()
 
-    # A program whose one rule is at fault derives no output (`H023`).
-    codes -- ["H023"]
+    # A program whose one rule is at fault derives no output (`H1205`).
+    codes -- ["H1204", "H1205"]
   end
 
   describe "a column of text that holds a name beside something that is none" do
@@ -67,7 +67,7 @@ defmodule Argus.Rules.ModuleNamesTest do
             "rule pool(p), do: macro_generated(by: m) and (p = {:mod, m})",
             "rule pool(p), do: macro_generated(by: m) and runs_server({:runs_module, m}, p)"
           ] do
-        assert codes(source) == ["H028"], source
+        assert codes(source) == ["H0503"], source
       end
     end
 
@@ -76,7 +76,7 @@ defmodule Argus.Rules.ModuleNamesTest do
             "rule pool({:mod, as(m, module_name)}), do: macro_generated(by: m)",
             ~s|rule pool({:mod, "Elixir." <> m}), do: macro_generated(by: m)|
           ] do
-        assert codes(source) == ["H180"], source
+        assert codes(source) == ["H0507"], source
       end
     end
 

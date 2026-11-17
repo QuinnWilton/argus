@@ -81,7 +81,7 @@ kept for tests and custom programs, and `rule head, derives_input: true do
 it saying why.
 
 A relation a rule reads that nothing in its program derives, and that is not
-an input, is an error too (`H008`): it would hold no row in any solve. If
+an input, is an error too (`H0312`): it would hold no row in any solve. If
 another program derives it, it is a [staged relation](#staged-relations) and
 its declaration says so.
 
@@ -393,7 +393,7 @@ So a process is never a term's name that happens to be spelled alike, a
 table joins only a table's column, and a column that holds a process or a
 module (`RunsConcurrently`'s `entry`) is a union of the two
 (`runner :: entry_module(mod) | entry_process(process)`). `pair` and `built`
-hold an object, which is why the type has a `bound:` (`H110`): the count is
+hold an object, which is why the type has a `bound:` (`H1116`): the count is
 of every object a program holds, the facts' among them. Host code holds an
 object as the name it always had (`docs/design/union-values.md`, "An
 object").
@@ -406,11 +406,11 @@ The checker is what reads them:
 - A subtype joins its parent. A variable in an `instr_id` column and a
   `symbol` column is an `instr_id`.
 - Two subtypes never meet: not in one variable, in a negated atom, or on the
-  two sides of a comparison. `H026` and `H027` name both columns and the
+  two sides of a comparison. `H0501` and `H0502` name both columns and the
   relations that hold a column of each, since the usual repair is to join
   through one (`instruction(id: i, func: f)` relates the two).
 - A head column takes its own type. A `symbol` variable does not fill an
-  `instr_id` column (`H028`): read it from a column that is one.
+  `instr_id` column (`H0503`): read it from a column that is one.
 - A constant, a string built with `<>` and a count have no nominal type, and
   fill any column of their representation.
 - `as(value, type)` reads a value as another type of the same representation
@@ -431,7 +431,7 @@ file's path), and the checker refuses the wrap that would make a module of
 whatever it holds:
 
 ```elixir
-# does not compile (H028): `t` is a `symbol`
+# does not compile (H0503): `t` is a `symbol`
 rule named_target_arg(i, p, {:mod, t}), do: arg_term(id: i, pos: p, kind: "atom", value: t)
 
 # the text is read for what it means
@@ -445,7 +445,7 @@ rule starts_under(mod, sup), do: dynamic_child(supervisor: {:mod, sup}, child_mo
 ```
 
 Sealed means no rule reads text as a name by saying so: `as(text,
-module_name)` and a name built with `<>` are `H180` everywhere but in
+module_name)` and a name built with `<>` are `H0507` everywhere but in
 `module_named(text, name)` (`Argus.Rules.Clientlib.Functions`), which holds
 any text but `dynamic` to be a name. `spelled_module(text, module)` is built
 on it and answers `dynamic_module()` for the word. A rule with a text that
