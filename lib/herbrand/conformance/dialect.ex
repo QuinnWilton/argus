@@ -648,6 +648,23 @@ defmodule Herbrand.Conformance.Dialect do
         demand: %{"o" => {"asked", ["x"]}}
       ),
       c(
+        "a demanded relation that is read and that nothing asks for is refused",
+        ~w[demand.ordinary],
+        [:demand],
+        @numbers <>
+          """
+          .decl asked(x: number)
+          .decl o(x: number)
+          o(x) :- n(x).
+          .decl p(x: number)
+          .output p
+          p(x) :- n(x), o(x).
+          """,
+        %{"n" => [[1]]},
+        {:rejected, "H1001"},
+        demand: %{"o" => {"asked", ["x"]}}
+      ),
+      c(
         "a demanded input is refused",
         ~w[demand.refused],
         [:demand],

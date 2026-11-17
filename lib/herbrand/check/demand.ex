@@ -101,7 +101,9 @@ defmodule Herbrand.Check.Demand do
           {:error, fault, origin(relation)}
         end ++
           unguarded(flat, sound) ++
-          by_hand(flat.rules, guards, sound),
+          by_hand(flat.rules, guards, sound) ++
+          unasked(flat, sound, inputs) ++
+          negated(flat, sound),
       broken:
         for({relation, _entry, {verdict, _faults}} <- verdicts, verdict != :ok, do: relation.key),
       guards: guards
@@ -109,6 +111,249 @@ defmodule Herbrand.Check.Demand do
   end
 
   defp origin(%{id: id, via: via}), do: %{id: id, via: via}
+
+  # ---------------------------------------------------------------------------
+  # A demanded relation negated or counted where the rule does not ask
+  # ---------------------------------------------------------------------------
+
+  # A demanded relation holds no row at a key nothing asked for, so a
+  # negation of it holds there and a count of it is 0. A rule that
+  # negates or counts one therefore says, in its own body, that the key
+  # is asked: beside the atom stands a positive atom of the relation of
+  # the keys asked, at the same key; or of the demanded relation itself,
+  # which holds a row only where its key is asked; or an atom that some
+  # rule asks by, alone and at the same key (`r_asked(k) :- seen(k)`
+  # beside a reader's `seen(k)`). Anything else is warned of: the keys
+  # may all be asked by rules this reading does not follow, and the
+  # rule then means what it reads as.
+  defp negated(%{rules: rules} = flat, sound) do
+    asked_keys =
+      Map.new(sound, fn {_key, {relation, _entry}} -> {key(relation.demand.relation), true} end)
+
+    # The rules that ask by one positive atom: the atom, and where in it
+    # each key of the head stands.
+    asking =
+      for {%IR.Rule{heads: [%IR.Atom{relation: asked, args: head}], body: [%IR.Atom{} = by]},
+           _origin} <-
+            rules,
+          is_map_key(asked_keys, key(asked)),
+          places = places(head, by.args),
+          places != nil,
+          by = %{by | args: IR.values(by.args)},
+          reduce: %{} do
+        acc -> Map.update(acc, asked, [{by, places}], &[{by, places} | &1])
+      end
+
+    asking = shared(asking, flat, asked_keys)
+
+    for {%IR.Rule{body: body}, origin} <- rules,
+        {path, %IR.Atom{relation: name, args: args}, how, positives} <- tests(body, [], []),
+        {relation, entry} <- List.wrap(sound[key(name)]),
+        length(args) == length(entry.columns),
+        keys = keys(args, relation, entry),
+        not asked?(keys, relation, positives, asking, sound) do
+      local = last(relation.name)
+      spelled = last(relation.demand.spelled)
+      shown = Enum.map_join(keys, ", ", &(Types.spelled(&1) || "_"))
+
+      fault = %{
+        code: :demand_negated,
+        message: "`#{local}` is #{how} at a key this rule does not ask for",
+        at: {path, local},
+        label: "at a key nothing asked for this holds: `#{local}` has no row there",
+        notes: [
+          "`#{local}` is declared `demand: #{said(relation.demand.columns)}`, and holds rows " <>
+            "only for the keys `#{spelled}` holds"
+        ],
+        help: "ask in this rule: read `#{spelled}(#{shown})` beside it"
+      }
+
+      {:warning, fault, origin}
+    end
+  end
+
+  # One relation's keys are often another's: `b_asked(k) :- a_asked(k)`
+  # and no other way to ask for `b`. The two then hold the same keys,
+  # and what asks for either asks for both.
+  defp shared(asking, flat, asked_keys) do
+    ways =
+      for({%IR.Rule{heads: heads}, _origin} <- flat.rules, head <- heads, do: key(head.relation)) ++
+        for({%IR.Fact{relation: name}, _origin} <- flat.facts, do: key(name)) ++
+        for(binding <- flat.bindings, do: key(binding.bound))
+
+    ways = Enum.frequencies(ways)
+
+    for {asked, [{%IR.Atom{relation: by, args: pattern}, places}]} <- asking,
+        ways[key(asked)] == 1,
+        is_map_key(asked_keys, key(by)),
+        places == Enum.to_list(0..(length(pattern) - 1)//1),
+        reduce: asking do
+      acc ->
+        back = {%IR.Atom{relation: asked, args: pattern}, places}
+        Map.update(acc, by, [back], &[back | &1])
+    end
+  end
+
+  # Every atom a body negates or counts, with its path, how it is read,
+  # and the positive atoms that hold wherever it is read.
+  defp tests(body, path, outer) do
+    positives = for(%IR.Atom{} = atom <- body, do: atom) ++ outer
+
+    body
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {literal, index} ->
+      at = path ++ [{:body, index}]
+
+      own =
+        case literal do
+          %IR.Not{literal: %IR.Atom{} = atom} ->
+            [{at, atom, "negated", positives}]
+
+          %IR.Or{alternatives: alternatives} ->
+            alternatives
+            |> Enum.with_index()
+            |> Enum.flat_map(fn {inner, alt} -> tests(inner, at ++ [{:alt, alt}], positives) end)
+
+          _other ->
+            []
+        end
+
+      counted =
+        for %IR.Aggregate{body: inner} <- aggregates(literal),
+            inside = for(%IR.Atom{} = atom <- inner, do: atom),
+            atom <- inside,
+            do: {at, atom, "counted", inside -- ([atom] ++ positives)}
+
+      own ++ counted
+    end)
+  end
+
+  defp aggregates(%IR.Atom{args: args}), do: args |> IR.values() |> Enum.flat_map(&aggregates/1)
+  defp aggregates(%IR.Not{literal: literal}), do: aggregates(literal)
+  defp aggregates(%IR.Or{}), do: []
+  defp aggregates(%IR.Aggregate{} = aggregate), do: [aggregate]
+  defp aggregates(%{left: left, right: right}), do: aggregates(left) ++ aggregates(right)
+  defp aggregates(%_struct{} = value), do: value |> IR.parts() |> Enum.flat_map(&aggregates/1)
+  defp aggregates(_other), do: []
+
+  # An atom's arguments in its relation's key columns, in the key's order.
+  defp keys(args, relation, entry) do
+    by_name = entry.columns |> Enum.map(& &1.name) |> Enum.zip(args) |> Map.new()
+    Enum.map(relation.demand.columns, &Map.fetch!(by_name, &1))
+  end
+
+  defp asked?(keys, relation, positives, asking, sound) do
+    asked = key(relation.demand.relation)
+
+    not Enum.any?(keys, &is_struct(&1, IR.Wildcard)) and
+      positives
+      |> Enum.map(&%{&1 | args: IR.values(&1.args)})
+      |> known(sound)
+      |> follow(asking, 3)
+      |> Enum.any?(fn %IR.Atom{relation: name, args: args} ->
+        key(name) == asked and args == keys
+      end)
+  end
+
+  # A positive atom of a demanded relation holds a row only where its
+  # key is asked: it says the atom of the keys asked, at its own key.
+  defp known(positives, sound) do
+    positives ++
+      for %IR.Atom{relation: name, args: args} <- positives,
+          {relation, entry} <- List.wrap(sound[key(name)]),
+          length(args) == length(entry.columns),
+          do: %IR.Atom{relation: relation.demand.relation, args: keys(args, relation, entry)}
+  end
+
+  # What the atoms ask by the rules that ask by one atom, followed a few
+  # steps: one relation's keys are often asked by another's.
+  defp follow(atoms, _asking, 0), do: atoms
+
+  defp follow(atoms, asking, steps) do
+    more =
+      for {asked, rules} <- asking,
+          {%IR.Atom{relation: by, args: pattern}, places} <- rules,
+          %IR.Atom{relation: name, args: args} <- atoms,
+          key(by) == key(name) and length(pattern) == length(args),
+          pattern
+          |> Enum.zip(args)
+          |> Enum.all?(fn
+            {%IR.Var{}, _any} -> true
+            {%IR.Wildcard{}, _any} -> true
+            {constant, arg} -> constant == arg
+          end),
+          atom = %IR.Atom{relation: asked, args: Enum.map(places, &Enum.at(args, &1))},
+          atom not in atoms,
+          uniq: true,
+          do: atom
+
+    if more == [], do: atoms, else: follow(atoms ++ more, asking, steps - 1)
+  end
+
+  # Where in an asking rule's one atom each key of its head stands: the
+  # place of each head variable among the atom's arguments, each
+  # variable once there, or `nil` for a rule that asks any other way.
+  defp places(head, by) do
+    by = IR.values(by)
+    variables = for %IR.Var{name: name} <- by, do: name
+
+    places =
+      Enum.map(head, fn
+        %IR.Var{name: name} -> Enum.find_index(by, &match?(%IR.Var{name: ^name}, &1))
+        _computed -> nil
+      end)
+
+    if Enum.all?(places) and variables == Enum.uniq(variables), do: places
+  end
+
+  # ---------------------------------------------------------------------------
+  # A demanded relation nothing asks for
+  # ---------------------------------------------------------------------------
+
+  # A demanded relation that some rule reads holds rows only for the
+  # keys asked for. Where no rule, no fact and no binding derives the
+  # relation of those keys, and it is no input, nothing asks: the
+  # relation is empty in every solve, and a negation of it holds
+  # everywhere. That is what the rules that asked look like once they
+  # are left out, so it is an error and not an empty relation.
+  defp unasked(flat, sound, inputs) do
+    derived =
+      for({%IR.Rule{heads: heads}, _origin} <- flat.rules, head <- heads, do: key(head.relation)) ++
+        for({%IR.Fact{relation: name}, _origin} <- flat.facts, do: key(name)) ++
+        for(binding <- flat.bindings, do: key(binding.bound))
+
+    derived = MapSet.new(derived)
+
+    read =
+      for {%IR.Rule{body: body}, _origin} <- flat.rules,
+          {_how, name} <- IR.body_references(body),
+          into: MapSet.new(),
+          do: key(name)
+
+    for {key, {relation, _entry}} <- Enum.sort(sound),
+        MapSet.member?(read, key),
+        asked = key(relation.demand.relation),
+        not MapSet.member?(derived, asked),
+        not is_map_key(inputs, asked) do
+      name = last(relation.name)
+      spelled = relation.demand.spelled
+
+      fault = %{
+        code: :demand_unasked,
+        message: "`#{name}` is demanded, and nothing asks for it",
+        at: {[], name},
+        label: "no rule, fact or binding derives `#{last(spelled)}`",
+        notes: [
+          "a demanded relation holds rows only for the keys asked for: with none asked, " <>
+            "`#{name}` is empty in every solve, and `not #{name}(...)` holds everywhere"
+        ],
+        help:
+          "ask for the keys that are read: `rule #{last(spelled)}(#{Enum.join(relation.demand.columns, ", ")}), do: ...`"
+      }
+
+      {:error, fault, origin(relation)}
+    end
+  end
 
   # ---------------------------------------------------------------------------
   # The declaration
@@ -121,12 +366,12 @@ defmodule Herbrand.Check.Demand do
     %{relation: demand, spelled: spelled, columns: columns} = relation.demand
     held = relations[key(demand)]
     names = Enum.map(entry.columns, & &1.name)
-    said = "#{spelled}(#{Enum.join(columns, ", ")})"
+    said = said(columns)
 
     cond do
       String.contains?(spelled, ".") ->
         fault = %{
-          code: :demand_scope,
+          code: :demand_relation,
           message: "`#{relation.name}` demands `#{spelled}`, a relation of another scope",
           at: {[], last(spelled)},
           notes: [same_scope()],
@@ -160,7 +405,7 @@ defmodule Herbrand.Check.Demand do
 
       key(demand) == relation.key ->
         fault = %{
-          code: :demand_self,
+          code: :demand_relation,
           message: "`#{last(relation.name)}` demands itself",
           at: {[], spelled},
           notes: [
@@ -173,7 +418,7 @@ defmodule Herbrand.Check.Demand do
 
       (missing = Enum.find(columns, &(&1 not in names))) != nil ->
         fault = %{
-          code: :demand_key,
+          code: :demand_relation,
           message: "`#{last(relation.name)}` has no column `#{missing}`",
           at: {[], missing},
           label: "`#{last(relation.name)}` is declared `demand: #{said}`",
@@ -185,7 +430,7 @@ defmodule Herbrand.Check.Demand do
 
       length(columns) != length(held.columns) ->
         fault = %{
-          code: :demand_key,
+          code: :demand_relation,
           message:
             "`demand: #{said}` names #{count(length(columns), "key column")}, and " <>
               "`#{spelled}` has #{count(length(held.columns), "column")}",
@@ -222,7 +467,7 @@ defmodule Herbrand.Check.Demand do
         own = Map.fetch!(by_name, column),
         own.data != asked.data do
       %{
-        code: :demand_key,
+        code: :demand_relation,
         message:
           "the key column `#{column}` of `#{last(relation.name)}` is #{type(own.tid)}, and " <>
             "`#{spelled}` holds #{type(asked.tid)} in `#{asked.name}`",
@@ -287,7 +532,7 @@ defmodule Herbrand.Check.Demand do
       if why do
         [
           %{
-            code: :demand_relation_shape,
+            code: :demand_relation,
             message: "the demand relation `#{spelled}` #{why}",
             notes: ["a demand relation holds the keys asked for, and is a relation of rows"]
           }
@@ -312,7 +557,7 @@ defmodule Herbrand.Check.Demand do
         # A head of the wrong width is said so, and takes no guard.
         length(args) == length(entry.columns) do
       %{spelled: spelled, columns: columns} = relation.demand
-      said = "demand: #{spelled}(#{Enum.join(columns, ", ")})"
+      said = "demand: " <> said(columns)
 
       fault =
         case bindings do
@@ -402,7 +647,7 @@ defmodule Herbrand.Check.Demand do
     %{spelled: spelled, columns: columns} = relation.demand
     values = Enum.map_join(args, ", ", &(Types.spelled(&1) || "..."))
 
-    "`#{last(relation.name)}` is declared `demand: #{spelled}(#{Enum.join(columns, ", ")})`, " <>
+    "`#{last(relation.name)}` is declared `demand: #{said(columns)}`, " <>
       "so this rule is read with `#{spelled}(#{values})` in its body"
   end
 
@@ -418,14 +663,14 @@ defmodule Herbrand.Check.Demand do
         {%IR.Atom{relation: name, args: ^asked}, index} <-
           body |> Enum.take(from) |> Enum.with_index(),
         key(name) == key(guard) do
-      %{spelled: spelled, columns: columns} = relation.demand
+      %{columns: columns} = relation.demand
 
       fault = %{
         code: :guard_written,
         message: "this rule writes the guard of `#{last(relation.name)}` itself",
         at: {[{:body, index}], last(name)},
         notes: [
-          "`#{last(relation.name)}` is declared `demand: #{spelled}(#{Enum.join(columns, ", ")})`, " <>
+          "`#{last(relation.name)}` is declared `demand: #{said(columns)}`, " <>
             "so every rule of it is read with this literal already"
         ],
         help: "drop the literal"
@@ -452,6 +697,9 @@ defmodule Herbrand.Check.Demand do
       other -> other
     end)
   end
+
+  # A demand as it is written: the columns asked by.
+  defp said(columns), do: "[" <> Enum.map_join(columns, ", ", &":#{&1}") <> "]"
 
   defp count(1, what), do: "1 #{what}"
   defp count(n, what), do: "#{n} #{what}s"

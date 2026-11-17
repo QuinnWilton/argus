@@ -1017,6 +1017,111 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
       """,
       says: "`range` stands in a head"
     },
+    demand_unasked: %{
+      whole?: false,
+      wrong: ~S"""
+      relation reach(from: symbol, to: symbol), demand: [:from]
+      rule reach(f, t), do: edge(f, t)
+      rule out(t), do: reach(_, t)
+      """,
+      right: ~S"""
+      relation reach(from: symbol, to: symbol), demand: [:from]
+      rule reach(f, t), do: edge(f, t)
+      rule reach_asked(f), do: size(f, _)
+      rule out(t), do: reach(_, t)
+      """,
+      says: "`reach` is demanded, and nothing asks for it"
+    },
+    demand_key: %{
+      whole?: false,
+      wrong: ~S"""
+      relation depth(node: symbol, d: min(number)), demand: [:d]
+      rule depth(n, k), do: size(n, k)
+      rule depth_asked(k), do: size(_, k)
+      rule out(n), do: depth(n, _)
+      """,
+      right: ~S"""
+      relation depth(node: symbol, d: min(number)), demand: [:node]
+      rule depth(n, k), do: size(n, k)
+      rule depth_asked(n), do: size(n, _)
+      rule out(n), do: depth(n, _)
+      """,
+      says: "the key column `d` of `depth` is a lattice's or a witness"
+    },
+    demanded_member_bound: %{
+      whole?: false,
+      wrong: ~S"""
+      component Reach do
+        relation hop(from: symbol, to: symbol), demand: [:from]
+      end
+
+      instance walk = Reach, hop: edge
+      rule walk.hop_asked(f), do: size(f, _)
+      rule out(t), do: walk.hop(_, t)
+      """,
+      right: ~S"""
+      component Reach do
+        relation hop(from: symbol, to: symbol), demand: [:from]
+      end
+
+      instance walk = Reach
+      rule walk.hop(f, t), do: edge(f, t)
+      rule walk.hop_asked(f), do: size(f, _)
+      rule out(t), do: walk.hop(_, t)
+      """,
+      says: "the instance `walk` gives the demanded relation `hop` a relation"
+    },
+    demand_heads: %{
+      whole?: false,
+      wrong: ~S"""
+      relation reach(from: symbol, to: symbol), demand: [:from]
+      relation seen(from: symbol, to: symbol)
+      rule [reach(f, t), seen(f, t)], do: edge(f, t)
+      rule reach_asked(f), do: size(f, _)
+      rule out(t), do: reach(_, t) and seen(_, t)
+      """,
+      right: ~S"""
+      relation reach(from: symbol, to: symbol), demand: [:from]
+      relation seen(from: symbol, to: symbol)
+      rule reach(f, t), do: edge(f, t)
+      rule seen(f, t), do: edge(f, t)
+      rule reach_asked(f), do: size(f, _)
+      rule out(t), do: reach(_, t) and seen(_, t)
+      """,
+      says: "a rule of several heads derives the demanded relation `reach`"
+    },
+    demand_negated: %{
+      whole?: false,
+      wrong: ~S"""
+      relation reach(from: symbol, to: symbol), demand: [:from]
+      rule reach(f, t), do: edge(f, t)
+      rule reach_asked(f), do: size(f, _)
+      rule out(n), do: edge(_, n) and not reach(n, _)
+      """,
+      right: ~S"""
+      relation reach(from: symbol, to: symbol), demand: [:from]
+      rule reach(f, t), do: edge(f, t)
+      rule reach_asked(f), do: size(f, _)
+      rule out(n), do: reach_asked(n) and not reach(n, _)
+      """,
+      says: "`reach` is negated at a key this rule does not ask for"
+    },
+    guard_written: %{
+      whole?: false,
+      wrong: ~S"""
+      relation reach(from: symbol, to: symbol), demand: [:from]
+      rule reach(f, t), do: reach_asked(f) and edge(f, t)
+      rule reach_asked(f), do: size(f, _)
+      rule out(t), do: reach(_, t)
+      """,
+      right: ~S"""
+      relation reach(from: symbol, to: symbol), demand: [:from]
+      rule reach(f, t), do: edge(f, t)
+      rule reach_asked(f), do: size(f, _)
+      rule out(t), do: reach(_, t)
+      """,
+      says: "this rule writes the guard of `reach` itself"
+    },
     value_type_in_component: %{
       whole?: false,
       wrong: ~S"""
@@ -1354,15 +1459,9 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
     record_in_test: @long,
     tier_on_input: @macros,
     witness_read: @long,
-    demand_scope: @macros,
-    demand_key: @long,
     demanded_input: @macros,
-    demand_self: @long,
-    demand_relation_shape: @long,
-    demanded_member_bound: @long,
-    demand_heads: @long,
     demand_component_rule: @long,
-    guard_written: @long,
+    demand_relation: @macros,
     union_without_constructor: @macros,
     field_twice: @macros,
     type_in_place: @macros,

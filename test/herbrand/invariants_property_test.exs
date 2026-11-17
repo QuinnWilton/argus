@@ -8,6 +8,7 @@ defmodule Herbrand.InvariantsPropertyTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Herbrand.IR
   alias Herbrand.Reference
   alias Herbrand.Test.Answers
   alias Herbrand.Test.Demanded
@@ -117,6 +118,40 @@ defmodule Herbrand.InvariantsPropertyTest do
              {:ok, %{^relation => _rows} = whole} <-
                Reference.solve(Herbrand.Elaborated.unchecked(written), inputs, relations: :all) do
           keys = whole |> Map.fetch!(relation) |> Enum.map(&Enum.at(&1, key)) |> Enum.uniq()
+
+          # With what asks left out (here, the input that holds the keys)
+          # the relation would hold no row in any solve: where a rule
+          # reads it the checker refuses the program for that, and where
+          # none does there is nothing to ask for.
+          demand_relation = Demanded.asked()
+
+          unasked = %{
+            program
+            | statements:
+                Enum.reject(
+                  program.statements,
+                  &match?(%IR.Input{relation: ^demand_relation}, &1)
+                )
+          }
+
+          # Read in the program as its instances make it: a component's
+          # rule reads what its instance names.
+          read? =
+            Enum.any?(Herbrand.Program.instantiate(program).rules, fn {%IR.Rule{body: body},
+                                                                       _origin} ->
+              Enum.any?(IR.body_references(body), fn {_how, name} -> name == relation end)
+            end)
+
+          nothing_asks =
+            for %{severity: :error, code: code} <-
+                  Herbrand.Check.diagnostics(unasked, interface: false),
+                code == Herbrand.Diagnostic.Codes.code(:demand_unasked),
+                do: code
+
+          refused? = nothing_asks != []
+
+          assert refused? == read?,
+                 "refused as asked by nothing: #{refused?}; read: #{read?}\n" <> shown.()
 
           # Asked for every key it has, the relation is the relation: the
           # program answers as the one with no demand.

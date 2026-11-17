@@ -63,6 +63,15 @@ defmodule Herbrand.Faults do
         new: "    Map.merge(Map.take(closed, []), Map.get(env, :sealed, %{}))"
       },
       %{
+        name: "demand-unasked-accepted",
+        what:
+          "a demanded relation that is read and that nothing asks for is accepted: it " <>
+            "holds no row in any solve",
+        file: "lib/herbrand/check/demand.ex",
+        old: "          unasked(flat, sound, inputs) ++\n",
+        new: ""
+      },
+      %{
         name: "inline-negated-test-opposite",
         what: "a negated test `not (a < b)` is written `a > b`, which forgets `a = b`",
         file: "lib/herbrand/pass/inline.ex",

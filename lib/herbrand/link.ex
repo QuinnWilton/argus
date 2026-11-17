@@ -527,10 +527,24 @@ defmodule Herbrand.Link do
       derived = derived(statements, entry)
       given = for %IR.Input{relation: name} <- statements, into: MapSet.new(), do: key(name)
 
+      # The keys asked of a demanded relation that is given here are the
+      # deriving program's to read: the relation that holds them is kept
+      # for it, and is no relation this program left unread.
+      unasked =
+        for %IR.Relation{shared: true, name: name, demand: {asked, _key}} <- statements,
+            not MapSet.member?(derived, key(name)),
+            into: MapSet.new(),
+            do: key(asked)
+
       {entries, computed} =
         statements
         |> Enum.zip(Tuple.to_list(origins))
         |> Enum.flat_map_reduce([], fn
+          {%IR.Relation{shared: false, name: name} = relation, origin} = entry, computed ->
+            if MapSet.member?(unasked, key(name)),
+              do: {[{%{relation | library: true}, origin}], computed},
+              else: {[entry], computed}
+
           {%IR.Relation{shared: true, name: name} = relation, origin} = entry, computed ->
             cond do
               MapSet.member?(derived, key(name)) ->

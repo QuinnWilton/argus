@@ -1,6 +1,6 @@
 defmodule Herbrand.Pass.DemandTest do
   @moduledoc """
-  A demanded relation (`relation r(...), demand: asked(key)`): every
+  A demanded relation (`relation r(...), demand: [:key]`): every
   rule and fact of it is read with the demand relation's atom in its
   body, by the checker, the reference engine and the lowering, at the
   top level and in components, and a demand that does not hold together
@@ -48,7 +48,8 @@ defmodule Herbrand.Pass.DemandTest do
       edge(f, t)
     end
 
-    relation reaches(from: symbol, to: symbol), demand: asked(from)
+    relation reaches(from: symbol, to: symbol), demand: [:from]
+    rule reaches_asked(from), do: asked(from)
     rule reaches(f, t), do: edge(f, t)
 
     rule reaches(f, t) do
@@ -61,7 +62,8 @@ defmodule Herbrand.Pass.DemandTest do
     rule out("reaches", f, t), do: reaches(f, t)
 
     # A key the head computes, and one only the guard binds.
-    relation named(name: symbol, node: symbol), demand: asked(name)
+    relation named(name: symbol, node: symbol), demand: [:name]
+    rule named_asked(name), do: asked(name)
     rule named(n <> "", n), do: edge(n, _)
     rule named(n, "asked"), do: n != "c"
     rule out("named", n, m), do: named(n, m)
@@ -71,19 +73,22 @@ defmodule Herbrand.Pass.DemandTest do
     relation kind_asked(kind: kind, node: symbol)
     rule kind_asked("near", n), do: want(n)
 
-    relation hop(node: symbol, kind: kind, to: symbol), demand: kind_asked(kind, node)
+    relation hop(node: symbol, kind: kind, to: symbol), demand: [:kind, :node]
+    rule hop_asked(kind, node), do: kind_asked(kind, node)
     rule hop(f, "near", t), do: edge(f, t)
     rule hop(f, "far", t), do: reaches(f, t)
     rule out("hop", f, t), do: hop(f, _, t)
 
     # A preference: both tiers are guarded.
-    relation best(node: symbol, to: symbol), prefer: [by: [:node]], demand: asked(node)
+    relation best(node: symbol, to: symbol), prefer: [by: [:node]], demand: [:node]
+    rule best_asked(node), do: asked(node)
     rule best(n, t), do: weight(n, _) and edge(n, t)
     rule best(n, "none"), tier: 1, do: edge(_, n) or edge(n, _)
     rule out("best", n, t), do: best(n, t)
 
     # An inline relation: its guard is written into its reader with it.
-    relation self(node: symbol, same: symbol), inline: true, demand: asked(node)
+    relation self(node: symbol, same: symbol), inline: true, demand: [:node]
+    rule self_asked(node), do: asked(node)
     rule self(n, m), do: n = m
     rule out("self", n, m), do: edge(n, _) and self(n, m)
 
@@ -176,7 +181,8 @@ defmodule Herbrand.Pass.DemandTest do
     component Walk do
       relation asked(node: symbol)
       relation step(from: symbol, to: symbol)
-      relation hop(from: symbol, to: symbol), demand: asked(from)
+      relation hop(from: symbol, to: symbol), demand: [:from]
+      rule hop_asked(from), do: asked(from)
       rule hop(f, t), do: step(f, t)
 
       rule hop(f, t) do
@@ -267,7 +273,8 @@ defmodule Herbrand.Pass.DemandTest do
     rule joining([f, t], ["end"]), do: edge(f, t)
     rule joining(rest, right), do: joining([_ | rest], right)
 
-    relation joined(left: names, right: names, whole: names), demand: joining(left, right)
+    relation joined(left: names, right: names, whole: names), demand: [:left, :right]
+    rule joined_asked(left, right), do: joining(left, right)
     rule joined([], right, right), do: joining([], right)
     rule joined([name | rest], right, [name | whole]), do: joined(rest, right, whole)
     output joined
@@ -277,7 +284,8 @@ defmodule Herbrand.Pass.DemandTest do
     rule measured({:box, w, w + 1}), do: weight(_, w)
     rule measured({:dot}), do: want(_)
 
-    relation area(shape: shape, size: number), demand: measured(shape)
+    relation area(shape: shape, size: number), demand: [:shape]
+    rule area_asked(shape), do: measured(shape)
     rule area({:line, w}, 0), do: want(_)
     rule area({:box, w, h}, w * h), do: w > 0
     fact area({:dot}, 0)
@@ -287,7 +295,8 @@ defmodule Herbrand.Pass.DemandTest do
     rule spanned({f, t}), do: edge(f, t) and want(f)
 
     # A key in part computed: the guard gives `t`, and the body `f`.
-    relation back(span: span, by: symbol), demand: spanned(span)
+    relation back(span: span, by: symbol), demand: [:span]
+    rule back_asked(span), do: spanned(span)
     rule back({f <> "", t}, t), do: edge(f, _)
 
     relation backed(from: symbol, to: symbol, by: symbol)
@@ -375,17 +384,32 @@ defmodule Herbrand.Pass.DemandTest do
   end
 
   describe "the declaration" do
-    test "is the demand relation and the key columns, in a module's IR" do
-      declared =
-        for %IR.Relation{demand: {_, _}} = r <- Declared.__herbrand__(:ir).statements, do: r
+    test "is the relation of the keys asked and the key columns, in a module's IR" do
+      statements = Declared.__herbrand__(:ir).statements
+      declared = for %IR.Relation{demand: {_, _}} = r <- statements, do: r
 
       assert [
-               %IR.Relation{name: "reaches", demand: {"asked", ["from"]}},
-               %IR.Relation{name: "named", demand: {"asked", ["name"]}},
-               %IR.Relation{name: "hop", demand: {"kind_asked", ["kind", "node"]}},
-               %IR.Relation{name: "best", prefer: ["node"], demand: {"asked", ["node"]}},
-               %IR.Relation{name: "self", inline: true, demand: {"asked", ["node"]}}
+               %IR.Relation{name: "reaches", demand: {"reaches_asked", ["from"]}},
+               %IR.Relation{name: "named", demand: {"named_asked", ["name"]}},
+               %IR.Relation{name: "hop", demand: {"hop_asked", ["kind", "node"]}},
+               %IR.Relation{name: "best", prefer: ["node"], demand: {"best_asked", ["node"]}},
+               %IR.Relation{name: "self", inline: true, demand: {"self_asked", ["node"]}}
              ] = declared
+
+      # The demanded relation declares the relation of its keys, each a
+      # column of its own type, in the key's order, right after itself.
+      at = Enum.find_index(statements, &match?(%IR.Relation{name: "hop"}, &1))
+
+      assert %IR.Relation{
+               name: "hop_asked",
+               demand: nil,
+               fields: [
+                 %IR.Field{name: "kind", type: {:named, "kind"}},
+                 %IR.Field{name: "node", type: :symbol}
+               ]
+             } = Enum.at(statements, at + 1)
+
+      assert Herbrand.Rules.asked("hop") == "hop_asked"
     end
 
     test "takes a relation of no column" do
@@ -394,7 +418,8 @@ defmodule Herbrand.Pass.DemandTest do
         input n(x: symbol)
         relation on()
         rule on(), do: n("on")
-        relation o(x: symbol), demand: on()
+        relation o(x: symbol), demand: []
+        rule o_asked(), do: on()
         output o
         rule o(x), do: n(x)
         """)
@@ -408,9 +433,10 @@ defmodule Herbrand.Pass.DemandTest do
 
     for {title, written} <- [
           {"a name alone", "demand: asked"},
-          {"a key that is no column's name", ~s|demand: asked("a")|},
+          {"a column the relation does not have", "demand: [:y]"},
+          {"a column twice", "demand: [:x, :x]"},
           {"another scope's relation", "demand: walk.asked(x)"},
-          {"a list", "demand: [asked: :x]"}
+          {"a list of what is no column's name", "demand: [asked: :x]"}
         ] do
       test "is refused as #{title}, where the module is compiled" do
         assert_raise CompileError, ~r/demand/, fn ->
@@ -429,7 +455,9 @@ defmodule Herbrand.Pass.DemandTest do
   describe "a program with demands" do
     test "checks, and answers as the one with each guard written by hand",
          %{declared: declared, by_hand: by_hand} do
-      assert Check.diagnostics(declared) == []
+      # The one warning is of the rule that reads `reaches` where no key
+      # is asked for, which is what that rule is here to show.
+      assert [%Diagnostic{code: "H1007", severity: :warning}] = Check.diagnostics(declared)
       assert errors(by_hand) == []
 
       expected = Answers.reference(by_hand.program, @inputs)
@@ -459,7 +487,8 @@ defmodule Herbrand.Pass.DemandTest do
       # A guard is the first literal of its rule: an engine that joins a
       # body in the order written asks before it derives. What each
       # guard holds is the hand-written program's to say (below).
-      for {relation, guard} <- [{"reaches", "asked"}, {"named", "asked"}, {"hop", "kind_asked"}] do
+      for {relation, guard} <-
+            [{"reaches", "reaches_asked"}, {"named", "named_asked"}, {"hop", "hop_asked"}] do
         assert Enum.uniq(guards(lowered.program.statements, relation)) == [guard]
       end
 
@@ -468,18 +497,6 @@ defmodule Herbrand.Pass.DemandTest do
 
       # A lowered statement stands where the statement it came from was written.
       assert tuple_size(lowered.origins.statements) == length(lowered.program.statements)
-    end
-
-    test "is the hand-written program, statement for statement, once both are lowered",
-         %{declared: declared, by_hand: by_hand} do
-      rules = fn linked ->
-        for %IR.Rule{} = rule <-
-              Pass.lower(Herbrand.TestCheck.check!(linked), :flowlog).program.statements,
-            do: rule
-      end
-
-      # The hand-written `named` names its key's variable itself.
-      assert rules.(declared) == rules.(by_hand) |> rename("key", "demand")
     end
 
     test "is not written as text with a demand still on it", %{declared: declared} do
@@ -512,23 +529,6 @@ defmodule Herbrand.Pass.DemandTest do
     for %IR.Rule{heads: [%IR.Atom{relation: ^name} | _], body: [first | _]} <- statements,
         do: Map.get(first, :relation)
   end
-
-  defp rename(rules, from, to) do
-    Enum.map(rules, fn %IR.Rule{body: body} = rule ->
-      %{rule | body: Enum.map(body, &rename_literal(&1, from, to))}
-    end)
-  end
-
-  defp rename_literal(%IR.Atom{args: args} = atom, from, to),
-    do: %{atom | args: Enum.map(args, &rename_value(&1, from, to))}
-
-  defp rename_literal(%IR.Compare{left: left, right: right} = compare, from, to),
-    do: %{compare | left: rename_value(left, from, to), right: rename_value(right, from, to)}
-
-  defp rename_literal(other, _from, _to), do: other
-
-  defp rename_value(%IR.Var{name: from}, from, to), do: %IR.Var{name: to}
-  defp rename_value(other, _from, _to), do: other
 
   describe "a demand in a component" do
     test "checks, and answers as the guards written by hand",
@@ -568,9 +568,9 @@ defmodule Herbrand.Pass.DemandTest do
           _other -> []
         end)
 
-      assert Enum.uniq(guards(within, "hop")) == ["asked"]
-      assert Enum.uniq(guards(within, "inner.hop")) == ["inner.asked"]
-      assert Enum.uniq(guards(for_flowlog.statements, "far.hop")) == ["far.asked"]
+      assert Enum.uniq(guards(within, "hop")) == ["hop_asked"]
+      assert Enum.uniq(guards(within, "inner.hop")) == ["inner.hop_asked"]
+      assert Enum.uniq(guards(for_flowlog.statements, "far.hop")) == ["far.hop_asked"]
 
       expected = Answers.reference(by_hand.program, @inputs)
       assert Answers.reference(lowered, @inputs, check: false) == expected
@@ -621,7 +621,7 @@ defmodule Herbrand.Pass.DemandTest do
               for_flowlog.statements,
             do: first.relation
 
-      assert guards == List.duplicate("far__asked", 4)
+      assert guards == List.duplicate("far__hop_asked", 4)
 
       # Instantiated with the demand still declared, each rule holds
       # its guard, after its body.
@@ -630,7 +630,7 @@ defmodule Herbrand.Pass.DemandTest do
 
       assert Enum.any?(flat.statements, fn
                %IR.Rule{heads: [%IR.Atom{relation: "far.hop"}], body: body} ->
-                 match?(%IR.Atom{relation: "far.asked"}, List.last(body))
+                 match?(%IR.Atom{relation: "far.hop_asked"}, List.last(body))
 
                _other ->
                  false
@@ -648,14 +648,20 @@ defmodule Herbrand.Pass.DemandTest do
       flat = Program.instantiate(declared.program)
       assert flat.unguarded == []
 
-      assert %{demand: %{relation: "asked", spelled: "asked", columns: ["from"]}} =
+      assert %{demand: %{relation: "reaches_asked", spelled: "reaches_asked", columns: ["from"]}} =
                Enum.find(flat.relations, &(&1.name == "reaches"))
 
       bodies =
         for {%IR.Rule{heads: [%IR.Atom{relation: "reaches"}], body: body}, _origin} <- flat.rules,
             do: Enum.map(body, &(Map.get(&1, :relation) || :test))
 
-      assert bodies == [["edge", "asked"], ["edge", "reaches", "asked"], ["asked"], ["asked"]]
+      assert bodies == [
+               ["edge", "reaches_asked"],
+               ["edge", "reaches", "reaches_asked"],
+               ["reaches_asked"],
+               ["reaches_asked"]
+             ]
+
       assert for({%IR.Fact{relation: "reaches"}, _} = fact <- flat.facts, do: fact) == []
     end
 
@@ -663,7 +669,7 @@ defmodule Herbrand.Pass.DemandTest do
       flat = Program.instantiate(walks.program)
       assert flat.unguarded == []
 
-      assert %{demand: %{relation: "outer.inner.asked", spelled: "asked"}} =
+      assert %{demand: %{relation: "outer.inner.hop_asked", spelled: "hop_asked"}} =
                Enum.find(flat.relations, &(&1.name == "outer.inner.hop"))
     end
   end
@@ -682,99 +688,48 @@ defmodule Herbrand.Pass.DemandTest do
   """
 
   @faults [
-    {"a demand relation that is not declared", "H0101",
+    {"a demanded relation nothing asks for", "H1001",
      """
-     relation o(x: symbol), demand: aske(x)
+     relation o(x: symbol), demand: [:x]
      rule o(x), do: n(x)
      rule out(x), do: o(x)
-     """, 9, "no relation is named `aske`", "did you mean `asked`"},
-    {"a demand relation of the scope around a component", "H0101",
-     """
-     component C do
-       relation o(x: symbol), demand: asked(x)
-       rule o(x), do: n(x)
-     end
-     instance c = C
-     rule out(x), do: c.o(x)
-     """, 10, "no relation is named `asked`", "both in one component"},
-    {"a key column the relation does not have", "H1002",
-     """
-     relation o(x: symbol), demand: asked(y)
-     rule o(x), do: n(x)
-     rule out(x), do: o(x)
-     """, 9, "`o` has no column `y`", "did you mean `x`"},
-    {"more key columns than the demand relation has columns", "H1002",
-     """
-     relation o(x: symbol, y: symbol), demand: asked(x, y)
-     rule o(x, x), do: n(x)
-     rule out(x), do: o(x, _)
-     """, 9, "names 2 key columns, and `asked` has 1 column", "one for each"},
-    {"a key column of another kind of value", "H1002",
-     """
-     relation o(x: symbol, n: number), demand: asked(n)
-     rule o(x, n), do: size(x, n)
-     rule out(x), do: o(x, _)
-     """, 9, "the key column `n` of `o` is `number`, and `asked` holds `symbol` in `x`",
-     "of the type of the demand relation's column"},
-    {"a relation that demands itself", "H1004",
-     """
-     relation o(x: symbol), demand: o(x)
-     rule o(x), do: n(x)
-     rule out(x), do: o(x)
-     """, 9, "`o` demands itself", "holds no row"},
+     """, 9, "`o` is demanded, and nothing asks for it", "rule o_asked(x), do: ..."},
     {"a key that is a lattice column", "H1002",
      """
-     relation least(x: symbol)
-     rule least(x), do: n(x)
-     relation o(x: min(symbol)), demand: least(x)
+     relation o(x: min(symbol)), demand: [:x]
+     rule o_asked(x), do: asked(x)
      rule o(x), do: n(x)
      rule out(x), do: o(x)
-     """, 11, "the key column `x` of `o` is a lattice's or a witness", "changes as a solve goes"},
-    {"a demand relation with a lattice column", "H1005",
-     """
-     relation least(x: min(symbol))
-     rule least(x), do: n(x)
-     relation o(x: symbol), demand: least(x)
-     rule o(x), do: n(x)
-     rule out(x), do: o(x)
-     """, 11, "the demand relation `least` has a lattice or witness column",
-     "a relation of rows"},
-    {"a demand relation with a preference", "H1005",
-     """
-     relation first(x: symbol), prefer: [by: []]
-     rule first(x), do: n(x)
-     relation o(x: symbol), demand: first(x)
-     rule o(x), do: n(x)
-     rule out(x), do: o(x)
-     """, 11, "the demand relation `first` has a preference", "a relation of rows"},
-    {"a demanded member that an instance gives a relation", "H1006",
+     """, 9, "the key column `x` of `o` is a lattice's or a witness", "changes as a solve goes"},
+    {"a demanded member that an instance gives a relation", "H1004",
      """
      component C do
-       relation want(x: symbol)
-       relation o(x: symbol), demand: want(x)
+       relation o(x: symbol), demand: [:x]
      end
-     instance c = C, o: n, want: asked
+     instance c = C, o: n, o_asked: asked
      rule out(x), do: c.o(x)
-     """, 13, "the instance `c` gives the demanded relation `o` a relation",
+     """, 12, "the instance `c` gives the demanded relation `o` a relation",
      "write the rule `rule c.o(...), do: n(...)`"},
-    {"a rule of several heads that take different guards", "H1007",
+    {"a rule of several heads that take different guards", "H1005",
      """
-     relation o(x: symbol), demand: asked(x)
+     relation o(x: symbol), demand: [:x]
+     rule o_asked(x), do: asked(x)
      relation p(x: symbol)
      rule [o(x), p(x)], do: n(x)
      rule out(x), do: o(x) and p(x)
-     """, 11, "a rule of several heads derives the demanded relation `o`",
+     """, 12, "a rule of several heads derives the demanded relation `o`",
      "write the rule once for each head"},
-    {"a component's rule of a demanded relation it does not declare", "H1008",
+    {"a component's rule of a demanded relation it does not declare", "H1006",
      """
-     relation o(x: symbol), demand: asked(x)
+     relation o(x: symbol), demand: [:x]
+     rule o_asked(x), do: asked(x)
      component C do
        relation seed(x: symbol)
        rule o(x), do: seed(x)
      end
      instance c = C, seed: n
      rule out(x), do: o(x)
-     """, 12, "a component's rule derives the demanded relation `o`", "derive `o` in the scope"}
+     """, 13, "a component's rule derives the demanded relation `o`", "derive `o` in the scope"}
   ]
 
   for {{title, code, body, line, message, said}, index} <- Enum.with_index(@faults) do
@@ -789,23 +744,69 @@ defmodule Herbrand.Pass.DemandTest do
   end
 
   describe "the checker" do
-    test "takes a rule of several heads that all take one guard" do
-      {linked, _sources} =
+    test "says what is left where a demand was dropped: what asks for a relation that is not demanded" do
+      # The relation of the keys asked exists only by the `demand:`.
+      assert_raise Link.Error, ~r/no relation `o_asked` is declared/, fn ->
         module(
-          "SameGuard",
+          "Dropped",
           @prelude <>
             """
-            relation o(x: symbol), demand: asked(x)
-            relation p(x: symbol), demand: asked(x)
-            rule [o(x), p(x)], do: size(x, _)
-            rule out(x), do: o(x) and p(x)
+            relation o(x: symbol)
+            rule o_asked(x), do: asked(x)
+            rule o(x), do: n(x)
+            rule out(x), do: o(x)
             """
         )
+      end
 
-      assert Check.diagnostics(linked) == []
-      inputs = %{"n" => [["a"]], "size" => [["a", 1], ["b", 2]]}
-      assert Answers.reference(linked.program, inputs) == {:ok, %{"out" => [["a"]]}}
-      assert lowered_answer(linked.program, inputs) == {:ok, %{"out" => [["a"]]}}
+      {:error, error} = Link.trace(Herbrand.Pass.DemandTest.Dropped)
+
+      assert %Diagnostic{code: "H0101", help: help} = Check.link_error(error)
+      assert help =~ "`o` is not demanded"
+    end
+
+    test "warns of a negation of a demanded relation where the rule does not ask, and of no other" do
+      source = fn reader ->
+        @prelude <>
+          """
+          relation o(x: symbol, y: symbol), demand: [:x]
+          rule o_asked(x), do: asked(x)
+          rule o(x, y), do: size(x, _) and n(y)
+          relation p(x: symbol), demand: [:x]
+          rule p_asked(x), do: o_asked(x)
+          rule p(x), do: n(x)
+          #{reader}
+          """
+      end
+
+      warned = fn name, reader ->
+        {linked, _sources} = module(name, source.(reader))
+        for %Diagnostic{code: "H1007"} = found <- Check.diagnostics(linked), do: found.message
+      end
+
+      # Nothing in the rule says `x` is asked for: where it is not, the
+      # negation holds because nothing asked.
+      assert warned.("Unasked", "rule out(x), do: n(x) and not o(x, _)") ==
+               ["`o` is negated at a key this rule does not ask for"]
+
+      assert warned.("UnaskedCount", """
+             rule out(x) do
+               n(x)
+               c = count(o(x, _))
+               c == 0
+             end
+             """) == ["`o` is counted at a key this rule does not ask for"]
+
+      # `_` for the key asks for nothing.
+      assert [_] = warned.("AnyKey", "rule out(x), do: n(x) and not o(_, x)")
+
+      # Asked: by the relation of the keys itself; by a row of the
+      # relation at the key; by the atom a rule asks by; and by a
+      # relation whose keys are the same keys.
+      assert warned.("Asked", "rule out(x), do: o_asked(x) and not o(x, _)") == []
+      assert warned.("Held", "rule out(x), do: o(x, \"a\") and not o(x, \"b\")") == []
+      assert warned.("AskedBy", "rule out(x), do: asked(x) and not o(x, _)") == []
+      assert warned.("Shared", "rule out(x), do: p(x) and not o(x, _)") == []
     end
 
     test "takes an inline demand relation, and a rule that is its guard alone" do
@@ -817,7 +818,8 @@ defmodule Herbrand.Pass.DemandTest do
             relation either(x: symbol), inline: true
             rule either(x), do: asked(x)
             rule either(x), do: size(x, 2)
-            relation o(x: symbol, how: symbol), demand: either(x)
+            relation o(x: symbol, how: symbol), demand: [:x]
+            rule o_asked(x), do: either(x)
             rule o(x, "size"), do: size(x, _)
             rule o(x, "all"), do: either(x)
             rule out(x <> how), do: o(x, how)
@@ -837,22 +839,23 @@ defmodule Herbrand.Pass.DemandTest do
           "ByHandToo",
           @prelude <>
             """
-            relation o(x: symbol), demand: asked(x)
+            relation o(x: symbol), demand: [:x]
+            rule o_asked(x), do: asked(x)
 
             rule o(x) do
-              asked(x)
+              o_asked(x)
               size(x, _)
             end
 
-            rule o(y), do: asked(x) and size(x, _) and size(y, _)
+            rule o(y), do: o_asked(x) and size(x, _) and size(y, _)
             rule out(x), do: o(x)
             """
         )
 
-      assert [%Diagnostic{code: "H1009", severity: :warning} = diagnostic] =
+      assert [%Diagnostic{code: "H1008", severity: :warning} = diagnostic] =
                Check.diagnostics(linked)
 
-      assert diagnostic.span.line == 12
+      assert diagnostic.span.line == 13
       assert diagnostic.message == "this rule writes the guard of `o` itself"
       assert Diagnostic.format(diagnostic, sources: sources) =~ "drop the literal"
     end
@@ -864,22 +867,21 @@ defmodule Herbrand.Pass.DemandTest do
         type other :: subtype(symbol)
         input n(x: node)
         input m(x: other)
-        relation asked(x: node)
-        rule asked(x), do: n(x)
-        relation o(x: other), demand: asked(x)
-        rule o(x), do: m(x)
+        relation o(x: other), demand: [:x]
+        rule o_asked(x), do: m(x)
+        rule o(x), do: n(x)
         relation out(x: other)
         output out
         rule out(x), do: o(x)
         """)
 
       assert [%Diagnostic{} = diagnostic] = errors(linked)
-      assert diagnostic.span.line == 10
+      assert diagnostic.span.line == 9
 
       assert Enum.any?(
                diagnostic.notes,
                &(&1 ==
-                   "`o` is declared `demand: asked(x)`, so this rule is read with `asked(x)` in its body")
+                   "`o` is declared `demand: [:x]`, so this rule is read with `o_asked(x)` in its body")
              )
     end
 
@@ -889,7 +891,8 @@ defmodule Herbrand.Pass.DemandTest do
           "Left",
           @prelude <>
             """
-            relation o(x: symbol, y: symbol), demand: asked(x)
+            relation o(x: symbol, y: symbol), demand: [:x]
+            rule o_asked(x), do: asked(x)
             rule o(x, "one"), do: not size(x, _)
             rule out(x), do: o(x, _)
             """
@@ -931,7 +934,10 @@ defmodule Herbrand.Pass.DemandTest do
                  do: rule
                )
 
-      assert %IR.Atom{relation: "joining", args: [%IR.Var{name: key}, %IR.Var{name: "right"}]} =
+      assert %IR.Atom{
+               relation: "joined_asked",
+               args: [%IR.Var{name: key}, %IR.Var{name: "right"}]
+             } =
                guard
 
       assert %IR.Compare{op: :eq, left: %IR.Var{name: ^key}, right: %IR.Cons{}} = apart_at
@@ -946,10 +952,11 @@ defmodule Herbrand.Pass.DemandTest do
             type names :: list(symbol, max: 3)
             relation listed(names: names)
             rule listed([x, x]), do: asked(x)
-            relation o(names: names, first: symbol), demand: listed(names)
+            relation o(names: names, first: symbol), demand: [:names]
+            rule o_asked(names), do: listed(names)
 
             rule o([x | rest], x) do
-              listed([x | rest])
+              o_asked([x | rest])
               size(x, _)
             end
 
@@ -957,7 +964,7 @@ defmodule Herbrand.Pass.DemandTest do
             """
         )
 
-      assert [%Diagnostic{code: "H1009", severity: :warning} = diagnostic] =
+      assert [%Diagnostic{code: "H1008", severity: :warning} = diagnostic] =
                Check.diagnostics(linked)
 
       assert diagnostic.message == "this rule writes the guard of `o` itself"
@@ -971,10 +978,11 @@ defmodule Herbrand.Pass.DemandTest do
             type names :: list(symbol, max: 3)
             relation listed(names: names)
             rule listed([x, x]), do: asked(x)
-            relation o(names: names, first: symbol), demand: listed(names)
+            relation o(names: names, first: symbol), demand: [:names]
+            rule o_asked(names), do: listed(names)
 
             rule o([x | rest], x) do
-              listed([x, x])
+              o_asked([x, x])
               size(x, _)
               rest != []
             end
@@ -995,7 +1003,8 @@ defmodule Herbrand.Pass.DemandTest do
             type sizes :: list(number, max: 3)
             relation sized(sizes: sizes)
             rule sized([n]), do: size(_, n)
-            relation o(sizes: sizes), demand: sized(sizes)
+            relation o(sizes: sizes), demand: [:sizes]
+            rule o_asked(sizes), do: sized(sizes)
             rule o([x + 1 | rest]), do: rest = []
             """
         )
@@ -1008,7 +1017,8 @@ defmodule Herbrand.Pass.DemandTest do
           "Unbound",
           @prelude <>
             """
-            relation o(x: symbol, y: symbol), demand: asked(x)
+            relation o(x: symbol, y: symbol), demand: [:x]
+            rule o_asked(x), do: asked(x)
             rule o(x, y), do: not size(x, _)
             """
         )
@@ -1021,7 +1031,8 @@ defmodule Herbrand.Pass.DemandTest do
         use Herbrand.Rules
         input n(x: symbol)
         relation asked(x: symbol)
-        relation o(x: symbol), shared: true, demand: asked(x)
+        relation o(x: symbol), shared: true, demand: [:x]
+        rule o_asked(x), do: asked(x)
       end
 
       defmodule Herbrand.Pass.DemandTest.SharedMaker do
@@ -1045,7 +1056,7 @@ defmodule Herbrand.Pass.DemandTest do
       reader = Link.trace!(Herbrand.Pass.DemandTest.SharedReader)
       assert errors(maker) == []
       assert errors(reader) == []
-      assert %IR.Relation{demand: {"asked", ["x"]}} = relation(maker.program, "o")
+      assert %IR.Relation{demand: {"o_asked", ["x"]}} = relation(maker.program, "o")
       assert %IR.Relation{demand: nil, mode: :mutable} = relation(reader.program, "o")
     end
   end
@@ -1069,7 +1080,7 @@ defmodule Herbrand.Pass.DemandTest do
 
   # The macros take a demand relation by one name; a program built as
   # data can name an instance's.
-  test "a demand that names a relation of another scope is H1001, in a program built as data" do
+  test "a demand that names a relation of another scope is H1009, in a program built as data" do
     x = %IR.Var{name: "x"}
 
     program = %IR.Program{
@@ -1089,7 +1100,7 @@ defmodule Herbrand.Pass.DemandTest do
           ]
     }
 
-    assert [%Diagnostic{code: "H1001", message: message}] = errors(program)
+    assert [%Diagnostic{code: "H1009", message: message}] = errors(program)
     assert message =~ "a relation of another scope"
   end
 

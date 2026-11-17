@@ -1195,7 +1195,8 @@ defmodule Herbrand.Conformance.Values do
     rule joining(["a", "b"], ["c"]), do: n(1)
     rule joining(rest, right), do: joining([_ | rest], right)
 
-    relation joined(left: run, right: run, whole: run), demand: joining(left, right)
+    relation joined(left: run, right: run, whole: run), demand: [:left, :right]
+    rule joined_asked(left, right), do: joining(left, right)
     rule joined([], right, right), do: joining([], right)
     rule joined([name | rest], right, [name | whole]), do: joined(rest, right, whole)
     output joined
@@ -1205,7 +1206,8 @@ defmodule Herbrand.Conformance.Values do
     rule measured({:circle, x}), do: n(x)
     rule measured({:dot}), do: n(1)
 
-    relation area(shape: shape, size: number), demand: measured(shape)
+    relation area(shape: shape, size: number), demand: [:shape]
+    rule area_asked(shape), do: measured(shape)
     rule area({:circle, r}, 3 * r * r), do: r > 0
     rule area({:square, side}, side * side), do: side > 0
     fact area({:dot}, 0)

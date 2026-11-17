@@ -1167,12 +1167,14 @@ defmodule Herbrand.RulesTest do
         input asking(node: symbol)
 
         relation known(node: symbol, size: number), inline: true
-        relation sized(node: symbol, size: number), demand: asking(node)
+        relation sized(node: symbol, size: number), demand: [:node]
+        rule sized_asked(node), do: asking(node)
         relation plain(node: symbol, size: number)
 
         component Walk do
           input wanted(node: symbol)
-          relation reached(node: symbol, size: number), demand: wanted(node)
+          relation reached(node: symbol, size: number), demand: [:node]
+          rule reached_asked(node), do: wanted(node)
         end
 
         instance walk = Walk

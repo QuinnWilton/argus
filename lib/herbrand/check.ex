@@ -739,13 +739,26 @@ defmodule Herbrand.Check do
   end
 
   defp unknown_relation(name, relations, reader, path \\ []) do
+    declared = for {_key, %{name: declared}} <- relations, do: declared
+
     %{
       code: :unknown_relation,
       message: "no relation is named `#{name}`",
       at: {path, name},
       label: "#{reader} `#{name}`",
-      help: Types.nearest(name, for({_key, %{name: declared}} <- relations, do: declared))
+      help: unasked(name, declared) || Types.nearest(name, declared)
     }
+  end
+
+  # The relation of the keys asked of a relation that is not demanded:
+  # what is left where a `demand:` was dropped, or was never written.
+  defp unasked(name, declared) do
+    with [_ | _] = demanded <- for(of <- declared, Herbrand.Rules.asked(of) == name, do: of) do
+      "`#{hd(demanded)}` is not demanded: declare it `relation #{hd(demanded)}(...), demand: " <>
+        "[:column, ...]`, which declares `#{name}`, or drop what asks"
+    else
+      [] -> nil
+    end
   end
 
   # ---------------------------------------------------------------------------
@@ -1661,8 +1674,12 @@ defmodule Herbrand.Check do
   defp suggestion(%Link.Error{kind: :unknown_relation, name: "contains"}),
     do: "a string is searched for a part with `contains?(text, part)`, the text first"
 
-  defp suggestion(%Link.Error{kind: kind, name: name, candidates: candidates})
-       when kind in [:unknown_field, :unknown_relation] and is_binary(name),
+  defp suggestion(%Link.Error{kind: :unknown_relation, name: name, candidates: candidates})
+       when is_binary(name),
+       do: unasked(name, candidates) || Types.nearest(name, candidates) || nil
+
+  defp suggestion(%Link.Error{kind: :unknown_field, name: name, candidates: candidates})
+       when is_binary(name),
        do: Types.nearest(name, candidates) || nil
 
   defp suggestion(%Link.Error{}), do: nil

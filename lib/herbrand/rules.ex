@@ -258,49 +258,62 @@ defmodule Herbrand.Rules do
   A relation that is costly to derive whole, and is read only for some
   keys, says so where it is declared:
 
-      relation site_demand(func: func_id)
-
       relation site_request(func: func_id, site: instr_id, mod: symbol),
-        demand: site_demand(func)
+        demand: [:func]
 
       rule site_request(f, s, m), do: call_site(f, s, m)
 
-  `site_request` is derived only for the functions `site_demand`
-  holds: each of its rules is read with `site_demand(f)` in its body,
-  `f` what the rule's head has in the key column `func`, and a fact of
-  it holds where its key is asked for. The demand names one key column
-  for each column of the demand relation, in that relation's order.
+      rule site_request_asked(h), do: handler(h)
 
-  The demand relation is a relation as any other, of the scope its
-  relation is declared in. An analysis asks by a rule of it (`rule
-  site_demand(h), do: handler(h)`); a recursion asks for what it reads
-  next by a rule that reads the demand relation itself; an instance of
-  a component is asked through its own (`rule walk.asked(n), do:
-  entry(n)`, or a binding); and several relations may name one demand
-  relation. Nothing is asked for that no rule asks for.
+  `demand: [:func]` names the columns a reader asks by, and declares
+  the relation of the keys asked for: `site_request_asked(func:
+  func_id)`, a column for each key column, of its type, in the key's
+  order. `site_request` is derived only for the functions that relation
+  holds: each of its rules is read with `site_request_asked(f)` in its
+  body, `f` what the rule's head has in the key column, and a fact of
+  it holds where its key is asked for.
+
+  The demanded relation owns the relation of its keys. Nothing else
+  declares it, so a `demand:` that is dropped leaves every rule that
+  asked naming a relation that is not there, which is an error; and a
+  demanded relation that is read and that nothing asks for is an error
+  too (`H1001`), since it would hold no row in any solve.
+
+  `site_request_asked` is otherwise a relation as any other. An
+  analysis asks by a rule of it; a recursion asks for what it reads
+  next by a rule that reads it; an instance of a component is asked
+  through its own (`rule walk.reaches_asked(n), do: entry(n)`, or a
+  binding); and two relations asked by the same keys say so by a rule
+  (`rule literal_entry_asked(f), do: site_request_asked(f)`). Nothing
+  is asked for that no rule asks for.
 
   A rule that reads a demanded relation at a key nothing asked for
-  reads no row, so `not site_request(f, _, _)` holds there. A rule of
-  the relation leaves the guard to the declaration (`H1009` warns of one
-  that writes it beside other literals), and may leave a key's variable
-  to it: the guard binds it, and where the head takes the key apart
-  (a list's cell, a union's value, a record) it binds the variables of
-  the parts:
+  reads no row, so `not site_request(f, _, _)` holds there. A rule that
+  negates or counts a demanded relation therefore asks in its own body,
+  and is warned of where it does not (`H1007`): beside the negation
+  stands `site_request_asked(f)`, an atom of `site_request` at `f`, or
+  the atom a rule of `site_request_asked` asks by.
+
+  A rule of the relation leaves the guard to the declaration (`H1008`
+  warns of one that writes it beside other literals), and may leave a
+  key's variable to it: the guard binds it, and where the head takes
+  the key apart (a list's cell, a union's value, a record) it binds the
+  variables of the parts:
 
       relation appended(left: names, right: names, whole: names),
-        demand: appending(left, right)
+        demand: [:left, :right]
 
       rule appended([name | rest], right, [name | whole]) do
         appended(rest, right, whole)
       end
 
-  is read with `appending([name | rest], right)` in its body, which
-  gives `name`, `rest` and `right` their values. A variable inside a
-  computation (`n + 1`) is the body's to bind, as anywhere. A rule has
-  a body, so one that holds of
-  every key asked for writes the guard alone (`rule site_request(f,
-  "", "none"), do: site_demand(f)`). `Herbrand.Check` holds a demand to `H1001` to `H1008`, and
-  `Herbrand.Pass.Demand` writes the guards in for an engine.
+  is read with `appended_asked([name | rest], right)` in its body,
+  which gives `name`, `rest` and `right` their values. A variable
+  inside a computation (`n + 1`) is the body's to bind, as anywhere. A
+  rule has a body, so one that holds of every key asked for writes the
+  guard alone (`rule site_request(f, "", "none"), do:
+  site_request_asked(f)`). `Herbrand.Pass.Demand` writes the guards in
+  for an engine.
 
   ## Giving an instance its relations
 
@@ -375,9 +388,10 @@ defmodule Herbrand.Rules do
       a column typed `witness(type)` is carried with the relation's
       lattice value (see "Preference" and "Witnesses" below).
       `inline: true` says the relation is written into the rules that
-      read it (see "Inline relations" above). `demand: asked(key, ...)`
-      says the relation is derived only for the keys the relation
-      `asked` holds (see "Demand" above). An `@doc` just before it
+      read it (see "Inline relations" above). `demand: [:key, ...]`
+      says the relation is derived only for the keys asked of it, and
+      declares the relation `name_asked` of those keys (see "Demand"
+      above). An `@doc` just before it
       is the relation's, not a function's.
     * `type Name :: record(field: type, ...)` — a named type. A name is
       written as the program declares it: `EtsTable`, or `ets_table`.
@@ -944,8 +958,9 @@ defmodule Herbrand.Rules do
   true` for one declared for programs outside the project to read,
   `shared: true` for one a program derives and other programs read as
   an input, `prefer: [by: [...]]` for a preference, `inline: true` for
-  one written into its readers, and `demand: asked(column, ...)` for
-  one derived only for the keys another relation holds.
+  one written into its readers, and `demand: [:column, ...]` for one
+  derived only for the keys asked of it, which declares the relation
+  `name_asked` of those keys.
 
   A relation read from outside the program is declared with `input`.
   """
@@ -965,28 +980,35 @@ defmodule Herbrand.Rules do
           fail(
             env,
             "a relation's options are `library: true`, `shared: true`, `inline: true`, " <>
-              "`prefer: [by: [...]]` and `demand: relation(column, ...)`, not " <>
+              "`prefer: [by: [...]]` and `demand: [:column, ...]`, not " <>
               "`#{Macro.to_string(opts)}`" <> input_hint(opts)
           )
       end
 
     prefer = relation_prefer(Keyword.fetch(opts, :prefer), env)
-    demand = relation_demand(Keyword.fetch(opts, :demand), env)
     {name, fields} = declaration(declaration, "relation", env)
+    {demand, asked} = relation_demand(Keyword.fetch(opts, :demand), name, fields, env)
 
-    push(
-      %IR.Relation{
-        name: name,
-        fields: fields,
-        library: library?,
-        shared: shared?,
-        prefer: prefer,
-        inline: inline?,
-        demand: demand
-      },
-      env,
-      doc: true
-    )
+    relation =
+      push(
+        %IR.Relation{
+          name: name,
+          fields: fields,
+          library: library?,
+          shared: shared?,
+          prefer: prefer,
+          inline: inline?,
+          demand: demand
+        },
+        env,
+        doc: true
+      )
+
+    # A demanded relation declares the relation of the keys asked of it.
+    case asked do
+      nil -> relation
+      asked -> {:__block__, [], [relation, push(%{asked | library: library?}, env)]}
+    end
   end
 
   # What `mode:` on a relation meant is said by declaring the input.
@@ -1054,31 +1076,65 @@ defmodule Herbrand.Rules do
     )
   end
 
-  # A relation's `demand:` as the demand relation and its key columns,
-  # `nil` without one.
-  defp relation_demand(:error, _env), do: nil
+  @doc """
+  The name of the relation that holds the keys asked of a demanded
+  relation: `site_request_asked` for `site_request`.
+  """
+  @spec asked(String.t()) :: String.t()
+  def asked(relation) when is_binary(relation), do: relation <> "_asked"
 
-  defp relation_demand({:ok, {name, _meta, columns}}, env)
-       when is_atom(name) and is_list(columns) do
-    if not Enum.all?(
-         columns,
-         &match?({column, _, context} when is_atom(column) and is_atom(context), &1)
-       ) do
+  # A relation's `demand:` as the IR holds it (the relation of the keys
+  # asked for and the key columns), with that relation's declaration:
+  # the demanded relation declares it, so that it cannot be left behind.
+  defp relation_demand(:error, _name, _fields, _env), do: {nil, nil}
+
+  defp relation_demand({:ok, columns}, name, fields, env) when is_list(columns) do
+    if not Enum.all?(columns, &(is_atom(&1) and &1 not in [nil, true, false])) do
       fail(
         env,
-        "a demand names its key columns, as `demand: #{name}(func, site)`, not " <>
-          "`#{Macro.to_string({name, [], columns})}`"
+        "a demand names the columns a reader asks by, as `demand: [:func, :site]`, not " <>
+          "`demand: #{Macro.to_string(columns)}`"
       )
     end
 
-    {relation_name(name, env), Enum.map(columns, &field_name(elem(&1, 0), env))}
+    columns = Enum.map(columns, &field_name(&1, env))
+
+    keys =
+      for column <- columns do
+        case Enum.find(fields, &(&1.name == column)) do
+          nil ->
+            fail(
+              env,
+              "`#{name}` is demanded by `#{column}`, which is no column of it: its columns " <>
+                "are #{Enum.map_join(fields, ", ", &"`#{&1.name}`")}"
+            )
+
+          # A key is a plain value: the relation of the keys holds rows,
+          # whatever the column keeps (a lattice key is the check's to refuse).
+          field ->
+            %{field | type: IR.column_type(field.type)}
+        end
+      end
+
+    if columns != Enum.uniq(columns),
+      do: fail(env, "`#{name}` is demanded by a column twice: a key names each column once")
+
+    {{asked(name), columns}, %IR.Relation{name: asked(name), fields: keys}}
   end
 
-  defp relation_demand({:ok, other}, env) do
+  # A demand relation declared apart, read until the rule modules
+  # written so are rewritten.
+  defp relation_demand({:ok, {relation, _meta, columns}}, _name, _fields, env)
+       when is_atom(relation) and is_list(columns) do
+    {{relation_name(relation, env), Enum.map(columns, &field_name(elem(&1, 0), env))}, nil}
+  end
+
+  defp relation_demand({:ok, other}, name, _fields, env) do
     fail(
       env,
-      "a demand is written `demand: relation(column, ...)`, the demand relation over " <>
-        "the columns that are its key, not `demand: #{Macro.to_string(other)}`"
+      "a demand is written `demand: [:column, ...]`, the columns a reader asks `#{name}` " <>
+        "by, which declares the relation `#{asked(name)}` of the keys asked for; not " <>
+        "`demand: #{Macro.to_string(other)}`"
     )
   end
 

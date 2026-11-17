@@ -275,15 +275,19 @@ engine's reading in turn.
 
 ### Demand
 
-<a id="demand.guard"></a>A relation may be demanded: its declaration names a demand relation and
-the columns of its own that are the key, one for each column of the demand
-relation, in that relation's order. Each rule of a demanded relation means the
+<a id="demand.guard"></a>A relation may be demanded: its declaration names the columns of its own
+that are the key (`demand: [:x]`), and so declares the demand relation, the
+relation of the keys asked of it: `reaches_asked` for `reaches`, with a column
+for each key column, of that column's type, in the key's order. The demanded
+relation owns it: nothing else declares it, so it is there exactly where the
+demand is. (A program built as data names its demand relation, which may be
+any relation of those columns.) Each rule of a demanded relation means the
 rule with one literal more in its body: the demand relation's atom, over the
 values the rule's head has in the key columns. So the relation holds a row
 only where the demand relation holds the row's key, and a rule is asked
-nothing for any other. `demand: asked(x)` on `reaches(x, y)` makes
+nothing for any other. `demand: [:x]` on `reaches(x, y)` makes
 `reaches(x, z) :- edge(x, y), reaches(y, z).` the rule
-`reaches(x, z) :- asked(x), edge(x, y), reaches(y, z).`
+`reaches(x, z) :- reaches_asked(x), edge(x, y), reaches(y, z).`
 
 - <a id="demand.value"></a>A variable or a constant of the head stands in the atom as it is. Any
   other value (`x + 1`, a term, an aggregate) is asked for by its value: the
@@ -293,7 +297,7 @@ nothing for any other. `demand: asked(x)` on `reaches(x, y)` makes
   a variable of the term has its value from the key. So a head may take a
   key apart with nothing in the body to bind what it names:
   `appended([n | rest], right, [n | whole]) :- appended(rest, right, whole).`
-  under `demand: appending(left, right)` is asked `appending([n | rest],
+  under `demand: [:left, :right]` is asked `appended_asked([n | rest],
   right)`. A variable inside a computation is bound by the rest of the body
   or not at all.
 - <a id="demand.fact"></a>A fact is a rule with no body, so a fact of a demanded relation holds
@@ -303,25 +307,34 @@ nothing for any other. `demand: asked(x)` on `reaches(x, y)` makes
   a recursion asks for what it reads next. The atom is a positive literal of
   the rule, and the rule is held to "Rules", typed and stratified with it.
   Nothing is asked for unless a rule says so: no rule is made for the demand
-  relation. An inline demand relation is its rules, written into the guard's
+  relation. A demanded relation that some rule reads, and whose demand
+  relation nothing derives, holds no row in any solve, and is refused
+  (`H1001`): it is what a program looks like with the rules that asked left
+  out. Two relations asked by the same keys say so by a rule from one's
+  demand relation to the other's. An inline demand relation, which only a
+  program built as data can name, is its rules, written into the guard's
   place as into any atom's.
 - <a id="demand.scope"></a>The demand relation is one of the scope its relation is declared in:
   both at the top level, or both in one component. A component's instances
   each have their own, so a rule of an instance's member, wherever it is
   written, is read with that instance's demand relation: a rule of
-  `far.hop` with `far.asked`.
+  `far.hop` with `far.hop_asked`.
 - <a id="demand.read"></a>A rule that reads a demanded relation reads the rows it holds. Where a
   key is not asked for there is none, so a negation holds there and a count
-  is 0, as of any relation with no such row.
-- <a id="demand.refused"></a>A demand names a relation of its relation's scope (`H1001`) and columns
-  the relation has, as many as the demand relation's and of their kinds of
-  value (`H1002`). An input is not demanded, since no rule derives its rows; a
-  relation does not demand itself; a key column is no lattice's and no
-  witness; the demand relation has no such column and no preference; and an
-  instance gives a demanded member no relation (`H1005`). A
-  rule of several heads derives a demanded relation only where every head
-  takes the same atom, and a component's rule derives one only where the
-  component declares it or an instance it makes does (`H1007`).
+  is 0, as of any relation with no such row. A rule that negates or counts a
+  demanded relation at a key it does not itself ask for is warned of
+  (`H1007`), since it then holds where nothing asked: beside the negation
+  stands the demand relation's atom at that key, an atom of the demanded
+  relation at it, or an atom that a rule of the demand relation asks by.
+- <a id="demand.refused"></a>A key column is no lattice's and no witness (`H1002`). An input is not
+  demanded, since no rule derives its rows (`H1003`), and an instance gives a
+  demanded member no relation (`H1004`). A rule of several heads derives a
+  demanded relation only where every head takes the same atom (`H1005`), and
+  a component's rule derives one only where the component declares it or an
+  instance it makes does (`H1006`). A demand relation that a program built as
+  data names is of its relation's scope, is not the relation itself, has a
+  column of each key's kind of value, and has no lattice or witness column
+  and no preference (`H1009`).
 
 FlowLog has no demand. `Herbrand.Pass.Demand` writes the atom ahead of each
 rule's body, and the declaration says nothing more.
