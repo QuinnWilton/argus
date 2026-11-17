@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`ARGUS_NO_CACHE` keeps nothing of a project's run either.** `mix
+  argus`, the `:argus` compiler and the escript still wrote the
+  project's manifest, which then named entries of a temporary store
+  the run had removed, and still used a store the configuration named
+  (`store:`). Without a cache the run reads and writes no manifest and
+  its store is a temporary one, as the documentation said.
+
 - **`ARGUS_NO_CACHE` holds for a program written with no store named.**
   `Argus.Analysis.Catalog.written/3` and `rules_path/2` without
   `store:` (and `Argus.Analysis.Package.load/2`, `Argus.Debug.capture!/4`

@@ -169,6 +169,30 @@ defmodule Argus.Analysis.PackageStoreTest do
     assert left == []
   end
 
+  test "the driver keeps nothing of a run without a cache: no manifest, no store",
+       %{tmp_dir: dir} do
+    root = Argus.Test.Projects.synthesize!(:rebar3_app, Path.join(dir, "uncached"))
+    peer = Peer.start!(store: :own, env: [{"ARGUS_NO_CACHE", "1"}])
+
+    {statuses, changed?, manifest, default, tmp} =
+      Peer.run(peer, fn ->
+        {:ok, project} = Argus.Project.load(:rebar3, root)
+        config = Argus.Config.load(analyses: [:failure], store: "kept/store")
+        result = Argus.Driver.run(config, project: project)
+
+        {Map.new(result.located, fn {name, {status, _}} -> {name, status} end), result.changed?,
+         Argus.Driver.manifest_file(project), Argus.Graph.store_root(), System.tmp_dir!()}
+      end)
+
+    assert statuses == %{failure: :ok}
+    assert changed?
+    # A manifest would name entries of a store the run removed.
+    refute File.exists?(manifest)
+    refute File.exists?(Path.join(root, "kept/store"))
+    refute File.exists?(default)
+    assert Path.wildcard(Path.join(tmp, "roux-blob-*")) == []
+  end
+
   test "the driver keeps a project's run in the store its configuration names", %{tmp_dir: dir} do
     root = Argus.Test.Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
 

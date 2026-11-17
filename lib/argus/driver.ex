@@ -7,7 +7,8 @@ defmodule Argus.Driver do
   One session lives for the duration of a run (`Roux.Session`), opened
   from the project's manifest (`compile.argus` in its state directory)
   and committed back to it only when the run changed something: a warm
-  run with nothing moved validates the graph and writes nothing. What a
+  run with nothing moved validates the graph and writes nothing (and
+  under `ARGUS_NO_CACHE` there is no manifest and nothing is kept). What a
   run computes lives in the blob store the manifest names by digest
   (`Argus.Graph.store/0`), shared by every project and worktree on the
   machine, unless the project's configuration names one of its own
@@ -84,14 +85,28 @@ defmodule Argus.Driver do
       `Argus.Graph.store/0`;
     * `:force` — start cold, ignoring the manifest (it is written
       afresh).
+
+  Under `ARGUS_NO_CACHE` (`Argus.Dirs.keep?/0`) the defaults keep
+  nothing: no manifest, and a temporary store that goes with the run,
+  whatever the configuration's `store:` says. A `:manifest` or a
+  `:store` given here is still the one used.
   """
   @spec run(Argus.Config.t(), keyword()) :: Result.t()
   def run(%Argus.Config{} = config, opts) do
     project = Keyword.get_lazy(opts, :project, &mix_project/0)
-    manifest = Keyword.get_lazy(opts, :manifest, fn -> manifest_file(project) end)
     force? = Keyword.get(opts, :force, false)
 
-    store = Keyword.get(opts, :store) || configured_store(config, project)
+    # Under `ARGUS_NO_CACHE` nothing outlives the run: no manifest is
+    # read or written and the store is a temporary one, whatever the
+    # project's configuration names. A manifest would name entries of a
+    # store that is gone when the run ends.
+    {default_manifest, default_store} =
+      if Argus.Dirs.keep?(),
+        do: {manifest_file(project), configured_store(config, project)},
+        else: {nil, nil}
+
+    manifest = Keyword.get(opts, :manifest, default_manifest)
+    store = Keyword.get(opts, :store) || default_store
     session = Graph.open(store: store, manifest: manifest, force: force?)
     # The session ends with the run, which solves each program once.
     :ok = Argus.FlowLog.Pool.keep(session.db.supervisor, false)
