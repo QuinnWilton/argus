@@ -448,7 +448,7 @@ defmodule Herbrand.Check do
         Herbrand.Rules.rules?(module),
         name <- module.__herbrand__(:ir).statements |> Enum.flat_map(&heads/1) |> Enum.uniq(),
         reduce: %{} do
-      acc -> Map.update(acc, String.downcase(name), [module], &(&1 ++ [module]))
+      acc -> Map.update(acc, Herbrand.Name.key(name), [module], &(&1 ++ [module]))
     end
   end
 
@@ -462,7 +462,7 @@ defmodule Herbrand.Check do
          derivers
        )
        when is_binary(name) do
-    case Map.get(derivers, String.downcase(name), []) do
+    case Map.get(derivers, Herbrand.Name.key(name), []) do
       [] ->
         diagnostic
 
@@ -661,7 +661,7 @@ defmodule Herbrand.Check do
     {types, faults} =
       Enum.reduce(decls, {types, early}, fn {%IR.TypeDecl{name: name} = decl, origin},
                                             {types, faults} ->
-        key = String.downcase(name)
+        key = Herbrand.Name.key(name)
 
         cond do
           # A union or list type of a component was reported, and one of
@@ -690,7 +690,7 @@ defmodule Herbrand.Check do
   end
 
   defp declare_value({%IR.TypeDecl{name: name, type: type} = decl, origin}, {types, faults}, ctx) do
-    key = String.downcase(name)
+    key = Herbrand.Name.key(name)
 
     cond do
       not Schema.declares?(decl) ->
@@ -732,7 +732,7 @@ defmodule Herbrand.Check do
   # The fields of a union's constructors and a list's element, once
   # every type has its name.
   defp fields({%IR.TypeDecl{name: name, type: type} = decl, origin}, {types, faults}, ctx) do
-    key = String.downcase(name)
+    key = Herbrand.Name.key(name)
 
     if Schema.declares?(decl) and types.own[key] == origin.id do
       {types, found} = value_fields(name, type, types)
@@ -765,7 +765,7 @@ defmodule Herbrand.Check do
 
   defp value_fields(name, {:union, constructors}, types) do
     Enum.reduce(constructors, {types, []}, fn {constructor, fields}, {types, faults} ->
-      key = String.downcase(constructor)
+      key = Herbrand.Name.key(constructor)
       names = Enum.map(fields, &elem(&1, 0))
 
       twice =
@@ -871,7 +871,7 @@ defmodule Herbrand.Check do
       at: {[], unknown},
       help: Types.nearest(unknown, type_names(types)),
       notes:
-        if(String.downcase(unknown) == String.downcase(declaring),
+        if(Herbrand.Name.key(unknown) == Herbrand.Name.key(declaring),
           do: ["a type cannot hold itself"],
           else: ["a type names only types declared before it"]
         )
@@ -915,7 +915,7 @@ defmodule Herbrand.Check do
       # A sealed type's makers, each by its relation's key.
       sealed =
         if decl.made_by,
-          do: Map.put(types.sealed, tid, Enum.map(decl.made_by, &String.downcase/1)),
+          do: Map.put(types.sealed, tid, Enum.map(decl.made_by, &Herbrand.Name.key/1)),
           else: types.sealed
 
       {:ok,
@@ -975,7 +975,7 @@ defmodule Herbrand.Check do
     do: resolve(type, registry)
 
   defp resolve({:named, name}, registry) do
-    with :error <- Map.fetch(registry.names, String.downcase(name)), do: {:error, name}
+    with :error <- Map.fetch(registry.names, Herbrand.Name.key(name)), do: {:error, name}
   end
 
   defp resolve({:tuple, fields}, registry) do
@@ -1091,7 +1091,7 @@ defmodule Herbrand.Check do
       lowered_alike(flat, own, names, ctx) ++
       for {what, name, origin} <- declared,
           {_prefix, type} <-
-            Enum.filter(prefixes, &String.starts_with?(String.downcase(name), elem(&1, 0)))
+            Enum.filter(prefixes, &String.starts_with?(Herbrand.Name.key(name), elem(&1, 0)))
             |> Enum.take(1) do
         fault = %{
           code: "H111",
@@ -1126,7 +1126,7 @@ defmodule Herbrand.Check do
   defp constructors(flat, ctx) do
     for {%IR.TypeDecl{name: type, type: {:union, constructors}}, origin} <- flat.types,
         {name, _fields} <- constructors,
-        String.downcase(name) == "ids" or String.contains?(name, "__") do
+        Herbrand.Name.key(name) == "ids" or String.contains?(name, "__") do
       fault = %{
         code: "H111",
         message:
@@ -1148,16 +1148,16 @@ defmodule Herbrand.Check do
   # are lowered to relations named `name__...`.
   defp lowered_alike(flat, own, names, ctx) do
     for relation <- flat.relations,
-        is_map_key(own, String.downcase(relation.name)),
+        is_map_key(own, Herbrand.Name.key(relation.name)),
         relation.prefer != nil or
           Enum.any?(relation.fields, &match?(%IR.Field{type: {:witness, _type}}, &1)) do
-      type = names[String.downcase(relation.name)].name
+      type = names[Herbrand.Name.key(relation.name)].name
 
       fault = %{
         code: "H111",
         message:
           "relation `#{relation.name}` has the name of the type `#{type}`, and lowering " <>
-            "names what it makes for each `#{String.downcase(relation.name)}__...`",
+            "names what it makes for each `#{Herbrand.Name.key(relation.name)}__...`",
         at: {[], relation.name},
         notes: [
           "a relation with a preference or a witness column is lowered to relations named " <>
@@ -1356,7 +1356,7 @@ defmodule Herbrand.Check do
     {found, faults} =
       Enum.reduce(entries, {%{}, []}, fn {%{relation: name} = statement, origin},
                                          {found, faults} ->
-        key = String.downcase(name)
+        key = Herbrand.Name.key(name)
 
         cond do
           not is_map_key(relations, key) ->
@@ -1446,7 +1446,7 @@ defmodule Herbrand.Check do
       read =
         for {%IR.Rule{body: body}, _origin} <- flat.rules,
             {_how, name} <- IR.body_references(body),
-            key = String.downcase(name),
+            key = Herbrand.Name.key(name),
             is_map_key(all, key),
             into: %{},
             do: {key, true}
@@ -1471,7 +1471,7 @@ defmodule Herbrand.Check do
           %IR.Atom{relation: name} <- heads,
           into: %{} do
         how = if tier != 0, do: "a rule in tier #{tier}", else: "a rule that extends an input"
-        {String.downcase(name), how}
+        {Herbrand.Name.key(name), how}
       end
 
     for {key, relation} <- Enum.sort(declared),
@@ -1572,12 +1572,12 @@ defmodule Herbrand.Check do
 
   defp binding_fault(binding, relations, derived) do
     %{instance: instance, component: component, member: member, relation: relation} = binding
-    bound = relations[String.downcase(binding.bound)]
-    to = relations[String.downcase(binding.to)]
+    bound = relations[Herbrand.Name.key(binding.bound)]
+    to = relations[Herbrand.Name.key(binding.to)]
 
     cond do
       bound == nil ->
-        prefix = String.downcase(String.replace_suffix(binding.bound, member, ""))
+        prefix = Herbrand.Name.key(String.replace_suffix(binding.bound, member, ""))
 
         members =
           for {key, %{name: name}} <- relations,
@@ -1617,7 +1617,7 @@ defmodule Herbrand.Check do
           ]
         }
 
-      is_map_key(derived, {String.downcase(binding.bound), binding.inside}) ->
+      is_map_key(derived, {Herbrand.Name.key(binding.bound), binding.inside}) ->
         %{
           code: "H143",
           message: "the component `#{component}` derives its `#{member}` itself",
@@ -1651,7 +1651,7 @@ defmodule Herbrand.Check do
     for {relation, %{via: via}} <- heads ++ stated,
         depth <- 1..length(via)//1,
         into: %{},
-        do: {{String.downcase(relation), Enum.take(via, depth)}, true}
+        do: {{Herbrand.Name.key(relation), Enum.take(via, depth)}, true}
   end
 
   # The relations on a path from `next` back to `target`, or `nil`.
@@ -1776,12 +1776,12 @@ defmodule Herbrand.Check do
 
     heads =
       for {%IR.Atom{relation: name}, index} <- Enum.with_index(heads),
-          not is_map_key(relations, String.downcase(name)),
+          not is_map_key(relations, Herbrand.Name.key(name)),
           do: unknown_relation(name, relations, "this rule derives", [{:head, index}])
 
     body =
       for {_how, name} <- read,
-          not is_map_key(relations, String.downcase(name)),
+          not is_map_key(relations, Herbrand.Name.key(name)),
           uniq: true,
           do: unknown_relation(name, relations, "this rule reads")
 
@@ -1798,7 +1798,7 @@ defmodule Herbrand.Check do
 
     rule
     |> Normal.expand(inline.env)
-    |> Enum.reject(&is_map_key(inline.gone, String.downcase(&1.relation)))
+    |> Enum.reject(&is_map_key(inline.gone, Herbrand.Name.key(&1.relation)))
     |> Enum.map_reduce([], fn normal, faults ->
       normal = canonical(normal)
 
@@ -1856,12 +1856,12 @@ defmodule Herbrand.Check do
   # Relations are matched without regard to case: a rewritten rule names
   # each by its key.
   defp canonical(%{relation: relation, body: body} = rule),
-    do: %{rule | relation: String.downcase(relation), body: canonical_body(body)}
+    do: %{rule | relation: Herbrand.Name.key(relation), body: canonical_body(body)}
 
   defp canonical_body(body) do
     Enum.map(body, fn
       {:atom, sign, relation, args, path} ->
-        {:atom, sign, String.downcase(relation), args, path}
+        {:atom, sign, Herbrand.Name.key(relation), args, path}
 
       {:aggregate, var, op, target, inner, path} ->
         {:aggregate, var, op, target, canonical_body(inner), path}
@@ -1891,7 +1891,7 @@ defmodule Herbrand.Check do
   # The keys of the relations facts are stated of, and the facts' faults.
   defp facts(facts, env, broken, ctx) do
     Enum.reduce(facts, {%{}, []}, fn {%IR.Fact{relation: name} = fact, origin}, {keys, faults} ->
-      key = String.downcase(name)
+      key = Herbrand.Name.key(name)
 
       cond do
         not is_map_key(env.relations, key) ->
@@ -2686,7 +2686,7 @@ defmodule Herbrand.Check do
   defp left_to_reader?(heads, inline),
     do:
       Enum.all?(heads, fn %IR.Atom{relation: name} ->
-        is_map_key(inline, String.downcase(name))
+        is_map_key(inline, Herbrand.Name.key(name))
       end)
 
   defp variables(rules) do

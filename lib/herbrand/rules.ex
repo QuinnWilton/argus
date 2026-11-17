@@ -2033,7 +2033,7 @@ defmodule Herbrand.Rules do
 
   defp declared_relations(entries) do
     Enum.flat_map(entries, fn
-      %{statement: %IR.Relation{name: name}} -> [String.downcase(name)]
+      %{statement: %IR.Relation{name: name}} -> [Herbrand.Name.key(name)]
       %{statement: %IR.Component{}, members: members} -> declared_relations(members)
       _other -> []
     end)
@@ -2046,7 +2046,7 @@ defmodule Herbrand.Rules do
   # where it is declared: that is the checker's to read, in the whole
   # program (`H030`).
   defp judged?(relation, %{declared: declared, includes?: includes?}) do
-    is_map_key(declared, String.downcase(relation)) or
+    is_map_key(declared, Herbrand.Name.key(relation)) or
       (not includes? and not String.contains?(relation, "."))
   end
 

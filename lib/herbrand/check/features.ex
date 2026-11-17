@@ -431,7 +431,7 @@ defmodule Herbrand.Check.Features do
         do: for({key, %{name: other}} <- relations, Pass.Decided.made?(other, name), do: key),
         else: []
 
-    Enum.map(made(name, by, columns, tiers), &String.downcase/1) ++ Enum.sort(decided)
+    Enum.map(made(name, by, columns, tiers), &Herbrand.Name.key/1) ++ Enum.sort(decided)
   end
 
   defp made(name, by, columns, tiers) do

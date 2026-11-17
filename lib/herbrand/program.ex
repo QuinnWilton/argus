@@ -152,6 +152,8 @@ defmodule Herbrand.Program do
   engine needs.
   """
 
+  import Herbrand.Name, only: [key: 1]
+
   alias Herbrand.Check
   alias Herbrand.Check.Normal
   alias Herbrand.Diagnostic
@@ -410,7 +412,7 @@ defmodule Herbrand.Program do
           spans = module.__herbrand__(:spans),
           {%IR.Relation{name: name}, index} <-
             Enum.with_index(module.__herbrand__(:ir).statements) do
-        {String.downcase(name),
+        {Herbrand.Name.key(name),
          %Diagnostic.Span{
            file: Link.file(module),
            line: Map.get(spans, [index], 1),
@@ -1598,8 +1600,6 @@ defmodule Herbrand.Program do
 
   defp qualify("", name), do: name
   defp qualify(prefix, name), do: prefix <> "." <> name
-
-  defp key(name), do: String.downcase(name)
 
   defp declared(relations) do
     Enum.reduce(relations, %{}, fn relation, declared ->

@@ -69,7 +69,7 @@ defmodule Herbrand.FlowLog.Names do
   """
   @spec string_test(String.t(), non_neg_integer()) :: String.t() | nil
   def string_test(relation, 2) when is_binary(relation) do
-    local = relation |> String.split(".") |> List.last() |> String.downcase()
+    local = relation |> String.split(".") |> List.last() |> Herbrand.Name.key()
     if local in @string_tests, do: local
   end
 
@@ -128,7 +128,7 @@ defmodule Herbrand.FlowLog.Names do
   """
   @spec output_keyword(String.t()) :: String.t() | nil
   def output_keyword(relation) when is_binary(relation) do
-    field = String.downcase(relation)
+    field = Herbrand.Name.key(relation)
     if is_map_key(@rust, field), do: field
   end
 
@@ -141,7 +141,7 @@ defmodule Herbrand.FlowLog.Names do
   @spec type_alias(String.t()) :: String.t()
   def type_alias(relation) when is_binary(relation) do
     relation
-    |> String.downcase()
+    |> Herbrand.Name.key()
     |> String.replace(".", "·")
     |> String.split(["_", "-"])
     |> Enum.map_join(fn

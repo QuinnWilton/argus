@@ -538,7 +538,7 @@ defmodule Herbrand.Reference do
 
         # Names are matched without regard to case, so two that differ
         # only by it are one relation given twice.
-        key = String.downcase(name)
+        key = Herbrand.Name.key(name)
 
         case by_key do
           %{^key => {other, _rows}} ->

@@ -333,7 +333,7 @@ defmodule Herbrand.Pass do
 
         Map.new(limited, fn relation ->
           stop =
-            case Map.fetch(counted, String.downcase(relation)) do
+            case Map.fetch(counted, Herbrand.Name.key(relation)) do
               {:ok, type} -> {:bound, type}
               :error -> {:limit, limited(declared, relation, witnesses?)}
             end
@@ -385,7 +385,7 @@ defmodule Herbrand.Pass do
             %IR.Relation{name: name} -> [name]
             _other -> []
           end)
-          |> Enum.group_by(&String.downcase/1)
+          |> Enum.group_by(&Herbrand.Name.key/1)
           |> Enum.sort() do
       raise Herbrand.Pass.Error,
             "the lowered program declares the relation `#{first}` twice: a name lowering " <>
@@ -409,7 +409,7 @@ defmodule Herbrand.Pass do
   @doc false
   @spec collisions_apart!(IR.Program.t()) :: IR.Program.t()
   def collisions_apart!(%IR.Program{statements: statements} = program) do
-    collision = String.downcase(Constructors.collision())
+    collision = Herbrand.Name.key(Constructors.collision())
     scopes = [statements | for(%IR.Component{body: body} <- statements, do: body)]
 
     reads =
@@ -419,8 +419,8 @@ defmodule Herbrand.Pass do
           {_how, read} <- IR.body_references(body),
           reduce: %{} do
         reads ->
-          Map.update(reads, String.downcase(head), [String.downcase(read)], fn others ->
-            [String.downcase(read) | others]
+          Map.update(reads, Herbrand.Name.key(head), [Herbrand.Name.key(read)], fn others ->
+            [Herbrand.Name.key(read) | others]
           end)
       end
 

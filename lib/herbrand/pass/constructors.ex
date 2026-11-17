@@ -267,6 +267,8 @@ defmodule Herbrand.Pass.Constructors do
 
   @behaviour Herbrand.Pass
 
+  import Herbrand.Name, only: [key: 1]
+
   alias Herbrand.Check.Normal
   alias Herbrand.FlowLog.Names
   alias Herbrand.Graph
@@ -731,8 +733,6 @@ defmodule Herbrand.Pass.Constructors do
   defp relations(%IR.Program{statements: statements}),
     do: for(%IR.Relation{} = relation <- statements, do: relation)
 
-  defp key(name), do: String.downcase(name)
-
   defp plain({kind, type}) when kind in [:min, :max, :witness], do: type
   defp plain(type), do: type
 
@@ -1016,7 +1016,7 @@ defmodule Herbrand.Pass.Constructors do
       {:ok, %{type: type, fields: fields}} when length(fields) == length(args) ->
         others =
           for %{name: other, fields: fields} <- Schema.constructors(schema, type),
-              String.downcase(other) != String.downcase(name) do
+              Herbrand.Name.key(other) != Herbrand.Name.key(name) do
             # Of the term's own union, which it says where another
             # union has a constructor of its name: the term's own name
             # may be one union's alone (`wrap`) and this one two's.

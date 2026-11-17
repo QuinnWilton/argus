@@ -824,7 +824,7 @@ defmodule Herbrand.Values do
   def encode(rows, %Boundary{} = boundary, opts \\ []) when is_map(rows) and is_list(opts) do
     context = %{schema: boundary.schema, salt: boundary.salt, bits: boundary.bits}
 
-    inputs = Map.new(boundary.inputs, fn {name, input} -> {String.downcase(name), input} end)
+    inputs = Map.new(boundary.inputs, fn {name, input} -> {Herbrand.Name.key(name), input} end)
     none = Map.new(boundary.given, fn {constructor, _relation} -> {constructor, %{}} end)
 
     # The rows of the constructors' inputs so far, and, unless asked
@@ -833,7 +833,7 @@ defmodule Herbrand.Values do
 
     {encoded, given} =
       Enum.reduce(rows, {%{}, none}, fn {name, rows}, {encoded, given} ->
-        case Map.get(inputs, String.downcase(name)) do
+        case Map.get(inputs, Herbrand.Name.key(name)) do
           nil ->
             {Map.put(encoded, name, rows), given}
 
@@ -982,7 +982,7 @@ defmodule Herbrand.Values do
       {:union, _name, constructors} ->
         [tag | fields] = Tuple.to_list(value)
         tag = Atom.to_string(tag)
-        %{fields: declared} = Enum.find(constructors, &(String.downcase(&1.name) == tag))
+        %{fields: declared} = Enum.find(constructors, &(Herbrand.Name.key(&1.name) == tag))
         spelled = "$" <> Map.get_lazy(names, tag, fn -> Macro.camelize(tag) end)
 
         case fields do

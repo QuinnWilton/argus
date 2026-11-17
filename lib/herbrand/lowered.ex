@@ -80,5 +80,5 @@ defmodule Herbrand.Lowered do
 
   @doc false
   @spec key(String.t()) :: String.t()
-  def key(relation), do: relation |> Pass.flat_name() |> String.downcase()
+  def key(relation), do: relation |> Pass.flat_name() |> Herbrand.Name.key()
 end

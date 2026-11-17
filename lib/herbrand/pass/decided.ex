@@ -73,6 +73,8 @@ defmodule Herbrand.Pass.Decided do
   # that does not fit is left as it is, for `Herbrand.Check` to have
   # refused (`H074`, with why, from `verdicts/1`).
 
+  import Herbrand.Name, only: [key: 1]
+
   alias Herbrand.IR
   alias Herbrand.Pass
 
@@ -99,7 +101,9 @@ defmodule Herbrand.Pass.Decided do
   @doc "Whether a relation's name is one `name/2` makes for `name`."
   @spec made?(String.t(), String.t()) :: boolean()
   def made?(relation, name) do
-    case String.split(String.downcase(relation), String.downcase(name) <> "__decided", parts: 2) do
+    case String.split(Herbrand.Name.key(relation), Herbrand.Name.key(name) <> "__decided",
+           parts: 2
+         ) do
       ["", digits] -> digits =~ ~r/^\d+$/
       _other -> false
     end
@@ -670,6 +674,4 @@ defmodule Herbrand.Pass.Decided do
 
   defp said([]), do: [%IR.Str{value: "any"}]
   defp said(values), do: values
-
-  defp key(name), do: String.downcase(name)
 end

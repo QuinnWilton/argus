@@ -61,7 +61,7 @@ defmodule Herbrand.Typing do
       schema: schema,
       relations:
         Enum.reduce(relations, %{}, fn {name, fields}, acc ->
-          Map.put_new(acc, String.downcase(name), fields)
+          Map.put_new(acc, Herbrand.Name.key(name), fields)
         end)
     }
   end
@@ -295,16 +295,16 @@ defmodule Herbrand.Typing do
   """
   @spec placed(String.t(), IR.arguments(), ctx()) :: [{IR.expr(), IR.column_type() | nil}]
   def placed(relation, args, ctx) do
-    fields = Map.get(ctx.relations, String.downcase(relation), [])
+    fields = Map.get(ctx.relations, Herbrand.Name.key(relation), [])
 
     case args do
       {:named, named} ->
         by_name =
           Map.new(fields, fn %IR.Field{name: name, type: type} ->
-            {String.downcase(name), type}
+            {Herbrand.Name.key(name), type}
           end)
 
-        for {field, arg} <- named, do: {arg, Map.get(by_name, String.downcase(field))}
+        for {field, arg} <- named, do: {arg, Map.get(by_name, Herbrand.Name.key(field))}
 
       args when is_list(args) ->
         types = Enum.map(fields, & &1.type)

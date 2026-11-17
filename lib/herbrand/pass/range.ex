@@ -205,7 +205,11 @@ defmodule Herbrand.Pass.Range do
 
     ctx = %{
       relations:
-        for(%IR.Relation{name: name} = r <- statements, into: %{}, do: {String.downcase(name), r}),
+        for(
+          %IR.Relation{name: name} = r <- statements,
+          into: %{},
+          do: {Herbrand.Name.key(name), r}
+        ),
       schema: Schema.new(program),
       read_by: read_by(statements)
     }
@@ -263,7 +267,7 @@ defmodule Herbrand.Pass.Range do
         # An atom that may narrow what asks for the range: one of a
         # relation the program declares, derived apart from the head.
         apart? = fn relation ->
-          key = String.downcase(relation)
+          key = Herbrand.Name.key(relation)
           not is_map_key(state.made, key) and not is_map_key(tied, key)
         end
 
@@ -271,7 +275,7 @@ defmodule Herbrand.Pass.Range do
         {made, atoms, state} = site(site, types, %{state | next: state.next + 1}, ctx)
 
         relations =
-          for %IR.Relation{name: name} = r <- made, into: %{}, do: {String.downcase(name), r}
+          for %IR.Relation{name: name} = r <- made, into: %{}, do: {Herbrand.Name.key(name), r}
 
         state = %{state | made: Map.merge(state.made, relations)}
         {before, later} = Enum.split(rest, at)
@@ -520,20 +524,20 @@ defmodule Herbrand.Pass.Range do
         %IR.Atom{relation: head} <- heads,
         reduce: %{} do
       read_by ->
-        Map.update(read_by, read, [String.downcase(head)], &[String.downcase(head) | &1])
+        Map.update(read_by, read, [Herbrand.Name.key(head)], &[Herbrand.Name.key(head) | &1])
     end
   end
 
   # The relations whose rows depend on a rule's heads, the heads' own
   # included.
   defp tied(heads, read_by) do
-    heads = for %IR.Atom{relation: relation} <- heads, do: String.downcase(relation)
+    heads = for %IR.Atom{relation: relation} <- heads, do: Herbrand.Name.key(relation)
     Graph.reachable(heads, read_by)
   end
 
   # Every relation a literal reads, negated or inside an aggregate too.
   defp relations_read(%IR.Atom{relation: relation, args: args}),
-    do: [String.downcase(relation) | Enum.flat_map(args, &relations_in/1)]
+    do: [Herbrand.Name.key(relation) | Enum.flat_map(args, &relations_in/1)]
 
   defp relations_read(%IR.Not{literal: literal}), do: relations_read(literal)
 

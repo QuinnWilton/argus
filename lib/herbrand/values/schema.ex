@@ -20,6 +20,8 @@ defmodule Herbrand.Values.Schema do
   # element (a record element's fields laid flat) and the tail. The order
   # of those columns is the order an id is computed over.
 
+  import Herbrand.Name, only: [key: 1]
+
   alias Herbrand.IR
 
   @typedoc "A constructor: its type's name, its own name, and its fields in order."
@@ -97,8 +99,6 @@ defmodule Herbrand.Values.Schema do
 
     %__MODULE__{types: types, constructors: constructors}
   end
-
-  defp key(name), do: String.downcase(name)
 
   @doc "Whether the program declares a union or a list type."
   @spec any?(t()) :: boolean()
@@ -350,9 +350,9 @@ defmodule Herbrand.Values.Schema do
             1 -> column.name
             n -> "#{column.name}_#{n}"
           end)
-          |> Enum.find(&(not is_map_key(taken, String.downcase(&1))))
+          |> Enum.find(&(not is_map_key(taken, Herbrand.Name.key(&1))))
 
-        {%{column | name: name}, Map.put(taken, String.downcase(name), true)}
+        {%{column | name: name}, Map.put(taken, Herbrand.Name.key(name), true)}
       end)
 
     columns

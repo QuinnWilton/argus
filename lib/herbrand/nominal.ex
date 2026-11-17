@@ -153,7 +153,7 @@ defmodule Herbrand.Nominal do
     declared = Map.new(flat.relations, &{&1.key, true})
 
     for {%IR.Input{relation: relation}, _origin} <- flat.inputs,
-        not is_map_key(declared, String.downcase(relation)) do
+        not is_map_key(declared, Herbrand.Name.key(relation)) do
       raise ArgumentError,
             "the program reads an input `#{relation}` that it does not declare: the " <>
               "inference reads programs the checker accepts (`Herbrand.Check`, `H001`)"
@@ -179,14 +179,15 @@ defmodule Herbrand.Nominal do
 
     %{
       relations: relations,
-      inputs: MapSet.new(flat.inputs, fn {input, _origin} -> String.downcase(input.relation) end),
+      inputs:
+        MapSet.new(flat.inputs, fn {input, _origin} -> Herbrand.Name.key(input.relation) end),
       # A relation written to `stem.ext` is what a program reading the
       # input `stem` reads.
       written:
         for(
           {%IR.Output{relation: relation, params: params}, _origin} <- flat.outputs,
           {"filename", file} <- params,
-          do: {String.downcase(relation), file |> Path.rootname() |> String.downcase()}
+          do: {Herbrand.Name.key(relation), file |> Path.rootname() |> Herbrand.Name.key()}
         ),
       subtypes:
         for(
@@ -324,7 +325,7 @@ defmodule Herbrand.Nominal do
   # another.
   defp skeletons(%{relations: relations, rules: rules, facts: facts}, classes) do
     node = fn relation, index ->
-      key = String.downcase(relation)
+      key = Herbrand.Name.key(relation)
       instance = if String.contains?(key, "."), do: key
       {Map.fetch!(classes, Map.fetch!(relations, key).site), instance, index}
     end
@@ -347,7 +348,7 @@ defmodule Herbrand.Nominal do
       end
 
     stated =
-      for {at, relation, args} <- facts, is_map_key(relations, String.downcase(relation)) do
+      for {at, relation, args} <- facts, is_map_key(relations, Herbrand.Name.key(relation)) do
         %{at: at, head: head.(relation, args), pos: [], neg: [], eqs: []}
       end
 

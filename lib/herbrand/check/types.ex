@@ -220,7 +220,7 @@ defmodule Herbrand.Check.Types do
   @doc "Checks a fact: constants only, one per column, each of its column's type and width."
   @spec check_fact(IR.Fact.t(), env()) :: :ok | {:error, fault()}
   def check_fact(%IR.Fact{relation: relation, args: args}, env) do
-    key = String.downcase(relation)
+    key = Herbrand.Name.key(relation)
     %{name: name, columns: columns} = Map.fetch!(env.relations, key)
 
     with :ok <- plain_constants(args, name) do
@@ -733,7 +733,7 @@ defmodule Herbrand.Check.Types do
 
   # A type as a cast names it, by structure and by name.
   defp named({:named, name}, env) do
-    with :error <- Map.fetch(Map.get(env, :names, %{}), String.downcase(name)),
+    with :error <- Map.fetch(Map.get(env, :names, %{}), Herbrand.Name.key(name)),
          do: {:error, name}
   end
 
@@ -770,7 +770,7 @@ defmodule Herbrand.Check.Types do
   @spec fault(map()) :: no_return()
   defp fault(fault), do: throw({:fault, fault})
 
-  defp columns!(relation, env), do: Map.fetch!(env.relations, String.downcase(relation))
+  defp columns!(relation, env), do: Map.fetch!(env.relations, Herbrand.Name.key(relation))
 
   defp arity!(name, columns, args, path, what) do
     if length(args) != length(columns) do
@@ -1253,7 +1253,7 @@ defmodule Herbrand.Check.Types do
   @spec constructor(map(), IR.Construct.t(), kind() | nil) ::
           {:ok, constructor()} | {:shared, [constructor(), ...]} | :error
   def constructor(env, %IR.Construct{constructor: name, type: said}, held \\ nil) do
-    declared = Map.get(Map.get(env, :constructors, %{}), String.downcase(name), [])
+    declared = Map.get(Map.get(env, :constructors, %{}), Herbrand.Name.key(name), [])
 
     of = fn union ->
       Enum.find(declared, &match?({:union, ^union}, lowered(&1.type)))
@@ -1264,12 +1264,12 @@ defmodule Herbrand.Check.Types do
         :error
 
       is_binary(said) ->
-        with %{} = found <- of.(String.downcase(said)) || :error, do: {:ok, found}
+        with %{} = found <- of.(Herbrand.Name.key(said)) || :error, do: {:ok, found}
 
       match?([_only], declared) ->
         {:ok, hd(declared)}
 
-      found = match?({:union, _}, held) && of.(String.downcase(elem(held, 1))) ->
+      found = match?({:union, _}, held) && of.(Herbrand.Name.key(elem(held, 1))) ->
         {:ok, found}
 
       true ->
@@ -1277,13 +1277,13 @@ defmodule Herbrand.Check.Types do
     end
   end
 
-  defp lowered({:union, name}), do: {:union, String.downcase(name)}
+  defp lowered({:union, name}), do: {:union, Herbrand.Name.key(name)}
 
   # The type a name stands for, as a place holds it.
   defp held({:type, name}, env) do
     case Map.get(env, :names, %{}) do
       %{^name => %{data: data}} -> data
-      names -> with %{data: data} <- Map.get(names, String.downcase(name)), do: data
+      names -> with %{data: data} <- Map.get(names, Herbrand.Name.key(name)), do: data
     end
   end
 

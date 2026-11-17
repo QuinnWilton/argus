@@ -35,6 +35,8 @@ defmodule Herbrand.Check.Demand do
   # relation is none either: the guard is written into the rule, and the
   # inline relation's rules into the guard's place.
 
+  import Herbrand.Name, only: [key: 1]
+
   alias Herbrand.Check.Types
   alias Herbrand.IR
   alias Herbrand.Program
@@ -455,5 +457,4 @@ defmodule Herbrand.Check.Demand do
   defp count(n, what), do: "#{n} #{what}s"
 
   defp last(name), do: name |> String.split(".") |> List.last()
-  defp key(name), do: String.downcase(name)
 end

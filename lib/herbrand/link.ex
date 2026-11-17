@@ -202,6 +202,8 @@ defmodule Herbrand.Link do
   as the relation.
   """
 
+  import Herbrand.Name, only: [key: 1]
+
   alias Herbrand.IR
   alias Herbrand.Link.Error
   alias Herbrand.Link.Linked
@@ -578,9 +580,6 @@ defmodule Herbrand.Link do
 
     MapSet.new(facts ++ heads)
   end
-
-  # Relations are matched without regard to case, as FlowLog matches them.
-  defp key(name), do: String.downcase(name)
 
   # ---------------------------------------------------------------------------
   # Named arguments to positions

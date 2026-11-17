@@ -93,6 +93,8 @@ defmodule Herbrand.Pass.Inline do
 
   @behaviour Herbrand.Pass
 
+  import Herbrand.Name, only: [key: 1]
+
   alias Herbrand.IR
 
   @typedoc """
@@ -205,8 +207,6 @@ defmodule Herbrand.Pass.Inline do
   # Whether a relation is an inline one that nothing reads as a relation.
   defp gone?(name, env), do: match?(%{kept?: false}, env[key(name)])
 
-  defp key(name), do: String.downcase(name)
-
   # ---------------------------------------------------------------------------
   # The inline relations
   # ---------------------------------------------------------------------------
@@ -257,44 +257,44 @@ defmodule Herbrand.Pass.Inline do
   # inline relation nothing reaches is gone with its rules, and what
   # they would have read is read by nothing.
   defp tested(statements, inline, tests) do
-    rules = for %IR.Rule{heads: heads, body: body} <- statements, do: {heads, body}
+    # Each rule once, with its heads' keys, whether they are all inline
+    # relations, and the inline relations it reads at all.
+    rules =
+      for %IR.Rule{heads: heads, body: body} <- statements do
+        keys = Enum.map(heads, &key(&1.relation))
 
-    reads = fn {heads, body} ->
-      for {_how, name} <- IR.body_references(body) ++ IR.head_references(heads),
-          is_map_key(inline, key(name)),
-          do: key(name)
-    end
+        reads =
+          for {_how, name} <- IR.body_references(body) ++ IR.head_references(heads),
+              is_map_key(inline, key(name)),
+              do: key(name)
 
-    of_inline? = fn {heads, _body} ->
-      Enum.all?(heads, &is_map_key(inline, key(&1.relation)))
-    end
+        %{
+          heads: heads,
+          body: body,
+          keys: keys,
+          own?: Enum.all?(keys, &is_map_key(inline, &1)),
+          reads: reads
+        }
+      end
 
-    {own, others} = Enum.split_with(rules, of_inline?)
-    reached = reached(Enum.flat_map(others, reads), own, reads, %{})
+    # What an inline relation's rules read, by the relation.
+    read_by =
+      for %{own?: true, keys: keys, reads: reads} <- rules, key <- keys, reduce: %{} do
+        acc -> Map.update(acc, key, reads, &(reads ++ &1))
+      end
 
-    for {heads, body} = rule <- rules,
-        not of_inline?.(rule) or Enum.any?(heads, &is_map_key(reached, key(&1.relation))),
+    reached =
+      Herbrand.Graph.reachable(
+        for(%{own?: false, reads: reads} <- rules, read <- reads, do: read),
+        read_by
+      )
+
+    for %{heads: heads, body: body, keys: keys, own?: own?} <- rules,
+        not own? or Enum.any?(keys, &is_map_key(reached, &1)),
         name <- as_relation(body, tests) ++ aggregated(heads),
         is_map_key(inline, key(name)),
         into: %{},
         do: {key(name), true}
-  end
-
-  # The inline relations among `frontier` and what their rules read, at
-  # any depth.
-  defp reached([], _own, _reads, seen), do: seen
-
-  defp reached([name | rest], own, reads, seen) when is_map_key(seen, name),
-    do: reached(rest, own, reads, seen)
-
-  defp reached([name | rest], own, reads, seen) do
-    read =
-      for {heads, _body} = rule <- own,
-          Enum.any?(heads, &(key(&1.relation) == name)),
-          more <- reads.(rule),
-          do: more
-
-    reached(read ++ rest, own, reads, Map.put(seen, name, true))
   end
 
   # The relations a body reads other than by a positive atom, less the

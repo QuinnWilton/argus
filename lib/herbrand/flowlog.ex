@@ -222,7 +222,7 @@ defmodule Herbrand.FlowLog do
   defp declared(program) do
     %{relations: relations, inputs: inputs, outputs: outputs} = Program.instantiate(program)
     names = Map.new(relations, &{&1.key, &1.name})
-    named = &Map.get(names, String.downcase(&1), &1)
+    named = &Map.get(names, Herbrand.Name.key(&1), &1)
 
     %{
       inputs:
@@ -262,9 +262,9 @@ defmodule Herbrand.FlowLog do
           {:ok, files()} | {:bound, String.t()} | {:collision, String.t()}
   def inputs(%Prepared{manifest: manifest, boundary: boundary} = prepared, rows)
       when is_map(rows) do
-    declared = Map.new(prepared.inputs, &{String.downcase(&1), true})
+    declared = Map.new(prepared.inputs, &{Herbrand.Name.key(&1), true})
 
-    for {name, _rows} <- rows, not is_map_key(declared, String.downcase(name)) do
+    for {name, _rows} <- rows, not is_map_key(declared, Herbrand.Name.key(name)) do
       inputs =
         case prepared.inputs do
           [] -> "it has none"
@@ -289,7 +289,7 @@ defmodule Herbrand.FlowLog do
   # as written (`walk.edge`) and the name with no dot that it has where
   # the components were instantiated for FlowLog (`walk__edge`,
   # `Herbrand.Pass.flat_name/1`) are one key.
-  defp lowered_key(name), do: name |> Pass.flat_name() |> String.downcase()
+  defp lowered_key(name), do: name |> Pass.flat_name() |> Herbrand.Name.key()
 
   defp given(rows, nil), do: {:ok, rows}
   defp given(rows, %Values.Boundary{} = boundary), do: Values.encode(rows, boundary)
@@ -376,7 +376,7 @@ defmodule Herbrand.FlowLog do
   defp collisions(%Prepared{boundary: %Values.Boundary{collision: collision}} = prepared)
        when collision != nil do
     Enum.find_value(prepared.manifest.outputs, fn %{name: name, file: file} ->
-      if String.downcase(name) == String.downcase(collision), do: file
+      if Herbrand.Name.key(name) == Herbrand.Name.key(collision), do: file
     end)
   end
 

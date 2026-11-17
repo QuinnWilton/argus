@@ -56,6 +56,8 @@ defmodule Herbrand.Pass.Demand do
 
   @behaviour Herbrand.Pass
 
+  import Herbrand.Name, only: [key: 1]
+
   alias Herbrand.Check.Normal
   alias Herbrand.IR
 
@@ -297,6 +299,4 @@ defmodule Herbrand.Pass.Demand do
         []
     end
   end
-
-  defp key(name), do: String.downcase(name)
 end

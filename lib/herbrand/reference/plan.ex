@@ -34,6 +34,8 @@ defmodule Herbrand.Reference.Plan do
   # stratum, with that atom first, reading only the rows the last round
   # added.
 
+  import Herbrand.Name, only: [key: 1]
+
   alias Herbrand.Check.Normal
   alias Herbrand.Graph
   alias Herbrand.IR
@@ -297,7 +299,7 @@ defmodule Herbrand.Reference.Plan do
             {false, type} -> type
           end
 
-        {String.downcase(name), type}
+        {Herbrand.Name.key(name), type}
       end
 
     for %IR.TypeDecl{name: name} = decl <- statements,
@@ -326,7 +328,7 @@ defmodule Herbrand.Reference.Plan do
     do: {:tuple, for({_name, type} <- fields, do: resolve(type, declared, seen))}
 
   defp resolve({:named, name}, declared, seen) do
-    key = String.downcase(name)
+    key = Herbrand.Name.key(name)
 
     cond do
       key in seen ->
@@ -349,7 +351,7 @@ defmodule Herbrand.Reference.Plan do
 
   # A type as a column or a cast names it, resolved.
   defp named({:named, name}, types) do
-    case Map.fetch(types, String.downcase(name)) do
+    case Map.fetch(types, Herbrand.Name.key(name)) do
       {:ok, type} -> type
       :error -> raise Error, kind: :unknown_type, message: "no type is named `#{name}`"
     end
@@ -405,8 +407,6 @@ defmodule Herbrand.Reference.Plan do
 
     Map.new(relations, &{&1.key, &1})
   end
-
-  defp key(name), do: String.downcase(name)
 
   defp bound!(name, relations) do
     key = key(name)

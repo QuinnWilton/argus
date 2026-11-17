@@ -224,7 +224,7 @@ defmodule Herbrand.Lint do
   def copies(%Linked{program: program}), do: copies(program)
 
   def copies(%IR.Program{statements: statements}) do
-    key = &String.downcase/1
+    key = &Herbrand.Name.key/1
     inner = for %IR.Component{body: body} <- statements, member <- body, do: member
     rules = for %IR.Rule{} = rule <- statements, do: rule
     inner_rules = for %IR.Rule{} = rule <- inner, do: rule
@@ -299,14 +299,14 @@ defmodule Herbrand.Lint do
     constant? = &(is_struct(&1, IR.Str) or is_struct(&1, IR.Int))
 
     copies? =
-      is_list(head.args) and String.downcase(from) != name and
+      is_list(head.args) and Herbrand.Name.key(from) != name and
         Enum.all?(args, &(is_struct(&1, IR.Var) or is_struct(&1, IR.Wildcard) or constant?.(&1))) and
         Enum.all?(head.args, fn
           %IR.Var{name: var} -> MapSet.member?(bound, var)
           other -> constant?.(other)
         end)
 
-    if copies?, do: String.downcase(from), else: :no
+    if copies?, do: Herbrand.Name.key(from), else: :no
   end
 
   defp copied(_rule, _name), do: :no

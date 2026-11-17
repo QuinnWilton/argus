@@ -150,7 +150,7 @@ defmodule Herbrand.Pass.Instantiate do
     else
       # A member may be given a member that is given a relation in turn.
       target = fn name -> follow(name, given) end
-      gone? = fn name -> is_map_key(given, String.downcase(name)) end
+      gone? = fn name -> is_map_key(given, Herbrand.Name.key(name)) end
 
       rules =
         for {%IR.Rule{heads: heads} = rule, origin} <- flat.rules,
@@ -167,7 +167,7 @@ defmodule Herbrand.Pass.Instantiate do
   end
 
   defp follow(name, given) do
-    case given[String.downcase(name)] do
+    case given[Herbrand.Name.key(name)] do
       nil -> name
       next -> follow(next, given)
     end
@@ -181,21 +181,21 @@ defmodule Herbrand.Pass.Instantiate do
     heads =
       for {%IR.Rule{heads: heads}, _origin} <- flat.rules,
           %IR.Atom{relation: relation} <- heads,
-          do: String.downcase(relation)
+          do: Herbrand.Name.key(relation)
 
     stated =
       for {%{relation: relation}, _origin} <-
             flat.facts ++ flat.inputs ++ flat.outputs ++ flat.limits,
-          do: String.downcase(relation)
+          do: Herbrand.Name.key(relation)
 
     derived = Enum.frequencies(heads)
     stated = Map.from_keys(stated, true)
 
     given =
       for %{bound: bound, to: to} <- flat.bindings,
-          key = String.downcase(bound),
+          key = Herbrand.Name.key(bound),
           plain[key] == true,
-          plain[String.downcase(to)] == true,
+          plain[Herbrand.Name.key(to)] == true,
           derived[key] == 1,
           not is_map_key(stated, key),
           into: %{},
@@ -208,7 +208,7 @@ defmodule Herbrand.Pass.Instantiate do
 
   defp ring?(key, given, seen) do
     case given do
-      %{^key => to} -> key in seen or ring?(String.downcase(to), given, [key | seen])
+      %{^key => to} -> key in seen or ring?(Herbrand.Name.key(to), given, [key | seen])
       _ -> false
     end
   end
@@ -363,7 +363,7 @@ defmodule Herbrand.Pass.Instantiate do
           {relations, :duplicate_relation, "relation"},
           {types, :duplicate_type, "type"}
         ],
-        {_key, [name, _other | _]} <- Enum.group_by(names, &String.downcase/1) do
+        {_key, [name, _other | _]} <- Enum.group_by(names, &Herbrand.Name.key/1) do
       raise Program.Error,
         kind: kind,
         name: name,
