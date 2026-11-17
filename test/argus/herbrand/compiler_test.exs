@@ -25,10 +25,8 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
   defmodule HerbrandFixture.Edges do
     use Herbrand.Rules
 
-    relation edge(from: symbol, to: symbol), mode: :mutable
-    input edge
-    relation weight(from: symbol, rows: number), mode: :mutable
-    input weight
+    input edge(from: symbol, to: symbol)
+    input weight(from: symbol, rows: number)
   end
   """
 
@@ -279,8 +277,7 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
       defmodule HerbrandFixture.Echo do
         use Herbrand.Rules
 
-        relation said(word: symbol), mode: :mutable
-        input said
+        input said(word: symbol)
         relation heard(word: symbol)
         output heard
         rule heard(w), do: said(w)
@@ -352,9 +349,9 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
     library =
       String.replace(
         rename.(@edges),
-        "  input weight\n",
+        "  input weight(from: symbol, rows: number)\n",
         """
-          input weight
+          input weight(from: symbol, rows: number)
           relation heavy(from: symbol)
           rule heavy(f), do: weight(f, _)
           relation light(from: symbol)

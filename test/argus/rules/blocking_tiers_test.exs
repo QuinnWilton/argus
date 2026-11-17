@@ -21,20 +21,16 @@ defmodule Argus.Rules.BlockingTiersTest do
 
     # The ring's two modules are columns of the input: a module's name
     # is sealed, and a rule here that wrote one out would be making it.
-    relation given_edge(
-               a: module_name,
-               b: module_name,
-               from_mod: module_name,
-               to_mod: module_name,
-               witness: func_id
-             ),
-             mode: :mutable
+    input given_edge(
+            a: module_name,
+            b: module_name,
+            from_mod: module_name,
+            to_mod: module_name,
+            witness: func_id
+          )
 
-    input given_edge
-    relation given_tag(witness: func_id, to_mod: module_name), mode: :mutable
-    input given_tag
-    relation given_site(witness: func_id, to_mod: module_name, site: instr_id), mode: :mutable
-    input given_site
+    input given_tag(witness: func_id, to_mod: module_name)
+    input given_site(witness: func_id, to_mod: module_name, site: instr_id)
 
     rule ring_edge(a: a, b: b, from_mod: from, to_mod: to, witness: w) do
       given_edge(a: a, b: b, from_mod: from, to_mod: to, witness: w)

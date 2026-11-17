@@ -21,19 +21,12 @@ defmodule Argus.Rules.UnsafeInputTiersTest do
 
     include Argus.Rules.Analyses.UnsafeInput
 
-    relation given_sink(id: instr_id, func: func_id, sink: symbol), mode: :mutable
-    input given_sink
+    input given_sink(id: instr_id, func: func_id, sink: symbol)
 
-    relation given_value(func: func_id, sink: symbol, source: symbol, permille: number),
-      mode: :mutable
-
-    input given_value
-    relation given_caller(id: instr_id), mode: :mutable
-    input given_caller
-    relation given_reach(id: instr_id, func: func_id, evidence: symbol), mode: :mutable
-    input given_reach
-    relation given_reads(func: func_id, source: symbol, permille: number), mode: :mutable
-    input given_reads
+    input given_value(func: func_id, sink: symbol, source: symbol, permille: number)
+    input given_caller(id: instr_id)
+    input given_reach(id: instr_id, func: func_id, evidence: symbol)
+    input given_reads(func: func_id, source: symbol, permille: number)
 
     rule exposed_sink(id: id, func: f, api: "Api.call/1", sink: s, safety: "unsafe") do
       given_sink(id, f, s)

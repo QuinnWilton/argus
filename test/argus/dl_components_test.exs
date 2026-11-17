@@ -23,12 +23,9 @@ defmodule Argus.DlComponentsTest do
 
     include Argus.Rules.Types
 
-    relation call_edge(caller: func_id, callee: func_id), mode: :mutable
-    input call_edge
-    relation runs_elsewhere(func: func_id, callee: func_id), mode: :mutable
-    input runs_elsewhere
-    relation function_def(func: func_id, mod: symbol), mode: :mutable
-    input function_def
+    input call_edge(caller: func_id, callee: func_id)
+    input runs_elsewhere(func: func_id, callee: func_id)
+    input function_def(func: func_id, mod: symbol)
 
     include Argus.Rules.Clientlib.Reach
 

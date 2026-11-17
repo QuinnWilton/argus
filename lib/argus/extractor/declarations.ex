@@ -15,8 +15,7 @@ defmodule Argus.Extractor.Declarations do
         include Argus.Rules.Types
 
         type callee :: known(func: func_id) | unknown()
-        relation calls_to(site: instr_id, callee: callee), mode: :mutable
-        input calls_to
+        input calls_to(site: instr_id, callee: callee)
       end
 
       defmodule MyApp.Extractor do
@@ -93,8 +92,7 @@ defmodule Argus.Extractor.Declarations do
           _undeclared ->
             raise ArgumentError,
                   "#{inspect(rules)} declares no input relation `#{name}`: an extractor's " <>
-                    "relation is declared there (`relation #{name}(...), mode: :mutable` and " <>
-                    "`input #{name}`)"
+                    "relation is declared there (`input #{name}(...)`)"
         end
       end
 

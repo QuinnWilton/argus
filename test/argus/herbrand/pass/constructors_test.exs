@@ -4,8 +4,7 @@ defmodule Herbrand.Pass.ConstructorsTest.Chain do
 
   type path :: here() | via(step: symbol, rest: path)
 
-  relation edge(x: symbol, y: symbol), mode: :mutable
-  input edge
+  input edge(x: symbol, y: symbol)
   relation walk(to: symbol, path: path)
   relation long(to: symbol)
 
@@ -29,10 +28,8 @@ defmodule Herbrand.Pass.ConstructorsTest.Pairs do
   type names :: list(symbol)
   type shape :: circle(r: number) | square(side: number)
 
-  relation n(x: number), mode: :mutable
-  input n
-  relation s(x: symbol), mode: :mutable
-  input s
+  input n(x: number)
+  input s(x: symbol)
   relation made(x: number, shape: shape)
   relation one(x: symbol, names: names)
   relation dead(x: number, shape: shape)
@@ -52,8 +49,7 @@ defmodule Herbrand.Pass.ConstructorsTest.Steps do
 
   type grade :: mark(of: symbol, by: symbol)
 
-  relation edge(x: symbol, y: symbol), mode: :mutable
-  input edge
+  input edge(x: symbol, y: symbol)
   relation first(x: symbol, grade: grade)
   relation second(x: symbol, grade: grade)
   relation third(x: symbol, grade: grade)
@@ -94,10 +90,8 @@ defmodule Herbrand.Pass.ConstructorsTest.Reach do
 
   type source :: param(pos: symbol) | result(call: symbol) | pair(call: symbol, pos: symbol)
 
-  relation call(site: symbol, from: symbol, to: symbol), mode: :mutable
-  input call
-  relation entry(func: symbol), mode: :mutable
-  input entry
+  input call(site: symbol, from: symbol, to: symbol)
+  input entry(func: symbol)
   relation reaches(func: symbol, source: source)
 
   rule reaches(f, {:param, f}), do: entry(f)
@@ -148,10 +142,8 @@ defmodule Herbrand.Pass.ConstructorsTest.Carried do
 
   type source :: result(call: symbol)
 
-  relation call(site: symbol, from: symbol, to: symbol), mode: :mutable
-  input call
-  relation entry(func: symbol), mode: :mutable
-  input entry
+  input call(site: symbol, from: symbol, to: symbol)
+  input entry(func: symbol)
   relation reaches(func: symbol, source: source)
 
   rule reaches(f, {:result, c}) do
@@ -177,12 +169,9 @@ defmodule Herbrand.Pass.ConstructorsTest.Either do
 
   type mark :: seen(x: symbol) | unseen()
 
-  relation n(x: symbol), mode: :mutable
-  input n
-  relation tagged(x: symbol, tag: symbol), mode: :mutable
-  input tagged
-  relation plain(x: symbol), mode: :mutable
-  input plain
+  input n(x: symbol)
+  input tagged(x: symbol, tag: symbol)
+  input plain(x: symbol)
   relation kept(x: symbol, mark: mark)
 
   # One alternative reads the tag, the other does not.
@@ -201,8 +190,7 @@ defmodule Herbrand.Pass.ConstructorsTest.Never do
 
   type shape :: circle(r: number) | dot()
 
-  relation n(x: number), mode: :mutable
-  input n
+  input n(x: number)
   relation same(x: number)
   relation other(x: number)
   relation apart(x: number)
@@ -247,8 +235,7 @@ defmodule Herbrand.Pass.ConstructorsTest.Short do
 
   type names :: list(symbol, max: 3)
 
-  relation edge(x: symbol, y: symbol), mode: :mutable
-  input edge
+  input edge(x: symbol, y: symbol)
   relation path(at: symbol, seen: names)
   relation hit(at: symbol)
   output hit

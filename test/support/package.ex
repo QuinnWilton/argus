@@ -8,8 +8,7 @@ defmodule Argus.Test.Package.Rules do
 
   include Argus.Rules.Clientlib.Imports
 
-  relation at_least(arity: number), mode: :mutable
-  input at_least
+  input at_least(arity: number)
 
   relation shape(func: func_id, kind: symbol, arity: number)
   output shape

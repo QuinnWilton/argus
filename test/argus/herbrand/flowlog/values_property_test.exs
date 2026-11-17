@@ -124,10 +124,8 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
     type rec :: record(c0: number, c1: names)
     type recs :: list(rec)
 
-    relation in_l(c0: symbol, c1: names, c2: recs), mode: :mutable
-    input in_l
-    relation in_s(c0: symbol), mode: :mutable
-    input in_s
+    input in_l(c0: symbol, c1: names, c2: recs)
+    input in_s(c0: symbol)
 
     relation r(c0: symbol)
     output r

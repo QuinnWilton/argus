@@ -98,10 +98,8 @@ defmodule Argus.Test.Values do
 
     include Argus.Test.Values.Types
 
-    relation value_call(caller: func_id, target: target), mode: :mutable
-    input value_call
-    relation value_idle(func: func_id, target: target), mode: :mutable
-    input value_idle
+    input value_call(caller: func_id, target: target)
+    input value_idle(func: func_id, target: target)
   end
 
   defmodule Direct do
@@ -154,10 +152,8 @@ defmodule Argus.Test.Values do
 
     include Argus.Test.Values.Types
 
-    relation called(caller: func_id, site: instr_id, callee: callee), mode: :mutable
-    input called
-    relation reach(caller: func_id, hop: hop), mode: :mutable
-    input reach
+    input called(caller: func_id, site: instr_id, callee: callee)
+    input reach(caller: func_id, hop: hop)
   end
 
   defmodule StageB do
@@ -192,10 +188,8 @@ defmodule Argus.Test.Values do
 
     include Argus.Test.Values.Types
 
-    relation erlang_reach(caller: func_id, name: symbol, hop: hop), mode: :mutable
-    input erlang_reach
-    relation idle_target(func: func_id, target: target), mode: :mutable
-    input idle_target
+    input erlang_reach(caller: func_id, name: symbol, hop: hop)
+    input idle_target(func: func_id, target: target)
   end
 
   defmodule Reader do
@@ -274,8 +268,7 @@ defmodule Argus.Test.Values do
 
     include Argus.Test.Values.Types
 
-    relation kept(caller: func_id, hop: hop), mode: :mutable
-    input kept
+    input kept(caller: func_id, hop: hop)
   end
 
   defmodule PassedReader do
@@ -308,8 +301,7 @@ defmodule Argus.Test.Values do
 
     type target :: aimed(site: instr_id, callee: callee) | idle()
 
-    relation value_call(caller: func_id, target: target), mode: :mutable
-    input value_call
+    input value_call(caller: func_id, target: target)
     relation same_target(caller: func_id, other: func_id)
     output same_target
 
@@ -331,8 +323,7 @@ defmodule Argus.Test.Values do
 
     type target :: aimed(site: instr_id, callee: callee) | idle()
 
-    relation value_call(caller: func_id, target: target), mode: :mutable
-    input value_call
+    input value_call(caller: func_id, target: target)
     relation same_target(caller: func_id, other: func_id)
     output same_target
 
@@ -354,8 +345,7 @@ defmodule Argus.Test.Values do
     type hop :: direct(callee: callee) | from(func: func_id, callee: callee),
       limit: 1
 
-    relation reach(caller: func_id, hop: hop), mode: :mutable
-    input reach
+    input reach(caller: func_id, hop: hop)
     relation same_hop(caller: func_id, other: func_id)
     output same_hop
 
@@ -377,8 +367,7 @@ defmodule Argus.Test.Values do
     type hop :: direct(callee: callee) | from(func: func_id, callee: callee),
       limit: 1_000_000
 
-    relation reach(caller: func_id, hop: hop), mode: :mutable
-    input reach
+    input reach(caller: func_id, hop: hop)
     relation same_hop(caller: func_id, other: func_id)
     output same_hop
 
@@ -431,10 +420,8 @@ defmodule Argus.Test.Values do
 
     include Argus.Test.Values.Mint
 
-    relation minted_a(coin: mint), mode: :mutable
-    input minted_a
-    relation minted_b(coin: mint), mode: :mutable
-    input minted_b
+    input minted_a(coin: mint)
+    input minted_b(coin: mint)
 
     relation shared(found: symbol)
     output shared
@@ -471,31 +458,25 @@ defmodule Argus.Test.Values do
 
     include Argus.Rules.Types
 
-    relation value_call(
-               caller: symbol,
-               kind: symbol,
-               site: symbol,
-               callee: symbol,
-               mod: symbol,
-               name: symbol,
-               arity: symbol
-             ),
-             mode: :mutable
+    input value_call(
+            caller: symbol,
+            kind: symbol,
+            site: symbol,
+            callee: symbol,
+            mod: symbol,
+            name: symbol,
+            arity: symbol
+          )
 
-    input value_call
-
-    relation value_idle(
-               func: symbol,
-               kind: symbol,
-               site: symbol,
-               callee: symbol,
-               mod: symbol,
-               name: symbol,
-               arity: symbol
-             ),
-             mode: :mutable
-
-    input value_idle
+    input value_idle(
+            func: symbol,
+            kind: symbol,
+            site: symbol,
+            callee: symbol,
+            mod: symbol,
+            name: symbol,
+            arity: symbol
+          )
 
     relation callee_of(caller: symbol, callee: symbol, mod: symbol, name: symbol, arity: symbol)
     output callee_of

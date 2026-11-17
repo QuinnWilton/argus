@@ -14,37 +14,31 @@ defmodule Argus.Relations.Cfg do
   include Argus.Rules.Types
 
   @doc "A basic block of `func`, from its first instruction `id` to its `last`."
-  relation block(id: instr_id, func: func_id, last: instr_id), mode: :mutable
-  input block
+  input block(id: instr_id, func: func_id, last: instr_id)
 
   @doc "The block an instruction is in."
-  relation block_of(id: instr_id, block: instr_id), mode: :mutable
-  input block_of
+  input block_of(id: instr_id, block: instr_id)
 
   @doc """
   Control passes from the end of one block to the start of another.
   `kind` is how: `fallthrough`, `jump`, `branch_pass`, `branch_fail`,
   `select_arm`, `select_fail` or `exception`.
   """
-  relation block_edge(from: instr_id, to: instr_id, kind: symbol), mode: :mutable
-  input block_edge
+  input block_edge(from: instr_id, to: instr_id, kind: symbol)
 
   @doc """
   A block's immediate dominator. The entry block has none, and neither
   has a block the entry does not reach.
   """
-  relation idom(block: instr_id, dominator: instr_id), mode: :mutable
-  input idom
+  input idom(block: instr_id, dominator: instr_id)
 
   @doc """
   A block's immediate post-dominator, when it is a block: one whose
   every path out of the function passes straight to the exit has none,
   and neither has a block no path leaves the function from.
   """
-  relation ipdom(block: instr_id, postdominator: instr_id), mode: :mutable
-  input ipdom
+  input ipdom(block: instr_id, postdominator: instr_id)
 
   @doc "An edge whose target dominates its source: the way back to a loop's header."
-  relation back_edge(from: instr_id, to: instr_id), mode: :mutable
-  input back_edge
+  input back_edge(from: instr_id, to: instr_id)
 end

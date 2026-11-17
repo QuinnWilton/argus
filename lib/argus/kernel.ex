@@ -33,7 +33,7 @@ defmodule Argus.Kernel do
 
   @doc """
   The rule module that declares this kernel's output relations: inputs
-  (`mode: :mutable`), each with its `@doc`. Nothing else declares them,
+  (`input name(...)`), each with its `@doc`. Nothing else declares them,
   and no rule derives them.
   """
   @callback relations() :: module()

@@ -20,15 +20,9 @@ defmodule Argus.Rules.HubReplyTest do
 
     include Argus.Rules.PointsToSelective
 
-    relation given_call(id: instr_id, func: func_id, process: object, mod: module_name),
-      mode: :mutable
+    input given_call(id: instr_id, func: func_id, process: object, mod: module_name)
 
-    input given_call
-
-    relation given_return(func: func_id, tag: symbol, field: symbol, object: object),
-      mode: :mutable
-
-    input given_return
+    input given_return(func: func_id, tag: symbol, field: symbol, object: object)
 
     rule field_insensitive_call_site_target(id: id, func: f, api_kind: "call", process: p) do
       given_call(id: id, func: f, process: p)

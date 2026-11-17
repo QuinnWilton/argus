@@ -174,8 +174,7 @@ defmodule Argus.Analysis do
       only what moved. Each declares its relations
       (`c:Argus.Extractor.declarations/0`), which
       `Argus.Extractor.Declarations.from_rules/2` reads off the rule
-      module, so they are written once, as `relation ..., mode: :mutable`
-      and `input`. `Argus.Analysis.extract_facts/3` takes the option
+      module, so they are written once, as `input name(...)`. `Argus.Analysis.extract_facts/3` takes the option
       too, and writes those relations' files beside the schema's.
     * `:inputs` — rows for input relations that are the program's own
       and that nothing extracts: a list of rows by relation, each row a

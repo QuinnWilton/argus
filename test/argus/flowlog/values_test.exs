@@ -26,8 +26,7 @@ defmodule Argus.FlowLog.ValuesTest do
            | named(names: names, of: shape, closed: bool)
            | nothing()
 
-    relation held(key: symbol, shape: shape, count: number), mode: :mutable
-    input held
+    input held(key: symbol, shape: shape, count: number)
     relation kept(key: symbol, shape: shape, count: number)
     output kept
     relation tags(key: symbol, names: names)
@@ -319,8 +318,7 @@ defmodule Argus.FlowLog.ValuesTest do
     type runs :: fast() | slow(by: number)
     type func_id :: lambda(name: symbol)
 
-    relation held(object: object, module: module, runs: runs, func: func_id), mode: :mutable
-    input held
+    input held(object: object, module: module, runs: runs, func: func_id)
     relation kept(object: object, module: module, runs: runs, func: func_id)
     output kept
 
@@ -356,8 +354,7 @@ defmodule Argus.FlowLog.ValuesTest do
 
       include Argus.FlowLog.ValuesTest.OtherTypes
 
-      relation reach(caller: func_id, hop: hop), mode: :mutable
-      input reach
+      input reach(caller: func_id, hop: hop)
       relation names(caller: func_id, name: symbol)
       output names
 

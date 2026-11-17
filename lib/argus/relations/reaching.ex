@@ -14,10 +14,8 @@ defmodule Argus.Relations.Reaching do
   The write of `def` may be what `use` reads from the register `kind`
   `n` (`x` 0, `y` 3, `fr` 1).
   """
-  relation reaches(use: instr_id, kind: symbol, n: number, def: instr_id), mode: :mutable
-  input reaches
+  input reaches(use: instr_id, kind: symbol, n: number, def: instr_id)
 
   @doc "Parameter `param`, as the caller passed it, may be what `use` reads from `x` register `n`."
-  relation reaches_param(use: instr_id, n: number, param: number), mode: :mutable
-  input reaches_param
+  input reaches_param(use: instr_id, n: number, param: number)
 end

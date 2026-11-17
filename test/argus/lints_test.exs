@@ -118,11 +118,9 @@ defmodule Argus.LintsTest do
   defmodule ByHand do
     use Herbrand.Rules
 
-    relation function_def(func: symbol, mod: symbol), mode: :mutable
-    input function_def
+    input function_def(func: symbol, mod: symbol)
 
-    relation mine(func: symbol), mode: :mutable
-    input mine
+    input mine(func: symbol)
 
     relation out(func: symbol)
     rule out(f), do: function_def(func: f) and mine(f)
@@ -206,7 +204,7 @@ defmodule Argus.LintsTest do
                "`function_def` is a relation of Argus.Schema, declared here by hand"
 
       assert line_text(found) ==
-               "relation function_def(func: symbol, mod: symbol), mode: :mutable"
+               "input function_def(func: symbol, mod: symbol)"
 
       assert found.help =~ "Argus.Rules.Base"
     end
@@ -221,8 +219,7 @@ defmodule Argus.LintsTest do
   defmodule Shared do
     use Herbrand.Rules
 
-    relation raw(from: symbol, to: symbol), mode: :mutable
-    input raw
+    input raw(from: symbol, to: symbol)
 
     relation link(from: symbol, to: symbol), shared: true
     relation ends(node: symbol), shared: true
@@ -293,8 +290,7 @@ defmodule Argus.LintsTest do
 
     include Argus.LintsTest.Shared
 
-    relation far(node: symbol), mode: :mutable
-    input far
+    input far(node: symbol)
 
     rule link(f, t), do: raw(f, t) and far(f)
     rule ends(t), do: link(_, t)

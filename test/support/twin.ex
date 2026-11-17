@@ -106,24 +106,14 @@ defmodule Argus.Test.Twin.Edb do
   @moduledoc "The rows `Argus.Test.Twin.rows/1` writes."
   use Herbrand.Rules
 
-  relation p_function(func: symbol, mod: symbol, name: symbol, arity: number, exported: number),
-    mode: :mutable
-
-  input p_function
-  relation p_entry(func: symbol, label: number), mode: :mutable
-  input p_entry
-  relation p_instr(id: symbol, func: symbol, idx: number, op: symbol), mode: :mutable
-  input p_instr
-  relation p_reg(id: symbol, pos: number, sub: number, kind: symbol, n: number), mode: :mutable
-  input p_reg
-  relation p_label(id: symbol, pos: number, sub: number, label: number), mode: :mutable
-  input p_label
-  relation p_u(id: symbol, pos: number, sub: number, n: number), mode: :mutable
-  input p_u
-  relation p_bare(id: symbol, pos: number, sub: number, name: symbol), mode: :mutable
-  input p_bare
-  relation p_follows(id: symbol, next: symbol), mode: :mutable
-  input p_follows
+  input p_function(func: symbol, mod: symbol, name: symbol, arity: number, exported: number)
+  input p_entry(func: symbol, label: number)
+  input p_instr(id: symbol, func: symbol, idx: number, op: symbol)
+  input p_reg(id: symbol, pos: number, sub: number, kind: symbol, n: number)
+  input p_label(id: symbol, pos: number, sub: number, label: number)
+  input p_u(id: symbol, pos: number, sub: number, n: number)
+  input p_bare(id: symbol, pos: number, sub: number, name: symbol)
+  input p_follows(id: symbol, next: symbol)
 end
 
 defmodule Argus.Test.Twin.Flow do

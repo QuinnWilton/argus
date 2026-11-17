@@ -27,10 +27,8 @@ defmodule Argus.ValuesBytesTest do
 
     include Argus.Test.Values.Types
 
-    relation named(name: symbol), mode: :mutable
-    input named
-    relation handed(callee: callee), mode: :mutable
-    input handed
+    input named(name: symbol)
+    input handed(callee: callee)
 
     relation built(callee: callee)
     relation both(callee: callee)

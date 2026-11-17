@@ -116,8 +116,7 @@ defmodule Argus.Graph.ValuesTest do
     @moduledoc "A program that declares no union: it includes none of argus's layers."
     use Herbrand.Rules
 
-    relation edge(from: symbol, to: symbol)
-    input edge
+    input edge(from: symbol, to: symbol)
     relation reached(from: symbol, to: symbol)
     output reached
 

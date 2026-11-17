@@ -3,8 +3,7 @@ defmodule Argus.Graph.UnknownInputTest.Unknown do
   use Herbrand.Rules
 
   include Argus.Rules.Clientlib.Imports
-  relation call_edg(caller: func_id, callee: func_id), mode: :mutable
-  input call_edg
+  input call_edg(caller: func_id, callee: func_id)
 
   relation out(caller: func_id)
   output out

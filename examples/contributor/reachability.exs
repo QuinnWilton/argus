@@ -18,12 +18,9 @@ defmodule Argus.Examples.Reachability do
   # An input is `mutable`: the engine keeps its results as the facts change.
   # The fields are named as argus names them, because the components
   # read them by name (`awaits_task(func: f, runs: g)`).
-  relation call_edge(caller: symbol, callee: symbol), mode: :mutable
-  input call_edge
-  relation runs_elsewhere(func: symbol, callee: symbol), mode: :mutable
-  input runs_elsewhere
-  relation awaits_task(func: symbol, start: symbol, runs: symbol), mode: :mutable
-  input awaits_task
+  input call_edge(caller: symbol, callee: symbol)
+  input runs_elsewhere(func: symbol, callee: symbol)
+  input awaits_task(func: symbol, start: symbol, runs: symbol)
 
   # The components read the relations above, which this module declares:
   # names resolve over the whole linked program, not module by module.

@@ -8,8 +8,7 @@ defmodule Herbrand.Test.ForeignRules do
 
   use Herbrand.Rules
 
-  relation seen(x: symbol), mode: :mutable
-  input seen
+  input seen(x: symbol)
   relation known(x: symbol)
   relation spare(x: symbol)
 

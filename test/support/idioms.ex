@@ -244,12 +244,9 @@ defmodule Argus.Test.Idioms.ByNegation do
 
   use Herbrand.Rules
 
-  relation item(group: symbol, item: symbol), mode: :mutable
-  input item
-  relation first(group: symbol, value: symbol), mode: :mutable
-  input first
-  relation second(group: symbol, value: symbol), mode: :mutable
-  input second
+  input item(group: symbol, item: symbol)
+  input first(group: symbol, value: symbol)
+  input second(group: symbol, value: symbol)
 
   relation chosen(group: symbol, item: symbol, how: symbol, value: symbol)
 
@@ -283,12 +280,9 @@ defmodule Argus.Test.Idioms.ByTiers do
 
   use Herbrand.Rules
 
-  relation item(group: symbol, item: symbol), mode: :mutable
-  input item
-  relation first(group: symbol, value: symbol), mode: :mutable
-  input first
-  relation second(group: symbol, value: symbol), mode: :mutable
-  input second
+  input item(group: symbol, item: symbol)
+  input first(group: symbol, value: symbol)
+  input second(group: symbol, value: symbol)
 
   relation chosen(group: symbol, item: symbol, how: symbol, value: symbol), prefer: [by: [:group]]
 
@@ -316,10 +310,8 @@ defmodule Argus.Test.Idioms.PerWitness do
 
   use Herbrand.Rules
 
-  relation waits(mod: symbol, witness: symbol), mode: :mutable
-  input waits
-  relation site(witness: symbol, site: symbol), mode: :mutable
-  input site
+  input waits(mod: symbol, witness: symbol)
+  input site(witness: symbol, site: symbol)
 
   relation wait_at(mod: symbol, site: symbol)
 

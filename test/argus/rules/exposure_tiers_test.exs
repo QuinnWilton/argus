@@ -18,10 +18,8 @@ defmodule Argus.Rules.ExposureTiersTest do
 
     include Argus.Rules.Analyses.Exposure
 
-    relation given_secret(mod: module_name, field: symbol, permille: number), mode: :mutable
-    input given_secret
-    relation given_redacting(mod: module_name), mode: :mutable
-    input given_redacting
+    input given_secret(mod: module_name, field: symbol, permille: number)
+    input given_redacting(mod: module_name)
 
     rule printed_inferred_secret(mod: m, field: f, kind: "token", permille: p) do
       given_secret(m, f, p)

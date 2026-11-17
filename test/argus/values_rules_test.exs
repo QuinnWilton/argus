@@ -46,7 +46,7 @@ defmodule Argus.ValuesRulesTest do
     assert types =~ "# Where a function calls out, or nowhere."
 
     layer = Rules.print(@layer_text, module: @layer, types: @types, file: "written/layer.ex")
-    assert layer =~ "relation value_call(caller: func_id, target: target), mode: :mutable"
+    assert layer =~ "input value_call(caller: func_id, target: target)"
 
     # Without a union to declare the source is the printer's own.
     assert Rules.print(Argus.Schema.datalog_types(), module: @types, types: @types, file: "t.ex") ==

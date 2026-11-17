@@ -12,8 +12,7 @@ defmodule Argus.FlowLogTest.Paths do
   @moduledoc "A program written as a rule module: the paths over `edge`."
   use Herbrand.Rules
 
-  relation edge(from: symbol, to: symbol), mode: :mutable
-  input edge
+  input edge(from: symbol, to: symbol)
   relation path(from: symbol, to: symbol)
   output path
 
@@ -35,8 +34,7 @@ defmodule Argus.FlowLogTest.Chain do
 
   type chain :: stop() | link(next: chain), limit: 6
 
-  relation seed(site: symbol), mode: :mutable
-  input seed
+  input seed(site: symbol)
   relation grown(site: symbol, chain: chain)
   output grown
 
@@ -55,8 +53,7 @@ defmodule Argus.FlowLogTest.Trails do
   type trail :: start() | via(node: symbol, rest: trail), limit: 3
   type mark :: seen(node: symbol) | twice(mark: mark), limit: 3
 
-  relation edge(from: symbol, to: symbol), mode: :mutable
-  input edge
+  input edge(from: symbol, to: symbol)
   relation walk(node: symbol, trail: trail)
   output walk
   relation marked(mark: mark)

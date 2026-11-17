@@ -16,8 +16,7 @@ defmodule Herbrand do
       defmodule MyApp.Rules.Reach do
         use Herbrand.Rules
 
-        relation edge(from: symbol, to: symbol), mode: :mutable
-        input edge
+        input edge(from: symbol, to: symbol)
 
         @doc "Every node `to` that `from` reaches."
         relation reaches(from: symbol, to: symbol)

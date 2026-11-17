@@ -126,9 +126,9 @@ inputs. Such a relation is declared once, in a module under
 relation call_edge(caller: func_id, callee: func_id), shared: true
 ```
 
-It says neither `mode:` nor `input`. The linker works out what it is in each
+It is declared `relation`, not `input`. The linker works out what it is in each
 program: where a rule or a fact derives it (the stage), it is a derived
-relation; anywhere else it is an input, `mutable`, read from `call_edge.facts`.
+relation; anywhere else it is an input, read from `call_edge.facts`.
 A rule that adds rows to it in a reader says `extends_input: true`, as
 `Argus.Rules.Clientlib.Signals` does for `process_call`.
 
@@ -170,9 +170,10 @@ A module's statements, in the order written:
 - `relation name(field: type, ...)` declares a relation. A type is `symbol`,
   `number`, `int64` or a declared type's name, `func_id`, `instr_id` and
   `label` among them ([Types](#types)). An `@doc` just before it is the
-  relation's. An input also says `mode: :mutable` and is followed by `input
-  name`, so that an engine kept between solves can retract its rows as well as
-  add them; `mix argus.gen.rules` writes the schema's declarations this way.
+  relation's.
+- `input name(field: type, ...)` declares a relation read from outside the
+  program, which no rule derives; `mix argus.gen.rules` writes the schema's
+  declarations this way.
   A relation one program derives and others read says `shared: true` instead
   ([Staged relations](#staged-relations)).
 - `type Name :: record(field: type, ...)` names a tuple type, and `type name

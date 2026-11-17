@@ -49,10 +49,8 @@ defmodule Argus.Analysis.RulesProgramTest.Named do
 
   include Argus.Rules.Clientlib.Imports
 
-  relation of_arity(arity: number), mode: :mutable
-  input of_arity
-  relation skipped(name: symbol), mode: :mutable
-  input skipped
+  input of_arity(arity: number)
+  input skipped(name: symbol)
 
   relation named(name: symbol)
   output named

@@ -38,8 +38,7 @@ defmodule Argus.Analysis.PackageTest.Facts do
   type width :: narrow() | wide(arity: number)
   type spelling :: subtype(symbol)
 
-  relation width_of(func: func_id, width: width, spelled: spelling), mode: :mutable
-  input width_of
+  input width_of(func: func_id, width: width, spelled: spelling)
 end
 
 defmodule Argus.Analysis.PackageTest.Wide do
@@ -53,10 +52,8 @@ defmodule Argus.Analysis.PackageTest.Wide do
   include Argus.Rules.Clientlib.Imports
   include Argus.Analysis.PackageTest.Facts
 
-  relation at_least(arity: number), mode: :mutable
-  input at_least
-  relation skipped(name: symbol), mode: :mutable
-  input skipped
+  input at_least(arity: number)
+  input skipped(name: symbol)
 
   relation wide_function(func: func_id, arity: number)
   output wide_function
