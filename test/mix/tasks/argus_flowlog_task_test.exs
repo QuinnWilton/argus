@@ -42,6 +42,34 @@ defmodule Mix.Tasks.Argus.FlowlogTaskTest do
     refute File.exists?(failure)
   end
 
+  describe "the directory `facts` writes into" do
+    test "is one the command may replace: absent, empty or a previous run's", %{tmp_dir: tmp} do
+      assert Flowlog.replaceable!(Path.join(tmp, "absent")) == :ok
+
+      empty = Path.join(tmp, "empty")
+      File.mkdir_p!(empty)
+      assert Flowlog.replaceable!(empty) == :ok
+
+      earlier = Path.join(tmp, "earlier")
+      File.mkdir_p!(earlier)
+      File.write!(Path.join(earlier, "remote_call.facts"), "")
+      assert Flowlog.replaceable!(earlier) == :ok
+    end
+
+    test "is refused where it holds anything else, and nothing is removed", %{tmp_dir: tmp} do
+      notes = Path.join(tmp, "notes")
+      File.mkdir_p!(notes)
+      File.write!(Path.join(notes, "plan.md"), "kept")
+      File.write!(Path.join(notes, "remote_call.facts"), "")
+
+      assert_raise Mix.Error, ~r/holds files that are not facts \(plan\.md\)/, fn ->
+        Flowlog.replaceable!(notes)
+      end
+
+      assert File.read!(Path.join(notes, "plan.md")) == "kept"
+    end
+  end
+
   describe "a PROGRAM argument" do
     test "names a file, or a program argus ships by its path in the rules' tree",
          %{tmp_dir: tmp} do

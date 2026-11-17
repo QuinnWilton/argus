@@ -294,6 +294,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
 
   defp facts(out, opts) do
     Mix.Task.run("app.config")
+    replaceable!(out)
     beams = facts_beams(opts)
     info("argus: extracting the facts of #{length(beams)} beams")
 
@@ -310,6 +311,35 @@ defmodule Mix.Tasks.Argus.Flowlog do
 
       {:error, reason} ->
         Mix.raise("argus: extracting facts failed: #{inspect(reason)}")
+    end
+  end
+
+  # The directory is replaced whole, so it must be one this command may
+  # remove: absent, empty, or holding fact files and nothing else, as an
+  # earlier run left it. `facts .` or `facts ~/notes` is refused before
+  # anything is extracted.
+  @doc false
+  @spec replaceable!(Path.t()) :: :ok
+  def replaceable!(out) do
+    case File.ls(out) do
+      {:error, :enoent} ->
+        :ok
+
+      {:ok, names} ->
+        case Enum.reject(names, &(Path.extname(&1) == ".facts")) do
+          [] ->
+            :ok
+
+          others ->
+            Mix.raise(
+              "argus: #{out} holds files that are not facts (#{others |> Enum.sort() |> Enum.take(3) |> Enum.join(", ")}#{if length(others) > 3, do: ", …"}) " <>
+                "and would be removed whole; name a directory that is new, empty or a " <>
+                "previous run's"
+            )
+        end
+
+      {:error, reason} ->
+        Mix.raise("argus: #{out} cannot be written to: #{:file.format_error(reason)}")
     end
   end
 
