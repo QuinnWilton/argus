@@ -11,6 +11,7 @@ defmodule Herbrand.InvariantsPropertyTest do
   alias Herbrand.Reference
   alias Herbrand.Test.Answers
   alias Herbrand.Test.Demanded
+  alias Herbrand.Test.GenerateDecided
   alias Herbrand.Test.GenerateSealed
   alias Herbrand.Test.Invariants
   alias Herbrand.Test.Mutate
@@ -159,6 +160,59 @@ defmodule Herbrand.InvariantsPropertyTest do
       assert count.(& &1.recursive?) > 0
       assert count.(&(not &1.recursive?)) > 0
       assert count.(& &1.lattice?) > 0
+    end
+  end
+
+  describe "a preference inside a recursion" do
+    property "is refused, or is solved in rounds as written and answers as its lowering" do
+      table = Invariants.codes()
+
+      check all(
+              generated <- GenerateDecided.program(),
+              max_runs: runs(300),
+              max_shrinking_steps: Property.shrinks()
+            ) do
+        %{program: program, inputs: inputs} = generated
+        shown = Invariants.show(Map.put(generated, :family, :featured))
+
+        # The reference engine reads no rule's shape: it keeps, round by
+        # round, the rows the preference keeps. So a shape the checker
+        # takes for decided and that is not is a solve that does not
+        # settle, or one the lowered program does not answer as.
+        case Invariants.refusal(program, table) do
+          {:refused, codes} ->
+            assert codes == ["H074"], shown.()
+
+          :accepted ->
+            Invariants.runs!(program, inputs, shown)
+            Invariants.passes_agree!(program, inputs, shown)
+        end
+      end
+    end
+
+    test "the generated programs fit and do not, in two tiers and in three" do
+      table = Invariants.codes()
+      made = Enum.take(GenerateDecided.program(), 300)
+
+      {accepted, refused} =
+        Enum.split_with(made, &(Invariants.refusal(&1.program, table) == :accepted))
+
+      tiers = fn count -> Enum.count(accepted, &(length(Enum.uniq(&1.tiers)) == count)) end
+
+      assert length(accepted) > 60
+      assert length(refused) > 60
+      assert tiers.(2) > 20
+      assert tiers.(3) > 5
+
+      # Some accepted program derives a row in a later tier and some
+      # loses one to an earlier tier: the preference decides something.
+      later =
+        Enum.count(accepted, fn %{program: program, inputs: inputs} ->
+          {:ok, %{"site" => rows}} = Answers.reference(program, inputs)
+          Enum.any?(rows, fn [_f, _s, t] -> t in ~w[any own bad] end)
+        end)
+
+      assert later > 20
     end
   end
 

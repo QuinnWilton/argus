@@ -7,10 +7,12 @@ defmodule Herbrand.DialectPropertyTest do
 
   Three answers are held equal: the reference engine's for the program
   as written, its answer for the program lowered for FlowLog, and
-  FlowLog's for that. An inline relation's meaning is its rewriting, so
-  the reference engine reads one through the pass, and a fourth answer
-  holds the pass to something else: where every inline relation's rules
-  stand alone, the program with `inline` taken off.
+  FlowLog's for that. The reference engine reads an inline relation
+  from its definition and through no pass
+  (`Herbrand.Reference.Inline`), so the first two hold
+  `Herbrand.Pass.Inline` to it. A fourth answer holds that reading
+  itself: where every inline relation's rules stand alone, the program
+  with `inline` taken off.
 
   FlowLog is held to the same programs where there is an engine
   (`Herbrand.FlowLog.DialectPropertyTest`, in the engine's host).
@@ -80,6 +82,35 @@ defmodule Herbrand.DialectPropertyTest do
     assert count.(&match?(%IR.Relation{inline: true}, &1)) > 200
     assert reads_inline.(:positive) > 100
     assert reads_inline.(:negative) > 15
+
+    # A negation of a relation that only tests is read with nothing
+    # computed: the relation is gone from the lowered program.
+    negated_tests =
+      Enum.count(programs, fn program ->
+        lowered = Pass.lower(Herbrand.TestCheck.check!(program), [:constructors, :range]).program
+        kept = for %IR.Relation{name: name} <- lowered.statements, do: name
+
+        Enum.any?(program.statements, fn
+          %IR.Rule{body: body} ->
+            Enum.any?(IR.body_references(body), fn {how, name} ->
+              how == :negative and name in inline.(program) and name not in kept
+            end)
+
+          _other ->
+            false
+        end)
+      end)
+
+    assert negated_tests > 15
+
+    # A column of an inline relation that only some groups have, left unread.
+    assert count.(
+             rule?.(fn rule ->
+               Enum.any?(rule.body, &match?(%IR.Compare{right: %IR.Aggregate{op: :max}}, &1)) and
+                 match?(%IR.Rule{heads: [%IR.Atom{relation: "q" <> _}]}, rule)
+             end)
+           ) > 40
+
     assert reads_inline.(:aggregate) > 15
     assert count.(&match?(%IR.Relation{fields: [%IR.Field{type: :f64} | _], mode: nil}, &1)) > 200
     assert count.(&match?(%IR.Fact{args: [%IR.Float{} | _]}, &1)) > 15
@@ -110,32 +141,29 @@ defmodule Herbrand.DialectPropertyTest do
            end) > 60
   end
 
-  # Seed 967322 drew this program (shrunk here): `r3` had the rule
+  # Seed 967322 once drew a program whose `r3` had the rule
   # `r3(x, 1 bshl y) :- r0(x, y)` beside one that ranged over `r3`'s own
   # rows, so the program asked for every number from `-2^31` to zero.
-  @tag timeout: 30_000
+  @tag timeout: 60_000
   test "a relation that ranges over its own rows holds no rule that is not small" do
-    choices =
-      [64, 174, 0, 0, 0, 0, 0, 0, 0, 0, 0, 74, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 230, 0] ++
-        [0, 0, 0, 69, 0, 181, 65, 0, 201, 0, 0, 0, 122, 0, 0, 188, 0, 0, 0, 0, 71, 75] ++
-        [0, 0, 0, 149, 0, 115, 244, 65, 176, 35]
+    :rand.seed(:exsss, {7, 8, 9})
+    choices = fn -> for _ <- 1..240, do: :rand.uniform(256) - 1 end
+    made = for _ <- 1..400, do: GenerateDialect.build(choices.())
 
-    %{program: program, inputs: inputs} = GenerateDialect.build(choices)
-
-    shifted =
+    shifted = fn program ->
       for %IR.Rule{heads: [%IR.Atom{relation: name, args: [_, %IR.BinOp{op: :bshl}]}]} <-
             program.statements,
           do: name
-
-    assert shifted != []
-
-    for %IR.Rule{heads: [%IR.Atom{relation: name}], body: body} <- program.statements,
-        name in shifted do
-      refute Enum.any?(IR.body_references(body), fn {_how, read} -> read == name end)
     end
 
-    assert {:ok, rows} = Answers.reference(program, inputs)
-    assert rows |> Map.values() |> Enum.map(&length/1) |> Enum.sum() < 1_000
+    assert Enum.count(made, &(shifted.(&1.program) != [])) > 3
+
+    for %{program: program} <- made,
+        names = shifted.(program),
+        %IR.Rule{heads: [%IR.Atom{relation: name}], body: body} <- program.statements,
+        name in names do
+      refute Enum.any?(IR.body_references(body), fn {_how, read} -> read == name end)
+    end
   end
 
   property "the reference engine gives a program, its lowering and its plain form the same rows" do

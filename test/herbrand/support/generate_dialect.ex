@@ -37,15 +37,18 @@ defmodule Herbrand.Test.GenerateDialect do
     * inline relations of one or two rules: facts, head expressions,
       rules that leave their variables to their reader, rules that
       compute one column from the other, a range, a negation or an
-      aggregate inside, one inline relation reading another; read
-      positively, with a constant or `_` for an argument, in a
-      recursion, and, where their rules stand alone, by a negation and
-      by a count.
+      aggregate inside (a count, and a greatest that some groups do
+      not have), rules that only test what they are given, with `or`
+      and with values that always have one, one inline relation reading
+      another; read positively, with a constant or `_` for an argument,
+      in a recursion, where their rules stand alone by a negation and
+      by a count, and where their rules only test by a negation that is
+      read with nothing computed.
 
   `standalone?` says every inline relation of the program has rules
   that stand alone: such a program means the same with `inline` taken
-  off, which is what holds `Herbrand.Pass.Inline` to something other
-  than itself.
+  off, which holds the reference engine's reading of an inline relation
+  (`Herbrand.Reference.Inline`) to its evaluation of an ordinary one.
 
   A range reads only relations whose numbers are small (`small?`
   below), so that no program asks for millions of rows.
@@ -197,8 +200,9 @@ defmodule Herbrand.Test.GenerateDialect do
 
   # An inline relation over numbers. `standalone?` says its rules bind
   # both of their head's variables themselves, `gives?` that each gives
-  # its second column a value where its reader gives the first, and
-  # `small?` that the second column is small wherever the first is.
+  # its second column a value where its reader gives the first,
+  # `predicate?` that each only tests what it is given, and `small?`
+  # that the second column is small wherever the first is.
   defp inline_relation(index, sources, earlier, st) do
     name = "q#{index}"
     small = Enum.filter(sources, &(&1.type == :int32 and &1.small?))
@@ -212,6 +216,7 @@ defmodule Herbrand.Test.GenerateDialect do
        statements: [decl(name, :int32, nil, true) | Enum.map(rules, & &1.statement)],
        standalone?: Enum.all?(rules, & &1.standalone?),
        gives?: Enum.all?(rules, & &1.gives?),
+       predicate?: Enum.all?(rules, & &1.predicate?),
        # A fact or a head expression may give a column that no bound on
        # the reader's own columns bounds: only a relation every rule of
        # which copies small columns is small.
@@ -224,7 +229,7 @@ defmodule Herbrand.Test.GenerateDialect do
     {x, y, z} = {v("x"), v("y"), v("z")}
     {c, st} = one_of(st, [3, 0, 2, 5, -1])
     standalone = Enum.filter(earlier, & &1.standalone?)
-    {kind, st} = pick(st, if(earlier == [], do: 9, else: 11))
+    {kind, st} = one_of(st, Enum.to_list(0..11) ++ if(earlier == [], do: [], else: [12, 13]))
 
     {head, body, standalone?, gives?} =
       case kind do
@@ -257,9 +262,30 @@ defmodule Herbrand.Test.GenerateDialect do
           {[x, x], [atom(source.name, [x, wild()])], true, true}
 
         9 ->
-          other(hd(earlier), source, x, y, z)
+          # Tests alone, with a disjunction among them.
+          test = %IR.Or{alternatives: [[is(:lt, x, int(c))], [is(:eq, x, y)]]}
+          {[x, y], [test, is(:ne, y, int(1))], false, false}
 
         10 ->
+          # Tests of values that always have one.
+          {[x, y], [is(:le, op(:band, x, int(3)), op(:mod, y, int(2)))], false, false}
+
+        11 ->
+          # A column that only some groups have: the greatest below a bound.
+          w = v("w")
+
+          greatest = %IR.Aggregate{
+            op: :max,
+            target: w,
+            body: [atom(source.name, [x, w]), is(:lt, w, int(c))]
+          }
+
+          {[x, y], [atom(source.name, [x, wild()]), is(:eq, y, greatest)], true, true}
+
+        12 ->
+          other(hd(earlier), source, x, y, z)
+
+        13 ->
           tested(standalone, source, x, y)
       end
 
@@ -269,7 +295,14 @@ defmodule Herbrand.Test.GenerateDialect do
         body -> %IR.Rule{heads: [atom(name, head)], body: body}
       end
 
-    {%{statement: statement, standalone?: standalone?, gives?: gives?, small?: true}, st}
+    {%{
+       statement: statement,
+       standalone?: standalone?,
+       gives?: gives?,
+       # The kinds whose rules hold no atom and no value that may have none.
+       predicate?: kind in [2, 4, 9, 10],
+       small?: true
+     }, st}
   end
 
   # A rule that reads another inline relation, between two atoms.
@@ -331,7 +364,7 @@ defmodule Herbrand.Test.GenerateDialect do
     do: %{rules: [%IR.Rule{heads: [atom(ctx.name, head)], body: body}], small?: small?}
 
   defp int_rule(ctx, st) do
-    {kind, st} = pick(st, if(ctx.inline == [], do: 9, else: 13))
+    {kind, st} = pick(st, if(ctx.inline == [], do: 9, else: 14))
     {x, y} = {v("x"), v("y")}
 
     case kind do
@@ -417,6 +450,9 @@ defmodule Herbrand.Test.GenerateDialect do
         unread = if inline.gives?, do: [atom(inline.name, [y, wild()])], else: []
         body = [atom(source.name, [x, y]), atom(inline.name, [x, int(c)])] ++ unread
         {rule(ctx, [x, y], body, true), st}
+
+      13 ->
+        negated_test(ctx, st)
     end
   end
 
@@ -542,6 +578,25 @@ defmodule Herbrand.Test.GenerateDialect do
             body = [atom(source.name, [x, wild()]), is(:eq, total, count(inline.name, x))]
             {rule(ctx, [x, total], body, true), st}
         end
+    end
+  end
+
+  # An inline relation whose rules only test what they are given,
+  # negated of values its reader has: of both columns, of one and a
+  # constant, or of one twice.
+  defp negated_test(ctx, st) do
+    {source, st} = one_of(st, small(ctx))
+    {x, y} = {v("x"), v("y")}
+
+    case Enum.filter(ctx.inline, & &1.predicate?) do
+      [] ->
+        inlined(ctx, st)
+
+      predicates ->
+        {inline, st} = one_of(st, predicates)
+        {args, st} = one_of(st, [[x, y], [y, x], [x, int(1)], [y, y]])
+        body = [atom(source.name, [x, y]), %IR.Not{literal: atom(inline.name, args)}]
+        {rule(ctx, [x, y], body, true), st}
     end
   end
 
