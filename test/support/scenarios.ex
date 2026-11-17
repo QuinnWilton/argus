@@ -112,7 +112,7 @@ defmodule Argus.Test.Scenarios do
 
   # The modules that hold further classes, an analysis each
   # (`Argus.Test.Scenarios.Class`).
-  @class_modules []
+  @class_modules [Argus.Test.Scenarios.Mailbox]
 
   @doc "The flaws a scenario can plant."
   @spec classes() :: [atom()]
@@ -182,7 +182,10 @@ defmodule Argus.Test.Scenarios do
       server: [:elixir, :raw],
       # The start spelled in `start_link/1`, or by a helper handed the module.
       start: [:inline, :helper],
-      message: [:atom, :tuple]
+      message: [:atom, :tuple],
+      # The repair: a clause for the message, or the message taken
+      # out of another call's answer, which nothing here can read.
+      repair: [:clause, :of_answer]
     ],
     ets_claim: [
       # The table: named, kept under a field of a struct the module
@@ -684,6 +687,11 @@ defmodule Argus.Test.Scenarios do
         :tuple -> {"{:loaded, :defaults}", "{:loaded, _what}"}
       end
 
+    of_answer? = not planted? and k.repair == :of_answer
+
+    message =
+      if of_answer?, do: "Application.fetch_env!(:argus_scenario, :message)", else: message
+
     send =
       case k.send do
         :send -> "send(self(), #{message})"
@@ -735,7 +743,7 @@ defmodule Argus.Test.Scenarios do
 
     info =
       cond do
-        planted? -> tick
+        planted? or of_answer? -> tick
         k.noise.clauses_first -> taken <> tick
         true -> tick <> taken
       end

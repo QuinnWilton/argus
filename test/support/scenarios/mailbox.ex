@@ -1,0 +1,533 @@
+defmodule Argus.Test.Scenarios.Mailbox do
+  @moduledoc """
+  Scenario classes of the mailbox analysis beside those
+  `Argus.Test.Scenarios` writes itself: a `:DOWN` no clause takes, a
+  message a receive of the server's own may or may not take, a message
+  a task sends back to the server that started it, a deferred reply
+  nobody can send, a request no clause names, a socket made active by
+  a server with no clause for its close, a subscription made again by
+  every tick, and a task's answer nothing reads.
+  """
+
+  alias Argus.Test.Scenarios
+
+  @classes [
+    :down_unflushed,
+    :receive_beside,
+    :task_reports_back,
+    :reply_dropped,
+    :request_unnamed,
+    :socket_active,
+    :subscribes_again
+  ]
+
+  @doc "The classes this module holds."
+  @spec classes() :: [atom()]
+  def classes, do: @classes
+
+  @doc "The shape knobs of `class` and the values each takes, plainest first."
+  @spec shapes(atom()) :: keyword([term()])
+  def shapes(:down_unflushed) do
+    [
+      monitor: [:process_monitor, :erlang_monitor],
+      demonitor: [:process_demonitor, :erlang_demonitor],
+      # The flaw: options that flush on one of two paths, or no
+      # options at all.
+      plant: [:one_path, :no_options],
+      callback: [:handle_call, :handle_cast],
+      # The repair: `:flush` on every path, or a clause for the `:DOWN`.
+      repair: [:flush, :clause]
+    ]
+  end
+
+  def shapes(:receive_beside) do
+    [
+      send: [:send, :send_after, :erlang_send],
+      # Where the server's own receive is.
+      callback: [:handle_call, :handle_cast],
+      # The repair: a receive with a clause for the message's tag, or
+      # for a pair of any tag.
+      repair: [:its_tag, :any_pair]
+    ]
+  end
+
+  def shapes(:task_reports_back) do
+    [
+      task: [:task_start, :task_start_link, :spawn, :spawn_link],
+      # The server's pid bound before the closure, or handed through
+      # one more helper.
+      owner: [:bound, :relayed],
+      callback: [:handle_cast, :handle_call, :handle_info]
+    ]
+  end
+
+  def shapes(:reply_dropped) do
+    [
+      branch: [:if, :case],
+      server: [:elixir, :raw],
+      # The repair: the other branch keeps `from` too, or replies.
+      repair: [:keeps, :replies, :erlang_replies]
+    ]
+  end
+
+  def shapes(:request_unnamed) do
+    [
+      call: [:call2, :call3, :erlang_call2, :erlang_call3],
+      # The request the API sends: three elements, or a bare atom.
+      request: [:triple, :atom],
+      # What the server's last clause takes: nothing more, or a pair.
+      open: [:none, :pairs],
+      # The repair: a clause that names the request, or one that takes
+      # any term of its sort.
+      repair: [:named, :any]
+    ]
+  end
+
+  def shapes(:socket_active) do
+    [
+      transport: [:gen_tcp, :ssl],
+      # How the socket is made active: by its connect's options, by a
+      # `setopts` after a passive connect, as a pair, as a count, once.
+      active: [:connect_true, :setopts_true, :setopts_once, :setopts_count, :setopts_pair],
+      callback: [:handle_continue, :init],
+      # The repair: the socket left passive, or a clause for the close.
+      repair: [:passive, :clause]
+    ]
+  end
+
+  def shapes(:subscribes_again) do
+    [
+      timer: [:send_interval, :send_after_loop],
+      # The flaw: no gate at all, or a gate the clause leaves open.
+      plant: [:no_gate, :gate_left_open],
+      # The subscription in a closure handed to `Enum`, or spelled.
+      via: [:each, :inline]
+    ]
+  end
+
+  @doc "What the planted module of a scenario must be reported as."
+  @spec expectation(Scenarios.knobs()) :: Scenarios.expectation()
+  def expectation(%{class: :down_unflushed, callback: callback}) do
+    %{
+      analysis: :mailbox,
+      kind: "unhandled_info/sent",
+      family: "unhandled_info",
+      function: {callback, Scenarios.callback_arity(callback)}
+    }
+  end
+
+  def expectation(%{class: :receive_beside}) do
+    %{
+      analysis: :mailbox,
+      kind: "unhandled_info/sent",
+      family: "unhandled_info",
+      function: {:init, 1}
+    }
+  end
+
+  def expectation(%{class: :task_reports_back}) do
+    %{
+      analysis: :mailbox,
+      kind: "unhandled_info/sent",
+      family: "unhandled_info",
+      function: {:report, 2}
+    }
+  end
+
+  def expectation(%{class: :reply_dropped}) do
+    %{
+      analysis: :mailbox,
+      kind: "reply_defect/dropped_from",
+      family: "reply_defect",
+      function: {:handle_call, 3}
+    }
+  end
+
+  def expectation(%{class: :request_unnamed}) do
+    %{
+      analysis: :mailbox,
+      kind: "reply_defect/unhandled_tag",
+      family: "reply_defect",
+      function: {:configure, 3}
+    }
+  end
+
+  # Reported where the clause for the close would be.
+  def expectation(%{class: :socket_active}) do
+    %{
+      analysis: :mailbox,
+      kind: "unhandled_info/socket",
+      family: "unhandled_info",
+      function: {:handle_info, 2}
+    }
+  end
+
+  def expectation(%{class: :subscribes_again}) do
+    %{
+      analysis: :mailbox,
+      kind: "repeated_subscription",
+      family: "repeated_subscription",
+      # A closure's subscription is reported at the closure.
+      function: :any
+    }
+  end
+
+  @doc "The body of a scenario's module, planted or repaired."
+  @spec body(Scenarios.knobs(), boolean(), String.t()) :: String.t()
+  # A server that monitors a process for the length of one request and
+  # has no clause for the `:DOWN` its demonitor may leave behind.
+  def body(%{class: :down_unflushed} = k, planted?, _tag) do
+    monitor =
+      case k.monitor do
+        :process_monitor -> "Process.monitor(pid)"
+        :erlang_monitor -> ":erlang.monitor(:process, pid)"
+      end
+
+    demonitor =
+      case k.demonitor do
+        :process_demonitor -> "Process.demonitor"
+        :erlang_demonitor -> ":erlang.demonitor"
+      end
+
+    flushes? = not planted? and k.repair == :flush
+
+    {request, release} =
+      cond do
+        flushes? ->
+          {"{:watch, pid}", "    #{demonitor}(ref, [:flush])\n"}
+
+        k.plant == :no_options ->
+          {"{:watch, pid}", "    #{demonitor}(ref)\n"}
+
+        true ->
+          {"{:watch, pid, flush?}", "    #{demonitor}(ref, if(flush?, do: [:flush], else: []))\n"}
+      end
+
+    work =
+      Scenarios.pre(k) <>
+        "    ref = #{monitor}\n    alive? = Process.alive?(pid)\n" <> release
+
+    {call, cast} =
+      case k.callback do
+        :handle_call ->
+          {"  def handle_call(#{request}, _from, state) do\n#{work}    {:reply, alive?, state}\n  end\n",
+           "  def handle_cast(:poke, state), do: {:noreply, state}\n"}
+
+        :handle_cast ->
+          {"",
+           "  def handle_cast(#{request}, state) do\n#{work}    {:noreply, Map.put(state, :alive, alive?)}\n  end\n"}
+      end
+
+    down =
+      if not planted? and k.repair == :clause,
+        do:
+          "  def handle_info({:DOWN, _ref, :process, _pid, _reason}, state), do: {:noreply, state}\n",
+        else: ""
+
+    "  use GenServer\n" <>
+      "  def start_link(arg), do: GenServer.start_link(__MODULE__, arg)\n" <>
+      "  def init(state), do: {:ok, state}\n" <>
+      call <>
+      Scenarios.cast_clauses(k, cast) <>
+      "  def handle_info(:tick, state), do: {:noreply, state}\n" <>
+      down
+  end
+
+  # A server that sends itself a message `handle_info/2` has no clause
+  # for, and waits in a receive of its own for something else. The
+  # repair's receive could take the message before `handle_info/2` is
+  # asked.
+  def body(%{class: :receive_beside} = k, planted?, _tag) do
+    send =
+      case k.send do
+        :send -> "send(self(), {:loaded, :defaults})"
+        :send_after -> "Process.send_after(self(), {:loaded, :defaults}, 1_000)"
+        :erlang_send -> ":erlang.send(self(), {:loaded, :defaults})"
+      end
+
+    pattern =
+      cond do
+        planted? -> "{:ack, what}"
+        k.repair == :its_tag -> "{:loaded, what}"
+        true -> "{_tag, what}"
+      end
+
+    wait =
+      Scenarios.pre(k) <>
+        """
+            reply =
+              receive do
+                #{pattern} -> what
+              after
+                1_000 -> :timeout
+              end
+        """
+
+    {call, cast} =
+      case k.callback do
+        :handle_call ->
+          {"  def handle_call(:await, _from, state) do\n#{wait}    {:reply, reply, state}\n  end\n",
+           "  def handle_cast(:poke, state), do: {:noreply, state}\n"}
+
+        :handle_cast ->
+          {"",
+           "  def handle_cast(:await, state) do\n#{wait}    {:noreply, Map.put(state, :reply, reply)}\n  end\n"}
+      end
+
+    "  use GenServer\n" <>
+      "  def start_link(arg), do: GenServer.start_link(__MODULE__, arg)\n" <>
+      "  def init(state) do\n    #{send}\n    {:ok, state}\n  end\n" <>
+      call <>
+      Scenarios.cast_clauses(k, cast) <>
+      "  def handle_info(:tick, state), do: {:noreply, state}\n"
+  end
+
+  # A server that starts a task and hands it its own pid, which a
+  # helper the task's closure calls sends to: the server has no clause
+  # for what the helper sends. Repaired by handing the helper a pid the
+  # request named.
+  def body(%{class: :task_reports_back} = k, planted?, _tag) do
+    start = fn target ->
+      inner =
+        if k.owner == :relayed, do: "relay(#{target}, state)", else: "report(#{target}, state)"
+
+      case k.task do
+        :task_start -> "Task.start(fn -> #{inner} end)"
+        :task_start_link -> "Task.start_link(fn -> #{inner} end)"
+        :spawn -> "spawn(fn -> #{inner} end)"
+        :spawn_link -> "spawn_link(fn -> #{inner} end)"
+      end
+    end
+
+    {request, bind, target} =
+      if planted?,
+        do: {":stream", "    owner = self()\n", "owner"},
+        else: {"{:stream, caller}", "", "caller"}
+
+    work = Scenarios.pre(k) <> bind <> "    #{start.(target)}\n"
+
+    {call, cast, info} =
+      case k.callback do
+        :handle_cast ->
+          {"", "  def handle_cast(#{request}, state) do\n#{work}    {:noreply, state}\n  end\n",
+           ""}
+
+        :handle_call ->
+          {"  def handle_call(#{request}, _from, state) do\n#{work}    {:reply, :ok, state}\n  end\n",
+           "  def handle_cast(:poke, state), do: {:noreply, state}\n", ""}
+
+        :handle_info ->
+          {"", "  def handle_cast(:poke, state), do: {:noreply, state}\n",
+           "  def handle_info(#{request}, state) do\n#{work}    {:noreply, state}\n  end\n"}
+      end
+
+    "  use GenServer\n" <>
+      "  def start_link(arg), do: GenServer.start_link(__MODULE__, arg)\n" <>
+      "  def init(arg), do: {:ok, arg}\n" <>
+      call <>
+      Scenarios.cast_clauses(k, cast) <>
+      info <>
+      "  def handle_info(:done, state), do: {:noreply, state}\n" <>
+      if(k.owner == :relayed,
+        do: "  defp relay(owner, chunk), do: report(owner, chunk)\n",
+        else: ""
+      ) <>
+      "  defp report(owner, chunk), do: send(owner, {:chunk, chunk})\n"
+  end
+
+  # A `handle_call/3` that defers its reply on two branches, one of
+  # which returns without `from`: that caller waits for ever.
+  def body(%{class: :reply_dropped} = k, planted?, _tag) do
+    other =
+      cond do
+        planted? -> "{:noreply, state}"
+        k.repair == :keeps -> "{:noreply, %{state | later: from}}"
+        k.repair == :replies -> "GenServer.reply(from, plan)\n      {:noreply, state}"
+        true -> ":gen_server.reply(from, plan)\n      {:noreply, state}"
+      end
+
+    branch =
+      case k.branch do
+        :if ->
+          "    if plan.async do\n      {:noreply, %{state | waiting: from}}\n    else\n      #{other}\n    end\n"
+
+        :case ->
+          "    case plan.async do\n      true ->\n        {:noreply, %{state | waiting: from}}\n\n" <>
+            "      false ->\n      #{other}\n    end\n"
+      end
+
+    {behaviour, start} =
+      case k.server do
+        :elixir -> {"  use GenServer\n", "GenServer.start_link(__MODULE__, arg)"}
+        :raw -> {"  @behaviour :gen_server\n", ":gen_server.start_link(__MODULE__, arg, [])"}
+      end
+
+    behaviour <>
+      "  def start_link(arg), do: #{start}\n" <>
+      "  def init(state), do: {:ok, state}\n" <>
+      "  def handle_call(:work, from, state) do\n#{Scenarios.pre(k)}    plan = plan(state)\n#{branch}  end\n" <>
+      Scenarios.cast_clauses(k, "  def handle_cast(:poke, state), do: {:noreply, state}\n") <>
+      "  defp plan(state), do: Map.get(state, :plan, %{async: true})\n"
+  end
+
+  # A server whose API sends it a request none of its clauses names.
+  def body(%{class: :request_unnamed} = k, planted?, tag) do
+    # A request's tag is an identity across the program: a call whose
+    # target the code does not show is put down to the one server with
+    # a clause for its tag.
+    name = ":configure_#{tag}"
+
+    {request, named, any} =
+      case k.request do
+        :triple ->
+          {"{#{name}, key, value}",
+           "  def handle_call({#{name}, key, value}, _from, state), do: {:reply, :ok, Map.put(state, key, value)}\n",
+           "  def handle_call(request, _from, state) when is_tuple(request), do: {:reply, run(request), state}\n"}
+
+        :atom ->
+          {name, "  def handle_call(#{name}, _from, state), do: {:reply, :ok, state}\n",
+           "  def handle_call(request, _from, state) when is_atom(request), do: {:reply, run(request), state}\n"}
+      end
+
+    call =
+      case k.call do
+        :call2 -> "GenServer.call(pid, #{request})"
+        :call3 -> "GenServer.call(pid, #{request}, 5_000)"
+        :erlang_call2 -> ":gen_server.call(pid, #{request})"
+        :erlang_call3 -> ":gen_server.call(pid, #{request}, 5_000)"
+      end
+
+    api =
+      case k.request do
+        :triple -> "  def configure(pid, key, value) do\n#{Scenarios.pre(k)}    #{call}\n  end\n"
+        :atom -> "  def configure(pid, _key, _value) do\n#{Scenarios.pre(k)}    #{call}\n  end\n"
+      end
+
+    open =
+      if k.open == :pairs,
+        do:
+          "  def handle_call({op, arg}, _from, state) when is_atom(op), do: {:reply, run({op, arg}), state}\n",
+        else: ""
+
+    repair =
+      cond do
+        planted? -> ""
+        k.repair == :named -> named
+        true -> any
+      end
+
+    "  use GenServer\n" <>
+      api <>
+      "  def init(_arg), do: {:ok, %{}}\n" <>
+      "  def handle_call({:get, key}, _from, state), do: {:reply, run(Map.get(state, key)), state}\n" <>
+      if(not planted? and k.repair == :named, do: repair, else: "") <>
+      open <>
+      if(not planted? and k.repair == :any, do: repair, else: "") <>
+      Scenarios.cast_clauses(k, "  def handle_cast(:poke, state), do: {:noreply, state}\n") <>
+      "  defp run(request), do: Application.get_env(:argus_scenario, :runner, request)\n"
+  end
+
+  # A server that makes a socket active and has a clause for its data
+  # and none for its close.
+  def body(%{class: :socket_active} = k, planted?, _tag) do
+    {connect, setopts, data, closed} =
+      case k.transport do
+        :gen_tcp ->
+          {":gen_tcp.connect(~c\"localhost\", port, [:binary, active: MODE])", ":inet.setopts",
+           ":tcp", ":tcp_closed"}
+
+        :ssl ->
+          {":ssl.connect(~c\"localhost\", port, [:binary, active: MODE])", ":ssl.setopts", ":ssl",
+           ":ssl_closed"}
+      end
+
+    passive? = not planted? and k.repair == :passive
+
+    {mode, after_connect} =
+      case {k.active, passive?} do
+        {:connect_true, false} -> {"true", ""}
+        {:connect_true, true} -> {"false", ""}
+        {:setopts_true, false} -> {"false", "    :ok = #{setopts}(socket, active: true)\n"}
+        {:setopts_once, false} -> {"false", "    :ok = #{setopts}(socket, active: :once)\n"}
+        {:setopts_count, false} -> {"false", "    :ok = #{setopts}(socket, active: 10)\n"}
+        {:setopts_pair, false} -> {"false", "    :ok = #{setopts}(socket, [{:active, true}])\n"}
+        {_setopts, true} -> {"false", "    :ok = #{setopts}(socket, nodelay: true)\n"}
+      end
+
+    open =
+      Scenarios.pre(k) <>
+        "    {:ok, socket} = #{String.replace(connect, "MODE", mode)}\n" <> after_connect
+
+    callbacks =
+      case k.callback do
+        :handle_continue ->
+          "  def init(port), do: {:ok, %{port: port, socket: nil}, {:continue, :connect}}\n" <>
+            "  def handle_continue(:connect, %{port: port} = state) do\n#{open}    {:noreply, %{state | socket: socket}}\n  end\n"
+
+        :init ->
+          "  def init(port) do\n#{open}    {:ok, %{port: port, socket: socket}}\n  end\n"
+      end
+
+    clause =
+      if not planted? and k.repair == :clause,
+        do:
+          "  def handle_info({#{closed}, _socket}, state), do: {:stop, :normal, state}\n" <>
+            "  def handle_info({#{data}_error, _socket, _reason}, state), do: {:stop, :normal, state}\n" <>
+            if(k.active == :setopts_count,
+              do: "  def handle_info({#{data}_passive, _socket}, state), do: {:noreply, state}\n",
+              else: ""
+            ),
+        else: ""
+
+    "  use GenServer\n" <>
+      "  def start_link(port), do: GenServer.start_link(__MODULE__, port)\n" <>
+      callbacks <>
+      Scenarios.cast_clauses(k, "  def handle_cast(:poke, state), do: {:noreply, state}\n") <>
+      "  def handle_info({#{data}, _socket, _data}, state), do: {:noreply, state}\n" <>
+      clause
+  end
+
+  # A server a timer tells `:registered` again and again, which
+  # subscribes each time. Repaired by a gate the clause closes.
+  def body(%{class: :subscribes_again} = k, planted?, _tag) do
+    subscribe =
+      case k.via do
+        :each ->
+          "    Enum.each(state.topics, fn topic -> Phoenix.PubSub.subscribe(:scenario_pubsub, topic) end)\n"
+
+        :inline ->
+          "    Phoenix.PubSub.subscribe(:scenario_pubsub, state.topics)\n"
+      end
+
+    {arm, again} =
+      case k.timer do
+        :send_interval ->
+          {"    :timer.send_interval(5_000, self(), :registered)\n", ""}
+
+        :send_after_loop ->
+          {"    Process.send_after(self(), :registered, 5_000)\n",
+           "    Process.send_after(self(), :registered, 5_000)\n"}
+      end
+
+    clauses =
+      cond do
+        planted? and k.plant == :no_gate ->
+          "  def handle_info(:registered, state) do\n#{Scenarios.pre(k)}#{subscribe}#{again}    {:noreply, %{state | registered: true}}\n  end\n"
+
+        planted? ->
+          "  def handle_info(:registered, %{registered: false} = state) do\n#{Scenarios.pre(k)}#{subscribe}#{again}    {:noreply, state}\n  end\n" <>
+            "  def handle_info(:registered, state) do\n#{again}    {:noreply, state}\n  end\n"
+
+        true ->
+          "  def handle_info(:registered, %{registered: false} = state) do\n#{Scenarios.pre(k)}#{subscribe}#{again}    {:noreply, %{state | registered: true}}\n  end\n" <>
+            "  def handle_info(:registered, state) do\n#{again}    {:noreply, state}\n  end\n"
+      end
+
+    "  use GenServer\n" <>
+      "  @compile {:no_warn_undefined, [Phoenix.PubSub]}\n" <>
+      "  def start_link(arg), do: GenServer.start_link(__MODULE__, arg)\n" <>
+      "  def init(topics) do\n#{arm}    {:ok, %{registered: false, topics: topics}}\n  end\n" <>
+      Scenarios.cast_clauses(k, "  def handle_cast(:poke, state), do: {:noreply, state}\n") <>
+      clauses
+  end
+end
