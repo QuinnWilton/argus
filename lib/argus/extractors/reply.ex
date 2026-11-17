@@ -14,8 +14,8 @@ defmodule Argus.Extractors.Reply do
   holding `from` is used, implicit reads by calls and sends included. A copy
   of `from` (the move to the stack before a call) is no use of it, so a
   branch that keeps `from` does not vouch for a sibling that returns without
-  it. An overwrite of a register holding it stops the walk conservatively.
-  Tail calls have no visible tuple shape.
+  it, and an overwrite of one register holding it leaves the others. Tail
+  calls have no visible tuple shape.
 
   ## Emitted facts
 
@@ -151,10 +151,10 @@ defmodule Argus.Extractors.Reply do
   # first call whenever a later branch needs it, and a walk that took
   # that move for a use let a branch that keeps `from` vouch for a
   # sibling that returns without it. Any other instruction that reads
-  # or names a register holding `from` uses it (a call or a send that
-  # takes it, a term built of it, a test of it, an overwrite, read
-  # conservatively), and ends the path. A path on which every copy was
-  # overwritten unread goes on with none, and can no longer use it.
+  # a register holding `from` uses it (a call or a send that takes it,
+  # a term built of it, a test of it), and ends the path. A path on
+  # which every copy was overwritten unread goes on with none, and can
+  # no longer use it.
   defp emit_dropped_from(facts, func_id, "handle_call", instrs, %Cfg.Function{} = fun, shapes) do
     built = for {idx, [{:atom, :noreply} | _]} <- shapes, into: MapSet.new(), do: idx
 
@@ -258,13 +258,19 @@ defmodule Argus.Extractors.Reply do
     end
   end
 
-  # An instruction that reads or names a register holding `from`, other
-  # than to copy it. Calls and sends read their argument registers
-  # without naming them.
+  # An instruction that reads a register holding `from`, other than to
+  # copy it. Calls and sends read their argument registers without
+  # naming them. One that names the register and neither reads nor
+  # writes it by the table is taken to read it; one that only writes it
+  # (the next call's argument moved into `x1` once `from` is on the
+  # stack) drops that copy and uses nothing.
   defp uses_from?(instr, holding) do
     Enum.any?(holding, fn reg ->
-      (reg in Instr.uses(instr) or Terms.mentions?(instr, &(&1 == reg))) and
-        not copies?(instr, reg)
+      read? =
+        reg in Instr.uses(instr) or
+          (Terms.mentions?(instr, &(&1 == reg)) and reg not in Instr.defs(instr))
+
+      read? and not copies?(instr, reg)
     end)
   end
 
