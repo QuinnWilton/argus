@@ -1149,6 +1149,11 @@ defmodule Argus.Rules.Analyses.Races do
   rule keys_apart_asked(k), do: pair_key(key: k)
   rule keys_apart_asked(k), do: broad_delete(key: k)
 
+  # The rules of `rival` negate keys_apart at a pair's key as `pair_key_of`
+  # holds it, which is asked for here: at a key nothing asked, the
+  # negation would hold because nothing asked.
+  rule keys_apart_asked(k), do: pair_key_of(key: k)
+
   relation pair_key(func: func_id, table: table_ident, key: ident)
 
   rule pair_key(func: f, table: table, key: k) do
