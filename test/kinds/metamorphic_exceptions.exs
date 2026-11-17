@@ -139,18 +139,13 @@
     moved: ["Task.async/1", "Enum.each/2", "Repo.transaction/1"],
     reason:
       "A miss: the fun a call runs is read where the call is made, and a closure " <>
-        "handed on through a helper is the helper's parameter: a transaction's body, " <>
-        "a task's, an enumeration's, a multi's steps.",
+        "handed on through a helper is the helper's parameter. A transaction's body " <>
+        "is followed through such a wrapper (TransactionRoutes.ThroughAWrapper); a " <>
+        "task's, an enumeration's and a multi's steps are not.",
     modules: [
-      "AppliedByName.AppliesNamed",
       "AwaitedBudget.FrontOfBounded",
       "AwaitedBudget.FrontOfUnbounded",
       "GatedOnce.LeavesGateOpen",
-      "TransactionEffects.CachesInside",
-      "TransactionEffects.LocksInside",
-      "TransactionEffects.RunsProgramInside",
-      "TransactionEffects.WritesFileInside",
-      "TransactionRoutes.OnAConnection",
       "TransactionRoutes.ThroughAMulti"
     ]
   },

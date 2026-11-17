@@ -5,6 +5,10 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `effect_in_context` follows a transaction's body through a wrapper: a
+  function that hands its own parameter to `transaction/1,2` (or to
+  such a wrapper) opens the transaction for the closure its caller
+  hands it.
 - **A helper handed one term by every caller is read with that term.**
   A parameter of a function the module neither exports nor makes a fun
   of is called only by the module's own code, and where every such call

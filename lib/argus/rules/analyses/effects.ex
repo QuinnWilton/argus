@@ -66,6 +66,44 @@ defmodule Argus.Rules.Analyses.Effects do
     not transaction_on_another_repo(caller, repo)
   end
 
+  # A transaction opened through a wrapper: the body is the closure the
+  # wrapper's caller hands it, and the caller is the one that opens it.
+  rule transaction_body(site: site, caller: caller, repo: repo, body: body) do
+    transaction_wrapper(wrapper, k, repo)
+    wrapper_call(site, caller, wrapper)
+    fun_handed(id: site, caller: caller, callee: body, pos: k)
+    closure_def(caller, body)
+  end
+
+  @doc """
+  A function that hands its own parameter `param` on as a transaction's
+  body: an application's wrapper of `transaction/1`, or a wrapper of
+  one. The witness is the parameter standing where the body does, not
+  the function's name.
+  """
+  relation transaction_wrapper(wrapper: func_id, param: number, repo: module_name)
+
+  rule transaction_wrapper(wrapper, k, repo) do
+    transaction_site(site, wrapper, repo)
+    arg_param(id: site, param: k)
+  end
+
+  rule transaction_wrapper(outer, k, repo) do
+    transaction_wrapper(wrapper, inner, repo)
+    wrapper_call(site, outer, wrapper)
+    arg_param(id: site, pos: inner, param: k)
+  end
+
+  @doc "A call of `callee` by `caller`, local or by its module's name."
+  relation wrapper_call(id: instr_id, caller: func_id, callee: func_id)
+
+  rule wrapper_call(id, caller, callee), do: local_call(id: id, caller: caller, target: callee)
+
+  rule wrapper_call(id, caller, callee) do
+    remote_call(id: id, caller: caller, mod: mod, func: name, arity: arity)
+    function_def(func: callee, mod: mod, name: name, arity: arity)
+  end
+
   relation transaction_on_another_repo(caller: func_id, repo: module_name)
 
   rule transaction_on_another_repo(caller, repo) do
