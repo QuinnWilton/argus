@@ -1231,6 +1231,8 @@ defmodule Argus.Extractors.ErrorHandling do
         add_fact(acc, :try_covers, [id, func_id, InstrId.mint(func_id, at), to_string(op)])
       end)
 
+    facts = guarded_calls(facts, {func_id, instrs, lines}, table, visited, idx)
+
     # A closure whose every use is a call inside the region — handed to
     # Enum.each there, or called — runs under the handler. The compiler
     # hoists a closure with nothing to capture out of the try, so where
@@ -1248,6 +1250,38 @@ defmodule Argus.Extractors.ErrorHandling do
     |> Enum.reduce(facts, fn closure, acc ->
       add_fact(acc, :try_covers_closure, [id, func_id, closure])
     end)
+  end
+
+  # The calls a try guards that a rule asks about: the ones whose
+  # failure arrives as an exit or an error the handler is expected to
+  # classify (`guarded_call_api`). They are the region's, as the graph
+  # has it: an arm the compiler lays out after the `try_end` is guarded
+  # too, and the listing between `try` and `try_end` does not hold it.
+  defp guarded_calls(facts, {func_id, instrs, lines}, table, visited, idx) do
+    case elem(table, idx) do
+      {:try, _reg, {:f, handler}} ->
+        guarded =
+          for at <- Enum.sort(visited),
+              {:ok, m, f, a} <- [match_remote_call(elem(table, at))],
+              Argus.Apis.guarded_call?({m, f, a}),
+              do: {at, InstrId.func_id(m, f, a)}
+
+        # The handler's end is one answer for the try, asked once.
+        span_end =
+          if guarded == [],
+            do: nil,
+            else:
+              handler_end(%{instrs: instrs, line_table: lines, func_id: func_id}, handler, idx)
+
+        id = InstrId.mint(func_id, idx)
+
+        Enum.reduce(guarded, facts, fn {at, callee}, acc ->
+          add_fact(acc, :try_call, [id, func_id, callee, InstrId.mint(func_id, at), span_end])
+        end)
+
+      _catch ->
+        facts
+    end
   end
 
   # Each closure the function builds, with every instruction that reads
@@ -1837,7 +1871,7 @@ defmodule Argus.Extractors.ErrorHandling do
 
   defp maybe_bare_rescue(facts, _ctx, _instr), do: facts
 
-  defp maybe_catch_clauses(facts, ctx, {:try, reg, {:f, handler_label}}) do
+  defp maybe_catch_clauses(facts, ctx, {:try, _reg, {:f, handler_label}}) do
     id = InstrId.mint(ctx.func_id, ctx.idx)
     summary = CatchClauses.analyse(ctx.instrs, handler_label)
 
@@ -1882,36 +1916,8 @@ defmodule Argus.Extractors.ErrorHandling do
         add_fact(acc, :catch_inner_tag, [id, ctx.func_id, to_string(class), inspect(tag)])
       end)
 
-    facts =
-      Enum.reduce(summary.falls_through, facts, fn tag, acc ->
-        add_fact(acc, :catch_falls_through, [id, ctx.func_id, inspect(tag)])
-      end)
-
-    ctx.instrs
-    |> Enum.drop(ctx.idx + 1)
-    |> Enum.with_index(ctx.idx + 1)
-    |> Enum.take_while(fn
-      {{:try_end, ^reg}, _} -> false
-      {{:try_case, ^reg}, _} -> false
-      {{:func_info, _, _, _}, _} -> false
-      _ -> true
-    end)
-    |> Enum.reduce(facts, fn {instr, idx}, acc ->
-      # The calls a try guards that a rule asks about: the ones whose
-      # failure arrives as an exit or an error the handler is expected
-      # to classify (`guarded_call_api`).
-      with {:ok, m, f, a} <- match_remote_call(instr),
-           true <- Argus.Apis.guarded_call?({m, f, a}) do
-        add_fact(acc, :try_call, [
-          id,
-          ctx.func_id,
-          InstrId.func_id(m, f, a),
-          InstrId.mint(ctx.func_id, idx),
-          handler_end(ctx, handler_label, ctx.idx)
-        ])
-      else
-        _ -> acc
-      end
+    Enum.reduce(summary.falls_through, facts, fn tag, acc ->
+      add_fact(acc, :catch_falls_through, [id, ctx.func_id, inspect(tag)])
     end)
   end
 
