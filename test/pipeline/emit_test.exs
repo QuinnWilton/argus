@@ -77,6 +77,16 @@ defmodule Argus.Pipeline.EmitTest do
       assert [[_id, "x0", ":ok"]] = facts[:literal_value]
     end
 
+    test "spells the empty list and the atom nil apart" do
+      # The disassembler prints `[]` as the bare atom `nil` and the
+      # atom as `{:atom, nil}`.
+      facts = emit_func([{:move, nil, {:x, 0}}])
+      assert [[_id, "x0", "[]"]] = facts[:literal_value]
+
+      facts = emit_func([{:move, {:atom, nil}, {:x, 0}}])
+      assert [[_id, "x0", "nil"]] = facts[:literal_value]
+    end
+
     test "spells an improper list literal instead of crashing on it" do
       # Logger.Translator carries [prefix | "    "]; mapping it as a proper
       # list raised and took the whole module's extraction with it.

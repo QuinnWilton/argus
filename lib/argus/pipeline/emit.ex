@@ -713,7 +713,10 @@ defmodule Argus.Pipeline.Emit do
   defp format_operand({:integer, n}), do: to_string(n)
   defp format_operand({:float, f}), do: to_string(f)
   defp format_operand({:literal, val}), do: spell(val)
-  defp format_operand(nil), do: "nil"
+  # The disassembler prints the empty list as the bare atom `nil` and the
+  # atom `nil` as `{:atom, nil}`: the first is spelled as the list it is
+  # (`Terms.spell([])`), so the two are told apart in a row.
+  defp format_operand(nil), do: "[]"
   defp format_operand(a) when is_atom(a), do: inspect(a)
   defp format_operand(n) when is_integer(n), do: to_string(n)
   defp format_operand({:f, n}), do: "f#{n}"
@@ -742,7 +745,7 @@ defmodule Argus.Pipeline.Emit do
   end
 
   defp maybe_literal(facts, id, dst, nil) do
-    add_fact(facts, :literal_value, [id, format_operand(dst), "nil"])
+    add_fact(facts, :literal_value, [id, format_operand(dst), format_operand(nil)])
   end
 
   defp maybe_literal(facts, _id, _dst, _other), do: facts
