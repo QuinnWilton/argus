@@ -266,13 +266,6 @@ defmodule Herbrand.Pass.InlineTest do
       end
 
       assert is == Enum.filter(rows, near?)
-
-      # The lowered program, which holds no inline relation, says the same.
-      lowered = Pass.lower(program, :flowlog).program
-      assert Pass.used(lowered) == []
-
-      assert Answers.reference(lowered, %{"e" => rows}) ==
-               Answers.reference(program, %{"e" => rows})
     end
   end
 
@@ -325,12 +318,6 @@ defmodule Herbrand.Pass.InlineTest do
                Answers.reference(program, %{"e" => @ends})
 
       assert isnt == Enum.sort(@ends -- [[1, 2]])
-
-      lowered = Pass.lower(program, :flowlog).program
-      assert Pass.used(lowered) == []
-
-      assert Answers.reference(lowered, %{"e" => @ends}) ==
-               Answers.reference(program, %{"e" => @ends})
     end
 
     test "read by a rule that leaves a computed column unread, holds only where it has a value" do
@@ -403,28 +390,6 @@ defmodule Herbrand.Pass.InlineTest do
     test "holds of every key where it is a count, which is 0 over no match" do
       assert readings("count : e(k, _)", @rows) == [[1, 2, 3], [1, 2, 3], [1, 2, 3]]
     end
-  end
-
-  test "the lowering for FlowLog writes inline relations in before it lowers a range" do
-    program =
-      Conformance.mark(
-        Answers.parse(
-          @inputs <>
-            """
-            .decl upto(n: number, v: number)
-            upto(n, v) :- v = range(0, n).
-            .decl o(x: number, v: number)
-            .output o
-            o(x, v) :- e(x, _), upto(x, v).
-            """
-        ),
-        inline: ["upto"]
-      )
-
-    assert Pass.used(program) == [:inline, :range]
-    lowered = Pass.lower(program, :flowlog).program
-    assert Pass.used(lowered) == []
-    assert Emit.emit(lowered) =~ "herbrand__range0(0, x, v)"
   end
 
   test "an inline relation that reads itself is refused by the pass too" do

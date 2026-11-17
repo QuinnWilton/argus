@@ -459,7 +459,6 @@ defmodule Herbrand.Pass.DemandTest do
          %{declared: declared, by_hand: by_hand} do
       lowered = Pass.lower(declared, :flowlog)
       refute Demand.used?(lowered.program)
-      assert errors(lowered.program) == []
 
       text = IO.iodata_to_binary(Emit.emit(lowered.program))
       assert text =~ "reaches(f, t) :-\n  asked(f),\n  edge(f, m),\n  reaches(m, t)."

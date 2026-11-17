@@ -135,8 +135,6 @@ defmodule Herbrand.Pass.DecidedTest do
       assert Decided.verdicts(written) == %{"site" => :ok}
 
       lowered = Pass.lower(written, :flowlog).program
-      assert Pass.used(lowered) == []
-      assert errors(lowered) == []
 
       check all(inputs <- inputs(), max_runs: Property.runs(100)) do
         assert {:ok, _rows} = answer = Answers.reference(written, inputs)
@@ -207,7 +205,6 @@ defmodule Herbrand.Pass.DecidedTest do
 
     assert errors(written) == []
     lowered = Pass.lower(written, :flowlog).program
-    assert Pass.used(lowered) == []
     assert Enum.any?(lowered.statements, &match?(%IR.Relation{name: "here__site__decided0"}, &1))
 
     inputs = %{

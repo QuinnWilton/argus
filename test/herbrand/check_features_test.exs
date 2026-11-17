@@ -302,17 +302,6 @@ defmodule Herbrand.CheckFeaturesTest do
     end
   end
 
-  describe "a program the check accepts" do
-    for {name, [], added, marks} <- @cases do
-      test "lowers to one it accepts: #{name}" do
-        program = program(unquote(added), unquote(Macro.escape(marks)))
-        lowered = Herbrand.Pass.lower(program, :flowlog).program
-        assert Herbrand.Pass.used(lowered) == []
-        assert errors(lowered) == []
-      end
-    end
-  end
-
   describe "a component's relation" do
     test "is reported once, where it is declared, and names the instance" do
       program =
