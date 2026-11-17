@@ -431,7 +431,9 @@ defmodule Argus.FlowLogTest do
         dir = Path.join(tmp, "#{name}")
 
         solve = fn values, rows ->
-          {:ok, prepared} = Herbrand.FlowLog.prepare(program, values: values)
+          {:ok, prepared} =
+            Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(program), values: values)
+
           {:ok, files} = Herbrand.FlowLog.inputs(prepared, rows)
           facts = Path.join(dir, "facts-#{System.unique_integer([:positive])}")
           File.mkdir_p!(facts)
@@ -782,7 +784,7 @@ defmodule Argus.FlowLogTest do
 
       assert rows["hops"] == [["a", "b", 1], ["a", "c", 2], ["b", "c", 1]]
       assert rows["source"] == [["a"], ["b"]]
-      assert answer == Herbrand.Reference.solve(written(), @inputs)
+      assert answer == Herbrand.Reference.solve(Herbrand.Test.Answers.check!(written()), @inputs)
     end
 
     @tag :tmp_dir
@@ -794,8 +796,8 @@ defmodule Argus.FlowLogTest do
           weight: [["a", "3"], ["a", "7"], ["b", "1"]]
         )
 
-      {:ok, prepared} = Herbrand.FlowLog.prepare(written())
-      expected = Herbrand.Reference.solve(written(), @inputs)
+      {:ok, prepared} = Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(written()))
+      expected = Herbrand.Reference.solve(Herbrand.Test.Answers.check!(written()), @inputs)
 
       assert FlowLog.solve(written(), {:facts, facts}, engine: :generic) == expected
       assert FlowLog.solve(prepared, {:facts, facts}, engine: :generic) == expected
@@ -810,7 +812,7 @@ defmodule Argus.FlowLogTest do
       assert {:ok, %{"path" => [["a", "b"], ["a", "c"], ["b", "c"]]}} =
                answer = FlowLog.solve(__MODULE__.Paths, inputs, engine: :generic)
 
-      assert answer == Herbrand.Reference.solve(linked, inputs)
+      assert answer == Herbrand.Reference.solve(Herbrand.Test.Answers.check!(linked), inputs)
 
       # Written, it is the file `write/3` writes of the linked program.
       assert {:ok, path} = FlowLog.write(__MODULE__.Paths, Path.join(tmp, "paths.dl"))
@@ -832,7 +834,7 @@ defmodule Argus.FlowLogTest do
       # A limit is tested against the rows a relation holds at a round,
       # which is the reference engine's test too: the count is the
       # program's, and the two agree on it.
-      assert Herbrand.Reference.solve(written(2), @inputs) ==
+      assert Herbrand.Reference.solve(Herbrand.Test.Answers.check!(written(2)), @inputs) ==
                {:limit, %{relation: "reach", limit: 2, rows: rows}}
     end
 
@@ -900,7 +902,9 @@ defmodule Argus.FlowLogTest do
 
       for limit <- [6, 60] do
         program = limited_chain(limit)
-        assert Herbrand.Reference.solve(program, inputs) == {:bound, "chain"}
+
+        assert Herbrand.Reference.solve(Herbrand.Test.Answers.check!(program), inputs) ==
+                 {:bound, "chain"}
 
         {answer, counted} = counting(fn -> FlowLog.solve(program, inputs, engine: :generic) end)
 

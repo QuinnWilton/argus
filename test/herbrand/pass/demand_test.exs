@@ -457,7 +457,7 @@ defmodule Herbrand.Pass.DemandTest do
 
     test "lowered, holds each guard ahead of its rule's body and no demand",
          %{declared: declared, by_hand: by_hand} do
-      lowered = Pass.lower(declared, :flowlog)
+      lowered = Pass.lower(Herbrand.Test.Answers.check!(declared), :flowlog)
       refute Demand.used?(lowered.program)
 
       text = IO.iodata_to_binary(Emit.emit(lowered.program))
@@ -479,7 +479,9 @@ defmodule Herbrand.Pass.DemandTest do
     test "is the hand-written program, statement for statement, once both are lowered",
          %{declared: declared, by_hand: by_hand} do
       rules = fn linked ->
-        for %IR.Rule{} = rule <- Pass.lower(linked, :flowlog).program.statements, do: rule
+        for %IR.Rule{} = rule <-
+              Pass.lower(Herbrand.Test.Answers.check!(linked), :flowlog).program.statements,
+            do: rule
       end
 
       # The hand-written `named` names its key's variable itself.
@@ -549,11 +551,15 @@ defmodule Herbrand.Pass.DemandTest do
          %{walks: walks, walks_by_hand: by_hand} do
       # An engine that holds components is given them as written, and
       # holds no binding.
-      lowered = Pass.lower(walks.program, [:components]).program
+      lowered = Pass.lower(Herbrand.Test.Answers.check!(walks.program), [:components]).program
       assert Enum.any?(lowered.statements, &is_struct(&1, IR.Component))
       refute Demand.used?(lowered)
 
-      text = IO.iodata_to_binary(Emit.emit(Pass.lower(walks.program, :flowlog).program))
+      text =
+        IO.iodata_to_binary(
+          Emit.emit(Pass.lower(Herbrand.Test.Answers.check!(walks.program), :flowlog).program)
+        )
+
       assert text =~ "  hop(f, t) :-\n    asked(f),\n    hop(f, m),\n    step(m, t)."
       assert text =~ "  hop(n, n) :-\n    asked(n),\n    step(n, _)."
       assert text =~ ~s|  inner.hop(n, "seed") :-\n    inner.asked(n),\n    seed(n).|
@@ -568,7 +574,7 @@ defmodule Herbrand.Pass.DemandTest do
       walks: walks,
       walks_by_hand: by_hand
     } do
-      lowered = Pass.lower(walks.program, []).program
+      lowered = Pass.lower(Herbrand.Test.Answers.check!(walks.program), []).program
       refute Enum.any?(lowered.statements, &is_struct(&1, IR.Component))
       refute Demand.used?(lowered)
 
@@ -600,7 +606,7 @@ defmodule Herbrand.Pass.DemandTest do
             ]
       }
 
-      for_flowlog = Pass.lower(inlined, :flowlog).program
+      for_flowlog = Pass.lower(Herbrand.Test.Answers.check!(inlined), :flowlog).program
       refute Enum.any?(for_flowlog.statements, &is_struct(&1, IR.Component))
 
       guards =
@@ -918,7 +924,7 @@ defmodule Herbrand.Pass.DemandTest do
 
       # The guard is the demand relation's atom over the key, then the
       # key taken apart, ahead of what the author wrote.
-      lowered = Pass.lower(apart, :flowlog, instantiate: false)
+      lowered = Pass.lower(Herbrand.Test.Answers.check!(apart), :flowlog, instantiate: false)
       refute Demand.used?(lowered.program)
 
       assert [%IR.Rule{body: [guard, apart_at | _body]}] =
@@ -1219,13 +1225,17 @@ defmodule Herbrand.Pass.DemandTest do
       assert sorted(Answers.reference(program, inputs, check: false)) == expected
 
       # For FlowLog: guards written in, the component kept.
-      lowered = Pass.lower(program, :flowlog).program
+      lowered = Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog).program
       refute Demand.used?(lowered)
       assert Enum.any?(lowered.statements, &is_struct(&1, IR.Component)) == shape.component?
       assert sorted(Answers.reference(lowered, inputs, check: false)) == expected
 
       # For an engine that holds nothing: the component instantiated.
-      assert sorted(Answers.reference(Pass.lower(program, []).program, inputs, check: false)) ==
+      assert sorted(
+               Answers.reference(
+                 Pass.lower(Herbrand.Test.Answers.check!(program), []).program,
+                 inputs, check: false)
+             ) ==
                expected
     end
   end

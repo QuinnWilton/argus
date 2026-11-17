@@ -531,7 +531,10 @@ defmodule Herbrand.RulesTest do
       rows = %{"given" => [["a", 1, 0], ["a", 2, 3], ["b", 4, 0]]}
 
       assert {:ok, %{"on_axis" => axis, "written" => written}} =
-               Herbrand.Reference.solve(Herbrand.Link.link!(Records), rows)
+               Herbrand.Reference.solve(
+                 Herbrand.Test.Answers.check!(Herbrand.Link.link!(Records)),
+                 rows
+               )
 
       assert axis == [["a", 1], ["b", 4]]
       assert written == axis

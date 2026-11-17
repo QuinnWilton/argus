@@ -430,11 +430,10 @@ defmodule Herbrand.ValuesSharedNamesTest do
       assert {:error, {:unlowered, message}} = Herbrand.FlowLog.prepare(unchecked)
       assert message =~ "H107"
 
-      # Checked where it is prepared, it is the checker's fault to say.
-      assert {:error, {:unchecked, [%{code: "H107"} | _]}} = Herbrand.FlowLog.prepare(program)
-
       assert_raise ArgumentError, ~r/`given:`/, fn ->
-        Herbrand.FlowLog.prepare(with_rule([]), values: [given: :maybe])
+        Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(with_rule([])),
+          values: [given: :maybe]
+        )
       end
     end
   end

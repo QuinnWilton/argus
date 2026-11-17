@@ -122,7 +122,10 @@ defmodule Herbrand.Pass.OriginsTest do
   end
 
   setup_all do
-    %{linked: Link.trace!(Entry), lowered: Pass.lower(Link.trace!(Entry), :flowlog)}
+    %{
+      linked: Link.trace!(Entry),
+      lowered: Pass.lower(Herbrand.Test.Answers.check!(Link.trace!(Entry)), :flowlog)
+    }
   end
 
   test "every statement of the lowered program has a module, and none is a component's", %{
@@ -211,7 +214,7 @@ defmodule Herbrand.Pass.OriginsTest do
 
       linked = Link.trace!(module)
       refute Herbrand.Check.errors?(Herbrand.Check.diagnostics(linked))
-      lowered = Pass.lower(linked, :flowlog)
+      lowered = Pass.lower(Herbrand.Test.Answers.check!(linked), :flowlog)
       write([Herbrand.Lowered.linked(lowered, linked)], dir)
 
       read = Parser.parse_file!(Path.join(dir, path(module))).program

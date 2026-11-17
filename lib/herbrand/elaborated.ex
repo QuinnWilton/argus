@@ -62,6 +62,26 @@ defmodule Herbrand.Elaborated do
     do: %__MODULE__{program: program, entry: entry, origins: origins, modules: modules}
 
   @doc """
+  Raises for a program that is not elaborated, given to `reader`: the
+  readers after the checker take what `Herbrand.Check.check/2` answers
+  and nothing else, and none checks a program for its caller.
+  """
+  @spec required!(term(), String.t()) :: no_return()
+  def required!(given, reader) do
+    what =
+      case given do
+        %IR.Program{} -> "a program nothing has checked (a `Herbrand.IR.Program`)"
+        %Linked{} -> "a linked program nothing has checked (a `Herbrand.Link.Linked`)"
+        other -> inspect(other, limit: 3)
+      end
+
+    raise ArgumentError,
+          "`#{reader}` takes an elaborated program (`Herbrand.Elaborated`) and is given " <>
+            "#{what}: check it first, `{:ok, elaborated} = Herbrand.Check.check(program)`, " <>
+            "or take it as it is with `Herbrand.Elaborated.unchecked/1`"
+  end
+
+  @doc """
   The elaborated program as a linked one: what
   `Herbrand.FlowLog.Emit.files/2` writes as its modules' files.
   """

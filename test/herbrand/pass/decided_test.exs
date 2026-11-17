@@ -134,7 +134,7 @@ defmodule Herbrand.Pass.DecidedTest do
       assert errors(written) == []
       assert Decided.verdicts(written) == %{"site" => :ok}
 
-      lowered = Pass.lower(written, :flowlog).program
+      lowered = Pass.lower(Herbrand.Test.Answers.check!(written), :flowlog).program
 
       check all(inputs <- inputs(), max_runs: Property.runs(100)) do
         assert {:ok, _rows} = answer = Answers.reference(written, inputs)
@@ -177,7 +177,12 @@ defmodule Herbrand.Pass.DecidedTest do
 
   test "a preference outside a recursion is lowered tier by tier, as before" do
     {_title, rules, marks} = List.first(@shapes)
-    text = Emit.emit(Pass.lower(program(@flat <> rules, marks), :flowlog).program)
+
+    text =
+      Emit.emit(
+        Pass.lower(Herbrand.Test.Answers.check!(program(@flat <> rules, marks)), :flowlog).program
+      )
+
     assert text =~ "site__tier0"
     refute text =~ "site__decided"
   end
@@ -204,7 +209,7 @@ defmodule Herbrand.Pass.DecidedTest do
       )
 
     assert errors(written) == []
-    lowered = Pass.lower(written, :flowlog).program
+    lowered = Pass.lower(Herbrand.Test.Answers.check!(written), :flowlog).program
     assert Enum.any?(lowered.statements, &match?(%IR.Relation{name: "here__site__decided0"}, &1))
 
     inputs = %{

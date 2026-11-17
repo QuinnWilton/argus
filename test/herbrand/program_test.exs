@@ -666,7 +666,9 @@ defmodule Herbrand.ProgramTest do
       program = Parser.parse_string!(@typed_walk).program
       assert Herbrand.Check.diagnostics(program) == []
 
-      assert Herbrand.Reference.solve(program, %{"start" => [["f", "n", 3]]}) ==
+      assert Herbrand.Reference.solve(Herbrand.Test.Answers.check!(program), %{
+               "start" => [["f", "n", 3]]
+             }) ==
                {:ok, %{"found" => [["f", "n", 3]]}}
 
       # A name where the instance's type is a number is refused there.
@@ -1018,9 +1020,13 @@ defmodule Herbrand.ProgramTest do
       inputs = Map.new(rows, fn {name, rows} -> {Atom.to_string(name), rows} end)
 
       assert {:ok, %{"kept" => [["b", "c"]], "site" => [["s1", 2]], "first" => [["x"]]}} =
-               answer = Herbrand.Reference.solve(given, @edges)
+               answer = Herbrand.Reference.solve(Herbrand.Test.Answers.check!(given), @edges)
 
-      assert answer == Herbrand.Reference.solve(options(), Map.merge(@edges, inputs))
+      assert answer ==
+               Herbrand.Reference.solve(
+                 Herbrand.Test.Answers.check!(options()),
+                 Map.merge(@edges, inputs)
+               )
     end
 
     test "a relation given no rows holds none, and one not named stays an input" do
@@ -1028,13 +1034,18 @@ defmodule Herbrand.ProgramTest do
 
       assert Enum.map(Program.manifest!(given).inputs, & &1.name) == ["edge", "skipped"]
 
-      assert Herbrand.Reference.solve(given, Map.put(@edges, "skipped", [])) ==
+      assert Herbrand.Reference.solve(
+               Herbrand.Test.Answers.check!(given),
+               Map.put(@edges, "skipped", [])
+             ) ==
                {:ok, %{"kept" => [["a", "b"]], "site" => [], "first" => []}}
     end
 
     test "other rows are another program's text" do
       text = fn rows ->
-        {:ok, prepared} = Herbrand.FlowLog.prepare(Program.given(options(), rows))
+        {:ok, prepared} =
+          Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Program.given(options(), rows)))
+
         prepared.text
       end
 
@@ -1113,7 +1124,8 @@ defmodule Herbrand.ProgramTest do
           listed: [[["a", "b"]], [[]]]
         })
 
-      assert Herbrand.Reference.solve(given, %{}) == {:ok, %{"out" => [[255]]}}
+      assert Herbrand.Reference.solve(Herbrand.Test.Answers.check!(given), %{}) ==
+               {:ok, %{"out" => [[255]]}}
     end
   end
 end

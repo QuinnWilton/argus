@@ -96,7 +96,9 @@ defmodule Argus.FlowLog.ValuesTest do
   end
 
   setup_all do
-    {:ok, prepared} = Herbrand.FlowLog.prepare(Herbrand.Link.link!(Shapes))
+    {:ok, prepared} =
+      Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(Shapes)))
+
     %{boundary: prepared.boundary, plan: Hosted.plan(prepared.boundary)}
   end
 
@@ -150,8 +152,10 @@ defmodule Argus.FlowLog.ValuesTest do
 
   test "a plan says which types' given values its program takes as checked" do
     program = Herbrand.Link.link!(Shapes)
-    {:ok, unchecked} = Herbrand.FlowLog.prepare(program)
-    {:ok, checked} = Herbrand.FlowLog.prepare(program, values: [given: :checked])
+    {:ok, unchecked} = Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(program))
+
+    {:ok, checked} =
+      Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(program), values: [given: :checked])
 
     assert Values.checked(Hosted.plan(unchecked.boundary)) == []
     assert Values.checked(Hosted.plan(checked.boundary)) == ["corners", "names", "shape"]
@@ -272,7 +276,9 @@ defmodule Argus.FlowLog.ValuesTest do
 
     setup do
       {:ok, prepared} =
-        Herbrand.FlowLog.prepare(Herbrand.Link.link!(Shapes), values: [given: :checked])
+        Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(Shapes)),
+          values: [given: :checked]
+        )
 
       %{plan: Hosted.plan(prepared.boundary)}
     end
@@ -323,7 +329,9 @@ defmodule Argus.FlowLog.ValuesTest do
   end
 
   test "a program's own type under a name argus spells as text is read back as its value" do
-    {:ok, prepared} = Herbrand.FlowLog.prepare(Herbrand.Link.link!(Named))
+    {:ok, prepared} =
+      Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(Named)))
+
     plan = Hosted.plan(prepared.boundary)
     row = [{:thing, "a"}, {:unit, "b", 2}, {:slow, 3}, {:lambda, "c"}]
     typed = solved([row], prepared.boundary)
@@ -357,7 +365,11 @@ defmodule Argus.FlowLog.ValuesTest do
     end
 
     defp boundary(module, values \\ []) do
-      {:ok, prepared} = Herbrand.FlowLog.prepare(Herbrand.Link.link!(module), values: values)
+      {:ok, prepared} =
+        Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(module)),
+          values: values
+        )
+
       prepared.boundary
     end
 

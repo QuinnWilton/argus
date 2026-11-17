@@ -179,6 +179,8 @@ defmodule Argus.DlDeclarationsTest do
   defp written(module) do
     module
     |> Herbrand.Link.trace!()
+    # Declarations alone: no program to check, since it has no output.
+    |> Herbrand.Elaborated.unchecked()
     |> Herbrand.Pass.lower(:flowlog, given: :checked)
     |> then(&Herbrand.FlowLog.Emit.emit(&1.program))
     |> String.trim_trailing("\n")

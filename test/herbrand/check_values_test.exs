@@ -791,7 +791,10 @@ defmodule Herbrand.CheckValuesTest do
         assert codes(statements) == [], inspect(value)
 
         assert {:ok, %{"stated" => [^row]}} =
-                 Herbrand.Reference.solve(%IR.Program{statements: statements}, %{"n" => [[1]]})
+                 Herbrand.Reference.solve(
+                   Herbrand.Test.Answers.check!(%IR.Program{statements: statements}),
+                   %{"n" => [[1]]}
+                 )
       end
 
       # A value that reads a variable nothing binds is no constant.

@@ -195,7 +195,11 @@ defmodule Herbrand.ClosedTypesTest do
   describe "after the checker" do
     test "the type is a `symbol`: FlowLog's text names it a subtype and no member" do
       program = program(~s|rule out(n), do: spec(n, "permanent")|)
-      text = Pass.lower(program, :flowlog).program |> Emit.emit() |> IO.iodata_to_binary()
+
+      text =
+        Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog).program
+        |> Emit.emit()
+        |> IO.iodata_to_binary()
 
       assert text =~ ".type restart <: symbol"
       refute text =~ "transient"
@@ -205,7 +209,7 @@ defmodule Herbrand.ClosedTypesTest do
       program = Link.link!(Plain)
       assert Pass.used(program) == [:closed]
 
-      lowered = Pass.lower(program, :flowlog).program
+      lowered = Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog).program
       assert :closed not in Pass.used(lowered)
 
       # Nothing but the members is different, and what the checker held
@@ -224,7 +228,7 @@ defmodule Herbrand.ClosedTypesTest do
       assert Herbrand.Dl.Parser.parse_string!(text).program == lowered
 
       # The reference engine holds closed types, and is given the program as written.
-      assert Pass.lower(program, :reference).program == program
+      assert Pass.lower(Herbrand.Test.Answers.check!(program), :reference).program == program
     end
 
     test "a linked program lowered keeps each statement's module" do
@@ -242,7 +246,7 @@ defmodule Herbrand.ClosedTypesTest do
       # Base holds a union too, which is lowered beside the closed type.
       linked = Link.trace!(module)
       assert :closed in Pass.used(linked.program)
-      lowered = Pass.lower(linked, [:components, :constructors])
+      lowered = Pass.lower(Herbrand.Test.Answers.check!(linked), [:components, :constructors])
 
       assert length(lowered.program.statements) == length(linked.program.statements)
       assert lowered.origins == linked.origins
@@ -255,7 +259,9 @@ defmodule Herbrand.ClosedTypesTest do
         """)
 
       rows = %{"spec" => [["a", "permanent"], ["b", "whatever"]], "raw" => []}
-      assert {:ok, %{"out" => [["b"]]}} = Reference.solve(program, rows)
+
+      assert {:ok, %{"out" => [["b"]]}} =
+               Reference.solve(Herbrand.Test.Answers.check!(program), rows)
     end
   end
 end

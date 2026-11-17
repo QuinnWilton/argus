@@ -494,12 +494,12 @@ defmodule Herbrand.SealedTypesTest do
 
       assert errors(program) == []
 
-      assert Reference.solve(program, %{"raw" => [["a"]]}) ==
+      assert Reference.solve(Herbrand.Test.Answers.check!(program), %{"raw" => [["a"]]}) ==
                {:ok, %{"w.r" => [["a"]], "v.r" => [["a"]]}}
 
       # Lowered with its components instantiated, the cast still names
       # the instance's type.
-      lowered = Pass.lower(program, []).program
+      lowered = Pass.lower(Herbrand.Test.Answers.check!(program), []).program
       assert errors(lowered) == []
     end
 
@@ -516,7 +516,7 @@ defmodule Herbrand.SealedTypesTest do
 
       assert errors(program) == []
 
-      assert Reference.solve(program, %{"raw" => [["a"]]}) ==
+      assert Reference.solve(Herbrand.Test.Answers.check!(program), %{"raw" => [["a"]]}) ==
                {:ok, %{"w.r" => [["a"]], "v.r" => [["a"]]}}
 
       # A rule of the component that is no maker is refused, once for
@@ -583,7 +583,7 @@ defmodule Herbrand.SealedTypesTest do
       program = program("rule target(t), do: raw(text) and spelled(text, t)")
       assert :sealed in Pass.used(program)
 
-      lowered = Pass.lower(program, :flowlog).program
+      lowered = Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog).program
       assert :sealed not in Pass.used(lowered)
       refute Enum.any?(lowered.statements, &match?(%IR.TypeDecl{made_by: [_ | _]}, &1))
 
@@ -592,7 +592,7 @@ defmodule Herbrand.SealedTypesTest do
       assert Herbrand.Dl.Parser.parse_string!(text).program == lowered
 
       # The reference engine holds sealed types, and is given the program as written.
-      assert Pass.lower(program, :reference).program == program
+      assert Pass.lower(Herbrand.Test.Answers.check!(program), :reference).program == program
     end
 
     test "rows are as they were: a cast converts nothing, and an input's rows are not held" do
@@ -604,7 +604,8 @@ defmodule Herbrand.SealedTypesTest do
 
       rows = %{"known" => [["a"], ["dynamic"]], "raw" => [["b"], ["dynamic"]], "numbered" => []}
 
-      assert {:ok, %{"target" => target}} = Reference.solve(program, rows)
+      assert {:ok, %{"target" => target}} =
+               Reference.solve(Herbrand.Test.Answers.check!(program), rows)
 
       assert Enum.sort(target) ==
                Enum.sort([[{:named, "a"}], [{:named, "b"}], [{:named, "dynamic"}], [{:unknown}]])

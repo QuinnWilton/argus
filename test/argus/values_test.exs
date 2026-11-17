@@ -30,7 +30,9 @@ defmodule Argus.ValuesTest do
 
   defp boundary(values) do
     {:ok, prepared} =
-      Herbrand.FlowLog.prepare(Herbrand.Link.link!(Copies), values: values)
+      Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(Copies)),
+        values: values
+      )
 
     prepared.boundary
   end
@@ -101,7 +103,10 @@ defmodule Argus.ValuesTest do
     # the schema's `source` for one that reads a relation with a column
     # of it, with the `object` a source may hold.
     theirs = given(boundary([]))
-    {:ok, returned} = Herbrand.FlowLog.prepare(Herbrand.Link.link!(Returned))
+
+    {:ok, returned} =
+      Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(Returned)))
+
     sources = given(returned.boundary)
 
     # A function is a value of the schema's `func_id`, which every one of

@@ -14,7 +14,9 @@ defmodule Herbrand.Test.Answers do
   """
 
   alias Herbrand.Dl.Parser
+  alias Herbrand.Elaborated
   alias Herbrand.IR
+  alias Herbrand.Lowered
   alias Herbrand.Reference
   alias Herbrand.Values
 
@@ -31,6 +33,31 @@ defmodule Herbrand.Test.Answers do
   @spec parse(String.t()) :: IR.Program.t()
   def parse(text), do: Parser.parse_string!(text).program
 
+  @doc """
+  A program checked for itself (`interface: false`), elaborated: what
+  the readers after the checker take. One already elaborated is
+  itself, and a lowered one is the elaborated program it is. Raises for
+  a program the checker refuses, with what it found.
+  """
+  @spec check!(IR.Program.t() | Herbrand.Link.Linked.t() | Elaborated.t() | Lowered.t()) ::
+          Elaborated.t()
+  def check!(%Elaborated{} = elaborated), do: elaborated
+  def check!(%Lowered{} = lowered), do: Lowered.elaborated(lowered)
+
+  def check!(program) do
+    case Herbrand.Check.check(program, interface: false) do
+      {:ok, elaborated} ->
+        elaborated
+
+      {:error, diagnostics} ->
+        errors =
+          for %{severity: :error, code: code, message: message} <- diagnostics,
+              do: "#{code} #{message}"
+
+        raise ArgumentError, "the program does not check: " <> Enum.join(errors, "; ")
+    end
+  end
+
   @doc "The reference engine's answer (`Herbrand.Reference.solve/3`), comparable."
   @spec reference(
           IR.Program.t() | Herbrand.Elaborated.t() | Herbrand.Lowered.t(),
@@ -44,10 +71,10 @@ defmodule Herbrand.Test.Answers do
 
     program =
       if check? or not is_struct(program, IR.Program),
-        do: program,
-        else: Herbrand.Elaborated.unchecked(program)
+        do: check!(program),
+        else: Elaborated.unchecked(program)
 
-    program |> Reference.solve(inputs, opts) |> comparable()
+    program |> Herbrand.Test.Answers.check!() |> Reference.solve(inputs, opts) |> comparable()
   end
 
   @doc """
@@ -73,7 +100,8 @@ defmodule Herbrand.Test.Answers do
   @spec lowered(IR.Program.t(), keyword()) ::
           {:ok, IR.Program.t(), Values.Boundary.t() | nil} | {:error, term()}
   def lowered(%IR.Program{} = program, values \\ []) do
-    with {:ok, prepared} <- Herbrand.FlowLog.prepare(program, values: values),
+    with {:ok, prepared} <-
+           Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(program), values: values),
          do: {:ok, prepared.lowered.program, prepared.boundary}
   end
 
@@ -103,7 +131,10 @@ defmodule Herbrand.Test.Answers do
   """
   @spec written(answer(), IR.Program.t(), keyword()) :: answer()
   def written({:limit, %{relation: relation} = exceeded}, %IR.Program{} = program, values) do
-    case Herbrand.Lowered.stop(Herbrand.Pass.lower(program, :flowlog, values), relation) do
+    case Herbrand.Lowered.stop(
+           Herbrand.Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog, values),
+           relation
+         ) do
       {:limit, name} -> {:limit, %{exceeded | relation: name}}
       {:bound, type} -> {:bound, type}
     end
@@ -124,7 +155,8 @@ defmodule Herbrand.Test.Answers do
   @spec hosted(IR.Program.t(), Reference.rows(), keyword(), (IR.Program.t() -> IR.Program.t())) ::
           answer()
   def hosted(%IR.Program{} = program, inputs, values \\ [], edit \\ & &1) do
-    {:ok, prepared} = Herbrand.FlowLog.prepare(program, values: values)
+    {:ok, prepared} =
+      Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(program), values: values)
 
     with {:ok, given} <- given(inputs, prepared.boundary) do
       prepared

@@ -368,7 +368,11 @@ defmodule Herbrand.Pass.InlineTest do
       program = Conformance.mark(plain, inline: ["least"])
       assert Herbrand.Check.diagnostics(program, interface: false) == []
 
-      for program <- [plain, program, Pass.lower(program, :flowlog).program] do
+      for program <- [
+            plain,
+            program,
+            Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog).program
+          ] do
         assert {:ok, %{"o" => keys}} = Answers.reference(program, rows)
         List.flatten(keys)
       end

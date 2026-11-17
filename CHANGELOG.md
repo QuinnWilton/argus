@@ -39,13 +39,16 @@ which a change appeared; older names and APIs may have changed since then.
     answer. A `Herbrand.Elaborated` is the checked program with what
     follows from its types written out, and is what
     `Herbrand.Pass.lower/3`, `Herbrand.FlowLog.prepare/2` and
-    `Herbrand.Reference.solve/3` read: each takes one, or checks the
-    linked program it is given first (`interface: false`) and refuses
-    one the checker refuses (`Herbrand.Pass.Error`, `{:error,
-    {:unchecked, errors}}`, the error `:unchecked`).
-    `Herbrand.Elaborated.unchecked/1` takes a program as it is, for a
-    program a pass made and for tests. The reference engine's `check:`
-    option is gone.
+    `Herbrand.Reference.solve/3` read, and each takes nothing else: a
+    linked or bare program raises `ArgumentError`, which names
+    `Herbrand.Check.check/2`. Nothing after the checker checks a
+    program for its caller. `Herbrand.Elaborated.unchecked/1` takes a
+    program as it is, for a program a pass made and for tests, and
+    `Herbrand.Lowered.elaborated/1` is a lowered program as one. The
+    reference engine's `check:` option and its error `:unchecked` are
+    gone. `Argus.FlowLog.solve/3` and `write/3` check a program they
+    are given once, answer `{:error, {:unchecked, errors}}` for one the
+    checker refuses, and take a `Herbrand.Elaborated` as checked.
   - `-x` of a float is accepted, and is `0.0 - x`. It was `H016`.
   - `Herbrand.Pass.lower/3` answers a `Herbrand.Lowered`: the program,
     its origins, the boundary, and what each limit of the lowered

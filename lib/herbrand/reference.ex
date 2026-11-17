@@ -3,8 +3,6 @@ defmodule Herbrand.Reference.Error do
   A program or its inputs that the reference engine cannot solve: what
   kind of fault, and a message that says it.
 
-    * `:unchecked` — `Herbrand.Check` refuses the program
-      (`diagnostics` holds what it found);
     * `:unresolved` — a name that resolves to no declaration, or to two;
     * `:unknown_type` — a column or a cast names no type;
     * `:unstratified` — a negation or an aggregate inside its own
@@ -26,11 +24,10 @@ defmodule Herbrand.Reference.Error do
       cause one (`H042`).
   """
 
-  defexception [:kind, :message, diagnostics: []]
+  defexception [:kind, :message]
 
   @type kind ::
-          :unchecked
-          | :unresolved
+          :unresolved
           | :unknown_type
           | :unstratified
           | :unsafe
@@ -41,8 +38,7 @@ defmodule Herbrand.Reference.Error do
 
   @type t :: %__MODULE__{
           kind: kind(),
-          message: String.t(),
-          diagnostics: [Herbrand.Diagnostic.t()]
+          message: String.t()
         }
 end
 
@@ -191,11 +187,8 @@ defmodule Herbrand.Reference do
   output. A recursion that would build values for ever stops there too.
   """
 
-  alias Herbrand.Check
   alias Herbrand.Elaborated
   alias Herbrand.IR
-  alias Herbrand.Link.Linked
-  alias Herbrand.Lowered
   alias Herbrand.Reference.Error
   alias Herbrand.Reference.Plan
   alias Herbrand.Reference.Value
@@ -269,11 +262,9 @@ defmodule Herbrand.Reference do
   @doc """
   Solves `program` over `inputs`: each output's rows, sorted.
 
-  The program is one the checker accepted (`Herbrand.Elaborated`), or a
-  lowered one (`Herbrand.Lowered`), which is solved as it is. A linked
-  program, or a bare one, is checked first, for the program alone
-  (`interface: false`), and one the checker refuses is the error
-  `:unchecked` with its diagnostics.
+  The program is one the checker accepted (`Herbrand.Elaborated`; a
+  lowered one as `Herbrand.Lowered.elaborated/1` gives it). Any other
+  raises `ArgumentError`: nothing here checks a program.
 
   `inputs` holds every input relation's rows by the relation's name.
   An input no output depends on may be left out, and is not read.
@@ -285,7 +276,7 @@ defmodule Herbrand.Reference do
   Raises `ArgumentError` for inputs that are no map, and for an option
   it does not have or a value an option does not take.
   """
-  @spec solve(IR.Program.t() | Linked.t() | Elaborated.t() | Lowered.t(), rows(), [option()]) ::
+  @spec solve(Elaborated.t(), rows(), [option()]) ::
           {:ok, rows()}
           | {:limit, exceeded()}
           | {:stopped, exceeded(), published()}
@@ -293,27 +284,7 @@ defmodule Herbrand.Reference do
           | {:error, Error.t()}
   def solve(program, inputs, opts \\ [])
 
-  def solve(%struct{} = program, inputs, opts) when struct in [IR.Program, Linked] do
-    options!(opts)
-
-    case Check.check(program, interface: false) do
-      {:ok, elaborated} ->
-        solve(elaborated, inputs, opts)
-
-      {:error, diagnostics} ->
-        errors = Enum.filter(diagnostics, &Herbrand.Diagnostic.error?/1)
-
-        {:error,
-         %Error{
-           kind: :unchecked,
-           diagnostics: errors,
-           message: "the program does not check: " <> Enum.map_join(errors, "; ", & &1.message)
-         }}
-    end
-  end
-
-  def solve(%struct{program: %IR.Program{} = program}, inputs, opts)
-      when struct in [Elaborated, Lowered] do
+  def solve(%Elaborated{program: %IR.Program{} = program}, inputs, opts) do
     opts = options!(opts)
 
     if not is_map(inputs) or is_struct(inputs) do
@@ -335,6 +306,8 @@ defmodule Herbrand.Reference do
   rescue
     error in Error -> {:error, error}
   end
+
+  def solve(other, _inputs, _opts), do: Elaborated.required!(other, "Herbrand.Reference.solve/3")
 
   defp solved(plan, db, ctx, opts) do
     named =

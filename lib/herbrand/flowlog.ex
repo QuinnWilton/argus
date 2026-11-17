@@ -86,7 +86,6 @@ defmodule Herbrand.FlowLog do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.FlowLog.Prepared
   alias Herbrand.IR
-  alias Herbrand.Link.Linked
   alias Herbrand.Lowered
   alias Herbrand.Pass
   alias Herbrand.Program
@@ -157,9 +156,8 @@ defmodule Herbrand.FlowLog do
       under one id made the stop or the definition passes it. Wrong
       only where two values shared an id and the rows they made passed
       the limit ("Identity" gives the chances);
-    * `{:error, reason}` — the program does not check (`{:unchecked,
-      errors}`) or could not be lowered for FlowLog (`{:unlowered,
-      message}`), or the host's own error.
+    * `{:error, reason}` — the program could not be lowered for FlowLog
+      (`{:unlowered, message}`), or the host's own error.
 
   It is `Herbrand.Reference.solve/3`'s answer but for the collision and
   the provisional stop, which only an engine that holds values as ids
@@ -187,26 +185,13 @@ defmodule Herbrand.FlowLog do
   Lowers a whole program for FlowLog and writes its text and manifest.
 
   The program is one the checker accepted (`Herbrand.Check.check/2`).
-  A linked program, or a bare one, is checked first, for the program
-  alone (`interface: false`): one the checker refuses is
-  `{:error, {:unchecked, errors}}`. One a pass refuses all the same
+  Any other raises `ArgumentError`. One a pass refuses all the same
   (`Herbrand.Pass.Error`) is `{:error, {:unlowered, message}}`,
   whichever step meets it.
   """
-  @spec prepare(Elaborated.t() | Linked.t() | IR.Program.t(), [option()]) ::
-          {:ok, Prepared.t()}
-          | {:error, {:unlowered, String.t()} | {:unchecked, [Herbrand.Diagnostic.t()]}}
+  @spec prepare(Elaborated.t(), [option()]) ::
+          {:ok, Prepared.t()} | {:error, {:unlowered, String.t()}}
   def prepare(program, opts \\ [])
-
-  def prepare(%struct{} = program, opts) when struct in [IR.Program, Linked] and is_list(opts) do
-    case Herbrand.Check.check(program, interface: false) do
-      {:ok, elaborated} ->
-        prepare(elaborated, opts)
-
-      {:error, diagnostics} ->
-        {:error, {:unchecked, Enum.filter(diagnostics, &Herbrand.Diagnostic.error?/1)}}
-    end
-  end
 
   def prepare(%Elaborated{program: program} = elaborated, opts) when is_list(opts) do
     lowered = Pass.lower(elaborated, :flowlog, Keyword.get(opts, :values, []))
@@ -228,6 +213,9 @@ defmodule Herbrand.FlowLog do
     # as the caller's program.
     error in Pass.Error -> {:error, {:unlowered, Exception.message(error)}}
   end
+
+  def prepare(other, opts) when is_list(opts),
+    do: Elaborated.required!(other, "Herbrand.FlowLog.prepare/2")
 
   # An input or an output is named as its relation is declared, however
   # the directive spells it, in a component's instance or out of one.

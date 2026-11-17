@@ -97,7 +97,8 @@ defmodule Argus.ValuesRulesTest do
 
     # What the lowered program is given is what the facts hold
     # (`Argus.Values.given/1` of the same declarations).
-    {:ok, prepared} = Herbrand.FlowLog.prepare(Herbrand.Link.link!(Reads))
+    {:ok, prepared} =
+      Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(Reads)))
 
     assert prepared.boundary.given |> Map.values() |> Enum.sort() ==
              declared |> Argus.Values.given() |> Enum.map(&to_string(&1.name)) |> Enum.sort()
@@ -106,7 +107,7 @@ defmodule Argus.ValuesRulesTest do
 
     # Herbrand is handed a function as the value, and answers it so.
     assert {:ok, %{"site_of" => [[caller, "M:f/0#1"]]}} =
-             Herbrand.Reference.solve(Herbrand.Link.link!(Reads), %{
+             Herbrand.Reference.solve(Herbrand.Test.Answers.check!(Herbrand.Link.link!(Reads)), %{
                "value_call" => [[Argus.Values.function("M:f/0"), value]]
              })
 

@@ -22,7 +22,11 @@ defmodule Argus.FlowLog.Hosted do
 
   @doc "See `Argus.FlowLog.solve/3`."
   @spec solve(
-          module() | Herbrand.IR.Program.t() | Herbrand.Link.Linked.t() | Prepared.t(),
+          module()
+          | Herbrand.IR.Program.t()
+          | Herbrand.Link.Linked.t()
+          | Herbrand.Elaborated.t()
+          | Prepared.t(),
           Herbrand.Reference.rows() | {:facts, Path.t()},
           keyword()
         ) :: Herbrand.FlowLog.answer()
@@ -86,7 +90,11 @@ defmodule Argus.FlowLog.Hosted do
 
   @doc "See `Argus.FlowLog.write/3`."
   @spec write(
-          module() | Herbrand.IR.Program.t() | Herbrand.Link.Linked.t() | Prepared.t(),
+          module()
+          | Herbrand.IR.Program.t()
+          | Herbrand.Link.Linked.t()
+          | Herbrand.Elaborated.t()
+          | Prepared.t(),
           Path.t(),
           keyword()
         ) :: {:ok, Path.t()} | {:error, term()}
@@ -362,7 +370,22 @@ defmodule Argus.FlowLog.Hosted do
   defp prepared(entry, opts) when is_atom(entry),
     do: prepared(Herbrand.Link.trace!(entry), opts)
 
-  defp prepared(program, opts), do: Herbrand.FlowLog.prepare(program, opts)
+  defp prepared(%Herbrand.Elaborated{} = elaborated, opts),
+    do: Herbrand.FlowLog.prepare(elaborated, opts)
+
+  # A program is checked once, here, for itself: what an engine needs of
+  # its inputs and outputs is the engine's to say. A caller that has
+  # checked it hands over what the checker answered, and it is not
+  # checked again.
+  defp prepared(program, opts) do
+    case Herbrand.Check.check(program, interface: false) do
+      {:ok, elaborated} ->
+        Herbrand.FlowLog.prepare(elaborated, opts)
+
+      {:error, diagnostics} ->
+        {:error, {:unchecked, Enum.filter(diagnostics, &Herbrand.Diagnostic.error?/1)}}
+    end
+  end
 
   defp solve_facts(_prepared, {:facts, dir}, _scratch) when is_binary(dir), do: {:ok, dir}
 

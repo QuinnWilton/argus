@@ -109,7 +109,9 @@ defmodule Herbrand.CheckTest do
     end
 
     test "is the same program with the float's zero written out" do
-      assert Herbrand.Reference.solve(negating("0.0 - w"), @weights) == @negated
+      assert Herbrand.Reference.solve(Herbrand.Test.Answers.check!(negating("0.0 - w")), @weights) ==
+               @negated
+
       assert negating("0.0 - w").program == negating("-w").program
     end
   end

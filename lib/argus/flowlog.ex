@@ -801,6 +801,7 @@ defmodule Argus.FlowLog do
           module()
           | Herbrand.IR.Program.t()
           | Herbrand.Link.Linked.t()
+          | Herbrand.Elaborated.t()
           | Herbrand.FlowLog.Prepared.t(),
           Herbrand.Reference.rows() | {:facts, Path.t()},
           keyword()
@@ -841,6 +842,7 @@ defmodule Argus.FlowLog do
           module()
           | Herbrand.IR.Program.t()
           | Herbrand.Link.Linked.t()
+          | Herbrand.Elaborated.t()
           | Herbrand.FlowLog.Prepared.t(),
           Path.t(),
           keyword()

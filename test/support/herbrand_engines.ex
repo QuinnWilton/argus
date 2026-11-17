@@ -27,7 +27,7 @@ defmodule Herbrand.Test.Engines do
   """
   @spec flowlog_text(String.t(), IR.Program.t(), Reference.rows(), keyword()) :: Answers.answer()
   def flowlog_text(text, %IR.Program{} = program, inputs, opts \\ []) when is_binary(text) do
-    {:ok, prepared} = Herbrand.FlowLog.prepare(program)
+    {:ok, prepared} = Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(program))
     solve(%{prepared | text: text}, inputs, opts)
   end
 

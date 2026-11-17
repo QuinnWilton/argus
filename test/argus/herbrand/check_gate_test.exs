@@ -105,7 +105,11 @@ defmodule Herbrand.CheckGateTest do
     # Each as FlowLog reads it.
     lowered =
       Map.new(linked, fn {name, program} ->
-        {name, Herbrand.Lowered.linked(Pass.lower(program, :flowlog), program)}
+        {name,
+         Herbrand.Lowered.linked(
+           Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog),
+           program
+         )}
       end)
 
     %{linked: linked, lowered: lowered}

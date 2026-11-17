@@ -463,7 +463,7 @@ defmodule Herbrand.ValuesTest do
 
     test "answers the bound for a list longer than its type's" do
       program = Herbrand.Link.link!(Herbrand.Conformance.Bounds.GivenWalk)
-      boundary = Herbrand.Pass.lower(program, :flowlog).boundary
+      boundary = Herbrand.Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog).boundary
 
       assert {:ok, %{"from" => [["a", id]], "names__cons__given" => [_, _, _]}} =
                Values.encode(%{"from" => [["a", ["x", "y", "z"]]]}, boundary)

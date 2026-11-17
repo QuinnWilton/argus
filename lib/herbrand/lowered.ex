@@ -24,6 +24,7 @@ defmodule Herbrand.Lowered do
   and the engine (`Herbrand.Pass`, "Stability").
   """
 
+  alias Herbrand.Elaborated
   alias Herbrand.IR
   alias Herbrand.Link.Linked
   alias Herbrand.Link.Origins
@@ -67,6 +68,15 @@ defmodule Herbrand.Lowered do
   @spec linked(t(), Linked.t()) :: Linked.t()
   def linked(%__MODULE__{program: program, origins: origins}, %Linked{} = linked),
     do: %{linked | program: program, origins: origins}
+
+  @doc """
+  The lowered program as the elaborated program it is: what
+  `Herbrand.Reference.solve/3` solves in an engine's place, and what
+  `Herbrand.Pass.lower/3` lowers further.
+  """
+  @spec elaborated(t()) :: Elaborated.t()
+  def elaborated(%__MODULE__{program: program, origins: origins}),
+    do: %Elaborated{program: program, origins: origins}
 
   @doc false
   @spec key(String.t()) :: String.t()

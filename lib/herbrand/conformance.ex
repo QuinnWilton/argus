@@ -189,8 +189,12 @@ defmodule Herbrand.Conformance do
   """
   @spec reference(IR.Program.t(), Reference.rows(), [Reference.option()]) :: Case.answer()
   def reference(%IR.Program{} = program, inputs, opts \\ []) do
-    case Reference.solve(program, inputs, opts) do
-      {:ok, rows} -> {:ok, rows}
+    with {:ok, elaborated} <- Check.check(program, interface: false),
+         {:ok, rows} <- Reference.solve(elaborated, inputs, opts) do
+      {:ok, rows}
+    else
+      # A program the checker refuses is refused before any engine.
+      {:error, diagnostics} when is_list(diagnostics) -> {:refused, :unchecked}
       {:limit, %{relation: relation, limit: limit}} -> {:limit, relation, limit}
       {:bound, type} -> {:bound, type}
       {:error, error} -> {:refused, error.kind}

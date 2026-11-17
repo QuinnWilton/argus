@@ -52,7 +52,11 @@ defmodule Herbrand.Test.Surface do
   """
   @spec lower(Link.Linked.t()) :: Link.Linked.t()
   def lower(linked),
-    do: linked |> Pass.lower(:flowlog, given: :checked) |> Herbrand.Lowered.linked(linked)
+    do:
+      linked
+      |> Herbrand.Test.Answers.check!()
+      |> Pass.lower(:flowlog, given: :checked)
+      |> Herbrand.Lowered.linked(linked)
 
   defp header(module) do
     "Written from #{inspect(module)} (#{module.__herbrand__(:file)}). Do not edit:\n" <>

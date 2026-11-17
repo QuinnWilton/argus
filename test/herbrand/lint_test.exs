@@ -382,8 +382,8 @@ defmodule Herbrand.LintTest do
 
       rows = %{"edge" => [["a", "a"], ["a", "b"], ["root", "root"], ["b", "c"]]}
 
-      assert Herbrand.Reference.solve(inlined, rows) ==
-               Herbrand.Reference.solve(linked.program, rows)
+      assert Herbrand.Reference.solve(Herbrand.Test.Answers.check!(inlined), rows) ==
+               Herbrand.Reference.solve(Herbrand.Test.Answers.check!(linked.program), rows)
     end
   end
 end
