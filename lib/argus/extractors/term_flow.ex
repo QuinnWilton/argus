@@ -374,9 +374,11 @@ defmodule Argus.Extractors.TermFlow do
              Resolve.resolve_register(instrs, idx, {:x, n}),
            {:ok, fun} when is_atom(fun) and fun != :dynamic <-
              Resolve.resolve_register(instrs, idx, {:x, n + 1}),
-           {:ok, args} when is_list(args) <- Resolve.resolve_register(instrs, idx, {:x, n + 2}),
-           true <- proper_list?(args) do
-        InstrId.func_id(mod, fun, length(args))
+           # The cells are counted, not the resolved list's elements:
+           # `[job | extra]` resolves to a list of two, its unknown
+           # tail read as one more element, and runs no `run/2`.
+           arity when is_integer(arity) <- Resolve.list_length(instrs, idx, {:x, n + 2}) do
+        InstrId.func_id(mod, fun, arity)
       else
         _ -> "dynamic"
       end
