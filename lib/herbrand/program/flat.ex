@@ -235,10 +235,20 @@ defmodule Herbrand.Program.Flat do
     relations = Enum.reverse(state.top) ++ Enum.reverse(state.instantiated)
     declared = declared(relations)
 
+    # Only here is a rule read as the rules FlowLog makes of it: whoever
+    # asks for names alone does not pay for the rewriting.
+    {rules, facts} =
+      state.rules
+      |> Enum.reverse()
+      |> Enum.reduce({[], state.facts}, fn {rule, resolve}, {rules, facts} ->
+        {made, stated} = folded(rule, resolve)
+        {made ++ rules, stated ++ facts}
+      end)
+
     %{
       relations: relations,
-      rules: Enum.map(state.rules, &bound_rule(&1, declared)),
-      facts: MapSet.new(state.facts, &bound(&1, declared)),
+      rules: Enum.map(rules, &bound_rule(&1, declared)),
+      facts: MapSet.new(facts, &bound(&1, declared)),
       inputs: directives(state.inputs, declared, ".input"),
       outputs: directives(state.outputs, declared, ".output"),
       limits: directives(state.limits, declared, ".limitsize"),
@@ -344,8 +354,7 @@ defmodule Herbrand.Program.Flat do
 
     heads = Enum.map(heads, &{&1.relation, resolve.(&1.relation)})
 
-    {rules, facts} = folded(rule, resolve)
-    refer(%{state | rules: rules ++ state.rules, facts: facts ++ state.facts}, id, heads ++ body)
+    refer(%{state | rules: [{rule, resolve} | state.rules]}, id, heads ++ body)
   end
 
   defp references(state, %IR.Fact{relation: relation}, id, resolve) do
