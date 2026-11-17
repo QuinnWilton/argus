@@ -1844,6 +1844,16 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     sink_reach.reaches(entry, sink)
   end
 
+  # What the plug runs for every action reaches the sink for every
+  # route: `call/2` and the `action/2` Phoenix generates, which hands a
+  # result that is no conn to the controller's fallback.
+  rule sink_endpoint(sink: sink, verb: verb, path: path, plug: plug) do
+    http_route(verb: verb, path: path, plug: plug)
+    function_def(func: entry, mod: plug, name: name, arity: 2)
+    (name = "call") or (name = "action")
+    sink_reach.reaches(entry, sink)
+  end
+
   @doc "The function of `plug` a route's action names: `action/2`, the action spelled as an atom."
   relation routed_action(plug: module_name, action: symbol, func: func_id)
 
