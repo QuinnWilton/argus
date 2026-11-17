@@ -1,3 +1,25 @@
+defmodule Herbrand.Pass.Error do
+  @moduledoc """
+  A program a pass cannot lower.
+
+  The passes are given programs `Herbrand.Check` accepts, whole and
+  linked. A pass that meets one that is not raises this, with a message
+  that says what it met: a construct the checker refuses (an inline
+  relation that reads itself, a term nothing says the type of), or a
+  form the pass does not read (a component not yet instantiated, an
+  atom that names its arguments).
+
+  It is the caller's program that is at fault, and never the pass: a
+  fault of a pass's own raises whatever it raises, and nothing that
+  rescues this exception reports one as the program's
+  (`Herbrand.FlowLog.prepare/2`).
+  """
+
+  defexception [:message]
+
+  @type t :: %__MODULE__{message: String.t()}
+end
+
 defmodule Herbrand.Pass do
   @moduledoc """
   The lowering passes, and which of them an engine needs.
@@ -55,7 +77,7 @@ defmodule Herbrand.Pass do
   back as values with what `boundary/3` says of the program.
 
   A pass is given a program `Herbrand.Check` accepts, and the program it
-  gives back is one too. The checker reads the program as written, so
+  gives back is one too. One it cannot lower raises `Herbrand.Pass.Error`. The checker reads the program as written, so
   what it reports is at the construct the author wrote, never at a rule
   a pass made.
 

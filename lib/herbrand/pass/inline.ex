@@ -117,7 +117,7 @@ defmodule Herbrand.Pass.Inline do
   @impl true
   def lower(%IR.Program{statements: statements}) do
     for %IR.Component{name: name} <- statements do
-      raise ArgumentError,
+      raise Herbrand.Pass.Error,
             "the component `#{name}` is not instantiated; inline relations are written in " <>
               "in a program with none (`Herbrand.Pass.Instantiate`)"
     end
@@ -432,7 +432,7 @@ defmodule Herbrand.Pass.Inline do
 
       %{rules: rules} ->
         if key(name) in state.stack do
-          raise ArgumentError, "the inline relation `#{name}` reads itself"
+          raise Herbrand.Pass.Error, "the inline relation `#{name}` reads itself"
         end
 
         inner = %{state | stack: [key(name) | state.stack]}

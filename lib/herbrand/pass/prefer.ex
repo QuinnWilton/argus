@@ -134,7 +134,7 @@ defmodule Herbrand.Pass.Prefer do
               split?
 
             _mixed ->
-              raise ArgumentError,
+              raise Herbrand.Pass.Error,
                     "`#{spelled}` names a relation with tiers in one instance and one " <>
                       "without in another; instantiate the program first " <>
                       "(`Herbrand.Pass.Instantiate`)"

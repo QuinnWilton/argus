@@ -193,7 +193,7 @@ defmodule Herbrand.Pass.Range do
   @impl true
   def lower(%IR.Program{statements: statements} = program) do
     for %IR.Component{name: name} <- statements do
-      raise ArgumentError,
+      raise Herbrand.Pass.Error,
             "the component `#{name}` is not instantiated; ranges are lowered in a program " <>
               "with none (`Herbrand.Pass.Instantiate`)"
     end
@@ -379,7 +379,7 @@ defmodule Herbrand.Pass.Range do
             %IR.Field{name: key, type: type}
 
           _untyped ->
-            raise ArgumentError,
+            raise Herbrand.Pass.Error,
                   "the pass cannot tell the type of `#{key}`, which an end of a range is " <>
                     "computed from"
         end
@@ -602,7 +602,7 @@ defmodule Herbrand.Pass.Range do
         bind(reads ++ rest, usable, %{found | taken: [literal | found.taken], bound: bound})
 
       nil ->
-        raise ArgumentError,
+        raise Herbrand.Pass.Error,
               "nothing gives `#{name}` a value before the range that reads it; " <>
                 "`Herbrand.Check` refuses the rule (`H031`)"
     end

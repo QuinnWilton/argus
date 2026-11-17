@@ -252,7 +252,9 @@ defmodule Herbrand.Reference.Plan do
       program
     end
   rescue
-    error in ArgumentError ->
+    # The pass refuses an inline relation that reads itself, and says so
+    # by name: a fault of its own is not the program's.
+    error in Herbrand.Pass.Error ->
       reraise Error, [kind: :unstratified, message: Exception.message(error)], __STACKTRACE__
   end
 

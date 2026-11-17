@@ -50,7 +50,7 @@ defmodule Herbrand.TiersTest do
   ]
 
   # Exceptions the documented modules raise: documented with them.
-  @errors [Herbrand.Dl.ParseError, Herbrand.Dl.Printer.Error]
+  @errors [Herbrand.Dl.ParseError, Herbrand.Dl.Printer.Error, Herbrand.Pass.Error]
 
   # Every module compiled beside `Herbrand`, whatever application they
   # are in: a host that carries Herbrand's sources has them in its own.

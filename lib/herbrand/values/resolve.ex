@@ -85,7 +85,7 @@ defmodule Herbrand.Values.Resolve do
               statement
 
             {_statement, [{name, unions} | _]} ->
-              raise ArgumentError,
+              raise Herbrand.Pass.Error,
                     "`:#{name}` is a constructor of #{Enum.map_join(unions, " and of ", &"`#{&1}`")}, " <>
                       "and nothing says which a term is of: the program does not check " <>
                       "(`Herbrand.Check`, H107)"

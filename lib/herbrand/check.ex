@@ -1942,8 +1942,10 @@ defmodule Herbrand.Check do
 
         Pass.Decided.verdicts(written)
       rescue
-        # A program at fault elsewhere is not read further here.
-        _error in [ArgumentError, Program.Error] -> %{}
+        # A program at fault elsewhere is not read further here. A pass
+        # says so by name: any other exception is a fault of the pass,
+        # and is not to pass for a preference nobody explains.
+        _error in [Pass.Error, Program.Error] -> %{}
       end
 
     Enum.flat_map(faults, fn {index, fault} ->

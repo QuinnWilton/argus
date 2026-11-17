@@ -171,7 +171,7 @@ defmodule Herbrand.Pass.Witness do
           shape
 
         _mixed ->
-          raise ArgumentError,
+          raise Herbrand.Pass.Error,
                 "`#{spelled}` names a relation with witnesses in one instance and another " <>
                   "relation in another; instantiate the program first " <>
                   "(`Herbrand.Pass.Instantiate`)"
@@ -212,7 +212,7 @@ defmodule Herbrand.Pass.Witness do
   defp positional!(_relation, args) when is_list(args), do: args
 
   defp positional!(relation, {:named, _named}) do
-    raise ArgumentError,
+    raise Herbrand.Pass.Error,
           "`#{relation}` names its arguments; a pass lowers a linked program (`Herbrand.Link`)"
   end
 

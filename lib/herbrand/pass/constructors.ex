@@ -811,7 +811,7 @@ defmodule Herbrand.Pass.Constructors do
             step? = how != :positive or (outside? and complete?.(read))
 
             if step? and not outside? do
-              raise ArgumentError,
+              raise Herbrand.Pass.Error,
                     "`#{member}` reads `#{read}` in a negation or an aggregate inside its own " <>
                       "recursion: the program does not check (`Herbrand.Check`)"
             end
@@ -935,7 +935,7 @@ defmodule Herbrand.Pass.Constructors do
 
       true ->
         for %IR.Atom{args: {:named, _}} <- heads ++ atoms(body) do
-          raise ArgumentError,
+          raise Herbrand.Pass.Error,
                 "an atom names its arguments; a pass lowers a linked program (`Herbrand.Link`)"
         end
 
@@ -1065,7 +1065,7 @@ defmodule Herbrand.Pass.Constructors do
         others ++ within(args, field, schema, &%{term | args: &1})
 
       _other ->
-        raise ArgumentError,
+        raise Herbrand.Pass.Error,
               "`:#{name}` is no constructor of #{length(args)} fields: the program does not " <>
                 "check (`Herbrand.Check`, H101)"
     end
@@ -1838,7 +1838,7 @@ defmodule Herbrand.Pass.Constructors do
               {Map.put(done, at, subject.before), [{at, subject.var, left} | waiting], state}
 
             true ->
-              raise ArgumentError, "the pass cannot lower #{inspect(compare)}"
+              raise Herbrand.Pass.Error, "the pass cannot lower #{inspect(compare)}"
           end
 
         _other, acc ->
@@ -1886,7 +1886,7 @@ defmodule Herbrand.Pass.Constructors do
         take(Enum.reverse(left), done, carry(body, state), body)
 
       true ->
-        raise ArgumentError,
+        raise Herbrand.Pass.Error,
               "nothing says which list type a list is of: the program does not check " <>
                 "(`Herbrand.Check`, H102)"
     end
@@ -1907,7 +1907,7 @@ defmodule Herbrand.Pass.Constructors do
     fields =
       case Schema.kind(state.ctx.schema, type) do
         {:tuple, fields} when length(fields) == length(elements) -> fields
-        _other -> raise ArgumentError, "a tuple is matched with a value of #{inspect(type)}"
+        _other -> raise Herbrand.Pass.Error, "a tuple is matched with a value of #{inspect(type)}"
       end
 
     {elements, {more, state}} =
@@ -2018,7 +2018,7 @@ defmodule Herbrand.Pass.Constructors do
         own_type(right, state)
 
     if type == nil do
-      raise ArgumentError,
+      raise Herbrand.Pass.Error,
             "nothing says which list type a list is of: the program does not check " <>
               "(`Herbrand.Check`, H102)"
     end
@@ -2222,7 +2222,7 @@ defmodule Herbrand.Pass.Constructors do
           {name, type}
 
         _unknown ->
-          raise ArgumentError,
+          raise Herbrand.Pass.Error,
                 "the pass cannot tell the type of `#{name}` in a negated or counted atom"
       end
     end
@@ -2606,7 +2606,7 @@ defmodule Herbrand.Pass.Constructors do
         constructor
 
       _other ->
-        raise ArgumentError,
+        raise Herbrand.Pass.Error,
               "`:#{name}` is no constructor of #{length(args)} fields: the program does not " <>
                 "check (`Herbrand.Check`, H101)"
     end
@@ -2619,7 +2619,7 @@ defmodule Herbrand.Pass.Constructors do
         cell
 
       _other ->
-        raise ArgumentError,
+        raise Herbrand.Pass.Error,
               "a list stands where #{inspect(type)} is held: the program does not check " <>
                 "(`Herbrand.Check`, H102)"
     end

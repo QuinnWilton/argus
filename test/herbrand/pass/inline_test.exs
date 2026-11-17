@@ -303,7 +303,7 @@ defmodule Herbrand.Pass.InlineTest do
         inline: ["loop"]
       )
 
-    assert_raise ArgumentError, ~r/the inline relation `loop` reads itself/, fn ->
+    assert_raise Herbrand.Pass.Error, ~r/the inline relation `loop` reads itself/, fn ->
       Inline.lower(program)
     end
   end

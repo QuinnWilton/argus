@@ -143,7 +143,8 @@ defmodule Herbrand.FlowLog do
   The program is a whole one: what `Herbrand.Link.link!/1` gives, or
   `Herbrand.Link.trace!/1`, which keeps where each statement was
   written. It is expected to be checked (`Herbrand.Check.check/2`). One
-  the lowering refuses is `{:error, {:unlowered, message}}`.
+  a pass refuses (`Herbrand.Pass.Error`) is
+  `{:error, {:unlowered, message}}`, whichever step meets it.
   """
   @spec prepare(IR.Program.t() | Linked.t(), [option()]) ::
           {:ok, Prepared.t()} | {:error, {:unlowered, String.t()}}
@@ -152,27 +153,23 @@ defmodule Herbrand.FlowLog do
 
   def prepare(%IR.Program{} = program, opts) when is_list(opts) do
     values = Keyword.get(opts, :values, [])
+    lowered = Pass.lower(program, :flowlog, values)
 
-    with {:ok, lowered} <- lowered(program, values) do
-      {:ok,
-       %Prepared{
-         text: Emit.emit(lowered),
-         manifest: Program.manifest!(lowered),
-         program: program,
-         lowered: lowered,
-         outputs: declared_outputs(program),
-         boundary: Pass.boundary(program, :flowlog, values),
-         values: values
-       }}
-    end
-  end
-
-  # The passes raise for a program they cannot lower, which is the
-  # caller's program and not a fault here.
-  defp lowered(program, values) do
-    {:ok, Pass.lower(program, :flowlog, values)}
+    {:ok,
+     %Prepared{
+       text: Emit.emit(lowered),
+       manifest: Program.manifest!(lowered),
+       program: program,
+       lowered: lowered,
+       outputs: declared_outputs(program),
+       boundary: Pass.boundary(program, :flowlog, values),
+       values: values
+     }}
   rescue
-    error in ArgumentError -> {:error, {:unlowered, Exception.message(error)}}
+    # A pass says so by name when it is the program it cannot lower. Any
+    # other exception is a fault here or in a pass, and is not reported
+    # as the caller's program.
+    error in Pass.Error -> {:error, {:unlowered, Exception.message(error)}}
   end
 
   # An output is named as its relation is declared, however the directive

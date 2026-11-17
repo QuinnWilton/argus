@@ -419,7 +419,18 @@ defmodule Herbrand.ValuesSharedNamesTest do
       program =
         with_rule([%IR.Compare{op: :ne, left: term("nowhere", []), right: term("nowhere", [])}])
 
-      assert_raise ArgumentError, ~r/H107/, fn -> Herbrand.Pass.lower(program, :flowlog) end
+      assert_raise Herbrand.Pass.Error, ~r/H107/, fn ->
+        Herbrand.Pass.lower(program, :flowlog)
+      end
+
+      # It is the program's fault and is answered as one, where an option
+      # that is no option is the caller's and raises.
+      assert {:error, {:unlowered, message}} = Herbrand.FlowLog.prepare(program)
+      assert message =~ "H107"
+
+      assert_raise ArgumentError, ~r/`given:`/, fn ->
+        Herbrand.FlowLog.prepare(with_rule([]), values: [given: :maybe])
+      end
     end
   end
 
