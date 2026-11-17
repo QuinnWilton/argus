@@ -1302,12 +1302,6 @@ defmodule Herbrand.Rules do
   end
 
   defp rule_options(opts, env) do
-    # `extends_input:` is read until the rule modules written with it are rewritten.
-    opts =
-      Enum.map(opts, fn {key, value} ->
-        {if(key == :extends_input, do: :derives_input, else: key), value}
-      end)
-
     with [] <- Keyword.keys(opts) -- [:derives_input, :tier],
          true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
          extends? when is_boolean(extends?) <- Keyword.get(opts, :derives_input, false),
