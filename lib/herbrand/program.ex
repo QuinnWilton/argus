@@ -1211,7 +1211,14 @@ defmodule Herbrand.Program do
     state =
       for {%IR.TypeDecl{name: name, type: type} = decl, id} <- members, reduce: state do
         state ->
-          scoped = %{decl | name: qualify(prefix, name), type: scoped_type(type, scope)}
+          # A sealed type's makers are relations of the component's
+          # scope, as its rules' are.
+          scoped = %{
+            decl
+            | name: qualify(prefix, name),
+              type: scoped_type(type, scope),
+              made_by: decl.made_by && Enum.map(decl.made_by, &scoped_relation(&1, scope))
+          }
 
           %{
             state
@@ -1259,10 +1266,59 @@ defmodule Herbrand.Program do
       {%IR.Component{}, _id}, state ->
         state
 
+      # A cast names a type of the component's scope, as a column does.
       {statement, id}, state ->
+        statement = retype(statement, &scoped_type(&1, scope))
         reference(state, statement, {id, via}, &scoped_relation(&1, scope))
     end)
   end
+
+  # A statement with the type of every cast in it rewritten by `fun`.
+  defp retype(%IR.Rule{heads: heads, body: body} = rule, fun) do
+    %{
+      rule
+      | heads: Enum.map(heads, &retype_atom(&1, fun)),
+        body: Enum.map(body, &retype_literal(&1, fun))
+    }
+  end
+
+  defp retype(%IR.Fact{args: args} = fact, fun), do: %{fact | args: retype_args(args, fun)}
+
+  defp retype(%struct{} = directive, _fun) when struct in [IR.Input, IR.Output, IR.Limit],
+    do: directive
+
+  defp retype_atom(%IR.Atom{args: args} = atom, fun), do: %{atom | args: retype_args(args, fun)}
+
+  defp retype_args({:named, named}, fun),
+    do: {:named, for({field, value} <- named, do: {field, retype_expr(value, fun)})}
+
+  defp retype_args(args, fun), do: Enum.map(args, &retype_expr(&1, fun))
+
+  defp retype_literal(%IR.Atom{} = atom, fun), do: retype_atom(atom, fun)
+
+  defp retype_literal(%IR.Not{literal: literal} = negation, fun),
+    do: %{negation | literal: retype_literal(literal, fun)}
+
+  defp retype_literal(%IR.Or{alternatives: alternatives} = disjunction, fun) do
+    alternatives = Enum.map(alternatives, fn all -> Enum.map(all, &retype_literal(&1, fun)) end)
+    %{disjunction | alternatives: alternatives}
+  end
+
+  defp retype_literal(%{left: left, right: right} = literal, fun),
+    do: %{literal | left: retype_expr(left, fun), right: retype_expr(right, fun)}
+
+  defp retype_expr(%IR.Cast{expr: inner, type: type} = cast, fun),
+    do: %{cast | expr: retype_expr(inner, fun), type: fun.(type)}
+
+  defp retype_expr(%IR.Aggregate{target: target, body: body} = aggregate, fun) do
+    %{
+      aggregate
+      | target: target && retype_expr(target, fun),
+        body: Enum.map(body, &retype_literal(&1, fun))
+    }
+  end
+
+  defp retype_expr(expr, fun), do: IR.map_parts(expr, &retype_expr(&1, fun))
 
   # What an instance's bindings mean: a rule for each, among the
   # statements of the scope the instance is made in, at the instance.

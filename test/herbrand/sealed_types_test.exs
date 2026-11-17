@@ -448,6 +448,77 @@ defmodule Herbrand.SealedTypesTest do
     end
   end
 
+  describe "in a component" do
+    defp component(body) do
+      [{module, _binary}] =
+        Code.compile_string("""
+        defmodule #{inspect(__MODULE__)}.Scoped#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+          relation raw(text: symbol), mode: :mutable
+          input raw
+          type id :: subtype(number)
+          component C do
+            #{body}
+          end
+          instance w = C
+          instance v = C
+        end
+        """)
+
+      Link.link!(module)
+    end
+
+    test "a cast names the component's own type, whatever the top level declares" do
+      program =
+        component("""
+        type id :: subtype(symbol)
+        relation r(x: id)
+        rule r(as(s, id)), do: raw(s)
+        output r
+        """)
+
+      assert errors(program) == []
+
+      assert Reference.solve(program, %{"raw" => [["a"]]}) ==
+               {:ok, %{"w.r" => [["a"]], "v.r" => [["a"]]}}
+
+      # Lowered with its components instantiated, the cast still names
+      # the instance's type.
+      lowered = Pass.lower(program, [])
+      assert errors(lowered) == []
+    end
+
+    test "a sealed type's makers are the component's relations, in each instance" do
+      program =
+        component("""
+        type id :: subtype(symbol), made_by: [mk]
+        relation mk(x: id)
+        rule mk(as(s, id)), do: raw(s)
+        relation r(x: id)
+        rule r(x), do: mk(x)
+        output r
+        """)
+
+      assert errors(program) == []
+
+      assert Reference.solve(program, %{"raw" => [["a"]]}) ==
+               {:ok, %{"w.r" => [["a"]], "v.r" => [["a"]]}}
+
+      # A rule of the component that is no maker is refused, once for
+      # the rule and with the instances it is made in.
+      refused =
+        component("""
+        type id :: subtype(symbol), made_by: [mk]
+        relation mk(x: id)
+        relation r(x: id)
+        rule r(as(s, id)), do: raw(s)
+        output r
+        """)
+
+      assert refused |> errors() |> Enum.map(& &1.code) |> Enum.uniq() == ["H180"]
+    end
+  end
+
   describe "after the checker" do
     test "lowered for FlowLog the program is the one its text spells: no type names a maker" do
       program = program("rule target(t), do: raw(text) and spelled(text, t)")

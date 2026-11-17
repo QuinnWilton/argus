@@ -226,8 +226,14 @@ defmodule Herbrand.Pass.Instantiate do
   defp place(%{via: [[index | _] | _]}), do: index
   defp place(%{id: [index | _], via: []}), do: index
 
-  defp type_decl(%IR.TypeDecl{name: name, type: type} = decl, rename),
-    do: %{decl | name: rename.(name), type: type(type, rename)}
+  defp type_decl(%IR.TypeDecl{name: name, type: type, made_by: makers} = decl, rename) do
+    %{
+      decl
+      | name: rename.(name),
+        type: type(type, rename),
+        made_by: makers && Enum.map(makers, rename)
+    }
+  end
 
   defp relation(%{name: name, fields: fields} = relation, rename) do
     %IR.Relation{
