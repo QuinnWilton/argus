@@ -9,6 +9,7 @@ defmodule Argus.Cfg.Walk do
 
   `explore/4` checks reachability with caller-defined stopping conditions.
   `carries_to_return?/5` follows a value through copies and overwrites.
+  `successors/2` is the step itself, for a walk with a state of its own.
   """
 
   alias Argus.Cfg.{Block, Function}
@@ -72,6 +73,16 @@ defmodule Argus.Cfg.Walk do
 
     carries([{start, reg}], state, %{})
   end
+
+  @doc """
+  The instructions control can reach next from the one at `idx`: the one
+  after it inside a block, the first of each successor block at a
+  block's last. What a walk that carries a state of its own from one
+  instruction to the next steps by.
+  """
+  @spec successors(Function.t(), non_neg_integer()) :: [non_neg_integer()]
+  def successors(%Function{} = fun, idx),
+    do: next(nil, idx, %{fun: fun, follow?: fn _instr, _kind -> true end})
 
   defp carries([], _state, _visited), do: false
 

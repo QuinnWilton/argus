@@ -5,13 +5,17 @@ defmodule Argus.Extractors.Reply do
   A `handle_call/3` returning `{:noreply, state}` must retain or use its
   `from` argument so someone can reply later. This extractor records a dropped
   `from` when a path returns that tuple without referencing the argument.
-  Checks are per return construction, so a correct clause cannot hide a broken
-  sibling. References after tuple construction count too.
+  Checks are per return construction and per path, so a correct clause or
+  branch cannot hide a broken sibling. References after tuple construction
+  count too.
 
   Return tuples come from `Argus.Extractor.Shapes`, which follows copies and
-  control-flow joins. The `from` check walks paths that do not reference `x1`,
-  including implicit reads by calls and sends. Writes to `x1` also stop the
-  walk conservatively. Tail calls have no visible tuple shape.
+  control-flow joins. The `from` check walks the paths on which no register
+  holding `from` is used, implicit reads by calls and sends included. A copy
+  of `from` (the move to the stack before a call) is no use of it, so a
+  branch that keeps `from` does not vouch for a sibling that returns without
+  it. An overwrite of a register holding it stops the walk conservatively.
+  Tail calls have no visible tuple shape.
 
   ## Emitted facts
 
@@ -138,29 +142,76 @@ defmodule Argus.Extractors.Reply do
 
   defp emit_timeout(facts, _id, _func_id, _callback, _tag, _rest), do: facts
 
-  # Find candidate constructions without a prior reference to `from`, then
-  # check that the tuple can reach a return without a later reference either.
-  # Instruction-level walks keep sibling clauses in the same block separate.
+  # A `{:noreply, ...}` built and returned on a path that never uses
+  # `from`: from the entry to the construction, and from there to the
+  # return of that tuple.
+  #
+  # `from` is followed through the registers that hold it. A copy is no
+  # use: the compiler moves `from` to the stack before the clause's
+  # first call whenever a later branch needs it, and a walk that took
+  # that move for a use let a branch that keeps `from` vouch for a
+  # sibling that returns without it. Any other instruction that reads
+  # or names a register holding `from` uses it (a call or a send that
+  # takes it, a term built of it, a test of it, an overwrite, read
+  # conservatively), and ends the path. A path on which every copy was
+  # overwritten unread goes on with none, and can no longer use it.
   defp emit_dropped_from(facts, func_id, "handle_call", instrs, %Cfg.Function{} = fun, shapes) do
-    reachable = reachable_without_from(fun, instrs)
+    built = for {idx, [{:atom, :noreply} | _]} <- shapes, into: MapSet.new(), do: idx
 
-    Enum.reduce(shapes, facts, fn
-      {idx, [{:atom, :noreply} | _]}, acc ->
-        if MapSet.member?(reachable, idx) and returns_without_from?(fun, instrs, idx),
-          do: add_fact(acc, :callback_drops_from, [InstrId.mint(func_id, idx), func_id]),
-          else: acc
+    if MapSet.size(built) == 0 do
+      facts
+    else
+      code = List.to_tuple(instrs)
+      arrivals = unused_arrivals(fun, code, built)
 
-      _other, acc ->
-        acc
-    end)
+      built
+      |> Enum.sort()
+      |> Enum.filter(fn idx ->
+        Enum.any?(Map.get(arrivals, idx, []), &returned_unused?(fun, code, idx, &1))
+      end)
+      |> Enum.reduce(facts, fn idx, acc ->
+        add_fact(acc, :callback_drops_from, [InstrId.mint(func_id, idx), func_id])
+      end)
+    end
   end
 
   defp emit_dropped_from(facts, _func_id, _callback, _instrs, _fun, _shapes), do: facts
 
-  # `from` can still be used after the result tuple is built. Follow that
-  # tuple, so another branch returning a different value cannot vouch for it.
-  defp returns_without_from?(fun, instrs, idx) do
-    instr = Enum.at(instrs, idx)
+  # For each construction in `built`, the sets of registers holding
+  # `from` with which a path from the entry reaches it unused.
+  defp unused_arrivals(fun, code, built) do
+    start = {Dispatch.entry_index(Tuple.to_list(code)), [@from_register]}
+    arrive([start], fun, code, built, MapSet.new(), %{})
+  end
+
+  defp arrive([], _fun, _code, _built, _seen, arrivals), do: arrivals
+
+  defp arrive([{idx, holding} = point | rest], fun, code, built, seen, arrivals) do
+    if idx == nil or idx >= tuple_size(code) or MapSet.member?(seen, point) do
+      arrive(rest, fun, code, built, seen, arrivals)
+    else
+      seen = MapSet.put(seen, point)
+      instr = elem(code, idx)
+
+      arrivals =
+        if MapSet.member?(built, idx),
+          do: Map.update(arrivals, idx, [holding], &[holding | &1]),
+          else: arrivals
+
+      if uses_from?(instr, holding) do
+        arrive(rest, fun, code, built, seen, arrivals)
+      else
+        held = Enum.sort(Instr.carry(instr, holding))
+        following = for at <- Walk.successors(fun, idx), do: {at, held}
+        arrive(following ++ rest, fun, code, built, seen, arrivals)
+      end
+    end
+  end
+
+  # Whether the tuple built at `idx`, reached with `from` in `holding`,
+  # comes back as the function's result with `from` still unused.
+  defp returned_unused?(fun, code, idx, holding) do
+    instr = elem(code, idx)
 
     reg =
       case instr do
@@ -169,26 +220,54 @@ defmodule Argus.Extractors.Reply do
         {:put_tuple, _size, dst} -> Instr.register(dst)
       end
 
-    not references_from?(instr) and
-      Walk.carries_to_return?(fun, instrs, idx + 1, reg, &references_from?/1)
+    if uses_from?(instr, holding) do
+      false
+    else
+      held = Enum.sort(Instr.carry(instr, holding))
+      starts = for at <- Walk.successors(fun, idx), do: {at, reg, held}
+      returns?(starts, fun, code, MapSet.new())
+    end
   end
 
-  # Forward walk from the entry across instructions that do not read
-  # `from`. A reading instruction is reached but not passed: everything
-  # downstream of it has seen the term.
-  defp reachable_without_from(fun, instrs) do
-    {:done, visited} =
-      Walk.explore(fun, instrs, [Dispatch.entry_index(instrs)],
-        on_instr: fn instr, _idx -> if references_from?(instr), do: :prune, else: :continue end
-      )
+  defp returns?([], _fun, _code, _seen), do: false
 
-    visited
+  defp returns?([{idx, reg, holding} = point | rest], fun, code, seen) do
+    if idx >= tuple_size(code) or MapSet.member?(seen, point) do
+      returns?(rest, fun, code, seen)
+    else
+      seen = MapSet.put(seen, point)
+      instr = elem(code, idx)
+
+      cond do
+        uses_from?(instr, holding) ->
+          returns?(rest, fun, code, seen)
+
+        instr == :return and reg == {:x, 0} ->
+          true
+
+        true ->
+          held = Enum.sort(Instr.carry(instr, holding))
+
+          following =
+            for at <- Walk.successors(fun, idx),
+                dst <- Instr.carry(instr, [reg]),
+                do: {at, dst, held}
+
+          returns?(following ++ rest, fun, code, seen)
+      end
+    end
   end
 
-  # Calls and sends read implicit argument registers. Explicit mentions,
-  # including overwrites, conservatively count as retaining `from` too.
-  defp references_from?(instr) do
-    @from_register in Instr.uses(instr) or
-      Terms.mentions?(instr, &(&1 == @from_register))
+  # An instruction that reads or names a register holding `from`, other
+  # than to copy it. Calls and sends read their argument registers
+  # without naming them.
+  defp uses_from?(instr, holding) do
+    Enum.any?(holding, fn reg ->
+      (reg in Instr.uses(instr) or Terms.mentions?(instr, &(&1 == reg))) and
+        not copies?(instr, reg)
+    end)
   end
+
+  defp copies?(instr, reg),
+    do: Enum.any?(Instr.defs(instr), &(Instr.copy_source(instr, &1) == reg))
 end
