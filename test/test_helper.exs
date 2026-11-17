@@ -152,6 +152,9 @@ timeout = if Argus.FlowLog.available?(), do: 1_200_000, else: 60_000
 # `:scenarios_full` checks every combination of every scenario class's
 # shape knobs, where an ordinary run checks a slice by its seed
 # (`test/kinds/scenarios_test.exs`): `mix test --include scenarios_full`.
+# `:mutation` changes the rules one at a time and reports what no test
+# notices (`test/mutation/rule_mutation_test.exs`); it is a report, run
+# with `ARGUS_MUTATE=<analysis> mix test --only mutation`.
 ExUnit.start(
   exclude: [
     :parity,
@@ -160,6 +163,7 @@ ExUnit.start(
     :rebar3,
     :gleam,
     :toolchains,
+    :mutation,
     :scenarios_full | exclude
   ],
   formatters: formatters,

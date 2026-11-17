@@ -1,0 +1,296 @@
+defmodule Argus.Mutation.RuleMutationTest do
+  @moduledoc """
+  Rule mutation coverage: which of an analysis's rules and body
+  literals the tests hold. Not part of the suite:
+
+      ARGUS_MUTATE=shutdown mix test --only mutation
+
+  Every rule of the analysis's own rule modules is changed once in
+  each way `Argus.Test.Mutation` knows, and the changed program is
+  solved over every fixture module the suite compiles (the kinds
+  fixtures, the soundness and exclusion fixtures, the flat ones) and
+  over every scenario of the analysis's classes
+  (`Argus.Test.Scenarios`), in one solve. A mutant is then one of:
+
+    * **killed**: a scenario's property fails that held, or holds
+      that failed. The generated layer holds the rule. Where only
+      scenarios outside one run's slice notice
+      (`Argus.Test.Scenarios.slice/3`, seed 1), it is **killed_full**:
+      held by the whole product, and by an ordinary run only when its
+      seed's slice holds such a scenario.
+    * **fixtures**: no scenario notices, and a finding of some
+      fixture module moves. The rule is held only where a test says
+      what that module is reported as; the modules are listed, so
+      that a test file is known to be superseded when no mutant is
+      left that only its fixtures see.
+    * **detail**: no finding comes or goes, and one of a fixture
+      module reads otherwise: its prose, its severity, or the frames
+      an evidence relation gives it. The rule is held where a test
+      reads the finding itself and not only its kind and place.
+    * **survives**: no finding of either moves. The rule or literal
+      is text no program here needs: delete it, or write the scenario
+      that needs it. (A test of an intermediate relation's rows may
+      still hold it: the report is of findings.)
+    * **stillborn**: the checker or the engine refuses the changed
+      program, which is no mutant.
+
+  The report is written to `ARGUS_MUTATE_OUT` (a directory; by default
+  one under the system's temporary directory, named when the run
+  ends): `<analysis>.tsv`, a line a mutant, and `<analysis>.md`, the
+  tallies and the mutants that are not killed.
+
+  `ARGUS_MUTATE` is a comma-separated list of analyses.
+  `ARGUS_MUTATE_FIXTURES=kinds` solves the kinds fixtures alone, a
+  tenth of the modules: enough to ask what holds the kinds tests'
+  fixtures, and several times quicker.
+  `ARGUS_MUTATE_ONLY` keeps the mutants whose description contains
+  the text (a file's name, a relation's); `ARGUS_MUTATE_EVERY=n` keeps
+  every nth, for a quick look.
+  """
+
+  use ExUnit.Case, async: false
+
+  alias Argus.Test.Metamorphic
+  alias Argus.Test.Mutation
+  alias Argus.Test.Scenarios
+
+  @moduletag :flowlog
+  @moduletag :mutation
+  @moduletag timeout: :infinity
+
+  @exceptions Scenarios.read_exceptions(Path.expand("../kinds/scenario_exceptions.exs", __DIR__))
+
+  test "mutants of the analyses ARGUS_MUTATE names" do
+    analyses =
+      "ARGUS_MUTATE"
+      |> System.get_env("")
+      |> String.split(",", trim: true)
+      |> Enum.map(&String.to_atom/1)
+
+    assert analyses != [], "name the analyses to mutate: ARGUS_MUTATE=shutdown,races"
+
+    out =
+      System.get_env("ARGUS_MUTATE_OUT") ||
+        Path.join(System.tmp_dir!(), "argus_mutation_#{System.os_time(:second)}")
+
+    File.mkdir_p!(out)
+    dir = Argus.Test.Files.tmp_dir!("argus_mutation")
+    fixtures = fixture_beams()
+
+    for analysis <- analyses do
+      report = run(analysis, fixtures, dir)
+      File.write!(Path.join(out, "#{analysis}.tsv"), tsv(report))
+      File.write!(Path.join(out, "#{analysis}.md"), summary(analysis, report))
+      IO.puts(summary(analysis, report, brief: true))
+    end
+
+    IO.puts("The mutation reports are in #{out}")
+  end
+
+  defp run(analysis, fixtures, dir) do
+    root = Mutation.root(analysis)
+
+    scenarios =
+      for class <- Scenarios.classes(),
+          scenario <- Scenarios.every(class),
+          Scenarios.expectation(scenario).analysis == analysis,
+          do: scenario
+
+    built = if scenarios == [], do: nil, else: Scenarios.build(scenarios, dir: dir)
+    slice = MapSet.new(Scenarios.slice(analysis, 1, @exceptions))
+    beams = fixtures ++ if(built, do: built.program.beams, else: [])
+    opts = [store: Metamorphic.store(), priors: :off]
+
+    observe = fn rules ->
+      with {:ok, findings} <- Mutation.findings(analysis, rules, beams, opts) do
+        # A fixture module's findings, by its name as written; a
+        # scenario's are judged below.
+        places =
+          for %{kind: kind, mfa: {module, function, arity}} <- findings,
+              name = inspect(module),
+              not String.starts_with?(name, "Argus.Morph."),
+              into: MapSet.new(),
+              do: {analysis, kind, name, function, arity}
+
+        whole =
+          for %{mfa: {module, _function, _arity}} = finding <- findings,
+              not String.starts_with?(inspect(module), "Argus.Morph."),
+              into: MapSet.new(),
+              do: finding
+
+        failing =
+          if built,
+            do:
+              built
+              |> Scenarios.judge(findings, exceptions: @exceptions)
+              |> MapSet.new(fn {knobs, property, _text} -> {knobs, property} end),
+            else: MapSet.new()
+
+        {:ok, places, failing, whole}
+      end
+    end
+
+    {:ok, copy, made} = Mutation.compile(:none, root, "Base")
+    {:ok, base_places, base_failing, base_whole} = observe.(copy)
+    Mutation.purge(made)
+
+    # The copy reports what the built-in does, or nothing below means anything.
+    builtin =
+      for %{kind: kind, mfa: {module, function, arity}} <-
+            Metamorphic.findings(fixtures, analyses: [analysis]),
+          into: MapSet.new(),
+          do: {analysis, kind, inspect(module), function, arity}
+
+    assert builtin == base_places,
+           "#{analysis}'s rule module, copied, reports the fixtures otherwise than the built-in"
+
+    assert MapSet.size(base_failing) == 0,
+           "#{analysis}'s scenarios fail before any mutation: #{inspect(base_failing)}"
+
+    only = System.get_env("ARGUS_MUTATE_ONLY")
+    every = String.to_integer(System.get_env("ARGUS_MUTATE_EVERY", "1"))
+
+    mutants =
+      root
+      |> Mutation.own()
+      |> Enum.flat_map(&Mutation.mutants/1)
+      |> Enum.filter(&(only == nil or String.contains?(Mutation.describe(&1), only)))
+      |> Enum.take_every(every)
+
+    mutants
+    |> Enum.with_index()
+    |> Task.async_stream(
+      fn {mutant, index} ->
+        verdict =
+          case Mutation.compile(mutant, root, "M#{index}") do
+            {:stillborn, message} ->
+              {:stillborn, message |> String.split("\n") |> hd()}
+
+            {:ok, copy, made} ->
+              verdict =
+                case observe.(copy) do
+                  {:ok, places, failing, whole} ->
+                    moved = Metamorphic.differences(base_places, places)
+                    changed = MapSet.symmetric_difference(base_failing, failing)
+
+                    in_slice? = Enum.any?(changed, fn {knobs, _} -> knobs in slice end)
+
+                    reworded =
+                      for %{mfa: {module, _, _}} <-
+                            MapSet.symmetric_difference(base_whole, whole),
+                          into: %{},
+                          do: {inspect(module), %{lost: [], gained: []}}
+
+                    cond do
+                      in_slice? -> {:killed, moved, changed}
+                      MapSet.size(changed) > 0 -> {:killed_full, moved, changed}
+                      moved != %{} -> {:fixtures, moved, changed}
+                      reworded != %{} -> {:detail, reworded, changed}
+                      true -> {:survives, moved, changed}
+                    end
+
+                  {:error, reason} ->
+                    {:stillborn, "does not run: " <> String.slice(inspect(reason), 0, 200)}
+                end
+
+              Mutation.purge(made)
+              verdict
+          end
+
+        {mutant, verdict}
+      end,
+      max_concurrency: max(div(System.schedulers_online(), 2), 1),
+      timeout: :infinity,
+      ordered: true
+    )
+    |> Enum.map(fn {:ok, result} -> result end)
+  end
+
+  # Every fixture module the suite compiles into its build: the
+  # programs the example tests are about.
+  defp fixture_beams do
+    prefixes =
+      case System.get_env("ARGUS_MUTATE_FIXTURES", "all") do
+        "all" -> ["Elixir.Argus.Test.Fixtures.", "Elixir.Argus.Test.Soundness.", "Elixir.Excl."]
+        "kinds" -> ["Elixir.Argus.Test.Fixtures.Kinds.", "Elixir.Mix.ArgusFixtures.Kinds."]
+      end
+
+    for beam <- Path.wildcard(Path.join(Mix.Project.compile_path(), "*.beam")),
+        String.starts_with?(Path.basename(beam), prefixes),
+        do: beam
+  end
+
+  defp tsv(report) do
+    for {mutant, verdict} <- report, into: "" do
+      {status, modules, classes} =
+        case verdict do
+          {:stillborn, message} ->
+            {"stillborn", message, ""}
+
+          {status, moved, changed} ->
+            {Atom.to_string(status), moved |> Map.keys() |> Enum.sort() |> Enum.join(" "),
+             changed
+             |> Enum.map(fn {knobs, _} -> knobs.class end)
+             |> Enum.frequencies()
+             |> Enum.map_join(" ", fn {class, count} -> "#{class}:#{count}" end)}
+        end
+
+      Enum.join([status, Mutation.describe(mutant), modules, classes], "\t") <> "\n"
+    end
+  end
+
+  defp summary(analysis, report, opts \\ []) do
+    tally = Enum.frequencies_by(report, fn {_mutant, verdict} -> elem(verdict, 0) end)
+    count = &Map.get(tally, &1, 0)
+    killed = count.(:killed) + count.(:killed_full)
+    live = killed + count.(:fixtures) + count.(:detail) + count.(:survives)
+
+    head =
+      "# Rule mutation coverage: #{analysis}\n\n" <>
+        "#{length(report)} mutants: #{count.(:stillborn)} stillborn, #{live} run. " <>
+        "Of those run: #{killed} killed by a scenario (#{count.(:killed_full)} of them only " <>
+        "outside the slice of seed 1), #{count.(:fixtures)} seen " <>
+        "only in which fixture modules are reported, #{count.(:detail)} only in what a " <>
+        "finding of theirs says, #{count.(:survives)} survive.\n"
+
+    if Keyword.get(opts, :brief, false) do
+      head
+    else
+      families =
+        for {_mutant, {:fixtures, moved, _}} <- report,
+            family <- moved |> Map.keys() |> Enum.map(&family/1) |> Enum.uniq(),
+            reduce: %{} do
+          tally -> Map.update(tally, family, 1, &(&1 + 1))
+        end
+
+      head <>
+        "\n## Fixture families that alone see a mutant\n\n" <>
+        Enum.map_join(Enum.sort_by(families, &(-elem(&1, 1))), "", fn {family, count} ->
+          "- #{family}: #{count}\n"
+        end) <>
+        "\n## Seen only in the fixtures\n\n" <>
+        listing(report, :fixtures) <>
+        "\n## Surviving\n\n" <> listing(report, :survives)
+    end
+  end
+
+  # The fixture file a module is of, near enough: its name's first
+  # segments under the fixtures' roots.
+  defp family(module) do
+    case String.split(module, ".") do
+      ["Argus", "Test", "Fixtures", "Kinds", family | _] -> "Kinds." <> family
+      ["Argus", "Test", "Fixtures", family | _] -> family
+      ["Argus", "Test", "Soundness", "Census", family | _] -> "Soundness.Census." <> family
+      ["Argus", "Test", "Soundness", family | _] -> "Soundness." <> family
+      ["Excl", family | _] -> "Excl." <> family
+      [first | _] -> first
+    end
+  end
+
+  defp listing(report, status) do
+    for {mutant, {^status, moved, _changed}} <- report, into: "" do
+      modules = moved |> Map.keys() |> Enum.sort() |> Enum.join(", ")
+      "- #{Mutation.describe(mutant)}" <> if(modules == "", do: "", else: " [#{modules}]") <> "\n"
+    end
+  end
+end
