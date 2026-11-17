@@ -76,7 +76,7 @@ is an error at the rule's own line, with a code (`Herbrand.Check` lists them).
 It warns of a relation no program reads and of a rule that derives an input,
 and `mix compile --warnings-as-errors` fails on either. Each has an answer
 for when it is meant: `relation name(...), library: true` declares a relation
-kept for tests and custom programs, and `rule head, extends_input: true do
+kept for tests and custom programs, and `rule head, derives_input: true do
 ... end` says a rule adds rows to an input on purpose, with a comment above
 it saying why.
 
@@ -129,7 +129,7 @@ relation call_edge(caller: func_id, callee: func_id), shared: true
 It is declared `relation`, not `input`. The linker works out what it is in each
 program: where a rule or a fact derives it (the stage), it is a derived
 relation; anywhere else it is an input, read from `call_edge.facts`.
-A rule that adds rows to it in a reader says `extends_input: true`, as
+A rule that adds rows to it in a reader says `derives_input: true`, as
 `Argus.Rules.Clientlib.Signals` does for `process_call`.
 
 To stage a new relation: declare it `shared: true` in the stage's module under
@@ -368,7 +368,7 @@ type object ::
        | built(call: instr_id, term: object)
        | outside(callee: func_id)
        | child(supervisor: module_name, pos: number),
-     limit: 100_000_000
+     bound: 100_000_000
 ```
 
 A rule that follows an object carries it and says nothing of it; nearly every
@@ -393,7 +393,7 @@ So a process is never a term's name that happens to be spelled alike, a
 table joins only a table's column, and a column that holds a process or a
 module (`RunsConcurrently`'s `entry`) is a union of the two
 (`runner :: entry_module(mod) | entry_process(process)`). `pair` and `built`
-hold an object, which is why the type has a `limit:` (`H110`): the count is
+hold an object, which is why the type has a `bound:` (`H110`): the count is
 of every object a program holds, the facts' among them. Host code holds an
 object as the name it always had (`docs/design/union-values.md`, "An
 object").

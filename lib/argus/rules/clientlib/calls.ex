@@ -55,10 +55,10 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule named_target(f, kind, t), do: named_target_site(func: f, kind: kind, target: t)
 
   # Resolved when stage inputs are computed (Herbrand M5).
-  rule sync_call(f, t), extends_input: true, do: named_target(f, "call", t)
+  rule sync_call(f, t), derives_input: true, do: named_target(f, "call", t)
 
   # Resolved when stage inputs are computed (Herbrand M5).
-  rule async_cast(f, t), extends_input: true, do: named_target(f, "cast", t)
+  rule async_cast(f, t), derives_input: true, do: named_target(f, "cast", t)
 
   @doc """
   Client APIs

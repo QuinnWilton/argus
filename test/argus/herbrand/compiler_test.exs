@@ -261,7 +261,7 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
       assert {{:noop, [^warning]}, ""} = run(["--no-all-warnings"])
 
       # A rule that says it extends the input is no warning.
-      edit!(reach, derived.("rule edge(t, f), extends_input: true, do: reaches(f, t)"))
+      edit!(reach, derived.("rule edge(t, f), derives_input: true, do: reaches(f, t)"))
       assert {:ok, [], ""} = compile!()
       assert {{:noop, []}, ""} = run(["--warnings-as-errors"])
     end)
