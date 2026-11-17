@@ -157,7 +157,8 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
 
   @doc """
   A demonitor in the kill's function, a caller, a callee, or another function the caller
-  calls can release the monitor on that path. Unrelated callbacks do not qualify.
+  calls in the same clause can release the monitor on that path. Unrelated callbacks and
+  other clauses do not qualify.
   """
   relation released_with_kill(kill: instr_id)
 
@@ -178,14 +179,35 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
     demonitor_call(func: h)
   end
 
-  # The stop in one helper and the release in another, both called by the same function
+  # The stop in one helper and the release in another, both called by the same clause
   # (Anubis's session server stops a task in one helper and forgets it, demonitoring, in
-  # the next).
+  # the next). Two clauses of one function are two paths: a release that only another
+  # message reaches is not on the kill's.
   rule released_with_kill(k) do
     kill_call(k, g)
-    call_edge(c, g)
-    call_edge(c, h)
+    released_beside(g)
+  end
+
+  @doc """
+  A function calls `stops` and, in the same clause, a function that demonitors: by the
+  tag both calls are reached under (`clause_call`), or with neither call under any.
+  """
+  relation released_beside(stops: func_id)
+
+  rule released_beside(g) do
+    local_call(id: x, caller: c, target: g)
+    local_call(id: y, caller: c, target: h)
     demonitor_call(func: h)
+    clause_call(x, c, t)
+    clause_call(y, c, t)
+  end
+
+  rule released_beside(g) do
+    local_call(id: x, caller: c, target: g)
+    local_call(id: y, caller: c, target: h)
+    demonitor_call(func: h)
+    not clause_call(id: x, func: c)
+    not clause_call(id: y, func: c)
   end
 
   # The kill runs in a process the server spawns for it, in the closure handed to the
