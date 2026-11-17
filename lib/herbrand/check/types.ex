@@ -47,7 +47,9 @@ defmodule Herbrand.Check.Types do
   # what the seal refuses. A computed value has no nominal type and
   # fills any other column of its representation; where a sealed type
   # is held it is `H180` too, in a head's column or a field of a term
-  # built there. With those and `H028`, the columns of the type hold
+  # built there. A cast to a type that holds a sealed type (a record
+  # with a component of it) is a cast to the sealed type of what stands
+  # in that place. With those and `H028`, the columns of the type hold
   # what the inputs and the makers gave and nothing else.
   #
   # ## Closed types
@@ -326,13 +328,13 @@ defmodule Herbrand.Check.Types do
     for {value, path} <- Enum.map(args, &{&1, head}) ++ places(body),
         %IR.Cast{expr: inner, type: type} <- casts(value),
         {:ok, %{tid: tid}} <- [named(type, env)],
-        {type, makers} <- sealing(tid, env, sealed),
+        {type, makers, made} <- made(inner, tid, env, sealed, bindings),
         relation not in makers,
-        not held?(inner, type, env, bindings) do
+        uniq: true do
       %{
         code: "H180",
         message: "`as` makes a `#{name(type)}` of a value, and `#{name(type)}` is sealed",
-        at: {path, spelled(inner) || "as"},
+        at: {path, spelled(made) || spelled(inner) || "as"},
         label: "read as a `#{name(tid)}` here",
         notes: [made_by(type, makers, env)],
         help:
@@ -440,6 +442,115 @@ defmodule Herbrand.Check.Types do
   end
 
   defp constants(_other, _tid, _env), do: []
+
+  # The sealed types a cast of `inner` to the type `tid` makes values
+  # of, each with its makers and the value it is made of. A cast to a
+  # sealed type makes one of its operand, unless the operand is of the
+  # type already. A cast to a type that holds a sealed type (a record
+  # with a component of it, a list of it) makes one of what stands in
+  # that place: of each part of a record or a list written in the cast,
+  # and of the whole operand where it is of another type than the
+  # cast's, since nothing then says its parts were ever of the sealed
+  # type.
+  defp made(inner, tid, env, sealed, bindings) do
+    case sealing(tid, env, sealed) do
+      [_ | _] = seals ->
+        for {type, makers} <- seals,
+            not held?(inner, type, env, bindings),
+            do: {type, makers, inner}
+
+      [] ->
+        case sealed_within(tid, env, sealed, %{}) do
+          [] -> []
+          within -> made_within(inner, tid, within, env, sealed, bindings)
+        end
+    end
+  end
+
+  defp made_within(%IR.Tuple{elements: elements} = tuple, tid, within, env, sealed, bindings) do
+    case components(tid, env) do
+      components when is_list(components) and length(components) == length(elements) ->
+        elements
+        |> Enum.zip(components)
+        |> Enum.flat_map(fn {element, component} ->
+          made(element, component, env, sealed, bindings)
+        end)
+
+      _other_shape ->
+        for {type, makers} <- within, do: {type, makers, tuple}
+    end
+  end
+
+  defp made_within(%IR.Cons{head: head, tail: tail} = cell, tid, within, env, sealed, bindings) do
+    case element(tid, env) do
+      nil ->
+        for {type, makers} <- within, do: {type, makers, cell}
+
+      element ->
+        made(head, element, env, sealed, bindings) ++ made(tail, tid, env, sealed, bindings)
+    end
+  end
+
+  defp made_within(%IR.Nil{}, _tid, _within, _env, _sealed, _bindings), do: []
+
+  defp made_within(inner, tid, within, env, _sealed, bindings) do
+    if held?(inner, tid, env, bindings),
+      do: [],
+      else: for({type, makers} <- within, do: {type, makers, inner})
+  end
+
+  # The sealed types a value of the type `tid` holds at any depth below
+  # itself, each with its makers: in a record's components, a union's
+  # constructors' fields and a list's elements.
+  defp sealed_within(tid, _env, _sealed, seen) when is_map_key(seen, tid), do: []
+
+  defp sealed_within(tid, env, sealed, seen) do
+    seen = Map.put(seen, tid, true)
+
+    parts =
+      case {components(tid, env), held(tid, env)} do
+        {components, _data} when is_list(components) ->
+          components
+
+        {nil, {:union, _name}} ->
+          for {_name, declared} <- Map.get(env, :constructors, %{}),
+              %{tid: ^tid, fields: fields} <- declared,
+              field <- fields,
+              do: field.tid
+
+        {nil, {:list, _name}} ->
+          List.wrap(element(tid, env))
+
+        {nil, _scalar} ->
+          []
+      end
+
+    Enum.uniq(
+      Enum.flat_map(parts, fn part ->
+        sealing(part, env, sealed) ++ sealed_within(part, env, sealed, seen)
+      end)
+    )
+  end
+
+  # The types of a record type's components, or `nil` for any other type.
+  defp components({:inline, components}, _env), do: components
+
+  defp components(tid, env) do
+    case env.tuples do
+      %{^tid => components} -> components
+      _not_a_record -> nil
+    end
+  end
+
+  # The type of a list type's elements, or `nil` for any other type.
+  defp element(tid, env) do
+    with {:list, _name} = data <- held(tid, env),
+         %{tid: element} <- Map.get(Map.get(env, :lists, %{}), data) do
+      element
+    else
+      _not_a_list -> nil
+    end
+  end
 
   # Whether a cast's operand is of the sealed type already.
   defp held?(%IR.Cast{type: type}, sealed, env, _bindings) do

@@ -27,6 +27,8 @@ defmodule Herbrand.SealedTypesTest do
     type local :: subtype(name)
     type target :: named(name: name) | unknown()
     type place :: record(name: name, line: number)
+    type spot :: record(text: symbol, line: number)
+    type names :: list(name)
     type serial :: subtype(number), made_by: []
 
     relation known(name: name), mode: :mutable
@@ -66,6 +68,9 @@ defmodule Herbrand.SealedTypesTest do
     relation name(name: name)
     relation local(name: local)
     relation place(place: place)
+    relation spot(spot: spot)
+    rule spot({text, 1}), do: raw(text)
+    relation names(names: names)
     relation serial(n: serial)
     relation text(text: symbol)
 
@@ -231,6 +236,38 @@ defmodule Herbrand.SealedTypesTest do
           ] do
         assert codes(source) == ["H180"], source
       end
+    end
+
+    test "to a type that holds a sealed type is a cast to it of what stands there" do
+      for source <- [
+            # A record written in the cast: its component is made a name.
+            "rule place(as({text, 1}, place)), do: raw(text)",
+            ~s|rule place(as({"written", 1}, place)), do: raw(_)|,
+            # A record of another type of the same fields, read whole.
+            "rule place(as(s, place)), do: spot(s)",
+            "rule place(p), do: spot(s) and (p = as(s, place))",
+            # A list of the type, written in the cast and read whole.
+            "rule names(as([text], names)), do: raw(text)",
+            "rule names(as([n, text], names)), do: known(n) and raw(text)"
+          ] do
+        assert codes(source) == ["H180"], source
+      end
+
+      # The leak the cast would open: a name nobody made, read back out.
+      assert codes("""
+             rule place(as({text, 1}, place)), do: raw(text)
+             rule name(n), do: place({n, _})
+             """) == ["H180"]
+    end
+
+    test "to a type that holds a sealed type is no cast to it where the values are of it already" do
+      assert codes("""
+             rule place(as({n, 1}, place)), do: known(n)
+             rule place(as(p, place)), do: place(p)
+             rule names(as([n], names)), do: known(n)
+             rule names(as([n | rest], names)), do: known(n) and names(rest)
+             rule spot(as({text, 2}, spot)), do: raw(text)
+             """) == []
     end
 
     test "to a subtype of a sealed type is a cast to the sealed type" do

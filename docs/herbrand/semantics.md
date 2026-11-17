@@ -77,8 +77,10 @@ each column's type.
   rule that cast is refused (`H180`), and so are a constant written where
   the type is held and a computed value (`a <> b`, a count) derived there,
   in a head's column or in a field of a term or a record built there. A
-  column of the type still joins a column of its parent, and the variable
-  is then of the type. Nothing else is different: a row holds the value, and an input's rows are whatever they are given.
+  cast to a record type that holds the sealed type is a cast to the sealed
+  type of what stands in that component. A column of the type still joins
+  a column of its parent, and the variable is then of the type. Nothing
+  else is different: a row holds the value, and an input's rows are whatever they are given.
 - <a id="value.union"></a>A union type names its constructors, each with typed fields. A value of the
   type is one constructor and a value for each of its fields.
   Two unions may declare a constructor of one name; they are two
