@@ -112,7 +112,14 @@ defmodule Argus.Test.Scenarios do
 
   # The modules that hold further classes, an analysis each
   # (`Argus.Test.Scenarios.Class`).
-  @class_modules [Argus.Test.Scenarios.Mailbox]
+  @class_modules [
+    Argus.Test.Scenarios.Mailbox,
+    Argus.Test.Scenarios.Startup,
+    Argus.Test.Scenarios.Failure,
+    Argus.Test.Scenarios.Blocking,
+    Argus.Test.Scenarios.Races,
+    Argus.Test.Scenarios.Shutdown
+  ]
 
   @doc "The flaws a scenario can plant."
   @spec classes() :: [atom()]
