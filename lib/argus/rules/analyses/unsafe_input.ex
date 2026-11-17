@@ -1826,10 +1826,31 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule sink_reach.seed(g, sink), do: sink_call(id: sink, func: g)
 
+  # A controller's route names its action, a function of the controller:
+  # the route is the sink's where that action holds or reaches it, and
+  # not every route to the controller. A route whose action is no
+  # function of its plug (a LiveView's live action) is the sink's where
+  # any function of the plug reaches it.
   rule sink_endpoint(sink: sink, verb: verb, path: path, plug: plug) do
-    http_route(verb: verb, path: path, plug: plug)
+    http_route(verb: verb, path: path, plug: plug, action: action)
+    routed_action(plug, action, entry)
+    sink_reach.reaches(entry, sink)
+  end
+
+  rule sink_endpoint(sink: sink, verb: verb, path: path, plug: plug) do
+    http_route(verb: verb, path: path, plug: plug, action: action)
+    not routed_action(plug: plug, action: action)
     function_def(func: entry, mod: plug)
     sink_reach.reaches(entry, sink)
+  end
+
+  @doc "The function of `plug` a route's action names: `action/2`, the action spelled as an atom."
+  relation routed_action(plug: module_name, action: symbol, func: func_id)
+
+  rule routed_action(plug, action, entry) do
+    http_route(plug: plug, action: action)
+    function_def(func: entry, mod: plug, name: name, arity: 2)
+    action = ":" <> name
   end
 
   # Request-driven process growth

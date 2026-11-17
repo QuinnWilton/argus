@@ -21,6 +21,18 @@ defmodule Argus.Test.Fixtures.Kinds.RoutedSink do
           plug_opts: :create
         },
         %{
+          path: "/things",
+          verb: :get,
+          plug: Argus.Test.Fixtures.Kinds.RoutedSink.AtomInOneAction,
+          plug_opts: :index
+        },
+        %{
+          path: "/things/:id",
+          verb: :get,
+          plug: Argus.Test.Fixtures.Kinds.RoutedSink.AtomInOneAction,
+          plug_opts: :show
+        },
+        %{
           path: "/run",
           verb: :post,
           plug: Argus.Test.Fixtures.Kinds.RoutedSink.CodeInAction,
@@ -43,6 +55,25 @@ defmodule Argus.Test.Fixtures.Kinds.RoutedSink do
       do: apply(__MODULE__, name, [conn, conn.params])
 
     def create(conn, %{"kind" => kind}), do: {conn, String.to_atom(kind)}
+  end
+
+  defmodule AtomInOneAction do
+    @moduledoc """
+    Reported with the route of the action that makes the atom, and not
+    with the route to the controller's other action.
+    """
+
+    @behaviour Plug
+
+    def init(opts), do: opts
+    def call(conn, opts), do: phoenix_controller_pipeline(conn, opts)
+    def phoenix_controller_pipeline(conn, opts), do: action(conn, opts)
+
+    def action(%{private: %{phoenix_action: name}} = conn, _opts),
+      do: apply(__MODULE__, name, [conn, conn.params])
+
+    def index(conn, %{"sort" => sort}), do: {conn, String.to_atom(sort)}
+    def show(conn, %{"id" => id}), do: {conn, id}
   end
 
   defmodule CodeInAction do

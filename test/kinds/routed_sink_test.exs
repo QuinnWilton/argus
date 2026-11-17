@@ -28,6 +28,18 @@ defmodule Argus.Kinds.RoutedSinkTest do
     assert_frame_in(finding, Fixture.AtomInAction)
   end
 
+  test "the route named is the action's, not every route to the controller", %{found: found} do
+    finding =
+      assert_reports(
+        found,
+        Fixture.AtomInOneAction,
+        {:index, 2},
+        "sink_reachable/atom/fed/controller"
+      )
+
+    assert [_one_route] = finding.related
+  end
+
   test "code evaluated in the routed action itself", %{found: found} do
     finding =
       assert_reports(
