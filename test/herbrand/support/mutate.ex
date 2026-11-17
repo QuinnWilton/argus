@@ -27,7 +27,8 @@ defmodule Herbrand.Test.Mutate do
     :swap_subtypes,
     :retype_column,
     :add_cast,
-    :rename_relation
+    :rename_relation,
+    :unname_head
   ]
 
   # The kinds that are about nominal subtypes. `:drop_cast` applies only
@@ -148,6 +149,27 @@ defmodule Herbrand.Test.Mutate do
     for {_id, %IR.Rule{} = rule} = site <- statements(program),
         leaves(rule, &variable?/1) != [],
         do: site
+  end
+
+  # A rule whose head holds a variable: one of an inline relation where
+  # the program has any. A rule of any other is refused for a head
+  # variable nothing binds. An inline rule may say nothing of a column:
+  # it then holds whatever its reader has there, a `_` included.
+  defp sites(:unname_head, program) do
+    inline =
+      for {_id, %IR.Relation{name: name, inline: true}} <- statements(program),
+          into: MapSet.new(),
+          do: name
+
+    headed =
+      for {_id, %IR.Rule{heads: [%IR.Atom{args: args} | _]}} = site <- statements(program),
+          Enum.any?(args, &variable?/1),
+          do: site
+
+    case Enum.filter(headed, fn {_id, rule} -> hd(rule.heads).relation in inline end) do
+      [] -> headed
+      of_inline -> of_inline
+    end
   end
 
   defp sites(:delete_literal, program) do
@@ -288,6 +310,17 @@ defmodule Herbrand.Test.Mutate do
       end)
 
     {"occurrence #{target} of `#{old}` in #{describe(rule)} becomes `#{new}`", rule}
+  end
+
+  # One variable of the head becomes a variable no literal names.
+  defp change(:unname_head, {_id, %IR.Rule{heads: [head | more]} = rule}, _program, pick) do
+    places = for {arg, at} <- Enum.with_index(head.args), variable?(arg), do: at
+    at = choose(places, pick, :head)
+    %IR.Var{name: old} = Enum.at(head.args, at)
+    head = %{head | args: List.replace_at(head.args, at, %IR.Var{name: "zz_unnamed"})}
+
+    {"`#{old}` in the head of #{describe(rule)} becomes a variable no literal names",
+     %{rule | heads: [head | more]}}
   end
 
   defp change(:delete_literal, {_id, %IR.Rule{body: body} = rule}, _program, pick) do

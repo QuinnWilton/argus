@@ -45,6 +45,15 @@ defmodule Herbrand.Faults do
             "  defp replace(value, renamed), do: IR.map_parts(value, &replace(&1, renamed))"
       },
       %{
+        name: "inline-unnamed-held",
+        what:
+          "the reference engine holds a reader's `_` equal to a variable of an inline " <>
+            "rule's head that no literal of the rule names, and so asks it for a value",
+        file: "lib/herbrand/reference/inline.ex",
+        old: "        not (is_struct(arg, IR.Wildcard) and is_struct(value, IR.Var)),\n",
+        new: ""
+      },
+      %{
         name: "inline-negated-test-opposite",
         what: "a negated test `not (a < b)` is written `a > b`, which forgets `a = b`",
         file: "lib/herbrand/pass/inline.ex",

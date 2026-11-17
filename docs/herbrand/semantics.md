@@ -213,16 +213,21 @@ positive atom means the same as one rule for each rule of the inline
 relation, with that rule's body in the atom's place, its variables kept apart
 from the reader's, and each argument of the atom held equal to what the
 rule's head has in that column. A fact is a rule with no body. `_` in the
-atom holds nothing equal: that column of the head is not read. The column has
-a value all the same, as it has in every row of a relation: a rule whose head
-computes there a value that has none (`x / 0`, a `max` over nothing) is no way
-the atom holds.
+atom holds nothing equal: that column of the head is not read. A value the
+head computes there has to exist all the same, as it does in every row of a
+relation: a rule whose head computes there a value that has none (`x / 0`, a
+`max` over nothing) is no way the atom holds. A variable the head has there
+is given nothing by the `_`.
 
 - <a id="inline.reader"></a>A rule of an inline relation may leave variables of its head to the rule
   that reads it: `small(x) :- x < 3.` holds of no rows that could be listed,
   and of every `x` a reader gives it that is less than 3. Each rule that
-  comes of writing it in is held to "Rules" as any rule is, so a reader that
-  gives `x` no value is refused, at its atom (`H0601`, `H0602`).
+  comes of writing it in is held to "Rules" as any rule is. So a reader that
+  gives no value to a variable the rule's body reads (`small(_)`) is refused,
+  at its atom (`H0601`, `H0602`). And a variable of the head that no literal
+  of the rule names is in no literal of what is written in, for anything to
+  bind: the rule says nothing of that column, and holds whatever its reader
+  has there, `_` included.
 - <a id="inline.strata"></a>An inline relation is in no stratum. A reader reads what the inline
   relation's rules read, in the way they read it: a negation there is a
   negation of the reader's.

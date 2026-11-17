@@ -353,6 +353,29 @@ defmodule Herbrand.Conformance.Dialect do
         inline: ["small"]
       ),
       c(
+        "an inline rule that says nothing of a column holds whatever its reader has there",
+        ~w[inline.reader inline.written],
+        [:inline],
+        @numbers <>
+          """
+          .decl low(x: number, y: number)
+          low(x, y) :- x < 3.
+          .decl o(x: number)
+          .output o
+          o(x) :- n(x), low(x, _).
+          .decl p(x: number, y: number)
+          .output p
+          p(x, y) :- n(x), n(y), low(x, y).
+          """,
+        %{"n" => [[1], [2], [3]]},
+        {:ok,
+         %{
+           "o" => [[1], [2]],
+           "p" => [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3]]
+         }},
+        inline: ["low"]
+      ),
+      c(
         "an inline relation is stratified as what its rules read, and may be read in a recursion",
         ~w[inline.strata],
         [:inline, :negation, :recursion],
