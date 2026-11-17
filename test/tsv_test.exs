@@ -4,6 +4,8 @@ defmodule Argus.TsvTest do
 
   alias Argus.Tsv
 
+  doctest Argus.Tsv
+
   @moduletag :tmp_dir
 
   # Binaries drawn to hit the escaped characters often: a plain printable
@@ -78,6 +80,21 @@ defmodule Argus.TsvTest do
 
   defp bytes_escaped(bytes),
     do: for(<<byte <- bytes>>, into: "", do: "\\x" <> Base.encode16(<<byte>>))
+
+  describe "held/1" do
+    property "is text, and two fields are held as one text only when they are one field" do
+      check all(a <- field(), b <- field()) do
+        assert String.valid?(Tsv.held(a))
+        assert Tsv.held(a) == Tsv.held(b) == (a == b)
+      end
+    end
+
+    property "text outside the characters kept for bytes is held as it is" do
+      check all(text <- string([0..0xD7FF, 0xE000..0x10FF7F])) do
+        assert Tsv.held(text) == text
+      end
+    end
+  end
 
   describe "encode/1 and decode/1" do
     property "rows round-trip exactly, empty fields included" do

@@ -117,6 +117,45 @@ defmodule Argus.Tsv do
 
   defp escape_byte(byte), do: ["\\x", hex(div(byte, 16)), hex(rem(byte, 16))]
 
+  @doc """
+  The text an engine holds a field as: the field itself where it is
+  UTF-8 text, with each byte that is not (and each byte of a character
+  of the range kept for them) as the character the engine holds it as,
+  U+10FF00 plus the byte.
+
+  What an engine computes from a symbol it computes from this text: its
+  `hash` of a field is the hash of these bytes, which is what a value's
+  id is computed from on both sides (`Argus.Values.hash/1`).
+
+      iex> Argus.Tsv.held("text")
+      "text"
+
+      iex> Argus.Tsv.held(<<?a, 0xFF>>) == <<?a, 0x10FFFF::utf8>>
+      true
+  """
+  @spec held(binary()) :: String.t()
+  def held(field) when is_binary(field) do
+    if high?(field), do: held_all(field, []), else: field
+  end
+
+  defp high?(<<byte, _::binary>>) when byte >= 0x80, do: true
+  defp high?(<<_, rest::binary>>), do: high?(rest)
+  defp high?(<<>>), do: false
+
+  # The same reading as `escape_all/2`'s: what is written as a byte's
+  # escape is held as that byte's character.
+  defp held_all(<<>>, acc), do: acc |> Enum.reverse() |> IO.iodata_to_binary()
+
+  defp held_all(<<char::utf8, rest::binary>>, acc) when char >= 0x10FF80 do
+    held = <<char::utf8>> |> :binary.bin_to_list() |> Enum.map(&held_byte/1)
+    held_all(rest, [held | acc])
+  end
+
+  defp held_all(<<char::utf8, rest::binary>>, acc), do: held_all(rest, [<<char::utf8>> | acc])
+  defp held_all(<<byte, rest::binary>>, acc), do: held_all(rest, [held_byte(byte) | acc])
+
+  defp held_byte(byte), do: <<0x10FF00 + byte::utf8>>
+
   defp hex(digit) when digit < 10, do: ?0 + digit
   defp hex(digit), do: ?A + digit - 10
 

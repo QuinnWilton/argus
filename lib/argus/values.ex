@@ -650,6 +650,12 @@ defmodule Argus.Values do
   bytes, big-endian, of the SHA-256 of the values' encodings laid end to
   end, an integer as `i` and its 128-bit two's complement, a string as
   `s`, its length in bytes as 64 bits and its bytes.
+
+  A string is hashed as an engine holds it (`Argus.Tsv.held/1`): UTF-8
+  text as its bytes, and a byte that is no text as the character the
+  engine keeps for it. So the id written for a value whose field holds
+  such a byte (a binary literal, an atom's name) is the id a rule
+  computes when it builds the value from the same field.
   """
   @spec hash([integer() | String.t(), ...]) :: non_neg_integer()
   def hash([_ | _] = values) do
@@ -658,7 +664,14 @@ defmodule Argus.Values do
   end
 
   defp hashed(value) when is_integer(value), do: [?i, <<value::signed-big-128>>]
-  defp hashed(value) when is_binary(value), do: [?s, <<byte_size(value)::unsigned-big-64>>, value]
+
+  # A string as the engine holds it: a byte that is not UTF-8 text is a
+  # character of the engine's own there (`Argus.Tsv.held/1`), and the
+  # engine hashes what it holds.
+  defp hashed(value) when is_binary(value) do
+    held = Argus.Tsv.held(value)
+    [?s, <<byte_size(held)::unsigned-big-64>>, held]
+  end
 
   @doc """
   The id of a value of the type named, as a lowered program computes it

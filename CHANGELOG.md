@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A value whose field holds bytes that are not UTF-8 text has the id
+  the rules compute for it.** `Argus.Values` hashed a string field's
+  raw bytes, and an engine holds such a byte as a character of its own
+  (`Argus.Tsv`) and hashes that: the id in a fact file was not the id a
+  rule built for the same contents, and a join between a value the
+  facts gave and one a rule built found nothing, silently. A string is
+  hashed as an engine holds it (`Argus.Tsv.held/1`). Only the ids of
+  values with such a field move (a binary literal's bytes, an atom
+  named with them).
+
 - **A stage that cannot be read fails its readers with its own reason.**
   A stage of a session's own (`Argus.Graph.extend/2`, `stages:`) whose
   program does not compile publishes nothing, and a program that read
