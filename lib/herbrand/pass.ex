@@ -321,10 +321,34 @@ defmodule Herbrand.Pass do
           |> before_constructors(passes, opts, held)
           |> Constructors.bounded(relation, opts)
 
-    cond do
-      bound != nil -> {:bound, bound}
-      Witness in passes -> {:limit, Witness.limited(program, relation)}
-      true -> {:limit, relation}
+    if bound != nil,
+      do: {:bound, bound},
+      else: {:limit, limited(program, relation, Witness in passes)}
+  end
+
+  # The relation of the program as written that a limit on `relation` of
+  # the lowered program is the limit of, by the name the program
+  # declares it with: an instance's relation as `instance.relation`,
+  # whatever name the lowering gave it, and a witness relation for the
+  # relation that counts its rows.
+  defp limited(program, relation, witnesses?) do
+    %{relations: relations} = Herbrand.Program.instantiate(program)
+    written = Map.new(relations, &{String.downcase(flat_name(&1.name)), &1})
+    key = String.downcase(flat_name(relation))
+    stem = if witnesses?, do: Witness.counted(key)
+
+    case written do
+      %{^key => %{name: name}} ->
+        name
+
+      %{^stem => %{name: name, fields: fields}} ->
+        # Only a relation with witnesses has its rows counted elsewhere.
+        if Enum.any?(fields, &match?(%IR.Field{type: {:witness, _type}}, &1)),
+          do: name,
+          else: relation
+
+      _made_by_a_pass ->
+        relation
     end
   end
 

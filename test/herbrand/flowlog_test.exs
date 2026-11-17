@@ -174,6 +174,22 @@ defmodule Herbrand.FlowLogTest do
                 }}
     end
 
+    test "refuses rows for a name that is no input of the program" do
+      prepared = prepared(parse(@reach))
+
+      error =
+        assert_raise ArgumentError, fn ->
+          FlowLog.inputs(prepared, %{"edgee" => [["a", "b"]], "weight" => []})
+        end
+
+      assert error.message =~ "`edgee`"
+      assert error.message =~ "`edge`"
+
+      # An input no output depends on is one of the program's, and its
+      # rows are left out as before.
+      assert {:ok, _files} = FlowLog.inputs(prepared, %{"unread" => [[1]], "EDGE" => []})
+    end
+
     test "answers a file with no rows for an input given none" do
       assert FlowLog.inputs(prepared(parse(@reach)), %{}) ==
                {:ok, %{"edge.facts" => [], "weight.facts" => []}}
@@ -282,6 +298,93 @@ defmodule Herbrand.FlowLogTest do
                answer = hosted(prepared, inputs)
 
       assert answer == Reference.solve(program, inputs)
+    end
+
+    # A component that declares its own input and limits its own
+    # relations, in a program a range makes lowering flatten.
+    @instanced """
+    .comp Closure {
+      .decl edge(x: number, y: number) mutable
+      .input edge
+      .decl reach(x: number, y: number)
+      .output reach
+      .limitsize reach(n=LIMIT)
+      reach(x, y) :- edge(x, y).
+      reach(x, z) :- reach(x, y), edge(y, z).
+      .decl near(x: number, d: min<number>, via: number)
+      .output near
+      .limitsize near(n=LIMIT)
+      near(x, 1, y) :- edge(x, y).
+    }
+    .init walk = Closure
+    .decl upto(x: number, k: number)
+    .output upto
+    upto(x, k) :- walk.reach(x, y), k = range(0, y).
+    """
+
+    defp instanced(limit) do
+      program = parse(String.replace(@instanced, "LIMIT", Integer.to_string(limit)))
+
+      # The parser reads no witness column: `via` is marked one here.
+      statements =
+        Enum.map(program.statements, fn
+          %Herbrand.IR.Component{body: body} = component ->
+            %{component | body: Enum.map(body, &witnessed/1)}
+
+          other ->
+            other
+        end)
+
+      %{program | statements: statements}
+    end
+
+    defp witnessed(%Herbrand.IR.Relation{name: "near", fields: fields} = relation) do
+      fields =
+        Enum.map(fields, fn
+          %{name: "via", type: type} = field -> %{field | type: {:witness, type}}
+          field -> field
+        end)
+
+      %{relation | fields: fields}
+    end
+
+    defp witnessed(other), do: other
+
+    test "takes an instance's input by the name the program gives it, where lowering flattens it" do
+      program = instanced(100)
+      prepared = prepared(program)
+      inputs = %{"walk.edge" => [[1, 2], [2, 3]]}
+
+      assert prepared.inputs == ["walk.edge"]
+      assert {:ok, files} = FlowLog.inputs(prepared, inputs)
+      assert Enum.sort(Enum.concat(Map.values(files))) == [["1", "2"], ["2", "3"]]
+
+      assert {:ok, %{"walk.reach" => [[1, 2], [1, 3], [2, 3]]}} =
+               answer = hosted(prepared, inputs)
+
+      assert answer == Reference.solve(program, inputs)
+    end
+
+    test "names an instance's limit as the program does, where lowering flattens it" do
+      program = instanced(1)
+      prepared = prepared(program)
+      inputs = %{"walk.edge" => [[1, 2], [2, 3]]}
+
+      assert {:limit, %{relation: named}} = Reference.solve(program, inputs)
+      assert named in ["walk.reach", "walk.near"]
+      assert {:limit, %{relation: ^named}} = hosted(prepared, inputs)
+
+      # Whichever relation an engine counted, flat or of a witness
+      # relation's values, is read back as the relation the program limits.
+      for {counted, written} <- [
+            {"walk__reach", "walk.reach"},
+            {"walk.reach", "walk.reach"},
+            {"walk__near__value", "walk.near"},
+            {"upto", "upto"}
+          ] do
+        assert FlowLog.answer(prepared, {:limit, %{relation: counted, limit: 1, rows: 2}}) ==
+                 {:limit, %{relation: written, limit: 1, rows: 2}}
+      end
     end
 
     test "reads ids back as the values they stand for" do

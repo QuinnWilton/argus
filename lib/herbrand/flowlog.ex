@@ -8,8 +8,9 @@ defmodule Herbrand.FlowLog.Prepared do
       (`Herbrand.Program.Manifest`);
     * `program` — the program as written;
     * `lowered` — the program the text spells (`Herbrand.Pass.lower/3`);
-    * `outputs` — every output the written program declares, by the name
-      its relation is declared with;
+    * `inputs`, `outputs` — every input and every output the written
+      program declares, by the name its relation is declared with (an
+      instance's as `instance.relation`);
     * `boundary` — how the written program's values cross to the lowered
       program's ids and back (`Herbrand.Values.Boundary`), or `nil` for a
       program with no union or list type;
@@ -24,14 +25,15 @@ defmodule Herbrand.FlowLog.Prepared do
   alias Herbrand.Values
   alias Herbrand.Values.Boundary
 
-  @enforce_keys [:text, :manifest, :program, :lowered, :outputs, :boundary, :values]
-  defstruct [:text, :manifest, :program, :lowered, :outputs, :boundary, :values]
+  @enforce_keys [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary, :values]
+  defstruct [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary, :values]
 
   @type t :: %__MODULE__{
           text: String.t(),
           manifest: Manifest.t(),
           program: IR.Program.t(),
           lowered: IR.Program.t(),
+          inputs: [String.t()],
           outputs: [String.t()],
           boundary: Boundary.t() | nil,
           values: [Values.id_option() | Values.given_option()]
@@ -154,6 +156,7 @@ defmodule Herbrand.FlowLog do
   def prepare(%IR.Program{} = program, opts) when is_list(opts) do
     values = Keyword.get(opts, :values, [])
     lowered = Pass.lower(program, :flowlog, values)
+    %{inputs: inputs, outputs: outputs} = declared(program)
 
     {:ok,
      %Prepared{
@@ -161,7 +164,8 @@ defmodule Herbrand.FlowLog do
        manifest: Program.manifest!(lowered),
        program: program,
        lowered: lowered,
-       outputs: declared_outputs(program),
+       inputs: inputs,
+       outputs: outputs,
        boundary: Pass.boundary(program, :flowlog, values),
        values: values
      }}
@@ -172,15 +176,23 @@ defmodule Herbrand.FlowLog do
     error in Pass.Error -> {:error, {:unlowered, Exception.message(error)}}
   end
 
-  # An output is named as its relation is declared, however the directive
-  # spells it, in a component's instance or out of one.
-  defp declared_outputs(program) do
-    %{relations: relations, outputs: outputs} = Program.instantiate(program)
+  # An input or an output is named as its relation is declared, however
+  # the directive spells it, in a component's instance or out of one.
+  defp declared(program) do
+    %{relations: relations, inputs: inputs, outputs: outputs} = Program.instantiate(program)
     names = Map.new(relations, &{&1.key, &1.name})
+    named = &Map.get(names, String.downcase(&1), &1)
 
-    for {%IR.Output{relation: relation}, _origin} <- outputs, uniq: true do
-      Map.get(names, String.downcase(relation), relation)
-    end
+    %{
+      inputs:
+        for({%IR.Input{relation: relation}, _origin} <- inputs, uniq: true, do: named.(relation)),
+      outputs:
+        for(
+          {%IR.Output{relation: relation}, _origin} <- outputs,
+          uniq: true,
+          do: named.(relation)
+        )
+    }
   end
 
   @doc """
@@ -188,7 +200,9 @@ defmodule Herbrand.FlowLog do
   engine reads.
 
   `rows` holds inputs by relation name, each row typed as
-  `Herbrand.Reference.solve/3` takes it. A value of a union or list type
+  `Herbrand.Reference.solve/3` takes it, and an instance's input by the
+  name the program gives it (`instance.relation`), whatever name the
+  lowering gave it. A value of a union or list type
   is given as the value (`Herbrand.Values`), and becomes its id with the
   rows of its constructors beside it. Every file the engine reads is
   answered, with no rows where none are given; rows of a relation no
@@ -199,20 +213,42 @@ defmodule Herbrand.FlowLog do
   program prepared with `given: :checked`, `{:collision, type}` for two
   given values under one id, which is the solve's answer too
   (`Herbrand.Values.encode/2`). Raises `ArgumentError` for a term that
-  is no value of its column's type.
+  is no value of its column's type, and for rows given under a name
+  that is no input of the program, which would otherwise be read by
+  nothing.
   """
   @spec inputs(Prepared.t(), Reference.rows()) ::
           {:ok, files()} | {:bound, String.t()} | {:collision, String.t()}
-  def inputs(%Prepared{manifest: manifest, boundary: boundary}, rows) when is_map(rows) do
+  def inputs(%Prepared{manifest: manifest, boundary: boundary} = prepared, rows)
+      when is_map(rows) do
+    declared = Map.new(prepared.inputs, &{String.downcase(&1), true})
+
+    for {name, _rows} <- rows, not is_map_key(declared, String.downcase(name)) do
+      inputs =
+        case prepared.inputs do
+          [] -> "it has none"
+          inputs -> "its inputs are " <> Enum.map_join(inputs, ", ", &"`#{&1}`")
+        end
+
+      raise ArgumentError,
+            "rows are given for `#{name}`, which is no input of the program (#{inputs})"
+    end
+
     with {:ok, rows} <- given(rows, boundary) do
-      by_key = Map.new(rows, fn {name, rows} -> {String.downcase(name), rows} end)
+      by_key = Map.new(rows, fn {name, rows} -> {lowered_key(name), rows} end)
 
       {:ok,
        Map.new(manifest.inputs, fn %{name: name, file: file} ->
-         {file, by_key |> Map.get(String.downcase(name), []) |> Enum.map(&text/1)}
+         {file, by_key |> Map.get(lowered_key(name), []) |> Enum.map(&text/1)}
        end)}
     end
   end
+
+  # What a relation is found by on either side of the lowering: its name
+  # as written (`walk.edge`) and the name with no dot that it has where
+  # the components were instantiated for FlowLog (`walk__edge`,
+  # `Herbrand.Pass.flat_name/1`) are one key.
+  defp lowered_key(name), do: name |> Pass.flat_name() |> String.downcase()
 
   defp given(rows, nil), do: {:ok, rows}
   defp given(rows, %Values.Boundary{} = boundary), do: Values.encode(rows, boundary)

@@ -107,27 +107,16 @@ defmodule Herbrand.Pass.Witness do
     do: [value(name), found(name) | Enum.map(witnesses, &least(name, &1))]
 
   @doc """
-  The relation of `program`, as it is written, that a limit on
-  `relation` in the lowered program is the limit of: the witness
-  relation whose values `relation` holds, or `relation` itself.
+  The name of the relation whose rows `relation` counts, where
+  `relation` is named as the pass names the relation of a witness
+  relation's values, or `nil` for any other name. The pass moves a
+  witness relation's limit there (`lower/1`).
   """
-  @spec limited(IR.Program.t(), String.t()) :: String.t()
-  def limited(%IR.Program{statements: statements}, relation) when is_binary(relation) do
-    with true <- String.ends_with?(relation, "__value"),
-         written = String.replace_suffix(relation, "__value", ""),
-         local = written |> String.split(".") |> List.last() |> String.downcase(),
-         true <- Enum.any?(statements, &declares?(&1, local)) do
-      written
-    else
-      _other -> relation
-    end
+  @spec counted(String.t()) :: String.t() | nil
+  def counted(relation) when is_binary(relation) do
+    if String.ends_with?(relation, "__value"),
+      do: String.replace_suffix(relation, "__value", "")
   end
-
-  defp declares?(%IR.Relation{name: name, fields: fields}, local),
-    do: String.downcase(name) == local and shape(fields) != nil
-
-  defp declares?(%IR.Component{body: body}, local), do: Enum.any?(body, &declares?(&1, local))
-  defp declares?(_other, _local), do: false
 
   defp value(name), do: name <> "__value"
   defp found(name), do: name <> "__found"
