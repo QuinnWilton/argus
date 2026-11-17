@@ -257,10 +257,18 @@ defmodule Herbrand.Pass do
     do: lower(program, features(engine), opts)
 
   def lower(%IR.Program{} = program, held, opts) when is_list(held) do
-    Enum.reduce(needed(program, held), program, fn pass, program ->
-      {lowered, _sources} = run(pass, program, opts, held)
-      lowered
-    end)
+    case needed(program, held) do
+      [] ->
+        program
+
+      passes ->
+        passes
+        |> Enum.reduce(program, fn pass, program ->
+          {lowered, _sources} = run(pass, program, opts, held)
+          lowered
+        end)
+        |> distinct!()
+    end
   end
 
   def lower(%Linked{program: %IR.Program{statements: written}} = linked, held, opts)
@@ -287,11 +295,42 @@ defmodule Herbrand.Pass do
       |> Enum.sort_by(fn {_statement, index} -> index end)
       |> Enum.unzip()
 
+    if lowered != linked.program, do: distinct!(lowered)
+
     %{
       linked
       | program: %{lowered | statements: statements},
         origins: origins(linked.origins, from)
     }
+  end
+
+  # A lowered program declares each relation once. The passes name what
+  # they make for what they lower (`near__value`, `shape__circle`), and
+  # the checker refuses the written names it knows a pass will make
+  # (`H090`, `H111`); this holds every name a pass made to every other,
+  # so that two relations of one name are a refusal here and never one
+  # relation of both their rows in an engine.
+  @doc false
+  @spec distinct!(IR.Program.t()) :: IR.Program.t()
+  def distinct!(%IR.Program{statements: statements} = program) do
+    scopes = [statements | for(%IR.Component{body: body} <- statements, do: body)]
+
+    for scope <- scopes,
+        {_key, [first, _second | _]} <-
+          scope
+          |> Enum.flat_map(fn
+            %IR.Relation{name: name} -> [name]
+            _other -> []
+          end)
+          |> Enum.group_by(&String.downcase/1)
+          |> Enum.sort() do
+      raise Herbrand.Pass.Error,
+            "the lowered program declares the relation `#{first}` twice: a name lowering " <>
+              "makes for one relation or type of the program is the name of another it " <>
+              "makes or of one the program declares; name one of them otherwise"
+    end
+
+    program
   end
 
   @doc """

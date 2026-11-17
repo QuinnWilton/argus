@@ -100,6 +100,39 @@ defmodule Herbrand.PassTest do
     assert Pass.lower(lowered, :flowlog) == lowered
   end
 
+  test "a lowered program that would declare a relation twice is refused by name" do
+    # The checker refuses a relation named as lowering names another's
+    # parts (`H090`). Unchecked, the two would be one relation to an
+    # engine, of both their rows.
+    twice =
+      Conformance.mark(
+        Parser.parse_string!("""
+        .decl w(x: symbol, v: number) mutable
+        .input w
+        .decl lo(x: symbol, v: min<number>, why: symbol)
+        .output lo
+        lo(x, v, "given") :- w(x, v).
+        .decl lo__value(x: symbol)
+        .output lo__value
+        lo__value(x) :- w(x, _).
+        """).program,
+        witness: %{"lo" => ["why"]}
+      )
+
+    assert "H090" in for(d <- Herbrand.Check.check(twice, interface: false), do: d.code)
+
+    assert_raise Pass.Error, ~r/declares the relation `lo__value` twice/, fn ->
+      Pass.lower(twice, :flowlog)
+    end
+
+    assert {:error, {:unlowered, message}} = Herbrand.FlowLog.prepare(twice)
+    assert message =~ "`lo__value` twice"
+
+    # A program no pass touches is returned as it is, whatever it declares.
+    plain = Parser.parse_string!(".decl p(x: number)\n.decl p(x: number)\n").program
+    assert Pass.lower(plain, :flowlog) == plain
+  end
+
   test "FlowLog's text is not written from a program that has not been lowered" do
     assert_raise ArgumentError, ~r/has a witness column.*lower the program first/s, fn ->
       Emit.emit(program())

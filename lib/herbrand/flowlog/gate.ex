@@ -134,6 +134,9 @@ defmodule Herbrand.FlowLog.Gate do
 
     gates = for({_key, limited} <- Enum.sort(limited), do: declarations(limited))
     program = %IR.Program{statements: waited(waits?) ++ Enum.concat(gates) ++ guarded}
+    # A gate's relations are named for the relation they gate, and a
+    # program may declare one under such a name.
+    Herbrand.Pass.distinct!(program)
     manifest = Program.manifest!(program)
 
     %__MODULE__{
