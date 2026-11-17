@@ -141,18 +141,16 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   accessor. Local value identities distinguish even computed caller arguments.
   """
   relation shared_store_site_lift(site: instr_id, s: ident, lifted: ident),
-    demand: shared_lift_demand(site, s)
+    demand: [:site, :s]
 
-  @doc """
-  The identities a guard's check is translated for at a call site
-  (shared_checked_row): the only rows of the lift anything reads. Every rule of the
-  lift starts from one, which keeps it to the sites a check returns through: a
-  liftable or mapped source otherwise meets every parameter argument of the
-  program, a product of a hundred million rows on a mid-sized project.
-  """
-  relation shared_lift_demand(site: instr_id, s: ident)
+  # The identities a guard's check is translated for at a call site
+  # (shared_checked_row): the only rows of the lift anything reads. Every rule of the
+  # lift starts from one, which keeps it to the sites a check returns through: a
+  # liftable or mapped source otherwise meets every parameter argument of the
+  # program, a product of a hundred million rows on a mid-sized project.
+  #
 
-  rule [shared_lift_demand(site, s), shared_lift_demand(site, k)] do
+  rule [shared_store_site_lift_asked(site, s), shared_store_site_lift_asked(site, k)] do
     call_site(id: site, callee_mod: m, callee_func: n, arity: a)
     g = {:mfa, m, n, a}
     shared_claim.returns_check(g: g, r: s, k: k)

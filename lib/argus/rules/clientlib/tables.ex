@@ -71,29 +71,27 @@ defmodule Argus.Rules.Clientlib.Tables do
 
   # ── Tables through parameters ───────────────────────────────────────
 
-  @doc """
-  Track table parameters used by operations or creation sites and parameters forwarding
-  into them. Analyses can add further seeds.
-  """
-  relation table_param_needed(func: func_id, pos: number)
+  # Track table parameters used by operations or creation sites and parameters forwarding
+  # into them. Analyses can add further seeds.
+  #
 
-  rule table_param_needed(f, p) do
+  rule tid_at_param_asked(f, p) do
     ets_table_path(id: id, root: {:param, p}, path: "")
     ets_operation(id: id, func: f)
   end
 
-  rule table_param_needed(f, p) do
+  rule tid_at_param_asked(f, p) do
     ets_table_path(id: id, root: {:param, p}, path: "")
     ets_new(id: id, func: f)
   end
 
-  rule table_param_needed(f, p) do
+  rule tid_at_param_asked(f, p) do
     ets_operation_param(id, p)
     ets_operation(id: id, func: f)
   end
 
-  rule table_param_needed(c, m) do
-    table_param_needed(f, n)
+  rule tid_at_param_asked(c, m) do
+    tid_at_param_asked(f, n)
     call_arg_forward(caller: c, callee: f, arg_pos: n, forward_pos: m)
   end
 
@@ -105,7 +103,7 @@ defmodule Argus.Rules.Clientlib.Tables do
 
   # The values stage spells a position in digits.
   rule name_at_param(f, p, name) do
-    table_param_needed(f, p)
+    tid_at_param_asked(f, p)
     param_value(f, p_text, name)
     p_text = to_string(p)
   end
@@ -115,7 +113,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   matching ets_tid_arg or through forwarding.
   """
   relation tid_at_param(func: func_id, pos: number, site: instr_id),
-    demand: table_param_needed(func, pos)
+    demand: [:func, :pos]
 
   rule tid_at_param(f, p, n) do
     ets_tid_arg(caller: c, callee: f, arg_pos: p, name: name)
@@ -131,7 +129,10 @@ defmodule Argus.Rules.Clientlib.Tables do
   A visible caller supplies its own value to this parameter, directly or through a
   forwarding chain.
   """
-  relation table_filled_in_view(func: func_id, pos: number), demand: table_param_needed(func, pos)
+  relation table_filled_in_view(func: func_id, pos: number), demand: [:func, :pos]
+
+  # `table_filled_in_view` is asked for wherever `tid_at_param` is.
+  rule table_filled_in_view_asked(func, pos), do: tid_at_param_asked(func, pos)
 
   rule table_filled_in_view(f, p) do
     call_arg(callee: f, arg_pos: p)
@@ -152,7 +153,10 @@ defmodule Argus.Rules.Clientlib.Tables do
   see ways_in.dl.
   """
   relation param_from_outside(func: func_id, pos: number, way_in: func_id, way_in_pos: number),
-    demand: table_param_needed(func, pos)
+    demand: [:func, :pos]
+
+  # `param_from_outside` is asked for wherever `tid_at_param` is.
+  rule param_from_outside_asked(func, pos), do: tid_at_param_asked(func, pos)
 
   rule param_from_outside(func: f, pos: p, way_in: f, way_in_pos: p) do
     library_face(f)

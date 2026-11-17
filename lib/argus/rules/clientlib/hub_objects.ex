@@ -660,24 +660,18 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     server_process(p, {:mod, mod})
   end
 
-  @doc """
-  What field `sel` of a variable holds: the object itself when it is that
-  field, one at a path not known otherwise.
-  """
-  relation field_insensitive_field_asked(
-             func: func_id,
-             source: source,
-             field: symbol
-           )
+  # What field `sel` of a variable holds: the object itself when it is that
+  # field, one at a path not known otherwise.
+  #
 
-  rule field_insensitive_field_asked(func: f, source: s, field: sel) do
+  rule field_insensitive_field_reads_asked(func: f, source: s, field: sel) do
     stage_mode("selective")
     pid_use(func: f, source: {:load, l})
     field_load(func: f, load: l, field: sel, source: s)
     s != {:param, _}
   end
 
-  rule field_insensitive_field_asked(func: f, source: s, field: sel) do
+  rule field_insensitive_field_reads_asked(func: f, source: s, field: sel) do
     stage_mode("selective")
     targets_field(func: g, pos: k, field: sel)
     call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", source: s)
@@ -691,7 +685,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              reach: Reach,
              object: object
            ),
-           demand: field_insensitive_field_asked(func, source, field)
+           demand: [:func, :source, :field]
 
   rule field_insensitive_field_reads(
          func: f,
@@ -768,15 +762,13 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     )
   end
 
-  relation field_insensitive_entry_field_asked(func: func_id, pos: symbol, field: symbol)
-
-  rule field_insensitive_entry_field_asked(f, k, sel) do
+  rule field_insensitive_entry_field_reads_asked(f, k, sel) do
     stage_mode("selective")
     pid_use(func: f, source: {:load, l})
     field_load(func: f, load: l, field: sel, source: {:param, k})
   end
 
-  rule field_insensitive_entry_field_asked(f, j, sel) do
+  rule field_insensitive_entry_field_reads_asked(f, j, sel) do
     stage_mode("selective")
     targets_field(func: g, pos: k, field: sel)
     call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", source: {:param, j})
@@ -789,7 +781,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              reach: Reach,
              object: object
            ),
-           demand: field_insensitive_entry_field_asked(func, pos, field)
+           demand: [:func, :pos, :field]
 
   rule field_insensitive_entry_field_reads(
          func: f,

@@ -17,15 +17,14 @@ defmodule Argus.Rules.Clientlib.Answers do
   including paths deeper than the payload bound: they can make an answer opaque.
   """
   relation answer_demand(site: instr_id, func: func_id), inline: true
-  relation wrapper_demand(func: func_id)
 
-  rule wrapper_demand(g) do
+  rule wrapper_answer_asked(g) do
     answer_demand(c, f)
     call_instr(f, g, c)
   end
 
-  rule wrapper_demand(h) do
-    wrapper_demand(g)
+  rule wrapper_answer_asked(h) do
+    wrapper_answer_asked(g)
     answers_call(func: g, site: d)
     call_instr(g, h, d)
   end
@@ -36,7 +35,7 @@ defmodule Argus.Rules.Clientlib.Answers do
   program's wrappers.
   """
   relation wrapper_answer(func: func_id, origin: instr_id, depth: number),
-    demand: wrapper_demand(func)
+    demand: [:func]
 
   rule wrapper_answer(g, d, k) do
     answers_call(g, d, k)
@@ -54,7 +53,10 @@ defmodule Argus.Rules.Clientlib.Answers do
   A returned call has no traceable origin because its callee has no known answer or the
   relevant payload exceeds the depth bound.
   """
-  relation answer_opaque(func: func_id), demand: wrapper_demand(func)
+  relation answer_opaque(func: func_id), demand: [:func]
+
+  # `answer_opaque` is asked for wherever `wrapper_answer` is.
+  rule answer_opaque_asked(func), do: wrapper_answer_asked(func)
 
   rule answer_opaque(g) do
     answers_call(func: g, site: d)

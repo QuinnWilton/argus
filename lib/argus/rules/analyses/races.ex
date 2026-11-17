@@ -538,22 +538,20 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule has_table_path(id), do: ets_table_path(id: id)
 
-  @doc """
-  Table parameters of sliced sites' operations, and the parameters forwarding them:
-  those param_open asks about. A field a caller reads the table from is param_field's
-  (clientlib/imports.dl).
-  """
-  relation field_param_needed(func: func_id, pos: number)
+  # Table parameters of sliced sites' operations, and the parameters forwarding them:
+  # those param_open asks about. A field a caller reads the table from is param_field's
+  # (clientlib/imports.dl).
+  #
 
-  rule field_param_needed(g, p) do
+  rule param_open_asked(g, p) do
     ets_operation(id: id, func: g)
     ets_table_path(id: id, root: {:param, p}, path: "")
     ets_table(id, {:new, n})
     sliced_site(n)
   end
 
-  rule field_param_needed(c, m) do
-    field_param_needed(g, n)
+  rule param_open_asked(c, m) do
+    param_open_asked(g, n)
     call_arg_forward(caller: c, callee: g, arg_pos: n, forward_pos: m)
   end
 
@@ -561,7 +559,7 @@ defmodule Argus.Rules.Analyses.Races do
   A caller hands the parameter something no field names, or the parameter has callers
   out of view.
   """
-  relation param_open(func: func_id, pos: number), demand: field_param_needed(func, pos)
+  relation param_open(func: func_id, pos: number), demand: [:func, :pos]
 
   rule param_open(g, n) do
     call_arg(caller: c, callee: g, arg_pos: n)
@@ -582,7 +580,10 @@ defmodule Argus.Rules.Analyses.Races do
     not field_param_filled(g, p)
   end
 
-  relation field_param_filled(func: func_id, pos: number), demand: field_param_needed(func, pos)
+  relation field_param_filled(func: func_id, pos: number), demand: [:func, :pos]
+
+  # `field_param_filled` is asked for wherever `param_open` is.
+  rule field_param_filled_asked(func, pos), do: param_open_asked(func, pos)
 
   rule field_param_filled(g, n), do: call_arg(callee: g, arg_pos: n)
   rule field_param_filled(g, n), do: call_arg_field(callee: g, arg_pos: n)
@@ -981,7 +982,7 @@ defmodule Argus.Rules.Analyses.Races do
   self() rows, and minted keys. Literal keys are also assumed distinct from computed
   keys; collisions where computation reproduces a literal are a known blind spot.
   """
-  relation keys_apart(key: ident, rival: rival_key), demand: key_asked(key)
+  relation keys_apart(key: ident, rival: rival_key), demand: [:key]
 
   rule keys_apart(key, {:keyed, {:literal, k2}}) do
     key = {:literal, k}
@@ -1081,7 +1082,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation tuple_key_pair(k: symbol, k2: symbol)
 
   rule tuple_key_pair(k, k2) do
-    key_asked({:tuple, k})
+    keys_apart_asked({:tuple, k})
     rival_write(key: {:keyed, {:tuple, k2}})
     tuple_key_position(key: k)
     tuple_key_position(key: k2)
@@ -1140,15 +1141,13 @@ defmodule Argus.Rules.Analyses.Races do
       (rival = {:caller_element})
   end
 
-  @doc """
-  The key a pair meets on, in the meeting function's terms, and the
-  table it is on.
-  The keys keys_apart is asked about: a pair's, and a broad delete's.
-  """
-  relation key_asked(key: ident), inline: true
+  # The key a pair meets on, in the meeting function's terms, and the
+  # table it is on.
+  # The keys keys_apart is asked about: a pair's, and a broad delete's.
+  #
 
-  rule key_asked(k), do: pair_key(key: k)
-  rule key_asked(k), do: broad_delete(key: k)
+  rule keys_apart_asked(k), do: pair_key(key: k)
+  rule keys_apart_asked(k), do: broad_delete(key: k)
 
   relation pair_key(func: func_id, table: table_ident, key: ident)
 
@@ -2674,18 +2673,16 @@ defmodule Argus.Rules.Analyses.Races do
     reaches_insert(g)
   end
 
-  relation lift_needed(func: func_id)
+  rule insert_at_asked(f), do: ets_effect_order(func: f)
 
-  rule lift_needed(f), do: ets_effect_order(func: f)
-
-  rule lift_needed(g) do
-    lift_needed(f)
+  rule insert_at_asked(g) do
+    insert_at_asked(f)
     same_stack_site(caller: f, callee: g)
     reaches_insert(g)
   end
 
   @doc "`func` runs the insert `w` at `at`: w itself, or a call leading to it."
-  relation insert_at(func: func_id, at: instr_id, w: instr_id), demand: lift_needed(func)
+  relation insert_at(func: func_id, at: instr_id, w: instr_id), demand: [:func]
 
   rule insert_at(f, w, w) do
     object_insert(w, f)
@@ -2843,38 +2840,36 @@ defmodule Argus.Rules.Analyses.Races do
     k != {:literal, _}
   end
 
-  @doc """
-  Reader key provenance
+  # Reader key provenance
+  #
+  # The key must derive from the published table or an unknown external parameter/call
+  # result. Keys known to come from unrelated sources cannot hold its published values.
+  #
 
-  The key must derive from the published table or an unknown external parameter/call
-  result. Keys known to come from unrelated sources cannot hold its published values.
-  """
-  relation key_needed(func: func_id, origin: origin)
-
-  rule key_needed(g, {:param, n}) do
+  rule from_table_asked(g, {:param, n}) do
     gap_reader(reader: r, reader_func: g)
     ets_key(r, {:param, n})
   end
 
-  rule key_needed(g, s) do
+  rule from_table_asked(g, s) do
     gap_reader(reader: r, reader_func: g)
     ets_key(id: r, key: k)
     k != {:param, _}
     site_reads(site: r, func: g, origin: s)
   end
 
-  rule key_needed(c, s) do
-    key_needed(g, {:param, n})
+  rule from_table_asked(c, s) do
+    from_table_asked(g, {:param, n})
     call_arg_reads(caller: c, callee: g, arg_pos: n, origin: s)
   end
 
-  rule key_needed(h, s) do
-    key_needed(origin: {:call, h})
+  rule from_table_asked(h, s) do
+    from_table_asked(origin: {:call, h})
     returns_depends(h, s)
   end
 
   relation from_table(func: func_id, origin: origin, table: table_ident),
-    demand: key_needed(func, origin)
+    demand: [:func, :origin]
 
   rule from_table(func: g, origin: {:site, ra}, table: t) do
     ets_operation(id: ra, func: g, kind: "read")
@@ -2895,28 +2890,28 @@ defmodule Argus.Rules.Analyses.Races do
   relation open_source(func: func_id, origin: origin)
 
   rule open_source(g, {:param, p}) do
-    key_needed(g, {:param, p})
+    from_table_asked(g, {:param, p})
     api_export(g)
   end
 
   rule open_source(g, {:param, p}) do
-    key_needed(g, {:param, p})
+    from_table_asked(g, {:param, p})
     fun_ref(callee: g)
   end
 
   rule open_source(g, {:call, called}) do
-    key_needed(g, {:call, called})
+    from_table_asked(g, {:call, called})
     not returns_tracked(called)
   end
 
   rule open_source(g, s) do
-    key_needed(g, {:param, n})
+    from_table_asked(g, {:param, n})
     call_arg_reads(caller: c, callee: g, arg_pos: n, origin: s)
     open_source(c, s)
   end
 
   rule open_source(g, {:call, h}) do
-    key_needed(g, {:call, h})
+    from_table_asked(g, {:call, h})
     returns_depends(h, s)
     open_source(h, s)
   end
@@ -3436,21 +3431,19 @@ defmodule Argus.Rules.Analyses.Races do
     p_text = to_string(p)
   end
 
-  @doc """
-  A whole record's first tuple element names its Mnesia table. Resolve that element
-  through forwarding callers.
-  """
-  relation record_param_needed(func: func_id, pos: number)
+  # A whole record's first tuple element names its Mnesia table. Resolve that element
+  # through forwarding callers.
+  #
 
-  rule record_param_needed(f, p), do: records.meets(f: f, r: {:element, 0, p})
+  rule table_at_record_asked(f, p), do: records.meets(f: f, r: {:element, 0, p})
 
-  rule record_param_needed(c, m) do
-    record_param_needed(f, n)
+  rule table_at_record_asked(c, m) do
+    table_at_record_asked(f, n)
     call_arg_forward(caller: c, callee: f, arg_pos: n, forward_pos: m)
   end
 
   relation table_at_record(func: func_id, pos: number, name: symbol),
-    demand: record_param_needed(func, pos)
+    demand: [:func, :pos]
 
   rule table_at_record(f, n, t) do
     call_arg_tuple(callee: f, arg_pos: n, index: 0, value: {:literal, t})
@@ -3550,7 +3543,7 @@ defmodule Argus.Rules.Analyses.Races do
     table_at_record(f, p, t)
   end
 
-  rule record_param_needed(f, p) do
+  rule table_at_record_asked(f, p) do
     mnesia_operation(func: f, kind: "write", table: {:element, 0, p})
   end
 

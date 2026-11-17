@@ -26,9 +26,7 @@ defmodule Argus.Rules.Clientlib.Escape do
 
     rule root(f, r), do: asked(func: f, raise: r)
 
-    relation raise_asked(raise: symbol)
-
-    rule raise_asked(r), do: root(raise: r)
+    rule runs_handed_guarded_asked(r), do: root(raise: r)
 
     # ── The path down ──
 
@@ -47,7 +45,7 @@ defmodule Argus.Rules.Clientlib.Escape do
     sites inside it are unknown.
     """
     relation runs_handed_guarded(call: instr_id, func: func_id, raise: symbol),
-      demand: raise_asked(raise)
+      demand: [:raise]
 
     rule runs_handed_guarded(c, f, r) do
       handed(func: f, call: c)
@@ -65,7 +63,10 @@ defmodule Argus.Rules.Clientlib.Escape do
     if no call is known and f has no matching handler.
     """
     relation open_fun_edge(func: func_id, callee: func_id, raise: symbol),
-      demand: raise_asked(raise)
+      demand: [:raise]
+
+    # `open_fun_edge` is asked for wherever `runs_handed_guarded` is.
+    rule open_fun_edge_asked(raise), do: runs_handed_guarded_asked(raise)
 
     rule open_fun_edge(f, g, r) do
       handed(f, g, call)

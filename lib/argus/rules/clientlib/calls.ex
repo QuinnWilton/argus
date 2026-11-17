@@ -5,7 +5,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   (included by otp.dl).
   Provides client API classification; direct and transitive
   sync/async dependencies; request tags and call sites; timeout-qualified dependencies;
-  and module-level dependencies with witnesses. Seed `site_demand` for clause-sensitive
+  and module-level dependencies with witnesses. Seed `site_request_asked` for clause-sensitive
   `site_request` results.
   resolved_calls.dl adds self-directed dependencies for consumers accepting value-flow
   inputs.
@@ -632,15 +632,13 @@ defmodule Argus.Rules.Clientlib.Calls do
     runs = {:runs_function, g}
   end
 
-  @doc """
-  Clause-sensitive request sites
-
-  Seed `site_demand(f)` to obtain calls in f leading to tagged waits. Literal first
-  arguments restrict callees to matching or unrestricted clauses; other entries use
-  full function reach. Empty sites represent edges without a call instruction,
-  including some fun or wrapper-target edges.
-  """
-  relation site_demand(func: func_id)
+  # Clause-sensitive request sites
+  #
+  # Seed `site_request_asked(f)` to obtain calls in f leading to tagged waits. Literal first
+  # arguments restrict callees to matching or unrestricted clauses; other entries use
+  # full function reach. Empty sites represent edges without a call instruction,
+  # including some fun or wrapper-target edges.
+  #
 
   @doc """
   Every call from f to g passes a known literal atom first; emit each possible atom.
@@ -722,20 +720,23 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   @doc "literal_first, for the functions site_request is asked of."
-  relation literal_entry(func: func_id, callee: func_id, value: symbol), demand: site_demand(func)
+  relation literal_entry(func: func_id, callee: func_id, value: symbol), demand: [:func]
+
+  # `literal_entry` is asked for wherever `site_request` is.
+  rule literal_entry_asked(func), do: site_request_asked(func)
 
   rule literal_entry(f, g, a) do
     literal_first(f, g, a)
   end
 
-  rule site_demand(g) do
-    site_demand(f)
+  rule site_request_asked(g) do
+    site_request_asked(f)
     call_instr(func: f, callee: g)
     literal_entry(func: f, callee: g)
   end
 
   relation site_request(func: func_id, site: where, mod: module, tag: symbol),
-    demand: site_demand(func)
+    demand: [:func]
 
   rule site_request(func: f, site: site, mod: m, tag: tag) do
     sync_request_at(func: f, site: site, mod: m, tag: tag)

@@ -220,18 +220,16 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   while forwarding the reason; calls losing it enter with all clauses possible.
   """
   relation api_waits_holding(func: func_id, pos: number, mod: module_name),
-    demand: holding_asked(func, pos, mod)
+    demand: [:func, :pos, :mod]
 
-  @doc """
-  What api_waits_holding is asked of: the APIs a stop's call hands the
-  reason to, and what they hand it on to.
-  """
-  relation holding_asked(func: func_id, pos: number, mod: module_name)
+  # What api_waits_holding is asked of: the APIs a stop's call hands the
+  # reason to, and what they hand it on to.
+  #
 
-  rule holding_asked(g, arg, m), do: api_handed(mod: m, api: g, arg: arg)
+  rule api_waits_holding_asked(g, arg, m), do: api_handed(mod: m, api: g, arg: arg)
 
-  rule holding_asked(h, arg, m) do
-    holding_asked(g, pos, m)
+  rule api_waits_holding_asked(h, arg, m) do
+    api_waits_holding_asked(g, pos, m)
     call_instr(g, h, id)
     shutdown_runs(id, g, pos) or not shutdown_chooses(g, pos)
     shutdown_handed(id: id, func: g, pos: pos, arg: arg)

@@ -146,7 +146,7 @@ defmodule Argus.Rules.Clientlib.Entries do
   # The handle_continue call leading to a wait, directly or through a helper. Anchor at
   # the call rather than the shared function head. Use an empty site if no call
   # instruction represents the path.
-  rule site_demand(f), do: continue_dependency(witness: f)
+  rule site_request_asked(f), do: continue_dependency(witness: f)
 
   relation continue_site(func: func_id, to: module, site: instr_id)
 

@@ -14,16 +14,14 @@ defmodule Argus.Rules.Clientlib.SocketActivation do
 
   facts socket_active_mode: [{"true"}, {"once"}, {"n"}, {"default"}]
 
-  @doc """
-  The literal a caller hands a wrapper's options parameter, directly or
-  forwarded through its own parameters.
-  """
-  relation socket_options_needed(func: func_id, pos: number)
+  # The literal a caller hands a wrapper's options parameter, directly or
+  # forwarded through its own parameters.
+  #
 
-  rule socket_options_needed(g, p), do: socket_active(func: g, mode: "param", param: p)
+  rule socket_options_at_asked(g, p), do: socket_active(func: g, mode: "param", param: p)
 
-  rule socket_options_needed(f, q) do
-    socket_options_needed(g, p)
+  rule socket_options_at_asked(f, q) do
+    socket_options_at_asked(g, p)
     call_arg_forward(caller: f, callee: g, arg_pos: p, forward_pos: q)
   end
 
@@ -34,7 +32,7 @@ defmodule Argus.Rules.Clientlib.SocketActivation do
              caller: func_id,
              mode: symbol
            ),
-           demand: socket_options_needed(func, pos)
+           demand: [:func, :pos]
 
   rule socket_options_at(func: g, pos: p, site: id, caller: c, mode: mode) do
     socket_options_arg(id: id, caller: c, callee: g, pos: p, mode: mode)

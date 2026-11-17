@@ -114,7 +114,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # The requests a handle_call/3's calls make, per call site and clause
   # (clientlib/calls.dl's site_request, site_clause).
-  rule site_demand(h), do: handle_call_function(func: h)
+  rule site_request_asked(h), do: handle_call_function(func: h)
 
   @doc """
   A request tagged `clause` to `mod` makes a request tagged `request` of
@@ -385,7 +385,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule requests_through_a_clause_it_enters(h, to), do: site_request(func: h, mod: to)
 
-  rule site_demand(h), do: handle_cast_function(func: h)
+  rule site_request_asked(h), do: handle_cast_function(func: h)
 
   @doc """
   The call in handle_cast that waits or enters a waiting helper. Report once per target

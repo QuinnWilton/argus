@@ -737,22 +737,20 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       call_arg_reads(caller: h, callee: g, arg_pos: n, origin: s)
     end
 
-    @doc """
-    A helper's result is derived from or selected by a parameter, directly or through
-    returning helpers. Derive summaries only for demanded helper paths.
-    """
-    relation map_needed(func: func_id)
+    # A helper's result is derived from or selected by a parameter, directly or through
+    # returning helpers. Derive summaries only for demanded helper paths.
+    #
 
-    rule map_needed(g) do
+    rule maps_param_asked(g) do
       asked(origin: {:call, g})
     end
 
-    rule map_needed(g2) do
-      map_needed(g)
+    rule maps_param_asked(g2) do
+      maps_param_asked(g)
       returns_depends(g, {:call, g2})
     end
 
-    relation maps_param(func: func_id, pos: number), demand: map_needed(func)
+    relation maps_param(func: func_id, pos: number), demand: [:func]
 
     rule maps_param(g, q) do
       returns_depends(g, {:param, q})
@@ -867,29 +865,27 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       maps_param(g, n)
     end
 
-    @doc """
-    A helper's result depends on a parameter through value construction or control
-    flow, directly or through further helpers.
-    """
-    relation map_needed(func: func_id)
+    # A helper's result depends on a parameter through value construction or control
+    # flow, directly or through further helpers.
+    #
 
-    rule map_needed(g) do
+    rule maps_param_asked(g) do
       value(func: f, origin: src)
       call_arg_reads(caller: f, callee: g, origin: src)
     end
 
-    rule map_needed(g) do
+    rule maps_param_asked(g) do
       pair(write: w)
       write_in(w, h)
       site_reads(site: w, func: h, origin: {:call, g})
     end
 
-    rule map_needed(g2) do
-      map_needed(g)
+    rule maps_param_asked(g2) do
+      maps_param_asked(g)
       returns_depends(g, {:call, g2})
     end
 
-    relation maps_param(func: func_id, pos: number), demand: map_needed(func)
+    relation maps_param(func: func_id, pos: number), demand: [:func]
 
     rule maps_param(g, q) do
       returns_depends(g, {:param, q})

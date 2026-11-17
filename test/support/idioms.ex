@@ -351,7 +351,7 @@ defmodule Argus.Test.Idioms.Clauses do
   include Argus.Rules.Clientlib.Otp
   include Argus.Rules.Clientlib.GlobalReach
 
-  rule site_demand(f), do: function_def(func: f, name: "asks")
+  rule site_request_asked(f), do: function_def(func: f, name: "asks")
 
   output site_clause
   output clause_of
