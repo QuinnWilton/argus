@@ -354,5 +354,18 @@
       "TupleKeyLonger.SameRival",
       "TupleKeyLonger.ShorterRival"
     ]
+  },
+  %{
+    relation: :no_debug_info,
+    reason:
+      "By design: who wrote a function is read from the debug information " <>
+        "(`macro_written`), and without it the `handle_info/2` that `use GenServer` " <>
+        "defines is read as a catch-all the module wrote: the message is still " <>
+        "reported as unhandled, as dropped by a catch-all and not by GenServer's " <>
+        "default.",
+    modules: [
+      "RequestSentAhead.AskedByNothing",
+      "RequestSentAhead.AskedBySendRequest"
+    ]
   }
 ]

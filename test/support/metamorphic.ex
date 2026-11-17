@@ -199,6 +199,13 @@ defmodule Argus.Test.Metamorphic do
   # what the compiler warned of. The modules are unloaded again: they
   # were loaded only because compiling loads them.
   defp compile(source, family, label, out) do
+    # `mix test` loads its test files with no debug information, and
+    # leaves the compiler that way: a program compiled here would have
+    # none either, and argus reads who wrote a function from it (a
+    # `use`d default callback, a macro's clause). The option is the
+    # VM's; nothing in the suite asks for it to be off.
+    Code.put_compiler_option(:debug_info, true)
+
     {result, diagnostics} =
       Code.with_diagnostics(fn ->
         try do
