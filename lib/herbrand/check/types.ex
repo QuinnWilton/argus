@@ -336,7 +336,7 @@ defmodule Herbrand.Check.Types do
         message: "`as` makes a `#{name(type)}` of a value, and `#{name(type)}` is sealed",
         at: {path, spelled(made) || spelled(inner) || "as"},
         label: "read as a `#{name(tid)}` here",
-        notes: [made_by(type, makers, env)],
+        notes: sealed_notes(type, makers, env),
         help:
           case makers do
             [] ->
@@ -380,7 +380,7 @@ defmodule Herbrand.Check.Types do
                 "and `#{name(type)}` is sealed",
             at: {head, spelled(constant)},
             label: "`#{name}` is no maker of `#{name(type)}`",
-            notes: [made_by(type, makers, env)],
+            notes: sealed_notes(type, makers, env),
             help:
               case makers do
                 [] ->
@@ -602,6 +602,27 @@ defmodule Herbrand.Check.Types do
       %{^tid => parent} -> here ++ sealing(parent, env, sealed)
       _root -> here
     end
+  end
+
+  # What a fault of a sealed type says of the type: where its values
+  # come from, and, for each maker its declaration names that is no
+  # relation of the program, that it is none. A type declared in a
+  # module several programs include may name a maker only some of them
+  # hold, which is no fault of its own; a name misspelt seals the type
+  # against the very rules meant to make it, and this is where that is
+  # said.
+  defp sealed_notes(type, makers, env) do
+    declared = for {_key, %{name: name}} <- env.relations, do: name
+
+    [made_by(type, makers, env)] ++
+      for maker <- makers, not is_map_key(env.relations, maker) do
+        "`made_by:` of `#{name(type)}` names `#{maker}`, and no relation of the program is " <>
+          "named so" <>
+          case nearest(maker, declared) do
+            nil -> ""
+            suggestion -> ": " <> suggestion
+          end
+      end
   end
 
   defp made_by(type, [], _env),
@@ -2469,7 +2490,7 @@ defmodule Herbrand.Check.Types do
                "`as(#{value}, #{name(expected)})` if it is one"}
 
           [{type, makers} | _] ->
-            {[every, made_by(type, makers, env)],
+            {[every | sealed_notes(type, makers, env)],
              "read `#{value}` from a column that is `#{name(expected)}`: " <>
                "`as(#{value}, #{name(expected)})` is refused, since `#{name(type)}` is sealed"}
         end
@@ -2627,7 +2648,7 @@ defmodule Herbrand.Check.Types do
           "`#{name(expected)}`, and `#{name(type)}` is sealed",
       at: {rule.head, spelled(value)},
       label: "no column of `#{name(type)}` gave this",
-      notes: [made_by(type, makers, env)]
+      notes: sealed_notes(type, makers, env)
     })
   end
 

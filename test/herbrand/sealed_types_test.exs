@@ -519,6 +519,50 @@ defmodule Herbrand.SealedTypesTest do
     end
   end
 
+  describe "a maker that is no relation" do
+    test "is said where a rule is refused for it, with the nearest name" do
+      [{module, _binary}] =
+        Code.compile_string("""
+        defmodule #{inspect(__MODULE__)}.Misspelt#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+          relation raw(text: symbol), mode: :mutable
+          input raw
+          type id :: subtype(symbol), made_by: [spelld]
+          relation spelled(x: id)
+          rule spelled(as(x, id)), do: raw(x)
+          output spelled
+        end
+        """)
+
+      assert [%Diagnostic{code: "H180", notes: notes}] = errors(Link.link!(module))
+
+      assert Enum.any?(notes, fn note ->
+               note =~ "`made_by:` of `id` names `spelld`" and
+                 note =~ "no relation of the program" and note =~ "did you mean `spelled`?"
+             end)
+    end
+
+    test "is no fault of a program that only reads the type" do
+      # A type declared for several programs names a maker only some of
+      # them hold: one without it makes no value of the type, and reads
+      # the inputs' and nothing else.
+      [{module, _binary}] =
+        Code.compile_string("""
+        defmodule #{inspect(__MODULE__)}.Reads#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+          type id :: subtype(symbol), made_by: [made_elsewhere]
+          relation known(x: id), mode: :mutable
+          input known
+          relation out(x: id)
+          rule out(x), do: known(x)
+          output out
+        end
+        """)
+
+      assert errors(Link.link!(module)) == []
+    end
+  end
+
   describe "after the checker" do
     test "lowered for FlowLog the program is the one its text spells: no type names a maker" do
       program = program("rule target(t), do: raw(text) and spelled(text, t)")
