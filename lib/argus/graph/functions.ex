@@ -187,7 +187,10 @@ defmodule Argus.Graph.Functions do
   defquery :extraction_local, key: {key, producer}, store: :none do
     with {:ok, base} when base != nil <- R.query(db, :extraction_base, key) do
       code = R.query(db, :extraction_code, producer)
-      context = context(db, key, producer)
+
+      context =
+        Map.put(context(db, key, producer), :handed, R.query(db, :extraction_handed_context, key))
+
       fingerprint = base_identity(db, key, base)
 
       ExtractionCache.fetch(db, elem(key, 0), producer, {code, fingerprint, context}, fn ->

@@ -12,8 +12,10 @@ defmodule Argus.Extractor.GenStarts do
   machinery calls the module's callbacks either way.
 
   Read at each call whose callback-module argument resolves to a literal
-  module (`?MODULE`, `__MODULE__` included); a module a caller hands a
-  wrapper is not followed. `Supervisor.start_link/2` and
+  module (`?MODULE`, `__MODULE__` included), or to the one module every
+  caller of a private wrapper hands it (`Argus.Extractor.Handed`); a
+  module handed by callers that differ or are out of view is not
+  followed. `Supervisor.start_link/2` and
   `DynamicSupervisor.start_link/2` count only when their first argument
   is a module, not a child list or options. `gen:start/5,6` counts for
   the behaviours whose start it is (gen_server, gen_statem); a

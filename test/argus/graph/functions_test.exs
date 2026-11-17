@@ -172,6 +172,80 @@ defmodule Argus.Graph.FunctionsTest do
     end)
   end
 
+  # What a helper's parameter is handed is decided at its callers
+  # (`Argus.Extractor.Handed`): an edit to a caller alone must extract
+  # the helper again, and an edit that leaves what it is handed alone
+  # must not.
+  test "an edit to a caller moves the rows of the helper it hands a term", %{
+    peer: peer,
+    tmp_dir: dir
+  } do
+    Peer.run(peer, fn ->
+      session = open(dir)
+      log = QueryLog.start(session.db)
+
+      source = fn callers ->
+        [{_, beam}] =
+          Code.compile_string("""
+          defmodule HandedEditFixture do
+            #{callers}
+            defp decode_with(bytes, options), do: :erlang.binary_to_term(bytes, options)
+          end
+          """)
+
+        beam
+      end
+
+      variants = [
+        "def decode(bytes), do: decode_with(bytes, [:safe])",
+        "def decode(bytes), do: decode_with(bytes, [])",
+        "def decode(bytes), do: decode_with(bytes, [:safe])\n" <>
+          "def other(bytes), do: decode_with(bytes, [])",
+        "def decode(bytes), do: decode_with(bytes, [:safe])\n" <>
+          "def other(bytes), do: decode_with(bytes, [:safe])",
+        "def decode(bytes), do: decode_with(bytes, [:safe])\n" <>
+          "def other(bytes), do: decode_with(String.trim(bytes), [:safe])"
+      ]
+
+      helper = {:decode_with, 2}
+
+      try do
+        rows =
+          for callers <- variants ++ Enum.reverse(variants) do
+            beam = source.(callers)
+            QueryLog.reset(log)
+            set_beam(session.db, :handed_edit, beam)
+            actual = demand(session.db, :handed_edit)
+            assert_same(actual, fresh(beam))
+
+            extracted? =
+              Enum.any?(QueryLog.executions(log, :extraction_local), fn
+                {{:handed_edit, ^helper}, Argus.Extractors.Arguments} -> true
+                _other -> false
+              end)
+
+            {callers, extracted?, helper_rows(actual[Argus.Extractors.Arguments])}
+          end
+
+        # The helper's own code never changes: its rows move with what
+        # its callers hand it, and only then.
+        for [{_, _, before}, {callers, extracted?, now}] <- Enum.chunk_every(rows, 2, 1, :discard) do
+          assert extracted? == (before != now),
+                 "after the edit to #{inspect(callers)} the helper was " <>
+                   if(extracted?,
+                     do: "extracted again for the same rows",
+                     else: "not extracted again"
+                   )
+        end
+
+        assert rows |> Enum.map(&elem(&1, 2)) |> Enum.uniq() |> length() > 1
+      after
+        QueryLog.stop(log)
+        Session.close(session)
+      end
+    end)
+  end
+
   test "a graph preparation edit invalidates content traces", %{peer: peer, tmp_dir: dir} do
     Peer.run(peer, fn ->
       session = open(dir)
@@ -205,6 +279,15 @@ defmodule Argus.Graph.FunctionsTest do
         Session.close(session)
       end
     end)
+  end
+
+  # The rows of the argument facts that name the helper's own call.
+  defp helper_rows(facts) do
+    for {relation, bytes} <- facts,
+        row <- Argus.Tsv.decode(bytes),
+        Enum.any?(row, &(is_binary(&1) and String.contains?(&1, "decode_with/2#"))),
+        into: MapSet.new(),
+        do: {relation, row}
   end
 
   @doc false

@@ -831,7 +831,12 @@ defmodule Argus.Pipeline do
         Reads.track(fn ->
           attempt(
             inspect(extractor),
-            fn -> data |> extractor.extract() |> valued(extractor, ids) |> well_formed!() end,
+            fn ->
+              data
+              |> Argus.Extractor.Handed.within(fn -> extractor.extract(data) end)
+              |> valued(extractor, ids)
+              |> well_formed!()
+            end,
             []
           )
         end)

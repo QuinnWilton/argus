@@ -10,6 +10,7 @@ defmodule Argus.Extractor.Resolve do
   these asks.
   """
 
+  alias Argus.Extractor.Handed
   alias Argus.Extractor.Terms
   alias Argus.Instr
   alias Argus.Instr.Reaching
@@ -246,7 +247,9 @@ defmodule Argus.Extractor.Resolve do
   defp value(instrs, idx, reg) do
     step({:value, idx, reg}, :dynamic, fn ->
       across(instrs, idx, reg, :dynamic, fn
-        {:param, _k} -> :dynamic
+        # Unknown, but to an extractor reading a function whose callers
+        # are all in view and hand it one term (`Argus.Extractor.Handed`).
+        {:param, k} -> Handed.param(instrs, k)
         at -> made(instrs, at, Reaching.at(instrs, at), reg)
       end)
     end)

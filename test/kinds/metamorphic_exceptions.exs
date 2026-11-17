@@ -53,6 +53,19 @@
   %{
     relation: :inline,
     reason:
+      "By design: inlined, each caller holds its own copy of the helper's call and " <>
+        "spells its own term there, so callers that differ, or that the module's API " <>
+        "hides, are each read with what they hand.",
+    modules: [
+      "HandedByCallers.CallerOutOfView",
+      "HandedByCallers.CallersDiffer",
+      "HandedByCallers.HandedAsAFun",
+      "HandedByCallers.HelperStartsAny"
+    ]
+  },
+  %{
+    relation: :inline,
+    reason:
       "By design (B5): through the helper the module is kept quiet, because one " <>
         "call hands it an atom that names no state function. Inlined, each transition " <>
         "is spelled where it is made, and the state nothing moves to is reported, " <>
@@ -89,7 +102,9 @@
     reason:
       "A miss, reproduced by hand: a timer armed for a process the function is " <>
         "handed is a timer for some other process, though every caller hands " <>
-        "`self()`. With `self()` asked for in the helper the same loop is reported.",
+        "`self()`. With `self()` asked for in the helper the same loop is reported. " <>
+        "What a parameter is handed is followed for terms (Argus.Extractor.Handed), " <>
+        "and `self()` is no term.",
     modules: [
       "CompiledMapCalls.ResetCancelsFetched",
       "CompiledMapCalls.ResetStoresOver",
@@ -158,11 +173,24 @@
         "a helper of its own is not paired with the stop or the release beside it " <>
         "(the pairs MonitorReleased holds are by function).",
     modules: [
+      "DemonitorFlushPaths.FlushesOnEveryPath",
       "MonitorOfAnswer.ThroughWrapper",
       "MonitorOfAnswer.WrapperTakesPayload",
       "MonitorReleased.CalleeReleases",
       "MonitorReleased.CallerReleases",
       "MonitorReleased.SiblingReleases"
+    ]
+  },
+  %{
+    relation: :extract_calls,
+    moved: ["Port.open/2"],
+    reason:
+      "A false positive behind a helper: a port opened by a helper and handed to " <>
+        "another process is still read as its opener's, and its data as sent to the " <>
+        "opener.",
+    modules: [
+      "HandsOff.HandsEachPortOff",
+      "HandsOff.HandsPortOff"
     ]
   },
   %{
@@ -209,6 +237,7 @@
         "`connected?/1` test in a helper guards nothing in the hook.",
     modules: [
       "GuardedArmLayout.RaisingArm",
+      "LookupCaught.CallCatchingExit",
       "StaticRenderHooks.ConnectedHook"
     ]
   },
@@ -289,87 +318,6 @@
     modules: [
       "SharedClaimShapes.FixedKey",
       "SharedClaimShapes.NormalizedByCaller"
-    ]
-  },
-  %{
-    relation: :extract_calls,
-    moved: [
-      "GenServer.start_link/2",
-      "GenServer.start_link/3",
-      ":gen_statem.start_link/3",
-      "Process.whereis/1",
-      "Process.register/2",
-      ":ets.new/2",
-      ":erlang.binary_to_term/2",
-      ":rpc.multicall/4",
-      "GenServer.call/2"
-    ],
-    reason:
-      "A miss: a module, a name, a table's name or options that the call's caller " <>
-        "spells are the helper's parameter where the call is, and are read as not " <>
-        "known. The commonest is a server started by a helper handed its module: the " <>
-        "server is then no process argus knows of, and nothing it is sent is checked " <>
-        "against its clauses.",
-    modules: [
-      "AttributedByTag.AsksAnotherTag",
-      "AttributedByTag.AsksInInit",
-      "CachedSiblingPid.Together.Client",
-      "CallForms.OnEach",
-      "DecodeOptions.NoDelegate",
-      "DecodeOptions.OptionsSpelledSafe",
-      "DecodeOptions.OptionsSpelledWithout",
-      "DecodeOptions.SafeBehindADelegate",
-      "DecodeOptions.SafeBehindALabelledDelegate",
-      "DecodeOptions.WithoutBehindADelegate",
-      "DemonitorFlushPaths.FlushesOnOnePath",
-      "DictionaryPid.RegisteredUnderSecondName",
-      "DictionaryPid.Server",
-      "DownAfterArm.RetryAfterWiderClause",
-      "FallbackReach.Server",
-      "HandedOffTasks.SavesUnderLibraryPool",
-      "HandedOffTasks.SavesUnderOwnPool",
-      "HandsOff.KeepsPort",
-      "HandsOff.KeepsPortsOfClosure",
-      "LatePair.MachineTakesTicksAlone",
-      "LatePair.TakesTicksAlone",
-      "LookupCaught.CallRescuingError",
-      "LookupCaught.ReturnedCatchingExit",
-      "MessageFed.EvaluatesCallers",
-      "MessageFed.RunsCallers",
-      "MessageOfAnswer.SendOfLiteral",
-      "OpenTupleRequest.TakesPairs",
-      "ReceiveBesideHandler.WaitsForAnother",
-      "ReleasedByAnother.Contested",
-      "RequestReach.NotAPipeline",
-      "RequestReach.PipelineDecodes",
-      "RequestSentAhead.AskedByNothing",
-      "RequestSentAhead.AskedBySendRequest",
-      "RetryAfterConnect.TimerOnlyReports",
-      "RetryAfterConnect.TimerReconnects",
-      "RpcAnswerShape.TakesAMulticallApart",
-      "RpcAnswers.FileOnPeer",
-      "SetoptsMode.TurnsActive",
-      "SocketWrappers.ActivatesThroughWrappers",
-      "TableHandedToHelper.BothByHelpers",
-      "TableHandedToHelper.Inline",
-      "TableHandedToHelper.LookupByHelper",
-      "TableHandedToHelper.ThroughHelper",
-      "TaskHandleGoes.ReadByItsKey",
-      "TaskReportsBack.SendsToOwner",
-      "TransactionEffects.Health",
-      "TrapInClosure.SetsInClosure",
-      "UncaughtExit.CallersRescue",
-      "UnknownMonitorKind.TakesPortDowns"
-    ]
-  },
-  %{
-    relation: :extract_calls,
-    moved: [":ets.delete/2"],
-    reason:
-      "A false positive behind a helper: the delete that makes the read and the " <>
-        "write no claim is looked for in the function that reads, and is in a helper.",
-    modules: [
-      "TupleKeyLonger.ShorterRival"
     ]
   },
   %{

@@ -621,6 +621,10 @@ defmodule Argus.Test.Fixtures.EtsHelperReadsHanded do
 
   def lookup(key), do: read_from(:handed_acl, key)
 
+  # A second caller with another name: the helpers' table is whichever
+  # their caller spells, not one name the helpers could be read with.
+  def lookup_draft(key), do: read_from(:handed_acl_draft, key)
+
   defp read_from(table, key), do: fetch(table, key)
 
   defp fetch(table, key), do: :ets.lookup(table, key)

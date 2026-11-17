@@ -1226,6 +1226,10 @@ defmodule Argus.Test.Fixtures.PidFlow do
     @moduledoc "Reaches a gen_statem through a wrapper that forwards its target."
     def status, do: do_call(Argus.Test.Fixtures.PidFlow.Machine, :status)
 
+    # A second caller with another target: the wrapper's server is its
+    # caller's to name.
+    def status_of(server), do: do_call(server, :status)
+
     defp do_call(server, msg), do: :gen_statem.call(server, msg)
   end
 

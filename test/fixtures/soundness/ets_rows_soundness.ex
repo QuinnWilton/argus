@@ -71,6 +71,9 @@ defmodule Rows.Ets.HelperNamed do
 
   def start_link(o), do: GenServer.start_link(__MODULE__, o, name: __MODULE__)
   def get(k), do: fetch(:rows_helper_atom, k)
+  # A second caller with another name, so the helper's table is its
+  # caller's to say.
+  def get_draft(k), do: fetch(:rows_helper_draft, k)
   defp fetch(t, k), do: :ets.lookup(t, k)
 
   @impl true

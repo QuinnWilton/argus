@@ -5,7 +5,9 @@ defmodule Argus.Graph.Captures do
   (`Argus.Extractors.Arguments`), counted closures
   (`Argus.Extractors.Dependence`), where a function's returned values go
   in its callers (`Argus.Extractors.ProcessRegistry`), and which of the
-  functions it calls never return (`Argus.Extractors.Handles`). Each is
+  functions it calls never return (`Argus.Extractors.Handles`), and,
+  for every one of them, what the function's parameters are handed by
+  its callers (`Argus.Extractor.Handed`). Each is
   computed over the module's canonical bodies and taken for one function,
   so an edit elsewhere in the module re-extracts the function only when
   what it reads changed.
@@ -73,6 +75,20 @@ defmodule Argus.Graph.Captures do
     else
       _ -> MapSet.new()
     end
+  end
+
+  # What each parameter of the module's functions is handed by every
+  # caller, where they are all in view and agree
+  # (`Argus.Extractor.Handed`): decided at the callers, in other
+  # functions.
+  defquery :extraction_handed, key: module, store: :none do
+    with {:ok, data} <- module_data(db, module) do
+      if data == nil, do: %{}, else: Argus.Extractor.Handed.params(data)
+    end
+  end
+
+  defquery :extraction_handed_context, key: {module, {_name, _arity} = key}, store: :none do
+    db |> R.query(:extraction_handed, module) |> Map.take([key])
   end
 
   # The module's canonical function bodies, and its exports, as one

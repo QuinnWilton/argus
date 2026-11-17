@@ -118,6 +118,34 @@ defmodule Argus.Kernels.Arguments do
     |> Map.new(fn {relation, rows} -> {relation, rows |> Enum.uniq() |> Enum.sort()} end)
   end
 
+  @doc """
+  The rows that say the argument at `pos` of the call `id` is `value`:
+  what `rows/2` writes for an argument that is one term on every path,
+  with the rows that take the term apart. For a reader that knows a
+  term the function's own code does not spell
+  (`Argus.Extractor.Handed`).
+  """
+  @spec term_rows(String.t(), non_neg_integer(), term()) :: Argus.Kernel.rows()
+  def term_rows(id, pos, value) do
+    {{kind, name}, rows} = term(value, %{})
+
+    rows =
+      if kind == "atom", do: add(rows, :atom_name, {name, Atom.to_string(value)}), else: rows
+
+    rows = add(rows, :arg_term, {id, pos, kind, name})
+
+    # A list's cells are its elements, but for one consed onto a tail
+    # nothing read (its last element the placeholder).
+    rows =
+      if is_list(value) and Terms.proper_list?(value) and List.last(value) != :dynamic,
+        do: add(rows, :arg_cells, {id, pos, length(value)}),
+        else: rows
+
+    rows
+    |> Map.delete(@seen)
+    |> Map.new(fn {relation, rows} -> {relation, rows |> Enum.uniq() |> Enum.sort()} end)
+  end
+
   @doc "Whether a function with these instructions can have any row: whether it calls anything."
   @spec candidate_instructions?([Argus.Instr.instr()]) :: boolean()
   def candidate_instructions?(instructions), do: Enum.any?(instructions, &(site(&1) != :none))

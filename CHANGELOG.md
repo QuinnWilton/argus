@@ -5,6 +5,20 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A helper handed one term by every caller is read with that term.**
+  A parameter of a function the module neither exports nor makes a fun
+  of is called only by the module's own code, and where every such call
+  hands the same term there, the extractors read the parameter as that
+  term (`Argus.Extractor.Handed`): a server started by
+  `defp start(module, arg), do: GenServer.start_link(module, arg)` is
+  the module its one caller names, and a decode's, a socket's or an
+  rpc's options spelled by the caller are the call's. Callers that
+  differ, a caller out of view and a term nothing resolves leave the
+  parameter unknown, as before. An argument that is such a parameter
+  has an `arg_term` row and no `arg_param` row. Findings appear at
+  calls made through such helpers, and a finding that named the caller
+  who spells a table's or a server's name now names the helper that
+  uses it when every caller spells the same name.
 - `compressed_etf_from_input` is no longer reported at the caller of a
   private delegate whose decode is itself reported as unsafe, and a
   decode's delegate is one whichever of its parameters holds the bytes
