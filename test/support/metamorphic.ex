@@ -1,0 +1,470 @@
+defmodule Argus.Test.Metamorphic do
+  @moduledoc """
+  What a metamorphic test of the analyses is made of: the kinds
+  fixtures' sources as a seed corpus, a program built from them under a
+  transformation (`Argus.Test.Morph`), what argus reports of it, and
+  the comparison of two reports.
+
+  Such a test holds no expected finding. It says that a program and a
+  rewriting of it are reported alike, by each finding's kind and place
+  (`t:place/0`), wherever the rewriting does not change what the code
+  does. A relation that is known not to hold of a fixture module, by
+  design or by an imprecision, says so in a list of named exceptions
+  (`t:exception/0`), and `check!/2` fails when a listed module stops
+  differing, so the list only shrinks.
+
+  ## Programs
+
+  A program is never compiled under the fixtures' own names: the suite
+  has those loaded, and other tests ask argus about them while this
+  one runs. `build/3` names every module under a root of the program's
+  own (`Argus.Morph.<label>`), compiles the sources in this VM and
+  unloads the modules again; `t:place/0` names a module with the root
+  left off, so two programs' reports compare.
+
+  ## Stores
+
+  No solve here keeps its facts in the suite's blob store: a rewritten
+  program is new content each time, so nothing a run keeps would ever
+  be read again, and it would only bring the store's next collection
+  forward. They share a store made for the run and removed after it
+  (`store/0`).
+  """
+
+  alias Argus.Test.Files
+  alias Argus.Test.Morph
+
+  @fixtures Path.expand("../fixtures/kinds", __DIR__)
+
+  # The roots the kinds fixtures name their modules under, and what
+  # each becomes under a program's root. A fixture of what `mix` tasks
+  # do is named under `Mix`, which the tooling rules read.
+  @roots [{"Argus.Test.Fixtures.Kinds", ""}, {"Mix.ArgusFixtures.Kinds", "Mix."}]
+
+  @typedoc "A fixture family: its file's name without `_fixture.ex`."
+  @type family :: String.t()
+
+  @typedoc """
+  Where a finding is and what it is: its analysis, its kind, its module
+  as the fixtures name it under their root (`"FieldNamesake.Keeps"`),
+  and its function.
+  """
+  @type place :: {atom(), Argus.Findings.kind(), String.t(), atom(), arity()}
+
+  @typedoc "The same without the function: for a rewriting that moves code between functions."
+  @type module_place :: {atom(), Argus.Findings.kind(), String.t()}
+
+  @typedoc """
+  A fixture module a relation is known not to hold of, and why. The
+  module is named as a `t:place/0` names it.
+  """
+  @type exception :: %{relation: atom(), module: String.t(), reason: String.t()}
+
+  defmodule Program do
+    @moduledoc "Fixture families compiled under a root of their own."
+
+    @enforce_keys [:label, :root, :sources, :beams, :warnings]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            label: String.t(),
+            root: String.t(),
+            sources: %{Argus.Test.Metamorphic.family() => String.t()},
+            beams: [Path.t()],
+            warnings: %{Argus.Test.Metamorphic.family() => [String.t()]}
+          }
+  end
+
+  @doc "The kinds fixtures, as they are written: each family and its source."
+  @spec families() :: [{family(), String.t()}]
+  def families do
+    for path <- @fixtures |> Path.join("*_fixture.ex") |> Path.wildcard() |> Enum.sort() do
+      {Path.basename(path, "_fixture.ex"), File.read!(path)}
+    end
+  end
+
+  @doc """
+  A value made once for the whole run by whichever caller is first, the
+  others waiting for it: what several test modules compare against (the
+  fixtures' report as they are written).
+  """
+  @spec once(term(), (-> value)) :: value when value: term()
+  def once(name, make) do
+    key = {__MODULE__, name}
+
+    :global.trans({key, self()}, fn ->
+      case :persistent_term.get(key, :none) do
+        :none ->
+          made = make.()
+          :persistent_term.put(key, made)
+          made
+
+        made ->
+          made
+      end
+    end)
+  end
+
+  @doc "A scratch directory removed when the suite ends: for what `once/2` makes."
+  @spec suite_dir!(String.t()) :: Path.t()
+  def suite_dir!(prefix) do
+    dir = Path.join(System.tmp_dir!(), "#{prefix}_#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    ExUnit.after_suite(fn _result -> Files.rm_rf!(dir) end)
+    dir
+  end
+
+  @doc """
+  Compiles `families` under the root `Argus.Morph.<label>`, each source
+  first passed to `morph` with its family, and writes the beams under
+  `dir`. `label` is a module name's segment, and no two programs alive
+  at once in a run share one.
+
+  A source that does not compile once rewritten raises, showing the
+  rewritten source: that is a fault of the transformation, not a
+  finding that moved.
+  """
+  @spec build([{family(), String.t()}], String.t(), Path.t(), (family(), String.t() ->
+                                                                 String.t())) :: Program.t()
+  def build(families, label, dir, morph \\ fn _family, source -> source end) do
+    root = "Argus.Morph." <> label
+    out = Path.join(dir, label)
+    File.mkdir_p!(out)
+
+    # Each family is a file of its own that names no other's modules,
+    # so they compile side by side.
+    compiled =
+      families
+      |> Task.async_stream(
+        fn {family, source} ->
+          rewritten = morph.(family, rooted(source, root))
+          {family, rewritten, compile(rewritten, family, label, out)}
+        end,
+        ordered: true,
+        timeout: :infinity
+      )
+      |> Enum.map(fn
+        {:ok, {family, rewritten, {:ok, beams, warnings}}} ->
+          {family, rewritten, beams, warnings}
+
+        {:ok, {_family, _rewritten, {:error, message}}} ->
+          raise ExUnit.AssertionError, message: message
+      end)
+
+    %Program{
+      label: label,
+      root: root,
+      sources: Map.new(compiled, fn {family, source, _, _} -> {family, source} end),
+      beams: Enum.flat_map(compiled, &elem(&1, 2)),
+      warnings: Map.new(compiled, fn {family, _, _, warnings} -> {family, warnings} end)
+    }
+  end
+
+  @doc "A fixture's source with its modules named under `root`."
+  @spec rooted(String.t(), String.t()) :: String.t()
+  def rooted(source, root) do
+    Enum.reduce(@roots, source, fn {from, prefix}, source ->
+      Morph.rename(source, from, prefix <> root)
+    end)
+  end
+
+  @doc """
+  A module of a program as the fixtures name it: its root left off
+  (`Argus.Morph.Base.FieldNamesake.Keeps` is `"FieldNamesake.Keeps"`).
+  """
+  @spec local_name(module(), String.t()) :: String.t()
+  def local_name(module, root) do
+    name = inspect(module)
+
+    Enum.find_value(@roots, name, fn {_from, prefix} ->
+      with true <- String.starts_with?(name, prefix),
+           ["", local] <-
+             name |> String.replace_prefix(prefix, "") |> String.split(root <> ".", parts: 2) do
+        prefix <> local
+      else
+        _other -> nil
+      end
+    end)
+  end
+
+  # The beams of the modules `source` defines, written under `out`, and
+  # what the compiler warned of. The modules are unloaded again: they
+  # were loaded only because compiling loads them.
+  defp compile(source, family, label, out) do
+    {result, diagnostics} =
+      Code.with_diagnostics(fn ->
+        try do
+          {:ok, Code.compile_string(source, "#{label}/#{family}.ex")}
+        rescue
+          error -> {:error, error}
+        end
+      end)
+
+    case result do
+      {:ok, modules} ->
+        beams =
+          for {module, beam} <- modules do
+            path = Path.join(out, "#{module}.beam")
+            File.write!(path, beam)
+            :code.purge(module)
+            :code.delete(module)
+            path
+          end
+
+        {:ok, beams, for(%{severity: :warning, message: message} <- diagnostics, do: message)}
+
+      {:error, error} ->
+        {:error,
+         "the #{label} program's #{family} family does not compile, which is the " <>
+           "transformation's fault, not argus's:\n" <>
+           Exception.message(error) <>
+           Enum.map_join(diagnostics, "", &("\n" <> &1.message)) <>
+           "\n\n" <> source}
+    end
+  end
+
+  @doc """
+  What the built-in analyses report of `beams`, in the run's throwaway
+  store (`store/0`). `opts` are `Argus.run_analyses/2`'s; a `:store`
+  given is used instead and left as it is.
+  """
+  @spec findings([Path.t()] | Program.t(), keyword()) :: [Argus.Findings.finding()]
+  def findings(beams, opts \\ [])
+  def findings(%Program{beams: beams}, opts), do: findings(beams, opts)
+
+  def findings(beams, opts) when is_list(beams),
+    do: run(beams, Keyword.put_new_lazy(opts, :store, &store/0))
+
+  @doc """
+  The store this layer's solves keep their facts in: made for the run
+  by the first solve and removed when the suite ends, never the
+  suite's own. One for the run and not one a solve, because a store
+  also keeps the programs the analyses are solved by, and a solve in
+  an empty store spends most of its time making those again.
+  """
+  @spec store() :: Path.t()
+  def store, do: once(:store, fn -> suite_dir!("argus_morph_store") end)
+
+  @doc "A store of a solve's own, empty, removed when the calling test ends."
+  @spec fresh_store!() :: Path.t()
+  def fresh_store!, do: Files.tmp_dir!("argus_morph_fresh_store")
+
+  defp run(beams, opts) do
+    opts = Keyword.merge([analyses: :all, priors: :off], opts)
+
+    case Argus.run_analyses(Enum.sort(beams), opts) do
+      {:ok, %Argus.Findings{degraded: [], extraction_errors: [], findings: findings}} ->
+        findings
+
+      {:ok, %Argus.Findings{degraded: degraded, extraction_errors: errors}} ->
+        raise "the run degraded: #{inspect(degraded)}; extraction errors: #{inspect(errors)}"
+
+      {:error, reason} ->
+        raise "argus failed: #{inspect(reason)}"
+    end
+  end
+
+  @doc """
+  The places of `findings` over a program rooted at `root`. A finding
+  with no function has none, and is left out: the analyses' findings
+  over the fixtures all have one.
+  """
+  @spec places([Argus.Findings.finding()], String.t()) :: MapSet.t(place())
+  def places(findings, root) do
+    for %{analysis: analysis, kind: kind, mfa: {module, function, arity}} <- findings,
+        into: MapSet.new(),
+        do: {analysis, kind, local_name(module, root), function, arity}
+  end
+
+  @doc "Places without their functions (`t:module_place/0`)."
+  @spec by_module(MapSet.t(place())) :: MapSet.t(module_place())
+  def by_module(places) do
+    MapSet.new(places, fn {analysis, kind, module, _function, _arity} ->
+      {analysis, kind, module}
+    end)
+  end
+
+  @doc """
+  The exceptions a file lists: the file is a list of maps, each a
+  relation, a reason and the modules the reason holds of.
+  """
+  @spec read_exceptions(Path.t()) :: [exception()]
+  def read_exceptions(path) do
+    {groups, _bindings} = Code.eval_file(path)
+
+    for %{relation: relation, reason: reason, modules: modules} <- groups,
+        module <- modules,
+        do: %{relation: relation, module: module, reason: reason}
+  end
+
+  @doc "The knobs of earlier failures a file lists, oldest first."
+  @spec read_regressions(Path.t()) :: [map()]
+  def read_regressions(path) do
+    {knobs, _bindings} = Code.eval_file(path)
+    knobs
+  end
+
+  @doc """
+  Adds `knobs` to the regressions a file lists, when they are not
+  there: the file's comment is kept, and its list written again.
+  """
+  @spec record_regression(Path.t(), map()) :: :ok
+  def record_regression(path, knobs) do
+    listed = read_regressions(path)
+
+    if knobs not in listed do
+      comment =
+        path
+        |> File.read!()
+        |> String.split("\n")
+        |> Enum.take_while(&String.starts_with?(&1, "#"))
+
+      body = inspect(listed ++ [knobs], pretty: true, limit: :infinity, width: 98)
+      File.write!(path, Enum.join(comment, "\n") <> "\n" <> body <> "\n")
+    end
+
+    :ok
+  end
+
+  @typedoc "What two reports differ by, for each module that differs."
+  @type differences :: %{String.t() => %{lost: [tuple()], gained: [tuple()]}}
+
+  @doc """
+  What `got` differs from `expected` by, for each module either names:
+  the places only `expected` holds (`lost`) and only `got` holds
+  (`gained`). Empty when the two are alike.
+  """
+  @spec differences(MapSet.t(tuple()), MapSet.t(tuple())) :: differences()
+  def differences(expected, got) do
+    lost = expected |> MapSet.difference(got) |> Enum.group_by(&elem(&1, 2))
+    gained = got |> MapSet.difference(expected) |> Enum.group_by(&elem(&1, 2))
+
+    for module <- Enum.uniq(Map.keys(lost) ++ Map.keys(gained)), into: %{} do
+      {module,
+       %{
+         lost: lost |> Map.get(module, []) |> Enum.sort(),
+         gained: gained |> Map.get(module, []) |> Enum.sort()
+       }}
+    end
+  end
+
+  @typedoc """
+  What `check!/2` is told of a relation: its name, what differs, its
+  exceptions (those of other relations are ignored), the modules the
+  comparison covered (an exception outside them is not asked to fail),
+  and the rewritten sources by family, to show.
+  """
+  @type checked :: %{
+          required(:relation) => atom(),
+          required(:differences) => differences(),
+          required(:exceptions) => [exception()],
+          required(:sources) => %{family() => String.t()},
+          required(:root) => String.t(),
+          optional(:covered) => MapSet.t(String.t()) | :all,
+          optional(:knobs) => term()
+        }
+
+  @doc """
+  Holds that a relation's differences are exactly its exceptions':
+  a module that differs and is not listed fails, with what it lost and
+  gained and its source as rewritten; a module that is listed and does
+  not differ fails too, asking for the exception to be removed.
+  """
+  @spec check!(checked(), keyword()) :: :ok
+  def check!(checked, _opts \\ []) do
+    listed =
+      for %{relation: relation, module: module} = exception <- checked.exceptions,
+          relation == checked.relation,
+          covered?(checked, module),
+          into: %{},
+          do: {module, exception}
+
+    unexpected =
+      for {module, moved} <- checked.differences,
+          not Map.has_key?(listed, module),
+          do: {module, moved}
+
+    stale =
+      for {module, exception} <- listed,
+          not Map.has_key?(checked.differences, module),
+          do: exception
+
+    if unexpected != [] or stale != [] do
+      raise ExUnit.AssertionError, message: message(checked, Enum.sort(unexpected), stale)
+    end
+
+    :ok
+  end
+
+  defp covered?(%{covered: %MapSet{} = covered}, module), do: MapSet.member?(covered, module)
+  defp covered?(_checked, _module), do: true
+
+  defp message(checked, unexpected, stale) do
+    knobs =
+      case checked do
+        %{knobs: knobs} -> "\nreproduce with the knobs #{inspect(knobs, limit: :infinity)}\n"
+        _ -> ""
+      end
+
+    moved =
+      Enum.map_join(unexpected, "", fn {module, %{lost: lost, gained: gained}} ->
+        "\n  #{module}\n" <>
+          Enum.map_join(lost, "", &"    lost    #{show(&1)}\n") <>
+          Enum.map_join(gained, "", &"    gained  #{show(&1)}\n")
+      end)
+
+    stale_text =
+      Enum.map_join(stale, "", fn exception ->
+        "\n  #{exception.module} no longer differs under #{checked.relation}: remove its " <>
+          "exception (#{exception.reason})\n"
+      end)
+
+    sources =
+      unexpected
+      |> Enum.take(3)
+      |> Enum.map_join("\n", fn {module, _} ->
+        "\n── #{module}, as rewritten ──\n" <> source_of(checked, module)
+      end)
+
+    listing =
+      if unexpected == [] do
+        ""
+      else
+        "\nIf the difference is meant, list the modules as exceptions of " <>
+          "#{inspect(checked.relation)}, with the reason:\n" <>
+          Enum.map_join(unexpected, "", fn {module, _moved} -> "  #{inspect(module)},\n" end)
+      end
+
+    head =
+      if unexpected == [],
+        do: "the relation #{checked.relation} has exceptions that no longer fail",
+        else:
+          "the relation #{checked.relation} does not hold: argus reports the rewritten " <>
+            "program differently from the program as written"
+
+    head <> knobs <> moved <> stale_text <> listing <> sources
+  end
+
+  defp show({analysis, kind, _module, function, arity}),
+    do: "#{analysis} #{kind} at #{function}/#{arity}"
+
+  defp show({analysis, kind, _module}), do: "#{analysis} #{kind}"
+
+  # A module's source in the rewritten program: its family's file is
+  # the one that defines its outermost module.
+  defp source_of(%{sources: sources, root: root}, module) do
+    names = for {_from, prefix} <- @roots, do: unprefixed(module, prefix, root)
+
+    Enum.find_value(sources, "(no source defines #{module})", fn {_family, source} ->
+      Enum.find_value(names, fn name -> name && Morph.module_source(source, name) end)
+    end)
+  end
+
+  # `local` as the program names it, when it is under `prefix`'s root.
+  defp unprefixed(local, "", root), do: root <> "." <> local
+
+  defp unprefixed(local, prefix, root) do
+    if String.starts_with?(local, prefix),
+      do: prefix <> root <> "." <> String.replace_prefix(local, prefix, "")
+  end
+end

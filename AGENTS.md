@@ -235,6 +235,21 @@ seconds: a busy machine misses it. A finding's `kind` (its output relation, and
 what the analysis's `kind/2` reads off the row) is what a test names; its title
 and detail are prose and may be reworded.
 
+The kinds fixtures are also the seed corpus of the metamorphic relations
+(`test/kinds/metamorphic_test.exs`, `Argus.Test.Metamorphic.Relations`): each
+rewrites the fixtures' program (`Argus.Test.Morph`: renamed, reordered, with dead
+code, without debug information, a helper's parameters swapped, calls moved into
+helpers, beside a copy of itself) and holds that argus reports it alike by kind
+and place, naming no finding. A fixture module a relation does not hold of is
+listed with the reason in `test/kinds/metamorphic_exceptions.exs`. A listed
+module that stops differing fails the test, and its line is removed; a module
+that starts to differ is a finding about the change that made it differ, to
+read before it is listed. `ARGUS_PROPERTY_RUNS` sets the runs of every property
+over solved programs (a handful by default). Such a property's failure prints
+the knobs that reproduce it, and they are kept in the regressions file beside
+the property, which every run checks first (`ARGUS_RECORD_REGRESSIONS=1` writes
+them there).
+
 A check that reruns extraction per producer should run over
 `Argus.Test.FixtureSpread.spread/0`, and one that runs it once over everything over
 `all/0`, rather than keeping a list of its own. Count calls with `Roux.Code.Verify`
