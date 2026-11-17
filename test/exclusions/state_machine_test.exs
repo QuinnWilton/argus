@@ -13,8 +13,7 @@ defmodule Argus.Exclusions.StateMachineTest do
   @delegating [:excl_state_machine_hello, :excl_state_machine_common]
 
   # Every test reads its fixtures' rows from one solve of them all
-  # (`Argus.Test.Batch`; ARGUS_VERIFY_BATCH=1 checks each slice against a
-  # solve of its own).
+  # (`Argus.Test.Batch`).
   @batched [@delegating, [:excl_state_machine_stuck], [:excl_state_machine_pump]]
 
   setup_all do

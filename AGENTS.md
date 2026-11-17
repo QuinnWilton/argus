@@ -69,9 +69,8 @@ traces and reverse dependency tracking needed for extraction.
 | Change | Additional checks |
 |---|---|
 | Analysis rules | A fixture module that is reported beside the nearest one that is not, under `test/fixtures/kinds/`, and a test in `test/kinds/` that names the finding's kind (`Argus.Test.Kinds`: `assert_reports found, Module, {:fun, 1}, "relation/kind"`, `refute_reports found, Neighbour`); add a corpus pair for a new bug class. |
-| Batched fixtures or properties, or rules they exercise | `ARGUS_VERIFY_BATCH=1 mix test <test-file>` compares batch slices with separate solves. |
 | Schema, cache keys or producer dependencies | `mix test --include identity_verify`; use `ARGUS_NO_CACHE=1` to compare fresh results when needed. |
-| Query graph or incrementality | `mix test --only parity`. |
+| Query graph or incrementality, or a rule that reads across modules | `mix test --only parity`: incremental against batch, and each kinds fixture family alone against the family among the others (`test/kinds/isolation_test.exs`). |
 | Frontends or packaging | `mix test --include escript --include rebar3 --include gleam` with the relevant tools installed. |
 | FlowLog toolchain (`native/flowlog`) | `mix test test/argus/flowlog` (and the suite) runs the tool crate's unit tests, `cargo fmt --check` and `cargo clippy -D warnings`, once per version of the sources; `test/argus/flowlog_test.exs` checks both engine kinds. |
 | A rule or engine change meant to be faster | `mix argus.flowlog bench FACTS_DIR --save before.json` before, `--against before.json` after: every output must be the same rows. `mix argus.flowlog facts DIR --checkout NAME` extracts a corpus project's facts. |

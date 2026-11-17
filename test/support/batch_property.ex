@@ -16,10 +16,6 @@ defmodule Argus.Test.BatchProperty do
   a name they share, such as a registered process, a table one writes
   and another reads, or a message one sends and another receives. A row
   naming two cases' functions fails the check, as such a meeting.
-  `ARGUS_VERIFY_BATCH=1` checks the rest: each case is also solved in a
-  module of its own, and its rows must be the batch's, relation by
-  relation. Run a property with it after changing its generator or a
-  rule its cases meet.
 
   A case wrong in the batch is checked again alone, as a property of its
   own that starts from that case's seed. StreamData shrinks that one
@@ -75,10 +71,6 @@ defmodule Argus.Test.BatchProperty do
 
     batch = solve(analysis, source.(for {name, _seed, c} <- cases, do: {name, c}))
 
-    if System.get_env("ARGUS_VERIFY_BATCH") in ["1", "true"] do
-      for {name, _seed, c} <- cases, do: verify!(analysis, source, name, c, batch)
-    end
-
     wrong =
       Enum.find_value(cases, fn {name, seed, c} ->
         try do
@@ -114,34 +106,6 @@ defmodule Argus.Test.BatchProperty do
   # A case solved in a module of its own: its rows.
   defp alone(analysis, source, name, c) do
     analysis |> solve(source.([{name, c}])) |> Map.fetch!(:slices) |> Map.get(name, %{})
-  end
-
-  defp verify!(analysis, source, name, c, batch) do
-    alone = analysis |> solve(source.([{name, c}])) |> anonymous(name)
-    batched = anonymous(batch, name)
-
-    if alone != batched do
-      diff =
-        for relation <- Enum.uniq(Map.keys(alone) ++ Map.keys(batched)),
-            a = Map.get(alone, relation, []),
-            b = Map.get(batched, relation, []),
-            a != b,
-            do: {relation, only_alone: a -- b, only_in_batch: b -- a}
-
-      raise "#{name} solved alone disagrees with its rows in the batch: " <>
-              inspect(diff, pretty: true, limit: :infinity) <> "\n" <> source.([{name, c}])
-    end
-  end
-
-  # A case's rows with its module's name left out, to compare across
-  # modules.
-  defp anonymous(%{module: module, slices: slices}, name) do
-    for {relation, rows} <- Map.get(slices, name, %{}), into: %{} do
-      {relation,
-       rows
-       |> Enum.map(fn row -> Enum.map(row, &String.replace(&1, module, "<module>")) end)
-       |> Enum.sort()}
-    end
   end
 
   # One module's solve, and its rows by the case function each names.

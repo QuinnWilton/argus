@@ -11,8 +11,7 @@ defmodule Argus.Analyses.Padl2010RaceTest do
   alias Argus.Test.Batch
 
   # Every test reads its fixtures' rows from one solve of them all
-  # (`Argus.Test.Batch`; ARGUS_VERIFY_BATCH=1 checks each slice against
-  # a solve of its own).
+  # (`Argus.Test.Batch`).
   @batched [
     :padl2010_proc_reg,
     :padl2010_registered,

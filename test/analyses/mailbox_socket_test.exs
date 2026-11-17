@@ -8,8 +8,7 @@ defmodule Argus.Analyses.MailboxSocketTest do
 
   # Every test but the wrapper's quiet twin, which shares the wrapper
   # module with its positive, reads its rows from one solve of them all
-  # (`Argus.Test.Batch`; ARGUS_VERIFY_BATCH=1 checks each slice against a
-  # solve of its own).
+  # (`Argus.Test.Batch`).
   @batched [
     [F.ActiveTcp],
     [F.ActiveTcpHandled],

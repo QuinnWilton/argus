@@ -7,8 +7,7 @@ defmodule Argus.Analyses.EtsMissingRowTest do
   alias Argus.Test.Fixtures.MissingRow, as: Fixture
 
   # Every test reads its fixtures' rows from one solve of them all
-  # (`Argus.Test.Batch`; ARGUS_VERIFY_BATCH=1 checks each slice against
-  # a solve of its own).
+  # (`Argus.Test.Batch`).
   @batched [
     Fixture.Debounce,
     Fixture.Debounce.Config,

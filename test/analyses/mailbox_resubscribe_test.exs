@@ -7,8 +7,7 @@ defmodule Argus.Analyses.MailboxResubscribeTest do
   alias Argus.Test.Rows
 
   # Every test reads its fixtures' rows from one solve of them all
-  # (`Argus.Test.Batch`; ARGUS_VERIFY_BATCH=1 checks each slice against
-  # a solve of its own).
+  # (`Argus.Test.Batch`).
   @batched [
     Resubscribe.Ticker,
     Resubscribe.Once,

@@ -15,8 +15,7 @@ defmodule Argus.Exclusions.ShutdownTest do
   @bare_farewell [S.BareFarewell.Sup, S.BareFarewell.Events, S.BareFarewell.Watchman]
 
   # Every test reads its fixtures' rows from one solve of them all
-  # (`Argus.Test.Batch`; ARGUS_VERIFY_BATCH=1 checks each slice against a
-  # solve of its own).
+  # (`Argus.Test.Batch`).
   @batched [
     @guarded_farewell,
     @bare_farewell,

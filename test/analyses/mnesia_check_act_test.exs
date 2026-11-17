@@ -8,8 +8,7 @@ defmodule Argus.Analyses.MnesiaCheckActTest do
   alias Argus.Test.Memo
 
   # Every test reads its fixtures' rows from one solve of them all
-  # (`Argus.Test.Batch`; ARGUS_VERIFY_BATCH=1 checks each slice against
-  # a solve of its own).
+  # (`Argus.Test.Batch`).
   @batched [
     C.MnesiaCounter,
     C.MnesiaPutElem,
