@@ -205,6 +205,63 @@ defmodule Argus.Facts.DiffValuesTest do
     assert_raise Mix.Error, ~r/is not a renaming/, fn ->
       Task.run(["diff", ctx.text, ctx.values | args])
     end
+
+    # A file that does not parse, or raises as it is evaluated, is the
+    # file's fault too, and no stack trace.
+    for source <- ["%{target: fn", "raise \"no\""] do
+      File.write!(renaming, source)
+      assert_raise Mix.Error, fn -> Task.run(["diff", ctx.text, ctx.values | args]) end
+    end
+  end
+
+  test "the task refuses an extractor that is none, where it would compare ids", ctx do
+    # Declaring nothing, a name mistyped would leave the valued
+    # relations to be compared as the ids they hold.
+    for name <- ["Argus.Test.Values.Extractr", inspect(World)] do
+      assert_raise Mix.Error, fn ->
+        capture_io(fn -> Task.run(["diff", ctx.values, ctx.values, "--extractor", name]) end)
+      end
+    end
+  end
+
+  defmodule Apart do
+    @moduledoc "Declares a type of the schema's otherwise."
+    def declarations do
+      %{types: [%{name: :func_id, constructors: [%{name: :other, fields: []}]}]}
+    end
+  end
+
+  test "declarations that cannot stand beside the schema's are an error, and nothing is raised",
+       ctx do
+    assert {:error, {:undeclared, _why}} =
+             Diff.compare(ctx.values, ctx.values, extractors: [Apart])
+
+    assert {:error, {:not_a_renaming, _why}} =
+             Diff.compare(ctx.values, ctx.values, extractors: [Extractor], renaming: [:none])
+
+    assert_raise Mix.Error, fn ->
+      Task.run(["diff", ctx.values, ctx.values, "--extractor", inspect(Apart)])
+    end
+  end
+
+  test "only: naming a given relation says it is read and not compared", ctx do
+    assert {:error, {:given_relation, ["target__aimed__given"]}} =
+             Diff.compare(ctx.values, ctx.values,
+               extractors: [Extractor],
+               only: ["target__aimed__given"]
+             )
+
+    assert_raise Mix.Error, fn ->
+      Task.run([
+        "diff",
+        ctx.values,
+        ctx.values,
+        "--extractor",
+        inspect(Extractor),
+        "--only",
+        "target__aimed__given"
+      ])
+    end
   end
 
   test "a directory holds a column as text for a type it has no given relation of, whatever it holds of another",

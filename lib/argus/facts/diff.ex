@@ -117,7 +117,12 @@ defmodule Argus.Facts.Diff do
   says which of the first directory's are gone with rows in them.
 
   Returns `{:error, reason}` when a directory cannot be listed, a file
-  cannot be read, `only:` names a relation neither directory holds, or
+  cannot be read, `only:` names a relation neither directory holds
+  (`{:no_such_relation, names}`) or a given relation, which is read for
+  its values and never compared (`{:given_relation, names}`), the
+  extractors' declarations cannot stand beside the schema's
+  (`{:undeclared, why}`), `renaming:` is no renaming
+  (`{:not_a_renaming, why}`), or
   a relation's values cannot be spelled (`{:unspelled, relation,
   why}`: an id whose given row the directory does not hold, a renaming
   that answers no text), or a directory's given rows hold one id for two
@@ -131,14 +136,17 @@ defmodule Argus.Facts.Diff do
         ) :: {:ok, t()} | {:error, term()}
   def compare(left, right, opts \\ []) do
     shown = Keyword.get(opts, :shown, @shown)
-    values = values(Keyword.get(opts, :extractors, []), Keyword.get(opts, :renaming, %{}))
+    only = Keyword.get(opts, :only, [])
 
-    with {:ok, in_left} <- relations(left),
+    with {:ok, values} <-
+           values(Keyword.get(opts, :extractors, []), Keyword.get(opts, :renaming, %{})),
+         {:ok, in_left} <- relations(left),
          {:ok, in_right} <- relations(right),
          given = Enum.filter(values.given, &(&1 in in_left or &1 in in_right)),
+         :ok <- none_given(only, given),
          {in_left, in_right} = {in_left -- given, in_right -- given},
          {:ok, held} <- held(left, right, values),
-         {:ok, names} <- selected(in_left, in_right, Keyword.get(opts, :only, [])),
+         {:ok, names} <- selected(in_left, in_right, only),
          {both, only_left} = Enum.split_with(names -- (in_right -- in_left), &(&1 in in_right)),
          only_right = Enum.filter(names, &(&1 not in in_left)),
          {:ok, left_rows} <- counted(left, only_left),
@@ -282,6 +290,16 @@ defmodule Argus.Facts.Diff do
 
       {:error, reason} ->
         {:error, {:not_a_facts_directory, dir, reason}}
+    end
+  end
+
+  # A given relation is held by a directory and is not compared: its
+  # rows are what the ids in other relations are read by. Named in
+  # `only:`, it is that, and not a relation neither directory holds.
+  defp none_given(only, given) do
+    case Enum.filter(only, &(&1 in given)) do
+      [] -> :ok
+      named -> {:error, {:given_relation, Enum.uniq(named)}}
     end
   end
 
@@ -464,24 +482,42 @@ defmodule Argus.Facts.Diff do
   # by name (the type a column holds, or nil), the given relations'
   # names, and the renaming.
   defp values(extractors, renaming) do
-    declared = Argus.Values.declared(extractors)
-
-    if Argus.Values.any?(declared) do
-      %{
-        declared: declared,
-        renaming: Renaming.new!(renaming),
-        given: Enum.map(Argus.Values.given(declared.types), &Atom.to_string(&1.name)),
-        columns:
-          for {relation, fields} <- Enum.concat(declared.columns, staged()),
-              kinds = Enum.map(fields, fn {_field, kind} -> Argus.Values.type_of(kind) end),
-              Enum.any?(kinds),
-              into: %{} do
-            {to_string(relation), kinds}
-          end
-      }
-    else
-      %{declared: declared, renaming: %{}, given: [], columns: %{}}
+    with {:ok, declared} <- declared(extractors),
+         {:ok, renaming} <- renaming(renaming) do
+      if Argus.Values.any?(declared) do
+        {:ok,
+         %{
+           declared: declared,
+           renaming: renaming,
+           given: Enum.map(Argus.Values.given(declared.types), &Atom.to_string(&1.name)),
+           columns:
+             for {relation, fields} <- Enum.concat(declared.columns, staged()),
+                 kinds = Enum.map(fields, fn {_field, kind} -> Argus.Values.type_of(kind) end),
+                 Enum.any?(kinds),
+                 into: %{} do
+               {to_string(relation), kinds}
+             end
+         }}
+      else
+        {:ok, %{declared: declared, renaming: %{}, given: [], columns: %{}}}
+      end
     end
+  end
+
+  # What the caller named is the caller's to get wrong: extractors
+  # whose declarations cannot stand beside the schema's, a renaming
+  # that is none. Each is an answer, with the reason as it is worded
+  # where it is found.
+  defp declared(extractors) do
+    {:ok, Argus.Values.declared(extractors)}
+  rescue
+    error in ArgumentError -> {:error, {:undeclared, Exception.message(error)}}
+  end
+
+  defp renaming(renaming) do
+    {:ok, Renaming.new!(renaming)}
+  rescue
+    error in ArgumentError -> {:error, {:not_a_renaming, Exception.message(error)}}
   end
 
   # The relations the stages publish, with their columns: a directory

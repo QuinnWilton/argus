@@ -51,7 +51,7 @@ defmodule Mix.Tasks.Argus.Facts do
         diff(left, right,
           only: Keyword.get_values(opts, :only),
           renaming: renaming(opts[:renaming]),
-          extractors: for(name <- Keyword.get_values(opts, :extractor), do: Module.concat([name]))
+          extractors: for(name <- Keyword.get_values(opts, :extractor), do: extractor!(name))
         )
 
       _ ->
@@ -61,12 +61,39 @@ defmodule Mix.Tasks.Argus.Facts do
 
   def run(_args), do: Mix.raise(@usage)
 
+  # An extractor that is not one would declare nothing, and its valued
+  # relations would be compared as ids with no word of it: a name
+  # mistyped is refused here.
+  defp extractor!(name) do
+    module = Module.concat([name])
+
+    cond do
+      not Code.ensure_loaded?(module) ->
+        Mix.raise(
+          "argus: --extractor #{name}: no module #{inspect(module)} is compiled in this project"
+        )
+
+      not function_exported?(module, :declarations, 0) ->
+        Mix.raise(
+          "argus: --extractor #{name}: #{inspect(module)} declares no relations of its own " <>
+            "(`declarations/0`, `Argus.Extractor`)"
+        )
+
+      true ->
+        module
+    end
+  end
+
   defp renaming(nil), do: %{}
 
+  # The file is the caller's Elixir, evaluated: whatever it raises (it
+  # does not parse, it calls what is not there, its value is no
+  # renaming) is the file's fault, said with the file's name.
   defp renaming(path) do
     Argus.Values.Renaming.read!(Path.expand(path))
   rescue
-    error in [ArgumentError, Code.LoadError] -> Mix.raise("argus: " <> Exception.message(error))
+    error ->
+      Mix.raise("argus: the renaming #{path} cannot be read: " <> Exception.message(error))
   end
 
   defp diff(left, right, opts) do
@@ -93,6 +120,18 @@ defmodule Mix.Tasks.Argus.Facts do
 
       {:error, {:no_such_relation, names}} ->
         Mix.raise("argus: neither directory holds #{Enum.join(names, ", ")}")
+
+      {:error, {:given_relation, names}} ->
+        Mix.raise(
+          "argus: #{Enum.join(names, ", ")}: a given relation is read for the values its " <>
+            "rows stand for, and is not compared; name the relations that hold the values"
+        )
+
+      {:error, {:undeclared, why}} ->
+        Mix.raise("argus: the extractors' declarations cannot be read: #{why}")
+
+      {:error, {:not_a_renaming, why}} ->
+        Mix.raise("argus: #{why}")
 
       {:error, {:values_collide, dir, why}} ->
         Mix.raise("argus: the values of #{dir} cannot be read: #{why}")

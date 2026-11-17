@@ -5,6 +5,17 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`mix argus.facts diff` refuses what it was silently wrong about.**
+  `--extractor` with a name that is no compiled module, or a module
+  with no `declarations/0`, was the same as no `--extractor`: the
+  relations that hold values were compared as ids. It is an error now.
+  A renaming file that does not parse or raises, declarations that
+  cannot stand beside the schema's, and `--only` naming a given
+  relation (read for its values, never compared) are each a message
+  and no stack trace; `Argus.Facts.Diff.compare/3` answers
+  `{:undeclared, why}`, `{:not_a_renaming, why}` and
+  `{:given_relation, names}` for them.
+
 - **The message for two values under one id says what can be done.** It
   told the reader to lower the program again with another salt and to
   call `Argus.Graph.set_value_ids/2`, which no run of argus's analyses
