@@ -343,13 +343,20 @@ defmodule Argus.Graph.Solve do
   # The schema's relation of that name, or one the session's extension
   # declares.
   defp schema_relation(db, name) do
-    relation = String.to_existing_atom(name)
-
     # Its columns alone: whether the schema has it reads none of its prose.
-    case Argus.Schema.columns(relation) do
-      {:ok, _columns} -> {:ok, relation}
+    with {:ok, relation} <- existing_atom(name),
+         {:ok, _columns} <- Argus.Schema.columns(relation) do
+      {:ok, relation}
+    else
       :error -> Extension.relation(db, name)
     end
+  end
+
+  # A name no atom spells is no relation's. Only the lookup is rescued:
+  # an `ArgumentError` from reading the schema or the extension is a
+  # fault of its own, and is not to read as a relation nobody writes.
+  defp existing_atom(name) do
+    {:ok, String.to_existing_atom(name)}
   rescue
     ArgumentError -> :error
   end
