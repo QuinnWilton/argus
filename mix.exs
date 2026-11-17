@@ -17,13 +17,15 @@ defmodule Argus.MixProject do
       compilers: Mix.compilers() ++ [:herbrand],
       # The fixture projects' sources live under test/projects but are
       # compiled by their own Mix projects, never loaded as tests; the
-      # report's sources are text a renderer reads; the corpus pairs and the
-      # milestone's checkouts are data.
+      # report's sources are text a renderer reads; the corpus pairs, the
+      # milestone's checkouts, and the named exceptions and regressions of
+      # the metamorphic and API-form tests are data.
       test_ignore_filters: [
         &String.starts_with?(&1, "test/fixtures/"),
         &String.starts_with?(&1, "test/projects/"),
         &String.starts_with?(&1, "test/argus/report/sources/"),
-        &(&1 in ["test/corpus/pairs.exs", "test/corpus/milestone.exs"])
+        &(&1 in ["test/corpus/pairs.exs", "test/corpus/milestone.exs"]),
+        &String.ends_with?(&1, ["_exceptions.exs", "_regressions.exs"])
       ],
       deps: deps(),
       escript: escript(),
