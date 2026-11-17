@@ -792,6 +792,24 @@ defmodule Herbrand.Conformance.Dialect do
         {:rejected, "H016"}
       ),
       c(
+        "a float is negated as a float, and a whole number as a whole number",
+        ~w[float.mixed],
+        [:floats],
+        @floats <>
+          """
+          .decl n(x: number) mutable
+          .input n
+          .decl o(x: f64)
+          .output o
+          o(0 - x) :- f(x).
+          .decl p(x: number)
+          .output p
+          p(0 - x) :- n(x).
+          """,
+        %{"f" => [[1.5], [-0.25]], "n" => [[2], [-3]]},
+        {:ok, %{"o" => rows([[-1.5], [0.25]]), "p" => [[-2], [3]]}}
+      ),
+      c(
         "count, min and max range over floats, and a lattice column keeps the least or the greatest",
         ~w[float.aggregate lattice.keeps],
         [:floats, :aggregate, :count, :min, :max, :lattice],

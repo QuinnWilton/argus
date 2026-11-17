@@ -36,8 +36,14 @@ defmodule Herbrand.FlowLog.ConformanceTest do
       end
 
     # A case the checker refuses pins what the engine does with it all
-    # the same, so the engine is given the program unchecked.
-    with {:ok, prepared} <- Herbrand.FlowLog.prepare(Herbrand.Elaborated.unchecked(program)) do
+    # the same, so the engine is given such a program unchecked.
+    elaborated =
+      case Herbrand.Check.check(program, interface: false) do
+        {:ok, elaborated} -> elaborated
+        {:error, _diagnostics} -> Herbrand.Elaborated.unchecked(program)
+      end
+
+    with {:ok, prepared} <- Herbrand.FlowLog.prepare(elaborated) do
       Argus.FlowLog.solve(prepared, inputs, [engine: :generic, progress: false] ++ opts)
     end
     |> case do

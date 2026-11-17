@@ -120,6 +120,14 @@ defmodule Herbrand.Test.GenerateFloats do
             test(:eq, var("x"), float("0.0"))
           ]}
        ]},
+      # `-u` as the rule modules write it: the zero is the float's only
+      # once the checker has said so.
+      {"neg", [x: :f32], [{[op(:sub, %IR.Int{value: 0}, var("u"))], [atom("a", [var("u")])]}]},
+      {"wneg", [y: :f64],
+       [
+         {[var("y")],
+          [atom("w", [var("u")]), test(:eq, var("y"), op(:sub, %IR.Int{value: 0}, var("u")))]}
+       ]},
       {"wsum", [y: :f64],
        [{[op(:add, var("u"), var("v"))], [atom("w", [var("u")]), atom("w", [var("v")])]}]},
       {"quot", [y: :f64],
