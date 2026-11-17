@@ -3706,7 +3706,11 @@ defmodule Argus.Rules.Analyses.Races do
   # - delete: deletion removes a rival's replacement, returns the same removed value
   # twice, or repeats an external effect. delete_object only has the latter two hazards.
   # - decides_more: the read also controls another write, send, or external effect.
-  # - fill: a fresh refill overwrites an intervening removal or change.
+  # - fill: a write made after the read overwrites an intervening removal or change:
+  # a fresh refill, or the default a get-or-create writes on a miss. Unlike the ETS
+  # kind of that name (fills_from_source), the write need not be computed from a
+  # source: a default written over a rival's newer record does the same harm, and
+  # the rival must count, remove or make a record of its own.
   # Require a harm witness. Choose one finding per write by strongest kind, then prefer a
   # read local to the write, then the least read. Combine branches decided by the same
   # read and attach other reads, writes, and external rivals as `mnesia_race_frame`
@@ -3898,6 +3902,8 @@ defmodule Argus.Rules.Analyses.Races do
     decides_more_here(f, r, w)
   end
 
+  # No `record_carried.fills` here, on purpose (above): the default of a
+  # get-or-create is a fill by this kind, and is no refill from a source.
   rule record_race_kind(func: f, read: r, write: w, kind: "fill") do
     racing_record_pair(f, r, w)
     mnesia_operation(id: w, operation: "dirty_write")
