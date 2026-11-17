@@ -92,6 +92,33 @@ defmodule Argus.KernelsTest do
       assert {id.(2), id.(4)} in rows.ipdom
     end
 
+    test "transfer/1 names the labels the instruction table names, over real modules" do
+      # The table (`Argus.Instr.targets/1`) and `transfer/1` are two
+      # readings of where control goes: an instruction one has and the
+      # other lacks is a graph with an edge reaching definitions do not
+      # follow, or the other way round.
+      for module <- Argus.Test.FixtureSpread.spread(),
+          {:function, name, arity, _entry, instrs} <- disassembled(module).functions,
+          instr <- instrs do
+        labels =
+          case Kernels.Cfg.transfer(instr) do
+            nil -> []
+            {:select, arms} -> Enum.map(arms, &elem(&1, 1))
+            {_kind, 0} -> []
+            {_kind, label} -> [label]
+          end
+
+        assert MapSet.new(labels) == MapSet.new(Argus.Instr.targets(instr)),
+               "#{inspect(module)}.#{name}/#{arity}: #{inspect(instr)}"
+      end
+    end
+
+    test "transfer/1 refuses a select arm that is not a value and a label" do
+      assert_raise ArgumentError, ~r/arm is not a value and a label/, fn ->
+        Kernels.Cfg.transfer({:select_val, {:x, 0}, {:f, 3}, {:list, [{:atom, :a}, :oops]}})
+      end
+    end
+
     test "transfer/1 reads a fail label of 0 as none" do
       assert Kernels.Cfg.transfer({:get_map_elements, {:f, 0}, {:x, 0}, {:list, []}}) == nil
 

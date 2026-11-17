@@ -503,133 +503,58 @@ defmodule Argus.Pipeline.Emit do
     add_fact(facts, :label_at, [to_string(n), id])
   end
 
-  # The instructions with a fail label that is not a test's: a missing
-  # key, a failed map update, a failed binary construction in a guard.
-  defp emit_control(facts, id, {:get_map_elements, fail, _src, _pairs}),
-    do: maybe_branch(facts, id, fail)
+  # Where control goes other than by falling through is one reading,
+  # `Argus.Kernels.Cfg.transfer/1`, which the graph is built from too:
+  # a jump (a receive's `loop_rec_end` and `wait` among them), a branch
+  # with its fail label (a test's, a map instruction's, a receive's
+  # other edge), a select's arms. A BIF's fail label is `bif_call`'s
+  # and a try's handler `try_start`'s, both `emit_specific/4`'s.
+  # receive_start is emitted by emit_receives/3 instead: deciding
+  # whether the receive can block forever means following the fail
+  # label to another instruction, which a per-instruction emitter
+  # cannot see.
+  defp emit_control(facts, id, instr) do
+    facts = type_test(facts, id, instr)
 
-  defp emit_control(facts, id, {put_map, fail, _src, _dst, _live, _pairs})
-       when put_map in [:put_map_assoc, :put_map_exact],
-       do: maybe_branch(facts, id, fail)
+    case Argus.Kernels.Cfg.transfer(instr) do
+      {:jump, target} ->
+        add_fact(facts, :jump, [id, to_string(target)])
 
-  defp emit_control(facts, id, {:bs_create_bin, fail, _alloc, _live, _unit, _dst, _segs}),
-    do: maybe_branch(facts, id, fail)
+      {:branch, fail} ->
+        add_fact(facts, :branch, [id, to_string(fail)])
 
-  defp emit_control(facts, id, {:get_record_elements, fail, _src, _pairs}),
-    do: maybe_branch(facts, id, fail)
+      {:select, arms} ->
+        Enum.reduce(arms, facts, fn {value, target}, acc ->
+          add_fact(acc, :select_branch, [id, value, to_string(target)])
+        end)
 
-  defp emit_control(facts, id, {:put_record, fail, _id, _src, _dst, _pairs}),
-    do: maybe_branch(facts, id, fail)
+      {:fail, fail} ->
+        if binary_match?(instr),
+          do: add_fact(facts, :bs_start, [id, to_string(fail)]),
+          else: facts
 
-  # Jump.
-  defp emit_control(facts, id, {:jump, {:f, target}}) do
-    add_fact(facts, :jump, [id, to_string(target)])
-  end
-
-  # Select val / select tuple arity.
-  defp emit_control(facts, id, {select_op, _src, {:f, fail}, {:list, cases}})
-       when select_op in [:select_val, :select_tuple_arity] do
-    facts =
-      if fail != 0 do
-        add_fact(facts, :select_branch, [id, "_fail", to_string(fail)])
-      else
+      _other ->
         facts
-      end
-
-    # Cases are [value, {:f, label}, value, {:f, label}, ...].
-    cases
-    |> Enum.chunk_every(2)
-    |> Enum.reduce(facts, fn [val, {:f, target}], acc ->
-      add_fact(acc, :select_branch, [id, format_operand(val), to_string(target)])
-    end)
+    end
   end
 
-  # Test instructions (conditional branches).
-  defp emit_control(facts, id, {:test, test_name, {:f, fail}, args}) when is_list(args) do
-    facts
-    |> add_fact(:branch, [id, to_string(fail)])
-    |> maybe_emit_type_test(id, test_name, args, fail)
-  end
+  # A type test's subject, in the two test shapes that name it first.
+  defp type_test(facts, id, {:test, name, {:f, fail}, args}) when is_list(args),
+    do: maybe_emit_type_test(facts, id, name, args, fail)
 
-  # 5-element test form: {:test, name, fail, src_reg, {:list, fields}} (e.g. has_map_fields).
-  defp emit_control(facts, id, {:test, _test_name, {:f, fail}, _src, {:list, _fields}}) do
-    add_fact(facts, :branch, [id, to_string(fail)])
-  end
+  defp type_test(facts, id, {:test, name, {:f, fail}, _live, args}) when is_list(args),
+    do: maybe_emit_type_test(facts, id, name, args, fail)
 
-  # 5-element test form with live count: {:test, name, fail, live, args}.
-  defp emit_control(facts, id, {:test, test_name, {:f, fail}, _live, args})
-       when is_list(args) do
-    facts
-    |> add_fact(:branch, [id, to_string(fail)])
-    |> maybe_emit_type_test(id, test_name, args, fail)
-  end
+  defp type_test(facts, _id, _instr), do: facts
 
-  # 6-element test form: {:test, name, fail, live, args, dst} (e.g. bs_start_match3, bs_get_binary2).
-  defp emit_control(facts, id, {:test, _test_name, {:f, fail}, _live, args, _dst})
-       when is_list(args) do
-    add_fact(facts, :branch, [id, to_string(fail)])
-  end
-
-  # OTP 29's native-record tests (`Argus.Instr`), which name their
-  # subject bare: the fail label is where every test's is.
-  defp emit_control(facts, id, test)
-       when is_tuple(test) and tuple_size(test) >= 4 and elem(test, 0) == :test do
-    if record_test?(test), do: maybe_branch(facts, id, elem(test, 2)), else: facts
-  end
-
-  # Receive. The loop's control flow is real control flow: loop_rec falls
-  # through on a message and branches to its fail label (the wait block) on an
-  # empty mailbox; loop_rec_end and wait transfer back to the loop label; and
-  # wait_timeout re-enters the loop on a message or falls through on timeout.
-  # Without these edges, receive loops have no back edges in the CFG.
-  # receive_start is emitted by emit_receives/3 instead: deciding whether the
-  # receive can block forever means following the fail label to another
-  # instruction, which a per-instruction emitter cannot see.
-  defp emit_control(facts, id, {:loop_rec, {:f, fail}, _dst}) do
-    add_fact(facts, :branch, [id, to_string(fail)])
-  end
-
-  defp emit_control(facts, id, {:loop_rec_end, {:f, label}}) do
-    add_fact(facts, :jump, [id, to_string(label)])
-  end
-
-  defp emit_control(facts, id, {:wait, {:f, label}}) do
-    add_fact(facts, :jump, [id, to_string(label)])
-  end
-
-  defp emit_control(facts, id, {:wait_timeout, {:f, label}, _timeout}) do
-    add_fact(facts, :branch, [id, to_string(label)])
-  end
-
-  # Binary matching.
-  defp emit_control(facts, id, {:bs_start_match4, fail, _live, _src, _dst}) do
-    add_fact(facts, :bs_start, [id, fail_label(fail)])
-  end
-
-  defp emit_control(facts, id, {:bs_match, fail, _ctx, _commands}) do
-    add_fact(facts, :bs_start, [id, fail_label(fail)])
-  end
-
-  # Every other instruction passes control on, or leaves.
-  defp emit_control(facts, _id, _instr), do: facts
+  defp binary_match?({:bs_start_match4, _fail, _live, _src, _dst}), do: true
+  defp binary_match?({:bs_match, _fail, _ctx, _commands}), do: true
+  defp binary_match?(_instr), do: false
 
   # A fail label as the schema's number column: 0 when there is none
   # (`{:f, 0}`, `:nofail`, bs_start_match4's `{:atom, :no_fail}`).
   defp fail_label({:f, label}) when is_integer(label), do: to_string(label)
   defp fail_label(_no_label), do: "0"
-
-  # A test of OTP 29's native records, in the shapes its disassembler
-  # prints (`Argus.Instr`): a subject named bare, and what it asks after.
-  defp record_test?({:test, :is_record, {:f, _}, src}), do: not is_list(src)
-  defp record_test?({:test, :is_record, {:f, _}, _src, _module, _name}), do: true
-  defp record_test?({:test, :is_record_accessible, {:f, _}, _src, _scope}), do: true
-  defp record_test?({:test, :get_record_field, {:f, _}, _src, _id, _field, _dst}), do: true
-  defp record_test?(_instr), do: false
-
-  defp maybe_branch(facts, id, {:f, fail}) when is_integer(fail) and fail != 0,
-    do: add_fact(facts, :branch, [id, to_string(fail)])
-
-  defp maybe_branch(facts, _id, _fail), do: facts
 
   defp local_target({:f, label}), do: to_string(label)
   defp local_target({_mod, _name, _arity} = mfa), do: format_mfa(mfa)

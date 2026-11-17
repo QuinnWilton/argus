@@ -16,10 +16,13 @@ defmodule Argus.Kernels.Cfg do
 
   `transfer/1` reads one instruction: a jump, a branch with its fail
   label, a select with its arms, the fail label of a BIF or a binary
-  match, the handler of a `try`. It is the reading
-  `Argus.Pipeline.Emit` writes as the `jump`, `branch`, `select_branch`,
-  `bif_call`, `bs_start` and `try_start` facts, which `Argus.Cfg.build/1`
-  builds the same graphs from; a test holds the two to each other.
+  match, the handler of a `try`. `Argus.Pipeline.Emit` writes what it
+  answers as the `jump`, `branch`, `select_branch` and `bs_start` facts
+  (and reads the same operands for `bif_call` and `try_start`), which
+  `Argus.Cfg.build/1` builds the same graphs from. Its labels are the
+  ones the instruction table names (`Argus.Instr.targets/1`), which a
+  test holds it to over real modules, so an instruction the table
+  gains and this does not is found.
   """
 
   @behaviour Argus.Kernel
@@ -203,12 +206,17 @@ defmodule Argus.Kernels.Cfg do
       when select in [:select_val, :select_tuple_arity] do
     fail_arm = if fail != 0, do: [{"_fail", fail}], else: []
 
+    # An arm in a shape nobody knows is refused, not skipped: an edge
+    # left out silently is a graph that looks whole.
     {:select,
      fail_arm ++
-       for(
-         [value, {:f, target}] <- Enum.chunk_every(arms, 2),
-         do: {Emit.spell_operand(value), target}
-       )}
+       Enum.map(Enum.chunk_every(arms, 2), fn
+         [value, {:f, target}] ->
+           {Emit.spell_operand(value), target}
+
+         arm ->
+           raise ArgumentError, "a #{select} arm is not a value and a label: #{inspect(arm)}"
+       end)}
   end
 
   # A test in any of the shapes the disassembler prints one in; an OTP 29
