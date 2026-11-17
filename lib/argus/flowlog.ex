@@ -508,9 +508,12 @@ defmodule Argus.FlowLog do
   def run(facts_dir, rules_path, opts \\ []) do
     opts = if opts[:profile], do: Keyword.put(opts, :engine, :generic), else: opts
 
+    # The sidecar is read once: what checks the directory before the
+    # solve reads the solve back after it, by the same plan.
     with {:ok, built} <- engine(rules_path, opts),
          {:ok, inputs} <- facts_inputs(facts_dir, built.manifest),
-         :ok <- given_checked(facts_dir, rules_path) do
+         {:ok, plan} <- plan(rules_path),
+         :ok <- given_checked(facts_dir, plan) do
       out = scratch_dir()
       bytes = inputs |> Map.values() |> Enum.map(&input_size/1) |> Enum.sum()
       opts = Keyword.put(opts, :workers, workers(Keyword.get(opts, :workers, :auto), bytes))
@@ -522,11 +525,11 @@ defmodule Argus.FlowLog do
 
             with {:ok, _report} <- Engine.commit(engine, out, inputs, %{}, timeout),
                  {:ok, result} <- read_outputs(out, built.manifest),
-                 {:ok, result} <- written(rules_path, result) do
+                 {:ok, result} <- written(plan, result) do
               copy_outputs(out, built.manifest, Keyword.get(opts, :output_dir))
               {:ok, result}
             else
-              {:error, reason} -> {:error, stopped(rules_path, reason)}
+              {:error, reason} -> {:error, stopped(plan, reason)}
             end
           after
             Engine.stop(engine)
@@ -538,37 +541,33 @@ defmodule Argus.FlowLog do
     end
   end
 
+  # The plan of a program with a sidecar (`Argus.FlowLog.Values`), or
+  # `nil` for one that holds no union value.
+  defp plan(rules_path) do
+    case Values.read(rules_path) do
+      {:ok, plan} -> {:ok, plan}
+      :none -> {:ok, nil}
+      {:error, _} = error -> error
+    end
+  end
+
   # A program that takes the values it is given as checked
   # (`Argus.Rules.tree/1` lowers the shipped ones so) is solved over a
   # directory whose given values were: checked here, before each solve
   # (`Argus.FlowLog.Values.check_dir/2`).
-  defp given_checked(facts_dir, rules_path) do
-    case Values.read(rules_path) do
-      {:ok, plan} -> Values.check_dir(plan, facts_dir)
-      :none -> :ok
-      {:error, _} = error -> error
-    end
-  end
+  defp given_checked(_facts_dir, nil), do: :ok
+  defp given_checked(facts_dir, plan), do: Values.check_dir(plan, facts_dir)
 
   # An engine names the relation it stopped at, which in a program with
   # a sidecar may be one that counts a type's values.
-  defp stopped(rules_path, reason) do
-    case Values.read(rules_path) do
-      {:ok, plan} -> Values.stopped(plan, reason)
-      _none -> reason
-    end
-  end
+  defp stopped(nil, reason), do: reason
+  defp stopped(plan, reason), do: Values.stopped(plan, reason)
 
   # A program with a sidecar holds union values as ids
   # (`Argus.FlowLog.Values`): its rows are the written program's, each
   # id read back as its value, or the solve has no answer.
-  defp written(rules_path, result) do
-    case Values.read(rules_path) do
-      {:ok, plan} -> Values.decode(plan, result)
-      :none -> {:ok, result}
-      {:error, _} = error -> error
-    end
-  end
+  defp written(nil, result), do: {:ok, result}
+  defp written(plan, result), do: Values.decode(plan, result)
 
   @doc """
   Solves a Herbrand program once on FlowLog and answers as the program
