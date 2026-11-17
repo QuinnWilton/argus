@@ -78,7 +78,13 @@ defmodule Argus.FlowLog.Solve do
   ## Options
 
     * `:timeout` — milliseconds a commit may run (default
-      `Argus.FlowLog.default_timeout/0`).
+      `Argus.FlowLog.default_timeout/0`);
+    * `:stopped` — what a commit a limit stopped is the error of: a
+      function of the stop (`t:Argus.FlowLog.Engine.stop/0`) and of a
+      function that reads the rows of an output file the stop wrote,
+      called while those files are still there. The default is the
+      limit the stop names (`Argus.FlowLog.Engine.limit/1`). Nothing a
+      stop wrote is kept in the store.
   """
   @spec run(
           Blob.t(),
@@ -122,6 +128,7 @@ defmodule Argus.FlowLog.Solve do
 
   defp solve(store, %{lineage: lineage, owner: owner, start: start}, inputs, outputs, opts) do
     timeout = Keyword.get(opts, :timeout, Argus.FlowLog.default_timeout())
+    stopped = Keyword.get(opts, :stopped, fn stop, _read -> Engine.limit(stop) end)
     pool_key = {owner, store.root, lineage, Keyword.fetch!(start, :digest)}
 
     # An engine started here takes its workers by the size of what it is
@@ -144,7 +151,9 @@ defmodule Argus.FlowLog.Solve do
         {{__MODULE__, pool_key}, self()},
         fn ->
           Pool.with_engine(pool_key, owner, started, fn engine ->
-            Blob.scratch(store, fn dir -> commit(store, engine, dir, inputs, outputs, timeout) end)
+            Blob.scratch(store, fn dir ->
+              commit(store, engine, dir, inputs, outputs, timeout, stopped)
+            end)
           end)
         end,
         [node()],
@@ -160,7 +169,7 @@ defmodule Argus.FlowLog.Solve do
     end
   end
 
-  defp commit(store, engine, dir, inputs, outputs, timeout) do
+  defp commit(store, engine, dir, inputs, outputs, timeout, stopped) do
     fills = Path.join(dir, "inputs")
     out = Path.join(dir, "out")
     File.mkdir_p!(out)
@@ -193,8 +202,18 @@ defmodule Argus.FlowLog.Solve do
       :ok = Engine.put_outputs(engine, solved)
       {:ok, solved}
     else
-      {:stopped, stop} -> {:error, Engine.limit(stop)}
-      {:error, _reason} = error -> error
+      # What the engine wrote as it stopped is a prefix, never the
+      # solve's outputs: it is read here for the error and left behind.
+      {:stopped, stop} ->
+        read = fn file ->
+          with {:ok, content} <- Argus.RawFile.read(Path.join(out, file)),
+               do: {:ok, Argus.FlowLog.decode_output(content)}
+        end
+
+        {:error, stopped.(stop, read)}
+
+      {:error, _reason} = error ->
+        error
     end
   end
 

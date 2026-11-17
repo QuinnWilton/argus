@@ -5,6 +5,19 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A solve a limit stops answers the collision that made it.** A run
+  of argus's own programs read a stop as the limit it named: an
+  analysis whose row budget two values under one id had filled was
+  reported as over its budget (or solved again by a smaller program),
+  with the chances "Identity" gives. `Argus.FlowLog.run/3` and the
+  query graph's solves now read the collisions the engine wrote as it
+  stopped (`Argus.FlowLog.Values.halted/4`), and answer
+  `{:value_collision, type, ids}` where there is one.
+  `Argus.FlowLog.Solve.run/6` takes `:stopped`, the reader of a stop,
+  called while the stop's files are there; nothing a stop wrote is kept
+  in a store. Where the engine withheld its collisions the stop is the
+  limit, as before.
+
 - **A stop is read from the one solve that made it (breaking).** A limit
   an engine stops at in a program that holds values as ids may be the work
   of two values under one id. It was settled by solving the program again

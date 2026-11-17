@@ -659,7 +659,11 @@ defmodule Argus.FlowLog do
   program lowered to take its given values as checked, as the shipped
   ones are, leaves the given ones to whoever gives them: the directory's
   are checked here before each solve
-  (`Argus.FlowLog.Values.check_dir/2`).
+  (`Argus.FlowLog.Values.check_dir/2`). A solve a limit stops answers
+  the limit (`{:limitsize, ...}`, or `{:value_limit, ...}` for a
+  type's), unless the engine wrote a collision as it stopped, which is
+  then the answer (`Argus.FlowLog.Values.halted/4`); it writes nothing
+  to `:output_dir`.
 
   ## Options
 
@@ -700,7 +704,7 @@ defmodule Argus.FlowLog do
               copy_outputs(out, built.manifest, Keyword.get(opts, :output_dir))
               {:ok, result}
             else
-              {:stopped, stop} -> {:error, stopped(plan, Engine.limit(stop))}
+              {:stopped, stop} -> {:error, halted(plan, stop, out, built.manifest)}
               {:error, reason} -> {:error, stopped(plan, reason)}
             end
           after
@@ -734,6 +738,20 @@ defmodule Argus.FlowLog do
   # a sidecar may be one that counts a type's values.
   defp stopped(nil, reason), do: reason
   defp stopped(plan, reason), do: Values.stopped(plan, reason)
+
+  # A solve a limit stopped: the collision the engine wrote as it
+  # stopped, in a program that holds values, or the limit
+  # (`Argus.FlowLog.Values.halted/4`). No other file of the stop is read.
+  defp halted(plan, stop, out, manifest) do
+    files = Map.new(manifest.outputs, &{&1.name, &1.file})
+
+    read = fn file ->
+      with {:ok, content} <- Argus.RawFile.read(Path.join(out, file)),
+           do: {:ok, decode_output(content)}
+    end
+
+    Values.halted(plan, stop, files, read)
+  end
 
   # A program with a sidecar holds union values as ids
   # (`Argus.FlowLog.Values`): its rows are the written program's, each

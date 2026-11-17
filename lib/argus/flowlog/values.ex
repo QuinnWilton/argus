@@ -436,6 +436,60 @@ defmodule Argus.FlowLog.Values do
   def stopped(_plan, reason), do: reason
 
   @doc """
+  The error of a solve a limit stopped (`t:Argus.FlowLog.Engine.stop/0`),
+  as the written program's: the collision two values under one id made,
+  where the engine wrote one as it stopped, or else the limit
+  (`stopped/2`).
+
+  Two values under one id make a solve derive rows the definition does
+  not, and those rows count toward a limit as any others do. An engine
+  that stops at a limit writes what it holds, and the collisions among
+  it: a row of them is a row of the whole solve, so the answer is
+  `{:value_collision, type, {salt, bits}}`, and where there is none the
+  rows that passed the limit were the definition's
+  (`docs/herbrand/semantics.md`, "Bounds"). Nothing else of a stop is
+  read.
+
+  The collisions are read only where they stand `:whole` or as a
+  `:prefix`. The engine withholds them where a rule that builds a value
+  negates or counts a relation the stop cut short, and such a stop is
+  answered as the limit it names, as every stop was before an engine
+  wrote any: wrong only where two values shared an id and the rows they
+  made passed the limit ("Identity" gives the chances).
+
+  `files` names each output's file by its relation, and `read` answers
+  the rows of one the stop wrote. `plan` is `nil` for a program that
+  holds no value.
+  """
+  @spec halted(
+          plan() | nil,
+          Argus.FlowLog.Engine.stop(),
+          %{String.t() => String.t()},
+          (String.t() -> {:ok, [[String.t()]]} | {:error, term()})
+        ) :: term()
+  def halted(nil, stop, _files, _read), do: Argus.FlowLog.Engine.limit(stop)
+
+  def halted(%{collision: collision} = plan, %{standing: standing} = stop, files, read) do
+    limit = stopped(plan, Argus.FlowLog.Engine.limit(stop))
+    file = collision && Map.get(files, collision)
+
+    if file != nil and Map.get(standing, file) in [:whole, :prefix] do
+      case read.(file) do
+        {:ok, []} ->
+          limit
+
+        {:ok, rows} ->
+          {:value_collision, rows |> Enum.map(&hd/1) |> Enum.min(), ids(plan)}
+
+        {:error, reason} ->
+          reason
+      end
+    else
+      limit
+    end
+  end
+
+  @doc """
   Whether a solve has an answer: `:ok`, or the reason it has none, from
   the rows of its `refusal_outputs/1`.
 

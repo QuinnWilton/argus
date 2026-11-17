@@ -186,6 +186,70 @@ defmodule Argus.FlowLog.ValuesTest do
              {:error, {:value_collision, "shape", {0, 64}}}
   end
 
+  describe "halted/4" do
+    setup %{plan: plan} do
+      stop = fn standing ->
+        %{
+          relation: "kept",
+          rows: 7,
+          limit: 6,
+          written: [],
+          sizes: %{},
+          standing: Map.new(standing)
+        }
+      end
+
+      files = %{"herbrand__collision" => "herbrand__collision.csv", "kept" => "kept.csv"}
+      unread = fn file -> flunk("read #{file}") end
+      %{plan: plan, stop: stop, files: files, unread: unread}
+    end
+
+    test "a program that holds no value answers the limit, and reads nothing", ctx do
+      stop = ctx.stop.([{"kept.csv", :prefix}])
+      assert Values.halted(nil, stop, ctx.files, ctx.unread) == {:limitsize, "kept", 7, 6}
+    end
+
+    test "a row of the collisions the engine wrote is the collision, the first type by name",
+         ctx do
+      for standing <- [:whole, :prefix] do
+        stop = ctx.stop.([{"herbrand__collision.csv", standing}])
+        read = fn "herbrand__collision.csv" -> {:ok, [["shape"], ["names"]]} end
+
+        assert Values.halted(ctx.plan, stop, ctx.files, read) ==
+                 {:value_collision, "names", {0, 64}}
+      end
+    end
+
+    test "no row of them is the limit, a type's where the relation counts one", ctx do
+      stop = ctx.stop.([{"herbrand__collision.csv", :prefix}])
+      none = fn "herbrand__collision.csv" -> {:ok, []} end
+
+      assert Values.halted(ctx.plan, stop, ctx.files, none) == {:limitsize, "kept", 7, 6}
+
+      counted = %{ctx.plan | limited: %{"kept" => "shape"}}
+      assert Values.halted(counted, stop, ctx.files, none) == {:value_limit, "shape", 7, 6}
+    end
+
+    test "collisions the engine withheld, or wrote none of, are not read: the limit", ctx do
+      for standing <- [[{"herbrand__collision.csv", :withheld}], []] do
+        assert Values.halted(ctx.plan, ctx.stop.(standing), ctx.files, ctx.unread) ==
+                 {:limitsize, "kept", 7, 6}
+      end
+
+      # A program whose solve looks for no collision has none to read.
+      stop = ctx.stop.([{"herbrand__collision.csv", :prefix}])
+
+      assert Values.halted(%{ctx.plan | collision: nil}, stop, ctx.files, ctx.unread) ==
+               {:limitsize, "kept", 7, 6}
+    end
+
+    test "a file that cannot be read is the error it is", ctx do
+      stop = ctx.stop.([{"herbrand__collision.csv", :whole}])
+      gone = fn _file -> {:error, :enoent} end
+      assert Values.halted(ctx.plan, stop, ctx.files, gone) == :enoent
+    end
+  end
+
   test "an id no constructor's row holds is refused", %{plan: plan} do
     assert_raise ArgumentError, ~r/no constructor row/, fn ->
       Values.decode(plan, %{"kept" => [["k", "12345", "1"]]})

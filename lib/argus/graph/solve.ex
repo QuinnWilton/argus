@@ -819,7 +819,10 @@ defmodule Argus.Graph.Solve do
 
     result =
       Solve.run(db.blob, key, fn -> placed(db, program, inputs, given) end, outputs, engine,
-        timeout: Map.get(solver, :timeout, Argus.FlowLog.default_timeout())
+        timeout: Map.get(solver, :timeout, Argus.FlowLog.default_timeout()),
+        # A stop two values under one id made is the collision, read
+        # from what the engine wrote as it stopped.
+        stopped: &Values.halted(io.values, &1, Map.new(io.outputs), &2)
       )
 
     with {:ok, written} <- result,
