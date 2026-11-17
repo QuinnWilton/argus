@@ -747,7 +747,8 @@ defmodule Argus.Run do
          do: {:error, {stage, reason}}
   end
 
-  defp handed_on(result, _db, _stage, _staged, _dir), do: result
+  defp handed_on(:ok, _db, _stage, %{values: nil}, _dir), do: :ok
+  defp handed_on({:error, _} = error, _db, _stage, _staged, _dir), do: error
 
   defp points_to(db, analyses, dir, opts) do
     if Keyword.get(opts, :points_to, :derive) == :derive and

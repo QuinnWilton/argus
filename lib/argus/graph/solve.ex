@@ -111,15 +111,14 @@ defmodule Argus.Graph.Solve do
 
   # A stage's value: its outputs and the mode it ran in, and, when the
   # program that ran holds union values, what reads its ids
-  # (`stage_values`). A stage without values has no such key, as every
-  # stage kept before there were values has none.
+  # (`stage_values`): `nil` for a stage whose program holds none.
   defp staged(db, ran, outputs, mode) do
     case Runtime.query(db, :program_io, ran) do
+      {:ok, %{values: nil}} ->
+        {:ok, %{outputs: outputs, mode: mode, values: nil}}
+
       {:ok, %{values: plan} = io} ->
         {:ok, %{outputs: outputs, mode: mode, values: %{plan: plan, files: Map.new(io.outputs)}}}
-
-      {:ok, _no_values} ->
-        {:ok, %{outputs: outputs, mode: mode}}
 
       {:error, _} = error ->
         error
@@ -301,7 +300,7 @@ defmodule Argus.Graph.Solve do
 
   defquery :stage_values, key: {program, stage} do
     case Runtime.query(db, :stage, {program, stage}) do
-      {:ok, staged} -> {:ok, Map.get(staged, :values)}
+      {:ok, %{values: values}} -> {:ok, values}
       {:error, _} = error -> error
     end
   end
@@ -456,8 +455,8 @@ defmodule Argus.Graph.Solve do
   # resolved after the others: what it holds depends on the stages they
   # were read from.
   defp inputs(db, program, reader, io) do
-    plan = Map.get(io, :values)
-    given = Map.get(plan || %{}, :given, %{})
+    plan = io.values
+    given = if plan, do: plan.given, else: %{}
     {given_inputs, plain} = Enum.split_with(io.inputs, &is_map_key(given, elem(&1, 0)))
 
     with {:ok, plain} <- plain_inputs(db, program, reader, plain),
@@ -834,15 +833,15 @@ defmodule Argus.Graph.Solve do
 
   # An engine names the relation it stopped at, which in a program that
   # holds union values may be one that counts a type's.
-  defp stopped(%{values: plan}, reason) when plan != nil, do: Values.stopped(plan, reason)
-  defp stopped(_io, reason), do: reason
+  defp stopped(%{values: nil}, reason), do: reason
+  defp stopped(%{values: plan}, reason), do: Values.stopped(plan, reason)
 
   # A solve of a program that holds union values as ids has an answer
   # only when its collision output is empty (`Argus.FlowLog.Values`): two
   # values under one id make every row of it mean nothing, so the solve
   # fails, and so does everything that reads it, before a row is read.
   defp answered(db, io, written) do
-    case Map.get(io, :values) do
+    case io.values do
       nil ->
         :ok
 

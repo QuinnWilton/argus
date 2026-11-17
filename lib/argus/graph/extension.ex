@@ -45,15 +45,14 @@ defmodule Argus.Graph.Extension do
   The `extension` input: each producer with the digest of the code it
   runs, the types and the relations' columns the producers declare,
   the stages' program files, in the order they run, and each analysis
-  module with the digest of its code (no key when there is none, as an
-  extension kept before there were any has none).
+  module with the digest of its code.
   """
   @type t :: %{
-          required(:producers) => %{module() => term()},
-          required(:types) => [Argus.Values.type()],
-          required(:columns) => %{atom() => [{atom(), Argus.Schema.field_type()}]},
-          required(:stages) => [Path.t()],
-          optional(:analyses) => %{module() => term()}
+          producers: %{module() => term()},
+          types: [Argus.Values.type()],
+          columns: %{atom() => [{atom(), Argus.Schema.field_type()}]},
+          stages: [Path.t()],
+          analyses: %{module() => term()}
         }
 
   @doc """
@@ -72,17 +71,13 @@ defmodule Argus.Graph.Extension do
     %{types: types, columns: columns} = Argus.Values.declared(producers)
     shipped = Argus.Schema.types()
 
-    extension = %{
+    %{
       producers: Map.new(producers, &{&1, digest.(&1)}),
       types: types |> Map.values() |> Enum.reject(&(&1 in shipped)) |> Enum.sort_by(& &1.name),
       columns: Map.drop(columns, Map.keys(Argus.Schema.valued())),
-      stages: Enum.map(opts[:stages], &Path.expand/1)
+      stages: Enum.map(opts[:stages], &Path.expand/1),
+      analyses: Map.new(Enum.uniq(opts[:analyses]), &{&1, analysis_digest.(&1)})
     }
-
-    case Enum.uniq(opts[:analyses]) do
-      [] -> extension
-      analyses -> Map.put(extension, :analyses, Map.new(analyses, &{&1, analysis_digest.(&1)}))
-    end
   end
 
   @doc """
@@ -94,7 +89,8 @@ defmodule Argus.Graph.Extension do
   def analysis(db, module) when is_atom(module) do
     case get(db) do
       %{analyses: %{^module => digest}} -> {:ok, digest}
-      _none -> :error
+      %{analyses: %{}} -> :error
+      nil -> :error
     end
   end
 

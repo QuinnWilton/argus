@@ -80,8 +80,8 @@ defmodule Argus.Graph.Findings do
   # added left out.
   defp written(db, analysis, rows) do
     case Runtime.query(db, :program_io, analysis) do
+      {:ok, %{values: nil}} -> {:ok, rows}
       {:ok, %{values: plan}} -> Argus.FlowLog.Values.decode(plan, rows)
-      {:ok, _no_values} -> {:ok, rows}
       {:error, _} = error -> error
     end
   end
