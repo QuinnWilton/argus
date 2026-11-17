@@ -343,13 +343,13 @@ The partial functions:
   the rest.
 - <a id="partial.to-float"></a>`to_float(s)` of a string has a value when `s` spells a decimal (see
   "Numbers of two types") whose nearest `f64` is finite.
-- <a id="partial.ftoi"></a>`ftoi(x)` has a value when `x` is a number and, with its fraction dropped,
+- <a id="partial.ftoi"></a>`trunc(x)` has a value when `x` is a number and, with its fraction dropped,
   fits `int32`: an infinity and a NaN have none.
 - Integer arithmetic has no value when its result leaves the type's width
   (see "Integers"). Float arithmetic always has a value ("Floats").
 
 <a id="partial.negated-test"></a>A negated test of a value that does not exist does not hold either:
-`!match(p, s)` drops the binding when `s` has no value.
+`not matches?(s, p)` drops the binding when `s` has no value.
 
 ## Aggregates
 
@@ -431,7 +431,7 @@ Beside its read, a falling or rising variable stands only:
 
 <a id="lattice.read.refused"></a>Anywhere else it is refused: in another atom or a second time in its own, in
 a negated atom, in an aggregate, in a plain column of the head, in a lattice
-column of the other direction, in `=` or `!=`, in `match` or `contains`.
+column of the other direction, in `=` or `!=`, in `matches?` or `contains?`.
 
 Falling and rising are judged over the integers. A value that leaves its
 type's width on its way round a recursion is the matter of "Integers", and a
@@ -586,13 +586,13 @@ them takes it. Floats order as "Floats" says.
 - <a id="string.cat"></a>`cat(a, b)` is `a` followed by `b`.
 - <a id="string.to-string"></a>`to_string(v)` is an integer in decimal with a `-` when negative, a boolean
   as `true` or `false`, and a string as it is.
-- <a id="string.contains"></a>`contains(needle, haystack)` holds when `needle` occurs in `haystack`. The
+- <a id="string.contains"></a>`contains?(haystack, needle)` holds when `needle` occurs in `haystack`. The
   empty string occurs in every string.
 - <a id="string.substr"></a>`substr` counts characters, from 0.
 
 ### Patterns
 
-<a id="pattern.whole"></a>`match(pattern, s)` holds when the whole of `s` matches the regular expression
+<a id="pattern.whole"></a>`matches?(s, pattern)` holds when the whole of `s` matches the regular expression
 `pattern`. A pattern that matches part of `s` does not hold.
 
 - <a id="pattern.dot"></a>`.` matches any character but a newline.
@@ -638,7 +638,7 @@ tells the two zeros apart, or two NaNs.
   it is written into, and is an `f32` where nothing says.
 - <a id="float.mixed"></a>Arithmetic, a comparison, `min` and `max` are of values of one type: a
   float and an integer do not mix, and neither do the two widths
-  (`H015`, `H016`, `H017`). `to_float` and `ftoi` convert. `-x` is zero
+  (`H015`, `H016`, `H017`). `to_float` and `trunc` convert. `-x` is zero
   less `x` at the type of `x`: `0.0 - x` of a float.
 - <a id="float.to-string"></a>`to_string(x)` is the shortest decimal that reads back as the same float of
   its type, and of two as short the nearer; written out in full with no
@@ -663,7 +663,7 @@ changes no value, so it is between types of one representation (`H029`).
   and an optional exponent (`e` or `E`, an optional sign, digits), with
   nothing around them: `3`, `-0.5`, `3.4e38`. `inf`, `NaN`, `.5` and `5.` are
   none.
-- <a id="convert.ftoi"></a>`ftoi(x)` is the `int32` a float is with its fraction dropped: `ftoi(-1.7)`
+- <a id="convert.ftoi"></a>`trunc(x)` is the `int32` a float is with its fraction dropped: `trunc(-1.7)`
   is `-1`.
 
 ## Limits

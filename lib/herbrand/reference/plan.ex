@@ -1221,7 +1221,7 @@ defmodule Herbrand.Reference.Plan do
 
   # The functions that read their argument by its type.
   defp expr(%IR.Call{name: name, args: [arg]}, ctx, _type)
-       when name in ["to_string", "to_float", "ftoi"] do
+       when name in ["to_string", "to_float", "trunc"] do
     from = type_of(arg, ctx.types) || literal_type(arg)
     {:convert, name, from, expr(arg, ctx, from)}
   end

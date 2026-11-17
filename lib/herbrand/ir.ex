@@ -398,8 +398,10 @@ defmodule Herbrand.IR do
 
   defmodule StringConstraint do
     @moduledoc """
-    A string test: `match(pattern, string)` (the whole string matches the
-    regular expression) or `contains(needle, haystack)`.
+    A string test, in FlowLog's order: `left` is what is looked for (the
+    regular expression the whole string matches, or the part it
+    contains) and `right` the text. The surface writes the text first:
+    `matches?(text, pattern)`, `contains?(text, part)`.
     """
     @enforce_keys [:op, :left, :right]
     defstruct [:op, :left, :right]

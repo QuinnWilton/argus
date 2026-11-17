@@ -1029,13 +1029,17 @@ defmodule Herbrand.Dl.Printer do
   # A literal on a line of its own (`:line`), or inside `and`/`or`
   # (`:group`), where Elixir's `=` and a nested disjunction need
   # parentheses.
+  # A string test as the surface spells it: the text first.
+  defp surface_test(:match), do: "matches?"
+  defp surface_test(:contains), do: "contains?"
+
   defp literal(%IR.Atom{} = atom, _where, ctx, line), do: atom(atom, ctx, line)
 
   defp literal(%IR.Not{literal: literal}, _where, ctx, line),
     do: ["not ", literal(literal, :group, ctx, line)]
 
   defp literal(%IR.StringConstraint{op: op, left: left, right: right}, _where, ctx, line),
-    do: [Atom.to_string(op), "(", expr(left, 0, ctx, line), ", ", expr(right, 0, ctx, line), ")"]
+    do: [surface_test(op), "(", expr(right, 0, ctx, line), ", ", expr(left, 0, ctx, line), ")"]
 
   defp literal(%IR.Compare{op: :eq, left: left, right: right}, where, ctx, line) do
     binds? = match?(%struct{} when struct in [IR.Var, IR.Tuple], left)

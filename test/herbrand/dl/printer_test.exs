@@ -184,8 +184,8 @@ defmodule Herbrand.Dl.PrinterTest do
                edge(a, b)
                not edge(b, a)
                not call(caller: a)
-               match("x.*", a)
-               not contains("y", b)
+               matches?(a, "x.*")
+               not contains?(b, "y")
                a != b
                a < b
                a <= b

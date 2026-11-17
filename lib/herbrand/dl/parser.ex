@@ -919,6 +919,8 @@ defmodule Herbrand.Dl.Parser do
 
   defp value({:call, name, args, pos}, ctx) do
     if String.contains?(name, "."), do: fail(ctx, pos, "a function's name has no dots")
+    # FlowLog's `ftoi` is the surface's `trunc`, which the IR holds.
+    name = if name == "ftoi", do: "trunc", else: name
     %IR.Call{name: name, args: Enum.map(args, &value(&1, ctx))}
   end
 

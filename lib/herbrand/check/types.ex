@@ -160,7 +160,7 @@ defmodule Herbrand.Check.Types do
     "to_string" => {[@numeric_or_bool], :symbol},
     "to_number" => {[[:symbol]], :int32},
     "to_float" => {[[:symbol | @numbers]], :f64},
-    "ftoi" => {[[:f32, :f64]], :int32},
+    "trunc" => {[[:f32, :f64]], :int32},
     "cat" => {[[:symbol], [:symbol]], :symbol},
     "hash" => {:variadic, [:symbol | @numeric_or_bool], :uint64}
   }
@@ -1849,7 +1849,7 @@ defmodule Herbrand.Check.Types do
                 "`#{name(defaulted(kind))}`",
             at: {path, spelled(arg) || spelled(call)},
             notes: ["the values `#{name}` takes are of one type, which is its own"],
-            help: "`to_float(n)` makes a float of a number, and `ftoi(x)` a number of a float"
+            help: "`to_float(n)` makes a float of a number, and `trunc(x)` a number of a float"
           })
     end)
   end

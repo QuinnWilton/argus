@@ -60,7 +60,7 @@ defmodule Herbrand.Reference do
   floats, tuples, nominal types, union values and lists, `min` and `max`
   lattice columns, witness columns, preference, aggregates, negation,
   disjunction, several heads, head expressions, `hash`, `min`, `max`,
-  `to_float`, `ftoi`, facts and limits.
+  `to_float`, `trunc`, facts and limits.
 
   Every feature another engine needs lowered is evaluated here from its
   definition, and through none of the passes that lower it
@@ -1448,7 +1448,7 @@ defmodule Herbrand.Reference do
 
   defp convert("to_string", value, from), do: Value.to_string(value, from)
   defp convert("to_float", value, from), do: Value.to_float(value, from)
-  defp convert("ftoi", value, _from), do: Value.ftoi(value)
+  defp convert("trunc", value, _from), do: Value.truncate(value)
 
   defp call("cat", parts), do: IO.iodata_to_binary(parts)
   defp call("strlen", [text]), do: Value.strlen(text)

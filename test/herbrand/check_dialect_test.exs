@@ -183,7 +183,7 @@ defmodule Herbrand.CheckDialectTest do
        end
      end
      """},
-    {"ftoi of an integer", "Whole",
+    {"trunc of an integer", "Whole",
      """
      defmodule Herbrand.CheckDialectTest.Whole do
        use Herbrand.Rules
@@ -192,7 +192,7 @@ defmodule Herbrand.CheckDialectTest do
        relation out(x: number)
        output out
 
-       rule out(ftoi(x)) do
+       rule out(trunc(x)) do
          n(x, _)
        end
      end
@@ -216,7 +216,7 @@ defmodule Herbrand.CheckDialectTest do
     "RangeReserved" =>
       {"H111", 5, "`herbrand__range0` has a name that lowering a range makes", "herbrand__"},
     "Mixed" => {"H017", 8, "`min` is given a `number` and a `f64`", "to_float(n)"},
-    "Whole" => {"H017", 8, "`ftoi` is given a `number` and takes a float", nil}
+    "Whole" => {"H017", 8, "`trunc` is given a `number` and takes a float", nil}
   }
 
   defp errors(entry, source) do

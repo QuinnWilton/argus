@@ -27,6 +27,7 @@ test runs it again. What Herbrand's own constructs mean is in
 | `a(x) :- b(x), c(x).` | `rule a(x) do b(x); c(x) end`, one literal a line | |
 | `!r(x)` | `not r(x)` | |
 | `( a ; b )` | `a or b` | An equality inside a group takes parentheses: `(x = 1) or (x = 2)`. Elixir's `=` binds more loosely than `and` and `or`. |
+| `match(pattern, s)`, `contains(part, s)` | `matches?(s, pattern)`, `contains?(s, part)` | The text comes first, as in `String.contains?/2`. A match is of the whole string. |
 | `cat(a, b, c)` | `a <> b <> c` | `cat` of one part is the part. **tested** |
 | `x / y`, `x % y` | `x / y`, `rem(x, y)` | Both truncate toward zero; a remainder has its dividend's sign. **tested** |
 | `band`, `bor`, `bxor`, `bshl`, `bshr`, `bshru` (or `&`, `\|`, `<<`, `>>`, `>>>`) | `band(a, b)`, `bor(a, b)`, `bxor(a, b)`, `bshl(a, n)`, `bshr(a, n)`, `bshru(a, n)` | Elixir's `&&&`, `\|\|\|`, `<<<`, `>>>` are accepted too. **tested** |
@@ -34,7 +35,7 @@ test runs it again. What Herbrand's own constructs mean is in
 | `-x` | `-x` | It is `0 - x`, and `0.0 - x` of a float. |
 | `min(a, b)`, `max(a, b, c)` | `min(a, b)`, `max(a, b, c)` | Numbers only: see "Functions" below. **tested** |
 | `to_float(n)`, `to_float(s)` | `to_float(n)`, `to_float(s)` | The value is an `f64`. **tested** |
-| `to_number(x)` of a float | `ftoi(x)` | **tested** |
+| `to_number(x)` of a float | `trunc(x)` | **tested** |
 | `x = range(a, b)` | `x = range(a, b)` | Both directions, as Soufflé's. **tested** |
 | `f(range(a, b))` | `n = range(a, b)`, then `f(n)` | A range stands alone on one side of `=` (`H120`). **tested** |
 | `n = count : { r(x, y) }` | `n = count(r(x, y))` | See "Aggregates" below for `_`. |
@@ -110,8 +111,8 @@ text. **Keep the meaning**: say the empty string where Soufflé gives it:
 | `to_float("3.4e38")`, `"5"`, `"-0.5"` | the same floats |
 
 **Recognise it**: `to_number` or `to_float` of text no `match` holds to a
-decimal. **Keep the meaning**: a rule that guards the text with `match("-?[0-9]+",
-s)` first means the same in both. Without a guard Herbrand drops the row where
+decimal. **Keep the meaning**: a rule that guards the text with `matches?(s,
+"-?[0-9]+")` first means the same in both. Without a guard Herbrand drops the row where
 Soufflé would read a prefix or stop. **tested** for guarded text.
 
 ### Numbers are 32 bits

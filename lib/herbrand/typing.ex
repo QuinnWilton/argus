@@ -207,7 +207,7 @@ defmodule Herbrand.Typing do
   def type_of(%IR.BinOp{left: left, right: right}, env, ctx),
     do: type_of(left, env, ctx) || type_of(right, env, ctx)
 
-  def type_of(%IR.Call{name: name}, _env, _ctx) when name in ~w[strlen to_number ord ftoi],
+  def type_of(%IR.Call{name: name}, _env, _ctx) when name in ~w[strlen to_number ord trunc],
     do: :int32
 
   def type_of(%IR.Call{name: "hash"}, _env, _ctx), do: :uint64

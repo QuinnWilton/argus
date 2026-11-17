@@ -15,7 +15,7 @@ defmodule Herbrand.Test.GenerateFloats do
   Floats joined between a scalar column and a field of a union value or
   an element of a list; arithmetic that underflows to zero from either
   side, that overflows to an infinity and that has no number; arithmetic
-  over constants alone; comparisons; `to_string` and `ftoi`; values
+  over constants alone; comparisons; `to_string` and `trunc`; values
   built with a computed float; a `min` lattice over floats; a recursion
   that halves a float until it is small; aggregates over floats.
 
@@ -160,7 +160,7 @@ defmodule Herbrand.Test.GenerateFloats do
             test(:lt, op(:mul, float("1.5"), float("2.0")), float("5.0"))
           ]}
        ]},
-      {"whole", [n: :int32], [{[call("ftoi", [var("x")])], [atom("a", [var("x")])]}]},
+      {"whole", [n: :int32], [{[call("trunc", [var("x")])], [atom("a", [var("x")])]}]},
       {"small", [x: :f32],
        [
          {[var("x")],

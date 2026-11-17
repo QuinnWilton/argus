@@ -498,6 +498,8 @@ defmodule Herbrand.FlowLog.Emit do
   defp expr(%IR.Bool{value: true}), do: "True"
   defp expr(%IR.Bool{value: false}), do: "False"
   defp expr(%IR.Call{name: "range"}), do: unlowered!("a rule holds a `range`")
+  # The surface's word for a float's whole part is Elixir's; FlowLog's is `ftoi`.
+  defp expr(%IR.Call{name: "trunc", args: args}), do: ["ftoi(", exprs(args), ")"]
   defp expr(%IR.Call{name: name, args: args}), do: [name, "(", exprs(args), ")"]
   defp expr(%IR.Tuple{elements: [element]}), do: ["(", expr(element), ",)"]
   defp expr(%IR.Tuple{elements: elements}), do: ["(", exprs(elements), ")"]

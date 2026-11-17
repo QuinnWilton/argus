@@ -148,7 +148,7 @@ defmodule Herbrand.Test.PortingRules do
 
   rule parsed(s, to_number(s)) do
     a(s)
-    match("-?[0-9]+", s)
+    matches?(s, "-?[0-9]+")
   end
 
   relation joined(s: symbol, u: symbol)
@@ -190,14 +190,14 @@ defmodule Herbrand.Test.PortingRules do
   # Soufflé's `to_number` of a float is `ftoi`.
   relation halves(x: number, h: number)
   output halves
-  rule halves(x, ftoi(to_float(x) / 2.0)), do: p(x, _)
+  rule halves(x, trunc(to_float(x) / 2.0)), do: p(x, _)
 
   relation tenfold(s: symbol, n: number)
   output tenfold
 
-  rule tenfold(s, ftoi(to_float(s) * 10.0)) do
+  rule tenfold(s, trunc(to_float(s) * 10.0)) do
     a(s)
-    match("-?[0-9]+", s)
+    matches?(s, "-?[0-9]+")
   end
 
   relation big(v: number), inline: true

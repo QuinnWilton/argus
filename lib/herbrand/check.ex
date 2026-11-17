@@ -1761,6 +1761,14 @@ defmodule Herbrand.Check do
 
   # The nearest name, where a relation or a field was not found and one
   # is near: `nil` otherwise, and never `false`.
+  # FlowLog's words for the string tests, which the surface spells as
+  # Elixir spells a question, the text first.
+  defp suggestion(%Link.Error{kind: :unknown_relation, name: "match"}),
+    do: "a string is tested against a pattern with `matches?(text, pattern)`, the text first"
+
+  defp suggestion(%Link.Error{kind: :unknown_relation, name: "contains"}),
+    do: "a string is searched for a part with `contains?(text, part)`, the text first"
+
   defp suggestion(%Link.Error{kind: kind, name: name, candidates: candidates})
        when kind in [:unknown_field, :unknown_relation] and is_binary(name),
        do: Types.nearest(name, candidates) || nil

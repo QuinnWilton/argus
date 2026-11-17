@@ -165,12 +165,12 @@ defmodule Herbrand.Reference.ValueFloatTest do
     assert Value.to_float("abc", :symbol) == :none
     assert Value.to_float(-7, :int32) == -7.0
     assert Value.to_float(18_446_744_073_709_551_615, :uint64) == 18_446_744_073_709_551_616.0
-    assert Value.ftoi(-1.75) == -1
-    assert Value.ftoi(2_147_483_647.9) == 2_147_483_647
-    assert Value.ftoi(2_147_483_648.0) == :none
-    assert Value.ftoi(-2_147_483_648.9) == -2_147_483_648
-    assert Value.ftoi(:nan) == :none
-    assert Value.ftoi(:infinity) == :none
+    assert Value.truncate(-1.75) == -1
+    assert Value.truncate(2_147_483_647.9) == 2_147_483_647
+    assert Value.truncate(2_147_483_648.0) == :none
+    assert Value.truncate(-2_147_483_648.9) == -2_147_483_648
+    assert Value.truncate(:nan) == :none
+    assert Value.truncate(:infinity) == :none
 
     assert Enum.to_list(Value.range(2, 5)) == [2, 3, 4]
     assert Enum.to_list(Value.range(5, 2)) == [5, 4, 3]

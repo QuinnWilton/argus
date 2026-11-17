@@ -373,8 +373,8 @@ defmodule Herbrand.RulesTest do
           b(x)
           not c(x)
           not walk.reaches(x, x)
-          match("a.*", x)
-          not contains("b", x)
+          matches?(x, "a.*")
+          not contains?(x, "b")
         end
         """)
 
@@ -387,7 +387,13 @@ defmodule Herbrand.RulesTest do
                  left: %IR.Str{value: "a.*"},
                  right: %IR.Var{name: "x"}
                },
-               %IR.Not{literal: %IR.StringConstraint{op: :contains}}
+               %IR.Not{
+                 literal: %IR.StringConstraint{
+                   op: :contains,
+                   left: %IR.Str{value: "b"},
+                   right: %IR.Var{name: "x"}
+                 }
+               }
              ] = rule.body
     end
 

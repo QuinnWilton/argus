@@ -436,8 +436,10 @@ defmodule Herbrand.Rules do
       group is written `(x = y) or ...`);
     * comparisons `!= < <= > >=`, and equality as `=` or `==`: both are
       the one equality, which binds as well as tests;
-    * `match("regex", s)` (the whole string matches) and
-      `contains(needle, haystack)`, and `not` of either.
+    * `matches?(text, "regex")` (the whole of `text` matches the regular
+      expression, not a part of it) and `contains?(text, part)`, and
+      `not` of either. Both take the text first, as `String.contains?/2`
+      does.
 
   ## Expressions
 
@@ -449,7 +451,8 @@ defmodule Herbrand.Rules do
   and `bnot(a)` on integers, with Elixir's `&&&`, `|||`, `<<<`, `>>>`,
   `bsl` and `bsr` as other spellings of the same; `-x` is `0 - x`, of a float `0.0 - x`;
   `a <> b` concatenates; `to_string(x)`, `strlen(x)` (a count of
-  characters), `min(a, b)`, `max(a, b)`, `to_float(x)`, `ftoi(x)` and
+  characters), `min(a, b)`, `max(a, b)`, `to_float(x)`, `trunc(x)` (a float's
+  whole part) and
   any other function by name; `x = range(a, b)` gives `x` each whole
   number from `a` toward `b`, and not `b`; `{a, b}` builds a tuple or
   takes one apart, where `_` skips a component, and as an argument of
@@ -562,7 +565,15 @@ defmodule Herbrand.Rules do
   }
 
   @aggregates %{sum: :sum, min: :min, max: :max}
-  @string_constraints %{match: :match, contains: :contains}
+  # The string tests, each written with the text it is asked of first, as
+  # `String.contains?/2` is. The IR holds FlowLog's order: what is looked
+  # for, then the text.
+  @string_constraints %{
+    matches?: :match,
+    contains?: :contains,
+    match: :match,
+    contains: :contains
+  }
 
   @doc """
   The statement macros, as the `locals_without_parens` a formatter needs
@@ -1866,11 +1877,15 @@ defmodule Herbrand.Rules do
 
   defp alternatives(ast, env, line), do: [literals(ast, env, line)]
 
-  defp string_constraint(name, left, right, env) do
+  # FlowLog's order, read until the rule modules written with it are rewritten.
+  defp string_constraint(name, sought, text, env) when name in [:match, :contains],
+    do: string_constraint(:"#{name}#{if name == :match, do: "es"}?", text, sought, env)
+
+  defp string_constraint(name, text, sought, env) do
     %IR.StringConstraint{
       op: Map.fetch!(@string_constraints, name),
-      left: expr(left, env),
-      right: expr(right, env)
+      left: expr(sought, env),
+      right: expr(text, env)
     }
   end
 
@@ -1976,6 +1991,10 @@ defmodule Herbrand.Rules do
     cond do
       is_map_key(@string_constraints, name) ->
         fail(env, "`#{text}(...)` is a condition, not a value")
+
+      # Read until the rule modules written with it are rewritten.
+      text == "ftoi" ->
+        %IR.Call{name: "trunc", args: Enum.map(args, &expr(&1, env))}
 
       text =~ ~r/^[a-z][A-Za-z0-9_]*$/ ->
         %IR.Call{name: text, args: Enum.map(args, &expr(&1, env))}

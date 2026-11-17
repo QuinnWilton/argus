@@ -25,7 +25,7 @@ defmodule Herbrand.Test.GenerateDialect do
       NaN, comparisons, equality, constants, `min` and `max`,
       aggregates over floats, and both zeros among the inputs;
     * `to_float` of a number and of a string that may spell none,
-      `ftoi` of a float that may hold no `int32`, and `to_string` of a
+      `trunc` of a float that may hold no `int32`, and `to_string` of a
       float;
     * integer `/`, `%`, `band`, `bor`, `bxor`, `bshl`, `bshr`, `min` and
       `max`, where some have no value;
@@ -407,14 +407,14 @@ defmodule Herbrand.Test.GenerateDialect do
         {source, st} = one_of(st, floats(ctx))
         {p, q} = {v("p"), v("q")}
 
-        {rule(ctx, [call("ftoi", [p]), call("ftoi", [q])], [atom(source.name, [p, q])], false),
+        {rule(ctx, [call("trunc", [p]), call("trunc", [q])], [atom(source.name, [p, q])], false),
          st}
 
       5 ->
         # A string's float, where it spells one, and its length.
         t = v("t")
 
-        head = [call("strlen", [t]), call("ftoi", [call("to_float", [t])])]
+        head = [call("strlen", [t]), call("trunc", [call("to_float", [t])])]
         {rule(ctx, head, [atom("s", [t])], false), st}
 
       6 ->
@@ -495,7 +495,7 @@ defmodule Herbrand.Test.GenerateDialect do
         9 -> {call("min", [call("max", [x, int(0)]), int(10)]), true}
         10 -> {op(:sub, int(0), x), true}
         11 -> {op(:mul, x, y), false}
-        12 -> {call("ftoi", [op(:div, call("to_float", [x]), float(2.0))]), true}
+        12 -> {call("trunc", [op(:div, call("to_float", [x]), float(2.0))]), true}
       end
 
     {value, small?, st}

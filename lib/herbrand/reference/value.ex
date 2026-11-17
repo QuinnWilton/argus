@@ -644,16 +644,16 @@ defmodule Herbrand.Reference.Value do
   def to_float(value, _integer_type) when is_integer(value), do: float_of_integer(value, :f64)
 
   @doc """
-  `ftoi`: a float with its fraction dropped, where the rest is an
+  `trunc`: a float with its fraction dropped, where the rest is an
   `int32`. An infinity, a NaN and a float past either end have none.
   """
-  @spec ftoi(float_value()) :: integer() | :none
-  def ftoi(value) when is_float(value) do
+  @spec truncate(float_value()) :: integer() | :none
+  def truncate(value) when is_float(value) do
     whole = trunc(value)
     if fits?(whole, :int32), do: whole, else: :none
   end
 
-  def ftoi(_not_finite), do: :none
+  def truncate(_not_finite), do: :none
 
   @doc """
   The 64 bits a float is hashed by: those of the `f64` of its value,
