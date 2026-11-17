@@ -751,6 +751,14 @@ defmodule Herbrand.IR do
   def put_parts(%Cast{} = cast, [inner]), do: %{cast | expr: inner}
   def put_parts(leaf, []), do: leaf
 
+  @doc """
+  The type a column holds: a lattice or witness column's is the type it
+  merges or carries.
+  """
+  @spec column_type(type() | {:min | :max | :witness, type()}) :: type()
+  def column_type({kind, type}) when kind in [:min, :max, :witness], do: type
+  def column_type(type), do: type
+
   @doc "Whether a value term stands anywhere in an expression, aggregates' bodies apart."
   @spec holds_term?(expr()) :: boolean()
   def holds_term?(expr), do: term?(expr) or Enum.any?(parts(expr), &holds_term?/1)
