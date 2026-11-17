@@ -5,8 +5,12 @@ defmodule Argus.Test.Fixtures.Kinds.TrapInClosure do
   interactive shell, whose loop hands on a closure that calls back into
   the function that set the flag.
 
-  Each server's `handle_info/2` has no clause for an exit, so whether
-  the server traps decides whether a linked process's exit finds none.
+  Each server links a worker in `handle_cast/2` and its
+  `handle_info/2` has no clause for an exit, so whether the server
+  traps decides whether the worker's exit finds none. The link is the
+  server's own: without one a trapping server has no exit for
+  `handle_info/2` to miss, and the first module was once reported only
+  because the helper's call through a fun might link.
   """
 
   defmodule SetsInClosure do
@@ -15,6 +19,12 @@ defmodule Argus.Test.Fixtures.Kinds.TrapInClosure do
 
     @impl true
     def init(arg), do: {:ok, guarded(fn -> configure(arg) end)}
+
+    @impl true
+    def handle_cast(:work, state) do
+      spawn_link(fn -> :ok end)
+      {:noreply, state}
+    end
 
     @impl true
     def handle_info(:tick, state), do: {:noreply, state}
@@ -35,6 +45,12 @@ defmodule Argus.Test.Fixtures.Kinds.TrapInClosure do
     def init(arg) do
       spawn(fn -> configure(arg) end)
       {:ok, arg}
+    end
+
+    @impl true
+    def handle_cast(:work, state) do
+      spawn_link(fn -> :ok end)
+      {:noreply, state}
     end
 
     @impl true

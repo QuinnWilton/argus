@@ -59,17 +59,6 @@
   %{
     relation: :inline,
     reason:
-      "B5, a miss: the inlined helper leaves a closure applied in the function that " <>
-        "makes it, which is not followed as running on that function's stack. The " <>
-        "same code written by hand (`fun = fn -> ... end; fun.()` in `init/1`) is " <>
-        "missed too.",
-    modules: [
-      "TrapInClosure.SetsInClosure"
-    ]
-  },
-  %{
-    relation: :inline,
-    reason:
       "By design: the kind says where the guard is, and the callers' guard is the " <>
         "function's own once the function is inlined into its caller.",
     modules: [

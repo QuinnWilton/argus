@@ -158,7 +158,8 @@ defmodule Argus.Rules.Clientlib.Trapping do
   @doc """
   Attribute a flag left enabled to the process entry whose same-process stack sets it,
   even in another module's helper. Detached closures trap only their own process's
-  exits. If no process entry reaches the set, fall back to its defining module.
+  exits, in the closure or in a helper it calls. If no process entry and no detached
+  closure reaches the set, fall back to its defining module.
   """
   relation module_traps(func: func_id, mod: symbol)
 
@@ -173,6 +174,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
     not cleared_after(id)
     not traps_elsewhere(func)
     not trap_on_process_stack(func)
+    not trap_under_detached(func)
   end
 
   # A behaviour whose own machinery traps exits before it calls the
@@ -232,6 +234,22 @@ defmodule Argus.Rules.Clientlib.Trapping do
     runs_elsewhere(callee: func)
     not call_instr(callee: func)
     not enters_own_loop(func)
+  end
+
+  @doc """
+  The trap_exit call runs on the stack of a closure or fun handed to a
+  process start that is not the module's own server: in a helper the
+  spawned fun calls, where `traps_elsewhere` asks for the call in the
+  fun itself. That process traps, and the set is no set of the
+  module's with no entry known.
+  """
+  relation trap_under_detached(func: func_id)
+
+  rule trap_under_detached(func) do
+    process_trap_reach.reaches(detached, func)
+    runs_elsewhere(callee: detached)
+    not call_instr(callee: detached)
+    not enters_own_loop(detached)
   end
 
   @doc """
