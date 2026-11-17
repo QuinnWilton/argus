@@ -2573,6 +2573,19 @@ which a change appeared; older names and APIs may have changed since then.
   whose `min` or `max` is over no match, or whose sum leaves its type's
   width. The aggregate is now kept, given to a variable of the rule's
   own; a count, which always has a value, is still left out.
+- **`Herbrand.Values.encode/2` takes a float that a value holds.** A
+  union's field or a list's element of `f32` or `f64` was refused as no
+  value of its type, so a program the checker accepts and FlowLog is
+  prepared for could not be given its inputs. The float is held as its
+  type holds it, as a column's is.
+- **The checker refuses three rules it accepted and nothing could
+  run.** A range whose ends read a variable only a range gives
+  (`y = range(y, 4)`, or two ranges that read each other's) is `H031`
+  where the range pass raised; an aggregate whose body or target reads
+  its own value (`m = max q : { f(p, q), m <= p }`) is `H034` where
+  the reference engine answered `:unsafe`; and a rule that reads an
+  inline relation whose own rule reads an undeclared relation is said
+  once, at that rule, where the checker raised `KeyError`.
 
 ## 0.25.0 — 2026-10-22
 

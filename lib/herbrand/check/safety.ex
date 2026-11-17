@@ -220,6 +220,7 @@ defmodule Herbrand.Check.Safety do
         own = Normal.bound(inner)
 
         empty(aggregate) ||
+          reads_itself(aggregate) ||
           aggregate_vars(aggregate, outside, enclosing, own) ||
           fixed_target(target, enclosing, path) ||
           aggregates(inner, put(outside, Normal.vars(target)), Map.merge(enclosing, own))
@@ -262,6 +263,19 @@ defmodule Herbrand.Check.Safety do
         code: "H034",
         message: "`#{op}` is taken over nothing: its body reads no relation and no variable",
         at: {path, Atom.to_string(op)}
+      }
+    end
+  end
+
+  # An aggregate's value is there once its body is solved, so nothing
+  # in the body or the target reads it.
+  defp reads_itself({:aggregate, var, op, _target, _body, path} = aggregate) do
+    if var in mentioned(aggregate) do
+      %{
+        code: "H034",
+        message: "`#{var}` is the value of `#{op}`, and is read inside it",
+        at: {path, spell(var)},
+        notes: ["an aggregate's value is known only after everything inside it"]
       }
     end
   end

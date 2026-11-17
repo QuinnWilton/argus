@@ -1724,7 +1724,10 @@ defmodule Herbrand.Check do
     |> Enum.map_reduce([], fn normal, faults ->
       normal = canonical(normal)
 
-      with false <- touches?(normal, broken),
+      # An inline relation's rule that reads no relation of the program
+      # is at fault where it is written, and so is no rule to type where
+      # it is written in.
+      with false <- touches?(normal, broken) or unknown?(normal, env.relations),
            {:ok, substituted} <- Normal.substitute(normal),
            :ok <- Types.check_rule(substituted, env) do
         {%{rule: substituted, origin: origin, ok?: true, extends?: extends?, tier: tier}, faults}
@@ -1794,6 +1797,9 @@ defmodule Herbrand.Check do
     map_size(broken) > 0 and
       (is_map_key(broken, relation) or Enum.any?(read(body), &is_map_key(broken, &1)))
   end
+
+  defp unknown?(%{body: body}, relations),
+    do: Enum.any?(read(body), &(not is_map_key(relations, &1)))
 
   # Every relation a rewritten body reads, an aggregate's included.
   defp read(body) do

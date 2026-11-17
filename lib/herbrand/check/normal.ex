@@ -507,25 +507,63 @@ defmodule Herbrand.Check.Normal do
   the terms its matches hold values to, those its ranges give values,
   and each aggregate's own. What
   an aggregate's body binds is bound there.
+
+  A range gives its variable a value from its ends, so one whose ends
+  read a variable that only a range of the body binds waits for that
+  range: a variable its own range reads (`y = range(y, 4)`), or two
+  ranges that read each other's, are given no value by them.
   """
   @spec bound([pred()]) :: %{String.t() => true}
   def bound(body) do
-    Enum.reduce(body, %{}, fn
-      {:atom, :positive, _relation, args, _path}, acc ->
-        Enum.reduce(args, acc, fn arg, acc -> put_vars(acc, arg) end)
+    {ranges, others} =
+      Enum.split_with(body, &match?({:compare, :range, %IR.Var{}, _range, _path}, &1))
 
-      {:aggregate, var, _op, _target, _body, _path}, acc ->
-        Map.put(acc, var, true)
+    bound =
+      Enum.reduce(others, %{}, fn
+        {:atom, :positive, _relation, args, _path}, acc ->
+          Enum.reduce(args, acc, fn arg, acc -> put_vars(acc, arg) end)
 
-      {:compare, :unify, _value, pattern, _path}, acc ->
-        Enum.reduce(pattern_vars(pattern), acc, &Map.put(&2, &1, true))
+        {:aggregate, var, _op, _target, _body, _path}, acc ->
+          Map.put(acc, var, true)
 
-      {:compare, :range, %IR.Var{name: var}, _range, _path}, acc ->
-        Map.put(acc, var, true)
+        {:compare, :unify, _value, pattern, _path}, acc ->
+          Enum.reduce(pattern_vars(pattern), acc, &Map.put(&2, &1, true))
 
-      _other, acc ->
-        acc
-    end)
+        _other, acc ->
+          acc
+      end)
+
+    ranged(ranges, bound)
+  end
+
+  # The variables with those of the ranges whose ends have values. A
+  # variable no range of the body gives is not waited for: it is bound
+  # around the body, or it is the fault of whoever reads it.
+  defp ranged(ranges, bound) do
+    waited =
+      for {:compare, :range, %IR.Var{name: var}, _range, _path} <- ranges,
+          not is_map_key(bound, var),
+          into: %{},
+          do: {var, true}
+
+    {ready, waiting} =
+      Enum.split_with(ranges, fn {:compare, :range, _var, range, _path} ->
+        not Enum.any?(vars(range), &is_map_key(waited, &1))
+      end)
+
+    case ready do
+      [] ->
+        bound
+
+      ready ->
+        bound =
+          Enum.reduce(ready, bound, fn {:compare, :range, %IR.Var{name: var}, _range, _path},
+                                       acc ->
+            Map.put(acc, var, true)
+          end)
+
+        ranged(waiting, bound)
+    end
   end
 
   defp put_vars(acc, value), do: Enum.reduce(vars(value), acc, &Map.put(&2, &1, true))
