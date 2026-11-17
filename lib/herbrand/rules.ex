@@ -941,7 +941,7 @@ defmodule Herbrand.Rules do
 
     {library?, shared?, inline?} =
       with true <- Keyword.keyword?(opts),
-           [] <- Keyword.keys(opts) -- [:mode, :library, :shared, :prefer, :inline, :demand],
+           [] <- Keyword.keys(opts) -- [:library, :shared, :prefer, :inline, :demand],
            true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
            library? when is_boolean(library?) <- Keyword.get(opts, :library, false),
            shared? when is_boolean(shared?) <- Keyword.get(opts, :shared, false),
@@ -965,8 +965,6 @@ defmodule Herbrand.Rules do
       %IR.Relation{
         name: name,
         fields: fields,
-        # Read until the rule modules written the old way are rewritten.
-        mode: Keyword.get(opts, :mode),
         library: library?,
         shared: shared?,
         prefer: prefer,
@@ -1094,16 +1092,10 @@ defmodule Herbrand.Rules do
           fail(env, "an input's only option is `library: true`, not `#{Macro.to_string(other)}`")
       end
 
-    case declaration do
-      # Read until the rule modules written the old way are rewritten.
-      {name, _meta, context} when is_atom(name) and is_atom(context) ->
-        push(%IR.Input{relation: reference(declaration, env)}, env)
+    {name, fields} = declaration(declaration, "input", env)
+    relation = %IR.Relation{name: name, fields: fields, mode: :mutable, library: library?}
 
-      _declared ->
-        {name, fields} = declaration(declaration, "input", env)
-        relation = %IR.Relation{name: name, fields: fields, mode: :mutable, library: library?}
-        {:__block__, [], [push(relation, env, doc: true), push(%IR.Input{relation: name}, env)]}
-    end
+    {:__block__, [], [push(relation, env, doc: true), push(%IR.Input{relation: name}, env)]}
   end
 
   @doc "Marks a relation as written by a solve, to `file:` when given."
