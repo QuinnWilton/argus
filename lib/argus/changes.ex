@@ -34,6 +34,16 @@ defmodule Argus.Changes do
   alias Argus.FlowLog
   alias Argus.FlowLog.Toolchain
 
+  # How long one program's manifest and plan may take together: past
+  # the plan's own wait (`plan/3`), which answers first when the engine
+  # is what hangs.
+  @plan_timeout 180_000
+
+  # The shape of a recorded state (`t:state/0`), counted from 1. A
+  # record of another shape is no record: read as this one, every
+  # program of it would seem to have moved.
+  @format 1
+
   @typedoc "A relation's columns' types, in order."
   @type columns :: [String.t()]
 
@@ -73,15 +83,25 @@ defmodule Argus.Changes do
       File.mkdir_p!(scratch)
 
       try do
-        Argus.Rules.entries()
-        |> Enum.map(&Argus.Rules.path/1)
-        |> Task.async_stream(&program(tool, root, &1, scratch), timeout: 180_000)
+        paths = Enum.map(Argus.Rules.entries(), &Argus.Rules.path/1)
+
+        # A program whose plan does not come in time is an answer, as
+        # every other failure here is: the default would exit the caller.
+        paths
+        |> Task.async_stream(&program(tool, root, &1, scratch),
+          timeout: @plan_timeout,
+          on_timeout: :kill_task
+        )
+        |> Enum.zip(paths)
         |> Enum.reduce_while({:ok, %{}}, fn
-          {:ok, {:ok, path, program}}, {:ok, state} ->
+          {{:ok, {:ok, path, program}}, _path}, {:ok, state} ->
             {:cont, {:ok, Map.put(state, path, program)}}
 
-          {:ok, {:error, why}}, _state ->
+          {{:ok, {:error, why}}, _path}, _state ->
             {:halt, {:error, why}}
+
+          {{:exit, :timeout}, path}, _state ->
+            {:halt, {:error, {:plan_timeout, path}}}
         end)
       after
         File.rm_rf!(scratch)
@@ -333,18 +353,26 @@ defmodule Argus.Changes do
     File.mkdir_p!(dir())
     path = Path.join(dir(), sha)
     scratch = path <> ".#{System.unique_integer([:positive])}"
-    File.write!(scratch, :erlang.term_to_binary(state))
+    File.write!(scratch, :erlang.term_to_binary({:argus_changes, @format, state}))
     File.rename!(scratch, path)
   end
 
-  @doc "The state recorded for the commit `sha`, if one was."
+  @doc """
+  The state recorded for the commit `sha`, if one was, in the shape
+  this version reads: a record a later version wrote in another shape
+  is none.
+  """
   @spec recorded(String.t()) :: {:ok, state()} | :error
   def recorded(sha) do
-    with {:ok, binary} <- File.read(Path.join(dir(), sha)),
-         state when is_map(state) <- decode(binary) do
-      {:ok, state}
+    with {:ok, binary} <- File.read(Path.join(dir(), sha)) do
+      case decode(binary) do
+        {:argus_changes, @format, state} when is_map(state) -> {:ok, state}
+        # A record from before records said their shape, which was this one.
+        state when is_map(state) -> {:ok, state}
+        _other -> :error
+      end
     else
-      _ -> :error
+      {:error, _reason} -> :error
     end
   end
 
