@@ -102,14 +102,14 @@ defmodule Herbrand.Test.Regressions do
   The program of the regression named, with inputs it is solved over:
 
     * `:value_left_unlowered` — a record written where a column holds a
-      union, which the checker now refuses (`H102`);
+      union, which the checker now refuses (`H1109`);
     * `:cast_value_compared` — a variable cast to its own type and held
       apart from a term, beside a negated atom of a value;
     * `:inline_range_negated` — an inline relation nothing reads, whose
       rule negates an inline relation that tests a range;
     * `:record_compared` — a record that holds a list, compared with a
       value of another type (a variable renamed), which the checker now
-      refuses (`H102`);
+      refuses (`H1109`);
     * `:inline_column_unnamed` — an inline rule whose head holds a
       variable no literal of it names, read with `_` there: the
       checker accepts it, and the reference engine, which reads an

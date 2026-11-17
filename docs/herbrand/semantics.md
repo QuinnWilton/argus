@@ -65,7 +65,7 @@ each column's type.
   value.
 - <a id="value.closed"></a>A closed type (`type restart :: one_of("permanent", "transient")`) is a
   subtype of `symbol` that lists its members. A program writes only members
-  where the type is held: a string there that is none is refused (`H150`), in
+  where the type is held: a string there that is none is refused (`H0505`), in
   an atom, a head, a fact, a term, a record, under a cast to the type, or
   compared with a value of it. Nothing else is different: a row holds the
   string, an input's rows are whatever they are given, and a plain `symbol`
@@ -76,7 +76,7 @@ each column's type.
   relation, or made by a rule of a relation the type names, where
   `as(value, name)` or a constant stands. A fact needs no licence, since it
   is a row the program's author wrote out and derives nothing, as an
-  input's row is. In any rule but a maker's that cast is refused (`H180`),
+  input's row is. In any rule but a maker's that cast is refused (`H0507`),
   and so are a constant written where the type is held and a computed
   value (`a <> b`, a count) derived there, in a head's column or in a field
   of a term or a record built there. A
@@ -92,7 +92,7 @@ each column's type.
   column of the atom, head or fact it is an argument of, the field of the
   term around it, the other side of its comparison, or the union `as` names
   (`as({:nowhere}, place)`). A term of such a name in a place that holds no
-  union is refused (`H107`).
+  union is refused (`H1111`).
 - <a id="value.list"></a>A list of `t` is empty, or is a head of type `t` and a tail that is a list of
   `t`. A list type is known by its name: two list types of one element type
   are two types, and a value of one is no value of the other.
@@ -101,7 +101,7 @@ each column's type.
   and their tails are.
 - <a id="value.compare"></a>Union values and lists compare with `=` and `!=` only. They have no order,
   no arithmetic and no string function, and are no lattice value and no
-  witness (`H103`).
+  witness (`H1110`).
 - <a id="value.recursive"></a>A union or a list type may hold values of its own type, in a field or
   through other types. A value is finite: it is built from values that exist.
 
@@ -168,7 +168,7 @@ spelled, and otherwise one, field by field. <a id="match.wildcard"></a>`_` in a 
 value. <a id="match.atom"></a>A term as an atom's argument means a variable there and that
 equality: the atom holds for the rows whose column holds a value the term
 spells. <a id="match.negated"></a>A term in a negated atom binds nothing: every variable in it has
-its value from elsewhere (`H104`), `_` there matches any value, and the atom
+its value from elsewhere (`H0612`), `_` there matches any value, and the atom
 holds when its relation has no row the arguments spell.
 
 <a id="match.apart"></a>**Apart.** `value != term`, where the term is a constructor's and holds `_`,
@@ -178,7 +178,7 @@ or of the term's own with a field that is not what the term gives it. So
 is no part of `site`. Nothing is bound, and nothing is negated: the test
 reads no relation, and stands inside a recursion. The `_` are fields of
 constructors and components of records in the term, at any depth; the value
-holds none. Anywhere else a `_` beside `!=` is a value nothing gives (`H033`):
+holds none. Anywhere else a `_` beside `!=` is a value nothing gives (`H0604`):
 in a list, in a record that stands alone, on both sides. With no `_` the
 comparison is the plain one, of two values.
 
@@ -200,7 +200,7 @@ no variable (`3 = range(a, b)`).
   leaves the type's width ("Integers").
 - <a id="range.placed"></a>`range` gives many values where every other function gives one. It stands
   alone on one side of `=`, in a rule's body, and nowhere else: not in a
-  head, an atom, an aggregate or another expression (`H120`).
+  head, an atom, an aggregate or another expression (`H0905`).
 
 FlowLog has no `range`. `Herbrand.Pass.Range` gives each one a relation of
 its numbers, asked for by the ends the rule gives it and found by doubling,
@@ -222,7 +222,7 @@ the atom holds.
   that reads it: `small(x) :- x < 3.` holds of no rows that could be listed,
   and of every `x` a reader gives it that is less than 3. Each rule that
   comes of writing it in is held to "Rules" as any rule is, so a reader that
-  gives `x` no value is refused, at its atom (`H030`, `H031`).
+  gives `x` no value is refused, at its atom (`H0601`, `H0602`).
 - <a id="inline.strata"></a>An inline relation is in no stratum. A reader reads what the inline
   relation's rules read, in the way they read it: a negation there is a
   negation of the reader's.
@@ -244,12 +244,12 @@ the atom holds.
 - <a id="inline.tested"></a>Any other negated atom, and an atom of an aggregate, ask whether rows
   exist, and read an inline relation as the relation its rules derive,
   computed as any other. Its rules then bind every variable themselves
-  (`H132`).
+  (`H0904`).
 - <a id="inline.refused"></a>An inline relation has no rows to be given, written, limited or chosen
   among: it is no input and no output, has no limit, no lattice or witness
-  column and no preference, and has a rule (`H130`). It does not read itself,
+  column and no preference (`H0901`), and has a rule (`H0902`). It does not read itself,
   through inline relations alone: its rules would be written into themselves
-  without end (`H131`). It may read, and be read by, a recursion of relations
+  without end (`H0903`). It may read, and be read by, a recursion of relations
   that are not inline.
 
 FlowLog has no inline relation. `Herbrand.Pass.Inline` writes each into its
@@ -304,15 +304,15 @@ nothing for any other. `demand: asked(x)` on `reaches(x, y)` makes
 - <a id="demand.read"></a>A rule that reads a demanded relation reads the rows it holds. Where a
   key is not asked for there is none, so a negation holds there and a count
   is 0, as of any relation with no such row.
-- <a id="demand.refused"></a>A demand names a relation of its relation's scope (`H170`) and columns
+- <a id="demand.refused"></a>A demand names a relation of its relation's scope (`H1001`) and columns
   the relation has, as many as the demand relation's and of their kinds of
-  value (`H171`). An input is not demanded, since no rule derives its rows; a
+  value (`H1002`). An input is not demanded, since no rule derives its rows; a
   relation does not demand itself; a key column is no lattice's and no
   witness; the demand relation has no such column and no preference; and an
-  instance gives a demanded member no relation (`H172`). A
+  instance gives a demanded member no relation (`H1005`). A
   rule of several heads derives a demanded relation only where every head
   takes the same atom, and a component's rule derives one only where the
-  component declares it or an instance it makes does (`H173`).
+  component declares it or an instance it makes does (`H1007`).
 
 FlowLog has no demand. `Herbrand.Pass.Demand` writes the atom ahead of each
 rule's body, and the declaration says nothing more.
@@ -395,7 +395,7 @@ a lesser one for `min` and a greater one for `max`.
 
 <a id="lattice.read.monotone"></a>Every such read is monotone: what the rule derives from a value, it derives
 from every better value too, or derives a row at least as good. `Herbrand.Check`
-refuses a program with a read that is not (`H042`), so a stratum's rounds only
+refuses a program with a read that is not (`H0703`), so a stratum's rounds only
 ever add rows and improve values, and they reach the least relations that hold
 the seeds and are closed under the rules, whatever order rows are found in.
 
@@ -475,9 +475,9 @@ that plus or minus an integer constant. Such a rule derives from a better row
 a better row, as a monotone lattice read does, and the stratum's rounds reach
 the same rows whatever order they are found in. An atom that reads no witness
 (each is `_`) is held to the rules of lattice reads alone. `Herbrand.Check`
-refuses any other read of a witness in its own stratum (`H082`), a witness
-column in a relation with no lattice column or of a type with no order
-(`H080`), and one on an input relation (`H081`).
+refuses any other read of a witness in its own stratum (`H0809`), a witness
+column in a relation with no lattice column (`H0806`) or of a type with no
+order (`H0807`), and one on an input relation (`H0808`).
 
 A witness is no lattice value: a head's witness may be any expression that
 reads no lattice value of the stratum.
@@ -530,10 +530,10 @@ recursion so, and `Herbrand.Pass.Decided` is held to it.
 
 <a id="prefer.refused"></a>`Herbrand.Check` refuses any other relation with a preference that is derived
 inside a recursion
-(`H074`), one that also has a lattice or witness column (`H071`), a preference
-grouped by what is no column of the relation (`H070`), and a rule in a later
-tier that derives an input relation (`H072`) or a relation with no preference
-(`H073`).
+(`H0805`), one that also has a lattice or witness column (`H0802`), a preference
+grouped by what is no column of the relation (`H0801`), and a rule in a later
+tier that derives an input relation (`H0803`) or a relation with no preference
+(`H0804`).
 
 FlowLog has no preference. `Herbrand.Pass.Prefer` rewrites a program with one
 into a program that means the same: each tier derives a relation of its own,
@@ -554,7 +554,7 @@ shift, the least integer divided by -1, a `sum`, and a `count` written into a
 type too narrow for it. A left shift leaves the width when the value times
 two to the count does. A `sum` is held to the width once, as a whole: one
 that passes a bound on the way and comes back has its value. A constant that
-does not fit its column is refused by the checker (`H014`), and an input row
+does not fit its column is refused by the checker (`H0403`), and an input row
 whose number does not fit its column is refused by the solve.
 
 The operators:
@@ -638,7 +638,7 @@ tells the two zeros apart, or two NaNs.
   it is written into, and is an `f32` where nothing says.
 - <a id="float.mixed"></a>Arithmetic, a comparison, `min` and `max` are of values of one type: a
   float and an integer do not mix, and neither do the two widths
-  (`H015`, `H016`, `H017`). `to_float` and `trunc` convert. `-x` is zero
+  (`H0404`, `H0407`, `H0411`). `to_float` and `trunc` convert. `-x` is zero
   less `x` at the type of `x`: `0.0 - x` of a float.
 - <a id="float.to-string"></a>`to_string(x)` is the shortest decimal that reads back as the same float of
   its type, and of two as short the nearer; written out in full with no
@@ -654,7 +654,7 @@ not rounded the same everywhere. The reference engine holds neither.
 ## Numbers of two types
 
 Nothing converts a value without being asked: `as` names a value's type and
-changes no value, so it is between types of one representation (`H029`).
+changes no value, so it is between types of one representation (`H0504`).
 
 - <a id="convert.to-float"></a>`to_float(v)` is an `f64`: the float nearest an integer of any type (a tie
   to the even one, which only an integer past 2⁵³ can be); a float of either
@@ -720,8 +720,8 @@ A bound is a matter of the type whose values are built. A `bound:` on one type
 does not count the values of another that holds it, and a `max:` bounds a
 list's length, not how deep the values it holds may nest. `Herbrand.Check`
 warns of a recursion that builds a value around one it reads where no type of
-the cycle bounds anything (`H110`), and refuses a bound that bounds nothing
-(`H105`).
+the cycle bounds anything (`H1116`), and refuses a bound that bounds nothing
+(`H1112`, `H1113`, `H1114`).
 
 FlowLog holds a value as an id (see "Identity"), and
 `Herbrand.Pass.Constructors` lowers both bounds onto it. A list of a type with
@@ -912,8 +912,7 @@ it computes a built one's, so the two share an id, and it finds a collision
 among given values, or between a given value and a built one, as it finds one
 among built values ("Identity"). Such an engine exchanges rows of strings and
 numbers, so the checker refuses, for it, an input whose values reach a
-constructor with a boolean field (`H106`), as it refuses such an output
-(`H023`).
+constructor with a boolean field, as it refuses such an output (`H1209`).
 
 <a id="input.unread"></a>An input that no output depends on is not read. Its rows are not checked,
 and the values in them are not built: they count toward no bound.

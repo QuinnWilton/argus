@@ -125,11 +125,11 @@ defmodule Herbrand.Pass do
   A relation a pass makes is named for the relation it serves, with a
   suffix after two underscores: `chain_at__tier0`, `nearest__value`.
   `Herbrand.Check` refuses a program that declares a relation under a
-  name a pass will make (`H090`), so no generated name meets a written
+  name a pass will make (`H1115`), so no generated name meets a written
   one. A constructor's relations are named for its type
   (`context__called`), and what else the constructor pass makes is
   named `herbrand__...`; a program with a union or list type declares
-  no relation and no type under either (`H111`).
+  no relation and no type under either (`H1115`).
 
   ## Stability
 
@@ -373,7 +373,7 @@ defmodule Herbrand.Pass do
   # A lowered program declares each relation once. The passes name what
   # they make for what they lower (`near__value`, `shape__circle`), and
   # the checker refuses the written names it knows a pass will make
-  # (`H090`, `H111`); this holds every name a pass made to every other,
+  # (`H1115`, `H1115`); this holds every name a pass made to every other,
   # so that two relations of one name are a refusal here and never one
   # relation of both their rows in an engine.
   @doc false

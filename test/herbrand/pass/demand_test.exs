@@ -682,13 +682,13 @@ defmodule Herbrand.Pass.DemandTest do
   """
 
   @faults [
-    {"a demand relation that is not declared", "H170",
+    {"a demand relation that is not declared", "H0101",
      """
      relation o(x: symbol), demand: aske(x)
      rule o(x), do: n(x)
      rule out(x), do: o(x)
      """, 9, "no relation is named `aske`", "did you mean `asked`"},
-    {"a demand relation of the scope around a component", "H170",
+    {"a demand relation of the scope around a component", "H0101",
      """
      component C do
        relation o(x: symbol), demand: asked(x)
@@ -697,32 +697,32 @@ defmodule Herbrand.Pass.DemandTest do
      instance c = C
      rule out(x), do: c.o(x)
      """, 10, "no relation is named `asked`", "both in one component"},
-    {"a key column the relation does not have", "H171",
+    {"a key column the relation does not have", "H1002",
      """
      relation o(x: symbol), demand: asked(y)
      rule o(x), do: n(x)
      rule out(x), do: o(x)
      """, 9, "`o` has no column `y`", "did you mean `x`"},
-    {"more key columns than the demand relation has columns", "H171",
+    {"more key columns than the demand relation has columns", "H1002",
      """
      relation o(x: symbol, y: symbol), demand: asked(x, y)
      rule o(x, x), do: n(x)
      rule out(x), do: o(x, _)
      """, 9, "names 2 key columns, and `asked` has 1 column", "one for each"},
-    {"a key column of another kind of value", "H171",
+    {"a key column of another kind of value", "H1002",
      """
      relation o(x: symbol, n: number), demand: asked(n)
      rule o(x, n), do: size(x, n)
      rule out(x), do: o(x, _)
      """, 9, "the key column `n` of `o` is `number`, and `asked` holds `symbol` in `x`",
      "of the type of the demand relation's column"},
-    {"a relation that demands itself", "H172",
+    {"a relation that demands itself", "H1004",
      """
      relation o(x: symbol), demand: o(x)
      rule o(x), do: n(x)
      rule out(x), do: o(x)
      """, 9, "`o` demands itself", "holds no row"},
-    {"a key that is a lattice column", "H172",
+    {"a key that is a lattice column", "H1002",
      """
      relation least(x: symbol)
      rule least(x), do: n(x)
@@ -730,7 +730,7 @@ defmodule Herbrand.Pass.DemandTest do
      rule o(x), do: n(x)
      rule out(x), do: o(x)
      """, 11, "the key column `x` of `o` is a lattice's or a witness", "changes as a solve goes"},
-    {"a demand relation with a lattice column", "H172",
+    {"a demand relation with a lattice column", "H1005",
      """
      relation least(x: min(symbol))
      rule least(x), do: n(x)
@@ -739,7 +739,7 @@ defmodule Herbrand.Pass.DemandTest do
      rule out(x), do: o(x)
      """, 11, "the demand relation `least` has a lattice or witness column",
      "a relation of rows"},
-    {"a demand relation with a preference", "H172",
+    {"a demand relation with a preference", "H1005",
      """
      relation first(x: symbol), prefer: [by: []]
      rule first(x), do: n(x)
@@ -747,7 +747,7 @@ defmodule Herbrand.Pass.DemandTest do
      rule o(x), do: n(x)
      rule out(x), do: o(x)
      """, 11, "the demand relation `first` has a preference", "a relation of rows"},
-    {"a demanded member that an instance gives a relation", "H172",
+    {"a demanded member that an instance gives a relation", "H1006",
      """
      component C do
        relation want(x: symbol)
@@ -757,7 +757,7 @@ defmodule Herbrand.Pass.DemandTest do
      rule out(x), do: c.o(x)
      """, 13, "the instance `c` gives the demanded relation `o` a relation",
      "write the rule `rule c.o(...), do: n(...)`"},
-    {"a rule of several heads that take different guards", "H173",
+    {"a rule of several heads that take different guards", "H1007",
      """
      relation o(x: symbol), demand: asked(x)
      relation p(x: symbol)
@@ -765,7 +765,7 @@ defmodule Herbrand.Pass.DemandTest do
      rule out(x), do: o(x) and p(x)
      """, 11, "a rule of several heads derives the demanded relation `o`",
      "write the rule once for each head"},
-    {"a component's rule of a demanded relation it does not declare", "H173",
+    {"a component's rule of a demanded relation it does not declare", "H1008",
      """
      relation o(x: symbol), demand: asked(x)
      component C do
@@ -849,7 +849,7 @@ defmodule Herbrand.Pass.DemandTest do
             """
         )
 
-      assert [%Diagnostic{code: "H174", severity: :warning} = diagnostic] =
+      assert [%Diagnostic{code: "H1009", severity: :warning} = diagnostic] =
                Check.diagnostics(linked)
 
       assert diagnostic.span.line == 12
@@ -957,7 +957,7 @@ defmodule Herbrand.Pass.DemandTest do
             """
         )
 
-      assert [%Diagnostic{code: "H174", severity: :warning} = diagnostic] =
+      assert [%Diagnostic{code: "H1009", severity: :warning} = diagnostic] =
                Check.diagnostics(linked)
 
       assert diagnostic.message == "this rule writes the guard of `o` itself"
@@ -1066,6 +1066,32 @@ defmodule Herbrand.Pass.DemandTest do
   defp atom(relation, args), do: %IR.Atom{relation: relation, args: args}
   defp rule(head, body), do: %IR.Rule{heads: [head], body: body}
   defp int(value), do: %IR.Int{value: value}
+
+  # The macros take a demand relation by one name; a program built as
+  # data can name an instance's.
+  test "a demand that names a relation of another scope is H1001, in a program built as data" do
+    x = %IR.Var{name: "x"}
+
+    program = %IR.Program{
+      statements:
+        input("n", ["x"]) ++
+          [
+            %IR.Relation{
+              name: "o",
+              fields: [%IR.Field{name: "x", type: :int32}],
+              demand: {"walk.asked", ["x"]}
+            },
+            %IR.Rule{
+              heads: [%IR.Atom{relation: "o", args: [x]}],
+              body: [%IR.Atom{relation: "n", args: [x]}]
+            },
+            %IR.Output{relation: "o"}
+          ]
+    }
+
+    assert [%Diagnostic{code: "H1001", message: message}] = errors(program)
+    assert message =~ "a relation of another scope"
+  end
 
   defp input(name, columns) do
     fields = for column <- columns, do: %IR.Field{name: column, type: :int32}

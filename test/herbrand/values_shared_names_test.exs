@@ -6,7 +6,7 @@ defmodule Herbrand.ValuesSharedNamesTest do
   comparison, or `as`). Held by rows: the reference engine's answer for
   the program as written is the one worked out here by hand, and the
   program lowered for an engine that holds ids answers the same. A term
-  no place gives a union is refused (`H107`).
+  no place gives a union is refused (`H1111`).
   """
 
   use ExUnit.Case, async: true
@@ -304,7 +304,7 @@ defmodule Herbrand.ValuesSharedNamesTest do
                      Property.show(program, :values)
 
           # Two terms compared with each other say no union between them.
-          ["H107"] ->
+          ["H1111"] ->
             :ok
         end
       end
@@ -318,7 +318,7 @@ defmodule Herbrand.ValuesSharedNamesTest do
       codes =
         Enum.map(programs, fn twin -> twin |> errors() |> Enum.map(& &1.code) |> Enum.uniq() end)
 
-      assert Enum.all?(codes, &(&1 in [[], ["H107"]]))
+      assert Enum.all?(codes, &(&1 in [[], ["H1111"]]))
       assert Enum.count(codes, &(&1 == [])) * 2 > length(codes)
     end
   end
@@ -388,7 +388,7 @@ defmodule Herbrand.ValuesSharedNamesTest do
       program =
         with_rule([%IR.Compare{op: :ne, left: term("nowhere", []), right: term("nowhere", [])}])
 
-      assert [%Diagnostic{code: "H107", message: message, help: help}] = errors(program)
+      assert [%Diagnostic{code: "H1111", message: message, help: help}] = errors(program)
       assert message =~ "`:nowhere`"
       assert message =~ "`where`" and message =~ "`place`"
       assert help =~ "as("
@@ -401,7 +401,7 @@ defmodule Herbrand.ValuesSharedNamesTest do
           %IR.Compare{op: :ne, left: var("v"), right: term("at", [%IR.Str{value: "b"}])}
         ])
 
-      assert Enum.map(errors(program), & &1.code) |> Enum.uniq() == ["H107"]
+      assert Enum.map(errors(program), & &1.code) |> Enum.uniq() == ["H1111"]
     end
 
     test "is no fault where one union alone declares the name" do
@@ -417,14 +417,14 @@ defmodule Herbrand.ValuesSharedNamesTest do
 
       unchecked = Herbrand.Elaborated.unchecked(program)
 
-      assert_raise Herbrand.Pass.Error, ~r/H107/, fn ->
+      assert_raise Herbrand.Pass.Error, ~r/H1111/, fn ->
         Herbrand.Pass.lower(unchecked, :flowlog)
       end
 
       # It is the program's fault and is answered as one, where an option
       # that is no option is the caller's and raises.
       assert {:error, {:unlowered, message}} = Herbrand.FlowLog.prepare(unchecked)
-      assert message =~ "H107"
+      assert message =~ "H1111"
 
       assert_raise ArgumentError, ~r/`given:`/, fn ->
         Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(with_rule([])),
@@ -439,7 +439,7 @@ defmodule Herbrand.ValuesSharedNamesTest do
       program =
         with_rule([%IR.Atom{relation: "site", args: [var("t"), term("nowhere", [])]}])
 
-      assert [%Diagnostic{code: "H102", message: message}] = errors(program)
+      assert [%Diagnostic{code: "H1109", message: message}] = errors(program)
       assert message =~ "`symbol`"
     end
 
@@ -447,7 +447,7 @@ defmodule Herbrand.ValuesSharedNamesTest do
       program =
         with_rule([%IR.Atom{relation: "seen", args: [var("t"), term("home", [])]}])
 
-      assert [%Diagnostic{code: "H102", message: message}] = errors(program)
+      assert [%Diagnostic{code: "H1109", message: message}] = errors(program)
       assert message =~ "`place`" and message =~ "`where`"
     end
   end
@@ -467,7 +467,7 @@ defmodule Herbrand.ValuesSharedNamesTest do
         ]
       }
 
-      assert [%Diagnostic{code: "H100", message: message} | _] = errors(program)
+      assert [%Diagnostic{code: "H1103", message: message} | _] = errors(program)
       assert message =~ "`dot` is declared twice"
     end
   end

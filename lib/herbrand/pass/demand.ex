@@ -46,13 +46,13 @@ defmodule Herbrand.Pass.Demand do
   # a relation only the scope around its instance declares is not
   # rewritten, since another instance may name another relation, and
   # neither is a rule of several heads whose atoms differ: the checker
-  # refuses both (`H173`), and `lower/1`, which is given a program the
+  # refuses both (`H1007`), and `lower/1`, which is given a program the
   # checker accepts, writes a rule of several heads once for each.
   #
   # A declaration that does not hold together (no such demand relation
   # in the scope, a key column the relation does not have, the wrong
   # number of them) guards nothing here, and is the checker's to report
-  # (`H170`, `H171`).
+  # (`H1001`, `H1002`).
 
   @behaviour Herbrand.Pass
 

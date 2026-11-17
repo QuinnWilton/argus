@@ -9,7 +9,7 @@ defmodule Herbrand.Test.CheckCases do
 
   @typedoc """
   What the case shows, its error codes, its warning codes other than
-  `H051`, and the statements it adds, as FlowLog text.
+  `H0311`, and the statements it adds, as FlowLog text.
   """
   @type kase :: {String.t(), [String.t()], [String.t()], String.t()}
 
@@ -34,12 +34,12 @@ defmodule Herbrand.Test.CheckCases do
   """
 
   # What the case shows, its error codes, its warning codes other than
-  # H051, and the statements it adds.
+  # H0311, and the statements it adds.
   @cases [
     {"base", ~w[], ~w[],
      ~S"""
      """},
-    {"type after use in type", ~w[H011], ~w[],
+    {"type after use in type", ~w[H0303], ~w[],
      ~S"""
      .type A = (x: B)
      .type B = (y: symbol)
@@ -58,16 +58,16 @@ defmodule Herbrand.Test.CheckCases do
      .output ot
      ot(a) :- t(p), p = (a, _).
      """},
-    {"recursive type", ~w[H011], ~w[],
+    {"recursive type", ~w[H0304], ~w[],
      ~S"""
      .type A = (x: A)
      """},
-    {"dup type", ~w[H011], ~w[],
+    {"dup type", ~w[H0302], ~w[],
      ~S"""
      .type A = (x: symbol)
      .type A = (x: symbol)
      """},
-    {"nominal tuples join", ~w[H012], ~w[],
+    {"nominal tuples join", ~w[H0401], ~w[],
      ~S"""
      .type P = (a: symbol, b: symbol)
      .type Q = (a: symbol, b: symbol)
@@ -77,7 +77,7 @@ defmodule Herbrand.Test.CheckCases do
      tq((a, b)) :- s(a, b).
      outs(a) :- tp(p), tq(p), p = (a, _).
      """},
-    {"nominal tuples head", ~w[H019], ~w[],
+    {"nominal tuples head", ~w[H0414], ~w[],
      ~S"""
      .type P = (a: symbol, b: symbol)
      .type Q = (a: symbol, b: symbol)
@@ -87,7 +87,7 @@ defmodule Herbrand.Test.CheckCases do
      tq(p) :- tp(p).
      outs(a) :- tq(p), p = (a, _).
      """},
-    {"nominal tuples compare", ~w[H015], ~w[],
+    {"nominal tuples compare", ~w[H0404], ~w[],
      ~S"""
      .type P = (a: symbol, b: symbol)
      .type Q = (a: symbol, b: symbol)
@@ -105,11 +105,11 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, n) :- e(x, _), n = count : e(x, _).
      """},
-    {"count int64 then compare number", ~w[H015], ~w[],
+    {"count int64 then compare number", ~w[H0404], ~w[],
      ~S"""
      outw(a, n) :- s(a, _), e(m, _), n = count : s(a, _), n > m.
      """},
-    {"count compare int64 then number head", ~w[H015], ~w[],
+    {"count compare int64 then number head", ~w[H0404], ~w[],
      ~S"""
      out(x, n) :- e(x, _), w(_, m), n = count : e(x, _), n > m.
      """},
@@ -117,7 +117,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      outs(a) :- s(a, _), count : s(a, _) = 1.
      """},
-    {"count in recursion", ~w[H041], ~w[],
+    {"count in recursion", ~w[H0702], ~w[],
      ~S"""
      .decl r(x: number, n: number)
      r(x, n) :- e(x, _), n = count : r(x, _).
@@ -130,13 +130,13 @@ defmodule Herbrand.Test.CheckCases do
      d(y, n + 1) :- d(x, n), e(x, y).
      out(x, n) :- d(x, n).
      """},
-    {"names: an output named with a Rust keyword", ~w[H061], ~w[],
+    {"names: an output named with a Rust keyword", ~w[H1302], ~w[],
      ~S"""
      .decl loop(x: number)
      .output loop
      loop(x) :- e(x, _).
      """},
-    {"names: an output named with a Rust keyword in capitals", ~w[H061], ~w[],
+    {"names: an output named with a Rust keyword in capitals", ~w[H1302], ~w[],
      ~S"""
      .decl Yield(x: number)
      .output Yield
@@ -169,7 +169,7 @@ defmodule Herbrand.Test.CheckCases do
      use.loop(x) :- e(x, _).
      .output use.loop
      """},
-    {"names: an input whose type would be Self", ~w[H061], ~w[],
+    {"names: an input whose type would be Self", ~w[H1302], ~w[],
      ~S"""
      .decl self_(x: number) mutable
      .input self_
@@ -180,7 +180,7 @@ defmodule Herbrand.Test.CheckCases do
      .decl self_(x: number) mutable
      .input self_
      """},
-    {"names: facts of a relation whose type would be Self", ~w[H061], ~w[],
+    {"names: facts of a relation whose type would be Self", ~w[H1302], ~w[],
      ~S"""
      .decl self(x: number)
      self(1).
@@ -198,7 +198,7 @@ defmodule Herbrand.Test.CheckCases do
      .input type
      out(x, x) :- type(x).
      """},
-    {"names: two inputs of one Rust type", ~w[H061], ~w[],
+    {"names: two inputs of one Rust type", ~w[H1303], ~w[],
      ~S"""
      .decl a_b(x: number) mutable
      .input a_b
@@ -214,7 +214,7 @@ defmodule Herbrand.Test.CheckCases do
      .input a__b
      out(x, x) :- a_b(x).
      """},
-    {"names: an input and an output of one Rust type", ~w[H061], ~w[],
+    {"names: an input and an output of one Rust type", ~w[H1303], ~w[],
      ~S"""
      .decl a_b(x: number) mutable
      .input a_b
@@ -222,7 +222,7 @@ defmodule Herbrand.Test.CheckCases do
      .output a__b
      a__b(x) :- a_b(x).
      """},
-    {"names: two outputs of one Rust type, by a digit", ~w[H061], ~w[],
+    {"names: two outputs of one Rust type, by a digit", ~w[H1303], ~w[],
      ~S"""
      .decl x1(x: number)
      .output x1
@@ -231,7 +231,7 @@ defmodule Herbrand.Test.CheckCases do
      .output x_1
      x_1(x) :- e(x, _).
      """},
-    {"names: facts of two relations of one Rust type", ~w[H061], ~w[],
+    {"names: facts of two relations of one Rust type", ~w[H1303], ~w[],
      ~S"""
      .decl a_b(x: number)
      a_b(1).
@@ -239,7 +239,7 @@ defmodule Herbrand.Test.CheckCases do
      a__b(2).
      out(x, x) :- a_b(x), a__b(x).
      """},
-    {"names: a rule that folds to a fact counts as one", ~w[H061], ~w[],
+    {"names: a rule that folds to a fact counts as one", ~w[H1303], ~w[],
      ~S"""
      .decl a_b(x: number)
      a_b(1) :- 1 = 1.
@@ -368,56 +368,56 @@ defmodule Herbrand.Test.CheckCases do
      dead(x, 0) :- e(x, _).
      dead(n, 0) :- dead(_, n).
      """},
-    {"lattice read: one exact value", ~w[H042], ~w[],
+    {"lattice read: one exact value", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, 1) :- d(x, 0), e(x, y).
      """},
-    {"lattice read: joined to another atom", ~w[H042], ~w[],
+    {"lattice read: joined to another atom", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n) :- d(_, n), e(n, y).
      """},
-    {"lattice read: twice in its own atom", ~w[H042], ~w[],
+    {"lattice read: twice in its own atom", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n) :- d(n, n), e(n, y).
      """},
-    {"lattice read: two reads of one value", ~w[H042], ~w[],
+    {"lattice read: two reads of one value", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n) :- d(x, n), d(y, n), e(x, y).
      """},
-    {"lattice read: in a negated atom", ~w[H042], ~w[],
+    {"lattice read: in a negated atom", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n) :- d(x, n), e(x, y), !e(n, n).
      """},
-    {"lattice read: in a count", ~w[H042], ~w[],
+    {"lattice read: in a count", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n) :- d(x, n), e(x, y), count : e(n, _) = 1.
      """},
-    {"lattice read: into a key column", ~w[H042], ~w[],
+    {"lattice read: into a key column", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(n, 0) :- d(_, n).
      """},
-    {"lattice read: into a plain relation of the recursion", ~w[H042], ~w[],
+    {"lattice read: into a plain relation of the recursion", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
@@ -426,7 +426,7 @@ defmodule Herbrand.Test.CheckCases do
      seen(x, n) :- d(x, n).
      d(x, n) :- seen(x, n).
      """},
-    {"lattice read: a min into a max", ~w[H042], ~w[],
+    {"lattice read: a min into a max", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
@@ -435,98 +435,98 @@ defmodule Herbrand.Test.CheckCases do
      h(x, n) :- d(x, n).
      d(x, 0) :- h(x, _).
      """},
-    {"lattice read: a min negated into a min", ~w[H042], ~w[],
+    {"lattice read: a min negated into a min", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, 0 - n) :- d(x, n), e(x, y).
      """},
-    {"lattice read: a min times a negative", ~w[H042], ~w[],
+    {"lattice read: a min times a negative", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n * -2) :- d(x, n), e(x, y).
      """},
-    {"lattice read: a min squared", ~w[H042], ~w[],
+    {"lattice read: a min squared", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n * n) :- d(x, n), e(x, y).
      """},
-    {"lattice read: a min divided", ~w[H042], ~w[],
+    {"lattice read: a min divided", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n / 2) :- d(x, n), e(x, y).
      """},
-    {"lattice read: a min tested from below", ~w[H042], ~w[],
+    {"lattice read: a min tested from below", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n + 1) :- d(x, n), e(x, y), n > 5.
      """},
-    {"lattice read: a max tested from above", ~w[H042], ~w[],
+    {"lattice read: a max tested from above", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: max<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n + 1) :- d(x, n), e(x, y), n < 5.
      """},
-    {"lattice read: tested for equality", ~w[H042], ~w[],
+    {"lattice read: tested for equality", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n + 1) :- d(x, n), e(x, y), n = 5.
      """},
-    {"lattice read: tested for inequality", ~w[H042], ~w[],
+    {"lattice read: tested for inequality", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n + 1) :- d(x, n), e(x, y), n != y.
      """},
-    {"lattice read: two mins compared", ~w[H042], ~w[],
+    {"lattice read: two mins compared", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n) :- d(x, n), d(y, m), e(x, y), n < m.
      """},
-    {"lattice read: a min bound by an equality and joined", ~w[H042], ~w[],
+    {"lattice read: a min bound by an equality and joined", ~w[H0703], ~w[],
      ~S"""
      .decl d(x: number, n: min<number>)
      d(x, 0) :- e(x, _).
      out(x, n) :- d(x, n).
      d(y, n) :- d(_, n), m = n, e(m, y).
      """},
-    {"lattice read: a least string matched", ~w[H042], ~w[],
+    {"lattice read: a least string matched", ~w[H0703], ~w[],
      ~S"""
      .decl c(a: symbol, b: min<symbol>)
      c(a, b) :- s(a, b).
      c(b, t) :- c(a, t), s(a, b), match("a.*", t).
      outs(t) :- c(_, t).
      """},
-    {"lattice read: a least string held", ~w[H042], ~w[],
+    {"lattice read: a least string held", ~w[H0703], ~w[],
      ~S"""
      .decl c(a: symbol, b: min<symbol>)
      c(a, b) :- s(a, b).
      c(b, t) :- c(a, t), s(a, b), !contains(a, t).
      outs(t) :- c(_, t).
      """},
-    {"lattice read: a least string extended", ~w[H042], ~w[],
+    {"lattice read: a least string extended", ~w[H0703], ~w[],
      ~S"""
      .decl c(a: symbol, b: min<symbol>)
      c(a, b) :- s(a, b).
      c(b, cat(t, "x")) :- c(a, t), s(a, b).
      outs(t) :- c(_, t).
      """},
-    {"int too wide for number", ~w[H014], ~w[],
+    {"int too wide for number", ~w[H0403], ~w[],
      ~S"""
      out(x, 3000000000) :- e(x, _).
      """},
@@ -534,11 +534,11 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      outw(a, 3000000000) :- s(a, _).
      """},
-    {"int too wide atom", ~w[H014], ~w[],
+    {"int too wide atom", ~w[H0403], ~w[],
      ~S"""
      out(x, y) :- e(x, y), e(3000000000, y).
      """},
-    {"int too wide compare", ~w[H014], ~w[],
+    {"int too wide compare", ~w[H0403], ~w[],
      ~S"""
      out(x, y) :- e(x, y), x < 3000000000.
      """},
@@ -546,7 +546,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      outw(a, n) :- w(a, n), n < 3000000000.
      """},
-    {"int too wide fact", ~w[H014], ~w[],
+    {"int too wide fact", ~w[H0403], ~w[],
      ~S"""
      .decl f(x: number)
      f(3000000000).
@@ -556,15 +556,15 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, -5) :- e(x, _).
      """},
-    {"string for number head", ~w[H013], ~w[],
+    {"string for number head", ~w[H0402], ~w[],
      ~S"""
      out(x, "a") :- e(x, _).
      """},
-    {"number vs int64 var", ~w[H019], ~w[],
+    {"number vs int64 var", ~w[H0414], ~w[],
      ~S"""
      outw(a, n) :- s(a, _), e(n, _).
      """},
-    {"number + int64", ~w[H016], ~w[],
+    {"number + int64", ~w[H0407], ~w[],
      ~S"""
      outw(a, n + m) :- w(a, n), e(m, _).
      """},
@@ -576,7 +576,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, t) :- e(x, y), t = y + 1.
      """},
-    {"assign in neg atom computed", ~w[H035], ~w[],
+    {"assign in neg atom computed", ~w[H0610], ~w[],
      ~S"""
      out(x, y) :- e(x, y), t = y + 1, !e(t, x).
      """},
@@ -588,11 +588,11 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, y) :- e(x, y), t = 3, !e(t, x).
      """},
-    {"unbound head", ~w[H030], ~w[H050],
+    {"unbound head", ~w[H0601], ~w[H0613],
      ~S"""
      out(x, z) :- e(x, _).
      """},
-    {"unbound head dead rule", ~w[], ~w[H030 H050],
+    {"unbound head dead rule", ~w[], ~w[H0601 H0613],
      ~S"""
      .decl dead(x: number, y: number)
      dead(x, z) :- e(x, _).
@@ -602,20 +602,20 @@ defmodule Herbrand.Test.CheckCases do
      .decl dead(x: number)
      dead(x) :- e(x, _), !dead(x).
      """},
-    {"type error dead rule", ~w[H019], ~w[],
+    {"type error dead rule", ~w[H0414], ~w[],
      ~S"""
      .decl dead(x: number)
      dead(a) :- s(a, _).
      """},
-    {"unbound in neg", ~w[H031], ~w[H050],
+    {"unbound in neg", ~w[H0602], ~w[H0613],
      ~S"""
      out(x, y) :- e(x, y), !e(z, x).
      """},
-    {"unbound in compare", ~w[H031], ~w[H050],
+    {"unbound in compare", ~w[H0602], ~w[H0613],
      ~S"""
      out(x, y) :- e(x, y), z > 1.
      """},
-    {"no positive atom", ~w[H032], ~w[],
+    {"no positive atom", ~w[H0603], ~w[],
      ~S"""
      out(1, 2) :- !e(1, 2).
      """},
@@ -623,7 +623,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, y) :- x = 1, y = 2.
      """},
-    {"only assignment string fn", ~w[H032], ~w[],
+    {"only assignment string fn", ~w[H0603], ~w[],
      ~S"""
      outs(a) :- a = cat("a", "b").
      """},
@@ -631,7 +631,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, y) :- x = 1 + 2, y = 2.
      """},
-    {"const false kills unbound", ~w[], ~w[H050],
+    {"const false kills unbound", ~w[], ~w[H0613],
      ~S"""
      out(x, z) :- e(x, _), 1 = 2.
      """},
@@ -639,7 +639,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, y) :- e(x, y), 1 = 1.
      """},
-    {"const string ne", ~w[], ~w[H050],
+    {"const string ne", ~w[], ~w[H0613],
      ~S"""
      out(x, z) :- e(x, _), "a" = "b".
      """},
@@ -647,11 +647,11 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      outs(a) :- s(a, b), a < b.
      """},
-    {"symbol arithmetic", ~w[H016], ~w[],
+    {"symbol arithmetic", ~w[H0408], ~w[],
      ~S"""
      outs(a + b) :- s(a, b).
      """},
-    {"cat number", ~w[H017], ~w[],
+    {"cat number", ~w[H0411], ~w[],
      ~S"""
      outs(cat(a, n)) :- s(a, _), e(n, _).
      """},
@@ -659,7 +659,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      outs(cat(a, to_string(n))) :- s(a, _), e(n, _).
      """},
-    {"to_string of string", ~w[H017], ~w[],
+    {"to_string of string", ~w[H0411], ~w[],
      ~S"""
      outs(to_string(a)) :- s(a, _).
      """},
@@ -667,7 +667,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, strlen(a)) :- e(x, _), s(a, _).
      """},
-    {"strlen into int64", ~w[H019], ~w[],
+    {"strlen into int64", ~w[H0414], ~w[],
      ~S"""
      outw(a, strlen(a)) :- s(a, _).
      """},
@@ -675,7 +675,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      outs(a) :- s(a, _), match("x.*", a).
      """},
-    {"match number", ~w[H015], ~w[],
+    {"match number", ~w[H0406], ~w[],
      ~S"""
      out(x, y) :- e(x, y), match("x.*", x).
      """},
@@ -683,15 +683,15 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      outs(a) :- s(a, b), !contains(a, b).
      """},
-    {"unknown function", ~w[H017], ~w[],
+    {"unknown function", ~w[H0412], ~w[],
      ~S"""
      outs(foo(a)) :- s(a, _).
      """},
-    {"cat arity", ~w[H017], ~w[],
+    {"cat arity", ~w[H0410], ~w[],
      ~S"""
      outs(cat(a)) :- s(a, _).
      """},
-    {"tuple fact", ~w[H024], ~w[],
+    {"tuple fact", ~w[H0308], ~w[],
      ~S"""
      .type P = (a: symbol, b: number)
      .decl t(p: P)
@@ -700,25 +700,25 @@ defmodule Herbrand.Test.CheckCases do
      .decl output_t(a: symbol)
      .output output_t
      """},
-    {"tuple destructure too wide", ~w[H018], ~w[],
+    {"tuple destructure too wide", ~w[H0413], ~w[],
      ~S"""
      .type P = (a: symbol, b: number)
      .decl t(p: P)
      t((a, 1)) :- s(a, _).
      outs(a) :- t(p), p = (a, _, _).
      """},
-    {"destructure non tuple", ~w[H018], ~w[],
+    {"destructure non tuple", ~w[H0413], ~w[],
      ~S"""
      outs(a) :- s(a, b), b = (a, _).
      """},
-    {"tuple head wrong width", ~w[H018], ~w[],
+    {"tuple head wrong width", ~w[H0413], ~w[],
      ~S"""
      .type P = (a: symbol, b: number)
      .decl t(p: P)
      t((a, 1, 2)) :- s(a, _).
      outs(a) :- t(p), p = (a, _).
      """},
-    {"tuple head wrong field", ~w[H018], ~w[],
+    {"tuple head wrong field", ~w[H0413], ~w[],
      ~S"""
      .type P = (a: symbol, b: number)
      .decl t(p: P)
@@ -732,14 +732,14 @@ defmodule Herbrand.Test.CheckCases do
      t((a, 1)) :- s(a, _).
      outs(a) :- t(p), t(q), p != q, p = (a, _).
      """},
-    {"tuple order", ~w[H015], ~w[],
+    {"tuple order", ~w[H0405], ~w[],
      ~S"""
      .type P = (a: symbol, b: number)
      .decl t(p: P)
      t((a, 1)) :- s(a, _).
      outs(a) :- t(p), t(q), p < q, p = (a, _).
      """},
-    {"tuple wildcard ne", ~w[H033], ~w[],
+    {"tuple wildcard ne", ~w[H0604], ~w[],
      ~S"""
      .type P = (a: symbol, b: number)
      .decl t(p: P)
@@ -753,7 +753,7 @@ defmodule Herbrand.Test.CheckCases do
      t(p) :- s(a, _), p = (a, 1).
      outs(a) :- t(p), p = (a, _).
      """},
-    {"tuple build int too wide", ~w[H014], ~w[],
+    {"tuple build int too wide", ~w[H0403], ~w[],
      ~S"""
      .type P = (a: symbol, b: number)
      .decl t(p: P)
@@ -764,13 +764,13 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, y) :- e(x, y), (a, b) = (x, y), a < b.
      """},
-    {"input static", ~w[H021], ~w[],
+    {"input static", ~w[H1202], ~w[],
      ~S"""
      .decl i2(x: number) static
      .input i2
      out(x, x) :- i2(x).
      """},
-    {"input no mode", ~w[H021], ~w[],
+    {"input no mode", ~w[H1202], ~w[],
      ~S"""
      .decl i2(x: number)
      .input i2
@@ -781,7 +781,7 @@ defmodule Herbrand.Test.CheckCases do
      .decl i2(x: number)
      .input i2
      """},
-    {"mutable derived", ~w[H021], ~w[],
+    {"mutable derived", ~w[H1201], ~w[],
      ~S"""
      .decl m2(x: number) mutable
      m2(x) :- e(x, _).
@@ -803,23 +803,23 @@ defmodule Herbrand.Test.CheckCases do
      m2(1).
      out(x, x) :- m2(x).
      """},
-    {"dup decl", ~w[H010], ~w[],
+    {"dup decl", ~w[H0301], ~w[],
      ~S"""
      .decl e(x: number)
      """},
-    {"dup decl case", ~w[H010], ~w[],
+    {"dup decl case", ~w[H0301], ~w[],
      ~S"""
      .decl E(x: number)
      """},
-    {"dup output", ~w[H022], ~w[],
+    {"dup output", ~w[H0305], ~w[],
      ~S"""
      .output out
      """},
-    {"dup input", ~w[H022], ~w[],
+    {"dup input", ~w[H0305], ~w[],
      ~S"""
      .input e
      """},
-    {"two lattice", ~w[H020], ~w[],
+    {"two lattice", ~w[H0306], ~w[],
      ~S"""
      .decl l2(a: min<number>, b: max<number>)
      """},
@@ -827,20 +827,20 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      .decl l2(a: symbol, b: min<symbol>)
      """},
-    {"lattice tuple", ~w[H020], ~w[],
+    {"lattice tuple", ~w[H0307], ~w[],
      ~S"""
      .type P = (a: symbol, b: number)
      .decl l2(a: symbol, b: min<P>)
      """},
-    {"output unknown", ~w[H001], ~w[],
+    {"output unknown", ~w[H0101], ~w[],
      ~S"""
      .output nowhere
      """},
-    {"limit unknown", ~w[H001], ~w[],
+    {"limit unknown", ~w[H0101], ~w[],
      ~S"""
      .limitsize nowhere(n=5)
      """},
-    {"output tuple col", ~w[H023], ~w[],
+    {"output tuple col", ~w[H1208], ~w[],
      ~S"""
      .type P = (a: symbol, b: number)
      .decl t(p: P)
@@ -852,43 +852,43 @@ defmodule Herbrand.Test.CheckCases do
      .decl u(x: number)
      .output u
      """},
-    {"same output file", ~w[H023], ~w[],
+    {"same output file", ~w[H1206], ~w[],
      ~S"""
      .decl o2(a: symbol)
      .output o2(filename="outs.csv")
      o2(a) :- s(a, _).
      """},
-    {"input tuple", ~w[H021], ~w[],
+    {"input tuple", ~w[H1203], ~w[],
      ~S"""
      .type P = (a: symbol, b: number)
      .decl t(p: P) mutable
      .input t
      """},
-    {"rule derives input", ~w[], ~w[H052],
+    {"rule derives input", ~w[], ~w[H0310],
      ~S"""
      e(x, y) :- out(y, x).
      """},
-    {"arity fact", ~w[H003], ~w[],
+    {"arity fact", ~w[H0103], ~w[],
      ~S"""
      .decl f(x: number)
      f(1, 2).
      """},
-    {"fact string for number", ~w[H013], ~w[],
+    {"fact string for number", ~w[H0402], ~w[],
      ~S"""
      .decl f(x: number)
      f("a").
      """},
-    {"bool col output", ~w[H023], ~w[],
+    {"bool col output", ~w[H1208], ~w[],
      ~S"""
      .decl ob(a: symbol, b: bool)
      .output ob
      ob(a, True) :- s(a, _).
      """},
-    {"neg var type mismatch", ~w[H012], ~w[],
+    {"neg var type mismatch", ~w[H0401], ~w[],
      ~S"""
      out(x, y) :- e(x, y), !s(x, _).
      """},
-    {"neg const type mismatch", ~w[H013], ~w[],
+    {"neg const type mismatch", ~w[H0402], ~w[],
      ~S"""
      out(x, y) :- e(x, y), !s(1, _).
      """},
@@ -896,7 +896,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      outw(a, n) :- w(_, _), a = "k", n = count : s(a2, a2).
      """},
-    {"count unbound shared", ~w[H034], ~w[],
+    {"count unbound shared", ~w[H0607], ~w[],
      ~S"""
      out(x, n) :- n = count : e(x, _).
      """},
@@ -907,7 +907,7 @@ defmodule Herbrand.Test.CheckCases do
      r(x) :- r(x), !e(x, x).
      out(x, x) :- r(x).
      """},
-    {"two rule neg cycle", ~w[H040], ~w[],
+    {"two rule neg cycle", ~w[H0701], ~w[],
      ~S"""
      .decl a1(x: number)
      .decl b1(x: number)
@@ -924,7 +924,7 @@ defmodule Herbrand.Test.CheckCases do
      .init c = C
      out(x, x) :- c.r(x).
      """},
-    {"comp type error", ~w[H019], ~w[],
+    {"comp type error", ~w[H0414], ~w[],
      ~S"""
      .comp C {
      .decl r(x: number)
@@ -940,11 +940,11 @@ defmodule Herbrand.Test.CheckCases do
      r(a) :- s(a, _).
      }
      """},
-    {"comp unknown", ~w[H007], ~w[],
+    {"comp unknown", ~w[H0201], ~w[],
      ~S"""
      .init c = Nope
      """},
-    {"disjunction unbound alt", ~w[H030], ~w[],
+    {"disjunction unbound alt", ~w[H0601], ~w[],
      ~S"""
      out(x, y) :- e(x, _), (e(y, _) ; s(_, _)).
      """},
@@ -952,7 +952,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, y) :- e(x, _), (e(y, _) ; e(_, y)).
      """},
-    {"ne literal kinds", ~w[H015], ~w[],
+    {"ne literal kinds", ~w[H0404], ~w[],
      ~S"""
      out(x, y) :- e(x, y), x != "a".
      """},
@@ -960,7 +960,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      outw(a, n) :- w(a, n), n = 5.
      """},
-    {"int64 vs number compare", ~w[H015], ~w[],
+    {"int64 vs number compare", ~w[H0404], ~w[],
      ~S"""
      outw(a, n) :- w(a, n), e(m, _), n = m.
      """},
@@ -968,11 +968,11 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      outs(to_string(n)) :- w(_, n).
      """},
-    {"head arithmetic lit too wide", ~w[H014], ~w[],
+    {"head arithmetic lit too wide", ~w[H0403], ~w[],
      ~S"""
      out(x, y + 3000000000) :- e(x, y).
      """},
-    {"var = itself", ~w[H031], ~w[],
+    {"var = itself", ~w[H0602], ~w[],
      ~S"""
      out(x, y) :- e(x, y), z = z.
      """},
@@ -980,7 +980,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, b) :- e(x, y), a = y + 1, b = a + 2.
      """},
-    {"assign string to number head", ~w[H013], ~w[],
+    {"assign string to number head", ~w[H0402], ~w[],
      ~S"""
      out(x, t) :- e(x, _), t = "a".
      """},
@@ -990,7 +990,7 @@ defmodule Herbrand.Test.CheckCases do
      unit().
      out(1, 2) :- unit().
      """},
-    {"zero col output", ~w[H023], ~w[],
+    {"zero col output", ~w[H1207], ~w[],
      ~S"""
      .decl unit()
      unit().
@@ -1020,7 +1020,7 @@ defmodule Herbrand.Test.CheckCases do
      .input ins
      outs(f) :- func(f).
      """},
-    {"parent into a subtype's column", ~w[H028], ~w[],
+    {"parent into a subtype's column", ~w[H0503], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1033,7 +1033,7 @@ defmodule Herbrand.Test.CheckCases do
      ofn(a) :- s(a, _).
      outs(f) :- ofn(f).
      """},
-    {"parent into a subtype's column in a dead rule", ~w[H028], ~w[],
+    {"parent into a subtype's column in a dead rule", ~w[H0503], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1058,7 +1058,7 @@ defmodule Herbrand.Test.CheckCases do
      ofn(as(a, func_id)) :- s(a, _).
      outs(f) :- ofn(f).
      """},
-    {"sibling subtypes join", ~w[H026], ~w[],
+    {"sibling subtypes join", ~w[H0501], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1069,7 +1069,7 @@ defmodule Herbrand.Test.CheckCases do
      .input ins
      outs(x) :- func(x), ins(x, _, _).
      """},
-    {"sibling subtypes join in a negated atom", ~w[H026], ~w[],
+    {"sibling subtypes join in a negated atom", ~w[H0501], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1080,7 +1080,7 @@ defmodule Herbrand.Test.CheckCases do
      .input ins
      outs(x) :- func(x), !ins(x, _, _).
      """},
-    {"sibling subtypes set equal", ~w[H027], ~w[],
+    {"sibling subtypes set equal", ~w[H0502], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1091,7 +1091,7 @@ defmodule Herbrand.Test.CheckCases do
      .input ins
      outs(x) :- func(x), y = x, ins(y, _, _).
      """},
-    {"sibling subtypes in one head", ~w[H028], ~w[],
+    {"sibling subtypes in one head", ~w[H0503], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1117,7 +1117,7 @@ defmodule Herbrand.Test.CheckCases do
      oi(as(f, instr_id)) :- func(f).
      outs(i) :- oi(i).
      """},
-    {"sibling subtypes compared", ~w[H027], ~w[],
+    {"sibling subtypes compared", ~w[H0502], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1128,7 +1128,7 @@ defmodule Herbrand.Test.CheckCases do
      .input ins
      outs(f) :- func(f), ins(i, _, _), f = i.
      """},
-    {"sibling subtypes ordered", ~w[H027], ~w[],
+    {"sibling subtypes ordered", ~w[H0502], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1161,7 +1161,7 @@ defmodule Herbrand.Test.CheckCases do
      .input ins
      outs(f) :- func(f), ins(i, _, _), f = as(i, func_id).
      """},
-    {"cast to a sibling compared with the first", ~w[H027], ~w[],
+    {"cast to a sibling compared with the first", ~w[H0502], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1233,7 +1233,7 @@ defmodule Herbrand.Test.CheckCases do
      .input ins
      outs(i) :- ins(i, _, 3).
      """},
-    {"string constant against a number subtype", ~w[H013], ~w[],
+    {"string constant against a number subtype", ~w[H0402], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1268,7 +1268,7 @@ defmodule Herbrand.Test.CheckCases do
      ol(l + 1) :- ins(_, _, l).
      out(l, l) :- ol(l).
      """},
-    {"number into a number subtype's column", ~w[H028], ~w[],
+    {"number into a number subtype's column", ~w[H0503], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1281,7 +1281,7 @@ defmodule Herbrand.Test.CheckCases do
      ol(x) :- e(x, _).
      out(l, l) :- ol(l).
      """},
-    {"cast across representations", ~w[H029], ~w[],
+    {"cast across representations", ~w[H0504], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1292,7 +1292,7 @@ defmodule Herbrand.Test.CheckCases do
      .input ins
      outs(f) :- func(f), ins(_, _, l), f = as(l, func_id).
      """},
-    {"cast of a constant across representations", ~w[H029], ~w[],
+    {"cast of a constant across representations", ~w[H0504], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1303,7 +1303,7 @@ defmodule Herbrand.Test.CheckCases do
      .input ins
      outs(f) :- func(f), f = as(1, func_id).
      """},
-    {"cast to an undeclared type", ~w[H011], ~w[],
+    {"cast to an undeclared type", ~w[H0303], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1314,7 +1314,7 @@ defmodule Herbrand.Test.CheckCases do
      .input ins
      outs(f) :- func(f), f = as(f, nowhere).
      """},
-    {"the least of a subtype keeps it", ~w[H028], ~w[],
+    {"the least of a subtype keeps it", ~w[H0503], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol
@@ -1370,7 +1370,7 @@ defmodule Herbrand.Test.CheckCases do
      ofn(f) :- en(f).
      outs(f) :- ofn(f), en(f).
      """},
-    {"subtype of a subtype against its uncle", ~w[H026], ~w[],
+    {"subtype of a subtype against its uncle", ~w[H0501], ~w[],
      ~S"""
      .type func_id <: symbol
      .type instr_id <: symbol

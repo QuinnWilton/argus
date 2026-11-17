@@ -156,7 +156,7 @@ defmodule Herbrand.Nominal do
         not is_map_key(declared, Herbrand.Name.key(relation)) do
       raise ArgumentError,
             "the program reads an input `#{relation}` that it does not declare: the " <>
-              "inference reads programs the checker accepts (`Herbrand.Check`, `H001`)"
+              "inference reads programs the checker accepts (`Herbrand.Check`, `H0101`)"
     end
 
     site = fn id ->
@@ -657,7 +657,7 @@ defmodule Herbrand.Nominal do
   defp fills?(:const, _type, _rule, _of, _ctx), do: true
 
   # A string is a value of a closed type only where the type lists it
-  # (`H150`), and of a subtype of one only where that one does.
+  # (`H0505`), and of a subtype of one only where that one does.
   defp fills?({:const, text}, type, _rule, _of, ctx), do: member?(text, type, ctx)
   defp fills?({:cast, cast}, type, _rule, _of, ctx), do: widens?(cast, type, ctx.parents)
 

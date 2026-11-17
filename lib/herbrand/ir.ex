@@ -254,7 +254,7 @@ defmodule Herbrand.IR do
 
     `members` makes a subtype of `symbol` a closed one: the strings a
     program may write where the type is held (`Herbrand.Check`,
-    `H150`), or `nil` for a type that takes any. It is a matter of the
+    `H0505`), or `nil` for a type that takes any. It is a matter of the
     checker alone: at run time the type is a `symbol`, and FlowLog's
     text has no word for its members.
 
@@ -262,7 +262,7 @@ defmodule Herbrand.IR do
     may read a value as the type with `as` or write a constant of it in
     a head, each by its name, or `nil` for a type any rule may. A
     sealed type's values are an input's, a fact's, or made by a rule of
-    one of those relations (`Herbrand.Check`, `H180`). It is the
+    one of those relations (`Herbrand.Check`, `H0507`). It is the
     checker's alone too.
     """
     @enforce_keys [:name, :kind, :type]

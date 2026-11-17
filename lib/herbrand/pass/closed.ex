@@ -5,7 +5,7 @@ defmodule Herbrand.Pass.Closed do
   #
   # `type restart :: one_of("permanent", "transient")` lists the strings
   # a program may write where the type is held, which is the checker's
-  # to hold (`Herbrand.Check.Types`, `H150`) and nothing an engine
+  # to hold (`Herbrand.Check.Types`, `H0505`) and nothing an engine
   # reads: a row holds the string. FlowLog's text has no word for the
   # members, so a program lowered for it declares the type without
   # them, and is then the program its text spells: read back, checked

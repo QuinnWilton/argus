@@ -3,8 +3,8 @@ defmodule Herbrand.SealedTypesTest do
   Sealed subtypes (`type name :: subtype(symbol), made_by: [spelled]`): a
   value of one is an input's, stated by a fact, or made by a rule of a
   relation the type names. The checker refuses every other way a rule
-  could make one (`H180`: a cast or a constant elsewhere, a computed
-  value; `H028`:
+  could make one (`H0507`: a cast or a constant elsewhere, a computed
+  value; `H0503`:
   a value of the parent type), through a term, a record, an equality and
   an inline relation alike, and the type is a plain subtype to
   everything after the checker.
@@ -97,9 +97,11 @@ defmodule Herbrand.SealedTypesTest do
 
   defp errors(program), do: program |> Check.diagnostics() |> Enum.filter(&Diagnostic.error?/1)
   # The faults of the rules themselves: a program whose one rule is at
-  # fault has no output anything derives, which is said too (`H023`).
+  # fault has no output anything derives, which is said too (`H1204`, `H1205`).
   defp codes(source),
-    do: (source |> program() |> errors() |> Enum.map(& &1.code) |> Enum.uniq()) -- ["H023"]
+    do:
+      (source |> program() |> errors() |> Enum.map(& &1.code) |> Enum.uniq()) --
+        ["H1204", "H1205"]
 
   describe "a value of a sealed type" do
     test "is a column's or its makers', in every place" do
@@ -154,7 +156,7 @@ defmodule Herbrand.SealedTypesTest do
             # A maker's fact gives no other relation's rule the word.
             ~s|fact stated("more")\nrule name("more"), do: known(_)|
           ] do
-        assert codes(source) == ["H180"], source
+        assert codes(source) == ["H0507"], source
       end
     end
 
@@ -174,7 +176,7 @@ defmodule Herbrand.SealedTypesTest do
     test "says where the type's constants are stated" do
       assert [
                %Diagnostic{
-                 code: "H180",
+                 code: "H0507",
                  message: message,
                  label: label,
                  notes: [note],
@@ -192,7 +194,7 @@ defmodule Herbrand.SealedTypesTest do
       assert help =~ "state the constant in a fact and read it from that column"
       assert help =~ "in a rule of `spelled`, `read_name` or `stated`"
 
-      assert [%Diagnostic{code: "H180", notes: [note], help: help} | _] =
+      assert [%Diagnostic{code: "H0507", notes: [note], help: help} | _] =
                errors(program("rule serial(7), do: raw(_)"))
 
       assert note =~ "no relation's rules make one"
@@ -221,7 +223,7 @@ defmodule Herbrand.SealedTypesTest do
 
   describe "a cast to a sealed type" do
     test "is refused outside the relations that make it" do
-      assert [%Diagnostic{code: "H180", message: message, notes: [note], help: help}] =
+      assert [%Diagnostic{code: "H0507", message: message, notes: [note], help: help}] =
                errors(program("rule name(as(text, name)), do: raw(text)"))
 
       assert message == "`as` makes a `name` of a value, and `name` is sealed"
@@ -245,7 +247,7 @@ defmodule Herbrand.SealedTypesTest do
             "rule text(text), do: raw(text) and 0 < count(known(n) and (n = as(text, name)))",
             "rule name(as(text <> \"x\", name)), do: raw(text)"
           ] do
-        assert codes(source) == ["H180"], source
+        assert codes(source) == ["H0507"], source
       end
     end
 
@@ -261,14 +263,14 @@ defmodule Herbrand.SealedTypesTest do
             "rule names(as([text], names)), do: raw(text)",
             "rule names(as([n, text], names)), do: known(n) and raw(text)"
           ] do
-        assert codes(source) == ["H180"], source
+        assert codes(source) == ["H0507"], source
       end
 
       # The leak the cast would open: a name nobody made, read back out.
       assert codes("""
              rule place(as({text, 1}, place)), do: raw(text)
              rule name(n), do: place({n, _})
-             """) == ["H180"]
+             """) == ["H0507"]
     end
 
     test "to a type that holds a sealed type is no cast to it where the values are of it already" do
@@ -282,7 +284,7 @@ defmodule Herbrand.SealedTypesTest do
     end
 
     test "to a subtype of a sealed type is a cast to the sealed type" do
-      assert codes("rule local(as(text, local)), do: raw(text)") == ["H180"]
+      assert codes("rule local(as(text, local)), do: raw(text)") == ["H0507"]
     end
 
     test "is the makers' to write, the relation's own rules and no reader's" do
@@ -302,11 +304,11 @@ defmodule Herbrand.SealedTypesTest do
                numbered(text, _)
                n = as(text, name)
              end
-             """) == ["H180"]
+             """) == ["H0507"]
     end
 
     test "of a type that names no maker is refused everywhere" do
-      assert [%Diagnostic{code: "H180", notes: [note], help: help}] =
+      assert [%Diagnostic{code: "H0507", notes: [note], help: help}] =
                errors(program("rule serial(as(n, serial)), do: numbered(_, n)"))
 
       assert note =~ "no relation's rules make one"
@@ -325,14 +327,14 @@ defmodule Herbrand.SealedTypesTest do
             # Read the other way round, an inline relation of a match builds.
             "rule target(t), do: raw(text) and target_name(t, text)"
           ] do
-        assert codes(source) == ["H028"], source
+        assert codes(source) == ["H0503"], source
       end
     end
   end
 
   describe "a value of the parent type, as it is reported" do
     test "is sent to the type's makers, and never to a cast" do
-      assert [%Diagnostic{code: "H028", notes: notes, help: help} | _] =
+      assert [%Diagnostic{code: "H0503", notes: notes, help: help} | _] =
                errors(program("rule name(text), do: raw(text)"))
 
       assert Enum.any?(notes, &(&1 =~ "made by a rule of `spelled`, `read_name` or `stated`"))
@@ -353,7 +355,7 @@ defmodule Herbrand.SealedTypesTest do
         end
         """)
 
-      assert [%Diagnostic{code: "H028", help: help}] = errors(Link.link!(module))
+      assert [%Diagnostic{code: "H0503", help: help}] = errors(Link.link!(module))
       assert help =~ "or write `as(text, name)` if it is one"
     end
   end
@@ -369,12 +371,12 @@ defmodule Herbrand.SealedTypesTest do
             "rule serial(n + 1), do: numbered(_, n)",
             "rule serial(n), do: raw(_) and (n = count(raw(t)))"
           ] do
-        assert codes(source) == ["H180"], source
+        assert codes(source) == ["H0507"], source
       end
     end
 
     test "says what gives the type its values" do
-      assert [%Diagnostic{code: "H180", message: message, notes: [note]}] =
+      assert [%Diagnostic{code: "H0507", message: message, notes: [note]}] =
                errors(program("rule name(text <> \"x\"), do: raw(text)"))
 
       assert message ==
@@ -433,7 +435,7 @@ defmodule Herbrand.SealedTypesTest do
       # The cast, the constant that is no member, and that constant
       # again as one no relation makes.
       assert module |> Link.link!() |> errors() |> Enum.map(& &1.code) |> Enum.sort() ==
-               ["H150", "H180", "H180"]
+               ["H0505", "H0507", "H0507"]
     end
 
     test "says how it is written when it is not" do
@@ -522,7 +524,7 @@ defmodule Herbrand.SealedTypesTest do
         output r
         """)
 
-      assert refused |> errors() |> Enum.map(& &1.code) |> Enum.uniq() == ["H180"]
+      assert refused |> errors() |> Enum.map(& &1.code) |> Enum.uniq() == ["H0507"]
     end
   end
 
@@ -540,7 +542,7 @@ defmodule Herbrand.SealedTypesTest do
         end
         """)
 
-      assert [%Diagnostic{code: "H180", notes: notes}] = errors(Link.link!(module))
+      assert [%Diagnostic{code: "H0507", notes: notes}] = errors(Link.link!(module))
 
       assert Enum.any?(notes, fn note ->
                note =~ "`made_by:` of `id` names `spelld`" and

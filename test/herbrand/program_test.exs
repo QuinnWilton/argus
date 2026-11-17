@@ -679,7 +679,7 @@ defmodule Herbrand.ProgramTest do
           "numbers.seed(f, n) :- start(f, n, _)."
         )
 
-      assert [%{code: "H019", message: message}] =
+      assert [%{code: "H0414", message: message}] =
                Herbrand.Check.diagnostics(Parser.parse_string!(mistyped).program)
 
       assert message =~ "numbers.seed.target"
@@ -883,7 +883,7 @@ defmodule Herbrand.ProgramTest do
     test "checks clean, or says what is wrong and where" do
       assert Program.check(Reachability) == []
 
-      assert [%Herbrand.Diagnostic{severity: :error, code: "H002"} = diagnostic] =
+      assert [%Herbrand.Diagnostic{severity: :error, code: "H0102"} = diagnostic] =
                Program.check(Unhosted)
 
       assert diagnostic.message == "relation `edge` has no field `too`"
@@ -917,7 +917,7 @@ defmodule Herbrand.ProgramTest do
         """)
 
       # It reads nothing from outside, which an engine kept between solves hosts no program for.
-      assert [%Herbrand.Diagnostic{code: "H023"}] = Program.check(hosted)
+      assert [%Herbrand.Diagnostic{code: "H1204"}] = Program.check(hosted)
       assert Program.check(unhosted) == []
     end
 

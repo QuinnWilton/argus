@@ -1,6 +1,6 @@
 defmodule Herbrand.CheckGrowthTest do
   @moduledoc """
-  The growth lint (`H110`, `Herbrand.Check.Growth`): a fixture that is
+  The growth lint (`H1116`, `Herbrand.Check.Growth`): a fixture that is
   reported and one that is not for each clause of its definition, and
   the warning as a reader sees it.
   """
@@ -41,7 +41,7 @@ defmodule Herbrand.CheckGrowthTest do
     {:ok, linked} = Link.trace(Module.concat([name]))
     diagnostics = Check.diagnostics(linked)
     assert Enum.filter(diagnostics, &Diagnostic.error?/1) == []
-    {for(%Diagnostic{code: "H110"} = found <- diagnostics, do: found), source}
+    {for(%Diagnostic{code: "H1116"} = found <- diagnostics, do: found), source}
   end
 
   defp messages(rules, types \\ @types) do
@@ -270,7 +270,7 @@ defmodule Herbrand.CheckGrowthTest do
     assert found.severity == :warning
     rendered = Diagnostic.format(found, sources: %{"lib/rules/growth.ex" => source})
 
-    assert rendered =~ "warning[H110]"
+    assert rendered =~ "warning[H1116]"
     assert rendered =~ "rule walk(b, {:step, b, how}) do"
     assert rendered =~ "a new `trail` for every `how` the recursion finds"
     assert rendered =~ "a `trail` holds a `trail`, so its values have no end"

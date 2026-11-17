@@ -181,7 +181,7 @@ defmodule Herbrand.InvariantsPropertyTest do
         # settle, or one the lowered program does not answer as.
         case Invariants.refusal(program, table) do
           {:refused, codes} ->
-            assert codes == ["H074"], shown.()
+            assert codes == ["H0805"], shown.()
 
           :accepted ->
             Invariants.runs!(program, inputs, shown)

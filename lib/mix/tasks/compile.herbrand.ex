@@ -21,7 +21,7 @@ defmodule Mix.Tasks.Compile.Herbrand do
   output depends on only when that is so in every one of them. A
   diagnostic several programs share is reported, and printed, once.
 
-  A relation no output depends on (`H051`) is reported only where the
+  A relation no output depends on (`H0311`) is reported only where the
   project declares it. A program may include rule modules of another
   application (a dependency's), and reads the relations it needs of
   them; the others are dead to this project and not to their own, whose
@@ -32,7 +32,7 @@ defmodule Mix.Tasks.Compile.Herbrand do
   A program's lints (`Herbrand.Lint`, named by `use Herbrand.Program,
   lints: [...]`) run with its check. Once the programs have no error
   they are checked together (`Herbrand.Program.check_project/1`): a
-  relation name that two rule modules declare is an error (`H160`) even
+  relation name that two rule modules declare is an error (`H1401`) even
   where no program includes both, and the lints that check the programs
   together run.
 
@@ -70,6 +70,8 @@ defmodule Mix.Tasks.Compile.Herbrand do
 
   alias Herbrand.Check
   alias Herbrand.Diagnostic
+
+  @unreached Herbrand.Diagnostic.Codes.code(:unreached_relation)
   alias Herbrand.Link
   alias Herbrand.Program
 
@@ -381,7 +383,10 @@ defmodule Mix.Tasks.Compile.Herbrand do
 
   # A relation no output depends on, declared in a rule module that is
   # not the project's: the project that declares it is the one to tell.
-  defp foreign_unreached?(%Diagnostic{code: "H051", span: %Diagnostic.Span{module: module}}, own)
+  defp foreign_unreached?(
+         %Diagnostic{code: @unreached, span: %Diagnostic.Span{module: module}},
+         own
+       )
        when is_atom(module) and module != nil,
        do: not MapSet.member?(own, Atom.to_string(module))
 

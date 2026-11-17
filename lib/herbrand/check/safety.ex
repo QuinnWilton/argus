@@ -47,7 +47,7 @@ defmodule Herbrand.Check.Safety do
       var ->
         if Normal.anonymous?(var),
           do: %{
-            code: "H033",
+            code: :wildcard_value,
             message: "`_` stands in a head, where a rule derives every column",
             at: {path, "_"},
             label: "no value is given for this column"
@@ -75,7 +75,7 @@ defmodule Herbrand.Check.Safety do
           do: {{at, reads(pred)}, "when this alternative holds, nothing binds `#{var}`"}
 
     %{
-      code: "H030",
+      code: :unbound_head,
       message: "the head's variable `#{var}` is bound by no literal of the body",
       at: {path, var},
       label: "`#{var}` has no value here",
@@ -118,7 +118,7 @@ defmodule Herbrand.Check.Safety do
       with true <- IR.term?(arg),
            var when var != nil <- Enum.find(Normal.vars(arg), &(not is_map_key(bound, &1))) do
         %{
-          code: "H104",
+          code: :negated_term_variable,
           message:
             "`#{var}` stands in a term of the negated atom `#{relation}` and is bound by " <>
               "nothing else",
@@ -149,7 +149,7 @@ defmodule Herbrand.Check.Safety do
       var ->
         if Normal.anonymous?(var),
           do: %{
-            code: "H033",
+            code: :wildcard_value,
             message: "`_` stands in a value that #{reader} reads",
             at: {path, "_"},
             notes: [
@@ -159,7 +159,7 @@ defmodule Herbrand.Check.Safety do
             ]
           },
           else: %{
-            code: "H031",
+            code: :unbound_read,
             message: "`#{var}` is read by #{reader} and bound by no positive atom",
             at: {path, var},
             label: "`#{var}` has no value here",
@@ -196,7 +196,7 @@ defmodule Herbrand.Check.Safety do
   @spec no_rows(Normal.path()) :: Types.fault()
   def no_rows(path) do
     %{
-      code: "H032",
+      code: :no_positive_atom,
       message: "the rule's body has no positive atom to derive its head from",
       at: {path, nil},
       notes: [
@@ -260,7 +260,7 @@ defmodule Herbrand.Check.Safety do
 
     if not atoms? and mentioned(aggregate) == [] do
       %{
-        code: "H034",
+        code: :aggregate_empty,
         message: "`#{op}` is taken over nothing: its body reads no relation and no variable",
         at: {path, Atom.to_string(op)}
       }
@@ -272,7 +272,7 @@ defmodule Herbrand.Check.Safety do
   defp reads_itself({:aggregate, var, op, _target, _body, path} = aggregate) do
     if var in mentioned(aggregate) do
       %{
-        code: "H034",
+        code: :aggregate_self,
         message: "`#{var}` is the value of `#{op}`, and is read inside it",
         at: {path, spell(var)},
         notes: ["an aggregate's value is known only after everything inside it"]
@@ -299,7 +299,7 @@ defmodule Herbrand.Check.Safety do
       cond do
         is_map_key(outside, var) and not is_map_key(enclosing, var) ->
           %{
-            code: "H034",
+            code: :aggregate_group_inside,
             message: "`#{var}` chooses what `#{op}` is taken over, and is bound only inside it",
             at: {path, spell(var)},
             notes: [
@@ -310,7 +310,7 @@ defmodule Herbrand.Check.Safety do
 
         not is_map_key(outside, var) and not is_map_key(own, var) ->
           %{
-            code: "H034",
+            code: :aggregate_unbound,
             message: "`#{var}` is read inside `#{op}` and bound by no atom there",
             at: {path, spell(var)}
           }
@@ -330,7 +330,7 @@ defmodule Herbrand.Check.Safety do
 
     if vars != [] and Enum.all?(vars, &is_map_key(enclosing, &1)) do
       %{
-        code: "H034",
+        code: :aggregate_fixed_target,
         message:
           "the aggregate's target has one value for each group, so there is nothing to combine",
         at: {path, Types.spelled(target)},

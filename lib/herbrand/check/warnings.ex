@@ -32,7 +32,7 @@ defmodule Herbrand.Check.Warnings do
         not is_map_key(inside, name),
         not is_map_key(left, name) do
       fault = %{
-        code: "H050",
+        code: :unused_variable,
         message: "the variable `#{name}` is used once in this rule",
         at: {occurrence(name, heads, body), name},
         help: "write `_`, or leave the field out"
@@ -139,7 +139,7 @@ defmodule Herbrand.Check.Warnings do
       local = relation.name |> String.split(".") |> List.last()
 
       fault = %{
-        code: "H051",
+        code: :unreached_relation,
         message: "no output depends on relation `#{local}`",
         at: {[], local},
         notes: ["FlowLog drops it and every rule that only it needs"]
@@ -156,7 +156,7 @@ defmodule Herbrand.Check.Warnings do
         is_map_key(state.io.inputs, rule.relation),
         relation = Map.fetch!(state.relations, rule.relation) do
       fault = %{
-        code: "H052",
+        code: :derives_input,
         message: "this rule derives `#{relation.name}`, which is an input",
         at: {rule.head, relation.name},
         labels: [{{relation.origin, [], relation.name}, "declared as an input here"}],

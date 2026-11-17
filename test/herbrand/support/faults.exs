@@ -125,14 +125,14 @@ defmodule Herbrand.Faults do
       },
       %{
         name: "unbound-head-unchecked",
-        what: "a head's variable that no literal binds is accepted (`H030`)",
+        what: "a head's variable that no literal binds is accepted (`H0601`)",
         file: "lib/herbrand/check/safety.ex",
         old: "          else: unbound_head(var, path, body)",
         new: "          else: nil"
       },
       %{
         name: "sealed-head-constant-unchecked",
-        what: "a rule that is no maker writes a constant of a sealed type in its head (`H180`)",
+        what: "a rule that is no maker writes a constant of a sealed type in its head (`H0507`)",
         file: "lib/herbrand/check.ex",
         old: "      Types.sealed_casts(normal, env) ++ sealed_constants(normal, env)",
         new: "      Types.sealed_casts(normal, env)"

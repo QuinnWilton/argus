@@ -27,7 +27,7 @@ defmodule Herbrand.Values.Resolve do
   # every reader after this one looks a constructor up by the term
   # (`Herbrand.Values.Schema.constructor/2`). A term of a shared name
   # that no place gives a union is an *ambiguity*: `Herbrand.Check`
-  # reports it (`H107`) from `statement/2`, and `program/1`, which reads
+  # reports it (`H1111`) from `statement/2`, and `program/1`, which reads
   # a program the checker accepted, raises.
   #
   # A place that asks for a type that does not declare the name is no
@@ -62,7 +62,7 @@ defmodule Herbrand.Values.Resolve do
               raise Herbrand.Pass.Error,
                     "`:#{name}` is a constructor of #{Enum.map_join(unions, " and of ", &"`#{&1}`")}, " <>
                       "and nothing says which a term is of: the program does not check " <>
-                      "(`Herbrand.Check`, H107)"
+                      "(`Herbrand.Check`, H1111)"
           end
         end)
 

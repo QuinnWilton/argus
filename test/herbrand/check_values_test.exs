@@ -1,7 +1,7 @@
 defmodule Herbrand.CheckValuesTest do
   @moduledoc """
-  What the checker says of union values and lists (`H100` to `H106`,
-  `H111`, and `H035` of a term's fields; `H107` and a name two unions
+  What the checker says of union values and lists (`H1101` to `H1209`,
+  `H1115`, and `H0610` of a term's fields; `H1111` and a name two unions
   declare are `Herbrand.ValuesSharedNamesTest`'s), as a reader sees it:
   each fault rendered against the rule module it was written in, at the
   construct the author wrote.
@@ -62,7 +62,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H100]: the list type `inner` is declared in a component
+     error[H1101]: the list type `inner` is declared in a component
         ╭─[lib/rules/inside.ex:7:10]
         │
       5 │
@@ -82,6 +82,7 @@ defmodule Herbrand.CheckValuesTest do
         │
         ╰─────
           note: a union or a list type is one type of the whole program, declared at the top level: an instance's relations may hold its values
+          help: declare the type at the top level
      """},
     {"a subtype of a union type", Subtype,
      {"lib/rules/subtype.ex",
@@ -100,7 +101,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H100]: `round` is declared a subtype of `shape`, a union or list type
+     error[H1106]: `round` is declared a subtype of `shape`, a union or list type
        ╭─[lib/rules/subtype.ex:6:8]
        │
      4 │   include Herbrand.CheckValuesTest.Shapes
@@ -113,6 +114,7 @@ defmodule Herbrand.CheckValuesTest do
        │
        ╰─────
          note: a union or list type has no subtypes; an alias (`type a :: b`) is the same type
+         help: declare a union with the constructors meant, or a subtype of `symbol`
      """},
     {"a term of no constructor, with the nearest one as help", Misspelt,
      {"lib/rules/misspelt.ex",
@@ -132,7 +134,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H101]: no constructor of `shape` is named `circel`
+     error[H1107]: no constructor of `shape` is named `circel`
         ╭─[lib/rules/misspelt.ex:11:14]
         │
       9 │   rule out(x) do
@@ -166,7 +168,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H101]: no constructor is named `circel`, and a `number` is held here
+     error[H1107]: no constructor is named `circel`, and a `number` is held here
         ╭─[lib/rules/misspelt_number.ex:11:8]
         │
       9 │   rule out(x) do
@@ -200,7 +202,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H101]: no constructor is named `circel`
+     error[H1107]: no constructor is named `circel`
         ╭─[lib/rules/misspelt_nowhere.ex:12:5]
         │
      10 │     n(x)
@@ -233,7 +235,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H101]: no constructor is named `circel`
+     error[H1107]: no constructor is named `circel`
         ╭─[lib/rules/misspelt_unread.ex:11:10]
         │
       9 │   rule out(x) do
@@ -266,7 +268,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H101]: `:circle` is given 2 fields and `shape`'s `circle` has 1
+     error[H1108]: `:circle` is given 2 fields and `shape`'s `circle` has 1
         ╭─[lib/rules/wide.ex:11:10]
         │
       9 │   rule out(x) do
@@ -278,6 +280,7 @@ defmodule Herbrand.CheckValuesTest do
      13 │ end
         │
         ╰─────
+          help: give every field; `_` skips one where a term is taken apart
      """},
     {"a union value in a head where a list is held", Misplaced,
      {"lib/rules/misplaced.ex",
@@ -297,7 +300,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H102]: `:circle` makes a `shape`, and `out.names` holds a `names`
+     error[H1109]: `:circle` makes a `shape`, and `out.names` holds a `names`
         ╭─[lib/rules/misplaced.ex:9:16]
         │
       7 │   output out
@@ -309,6 +312,7 @@ defmodule Herbrand.CheckValuesTest do
      11 │     n(x)
         │
         ╰─────
+          help: write a term of the type held there
      """},
     {"a list's element of the wrong type, in an atom's term", Element,
      {"lib/rules/element.ex",
@@ -328,7 +332,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H102]: a `number` is given where an element of `names` holds a `symbol`
+     error[H1109]: a `number` is given where an element of `names` holds a `symbol`
         ╭─[lib/rules/element.ex:10:16]
         │
       8 │
@@ -340,6 +344,7 @@ defmodule Herbrand.CheckValuesTest do
      12 │   end
         │
         ╰─────
+          help: write a term of the type held there
      """},
     {"a list compared with nothing that says its type", Untyped,
      {"lib/rules/untyped.ex",
@@ -359,7 +364,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H102]: a list is compared, and nothing says which list type it is of
+     error[H1109]: a list is compared, and nothing says which list type it is of
         ╭─[lib/rules/untyped.ex:11:5]
         │
       9 │   rule out(x) do
@@ -393,7 +398,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H103]: a `shape` has no order to compare by
+     error[H1110]: a `shape` has no order to compare by
         ╭─[lib/rules/ordered.ex:12:5]
         │
      10 │     made(t, v)
@@ -406,6 +411,7 @@ defmodule Herbrand.CheckValuesTest do
         │
         ╰─────
           note: union values and lists compare with `=` and `!=` only
+          help: take the value apart and work on the number or the string it holds
      """},
     {"a witness column of values", Witness,
      {"lib/rules/witness.ex",
@@ -422,7 +428,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H103]: `best.via` is a witness column of `shape`, which has no order
+     error[H1110]: `best.via` is a witness column of `shape`, which has no order
        ╭─[lib/rules/witness.ex:6:46]
        │
      4 │   include Herbrand.CheckValuesTest.Shapes
@@ -435,6 +441,7 @@ defmodule Herbrand.CheckValuesTest do
        │
        ╰─────
          note: union values and lists compare with `=` and `!=` only
+         help: take the value apart and work on the number or the string it holds
      """},
     {"a negated atom's term that names a variable of its own", Unbound,
      {"lib/rules/unbound.ex",
@@ -454,7 +461,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H104]: `first` stands in a term of the negated atom `labels` and is bound by nothing else
+     error[H0612]: `first` stands in a term of the negated atom `labels` and is bound by nothing else
         ╭─[lib/rules/unbound.ex:11:20]
         │
       9 │   rule out(t) do
@@ -490,7 +497,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H106]: input relation `given` holds values of `flag`, and the constructor `set` they reach has a boolean field, `on`
+     error[H1209]: input relation `given` holds values of `flag`, and the constructor `set` they reach has a boolean field, `on`
         ╭─[lib/rules/given.ex:8:9]
         │
       6 │   type flag :: set(on: bool) | unset()
@@ -503,6 +510,7 @@ defmodule Herbrand.CheckValuesTest do
         │
         ╰─────
           note: an engine that holds a value as an id is given an input's values as their constructors' rows, and exchanges rows of strings and numbers
+          help: make the field a number or a string, or two constructors
      """},
     {"a relation named as a constructor's relation is", Reserved,
      {"lib/rules/reserved.ex",
@@ -519,7 +527,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H111]: relation `shape__circle__at0` has a name that lowering the type `shape` makes
+     error[H1115]: relation `shape__circle__at0` has a name that lowering the type `shape` makes
        ╭─[lib/rules/reserved.ex:6:12]
        │
      4 │   include Herbrand.CheckValuesTest.Shapes
@@ -555,7 +563,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H035]: `a` is a record that a term holds, and stands in an atom that only tests
+     error[H0611]: `a` is a record that a term holds, and stands in an atom that only tests
         ╭─[lib/rules/whole.ex:14:14]
         │
      12 │   rule out(t) do
@@ -588,7 +596,7 @@ defmodule Herbrand.CheckValuesTest do
       end
       """},
      ~S"""
-     error[H035]: a term in an atom that only tests has a computed field
+     error[H0610]: a term in an atom that only tests has a computed field
         ╭─[lib/rules/computed.ex:11:29]
         │
       9 │   rule out(x) do
@@ -655,7 +663,7 @@ defmodule Herbrand.CheckValuesTest do
     # What lowering names for one relation or type is no name it makes
     # for another, and none a program declares.
     defp reserved_messages(statements) do
-      for %Diagnostic{code: "H111", message: message} <-
+      for %Diagnostic{code: "H1115", message: message} <-
             Check.diagnostics(%IR.Program{statements: statements}, interface: false),
           do: message
     end
@@ -822,14 +830,14 @@ defmodule Herbrand.CheckValuesTest do
       x = %IR.Var{name: "x"}
 
       assert codes(program([shape], [unread.(term.("circle", [x]))])) == []
-      assert codes(program([shape], [unread.(term.("circel", [x]))])) == ["H101"]
-      assert codes(program([shape], [unread.(term.("circle", [x, x]))])) == ["H101"]
+      assert codes(program([shape], [unread.(term.("circel", [x]))])) == ["H1107"]
+      assert codes(program([shape], [unread.(term.("circle", [x, x]))])) == ["H1108"]
       assert codes(program([shape], [unread.(term.("circle", [%IR.Str{value: "a"}]))])) != []
 
       # Through a second variable that nothing reads either.
       chained = unread.(term.("circel", [x]))
       again = %IR.Compare{op: :eq, left: %IR.Var{name: "w"}, right: %IR.Var{name: "v"}}
-      assert codes(program([shape], [%{chained | body: chained.body ++ [again]}])) == ["H101"]
+      assert codes(program([shape], [%{chained | body: chained.body ++ [again]}])) == ["H1107"]
 
       # Inside an aggregate's body.
       counted = %IR.Rule{
@@ -849,40 +857,43 @@ defmodule Herbrand.CheckValuesTest do
         ]
       }
 
-      assert codes(program([shape], [counted])) == ["H101"]
+      assert codes(program([shape], [counted])) == ["H1107"]
     end
 
     test "a union with no constructor, and a field named twice" do
       assert codes(program([%IR.TypeDecl{name: "none", kind: :alias, type: {:union, []}}])) ==
-               ["H100"]
+               ["H1102"]
 
       twice = {:union, [{"both", [{"at", :int32}, {"at", :symbol}]}]}
-      assert codes(program([%IR.TypeDecl{name: "span", kind: :alias, type: twice}])) == ["H100"]
+      assert codes(program([%IR.TypeDecl{name: "span", kind: :alias, type: twice}])) == ["H1104"]
     end
 
     test "a union or a list written in place, where a type is named" do
       inline = {:tuple, [{"inner", {:list, :symbol, nil}}]}
-      assert codes(program([%IR.TypeDecl{name: "boxed", kind: :alias, type: inline}])) == ["H100"]
+
+      assert codes(program([%IR.TypeDecl{name: "boxed", kind: :alias, type: inline}])) == [
+               "H1105"
+             ]
 
       held = %IR.Relation{
         name: "held",
         fields: [%IR.Field{name: "v", type: {:union, [{"one", []}]}}]
       }
 
-      assert "H100" in codes(program([], [held]))
+      assert "H1105" in codes(program([], [held]))
     end
 
     test "a bound that bounds nothing" do
       list = fn max -> %IR.TypeDecl{name: "names", kind: :alias, type: {:list, :symbol, max}} end
       for max <- [1, 6, 254], do: assert(codes(program([list.(max)])) == [])
-      for max <- [0, -1, 255, 1_000], do: assert(codes(program([list.(max)])) == ["H105"])
+      for max <- [0, -1, 255, 1_000], do: assert(codes(program([list.(max)])) == ["H1112"])
 
       union = fn limit ->
         %IR.TypeDecl{name: "t", kind: :alias, type: {:union, [{"one", []}]}, bound: limit}
       end
 
       for limit <- [1, 1_000_000], do: assert(codes(program([union.(limit)])) == [])
-      for limit <- [0, -3], do: assert(codes(program([union.(limit)])) == ["H105"])
+      for limit <- [0, -3], do: assert(codes(program([union.(limit)])) == ["H1114"])
 
       assert codes(program([%{list.(nil) | bound: 10}])) == []
 
@@ -890,15 +901,15 @@ defmodule Herbrand.CheckValuesTest do
       subtype = %IR.TypeDecl{name: "id", kind: :subtype, type: :symbol, bound: 3}
       alias_of = %IR.TypeDecl{name: "u", kind: :alias, type: {:named, "t"}, bound: 3}
 
-      assert codes(program([record])) == ["H105"]
-      assert codes(program([subtype])) == ["H105"]
-      assert codes(program([union.(nil), alias_of])) == ["H105"]
+      assert codes(program([record])) == ["H1113"]
+      assert codes(program([subtype])) == ["H1113"]
+      assert codes(program([union.(nil), alias_of])) == ["H1113"]
     end
 
     test "a bound that bounds nothing says which, and how to bound" do
       list = %IR.TypeDecl{name: "names", kind: :alias, type: {:list, :symbol, 255}}
 
-      assert [%Diagnostic{code: "H105", message: message, help: help}] =
+      assert [%Diagnostic{code: "H1112", message: message, help: help}] =
                Enum.filter(
                  Check.diagnostics(%IR.Program{statements: program([list])}, interface: false),
                  &Diagnostic.error?/1
@@ -981,7 +992,7 @@ defmodule Herbrand.CheckValuesTest do
       ]
 
       assert codes(program(types, more)) == []
-      assert codes(program(types, more), interface: true) == ["H023"]
+      assert codes(program(types, more), interface: true) == ["H1209"]
 
       # The same values in a relation no engine writes are no fault.
       kept = Enum.reject(more, &is_struct(&1, IR.Output))
@@ -1037,7 +1048,7 @@ defmodule Herbrand.CheckValuesTest do
       ]
 
       assert codes(program(types, more)) == []
-      assert codes(program(types, more), interface: true) == ["H106"]
+      assert codes(program(types, more), interface: true) == ["H1209"]
     end
   end
 end

@@ -146,23 +146,13 @@ defmodule Herbrand.Test.Invariants do
   defp hold!(true, _shown, _what), do: :ok
   defp hold!(false, shown, what), do: flunk(what <> "\n" <> shown.())
 
-  @doc """
-  The diagnostic codes the library gives, read off its source as
-  `Herbrand.CodesTest` reads them: every `"H…"` a module of it spells.
-  """
+  @doc "The diagnostic codes the library gives: those of its table (`Herbrand.Diagnostic.Codes`)."
   @spec codes() :: MapSet.t(String.t())
-  def codes do
-    root = Herbrand.module_info(:compile)[:source] |> List.to_string() |> Path.dirname()
-
-    for file <- Path.wildcard(Path.join(root, "herbrand/**/*.ex")),
-        [code] <- Regex.scan(~r/"(H\d{3})"/, File.read!(file), capture: :all_but_first),
-        into: MapSet.new(),
-        do: code
-  end
+  def codes, do: MapSet.new(Herbrand.Diagnostic.Codes.all(), & &1.code)
 
   # The warning of a recursion that builds values with no bound: a
   # solve of the program may never be done, the checker says.
-  @unbounded "H110"
+  @unbounded Herbrand.Diagnostic.Codes.code(:unbounded_growth)
 
   @doc """
   What the checker says of a program: `:accepted`, or `{:refused,
@@ -170,7 +160,7 @@ defmodule Herbrand.Test.Invariants do
   and a place to say it. The checker raising is the caller's failure.
 
   `:unbounded` is a program accepted with the warning that a solve of
-  it may never be done (`H110`): no property solves one. The reference
+  it may never be done (`H1116`): no property solves one. The reference
   engine counts a recursion's rounds and not the size of the values it
   builds, and a value that doubles each round is past any memory, or
   any time to hash it, long before the rounds run out.

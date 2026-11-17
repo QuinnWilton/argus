@@ -1,7 +1,7 @@
 defmodule Herbrand.Check.Growth do
   @moduledoc false
 
-  # The growth lint (`H110`): a rule that builds a value around a value of
+  # The growth lint (`H1116`): a rule that builds a value around a value of
   # its own recursion, of types that bound nothing.
   #
   # A type that holds itself has values without end, and a recursion that
@@ -122,7 +122,7 @@ defmodule Herbrand.Check.Growth do
     on = [type | Map.keys(cycle)] |> Enum.map(&Types.name/1) |> Enum.uniq() |> Enum.sort()
 
     %{
-      code: "H110",
+      code: :unbounded_growth,
       message:
         "this rule builds a `#{built}` around `#{name}`, a `#{wrapped}` of its own recursion, " <>
           "and nothing bounds how far",

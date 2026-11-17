@@ -75,7 +75,7 @@ defmodule Herbrand.Pass.Inline do
   # reads the relation as a relation: the pass keeps it, without
   # `inline:`, with its own rules (their inline atoms written in).
   # `Herbrand.Check` holds a relation read so to stand alone, every
-  # variable of its heads bound by its bodies (`H132`).
+  # variable of its heads bound by its bodies (`H0904`).
   #
   # Every other inline relation is gone from the lowered program, with
   # its rules and facts.
@@ -85,7 +85,7 @@ defmodule Herbrand.Pass.Inline do
   # An inline relation's rule may leave its head's variables to the rule
   # that reads it (`known` above binds `size` nowhere). It is only ever
   # read where something does bind them, which the checker tells on the
-  # rule written out (`H030`, `H031`, at the atom that reads it).
+  # rule written out (`H0601`, `H0602`, at the atom that reads it).
   #
   # The pass reads a program whose components are instantiated
   # (`Herbrand.Pass.Instantiate`), and `Herbrand.Pass` instantiates one
@@ -466,7 +466,7 @@ defmodule Herbrand.Pass.Inline do
   inline relation's rule has the path of the atom that read it.
 
   Raises `Herbrand.Pass.Error` for an inline relation that reads itself,
-  which `Herbrand.Check` refuses (`H131`).
+  which `Herbrand.Check` refuses (`H0903`).
   """
   @spec written(IR.Rule.t(), env()) :: [{[IR.literal()], [IR.id()]}]
   def written(%IR.Rule{body: body} = rule, env) do

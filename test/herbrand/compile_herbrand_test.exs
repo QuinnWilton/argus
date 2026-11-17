@@ -21,7 +21,7 @@ defmodule Herbrand.CompileHerbrandTest do
   @moduletag timeout: 300_000
 
   # `loose` is read and nothing derives it or gives it: an error of a
-  # complete program (`H008`), and none of one that is not.
+  # complete program (`H0312`), and none of one that is not.
   @rules """
   defmodule HerbrandCompiled.Reach do
     use Herbrand.Rules
@@ -117,7 +117,7 @@ defmodule Herbrand.CompileHerbrandTest do
 
     in_project(project, fn ->
       assert {:error, [message]} = compile!()
-      assert message =~ "[H008]"
+      assert message =~ "[H0312]"
       assert checks(program) == 1
 
       # The rule modules are the ones checked before: only the program's

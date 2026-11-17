@@ -2,7 +2,7 @@ defmodule Herbrand.ClosedTypesTest do
   @moduledoc """
   Closed types (`type restart :: one_of("permanent", "transient")`): a
   subtype of `symbol` whose members the checker holds every written
-  string to (`H150`), in each place a rule or a fact can write one, and
+  string to (`H0505`), in each place a rule or a fact can write one, and
   which is a plain subtype to everything after the checker.
   """
 
@@ -69,9 +69,11 @@ defmodule Herbrand.ClosedTypesTest do
 
   defp errors(program), do: program |> Check.diagnostics() |> Enum.filter(&Diagnostic.error?/1)
   # The faults of the rules themselves: a program whose one rule is at
-  # fault has no output anything derives, which is said too (`H023`).
+  # fault has no output anything derives, which is said too (`H1204`, `H1205`).
   defp codes(source),
-    do: (source |> program() |> errors() |> Enum.map(& &1.code) |> Enum.uniq()) -- ["H023"]
+    do:
+      (source |> program() |> errors() |> Enum.map(& &1.code) |> Enum.uniq()) --
+        ["H1204", "H1205"]
 
   describe "a member written where the type is held" do
     test "checks, in every place" do
@@ -101,7 +103,7 @@ defmodule Herbrand.ClosedTypesTest do
 
   describe "a string that is no member" do
     test "in a positive atom, with the member it is nearest to" do
-      assert [%Diagnostic{code: "H150", message: message, help: help, notes: [note]}] =
+      assert [%Diagnostic{code: "H0505", message: message, help: help, notes: [note]}] =
                errors(program(~s|rule out(n), do: spec(n, "permanet")|))
 
       assert message == ~s|"permanet" is no member of the closed type `restart`|
@@ -129,14 +131,14 @@ defmodule Herbrand.ClosedTypesTest do
             ~s|rule out(n), do: spec(n, r) and ((r = "permanent") or (r = "permanet"))|,
             ~s|rule out(n), do: raw(n, t) and (as(t, restart) = "permanet")|
           ] do
-        assert codes(source) == ["H150"], source
+        assert codes(source) == ["H0505"], source
       end
     end
   end
 
   describe "a variable" do
     test "of plain `symbol` reaches the type through a cast, as for any subtype" do
-      assert codes("rule default(t), do: raw(_, t)") == ["H028"]
+      assert codes("rule default(t), do: raw(_, t)") == ["H0503"]
       assert codes("rule default(as(t, restart)), do: raw(_, t)") == []
     end
   end
@@ -182,7 +184,7 @@ defmodule Herbrand.ClosedTypesTest do
         program = %IR.Program{statements: [decl, relation, %IR.Input{relation: "r"}]}
 
         assert [%Diagnostic{message: message}] =
-                 Enum.filter(errors(program), &(&1.code == "H151"))
+                 Enum.filter(errors(program), &(&1.code == "H0506"))
 
         assert message =~ why
       end

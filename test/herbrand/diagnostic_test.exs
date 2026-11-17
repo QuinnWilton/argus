@@ -9,14 +9,14 @@ defmodule Herbrand.DiagnosticTest do
     test "with no excerpt when the source is not to be had" do
       diagnostic = %Diagnostic{
         severity: :warning,
-        code: "H050",
+        code: "H0613",
         message: "the variable `z` is used once in this rule",
         span: %Span{file: "lib/nowhere.ex", line: 3, token: "z"},
         help: "write `_`, or leave the field out"
       }
 
       rendered = Diagnostic.format(diagnostic, root: "/nonexistent")
-      assert rendered =~ "warning[H050]: the variable `z` is used once in this rule"
+      assert rendered =~ "warning[H0613]: the variable `z` is used once in this rule"
       assert rendered =~ "lib/nowhere.ex"
       assert rendered =~ "help: write `_`, or leave the field out"
     end
@@ -24,11 +24,11 @@ defmodule Herbrand.DiagnosticTest do
     test "with no place for a fault of the program as a whole" do
       diagnostic = %Diagnostic{
         severity: :error,
-        code: "H023",
+        code: "H0309",
         message: "the program has no output"
       }
 
-      assert Diagnostic.format(diagnostic) == "error[H023]: the program has no output"
+      assert Diagnostic.format(diagnostic) == "error[H0309]: the program has no output"
     end
 
     test "from the file on disk, under the root given" do
@@ -41,7 +41,7 @@ defmodule Herbrand.DiagnosticTest do
 
       diagnostic = %Diagnostic{
         severity: :warning,
-        code: "H050",
+        code: "H0613",
         message: "the variable `y` is used once in this rule",
         span: %Span{file: "lib/r.ex", line: 2, token: "y"}
       }
@@ -92,7 +92,7 @@ defmodule Herbrand.DiagnosticTest do
   test "a diagnostic is an error or a warning, and a label a place and what it shows" do
     span = %Span{file: "lib/r.ex", line: 1}
     assert %Label{span: ^span, message: "here"} = %Label{span: span, message: "here"}
-    assert Diagnostic.error?(%Diagnostic{severity: :error, code: "H001", message: "m"})
-    refute Diagnostic.error?(%Diagnostic{severity: :warning, code: "H050", message: "m"})
+    assert Diagnostic.error?(%Diagnostic{severity: :error, code: "H0101", message: "m"})
+    refute Diagnostic.error?(%Diagnostic{severity: :warning, code: "H0613", message: "m"})
   end
 end

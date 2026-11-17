@@ -7,6 +7,7 @@ defmodule Herbrand.Check.Report do
   # the source and what a reader is shown there.
 
   alias Herbrand.Diagnostic
+  alias Herbrand.Diagnostic.Codes
   alias Herbrand.Diagnostic.Label
   alias Herbrand.Diagnostic.Span
   alias Herbrand.Link.Origins
@@ -15,9 +16,13 @@ defmodule Herbrand.Check.Report do
   # From a fault in a statement's terms to a diagnostic
   # ---------------------------------------------------------------------------
 
-  @typedoc "A fault in a statement's terms: a code, a message, and a place below the statement."
+  @typedoc """
+  A fault in a statement's terms: the name of its diagnostic
+  (`Herbrand.Diagnostic.Codes`), a message, and a place below the
+  statement.
+  """
   @type fault :: %{
-          required(:code) => String.t(),
+          required(:code) => atom(),
           required(:message) => String.t(),
           required(:at) => {Herbrand.IR.id(), String.t() | nil},
           optional(atom()) => term()
@@ -40,13 +45,13 @@ defmodule Herbrand.Check.Report do
 
     %Diagnostic{
       severity: severity,
-      code: fault.code,
+      code: Codes.code(fault.code),
       message: fault.message,
       span: span,
       label: fault[:label],
       labels: if(span, do: labels ++ instances(origin, ctx), else: []),
       notes: Map.get(fault, :notes, []) ++ bound(origin, ctx) ++ guarded(fault, origin, ctx),
-      help: fault[:help]
+      help: fault[:help] || Codes.fix(fault.code)
     }
   end
 

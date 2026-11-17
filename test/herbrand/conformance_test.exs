@@ -140,16 +140,16 @@ defmodule Herbrand.ConformanceTest do
       rejected =
         kase(
           program: String.replace(@reach, "edge(y, z).", "edge(y, z), !reach(z, x)."),
-          expect: {:rejected, "H040"}
+          expect: {:rejected, "H0701"}
         )
 
       never = fn _, _, _ -> flunk("the engine is asked") end
       assert Conformance.judge(rejected, :engine, never) == :ok
 
       assert {:error, why} =
-               Conformance.judge(%{rejected | expect: {:rejected, "H041"}}, :engine, never)
+               Conformance.judge(%{rejected | expect: {:rejected, "H0702"}}, :engine, never)
 
-      assert why =~ "does not refuse the program with H041"
+      assert why =~ "does not refuse the program with H0702"
 
       assert {:error, why} = Conformance.judge(kase(program: rejected.program), :engine, never)
       assert why =~ "the checker refuses the program"

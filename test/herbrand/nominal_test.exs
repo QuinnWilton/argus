@@ -293,7 +293,7 @@ defmodule Herbrand.NominalTest do
                ["kept.restart"]
 
       # Typed as proposed, every rule is still one the checker accepts:
-      # with either of the others typed too, one would be `H150`.
+      # with either of the others typed too, one would be `H0505`.
       left = report.left |> Map.values() |> List.flatten() |> Enum.map(& &1.column.name)
       assert "written.restart" in left
       assert "stated.restart" in left

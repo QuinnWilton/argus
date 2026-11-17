@@ -16,7 +16,7 @@ defmodule Herbrand.Elaborate do
   # A component's rule is typed in each instance, and is rewritten where
   # every instance agrees. One a rule negates as a float in one
   # instance and as a whole number in another has no one text, and is
-  # a fault (`H016`).
+  # a fault (`H0409`).
 
   alias Herbrand.IR
   alias Herbrand.Program

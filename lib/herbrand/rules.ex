@@ -75,7 +75,7 @@ defmodule Herbrand.Rules do
 
   A relation that is not shared and not an input, that some rule reads
   and nothing derives, is a fault in a program declared with
-  `Herbrand.Program` (`H008`): it would be empty in every solve, which
+  `Herbrand.Program` (`H0312`): it would be empty in every solve, which
   is what a declaration left out of step looks like.
 
   ## Preference
@@ -108,7 +108,7 @@ defmodule Herbrand.Rules do
   and is derived inside a recursion only where what decides it lies
   below the recursion: the fallback's body is in the good way's body,
   and what the good way asks beside it reads nothing the recursion
-  derives (`Herbrand.Check`, `H070` to `H074`;
+  derives (`Herbrand.Check`, `H0801` to `H0805`;
   `docs/herbrand/semantics.md`, "Preference"). `Herbrand.Pass.Prefer` lowers it to negations for an engine
   that does not hold preferences.
 
@@ -136,7 +136,7 @@ defmodule Herbrand.Rules do
   Inside the recursion that derives the relation a witness is not
   final, so a rule there may only carry it: every witness of an atom
   into the same witness of the head, with the head's lattice value the
-  atom's, or that plus or minus a constant (`H082`). A rule after the
+  atom's, or that plus or minus a constant (`H0809`). A rule after the
   recursion reads witnesses as any column. `Herbrand.Pass.Witness`
   lowers them for an engine whose lattices are of one column.
 
@@ -164,7 +164,7 @@ defmodule Herbrand.Rules do
   of the atom, head or fact it stands in, the field of the term around
   it, or the other side of its comparison. Where no place says, `as`
   does (`as({:nowhere}, place)`), and a term that nothing gives a union
-  is refused (`H107`).
+  is refused (`H1111`).
 
   A type that holds itself has values without end, and a recursion that
   builds a value around one it reads may never be done. Two bounds make
@@ -176,7 +176,7 @@ defmodule Herbrand.Rules do
 
   No row is dropped at a bound: a solve that would pass one answers no
   rows at all, and names the type. The checker warns of a recursion
-  that grows a value of a type with neither (`H110`).
+  that grows a value of a type with neither (`H1116`).
 
   In a rule a union value is a tuple that opens with its constructor's
   name, and a list is a list:
@@ -250,7 +250,7 @@ defmodule Herbrand.Rules do
   either of them. An inline relation is no input, no output and no
   lattice, reads itself through no chain of inline relations, and is
   read by `not` or inside an aggregate only where its rules stand alone
-  (`Herbrand.Check`, `H130` to `H132`). `Herbrand.Pass.Inline` writes
+  (`Herbrand.Check`, `H0901` to `H0904`). `Herbrand.Pass.Inline` writes
   the rules in for an engine.
 
   ## Demand
@@ -281,7 +281,7 @@ defmodule Herbrand.Rules do
 
   A rule that reads a demanded relation at a key nothing asked for
   reads no row, so `not site_request(f, _, _)` holds there. A rule of
-  the relation leaves the guard to the declaration (`H174` warns of one
+  the relation leaves the guard to the declaration (`H1009` warns of one
   that writes it beside other literals), and may leave a key's variable
   to it: the guard binds it, and where the head takes the key apart
   (a list's cell, a union's value, a record) it binds the variables of
@@ -299,7 +299,7 @@ defmodule Herbrand.Rules do
   computation (`n + 1`) is the body's to bind, as anywhere. A rule has
   a body, so one that holds of
   every key asked for writes the guard alone (`rule site_request(f,
-  "", "none"), do: site_demand(f)`). `Herbrand.Check` holds a demand to `H170` to `H173`, and
+  "", "none"), do: site_demand(f)`). `Herbrand.Check` holds a demand to `H1001` to `H1008`, and
   `Herbrand.Pass.Demand` writes the guards in for an engine.
 
   ## Giving an instance its relations
@@ -330,8 +330,8 @@ defmodule Herbrand.Rules do
   A member takes rows from rules as well (`rule walk.seed(n), do: ...`),
   and a member that takes other columns, or only some rows, is given
   them by a rule. An instance gives relations only to members its
-  component reads and does not derive (`Herbrand.Check`, `H140` to
-  `H143`).
+  component reads and does not derive (`Herbrand.Check`, `H0205` to
+  `H0207`).
 
   A binding costs nothing where the program's instances are made for
   the engine (`Herbrand.Pass`): a member that a binding alone fills is
@@ -388,7 +388,7 @@ defmodule Herbrand.Rules do
       one_of("permanent", "transient", "temporary")` declares a closed
       type: a subtype of `symbol` that lists its members, so that a
       string written where the type is held and misspelt is an error of
-      the check (`H150`) and not a rule that never fires. Rows are as
+      the check (`H0505`) and not a rule that never fires. Rows are as
       they were: the type is a `symbol` to an engine. `type name ::
       subtype(symbol), made_by: [spelled]` declares a sealed subtype: a
       value of it is given by an input, stated by a fact (of any
@@ -397,7 +397,7 @@ defmodule Herbrand.Rules do
       `as(value, name)` or a constant where its head holds the type;
       in any other rule the cast, the constant, and a computed value
       written where the type is held, is an error of the check
-      (`H180`). `made_by: []` leaves its values to the inputs and the
+      (`H0507`). `made_by: []` leaves its values to the inputs and the
       facts. `type shape :: circle(r: number) |
       square(side: number)` declares a union and `type names ::
       list(symbol)` a list (see "Union values and lists" above).
@@ -2094,7 +2094,7 @@ defmodule Herbrand.Rules do
   # nowhere this module can see. A relation of a module it includes, and
   # an instance's member (`walk.reaches`), may be inline or demanded
   # where it is declared: that is the checker's to read, in the whole
-  # program (`H030`).
+  # program (`H0601`).
   defp judged?(relation, %{declared: declared, includes?: includes?}) do
     is_map_key(declared, Herbrand.Name.key(relation)) or
       (not includes? and not String.contains?(relation, "."))

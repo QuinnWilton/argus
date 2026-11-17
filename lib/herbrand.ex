@@ -56,7 +56,7 @@ defmodule Herbrand do
 
   `mix compile` then links and checks every program the project
   defines, and reports each fault as a compiler diagnostic at the rule
-  it is in, with the code `Herbrand.Check` lists (`H012`, `H051`, ...).
+  it is in, with the code `Herbrand.Check` lists (`H0401`, `H0311`, ...).
 
   By hand, `Herbrand.Program.check/1` checks a program module, and
   `Herbrand.Check.check/2` a linked program:
@@ -110,7 +110,8 @@ defmodule Herbrand do
     * `Herbrand.Link`, `Herbrand.Link.Linked`, `Herbrand.Link.Error`;
     * `Herbrand.Check.check/2`, `Herbrand.Check.diagnostics/2` and
       `Herbrand.Check.errors?/1`, `Herbrand.Elaborated`, the diagnostic
-      codes, and `Herbrand.Diagnostic`;
+      codes (`Herbrand.Diagnostic.Codes`: a code keeps its meaning), and
+      `Herbrand.Diagnostic`;
     * `Herbrand.Reference.solve/3`;
     * `Herbrand.FlowLog`;
     * `Herbrand.Lint`, the behaviour of a project's own checks;

@@ -202,21 +202,21 @@ defmodule Herbrand.CheckDialectTest do
   # What each case's one error is: its code, the line it is at, and
   # words of its message and of its notes or help.
   @expected %{
-    "RangeHead" => {"H120", 8, "`range` stands in a head", "bind a variable first"},
+    "RangeHead" => {"H0905", 8, "`range` stands in a head", "bind a variable first"},
     "InlineOutput" =>
-      {"H130", 5, "the inline relation `small` is an output", "is never computed"},
+      {"H0901", 5, "the inline relation `small` is an output", "is never computed"},
     "InlineNegated" =>
-      {"H132", 9, "a rule of the inline relation `small` does not stand alone",
+      {"H0904", 9, "a rule of the inline relation `small` does not stand alone",
        "is read by a negation or an aggregate"},
     "InlineNegatedBlank" =>
-      {"H132", 9, "a rule of the inline relation `under` does not stand alone",
+      {"H0904", 9, "a rule of the inline relation `under` does not stand alone",
        "gives every column a value"},
-    "InlineReader" => {"H030", 11, "the head's variable `y` is bound by no literal", "binds"},
-    "InlineTyped" => {"H015", 11, "a `number` is compared with a `symbol`", "never equal"},
+    "InlineReader" => {"H0601", 11, "the head's variable `y` is bound by no literal", "binds"},
+    "InlineTyped" => {"H0404", 11, "a `number` is compared with a `symbol`", "never equal"},
     "RangeReserved" =>
-      {"H111", 5, "`herbrand__range0` has a name that lowering a range makes", "herbrand__"},
-    "Mixed" => {"H017", 8, "`min` is given a `number` and a `f64`", "to_float(n)"},
-    "Whole" => {"H017", 8, "`trunc` is given a `number` and takes a float", nil}
+      {"H1115", 5, "`herbrand__range0` has a name that lowering a range makes", "herbrand__"},
+    "Mixed" => {"H0411", 8, "`min` is given a `number` and a `f64`", "to_float(n)"},
+    "Whole" => {"H0411", 8, "`trunc` is given a `number` and takes a float", nil}
   }
 
   defp errors(entry, source) do
@@ -247,8 +247,8 @@ defmodule Herbrand.CheckDialectTest do
     {errors, _sources} = errors(entry, source)
 
     assert [
-             %Diagnostic{code: "H131", message: "the inline relation `even` reads itself"} = even,
-             %Diagnostic{code: "H131", message: "the inline relation `odd` reads itself"}
+             %Diagnostic{code: "H0903", message: "the inline relation `even` reads itself"} = even,
+             %Diagnostic{code: "H0903", message: "the inline relation `odd` reads itself"}
            ] = errors
 
     assert "it reads `odd`, which reads `even`" in even.notes

@@ -1216,7 +1216,7 @@ defmodule Herbrand.RulesTest do
              rule known(n, s), do: s = 1
              rule plain(n, s), do: seen(n)
              rule out(n, s), do: plain(n, s)
-             """) == ["H030"]
+             """) == ["H0601"]
     end
 
     test "a head variable an equality binds is bound" do

@@ -247,7 +247,7 @@ defmodule Herbrand.Check.Monotone do
     relation = Map.fetch!(names, read.relation)
 
     %{
-      code: "H042",
+      code: :lattice_read,
       message:
         "`#{relation}` is read for one exact #{extreme(read.direction)} value inside the " <>
           "recursion that derives it",
@@ -262,7 +262,7 @@ defmodule Herbrand.Check.Monotone do
     relation = Map.fetch!(names, read.relation)
 
     %{
-      code: "H042",
+      code: :lattice_read,
       message:
         "`#{name}`, the #{extreme(read.direction)} value of `#{relation}`, is read inside the " <>
           "recursion that derives it in a way a #{better(read.direction)} value undoes",

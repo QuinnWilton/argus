@@ -489,20 +489,20 @@ defmodule Herbrand.Pass.ApartTest do
         right: term("rect", [wild(), int(1)])
       }
 
-      assert [%Diagnostic{code: "H033", notes: notes}] = errors(program(compare))
+      assert [%Diagnostic{code: "H0604", notes: notes}] = errors(program(compare))
       assert Enum.any?(notes, &(&1 =~ "none the term spells"))
     end
 
     test "refuses a term of another type than the value's" do
-      assert [%Diagnostic{code: "H102", message: message}] =
+      assert [%Diagnostic{code: "H1109", message: message}] =
                errors(program(apart(term("one", [wild()]))))
 
       assert message =~ "`:one` makes a `only`"
     end
 
     test "refuses a field that is not the constructor's" do
-      assert codes(program(apart(term("circle", [%IR.Str{value: "a"}, wild()])))) == ["H101"]
-      assert codes(program(apart(term("rect", [%IR.Str{value: "a"}, wild()])))) == ["H102"]
+      assert codes(program(apart(term("circle", [%IR.Str{value: "a"}, wild()])))) == ["H1108"]
+      assert codes(program(apart(term("rect", [%IR.Str{value: "a"}, wild()])))) == ["H1109"]
     end
 
     test "refuses `_` under an order: a value has none" do

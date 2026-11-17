@@ -21,7 +21,7 @@ defmodule Herbrand.Reference.Error do
       improves a lattice value for ever. Also a recursion through a
       lattice that comes back to rows it held, in a program solved
       unchecked (`Herbrand.Elaborated.unchecked/1`): the checker refuses the reads that
-      cause one (`H042`).
+      cause one (`H0703`).
   """
 
   defexception [:kind, :message]
@@ -116,7 +116,7 @@ defmodule Herbrand.Reference do
   relation with the preference the rows that some tier derives with no
   earlier tier deriving a row of their group. Outside a recursion the
   first round is the answer. Inside one the rounds end where the
-  checker accepted the program (`H074`), and `:no_fixpoint` is the
+  checker accepted the program (`H0805`), and `:no_fixpoint` is the
   answer for one solved unchecked whose rounds come back to rows they
   held.
 
@@ -134,11 +134,11 @@ defmodule Herbrand.Reference do
 
     * In a stratum with no lattice relation, every rule only adds rows
       as the relations it reads grow (negation and aggregates read
-      earlier strata: `H040`, `H041`). Adding rounds reach the least
+      earlier strata: `H0701`, `H0702`). Adding rounds reach the least
       relations closed under the rules, which is where rounds as
       written stop.
     * In a stratum with a lattice relation, the checker holds every
-      read of a lattice value to the monotone reads (`H042`,
+      read of a lattice value to the monotone reads (`H0703`,
       `Herbrand.Check.Monotone`). Then a rule derives, from better
       values and more rows, the rows it derived before or better ones.
       Adding rounds never pass the least relations closed under the

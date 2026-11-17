@@ -37,7 +37,7 @@ test runs it again. What Herbrand's own constructs mean is in
 | `to_float(n)`, `to_float(s)` | `to_float(n)`, `to_float(s)` | The value is an `f64`. **tested** |
 | `to_number(x)` of a float | `trunc(x)` | **tested** |
 | `x = range(a, b)` | `x = range(a, b)` | Both directions, as Soufflé's. **tested** |
-| `f(range(a, b))` | `n = range(a, b)`, then `f(n)` | A range stands alone on one side of `=` (`H120`). **tested** |
+| `f(range(a, b))` | `n = range(a, b)`, then `f(n)` | A range stands alone on one side of `=` (`H0905`). **tested** |
 | `n = count : { r(x, y) }` | `n = count(r(x, y))` | See "Aggregates" below for `_`. |
 | `m = min v : { r(k, v), v > c }` | `m = min(v, over: r(k, v) and v > c)` | Also `max` and `sum`. **tested** |
 | `float` | `f64` | Soufflé's `float` is 64 bits in a 64-bit build. Herbrand's `float` is FlowLog's, an `f32`. |
@@ -166,7 +166,7 @@ atom that only tests (a negated atom, an atom of an aggregate) takes
 variables that a positive atom binds. Soufflé asks less of both.
 
 - **No positive atom.** `default("x") :- !chosen(_).` is a rule in Soufflé.
-  Here it is refused (`H032`): give the program a relation of one row and
+  Here it is refused (`H0603`): give the program a relation of one row and
   read it first.
 
   ```elixir
@@ -181,7 +181,7 @@ variables that a positive atom binds. Soufflé asks less of both.
 
 - **A computed value in a testing atom.** `gap(k, v) :- e(k, v), !e(k, v + 1).`
   and the same through a variable (`w = v + 1, !e(k, w)`, or `n = count : {
-  e(k, w) }`) are refused (`H035`): nothing binds `w` but an equality. Give
+  e(k, w) }`) are refused (`H0610`): nothing binds `w` but an equality. Give
   the rest of the body a relation of its own that holds the value as a
   column, and test beside it.
 
@@ -222,7 +222,7 @@ relation's rules written in its place. Three things differ at the edges.
   inline negated relation which may introduce new variables"). Herbrand reads a
   negated inline relation, and one inside an aggregate, as a relation of its
   own, computed from its rules, so any inline relation whose rules bind their
-  head's variables may be negated (`H132` says when one's do not). The rows
+  head's variables may be negated (`H0904` says when one's do not). The rows
   are the same wherever Soufflé accepts the program. **tested**
 - **A rule that needs its reader** (`big(v) :- v > 4.`) is the same in both:
   the reader gives the variable its value. A rule module holds such a rule in
@@ -282,7 +282,7 @@ It keeps one row for each key, the one of least `text` among those of the
 greatest `last`, so it is the same relation only where a key's greatest `last`
 has one row. **tested** both ways. Neither form can replace `chain_upto` inside
 its own recursion: the recursion reads `last` to join on, which a lattice value
-in its own recursion may not be (`H042`).
+in its own recursion may not be (`H0703`).
 
 The rewriting is exact where the subsumption only removes rows at the end.
 Soufflé applies it while the recursion runs, so a rule that could only fire

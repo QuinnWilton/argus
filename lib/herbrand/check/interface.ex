@@ -12,6 +12,7 @@ defmodule Herbrand.Check.Interface do
 
   alias Herbrand.Check.Types
   alias Herbrand.Diagnostic
+  alias Herbrand.Diagnostic.Codes
   alias Herbrand.FlowLog.Names
   alias Herbrand.IR
 
@@ -31,7 +32,7 @@ defmodule Herbrand.Check.Interface do
         not is_map_key(state.facts, key),
         Enum.any?(Map.get(state.live.deriving, key, []), &is_map_key(state.live.rules, &1)) do
       fault = %{
-        code: "H021",
+        code: :mode_on_derived,
         message: "relation `#{relation.name}` is declared `#{mode}` and is derived by rules",
         at: {[], relation.name},
         notes: [
@@ -65,7 +66,7 @@ defmodule Herbrand.Check.Interface do
         not is_map_key(state.facts, key),
         not is_map_key(state.io.inputs, key) do
       fault = %{
-        code: "H008",
+        code: :underived,
         message: "relation `#{relation.name}` is read, and nothing derives it or gives it",
         at: {[], relation.name},
         notes: [
@@ -104,7 +105,7 @@ defmodule Herbrand.Check.Interface do
     modes =
       for {%{name: name, mode: mode} = relation, _input, _origin} <- inputs, mode != :mutable do
         fault = %{
-          code: "H021",
+          code: :input_not_mutable,
           message: "input relation `#{name}` is not declared `mutable`",
           at: {[], name},
           notes: [
@@ -123,7 +124,7 @@ defmodule Herbrand.Check.Interface do
           column <- columns,
           {constructor, field} <- [boolean_field(column.data, state.values, %{})] do
         fault = %{
-          code: "H106",
+          code: :io_boolean_field,
           message:
             "input relation `#{name}` holds values of `#{Types.name(column.data)}`, and the " <>
               "constructor `#{constructor}` they reach has a boolean field, `#{field}`",
@@ -150,7 +151,7 @@ defmodule Herbrand.Check.Interface do
           column <- columns,
           {constructor, field} <- [boolean_field(column.data, state.values, %{})] do
         fault = %{
-          code: "H023",
+          code: :io_boolean_field,
           message:
             "output relation `#{name}` holds values of `#{Types.name(column.data)}`, and the " <>
               "constructor `#{constructor}` they reach has a boolean field, `#{field}`",
@@ -170,7 +171,7 @@ defmodule Herbrand.Check.Interface do
       |> Enum.filter(fn {_file, writers} -> length(writers) > 1 end)
       |> Enum.map(fn {file, [{first, _, first_origin}, {second, _, origin} | _]} ->
         fault = %{
-          code: "H023",
+          code: :output_file_twice,
           message: "two output relations are written to `#{file}`",
           at: {[], second.name},
           labels: [{{first_origin, [], first.name}, "`#{first.name}` is written there too"}]
@@ -184,8 +185,8 @@ defmodule Herbrand.Check.Interface do
       exchanged ++
       unwritten ++
       files ++
-      none(inputs, "input", "reads no input relation") ++
-      none(outputs, "output", "derives no output relation") ++
+      none(inputs, :no_live_input, "input", "reads no input relation") ++
+      none(outputs, :no_live_output, "output", "derives no output relation") ++
       unspellable(flat, variables, ctx) ++
       unnameable(state, inputs, outputs, ctx)
   end
@@ -222,7 +223,7 @@ defmodule Herbrand.Check.Interface do
         local = relation.name |> String.split(".") |> List.last()
 
         fault = %{
-          code: "H062",
+          code: :engine_string_test,
           message: "FlowLog's program text reads an atom of `#{local}` as its string test",
           at: {[], local},
           notes: [
@@ -264,7 +265,7 @@ defmodule Herbrand.Check.Interface do
       end
 
     %{
-      code: "H060",
+      code: :engine_name,
       message: "FlowLog's program text cannot name a #{what} `#{name}`",
       at: {path, name},
       notes: [why, "the language reserves no name: this is the engine's limit"],
@@ -280,7 +281,7 @@ defmodule Herbrand.Check.Interface do
       for {%{name: name}, _output, origin} <- outputs,
           keyword = Names.output_keyword(name) do
         fault = %{
-          code: "H061",
+          code: :engine_keyword,
           message: "FlowLog cannot host an output relation named `#{name}`",
           at: {[], name},
           notes: [
@@ -317,7 +318,7 @@ defmodule Herbrand.Check.Interface do
     selves =
       for {"Self", %{name: name}, origin} <- typed do
         fault = %{
-          code: "H061",
+          code: :engine_keyword,
           message: "FlowLog cannot host a relation named `#{name}` as an input or an output",
           at: {[], name},
           notes: [
@@ -338,7 +339,7 @@ defmodule Herbrand.Check.Interface do
       |> Enum.flat_map(fn
         {type_alias, [{_alias, first, first_origin}, {_same, second, origin} | _]} ->
           fault = %{
-            code: "H061",
+            code: :engine_name_clash,
             message:
               "FlowLog cannot host both `#{first.name}` and `#{second.name}` as inputs or outputs",
             at: {[], second.name},
@@ -400,25 +401,26 @@ defmodule Herbrand.Check.Interface do
     end
   end
 
-  defp none([], kind, what) do
+  defp none([], name, kind, what) do
     [
       %Diagnostic{
         severity: :error,
-        code: "H023",
+        code: Codes.code(name),
         message: "the program #{what} that anything depends on",
         notes: [
           "an engine keeps a program's outputs up to date as its inputs change, " <>
             "so it needs at least one #{kind} that an output depends on"
-        ]
+        ],
+        help: Codes.fix(name)
       }
     ]
   end
 
-  defp none(_some, _kind, _what), do: []
+  defp none(_some, _name, _kind, _what), do: []
 
   defp exchange(role, %{name: name, columns: []}) do
     %{
-      code: "H023",
+      code: :io_without_columns,
       message: "#{role} relation `#{name}` has no columns",
       at: {[], name},
       notes: ["an engine exchanges rows of strings and numbers"]
@@ -432,7 +434,7 @@ defmodule Herbrand.Check.Interface do
 
       column ->
         %{
-          code: "H023",
+          code: :io_column_type,
           message:
             "#{role} relation `#{name}` has a column of type `#{Types.name(column.data)}`, `#{column.name}`",
           at: {[], name},

@@ -249,7 +249,11 @@ defmodule Herbrand.Pass.InlineTest do
 
     test "is no predicate: negated, its rules stand alone or the program is refused" do
       program = sums("small(x, y) :- x + y < 10.")
-      assert "H132" in for(d <- Herbrand.Check.diagnostics(program, interface: false), do: d.code)
+
+      assert "H0904" in for(
+               d <- Herbrand.Check.diagnostics(program, interface: false),
+               do: d.code
+             )
 
       for rule <- [
             "small(x, y) :- x * y < 10.",
@@ -260,7 +264,7 @@ defmodule Herbrand.Pass.InlineTest do
             "small(x, y) :- x < 10, y - 1 < 10."
           ] do
         codes = for d <- Herbrand.Check.diagnostics(sums(rule), interface: false), do: d.code
-        assert "H132" in codes, rule
+        assert "H0904" in codes, rule
       end
     end
 

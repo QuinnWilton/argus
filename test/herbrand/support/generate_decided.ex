@@ -33,7 +33,7 @@ defmodule Herbrand.Test.GenerateDecided do
     * programs that do not fit: a condition that reads the recursion, one
       tied to the rest of its rule by a variable that is no grouping
       column, and an earlier rule with no condition at all. The checker
-      refuses those (`H074`), and a property holds it to refusing them:
+      refuses those (`H0805`), and a property holds it to refusing them:
       a program it accepts is solved in rounds, and answers as its
       lowering does.
   """

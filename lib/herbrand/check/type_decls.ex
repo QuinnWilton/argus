@@ -54,7 +54,12 @@ defmodule Herbrand.Check.TypeDecls do
             {types, faults}
 
           is_map_key(types.names, key) ->
-            fault = %{code: "H011", message: "type `#{name}` is declared twice", at: {[], name}}
+            fault = %{
+              code: :duplicate_type,
+              message: "type `#{name}` is declared twice",
+              at: {[], name}
+            }
+
             {types, [diagnostic(:error, fault, origin, ctx) | faults]}
 
           true ->
@@ -84,7 +89,7 @@ defmodule Herbrand.Check.TypeDecls do
         local = name |> String.split(".") |> List.last()
 
         fault = %{
-          code: "H100",
+          code: :value_type_in_component,
           message: "the #{value_kind(type)} type `#{local}` is declared in a component",
           at: {[], local},
           notes: [
@@ -138,7 +143,7 @@ defmodule Herbrand.Check.TypeDecls do
 
   defp value_fields(name, {:union, []}, types) do
     fault = %{
-      code: "H100",
+      code: :union_without_constructor,
       message: "the union type `#{name}` has no constructor",
       at: {[], name},
       notes: ["a value of a union type is one of its constructors"]
@@ -155,7 +160,7 @@ defmodule Herbrand.Check.TypeDecls do
       twice =
         for field <- Enum.uniq(names -- Enum.uniq(names)) do
           %{
-            code: "H100",
+            code: :field_twice,
             message:
               "the constructor `#{constructor}` of `#{name}` names the field `#{field}` twice",
             at: {[], field}
@@ -181,7 +186,7 @@ defmodule Herbrand.Check.TypeDecls do
       # is of the union its place asks for (`Herbrand.Values.Resolve`).
       if Enum.any?(declared, &(&1.type == {:union, name})) do
         fault = %{
-          code: "H100",
+          code: :constructor_twice,
           message: "the constructor `#{constructor}` is declared twice",
           at: {[], constructor},
           notes: ["`#{name}` declares it twice"]
@@ -209,7 +214,7 @@ defmodule Herbrand.Check.TypeDecls do
 
   def field_type(unknown, held, _declaring, types) when is_binary(unknown) do
     %{
-      code: "H011",
+      code: :unknown_type,
       message: "no type is named `#{unknown}`",
       at: {[], unknown},
       label: "the type of #{held}",
@@ -219,7 +224,7 @@ defmodule Herbrand.Check.TypeDecls do
 
   defp unknown_type({:inline, what}, declaring, _types) do
     %{
-      code: "H100",
+      code: :type_in_place,
       message: "#{what} type is written in place in `#{declaring}`",
       at: {[], declaring},
       notes: [
@@ -231,7 +236,7 @@ defmodule Herbrand.Check.TypeDecls do
 
   defp unknown_type({:closed, why}, declaring, _types) do
     %{
-      code: "H151",
+      code: :closed_declaration,
       message: "the closed type `#{declaring}` #{why}",
       at: {[], declaring},
       notes: [
@@ -243,7 +248,7 @@ defmodule Herbrand.Check.TypeDecls do
 
   defp unknown_type({:subtype, parent}, declaring, _types) do
     %{
-      code: "H100",
+      code: :subtype_of_value,
       message: "`#{declaring}` is declared a subtype of `#{parent}`, a union or list type",
       at: {[], declaring},
       notes: ["a union or list type has no subtypes; an alias (`type a :: b`) is the same type"]
@@ -251,17 +256,22 @@ defmodule Herbrand.Check.TypeDecls do
   end
 
   defp unknown_type(unknown, declaring, types) do
-    %{
-      code: "H011",
-      message: "no type is named `#{unknown}`",
-      at: {[], unknown},
-      help: Types.nearest(unknown, type_names(types)),
-      notes:
-        if(Herbrand.Name.key(unknown) == Herbrand.Name.key(declaring),
-          do: ["a type cannot hold itself"],
-          else: ["a type names only types declared before it"]
-        )
-    }
+    if Herbrand.Name.key(unknown) == Herbrand.Name.key(declaring) do
+      %{
+        code: :recursive_type,
+        message: "the type `#{declaring}` is declared in terms of itself",
+        at: {[], unknown},
+        notes: ["a record and a subtype cannot hold themselves: a union and a list can"]
+      }
+    else
+      %{
+        code: :unknown_type,
+        message: "no type is named `#{unknown}`",
+        at: {[], unknown},
+        help: Types.nearest(unknown, type_names(types)),
+        notes: ["a type names only types declared before it"]
+      }
+    end
   end
 
   defp type_names(types),
@@ -403,7 +413,7 @@ defmodule Herbrand.Check.TypeDecls do
         {:list, _element, max} when is_integer(max) and max not in 1..254 ->
           [
             %{
-              code: "H105",
+              code: :list_max,
               message: "the list type `#{name}` bounds its length at #{max}",
               at: {[], name},
               notes: [
@@ -428,7 +438,7 @@ defmodule Herbrand.Check.TypeDecls do
         not declares? ->
           [
             %{
-              code: "H105",
+              code: :bound_type,
               message: "`#{name}` limits its values, and is neither a union nor a list type",
               at: {[], name},
               notes: [
@@ -442,7 +452,7 @@ defmodule Herbrand.Check.TypeDecls do
         limit < 1 ->
           [
             %{
-              code: "H105",
+              code: :bound_value,
               message: "the type `#{name}` limits its values to #{limit}",
               at: {[], name},
               notes: ["a type with a limit has at least one value in a solve"],
@@ -488,7 +498,7 @@ defmodule Herbrand.Check.TypeDecls do
             Enum.filter(prefixes, &String.starts_with?(Herbrand.Name.key(name), elem(&1, 0)))
             |> Enum.take(1) do
         fault = %{
-          code: "H111",
+          code: :reserved_name,
           message:
             "#{what} `#{name}` has a name that lowering " <>
               cond do
@@ -522,7 +532,7 @@ defmodule Herbrand.Check.TypeDecls do
         {name, _fields} <- constructors,
         Herbrand.Name.key(name) == "ids" or String.contains?(name, "__") do
       fault = %{
-        code: "H111",
+        code: :reserved_name,
         message:
           "constructor `#{name}` of `#{type}` has a name that lowering the type `#{type}` makes",
         at: {[], name},
@@ -548,7 +558,7 @@ defmodule Herbrand.Check.TypeDecls do
       type = names[Herbrand.Name.key(relation.name)].name
 
       fault = %{
-        code: "H111",
+        code: :reserved_name,
         message:
           "relation `#{relation.name}` has the name of the type `#{type}`, and lowering " <>
             "names what it makes for each `#{Herbrand.Name.key(relation.name)}__...`",

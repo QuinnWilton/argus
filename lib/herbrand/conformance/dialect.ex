@@ -196,7 +196,7 @@ defmodule Herbrand.Conformance.Dialect do
           o(1 bshl range(0, 3)) :- p(_, _).
           """,
         %{"p" => [[1, 2]]},
-        {:rejected, "H120"}
+        {:rejected, "H0905"}
       )
     ]
   end
@@ -349,7 +349,7 @@ defmodule Herbrand.Conformance.Dialect do
           kept(x) :- n(x).
           """,
         %{"n" => [[1]]},
-        {:rejected, "H030"},
+        {:rejected, "H0601"},
         inline: ["small"]
       ),
       c(
@@ -392,7 +392,7 @@ defmodule Herbrand.Conformance.Dialect do
           reach(x, z) :- reach(x, y), fresh(y, z).
           """,
         %{"edge" => [["a", "b"]]},
-        {:rejected, "H040"},
+        {:rejected, "H0701"},
         inline: ["fresh"]
       ),
       c(
@@ -451,7 +451,7 @@ defmodule Herbrand.Conformance.Dialect do
           o(x) :- n(x), !below(x).
           """,
         %{"n" => [[1]]},
-        {:rejected, "H132"},
+        {:rejected, "H0904"},
         inline: ["below"]
       ),
       c(
@@ -467,7 +467,7 @@ defmodule Herbrand.Conformance.Dialect do
           o(x) :- n(x), !under(x, _).
           """,
         %{"n" => [[1]]},
-        {:rejected, "H132"},
+        {:rejected, "H0904"},
         inline: ["under"]
       ),
       c(
@@ -481,7 +481,7 @@ defmodule Herbrand.Conformance.Dialect do
           small(x) :- n(x), x < 3.
           """,
         %{"n" => [[1]]},
-        {:rejected, "H130"},
+        {:rejected, "H0901"},
         inline: ["small"]
       ),
       c(
@@ -500,7 +500,7 @@ defmodule Herbrand.Conformance.Dialect do
           o(x) :- n(x), even(x).
           """,
         %{"n" => [[1]]},
-        {:rejected, "H131"},
+        {:rejected, "H0903"},
         inline: ["even", "odd"]
       )
     ]
@@ -621,7 +621,7 @@ defmodule Herbrand.Conformance.Dialect do
           o(x) :- n(x).
           """,
         %{"n" => [[1]]},
-        {:rejected, "H170"},
+        {:rejected, "H0101"},
         demand: %{"o" => {"asked", ["x"]}}
       ),
       c(
@@ -637,7 +637,7 @@ defmodule Herbrand.Conformance.Dialect do
           o(x) :- n(x).
           """,
         %{"n" => [[1]]},
-        {:rejected, "H172"},
+        {:rejected, "H1003"},
         demand: %{"n" => {"asked", ["x"]}}
       )
     ]
@@ -789,7 +789,7 @@ defmodule Herbrand.Conformance.Dialect do
           o(x + 1) :- f(x).
           """,
         %{"f" => [[1.5]]},
-        {:rejected, "H016"}
+        {:rejected, "H0407"}
       ),
       c(
         "a float is negated as a float, and a whole number as a whole number",

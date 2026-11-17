@@ -309,16 +309,16 @@ defmodule Herbrand.Pass.BindTest do
   # at, and words of its message and of its label, notes or help.
   @faults [
     {"a member the component does not declare", "edges: calls",
-     {"H140", "the component `Walk` declares no relation `edges`", "edge"}},
+     {"H0205", "the component `Walk` declares no relation `edges`", "edge"}},
     {"a relation that is not declared", "edge: call",
-     {"H141", "no relation is named `call`", "the instance `w` gives its `edge` this relation"}},
+     {"H0101", "no relation is named `call`", "the instance `w` gives its `edge` this relation"}},
     {"a relation of another width", "edge: entry",
-     {"H142", "`edge` of the component `Walk` has 2 columns and `entry` has 1 column",
+     {"H0206", "`edge` of the component `Walk` has 2 columns and `entry` has 1 column",
       "column for column"}},
     {"a member the component derives", "reaches: entry",
-     {"H143", "the component `Walk` derives its `reaches` itself", "adds rows"}},
+     {"H0207", "the component `Walk` derives its `reaches` itself", "adds rows"}},
     {"a relation of another type", "edge: weight",
-     {"H019", "a `number` is derived where `w.edge.to` holds a `symbol`",
+     {"H0414", "a `number` is derived where `w.edge.to` holds a `symbol`",
       "which is the rule `w.edge(...) :- weight(...)`"}}
   ]
 

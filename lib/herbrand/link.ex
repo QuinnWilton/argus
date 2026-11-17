@@ -7,7 +7,9 @@ defmodule Herbrand.Link.Error do
   For a name that was not found (a relation, or a field of one), `name`
   is the name as spelled and `candidates` the names it could have been,
   from which a report can suggest the nearest. `detail` is the message
-  without its place.
+  without its place. For modules that link and do not hold together as
+  one program (`:unresolved`), `cause` is what stopped them
+  (`t:Herbrand.Program.Error.kind/0`).
   """
 
   defexception [
@@ -19,6 +21,7 @@ defmodule Herbrand.Link.Error do
     :message,
     :name,
     :detail,
+    :cause,
     candidates: []
   ]
 
@@ -43,6 +46,7 @@ defmodule Herbrand.Link.Error do
           message: String.t(),
           name: String.t() | nil,
           detail: String.t() | nil,
+          cause: Herbrand.Program.Error.kind() | nil,
           candidates: [String.t()]
         }
 end
@@ -337,6 +341,7 @@ defmodule Herbrand.Link do
 
         [
           kind: :unresolved,
+          cause: :duplicate_relation,
           module: entry,
           relation: name,
           file: at.file,
@@ -356,8 +361,10 @@ defmodule Herbrand.Link do
   defp unplaced(%Program.Error{} = error, entry) do
     [
       kind: :unresolved,
+      cause: error.kind,
       module: entry,
       relation: error.name,
+      detail: error.message,
       message: "#{inspect(entry)} does not link: #{error.message}"
     ]
   end
@@ -564,8 +571,10 @@ defmodule Herbrand.Link do
           reraise Error,
                   [
                     kind: :unresolved,
+                    cause: error.kind,
                     module: entry,
                     relation: error.name,
+                    detail: error.message,
                     message: "#{inspect(entry)} does not link: #{error.message}"
                   ],
                   __STACKTRACE__

@@ -27,7 +27,7 @@ defmodule Herbrand.CheckTest do
 
   defp codes(diagnostics, severity) do
     for %Diagnostic{severity: ^severity, code: code} <- diagnostics,
-        severity == :error or code != "H051",
+        severity == :error or code != "H0311",
         uniq: true,
         do: code
   end
@@ -136,7 +136,7 @@ defmodule Herbrand.CheckTest do
               """
           )
 
-        assert [%Diagnostic{message: message}] = found(found, "H061")
+        assert [%Diagnostic{message: message}] = found(found, "H1303")
         assert message =~ "both `#{first}` and `#{second}`"
       end
     end
@@ -152,7 +152,7 @@ defmodule Herbrand.CheckTest do
         other(x) :- e(x, _).
         """)
 
-      assert [%Diagnostic{message: message}] = found(found, "H023")
+      assert [%Diagnostic{message: message}] = found(found, "H1206")
       assert message =~ "two output relations are written to `same.csv`"
     end
   end
@@ -178,7 +178,8 @@ defmodule Herbrand.CheckTest do
         ])
 
       messages =
-        for %Diagnostic{severity: :error} = found <- found(diagnostics, "H060"), do: found.message
+        for %Diagnostic{severity: :error} = found <- found(diagnostics, "H1301"),
+            do: found.message
 
       assert Enum.sort(messages) == [
                "FlowLog's program text cannot name a column `sum`",
@@ -190,7 +191,7 @@ defmodule Herbrand.CheckTest do
       assert [] =
                for(
                  %Diagnostic{severity: :error, code: code} <- diagnostics,
-                 code != "H060",
+                 code != "H1301",
                  do: code
                )
     end
@@ -216,7 +217,7 @@ defmodule Herbrand.CheckTest do
             rule(atom("shown", args), [atom("mid", args)])
           ])
 
-        assert [%Diagnostic{severity: :error} = found] = found(diagnostics, "H060")
+        assert [%Diagnostic{severity: :error} = found] = found(diagnostics, "H1301")
         assert found.message == "FlowLog's program text cannot name a column `count`"
 
         assert found.notes == [
@@ -225,7 +226,7 @@ defmodule Herbrand.CheckTest do
                ]
 
         assert found.help == "name it otherwise: `count_`, say"
-        assert codes(diagnostics, :error) == ["H060"]
+        assert codes(diagnostics, :error) == ["H1301"]
       end
     end
 
@@ -251,7 +252,7 @@ defmodule Herbrand.CheckTest do
           rule(atom("out", [var("x?"), var("?y")]), [atom("e", [var("x?"), var("?y")])])
         ])
 
-      assert [%Diagnostic{message: message, notes: [note | _]}] = found(diagnostics, "H060")
+      assert [%Diagnostic{message: message, notes: [note | _]}] = found(diagnostics, "H1301")
       assert message == "FlowLog's program text cannot name a variable `x?`"
       assert note =~ "letters"
     end
@@ -272,7 +273,7 @@ defmodule Herbrand.CheckTest do
           ])
 
         assert [%Diagnostic{severity: :error, message: message, help: help}] =
-                 found(diagnostics, "H062")
+                 found(diagnostics, "H1304")
 
         assert message == "FlowLog's program text reads an atom of `#{name}` as its string test"
         assert help == "name it otherwise: `#{name}_`, say"
@@ -295,7 +296,7 @@ defmodule Herbrand.CheckTest do
             ])
           ])
 
-        assert found(diagnostics, "H062") == []
+        assert found(diagnostics, "H1304") == []
         assert codes(diagnostics, :error) == []
       end
     end
@@ -336,7 +337,7 @@ defmodule Herbrand.CheckTest do
       }
 
       assert Enum.filter(Check.diagnostics(program, interface: false), &Diagnostic.error?/1) == []
-      assert ["H060", "H061"] = program |> Check.diagnostics() |> codes(:error) |> Enum.sort()
+      assert ["H1301", "H1302"] = program |> Check.diagnostics() |> codes(:error) |> Enum.sort()
     end
 
     test "a `_` in a head is a column nothing derives" do
@@ -345,7 +346,7 @@ defmodule Herbrand.CheckTest do
           rule(atom("out", [var("x"), %IR.Wildcard{}]), [atom("e", [var("x"), %IR.Wildcard{}])])
         ])
 
-      assert [%Diagnostic{severity: :error, message: message}] = found(diagnostics, "H033")
+      assert [%Diagnostic{severity: :error, message: message}] = found(diagnostics, "H0604")
       assert message =~ "`_` stands in a head"
     end
 
@@ -360,7 +361,7 @@ defmodule Herbrand.CheckTest do
           ])
         ])
 
-      assert [%Diagnostic{severity: :error, message: message}] = found(diagnostics, "H025")
+      assert [%Diagnostic{severity: :error, message: message}] = found(diagnostics, "H0415")
       assert message == "`sum` is taken of a `symbol`, which is not a number"
     end
 
@@ -381,7 +382,7 @@ defmodule Herbrand.CheckTest do
           ])
         ])
 
-      assert [%Diagnostic{message: message}] = found(diagnostics, "H034")
+      assert [%Diagnostic{message: message}] = found(diagnostics, "H0608")
       assert message == "`z` is read inside `count` and bound by no atom there"
     end
   end
@@ -400,23 +401,23 @@ defmodule Herbrand.CheckTest do
     """
 
     test "is reported once, whatever the number of instances it is made in" do
-      assert [%Diagnostic{severity: :warning}] = found(check(@component), "H030")
+      assert [%Diagnostic{severity: :warning}] = found(check(@component), "H0601")
     end
 
     test "is in error if it is in any instance an output depends on" do
       diagnostics = check(@component <> "out(x, y) :- two.reach(x, y).\n")
-      assert [%Diagnostic{severity: :error, notes: notes}] = found(diagnostics, "H030")
+      assert [%Diagnostic{severity: :error, notes: notes}] = found(diagnostics, "H0601")
       refute Enum.any?(notes, &(&1 =~ "no output depends on this rule"))
     end
 
     test "that no output depends on is warned of, and said to be dead" do
-      assert [%Diagnostic{severity: :warning, notes: notes}] = found(check(@component), "H030")
+      assert [%Diagnostic{severity: :warning, notes: notes}] = found(check(@component), "H0601")
       assert List.last(notes) =~ "no output depends on this rule, so FlowLog does not check it"
     end
 
     test "names its relations as the flat program does" do
       diagnostics = check(@component <> "out(x, y) :- two.reach(x, y), one.reach(y, \"a\").\n")
-      assert [%Diagnostic{message: message}] = found(diagnostics, "H013")
+      assert [%Diagnostic{message: message}] = found(diagnostics, "H0402")
       assert message == "a string is given where `one.reach.y` holds a `number`"
     end
   end
@@ -427,7 +428,7 @@ defmodule Herbrand.CheckTest do
         check("out(x, y) :- e(x, y), e(z, _).\nout(x, n) :- e(x, _), n = count : e(x, k).\n")
 
       assert [%Diagnostic{severity: :warning, message: message, help: help}] =
-               found(diagnostics, "H050")
+               found(diagnostics, "H0613")
 
       assert message == "the variable `z` is used once in this rule"
       assert help == "write `_`, or leave the field out"
@@ -473,13 +474,13 @@ defmodule Herbrand.CheckTest do
           ".decl aside(x: number)\naside(x) :- e(x, _).\n.decl spare(x: number) mutable\n.input spare\n"
         )
 
-      assert [%Diagnostic{severity: :warning, message: message}] = found(diagnostics, "H051")
+      assert [%Diagnostic{severity: :warning, message: message}] = found(diagnostics, "H0311")
       assert message == "no output depends on relation `aside`"
     end
 
     test "do not make a program one with errors" do
       diagnostics = check("e(x, y) :- out(y, x).\n")
-      assert [_derived_input] = found(diagnostics, "H052")
+      assert [_derived_input] = found(diagnostics, "H0310")
       refute Check.errors?(diagnostics)
       assert Check.errors?(check("out(x, z) :- e(x, _).\n"))
     end
@@ -488,35 +489,36 @@ defmodule Herbrand.CheckTest do
   describe "help" do
     test "names the nearest relation to one that is not declared" do
       assert [%Diagnostic{message: message, help: help}] =
-               found(check("out(x, y) :- e(x, y), ouy(x, y).\n"), "H001")
+               found(check("out(x, y) :- e(x, y), ouy(x, y).\n"), "H0101")
 
       assert message == "no relation is named `ouy`"
       assert help == "did you mean `out`?"
     end
 
-    test "is silent when nothing is near" do
-      assert [%Diagnostic{help: nil}] = found(check(".output nowhere_at_all\n"), "H001")
+    test "is what to write instead when nothing is near" do
+      assert [%Diagnostic{help: help}] = found(check(".output nowhere_at_all\n"), "H0101")
+      assert help == Herbrand.Diagnostic.Codes.fix(:unknown_relation)
     end
 
     test "names the nearest type" do
       diagnostics = check(".type Pair = (a: symbol, b: number)\n.decl p(x: Pare)\n")
-      assert [%Diagnostic{help: "did you mean `Pair`?"}] = found(diagnostics, "H011")
+      assert [%Diagnostic{help: "did you mean `Pair`?"}] = found(diagnostics, "H0303")
     end
   end
 
   describe "the interface an engine needs" do
     test "is not asked of a program checked without it" do
       source = ".decl i2(x: number)\n.input i2\nout(x, x) :- i2(x).\n"
-      assert [%Diagnostic{message: message}] = found(check(source), "H021")
+      assert [%Diagnostic{message: message}] = found(check(source), "H1202")
       assert message == "input relation `i2` is not declared `mutable`"
-      assert found(check(source, interface: false), "H021") == []
+      assert found(check(source, interface: false), "H1202") == []
     end
 
     test "is at least one input and one output that something depends on" do
       program = Parser.parse_string!(".decl r(x: number)\n.output r\nr(1).\n").program
 
       assert [%Diagnostic{message: message, span: nil}] =
-               found(Check.diagnostics(program), "H023")
+               found(Check.diagnostics(program), "H1204")
 
       assert message == "the program reads no input relation that anything depends on"
       assert Check.diagnostics(program, interface: false) == []
@@ -526,7 +528,7 @@ defmodule Herbrand.CheckTest do
       program = Parser.parse_string!(".decl r(x: number)\nr(1).\n").program
 
       assert [%Diagnostic{message: "the program has no output" <> _} | _] =
-               found(Check.diagnostics(program, interface: false), "H023")
+               found(Check.diagnostics(program, interface: false), "H0309")
     end
   end
 

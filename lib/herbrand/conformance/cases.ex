@@ -361,7 +361,7 @@ defmodule Herbrand.Conformance.Cases do
           p(x) :- edge(x, _), !p(x).
           """,
         %{"edge" => [["a", "b"]]},
-        {:rejected, "H040"}
+        {:rejected, "H0701"}
       ),
       c(
         "an aggregate inside its own recursion has no meaning",
@@ -374,7 +374,7 @@ defmodule Herbrand.Conformance.Cases do
           p(x, n) :- edge(x, _), n = count : p(x, _).
           """,
         %{"edge" => [["a", "b"]]},
-        {:rejected, "H041"}
+        {:rejected, "H0702"}
       )
     ]
   end
@@ -948,7 +948,7 @@ defmodule Herbrand.Conformance.Cases do
           fan(x, n) :- n = count : edge(x, y).
           """,
         %{"edge" => [["a", "b"]]},
-        {:rejected, "H034"}
+        {:rejected, "H0607"}
       )
     ]
   end
@@ -1309,7 +1309,7 @@ defmodule Herbrand.Conformance.Cases do
           out(2147483648) :- n(_).
           """,
         %{"n" => [[1]]},
-        {:rejected, "H014"}
+        {:rejected, "H0403"}
       ),
       c(
         "a power to a negative exponent is 0, but of 1 and -1; anything to the power 0 is 1",
@@ -1648,7 +1648,7 @@ defmodule Herbrand.Conformance.Cases do
           depth(y, d + 1) :- depth(x, d), edge(x, y), d < 5.
           """,
         %{"edge" => [["a", "b"], ["b", "a"]]},
-        {:rejected, "H042"},
+        {:rejected, "H0703"},
         flowlog:
           {:diverges,
            "FlowLog does not hold a program to monotone lattice reads, and no round of " <>
@@ -1672,7 +1672,7 @@ defmodule Herbrand.Conformance.Cases do
           seen(x, d) :- dist(x, d).
           """,
         %{"edge" => [["a", "b"], ["b", "c"], ["c", "d"]], "start" => [["a", 0], ["d", 10]]},
-        {:rejected, "H042"},
+        {:rejected, "H0703"},
         flowlog:
           {{:ok,
             %{
@@ -1723,7 +1723,7 @@ defmodule Herbrand.Conformance.Cases do
           seen(x, y, d) :- hops(x, y, d).
           """,
         %{"edge" => [["a", "b"]]},
-        {:rejected, "H042"},
+        {:rejected, "H0703"},
         flowlog:
           {:diverges,
            "FlowLog does not hold a program to monotone lattice reads, and no round of " <>
@@ -1935,7 +1935,7 @@ defmodule Herbrand.Conformance.Cases do
           first(y, d + 1, s) :- first(x, d, s), edge(x, y), edge(s, _).
           """,
         %{"root" => [["a"]], "edge" => [["a", "b"]]},
-        {:rejected, "H082"},
+        {:rejected, "H0809"},
         marks: [witness: %{"first" => ["step"]}]
       ),
       c(
@@ -1951,7 +1951,7 @@ defmodule Herbrand.Conformance.Cases do
           first(y, 7, s) :- first(x, _, s), edge(x, y).
           """,
         %{"root" => [["a"]], "edge" => [["a", "b"]]},
-        {:rejected, "H082"},
+        {:rejected, "H0809"},
         marks: [witness: %{"first" => ["step"]}]
       ),
       c(
@@ -1965,7 +1965,7 @@ defmodule Herbrand.Conformance.Cases do
           out(x, y) :- edge(x, y).
           """,
         %{"edge" => [["a", "b"]]},
-        {:rejected, "H080"},
+        {:rejected, "H0806"},
         marks: [witness: %{"out" => ["y"]}]
       )
     ]
@@ -2184,7 +2184,7 @@ defmodule Herbrand.Conformance.Cases do
           reach(x, z) :- reach(x, y), edge(y, z).
           """,
         %{"edge" => [["a", "b"]]},
-        {:rejected, "H074"},
+        {:rejected, "H0805"},
         marks: [prefer: %{"reach" => ["x"]}, tiers: %{"reach" => [1, 0]}]
       ),
       c(
@@ -2198,7 +2198,7 @@ defmodule Herbrand.Conformance.Cases do
           lo(x, v) :- w(x, v).
           """,
         %{"w" => [["a", 1]]},
-        {:rejected, "H071"},
+        {:rejected, "H0802"},
         marks: [prefer: %{"lo" => ["x"]}]
       ),
       c(
@@ -2213,7 +2213,7 @@ defmodule Herbrand.Conformance.Cases do
           edge(x, x) :- edge(x, _).
           """,
         %{"edge" => [["a", "b"]]},
-        {:rejected, "H072"},
+        {:rejected, "H0803"},
         marks: [prefer: %{"edge" => ["x"]}, tiers: %{"edge" => [1]}]
       )
     ]

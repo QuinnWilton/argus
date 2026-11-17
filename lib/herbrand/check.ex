@@ -1,203 +1,66 @@
 defmodule Herbrand.Check do
   @moduledoc """
-  Checks a whole program: what FlowLog would refuse, found before FlowLog
-  is asked, and said where the rule was written.
+  Checks a whole program: what an engine would refuse, found before an
+  engine is asked, and said where the rule was written.
 
   `check/2` is a pure function of a linked program
   (`Herbrand.Link.Linked`): it starts no process and reads no file. It
-  instantiates the program's components (`Herbrand.Program.instantiate/1`)
-  and checks the flat program, so a component's rule is checked once for
-  each instance it is made in, against the relations it resolves to
-  there.
+  instantiates the program's components and checks the flat program, so
+  a component's rule is checked once for each instance it is made in,
+  against the relations it resolves to there.
 
-  ## What is an error
+  ## What it finds
 
-  An error is what FlowLog rejects, and one thing more (`H042`): the
-  checks follow FlowLog's own stages, on the rules as FlowLog rewrites
-  them (`Herbrand.Check.Normal`).
+  Every diagnostic is in one table, `Herbrand.Diagnostic.Codes`, with
+  its code, what it says, why, what to write instead, and a program
+  that shows it. The table's families follow the stages here:
 
-    * **Names and declarations** — `H001` a relation that is not
-      declared; `H003` the wrong number of arguments; `H007` components
-      that do not hold together; `H010` a relation declared twice; `H011`
-      an unknown, repeated or recursive type; `H020` a lattice column
-      that is not the relation's only one, or not over numbers or
-      strings; `H021` an input that is not what an engine can read;
-      `H022` a directive given twice; `H023` a program with no output, or
-      whose inputs and outputs an engine cannot exchange; `H024` a fact
-      that is not constants.
-    * **Types** (`Herbrand.Check.Types`) — `H012` a variable used at two
-      types; `H013` a constant of the wrong kind; `H014` an integer too
-      wide for its column; `H015` a comparison, `H016` arithmetic and
-      `H017` a function call over the wrong types; `H018` a tuple of the
-      wrong shape; `H019` a head value of the wrong type; `H025` an
-      aggregate of what is not a number. Of nominal subtypes: `H026` two
-      of them meeting in one variable; `H027` two of them compared;
-      `H028` a head column given its parent type or another subtype;
-      `H029` a cast between types of different representations; `H180` a
-      sealed subtype (`made_by: [...]`) given a value by a rule's cast
-      or constant outside the relations that make it, or a computed
-      value. A fact states a constant of one freely.
-    * **Safety** (`Herbrand.Check.Safety`) — `H030` a head variable and
-      `H031` a negated or compared variable that nothing binds; `H032` a
-      rule with no positive atom; `H033` a `_` where a value is needed;
-      `H034` an aggregate's variable bound in the wrong place; `H035` a
-      computed value in a negated atom, or in a field of a term there or
-      in an atom of an aggregate, and a record that a term holds read
-      whole by such an atom.
-    * **Stratification** (`Herbrand.Check.Stratify`) — `H040` a negation
-      and `H041` an aggregate inside its own recursion.
+    * **names and declarations**, and what holds a program's components
+      together;
+    * **types** (`Herbrand.Check.Types`), with nominal, closed and
+      sealed subtypes;
+    * **safety** (`Herbrand.Check.Safety`) and **stratification**
+      (`Herbrand.Check.Stratify`), on the rules as an engine rewrites
+      them (`Herbrand.Check.Normal`), and **monotone lattice reads**
+      (`Herbrand.Check.Monotone`), which FlowLog accepts and may never
+      finish solving;
+    * what each **feature** asks beyond the rules of the program it
+      lowers to: preference and witnesses (`Herbrand.Check.Features`),
+      inline relations and ranges, demand (`Herbrand.Check.Demand`),
+      union values and lists, and what an instance binds its members to.
+      A rule that reads an inline relation is checked with the
+      relation's rules written in, and a rule of a demanded relation
+      with its guard in its body: a fault that makes is at the atom or
+      the rule, with a note that writes what was read.
 
-    * **Monotone lattice reads** (`Herbrand.Check.Monotone`) — `H042` a
-      lattice value read inside the recursion that derives it in a way
-      a better value undoes. FlowLog accepts such a program and may
-      never finish solving it; the semantics give it no meaning
-      (`docs/herbrand/semantics.md`).
-
-    * **Preference and witnesses** (`Herbrand.Check.Features`) — what
-      the two features ask beyond FlowLog's rules for the program they
-      lower to. `H070` a preference grouped by what is no column;
-      `H071` a preference on a relation with a lattice or witness
-      column; `H072` a rule in a later tier that derives an input;
-      `H073` a rule in a later tier of a relation with no preference;
-      `H074` a relation with a preference derived inside a recursion
-      that nothing below the recursion decides;
-      `H080` a witness column with no lattice column beside it, or of
-      a type with no order; `H081` witness columns on an input; `H082`
-      a witness read inside its own recursion otherwise than by
-      carrying it; `H090` a relation named as lowering names another's
-      parts (`Herbrand.Pass`).
-
-    * **Union values and lists** — `H100` a union or list type that is
-      not declared whole: with no constructor, a constructor the
-      union declares twice, a field named twice, in a component,
-      written in place where a type is named, or given a subtype;
-      `H101` a term of no constructor or of the wrong number of
-      fields, `H102` a term where another type is held and `H103` an
-      order, arithmetic, a string function, an aggregate, a lattice or
-      a witness column over a value (`Herbrand.Check.Types`); `H104` a
-      term of a negated atom that names a variable nothing else binds
-      (`Herbrand.Check.Safety`); `H105` a list's `max:` that is not
-      from 1 to 254, a `bound:` of no value, and a `bound:` on a type
-      that is neither a union nor a list; `H107` a term whose
-      constructor two unions declare, in a place that asks for neither
-      (`Herbrand.Values.Resolve`); `H111` a relation or a type
-      named as lowering names a constructor's relations
-      (`Herbrand.Pass.Constructors`).
-
-    * **Ranges and inline relations** — `H120` a `range` that is not
-      alone on one side of `=` in a rule's body (`Herbrand.Check.Types`);
-      `H130` an inline relation that is an input or an output, has a
-      limit, a lattice or witness column or a preference, or has no
-      rule; `H131` an inline relation that reads itself through inline
-      relations alone; `H132` an inline relation that a negation or an
-      aggregate reads, which reads it as a relation, and a rule of
-      which leaves a variable to its reader (a negation of a relation
-      whose rules only test their head's variables is read as those
-      tests failing, and is not refused). A rule that reads an
-      inline relation is checked with the relation's rules written in
-      (`Herbrand.Pass.Inline`), and a fault that makes is at the atom
-      that reads the relation.
-
-    * **Closed types** — `H150` a string written where a closed type
-      is held (`type restart :: one_of("permanent", "transient")`) that
-      is none of its members: in an atom, a head, a fact, a term, a
-      record, a cast, or compared with a value of the type
-      (`Herbrand.Check.Types`); `H151` a closed type that is not a
-      subtype of `symbol`, or lists no member, a member that is not a
-      string, or one twice.
-    * **Demand** (`Herbrand.Check.Demand`) — `H170` a `demand:` that
-      names no relation of the scope its relation is declared in;
-      `H171` a key that is not the demand relation's: a column the
-      relation does not have, more or fewer columns than the demand
-      relation has, or a column of another kind of value; `H172` a
-      demanded relation that is an input, demands itself or keys a
-      lattice or witness column, a demand relation that has such a
-      column or a preference, and a demanded member that an instance
-      gives a relation; `H173` a rule that cannot be read
-      with its guard: one of several heads that take different
-      guards, and a component's rule of a demanded relation its
-      component does not declare. A rule or a fact of a demanded
-      relation is checked with the guard in its body
-      (`Herbrand.Pass.Demand`), and a fault in the guard is at the
-      rule, with a note that writes the guard.
-    * **A program's lints** — `H161` a lint a program names
-      (`lints:`) that is no module that can be loaded, or that defines
-      neither of a lint's callbacks, and so would check nothing
-      (`Herbrand.Program.check/1`).
-    * **A project's programs together** — `H160` a relation name two
-      rule modules of a project declare, where no program includes
-      both for the linker to see (`Herbrand.Program.declared_twice/1`,
-      run by `Herbrand.Program.check_project/1` and so by the
-      `:herbrand` compiler).
-    * **What an instance gives its members** — `H140` a member the
-      instance's component does not declare; `H141` a relation given
-      to a member that is not declared; `H142` a member and the
-      relation it is given of different numbers of columns; `H143` a
-      member given a relation that the component derives itself. A
-      binding that passes these is the rule it stands for
-      (`Herbrand.IR.Init`) and is checked as that rule, at the
-      instance.
-
-    * **Names the engine cannot take** (`Herbrand.FlowLog.Names`), asked
-      of a program an engine is to host (`interface: true`) — `H060` a
-      relation, a column, a type or a variable that FlowLog's text
-      cannot spell; `H061` an output named with a Rust keyword, or
-      inputs and outputs whose names FlowLog's generated engine cannot
-      tell apart; `H062` a relation of two columns named `match` or
-      `contains`, whose atoms FlowLog's text reads as its string tests.
-      The language reserves no name, and the reference engine solves
-      such a program. `H106` an input relation whose
-      values reach a constructor with a boolean field: an engine that
-      holds a value as an id is given the values' constructors' rows,
-      and exchanges rows of strings and numbers (`H023` says the same
-      of an output).
-
-  FlowLog checks safety and stratification only for rules an output
+  An engine checks safety and stratification only for rules an output
   depends on. A fault of those kinds in a rule no output reaches is
   reported as a warning, with the same code. A lattice read in a rule
   no output reaches is not checked: the rule never runs.
 
-  ## What a complete program adds
+  ## What is asked for
 
-  One error is not FlowLog's, and is asked for (`complete: true`, which a
-  program module's check asks unless the module says otherwise):
+  Two families are not of every program, and are asked for (`t:option/0`):
 
-    * `H008` — a relation that a rule an output depends on reads, that
-      no rule and no fact derives, and that is not an input. FlowLog
-      accepts it as a relation with no rows. In a program meant to be
-      whole it is a declaration out of step: the relation is another
-      program's to derive and is not declared `shared: true`
-      (`Herbrand.Rules`), or the rules that derive it were not included.
-      `project/1` names the modules of the project that derive one of
-      that name.
+    * `interface: true` (the default) — what an incremental engine
+      needs of a program it is to host: an input and an output that
+      something depends on, rows of strings and numbers at its edge,
+      and no name the engine cannot take. The language reserves no
+      name, and the reference engine solves a program that fails these.
+    * `complete: true` (which a program module's check asks unless the
+      module says otherwise) — a relation that is read, that nothing
+      derives and that is no input (`:underived`). An engine accepts it
+      as a relation with no rows. In a program meant to be whole it is
+      a declaration out of step: the relation is another program's to
+      derive and is not declared `shared: true` (`Herbrand.Rules`), or
+      the rules that derive it were not included. `project/1` names the
+      modules of the project that derive one of that name.
 
-  ## What is a warning
+  ## What only linking gives
 
-    * `H050` — a variable used once in a rule;
-    * `H051` — a relation that no output depends on and that is not an
-      input (across a project's programs, only one that no program
-      reads: `project/1`), unless it is declared `library: true`: a
-      relation kept for programs outside the project to read. The
-      `:herbrand` compiler reports it only for a relation the project's
-      own modules declare (`Mix.Tasks.Compile.Herbrand`);
-    * `H052` — a rule that derives an input relation, which FlowLog
-      accepts, unless the rule says it means to (`derives_input: true`);
-    * `H174` — a rule of a demanded relation that writes the
-      relation's guard itself, beside other literals;
-    * `H110` — a rule of a recursion that builds a union value or a
-      list around one the recursion gave it, of types that bound
-      neither a list's length (`max:`) nor their values (`bound:`): a
-      solve of it may never be done (`Herbrand.Check.Growth`).
-
-  ## Codes that only linking gives
-
-  `link_error/1` turns a `Herbrand.Link.Error` into a diagnostic: `H002`
-  an unknown field, `H004` a wide relation read by position, `H005` a
-  head or fact that leaves a field out, `H006` modules that are not rule
-  modules or include each other in a circle, `H009` a rule module of a
-  stale build (compiled against another build of Herbrand than the one
-  loaded). The others it gives are the checker's too: `H001`, `H003`,
-  `H007`.
+  `link_error/1` turns a `Herbrand.Link.Error` into a diagnostic of the
+  same table: rule modules that do not link are told as a checked
+  program's faults are.
   """
 
   alias Herbrand.Check.Demand
@@ -213,6 +76,7 @@ defmodule Herbrand.Check do
   alias Herbrand.Check.Types
   alias Herbrand.Check.Warnings
   alias Herbrand.Diagnostic
+  alias Herbrand.Diagnostic.Codes
   alias Herbrand.Diagnostic.Span
   alias Herbrand.Elaborate
   alias Herbrand.Elaborated
@@ -225,16 +89,21 @@ defmodule Herbrand.Check do
   alias Herbrand.Values.Resolve
   alias Herbrand.Values.Schema
 
+  # The codes `project/1` reads diagnostics by.
+  @unreached Codes.code(:unreached_relation)
+  @underived Codes.code(:underived)
+
   @typedoc """
   What to check beyond the program itself:
 
     * `:interface` — whether the program must be one an incremental
       engine can host: at least one input and one output,
-      every input declared `mutable`, input and output columns of strings
-      and numbers, no two outputs written to one file, and no name the
-      engine cannot take (`H060`, `H061`, `H062`; default `true`).
+      input and output columns of strings and numbers, no two outputs
+      written to one file, and no name the engine cannot take (the
+      families "A program an engine hosts" and "Names FlowLog cannot
+      take" of `Herbrand.Diagnostic.Codes`; default `true`).
     * `:complete` — whether every relation the program reads must be
-      derived in it or given to it (`H008`; default `false`, since
+      derived in it or given to it (`H0312`; default `false`, since
       FlowLog accepts a program that is not).
     * `:of` — whose diagnostics to answer: an application, a list of
       them, or a function of a rule module. Only the diagnostics at a
@@ -243,7 +112,7 @@ defmodule Herbrand.Check do
       diagnostic that has no place. A program that includes a library's
       rule modules is checked whole, and what the check finds in the
       library is the library's to fix: a relation of it that this
-      program does not read (`H051`), say. Default: every diagnostic.
+      program does not read (`H0311`), say. Default: every diagnostic.
   """
   @type option ::
           {:interface, boolean()}
@@ -359,7 +228,7 @@ defmodule Herbrand.Check do
   # number in another (`Herbrand.Elaborate`).
   defp negated do
     %{
-      code: "H016",
+      code: :negation_per_instance,
       message:
         "a value is negated as a float in one instance of its component and as a whole " <>
           "number in another",
@@ -392,7 +261,7 @@ defmodule Herbrand.Check do
   What each program's check found, read as one project's: `checked`
   holds, for each program, the rule modules it was linked from and its
   diagnostics (`check/2`), and each program's diagnostics come back
-  without the `H051` warnings that are true of that program alone.
+  without the `H0311` warnings that are true of that program alone.
 
   A module several programs include is a library to each: a program
   that reads half of its relations leaves the other half unreached, and
@@ -401,7 +270,7 @@ defmodule Herbrand.Check do
   says so. One that some program reads is that program's, and is
   reported in none.
 
-  A relation a program reads that nothing in it derives (`H008`) is
+  A relation a program reads that nothing in it derives (`H0312`) is
   often derived by rules of the project that the program does not
   include. Each such diagnostic comes back with a note naming the rule
   modules, of any program, whose rules or facts derive a relation of
@@ -419,13 +288,13 @@ defmodule Herbrand.Check do
 
     unreached =
       for {program, {_modules, diagnostics}} <- checked,
-          %Diagnostic{code: "H051", span: %Span{}} = diagnostic <- diagnostics,
+          %Diagnostic{code: @unreached, span: %Span{}} = diagnostic <- diagnostics,
           into: MapSet.new(),
           do: {program, unreached_at(diagnostic)}
 
     underived? =
       Enum.any?(checked, fn {_program, {_modules, diagnostics}} ->
-        Enum.any?(diagnostics, &match?(%Diagnostic{code: "H008"}, &1))
+        Enum.any?(diagnostics, &match?(%Diagnostic{code: @underived}, &1))
       end)
 
     derivers = if underived?, do: derivers(Map.keys(includers)), else: %{}
@@ -434,7 +303,7 @@ defmodule Herbrand.Check do
       {program,
        diagnostics
        |> Enum.filter(fn
-         %Diagnostic{code: "H051", span: %Span{module: module}} = diagnostic ->
+         %Diagnostic{code: @unreached, span: %Span{module: module}} = diagnostic ->
            at = unreached_at(diagnostic)
 
            includers
@@ -465,7 +334,7 @@ defmodule Herbrand.Check do
   defp heads(_other), do: []
 
   defp derived_elsewhere(
-         %Diagnostic{code: "H008", span: %Span{token: name}} = diagnostic,
+         %Diagnostic{code: @underived, span: %Span{token: name}} = diagnostic,
          derivers
        )
        when is_binary(name) do
@@ -625,7 +494,7 @@ defmodule Herbrand.Check do
     faults =
       Enum.reduce(ambiguities, faults, fn {name, unions}, faults ->
         fault = %{
-          code: "H107",
+          code: :ambiguous_constructor,
           message:
             "`:#{name}` is a constructor of #{Enum.map_join(unions, " and of ", &"`#{&1}`")}, " <>
               "and nothing says which this term is of",
@@ -661,7 +530,7 @@ defmodule Herbrand.Check do
         case relations do
           %{^key => first} ->
             fault = %{
-              code: "H010",
+              code: :duplicate_relation,
               message: "relation `#{relation.name}` is declared twice",
               at: {[], relation.name},
               label: "declared again here",
@@ -689,7 +558,12 @@ defmodule Herbrand.Check do
 
             ordered =
               Enum.reject(lattice(relation, columns) ++ Features.declaration(entry), fn fault ->
-                fault.code in ["H020", "H080"] and elem(fault.at, 1) in said
+                fault.code in [
+                  :lattice_columns,
+                  :lattice_unordered,
+                  :witness_without_lattice,
+                  :witness_unordered
+                ] and elem(fault.at, 1) in said
               end)
 
             found =
@@ -745,7 +619,7 @@ defmodule Herbrand.Check do
       how = if column.witness, do: "a witness", else: "a lattice"
 
       %{
-        code: "H103",
+        code: :value_operation,
         message:
           "`#{relation.name}.#{column.name}` is #{how} column of `#{Types.name(column.data)}`, " <>
             "which has no order",
@@ -766,7 +640,7 @@ defmodule Herbrand.Check do
         else
           [
             %{
-              code: "H020",
+              code: :lattice_unordered,
               message:
                 "`#{relation.name}.#{column.name}` keeps the #{extreme(column.lattice)} `#{Types.name(column.data)}`, which has no order",
               at: {[], column.name},
@@ -778,7 +652,7 @@ defmodule Herbrand.Check do
       [_first, second | _] ->
         [
           %{
-            code: "H020",
+            code: :lattice_columns,
             message: "relation `#{relation.name}` has more than one lattice column",
             at: {[], second.name},
             notes: ["a lattice keeps one value for each combination of the other columns"]
@@ -804,7 +678,7 @@ defmodule Herbrand.Check do
           %{name: name, columns: columns} = Map.fetch!(relations, key),
           column = Enum.find(columns, &match?({:tuple, _}, &1.data)) do
         fault = %{
-          code: "H021",
+          code: :input_tuple_column,
           message: "input relation `#{name}` has a tuple column, `#{column.name}`",
           at: {[], name},
           notes: ["rules build tuples; an input's rows are strings and numbers"]
@@ -818,9 +692,9 @@ defmodule Herbrand.Check do
         [
           %Diagnostic{
             severity: :error,
-            code: "H023",
+            code: Codes.code(:no_output),
             message: "the program has no output, so nothing it derives could be read",
-            help: "mark a relation with `output name`"
+            help: Codes.fix(:no_output)
           }
         ]
       else
@@ -848,7 +722,7 @@ defmodule Herbrand.Check do
             {_first, first_origin} = Map.fetch!(found, key)
 
             fault = %{
-              code: "H022",
+              code: :duplicate_directive,
               message: "relation `#{name}` is given two `#{kind}` directives",
               at: {[], name},
               labels: [{{first_origin, [], name}, "the first is here"}]
@@ -866,7 +740,7 @@ defmodule Herbrand.Check do
 
   defp unknown_relation(name, relations, reader, path \\ []) do
     %{
-      code: "H001",
+      code: :unknown_relation,
       message: "no relation is named `#{name}`",
       at: {path, name},
       label: "#{reader} `#{name}`",
@@ -943,8 +817,13 @@ defmodule Herbrand.Check do
     end
   end
 
+  # An inline relation with no rule is one fault; one that is also what
+  # only a computed relation can be is another.
+  defp inline_code("has no rule"), do: :inline_without_rule
+  defp inline_code(_declared), do: :inline_declared
+
   # What an inline relation cannot be: it has no rows of its own to be
-  # given, written, limited or chosen among (`H130`).
+  # given, written, limited or chosen among (`H0901`).
   defp inline_declarations(declared, all, relations, io, flat, ctx) do
     later =
       for {%IR.Rule{heads: heads, tier: tier, derives_input: extends?}, _origin} <- flat.rules,
@@ -973,7 +852,7 @@ defmodule Herbrand.Check do
           |> Enum.filter(& &1)
           |> Enum.take(1) do
       fault = %{
-        code: "H130",
+        code: inline_code(why),
         message: "the inline relation `#{entry.name}` #{why}",
         at: {[], entry.name},
         notes: [
@@ -989,7 +868,7 @@ defmodule Herbrand.Check do
   end
 
   # An inline relation that reads itself, through inline relations
-  # alone, would be written into itself for ever (`H131`).
+  # alone, would be written into itself for ever (`H0903`).
   defp inline_cycles(all, relations, ctx) do
     reads = Pass.Inline.reads(all)
 
@@ -999,7 +878,7 @@ defmodule Herbrand.Check do
       names = Enum.map_join(through, ", which reads ", &"`#{Map.fetch!(relations, &1).name}`")
 
       fault = %{
-        code: "H131",
+        code: :inline_cycle,
         message: "the inline relation `#{entry.name}` reads itself",
         at: {[], entry.name},
         notes: [
@@ -1039,7 +918,7 @@ defmodule Herbrand.Check do
           nil ->
             {skipped, faults}
 
-          %{code: "H143"} = fault ->
+          %{code: :binding_derived_member} = fault ->
             {skipped, [Report.diagnostic(:error, fault, origin, ctx) | faults]}
 
           fault ->
@@ -1069,7 +948,7 @@ defmodule Herbrand.Check do
               do: local
 
         %{
-          code: "H140",
+          code: :binding_unknown_member,
           message: "the component `#{component}` declares no relation `#{member}`",
           at: {[], member},
           label: "the instance `#{instance}` gives `#{member}` a relation",
@@ -1078,7 +957,7 @@ defmodule Herbrand.Check do
 
       to == nil ->
         %{
-          code: "H141",
+          code: :unknown_relation,
           message: "no relation is named `#{relation}`",
           at: {[], relation},
           label: "the instance `#{instance}` gives its `#{member}` this relation",
@@ -1087,7 +966,7 @@ defmodule Herbrand.Check do
 
       length(bound.columns) != length(to.columns) ->
         %{
-          code: "H142",
+          code: :binding_width,
           message:
             "`#{member}` of the component `#{component}` has #{width(length(bound.columns))} " <>
               "and `#{relation}` has #{width(length(to.columns))}",
@@ -1101,7 +980,7 @@ defmodule Herbrand.Check do
 
       is_map_key(derived, {Herbrand.Name.key(binding.bound), binding.inside}) ->
         %{
-          code: "H143",
+          code: :binding_derived_member,
           message: "the component `#{component}` derives its `#{member}` itself",
           at: {[], member},
           label: "the instance `#{instance}` gives `#{member}` a relation",
@@ -1180,7 +1059,7 @@ defmodule Herbrand.Check do
       {:error, {:computed_in_atom, var, path}} ->
         [
           %{
-            code: "H035",
+            code: :computed_in_test,
             message: "`#{var}` is a computed value, and stands in an atom that only tests",
             at: {path, var}
           }
@@ -1189,7 +1068,7 @@ defmodule Herbrand.Check do
       {:error, {:computed_in_term, value, path}} ->
         [
           %{
-            code: "H035",
+            code: :computed_in_test,
             message: "a term in an atom that only tests has a computed field",
             at: {path, Types.spelled(value) || List.first(Normal.vars(value))}
           }
@@ -1226,7 +1105,7 @@ defmodule Herbrand.Check do
   end
 
   # The casts a rule writes to a sealed type its head's relation does not
-  # make (`H180`), read where the rule is written: a cast that an inline
+  # make (`H0507`), read where the rule is written: a cast that an inline
   # relation's rule wrote is that rule's, whichever rule reads it.
   defp sealed_casts(_rule, _origin, %{sealed: sealed}, _ctx) when map_size(sealed) == 0, do: []
 
@@ -1242,7 +1121,7 @@ defmodule Herbrand.Check do
   end
 
   # The constants a rule writes where a sealed type is held and its
-  # head's relation does not make (`H180`), read as the casts are: in
+  # head's relation does not make (`H0507`), read as the casts are: in
   # the rule as written, a variable its own equality gives a constant
   # being that constant. A rule at fault otherwise says nothing here.
   defp sealed_constants(normal, env) do
@@ -1297,7 +1176,7 @@ defmodule Herbrand.Check do
 
         {:error, {:computed_in_atom, var, path}} ->
           fault = %{
-            code: "H035",
+            code: :computed_in_test,
             message: "`#{var}` is a computed value, and stands in an atom that only tests",
             at: {path, var},
             notes: [
@@ -1314,7 +1193,7 @@ defmodule Herbrand.Check do
           token = Types.spelled(value) || List.first(Normal.vars(value))
 
           fault = %{
-            code: "H035",
+            code: :computed_in_test,
             message: "a term in an atom that only tests has a computed field",
             at: {path, token},
             notes: [
@@ -1481,8 +1360,9 @@ defmodule Herbrand.Check do
 
   # An inline relation that a negation or an aggregate reads is read as
   # a relation, so a rule of it that leaves a variable to its reader is
-  # at fault where any other rule would be, and says why (`H132`).
-  defp alone(%{code: code} = fault, rule, state) when code in ~w[H030 H031 H032 H033] do
+  # at fault where any other rule would be, and says why (`H0904`).
+  defp alone(%{code: code} = fault, rule, state)
+       when code in [:unbound_head, :unbound_read, :no_positive_atom, :wildcard_value] do
     if is_map_key(state.inline.kept, rule.relation) do
       name = Map.fetch!(state.relations, rule.relation).name
 
@@ -1495,7 +1375,7 @@ defmodule Herbrand.Check do
       ]
 
       fault
-      |> Map.put(:code, "H132")
+      |> Map.put(:code, :inline_not_alone)
       |> Map.put(
         :message,
         "a rule of the inline relation `#{name}` does not stand alone: " <> fault.message
@@ -1619,7 +1499,7 @@ defmodule Herbrand.Check do
           is_map_key(state.io.inputs, key),
           column = Enum.find(columns, & &1.witness) do
         fault = %{
-          code: "H081",
+          code: :witness_on_input,
           message: "relation `#{name}` has a witness column, `#{column.name}`, and is an input",
           at: {[], column.name},
           notes: [
@@ -1682,13 +1562,13 @@ defmodule Herbrand.Check do
       {code, message, label, note} =
         case fault.kind do
           :negation ->
-            {"H040", "`#{read}` is negated inside the recursion that derives it",
+            {:negation_in_recursion, "`#{read}` is negated inside the recursion that derives it",
              "`#{read}` is still being derived when `#{head}` reads its absence",
              "a negation reads a relation that is complete: negate in a rule after the " <>
                "recursion, or derive `#{read}` without reading `#{head}`"}
 
           :aggregate ->
-            {"H041", "`#{read}` is counted inside the recursion that derives it",
+            {:aggregate_in_recursion, "`#{read}` is counted inside the recursion that derives it",
              "`#{read}` is still being derived when `#{head}` counts it",
              "an aggregate reads a relation that is complete; a `min` or `max` column " <>
                "merges values across a recursion"}
@@ -1712,27 +1592,35 @@ defmodule Herbrand.Check do
   # ---------------------------------------------------------------------------
 
   defp structure(%Program.Error{kind: kind, name: name, message: message, id: id}, ctx) do
-    code = if kind in [:unknown_type, :recursive_type], do: "H011", else: "H007"
+    code = structure_code(kind)
     fault = %{code: code, message: message, at: {[], name}}
 
     case id do
-      nil -> %Diagnostic{severity: :error, code: code, message: message}
-      id -> Report.diagnostic(:error, fault, %{id: id, via: []}, ctx)
+      nil ->
+        %Diagnostic{
+          severity: :error,
+          code: Codes.code(code),
+          message: message,
+          help: Codes.fix(code)
+        }
+
+      id ->
+        Report.diagnostic(:error, fault, %{id: id, via: []}, ctx)
     end
   end
 
-  @link_codes %{
-    unknown_relation: "H001",
-    unknown_field: "H002",
-    arity: "H003",
-    positional_too_wide: "H004",
-    incomplete: "H005",
-    not_rules: "H006",
-    circular_include: "H006",
-    ambiguous_relation: "H007",
-    unresolved: "H007",
-    stale: "H009"
-  }
+  # A fault of the program's structure by its kind: each is a diagnostic
+  # of the same name, but a relation used and never declared, which is
+  # the unknown relation it is anywhere.
+  defp structure_code(:undeclared_relation), do: :unknown_relation
+  defp structure_code(kind), do: kind
+
+  # A link error by its kind. Rule modules that do not hold together as
+  # one program are the fault of structure that stopped them.
+  defp link_code(%Link.Error{kind: :unresolved, cause: nil}), do: :unresolved_instance
+  defp link_code(%Link.Error{kind: :unresolved, cause: cause}), do: structure_code(cause)
+  defp link_code(%Link.Error{kind: :stale}), do: :stale_build
+  defp link_code(%Link.Error{kind: kind}), do: kind
 
   @doc """
   The diagnostic of rule modules that did not link, at the module, file
@@ -1747,15 +1635,17 @@ defmodule Herbrand.Check do
         _other -> error.name || error.relation
       end
 
+    code = link_code(error)
+
     %Diagnostic{
       severity: :error,
-      code: Map.fetch!(@link_codes, kind),
+      code: Codes.code(code),
       message: link_message(error),
       span:
         error.file && error.line &&
           %Span{file: error.file, line: error.line, module: error.module, token: token},
       label: link_label(error),
-      help: suggestion(error)
+      help: suggestion(error) || Codes.fix(code)
     }
   end
 

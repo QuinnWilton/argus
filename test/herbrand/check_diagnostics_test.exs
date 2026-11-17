@@ -51,7 +51,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H012]: field types disagree
+     error[H0401]: field types disagree
         ╭─[lib/rules/ets/lifetime.ex:12:21]
         │
       8 │
@@ -68,6 +68,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         │
         ╰─────
           note: a variable has one type in a rule: a `symbol` is never a `number`
+          help: use two variables, or convert one use (`to_string(n)`, `to_float(n)`)
      """},
     {"a misspelled field, with the nearest field as help", Owners,
      [
@@ -89,7 +90,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H002]: relation `ets_new` has no field `tabel`
+     error[H0102]: relation `ets_new` has no field `tabel`
         ╭─[lib/rules/ets/owners.ex:10:13]
         │
       8 │
@@ -123,7 +124,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H030]: the head's variable `n` is bound by no literal of the body
+     error[H0601]: the head's variable `n` is bound by no literal of the body
         ╭─[lib/rules/ets/sizes.ex:9:19]
         │
       7 │   output sized
@@ -140,6 +141,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         │
         ╰─────
           note: a positive atom binds its variables, and so does `n = value`
+          help: bind the variable with a positive atom or an equality, or write a constant
      """},
     {"a negation cycle through two relations in two modules", Dropped,
      [
@@ -177,7 +179,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H040]: `dropped` is negated inside the recursion that derives it
+     error[H0701]: `dropped` is negated inside the recursion that derives it
         ╭─[lib/rules/ets/held.ex:11:9]
         │
       7 │   relation dropped(table: symbol)
@@ -205,6 +207,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         ╰─────
           note: the recursion: `held` → not `dropped` → `held`
           note: a negation reads a relation that is complete: negate in a rule after the recursion, or derive `dropped` without reading `held`
+          help: derive the negated relation below the recursion, in rules that do not read what the recursion derives
      """},
     {"a lattice value tested in its own recursion by a test a better value fails", Depth,
      [
@@ -229,7 +232,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H042]: `d`, the greatest value of `nested`, is read inside the recursion that derives it in a way a greater value undoes
+     error[H0703]: `d`, the greatest value of `nested`, is read inside the recursion that derives it in a way a greater value undoes
         ╭─[lib/rules/ets/depth.ex:12:19]
         │
      10 │
@@ -287,7 +290,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H017]: `<>` is given a `number` and takes a `symbol`
+     error[H0411]: `<>` is given a `number` and takes a `symbol`
         ╭─[lib/rules/reach.ex:10:23]
         │
       8 │     rule reaches(tab, 0), do: seed(tab)
@@ -330,7 +333,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H014]: 4294967296 does not fit a `number`
+     error[H0403]: 4294967296 does not fit a `number`
         ╭─[lib/rules/ets/large.ex:9:20]
         │
       7 │   output budget
@@ -371,7 +374,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H026]: two nominal types meet in `f`: `instr_id` and `func_id`
+     error[H0501]: two nominal types meet in `f`: `instr_id` and `func_id`
         ╭─[lib/rules/code/swapped.ex:18:18]
         │
      15 │
@@ -410,7 +413,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H028]: `symbol` is derived where `entry.func` holds `func_id`
+     error[H0503]: `symbol` is derived where `entry.func` holds `func_id`
         ╭─[lib/rules/code/narrowed.ex:11:14]
         │
       9 │   output entry
@@ -447,7 +450,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H074]: `heir` has a preference and is derived inside a recursion
+     error[H0805]: `heir` has a preference and is derived inside a recursion
         ╭─[lib/rules/ets/heirs.ex:11:8]
         │
       9 │   rule heir(tab, p), tier: 1, do: ets_new(tab, p)
@@ -463,6 +466,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
           note: a `min` or `max` column chooses among rows inside a recursion
           note: inside a recursion a preference stands only where what decides it lies below the recursion: each earlier rule's body is literals the later rule's body holds too and a condition that reads nothing the recursion derives
           note: of a rule of tier 1 and one of tier 0: the earlier rule reads `heir`, which is derived inside the recursion, where the later rule does not read it of the same values
+          help: make each later tier's rule the earlier one's with literals left out, and what the earlier one adds read only relations below the recursion; or write the negation yourself
      """},
     {"a witness joined on inside the recursion that derives it", Oldest,
      [
@@ -490,7 +494,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H082]: a witness of `oldest` is read inside the recursion that derives it
+     error[H0809]: a witness of `oldest` is read inside the recursion that derives it
         ╭─[lib/rules/ets/oldest.ex:15:5]
         │
      13 │
@@ -504,6 +508,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         ╰─────
           note: inside its recursion a witness is not final. A rule there may carry it: every witness of the atom into the same witness of the head, and nowhere else, with the head's lattice value the atom's, or that plus or minus a constant
           note: a rule after the recursion reads a witness as any column
+          help: carry each witness of the atom into the same witness of the head, or read it in a rule after the recursion
      """},
     {"a preference grouped by a misspelled column, with the nearest column as help", Sized,
      [
@@ -522,7 +527,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H070]: `sized` is grouped by `tabel`, which is no column of it
+     error[H0801]: `sized` is grouped by `tabel`, which is no column of it
        ╭─[lib/rules/ets/sized.ex:6:63]
        │
      4 │   include Herbrand.CheckDiagnosticsTest.Tables
@@ -555,7 +560,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H073]: this rule is in tier 1, and `owned` has no preference
+     error[H0804]: this rule is in tier 1, and `owned` has no preference
         ╭─[lib/rules/ets/late.ex:10:8]
         │
       8 │
@@ -591,7 +596,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
         """}
      ],
      ~S"""
-     error[H090]: relation `owned__any0` has a name that lowering `owned` makes
+     error[H1115]: relation `owned__any0` has a name that lowering `owned` makes
         ╭─[lib/rules/ets/named.ex:9:12]
         │
       4 │   include Herbrand.CheckDiagnosticsTest.Tables

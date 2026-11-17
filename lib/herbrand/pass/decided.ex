@@ -71,7 +71,7 @@ defmodule Herbrand.Pass.Decided do
   # `rewrite/1` reads a flat program (`Herbrand.Pass.Instantiate`) with
   # its inline relations written in (`Herbrand.Pass.Inline`). A relation
   # that does not fit is left as it is, for `Herbrand.Check` to have
-  # refused (`H074`, with why, from `verdicts/1`).
+  # refused (`H0805`, with why, from `verdicts/1`).
 
   import Herbrand.Name, only: [key: 1]
 

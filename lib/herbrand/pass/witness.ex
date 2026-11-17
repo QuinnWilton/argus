@@ -76,7 +76,7 @@ defmodule Herbrand.Pass.Witness do
   # the row it reads. Any other atom reads `r`, the final rows, and so
   # does a negated atom and an atom of an aggregate. `Herbrand.Check`
   # allows only the first two inside the relation's own recursion
-  # (`H082`), where `r` is not yet solved.
+  # (`H0809`), where `r` is not yet solved.
   #
   # A rule of several heads or of a disjunction that derives or reads a
   # witness relation is written as the rules it stands for, one for each

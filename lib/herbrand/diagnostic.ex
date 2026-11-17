@@ -37,8 +37,9 @@ defmodule Herbrand.Diagnostic do
   What a check of a program found: an error, which no engine would
   accept, or a warning.
 
-    * `code` — stable across releases (`"H012"`), for a build to match on
-      and a reader to look up;
+    * `code` — stable across releases (`H0401`), for a build to match on
+      and a reader to look up in `Herbrand.Diagnostic.Codes`, the one
+      table of them;
     * `message` — the fault in a line, with no place in it;
     * `span` and `label` — where it is, and what is wrong at that place;
       `span` is `nil` for a fault of the program as a whole, and for a
@@ -47,7 +48,8 @@ defmodule Herbrand.Diagnostic do
       variable, each rule of a cycle, the `instance` a component's rule
       was reached through);
     * `notes` — what else a reader needs;
-    * `help` — the fix, where there is an obvious one.
+    * `help` — what to write instead. Every diagnostic of Herbrand's
+      own has one: the place's, or its code's in the table.
 
   `format/2` renders one through pentiment against the source files.
   """
@@ -92,7 +94,7 @@ defmodule Herbrand.Diagnostic do
   it names as an excerpt of the source with the text at fault underlined,
   then its notes and help.
 
-      error[H012]: field types disagree
+      error[H0401]: field types disagree
          ╭─[lib/rules/lifetime.ex:48:23]
   """
   @spec format(t(), [option()]) :: String.t()

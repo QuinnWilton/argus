@@ -1244,7 +1244,7 @@ defmodule Herbrand.Conformance.Values do
         [:lists],
         TwoLists,
         @numbers,
-        {:rejected, "H012"}
+        {:rejected, "H0401"}
       ),
       c(
         "a value holds values of its own type, built round by round",
@@ -1268,7 +1268,7 @@ defmodule Herbrand.Conformance.Values do
         [],
         Ordered,
         @numbers,
-        {:rejected, "H103"}
+        {:rejected, "H1110"}
       ),
       c(
         "a value is no lattice value",
@@ -1276,7 +1276,7 @@ defmodule Herbrand.Conformance.Values do
         [],
         Least,
         @numbers,
-        {:rejected, "H103"}
+        {:rejected, "H1110"}
       ),
       c(
         "a term names a constructor the program declares",
@@ -1284,7 +1284,7 @@ defmodule Herbrand.Conformance.Values do
         [],
         Unknown,
         @numbers,
-        {:rejected, "H101"}
+        {:rejected, "H1107"}
       ),
       c(
         "a term's field holds a value of the field's type",
@@ -1292,7 +1292,7 @@ defmodule Herbrand.Conformance.Values do
         [],
         Misfit,
         @numbers,
-        {:rejected, "H102"}
+        {:rejected, "H1109"}
       ),
       c(
         "two unions may declare a constructor of one name, and a term is of the union its place holds",
@@ -1313,7 +1313,7 @@ defmodule Herbrand.Conformance.Values do
         [],
         Unplaced,
         @numbers,
-        {:rejected, "H107"}
+        {:rejected, "H1111"}
       ),
       c(
         "no relation is named as a constructor's relations are",
@@ -1321,7 +1321,7 @@ defmodule Herbrand.Conformance.Values do
         [],
         Reserved,
         @numbers,
-        {:rejected, "H111"}
+        {:rejected, "H1115"}
       ),
       c(
         "a term in a head is the value it spells, computed fields, records and inner terms included",
@@ -1453,7 +1453,7 @@ defmodule Herbrand.Conformance.Values do
         [:lists],
         ApartList,
         @numbers,
-        {:rejected, "H033"}
+        {:rejected, "H0604"}
       ),
       c(
         "a term of a negated atom has no computed field",
@@ -1461,7 +1461,7 @@ defmodule Herbrand.Conformance.Values do
         [:negation],
         Computed,
         @numbers,
-        {:rejected, "H035"}
+        {:rejected, "H0610"}
       ),
       c(
         "a term of a negated atom binds no variable",
@@ -1469,7 +1469,7 @@ defmodule Herbrand.Conformance.Values do
         [:negation],
         Unbound,
         @numbers,
-        {:rejected, "H104"}
+        {:rejected, "H0612"}
       ),
       c(
         "a count over a column of values counts values, and over a term its named fields",
@@ -1674,7 +1674,7 @@ defmodule Herbrand.Conformance.Values do
         features: [:nominal_type],
         program: Misspelt,
         inputs: %{"spec" => []},
-        expect: {:rejected, "H150"}
+        expect: {:rejected, "H0505"}
       },
       c(
         "a term that is only compared holds a string in a field of a nominal subtype",
@@ -1720,7 +1720,7 @@ defmodule Herbrand.Conformance.Values do
         features: [:nominal_type],
         program: Unsealed,
         inputs: %{"raw" => []},
-        expect: {:rejected, "H180"}
+        expect: {:rejected, "H0507"}
       },
       %Case{
         name:
@@ -1729,7 +1729,7 @@ defmodule Herbrand.Conformance.Values do
         features: [:nominal_type],
         program: Unstated,
         inputs: %{"raw" => []},
-        expect: {:rejected, "H180"}
+        expect: {:rejected, "H0507"}
       },
       c(
         "a field of a nominal subtype holds its values, and gives them back as that type",

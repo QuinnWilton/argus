@@ -87,6 +87,7 @@ defmodule Herbrand.Program do
 
   alias Herbrand.Check
   alias Herbrand.Diagnostic
+  alias Herbrand.Diagnostic.Codes
   alias Herbrand.IR
   alias Herbrand.Link
   alias Herbrand.Program.Error
@@ -266,7 +267,7 @@ defmodule Herbrand.Program do
         why = missing_lint(lint),
         do: %Diagnostic{
           severity: :error,
-          code: "H161",
+          code: Codes.code(:lint_unloadable),
           message: "#{inspect(module)} names the lint #{inspect(lint)}, which #{why}",
           notes: [
             "a lint is a module that defines `program/1`, `project/1` or both " <>
@@ -324,7 +325,7 @@ defmodule Herbrand.Program do
 
   @doc """
   A relation name that two of the rule modules declare at their top
-  level, as an error (`H160`) at each declaration after the first, in
+  level, as an error (`H1401`) at each declaration after the first, in
   the order of the modules' names, with the first as a label.
 
   The linker refuses a name declared twice in one program. Two modules
@@ -357,7 +358,7 @@ defmodule Herbrand.Program do
         later <- more do
       %Diagnostic{
         severity: :error,
-        code: "H160",
+        code: Codes.code(:project_duplicate_relation),
         message:
           "`#{later.token}` is declared by two rule modules of the project: " <>
             "#{inspect(first.module)} and #{inspect(later.module)}",

@@ -267,7 +267,7 @@ defmodule Herbrand.Pass.DecidedTest do
       assert %{"site" => {:error, {1, 0, reason}}} = Decided.verdicts(written)
       assert reason =~ unquote(why)
 
-      assert [%Diagnostic{code: "H074", notes: notes} | _] = errors(written)
+      assert [%Diagnostic{code: "H0805", notes: notes} | _] = errors(written)
       assert Enum.any?(notes, &(&1 =~ "of a rule of tier 1 and one of tier 0"))
       assert Enum.any?(notes, &(&1 =~ unquote(why)))
 
@@ -290,7 +290,7 @@ defmodule Herbrand.Pass.DecidedTest do
         marks
       )
 
-    assert [%Diagnostic{code: "H090", message: message}] = errors(written)
+    assert [%Diagnostic{code: "H1115", message: message}] = errors(written)
     assert message =~ "`site__decided7` has a name that lowering `site` makes"
   end
 end

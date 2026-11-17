@@ -89,7 +89,7 @@ defmodule Herbrand.Pass.Range do
   #
   # ## Where a range may stand
   #
-  # Alone on one side of `=`, in a rule's body (`H120`). Against a
+  # Alone on one side of `=`, in a rule's body (`H0905`). Against a
   # variable it gives the variable its numbers; any other value is held
   # equal to a variable of the pass's own that takes them. A rule with a
   # disjunction is lowered as the rules it stands for
@@ -602,7 +602,7 @@ defmodule Herbrand.Pass.Range do
       nil ->
         raise Herbrand.Pass.Error,
               "nothing gives `#{name}` a value before the range that reads it; " <>
-                "`Herbrand.Check` refuses the rule (`H031`)"
+                "`Herbrand.Check` refuses the rule (`H0602`)"
     end
   end
 

@@ -5,7 +5,7 @@ defmodule Herbrand.Pass.Sealed do
   #
   # `type name :: subtype(symbol), made_by: [spelled]` says which rules
   # may make a value of the type, which is the checker's to hold
-  # (`Herbrand.Check.Types`, `H180`) and nothing an engine reads: a cast
+  # (`Herbrand.Check.Types`, `H0507`) and nothing an engine reads: a cast
   # converts nothing, and a row holds the string. FlowLog's text has no
   # word for a type's makers, so a program lowered for it declares the
   # type without them, and is then the program its text spells.

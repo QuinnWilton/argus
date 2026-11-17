@@ -8,22 +8,22 @@ defmodule Herbrand.Check.Demand do
   # so: types, safety and stratification are the guarded rule's. Here is
   # what is said of the declaration and of the rules before that:
   #
-  #   * `H170` — the demand relation is not one of the scope the
+  #   * `H1001` — the demand relation is not one of the scope the
   #     relation is declared in;
-  #   * `H171` — the key is not the demand relation's: a key column the
+  #   * `H1002` — the key is not the demand relation's: a key column the
   #     relation does not have, more or fewer of them than the demand
   #     relation has columns, or a column whose values are of another
   #     kind than the demand relation's (two nominal types of one kind
   #     are the guarded rule's to refuse, as in any rule);
-  #   * `H172` — a relation that cannot be demanded, or cannot be a
+  #   * `H1005` — a relation that cannot be demanded, or cannot be a
   #     demand relation: an input, whose rows no guard holds back; a key
   #     column that is a lattice's or a witness; a demand relation with
   #     such a column or with a preference; a relation that demands
   #     itself; and a demanded member that an instance gives a relation;
-  #   * `H173` — a rule that cannot be read with its guard: one of
+  #   * `H1007` — a rule that cannot be read with its guard: one of
   #     several heads that take different guards, and a component's
   #     rule of a demanded relation the component does not declare;
-  #   * `H174`, a warning — a rule that writes its relation's guard
+  #   * `H1009`, a warning — a rule that writes its relation's guard
   #     itself, beside other literals: the demand relation's atom over
   #     the head's own key values, a term the head takes apart among
   #     them. A rule whose whole body is the guard is how a rule with
@@ -126,7 +126,7 @@ defmodule Herbrand.Check.Demand do
     cond do
       String.contains?(spelled, ".") ->
         fault = %{
-          code: "H170",
+          code: :demand_scope,
           message: "`#{relation.name}` demands `#{spelled}`, a relation of another scope",
           at: {[], last(spelled)},
           notes: [same_scope()],
@@ -148,7 +148,7 @@ defmodule Herbrand.Check.Demand do
               do: local
 
         fault = %{
-          code: "H170",
+          code: :unknown_relation,
           message: "no relation is named `#{spelled}`",
           at: {[], spelled},
           label: "`#{last(relation.name)}` is declared `demand: #{said}`",
@@ -160,7 +160,7 @@ defmodule Herbrand.Check.Demand do
 
       key(demand) == relation.key ->
         fault = %{
-          code: "H172",
+          code: :demand_self,
           message: "`#{last(relation.name)}` demands itself",
           at: {[], spelled},
           notes: [
@@ -173,7 +173,7 @@ defmodule Herbrand.Check.Demand do
 
       (missing = Enum.find(columns, &(&1 not in names))) != nil ->
         fault = %{
-          code: "H171",
+          code: :demand_key,
           message: "`#{last(relation.name)}` has no column `#{missing}`",
           at: {[], missing},
           label: "`#{last(relation.name)}` is declared `demand: #{said}`",
@@ -185,7 +185,7 @@ defmodule Herbrand.Check.Demand do
 
       length(columns) != length(held.columns) ->
         fault = %{
-          code: "H171",
+          code: :demand_key,
           message:
             "`demand: #{said}` names #{count(length(columns), "key column")}, and " <>
               "`#{spelled}` has #{count(length(held.columns), "column")}",
@@ -222,7 +222,7 @@ defmodule Herbrand.Check.Demand do
         own = Map.fetch!(by_name, column),
         own.data != asked.data do
       %{
-        code: "H171",
+        code: :demand_key,
         message:
           "the key column `#{column}` of `#{last(relation.name)}` is #{type(own.tid)}, and " <>
             "`#{spelled}` holds #{type(asked.tid)} in `#{asked.name}`",
@@ -247,7 +247,7 @@ defmodule Herbrand.Check.Demand do
       if is_map_key(inputs, relation.key) do
         [
           %{
-            code: "H172",
+            code: :demanded_input,
             message: "the input relation `#{name}` is demanded",
             notes: [
               "a demand guards the rules that derive a relation; an input's rows are given " <>
@@ -265,7 +265,7 @@ defmodule Herbrand.Check.Demand do
           column in columns,
           held_column.lattice != nil or held_column.witness do
         %{
-          code: "H172",
+          code: :demand_key,
           message: "the key column `#{column}` of `#{name}` is a lattice's or a witness",
           notes: ["a key is asked for as it is, and a lattice value changes as a solve goes"]
         }
@@ -287,7 +287,7 @@ defmodule Herbrand.Check.Demand do
       if why do
         [
           %{
-            code: "H172",
+            code: :demand_relation_shape,
             message: "the demand relation `#{spelled}` #{why}",
             notes: ["a demand relation holds the keys asked for, and is a relation of rows"]
           }
@@ -318,7 +318,7 @@ defmodule Herbrand.Check.Demand do
         case bindings do
           %{^origin => binding} ->
             %{
-              code: "H172",
+              code: :demanded_member_bound,
               message:
                 "the instance `#{binding.instance}` gives the demanded relation " <>
                   "`#{binding.member}` a relation",
@@ -334,7 +334,7 @@ defmodule Herbrand.Check.Demand do
 
           _rule when length(heads) > 1 ->
             %{
-              code: "H173",
+              code: :demand_heads,
               message: "a rule of several heads derives the demanded relation `#{name}`",
               at: {[{:head, index}], last(name)},
               notes: [
@@ -347,7 +347,7 @@ defmodule Herbrand.Check.Demand do
 
           _rule ->
             %{
-              code: "H173",
+              code: :demand_component_rule,
               message:
                 "a component's rule derives the demanded relation `#{name}`, which the " <>
                   "component does not declare",
@@ -421,7 +421,7 @@ defmodule Herbrand.Check.Demand do
       %{spelled: spelled, columns: columns} = relation.demand
 
       fault = %{
-        code: "H174",
+        code: :guard_written,
         message: "this rule writes the guard of `#{last(relation.name)}` itself",
         at: {[{:body, index}], last(name)},
         notes: [

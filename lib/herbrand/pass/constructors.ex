@@ -116,7 +116,7 @@ defmodule Herbrand.Pass.Constructors do
   #
   # A lattice read from outside its recursion counts as a step because a
   # rule there reads the lattice's final values in ways a rule inside may
-  # not (`H042`): into a plain column, by `=`, into a term. Were a
+  # not (`H0703`): into a plain column, by `=`, into a term. Were a
   # constructor's relation to draw such a rule into the recursion, the
   # lowered program would be one the checker refuses, read by rounds that
   # see values which are not final. With the step it is a program the
@@ -1019,7 +1019,7 @@ defmodule Herbrand.Pass.Constructors do
       _other ->
         raise Herbrand.Pass.Error,
               "`:#{name}` is no constructor of #{length(args)} fields: the program does not " <>
-                "check (`Herbrand.Check`, H101)"
+                "check (`Herbrand.Check`, H1107, H1108)"
     end
   end
 
@@ -1885,7 +1885,7 @@ defmodule Herbrand.Pass.Constructors do
       true ->
         raise Herbrand.Pass.Error,
               "nothing says which list type a list is of: the program does not check " <>
-                "(`Herbrand.Check`, H102)"
+                "(`Herbrand.Check`, H1109)"
     end
   end
 
@@ -2017,7 +2017,7 @@ defmodule Herbrand.Pass.Constructors do
     if type == nil do
       raise Herbrand.Pass.Error,
             "nothing says which list type a list is of: the program does not check " <>
-              "(`Herbrand.Check`, H102)"
+              "(`Herbrand.Check`, H1109)"
     end
 
     before = length(state.compared)
@@ -2618,7 +2618,7 @@ defmodule Herbrand.Pass.Constructors do
       _other ->
         raise Herbrand.Pass.Error,
               "`:#{name}` is no constructor of #{length(args)} fields: the program does not " <>
-                "check (`Herbrand.Check`, H101)"
+                "check (`Herbrand.Check`, H1107, H1108)"
     end
   end
 
@@ -2631,7 +2631,7 @@ defmodule Herbrand.Pass.Constructors do
       _other ->
         raise Herbrand.Pass.Error,
               "a list stands where #{inspect(type)} is held: the program does not check " <>
-                "(`Herbrand.Check`, H102)"
+                "(`Herbrand.Check`, H1109)"
     end
   end
 

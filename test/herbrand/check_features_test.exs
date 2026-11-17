@@ -38,31 +38,31 @@ defmodule Herbrand.CheckFeaturesTest do
      site(x, y) :- e(x, y).
      site(x, "") :- n(x, _).
      """, [prefer: %{"site" => []}, tiers: %{"site" => [0, 3]}]},
-    {"grouped by what is no column", ~w[H070],
+    {"grouped by what is no column", ~w[H0801],
      """
      .decl site(x: symbol, y: symbol)
      .output site
      site(x, y) :- e(x, y).
      """, [prefer: %{"site" => ["z"]}]},
-    {"grouped by one column twice", ~w[H070],
+    {"grouped by one column twice", ~w[H0801],
      """
      .decl site(x: symbol, y: symbol)
      .output site
      site(x, y) :- e(x, y).
      """, [prefer: %{"site" => ["x", "x"]}]},
-    {"a preference on a lattice relation", ~w[H071],
+    {"a preference on a lattice relation", ~w[H0802],
      """
      .decl lo(x: symbol, v: min<number>)
      .output lo
      lo(x, v) :- n(x, v).
      """, [prefer: %{"lo" => ["x"]}]},
-    {"a preference on a relation with a witness", ~w[H071],
+    {"a preference on a relation with a witness", ~w[H0802],
      """
      .decl lo(x: symbol, v: min<number>, w: symbol)
      .output lo
      lo(x, v, x) :- n(x, v).
      """, [prefer: %{"lo" => ["x"]}, witness: %{"lo" => ["w"]}]},
-    {"a later tier that derives an input", ~w[H072],
+    {"a later tier that derives an input", ~w[H0803],
      """
      .decl out(x: symbol, y: symbol)
      .output out
@@ -75,21 +75,21 @@ defmodule Herbrand.CheckFeaturesTest do
      .output out
      out(x, y) :- e(x, y).
      """, [prefer: %{"e" => ["x"]}]},
-    {"a later tier of a relation with no preference", ~w[H073],
+    {"a later tier of a relation with no preference", ~w[H0804],
      """
      .decl site(x: symbol, y: symbol)
      .output site
      site(x, y) :- e(x, y).
      site(x, "") :- n(x, _).
      """, [tiers: %{"site" => [0, 1]}]},
-    {"a preference derived by its own recursion", ~w[H074],
+    {"a preference derived by its own recursion", ~w[H0805],
      """
      .decl reach(x: symbol, y: symbol)
      .output reach
      reach(x, y) :- e(x, y).
      reach(x, z) :- reach(x, y), e(y, z).
      """, [prefer: %{"reach" => ["x"]}]},
-    {"a preference derived through another relation's recursion", ~w[H074],
+    {"a preference derived through another relation's recursion", ~w[H0805],
      """
      .decl reach(x: symbol, y: symbol)
      .output reach
@@ -114,20 +114,20 @@ defmodule Herbrand.CheckFeaturesTest do
      .output lo
      lo(x, v, y) :- n(x, v), e(x, y).
      """, [witness: %{"lo" => ["w"]}]},
-    {"a witness with no lattice column", ~w[H080],
+    {"a witness with no lattice column", ~w[H0806],
      """
      .decl lo(x: symbol, w: symbol)
      .output lo
      lo(x, y) :- e(x, y).
      """, [witness: %{"lo" => ["w"]}]},
-    {"a witness with no lattice column, read in the recursion that derives it", ~w[H080],
+    {"a witness with no lattice column, read in the recursion that derives it", ~w[H0806],
      """
      .decl near(x: symbol, via: symbol)
      .output near
      near(y, v) :- near(x, v), e(x, y).
      near(y, x) :- e(x, y).
      """, [witness: %{"near" => ["via"]}]},
-    {"a witness of a type with no order", ~w[H080],
+    {"a witness of a type with no order", ~w[H0807],
      """
      .decl lo(x: symbol, v: min<number>, w: Pair)
      .decl seen(x: symbol)
@@ -135,7 +135,7 @@ defmodule Herbrand.CheckFeaturesTest do
      lo(x, v, (x, y)) :- n(x, v), e(x, y).
      seen(x) :- lo(x, _, _).
      """, [witness: %{"lo" => ["w"]}]},
-    {"a witness on an input", ~w[H081],
+    {"a witness on an input", ~w[H0808],
      """
      .decl given(x: symbol, v: min<number>, w: symbol) mutable
      .input given
@@ -159,49 +159,49 @@ defmodule Herbrand.CheckFeaturesTest do
      near(y, 1, "a") :- e("a", y).
      near(y, d + 1, x) :- near(x, d, _), e(x, y).
      """, [witness: %{"near" => ["via"]}]},
-    {"a witness joined on inside its recursion", ~w[H082],
+    {"a witness joined on inside its recursion", ~w[H0809],
      """
      .decl first(x: symbol, d: min<number>, s: symbol)
      .output first
      first(y, 1, y) :- e("a", y).
      first(y, d + 1, s) :- first(x, d, s), e(x, y), e(s, _).
      """, [witness: %{"first" => ["s"]}]},
-    {"a witness carried into a key column", ~w[H082],
+    {"a witness carried into a key column", ~w[H0809],
      """
      .decl first(x: symbol, d: min<number>, s: symbol)
      .output first
      first(y, 1, y) :- e("a", y).
      first(s, d + 1, y) :- first(x, d, s), e(x, y).
      """, [witness: %{"first" => ["s"]}]},
-    {"two witnesses carried crosswise", ~w[H082],
+    {"two witnesses carried crosswise", ~w[H0809],
      """
      .decl first(x: symbol, d: min<number>, s: symbol, t: symbol)
      .output first
      first(y, 1, y, "t") :- e("a", y).
      first(y, d + 1, t, s) :- first(x, d, s, t), e(x, y).
      """, [witness: %{"first" => ["s", "t"]}]},
-    {"one of two witnesses carried", ~w[H082],
+    {"one of two witnesses carried", ~w[H0809],
      """
      .decl first(x: symbol, d: min<number>, s: symbol, t: symbol)
      .output first
      first(y, 1, y, "t") :- e("a", y).
      first(y, d + 1, s, "u") :- first(x, d, s, _), e(x, y).
      """, [witness: %{"first" => ["s", "t"]}]},
-    {"a witness carried beside a constant lattice value", ~w[H082],
+    {"a witness carried beside a constant lattice value", ~w[H0809],
      """
      .decl first(x: symbol, d: min<number>, s: symbol)
      .output first
      first(y, 1, y) :- e("a", y).
      first(y, 9, s) :- first(x, _, s), e(x, y).
      """, [witness: %{"first" => ["s"]}]},
-    {"a witness carried beside a scaled lattice value", ~w[H082],
+    {"a witness carried beside a scaled lattice value", ~w[H0809],
      """
      .decl first(x: symbol, d: min<number>, s: symbol)
      .output first
      first(y, 1, y) :- e("a", y).
      first(y, d * 2, s) :- first(x, d, s), e(x, y), d < 9.
      """, [witness: %{"first" => ["s"]}]},
-    {"a witness read by a plain relation of its recursion", ~w[H082],
+    {"a witness read by a plain relation of its recursion", ~w[H0809],
      """
      .decl first(x: symbol, d: min<number>, s: symbol)
      .output first
@@ -210,7 +210,7 @@ defmodule Herbrand.CheckFeaturesTest do
      first(y, 2, s) :- hop(y, s).
      hop(y, s) :- first(x, _, s), e(x, y).
      """, [witness: %{"first" => ["s"]}]},
-    {"a lattice value copied into a witness inside its recursion", ~w[H042],
+    {"a lattice value copied into a witness inside its recursion", ~w[H0703],
      """
      .decl near(x: symbol, d: min<number>, was: number)
      .output near
@@ -226,7 +226,7 @@ defmodule Herbrand.CheckFeaturesTest do
      .output out
      out(x, y) :- first(x, _, s), e(s, y).
      """, [witness: %{"first" => ["s"]}]},
-    {"a relation named as a preference's tier is", ~w[H090],
+    {"a relation named as a preference's tier is", ~w[H1115],
      """
      .decl site(x: symbol, y: symbol)
      .output site
@@ -246,7 +246,7 @@ defmodule Herbrand.CheckFeaturesTest do
      site(x, "") :- n(x, _).
      site__tier2(x) :- n(x, _).
      """, [prefer: %{"site" => ["x"]}, tiers: %{"site" => [0, 1]}]},
-    {"a relation named as a witness's least is", ~w[H090],
+    {"a relation named as a witness's least is", ~w[H1115],
      """
      .decl lo(x: symbol, v: min<number>, w: symbol)
      .output lo
@@ -257,7 +257,7 @@ defmodule Herbrand.CheckFeaturesTest do
      """, [witness: %{"lo" => ["w"]}]},
     # An instance's relation has no dot where lowering instantiates the
     # components for an engine of text: `a.lo` is `a__lo` there.
-    {"a relation named as an instance's witness relation is once lowered", ~w[H090],
+    {"a relation named as an instance's witness relation is once lowered", ~w[H1115],
      """
      .comp Least {
        .decl lo(x: symbol, v: min<number>, w: symbol)
@@ -269,7 +269,7 @@ defmodule Herbrand.CheckFeaturesTest do
      .output a__lo__value
      a__lo__value(x) :- n(x, _).
      """, [witness: %{"lo" => ["w"]}]},
-    {"a relation named as an instance's relation is once lowered", ~w[H090],
+    {"a relation named as an instance's relation is once lowered", ~w[H1115],
      """
      .comp Least {
        .decl lo(x: symbol, v: min<number>, w: symbol)
@@ -320,7 +320,7 @@ defmodule Herbrand.CheckFeaturesTest do
           prefer: %{"site" => ["x"]}
         )
 
-      assert [%Diagnostic{code: "H071", message: message}, %Diagnostic{code: "H071"}] =
+      assert [%Diagnostic{code: "H0802", message: message}, %Diagnostic{code: "H0802"}] =
                Check.diagnostics(program, interface: false)
 
       assert message =~ "`here.site` has a preference and a lattice column"

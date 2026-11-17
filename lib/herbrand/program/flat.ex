@@ -660,7 +660,7 @@ defmodule Herbrand.Program.Flat do
   place among them: `walk.edge(from, to) :- calls(from, to)` for `edge:
   calls`, a variable for each column the component's `members` declare
   for the relation, named as the column is. A binding of a member the component does not
-  declare stands for no rule (`Herbrand.Check`, `H140`).
+  declare stands for no rule (`Herbrand.Check`, `H0205`).
   """
   @spec binding_rules(IR.Init.t(), [{IR.statement(), IR.id()}]) ::
           [{IR.Rule.t(), non_neg_integer()}]

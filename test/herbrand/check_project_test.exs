@@ -120,7 +120,7 @@ defmodule Herbrand.CheckProjectTest do
   end
 
   defp unreached(diagnostics) do
-    for %{code: "H051", message: "no output depends on relation `" <> name} <- diagnostics,
+    for %{code: "H0311", message: "no output depends on relation `" <> name} <- diagnostics,
         do: String.trim_trailing(name, "`")
   end
 
@@ -128,7 +128,7 @@ defmodule Herbrand.CheckProjectTest do
     # `Sources` reads half of `Lib`: the other half is unreached in this
     # program, and so is its own `aside`.
     defp unreached_at(diagnostics) do
-      for(%{code: "H051", span: span} <- diagnostics, do: {span.module, span.token})
+      for(%{code: "H0311", span: span} <- diagnostics, do: {span.module, span.token})
       |> Enum.sort()
     end
 
@@ -189,8 +189,8 @@ defmodule Herbrand.CheckProjectTest do
   test "a rule that says it extends an input is not warned of, and another still is" do
     {_modules, diagnostics} = checked([Exported])[Exported]
 
-    assert [%{code: "H052", span: %{line: line}, help: help}] =
-             Enum.filter(diagnostics, &(&1.code == "H052"))
+    assert [%{code: "H0310", span: %{line: line}, help: help}] =
+             Enum.filter(diagnostics, &(&1.code == "H0310"))
 
     assert help =~ "derives_input: true"
 
@@ -202,7 +202,7 @@ defmodule Herbrand.CheckProjectTest do
   test "nothing else is dropped, and a program that linked no module has no say" do
     checked = checked([Sources, Sinks])
     {modules, diagnostics} = checked[Sinks]
-    other = %Herbrand.Diagnostic{severity: :error, code: "H001", message: "elsewhere"}
+    other = %Herbrand.Diagnostic{severity: :error, code: "H0101", message: "elsewhere"}
 
     found =
       checked
@@ -220,7 +220,7 @@ defmodule Herbrand.CheckProjectTest do
     alias Herbrand.Program
 
     test "is an error at the later declaration, with the first as a label" do
-      assert [%Diagnostic{severity: :error, code: "H160"} = found] =
+      assert [%Diagnostic{severity: :error, code: "H1401"} = found] =
                Program.declared_twice([Right, Left, Lib])
 
       assert found.message ==
@@ -236,7 +236,7 @@ defmodule Herbrand.CheckProjectTest do
       assert Enum.at(source, line - 1) =~ "relation pickeD(node: symbol, depth: number)"
 
       text = Diagnostic.format(found)
-      assert text =~ "error[H160]"
+      assert text =~ "error[H1401]"
       assert text =~ "test/herbrand/check_project_test.exs:#{line}"
     end
 
@@ -244,7 +244,7 @@ defmodule Herbrand.CheckProjectTest do
       assert Program.check(LeftProgram) |> Enum.filter(&Diagnostic.error?/1) == []
       assert Program.check(RightProgram) |> Enum.filter(&Diagnostic.error?/1) == []
 
-      assert [%Diagnostic{code: "H160"}] =
+      assert [%Diagnostic{code: "H1401"}] =
                Program.check_project([LeftProgram, RightProgram, SinksProgram])
 
       assert Program.check_project([LeftProgram, SinksProgram]) == []

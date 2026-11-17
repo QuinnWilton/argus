@@ -193,7 +193,7 @@ defmodule Herbrand.ReferenceTest do
     end
   end
 
-  # Programs `Herbrand.Check` refuses (`H042`): each reads a lattice value
+  # Programs `Herbrand.Check` refuses (`H0703`): each reads a lattice value
   # in its own recursion in a way a better value undoes. Solved
   # unchecked, they show what rounds as written make of such a read.
   @bounded_depth """
@@ -360,7 +360,7 @@ defmodule Herbrand.ReferenceTest do
         out(z) :- edge(x, y).
         """)
 
-      assert {:error, [%Herbrand.Diagnostic{code: "H030"} | _]} =
+      assert {:error, [%Herbrand.Diagnostic{code: "H0601"} | _]} =
                Herbrand.Check.check(program, interface: false)
 
       # A program nothing checked is no program to solve, and nothing
@@ -379,7 +379,7 @@ defmodule Herbrand.ReferenceTest do
     test "a lattice value read in its own recursion in a way that is not monotone" do
       program = parse(@bounded_depth)
 
-      assert {:error, [%Herbrand.Diagnostic{code: "H042"} | _]} =
+      assert {:error, [%Herbrand.Diagnostic{code: "H0703"} | _]} =
                Herbrand.Check.check(program, interface: false)
     end
 

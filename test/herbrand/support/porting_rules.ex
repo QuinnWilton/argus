@@ -286,7 +286,7 @@ defmodule Herbrand.Test.PortingRules do
   rule best_by_lattice(k, v, s), do: best_upto(k, v, s)
 
   # A rule that only tests: a rule derives a row for each match of its
-  # positive atoms (`H032`), so it reads a relation of one row.
+  # positive atoms (`H0603`), so it reads a relation of one row.
   relation unit(u: number)
   fact unit(0)
 
@@ -304,7 +304,7 @@ defmodule Herbrand.Test.PortingRules do
   end
 
   # An atom that only tests takes variables a positive atom binds
-  # (`H035`): the computed value is a column of a relation of its own,
+  # (`H0610`): the computed value is a column of a relation of its own,
   # which holds the rest of the rule's body.
   relation gap_before(k: symbol, v: number, w: number)
   rule gap_before(k, v, v + 1), do: e(k, v)

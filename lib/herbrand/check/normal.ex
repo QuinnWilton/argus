@@ -904,7 +904,7 @@ defmodule Herbrand.Check.Normal do
     * `:drop` — a comparison of constants is false, so it derives nothing;
     * `:fact` — nothing is left to test and its head is constants, so it
       is a fact of its relation. A union value or a list of constants
-      is a constant, as it is in a fact (`H024`); a record is not, and
+      is a constant, as it is in a fact (`H0308`); a record is not, and
       a fact holds none;
     * `:no_rows` — nothing is left to test and its head is not constants.
   """

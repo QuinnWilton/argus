@@ -100,7 +100,7 @@ defmodule Herbrand.PassTest do
 
   test "a lowered program that would declare a relation twice is refused by name" do
     # The checker refuses a relation named as lowering names another's
-    # parts (`H090`). Unchecked, the two would be one relation to an
+    # parts (`H1115`). Unchecked, the two would be one relation to an
     # engine, of both their rows.
     twice =
       Conformance.mark(
@@ -117,7 +117,7 @@ defmodule Herbrand.PassTest do
         witness: %{"lo" => ["why"]}
       )
 
-    assert "H090" in for(d <- Herbrand.Check.diagnostics(twice, interface: false), do: d.code)
+    assert "H1115" in for(d <- Herbrand.Check.diagnostics(twice, interface: false), do: d.code)
 
     # Nothing after the checker takes a program it has not answered.
     for reader <- [&Pass.lower(&1, :flowlog), &Herbrand.FlowLog.prepare/1] do

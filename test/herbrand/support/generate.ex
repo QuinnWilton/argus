@@ -6,7 +6,7 @@ defmodule Herbrand.Test.Generate do
   Every program it makes passes `Herbrand.Check` and is one FlowLog's
   generic engine hosts: it is well typed, safe and stratified, every
   recursion in it ends, and a lattice value is read in its own
-  recursion only as `Herbrand.Check` allows (`H042`): to flow into a
+  recursion only as `Herbrand.Check` allows (`H0703`): to flow into a
   lattice column of the same direction, or by a comparison that stays
   true as the value improves.
 

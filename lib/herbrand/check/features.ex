@@ -12,33 +12,33 @@ defmodule Herbrand.Check.Features do
   #
   # ## Preference
   #
-  #   * `H070` — `by:` names something that is no column of the relation,
+  #   * `H0801` — `by:` names something that is no column of the relation,
   #     or names a column twice;
-  #   * `H071` — a relation with a preference and a lattice or witness
+  #   * `H0802` — a relation with a preference and a lattice or witness
   #     column: each is a way of choosing among a group's rows, and a
   #     relation has one;
-  #   * `H072` — a rule in a later tier that derives an input relation:
+  #   * `H0803` — a rule in a later tier that derives an input relation:
   #     an input's rows are given, and are of no tier a rule could come
   #     after;
-  #   * `H073` — a rule in a later tier whose relation has no preference;
-  #   * `H074` — a relation with a preference that is derived inside a
+  #   * `H0804` — a rule in a later tier whose relation has no preference;
+  #   * `H0805` — a relation with a preference that is derived inside a
   #     recursion: which rows stand is decided from tiers that are
   #     complete. `Herbrand.Check` lifts it where what decides the
   #     preference lies below the recursion (`Herbrand.Pass.Decided`).
   #
   # ## Witnesses
   #
-  #   * `H080` — a witness column in a relation with no lattice column,
+  #   * `H0806` — a witness column in a relation with no lattice column,
   #     or one of a type that has no order;
-  #   * `H081` — a relation with witness columns that is an input;
-  #   * `H082` — a witness read inside the recursion that derives it,
+  #   * `H0808` — a relation with witness columns that is an input;
+  #   * `H0809` — a witness read inside the recursion that derives it,
   #     other than by carrying every witness of the atom into the same
   #     witness of the head, with the head's lattice value the atom's or
   #     that plus or minus a constant.
   #
   # ## Generated names
   #
-  #   * `H090` — a relation declared under a name that lowering another
+  #   * `H1115` — a relation declared under a name that lowering another
   #     relation makes (`Herbrand.Pass`).
 
   alias Herbrand.Check.Normal
@@ -70,7 +70,7 @@ defmodule Herbrand.Check.Features do
   # One declaration
   # ---------------------------------------------------------------------------
 
-  @doc "What is wrong with one relation's declaration (`H070`, `H071`, `H080`)."
+  @doc "What is wrong with one relation's declaration (`H0801`, `H0802`, `H0806`)."
   @spec declaration(relation()) :: [Types.fault()]
   def declaration(%{name: name, prefer: by, columns: columns}) do
     lattice = Enum.find(columns, & &1.lattice)
@@ -89,7 +89,7 @@ defmodule Herbrand.Check.Features do
     unknown =
       for column <- Enum.uniq(by), column not in names do
         %{
-          code: "H070",
+          code: :prefer_by,
           message: "`#{name}` is grouped by `#{column}`, which is no column of it",
           at: {[], column},
           help: Types.nearest(column, names),
@@ -100,7 +100,7 @@ defmodule Herbrand.Check.Features do
     twice =
       for column <- Enum.uniq(by -- Enum.uniq(by)) do
         %{
-          code: "H070",
+          code: :prefer_by,
           message: "`#{name}` is grouped by `#{column}` twice",
           at: {[], column}
         }
@@ -117,7 +117,7 @@ defmodule Herbrand.Check.Features do
 
     [
       %{
-        code: "H071",
+        code: :prefer_lattice,
         message: "relation `#{name}` has a preference and a #{kind} column, `#{column.name}`",
         at: {[], column.name},
         notes: [
@@ -133,7 +133,7 @@ defmodule Herbrand.Check.Features do
   defp witnesses(name, [first | _], nil) do
     [
       %{
-        code: "H080",
+        code: :witness_without_lattice,
         message:
           "`#{name}.#{first.name}` is a witness, and `#{name}` has no lattice column to " <>
             "be a witness of",
@@ -148,7 +148,7 @@ defmodule Herbrand.Check.Features do
   defp witnesses(name, witnesses, _lattice) do
     for column <- witnesses, not (Types.numeric?(column.data) or column.data == :symbol) do
       %{
-        code: "H080",
+        code: :witness_unordered,
         message:
           "`#{name}.#{column.name}` is a witness of `#{Types.name(column.data)}`, which " <>
             "has no order",
@@ -163,7 +163,7 @@ defmodule Herbrand.Check.Features do
   # ---------------------------------------------------------------------------
 
   @doc """
-  Rules whose tier their relation cannot take (`H072`, `H073`), by the
+  Rules whose tier their relation cannot take (`H0803`, `H0804`), by the
   rule's index. `inputs` holds the key of every input relation.
   """
   @spec tiers([entry()], %{String.t() => relation()}, %{String.t() => term()}) ::
@@ -179,7 +179,7 @@ defmodule Herbrand.Check.Features do
   defp tier(name, tier, nil, _input?, head) do
     [
       %{
-        code: "H073",
+        code: :tier_without_preference,
         message: "this rule is in tier #{tier}, and `#{name}` has no preference",
         at: {head, name},
         help: "declare `relation #{name}(...), prefer: [by: [...]]`, or leave `tier:` out"
@@ -190,7 +190,7 @@ defmodule Herbrand.Check.Features do
   defp tier(name, tier, _by, true, head) do
     [
       %{
-        code: "H072",
+        code: :tier_on_input,
         message: "this rule derives `#{name}`, which is an input, in tier #{tier}",
         at: {head, name},
         notes: [
@@ -205,7 +205,7 @@ defmodule Herbrand.Check.Features do
 
   @doc """
   Rules that derive a relation with a preference inside a recursion
-  (`H074`), by the rule's index. `entries` are the rules `graph` was
+  (`H0805`), by the rule's index. `entries` are the rules `graph` was
   made of.
   """
   @spec recursive([Stratify.entry()], Stratify.graph(), %{String.t() => relation()}) ::
@@ -217,7 +217,7 @@ defmodule Herbrand.Check.Features do
         inside = component[rule.relation],
         inside != nil and component[{:rule, index}] == inside do
       fault = %{
-        code: "H074",
+        code: :prefer_in_recursion,
         message: "`#{name}` has a preference and is derived inside a recursion",
         at: {rule.head, name},
         label: "this rule reads what is derived from `#{name}`",
@@ -238,13 +238,13 @@ defmodule Herbrand.Check.Features do
 
   @doc """
   Every witness read inside the recursion that derives it that is not
-  carried (`H082`), by the rule's index.
+  carried (`H0809`), by the rule's index.
   """
   @spec carried([Stratify.entry()], Stratify.graph(), %{String.t() => relation()}) ::
           [{non_neg_integer(), Types.fault()}]
   def carried(entries, %{component: component}, relations) do
     # A relation with a witness column and no lattice column is at fault
-    # where it is declared (`H080`), and has no lattice value for a rule
+    # where it is declared (`H0806`), and has no lattice value for a rule
     # to carry: nothing more is said of its rules here.
     shapes =
       for {key, %{columns: columns}} <- relations,
@@ -272,7 +272,7 @@ defmodule Herbrand.Check.Features do
         name = Map.fetch!(relations, relation).name
 
         fault = %{
-          code: "H082",
+          code: :witness_read,
           message: "a witness of `#{name}` is read inside the recursion that derives it",
           at: {path, name},
           label: why,
@@ -359,7 +359,7 @@ defmodule Herbrand.Check.Features do
 
   @doc """
   Every relation declared under a name that lowering another makes
-  (`H090`): a part of a relation with a preference or a witness column,
+  (`H1115`): a part of a relation with a preference or a witness column,
   or an instance's relation as it is written out with no dot. The key
   of the relation so named, and the fault. `tiers`
   holds the tiers of each relation's rules and facts, by its key.
@@ -378,7 +378,7 @@ defmodule Herbrand.Check.Features do
           Pass.flat_name(key) != key,
           %{name: other} <- [Map.get(relations, Pass.flat_name(key))] do
         fault = %{
-          code: "H090",
+          code: :reserved_name,
           message: "relation `#{other}` has a name that lowering `#{name}` makes",
           at: {[], other},
           labels: [
@@ -403,7 +403,7 @@ defmodule Herbrand.Check.Features do
           taken != key,
           %{name: other} <- [Map.get(relations, taken)] do
         fault = %{
-          code: "H090",
+          code: :reserved_name,
           message: "relation `#{other}` has a name that lowering `#{name}` makes",
           at: {[], other},
           labels: [

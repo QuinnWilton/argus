@@ -1,6 +1,6 @@
 defmodule Herbrand.CompleteTest do
   @moduledoc """
-  A complete program (`H008`): every relation a rule reads is derived in
+  A complete program (`H0312`): every relation a rule reads is derived in
   it, given to it, or shared with the program that derives it.
   """
 
@@ -63,14 +63,14 @@ defmodule Herbrand.CompleteTest do
     output ghost
   end
 
-  describe "a relation nothing derives (H008)" do
+  describe "a relation nothing derives (H0312)" do
     test "is an error of a complete program, at its declaration" do
       linked = Link.trace!(Orphan)
 
       assert [
                %{
                  severity: :error,
-                 code: "H008",
+                 code: "H0312",
                  message: "relation `ghost` is read, and nothing derives it or gives it",
                  span: %{module: Orphan, token: "ghost"},
                  help: help
@@ -85,13 +85,13 @@ defmodule Herbrand.CompleteTest do
       found = Check.diagnostics(Link.trace!(Orphan))
       refute Check.errors?(found)
 
-      # `seen` is declared, underived and unread: a warning (H051) at most.
+      # `seen` is declared, underived and unread: a warning (H0311) at most.
       complete = Check.diagnostics(Link.trace!(Orphan), complete: true)
-      assert [%{code: "H051"}] = Enum.filter(complete, &(&1.message =~ "`seen`"))
+      assert [%{code: "H0311"}] = Enum.filter(complete, &(&1.message =~ "`seen`"))
     end
 
     test "a program module asks, unless it says it is open" do
-      assert ["H008"] =
+      assert ["H0312"] =
                for(%{severity: :error, code: code} <- Program.check(OrphanProgram), do: code)
 
       refute Check.errors?(Program.check(OpenProgram))
@@ -108,14 +108,14 @@ defmodule Herbrand.CompleteTest do
       }
 
       assert [%{notes: notes}] =
-               Enum.filter(Check.project(checked)[Orphan], &(&1.code == "H008"))
+               Enum.filter(Check.project(checked)[Orphan], &(&1.code == "H0312"))
 
       assert List.last(notes) ==
                "in this project, `Herbrand.CompleteTest.Ghosts` derives a relation of this name"
 
       # Alone, the project knows of no module that derives it.
       alone = Map.take(checked, [Orphan])
-      assert [%{notes: [_one]}] = Enum.filter(Check.project(alone)[Orphan], &(&1.code == "H008"))
+      assert [%{notes: [_one]}] = Enum.filter(Check.project(alone)[Orphan], &(&1.code == "H0312"))
     end
   end
 end

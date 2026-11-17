@@ -142,11 +142,11 @@ defmodule Herbrand.LintTest do
     test "that check nothing are an error, where they would be skipped without a word" do
       assert [unloaded, callbackless] = Program.check(Misnamed)
 
-      assert %Diagnostic{severity: :error, code: "H161", message: message} = unloaded
+      assert %Diagnostic{severity: :error, code: "H1402", message: message} = unloaded
       assert message =~ "Herbrand.LintTest.NoBaned"
       assert message =~ "is no module that can be loaded"
 
-      assert %Diagnostic{severity: :error, code: "H161", message: message} = callbackless
+      assert %Diagnostic{severity: :error, code: "H1402", message: message} = callbackless
       assert message =~ "Herbrand.LintTest.NoLint"
       assert message =~ "neither `program/1` nor `project/1`"
 
@@ -203,9 +203,9 @@ defmodule Herbrand.LintTest do
   describe "the lints of the programs together" do
     test "are each handed, once, the programs that name them and link" do
       # The fixtures' modules each declare an `out` of their own, which
-      # the project's check says too (`H160`): this is of the lints.
+      # the project's check says too (`H1401`): this is of the lints.
       lints = fn programs ->
-        programs |> Program.check_project() |> Enum.reject(&(&1.code == "H160"))
+        programs |> Program.check_project() |> Enum.reject(&(&1.code == "H1401"))
       end
 
       assert [%Diagnostic{code: "T002", message: "clean_program reads"}] =

@@ -24,14 +24,14 @@ defmodule Herbrand.Check.Types do
   #   * a variable's type is the most specific of the columns its positive
   #     atoms put it in, so a `func_id` column joins a `symbol` column and
   #     the variable is a `func_id`; two subtypes neither of which is the
-  #     other's ancestor do not meet (`H026`), in a positive atom, a
-  #     negated one, or a comparison of two variables (`H027`);
+  #     other's ancestor do not meet (`H0501`), in a positive atom, a
+  #     negated one, or a comparison of two variables (`H0502`);
   #   * a head column takes its own type or a subtype of it, never its
-  #     parent's (`H028`);
+  #     parent's (`H0503`);
   #   * a constant, arithmetic and a function's value have no nominal
   #     type, and fill any column of their representation;
   #   * `as(value, type)` gives a value the type named, between types of
-  #     one representation only (`H029`).
+  #     one representation only (`H0504`).
   #
   # ## Sealed subtypes
   #
@@ -42,17 +42,17 @@ defmodule Herbrand.Check.Types do
   # named, where `as(value, name)` or a constant stands. A fact needs no
   # licence: it is a row the author wrote out, with the standing a row
   # of an input has, and it derives nothing. A rule derives, so in any
-  # rule but a maker's the cast is `H180` (`sealed_casts/2`, over the
+  # rule but a maker's the cast is `H0507` (`sealed_casts/2`, over the
   # rule as written: a cast an inline relation's rule wrote is that
   # rule's), and so is a constant written where the type is held in a
   # head's column (`sealed_constants/2`): there it is a value the
   # program gives a row under a condition, which is what a maker is
   # for. A computed value has no nominal type and fills any other
   # column of its representation; where a sealed type is held it is
-  # `H180` too, in a head's column or a field of a term built there. A
+  # `H0507` too, in a head's column or a field of a term built there. A
   # cast to a type that holds a sealed type (a record with a component
   # of it) is a cast to the sealed type of what stands in that place.
-  # With those and `H028`, the columns of the type hold what the
+  # With those and `H0503`, the columns of the type hold what the
   # inputs, the facts and the makers' rules gave and nothing else.
   #
   # ## Closed types
@@ -62,7 +62,7 @@ defmodule Herbrand.Check.Types do
   # fills any column of its representation, so a misspelt one would be a
   # rule that never fires: the second pass holds every string written
   # where a closed type (or a subtype of one) is held to the members
-  # (`H150`). A variable is held to the type as to any subtype: one that
+  # (`H0505`). A variable is held to the type as to any subtype: one that
   # is a plain `symbol` reaches a column of the type only through `as`,
   # which is where an author says the value is a member.
   #
@@ -73,15 +73,15 @@ defmodule Herbrand.Check.Types do
   # against the type its place asks for: a head's or an atom's column,
   # the field of the term around it, or the other side of its `=`.
   #
-  #   * `H101` a term that names no constructor, or gives one the wrong
+  #   * `H1107`, `H1108` a term that names no constructor, or gives one the wrong
   #     number of fields;
-  #   * `H102` a term where another type is asked: a constructor of
+  #   * `H1109` a term where another type is asked: a constructor of
   #     another union, a list where no list is held, a field or an
   #     element of the wrong type, or a list compared with nothing that
   #     says which list type it is;
-  #   * `H107` a term whose constructor two unions declare, where no
+  #   * `H1111` a term whose constructor two unions declare, where no
   #     place says which union it is of (`Herbrand.Values.Resolve`);
-  #   * `H103` an order, arithmetic, a string function or an aggregate
+  #   * `H1110` an order, arithmetic, a string function or an aggregate
   #     over a union value or a list, and a term compared inside an
   #     aggregate otherwise than as an atom's argument.
   #
@@ -127,7 +127,7 @@ defmodule Herbrand.Check.Types do
   @type at :: {Normal.path(), String.t() | nil}
 
   @type fault :: %{
-          required(:code) => String.t(),
+          required(:code) => atom(),
           required(:message) => String.t(),
           required(:at) => at(),
           optional(:label) => String.t(),
@@ -207,7 +207,7 @@ defmodule Herbrand.Check.Types do
 
   # The code of a fault about an operation a type does not have: values
   # have their own.
-  defp code(kind, default), do: if(value?(kind), do: "H103", else: default)
+  defp code(kind, default), do: if(value?(kind), do: :value_operation, else: default)
 
   @doc "Whether a type is a number type."
   @spec numeric?(kind()) :: boolean()
@@ -257,7 +257,7 @@ defmodule Herbrand.Check.Types do
       _value ->
         {:error,
          %{
-           code: "H024",
+           code: :fact_not_constant,
            message: "a fact of `#{name}` holds a value that is not a plain constant",
            at: {[], name},
            notes: [
@@ -310,7 +310,7 @@ defmodule Herbrand.Check.Types do
 
   @doc """
   The casts of a rule, as written, to a sealed type that the rule's
-  relation does not make: each an `H180`.
+  relation does not make: each an `H0507`.
   """
   @spec sealed_casts(Normal.rule(), env()) :: [fault()]
   def sealed_casts(%{relation: relation, args: args, head: head, body: body}, env) do
@@ -333,7 +333,7 @@ defmodule Herbrand.Check.Types do
         relation not in makers,
         uniq: true do
       %{
-        code: "H180",
+        code: :sealed_value,
         message: "`as` makes a `#{name(type)}` of a value, and `#{name(type)}` is sealed",
         at: {path, spelled(made) || spelled(inner) || "as"},
         label: "read as a `#{name(tid)}` here",
@@ -353,7 +353,7 @@ defmodule Herbrand.Check.Types do
   @doc """
   The constants a rule writes where a sealed type is held, in a column
   of its head or a field of a term or a record written there, that its
-  relation does not make: each an `H180`. A fact's constants are not
+  relation does not make: each an `H0507`. A fact's constants are not
   asked about: a fact states them. `args` are the
   head's as the rule is written, with the values its own equalities
   give its variables written in (`Herbrand.Check.Normal.substitute/1`),
@@ -380,7 +380,7 @@ defmodule Herbrand.Check.Types do
             relation not in makers,
             uniq: true do
           %{
-            code: "H180",
+            code: :sealed_value,
             message:
               "a constant is written where `#{name}.#{column.name}` holds `#{name(tid)}`, " <>
                 "and `#{name(type)}` is sealed",
@@ -702,7 +702,7 @@ defmodule Herbrand.Check.Types do
 
       {:error, unknown} ->
         fault(%{
-          code: "H011",
+          code: :unknown_type,
           message: "no type is named `#{unknown}`",
           at: {path, "as"},
           label: "the type this cast gives",
@@ -775,7 +775,7 @@ defmodule Herbrand.Check.Types do
   defp arity!(name, columns, args, path, what) do
     if length(args) != length(columns) do
       fault(%{
-        code: "H003",
+        code: :arity,
         message:
           "#{what} `#{name}` gives #{count(length(args), "argument")} and the relation has #{count(length(columns), "column")}",
         at: {path, name},
@@ -837,7 +837,7 @@ defmodule Herbrand.Check.Types do
   @spec disagree!(String.t(), map(), map()) :: no_return()
   defp disagree!(var, first, later) do
     fault(%{
-      code: "H012",
+      code: :type_conflict,
       message: "field types disagree",
       at: {later.path, var},
       label: "`#{var}` is #{article(later.type)} here (`#{later.relation}.#{later.column}`)",
@@ -866,7 +866,7 @@ defmodule Herbrand.Check.Types do
 
     if kind != nil and not fits?(kind, column.data) do
       fault(%{
-        code: "H013",
+        code: :constant_kind,
         message:
           "a #{written(kind)} is given where `#{relation}.#{column.name}` holds a `#{name(column.data)}`",
         at: {path, spelled(arg)},
@@ -960,7 +960,7 @@ defmodule Herbrand.Check.Types do
 
   # `range` gives many values, so it stands only where a rule can take
   # one row for each: alone on one side of `=`, in a rule's own body
-  # (`H120`).
+  # (`H0905`).
   defp ranges!(%{args: args, head: head, body: body}) do
     if Enum.any?(args, &Normal.holds_range?/1), do: misplaced_range!(head, "a head")
     Enum.each(body, &range!(&1, false))
@@ -990,7 +990,7 @@ defmodule Herbrand.Check.Types do
   @spec misplaced_range!(Normal.path(), String.t()) :: no_return()
   defp misplaced_range!(path, place) do
     fault(%{
-      code: "H120",
+      code: :range_place,
       message: "`range` stands in #{place}",
       at: {path, "range"},
       notes: [
@@ -1012,7 +1012,7 @@ defmodule Herbrand.Check.Types do
       kind ->
         if not numeric?(defaulted(kind)) do
           fault(%{
-            code: code(kind, "H025"),
+            code: code(kind, :aggregate_type),
             message: "`#{op}` is taken of a `#{name(defaulted(kind))}`, which is not a number",
             at: {path, Atom.to_string(op)}
           })
@@ -1197,7 +1197,7 @@ defmodule Herbrand.Check.Types do
         %{matched: term, type: {:tuple, _}} <- [Map.get(bindings, name)],
         term != own do
       fault(%{
-        code: "H035",
+        code: :record_in_test,
         message: "`#{name}` is a record that a term holds, and stands in an atom that only tests",
         at: {path, name},
         notes: [
@@ -1218,7 +1218,7 @@ defmodule Herbrand.Check.Types do
 
   defp counted_term!(left, right, path) do
     fault(%{
-      code: "H103",
+      code: :value_operation,
       message: "a union value or a list is compared inside an aggregate",
       at: {path, spelled(left) || spelled(right)},
       notes: [
@@ -1300,7 +1300,7 @@ defmodule Herbrand.Check.Types do
         unions = Enum.map_join(declared, " and of ", &"`#{name(&1.type)}`")
 
         fault(%{
-          code: if(held == nil, do: "H107", else: "H102"),
+          code: if(held == nil, do: :ambiguous_constructor, else: :term_type),
           message:
             if(held == nil,
               do:
@@ -1316,7 +1316,7 @@ defmodule Herbrand.Check.Types do
 
       {:ok, %{fields: fields, name: declared, type: union}} ->
         fault(%{
-          code: "H101",
+          code: :constructor_arity,
           message:
             "`:#{name}` is given #{count(length(args), "field")} and `#{name(union)}`'s " <>
               "`#{declared}` has #{length(fields)}",
@@ -1349,7 +1349,7 @@ defmodule Herbrand.Check.Types do
     case {held, Enum.sort(of)} do
       {{:union, _}, [_ | _] = of} ->
         %{
-          code: "H101",
+          code: :unknown_constructor,
           message: "no constructor of `#{name(held)}` is named `#{name}`",
           at: {path, ":" <> name},
           label: "a `#{name(held)}` is held here",
@@ -1362,7 +1362,7 @@ defmodule Herbrand.Check.Types do
 
       {nil, _none} ->
         %{
-          code: "H101",
+          code: :unknown_constructor,
           message: "no constructor is named `#{name}`",
           at: {path, ":" <> name},
           help: nearest(name, every),
@@ -1371,7 +1371,7 @@ defmodule Herbrand.Check.Types do
 
       {held, _none} ->
         %{
-          code: "H101",
+          code: :unknown_constructor,
           message: "no constructor is named `#{name}`, and a `#{name(held)}` is held here",
           at: {path, ":" <> name},
           help: nearest(name, every),
@@ -1465,7 +1465,7 @@ defmodule Herbrand.Check.Types do
 
     if expected != constructor.type do
       fault(%{
-        code: "H102",
+        code: :term_type,
         message:
           "`:#{constructor.name}` makes a `#{name(constructor.type)}`, and #{held} holds " <>
             "a `#{name(expected)}`",
@@ -1524,7 +1524,7 @@ defmodule Herbrand.Check.Types do
   @spec mismatch!(Normal.value(), String.t(), kind(), Normal.path(), String.t()) :: no_return()
   defp mismatch!(value, given, expected, path, held) do
     fault(%{
-      code: "H102",
+      code: :term_type,
       message: "#{given} is given where #{held} holds a `#{name(expected)}`",
       at: {path, spelled(value)}
     })
@@ -1534,7 +1534,7 @@ defmodule Herbrand.Check.Types do
   defp pin_column!(arg, column, relation, bindings, path) do
     pin!(arg, column.data, bindings, path)
   catch
-    {:fault, %{code: "H014", label: label} = fault} ->
+    {:fault, %{code: :integer_width, label: label} = fault} ->
       fault(%{fault | label: "`#{relation}.#{column.name}` is #{label}"})
   end
 
@@ -1565,7 +1565,7 @@ defmodule Herbrand.Check.Types do
     case infer(left, bindings, path) || infer(right, bindings, path) do
       nil ->
         fault(%{
-          code: "H102",
+          code: :term_type,
           message: "a list is compared, and nothing says which list type it is of",
           at: {path, spelled(left) || spelled(right)},
           notes: ["a list type is known by its name: two of one element type are two types"],
@@ -1582,7 +1582,7 @@ defmodule Herbrand.Check.Types do
   @spec unordered!(kind(), Normal.value(), Normal.value(), Normal.path()) :: no_return()
   defp unordered!(kind, left, right, path) do
     fault(%{
-      code: code(kind, "H015"),
+      code: code(kind, :unordered_compare),
       message: "a `#{name(defaulted(kind))}` has no order to compare by",
       at: {path, spelled(left) || spelled(right)},
       notes:
@@ -1596,7 +1596,7 @@ defmodule Herbrand.Check.Types do
   defp compare({constraint, _negated}, left, right, path, bindings) do
     for side <- [left, right], kind = infer(side, bindings, path), kind != :symbol do
       fault(%{
-        code: code(kind, "H015"),
+        code: code(kind, :string_test_type),
         message: "`#{constraint}` tests strings, and is given a `#{name(defaulted(kind))}`",
         at: {path, spelled(side) || Atom.to_string(constraint)}
       })
@@ -1612,7 +1612,7 @@ defmodule Herbrand.Check.Types do
 
     if l != nil and r != nil and merge(l, r) == nil do
       fault(%{
-        code: "H015",
+        code: :compare_types,
         message: "a `#{name(defaulted(l))}` is compared with a `#{name(defaulted(r))}`",
         at: {path, spelled(left) || spelled(right)},
         label: "this is a `#{name(defaulted(l))}`",
@@ -1696,7 +1696,7 @@ defmodule Herbrand.Check.Types do
   @spec head_fault(String.t() | nil, kind(), column(), String.t(), Normal.path()) :: no_return()
   defp head_fault(token, type, column, relation, path) do
     fault(%{
-      code: "H019",
+      code: :head_type,
       message:
         "a `#{name(type)}` is derived where `#{relation}.#{column.name}` holds a `#{name(column.data)}`",
       at: {path, token},
@@ -1709,7 +1709,7 @@ defmodule Herbrand.Check.Types do
   defp tuple!(elements, types, what, path, bindings) do
     if length(elements) != length(types) do
       fault(%{
-        code: "H018",
+        code: :tuple_shape,
         message:
           "a tuple of #{count(length(elements), "value")} is given where #{what} holds #{count(length(types), "component")}",
         at: {path, nil}
@@ -1723,7 +1723,7 @@ defmodule Herbrand.Check.Types do
 
         {%IR.Tuple{}, _scalar} ->
           fault(%{
-            code: "H018",
+            code: :tuple_shape,
             message: "a tuple is given where a component of #{what} holds a `#{name(type)}`",
             at: {path, nil}
           })
@@ -1736,7 +1736,7 @@ defmodule Herbrand.Check.Types do
 
           if kind != nil and not fits?(kind, type) do
             fault(%{
-              code: "H018",
+              code: :tuple_shape,
               message:
                 "a `#{name(defaulted(kind))}` is given where a component of #{what} holds a `#{name(type)}`",
               at: {path, spelled(element)}
@@ -1793,7 +1793,7 @@ defmodule Herbrand.Check.Types do
 
     if l != nil and r != nil and merge(l, r) == nil do
       fault(%{
-        code: "H016",
+        code: :arithmetic_mixed,
         message: "arithmetic mixes a `#{name(defaulted(l))}` and a `#{name(defaulted(r))}`",
         at: {path, spelled(left) || spelled(right)},
         notes: ["nothing converts between types: `number` and `int64` do not add"]
@@ -1804,7 +1804,7 @@ defmodule Herbrand.Check.Types do
 
     if kind != nil and not arithmetic?(op, defaulted(kind)) do
       fault(%{
-        code: code(kind, "H016"),
+        code: code(kind, :arithmetic_operand),
         message: "`#{operator(op)}` is applied to a `#{name(defaulted(kind))}`",
         at: {path, spelled(left) || spelled(whole)},
         help: if(kind == :symbol, do: "`a <> b` joins two strings")
@@ -1822,7 +1822,7 @@ defmodule Herbrand.Check.Types do
       takes = if arity, do: count(arity, "argument"), else: "two arguments or more"
 
       fault(%{
-        code: "H017",
+        code: :function_arity,
         message: "`#{name}` takes #{takes} and is given #{length(args)}",
         at: {path, name}
       })
@@ -1843,7 +1843,7 @@ defmodule Herbrand.Check.Types do
       {arg, kind}, held ->
         merge(held, kind) ||
           fault(%{
-            code: "H017",
+            code: :function_types,
             message:
               "`#{name}` is given a `#{name(defaulted(held))}` and a " <>
                 "`#{name(defaulted(kind))}`",
@@ -1874,14 +1874,14 @@ defmodule Herbrand.Check.Types do
           end
 
         fault(%{
-          code: "H017",
+          code: :function_arity,
           message: "`#{name}` takes #{takes} and is given #{length(args)}",
           at: {path, name}
         })
 
       _unknown ->
         fault(%{
-          code: "H017",
+          code: :unknown_function,
           message: "no function is named `#{name}`",
           at: {path, name},
           help: nearest(name, Map.keys(@builtins))
@@ -1912,14 +1912,14 @@ defmodule Herbrand.Check.Types do
 
       {:tuple, types} ->
         fault(%{
-          code: "H018",
+          code: :tuple_shape,
           message: "a tuple of #{count(length(types), "component")} is taken apart into more",
           at: {path, spelled(tuple)}
         })
 
       other ->
         fault(%{
-          code: "H018",
+          code: :tuple_shape,
           message: "a `#{name(defaulted(other))}` is taken apart as a tuple",
           at: {path, spelled(tuple)}
         })
@@ -1967,7 +1967,7 @@ defmodule Herbrand.Check.Types do
         else: "`#{target.name}`, which is a `#{name(target.data)}`"
 
     fault(%{
-      code: "H029",
+      code: :cast_representation,
       message: "`as` reads a `#{name(given)}` as #{held}",
       at: {path, spelled(inner) || "as"},
       label: "this is a `#{name(given)}`",
@@ -1986,7 +1986,7 @@ defmodule Herbrand.Check.Types do
 
     if kind != nil and not Enum.any?(allowed, &fits?(kind, &1)) do
       fault(%{
-        code: code(kind, "H017"),
+        code: code(kind, :function_types),
         message:
           "`#{shown(function)}` is given a `#{name(defaulted(kind))}` and takes #{one_of(allowed)}",
         at: {path, spelled(arg) || shown(function)},
@@ -2037,7 +2037,7 @@ defmodule Herbrand.Check.Types do
           first..last//_ = range
 
           fault(%{
-            code: "H014",
+            code: :integer_width,
             message: "#{value} does not fit a `#{name(target)}`",
             at: {path, spelled(constant)},
             label: "a `#{name(target)}`, which holds #{first} to #{last}",
@@ -2109,7 +2109,7 @@ defmodule Herbrand.Check.Types do
             do: narrowing!(arg, found, expected, rule, column, env)
 
           fault(%{
-            code: "H019",
+            code: :head_type,
             message:
               "a `#{name(found)}` is derived where `#{rule.name}.#{column.name}` holds a `#{name(expected)}`",
             at: {rule.head, spelled(arg)},
@@ -2297,7 +2297,7 @@ defmodule Herbrand.Check.Types do
           if nominal?(l, env) or nominal?(r, env), do: compared!(left, right, l, r, path, env)
 
           fault(%{
-            code: "H015",
+            code: :compare_types,
             message: "a `#{name(l)}` is compared with a `#{name(r)}`",
             at: {path, spelled(left) || spelled(right)},
             notes: ["two named types are two types, even when they hold the same fields"]
@@ -2349,7 +2349,7 @@ defmodule Herbrand.Check.Types do
   defp member!(%IR.Str{value: value} = constant, tid, env, _bindings, path) do
     with {type, members} <- closed_type(tid, env), false <- value in members do
       fault(%{
-        code: "H150",
+        code: :closed_member,
         message: "#{inspect(value)} is no member of the closed type `#{name(type)}`",
         at: {path, spelled(constant)},
         label: "a `#{name(type)}` is held here",
@@ -2464,7 +2464,7 @@ defmodule Herbrand.Check.Types do
   @spec siblings!(String.t(), map(), map(), env()) :: no_return()
   defp siblings!(var, first, later, env) do
     fault(%{
-      code: "H026",
+      code: :nominal_meet,
       message:
         "two nominal types meet in `#{var}`: `#{name(first.type)}` and `#{name(later.type)}`",
       at: {later.path, var},
@@ -2482,7 +2482,7 @@ defmodule Herbrand.Check.Types do
           no_return()
   defp compared!(left, right, l, r, path, env) do
     fault(%{
-      code: "H027",
+      code: :nominal_compare,
       message: "`#{name(l)}` is compared with `#{name(r)}`",
       at: {path, spelled(left) || spelled(right)},
       label: "this is `#{name(l)}`",
@@ -2506,7 +2506,7 @@ defmodule Herbrand.Check.Types do
         every =
           "every `#{name(expected)}` is a `#{name(found)}`, and not every `#{name(found)}` is a `#{name(expected)}`"
 
-        # A cast to a sealed type is `H180`: the way to one is a
+        # A cast to a sealed type is `H0507`: the way to one is a
         # relation that makes it.
         case sealing(expected, env, Map.get(env, :sealed, %{})) do
           [] ->
@@ -2524,7 +2524,7 @@ defmodule Herbrand.Check.Types do
       end
 
     fault(%{
-      code: "H028",
+      code: :nominal_head,
       message:
         "`#{name(found)}` is derived where `#{rule.name}.#{column.name}` holds `#{name(expected)}`",
       at: {rule.head, token},
@@ -2667,7 +2667,7 @@ defmodule Herbrand.Check.Types do
     [{type, makers} | _] = sealing(expected, env, Map.get(env, :sealed, %{}))
 
     fault(%{
-      code: "H180",
+      code: :sealed_value,
       message:
         "a computed value is derived where `#{rule.name}.#{column.name}` holds " <>
           "`#{name(expected)}`, and `#{name(type)}` is sealed",
