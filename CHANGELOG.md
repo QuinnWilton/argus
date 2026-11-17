@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`GenServer.stop/2` and a monitor taken with options are calls whose
+  failure is their peer's.** `boundary_call_api` listed
+  `GenServer.stop/1,3` and `:erlang.monitor/2` (what
+  `Process.monitor/1` compiles to) and not `GenServer.stop/2` or
+  `:erlang.monitor/3` (`Process.monitor/2`), so a guard around one of
+  those was read as swallowing the caller's own failure.
+
 - **A dropped result is reported at every arity of the calls whose
   result is to be checked.** `checked_result_api` listed
   `Agent.start/1,2` and `Agent.start_link/1,2` and not the module and

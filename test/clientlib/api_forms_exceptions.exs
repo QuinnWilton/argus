@@ -159,8 +159,6 @@
       "boundary_call_api: :erlang.exit/1",
       "boundary_call_api: :erlang.exit/3",
       "boundary_call_api: :erlang.link/2",
-      "boundary_call_api: :erlang.monitor/3",
-      "boundary_call_api: GenServer.stop/2",
       "propagator_api: :lists.zip/3",
       "propagator_api: Enum.map_join/2",
       "propagator_api: Kernel.struct/1",
