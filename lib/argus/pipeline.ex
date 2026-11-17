@@ -507,13 +507,27 @@ defmodule Argus.Pipeline do
     ids = value_ids(opts)
     in_process = Argus.Schema.in_process_only()
 
-    data
-    |> Emit.emit(in_process: :only)
-    |> Argus.Values.encode(Argus.Values.declared(), ids)
-    |> Map.take(in_process)
-    |> Writer.encode(Writer.written(:all))
+    case in_process_facts(data) do
+      {:ok, facts} ->
+        facts
+        |> Argus.Values.encode(Argus.Values.declared(), ids)
+        |> Map.take(in_process)
+        |> Writer.encode(Writer.written(:all))
+
+      :error ->
+        %{}
+    end
+  end
+
+  # Emitting is what a module's own bytecode can fail, and the base's
+  # extraction of the same module records why. What follows it is not
+  # rescued: a row that cannot be encoded (a term that is no value of
+  # its column's type) is a fault of argus's, and answering no rows for
+  # it would leave no trace of one.
+  defp in_process_facts(data) do
+    {:ok, Emit.emit(data, in_process: :only)}
   rescue
-    _ -> %{}
+    _ -> :error
   end
 
   # Runs `fun` with imprecision tracing on when `trace?`, leaving the flag
