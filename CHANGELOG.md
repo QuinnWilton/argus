@@ -2462,6 +2462,15 @@ which a change appeared; older names and APIs may have changed since then.
   and no crash; `-w` of a float says to write `0.0 - w`; a dependency's
   rule module is found from the project that includes it;
   `Values.handed/2` refuses two programs that bound a list type apart.
+- **Herbrand refuses a string that is not UTF-8 where it computes an id
+  or writes a row.** `Herbrand.Values.id/2`, `encode/2` and
+  `Herbrand.FlowLog.text/1` hashed and wrote the bytes, and an engine
+  holds text: the id given for a value was one no rule computes for it,
+  so the value joined nothing a solve built (or was answered as a
+  collision). They raise `ArgumentError`, as the reference engine
+  answers `:bad_input` for the row. argus's own facts, which do hold
+  such bytes, are written by `Argus.Values` and hashed as its engine
+  holds them (`Argus.Tsv.held/1`).
 
 ## 0.25.0 — 2026-10-22
 

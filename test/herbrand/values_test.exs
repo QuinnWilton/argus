@@ -226,6 +226,22 @@ defmodule Herbrand.ValuesTest do
       assert_raise ArgumentError, fn -> Values.id(1, Values.type(@program, :int32)) end
       assert_raise ArgumentError, fn -> Values.type(@program, "missing") end
     end
+
+    # A string is text. An engine holds no byte that is not UTF-8 as the
+    # byte, so the id hashed from one is an id no solve computes for
+    # the value: a rule that built the value would never join it.
+    test "refuses a string that is not UTF-8, which an engine holds as another" do
+      context = Values.type(@program, "Context")
+
+      for bytes <- [<<0xFF>>, "a" <> <<0xFF>> <> "b", <<0xC3>>] do
+        error = assert_raise ArgumentError, fn -> Values.id({:canonical, bytes}, context) end
+        assert error.message =~ "UTF-8"
+        assert error.message =~ inspect(bytes)
+      end
+
+      assert is_integer(Values.id({:canonical, "ünï"}, context))
+      assert is_integer(Values.id({:canonical, <<0x10FFFF::utf8>>}, context))
+    end
   end
 
   describe "decode/2" do

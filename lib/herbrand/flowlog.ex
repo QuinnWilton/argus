@@ -382,7 +382,7 @@ defmodule Herbrand.FlowLog do
   A float is its shortest decimal, which reads back as the float it is
   at either width, and a zero keeps its sign. Raises `ArgumentError`
   for a term no file of an engine holds (a boolean, a value that was
-  not made an id).
+  not made an id, a string that is not UTF-8).
   """
   @spec text(Reference.row()) :: [String.t()]
   def text(row) when is_list(row) do
@@ -390,7 +390,15 @@ defmodule Herbrand.FlowLog do
       value when is_integer(value) ->
         Integer.to_string(value)
 
+      # A string is text, and a file's is UTF-8: the reference engine
+      # refuses the row too.
       value when is_binary(value) ->
+        if not String.valid?(value) do
+          raise ArgumentError,
+                "#{inspect(value)} in the row #{inspect(row)} is not UTF-8 text, which is " <>
+                  "what a string is"
+        end
+
         value
 
       :nan ->

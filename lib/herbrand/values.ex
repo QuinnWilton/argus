@@ -252,6 +252,9 @@ defmodule Herbrand.Values do
   string as `s`, its length in bytes as 64 bits big-endian and its
   bytes, a boolean as `b` and a byte of 1 or 0, a float as `f` and the
   64 bits of its `f64` (`Herbrand.Reference.Value.float_bits/1`).
+
+  A string is UTF-8 text, as every string an engine holds is: `id/2`
+  and `encode/2` refuse one that is not before it is hashed here.
   """
   @spec hash([
           integer() | String.t() | boolean() | float() | :infinity | :neg_infinity | :nan,
@@ -381,7 +384,19 @@ defmodule Herbrand.Values do
 
   defp column_new(term, type, context, given) do
     case {Schema.kind(context.schema, type), term} do
+      # A string is text (`docs/herbrand/semantics.md`, "Values"). An
+      # engine holds no byte that is not UTF-8 as the byte, whatever its
+      # host makes of one, so an id hashed from such a string here is the
+      # id of a value no solve builds: it is refused, as the reference
+      # engine refuses the row.
       {{:scalar, :symbol}, text} when is_binary(text) ->
+        if not String.valid?(text) do
+          raise ArgumentError,
+                "#{inspect(text)} is no value of `symbol`: a string is UTF-8 text, and an " <>
+                  "engine computes the id of a value from the text it holds, which is not " <>
+                  "these bytes"
+        end
+
         {text, given}
 
       {{:scalar, :bool}, flag} when is_boolean(flag) ->

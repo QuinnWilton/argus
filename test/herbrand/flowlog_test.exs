@@ -494,6 +494,18 @@ defmodule Herbrand.FlowLogTest do
       end
     end
 
+    # The reference engine refuses such a row of an input (`:bad_input`),
+    # and a file of it would hold what the host's writer made of the byte.
+    test "a string that is not UTF-8 is refused, with the row it stands in" do
+      for row <- [[<<0xFF>>], [1, "a" <> <<0xC3>>]] do
+        error = assert_raise ArgumentError, fn -> FlowLog.text(row) end
+        assert error.message =~ "UTF-8"
+        assert error.message =~ inspect(row)
+      end
+
+      assert FlowLog.text(["ünï", <<0x10FFFF::utf8>>]) == ["ünï", <<0x10FFFF::utf8>>]
+    end
+
     test "a row an engine did not write for the columns is refused" do
       for {row, columns} <- [
             {["a"], ~w[symbol int32]},
