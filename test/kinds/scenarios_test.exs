@@ -57,6 +57,17 @@ defmodule Argus.Kinds.ScenariosTest do
     end
   end
 
+  # `mix test --only toolchains`, where asdf has both toolchains: the
+  # other one's compiler writes other instructions for the same source.
+  @tag :toolchains
+  test "every shape, compiled by the other supported toolchain" do
+    toolchain = Argus.Test.Metamorphic.Relations.other_toolchain()
+
+    for class <- Scenarios.classes() do
+      Scenarios.check!(Scenarios.every(class), exceptions: @exceptions, toolchain: toolchain)
+    end
+  end
+
   property "a planted flaw is reported, its repair is not, and noise changes neither" do
     check all(
             scenarios <- StreamData.list_of(Scenarios.knobs(), length: @batch),

@@ -927,7 +927,9 @@ defmodule Argus.Test.Scenarios do
   and both again with the noise at its plainest where it is not. With
   `bystanders: true` the program stands beside modules that call
   nothing of it (`Argus.Test.Metamorphic.Relations.bystanders/0`),
-  which must change nothing.
+  which must change nothing. With `toolchain:` the program is compiled
+  by that toolchain's own compiler
+  (`Argus.Test.Metamorphic.build_with/4`), and the same is held of it.
 
   A property an exception names for a scenario must fail of it; any
   other failure, and an excepted property that holds, fail the test
@@ -960,7 +962,11 @@ defmodule Argus.Test.Scenarios do
           else: []
         )
 
-    program = Metamorphic.build(families, label, dir)
+    program =
+      case Keyword.get(opts, :toolchain) do
+        nil -> Metamorphic.build(families, label, dir)
+        toolchain -> Metamorphic.build_with(toolchain, families, label, dir)
+      end
 
     assert program.warnings |> Map.values() |> List.flatten() == [],
            "the scenarios compile with warnings, which is the generator's fault:\n" <>
