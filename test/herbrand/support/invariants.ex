@@ -536,4 +536,63 @@ defmodule Herbrand.Test.Invariants do
 
     :ok
   end
+
+  @symbols ~w[a b c k]
+  @numbers [0, 1, 2, 3, -1]
+
+  @doc """
+  Holds a lowered program to the written one on the reference engine,
+  over rows made for the written program's inputs from fixed choices:
+  what a test of a pass says of a program it writes out, in place of
+  the text the pass happens to spell. `:no_inputs` where an input holds
+  a type no row is made for here (a value, a float, a record).
+
+  The rows are few and of few values, so that joins meet.
+  `:nothing_derived` where no solve derived a row all the same: the
+  lowering was held to nothing, which the caller is to know.
+  """
+  @spec rows_agree!(IR.Program.t(), IR.Program.t()) :: :ok | :no_inputs | :nothing_derived
+  def rows_agree!(%IR.Program{} = program, %IR.Program{} = lowered) do
+    plan = Plan.build(program)
+    # An input no output depends on is not in the plan, and is given no rows.
+    inputs = for key <- plan.inputs, relation = plan.relations[key], do: relation
+
+    if Enum.all?(inputs, fn %{types: types} -> Enum.all?(types, &is_map_key(domains(), &1)) end) do
+      :rand.seed(:exsss, {11, 12, 13})
+
+      derived =
+        for _run <- 1..30 do
+          rows = Map.new(inputs, fn %{name: name, types: types} -> {name, rows(types)} end)
+          written = Answers.reference(program, rows, check: false)
+
+          answer =
+            lowered |> Answers.reference(rows, check: false) |> Answers.written(program, [])
+
+          assert not match?({:error, _}, written), "#{inspect(written)} over #{inspect(rows)}"
+
+          assert answer == written,
+                 "over #{inspect(rows)} the lowered program answers #{inspect(answer)}, " <>
+                   "and the written one #{inspect(written)}"
+
+          match?({:ok, _}, written) and
+            Enum.any?(elem(written, 1), fn {_name, rows} -> rows != [] end)
+        end
+
+      if Enum.any?(derived), do: :ok, else: :nothing_derived
+    else
+      :no_inputs
+    end
+  end
+
+  defp domains, do: %{symbol: @symbols, int32: @numbers, int64: @numbers}
+
+  defp rows(types) do
+    count = :rand.uniform(7) - 1
+
+    Enum.uniq(
+      for _row <- 1..count//1 do
+        for type <- types, do: Enum.random(Map.fetch!(domains(), type))
+      end
+    )
+  end
 end

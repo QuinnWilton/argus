@@ -12,14 +12,19 @@ defmodule Herbrand.Pass.RangeTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Pass.Range
   alias Herbrand.Test.Answers
+  alias Herbrand.Test.Invariants
   alias Herbrand.Test.RangeCases
 
   @inputs RangeCases.declarations()
 
+  # The lowered program's text. Whatever the text, the lowered program
+  # gives the rows the written one gives, over generated rows.
   defp lowered(text) do
-    {lowered, sources} = Range.lower(Answers.parse(@inputs <> text))
+    program = Answers.parse(@inputs <> text)
+    {lowered, sources} = Range.lower(program)
     assert length(sources) == length(lowered.statements)
     refute Range.used?(lowered)
+    assert Invariants.rows_agree!(program, lowered) in [:ok, :nothing_derived]
     Emit.emit(lowered)
   end
 

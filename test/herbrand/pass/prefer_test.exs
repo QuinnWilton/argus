@@ -1,9 +1,12 @@
 defmodule Herbrand.Pass.PreferTest do
   @moduledoc """
-  `Herbrand.Pass.Prefer`: what a preference is rewritten to, as FlowLog
-  text. That the rewritten program means the same is held elsewhere
-  (`Herbrand.PassPropertyTest`, and the conformance suite, which FlowLog
-  runs lowered).
+  `Herbrand.Pass.Prefer`: what a preference is rewritten to. The first
+  test shows the text once. Every program a test lowers is also held to
+  the rows the written one gives, over generated rows, so the others
+  name only what a host reads of the text: the relations the pass
+  makes, and the ones it does not. Generated programs are held the same
+  way in `Herbrand.PassPropertyTest` and
+  `Herbrand.InvariantsPropertyTest`.
   """
 
   use ExUnit.Case, async: true
@@ -12,11 +15,16 @@ defmodule Herbrand.Pass.PreferTest do
   alias Herbrand.Dl.Parser
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Pass.Prefer
+  alias Herbrand.Test.Invariants
 
   defp program(text, marks), do: Conformance.mark(Parser.parse_string!(text).program, marks)
 
+  # The lowered program's text. Whatever the text, the lowered program
+  # gives the rows the written one gives, over generated rows.
   defp lowered(text, marks) do
-    {lowered, _sources} = Prefer.lower(program(text, marks))
+    program = program(text, marks)
+    {lowered, _sources} = Prefer.lower(program)
+    assert Invariants.rows_agree!(program, lowered) in [:ok, :nothing_derived]
     Emit.emit(lowered)
   end
 
@@ -68,13 +76,6 @@ defmodule Herbrand.Pass.PreferTest do
         tiers: %{"site" => [0, 2, 5]}
       )
 
-    assert text =~ """
-           site(f, at) :-
-             site__tier5(f, at),
-             !site__any0(f),
-             !site__any2(f).
-           """
-
     assert text =~ ".decl site__any2(f: symbol)\n"
     refute text =~ "site__any5"
     refute text =~ "site__tier1"
@@ -103,22 +104,8 @@ defmodule Herbrand.Pass.PreferTest do
         tiers: %{"pick" => [1]}
       )
 
-    assert text =~ """
-           .decl pick__any0(any: symbol)
-
-           pick__any0("any") :-
-             pick__tier0(_).
-           """
-
-    assert text =~ """
-           pick(f) :-
-             pick__tier1(f),
-             !pick__any0("any").
-           """
-
     # A fact is of tier 0, and each head of a rule is renamed for itself.
     assert text =~ ~s|pick__tier0("dflt").\n|
-    assert text =~ "pick__tier1(f), seen(f) :-\n"
   end
 
   test "a component's relation is lowered inside it, for every tier an instance uses" do

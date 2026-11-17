@@ -1,9 +1,12 @@
 defmodule Herbrand.Pass.WitnessTest do
   @moduledoc """
-  `Herbrand.Pass.Witness`: what witness columns are rewritten to, as
-  FlowLog text. That the rewritten program means the same is held
-  elsewhere (`Herbrand.PassPropertyTest`, and the conformance suite,
-  which FlowLog runs lowered).
+  `Herbrand.Pass.Witness`: what witness columns are rewritten to. The
+  first test shows the text once. The others hold a lowered program to
+  the rows the written one gives, over generated rows, and to the text
+  only where a name is what a host reads: the relations the pass makes,
+  a limit's, and a reader that is not to wait for the witnesses.
+  Generated programs are held the same way in
+  `Herbrand.PassPropertyTest` and `Herbrand.InvariantsPropertyTest`.
   """
 
   use ExUnit.Case, async: true
@@ -12,12 +15,20 @@ defmodule Herbrand.Pass.WitnessTest do
   alias Herbrand.Dl.Parser
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Pass.Witness
+  alias Herbrand.Test.Invariants
 
   defp program(text, marks), do: Conformance.mark(Parser.parse_string!(text).program, marks)
 
   defp lowered(text, marks) do
     {lowered, _sources} = Witness.lower(program(text, marks))
     Emit.emit(lowered)
+  end
+
+  # The lowered program held to the written one over generated rows.
+  defp rows_agree(text, marks) do
+    program = program(text, marks)
+    {lowered, _sources} = Witness.lower(program)
+    Invariants.rows_agree!(program, lowered)
   end
 
   test "the value is solved alone, and each rule gives its witnesses for the final value" do
@@ -79,7 +90,7 @@ defmodule Herbrand.Pass.WitnessTest do
   .input e
   .decl far(k: symbol, x: symbol, d: max<number>, n: number, id: Id)
   .output far
-  far("k", "a", 0, 0, as("root", Id)).
+  far("k", "a", 0, 0, "root").
   far(k, y, d - 1, n, id) :- far(k, _, d, n, id), (e(k, y, _) ; e(y, k, _)).
   far(k, y, 5, strlen(y), id) :- e(k, y, id).
   .decl uses(x: symbol, id: Id)
@@ -87,110 +98,43 @@ defmodule Herbrand.Pass.WitnessTest do
   uses(x, id) :- far(_, x, _, _, id), !far(x, _, _, _, _).
   """
 
-  test "witnesses are chosen a column at a time, each among the least of those before it" do
-    text = lowered(@far, witness: %{"far" => ["n", "id"]})
-
-    assert text =~ """
-           .decl far__value(k: symbol, x: symbol, d: max<number>)
-           .decl far__found(k: symbol, x: symbol, n: number, id: Id)
-           .decl far__least_n(k: symbol, x: symbol, n: min<number>)
-           .decl far__least_id(k: symbol, x: symbol, n: number, id: min<Id>)
-           .decl far(k: symbol, x: symbol, d: number, n: number, id: Id)
-
-           far__least_n(k, x, n) :-
-             far__found(k, x, n, _).
-
-           far__least_id(k, x, n, id) :-
-             far__found(k, x, n, id),
-             far__least_n(k, x, n).
-
-           far(k, x, d, n, id) :-
-             far__value(k, x, d),
-             far__least_id(k, x, n, id).
-           """
-  end
-
-  test "a carried witness is read from every witness found for the row, its key named in full" do
-    text = lowered(@far, witness: %{"far" => ["n", "id"]})
-
-    # One rule for each alternative of the disjunction.
-    for edge <- ["e(k, y, _)", "e(y, k, _)"] do
-      assert text =~ """
-             far__value(k, y, d - 1) :-
-               far__value(k, _, d),
-               #{edge}.
-
-             far__found(k, y, n, id) :-
-               far__value(k, key, d),
-               far__found(k, key, n, id),
-               #{edge},
-               value = d - 1,
-               far__value(k, y, value).
-             """
+  # What each rule of a lowered program spells is the pass's own
+  # business. What it must come to is the written program's rows, which
+  # the reference engine reads from the definition: witnesses chosen a
+  # column at a time, a witness carried round a recursion, one computed
+  # by a partial function, a fact's, and a reader after the recursion.
+  describe "the lowered program answers as the written one" do
+    test "with two witnesses, carried, computed, stated by a fact and read after the recursion" do
+      assert rows_agree(@far, witness: %{"far" => ["n", "id"]}) == :ok
     end
-  end
 
-  test "a computed witness is held to a value where the value is derived, naming no variable" do
-    text = lowered(@far, witness: %{"far" => ["n", "id"]})
+    test "with a witness that only its atom and the head name" do
+      assert rows_agree(
+               """
+               .decl race(f: symbol, r: symbol, w: symbol, n: number) mutable
+               .input race
+               .decl seen(r: symbol) mutable
+               .input seen
+               .decl first(w: symbol, n: min<number>, r: symbol, f: symbol)
+               .output first
+               first(w, n, r, f) :- race(f, r, w, n), !seen(r).
+               """,
+               witness: %{"first" => ["r", "f"]}
+             ) == :ok
+    end
 
-    assert text =~ """
-           far__value(k, y, 5) :-
-             e(k, y, _),
-             strlen(y) = strlen(y).
-
-           far__found(k, y, strlen(y), id) :-
-             e(k, y, id),
-             far__value(k, y, 5).
-           """
-  end
-
-  test "a witness only its atom and the head name is `_` where the value is derived" do
-    text =
-      lowered(
-        """
-        .decl race(f: symbol, r: symbol, w: symbol, n: number) mutable
-        .input race
-        .decl seen(r: symbol) mutable
-        .input seen
-        .decl first(w: symbol, n: min<number>, r: symbol, f: symbol)
-        .output first
-        first(w, n, r, f) :- race(f, r, w, n), !seen(r).
-        """,
-        witness: %{"first" => ["r", "f"]}
-      )
-
-    # `f` is named nowhere else, and `r` still is.
-    assert text =~ """
-           first__value(w, n) :-
-             race(_, r, w, n),
-             !seen(r).
-
-           first__found(w, r, f) :-
-             race(f, r, w, n),
-             !seen(r),
-             first__value(w, n).
-           """
-  end
-
-  test "a fact gives a value, and a witness where the value is the final one" do
-    text = lowered(@far, witness: %{"far" => ["n", "id"]})
-
-    assert text =~ """
-           far__value("k", "a", 0).
-
-           far__found("k", "a", 0, as("root", Id)) :-
-             far__value("k", "a", 0).
-           """
-  end
-
-  test "a rule that reads witnesses after the recursion reads the relation itself" do
-    text = lowered(@far, witness: %{"far" => ["n", "id"]})
-
-    assert text =~ """
-           uses(x, id) :-
-             far(_, x, _, _, id),
-             !far(x, _, _, _, _).
-           """
+    test "with a variable of the rule named as the pass names its own" do
+      assert rows_agree(
+               """
+               .decl w(x: symbol, v: number) mutable
+               .input w
+               .decl lo(x: symbol, v: min<number>, why: symbol)
+               .output lo
+               lo(x, value + 1, cat(x, "!")) :- w(x, value).
+               """,
+               witness: %{"lo" => ["why"]}
+             ) == :ok
+    end
   end
 
   test "an atom that reads no witness reads the value alone, whoever derives" do
@@ -209,22 +153,6 @@ defmodule Herbrand.Pass.WitnessTest do
       )
 
     assert text =~ "out(x, v) :-\n  lo__value(x, v).\n"
-  end
-
-  test "a fresh variable takes a name the rule does not use" do
-    text =
-      lowered(
-        """
-        .decl w(x: symbol, v: number) mutable
-        .input w
-        .decl lo(x: symbol, v: min<number>, why: symbol)
-        .output lo
-        lo(x, value + 1, cat(x, "!")) :- w(x, value).
-        """,
-        witness: %{"lo" => ["why"]}
-      )
-
-    assert text =~ "value1 = value + 1,\n  lo__value(x, value1)."
   end
 
   test "a component's relation is lowered inside it" do
