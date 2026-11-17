@@ -87,8 +87,8 @@ defmodule Herbrand.Dl.Printer do
   `(a or b) or c` as `a or b or c`), and the parts of FlowLog's grammar
   the surface has no spelling for yet (floats, aggregates other
   than a count of one atom, arithmetic beyond `+ - *`, directive
-  parameters other than an output's file). Each raises
-  `Herbrand.Dl.Printer.Error`. A variable named by a word Elixir reserves
+  parameters other than an output's file), and a type that lists members
+  and is no subtype. Each raises `Herbrand.Dl.Printer.Error`. A variable named by a word Elixir reserves
   is renamed with a trailing `_` and reported.
 
   ## Stability
@@ -641,14 +641,45 @@ defmodule Herbrand.Dl.Printer do
      ], []}
   end
 
+  # A declaration is written with all it holds: a closed type's members,
+  # a sealed one's makers and a bounded one's limit are the checker's
+  # and the solve's, and a type printed without them is another type.
   defp statement(%IR.TypeDecl{name: name, kind: kind, type: type} = decl, entry, ctx) do
     type =
-      case kind do
-        :alias -> type(type, ctx, entry.start)
-        :subtype -> ["subtype(", type(type, ctx, entry.start), ")"]
+      case {kind, decl.members} do
+        {:subtype, [_ | _] = members} ->
+          ["one_of(", Enum.map_intersperse(members, ", ", &string/1), ")"]
+
+        {:alias, nil} ->
+          type(type, ctx, entry.start)
+
+        {:subtype, nil} ->
+          ["subtype(", type(type, ctx, entry.start), ")"]
+
+        _other ->
+          fail(
+            ctx.file,
+            entry.start,
+            "the type `#{name}` lists members and is no subtype, which the surface does not spell"
+          )
       end
 
-    {decl, ["type ", type_name(name, ctx, entry.start), " :: ", type, "\n"], []}
+    makers =
+      case decl.made_by do
+        nil ->
+          []
+
+        relations ->
+          [
+            ", made_by: [",
+            Enum.map_intersperse(relations, ", ", &reference(ctx, entry.start, &1)),
+            "]"
+          ]
+      end
+
+    limit = if decl.limit, do: [", limit: ", Integer.to_string(decl.limit)], else: []
+
+    {decl, ["type ", type_name(name, ctx, entry.start), " :: ", type, makers, limit, "\n"], []}
   end
 
   defp statement(%IR.Input{relation: relation, params: []} = input, entry, ctx),
@@ -1141,8 +1172,27 @@ defmodule Herbrand.Dl.Printer do
     ["record(", fields, ")"]
   end
 
+  defp type({:union, constructors}, ctx, line) do
+    Enum.map_intersperse(constructors, " | ", fn {constructor, fields} ->
+      fields =
+        Enum.map_intersperse(fields, ", ", fn {name, type} ->
+          [field(ctx, line, name), ": ", type(type, ctx, line)]
+        end)
+
+      [name(ctx, line, constructor, "a constructor"), "(", fields, ")"]
+    end)
+  end
+
+  defp type({:list, element, nil}, ctx, line), do: ["list(", type(element, ctx, line), ")"]
+
+  defp type({:list, element, max}, ctx, line) when is_integer(max),
+    do: ["list(", type(element, ctx, line), ", max: ", Integer.to_string(max), ")"]
+
   defp type(primitive, _ctx, _line) when is_atom(primitive),
     do: Map.get(@types, primitive, Atom.to_string(primitive))
+
+  defp type(other, ctx, line),
+    do: fail(ctx.file, line, "the type `#{inspect(other)}` cannot be written in a rule module")
 
   @spec fail(Path.t() | nil, pos_integer() | nil, String.t()) :: no_return()
   defp fail(file, line, message), do: raise(Error, file: file, line: line, message: message)

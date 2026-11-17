@@ -301,6 +301,52 @@ defmodule Herbrand.Dl.PrinterTest do
   end
 
   describe "what FlowLog's text does not spell" do
+    test "a type's members, makers and limit, a union and a list are written" do
+      # A file has no word for any of them: they are printed from the IR
+      # a compiled module holds.
+      parsed =
+        Parser.parse_string!("""
+        .type restart <: symbol
+        .type name <: symbol
+        .type where = symbol
+        .type path = symbol
+        .type plain <: symbol
+        """)
+
+      [restart, name, where, path, plain] = parsed.program.statements
+
+      held = [
+        %{restart | members: ["permanent", "temporary"]},
+        %{name | made_by: ["spelled", "one.read"]},
+        %{
+          where
+          | type: {:union, [{"at", [{"site", :symbol}]}, {"nowhere", []}]},
+            limit: 1_000
+        },
+        %{path | type: {:list, {:named, "where"}, 4}},
+        plain
+      ]
+
+      module = Module.concat(__MODULE__, "M#{System.unique_integer([:positive])}")
+      printed = Printer.print(%{parsed | program: %IR.Program{statements: held}}, module: module)
+
+      assert printed.source =~ ~s|type restart :: one_of("permanent", "temporary")\n|
+      assert printed.source =~ "type name :: subtype(symbol), made_by: [spelled, one.read]\n"
+      assert printed.source =~ "type where :: at(site: symbol) \| nowhere(), limit: 1000\n"
+      assert printed.source =~ "type path :: list(where, max: 4)\n"
+      assert printed.source =~ "type plain :: subtype(symbol)\n"
+    end
+
+    test "a type that lists members and is no subtype is refused by name" do
+      parsed = Parser.parse_string!(".type where = symbol\n")
+      [where] = parsed.program.statements
+      held = %IR.Program{statements: [%{where | members: ["a"]}]}
+
+      assert_raise Printer.Error, ~r/`where` lists members and is no subtype/, fn ->
+        Printer.print(%{parsed | program: held}, module: __MODULE__.Refused)
+      end
+    end
+
     test "a preference, a rule's tier and a witness column are written, and read back" do
       source = """
       .decl call(func: symbol, site: symbol) mutable
