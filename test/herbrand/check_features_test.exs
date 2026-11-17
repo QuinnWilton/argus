@@ -120,6 +120,13 @@ defmodule Herbrand.CheckFeaturesTest do
      .output lo
      lo(x, y) :- e(x, y).
      """, [witness: %{"lo" => ["w"]}]},
+    {"a witness with no lattice column, read in the recursion that derives it", ~w[H080],
+     """
+     .decl near(x: symbol, via: symbol)
+     .output near
+     near(y, v) :- near(x, v), e(x, y).
+     near(y, x) :- e(x, y).
+     """, [witness: %{"near" => ["via"]}]},
     {"a witness of a type with no order", ~w[H080],
      """
      .decl lo(x: symbol, v: min<number>, w: Pair)

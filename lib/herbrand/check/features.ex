@@ -243,12 +243,17 @@ defmodule Herbrand.Check.Features do
   @spec carried([Stratify.entry()], Stratify.graph(), %{String.t() => relation()}) ::
           [{non_neg_integer(), Types.fault()}]
   def carried(entries, %{component: component}, relations) do
+    # A relation with a witness column and no lattice column is at fault
+    # where it is declared (`H080`), and has no lattice value for a rule
+    # to carry: nothing more is said of its rules here.
     shapes =
       for {key, %{columns: columns}} <- relations,
           witnesses = for({%{witness: true}, at} <- Enum.with_index(columns), do: at),
           witnesses != [],
+          lattice = Enum.find_index(columns, & &1.lattice),
+          lattice != nil,
           into: %{} do
-        {key, %{witnesses: witnesses, lattice: Enum.find_index(columns, & &1.lattice)}}
+        {key, %{witnesses: witnesses, lattice: lattice}}
       end
 
     if map_size(shapes) == 0 do
