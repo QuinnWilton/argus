@@ -533,6 +533,17 @@ defmodule Argus.Extractor.HelpersTest do
       assert Resolve.resolve_register(instrs, 6, {:x, 0}) == :dynamic
     end
 
+    test "a struct in a literal is left as it is" do
+      instrs = [
+        {:func_info, {:atom, MyMod}, {:atom, :range}, 0},
+        {:label, 1},
+        {:move, {:literal, {:in, 1..3//1}}, {:x, 0}},
+        {:call_ext, 1, {:extfunc, IO, :inspect, 1}}
+      ]
+
+      assert Resolve.resolve_register(instrs, 3, {:x, 0}) == {:ok, {:in, 1..3//1}}
+    end
+
     test "resolves field 0 (the :ok tag) the same way" do
       instrs = [
         {:func_info, {:atom, MyMod}, {:atom, :start}, 0},

@@ -200,8 +200,11 @@ defmodule Argus.Extractor.Resolve do
   defp unmarked(tuple) when is_tuple(tuple),
     do: tuple |> Tuple.to_list() |> Enum.map(&unmarked/1) |> List.to_tuple()
 
-  defp unmarked(map) when is_map(map),
-    do: Map.new(map, fn {key, value} -> {unmarked(key), unmarked(value)} end)
+  # A struct among a literal's parts is a map here, and is not asked to
+  # enumerate itself.
+  defp unmarked(map) when is_map(map) do
+    :maps.from_list(for {key, value} <- :maps.to_list(map), do: {unmarked(key), unmarked(value)})
+  end
 
   defp unmarked(other), do: other
 
