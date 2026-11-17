@@ -252,9 +252,14 @@ defmodule Argus.Test.Morph do
   of a macro this cannot move (one whose module the source `require`s
   or `import`s, or `Kernel`'s), and a call inside a closure or a
   `quote`.
+
+  With `which`, only the calls it answers true for are moved: it is
+  told the call's module as written (`":ets"`, `"GenServer"`), its
+  function and its arity. That is how the one call whose place a
+  verdict turns on is found.
   """
-  @spec extract_calls(source()) :: source()
-  def extract_calls(source) do
+  @spec extract_calls(source(), ({String.t(), atom(), arity()} -> boolean())) :: source()
+  def extract_calls(source, which \\ fn _call -> true end) do
     transform_modules(source, fn body ->
       skip = macro_modules(body)
 
@@ -264,7 +269,7 @@ defmodule Argus.Test.Morph do
           when kind in [:def, :defp] and is_list(clauses) ->
             {clauses, helpers} =
               Enum.map_reduce(clauses, helpers, fn {key, expr}, helpers ->
-                {expr, helpers} = extract_from(expr, skip, helpers)
+                {expr, helpers} = extract_from(expr, skip, which, helpers)
                 {{key, expr}, helpers}
               end)
 
@@ -280,7 +285,7 @@ defmodule Argus.Test.Morph do
 
   # The remote calls of an expression replaced by calls of helpers, and
   # the helpers' definitions put before `helpers`.
-  defp extract_from(expr, skip, helpers) do
+  defp extract_from(expr, skip, which, helpers) do
     Macro.traverse(
       expr,
       helpers,
@@ -313,7 +318,8 @@ defmodule Argus.Test.Morph do
 
         {{:., _, [target, function]}, _, args} = call, helpers
         when is_atom(function) and is_list(args) ->
-          if extractable?(target, skip) do
+          if extractable?(target, skip) and
+               which.({Macro.to_string(target), function, length(args)}) do
             name = String.to_atom(@helper_prefix <> Integer.to_string(length(helpers)))
             params = for index <- 1..length(args)//1, do: Macro.var(:"arg#{index}", __MODULE__)
 
