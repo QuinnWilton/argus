@@ -1,0 +1,77 @@
+defmodule Argus.Test.Fixtures.Kinds.RoutedSink do
+  @moduledoc """
+  Controller actions that hold a sink themselves, behind a route and
+  behind none: an atom made of a parameter, and a parameter evaluated
+  as code.
+
+  A finding at a sink names the route it sits behind. The action that
+  holds the sink is the route's endpoint, as much as one that calls a
+  helper holding it, and a code sink has a route as any other has.
+  """
+
+  defmodule Router do
+    @moduledoc "What `Phoenix.Router` compiles `__routes__/0` to, for the two routed controllers."
+
+    def __routes__ do
+      [
+        %{
+          path: "/atoms",
+          verb: :post,
+          plug: Argus.Test.Fixtures.Kinds.RoutedSink.AtomInAction,
+          plug_opts: :create
+        },
+        %{
+          path: "/run",
+          verb: :post,
+          plug: Argus.Test.Fixtures.Kinds.RoutedSink.CodeInAction,
+          plug_opts: :create
+        }
+      ]
+    end
+  end
+
+  defmodule AtomInAction do
+    @moduledoc "Reported with its route: the action makes an atom of a parameter."
+
+    @behaviour Plug
+
+    def init(opts), do: opts
+    def call(conn, opts), do: phoenix_controller_pipeline(conn, opts)
+    def phoenix_controller_pipeline(conn, opts), do: action(conn, opts)
+
+    def action(%{private: %{phoenix_action: name}} = conn, _opts),
+      do: apply(__MODULE__, name, [conn, conn.params])
+
+    def create(conn, %{"kind" => kind}), do: {conn, String.to_atom(kind)}
+  end
+
+  defmodule CodeInAction do
+    @moduledoc "Reported with its route: the action evaluates a parameter."
+
+    @behaviour Plug
+
+    def init(opts), do: opts
+    def call(conn, opts), do: phoenix_controller_pipeline(conn, opts)
+    def phoenix_controller_pipeline(conn, opts), do: action(conn, opts)
+
+    def action(%{private: %{phoenix_action: name}} = conn, _opts),
+      do: apply(__MODULE__, name, [conn, conn.params])
+
+    def create(conn, %{"expr" => expr}), do: {conn, Code.eval_string(expr)}
+  end
+
+  defmodule AtomBehindNoRoute do
+    @moduledoc "Reported with no route: the router names no path to this controller."
+
+    @behaviour Plug
+
+    def init(opts), do: opts
+    def call(conn, opts), do: phoenix_controller_pipeline(conn, opts)
+    def phoenix_controller_pipeline(conn, opts), do: action(conn, opts)
+
+    def action(%{private: %{phoenix_action: name}} = conn, _opts),
+      do: apply(__MODULE__, name, [conn, conn.params])
+
+    def create(conn, %{"kind" => kind}), do: {conn, String.to_atom(kind)}
+  end
+end

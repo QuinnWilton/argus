@@ -1819,15 +1819,12 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation sink_endpoint(sink: symbol, verb: symbol, path: symbol, plug: module_name)
   output sink_endpoint
 
-  # Callers only: the function holding the sink is not itself an endpoint.
+  # A sink of every kind, from the function holding it up through its
+  # callers: a controller action that holds the sink is the endpoint
+  # itself, and a code or command sink has its route as the others do.
   instance sink_reach = Backward, edge: call_edge
 
-  rule sink_reach.seed(f, sink) do
-    call_edge(f, g)
-
-    unsafe_atom_creation(id: sink, func: g) or unsafe_deserialization(id: sink, func: g) or
-      unsafe_decompression(id: sink, func: g)
-  end
+  rule sink_reach.seed(g, sink), do: sink_call(id: sink, func: g)
 
   rule sink_endpoint(sink: sink, verb: verb, path: path, plug: plug) do
     http_route(verb: verb, path: path, plug: plug)
