@@ -197,7 +197,6 @@ defmodule Argus.Extractors.Monitor do
   import Argus.Instr, only: [register: 1]
 
   import Argus.Extractor.Facts, only: [add_fact: 3]
-  import Argus.Extractor.Terms, only: [list_elements: 1]
 
   @impl true
   def relations,
@@ -1035,20 +1034,15 @@ defmodule Argus.Extractors.Monitor do
     end
   end
 
+  # The options are the value that reaches `x1` on every path, not the
+  # nearest write of `x1` in the listing: a join of a list that flushes
+  # with one that does not, or an earlier call's argument left in the
+  # listing above a list built some other way, is no flush.
   defp flush_option(instrs, idx) do
-    instrs
-    |> Enum.take(idx)
-    |> Enum.reverse()
-    |> Enum.find_value("no_flush", fn
-      {:move, {:literal, opts}, {:x, 1}} when is_list(opts) ->
-        if :flush in list_elements(opts), do: "flush", else: "no_flush"
-
-      {:move, _src, {:x, 1}} ->
-        "no_flush"
-
-      _ ->
-        false
-    end)
+    case Resolve.resolve_register(instrs, idx, {:x, 1}) do
+      {:ok, opts} when is_list(opts) -> if :flush in opts, do: "flush", else: "no_flush"
+      _ -> "no_flush"
+    end
   end
 
   # ── A monitor the caller collects ────────────────────────────────────
