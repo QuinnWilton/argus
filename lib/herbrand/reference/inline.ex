@@ -26,8 +26,11 @@ defmodule Herbrand.Reference.Inline do
   # plan finds values.
   #
   # A `_` among the arguments reads nothing of its column, which has a
-  # value in every row all the same: the equality is `_ = head's value`,
-  # which holds where the value is one.
+  # value in every row all the same: where the head computes one there,
+  # the equality is `_ = head's value`, which holds where the value is
+  # one. Where the head holds a variable there is nothing to compute:
+  # the variable has the value the rule's body gives it, and a `_` says
+  # nothing of it.
   #
   # ## A negated atom of a predicate
   #
@@ -175,9 +178,12 @@ defmodule Herbrand.Reference.Inline do
 
   defp literal(other, _env, _stack, next), do: {[other], next}
 
-  # Each argument held equal to the head's value in its column.
+  # Each argument held equal to the head's value in its column. A `_`
+  # against a head's variable holds nothing: the body says what the
+  # variable is.
   defp held(args, head) do
     for {arg, value} <- Enum.zip(args, head),
+        not (is_struct(arg, IR.Wildcard) and is_struct(value, IR.Var)),
         do: %IR.Compare{op: :eq, left: arg, right: value}
   end
 
