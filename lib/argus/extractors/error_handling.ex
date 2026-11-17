@@ -612,23 +612,38 @@ defmodule Argus.Extractors.ErrorHandling do
          env
        )
        when put_map in [:put_map_assoc, :put_map_exact] do
-    case stored_key(pairs, aliases) do
-      {:ok, key} -> {"stored", key}
-      :none -> ref_walk(rest, List.delete(aliases, register(dst)), instrs, at + 1, env)
-    end
-  end
+    cond do
+      match?({:ok, _}, stored_key(pairs, aliases)) ->
+        {:ok, key} = stored_key(pairs, aliases)
+        {"stored", key}
 
-  # Map.put(map, key, value) compiles to :maps.put(key, value, map).
-  defp ref_walk([{:call_ext, 3, {:extfunc, :maps, :put, 3}} | _rest], aliases, instrs, at, _env) do
-    with true <- {:x, 1} in aliases,
-         {:ok, key} when is_atom(key) <- resolve_register(instrs, at, {:x, 0}) do
-      {"stored", inspect(key)}
-    else
-      _ -> {"dynamic", ""}
+      # The ref went into the map as a key, or as the value under a key
+      # that is no literal (`Timers#{K => Ref}`): into a term the walk
+      # does not follow, which is not "nothing kept it".
+      Enum.any?(pairs, &alias?(&1, aliases)) ->
+        {"dynamic", ""}
+
+      true ->
+        ref_walk(rest, List.delete(aliases, register(dst)), instrs, at + 1, env)
     end
   end
 
   defp ref_walk([{:label, _} | _], _aliases, _instrs, _at, _env), do: {"dynamic", ""}
+
+  # Map.put(map, key, value) compiles to :maps.put(key, value, map), a
+  # tail call where the put is the function's last expression.
+  defp ref_walk([instr | rest], aliases, instrs, at, env) do
+    if match_remote_call(instr) == {:ok, :maps, :put, 3} do
+      with true <- {:x, 1} in aliases,
+           {:ok, key} when is_atom(key) <- resolve_register(instrs, at, {:x, 0}) do
+        {"stored", inspect(key)}
+      else
+        _ -> {"dynamic", ""}
+      end
+    else
+      ref_step(instr, rest, aliases, instrs, at, env)
+    end
+  end
 
   # Any other call takes the ref somewhere the walk does not follow, or
   # clobbers it; a tail call, a jump, a raise end the path here — the
@@ -641,7 +656,7 @@ defmodule Argus.Extractors.ErrorHandling do
   # the ref, so nothing can cancel the timer. A ref an instruction reads
   # into a term the walk does not follow (a record update, a tuple) is
   # "dynamic", as is one on a path the walk leaves at a label.
-  defp ref_walk([instr | rest], aliases, instrs, at, env) do
+  defp ref_step(instr, rest, aliases, instrs, at, env) do
     case handed_to_helper(instr, aliases, env) do
       {:stored, key} ->
         {"stored", key}
@@ -1388,14 +1403,14 @@ defmodule Argus.Extractors.ErrorHandling do
           _, inner -> inner
         end)
 
-      {{:call_ext, 3, {:extfunc, :maps, :put, 3}}, idx}, acc ->
-        case resolve_register(instrs, idx, {:x, 0}) do
-          {:ok, key} when is_atom(key) -> emit_store(acc, mod, func_id, instrs, idx, key, {:x, 1})
+      # A put that is the function's last expression is a tail call.
+      {instr, idx}, acc ->
+        with {:ok, :maps, :put, 3} <- match_remote_call(instr),
+             {:ok, key} when is_atom(key) <- resolve_register(instrs, idx, {:x, 0}) do
+          emit_store(acc, mod, func_id, instrs, idx, key, {:x, 1})
+        else
           _ -> acc
         end
-
-      _, acc ->
-        acc
     end)
   end
 
