@@ -751,7 +751,9 @@ wants nothing more, so every row of a gated solve that found no collision is
 a row of the definition.
 
 A host that reads a stop without confirming it (`Herbrand.FlowLog.answer/2`)
-answers the limit or the bound the stop names. That answer is wrong only
+is answered the limit or the bound the stop names, marked as provisional
+(`{:provisional, stop}`), so that no caller takes it for the definition's
+unawares. The stop it names is wrong only
 where two values shared an id and the rows they made passed the limit: at 64
 bits, with the chances "Identity" gives. Confirming costs a solve for each
 layer of rows a limited relation gains below its limit. An engine that, on

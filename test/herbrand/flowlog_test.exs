@@ -455,11 +455,13 @@ defmodule Herbrand.FlowLogTest do
       assert {:limit, %{relation: "trail__" <> _ = counted, limit: 4}} =
                Reference.solve(prepared.lowered, inputs)
 
+      # The program holds values as ids, so the stop alone does not say
+      # the definition passed the bound: it is answered as provisional.
       assert Reference.solve(program, inputs) == {:bound, "trail"}
-      assert hosted(prepared, inputs) == {:bound, "trail"}
+      assert hosted(prepared, inputs) == {:provisional, {:bound, "trail"}}
 
       assert FlowLog.answer(prepared, {:limit, %{relation: counted, limit: 4, rows: 9}}) ==
-               {:bound, "trail"}
+               {:provisional, {:bound, "trail"}}
     end
 
     test "answers a limit as the reference engine does, of the relation the program limits" do
@@ -470,7 +472,7 @@ defmodule Herbrand.FlowLogTest do
                Reference.solve(program, inputs)
 
       assert hosted(prepared(program), inputs) ==
-               {:limit, %{relation: "sized", limit: 1, rows: rows}}
+               {:provisional, {:limit, %{relation: "sized", limit: 1, rows: rows}}}
     end
 
     test "hands the host's own error back" do

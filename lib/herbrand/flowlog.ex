@@ -115,18 +115,24 @@ defmodule Herbrand.FlowLog do
     * `{:collision, type}` — two values of the type were given one id, so
       no row of the solve means anything: lower the program again with
       another salt or more bits (`values:`);
+    * `{:provisional, stop}` — an engine stopped at a limit or a bound
+      (`stop` is `{:limit, exceeded}` or `{:bound, type}`) in a program
+      whose stop two values under one id may have made, and nothing
+      has found out whether they did (`provisional?/2`): `answer/2`
+      alone answers it, and `confirm/3` never does;
     * `{:error, reason}` — the program could not be lowered for FlowLog
       (`{:unlowered, message}`), or the host's own error.
 
-  It is `Herbrand.Reference.solve/3`'s answer but for the collision,
-  which only an engine that holds values as ids can have, and for
-  `reason`, which is not a `Herbrand.Reference.Error`.
+  It is `Herbrand.Reference.solve/3`'s answer but for the collision and
+  the provisional stop, which only an engine that holds values as ids
+  can have, and for `reason`, which is not a `Herbrand.Reference.Error`.
   """
   @type answer ::
           {:ok, Reference.rows()}
           | {:limit, Reference.exceeded()}
           | {:bound, String.t()}
           | {:collision, String.t()}
+          | {:provisional, {:limit, Reference.exceeded()} | {:bound, String.t()}}
           | {:error, term()}
 
   @typedoc """
@@ -264,13 +270,23 @@ defmodule Herbrand.FlowLog do
   A limit the engine reports is of a
   relation of the lowered program, and is answered as the limit of the
   relation the written program limits, or as the bound of a type whose
-  values that relation holds (`Herbrand.Pass.refusal/4`). It is read
-  as the engine reports it: where `provisional?/2` holds, `confirm/3`
-  is what tells a limit the definition passes from one that two values
-  under one id made.
+  values that relation holds (`Herbrand.Pass.refusal/4`). Where
+  `provisional?/2` holds it is answered as `{:provisional, stop}`, so
+  that no caller takes it for the definition's: `confirm/3` is what
+  tells a limit the definition passes from one that two values under
+  one id made.
   """
   @spec answer(Prepared.t(), solved()) :: answer()
-  def answer(%Prepared{manifest: manifest} = prepared, {:ok, files}) when is_map(files) do
+  def answer(%Prepared{} = prepared, solved) do
+    if provisional?(prepared, solved),
+      do: {:provisional, read(prepared, solved)},
+      else: read(prepared, solved)
+  end
+
+  # What an engine did as the written program's answer, a stop read as
+  # the limit or the bound it names: final where the stop is confirmed
+  # or no collision can have made it.
+  defp read(%Prepared{manifest: manifest} = prepared, {:ok, files}) when is_map(files) do
     rows =
       Map.new(manifest.outputs, fn %{name: name, file: file, columns: columns} ->
         {name, files |> Map.get(file, []) |> Enum.map(&typed(&1, columns)) |> Enum.sort()}
@@ -281,17 +297,17 @@ defmodule Herbrand.FlowLog do
     end
   end
 
-  def answer(
-        %Prepared{program: program, values: values},
-        {:limit, %{relation: relation} = exceeded}
-      ) do
+  defp read(
+         %Prepared{program: program, values: values},
+         {:limit, %{relation: relation} = exceeded}
+       ) do
     case Pass.refusal(program, relation, :flowlog, values) do
       {:limit, name} -> {:limit, %{exceeded | relation: name}}
       {:bound, type} -> {:bound, type}
     end
   end
 
-  def answer(%Prepared{}, {:error, reason}), do: {:error, reason}
+  defp read(%Prepared{}, {:error, reason}), do: {:error, reason}
 
   @doc """
   Whether a limit an engine stopped at may be the work of two values
@@ -300,8 +316,8 @@ defmodule Herbrand.FlowLog do
 
   An engine that stops at a limit writes no output, so it cannot say
   whether the rows that passed the limit were rows of the definition
-  (`docs/herbrand/semantics.md`, "Bounds"). `answer/2` reads such a
-  stop as the limit or the bound it names; `confirm/3` finds out.
+  (`docs/herbrand/semantics.md`, "Bounds"). `answer/2` answers such a
+  stop as `{:provisional, stop}`; `confirm/3` finds out.
   """
   @spec provisional?(Prepared.t(), solved()) :: boolean()
   def provisional?(%Prepared{boundary: %Values.Boundary{collision: collision}}, {:limit, _}),
@@ -322,7 +338,7 @@ defmodule Herbrand.FlowLog do
   under one id, the limit or the bound where a relation holds more
   rows than its limit and none do, and the rows where the program ends
   within its limits after all. Any other answer is `answer/2`'s, and
-  `solve` is not called.
+  `solve` is not called. It never answers `{:provisional, stop}`.
 
   A stop costs as many solves as the limited relations have layers of
   rows below their limits, and each is the last one's with the rows a
@@ -330,19 +346,21 @@ defmodule Herbrand.FlowLog do
   solves gives it those rows alone (`solve` is called with the same
   gated program every time), and one that starts an engine for each
   pays a start a layer. A host that can live with the chances
-  "Identity" gives reads a stop with `answer/2` alone.
+  "Identity" gives reads a stop with `answer/2` alone, and takes the
+  stop out of `{:provisional, stop}` itself.
   """
   @spec confirm(Prepared.t(), solved(), Gate.solve()) :: answer()
   def confirm(%Prepared{} = prepared, solved, solve) when is_function(solve, 2) do
     if provisional?(prepared, solved) do
       gate = Gate.gate(prepared)
 
+      # A stop the gated solves settled on is the definition's.
       case Gate.settle(gate, solve) do
-        {:ok, files} -> answer(gate.prepared, {:ok, files})
-        other -> answer(prepared, other)
+        {:ok, files} -> read(gate.prepared, {:ok, files})
+        other -> read(prepared, other)
       end
     else
-      answer(prepared, solved)
+      read(prepared, solved)
     end
   end
 

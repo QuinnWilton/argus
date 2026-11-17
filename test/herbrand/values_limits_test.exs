@@ -193,6 +193,42 @@ defmodule Herbrand.ValuesLimitsTest do
       assert FlowLog.provisional?(prepared, stop)
       refute FlowLog.provisional?(prepared, {:ok, %{}})
     end
+
+    test "a provisional stop is answered as one, and never as the definition's" do
+      {:ok, prepared} = FlowLog.prepare(LimitCases.program(:budget))
+      stop = {:limit, %{relation: "pairs", limit: 1, rows: 2}}
+
+      assert FlowLog.answer(prepared, stop) == {:provisional, stop}
+
+      assert Herbrand.Conformance.answer(FlowLog.answer(prepared, stop)) ==
+               {:refused, {:provisional, {:limit, "pairs", 1}}}
+
+      # A stop no collision can have made is final as it is read.
+      plain =
+        Answers.parse("""
+        .decl edge(a: number, b: number) mutable
+        .input edge
+        .decl reach(a: number, b: number)
+        .output reach
+        .limitsize reach(n=1)
+        reach(a, b) :- edge(a, b).
+        """)
+
+      {:ok, unvalued} = FlowLog.prepare(plain)
+      final = {:limit, %{relation: "reach", limit: 1, rows: 2}}
+      assert FlowLog.answer(unvalued, final) == final
+    end
+
+    test "a confirmed stop is never provisional" do
+      for name <- LimitCases.names(), inputs <- [LimitCases.rows(name), LimitCases.past(name)] do
+        program = LimitCases.program(name)
+
+        for values <- [[], LimitCases.values(name)] do
+          answer = Answers.confirmed(program, inputs, values)
+          refute match?({:provisional, _stop}, answer), inspect({name, inputs, values})
+        end
+      end
+    end
   end
 
   describe "the gated program" do
