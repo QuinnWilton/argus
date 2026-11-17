@@ -1,0 +1,155 @@
+defmodule Herbrand.CompileHerbrandTest do
+  @moduledoc """
+  What the `:herbrand` compiler checks a program again for: `mix
+  compile` in a project written to a temporary directory, the Elixir
+  compiler building its rule modules and `:herbrand` checking the
+  program they make.
+
+  The Mix project stack and the working directory are the VM's, so this
+  module is not async: it runs when no other test does.
+  """
+
+  use ExUnit.Case, async: false
+
+  alias Mix.Tasks.Compile.Herbrand, as: Compiler
+
+  @moduletag :tmp_dir
+  @moduletag timeout: 300_000
+
+  # `loose` is read and nothing derives it or gives it: an error of a
+  # closed program (`H008`), and none of one that is not.
+  @rules """
+  defmodule HerbrandCompiled.Reach do
+    use Herbrand.Rules
+
+    relation edge(from: symbol, to: symbol), mode: :mutable
+    input edge
+    relation loose(node: symbol)
+
+    relation reaches(from: symbol, to: symbol)
+    output reaches
+
+    rule reaches(f, t) do
+      edge(f, t)
+      loose(f)
+    end
+  end
+  """
+
+  @program """
+  defmodule HerbrandCompiled.Reachability do
+    use Herbrand.Program, entry: HerbrandCompiled.Reach, closed: true
+  end
+  """
+
+  # A project of its own for each test: Mix keeps a project by its app,
+  # and the VM keeps the modules it compiled.
+  setup %{tmp_dir: dir, test: test} do
+    tag = :erlang.phash2(test)
+    app = :"herbrand_compiled_#{tag}"
+    rename = &String.replace(&1, "HerbrandCompiled", "HerbrandCompiled#{tag}")
+
+    File.mkdir_p!(Path.join(dir, "lib"))
+
+    File.write!(Path.join(dir, "mix.exs"), """
+    defmodule HerbrandCompiled#{tag}.MixProject do
+      use Mix.Project
+
+      def project do
+        [
+          app: #{inspect(app)},
+          version: "0.1.0",
+          elixir: "~> 1.18",
+          compilers: Mix.compilers() ++ [:herbrand],
+          deps: []
+        ]
+      end
+    end
+    """)
+
+    File.write!(Path.join(dir, "lib/reach.ex"), rename.(@rules))
+    File.write!(Path.join(dir, "lib/program.ex"), rename.(@program))
+
+    %{
+      project: {app, dir},
+      rename: rename,
+      program: Module.concat(["HerbrandCompiled#{tag}", "Reachability"]),
+      declared: Path.join(dir, "lib/program.ex")
+    }
+  end
+
+  defp in_project({app, dir}, fun),
+    do: Mix.Project.in_project(app, dir, fn _module -> fun.() end)
+
+  # `mix compile`, with what the `:herbrand` compiler said.
+  defp compile! do
+    Mix.Task.clear()
+
+    {{{status, diagnostics}, _stdout}, _stderr} =
+      ExUnit.CaptureIO.with_io(:stderr, fn ->
+        ExUnit.CaptureIO.with_io(fn ->
+          Mix.Task.run("compile", ["--return-errors", "--no-prune-code-paths"])
+        end)
+      end)
+
+    {status,
+     for(%{compiler_name: "herbrand"} = diagnostic <- diagnostics, do: diagnostic.message)}
+  end
+
+  defp checks(program), do: Compiler.entries()[program].checks
+
+  test "a program whose own options change is checked again", ctx do
+    %{project: project, program: program, declared: declared, rename: rename} = ctx
+
+    in_project(project, fn ->
+      assert {:error, [message]} = compile!()
+      assert message =~ "[H008]"
+      assert checks(program) == 1
+
+      # The rule modules are the ones checked before: only the program's
+      # own declaration moved, and what the last check found is no
+      # longer what a check finds.
+      File.write!(declared, rename.(String.replace(@program, "closed: true", "closed: false")))
+
+      assert {:ok, []} = compile!()
+      assert checks(program) == 2
+
+      assert {:noop, []} = compile!()
+      assert checks(program) == 2
+    end)
+  end
+
+  test "a program checked by another checker is checked again", ctx do
+    %{project: project, program: program, declared: declared, rename: rename} = ctx
+
+    in_project(project, fn ->
+      assert {:error, [_message]} = compile!()
+      assert %{checked_with: %{checker: checker}} = Compiler.entries()[program]
+      assert checker == Compiler.checker()
+
+      # The manifest of a build made with another Herbrand: what it kept
+      # is what that checker found, whatever the rule modules' digests.
+      [manifest] = Compiler.manifests()
+      {vsn, stamp, entries, together} = manifest |> File.read!() |> :erlang.binary_to_term()
+
+      entries =
+        Map.new(entries, fn {module, entry} ->
+          {module, put_in(entry.checked_with.checker, "another checker")}
+        end)
+
+      File.write!(manifest, :erlang.term_to_binary({vsn, stamp, entries, together}))
+
+      # A module compiled again, as every module is after an upgrade.
+      File.write!(declared, rename.(@program) <> "\n")
+
+      assert {:error, [_message]} = compile!()
+      assert checks(program) == 2
+      assert Compiler.entries()[program].checked_with.checker == Compiler.checker()
+    end)
+  end
+
+  test "the checker's identity stands while Herbrand's modules do" do
+    assert is_binary(Compiler.checker())
+    assert Compiler.checker() == Compiler.checker()
+  end
+end

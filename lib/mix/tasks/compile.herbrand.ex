@@ -49,6 +49,10 @@ defmodule Mix.Tasks.Compile.Herbrand do
   was checked with (`Herbrand.Lint.identity/1`): a lint compiled again,
   or whose fingerprint moved, checks its programs again, and the lints
   of the programs together run again when any program or lint changed.
+  So are the program's own declaration (`use Herbrand.Program`'s
+  options) and the checker itself (`checker/0`): a program whose
+  `closed:` changed, and every program after Herbrand is upgraded or
+  edited, is checked again.
 
   ## Options
 
@@ -75,16 +79,18 @@ defmodule Mix.Tasks.Compile.Herbrand do
   @switches [force: :boolean, warnings_as_errors: :boolean, all_warnings: :boolean]
 
   @manifest "compile.herbrand"
-  @manifest_vsn 2
+  @manifest_vsn 3
 
   @typedoc """
   What the manifest keeps of one program: its rule modules' digests, its
-  lints' identities, what its last check found, and how many times it
-  has been checked.
+  lints' identities, what else it was checked with (its own declaration
+  and the checker's identity), what its last check found, and how many
+  times it has been checked.
   """
   @type entry :: %{
           digests: %{module() => binary()} | nil,
           lints: %{module() => term()},
+          checked_with: %{program: Program.declaration(), checker: binary()},
           diagnostics: [Diagnostic.t()],
           checks: non_neg_integer()
         }
@@ -116,9 +122,11 @@ defmodule Mix.Tasks.Compile.Herbrand do
             nil -> {%{}, %{key: nil, diagnostics: []}}
           end
 
+        checker = checker()
+
         entries =
           for module <- programs(), into: %{} do
-            {module, entry(module, kept[module], force?)}
+            {module, entry(module, kept[module], checker, force?)}
           end
 
         checked = for {module, entry} <- entries, entry != kept[module], do: module
@@ -180,21 +188,25 @@ defmodule Mix.Tasks.Compile.Herbrand do
   # ---------------------------------------------------------------------------
 
   # A program's entry: the kept one while every rule module's digest is
-  # the one it was checked at, else a new check's.
-  defp entry(module, kept, force?) do
-    %{entry: entry, lints: lints} = module.__herbrand_program__()
+  # the one it was checked at, and its declaration, its lints and the
+  # checker are the ones it was checked with, else a new check's.
+  defp entry(module, kept, checker, force?) do
+    %{entry: entry, lints: lints} = declared = module.__herbrand_program__()
     checks = if kept, do: kept.checks, else: 0
     lints = Map.new(lints, &{&1, Herbrand.Lint.identity(&1)})
+    checked_with = %{program: declared, checker: checker}
 
     case Link.digests(entry) do
       {:ok, digests}
-      when not force? and kept != nil and kept.digests == digests and kept.lints == lints ->
+      when not force? and kept != nil and kept.digests == digests and kept.lints == lints and
+             kept.checked_with == checked_with ->
         kept
 
       {:ok, digests} ->
         %{
           digests: digests,
           lints: lints,
+          checked_with: checked_with,
           diagnostics: Program.check(module),
           checks: checks + 1
         }
@@ -202,8 +214,42 @@ defmodule Mix.Tasks.Compile.Herbrand do
       # The modules do not even reach one another: the check says why,
       # and with no digests the next run checks again.
       {:error, _error} ->
-        %{digests: nil, lints: lints, diagnostics: Program.check(module), checks: checks + 1}
+        %{
+          digests: nil,
+          lints: lints,
+          checked_with: checked_with,
+          diagnostics: Program.check(module),
+          checks: checks + 1
+        }
     end
+  end
+
+  @doc """
+  The identity of the checker a program is checked with: a digest of
+  every module of Herbrand as it is compiled, so that it moves when
+  Herbrand is upgraded or edited and stands while it is not. A rule
+  module's digest is of its statements and says nothing of what reads
+  them, so without this a program kept its last check's findings after
+  the checker that made them had changed.
+  """
+  @spec checker() :: binary()
+  def checker do
+    digests =
+      case :code.which(Check) do
+        path when is_list(path) and path != [] ->
+          dir = Path.dirname(List.to_string(path))
+
+          for beam <- Path.wildcard(Path.join(dir, "Elixir.Herbrand{,.*}.beam")),
+              {:ok, {module, digest}} <- [:beam_lib.md5(String.to_charlist(beam))],
+              do: {module, digest}
+
+        # Loaded from no file (cover-compiled, or defined in memory):
+        # the checker's entry module stands for the rest.
+        _no_file ->
+          [{Check, Check.module_info(:md5)}]
+      end
+
+    digests |> Enum.sort() |> :erlang.term_to_binary() |> :erlang.md5()
   end
 
   # The lints of the programs together: what the last run found while
@@ -212,7 +258,10 @@ defmodule Mix.Tasks.Compile.Herbrand do
   # program's own check reports: the next run tries again.
   @spec project(%{module() => entry()}, project(), boolean()) :: project()
   defp project(entries, kept, force?) do
-    key = Map.new(entries, fn {module, entry} -> {module, {entry.digests, entry.lints}} end)
+    key =
+      Map.new(entries, fn {module, entry} ->
+        {module, {entry.digests, entry.lints, entry.checked_with}}
+      end)
 
     broken? =
       Enum.any?(entries, fn {_module, entry} ->
