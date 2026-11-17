@@ -2396,6 +2396,73 @@ which a change appeared; older names and APIs may have changed since then.
   graph, as it does over a facts directory, where it used to read an empty
   relation; `clientlib/staged_values.dl` is `staged/values.dl`.
 
+- **A sealed subtype takes a constant from its makers alone
+  (breaking).** `rule name("*")` and `fact name("stated")` passed the
+  seal that refuses `as(text, name)`. A constant written where a sealed
+  type is held (a head's column, a field of a term or a record built
+  there, a fact) is `H180` unless the head's relation is one the type's
+  `made_by:` names. A table of constants of the type is listed there.
+  A cast to a record or a list type that holds a sealed type is a cast
+  to it too, a cast and `made_by:` in a component are scoped to the
+  instance, and a maker that is no relation is said in the fault.
+- **`Herbrand.FlowLog.answer/2` marks a stop it did not confirm
+  (breaking).** A limit or a bound an engine stopped at in a program
+  that holds values as ids is answered `{:provisional, stop}`, since two
+  values under one id may have made it; `confirm/3` settles it and
+  never answers one.
+- **`Herbrand.FlowLog.inputs/2` takes an instance's input by the name
+  the program gives it, and refuses rows for no input (breaking).**
+  Rows given as `walk.edge` were dropped where lowering names the
+  relation `walk__edge`; rows for a name that is no input of the program
+  raise `ArgumentError` where they were ignored. A limit is answered by
+  the written name (`walk.reach`), and `Prepared` gains `inputs`.
+- **A pass refuses a program by `Herbrand.Pass.Error`.** The passes
+  raised `ArgumentError`, and whatever rescued it reported a pass's own
+  fault as the caller's program. `FlowLog.prepare/2` answers
+  `{:unlowered, message}` for the named exception alone, whichever step
+  meets it; `bits:` and `salt:` are validated where they are read; a
+  lowered program that would declare a relation twice is refused.
+- **`Herbrand.Reference.solve/3` has a budget of rounds and validates
+  what it is given.** `:max_rounds` ends a recursion with no last round
+  as `{:error, %Error{kind: :no_fixpoint}}`; an option it does not have
+  raises; an input named by no string, rows that are no list, one
+  relation given twice by case and a string that is not UTF-8 are
+  `:bad_input`. A float is one term inside a union value or a list too,
+  arithmetic over float constants is computed in floats, a value's tag
+  is its constructor as declared, and an unsigned `1 ^ n` returns.
+- **The checker refuses names lowering would make twice.** `H111` now
+  covers a constructor named `ids` or with two underscores, a relation
+  with a preference or a witness column under a union or list type's
+  name, and a relation named as a gate's are; `H090` covers a relation
+  named as an instance's is once its component is instantiated
+  (`walk__near`).
+- **A negated inline test is written in only where its values always
+  exist.** `not small(x, y)` with `small(x, y) :- x + y < 10.` held
+  nowhere the sum leaves its width, against its definition. Such a
+  relation is read as a relation (`H132` where its rules do not stand
+  alone); `%` and `/` by a constant above zero stay predicates.
+- **New codes: `H009`, `H161`.** A rule module of a stale build is
+  `H009` where `Program.check/1` died on a `KeyError`; a lint a program
+  names that cannot be loaded or defines no callback is `H161` where it
+  was skipped. `use Herbrand.Program` refuses an option it does not
+  have.
+- **The `:herbrand` compiler checks a program again when its options or
+  Herbrand itself change.** The manifest kept the last check's findings
+  across `closed: true` to `closed: false` and across an upgrade, until
+  `--force`.
+- **`Herbrand.Program.given/2` holds rows to their columns.** A number
+  outside its type's width, a string that is no member of a closed
+  type, a list past its type's `max:`, a relation given twice by case
+  and rows that are no list raise `ArgumentError`.
+- **Smaller fixes in the checker and the DSL.** A rule that only states
+  a union value or a list is a fact, as one of a number is (`H032`
+  before); a rule of an inline or demanded relation another module
+  declares may leave a head variable to its reader or its guard; a
+  recursive relation with a witness and no lattice column is `H080`
+  and no crash; `-w` of a float says to write `0.0 - w`; a dependency's
+  rule module is found from the project that includes it;
+  `Values.handed/2` refuses two programs that bound a list type apart.
+
 ## 0.25.0 — 2026-10-22
 
 ### Upgrading

@@ -424,7 +424,7 @@ defmodule Herbrand.Pass.Inline do
   came from (`t:Herbrand.IR.id/0`, below the rule): a literal of an
   inline relation's rule has the path of the atom that read it.
 
-  Raises `ArgumentError` for an inline relation that reads itself,
+  Raises `Herbrand.Pass.Error` for an inline relation that reads itself,
   which `Herbrand.Check` refuses (`H131`).
   """
   @spec written(IR.Rule.t(), env()) :: [{[IR.literal()], [IR.id()]}]

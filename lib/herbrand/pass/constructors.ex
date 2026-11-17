@@ -319,7 +319,7 @@ defmodule Herbrand.Pass.Constructors do
   The program with no union or list type, and where each of its
   statements came from: what an instance of a component declares or
   derives came from the statement that made the instance
-  (`Herbrand.Pass.Instantiate.traced!/2`). Raises `ArgumentError` for a program
+  (`Herbrand.Pass.Instantiate.traced!/2`). Raises `Herbrand.Pass.Error` for a program
   `Herbrand.Check` refuses.
   """
   @spec lower(IR.Program.t(), [option()]) :: {IR.Program.t(), Pass.sources() | nil}

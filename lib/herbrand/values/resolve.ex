@@ -70,7 +70,7 @@ defmodule Herbrand.Values.Resolve do
   @doc """
   A program with no component in it, each term of a shared name saying
   its union. A program in which no two unions share a name, and no term
-  is cast to its union, is returned as it is. Raises `ArgumentError` for
+  is cast to its union, is returned as it is. Raises `Herbrand.Pass.Error` for
   an ambiguity: the program does not check.
   """
   @spec program(IR.Program.t()) :: IR.Program.t()
