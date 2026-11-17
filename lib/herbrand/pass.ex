@@ -52,17 +52,18 @@ defmodule Herbrand.Pass do
   and where a pass instantiates them, a member that a binding alone
   fills is read as the relation it is given and is gone from the
   program, so nothing can ask for it by name. An inline
-  relation is the one feature whose definition is the rewriting
-  itself, so the reference engine reads a program with its inline
-  relations written in, by `Herbrand.Pass.Inline` too: that pass is
-  held instead to the program with `inline:` taken off, which means
-  the same wherever every inline relation stands alone. A demanded
-  relation (`demand:`, `Herbrand.Pass.Demand`) the reference engine
-  holds itself: it reads the declaration and derives the relation at
-  the keys its demand relation holds, by no code of the pass, so the
-  pass is held to it on every program that declares a demand. (The
-  checker reads a demanded relation's rules through the pass, with
-  their guard written in.)
+  relation's definition is a rewriting, and the reference engine makes
+  the plainest one that says it (`Herbrand.Reference.Inline`: each atom
+  as its rules' bodies with an equality for each column, a negated
+  predicate as each rule holding in no way), by no code of
+  `Herbrand.Pass.Inline`, which is held to it. A demanded relation
+  (`demand:`, `Herbrand.Pass.Demand`) and a preference inside a
+  recursion (`Herbrand.Pass.Decided`) it holds itself too: it derives a
+  demanded relation at the keys its demand relation holds, and solves
+  the recursion in rounds that keep what the preference keeps. (The
+  checker reads a demanded relation's rules and an inline relation's
+  through the passes, and asks the decided pass which preferences
+  stand.)
 
   The passes for inline relations and ranges read a program with no
   component, and a program with both has its components instantiated
