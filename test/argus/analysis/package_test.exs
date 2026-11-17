@@ -175,6 +175,7 @@ defmodule Argus.Analysis.PackageTest do
   alias Argus.Extractor.Declarations
   alias Argus.Test.Fixtures.PidFlow
   alias Argus.Test.Package
+  alias Argus.Test.Projects
 
   doctest Argus.Analysis.Package
   doctest Argus.Package
@@ -896,7 +897,7 @@ defmodule Argus.Analysis.PackageTest do
       assert Enum.sort(Enum.map(found.ran, & &1.analysis)) == [:failure, :wide]
       assert is_binary(detail)
 
-      root = Argus.Test.Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
+      root = Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
       {:ok, project} = Argus.Project.load(:rebar3, root)
       result = Argus.Driver.run(Argus.Config.load(analyses: selection), project: project)
 
@@ -924,7 +925,7 @@ defmodule Argus.Analysis.PackageTest do
     test "its findings are reported beside argus's own, and the next run is warm", %{
       tmp_dir: dir
     } do
-      root = Argus.Test.Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
+      root = Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
       analysis = {__MODULE__.Analysis, inputs: %{at_least: [[3]]}}
 
       {result, entries} = drive(root, analyses: [:failure, analysis], severity: [wide: :error])

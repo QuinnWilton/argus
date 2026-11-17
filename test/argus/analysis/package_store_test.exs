@@ -12,9 +12,11 @@ defmodule Argus.Analysis.PackageStoreTest do
   use ExUnit.Case, async: true
   use Argus.Test.Peer
 
+  alias Argus.Analysis.Catalog
   alias Argus.Test.Fixtures.PidFlow
   alias Argus.Test.Package
   alias Argus.Test.Peer
+  alias Argus.Test.Projects
   alias Argus.Test.Watch
 
   @moduletag :flowlog
@@ -141,8 +143,8 @@ defmodule Argus.Analysis.PackageStoreTest do
     {default, path, again, text?} =
       Peer.run(peer, fn ->
         rules = {:rules, Package.Rules}
-        {:ok, {:custom, path}} = Argus.Analysis.Catalog.written(rules)
-        {:ok, again} = Argus.Analysis.Catalog.rules_path(rules)
+        {:ok, {:custom, path}} = Catalog.written(rules)
+        {:ok, again} = Catalog.rules_path(rules)
         {Argus.Graph.store_root(), path, again, File.regular?(path)}
       end)
 
@@ -171,7 +173,7 @@ defmodule Argus.Analysis.PackageStoreTest do
 
   test "the driver keeps nothing of a run without a cache: no manifest, no store",
        %{tmp_dir: dir} do
-    root = Argus.Test.Projects.synthesize!(:rebar3_app, Path.join(dir, "uncached"))
+    root = Projects.synthesize!(:rebar3_app, Path.join(dir, "uncached"))
     peer = Peer.start!(store: :own, env: [{"ARGUS_NO_CACHE", "1"}])
 
     {statuses, changed?, manifest, default, tmp} =
@@ -194,7 +196,7 @@ defmodule Argus.Analysis.PackageStoreTest do
   end
 
   test "the driver keeps a project's run in the store its configuration names", %{tmp_dir: dir} do
-    root = Argus.Test.Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
+    root = Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
 
     watched =
       watched(fn ->
