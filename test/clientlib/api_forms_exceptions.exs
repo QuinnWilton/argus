@@ -10,7 +10,6 @@
         "that call: the row matches no code compiled by this Elixir and OTP. Whether " <>
         "the emitted call belongs in the table is not judged.",
     forms: [
-      "release_api: Port.close/1",
       "keyed_read_api: Map.has_key?/2",
       "keyed_read_api: :maps.is_key/2",
       "keyed_read_api: :maps.get/3",

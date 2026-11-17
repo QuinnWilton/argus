@@ -132,6 +132,9 @@ defmodule Argus.Rules.Clientlib.HandleTables do
   A call of the runtime's that releases a resource: closes a handle,
   deletes a table or a file, cancels a timer. A region of code that
   does this and nothing else that can raise is a release.
+
+  `Port.close/1` is compiled to `:erlang.port_close/1`, which is the
+  call a module's bytecode holds: both are listed.
   """
   relation release_api(mod: symbol, name: symbol, arity: number)
 
@@ -144,6 +147,7 @@ defmodule Argus.Rules.Clientlib.HandleTables do
           {":disk_log", "close", 1},
           {":erlang", "cancel_timer", 1},
           {":erlang", "cancel_timer", 2},
+          {":erlang", "port_close", 1},
           {":ets", "delete", 1},
           {":file", "close", 1},
           {":file", "del_dir", 1},

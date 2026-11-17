@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A port closed by `Port.close/1` counts as released.** The table of
+  releasing calls (`release_api`) listed `Port.close/1`, which Elixir
+  compiles to `:erlang.port_close/1`, and not that call, so no compiled
+  module ever matched the row: a cleanup that only closes a port was
+  read as code that can raise. Both are listed now.
+
 - **Why an analysis did not run is said in words.**
   `Argus.FlowLog.describe_error/1`, which every report's degradation
   notice goes through, fell back to `inspect/1` for the errors a
