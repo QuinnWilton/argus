@@ -386,6 +386,23 @@ defmodule Herbrand.ValuesLimitsTest do
       end
     end
 
+    test "a program that declares a relation under a gate's name is refused, not merged" do
+      # The checker refuses the name (`H111`); unchecked, the gate would
+      # declare `pairs__held` a second time.
+      %IR.Program{statements: statements} = program = LimitCases.program(:budget)
+
+      named = %IR.Relation{name: "pairs__held", fields: [%IR.Field{name: "x", type: :int32}]}
+      taken = %{program | statements: statements ++ [named]}
+
+      assert "H111" in for(d <- Herbrand.Check.check(taken, interface: false), do: d.code)
+
+      {:ok, prepared} = FlowLog.prepare(taken)
+
+      assert_raise Herbrand.Pass.Error, ~r/declares the relation `pairs__held` twice/, fn ->
+        Gate.gate(prepared)
+      end
+    end
+
     test "a boolean key column is refused where the gate is made, under a name of `bool` too" do
       {:ok, prepared} = FlowLog.prepare(Link.link!(Flagged))
 

@@ -654,6 +654,145 @@ defmodule Herbrand.CheckValuesTest do
         ] ++ more
     end
 
+    # What lowering names for one relation or type is no name it makes
+    # for another, and none a program declares.
+    defp reserved_messages(statements) do
+      for %Diagnostic{code: "H111", message: message} <-
+            Check.check(%IR.Program{statements: statements}, interface: false),
+          do: message
+    end
+
+    defp built(name, shape, more) do
+      [
+        %IR.Relation{name: name, fields: [%IR.Field{name: "s", type: {:named, shape}}]},
+        %IR.Output{relation: name},
+        %IR.Rule{
+          heads: [%IR.Atom{relation: name, args: [%IR.Construct{constructor: "dot", args: []}]}],
+          body: [%IR.Atom{relation: "n", args: [%IR.Wildcard{}]}]
+        }
+      ] ++ more
+    end
+
+    test "a constructor is not named as what lowering makes beside a constructor's relation" do
+      union = fn constructors, limit ->
+        %IR.TypeDecl{
+          name: "shape",
+          kind: :alias,
+          type: {:union, [{"dot", []} | constructors]},
+          limit: limit
+        }
+      end
+
+      for {constructors, named} <- [
+            {[{"ids", []}], "ids"},
+            {[{"Ids", []}], "Ids"},
+            {[{"at", []}, {"at__given", []}], "at__given"},
+            {[{"dot__compared", []}], "dot__compared"}
+          ] do
+        assert [message] =
+                 reserved_messages(program([union.(constructors, 3)], built("made", "shape", [])))
+
+        assert message =~ "constructor `#{named}` of `shape`"
+      end
+
+      assert reserved_messages(
+               program([union.([{"idsx", []}, {"at_given", []}], 3)], built("made", "shape", []))
+             ) == []
+    end
+
+    test "a relation lowering makes relations for is not named as a union or list type is" do
+      near = %IR.TypeDecl{
+        name: "near",
+        kind: :alias,
+        type: {:union, [{"dot", []}, {"value", []}]}
+      }
+
+      witnessed = fn name ->
+        [
+          %IR.Relation{
+            name: name,
+            fields: [
+              %IR.Field{name: "k", type: :int32},
+              %IR.Field{name: "d", type: {:min, :int32}},
+              %IR.Field{name: "via", type: {:witness, :int32}}
+            ]
+          },
+          %IR.Output{relation: name},
+          %IR.Rule{
+            heads: [
+              %IR.Atom{
+                relation: name,
+                args: [%IR.Var{name: "x"}, %IR.Var{name: "x"}, %IR.Var{name: "x"}]
+              }
+            ],
+            body: [%IR.Atom{relation: "n", args: [%IR.Var{name: "x"}]}]
+          }
+        ]
+      end
+
+      preferred =
+        [
+          %IR.Relation{
+            name: "Near",
+            fields: [%IR.Field{name: "k", type: :int32}],
+            prefer: ["k"]
+          },
+          %IR.Output{relation: "Near"},
+          %IR.Rule{
+            heads: [%IR.Atom{relation: "Near", args: [%IR.Var{name: "x"}]}],
+            body: [%IR.Atom{relation: "n", args: [%IR.Var{name: "x"}]}]
+          }
+        ]
+
+      assert [message] =
+               reserved_messages(program([near], built("made", "near", witnessed.("near"))))
+
+      assert message =~ "relation `near` has the name of the type `near`"
+
+      assert [message] = reserved_messages(program([near], built("made", "near", preferred)))
+      assert message =~ "relation `Near` has the name of the type `near`"
+
+      # A relation of the type's name that lowering leaves as it is, and
+      # a witness relation of another name, are no fault.
+      assert reserved_messages(program([near], built("near", "near", witnessed.("nearest")))) ==
+               []
+    end
+
+    test "a relation is not named as a gate's are, where a limit may be gated" do
+      shape = fn limit ->
+        %IR.TypeDecl{name: "shape", kind: :alias, type: {:union, [{"dot", []}]}, limit: limit}
+      end
+
+      gate = fn name ->
+        [
+          %IR.Relation{name: name, fields: [%IR.Field{name: "x", type: :int32}]},
+          %IR.Output{relation: name},
+          %IR.Rule{
+            heads: [%IR.Atom{relation: name, args: [%IR.Var{name: "x"}]}],
+            body: [%IR.Atom{relation: "n", args: [%IR.Var{name: "x"}]}]
+          }
+        ]
+      end
+
+      limit = [%IR.Limit{relation: "made", rows: 5}]
+
+      for name <- ["made__held", "made__allowed", "other__Wanted"] do
+        assert [message] =
+                 reserved_messages(
+                   program([shape.(nil)], built("made", "shape", gate.(name) ++ limit))
+                 )
+
+        assert message =~ "relation `#{name}` has a name that confirming a limit makes"
+
+        assert [_message] =
+                 reserved_messages(program([shape.(4)], built("made", "shape", gate.(name))))
+
+        # With nothing held to a number no limit is ever gated.
+        assert reserved_messages(program([shape.(nil)], built("made", "shape", gate.(name)))) ==
+                 []
+      end
+    end
+
     test "a value given to a variable that nothing reads is held to its type" do
       shape = %IR.TypeDecl{
         name: "shape",

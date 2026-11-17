@@ -354,29 +354,67 @@ defmodule Herbrand.Check.Features do
 
   @doc """
   Every relation declared under a name that lowering another makes
-  (`H090`): the key of the relation so named, and the fault. `tiers`
+  (`H090`): a part of a relation with a preference or a witness column,
+  or an instance's relation as it is written out with no dot. The key
+  of the relation so named, and the fault. `tiers`
   holds the tiers of each relation's rules and facts, by its key.
   """
   @spec generated(%{String.t() => relation()}, %{String.t() => [non_neg_integer()]}) ::
           [{String.t(), Types.fault()}]
   def generated(relations, tiers) do
-    for {key, %{name: name, prefer: by, columns: columns} = relation} <- Enum.sort(relations),
-        taken <- taken(name, by, columns, Map.get(tiers, key, []), relations),
-        %{name: other} <- [Map.get(relations, taken)] do
-      fault = %{
-        code: "H090",
-        message: "relation `#{other}` has a name that lowering `#{name}` makes",
-        at: {[], other},
-        labels: [{{relation.origin, [], name}, "`#{name}` is lowered to relations named for it"}],
-        notes: [
-          "a relation with a preference or a witness column is lowered to relations " <>
-            "named `#{name}__...` for an engine that does not hold the feature"
-        ],
-        help: "name `#{other}` otherwise"
-      }
+    # An instance's relation is written out with no dot where lowering
+    # instantiates the components for an engine of text
+    # (`Herbrand.Pass.flat_name/1`), so a name lowering makes for
+    # `walk.near` is met by a relation declared `walk__near__value` too.
+    flat = Map.new(relations, fn {key, _relation} -> {Pass.flat_name(key), key} end)
 
-      {taken, fault}
-    end
+    instanced =
+      for {key, %{name: name} = relation} <- Enum.sort(relations),
+          Pass.flat_name(key) != key,
+          %{name: other} <- [Map.get(relations, Pass.flat_name(key))] do
+        fault = %{
+          code: "H090",
+          message: "relation `#{other}` has a name that lowering `#{name}` makes",
+          at: {[], other},
+          labels: [
+            {{relation.origin, [], name},
+             "`#{name}` is written out as `#{Pass.flat_name(name)}` where its component " <>
+               "is instantiated"}
+          ],
+          notes: [
+            "an instance's relation is named with two underscores in place of the dot for " <>
+              "an engine whose text names no relation with a dot"
+          ],
+          help: "name `#{other}` otherwise"
+        }
+
+        {Pass.flat_name(key), fault}
+      end
+
+    made =
+      for {key, %{name: name, prefer: by, columns: columns} = relation} <- Enum.sort(relations),
+          made <- taken(name, by, columns, Map.get(tiers, key, []), relations),
+          taken <- Enum.uniq([made, Map.get(flat, Pass.flat_name(made), made)]),
+          taken != key,
+          %{name: other} <- [Map.get(relations, taken)] do
+        fault = %{
+          code: "H090",
+          message: "relation `#{other}` has a name that lowering `#{name}` makes",
+          at: {[], other},
+          labels: [
+            {{relation.origin, [], name}, "`#{name}` is lowered to relations named for it"}
+          ],
+          notes: [
+            "a relation with a preference or a witness column is lowered to relations " <>
+              "named `#{name}__...` for an engine that does not hold the feature"
+          ],
+          help: "name `#{other}` otherwise"
+        }
+
+        {taken, fault}
+      end
+
+    instanced ++ made
   end
 
   # The keys of the declared relations named as lowering `name` names

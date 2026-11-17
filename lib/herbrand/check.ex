@@ -1001,33 +1001,118 @@ defmodule Herbrand.Check do
         do: {"relation", relation.name, %{id: relation.id, via: relation.via}}
       ) ++ for({%IR.TypeDecl{name: name}, origin} <- flat.types, do: {"type", name, origin})
 
-    for {what, name, origin} <- declared,
-        {_prefix, type} <-
-          Enum.filter(prefixes, &String.starts_with?(String.downcase(name), elem(&1, 0)))
-          |> Enum.take(1) do
+    constructors(flat, ctx) ++
+      lowered_alike(flat, own, names, ctx) ++
+      gates(flat, own, ctx) ++
+      for {what, name, origin} <- declared,
+          {_prefix, type} <-
+            Enum.filter(prefixes, &String.starts_with?(String.downcase(name), elem(&1, 0)))
+            |> Enum.take(1) do
+        fault = %{
+          code: "H111",
+          message:
+            "#{what} `#{name}` has a name that lowering " <>
+              cond do
+                type -> "the type `#{type}` makes"
+                map_size(own) == 0 -> "a range makes"
+                true -> "union values and lists makes"
+              end,
+          at: {[], name},
+          notes: [
+            if map_size(own) == 0 do
+              "a range is lowered to relations named `herbrand__...`, for an engine whose " <>
+                "functions give one value each"
+            else
+              "an engine that holds a value as an id holds each constructor as relations named " <>
+                "`type__constructor...`, and what it makes beside them is named `herbrand__...`"
+            end
+          ],
+          help: "name `#{name}` otherwise"
+        }
+
+        diagnostic(:error, fault, origin, ctx)
+      end
+  end
+
+  # A constructor named as lowering names what it makes beside a
+  # constructor's relation: `type__ids` counts a type's values, and what
+  # follows two underscores after a constructor's name says which of its
+  # relations one is (`type__constructor__given`).
+  defp constructors(flat, ctx) do
+    for {%IR.TypeDecl{name: type, type: {:union, constructors}}, origin} <- flat.types,
+        {name, _fields} <- constructors,
+        String.downcase(name) == "ids" or String.contains?(name, "__") do
       fault = %{
         code: "H111",
         message:
-          "#{what} `#{name}` has a name that lowering " <>
-            cond do
-              type -> "the type `#{type}` makes"
-              map_size(own) == 0 -> "a range makes"
-              true -> "union values and lists makes"
-            end,
+          "constructor `#{name}` of `#{type}` has a name that lowering the type `#{type}` makes",
         at: {[], name},
         notes: [
-          if map_size(own) == 0 do
-            "a range is lowered to relations named `herbrand__...`, for an engine whose " <>
-              "functions give one value each"
-          else
-            "an engine that holds a value as an id holds each constructor as relations named " <>
-              "`type__constructor...`, and what it makes beside them is named `herbrand__...`"
-          end
+          "an engine that holds a value as an id holds each constructor as relations named " <>
+            "`type__constructor...`, and counts a type's values in `type__ids`"
         ],
-        help: "name `#{name}` otherwise"
+        help: "name `#{name}` otherwise, with no two underscores together"
       }
 
       diagnostic(:error, fault, origin, ctx)
+    end
+  end
+
+  # A relation named as a gate's relations are, in a program whose
+  # limits may be gated: one that holds values as ids and holds
+  # something to a number (`Herbrand.FlowLog.Gate` names what it makes
+  # for a limited relation `r` as `r__allowed`, `r__wanted`, `r__held`).
+  defp gates(flat, own, ctx) do
+    limited? =
+      flat.limits != [] or
+        Enum.any?(flat.types, fn {%IR.TypeDecl{limit: limit}, _origin} -> limit != nil end)
+
+    for relation <- flat.relations,
+        map_size(own) > 0 and limited?,
+        suffix <- ["__allowed", "__wanted", "__held"],
+        String.ends_with?(String.downcase(relation.name), suffix) do
+      fault = %{
+        code: "H111",
+        message:
+          "relation `#{relation.name}` has a name that confirming a limit makes " <>
+            "(`...#{suffix}`)",
+        at: {[], relation.name},
+        notes: [
+          "a limit reached in a program that holds values as ids is confirmed by solving " <>
+            "the program with its limits gated, each by relations named for the relation " <>
+            "it limits"
+        ],
+        help: "name `#{relation.name}` otherwise"
+      }
+
+      diagnostic(:error, fault, %{id: relation.id, via: relation.via}, ctx)
+    end
+  end
+
+  # A relation that lowering makes relations for (one with a preference
+  # or a witness column) under the name of a union or list type: both
+  # are lowered to relations named `name__...`.
+  defp lowered_alike(flat, own, names, ctx) do
+    for relation <- flat.relations,
+        is_map_key(own, String.downcase(relation.name)),
+        relation.prefer != nil or
+          Enum.any?(relation.fields, &match?(%IR.Field{type: {:witness, _type}}, &1)) do
+      type = names[String.downcase(relation.name)].name
+
+      fault = %{
+        code: "H111",
+        message:
+          "relation `#{relation.name}` has the name of the type `#{type}`, and lowering " <>
+            "names what it makes for each `#{String.downcase(relation.name)}__...`",
+        at: {[], relation.name},
+        notes: [
+          "a relation with a preference or a witness column is lowered to relations named " <>
+            "for it, and so are a union's constructors and a list's cells"
+        ],
+        help: "name `#{relation.name}` otherwise"
+      }
+
+      diagnostic(:error, fault, %{id: relation.id, via: relation.via}, ctx)
     end
   end
 

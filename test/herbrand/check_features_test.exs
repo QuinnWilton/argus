@@ -247,6 +247,32 @@ defmodule Herbrand.CheckFeaturesTest do
      .output LO__least_w
      lo(x, v, y) :- n(x, v), e(x, y).
      LO__least_w(x) :- n(x, _).
+     """, [witness: %{"lo" => ["w"]}]},
+    # An instance's relation has no dot where lowering instantiates the
+    # components for an engine of text: `a.lo` is `a__lo` there.
+    {"a relation named as an instance's witness relation is once lowered", ~w[H090],
+     """
+     .comp Least {
+       .decl lo(x: symbol, v: min<number>, w: symbol)
+       .output lo
+       lo(x, v, y) :- n(x, v), e(x, y).
+     }
+     .init a = Least
+     .decl a__lo__value(x: symbol)
+     .output a__lo__value
+     a__lo__value(x) :- n(x, _).
+     """, [witness: %{"lo" => ["w"]}]},
+    {"a relation named as an instance's relation is once lowered", ~w[H090],
+     """
+     .comp Least {
+       .decl lo(x: symbol, v: min<number>, w: symbol)
+       .output lo
+       lo(x, v, y) :- n(x, v), e(x, y).
+     }
+     .init a = Least
+     .decl a__lo(x: symbol)
+     .output a__lo
+     a__lo(x) :- n(x, _).
      """, [witness: %{"lo" => ["w"]}]}
   ]
 
