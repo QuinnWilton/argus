@@ -628,10 +628,10 @@ defmodule Argus.Schema.ErrorHandling do
         ],
         doc: """
         Call to a function returning a tagged tuple, or to Task.Supervisor.start_child, \
-        whose result every way on loses (`Argus.Extractor.ResultFate`): read on no \
-        path, here or in the callers it is handed back to, whole or in a term built of \
-        it — a closure Enum.each runs, a comprehension whose list is dropped, a helper \
-        whose callers drop it.
+        whose result is lost (`Argus.Extractor.ResultFate`): read on no path here, whole \
+        or in a term built of it, or handed back to callers in the module of which one \
+        loses it, whatever the others keep — a closure Enum.each runs, a comprehension \
+        whose list is dropped, a helper one of whose callers drops it.
         """
       }
     ])

@@ -37,7 +37,10 @@ defmodule Argus.Extractors.Monitor do
     literal list the walk can read. A monitor taken without options, or
     with an empty list, has no row
   - `monitor_ref_dropped(id, func)` — the reference that monitor returned
-    is discarded at the call site, so nothing can ever demonitor it
+    is lost (`Argus.Extractor.ResultFate`): discarded at the call site,
+    or handed back to the function's callers in the module, one of
+    which discards it. On that path nothing can demonitor it; the row
+    is at the monitor, not at the caller that dropped the reference
   - `monitor_answer(id, func, call, depth)` — the monitored pid is, on
     every path, what one of the calls the rows name answered, `depth`
     payloads down (`Argus.Extractor.Answers`: 0 the answer itself, 1 the
@@ -92,9 +95,12 @@ defmodule Argus.Extractors.Monitor do
   when on each path the next thing to happen to that register is a write
   that does not read it — a move of something else into it, a zero-arity
   call, a tuple built into it from other registers, a `test_heap`
-  declaring no live registers. A read on any path, a return, and anything
-  the scan does not understand count as kept, which is the direction
-  that keeps the fact honest.
+  declaring no live registers. A read on any path and anything the scan
+  does not understand count as kept, which is the direction that keeps
+  the fact honest. A return hands the question to the function's
+  callers in the module: the reference is dropped when one of them
+  drops it, though another keeps it, and kept where the function is
+  exported or has no caller in view.
 
   ## A monitor taken with options
 

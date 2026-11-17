@@ -31,9 +31,12 @@ defmodule Argus.Extractors.ErrorHandling do
   - `ignored_error_result(id, func, callee)` — call to known ok/error API where
     result is not pattern matched
   - `result_lost(id, func, callee)` — a call to a known ok/error API (or
-    Task.Supervisor.start_child) whose result every way it goes on loses:
-    read on no path, here or in the callers it is handed back to, whole
-    or in a term built of it (`Argus.Extractor.ResultFate`)
+    Task.Supervisor.start_child) whose result is lost
+    (`Argus.Extractor.ResultFate`): read on no path here, whole or in a
+    term built of it, or handed back to the function's callers in the
+    module, one of which loses it. One caller that drops the answer is
+    enough, whatever the others keep, and the row is at the call that
+    made the result, not at the caller that dropped it
   - `compares_exit(func)` — the function compares a term, or a tuple's
     first element, with the atom `:exit`: a `{:exit, reason}` clause, as
     one matching what `Task.yield/2` reports of a task that crashed, or a

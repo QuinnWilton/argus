@@ -1058,7 +1058,7 @@ defmodule Argus.Rules.Layer2 do
   input monitor_option
 
   @doc """
-  A monitor reference overwritten before its first read. The program cannot demonitor using that reference.
+  A monitor reference overwritten before its first read, at the monitor or in a caller the monitoring function hands it back to: one caller that drops it is enough, whatever the others keep. On that path the program cannot demonitor using the reference.
 
   """
   relation monitor_ref_dropped(id: instr_id, func: func_id), mode: :mutable
@@ -1312,7 +1312,7 @@ defmodule Argus.Rules.Layer2 do
   input rescue_returns_error
 
   @doc """
-  Call to a function returning a tagged tuple, or to Task.Supervisor.start_child, whose result every way on loses (`Argus.Extractor.ResultFate`): read on no path, here or in the callers it is handed back to, whole or in a term built of it — a closure Enum.each runs, a comprehension whose list is dropped, a helper whose callers drop it.
+  Call to a function returning a tagged tuple, or to Task.Supervisor.start_child, whose result is lost (`Argus.Extractor.ResultFate`): read on no path here, whole or in a term built of it, or handed back to callers in the module of which one loses it, whatever the others keep — a closure Enum.each runs, a comprehension whose list is dropped, a helper one of whose callers drops it.
 
   """
   relation result_lost(id: instr_id, func: func_id, callee: symbol), mode: :mutable

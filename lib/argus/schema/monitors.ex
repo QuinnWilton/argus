@@ -35,8 +35,9 @@ defmodule Argus.Schema.Monitors do
           {:func, :func_id, "the monitoring function"}
         ],
         doc: """
-        A monitor reference overwritten before its first read. The program cannot \
-        demonitor using that reference.
+        A monitor reference overwritten before its first read, at the monitor or in a caller \
+        the monitoring function hands it back to: one caller that drops it is enough, whatever \
+        the others keep. On that path the program cannot demonitor using the reference.
         """
       },
       %{
