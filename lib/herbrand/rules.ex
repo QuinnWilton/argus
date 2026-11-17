@@ -736,8 +736,9 @@ defmodule Herbrand.Rules do
     Module.delete_attribute(env.module, :herbrand_library)
     demanded = demanded(statements)
     inline = inline_relations(statements)
-    lone_heads(statements, {inline, demanded}, env)
-    bound_heads!(statements, {inline, demanded}, env.file)
+    own = own_relations(statements, Enum.any?(statements, &is_struct(&1.statement, IR.Include)))
+    lone_heads(statements, {inline, demanded, own}, env)
+    bound_heads!(statements, {inline, demanded, own}, env.file)
     {spans, docs} = tables(statements, [], {%{}, %{}})
     program = %IR.Program{statements: Enum.map(statements, & &1.statement)}
     file = Path.relative_to_cwd(env.file)
@@ -2017,6 +2018,33 @@ defmodule Herbrand.Rules do
     end)
   end
 
+  # What the module can say of a head's relation: the relations it
+  # declares itself, in a component or out of one, and whether a
+  # relation it does not declare may be declared by a module it
+  # includes.
+  defp own_relations(entries, includes?) do
+    %{declared: Map.from_keys(declared_relations(entries), true), includes?: includes?}
+  end
+
+  defp declared_relations(entries) do
+    Enum.flat_map(entries, fn
+      %{statement: %IR.Relation{name: name}} -> [String.downcase(name)]
+      %{statement: %IR.Component{}, members: members} -> declared_relations(members)
+      _other -> []
+    end)
+  end
+
+  # Whether the module's own declarations say what a head of `relation`
+  # leaves to its body: the relation is declared here, or is declared
+  # nowhere this module can see. A relation of a module it includes, and
+  # an instance's member (`walk.reaches`), may be inline or demanded
+  # where it is declared: that is the checker's to read, in the whole
+  # program (`H030`).
+  defp judged?(relation, %{declared: declared, includes?: includes?}) do
+    is_map_key(declared, String.downcase(relation)) or
+      (not includes? and not String.contains?(relation, "."))
+  end
+
   # Every relation the module declares with a demand, in a component
   # or out of one, with its columns and those that are its key.
   defp demanded(entries) do
@@ -2068,8 +2096,9 @@ defmodule Herbrand.Rules do
   # an inline relation, whose reader may give it one, or the variable
   # is a key of a demanded relation, which the relation's guard binds.
   # Only the module's own declarations say which relations those are,
-  # so this waits for all of them.
-  defp bound_heads!(entries, {inline, demanded} = declared, file) do
+  # so this waits for all of them, and says nothing of a head whose
+  # relation another module declares (`judged?/2`).
+  defp bound_heads!(entries, {inline, demanded, own} = declared, file) do
     Enum.each(entries, fn
       %{statement: %IR.Component{}, members: members} ->
         bound_heads!(members, declared, file)
@@ -2079,6 +2108,7 @@ defmodule Herbrand.Rules do
 
         for %IR.Atom{relation: relation, args: args} = head <- heads,
             relation not in inline,
+            judged?(relation, own),
             name <- args |> IR.values() |> Enum.flat_map(&vars/1) |> Enum.uniq(),
             not is_map_key(bound, name),
             name not in asked(head, demanded) do
@@ -2119,7 +2149,7 @@ defmodule Herbrand.Rules do
   # leaves the column to the reader. Only the module's own declarations
   # say which relations are demanded or inline, so this waits for all
   # of them.
-  defp lone_heads(entries, {inline, demanded} = declared, env) do
+  defp lone_heads(entries, {inline, demanded, own} = declared, env) do
     Enum.each(entries, fn
       %{statement: %IR.Component{}, members: members} ->
         lone_heads(members, declared, env)
@@ -2131,6 +2161,7 @@ defmodule Herbrand.Rules do
         named =
           for %IR.Atom{relation: relation, args: args} <- heads,
               relation not in inline,
+              judged?(relation, own),
               value <- IR.values(args),
               name <- vars(value),
               do: name

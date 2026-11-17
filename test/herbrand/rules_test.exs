@@ -1131,6 +1131,73 @@ defmodule Herbrand.RulesTest do
       assert compile_error("rule a(x, y), do: b(x) and not c(y)") =~ "`y` is bound by no literal"
     end
 
+    test "a head variable of a relation another module declares is the checker's to read" do
+      tag = System.unique_integer([:positive])
+      declares = "Herbrand.RulesTest.Declares#{tag}"
+
+      Code.compile_string("""
+      defmodule #{declares} do
+        use Herbrand.Rules
+
+        relation seen(node: symbol), mode: :mutable
+        input seen
+        relation asking(node: symbol), mode: :mutable
+        input asking
+
+        relation known(node: symbol, size: number), inline: true
+        relation sized(node: symbol, size: number), demand: asking(node)
+        relation plain(node: symbol, size: number)
+
+        component Walk do
+          relation wanted(node: symbol), mode: :mutable
+          input wanted
+          relation reached(node: symbol, size: number), demand: wanted(node)
+        end
+
+        instance walk = Walk
+      end
+      """)
+
+      compile = fn rules ->
+        [{module, _binary}] =
+          Code.compile_string(
+            """
+            defmodule Herbrand.RulesTest.Derives#{System.unique_integer([:positive])} do
+              use Herbrand.Rules
+              include #{declares}
+              relation out(node: symbol, size: number)
+              output out
+              rule out(n, s), do: seen(n) and known(n, s)
+              rule out(n, s), do: sized(n, s)
+              rule out(n, s), do: walk.reached(n, s)
+              #{rules}
+            end
+            """,
+            "derives.ex"
+          )
+
+        for diagnostic <- Herbrand.Check.check(Herbrand.Link.trace!(module)),
+            Herbrand.Diagnostic.error?(diagnostic),
+            do: diagnostic.code
+      end
+
+      # An inline relation's rule leaves a column to its reader, and a
+      # demanded relation's leaves its key to the guard, in an instance too.
+      assert compile.("""
+             rule known(n, s), do: s = 1
+             rule sized(n, 2), do: seen(n)
+             rule walk.reached(n, 3), do: seen(n)
+             """) == []
+
+      # A plain relation's rule that binds no value for its head compiles,
+      # and is the checker's fault to find in the whole program.
+      assert compile.("""
+             rule known(n, s), do: s = 1
+             rule plain(n, s), do: seen(n)
+             rule out(n, s), do: plain(n, s)
+             """) == ["H030"]
+    end
+
     test "a head variable an equality binds is bound" do
       assert %IR.Rule{} =
                body("""
