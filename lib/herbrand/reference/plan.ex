@@ -43,6 +43,7 @@ defmodule Herbrand.Reference.Plan do
   alias Herbrand.Program
   alias Herbrand.Reference.Error
   alias Herbrand.Reference.Value
+  alias Herbrand.Typing
   alias Herbrand.Values.Resolve
   alias Herbrand.Values.Schema
 
@@ -185,6 +186,7 @@ defmodule Herbrand.Reference.Plan do
       program |> demanded() |> instantiate() |> Resolve.program() |> inlined() |> decided()
 
     schema = Schema.new(instantiated)
+    typing = Typing.context(instantiated)
     types = types(statements, schema)
     relations = relations(statements, types)
     rules = for %IR.Rule{} = rule <- statements, normal <- normal(rule, relations), do: normal
@@ -203,7 +205,7 @@ defmodule Herbrand.Reference.Plan do
       for members <- strata(Map.keys(needed), rules) do
         inside = Map.from_keys(members, true)
         own = Enum.filter(rules, &is_map_key(inside, &1.relation))
-        planned = Enum.map(own, &rule(&1, relations, {types, schema}, inside))
+        planned = Enum.map(own, &rule(&1, relations, {{types, schema}, typing}, inside))
 
         %{
           relations: members,
@@ -218,7 +220,12 @@ defmodule Herbrand.Reference.Plan do
       strata: strata,
       outputs: outputs,
       inputs: for(%IR.Input{relation: name} <- statements, do: key(name)),
-      facts: facts(statements, relations, needed, %{declared: {types, schema}}),
+      facts:
+        facts(statements, relations, needed, %{
+          declared: {types, schema},
+          env: %{},
+          typing: typing
+        }),
       indexes: indexes(strata),
       schema: schema,
       types: types,
@@ -660,11 +667,11 @@ defmodule Herbrand.Reference.Plan do
   defp rule(
          %{relation: head, args: args, body: body, tier: tier},
          relations,
-         {declared, schema},
+         {{declared, schema}, typing},
          inside
        ) do
     ctx = %{
-      types: infer(head, args, body, relations, {declared, schema}),
+      types: infer(head, args, body, {declared, schema}, typing),
       declared: declared,
       schema: schema,
       head: head,
@@ -734,14 +741,37 @@ defmodule Herbrand.Reference.Plan do
     end)
   end
 
-  # Each variable's type: an atom's column gives its variable one, and
-  # an equality carries a type from one side to the other. A variable
-  # nothing types is an integer literal's, read at the default width.
-  defp infer(head, args, body, relations, declared) do
-    # The declarations ride with the variables' types, under a key no
-    # variable has, for the terms that are typed by them.
-    types = atom_types(body, relations, %{declared: declared})
-    settle(types, head_pairs(head, args, relations) ++ pairs(body))
+  # Each variable's type, as the rule's places declare it
+  # (`Herbrand.Typing`) and resolved. A variable nothing types is an
+  # integer literal's, read at the default width.
+  defp infer(head, args, body, {declared, schema}, typing) do
+    # The body's columns say a variable's type ahead of the head's.
+    literals = Enum.flat_map(body, &literal/1) ++ [%IR.Atom{relation: head, args: args}]
+    env = Typing.variables(literals, typing)
+
+    # The declarations ride with the variables' types, under keys no
+    # variable has, for the values that are typed by them.
+    for {name, type} <- env,
+        into: %{declared: {declared, schema}, env: env, typing: typing},
+        do: {name, named(type, declared)}
+  end
+
+  # A literal of a rewritten rule as the literal that types the same
+  # variables: every comparison holds its two sides to one type.
+  defp literal({:atom, :positive, relation, args, _path}),
+    do: [%IR.Atom{relation: relation, args: args}]
+
+  defp literal({:atom, :negative, relation, args, _path}),
+    do: [%IR.Not{literal: %IR.Atom{relation: relation, args: args}}]
+
+  defp literal({:compare, op, left, right, _path}) when is_atom(op),
+    do: [%IR.Compare{op: :eq, left: left, right: right}]
+
+  defp literal({:compare, _string_test, _left, _right, _path}), do: []
+
+  defp literal({:aggregate, var, op, target, inner, _path}) do
+    aggregate = %IR.Aggregate{op: op, target: target, body: Enum.flat_map(inner, &literal/1)}
+    [%IR.Compare{op: :eq, left: %IR.Var{name: var}, right: aggregate}]
   end
 
   # The types of a constructor's fields, resolved, or `nil` for a name
@@ -773,127 +803,27 @@ defmodule Herbrand.Reference.Plan do
 
   defp element(_type, _types), do: nil
 
-  defp atom_types(body, relations, types) do
-    Enum.reduce(body, types, fn
-      {:atom, _sign, relation, args, _path}, types ->
-        args
-        |> Enum.zip(relations[relation].types)
-        |> Enum.reduce(types, fn
-          {%IR.Var{name: name}, type}, types -> Map.put_new(types, name, type)
-          _other, types -> types
-        end)
-
-      {:aggregate, _var, _op, _target, inner, _path}, types ->
-        atom_types(inner, relations, types)
-
-      _compare, types ->
-        types
-    end)
-  end
-
-  defp head_pairs(head, args, relations) do
-    for {arg, type} <- Enum.zip(args, relations[head].types), do: {arg, {:type, type}}
-  end
-
-  # The pairs of values that are of one type.
-  defp pairs(body) do
-    Enum.flat_map(body, fn
-      {:compare, op, left, right, _path} when is_atom(op) ->
-        [{left, right}]
-
-      {:aggregate, var, op, target, inner, _path} ->
-        own = if op == :count, do: [], else: [{%IR.Var{name: var}, target}]
-        own ++ pairs(inner)
-
-      _other ->
-        []
-    end)
-  end
-
-  defp settle(types, pairs) do
-    next =
-      Enum.reduce(pairs, types, fn {left, right}, types ->
-        types = give(left, type_of(right, types), types)
-        give(right, type_of(left, types), types)
-      end)
-
-    if next == types, do: types, else: settle(next, pairs)
-  end
-
-  defp give(_value, nil, types), do: types
-  defp give({:type, _type}, _known, types), do: types
-  defp give(%IR.Var{name: name}, type, types), do: Map.put_new(types, name, type)
-
-  defp give(%IR.Tuple{elements: elements}, {:tuple, fields}, types)
-       when length(elements) == length(fields) do
-    elements |> Enum.zip(fields) |> Enum.reduce(types, fn {e, t}, types -> give(e, t, types) end)
-  end
-
-  defp give(%IR.BinOp{left: left, right: right}, type, types),
-    do: give(right, type, give(left, type, types))
-
-  defp give(%IR.Call{name: name, args: args}, type, types) when name in ["min", "max", "range"],
-    do: Enum.reduce(args, types, &give(&1, type, &2))
-
-  defp give(%IR.Construct{args: args} = term, _type, types) do
-    case fields(term, types) do
-      fields when is_list(fields) and length(fields) == length(args) ->
-        args |> Enum.zip(fields) |> Enum.reduce(types, fn {a, t}, types -> give(a, t, types) end)
-
-      _unknown ->
-        types
+  # A value's type, resolved: what the rule's declarations say of it
+  # (`Herbrand.Typing.type_of/3`), a record written in place as its
+  # components', and a component of a record as its field's.
+  defp type_of({:proj, inner, index}, types) do
+    case type_of(inner, types) do
+      {:tuple, fields} -> Enum.at(fields, index)
+      _other -> nil
     end
   end
-
-  defp give(%IR.Cons{head: head, tail: tail}, {:list, _name} = type, types) do
-    types = give(tail, type, types)
-    give(head, element(type, types), types)
-  end
-
-  defp give(_other, _type, types), do: types
-
-  defp type_of({:type, type}, _types), do: type
-  defp type_of(%IR.Var{name: name}, types), do: types[name]
-  defp type_of(%IR.Str{}, _types), do: :symbol
-  defp type_of(%IR.Bool{}, _types), do: :bool
-  defp type_of(%IR.Int{}, _types), do: nil
-
-  defp type_of(%IR.BinOp{left: left, right: right}, types),
-    do: type_of(left, types) || type_of(right, types)
-
-  defp type_of(%IR.Call{name: name}, _types) when name in ["strlen", "to_number", "ord", "ftoi"],
-    do: :int32
-
-  defp type_of(%IR.Call{name: "to_float"}, _types), do: :f64
-
-  # `min`, `max` and `range` are of their arguments' one type.
-  defp type_of(%IR.Call{name: name, args: args}, types) when name in ["min", "max", "range"],
-    do: Enum.find_value(args, &type_of(&1, types))
-
-  defp type_of(%IR.Call{name: "hash"}, _types), do: :uint64
-
-  defp type_of(%IR.Construct{} = term, %{declared: {_declared, schema}}) do
-    case Schema.constructor(schema, term) do
-      {:ok, %{type: type}} -> {:union, type}
-      :error -> nil
-    end
-  end
-
-  defp type_of(%IR.Call{}, _types), do: :symbol
-
-  defp type_of(%IR.Cast{type: type}, %{declared: {declared, _schema}}),
-    do: cast_type(type, declared)
 
   defp type_of(%IR.Tuple{elements: elements}, types) do
     fields = Enum.map(elements, &type_of(&1, types))
     if Enum.all?(fields), do: {:tuple, fields}
   end
 
-  defp type_of(_other, _types), do: nil
-
-  defp cast_type({:named, name}, declared), do: Map.get(declared, String.downcase(name))
-  defp cast_type(type, _declared) when is_atom(type), do: type
-  defp cast_type(_tuple, _declared), do: nil
+  defp type_of(value, %{declared: {declared, _schema}, env: env, typing: typing}) do
+    case Typing.type_of(value, env, typing) do
+      nil -> nil
+      type -> named(type, declared)
+    end
+  end
 
   # The body's steps in an order that binds before it reads. `first` is
   # the index of the atom that reads the last round's rows, if any.

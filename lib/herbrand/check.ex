@@ -523,7 +523,7 @@ defmodule Herbrand.Check do
   # union's.
   defp resolved(flat, ctx) do
     resolve =
-      Resolve.context(
+      Herbrand.Typing.context(
         Schema.new(for({decl, _origin} <- flat.types, do: decl)),
         for(relation <- flat.relations, do: {relation.name, relation.fields})
       )

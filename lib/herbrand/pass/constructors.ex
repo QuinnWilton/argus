@@ -272,6 +272,7 @@ defmodule Herbrand.Pass.Constructors do
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Pass.Instantiate
+  alias Herbrand.Typing
   alias Herbrand.Values
   alias Herbrand.Values.Boundary
   alias Herbrand.Values.Resolve
@@ -443,6 +444,11 @@ defmodule Herbrand.Pass.Constructors do
     ctx = %{
       schema: schema,
       relations: relations,
+      typing:
+        Typing.context(
+          schema,
+          for({_key, %IR.Relation{name: name, fields: fields}} <- relations, do: {name, fields})
+        ),
       level: level,
       recursive: recursive,
       limits: for(%IR.Limit{relation: name} <- flat.statements, into: %{}, do: {key(name), true}),
@@ -1820,62 +1826,29 @@ defmodule Herbrand.Pass.Constructors do
   # Types of variables
   # ---------------------------------------------------------------------------
 
-  # The type of each variable a positive atom binds, as its column is
-  # declared. A term's variables are typed as the term is taken apart.
+  # The type of each variable, as its places declare it
+  # (`Herbrand.Typing`).
   defp types(body, state) do
-    types =
-      for %IR.Atom{relation: relation, args: args} when is_binary(relation) <- body,
-          %IR.Relation{fields: fields} <- [state.ctx.relations[key(relation)]],
-          {%IR.Var{name: name}, field} <- Enum.zip(args, fields),
-          reduce: state.types do
-        types -> Map.put_new(types, name, plain(field.type))
-      end
-
-    %{state | types: types}
+    literals = written(state.rule.heads ++ body)
+    %{state | types: Typing.variables(literals, state.ctx.typing, state.types)}
   end
 
-  # A variable's type from an equality with a variable or a cast whose
-  # type is known, and a tuple's variables' from the record it is held
-  # equal to.
-  defp carry(body, state) do
-    schema = state.ctx.schema
+  # What the variables typed since say of the others, through the
+  # body's equalities.
+  defp carry(body, state),
+    do: %{state | types: Typing.variables(written(body), state.ctx.typing, state.types)}
 
-    types =
-      Enum.reduce(body, state.types, fn
-        %IR.Compare{op: :eq, left: left, right: right}, types ->
-          types
-          |> carry(left, type_of(right, types), schema)
-          |> carry(right, type_of(left, types), schema)
-
-        _other, types ->
-          types
-      end)
-
-    if types == state.types, do: state, else: carry(body, %{state | types: types})
+  # The literals that name a relation of the program: an atom the pass
+  # has made for a constructor names what it holds, and types nothing.
+  defp written(literals) do
+    Enum.filter(literals, fn
+      %IR.Atom{relation: relation} -> is_binary(relation)
+      %IR.Not{literal: %IR.Atom{relation: relation}} -> is_binary(relation)
+      _other -> true
+    end)
   end
 
-  defp carry(types, _side, nil, _schema), do: types
-  defp carry(types, %IR.Var{name: name}, type, _schema), do: Map.put_new(types, name, type)
-
-  defp carry(types, %IR.Tuple{elements: elements}, type, schema) do
-    case Schema.kind(schema, type) do
-      {:tuple, fields} when length(fields) == length(elements) ->
-        elements
-        |> Enum.zip(fields)
-        |> Enum.reduce(types, fn {element, {_field, type}}, types ->
-          carry(types, element, type, schema)
-        end)
-
-      _other ->
-        types
-    end
-  end
-
-  defp carry(types, _side, _type, _schema), do: types
-
-  defp type_of(%IR.Var{name: name}, types), do: Map.get(types, name)
-  defp type_of(%IR.Cast{type: type}, _types), do: type
-  defp type_of(_other, _types), do: nil
+  defp type_of(value, state), do: Typing.type_of(value, state.types, state.ctx.typing)
 
   # ---------------------------------------------------------------------------
   # Terms taken apart
@@ -1950,7 +1923,7 @@ defmodule Herbrand.Pass.Constructors do
   defp subject(value, state) do
     {name, state} = fresh(state, "value")
     var = %IR.Var{name: name}
-    state = if type = type_of(value, state.types), do: put_type(state, name, type), else: state
+    state = if type = type_of(value, state), do: put_type(state, name, type), else: state
     {%{var: var, before: [%IR.Compare{op: :eq, left: var, right: value}]}, state}
   end
 
@@ -2109,7 +2082,7 @@ defmodule Herbrand.Pass.Constructors do
   # A comparison with a term on a side, both sides as ids.
   defp compared(compare, left, right, state) do
     type =
-      type_of(left, state.types) || type_of(right, state.types) || own_type(left, state) ||
+      type_of(left, state) || type_of(right, state) || own_type(left, state) ||
         own_type(right, state)
 
     if type == nil do
@@ -2272,7 +2245,14 @@ defmodule Herbrand.Pass.Constructors do
 
     declared = %IR.Relation{name: name, fields: columns}
     made = %IR.Rule{heads: [%IR.Atom{relation: name, args: row}], body: [atom]}
-    ctx = %{state.ctx | relations: Map.put(state.ctx.relations, key(name), declared)}
+    typing = state.ctx.typing
+
+    ctx = %{
+      state.ctx
+      | relations: Map.put(state.ctx.relations, key(name), declared),
+        typing: %{typing | relations: Map.put(typing.relations, key(name), declared.fields)}
+    }
+
     at = Map.get(ctx.level, key(relation), 0)
     {rules, helpers} = conjunction(made, at, state.helpers + 1, ctx)
 

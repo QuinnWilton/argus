@@ -105,6 +105,7 @@ defmodule Herbrand.Pass.Range do
 
   alias Herbrand.IR
   alias Herbrand.Pass
+  alias Herbrand.Typing
   alias Herbrand.Values.Resolve
   alias Herbrand.Values.Schema
 
@@ -290,7 +291,7 @@ defmodule Herbrand.Pass.Range do
   end
 
   defp site(%{var: var, low: low, high: high, n: n, rest: rest} = site, types, state, ctx) do
-    type = primitive(type_of(low, types) || type_of(high, types) || types[var], ctx)
+    type = primitive(type_of(low, types, ctx) || type_of(high, types, ctx) || types[var], ctx)
     of_var = types[var] || type
     name = "#{prefix()}#{n}"
     held = binders(rest)
@@ -416,7 +417,7 @@ defmodule Herbrand.Pass.Range do
   end
 
   defp as(value, types, type, ctx) do
-    case type_of(value, types) do
+    case type_of(value, types, ctx) do
       nil ->
         value
 
@@ -740,108 +741,19 @@ defmodule Herbrand.Pass.Range do
   # Types of variables
   # ---------------------------------------------------------------------------
 
-  # The type of each variable a column, a term or a head gives one, as
-  # declared: what a relation the pass makes holds it as.
-  defp types(heads, body, ctx) do
-    from_atoms =
-      for %IR.Atom{relation: relation, args: args} <- body,
-          %IR.Relation{fields: fields} <- [ctx.relations[String.downcase(relation)]],
-          {arg, field} <- Enum.zip(args, fields),
-          {name, type} <- typed(arg, plain(field.type), ctx),
-          reduce: %{} do
-        types -> Map.put_new(types, name, type)
-      end
+  # The type of each variable, as declared (`Herbrand.Typing`): what a
+  # relation the pass makes holds it as.
+  defp types(heads, body, ctx), do: Typing.variables(heads ++ body, typing(ctx))
 
-    from_heads =
-      for %IR.Atom{relation: relation, args: args} <- heads,
-          %IR.Relation{fields: fields} <- [ctx.relations[String.downcase(relation)]],
-          {%IR.Var{name: name}, field} <- Enum.zip(args, fields),
-          reduce: from_atoms do
-        types -> Map.put_new(types, name, plain(field.type))
-      end
-
-    carry(body, from_heads)
+  defp typing(ctx) do
+    %{
+      schema: ctx.schema,
+      relations:
+        Map.new(ctx.relations, fn {key, %IR.Relation{fields: fields}} -> {key, fields} end)
+    }
   end
 
-  defp plain({kind, type}) when kind in [:min, :max, :witness], do: type
-  defp plain(type), do: type
-
-  defp typed(%IR.Var{name: name}, type, _ctx), do: [{name, type}]
-
-  defp typed(%IR.Construct{args: args} = term, _type, ctx) do
-    case Schema.constructor(ctx.schema, term) do
-      {:ok, %{fields: fields}} when length(fields) == length(args) ->
-        args
-        |> Enum.zip(fields)
-        |> Enum.flat_map(fn {arg, {_field, type}} -> typed(arg, type, ctx) end)
-
-      _unknown ->
-        []
-    end
-  end
-
-  defp typed(%IR.Cons{head: head, tail: tail}, type, ctx) do
-    case Schema.kind(ctx.schema, type) do
-      {:list, _name, element} -> typed(head, element, ctx) ++ typed(tail, type, ctx)
-      _other -> []
-    end
-  end
-
-  defp typed(%IR.Tuple{elements: elements}, type, ctx) do
-    case Schema.kind(ctx.schema, type) do
-      {:tuple, fields} when length(fields) == length(elements) ->
-        elements
-        |> Enum.zip(fields)
-        |> Enum.flat_map(fn {element, {_field, type}} -> typed(element, type, ctx) end)
-
-      _other ->
-        []
-    end
-  end
-
-  defp typed(_other, _type, _ctx), do: []
-
-  # A variable an equality gives a value has the value's type.
-  defp carry(body, types) do
-    next =
-      Enum.reduce(body, types, fn
-        %IR.Compare{op: :eq, left: left, right: right}, types ->
-          types |> give(left, type_of(right, types)) |> give(right, type_of(left, types))
-
-        _other, types ->
-          types
-      end)
-
-    if next == types, do: types, else: carry(body, next)
-  end
-
-  defp give(types, _value, nil), do: types
-  defp give(types, %IR.Var{name: name}, type), do: Map.put_new(types, name, type)
-  defp give(types, _other, _type), do: types
-
-  # The type of a value, where the rule says it: `nil` for a constant,
-  # which takes the type of what it meets.
-  defp type_of(%IR.Var{name: name}, types), do: types[name]
-  defp type_of(%IR.Cast{type: type}, _types), do: type
-
-  defp type_of(%IR.BinOp{left: left, right: right}, types),
-    do: type_of(left, types) || type_of(right, types)
-
-  defp type_of(%IR.Call{name: name}, _types) when name in ~w[strlen to_number ord ftoi],
-    do: :int32
-
-  defp type_of(%IR.Call{name: "hash"}, _types), do: :uint64
-  defp type_of(%IR.Call{name: "to_float"}, _types), do: :f64
-
-  defp type_of(%IR.Call{name: name, args: args}, types) when name in ~w[min max range],
-    do: Enum.find_value(args, &type_of(&1, types))
-
-  defp type_of(%IR.Call{}, _types), do: :symbol
-  defp type_of(%IR.Str{}, _types), do: :symbol
-  defp type_of(%IR.Bool{}, _types), do: :bool
-  defp type_of(%IR.Aggregate{op: :count}, _types), do: nil
-  defp type_of(%IR.Aggregate{target: target}, types), do: type_of(target, types)
-  defp type_of(_other, _types), do: nil
+  defp type_of(value, types, ctx), do: Typing.type_of(value, types, typing(ctx))
 
   # The integer type a range is of: its ends' or its variable's, with a
   # subtype read as its parent, and `int32` where only constants say.
