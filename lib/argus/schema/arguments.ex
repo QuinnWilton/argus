@@ -182,7 +182,11 @@ defmodule Argus.Schema.Arguments do
           {:term, :symbol, "a tuple's or a proper list's name"},
           {:size, :number, "the number of elements"}
         ],
-        doc: "The number of elements of a tuple or a proper list an argument holds."
+        doc: """
+        The number of elements of a tuple or a proper list an argument holds. A list whose last \
+        element is unknown has no row: it may be a list consed onto a tail nobody read \
+        (`[x | rest]`), of any length.
+        """
       },
       %{
         name: :term_tail,

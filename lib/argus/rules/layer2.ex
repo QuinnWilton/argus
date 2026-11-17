@@ -2033,7 +2033,10 @@ defmodule Argus.Rules.Layer2 do
   relation term_fun(term: symbol, mod: module_name, name: symbol, arity: number), mode: :mutable
   input term_fun
 
-  @doc "The number of elements of a tuple or a proper list an argument holds."
+  @doc """
+  The number of elements of a tuple or a proper list an argument holds. A list whose last element is unknown has no row: it may be a list consed onto a tail nobody read (`[x | rest]`), of any length.
+
+  """
   relation term_size(term: symbol, size: number), mode: :mutable
   input term_size
 

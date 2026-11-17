@@ -238,7 +238,7 @@ defmodule Argus.Kernels.ArgumentsTest do
       end
     end
 
-    test "a tuple or a list a row names has its size, and an improper list its tail" do
+    test "a tuple or a list of known length has its size, and an improper list its tail" do
       for module <- @modules do
         rows = module |> disassembled() |> rows()
 
@@ -251,9 +251,20 @@ defmodule Argus.Kernels.ArgumentsTest do
         tailed = MapSet.new(Map.get(rows, :term_tail, []), &elem(&1, 0))
         valued = MapSet.new(Map.get(rows, :integer_text, []), &elem(&1, 0))
 
+        # A list whose last element is unknown may be a list consed onto
+        # a tail nobody read, and has no size.
+        elements = Map.get(rows, :term_element, [])
+
+        open =
+          for {name, _index, "unknown", _} = row <- elements,
+              row == Enum.max_by(for({^name, _, _, _} = r <- elements, do: r), &elem(&1, 1)),
+              into: MapSet.new(),
+              do: name
+
         for {kind, name} <- named do
           case kind do
-            kind when kind in ["tuple", "list"] -> assert name in sized, inspect({module, name})
+            "tuple" -> assert name in sized, inspect({module, name})
+            "list" -> assert name in sized != name in open, inspect({module, name})
             "improper" -> assert name in tailed, inspect({module, name})
             "int" -> assert name in valued, inspect({module, name})
             _other -> :ok

@@ -301,8 +301,15 @@ defmodule Argus.Kernels.Arguments do
     end
   end
 
+  # `Resolve` reads a list consed onto a tail it cannot read
+  # (`[x | rest]`) as the list with one more, unknown, element. So a
+  # list whose last element is unknown may be any length from one less
+  # up, and has no size here; its elements before the last are its own.
   defp list(list, name, rows) do
-    rows |> add(:term_size, {name, length(list)}) |> elements(name, list)
+    rows =
+      if List.last(list) == :dynamic, do: rows, else: add(rows, :term_size, {name, length(list)})
+
+    elements(rows, name, list)
   end
 
   defp tuple(tuple, name, rows) do
