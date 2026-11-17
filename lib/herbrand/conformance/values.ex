@@ -1009,7 +1009,7 @@ defmodule Herbrand.Conformance.Values do
     @moduledoc false
     use Herbrand.Rules
 
-    type name :: subtype(symbol), made_by: [spelled, stated]
+    type name :: subtype(symbol), made_by: [spelled, default]
     type target :: named(name: name) | unknown()
 
     relation known(name: name), mode: :mutable
@@ -1017,9 +1017,13 @@ defmodule Herbrand.Conformance.Values do
     relation raw(text: symbol), mode: :mutable
     input raw
 
-    # A maker states a name as a constant.
+    # A fact states a name, and its relation is no maker.
     relation stated(name: name)
     fact stated("written")
+
+    # A maker's rule writes a name as a constant.
+    relation default(name: name)
+    rule default("fallback"), do: raw("dynamic")
 
     # The one relation that reads a string as a name: `"dynamic"` is none.
     relation spelled(text: symbol, target: target), inline: true
@@ -1038,6 +1042,7 @@ defmodule Herbrand.Conformance.Values do
     rule target({:named, n}), do: known(n)
     rule target(t), do: raw(text) and spelled(text, t)
     rule target({:named, n}), do: stated(n)
+    rule target({:named, n}), do: default(n)
 
     # A column of the type joins a column of its parent.
     relation both(name: name)
@@ -1703,7 +1708,7 @@ defmodule Herbrand.Conformance.Values do
          }}
       ),
       %Case{
-        name: "a sealed subtype's values are a column's or its makers', a constant among them",
+        name: "a sealed subtype's values are an input's, a fact's or its makers'",
         rules: ~w[value.sealed],
         features: [:nominal_type],
         program: Sealed,
@@ -1719,6 +1724,7 @@ defmodule Herbrand.Conformance.Values do
                [{:named, "a"}],
                [{:named, "b"}],
                [{:named, "c"}],
+               [{:named, "fallback"}],
                [{:named, "written"}]
              ],
              "both" => [["b"]]
@@ -1734,7 +1740,7 @@ defmodule Herbrand.Conformance.Values do
       },
       %Case{
         name:
-          "a constant written into a sealed subtype outside the relations that make it is refused",
+          "a constant a rule writes into a sealed subtype outside the relations that make it is refused",
         rules: ~w[value.sealed],
         features: [:nominal_type],
         program: Unstated,

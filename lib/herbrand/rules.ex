@@ -392,12 +392,14 @@ defmodule Herbrand.Rules do
       the check (`H150`) and not a rule that never fires. Rows are as
       they were: the type is a `symbol` to an engine. `type name ::
       subtype(symbol), made_by: [spelled]` declares a sealed subtype: a
-      value of it comes from a column of the type or from a rule or a
-      fact of a relation named, which alone may write `as(value, name)`
-      or a constant where the type is held; anywhere else the cast, the
-      constant, and a computed value written where the type is held,
-      is an error of the check (`H180`). `made_by: []` leaves its
-      values to the inputs. `type shape :: circle(r: number) |
+      value of it is given by an input, stated by a fact (of any
+      relation: a fact is the author's own row and needs no licence),
+      or made by a rule of a relation named, which alone may write
+      `as(value, name)` or a constant where its head holds the type;
+      in any other rule the cast, the constant, and a computed value
+      written where the type is held, is an error of the check
+      (`H180`). `made_by: []` leaves its values to the inputs and the
+      facts. `type shape :: circle(r: number) |
       square(side: number)` declares a union and `type names ::
       list(symbol)` a list (see "Union values and lists" above).
     * `input name`, `output name`, `output name, file: "rows.csv"`,

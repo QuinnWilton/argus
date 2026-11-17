@@ -4,7 +4,7 @@ defmodule Herbrand.Pass.Sealed do
   # Leaves a sealed subtype as the subtype it is to an engine.
   #
   # `type name :: subtype(symbol), made_by: [spelled]` says which rules
-  # may read a value as the type, which is the checker's to hold
+  # may make a value of the type, which is the checker's to hold
   # (`Herbrand.Check.Types`, `H180`) and nothing an engine reads: a cast
   # converts nothing, and a row holds the string. FlowLog's text has no
   # word for a type's makers, so a program lowered for it declares the

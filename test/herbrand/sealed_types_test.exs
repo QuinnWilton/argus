@@ -1,9 +1,10 @@
 defmodule Herbrand.SealedTypesTest do
   @moduledoc """
   Sealed subtypes (`type name :: subtype(symbol), made_by: [spelled]`): a
-  value of one is a column's, or made by a rule or a fact of a relation
-  the type names. The checker refuses every other way a rule could make
-  one (`H180`: a cast or a constant elsewhere, a computed value; `H028`:
+  value of one is an input's, stated by a fact, or made by a rule of a
+  relation the type names. The checker refuses every other way a rule
+  could make one (`H180`: a cast or a constant elsewhere, a computed
+  value; `H028`:
   a value of the parent type), through a term, a record, an equality and
   an inline relation alike, and the type is a plain subtype to
   everything after the checker.
@@ -144,7 +145,7 @@ defmodule Herbrand.SealedTypesTest do
   end
 
   describe "a constant written where a sealed type is held" do
-    test "is refused outside the relations that make it, in a head, a term, a record and a fact" do
+    test "is refused in a rule outside the relations that make it, in a head, a term and a record" do
       for source <- [
             ~s|rule name("written"), do: known(_)|,
             ~s|rule target({:named, "written"}), do: known(_)|,
@@ -153,11 +154,23 @@ defmodule Herbrand.SealedTypesTest do
             ~s|rule target(t), do: raw(_) and (t = {:named, "written"})|,
             ~s|rule local("written"), do: known(_)|,
             ~s|rule serial(7), do: raw(_)|,
-            ~s|fact name("stated")|,
-            ~s|fact target({:named, "stated"})|,
-            ~s|fact serial(7)|
+            # A maker's fact gives no other relation's rule the word.
+            ~s|fact stated("more")\nrule name("more"), do: known(_)|
           ] do
         assert codes(source) == ["H180"], source
+      end
+    end
+
+    test "is stated by a fact of any relation: a fact derives nothing" do
+      for source <- [
+            ~s|fact name("stated")|,
+            ~s|fact target({:named, "stated"})|,
+            ~s|fact names(["one", "two"])|,
+            ~s|fact local("stated")|,
+            ~s|fact serial(7)|,
+            ~s|facts name: [{"one"}, {"two"}]|
+          ] do
+        assert codes(source) == [], source
       end
     end
 
@@ -179,14 +192,15 @@ defmodule Herbrand.SealedTypesTest do
       assert label == "`name` is no maker of `name`"
       assert note =~ "made by a rule of `spelled`, `read_name` or `stated`"
 
-      assert help =~
-               "state the constant in a rule or a fact of `spelled`, `read_name` or `stated`"
+      assert help =~ "state the constant in a fact and read it from that column"
+      assert help =~ "in a rule of `spelled`, `read_name` or `stated`"
 
       assert [%Diagnostic{code: "H180", notes: [note], help: help} | _] =
-               errors(program("fact serial(7)"))
+               errors(program("rule serial(7), do: raw(_)"))
 
-      assert note =~ "no relation makes one"
-      assert help =~ "name a relation that states it in the type's `made_by:`"
+      assert note =~ "no relation's rules make one"
+      assert help =~ "state the constant in a fact and read it from that column"
+      assert help =~ "name the relation whose rules write it in the type's `made_by:`"
     end
 
     test "written by an inline maker's rule is that rule's, whichever rule reads it" do
@@ -217,8 +231,9 @@ defmodule Herbrand.SealedTypesTest do
       assert message == "`as` makes a `name` of a value, and `name` is sealed"
 
       assert note ==
-               "a `name` is read from a column of the type, or made by a rule of `spelled`, " <>
-                 "`read_name` or `stated`, where alone a cast or a constant gives one"
+               "a `name` is read from a column of the type, which an input or a fact fills, " <>
+                 "or made by a rule of `spelled`, `read_name` or `stated`, where alone a cast " <>
+                 "or a constant gives one"
 
       assert help ==
                "read the value from a column of `name`, or through `spelled`, `read_name` or `stated`"
@@ -298,7 +313,7 @@ defmodule Herbrand.SealedTypesTest do
       assert [%Diagnostic{code: "H180", notes: [note], help: help}] =
                errors(program("rule serial(as(n, serial)), do: numbered(_, n)"))
 
-      assert note =~ "no relation makes one"
+      assert note =~ "no relation's rules make one"
       assert help == "read the value from a column of `serial`"
     end
   end

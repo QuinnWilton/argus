@@ -36,21 +36,24 @@ defmodule Herbrand.Check.Types do
   # ## Sealed subtypes
   #
   # `type name :: subtype(symbol), made_by: [spelled]` is a subtype
-  # whose values a rule cannot make from its parent's by saying so: a
-  # value of it is read from a column of the type, or made by a rule or
-  # a fact of a relation named, where `as(value, name)` or a constant
-  # stands. Anywhere else the cast is `H180` (`sealed_casts/2`, over the
+  # whose values a rule cannot make from its parent's by saying so. A
+  # value of it is given, stated or made: given in an input's rows,
+  # stated by a fact of any relation, or made by a rule of a relation
+  # named, where `as(value, name)` or a constant stands. A fact needs no
+  # licence: it is a row the author wrote out, with the standing a row
+  # of an input has, and it derives nothing. A rule derives, so in any
+  # rule but a maker's the cast is `H180` (`sealed_casts/2`, over the
   # rule as written: a cast an inline relation's rule wrote is that
-  # rule's), and so is a constant written where the type is held, in a
-  # head's column or a fact's (`sealed_constants/2`): a constant is as
-  # much the author's word as a cast, and a word outside the makers is
-  # what the seal refuses. A computed value has no nominal type and
-  # fills any other column of its representation; where a sealed type
-  # is held it is `H180` too, in a head's column or a field of a term
-  # built there. A cast to a type that holds a sealed type (a record
-  # with a component of it) is a cast to the sealed type of what stands
-  # in that place. With those and `H028`, the columns of the type hold
-  # what the inputs and the makers gave and nothing else.
+  # rule's), and so is a constant written where the type is held in a
+  # head's column (`sealed_constants/2`): there it is a value the
+  # program gives a row under a condition, which is what a maker is
+  # for. A computed value has no nominal type and fills any other
+  # column of its representation; where a sealed type is held it is
+  # `H180` too, in a head's column or a field of a term built there. A
+  # cast to a type that holds a sealed type (a record with a component
+  # of it) is a cast to the sealed type of what stands in that place.
+  # With those and `H028`, the columns of the type hold what the
+  # inputs, the facts and the makers' rules gave and nothing else.
   #
   # ## Closed types
   #
@@ -235,12 +238,10 @@ defmodule Herbrand.Check.Types do
           member!(arg, column.tid, env, %{}, [])
         end
 
-        # A fact writes constants, and a sealed type takes them from its
-        # makers alone.
-        case sealed_constants(%{relation: key, args: args, head: []}, env) do
-          [] -> :ok
-          [fault | _] -> fault(fault)
-        end
+        # A fact states its constants, of a sealed type too: a row the
+        # author wrote stands as a row an input was given does, and a
+        # seal holds what rules derive (`sealed_constants/2`).
+        :ok
       end)
     end
   end
@@ -350,9 +351,10 @@ defmodule Herbrand.Check.Types do
   end
 
   @doc """
-  The constants a rule or a fact writes where a sealed type is held, in
-  a column of its head or a field of a term or a record written there,
-  that its relation does not make: each an `H180`. `args` are the
+  The constants a rule writes where a sealed type is held, in a column
+  of its head or a field of a term or a record written there, that its
+  relation does not make: each an `H180`. A fact's constants are not
+  asked about: a fact states them. `args` are the
   head's as the rule is written, with the values its own equalities
   give its variables written in (`Herbrand.Check.Normal.substitute/1`),
   and no inline relation's: a constant an inline maker's rule wrote is
@@ -388,12 +390,12 @@ defmodule Herbrand.Check.Types do
             help:
               case makers do
                 [] ->
-                  "read the value from a column of `#{name(type)}`, or name a relation that " <>
-                    "states it in the type's `made_by:`"
+                  "state the constant in a fact and read it from that column, or name the " <>
+                    "relation whose rules write it in the type's `made_by:`"
 
                 _some ->
-                  "state the constant in a rule or a fact of #{makers(makers, env)}, and " <>
-                    "read it from there"
+                  "state the constant in a fact and read it from that column, or write it " <>
+                    "in a rule of #{makers(makers, env)}"
               end
           }
         end
@@ -630,12 +632,15 @@ defmodule Herbrand.Check.Types do
   end
 
   defp made_by(type, [], _env),
-    do: "a `#{name(type)}` is read from a column of the type: no relation makes one"
+    do:
+      "a `#{name(type)}` is read from a column of the type, which an input or a fact fills: " <>
+        "no relation's rules make one"
 
   defp made_by(type, makers, env),
     do:
-      "a `#{name(type)}` is read from a column of the type, or made by a rule of " <>
-        "#{makers(makers, env)}, where alone a cast or a constant gives one"
+      "a `#{name(type)}` is read from a column of the type, which an input or a fact fills, " <>
+        "or made by a rule of #{makers(makers, env)}, where alone a cast or a constant " <>
+        "gives one"
 
   defp makers(makers, env) do
     makers

@@ -72,11 +72,14 @@ each column's type.
   is read as the type through a cast, as for any subtype.
 - <a id="value.sealed"></a>A sealed subtype (`type name :: subtype(symbol), made_by: [spelled]`) is a
   subtype whose values a rule does not make by saying so. A value of it is
-  read from a column of the type, or made by a rule or a fact of a relation
-  the type names, where `as(value, name)` or a constant stands; in any other
-  rule that cast is refused (`H180`), and so are a constant written where
-  the type is held and a computed value (`a <> b`, a count) derived there,
-  in a head's column or in a field of a term or a record built there. A
+  given, stated or made: given in an input's rows, stated by a fact of any
+  relation, or made by a rule of a relation the type names, where
+  `as(value, name)` or a constant stands. A fact needs no licence, since it
+  is a row the program's author wrote out and derives nothing, as an
+  input's row is. In any rule but a maker's that cast is refused (`H180`),
+  and so are a constant written where the type is held and a computed
+  value (`a <> b`, a count) derived there, in a head's column or in a field
+  of a term or a record built there. A
   cast to a record type that holds the sealed type is a cast to the sealed
   type of what stands in that component. A column of the type still joins
   a column of its parent, and the variable is then of the type. Nothing

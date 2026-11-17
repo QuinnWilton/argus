@@ -34,8 +34,9 @@ defmodule Herbrand.Check do
       of them meeting in one variable; `H027` two of them compared;
       `H028` a head column given its parent type or another subtype;
       `H029` a cast between types of different representations; `H180` a
-      sealed subtype (`made_by: [...]`) given a value by a cast or a
-      constant outside the relations that make it, or a computed value.
+      sealed subtype (`made_by: [...]`) given a value by a rule's cast
+      or constant outside the relations that make it, or a computed
+      value. A fact states a constant of one freely.
     * **Safety** (`Herbrand.Check.Safety`) — `H030` a head variable and
       `H031` a negated or compared variable that nothing binds; `H032` a
       rule with no positive atom; `H033` a `_` where a value is needed;

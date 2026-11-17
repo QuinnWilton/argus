@@ -2495,12 +2495,14 @@ which a change appeared; older names and APIs may have changed since then.
   graph, as it does over a facts directory, where it used to read an empty
   relation; `clientlib/staged_values.dl` is `staged/values.dl`.
 
-- **A sealed subtype takes a constant from its makers alone
-  (breaking).** `rule name("*")` and `fact name("stated")` passed the
-  seal that refuses `as(text, name)`. A constant written where a sealed
-  type is held (a head's column, a field of a term or a record built
-  there, a fact) is `H180` unless the head's relation is one the type's
-  `made_by:` names. A table of constants of the type is listed there.
+- **A sealed subtype takes a rule's constant from its makers alone
+  (breaking).** `rule name("*")` passed the seal that refuses
+  `as(text, name)`. A constant a rule writes where a sealed type is held
+  (a head's column, a field of a term or a record built there) is `H180`
+  unless the head's relation is one the type's `made_by:` names. A fact
+  states a constant of the type freely, whatever its relation: it is a
+  row the author wrote out, as an input's row is, and derives nothing,
+  so a table of constants is no maker and gains no licence to cast.
   A cast to a record or a list type that holds a sealed type is a cast
   to it too, a cast and `made_by:` in a component are scoped to the
   instance, and a maker that is no relation is said in the fault.

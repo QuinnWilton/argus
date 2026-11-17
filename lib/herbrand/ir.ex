@@ -259,11 +259,11 @@ defmodule Herbrand.IR do
     text has no word for its members.
 
     `made_by` makes a subtype a sealed one: the relations whose rules
-    may read a value as the type with `as`, each by its name, or `nil`
-    for a type any rule may. A sealed type's values come from a column
-    of the type, from a constant, or from a rule of one of those
-    relations (`Herbrand.Check`, `H180`). It is the checker's alone
-    too.
+    may read a value as the type with `as` or write a constant of it in
+    a head, each by its name, or `nil` for a type any rule may. A
+    sealed type's values are an input's, a fact's, or made by a rule of
+    one of those relations (`Herbrand.Check`, `H180`). It is the
+    checker's alone too.
     """
     @enforce_keys [:name, :kind, :type]
     defstruct [:name, :kind, :type, limit: nil, members: nil, made_by: nil]
