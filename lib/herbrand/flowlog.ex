@@ -326,7 +326,9 @@ defmodule Herbrand.FlowLog do
   A typed row as the text FlowLog reads.
 
   A float is its shortest decimal, which reads back as the float it is
-  at either width, and a zero keeps its sign.
+  at either width, and a zero keeps its sign. Raises `ArgumentError`
+  for a term no file of an engine holds (a boolean, a value that was
+  not made an id).
   """
   @spec text(Reference.row()) :: [String.t()]
   def text(row) when is_list(row) do
@@ -346,6 +348,11 @@ defmodule Herbrand.FlowLog do
 
       value when is_float(value) or value in [:infinity, :neg_infinity] ->
         Value.float_to_text(value, :f64)
+
+      other ->
+        raise ArgumentError,
+              "#{inspect(other)} in the row #{inspect(row)} is no number and no text, " <>
+                "which are what a file of an engine holds"
     end)
   end
 
@@ -353,28 +360,51 @@ defmodule Herbrand.FlowLog do
   A row of text FlowLog wrote, as its columns' types make it: a string
   for `"symbol"`, a float (or `:nan`, `:infinity`, `:neg_infinity`) for
   `"f32"` and `"f64"`, and an integer for any other type
-  (`t:Herbrand.Program.Manifest.io/0`).
+  (`t:Herbrand.Program.Manifest.io/0`). Raises `ArgumentError` for a
+  row that is not of the columns: one of another width, or text that
+  is no number where a column holds one.
   """
   @spec typed([String.t()], [String.t()]) :: Reference.row()
   def typed(row, columns) when is_list(row) and is_list(columns) do
+    if length(row) != length(columns) do
+      raise ArgumentError,
+            "the row #{inspect(row)} is not of the columns #{Enum.join(columns, ", ")}"
+    end
+
     row
     |> Enum.zip(columns)
     |> Enum.map(fn
       {value, "symbol"} -> value
-      {value, "f32"} -> float(value, :f32)
-      {value, "f64"} -> float(value, :f64)
-      {value, _integer} -> String.to_integer(value)
+      {value, "f32"} -> float(value, :f32, row)
+      {value, "f64"} -> float(value, :f64, row)
+      {value, type} -> integer(value, type, row)
     end)
+  end
+
+  defp integer(text, type, row) do
+    case Integer.parse(text) do
+      {value, ""} -> value
+      _not_a_number -> unread!(text, type, row)
+    end
+  end
+
+  @spec unread!(String.t(), String.t() | atom(), [String.t()]) :: no_return()
+  defp unread!(text, type, row) do
+    raise ArgumentError,
+          "#{inspect(text)} in the row #{inspect(row)} is not what an engine writes for " <>
+            "a column of `#{type}`"
   end
 
   # A float as FlowLog writes it: a decimal with no exponent, `inf`,
   # `-inf` or `NaN`.
-  defp float("NaN", _type), do: :nan
-  defp float("inf", _type), do: :infinity
-  defp float("-inf", _type), do: :neg_infinity
+  defp float("NaN", _type, _row), do: :nan
+  defp float("inf", _type, _row), do: :infinity
+  defp float("-inf", _type, _row), do: :neg_infinity
 
-  defp float(text, type) do
-    {:ok, value} = Value.float_of_decimal(text, type)
-    value
+  defp float(text, type, row) do
+    case Value.float_of_decimal(text, type) do
+      {:ok, value} -> value
+      :error -> unread!(text, type, row)
+    end
   end
 end

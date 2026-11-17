@@ -375,4 +375,31 @@ defmodule Herbrand.FlowLogTest do
                {:error, :flowlog_timeout}
     end
   end
+
+  describe "text/1 and typed/2" do
+    test "a row and its text are each other's" do
+      row = [1, "a b", 0.5, :nan, :infinity]
+      assert FlowLog.typed(FlowLog.text(row), ~w[int32 symbol f64 f32 f64]) == row
+    end
+
+    test "a term no file holds is refused, with the row it stands in" do
+      for row <- [[true], ["a", {:circle, 1}], [[1, 2]], [nil]] do
+        error = assert_raise ArgumentError, fn -> FlowLog.text(row) end
+        assert error.message =~ inspect(row)
+      end
+    end
+
+    test "a row an engine did not write for the columns is refused" do
+      for {row, columns} <- [
+            {["a"], ~w[symbol int32]},
+            {["a", "1", "2"], ~w[symbol int32]},
+            {["true"], ~w[bool]},
+            {["1.5"], ~w[int32]},
+            {["one"], ~w[f32]}
+          ] do
+        error = assert_raise ArgumentError, fn -> FlowLog.typed(row, columns) end
+        assert error.message =~ inspect(row)
+      end
+    end
+  end
 end
