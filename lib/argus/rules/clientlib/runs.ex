@@ -496,7 +496,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   @doc """
   A message producer for mod, kind, and tag. `from` identifies a clause function, start
   phase, or repeatable root; `part` identifies its clause, with `*` for unrestricted
-  sites. Unknown process ownership also uses `*`.
+  sites. A producer whose process is not known is in `produced_somewhere`.
   """
   relation produced(from: step_from, part: symbol, mod: module_name, kind: run_kind, tag: symbol)
 
@@ -606,15 +606,39 @@ defmodule Argus.Rules.Clientlib.Runs do
     message_reach.reaches(r, p)
   end
 
-  rule produced(from: {:again}, part: "*", mod: "*", kind: k, tag: tag) do
+  rule rooted(p) do
+    again_somewhere(r)
+    message_reach.reaches(r, p)
+  end
+
+  @doc """
+  A message produced again and again in a process whose module is not known: by
+  a producer nothing roots, or under a repeatable root that runs in whatever
+  process calls it. It has no module to be a row of `produced`.
+  """
+  relation produced_somewhere(kind: run_kind, tag: symbol)
+
+  rule produced_somewhere(k, tag) do
     self_message(func: p, kind: k, tag: tag)
     not rooted(p)
   end
 
+  rule produced_somewhere(k, tag) do
+    again_somewhere(r)
+    message_reach.reaches(r, p)
+    self_message(func: p, kind: k, tag: tag)
+  end
+
+  # An interval timer's message, armed under such a root.
+  rule produced_somewhere("info", tag) do
+    again_somewhere(r)
+    message_reach.reaches(r, p)
+    repeated_message(func: p, tag: tag)
+  end
+
   @doc """
-  Repeatable function roots: callbacks without per-clause tracking, receive loops and
-  exports called only from outside the program. `mod` identifies the process module, or
-  "*" when unknown.
+  Repeatable function roots whose process module is known: callbacks without
+  per-clause tracking, and exports called only from outside the program.
   """
   relation again_whole(func: func_id, mod: module_name)
 
@@ -624,15 +648,20 @@ defmodule Argus.Rules.Clientlib.Runs do
     not clause_fn(func: e)
   end
 
-  rule again_whole(e, "*"), do: again_root(e, "loop")
-  rule again_whole(e, "*"), do: again_root(e, "api")
-
   # An export called only from outside may implement an unlisted behaviour callback.
   # Associate it with its own module's clauses even when its execution stack is unknown.
   rule again_whole(e, m) do
     again_root(e, "api")
     function_def(func: e, mod: m)
   end
+
+  @doc """
+  Repeatable function roots that run in a process whose module is not known:
+  receive loops, and exports called only from outside the program.
+  """
+  relation again_somewhere(func: func_id)
+
+  rule again_somewhere(e), do: again_root(e, "loop") or again_root(e, "api")
 
   @doc """
   Code outside visible process-stack reach can still run through an unresolved apply,
@@ -707,8 +736,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   rule enters(from: {:again}, part: "*", mod: m, func: h, tag: t) do
     clause_node(mod: m, func: h, kind: k, tag: t)
 
-    produced(from: {:again}, part: "*", mod: "*", kind: k, tag: t) or
-      produced(from: {:again}, part: "*", mod: "*", kind: k, tag: "*")
+    produced_somewhere(k, t) or produced_somewhere(k, "*")
 
     opaque_stack(m)
   end
