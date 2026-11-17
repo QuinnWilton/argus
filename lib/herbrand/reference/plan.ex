@@ -2,7 +2,8 @@ defmodule Herbrand.Reference.Plan do
   @moduledoc false
 
   # A program made ready for `Herbrand.Reference` to evaluate: its
-  # components instantiated, its inline relations written into the rules
+  # components instantiated, its demanded relations' rules read with
+  # their guards (here, from the declarations), its inline relations written into the rules
   # that read them (`Herbrand.Pass.Inline`), its rules rewritten to one head and one
   # conjunction each (`Herbrand.Check.Normal`), its relations put in
   # strata, and each rule's body put in an order in which every literal
@@ -40,7 +41,6 @@ defmodule Herbrand.Reference.Plan do
   alias Herbrand.Graph
   alias Herbrand.IR
   alias Herbrand.Pass.Decided
-  alias Herbrand.Pass.Demand
   alias Herbrand.Pass.Inline
   alias Herbrand.Pass.Instantiate
   alias Herbrand.Program
@@ -186,13 +186,15 @@ defmodule Herbrand.Reference.Plan do
 
     %IR.Program{statements: statements} =
       instantiated =
-      program |> demanded() |> instantiate() |> Resolve.program() |> inlined() |> decided()
+      program |> instantiate() |> demanded() |> Resolve.program() |> inlined() |> decided()
 
     schema = Schema.new(instantiated)
     typing = Typing.context(instantiated)
     types = types(statements, schema)
     relations = relations(statements, types)
+
     rules = for %IR.Rule{} = rule <- statements, normal <- normal(rule, relations), do: normal
+
     # An output is named as its relation is declared, however the
     # directive spells it.
     outputs =
@@ -244,12 +246,88 @@ defmodule Herbrand.Reference.Plan do
         do: {name, bound}
   end
 
-  # A demanded relation means its rules with the demand relation's atom
-  # in their bodies, and that is how the program is read
-  # (`Herbrand.Pass.Demand`).
-  defp demanded(program) do
-    {written, _sources} = Demand.lower(program)
-    written
+  # ---------------------------------------------------------------------------
+  # Demand
+  # ---------------------------------------------------------------------------
+
+  # A demanded relation is derived only for the keys its demand relation
+  # holds (`docs/herbrand/semantics.md`, "Demand"): a rule of it holds
+  # where its body does and the demand relation holds the head's values
+  # in the key's columns. That is evaluated here from the declaration,
+  # and not by `Herbrand.Pass.Demand`, so that the pass is held to it.
+
+  # The program with each rule and fact of a demanded relation read so:
+  # the demand relation's atom ahead of the body, over the head's values
+  # in the key's columns. A head's value that is no variable and no
+  # constant is held in a variable of its own, equal to it; a fact is a
+  # rule with nothing else in its body; and a rule of several heads is
+  # one for each demanded head. The declarations say no demand after.
+  defp demanded(%IR.Program{statements: statements} = program) do
+    demands =
+      for %IR.Relation{name: name, fields: fields, demand: {demand, columns}} <- statements,
+          into: %{} do
+        places =
+          for column <- columns do
+            Enum.find_index(fields, &(key(&1.name) == key(column))) ||
+              raise Error,
+                kind: :unresolved,
+                message: "`#{name}` is demanded by a column `#{column}` it does not have"
+          end
+
+        {key(name), {demand, places}}
+      end
+
+    if demands == %{} do
+      program
+    else
+      %{program | statements: Enum.flat_map(statements, &demanded(&1, demands))}
+    end
+  end
+
+  defp demanded(%IR.Relation{} = relation, _demands), do: [%{relation | demand: nil}]
+
+  defp demanded(%IR.Fact{relation: relation, args: args} = fact, demands) do
+    if is_map_key(demands, key(relation)),
+      do: [
+        guarded(
+          %IR.Atom{relation: relation, args: args},
+          [],
+          %IR.Rule{heads: [], body: []},
+          demands
+        )
+      ],
+      else: [fact]
+  end
+
+  defp demanded(%IR.Rule{heads: heads, body: body} = rule, demands) do
+    case Enum.split_with(heads, &is_map_key(demands, key(&1.relation))) do
+      {[], _free} -> [rule]
+      {held, []} -> Enum.map(held, &guarded(&1, body, rule, demands))
+      {held, free} -> [%{rule | heads: free} | Enum.map(held, &guarded(&1, body, rule, demands))]
+    end
+  end
+
+  defp demanded(other, _demands), do: [other]
+
+  defp guarded(%IR.Atom{relation: relation, args: args} = head, body, rule, demands) do
+    {demand, places} = Map.fetch!(demands, key(relation))
+
+    {key, held} =
+      places
+      |> Enum.map(fn place ->
+        case Enum.at(args, place) do
+          %struct{} = value when struct in [IR.Var, IR.Int, IR.Str, IR.Bool, IR.Float] ->
+            {value, []}
+
+          value ->
+            var = %IR.Var{name: "@demand_#{place}"}
+            {var, [%IR.Compare{op: :eq, left: var, right: value}]}
+        end
+      end)
+      |> Enum.unzip()
+
+    guard = %IR.Atom{relation: demand, args: key}
+    %{rule | heads: [head], body: [guard | Enum.concat(held)] ++ body}
   end
 
   # An inline relation means its rules written into its readers, and
@@ -278,7 +356,7 @@ defmodule Herbrand.Reference.Plan do
   end
 
   defp instantiate(program) do
-    Instantiate.run!(program)
+    Instantiate.run!(program, demand: :declared)
   rescue
     error in Program.Error ->
       reraise Error, [kind: :unresolved, message: error.message], __STACKTRACE__

@@ -644,10 +644,14 @@ defmodule Herbrand.Program do
   `Herbrand.Program.Error` when the components themselves do not hold
   together (an unknown or circular component, an instance path that
   leads nowhere).
+
+  With `demand: :declared` no guard is written: the rules are as their
+  authors wrote them and each relation says its demand, for a reader
+  that holds demand itself (`Herbrand.Reference`).
   """
-  @spec instantiate(IR.Program.t()) :: instantiated()
-  def instantiate(%IR.Program{statements: statements}) do
-    state = flatten(statements)
+  @spec instantiate(IR.Program.t(), demand: :read | :declared) :: instantiated()
+  def instantiate(%IR.Program{statements: statements}, opts \\ []) do
+    state = flatten(statements, Keyword.get(opts, :demand, :read))
 
     renamed =
       for {statement, id, via, resolve} <- Enum.reverse(state.statements) do
@@ -1074,10 +1078,16 @@ defmodule Herbrand.Program do
   # The program's statements gathered as FlowLog's assembler gathers them:
   # top-level relations, each instance's, and every rule, fact and
   # directive with its references renamed to the flat program's names.
-  defp flatten(statements) do
+  defp flatten(statements, demand \\ :read) do
     # A demanded relation's rules are read with their guard, here and so
-    # by everything that reads a program's names.
-    {statements, guarded} = Herbrand.Pass.Demand.read(statements)
+    # by everything that reads a program's names, but for a reader that
+    # holds demand itself.
+    {statements, guarded} =
+      case demand do
+        :read -> Herbrand.Pass.Demand.read(statements)
+        :declared -> {statements, MapSet.new()}
+      end
+
     indexed = Enum.with_index(statements)
 
     state = %{

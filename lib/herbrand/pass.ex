@@ -57,11 +57,12 @@ defmodule Herbrand.Pass do
   relations written in, by `Herbrand.Pass.Inline` too: that pass is
   held instead to the program with `inline:` taken off, which means
   the same wherever every inline relation stands alone. A demanded
-  relation is defined by rewriting too (`demand:`, `Herbrand.Pass.Demand`):
-  every reader of a program, the checker and the reference engine
-  among them, reads its rules with their guard written in, and the
-  pass is held to the reference engine's answer for the program with
-  the guards written by hand.
+  relation (`demand:`, `Herbrand.Pass.Demand`) the reference engine
+  holds itself: it reads the declaration and derives the relation at
+  the keys its demand relation holds, by no code of the pass, so the
+  pass is held to it on every program that declares a demand. (The
+  checker reads a demanded relation's rules through the pass, with
+  their guard written in.)
 
   The passes for inline relations and ranges read a program with no
   component, and a program with both has its components instantiated

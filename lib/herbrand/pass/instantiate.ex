@@ -81,9 +81,13 @@ defmodule Herbrand.Pass.Instantiate do
       relation (`Herbrand.IR.Init`): `:rules` (the default) leaves the
       rule the binding stands for, and `:read` has the instance read
       the relation in the member's place wherever that rule is all the
-      member has (see "Bindings" above).
+      member has (see "Bindings" above);
+    * `:demand` — `:read` (the default) writes each demanded relation's
+      guard into its rules and declares no demand, and `:declared`
+      leaves the rules as written and the demand on the relation.
   """
-  @type option :: {:separator, String.t()} | {:bindings, :rules | :read}
+  @type option ::
+          {:separator, String.t()} | {:bindings, :rules | :read} | {:demand, :read | :declared}
 
   @doc "The program with its components instantiated, or why its names do not resolve."
   @spec run(IR.Program.t(), [option()]) :: {:ok, IR.Program.t()} | {:error, Program.Error.t()}
@@ -114,7 +118,13 @@ defmodule Herbrand.Pass.Instantiate do
     separator = Keyword.get(opts, :separator, ".")
 
     if used?(program) do
-      flat = program |> Program.instantiate() |> read(Keyword.get(opts, :bindings, :rules))
+      demand = Keyword.get(opts, :demand, :read)
+
+      flat =
+        program
+        |> Program.instantiate(demand: demand)
+        |> read(Keyword.get(opts, :bindings, :rules))
+
       rename = &String.replace(&1, ".", separator)
 
       statements =
@@ -127,7 +137,7 @@ defmodule Herbrand.Pass.Instantiate do
       # it was made in.
       placed =
         Enum.map(flat.types, fn {decl, origin} -> {type_decl(decl, rename), place(origin)} end) ++
-          Enum.map(flat.relations, &{relation(&1, rename), place(&1)}) ++
+          Enum.map(flat.relations, &{relation(&1, rename, demand), place(&1)}) ++
           Enum.sort_by(statements, fn {_statement, place} -> place end)
 
       {flat_statements, sources} = Enum.unzip(placed)
@@ -235,8 +245,9 @@ defmodule Herbrand.Pass.Instantiate do
     }
   end
 
-  defp relation(%{name: name, fields: fields} = relation, rename) do
+  defp relation(%{name: name, fields: fields} = relation, rename, demand) do
     %IR.Relation{
+      demand: demanded(relation.demand, rename, demand),
       name: rename.(name),
       fields: Enum.map(fields, &%{&1 | type: column(&1.type, rename)}),
       mode: relation.mode,
@@ -244,10 +255,17 @@ defmodule Herbrand.Pass.Instantiate do
       shared: relation.shared,
       prefer: relation.prefer,
       inline: relation.inline
-      # No `demand`: the flat program's rules are read with their guards
-      # (`Herbrand.Program.instantiate/1`), so they hold them here.
     }
   end
+
+  # The flat program's rules are read with their guards
+  # (`Herbrand.Program.instantiate/2`), so they hold them and the
+  # relation declares no demand, unless the reader asked for the
+  # declarations and no guards.
+  defp demanded(%{relation: relation, columns: columns}, rename, :declared),
+    do: {rename.(relation), columns}
+
+  defp demanded(_demand, _rename, _how), do: nil
 
   defp column({lattice, type}, rename) when lattice in [:min, :max, :witness],
     do: {lattice, type(type, rename)}
