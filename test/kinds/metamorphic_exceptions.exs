@@ -145,6 +145,8 @@
       "RemotePidField.GlobalHolder",
       "RequestSentAhead.AskedByNothing",
       "RequestSentAhead.AskedBySendRequest",
+      "RetryAfterConnect.TimerOnlyReports",
+      "RetryAfterConnect.TimerReconnects",
       "RpcAnswerShape.TakesAMulticallApart",
       "SetoptsMode.TurnsActive",
       "SharedClaimShapes.FixedKey",
