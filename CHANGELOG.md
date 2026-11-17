@@ -76,6 +76,8 @@ which a change appeared; older names and APIs may have changed since then.
   solved unchecked whose preference is not decided below its recursion
   answers `:no_fixpoint` where its rounds do not settle; it was
   `:unstratified`.
+  `Herbrand.Program.Manifest.build/1` and `build!/1` build a program's
+  manifest; `Herbrand.Program.manifest/1` and `manifest!/1` are those.
 
 - **Fixes from the line-level reviews of what earlier reviews left
   unread.** Each has a fixture pair under `test/fixtures/kinds/`.
