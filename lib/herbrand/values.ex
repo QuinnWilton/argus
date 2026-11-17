@@ -203,6 +203,7 @@ defmodule Herbrand.Values do
   """
 
   alias Herbrand.IR
+  alias Herbrand.Reference.Value
   alias Herbrand.Values.Boundary
   alias Herbrand.Values.Schema
   alias Herbrand.Values.Type
@@ -268,7 +269,7 @@ defmodule Herbrand.Values do
   end
 
   defp encode(value) when is_float(value) or value in [:infinity, :neg_infinity, :nan],
-    do: [?f, <<Herbrand.Reference.Value.float_bits(value)::unsigned-big-64>>]
+    do: [?f, <<Value.float_bits(value)::unsigned-big-64>>]
 
   defp encode(value) when is_boolean(value), do: [?b, if(value, do: 1, else: 0)]
   defp encode(value) when is_integer(value), do: [?i, <<value::signed-big-128>>]
@@ -383,6 +384,13 @@ defmodule Herbrand.Values do
 
   defp column(term, type, context, given), do: column_new(term, type, context, given)
 
+  defp held_float(float, primitive, type) do
+    if not Value.float?(float),
+      do: raise(ArgumentError, "#{inspect(float)} is no value of #{inspect(type)}")
+
+    Value.float(float, primitive)
+  end
+
   defp column_new(term, type, context, given) do
     case {Schema.kind(context.schema, type), term} do
       # A string is text (`docs/herbrand/semantics.md`, "Values"). An
@@ -410,10 +418,8 @@ defmodule Herbrand.Values do
       # A float as its column, field or element holds it, which is what
       # an engine reads the text of a row as: the one zero, and an `f32`
       # the nearest of its width.
-      {{:scalar, primitive}, float}
-      when primitive in [:f32, :f64] and
-             (is_float(float) or float in [:infinity, :neg_infinity, :nan]) ->
-        {Herbrand.Reference.Value.float(float, primitive), given}
+      {{:scalar, primitive}, float} when primitive in [:f32, :f64] ->
+        {held_float(float, primitive, type), given}
 
       {{:list, _name, _element}, []} ->
         {0, given}
