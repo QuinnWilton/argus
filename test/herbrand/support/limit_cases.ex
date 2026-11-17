@@ -25,12 +25,9 @@ defmodule Herbrand.Test.LimitCases do
     type where :: at(site: symbol)
     type chain :: stop() | link(next: chain), limit: 2
 
-    relation held(where: where), mode: :mutable
-    input held
-    relation seen(site: symbol), mode: :mutable
-    input seen
-    relation deep(depth: number), mode: :mutable
-    input deep
+    input held(where: where)
+    input seen(site: symbol)
+    input deep(depth: number)
 
     relation made(where: where)
     rule made({:at, s}), do: seen(s)
@@ -61,10 +58,8 @@ defmodule Herbrand.Test.LimitCases do
 
     type path :: empty() | via(site: symbol, rest: path), limit: 3
 
-    relation edge(from: symbol, to: symbol), mode: :mutable
-    input edge
-    relation extra(site: symbol), mode: :mutable
-    input extra
+    input edge(from: symbol, to: symbol)
+    input extra(site: symbol)
 
     relation walk(node: symbol, path: path)
     output walk
@@ -97,10 +92,8 @@ defmodule Herbrand.Test.LimitCases do
 
     type where :: at(site: symbol)
 
-    relation held(func: symbol, where: where), mode: :mutable
-    input held
-    relation seen(func: symbol, site: symbol), mode: :mutable
-    input seen
+    input held(func: symbol, where: where)
+    input seen(func: symbol, site: symbol)
 
     relation made(func: symbol, where: where)
     rule made(f, {:at, s}), do: seen(f, s)

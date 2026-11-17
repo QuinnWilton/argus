@@ -30,10 +30,8 @@ defmodule Herbrand.ValuesGivenTest do
 
     type where :: at(site: symbol) | nowhere() | never(why: symbol)
 
-    relation held(func: symbol, where: where), mode: :mutable
-    input held
-    relation seen(func: symbol, site: symbol), mode: :mutable
-    input seen
+    input held(func: symbol, where: where)
+    input seen(func: symbol, site: symbol)
   end
 
   defmodule Carries do
@@ -135,8 +133,7 @@ defmodule Herbrand.ValuesGivenTest do
 
     type mark :: red(n: number) | blue(), limit: 5
 
-    relation held(func: symbol, mark: mark), mode: :mutable
-    input held
+    input held(func: symbol, mark: mark)
     relation same(a: symbol, b: symbol)
     output same
 
@@ -153,10 +150,8 @@ defmodule Herbrand.ValuesGivenTest do
 
     type mark :: red(n: number) | blue(), limit: 5
 
-    relation held(func: symbol, mark: mark), mode: :mutable
-    input held
-    relation n(n: number), mode: :mutable
-    input n
+    input held(func: symbol, mark: mark)
+    input n(n: number)
     relation marked(mark: mark)
     output marked
 
@@ -172,14 +167,10 @@ defmodule Herbrand.ValuesGivenTest do
     type pair :: pair(tag: symbol, place: place)
     type names :: list(symbol)
 
-    relation put(func: symbol, place: place), mode: :mutable
-    input put
-    relation both(func: symbol, pair: pair), mode: :mutable
-    input both
-    relation called(func: symbol, names: names), mode: :mutable
-    input called
-    relation seen(func: symbol, site: symbol), mode: :mutable
-    input seen
+    input put(func: symbol, place: place)
+    input both(func: symbol, pair: pair)
+    input called(func: symbol, names: names)
+    input seen(func: symbol, site: symbol)
   end
 
   defmodule PositiveConstant do
@@ -304,12 +295,9 @@ defmodule Herbrand.ValuesGivenTest do
 
     type where :: at(site: symbol), limit: 2
 
-    relation held(func: symbol, where: where), mode: :mutable
-    input held
-    relation seen(func: symbol, site: symbol), mode: :mutable
-    input seen
-    relation more(func: symbol, site: symbol), mode: :mutable
-    input more
+    input held(func: symbol, where: where)
+    input seen(func: symbol, site: symbol)
+    input more(func: symbol, site: symbol)
 
     relation made(func: symbol, where: where)
     output made

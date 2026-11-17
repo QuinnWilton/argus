@@ -14,228 +14,176 @@ defmodule Argus.Rules.Base do
   include Argus.Rules.Types
 
   @doc "Built-in function call."
-  relation bif_call(
-             id: instr_id,
-             caller: func_id,
-             mod: module_name,
-             func: symbol,
-             arity: number,
-             fail: label
-           ),
-           mode: :mutable
-
-  input bif_call
+  input bif_call(
+          id: instr_id,
+          caller: func_id,
+          mod: module_name,
+          func: symbol,
+          arity: number,
+          fail: label
+        )
 
   @doc """
   Control-flow edges between `site_block` blocks, skipping intermediate blocks without rows. Excludes loop back edges whose target dominates their source, matching `Argus.Cfg.Function.precedes?/3`. The resulting closure orders sites within one iteration; a receive's loop back to `loop_rec` adds no ordering.
 
   """
-  relation block_flow(from: instr_id, to: instr_id), mode: :mutable
-  input block_flow
+  input block_flow(from: instr_id, to: instr_id)
 
   @doc "Conditional two-way control transfer: the label edge plus fallthrough. For test instructions the label is the fail edge; for receive-loop control (loop_rec, wait_timeout) it is the empty-mailbox/loop-again edge."
-  relation branch(id: instr_id, fail: label), mode: :mutable
-  input branch
+  input branch(id: instr_id, fail: label)
 
   @doc "Start of binary matching."
-  relation bs_start(id: instr_id, fail: label), mode: :mutable
-  input bs_start
+  input bs_start(id: instr_id, fail: label)
 
   @doc """
   A closure constructed by `parent_func` with target `closure_func`. Adds a call-graph edge so reachability includes closure bodies. Emitted only for concrete `{Mod, Func, Arity}` targets of `make_fun3`; raw-label targets are omitted.
 
   """
-  relation closure_def(parent_func: func_id, closure_func: func_id), mode: :mutable
-  input closure_def
+  input closure_def(parent_func: func_id, closure_func: func_id)
 
   @doc """
   A call absent from at least one path that returns or tail-calls (`Argus.Cfg.Function.completing_blocks/1`). Raising paths do not count. If no path completes, uses control dependence on any branch instead.
 
   """
-  relation conditional_call(id: instr_id), mode: :mutable
-  input conditional_call
+  input conditional_call(id: instr_id)
 
   @doc "Register definition (write)."
-  relation def(id: instr_id, reg: symbol), mode: :mutable
-  input def
+  input def(id: instr_id, reg: symbol)
 
   @doc """
   A write that can supply a read, accounting for register reuse and control flow. Both columns are positional instruction IDs, so body edits invalidate these rows. Use this relation only when value flow is needed.
 
   """
-  relation def_use(def_id: instr_id, use_id: instr_id), mode: :mutable
-  input def_use
+  input def_use(def_id: instr_id, use_id: instr_id)
 
   @doc """
   A call through a fun value or computed module/function whose target is not statically known. Unresolved calls limit reachability analysis and prevent claims that require knowing every callee, such as proving a function pure. A call that runs a function it is handed (`:timer.tc/2`) is a `dispatch_call`, which stage 0 derives.
 
   """
-  relation dynamic_call(id: instr_id, caller: func_id, kind: symbol), mode: :mutable
-  input dynamic_call
+  input dynamic_call(id: instr_id, caller: func_id, kind: symbol)
 
   @doc """
   An extraction failure for a module. A failed extractor or derived-facts stage loses only its own rows. Failed disassembly, failed bytecode emission, or a per-module timeout leaves only this error row. Analysis continues with the available facts.
 
   """
-  relation extraction_error(mod: symbol, step: symbol, reason: symbol), mode: :mutable
-  input extraction_error
+  input extraction_error(mod: symbol, step: symbol, reason: symbol)
 
   @doc """
   The call receiving a closure or literal external fun that runs `callee` (`Argus.Pipeline.Emit.FunRefs`). Identifies the call site used to check `try` coverage of the fun's execution. Excludes funs stored in terms or returned by the receiving call.
 
   """
-  relation fun_handed(id: instr_id, caller: func_id, callee: func_id, pos: number), mode: :mutable
-  input fun_handed
+  input fun_handed(id: instr_id, caller: func_id, callee: func_id, pos: number)
 
   @doc """
   A literal external fun passed to a call that may invoke it, with its argument position (`Argus.Pipeline.Emit.FunRefs`). Excludes funs stored in terms, returned by the callee, or also called directly. Local captures use `closure_def` instead. The call graph follows this edge; same-process walks consult `fun_handed` to exclude deferred or spawned execution.
 
   """
-  relation fun_ref(caller: func_id, callee: func_id), mode: :mutable
-  input fun_ref
+  input fun_ref(caller: func_id, callee: func_id)
 
   @doc "Function definition within a module."
-  relation function_def(
-             func: func_id,
-             mod: module_name,
-             name: symbol,
-             arity: number,
-             exported: number
-           ),
-           mode: :mutable
-
-  input function_def
+  input function_def(
+          func: func_id,
+          mod: module_name,
+          name: symbol,
+          arity: number,
+          exported: number
+        )
 
   @doc "Entry label of a function — positional, split from function_def."
-  relation function_entry(func: func_id, entry: label), mode: :mutable
-  input function_entry
+  input function_entry(func: func_id, entry: label)
 
   @doc """
   Where a call instruction stands in its function: a row for each instruction `local_call`, `remote_call` or `bif_call` names. An instruction's ID is opaque, so a rule that orders two sites of one function compares their `index`.
 
   """
-  relation instr_at(id: instr_id, func: func_id, index: number), mode: :mutable
-  input instr_at
+  input instr_at(id: instr_id, func: func_id, index: number)
 
   @doc "Every instruction in every function."
-  relation instruction(id: instr_id, func: func_id, idx: number, op: symbol), mode: :mutable
-  input instruction
+  input instruction(id: instr_id, func: func_id, idx: number, op: symbol)
 
   @doc "Unconditional jump to a label."
-  relation jump(id: instr_id, target: label), mode: :mutable
-  input jump
+  input jump(id: instr_id, target: label)
 
   @doc "Maps a label number to the instruction at that position."
-  relation label_at(label: label, id: instr_id), mode: :mutable
-  input label_at
+  input label_at(label: label, id: instr_id)
 
   @doc """
   The source line active at an instruction, resolved from the BEAM Line chunk. Each marker applies until the next. No row is emitted before the first marker, under a no-location marker (reference 0), or without a parseable Line chunk. A facts directory holds it; a solve on the query graph is handed every relation but this one, and a program that reads it there is refused by name (`Argus.MissingRelationError`): findings are placed after the solve (`Argus.locate/3`).
 
   """
-  relation line_info(id: instr_id, line: number), mode: :mutable
-  input line_info
+  input line_info(id: instr_id, line: number)
 
   @doc "Literal value loaded into a register."
-  relation literal_value(id: instr_id, reg: symbol, val: symbol), mode: :mutable
-  input literal_value
+  input literal_value(id: instr_id, reg: symbol, val: symbol)
 
   @doc "Call to a local (same-module) function by label or MFA."
-  relation local_call(id: instr_id, caller: func_id, target: func_id, arity: number),
-    mode: :mutable
-
-  input local_call
+  input local_call(id: instr_id, caller: func_id, target: func_id, arity: number)
 
   @doc "Sequential (fallthrough) instruction ordering."
-  relation next(from: instr_id, to: instr_id), mode: :mutable
-  input next
+  input next(from: instr_id, to: instr_id)
 
   @doc """
   Start of a receive loop (`loop_rec`). The emitter follows its empty-mailbox branch to classify the receive: `wait` can block indefinitely; `wait_timeout` has a timeout.
 
   """
-  relation receive_start(id: instr_id, caller: func_id, blocking: number, fail: label),
-    mode: :mutable
-
-  input receive_start
+  input receive_start(id: instr_id, caller: func_id, blocking: number, fail: label)
 
   @doc "Call to an external (remote) function."
-  relation remote_call(
-             id: instr_id,
-             caller: func_id,
-             mod: module_name,
-             func: symbol,
-             arity: number
-           ),
-           mode: :mutable
-
-  input remote_call
+  input remote_call(id: instr_id, caller: func_id, mod: module_name, func: symbol, arity: number)
 
   @doc """
   An `apply` target resolved from reaching values (`Argus.Pipeline.Emit.Applies`), including module/function registers, `erlang:apply/3`, and closure or external-fun calls via `erlang:apply/2`. These calls enter the call graph and use the target's effect classification instead of an opaque `dynamic_call` effect.
 
   """
-  relation resolved_apply(id: instr_id, caller: func_id, target: func_id), mode: :mutable
-  input resolved_apply
+  input resolved_apply(id: instr_id, caller: func_id, target: func_id)
 
   @doc "One arm of a select_val or select_tuple_arity."
-  relation select_branch(id: instr_id, val: symbol, target: label), mode: :mutable
-  input select_branch
+  input select_branch(id: instr_id, val: symbol, target: label)
 
   @doc "Message send instruction."
-  relation send_message(id: instr_id, caller: func_id), mode: :mutable
-  input send_message
+  input send_message(id: instr_id, caller: func_id)
 
   @doc """
   The basic block containing a named call, receive, or branch; blocks are identified by their first instruction. Used with `block_flow` by `clientlib/order.dl` to order calls and receives. BIFs, dynamic calls, and sends have no rows. Branch rows are for in-process passes; a receive's `loop_rec` has both kinds. Instruction IDs change on body edits.
 
   """
-  relation site_block(id: instr_id, kind: symbol, block: instr_id, idx: number), mode: :mutable
-  input site_block
+  input site_block(id: instr_id, kind: symbol, block: instr_id, idx: number)
 
   @doc """
   A process spawn and its entry function, resolved by `Argus.Pipeline.Emit.Spawns` from a closure, literal external fun, or module/function/argument list. Captured variables count toward closure arity. A forwarded fun is `param`; unresolved names are `dynamic` and unknown arity is -1. Known module or function names are retained even if the other is unknown. `variant` comes from literal options. `Argus.Extractors.TermFlow` uses the spawn site as the process identity.
 
   """
-  relation spawn_call(
-             id: instr_id,
-             caller: func_id,
-             mod: module,
-             func: symbol,
-             arity: number,
-             variant: symbol,
-             api: symbol,
-             source: symbol,
-             param: number,
-             args: number
-           ),
-           mode: :mutable
-
-  input spawn_call
+  input spawn_call(
+          id: instr_id,
+          caller: func_id,
+          mod: module,
+          func: symbol,
+          arity: number,
+          variant: symbol,
+          api: symbol,
+          source: symbol,
+          param: number,
+          args: number
+        )
 
   @doc "Marks an instruction as a tail call."
-  relation tail_call(id: instr_id), mode: :mutable
-  input tail_call
+  input tail_call(id: instr_id)
 
   @doc "Start of a try block."
-  relation try_start(id: instr_id, caller: func_id, kind: symbol, handler: label), mode: :mutable
-  input try_start
+  input try_start(id: instr_id, caller: func_id, kind: symbol, handler: label)
 
   @doc """
   A tuple constructed with a literal atom as its first element, with the destination register. Complements `literal_value` for messages such as `{:get, key}`. The register identifies the operand; `def_use` alone does not.
 
   """
-  relation tuple_literal(id: instr_id, reg: symbol, tag: symbol, size: number), mode: :mutable
-  input tuple_literal
+  input tuple_literal(id: instr_id, reg: symbol, tag: symbol, size: number)
 
   @doc """
   A compiler-emitted type test for a guard or pattern match, with the tested register in `src`. Unlike `branch`, retains the test name for type narrowing on the success edge. Extra operands of structural tests such as `is_tagged_tuple` are omitted.
 
   """
-  relation type_test(id: instr_id, test: symbol, src: symbol, fail: label), mode: :mutable
-  input type_test
+  input type_test(id: instr_id, test: symbol, src: symbol, fail: label)
 
   @doc "Register use (read)."
-  relation use(id: instr_id, reg: symbol), mode: :mutable
-  input use
+  input use(id: instr_id, reg: symbol)
 end

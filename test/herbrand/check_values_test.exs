@@ -24,8 +24,7 @@ defmodule Herbrand.CheckValuesTest do
              type axis :: record(size: number, name: symbol)
              type axes :: list(axis)
 
-             relation n(x: number), mode: :mutable
-             input n
+             input n(x: number)
              relation made(tag: symbol, shape: shape)
              relation shaped(tag: symbol, axes: axes)
              relation labels(tag: symbol, names: names)
@@ -480,8 +479,7 @@ defmodule Herbrand.CheckValuesTest do
 
         type flag :: set(on: bool) | unset()
 
-        relation given(tag: symbol, flag: flag), mode: :mutable
-        input given
+        input given(tag: symbol, flag: flag)
         relation out(tag: symbol)
         output out
 
@@ -493,15 +491,15 @@ defmodule Herbrand.CheckValuesTest do
       """},
      ~S"""
      error[H106]: input relation `given` holds values of `flag`, and the constructor `set` they reach has a boolean field, `on`
-        ╭─[lib/rules/given.ex:9:9]
+        ╭─[lib/rules/given.ex:8:9]
         │
+      6 │   type flag :: set(on: bool) | unset()
       7 │
-      8 │   relation given(tag: symbol, flag: flag), mode: :mutable
-      9 │   input given
+      8 │   input given(tag: symbol, flag: flag)
         •         ──┬──
         •           ╰── here
-     10 │   relation out(tag: symbol)
-     11 │   output out
+      9 │   relation out(tag: symbol)
+     10 │   output out
         │
         ╰─────
           note: an engine that holds a value as an id is given an input's values as their constructors' rows, and exchanges rows of strings and numbers

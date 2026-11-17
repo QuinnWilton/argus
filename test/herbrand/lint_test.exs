@@ -15,10 +15,8 @@ defmodule Herbrand.LintTest do
   defmodule Edges do
     use Herbrand.Rules
 
-    relation edge(from: symbol, to: symbol), mode: :mutable
-    input edge
-    relation banned(from: symbol), mode: :mutable
-    input banned
+    input edge(from: symbol, to: symbol)
+    input banned(from: symbol)
   end
 
   defmodule Clean do
@@ -268,8 +266,7 @@ defmodule Herbrand.LintTest do
       @moduledoc false
       use Herbrand.Rules
 
-      relation edge(from: symbol, to: symbol), mode: :mutable
-      input edge
+      input edge(from: symbol, to: symbol)
       relation limited(node: symbol)
 
       # Only copies, and is read.

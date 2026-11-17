@@ -463,6 +463,14 @@ defmodule Herbrand.Dl.Printer do
     end
   end
 
+  # An input's declaration and the directive right after it are one run:
+  # the surface declares an input in one statement.
+  defp runs([
+         %{statement: %IR.Relation{name: name, mode: :mutable}} = declared,
+         %{statement: %IR.Input{relation: name, params: []}} = input | rest
+       ]),
+       do: [[Map.put(declared, :input?, true), input] | runs(rest)]
+
   defp runs([entry | rest]), do: [[entry] | runs(rest)]
 
   defp run(
@@ -507,6 +515,25 @@ defmodule Herbrand.Dl.Printer do
       | text: [text | out.text],
         statements: Enum.reverse(Enum.map(run, & &1.statement), out.statements),
         line: List.last(run).stop
+    }
+  end
+
+  defp group(
+         [%{statement: %IR.Relation{}} = declared, %{statement: %IR.Input{} = input} = directive],
+         out,
+         ctx
+       ) do
+    out = group([declared], out, ctx)
+
+    # What stood between the two and beside the directive is kept below
+    # the declaration.
+    text = between(out.line + 1, directive.stop, ctx, [:own, :trailing])
+
+    %{
+      out
+      | text: [text | out.text],
+        statements: [input | out.statements],
+        line: directive.stop
     }
   end
 
@@ -616,7 +643,33 @@ defmodule Herbrand.Dl.Printer do
         [field(ctx, entry.start, field), ": ", column_type(type, ctx, entry.start)]
       end)
 
-    mode = if mode, do: [", mode: ", inspect(mode)], else: []
+    word =
+      case mode do
+        nil ->
+          "relation "
+
+        :mutable ->
+          if not Map.get(entry, :input?, false) do
+            fail(
+              ctx.file,
+              entry.start,
+              "`#{name}` is declared `mutable`, and its `.input` does not follow its " <>
+                "declaration at once: the surface declares an input in one statement " <>
+                "(`input #{name}(...)`)"
+            )
+          end
+
+          "input "
+
+        other ->
+          fail(
+            ctx.file,
+            entry.start,
+            "`#{name}` is declared `#{other}`, which the surface does not spell: an input " <>
+              "is `mutable`"
+          )
+      end
+
     library = if relation.library, do: ", library: true", else: []
     shared = if relation.shared, do: ", shared: true", else: []
 
@@ -636,7 +689,7 @@ defmodule Herbrand.Dl.Printer do
 
     {relation,
      [
-       ["relation ", name, "(", columns, ")", mode, library, shared, inline, prefer],
+       [word, name, "(", columns, ")", library, shared, inline, prefer],
        [demand, "\n"]
      ], []}
   end
@@ -682,8 +735,14 @@ defmodule Herbrand.Dl.Printer do
     {decl, ["type ", type_name(name, ctx, entry.start), " :: ", type, makers, limit, "\n"], []}
   end
 
-  defp statement(%IR.Input{relation: relation, params: []} = input, entry, ctx),
-    do: {input, ["input ", reference(ctx, entry.start, relation), "\n"], []}
+  defp statement(%IR.Input{relation: relation, params: []}, entry, ctx),
+    do:
+      fail(
+        ctx.file,
+        entry.start,
+        "the `.input` of `#{relation}` does not follow the relation's `mutable` declaration " <>
+          "at once: the surface declares an input in one statement (`input #{relation}(...)`)"
+      )
 
   defp statement(%IR.Input{relation: relation}, entry, ctx),
     do:

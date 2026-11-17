@@ -22,10 +22,8 @@ defmodule Herbrand.ValuesHandedTest do
     use Herbrand.Rules
     include Herbrand.ValuesHandedTest.Types
 
-    relation seen(func: symbol, site: symbol), mode: :mutable
-    input seen
-    relation given(func: symbol, origin: origin), mode: :mutable
-    input given
+    input seen(func: symbol, site: symbol)
+    input given(func: symbol, origin: origin)
 
     relation placed(func: symbol, where: where)
     output placed
@@ -43,12 +41,9 @@ defmodule Herbrand.ValuesHandedTest do
     use Herbrand.Rules
     include Herbrand.ValuesHandedTest.Types
 
-    relation placed(func: symbol, where: where), mode: :mutable
-    input placed
-    relation from(func: symbol, origin: origin), mode: :mutable
-    input from
-    relation own(func: symbol, where: where), mode: :mutable
-    input own
+    input placed(func: symbol, where: where)
+    input from(func: symbol, origin: origin)
+    input own(func: symbol, where: where)
 
     relation site(func: symbol, site: symbol)
     output site
@@ -181,8 +176,7 @@ defmodule Herbrand.ValuesHandedTest do
     use Herbrand.Rules
     include Herbrand.ValuesHandedTest.OtherTypes
 
-    relation placed(func: symbol, where: where), mode: :mutable
-    input placed
+    input placed(func: symbol, where: where)
     relation site(func: symbol, site: symbol)
     output site
 
@@ -205,8 +199,7 @@ defmodule Herbrand.ValuesHandedTest do
     use Herbrand.Rules
     include Herbrand.ValuesHandedTest.ReorderedTypes
 
-    relation placed(func: symbol, where: where), mode: :mutable
-    input placed
+    input placed(func: symbol, where: where)
     relation site(func: symbol, site: symbol)
     output site
 
@@ -229,8 +222,7 @@ defmodule Herbrand.ValuesHandedTest do
     use Herbrand.Rules
 
     type names :: list(symbol)
-    relation edge(from: symbol, to: symbol), mode: :mutable
-    input edge
+    input edge(from: symbol, to: symbol)
     relation path(names: names)
     output path
 
@@ -241,8 +233,7 @@ defmodule Herbrand.ValuesHandedTest do
     use Herbrand.Rules
 
     type names :: list(symbol, max: 3)
-    relation path(names: names), mode: :mutable
-    input path
+    input path(names: names)
     relation first(name: symbol)
     output first
 
@@ -253,8 +244,7 @@ defmodule Herbrand.ValuesHandedTest do
     use Herbrand.Rules
 
     type names :: list(symbol, max: 5)
-    relation edge(from: symbol, to: symbol), mode: :mutable
-    input edge
+    input edge(from: symbol, to: symbol)
     relation path(names: names)
     output path
 

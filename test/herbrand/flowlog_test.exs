@@ -5,10 +5,8 @@ defmodule Herbrand.FlowLogTest.Pairs do
   type names :: list(symbol)
   type shape :: circle(r: number) | square(side: number)
 
-  relation n(x: number), mode: :mutable
-  input n
-  relation s(x: symbol), mode: :mutable
-  input s
+  input n(x: number)
+  input s(x: symbol)
   relation made(x: number, shape: shape)
   relation one(x: symbol, names: names)
 
@@ -26,8 +24,7 @@ defmodule Herbrand.FlowLogTest.Wears do
 
   type shape :: circle(r: number) | square(side: number)
 
-  relation wears(who: symbol, shape: shape), mode: :mutable
-  input wears
+  input wears(who: symbol, shape: shape)
   relation round(who: symbol)
   output round
 

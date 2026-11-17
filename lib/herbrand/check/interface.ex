@@ -35,9 +35,10 @@ defmodule Herbrand.Check.Interface do
         message: "relation `#{relation.name}` is declared `#{mode}` and is derived by rules",
         at: {[], relation.name},
         notes: [
-          "`mode:` says how an input changes between solves; an engine works out a derived relation's"
+          "a mode says how an input changes between solves; an engine works out a derived relation's"
         ],
-        help: "drop `mode: :#{mode}`, or mark the relation with `input #{relation.name}`"
+        help:
+          "declare it `relation #{relation.name}(...)`, or `input #{relation.name}(...)` if it is read from outside"
       }
 
       diagnostic(:error, fault, relation.origin, ctx)
@@ -109,7 +110,7 @@ defmodule Herbrand.Check.Interface do
           notes: [
             "an engine keeps its dataflow between solves, and deletes the rows an input loses"
           ],
-          help: "declare it `relation #{name}(...), mode: :mutable`"
+          help: "declare it `input #{name}(...)`, which declares an input `mutable`"
         }
 
         diagnostic(:error, fault, relation.origin, ctx)

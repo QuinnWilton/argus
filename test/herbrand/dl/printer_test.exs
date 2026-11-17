@@ -84,8 +84,7 @@ defmodule Herbrand.Dl.PrinterTest do
                use Herbrand.Rules
 
                @doc "An edge."
-               relation edge(from: symbol, to: symbol), mode: :mutable
-               input edge
+               input edge(from: symbol, to: symbol)
 
                @doc \"\"\"
                Depth "so far"; \\\\ and \\\#{x} are kept.

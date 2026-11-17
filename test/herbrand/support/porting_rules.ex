@@ -13,16 +13,11 @@ defmodule Herbrand.Test.PortingRules do
 
   use Herbrand.Rules
 
-  relation e(k: symbol, v: number), mode: :mutable
-  input e
-  relation t(s: symbol), mode: :mutable
-  input t
-  relation a(s: symbol), mode: :mutable
-  input a
-  relation p(x: number, y: number), mode: :mutable
-  input p
-  relation tag(s: symbol), mode: :mutable
-  input tag
+  input e(k: symbol, v: number)
+  input t(s: symbol)
+  input a(s: symbol)
+  input p(x: number, y: number)
+  input tag(s: symbol)
 
   # A count and a sum range over the bindings of the variables their
   # body names, so every column is named.

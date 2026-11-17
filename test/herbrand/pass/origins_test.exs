@@ -19,10 +19,8 @@ defmodule Herbrand.Pass.OriginsTest do
   defmodule Base do
     use Herbrand.Rules
 
-    relation edge(from: symbol, to: symbol), mode: :mutable
-    input edge
-    relation weight(node: symbol, w: number), mode: :mutable
-    input weight
+    input edge(from: symbol, to: symbol)
+    input weight(node: symbol, w: number)
   end
 
   defmodule Lib do

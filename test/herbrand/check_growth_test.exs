@@ -20,8 +20,7 @@ defmodule Herbrand.CheckGrowthTest do
   """
 
   @relations """
-  relation edge(a: symbol, b: symbol), mode: :mutable
-  input edge
+  input edge(a: symbol, b: symbol)
   """
 
   # The warnings of a rule module made of the types (or other types),

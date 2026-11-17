@@ -65,11 +65,11 @@ defmodule Herbrand.Rules do
         relation call_edge(caller: symbol, callee: symbol), shared: true
       end
 
-  It takes no `mode:` and no `input`. What it is in a program is worked
+  It is not declared an `input`. What it is in a program is worked
   out as the program is linked (`Herbrand.Link`): where a rule or a fact
   derives it, it is a derived relation; where none does, it is an input
-  of that program, declared `mutable` and read from outside, exactly as
-  though the module said so. A rule marked `extends_input: true` adds
+  of that program, read from outside exactly as though the module
+  declared it `input call_edge(...)`. A rule marked `extends_input: true` adds
   rows to it and leaves it an input. Only a relation declared at the top
   level is shared, never a component's.
 
@@ -363,8 +363,7 @@ defmodule Herbrand.Rules do
     * `relation name(field: type, ...)` — a relation. Types are `symbol`,
       `number`, `int64` and FlowLog's other primitives, a declared type's
       name, or `record(field: type, ...)`; a lattice column is
-      `min(type)` or `max(type)`. `mode: :mutable` (or `:static`,
-      `:append`) says how an input changes. `library: true` says the
+      `min(type)` or `max(type)`. `library: true` says the
       relation is vocabulary for programs outside the project (tests, a
       user's own program): the project's check does not report that no
       output depends on it, and its columns keep the types they are
@@ -402,8 +401,10 @@ defmodule Herbrand.Rules do
       facts. `type shape :: circle(r: number) |
       square(side: number)` declares a union and `type names ::
       list(symbol)` a list (see "Union values and lists" above).
-    * `input name`, `output name`, `output name, file: "rows.csv"`,
-      `limit name, rows`.
+    * `input name(field: type, ...)` — a relation read from outside the
+      program, declared where it is said to be an input. No rule derives
+      it, and it takes `library: true` as a relation does.
+    * `output name`, `output name, file: "rows.csv"`, `limit name, rows`.
     * `rule head do ... end` — one body literal per line. `rule head, do:
       literal` for a one-line body, `rule [head, head] do ... end` for
       several heads. `rule head, extends_input: true do ... end` says the
@@ -499,6 +500,7 @@ defmodule Herbrand.Rules do
     relation: 1,
     relation: 2,
     input: 1,
+    input: 2,
     output: 1,
     output: 2,
     limit: 2,
@@ -925,48 +927,66 @@ defmodule Herbrand.Rules do
   end
 
   @doc """
-  Declares a relation: `relation name(field: type, ...)`, with `mode:
-  :mutable` for an input that changes between solves, `library: true`
-  for one declared for programs outside the project to read, and
+  Declares a relation: `relation name(field: type, ...)`, with `library:
+  true` for one declared for programs outside the project to read,
   `shared: true` for one a program derives and other programs read as
   an input, `prefer: [by: [...]]` for a preference, `inline: true` for
   one written into its readers, and `demand: asked(column, ...)` for
   one derived only for the keys another relation holds.
+
+  A relation read from outside the program is declared with `input`.
   """
   defmacro relation(declaration, opts \\ []) do
     env = __CALLER__
 
-    {mode, library?, shared?, inline?} =
+    {library?, shared?, inline?} =
       with true <- Keyword.keyword?(opts),
            [] <- Keyword.keys(opts) -- [:mode, :library, :shared, :prefer, :inline, :demand],
            true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
-           mode when mode in [nil, :mutable, :static, :append] <- Keyword.get(opts, :mode),
            library? when is_boolean(library?) <- Keyword.get(opts, :library, false),
            shared? when is_boolean(shared?) <- Keyword.get(opts, :shared, false),
            inline? when is_boolean(inline?) <- Keyword.get(opts, :inline, false) do
-        {mode, library?, shared?, inline?}
+        {library?, shared?, inline?}
       else
         _other ->
           fail(
             env,
-            "a relation's options are `mode: :mutable` (or `:static`, `:append`), " <>
-              "`library: true`, `shared: true`, `inline: true`, `prefer: [by: [...]]` and " <>
-              "`demand: relation(column, ...)`, not " <>
-              "`#{Macro.to_string(opts)}`"
+            "a relation's options are `library: true`, `shared: true`, `inline: true`, " <>
+              "`prefer: [by: [...]]` and `demand: relation(column, ...)`, not " <>
+              "`#{Macro.to_string(opts)}`" <> input_hint(opts)
           )
       end
 
     prefer = relation_prefer(Keyword.fetch(opts, :prefer), env)
     demand = relation_demand(Keyword.fetch(opts, :demand), env)
+    {name, fields} = declaration(declaration, "relation", env)
 
-    if shared? and mode != nil do
-      fail(
-        env,
-        "a shared relation takes no `mode:`: it is an input, and `mutable`, in each " <>
-          "program that does not derive it"
-      )
-    end
+    push(
+      %IR.Relation{
+        name: name,
+        fields: fields,
+        # Read until the rule modules written the old way are rewritten.
+        mode: Keyword.get(opts, :mode),
+        library: library?,
+        shared: shared?,
+        prefer: prefer,
+        inline: inline?,
+        demand: demand
+      },
+      env,
+      doc: true
+    )
+  end
 
+  # What `mode:` on a relation meant is said by declaring the input.
+  defp input_hint(opts) do
+    if Keyword.keyword?(opts) and Keyword.has_key?(opts, :mode),
+      do: "; a relation read from outside the program is declared `input name(field: type, ...)`",
+      else: ""
+  end
+
+  # A declaration's name and columns: `name(field: type, ...)`.
+  defp declaration(declaration, word, env) do
     case declaration do
       {name, _meta, args} when is_atom(name) and is_list(args) ->
         name = relation_name(name, env)
@@ -986,25 +1006,20 @@ defmodule Herbrand.Rules do
               fail(env, "the columns of `#{name}` are written `field: type`")
           end
 
-        push(
-          %IR.Relation{
-            name: name,
-            fields: fields,
-            mode: mode,
-            library: library?,
-            shared: shared?,
-            prefer: prefer,
-            inline: inline?,
-            demand: demand
-          },
+        {name, fields}
+
+      {name, _meta, context} when is_atom(name) and is_atom(context) and word == "input" ->
+        fail(
           env,
-          doc: true
+          "an input is declared with its columns, `input #{name}(field: type, ...)`, and is " <>
+            "declared nowhere else: write the columns here and drop `relation #{name}(...)`"
         )
 
       other ->
         fail(
           env,
-          "a relation is declared `relation name(field: type, ...)`, not `#{Macro.to_string(other)}`"
+          "#{if word == "input", do: "an input", else: "a relation"} is declared " <>
+            "`#{word} name(field: type, ...)`, not `#{Macro.to_string(other)}`"
         )
     end
   end
@@ -1056,9 +1071,39 @@ defmodule Herbrand.Rules do
     )
   end
 
-  @doc "Marks a relation as read from outside the program."
-  defmacro input(relation) do
-    push(%IR.Input{relation: reference(relation, __CALLER__)}, __CALLER__)
+  @doc """
+  Declares a relation read from outside the program: `input name(field:
+  type, ...)`. No rule derives it (one that adds rows to it says
+  `extends_input: true`), and an engine is given its rows and their
+  changes between solves. `library: true` is as on a relation.
+
+  An `@doc` just before it is the relation's.
+  """
+  defmacro input(declaration, opts \\ []) do
+    env = __CALLER__
+
+    library? =
+      case opts do
+        [] ->
+          false
+
+        [library: library?] when is_boolean(library?) ->
+          library?
+
+        other ->
+          fail(env, "an input's only option is `library: true`, not `#{Macro.to_string(other)}`")
+      end
+
+    case declaration do
+      # Read until the rule modules written the old way are rewritten.
+      {name, _meta, context} when is_atom(name) and is_atom(context) ->
+        push(%IR.Input{relation: reference(declaration, env)}, env)
+
+      _declared ->
+        {name, fields} = declaration(declaration, "input", env)
+        relation = %IR.Relation{name: name, fields: fields, mode: :mutable, library: library?}
+        {:__block__, [], [push(relation, env, doc: true), push(%IR.Input{relation: name}, env)]}
+    end
   end
 
   @doc "Marks a relation as written by a solve, to `file:` when given."

@@ -33,14 +33,10 @@ defmodule Herbrand.ValuesSharedNamesTest do
     type hop :: jump(by: number) | at(site: symbol)
     type trek :: over(hop: hop) | rest()
 
-    relation seen(tag: number, where: where), mode: :mutable
-    input seen
-    relation placed(tag: number, place: place), mode: :mutable
-    input placed
-    relation site(tag: number, s: symbol), mode: :mutable
-    input site
-    relation trek(tag: number, trek: trek), mode: :mutable
-    input trek
+    input seen(tag: number, where: where)
+    input placed(tag: number, place: place)
+    input site(tag: number, s: symbol)
+    input trek(tag: number, trek: trek)
 
     # An atom's argument, as a pattern and as a constant.
     relation sited(tag: number, s: symbol)

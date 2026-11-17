@@ -19,10 +19,8 @@ defmodule Herbrand.Conformance.Values do
     type names :: list(symbol)
     type path :: here() | via(step: symbol, rest: path)
 
-    relation n(x: number), mode: :mutable
-    input n
-    relation edge(x: symbol, y: symbol), mode: :mutable
-    input edge
+    input n(x: number)
+    input edge(x: symbol, y: symbol)
   end
 
   defmodule Made do
@@ -686,8 +684,7 @@ defmodule Herbrand.Conformance.Values do
     type labels :: list(label)
     type label :: plain(text: symbol) | numbered(text: symbol, at: sized)
 
-    relation n(x: number), mode: :mutable
-    input n
+    input n(x: number)
     relation packed(x: number, sized: sized)
     relation out(x: number, text: symbol)
 
@@ -821,8 +818,7 @@ defmodule Herbrand.Conformance.Values do
 
     include Herbrand.Conformance.Values.Base
 
-    relation given(tag: symbol, shape: shape), mode: :mutable
-    input given
+    input given(tag: symbol, shape: shape)
     relation radius(tag: symbol, r: number)
 
     rule radius(t, r), do: given(t, {:circle, r})
@@ -836,8 +832,7 @@ defmodule Herbrand.Conformance.Values do
 
     include Herbrand.Conformance.Values.Base
 
-    relation given(tag: symbol, path: path), mode: :mutable
-    input given
+    input given(tag: symbol, path: path)
     relation walked(tag: symbol, path: path)
     relation same(built: symbol, given: symbol)
     relation inner(tag: symbol, step: symbol)
@@ -865,8 +860,7 @@ defmodule Herbrand.Conformance.Values do
 
     include Herbrand.Conformance.Values.Base
 
-    relation listed(tag: symbol, names: names), mode: :mutable
-    input listed
+    input listed(tag: symbol, names: names)
     relation first(tag: symbol, name: symbol)
     relation longer(tag: symbol, names: names)
     relation absent(tag: symbol)
@@ -965,8 +959,7 @@ defmodule Herbrand.Conformance.Values do
     type site_id :: subtype(symbol)
     type call :: at(site: site_id)
 
-    relation site(id: site_id), mode: :mutable
-    input site
+    input site(id: site_id)
     relation calls(call: call)
     relation back(id: site_id)
 
@@ -983,10 +976,8 @@ defmodule Herbrand.Conformance.Values do
     type site_id :: subtype(symbol)
     type place :: at(site: site_id) | nowhere()
 
-    relation placed(name: symbol, place: place), mode: :mutable
-    input placed
-    relation text(text: symbol), mode: :mutable
-    input text
+    input placed(name: symbol, place: place)
+    input text(text: symbol)
 
     # The term is never built: a string is compared in the field, as a
     # column of the subtype joins a column of its parent.
@@ -1012,10 +1003,8 @@ defmodule Herbrand.Conformance.Values do
     type name :: subtype(symbol), made_by: [spelled, default]
     type target :: named(name: name) | unknown()
 
-    relation known(name: name), mode: :mutable
-    input known
-    relation raw(text: symbol), mode: :mutable
-    input raw
+    input known(name: name)
+    input raw(text: symbol)
 
     # A fact states a name, and its relation is no maker.
     relation stated(name: name)
@@ -1058,8 +1047,7 @@ defmodule Herbrand.Conformance.Values do
 
     type name :: subtype(symbol), made_by: []
 
-    relation raw(text: symbol), mode: :mutable
-    input raw
+    input raw(text: symbol)
     relation named(name: name)
     rule named(as(text, name)), do: raw(text)
     output named
@@ -1071,8 +1059,7 @@ defmodule Herbrand.Conformance.Values do
 
     type name :: subtype(symbol), made_by: [stated]
 
-    relation raw(text: symbol), mode: :mutable
-    input raw
+    input raw(text: symbol)
     relation stated(name: name)
     relation named(name: name)
     rule named("written"), do: raw(_)
@@ -1085,10 +1072,8 @@ defmodule Herbrand.Conformance.Values do
 
     type restart :: one_of("permanent", "transient", "temporary")
 
-    relation spec(name: symbol, restart: restart), mode: :mutable
-    input spec
-    relation raw(name: symbol, text: symbol), mode: :mutable
-    input raw
+    input spec(name: symbol, restart: restart)
+    input raw(name: symbol, text: symbol)
     relation lasting(name: symbol)
     relation all(name: symbol, restart: restart)
 
@@ -1107,8 +1092,7 @@ defmodule Herbrand.Conformance.Values do
 
     type restart :: one_of("permanent", "transient", "temporary")
 
-    relation spec(name: symbol, restart: restart), mode: :mutable
-    input spec
+    input spec(name: symbol, restart: restart)
     relation lasting(name: symbol)
 
     rule lasting(n), do: spec(n, "permanet")

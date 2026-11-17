@@ -11,10 +11,8 @@ defmodule Herbrand.RulesDialectTest do
   defmodule Spelled do
     use Herbrand.Rules
 
-    relation n(x: number, y: number), mode: :mutable
-    input n
-    relation f(x: f64), mode: :mutable
-    input f
+    input n(x: number, y: number)
+    input f(x: f64)
 
     relation less(x: number, y: number), inline: true
     rule less(x, y), do: x < y
@@ -145,7 +143,7 @@ defmodule Herbrand.RulesDialectTest do
     source = """
     defmodule Herbrand.RulesDialectTest.Refused#{System.unique_integer([:positive])} do
       use Herbrand.Rules
-      relation n(x: number, y: number), mode: :mutable
+      relation n(x: number, y: number)
       relation out(x: number)
     #{body}
     end

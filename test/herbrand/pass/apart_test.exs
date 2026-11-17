@@ -35,12 +35,9 @@ defmodule Herbrand.Pass.ApartTest do
 
     type only :: one(n: number)
 
-    relation given(tag: number, shape: shape), mode: :mutable
-    input given
-    relation key(k: number), mode: :mutable
-    input key
-    relation single(only: only), mode: :mutable
-    input single
+    input given(tag: number, shape: shape)
+    input key(k: number)
+    input single(only: only)
 
     relation out(tag: number, k: number)
     output out
@@ -52,8 +49,7 @@ defmodule Herbrand.Pass.ApartTest do
 
     type step :: stop() | go(to: symbol) | back(to: symbol, by: number)
 
-    relation edge(from: symbol, step: step), mode: :mutable
-    input edge
+    input edge(from: symbol, step: step)
 
     relation reach(node: symbol)
     output reach
@@ -77,8 +73,7 @@ defmodule Herbrand.Pass.ApartTest do
 
     type step :: stop() | go(to: symbol) | back(to: symbol, by: number)
 
-    relation edge(from: symbol, step: step), mode: :mutable
-    input edge
+    input edge(from: symbol, step: step)
 
     # Built below the negation: a value of the first level.
     relation first(node: symbol, step: step)

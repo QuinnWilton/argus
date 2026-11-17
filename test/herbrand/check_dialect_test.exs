@@ -19,8 +19,7 @@ defmodule Herbrand.CheckDialectTest do
      defmodule Herbrand.CheckDialectTest.RangeHead do
        use Herbrand.Rules
 
-       relation n(x: number), mode: :mutable
-       input n
+       input n(x: number)
        relation out(x: number, y: number)
        output out
 
@@ -34,8 +33,7 @@ defmodule Herbrand.CheckDialectTest do
      defmodule Herbrand.CheckDialectTest.InlineOutput do
        use Herbrand.Rules
 
-       relation n(x: number), mode: :mutable
-       input n
+       input n(x: number)
        relation small(x: number), inline: true
        output small
        relation kept(x: number)
@@ -54,8 +52,7 @@ defmodule Herbrand.CheckDialectTest do
      defmodule Herbrand.CheckDialectTest.InlineCycle do
        use Herbrand.Rules
 
-       relation n(x: number), mode: :mutable
-       input n
+       input n(x: number)
        relation even(x: number), inline: true
        relation odd(x: number), inline: true
        relation out(x: number)
@@ -84,8 +81,7 @@ defmodule Herbrand.CheckDialectTest do
      defmodule Herbrand.CheckDialectTest.InlineNegated do
        use Herbrand.Rules
 
-       relation n(x: number), mode: :mutable
-       input n
+       input n(x: number)
        relation small(x: number), inline: true
        relation out(x: number)
        output out
@@ -106,8 +102,7 @@ defmodule Herbrand.CheckDialectTest do
      defmodule Herbrand.CheckDialectTest.InlineNegatedBlank do
        use Herbrand.Rules
 
-       relation n(x: number), mode: :mutable
-       input n
+       input n(x: number)
        relation under(x: number, y: number), inline: true
        relation out(x: number)
        output out
@@ -125,8 +120,7 @@ defmodule Herbrand.CheckDialectTest do
      defmodule Herbrand.CheckDialectTest.InlineReader do
        use Herbrand.Rules
 
-       relation n(x: number), mode: :mutable
-       input n
+       input n(x: number)
        relation between(x: number, y: number), inline: true
        relation out(x: number, y: number)
        output out
@@ -144,8 +138,7 @@ defmodule Herbrand.CheckDialectTest do
      defmodule Herbrand.CheckDialectTest.InlineTyped do
        use Herbrand.Rules
 
-       relation n(x: number), mode: :mutable
-       input n
+       input n(x: number)
        relation named(x: number), inline: true
        relation out(x: number)
        output out
@@ -166,8 +159,7 @@ defmodule Herbrand.CheckDialectTest do
      defmodule Herbrand.CheckDialectTest.RangeReserved do
        use Herbrand.Rules
 
-       relation n(x: number), mode: :mutable
-       input n
+       input n(x: number)
        relation herbrand__range0(x: number)
        output herbrand__range0
 
@@ -182,8 +174,7 @@ defmodule Herbrand.CheckDialectTest do
      defmodule Herbrand.CheckDialectTest.Mixed do
        use Herbrand.Rules
 
-       relation n(x: number, y: f64), mode: :mutable
-       input n
+       input n(x: number, y: f64)
        relation out(x: number)
        output out
 
@@ -197,8 +188,7 @@ defmodule Herbrand.CheckDialectTest do
      defmodule Herbrand.CheckDialectTest.Whole do
        use Herbrand.Rules
 
-       relation n(x: number, y: f64), mode: :mutable
-       input n
+       input n(x: number, y: f64)
        relation out(x: number)
        output out
 
@@ -212,21 +202,21 @@ defmodule Herbrand.CheckDialectTest do
   # What each case's one error is: its code, the line it is at, and
   # words of its message and of its notes or help.
   @expected %{
-    "RangeHead" => {"H120", 9, "`range` stands in a head", "bind a variable first"},
+    "RangeHead" => {"H120", 8, "`range` stands in a head", "bind a variable first"},
     "InlineOutput" =>
-      {"H130", 6, "the inline relation `small` is an output", "is never computed"},
+      {"H130", 5, "the inline relation `small` is an output", "is never computed"},
     "InlineNegated" =>
-      {"H132", 10, "a rule of the inline relation `small` does not stand alone",
+      {"H132", 9, "a rule of the inline relation `small` does not stand alone",
        "is read by a negation or an aggregate"},
     "InlineNegatedBlank" =>
-      {"H132", 10, "a rule of the inline relation `under` does not stand alone",
+      {"H132", 9, "a rule of the inline relation `under` does not stand alone",
        "gives every column a value"},
-    "InlineReader" => {"H030", 12, "the head's variable `y` is bound by no literal", "binds"},
-    "InlineTyped" => {"H015", 12, "a `number` is compared with a `symbol`", "never equal"},
+    "InlineReader" => {"H030", 11, "the head's variable `y` is bound by no literal", "binds"},
+    "InlineTyped" => {"H015", 11, "a `number` is compared with a `symbol`", "never equal"},
     "RangeReserved" =>
-      {"H111", 6, "`herbrand__range0` has a name that lowering a range makes", "herbrand__"},
-    "Mixed" => {"H017", 9, "`min` is given a `number` and a `f64`", "to_float(n)"},
-    "Whole" => {"H017", 9, "`ftoi` is given a `number` and takes a float", nil}
+      {"H111", 5, "`herbrand__range0` has a name that lowering a range makes", "herbrand__"},
+    "Mixed" => {"H017", 8, "`min` is given a `number` and a `f64`", "to_float(n)"},
+    "Whole" => {"H017", 8, "`ftoi` is given a `number` and takes a float", nil}
   }
 
   defp errors(entry, source) do
@@ -269,8 +259,7 @@ defmodule Herbrand.CheckDialectTest do
     defmodule Herbrand.CheckDialectTest.Clean do
       use Herbrand.Rules
 
-      relation n(x: number, y: number), mode: :mutable
-      input n
+      input n(x: number, y: number)
       relation less(x: number, y: number), inline: true
       relation out(x: number, y: number)
       output out
@@ -298,8 +287,7 @@ defmodule Herbrand.CheckDialectTest do
       type sized :: record(n: number, names: names)
       type held :: whole(sized: sized) | none()
 
-      relation n(x: number), mode: :mutable
-      input n
+      input n(x: number)
       relation holds(held: held)
       relation named(held: held, size: number), inline: true
       relation bare(sized: sized, size: number), inline: true

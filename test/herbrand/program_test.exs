@@ -816,8 +816,7 @@ defmodule Herbrand.ProgramTest do
     defmodule Rules do
       use Herbrand.Rules
 
-      relation edge(from: symbol, to: symbol), mode: :mutable
-      input edge
+      input edge(from: symbol, to: symbol)
       relation reaches(from: symbol, to: symbol)
       output reaches
 
@@ -843,8 +842,7 @@ defmodule Herbrand.ProgramTest do
     defmodule Static do
       use Herbrand.Rules
 
-      relation edge(from: symbol, to: symbol)
-      input edge
+      input edge(from: symbol, to: symbol)
       relation out(from: symbol)
       output out
 
@@ -900,7 +898,7 @@ defmodule Herbrand.ProgramTest do
         defmodule Herbrand.ProgramTest.StaticFixed do
           use Herbrand.Rules
           relation edge(from: symbol, to: symbol)
-          input edge
+          fact edge("start", "end")
           relation out(from: symbol)
           output out
           rule out(f), do: edge(from: f, to: "end")
@@ -918,7 +916,8 @@ defmodule Herbrand.ProgramTest do
         end
         """)
 
-      assert [%Herbrand.Diagnostic{code: "H021"}] = Program.check(hosted)
+      # It reads nothing from outside, which an engine kept between solves hosts no program for.
+      assert [%Herbrand.Diagnostic{code: "H023"}] = Program.check(hosted)
       assert Program.check(unhosted) == []
     end
 
@@ -974,14 +973,10 @@ defmodule Herbrand.ProgramTest do
       type where :: at(site: symbol, depth: number) | nowhere()
       type trail :: list(symbol)
 
-      relation edge(from: symbol, to: symbol), mode: :mutable
-      input edge
-      relation skipped(name: symbol, where: where), mode: :mutable
-      input skipped
-      relation never(name: symbol), mode: :mutable
-      input never
-      relation walked(trail: trail), mode: :mutable
-      input walked
+      input edge(from: symbol, to: symbol)
+      input skipped(name: symbol, where: where)
+      input never(name: symbol)
+      input walked(trail: trail)
 
       relation kept(from: symbol, to: symbol)
       output kept
@@ -1083,12 +1078,9 @@ defmodule Herbrand.ProgramTest do
           type again :: subtype(restart)
           type few :: list(symbol, max: 2)
 
-          relation narrow(small: uint8, big: uint32, signed: int8), mode: :mutable
-          input narrow
-          relation spec(restart: again), mode: :mutable
-          input spec
-          relation listed(few: few), mode: :mutable
-          input listed
+          input narrow(small: uint8, big: uint32, signed: int8)
+          input spec(restart: again)
+          input listed(few: few)
 
           relation out(small: uint8)
           output out

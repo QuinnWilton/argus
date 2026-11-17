@@ -26,8 +26,7 @@ defmodule Herbrand.CompileHerbrandTest do
   defmodule HerbrandCompiled.Reach do
     use Herbrand.Rules
 
-    relation edge(from: symbol, to: symbol), mode: :mutable
-    input edge
+    input edge(from: symbol, to: symbol)
     relation loose(node: symbol)
 
     relation reaches(from: symbol, to: symbol)
@@ -176,8 +175,7 @@ defmodule Herbrand.CompileHerbrandTest do
     defmodule HerbrandShared#{tag} do
       use Herbrand.Rules
 
-      relation edge(from: symbol, to: number), mode: :mutable
-      input edge
+      input edge(from: symbol, to: number)
       relation out(node: symbol)
       output out
       rule out(n), do: edge(m, n) and edge(n, m)
@@ -204,7 +202,7 @@ defmodule Herbrand.CompileHerbrandTest do
       assert span.file == "deps/shared/lib/shared.ex"
 
       shown = Herbrand.Diagnostic.format(diagnostic, colors: false)
-      assert shown =~ "deps/shared/lib/shared.ex:8"
+      assert shown =~ "deps/shared/lib/shared.ex:7"
       assert shown =~ "rule out(n), do: edge(m, n) and edge(n, m)"
       refute shown =~ "The project's own file"
     end)

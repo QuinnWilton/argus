@@ -65,8 +65,7 @@ defmodule Herbrand.CheckTest do
           """
           defmodule #{name} do
             use Herbrand.Rules
-            relation weight(a: symbol, w: f64, n: number), mode: :mutable
-            input weight
+            input weight(a: symbol, w: f64, n: number)
             relation neg(a: symbol, w: f64)
             output neg
             relation whole(a: symbol, n: number)
@@ -439,8 +438,7 @@ defmodule Herbrand.CheckTest do
         """
         defmodule Herbrand.CheckTest.Left#{System.unique_integer([:positive])} do
           use Herbrand.Rules
-          relation e(x: symbol, y: symbol), mode: :mutable
-          input e
+          input e(x: symbol, y: symbol)
           relation origin(x: symbol, y: symbol, from: symbol)#{inline}
           rule origin(x, y, ""), do: x != "none"
           relation out(x: symbol, from: symbol)

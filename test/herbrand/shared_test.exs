@@ -18,8 +18,7 @@ defmodule Herbrand.SharedTest do
   defmodule Graph do
     use Herbrand.Rules
 
-    relation raw(from: symbol, to: symbol), mode: :mutable
-    input raw
+    input raw(from: symbol, to: symbol)
 
     @doc "Derived once, by the program that writes it."
     relation link(from: symbol, to: symbol), shared: true
@@ -149,9 +148,9 @@ defmodule Herbrand.SharedTest do
                "relation link(from: symbol, to: symbol), shared: true\n"
     end
 
-    test "takes no mode, and is not a component's" do
-      assert compile_error("relation r(x: symbol), shared: true, mode: :mutable") =~
-               "a shared relation takes no `mode:`"
+    test "is not declared an input, and is not a component's" do
+      assert compile_error("input r(x: symbol), shared: true") =~
+               "an input's only option is `library: true`"
 
       assert compile_error("relation r(x: symbol), shared: 1") =~ "a relation's options are"
 

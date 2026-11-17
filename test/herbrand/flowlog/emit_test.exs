@@ -9,8 +9,7 @@ defmodule Herbrand.FlowLog.EmitTest do
   defmodule Edges do
     use Herbrand.Rules
 
-    relation edge(from: symbol, to: symbol, kind: symbol, weight: number), mode: :mutable
-    input edge
+    input edge(from: symbol, to: symbol, kind: symbol, weight: number)
   end
 
   defmodule Lib do
@@ -78,8 +77,7 @@ defmodule Herbrand.FlowLog.EmitTest do
   defmodule Narrow do
     use Herbrand.Rules
 
-    relation edge(from: symbol), mode: :mutable
-    input edge
+    input edge(from: symbol)
     include Herbrand.FlowLog.EmitTest.Reads
   end
 
@@ -93,8 +91,7 @@ defmodule Herbrand.FlowLog.EmitTest do
   defmodule Graph do
     use Herbrand.Rules
 
-    relation raw(from: symbol, to: symbol), mode: :mutable
-    input raw
+    input raw(from: symbol, to: symbol)
 
     @doc "Derived once, by the program that writes it."
     relation link(from: symbol, to: symbol), shared: true

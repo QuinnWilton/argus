@@ -42,10 +42,8 @@ defmodule Herbrand.PassTest do
      defmodule Herbrand.PassTest.Sites do
        use Herbrand.Rules
 
-       relation call(func: symbol, site: symbol), mode: :mutable
-       input call
-       relation func(func: symbol), mode: :mutable
-       input func
+       input call(func: symbol, site: symbol)
+       input func(func: symbol)
 
        relation site(func: symbol, at: symbol), prefer: [by: [:func]]
 

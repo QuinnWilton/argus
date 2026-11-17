@@ -544,8 +544,7 @@ defmodule Herbrand.Program do
   another program, with another text, so whatever a host keys a solve
   by the program's text is keyed by the rows too.
 
-      relation skipped(name: symbol), mode: :mutable
-      input skipped
+      input skipped(name: symbol)
 
       Herbrand.Program.given(program, %{skipped: [["init"], ["terminate"]]})
 

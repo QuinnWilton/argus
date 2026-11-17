@@ -33,8 +33,7 @@ defmodule Herbrand.ValuesLimitsTest do
 
     type where :: at(site: symbol)
 
-    relation seed(where: where), mode: :mutable
-    input seed
+    input seed(where: where)
     relation odd(where: where)
     relation even(where: where)
     output even
@@ -53,8 +52,7 @@ defmodule Herbrand.ValuesLimitsTest do
     type names :: list(symbol)
     type rec :: record(n: number, held: names)
 
-    relation seen(s: symbol), mode: :mutable
-    input seen
+    input seen(s: symbol)
     relation made(s: symbol, r: rec)
     limit made, 1
     relation out(s: symbol)
@@ -75,8 +73,7 @@ defmodule Herbrand.ValuesLimitsTest do
     type pair :: rec
     type held :: pair
 
-    relation seen(s: symbol), mode: :mutable
-    input seen
+    input seen(s: symbol)
     relation made(s: symbol, r: held)
     limit made, 1
     relation out(s: symbol)
@@ -95,8 +92,7 @@ defmodule Herbrand.ValuesLimitsTest do
 
     type where :: at(site: symbol)
 
-    relation edge(from: symbol, to: symbol), mode: :mutable
-    input edge
+    input edge(from: symbol, to: symbol)
     relation reach(from: symbol, to: symbol)
     limit reach, 2
     relation lonely(where: where)

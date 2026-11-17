@@ -13,10 +13,8 @@ defmodule Herbrand.Conformance.Bounds do
     @moduledoc false
     use Herbrand.Rules, library: true
 
-    relation n(x: number), mode: :mutable
-    input n
-    relation edge(x: symbol, y: symbol), mode: :mutable
-    input edge
+    input n(x: number)
+    input edge(x: symbol, y: symbol)
   end
 
   defmodule Walk do
@@ -241,8 +239,7 @@ defmodule Herbrand.Conformance.Bounds do
 
     type names :: list(symbol, max: 3)
 
-    relation from(at: symbol, seen: names), mode: :mutable
-    input from
+    input from(at: symbol, seen: names)
     relation path(at: symbol, seen: names)
     output path
 
@@ -262,8 +259,7 @@ defmodule Herbrand.Conformance.Bounds do
 
     type trail :: start(at: symbol) | step(at: symbol, before: trail), limit: 4
 
-    relation from(at: symbol, how: trail), mode: :mutable
-    input from
+    input from(at: symbol, how: trail)
     relation went(at: symbol, how: trail)
     output went
 
@@ -283,8 +279,7 @@ defmodule Herbrand.Conformance.Bounds do
 
     type names :: list(symbol, max: 2)
 
-    relation unread(seen: names), mode: :mutable
-    input unread
+    input unread(seen: names)
     relation seen(x: number)
     output seen
 

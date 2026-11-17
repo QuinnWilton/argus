@@ -32,12 +32,9 @@ defmodule Herbrand.SealedTypesTest do
     type names :: list(name)
     type serial :: subtype(number), made_by: []
 
-    relation known(name: name), mode: :mutable
-    input known
-    relation raw(text: symbol), mode: :mutable
-    input raw
-    relation numbered(text: symbol, n: number), mode: :mutable
-    input numbered
+    input known(name: name)
+    input raw(text: symbol)
+    input numbered(text: symbol, n: number)
 
     # A string that came as text is a name, or the word that says none.
     relation spelled(text: symbol, target: target), inline: true
@@ -209,8 +206,7 @@ defmodule Herbrand.SealedTypesTest do
         defmodule #{inspect(__MODULE__)}.Wild#{System.unique_integer([:positive])} do
           use Herbrand.Rules
           type name :: subtype(symbol), made_by: [wild]
-          relation raw(text: symbol), mode: :mutable
-          input raw
+          input raw(text: symbol)
           relation wild(name: name), inline: true
           rule wild(n), do: n = "*"
           relation name(name: name)
@@ -350,8 +346,7 @@ defmodule Herbrand.SealedTypesTest do
         defmodule Herbrand.SealedTypesTest.Open do
           use Herbrand.Rules
           type name :: subtype(symbol)
-          relation raw(text: symbol), mode: :mutable
-          input raw
+          input raw(text: symbol)
           relation name(name: name)
           output name
           rule name(text), do: raw(text)
@@ -394,8 +389,7 @@ defmodule Herbrand.SealedTypesTest do
         defmodule #{inspect(__MODULE__)}.Open#{System.unique_integer([:positive])} do
           use Herbrand.Rules
           type id :: subtype(symbol)
-          relation raw(text: symbol), mode: :mutable
-          input raw
+          input raw(text: symbol)
           relation made(id: id)
           rule made(text <> "x"), do: raw(text)
           rule made(as(text, id)), do: raw(text)
@@ -428,8 +422,7 @@ defmodule Herbrand.SealedTypesTest do
         defmodule #{inspect(__MODULE__)}.Both#{System.unique_integer([:positive])} do
           use Herbrand.Rules
           type restart :: one_of("permanent", "transient"), made_by: []
-          relation raw(text: symbol), mode: :mutable
-          input raw
+          input raw(text: symbol)
           relation made(restart: restart)
           rule made(as(text, restart)), do: raw(text)
           rule made("permanet"), do: raw(_)
@@ -469,8 +462,7 @@ defmodule Herbrand.SealedTypesTest do
         Code.compile_string("""
         defmodule #{inspect(__MODULE__)}.Scoped#{System.unique_integer([:positive])} do
           use Herbrand.Rules
-          relation raw(text: symbol), mode: :mutable
-          input raw
+          input raw(text: symbol)
           type id :: subtype(number)
           component C do
             #{body}
@@ -540,8 +532,7 @@ defmodule Herbrand.SealedTypesTest do
         Code.compile_string("""
         defmodule #{inspect(__MODULE__)}.Misspelt#{System.unique_integer([:positive])} do
           use Herbrand.Rules
-          relation raw(text: symbol), mode: :mutable
-          input raw
+          input raw(text: symbol)
           type id :: subtype(symbol), made_by: [spelld]
           relation spelled(x: id)
           rule spelled(as(x, id)), do: raw(x)
@@ -566,8 +557,7 @@ defmodule Herbrand.SealedTypesTest do
         defmodule #{inspect(__MODULE__)}.Reads#{System.unique_integer([:positive])} do
           use Herbrand.Rules
           type id :: subtype(symbol), made_by: [made_elsewhere]
-          relation known(x: id), mode: :mutable
-          input known
+          input known(x: id)
           relation out(x: id)
           rule out(x), do: known(x)
           output out

@@ -11,7 +11,7 @@ defmodule Herbrand.RulesTest do
     type UserId :: subtype(number)
 
     @doc "An edge of the call graph."
-    relation edge(from: symbol, to: symbol), mode: :mutable
+    input edge(from: symbol, to: symbol)
 
     @doc """
     Every table.
@@ -23,7 +23,6 @@ defmodule Herbrand.RulesTest do
     relation ready()
     relation undocumented(depth: min(number), permille: max(number))
 
-    input edge
     output table
     output edge, file: "edges.facts"
     limit table, 1000
@@ -36,8 +35,7 @@ defmodule Herbrand.RulesTest do
     type place :: record(x: number, y: number)
     type spot :: record(tag: symbol, at: place)
 
-    relation given(tag: symbol, x: number, y: number), mode: :mutable
-    input given
+    input given(tag: symbol, x: number, y: number)
     relation held(spot: spot)
     relation on_axis(tag: symbol, x: number)
     relation written(tag: symbol, x: number)
@@ -200,17 +198,19 @@ defmodule Herbrand.RulesTest do
     test "a relation takes the @doc before it" do
       assert Graph.__herbrand__(:docs) == %{
                [3] => "An edge of the call graph.",
-               [4] => "Every table.\n\nWith its owner."
+               [5] => "Every table.\n\nWith its owner."
              }
     end
 
     test "inputs, outputs with files and limits" do
+      assert [%IR.Relation{name: "edge"}, %IR.Input{relation: "edge", params: []} | _] =
+               Enum.drop(statements(Graph), 3)
+
       assert [
-               %IR.Input{relation: "edge", params: []},
                %IR.Output{relation: "table", params: []},
                %IR.Output{relation: "edge", params: [{"filename", "edges.facts"}]},
                %IR.Limit{relation: "table", rows: 1000}
-             ] = Enum.drop(statements(Graph), 7)
+             ] = Enum.drop(statements(Graph), 8)
     end
 
     test "spans give each statement's line, and the file is given once" do
@@ -805,8 +805,7 @@ defmodule Herbrand.RulesTest do
           type where :: at(site: symbol) | nowhere()
           type keys :: list(symbol)
           type place :: record(x: number, y: number)
-          relation shaped(origin: where, keys: keys, place: place, exact: bool), mode: :mutable
-          input shaped
+          input shaped(origin: where, keys: keys, place: place, exact: bool)
         end
         """)
 
@@ -823,8 +822,7 @@ defmodule Herbrand.RulesTest do
         defmodule Herbrand.RulesTest.Declared#{System.unique_integer([:positive])} do
           use Herbrand.Rules
           type where :: at(site: symbol) | nowhere()
-          relation threshold(least: number), mode: :mutable
-          input threshold
+          input threshold(least: number)
           relation found(origin: where, name: symbol, depth: min(number))
           output found
           relation helper(name: symbol)
@@ -1142,18 +1140,15 @@ defmodule Herbrand.RulesTest do
       defmodule #{declares} do
         use Herbrand.Rules
 
-        relation seen(node: symbol), mode: :mutable
-        input seen
-        relation asking(node: symbol), mode: :mutable
-        input asking
+        input seen(node: symbol)
+        input asking(node: symbol)
 
         relation known(node: symbol, size: number), inline: true
         relation sized(node: symbol, size: number), demand: asking(node)
         relation plain(node: symbol, size: number)
 
         component Walk do
-          relation wanted(node: symbol), mode: :mutable
-          input wanted
+          input wanted(node: symbol)
           relation reached(node: symbol, size: number), demand: wanted(node)
         end
 
@@ -1307,7 +1302,7 @@ defmodule Herbrand.RulesTest do
       defmodule Herbrand.RulesTest.Library#{System.unique_integer([:positive])} do
         use Herbrand.Rules, library: true
 
-        relation edge(from: symbol, to: symbol), mode: :mutable
+        relation edge(from: symbol, to: symbol)
 
         component Walk do
           relation seed(from: symbol)
@@ -1315,7 +1310,7 @@ defmodule Herbrand.RulesTest do
       end
       """)
 
-    assert [%IR.Relation{name: "edge", library: true, mode: :mutable}, component] =
+    assert [%IR.Relation{name: "edge", library: true}, component] =
              statements(module)
 
     assert [%IR.Relation{name: "seed", library: true}] = component.body

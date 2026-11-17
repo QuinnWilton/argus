@@ -14,24 +14,15 @@ defmodule Herbrand.Test.SpikeRules do
   type context :: canonical(function: symbol) | called(site: symbol, caller: context)
   type value :: tensor(factors: factors) | integer(n: number) | opaque(path: symbol)
 
-  relation factor_at(list: symbol, index: number, factor: symbol), mode: :mutable
-  input factor_at
-  relation list_length(list: symbol, length: number), mode: :mutable
-  input list_length
-  relation product_in(left: symbol, right: symbol), mode: :mutable
-  input product_in
-  relation chain_call(caller: symbol, site: symbol, callee: symbol), mode: :mutable
-  input chain_call
-  relation forwarding_site(site: symbol), mode: :mutable
-  input forwarding_site
-  relation entry(function: symbol), mode: :mutable
-  input entry
-  relation int_in(name: symbol, n: number), mode: :mutable
-  input int_in
-  relation tensor_in(name: symbol, list: symbol), mode: :mutable
-  input tensor_in
-  relation opaque_in(name: symbol, path: symbol), mode: :mutable
-  input opaque_in
+  input factor_at(list: symbol, index: number, factor: symbol)
+  input list_length(list: symbol, length: number)
+  input product_in(left: symbol, right: symbol)
+  input chain_call(caller: symbol, site: symbol, callee: symbol)
+  input forwarding_site(site: symbol)
+  input entry(function: symbol)
+  input int_in(name: symbol, n: number)
+  input tensor_in(name: symbol, list: symbol)
+  input opaque_in(name: symbol, path: symbol)
 
   # A list built from indexed rows, then merged in order.
 

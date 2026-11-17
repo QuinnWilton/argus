@@ -19,12 +19,9 @@ defmodule Herbrand.Pass.BindTest do
   defmodule Lib do
     use Herbrand.Rules
 
-    relation calls(from: symbol, to: symbol), mode: :mutable
-    input calls
-    relation entry(node: symbol), mode: :mutable
-    input entry
-    relation skipped(from: symbol, to: symbol), mode: :mutable
-    input skipped
+    input calls(from: symbol, to: symbol)
+    input entry(node: symbol)
+    input skipped(from: symbol, to: symbol)
 
     relation near(from: symbol, to: symbol), inline: true
 
@@ -247,8 +244,7 @@ defmodule Herbrand.Pass.BindTest do
   test "members given one another keep their rules" do
     program =
       module("Ring", """
-      relation n(x: symbol), mode: :mutable
-      input n
+      input n(x: symbol)
       component Pair do
         relation left(x: symbol)
         relation right(x: symbol)
@@ -279,8 +275,7 @@ defmodule Herbrand.Pass.BindTest do
   test "a member with a lattice column, an output or a limit keeps its rule" do
     program =
       module("Kept", """
-      relation n(x: symbol, d: number), mode: :mutable
-      input n
+      input n(x: symbol, d: number)
       component Least do
         relation given(x: symbol, d: min(number))
         relation shown(x: symbol, d: number)
@@ -335,8 +330,7 @@ defmodule Herbrand.Pass.BindTest do
 
         include Herbrand.Pass.BindTest.Lib
 
-        relation weight(node: symbol, w: number), mode: :mutable
-        input weight
+        input weight(node: symbol, w: number)
 
         instance w = Walk,
           #{unquote(binding)}
@@ -354,7 +348,7 @@ defmodule Herbrand.Pass.BindTest do
       assert [%Diagnostic{code: unquote(code)} = diagnostic] =
                Enum.filter(Check.diagnostics(linked), &Diagnostic.error?/1)
 
-      assert diagnostic.span.line == 9
+      assert diagnostic.span.line == 8
       assert diagnostic.message =~ unquote(message)
       assert Diagnostic.format(diagnostic, sources: %{file => source}) =~ unquote(said)
     end

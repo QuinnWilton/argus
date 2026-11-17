@@ -12,8 +12,7 @@ defmodule Herbrand.CheckProjectTest do
   defmodule Lib do
     use Herbrand.Rules
 
-    relation edge(from: symbol, to: symbol), mode: :mutable
-    input edge
+    input edge(from: symbol, to: symbol)
 
     relation sources(node: symbol)
     rule sources(f), do: edge(f, _)

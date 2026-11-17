@@ -11,11 +11,9 @@ defmodule Herbrand.NominalTest do
     type func_id :: subtype(symbol)
     type instr_id :: subtype(symbol)
 
-    relation function(id: func_id, name: symbol), mode: :mutable
-    input function
+    input function(id: func_id, name: symbol)
 
-    relation instruction(id: instr_id, func: func_id, op: symbol), mode: :mutable
-    input instruction
+    input instruction(id: instr_id, func: func_id, op: symbol)
   end
 
   # A stage: what it writes, another program reads under the file's name.
@@ -34,8 +32,7 @@ defmodule Herbrand.NominalTest do
 
     include Herbrand.NominalTest.Facts
 
-    relation staged_calls(caller: symbol, site: symbol), mode: :mutable
-    input staged_calls
+    input staged_calls(caller: symbol, site: symbol)
 
     # One subtype reaches each column, the second through a recursion.
     relation caller(func: symbol)
@@ -167,7 +164,7 @@ defmodule Herbrand.NominalTest do
 
     assert sites == [
              {{"test/herbrand/nominal_test.exs", line_of("relation calls(caller")}, "site"},
-             {{"test/herbrand/nominal_test.exs", line_of("relation staged_calls(caller")}, "site"}
+             {{"test/herbrand/nominal_test.exs", line_of("input staged_calls(caller")}, "site"}
            ]
   end
 
@@ -266,8 +263,7 @@ defmodule Herbrand.NominalTest do
 
       type restart :: one_of("permanent", "transient")
 
-      relation spec(name: symbol, restart: restart), mode: :mutable
-      input spec
+      input spec(name: symbol, restart: restart)
 
       # Every value that reaches each column is a `restart`.
       relation kept(restart: symbol)

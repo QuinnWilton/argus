@@ -21,7 +21,8 @@ test runs it again. What Herbrand's own constructs mean is in
 | --- | --- | --- |
 | `.decl r(x: number, s: symbol)` | `relation r(x: number, s: symbol)` | An atom of more than three columns names its fields: `r(x: x, s: s)`. |
 | `.decl r(...) inline` | `relation r(...), inline: true` | See "Inline relations" below. **tested** |
-| `.input r`, `.output r` | `input r` (with `mode: :mutable` on the relation), `output r` | |
+| `.decl r(...)` with `.input r` | `input r(...)` | One statement declares the relation and says it is read from outside. |
+| `.output r` | `output r` | |
 | `.plan 1:(2,1)` | nothing | The engine plans its own joins. Drop it. |
 | `a(x) :- b(x), c(x).` | `rule a(x) do b(x); c(x) end`, one literal a line | |
 | `!r(x)` | `not r(x)` | |

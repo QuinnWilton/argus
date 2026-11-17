@@ -17,69 +17,55 @@ defmodule Argus.Rules.Priors do
   A classifier's estimate of whether a wait can be answered within the node or depends on external activity. Asked for servers with `handle_call/3` and functions with unbounded receives (`Argus.Priors.Questions.PeerAnswers`).
 
   """
-  relation prior_answers(
-             kind: symbol,
-             subject: symbol,
-             peer: symbol,
-             peer_permille: number,
-             permille: number
-           ),
-           mode: :mutable
-
-  input prior_answers
+  input prior_answers(
+          kind: symbol,
+          subject: symbol,
+          peer: symbol,
+          peer_permille: number,
+          permille: number
+        )
 
   @doc """
   A classifier's estimate of the external source a sink-containing function reads directly, based on calls and literals. Parameter data is excluded (`Argus.Priors.Questions.Reads`).
 
   """
-  relation prior_reads(func: func_id, source: symbol, permille: number), mode: :mutable
-  input prior_reads
+  input prior_reads(func: func_id, source: symbol, permille: number)
 
   @doc """
   A field or configuration key's estimated sensitivity, based on name, type, and schema (`Argus.Priors.Questions.Sensitivity`). Secret identifiers and public portions are `none`. `permille` sums probability for the broad `kind`; `detail` is its most likely subtype.
 
   """
-  relation prior_sensitive(
-             subject_kind: symbol,
-             mod: module_name,
-             name: symbol,
-             kind: symbol,
-             detail: symbol,
-             detail_permille: number,
-             permille: number
-           ),
-           mode: :mutable
-
-  input prior_sensitive
+  input prior_sensitive(
+          subject_kind: symbol,
+          mod: module_name,
+          name: symbol,
+          kind: symbol,
+          detail: symbol,
+          detail_permille: number,
+          permille: number
+        )
 
   @doc """
   A classifier's estimate of whether a module fronts a process or is a helper containing incidental calls (`Argus.Priors.Questions.ProcessRole`). Asked for modules with calls or casts but no callback loop; qualifies inferred coupling dependencies.
 
   """
-  relation prior_talks_to_process(mod: module_name, permille: number), mode: :mutable
-  input prior_talks_to_process
+  input prior_talks_to_process(mod: module_name, permille: number)
 
   @doc """
   A classifier's estimate of whether a module is product code, developer tooling, or test support (`Argus.Priors.Questions.Tooling`). Asked only when `tooling_module` is undecided; used to lower finding severity in tooling.
 
   """
-  relation prior_tooling(mod: module_name, kind: symbol, kind_permille: number, permille: number),
-    mode: :mutable
-
-  input prior_tooling
+  input prior_tooling(mod: module_name, kind: symbol, kind_permille: number, permille: number)
 
   @doc """
   A classifier's estimate of an unbounded sink input's origin: configuration, program text, stored data, cluster messages, tool input, or external input (`Argus.Priors.Questions.ValueSource`). Inferred from names around the call.
 
   """
-  relation prior_value_source(
-             func: func_id,
-             sink: symbol,
-             source: symbol,
-             source_permille: number,
-             permille: number
-           ),
-           mode: :mutable
-
-  input prior_value_source
+  input prior_value_source(
+          func: func_id,
+          sink: symbol,
+          source: symbol,
+          source_permille: number,
+          permille: number
+        )
 end

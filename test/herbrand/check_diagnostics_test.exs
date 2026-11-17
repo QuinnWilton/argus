@@ -17,15 +17,12 @@ defmodule Herbrand.CheckDiagnosticsTest do
              use Herbrand.Rules
 
              @doc "A table and the process that made it."
-             relation ets_new(table: symbol, owner: symbol), mode: :mutable
-             input ets_new
+             input ets_new(table: symbol, owner: symbol)
 
              @doc "A table's size in rows, as last measured."
-             relation ets_size(table: number, rows: number), mode: :mutable
-             input ets_size
+             input ets_size(table: number, rows: number)
 
-             relation process_exit(owner: symbol, at: int64), mode: :mutable
-             input process_exit
+             input process_exit(owner: symbol, at: int64)
            end
            """}
 
@@ -357,14 +354,11 @@ defmodule Herbrand.CheckDiagnosticsTest do
           type func_id :: subtype(symbol)
           type instr_id :: subtype(symbol)
 
-          relation function(id: func_id, name: symbol), mode: :mutable
-          input function
+          input function(id: func_id, name: symbol)
 
-          relation instruction(id: instr_id, func: func_id, op: symbol), mode: :mutable
-          input instruction
+          input instruction(id: instr_id, func: func_id, op: symbol)
 
-          relation call_site(site: instr_id, callee: func_id), mode: :mutable
-          input call_site
+          input call_site(site: instr_id, callee: func_id)
 
           relation named_callee(name: symbol)
           output named_callee
@@ -378,18 +372,18 @@ defmodule Herbrand.CheckDiagnosticsTest do
      ],
      ~S"""
      error[H026]: two nominal types meet in `f`: `instr_id` and `func_id`
-        ╭─[lib/rules/code/swapped.ex:21:18]
+        ╭─[lib/rules/code/swapped.ex:18:18]
         │
-     18 │
-     19 │   rule named_callee(n) do
-     20 │     call_site(site: f)
+     15 │
+     16 │   rule named_callee(n) do
+     17 │     call_site(site: f)
         •                     ┬
         •                     ╰── `f` is `instr_id` here (`call_site.site`)
-     21 │     function(id: f, name: n)
+     18 │     function(id: f, name: n)
         •                  ┬
         •                  ╰── `f` is `func_id` here (`function.id`)
-     22 │   end
-     23 │ end
+     19 │   end
+     20 │ end
         │
         ╰─────
           note: `instr_id` and `func_id` are both `symbol` values and are different types: a column of one never joins a column of the other
@@ -404,8 +398,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
 
           type func_id :: subtype(symbol)
 
-          relation export(module: symbol, name: symbol), mode: :mutable
-          input export
+          input export(module: symbol, name: symbol)
 
           relation entry(func: func_id)
           output entry
@@ -418,15 +411,15 @@ defmodule Herbrand.CheckDiagnosticsTest do
      ],
      ~S"""
      error[H028]: `symbol` is derived where `entry.func` holds `func_id`
-        ╭─[lib/rules/code/narrowed.ex:12:14]
+        ╭─[lib/rules/code/narrowed.ex:11:14]
         │
-     10 │   output entry
-     11 │
-     12 │   rule entry(n) do
+      9 │   output entry
+     10 │
+     11 │   rule entry(n) do
         •              ┬
         •              ╰── this is `symbol`
-     13 │     export(name: n)
-     14 │   end
+     12 │     export(name: n)
+     13 │   end
         │
         ╰─────
           note: every `func_id` is a `symbol`, and not every `symbol` is a `func_id`

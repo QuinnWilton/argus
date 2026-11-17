@@ -12,8 +12,7 @@ defmodule Herbrand.Test.Regressions do
 
     type item :: leaf(n: number) | unit()
 
-    relation seen(text: symbol), mode: :mutable
-    input seen
+    input seen(text: symbol)
 
     # A record where the column holds a union.
     relation held(n: number, item: item)
@@ -27,8 +26,7 @@ defmodule Herbrand.Test.Regressions do
 
     type item :: leaf(n: number) | wrap(inner: item) | unit()
 
-    relation given(item: item), mode: :mutable
-    input given
+    input given(item: item)
 
     relation out(item: item)
 
@@ -45,8 +43,7 @@ defmodule Herbrand.Test.Regressions do
     @moduledoc false
     use Herbrand.Rules
 
-    relation pair(a: number, b: number), mode: :mutable
-    input pair
+    input pair(a: number, b: number)
 
     relation below(a: number, b: number), inline: true
     rule below(x, y), do: y = range(0, x)
@@ -66,8 +63,7 @@ defmodule Herbrand.Test.Regressions do
 
     type names :: list(symbol)
 
-    relation edge(from: symbol, to: symbol), mode: :mutable
-    input edge
+    input edge(from: symbol, to: symbol)
 
     # A record that holds a list, held apart from a string.
     relation out(to: symbol)
@@ -79,8 +75,7 @@ defmodule Herbrand.Test.Regressions do
     @moduledoc false
     use Herbrand.Rules
 
-    relation pair(a: number, b: number), mode: :mutable
-    input pair
+    input pair(a: number, b: number)
 
     # The head's second variable is named by no literal: the rule
     # leaves it to its reader, and this reader reads past it.

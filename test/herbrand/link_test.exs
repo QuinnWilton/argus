@@ -9,8 +9,7 @@ defmodule Herbrand.LinkTest do
   defmodule Edges do
     use Herbrand.Rules
 
-    relation edge(from: symbol, to: symbol), mode: :mutable
-    input edge
+    input edge(from: symbol, to: symbol)
     relation call(id: symbol, caller: symbol, callee: symbol, arity: number)
   end
 
@@ -203,10 +202,10 @@ defmodule Herbrand.LinkTest do
       out =
         Enum.find_index(program.statements, &match?(%IR.Rule{heads: [%{relation: "out"}]}, &1))
 
-      assert %{module: Main, line: 66, until: 66} = Origins.place(origins, [out])
-      assert %{module: Main, line: 68} = Origins.place(origins, [out, {:body, 1}])
+      assert %{module: Main, line: 65, until: 65} = Origins.place(origins, [out])
+      assert %{module: Main, line: 67} = Origins.place(origins, [out, {:body, 1}])
 
-      assert %{module: Main, line: 69} =
+      assert %{module: Main, line: 68} =
                Origins.place(origins, [out, {:body, 2}, {:alt, 1}, {:body, 0}])
     end
 
@@ -214,11 +213,11 @@ defmodule Herbrand.LinkTest do
       %Linked{program: program, origins: origins} = Link.trace!(Main)
 
       walk = Enum.find_index(program.statements, &match?(%IR.Component{name: "Walk"}, &1))
-      assert %{module: Reach, line: 31} = Origins.place(origins, [walk, 0])
-      assert %{module: Reach, line: 33} = Origins.place(origins, [walk, 0, {:body, 1}])
+      assert %{module: Reach, line: 30} = Origins.place(origins, [walk, 0])
+      assert %{module: Reach, line: 32} = Origins.place(origins, [walk, 0, {:body, 1}])
 
       init = Enum.find_index(program.statements, &match?(%IR.Init{name: "walk"}, &1))
-      assert %{module: Main, line: 59} = Origins.place(origins, [init])
+      assert %{module: Main, line: 58} = Origins.place(origins, [init])
     end
 
     test "has no place for what is not in the program" do
@@ -312,8 +311,8 @@ defmodule Herbrand.LinkTest do
         defmodule Herbrand.LinkTest.Library do
           use Herbrand.Rules, library: true
 
-          relation other(x: symbol), mode: :mutable
-          relation size(x: symbol, n: number), mode: :mutable
+          relation other(x: symbol)
+          relation size(x: symbol, n: number)
         end
         """,
         "lib/library.ex"

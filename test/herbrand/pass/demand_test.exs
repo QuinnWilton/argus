@@ -24,12 +24,9 @@ defmodule Herbrand.Pass.DemandTest do
   defmodule Base do
     use Herbrand.Rules
 
-    relation edge(from: symbol, to: symbol), mode: :mutable
-    input edge
-    relation want(node: symbol), mode: :mutable
-    input want
-    relation weight(node: symbol, w: number), mode: :mutable
-    input weight
+    input edge(from: symbol, to: symbol)
+    input want(node: symbol)
+    input weight(node: symbol, w: number)
 
     relation out(what: symbol, from: symbol, to: symbol)
     output out
@@ -394,8 +391,7 @@ defmodule Herbrand.Pass.DemandTest do
     test "takes a relation of no column" do
       {linked, _sources} =
         module("Switch", """
-        relation n(x: symbol), mode: :mutable
-        input n
+        input n(x: symbol)
         relation on()
         rule on(), do: n("on")
         relation o(x: symbol), demand: on()
@@ -677,10 +673,8 @@ defmodule Herbrand.Pass.DemandTest do
   # ---------------------------------------------------------------------------
 
   @prelude """
-  relation n(x: symbol), mode: :mutable
-  input n
-  relation size(x: symbol, n: number), mode: :mutable
-  input size
+  input n(x: symbol)
+  input size(x: symbol, n: number)
   relation asked(x: symbol)
   rule asked(x), do: n(x)
   relation out(x: symbol)
@@ -693,7 +687,7 @@ defmodule Herbrand.Pass.DemandTest do
      relation o(x: symbol), demand: aske(x)
      rule o(x), do: n(x)
      rule out(x), do: o(x)
-     """, 11, "no relation is named `aske`", "did you mean `asked`"},
+     """, 9, "no relation is named `aske`", "did you mean `asked`"},
     {"a demand relation of the scope around a component", "H170",
      """
      component C do
@@ -702,38 +696,32 @@ defmodule Herbrand.Pass.DemandTest do
      end
      instance c = C
      rule out(x), do: c.o(x)
-     """, 12, "no relation is named `asked`", "both in one component"},
+     """, 10, "no relation is named `asked`", "both in one component"},
     {"a key column the relation does not have", "H171",
      """
      relation o(x: symbol), demand: asked(y)
      rule o(x), do: n(x)
      rule out(x), do: o(x)
-     """, 11, "`o` has no column `y`", "did you mean `x`"},
+     """, 9, "`o` has no column `y`", "did you mean `x`"},
     {"more key columns than the demand relation has columns", "H171",
      """
      relation o(x: symbol, y: symbol), demand: asked(x, y)
      rule o(x, x), do: n(x)
      rule out(x), do: o(x, _)
-     """, 11, "names 2 key columns, and `asked` has 1 column", "one for each"},
+     """, 9, "names 2 key columns, and `asked` has 1 column", "one for each"},
     {"a key column of another kind of value", "H171",
      """
      relation o(x: symbol, n: number), demand: asked(n)
      rule o(x, n), do: size(x, n)
      rule out(x), do: o(x, _)
-     """, 11, "the key column `n` of `o` is `number`, and `asked` holds `symbol` in `x`",
+     """, 9, "the key column `n` of `o` is `number`, and `asked` holds `symbol` in `x`",
      "of the type of the demand relation's column"},
-    {"a demanded input", "H172",
-     """
-     relation given(x: symbol), mode: :mutable, demand: asked(x)
-     input given
-     rule out(x), do: given(x)
-     """, 11, "the input relation `given` is demanded", "given whole"},
     {"a relation that demands itself", "H172",
      """
      relation o(x: symbol), demand: o(x)
      rule o(x), do: n(x)
      rule out(x), do: o(x)
-     """, 11, "`o` demands itself", "holds no row"},
+     """, 9, "`o` demands itself", "holds no row"},
     {"a key that is a lattice column", "H172",
      """
      relation least(x: symbol)
@@ -741,7 +729,7 @@ defmodule Herbrand.Pass.DemandTest do
      relation o(x: min(symbol)), demand: least(x)
      rule o(x), do: n(x)
      rule out(x), do: o(x)
-     """, 13, "the key column `x` of `o` is a lattice's or a witness", "changes as a solve goes"},
+     """, 11, "the key column `x` of `o` is a lattice's or a witness", "changes as a solve goes"},
     {"a demand relation with a lattice column", "H172",
      """
      relation least(x: min(symbol))
@@ -749,7 +737,7 @@ defmodule Herbrand.Pass.DemandTest do
      relation o(x: symbol), demand: least(x)
      rule o(x), do: n(x)
      rule out(x), do: o(x)
-     """, 13, "the demand relation `least` has a lattice or witness column",
+     """, 11, "the demand relation `least` has a lattice or witness column",
      "a relation of rows"},
     {"a demand relation with a preference", "H172",
      """
@@ -758,7 +746,7 @@ defmodule Herbrand.Pass.DemandTest do
      relation o(x: symbol), demand: first(x)
      rule o(x), do: n(x)
      rule out(x), do: o(x)
-     """, 13, "the demand relation `first` has a preference", "a relation of rows"},
+     """, 11, "the demand relation `first` has a preference", "a relation of rows"},
     {"a demanded member that an instance gives a relation", "H172",
      """
      component C do
@@ -767,7 +755,7 @@ defmodule Herbrand.Pass.DemandTest do
      end
      instance c = C, o: n, want: asked
      rule out(x), do: c.o(x)
-     """, 15, "the instance `c` gives the demanded relation `o` a relation",
+     """, 13, "the instance `c` gives the demanded relation `o` a relation",
      "write the rule `rule c.o(...), do: n(...)`"},
     {"a rule of several heads that take different guards", "H173",
      """
@@ -775,7 +763,7 @@ defmodule Herbrand.Pass.DemandTest do
      relation p(x: symbol)
      rule [o(x), p(x)], do: n(x)
      rule out(x), do: o(x) and p(x)
-     """, 13, "a rule of several heads derives the demanded relation `o`",
+     """, 11, "a rule of several heads derives the demanded relation `o`",
      "write the rule once for each head"},
     {"a component's rule of a demanded relation it does not declare", "H173",
      """
@@ -786,7 +774,7 @@ defmodule Herbrand.Pass.DemandTest do
      end
      instance c = C, seed: n
      rule out(x), do: o(x)
-     """, 14, "a component's rule derives the demanded relation `o`", "derive `o` in the scope"}
+     """, 12, "a component's rule derives the demanded relation `o`", "derive `o` in the scope"}
   ]
 
   for {{title, code, body, line, message, said}, index} <- Enum.with_index(@faults) do
@@ -864,7 +852,7 @@ defmodule Herbrand.Pass.DemandTest do
       assert [%Diagnostic{code: "H174", severity: :warning} = diagnostic] =
                Check.diagnostics(linked)
 
-      assert diagnostic.span.line == 14
+      assert diagnostic.span.line == 12
       assert diagnostic.message == "this rule writes the guard of `o` itself"
       assert Diagnostic.format(diagnostic, sources: sources) =~ "drop the literal"
     end
@@ -874,10 +862,8 @@ defmodule Herbrand.Pass.DemandTest do
         module("Typed", """
         type node :: subtype(symbol)
         type other :: subtype(symbol)
-        relation n(x: node), mode: :mutable
-        input n
-        relation m(x: other), mode: :mutable
-        input m
+        input n(x: node)
+        input m(x: other)
         relation asked(x: node)
         rule asked(x), do: n(x)
         relation o(x: other), demand: asked(x)
@@ -888,7 +874,7 @@ defmodule Herbrand.Pass.DemandTest do
         """)
 
       assert [%Diagnostic{} = diagnostic] = errors(linked)
-      assert diagnostic.span.line == 12
+      assert diagnostic.span.line == 10
 
       assert Enum.any?(
                diagnostic.notes,
@@ -1033,8 +1019,7 @@ defmodule Herbrand.Pass.DemandTest do
       Code.compile_string("""
       defmodule Herbrand.Pass.DemandTest.SharedLib do
         use Herbrand.Rules
-        relation n(x: symbol), mode: :mutable
-        input n
+        input n(x: symbol)
         relation asked(x: symbol)
         relation o(x: symbol), shared: true, demand: asked(x)
       end

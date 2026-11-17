@@ -179,7 +179,7 @@ defmodule Herbrand.Link do
   instance of a component), derives it, and the declaration stands as
   written. In any other program the declaration is made `mutable` and an
   `input` of the relation follows it, so the program is the one a module
-  declaring `relation r(...), mode: :mutable` and `input r` would link
+  declaring `input r(...)` would link
   to. A rule that says `extends_input: true` adds rows to an input, and
   does not make the program the relation's deriver.
 

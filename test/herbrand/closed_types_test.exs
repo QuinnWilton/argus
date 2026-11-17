@@ -25,10 +25,8 @@ defmodule Herbrand.ClosedTypesTest do
     type child :: record(name: symbol, restart: restart)
     type policy :: always(restart: restart) | never()
 
-    relation spec(name: symbol, restart: restart), mode: :mutable
-    input spec
-    relation raw(name: symbol, text: symbol), mode: :mutable
-    input raw
+    input spec(name: symbol, restart: restart)
+    input raw(name: symbol, text: symbol)
 
     relation kept(name: symbol, restart: kept)
     relation child(child: child)
@@ -47,8 +45,7 @@ defmodule Herbrand.ClosedTypesTest do
 
     type restart :: one_of("permanent", "transient", "temporary")
 
-    relation spec(name: symbol, restart: restart), mode: :mutable
-    input spec
+    input spec(name: symbol, restart: restart)
     relation out(name: symbol)
     rule out(n), do: spec(n, "permanent")
     output out

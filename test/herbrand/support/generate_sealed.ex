@@ -37,14 +37,10 @@ defmodule Herbrand.Test.GenerateSealed do
     type target :: named(name: name) | nowhere()
     type names :: list(name)
 
-    relation raw(text: symbol), mode: :mutable
-    input raw
-    relation known(name: name), mode: :mutable
-    input known
-    relation tagged(name: name, kind: kind), mode: :mutable
-    input tagged
-    relation aimed(target: target), mode: :mutable
-    input aimed
+    input raw(text: symbol)
+    input known(name: name)
+    input tagged(name: name, kind: kind)
+    input aimed(target: target)
 
     # Tables: a fact states a constant of either type, of any relation.
     relation listed(name: name)

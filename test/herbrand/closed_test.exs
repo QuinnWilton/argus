@@ -13,8 +13,7 @@ defmodule Herbrand.ClosedTest do
   defmodule Graph do
     use Herbrand.Rules
 
-    relation raw(from: symbol, to: symbol), mode: :mutable
-    input raw
+    input raw(from: symbol, to: symbol)
 
     relation link(from: symbol, to: symbol), shared: true
   end
@@ -58,8 +57,7 @@ defmodule Herbrand.ClosedTest do
   defmodule Ghosts do
     use Herbrand.Rules
 
-    relation raw(node: symbol), mode: :mutable
-    input raw
+    input raw(node: symbol)
     relation ghost(node: symbol)
     rule ghost(n), do: raw(n)
     output ghost

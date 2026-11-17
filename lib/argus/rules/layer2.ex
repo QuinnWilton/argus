@@ -17,2236 +17,1708 @@ defmodule Argus.Rules.Layer2 do
   A call reached only when a membership test or lookup finds its argument `arg` absent from `store`. The absent path reaches the site; the present path does not (`Argus.Extractors.StateGate.Absent`). Repeating the acquisition requires removing its key from the store.
 
   """
-  relation acquired_if_absent(
-             site: instr_id,
-             func: func_id,
-             pos: number,
-             store: symbol,
-             arg: number
-           ),
-           mode: :mutable
-
-  input acquired_if_absent
+  input acquired_if_absent(site: instr_id, func: func_id, pos: number, store: symbol, arg: number)
 
   @doc """
   A child added by `Supervisor.start_child/2` or `:supervisor.start_child/2`, with spec, restart, and type. Excludes DynamicSupervisor children, simple_one_for_one argument lists, and unresolved specs.
 
   """
-  relation added_child(
-             supervisor: module,
-             child_mod: module_name,
-             restart: symbol,
-             type: symbol,
-             caller_func: func_id
-           ),
-           mode: :mutable
-
-  input added_child
+  input added_child(
+          supervisor: module,
+          child_mod: module_name,
+          restart: symbol,
+          type: symbol,
+          caller_func: func_id
+        )
 
   @doc """
   Every non-raising return forwards a listed call's result, its immediate payload, or that payload rewrapped. Any unrelated return or deeper extraction removes all rows for the function. This is the must-return counterpart of `returns_call`; `clientlib/answers.dl` chains it through wrappers (`Argus.Extractor.Answers`).
 
   """
-  relation answers_call(func: func_id, site: instr_id, depth: number), mode: :mutable
-  input answers_call
+  input answers_call(func: func_id, site: instr_id, depth: number)
 
   @doc """
   An `apply` instruction: a call whose module and function are values. Its arguments are positions 0 to `arity` - 1, the module is position `arity` and the function position `arity` + 1, each with the rows any argument has.
 
   """
-  relation apply_site(id: instr_id, func: func_id, arity: number), mode: :mutable
-  input apply_site
+  input apply_site(id: instr_id, func: func_id, arity: number)
 
   @doc """
   A call argument that is a list of the same number of elements on every path that reaches the call, whatever the elements are: a literal list, or cells the function conses onto a list of known length.
 
   """
-  relation arg_cells(id: instr_id, pos: number, cells: number), mode: :mutable
-  input arg_cells
+  input arg_cells(id: instr_id, pos: number, cells: number)
 
   @doc """
   A call argument that is an element of the calling function's parameter on every path that reaches the call (`elem(record, 1)`), under the conditions of `arg_field`.
 
   """
-  relation arg_element(id: instr_id, pos: number, param: number, index: number), mode: :mutable
-  input arg_element
+  input arg_element(id: instr_id, pos: number, param: number, index: number)
 
   @doc """
   A call argument that was read from a map under a literal key on every path that reaches the call (`state.ref`, a `%{ref: ref}` pattern), or that is the key matched out of a row a read found when the read was asked for such a value. Only an argument that is no parameter and no atom, number or binary.
 
   """
-  relation arg_field(id: instr_id, pos: number, key: symbol), mode: :mutable
-  input arg_field
+  input arg_field(id: instr_id, pos: number, key: symbol)
 
   @doc """
   A call argument that is the calling function's own parameter on every path that reaches the call, through copies.
 
   """
-  relation arg_param(id: instr_id, pos: number, param: number), mode: :mutable
-  input arg_param
+  input arg_param(id: instr_id, pos: number, param: number)
 
   @doc """
   A call argument that is the result of one earlier local or remote call of the same function on every path that reaches the call, through copies.
 
   """
-  relation arg_result(id: instr_id, pos: number, call: instr_id), mode: :mutable
-  input arg_result
+  input arg_result(id: instr_id, pos: number, call: instr_id)
 
   @doc """
   A call argument that is the key matched out of a row a read found, where the read was asked for a literal: the argument is that literal, though no instruction says so. Which calls are such reads, and which element of a row is which argument, is the table `row_read_api` (`Argus.Rules.Clientlib.RowReads`: `:ets.lookup/2`'s element 0, `:mnesia.dirty_read`'s elements 0 and 1). The row is the host's verdict from that table, not a fact about the call alone.
 
   """
-  relation arg_row_key(id: instr_id, pos: number, value: symbol), mode: :mutable
-  input arg_row_key
+  input arg_row_key(id: instr_id, pos: number, value: symbol)
 
   @doc """
   A call argument that is one term on every path that reaches the call: a literal, or a tuple, list or map the function builds, whose parts no path agrees on are `unknown`. Every argument of every local and remote call, and of an `apply` (`apply_site`). An argument with no row here is no one term.
 
   """
-  relation arg_term(id: instr_id, pos: number, kind: symbol, value: symbol), mode: :mutable
-  input arg_term
+  input arg_term(id: instr_id, pos: number, kind: symbol, value: symbol)
 
   @doc """
   What one of the first two elements of a tuple argument is: a tuple the function builds, a literal one, a record updated in place, or one taken from a row a read found. Only an argument that is no parameter and no atom, number or binary, and only an element that is named.
 
   """
-  relation arg_tuple(id: instr_id, pos: number, index: number, value: ident), mode: :mutable
-  input arg_tuple
+  input arg_tuple(id: instr_id, pos: number, index: number, value: ident)
 
   @doc """
   The text of an atom an argument is: `inspect/1` spells `:run` and `Mod`, a function ID spells `run` and a module's name `Elixir.Mod`.
 
   """
-  relation atom_name(atom: symbol, name: symbol), mode: :mutable
-  input atom_name
+  input atom_name(atom: symbol, name: symbol)
 
   @doc """
   Every start or spawn is followed on every returning path by a receive clause accepting its monitor's `:DOWN`, or any monitor's `:DOWN`. Other receive clauses and timeout arms do not qualify; raising paths are excluded. Establishes that started children cannot outlive the call.
 
   """
-  relation awaits_child_exit(func: func_id), mode: :mutable
-  input awaits_child_exit
+  input awaits_child_exit(func: func_id)
 
   @doc "Try/catch handler that catches all exceptions without filtering or reraising."
-  relation bare_rescue(id: instr_id, func: func_id, guard_end: span_end), mode: :mutable
-  input bare_rescue
+  input bare_rescue(id: instr_id, func: func_id, guard_end: span_end)
 
   @doc """
   A function containing only process-boundary operations and non-raising instructions. Boundary operations include calls, casts, stops, sends, and registrations (`Argus.Extractors.ErrorHandling.Boundary`).
 
   """
-  relation boundary_function(func: func_id), mode: :mutable
-  input boundary_function
+  input boundary_function(func: func_id)
 
   @doc """
   Every call from caller to callee passes a literal list at this position. Compiled module attributes count as literals. Any nonliteral argument at that position removes the function-level row.
 
   """
-  relation call_arg_allowlist(caller: func_id, callee: func_id, arg_pos: number), mode: :mutable
-  input call_arg_allowlist
+  input call_arg_allowlist(caller: func_id, callee: func_id, arg_pos: number)
 
   @doc """
   A call argument derived from an existing-atom lookup in the caller. Chains with `call_arg_derived` to detect caller-selected atoms reaching a sink.
 
   """
-  relation call_arg_chosen(caller: func_id, callee: func_id, arg_pos: number), mode: :mutable
-  input call_arg_chosen
+  input call_arg_chosen(caller: func_id, callee: func_id, arg_pos: number)
 
   @doc """
   A call argument derived from a read of the application environment in the caller. Chains with `call_arg_derived` to find configuration reaching a sink.
 
   """
-  relation call_arg_config(caller: func_id, callee: func_id, arg_pos: number), mode: :mutable
-  input call_arg_config
+  input call_arg_config(caller: func_id, callee: func_id, arg_pos: number)
 
   @doc """
   A call argument dependent on the source through data or control flow. Unlike `call_arg_derived`, includes control dependence and call-result sources. Function-level.
 
   """
-  relation call_arg_depends(caller: func_id, callee: func_id, arg_pos: number, origin: origin),
-    mode: :mutable
-
-  input call_arg_depends
+  input call_arg_depends(caller: func_id, callee: func_id, arg_pos: number, origin: origin)
 
   @doc """
   A call argument derived from a caller parameter, including destructuring, construction, and known data-preserving calls. Includes `call_arg_forward`. For `make_fun3`, captured variables are trailing arguments. Function-level, so unchanged flows survive body edits.
 
   """
-  relation call_arg_derived(caller: func_id, callee: func_id, arg_pos: number, param_pos: number),
-    mode: :mutable
-
-  input call_arg_derived
+  input call_arg_derived(caller: func_id, callee: func_id, arg_pos: number, param_pos: number)
 
   @doc """
   Parameter provenance at one concrete call site, with the same data-flow semantics as call_arg_derived. Distinguishes multiple calls to the same callee, so safety at one cannot be applied to another. Includes every argument position of direct local and remote calls.
 
   """
-  relation call_arg_param(id: instr_id, func: func_id, arg_pos: number, param_pos: number),
-    mode: :mutable
-
-  input call_arg_param
+  input call_arg_param(id: instr_id, func: func_id, arg_pos: number, param_pos: number)
 
   @doc """
   The data-only subset of `call_arg_depends`, for calls but not closures. Function-level.
 
   """
-  relation call_arg_reads(caller: func_id, callee: func_id, arg_pos: number, origin: origin),
-    mode: :mutable
-
-  input call_arg_reads
+  input call_arg_reads(caller: func_id, callee: func_id, arg_pos: number, origin: origin)
 
   @doc """
   An argument contains data returned by an unresolved fun invocation. Uses ParamFlow's structural and actual helper-return propagation, independently of parameter taint. A runtime origin does not prove attacker control. Known closures returning constants and unknown ordinary external APIs add none.
 
   """
-  relation call_arg_runtime(
-             id: instr_id,
-             func: func_id,
-             pos: number,
-             source: instr_id,
-             source_func: func_id
-           ),
-           mode: :mutable
-
-  input call_arg_runtime
+  input call_arg_runtime(
+          id: instr_id,
+          func: func_id,
+          pos: number,
+          source: instr_id,
+          source_func: func_id
+        )
 
   @doc """
   The argument at `arg_pos` of a project call, or a server start's init argument, may hold a value no `call_arg_var` row names: a write reaching it made nothing term-flow follows (a call it does not model, a literal it does not spell such as nil, a boolean or a float).
 
   """
-  relation call_arg_untracked(id: instr_id, caller: func_id, callee: func_id, arg_pos: symbol),
-    mode: :mutable
-
-  input call_arg_untracked
+  input call_arg_untracked(id: instr_id, caller: func_id, callee: func_id, arg_pos: symbol)
 
   @doc """
   A possible source for callee parameter `arg_pos`: project call, init argument, spawn argument, child-spec argument, trailing closure capture, or (`element`) what a library call running the program's fun hands it: an element, a pair, an accumulator (`element_fun`). OTP and Elixir internals are otherwise excluded, except remote-pid inputs to global conflict resolvers.
 
   """
-  relation call_arg_var(
-             id: instr_id,
-             caller: func_id,
-             callee: func_id,
-             arg_pos: symbol,
-             via: symbol,
-             source: source
-           ),
-           mode: :mutable
-
-  input call_arg_var
+  input call_arg_var(
+          id: instr_id,
+          caller: func_id,
+          callee: func_id,
+          arg_pos: symbol,
+          via: symbol,
+          source: source
+        )
 
   @doc """
   A call controlled by a test on the source. Closure construction counts as a call. Function-level.
 
   """
-  relation call_decided(caller: func_id, callee: func_id, origin: origin), mode: :mutable
-  input call_decided
+  input call_decided(caller: func_id, callee: func_id, origin: origin)
 
   @doc """
   A process or OTP API call's result usage, failure class, and literal target when known. One row per site supports comparison with other calls to the same callee and target. `try_covers` and `catch_class` determine whether the failure is handled.
 
   """
-  relation call_result(
-             id: instr_id,
-             func: func_id,
-             callee: func_id,
-             fate: symbol,
-             raises: symbol,
-             target: symbol
-           ),
-           mode: :mutable
-
-  input call_result
+  input call_result(
+          id: instr_id,
+          func: func_id,
+          callee: func_id,
+          fate: symbol,
+          raises: symbol,
+          target: symbol
+        )
 
   @doc "The project call at `id`, whose result is a `result` source (src = `id`)."
-  relation call_result_var(id: instr_id, func: func_id, callee: func_id), mode: :mutable
-  input call_result_var
+  input call_result_var(id: instr_id, func: func_id, callee: func_id)
 
   @doc """
   A catch-all that only logs or ignores the message. All uses of the message or derived values must go to Logger, `:logger`, IO, or `inspect/2`. Testing, returning, storing, or otherwise passing the message disqualifies it.
 
   """
-  relation callback_drops(func: func_id, callback: symbol), mode: :mutable
-  input callback_drops
+  input callback_drops(func: func_id, callback: symbol)
 
   @doc """
   A `handle_call/3` `{:noreply, _}` return reachable without reading `from`. Traces paths that do not read `{x,1}` or call with arity at least two. Recorded per return site so a correctly deferred sibling clause cannot hide a missing reply.
 
   """
-  relation callback_drops_from(id: instr_id, func: func_id), mode: :mutable
-  input callback_drops_from
+  input callback_drops_from(id: instr_id, func: func_id)
 
   @doc """
   A non-catch-all clause accepting messages by shape without comparing their value or tag. Records `any` or `tuple` with arity, including `{ref, result}` guarded by `is_reference(ref)`. Complements `callback_tag` when checking whether a message is handled.
 
   """
-  relation callback_open(func: func_id, callback: symbol, shape: symbol, arity: number),
-    mode: :mutable
-
-  input callback_open
+  input callback_open(func: func_id, callback: symbol, shape: symbol, arity: number)
 
   @doc """
   A callback clause accepting a tuple headed by a reference, such as the `{ref, result}` reply from an `async_nolink` task.
 
   """
-  relation callback_ref_head(func: func_id, callback: symbol), mode: :mutable
-  input callback_ref_head
+  input callback_ref_head(func: func_id, callback: symbol)
 
   @doc """
   A literal OTP callback return tag built into `{x,0}` immediately before return. Tail calls have no row because the callee supplies the shape. Absence means unknown: `callback_return_opaque` says where a return is.
 
   """
-  relation callback_return(id: instr_id, func: func_id, callback: symbol, tag: symbol),
-    mode: :mutable
-
-  input callback_return
+  input callback_return(id: instr_id, func: func_id, callback: symbol, tag: symbol)
 
   @doc """
   A return of an OTP callback that may hand back a value the callback did not build with a literal tag: a parameter, a term read out of one, the result of a call that is no tail call (a fun applied, a call inside a `try`), or a tuple whose first element is computed. No `callback_return` row says what such a return answers, so a rule that needs every return's tag reads this as "any". A tail call has no row here either: `tail_call` says where one is.
 
   """
-  relation callback_return_opaque(id: instr_id, func: func_id, callback: symbol), mode: :mutable
-  input callback_return_opaque
+  input callback_return_opaque(id: instr_id, func: func_id, callback: symbol)
 
   @doc """
   A literal reason in an OTP callback's `{:stop, reason, ...}` return: an atom or `{:shutdown, term}` literal. Computed reasons have no row; absence means unknown.
 
   """
-  relation callback_stop_reason(id: instr_id, func: func_id, reason: symbol), mode: :mutable
-  input callback_stop_reason
+  input callback_stop_reason(id: instr_id, func: func_id, reason: symbol)
 
   @doc """
   A possible message tag handled by a callback. Counts every atom comparison in the body without tracking registers. This over-approximation is safe for rules that report missing handlers: extra tags suppress findings.
 
   """
-  relation callback_tag(func: func_id, callback: symbol, tag: symbol), mode: :mutable
-  input callback_tag
+  input callback_tag(func: func_id, callback: symbol, tag: symbol)
 
   @doc """
   A callback clause's message shape: atom `tag` with arity 0, or a tuple of the given arity headed by `tag`. Reads clause heads only, unlike `callback_tag`, so an atom handler does not count as a handler for a tuple with that tag.
 
   """
-  relation callback_tag_shape(func: func_id, callback: symbol, tag: symbol, arity: number),
-    mode: :mutable
-
-  input callback_tag_shape
+  input callback_tag_shape(func: func_id, callback: symbol, tag: symbol, arity: number)
 
   @doc """
   A callback clause handling all `:DOWN` reasons for a monitor type: `any` or `process`. Reference, object, and state restrictions are allowed; reason restrictions are not (`Argus.Extractors.CallbackTag.MessageClauses.takes_down/2`).
 
   """
-  relation callback_takes_down(func: func_id, callback: symbol, type: symbol), mode: :mutable
-  input callback_takes_down
+  input callback_takes_down(func: func_id, callback: symbol, type: symbol)
 
   @doc """
   A callback clause handling trapped `:EXIT` messages for every exit reason. Sender and state restrictions are allowed; reason restrictions are not (`Argus.Extractors.CallbackTag.MessageClauses.takes_exit?/2`).
 
   """
-  relation callback_takes_exit(func: func_id, callback: symbol), mode: :mutable
-  input callback_takes_exit
+  input callback_takes_exit(func: func_id, callback: symbol)
 
   @doc """
   A literal integer idle timeout in an OTP callback return. Schedules `:timeout`, cancelled if another message arrives first.
 
   """
-  relation callback_timeout(id: instr_id, func: func_id, callback: symbol, timeout_ms: int64),
-    mode: :mutable
-
-  input callback_timeout
+  input callback_timeout(id: instr_id, func: func_id, callback: symbol, timeout_ms: int64)
 
   @doc """
   An unguarded catch-all, established by the absence of branches to the function's `func_info` failure label. Every input matches; guarded catch-alls do not qualify.
 
   """
-  relation callback_total(func: func_id, callback: symbol), mode: :mutable
-  input callback_total
+  input callback_total(func: func_id, callback: symbol)
 
   @doc """
   A cancellation inside a `handle_info/2` clause for a literal atom, with the head test dominating the call and the message argument unchanged. A timer for this message has already fired.
 
   """
-  relation cancel_clause(id: instr_id, func: func_id, message: symbol), mode: :mutable
-  input cancel_clause
+  input cancel_clause(id: instr_id, func: func_id, message: symbol)
 
   @doc """
   An exception class handled by the try at `id`: some path accepts the class and returns without re-raising. Reason restrictions are allowed. `*` means no class test, including Erlang `catch Expr`, which has no separate span. Re-raise-only handlers have no row.
 
   """
-  relation catch_class(id: instr_id, func: func_id, class: symbol, span_end: span_end),
-    mode: :mutable
-
-  input catch_class
+  input catch_class(id: instr_id, func: func_id, class: symbol, span_end: span_end)
 
   @doc """
   A non-exhaustive `case` in a handler after comparison with `tag`. An unexpected reason raises `CaseClauseError`. The tag distinguishes this case from compiler-generated field-access checks.
 
   """
-  relation catch_falls_through(id: instr_id, func: func_id, tag: symbol), mode: :mutable
-  input catch_falls_through
+  input catch_falls_through(id: instr_id, func: func_id, tag: symbol)
 
   @doc """
   A tag matched at the head of the reason's first tuple element, such as `:shutdown` in `{{:shutdown, _}, _}`. Distinguishes a GenServer call's wrapped shutdown reason from a plain `{:shutdown, _}` reason.
 
   """
-  relation catch_inner_tag(id: instr_id, func: func_id, class: symbol, tag: symbol),
-    mode: :mutable
-
-  input catch_inner_tag
+  input catch_inner_tag(id: instr_id, func: func_id, class: symbol, tag: symbol)
 
   @doc """
   An atom compared in a handler clause, attributed to its exception class. Includes body comparisons, so it over-approximates handled reason tags. Consumers check for missing tags; extra tags suppress findings.
 
   """
-  relation catch_tag(id: instr_id, func: func_id, class: symbol, tag: symbol), mode: :mutable
-  input catch_tag
+  input catch_tag(id: instr_id, func: func_id, class: symbol, tag: symbol)
 
   @doc """
   An exception class caught without restricting its reason. No reason of that class escapes the matching clause.
 
   """
-  relation catch_total(id: instr_id, func: func_id, class: symbol), mode: :mutable
-  input catch_total
+  input catch_total(id: instr_id, func: func_id, class: symbol)
 
   @doc """
   A tag matched at the head of an exception-reason tuple. Distinguishes `{:noproc, _}` from bare `:noproc` and nested `{{:shutdown, _}, _}`. `*` denotes a clause accepting tuple reasons without testing their elements.
 
   """
-  relation catch_tuple_tag(id: instr_id, func: func_id, class: symbol, tag: symbol),
-    mode: :mutable
-
-  input catch_tuple_tag
+  input catch_tuple_tag(id: instr_id, func: func_id, class: symbol, tag: symbol)
 
   @doc """
   A child-spec field read from the function's argument, with its option key and default. Shorthand starts resolve it through `shorthand_option`; a known options argument lacking the key uses the default. Other arguments leave the value unknown.
 
   """
-  relation child_spec_option(mod: module_name, field: symbol, key: symbol, default: symbol),
-    mode: :mutable
-
-  input child_spec_option
+  input child_spec_option(mod: module_name, field: symbol, key: symbol, default: symbol)
 
   @doc """
   A module's `child_spec/1` restart policy: the stated value, `permanent` for a known map lacking `:restart`, or `dynamic` when unresolved. Argument-derived values use `child_spec_option`. No row means no visible `child_spec/1`.
 
   """
-  relation child_spec_restart(mod: module_name, restart: symbol), mode: :mutable
-  input child_spec_restart
+  input child_spec_restart(mod: module_name, restart: symbol)
 
   @doc """
   A module's `child_spec/1` type for shorthand starts: the stated type or `worker` for a known map lacking it. Delegation to another module's `child_spec/1` has no row.
 
   """
-  relation child_spec_type(mod: module_name, type: symbol), mode: :mutable
-  input child_spec_type
+  input child_spec_type(mod: module_name, type: symbol)
 
   @doc """
   A call or send reached only when the first argument has `tag`, either as an atom or tuple head. Every path must establish a tag; one row is emitted per possible tag. Enables clause-specific call-chain analysis. gen_statem event functions use `"<type> <content>"`, or the type alone when content is unknown; `clause_event` splits these tags.
 
   """
-  relation clause_call(id: instr_id, func: func_id, tag: symbol), mode: :mutable
-  input clause_call
+  input clause_call(id: instr_id, func: func_id, tag: symbol)
 
   @doc """
   The type and content of a gen_statem clause tag used by `clause_call`, `returned_update`, and `statem_insert`. Content is an atom or tuple head, allowing rules to identify events such as `:info :DOWN`.
 
   """
-  relation clause_event(func: func_id, tag: symbol, type: symbol, content: symbol), mode: :mutable
-  input clause_event
+  input clause_event(func: func_id, tag: symbol, type: symbol, content: symbol)
 
   @doc """
   A parameter of a closure that holds a captured variable, not an argument of the closure's caller. Only for a closure its module builds in one place.
 
   """
-  relation closure_param(closure: func_id, param: number), mode: :mutable
-  input closure_param
+  input closure_param(closure: func_id, param: number)
 
   @doc """
   A captured variable that is, on every path to where the closure is built, a parameter of the function that builds it, or of the function that builds that one when it is a closure too.
 
   """
-  relation closure_param_origin(
-             closure: func_id,
-             param: number,
-             holder: func_id,
-             holder_param: number
-           ),
-           mode: :mutable
-
-  input closure_param_origin
+  input closure_param_origin(
+          closure: func_id,
+          param: number,
+          holder: func_id,
+          holder_param: number
+        )
 
   @doc "Exact argument identity on every reaching path; a derived value is unknown here."
-  relation code_arg_identity(
-             id: instr_id,
-             func: func_id,
-             pos: number,
-             kind: symbol,
-             value: symbol
-           ),
-           mode: :mutable
-
-  input code_arg_identity
+  input code_arg_identity(id: instr_id, func: func_id, pos: number, kind: symbol, value: symbol)
 
   @doc "Calls in a module containing a template compiler, retaining invocation identity."
-  relation code_call(id: instr_id, func: func_id, callee: func_id), mode: :mutable
-  input code_call
+  input code_call(id: instr_id, func: func_id, callee: func_id)
 
   @doc """
   One deterministic necessary literal condition on a function parameter for reaching this call. The accepting edge covers all paths to this operation. -1 means no such proof. When several conditions hold, retaining one weakens precision; it never proves an additional exclusion.
 
   """
-  relation code_site_gate(id: instr_id, func: func_id, param: number, value: symbol),
-    mode: :mutable
-
-  input code_site_gate
+  input code_site_gate(id: instr_id, func: func_id, param: number, value: symbol)
 
   @doc "A string template is compiled or evaluated from argument zero."
-  relation code_template_site(id: instr_id, func: func_id, api: symbol), mode: :mutable
-  input code_template_site
+  input code_template_site(id: instr_id, func: func_id, api: symbol)
 
   @doc """
   A `System.cmd` call to a literal POSIX shell handed `-c` and a literal script, on every path through the module's local helpers and a private function's callers, that uses the positional parameters after it only as quoted arguments of programs that do not run their arguments (`Argus.Extractor.ShellScript`): the rest of the argument list is data, not code.
 
   """
-  relation command_data_args(id: instr_id, func: func_id), mode: :mutable
-  input command_data_args
+  input command_data_args(id: instr_id, func: func_id)
 
   @doc """
   A `System.cmd` call to a literal shell or interpreter whose arguments are literal on every path, or to `mix` with a literal task that runs no code its arguments name, through the module's local helpers' returns and a private function's callers (`Argus.Extractor.Argv`). Covers only calls the function's own body could not show fixed, which `code_execution` keeps.
 
   """
-  relation command_fixed(id: instr_id, func: func_id), mode: :mutable
-  input command_fixed
+  input command_fixed(id: instr_id, func: func_id)
 
   @doc """
   A `System.cmd` call whose own function shows that it runs a program its arguments cannot turn into code: a literal program that is no shell or interpreter, one handed arguments that are literal on every path, or `mix` with a literal task that runs no code its arguments name (`Argus.Extractor.Commands`). Such a call is no `code_execution`.
 
   """
-  relation command_static(id: instr_id, func: func_id), mode: :mutable
-  input command_static
+  input command_static(id: instr_id, func: func_id)
 
   @doc """
   A function comparing a term, or a tuple's first element, with the atom `:exit`: a `{:exit, reason}` clause (what `Task.yield/2` reports of a crashed task) or a `catch :exit, _`. Function-level: the compared value is not identified.
 
   """
-  relation compares_exit(func: func_id), mode: :mutable
-  input compares_exit
+  input compares_exit(func: func_id)
 
   @doc """
   A call restricted to the connected branch of `Phoenix.LiveView.connected?/1` or a non-nil `get_connect_params/1` result. Excludes the disconnected branch and code after branches rejoin. Used to distinguish connected mount work from static rendering (`Argus.Extractors.LiveView`).
 
   """
-  relation connected_guarded(id: instr_id, func: func_id), mode: :mutable
-  input connected_guarded
+  input connected_guarded(id: instr_id, func: func_id)
 
   @doc """
   A return scheduling `handle_continue/2` from init, a handler, or a returned helper result. `tag` is the continuation atom or tuple head. One row per enclosing first-argument clause tag, used by `clientlib/runs.dl` to identify continuations that run once.
 
   """
-  relation continue_return(id: instr_id, func: func_id, clause: symbol, tag: symbol),
-    mode: :mutable
-
-  input continue_return
+  input continue_return(id: instr_id, func: func_id, clause: symbol, tag: symbol)
 
   @doc """
   A call that registers a name or starts a process, including via registration and `start_child` with a name in its child spec.
 
   """
-  relation creating_operation(
-             id: instr_id,
-             func: func_id,
-             api: symbol,
-             scope: symbol,
-             key: ident
-           ),
-           mode: :mutable
-
-  input creating_operation
+  input creating_operation(id: instr_id, func: func_id, api: symbol, scope: symbol, key: ident)
 
   @doc """
   The argument is exactly this value on every path to the call: the caller's parameter, or a field projected out of a remote call's result in the same function. Rows are emitted at decoding calls, and at local calls of a function whose decoder decodes its parameter, at that position. A join of different values, a computed value, or a local helper's result has no row.
 
   """
-  relation decoded_bytes_value(
-             id: instr_id,
-             func: func_id,
-             pos: number,
-             param: number,
-             callee: some_func,
-             path: symbol
-           ),
-           mode: :mutable
-
-  input decoded_bytes_value
+  input decoded_bytes_value(
+          id: instr_id,
+          func: func_id,
+          pos: number,
+          param: number,
+          callee: some_func,
+          path: symbol
+        )
 
   @doc """
   The bytes a `binary_to_term/1,2` call decodes come, on every path the module shows, from a BEAM file's chunks or object code (`:beam_lib`, `:code.get_object_code/1`), from a file whose path is made of the project's own build directories and literals alone, or from a file whose path is made of literals alone (`Argus.Extractors.DecodedOrigin`). A parameter of a function callers outside the module can run, and a value whose making the walk does not see, is none of them.
 
   """
-  relation decoded_origin(id: instr_id, func: func_id, origin: symbol, path: symbol),
-    mode: :mutable
-
-  input decoded_origin
+  input decoded_origin(id: instr_id, func: func_id, origin: symbol, path: symbol)
 
   @doc """
   Every accepted payload from this decoded term follows a successful local recursive validator. Rejected error envelopes may be returned unchanged; projecting or consuming their rejected payload is not certified. Validation accepts only inert scalars and recursively checks list heads/tails, every tuple element, and map keys/values. The proof follows exact values and accepted verdicts, including exception handlers; unknown operations establish no safety. This does not exclude compressed ETF allocation or make decoding without safe immune to atom creation.
 
   """
-  relation decoded_term_validated(id: instr_id, func: func_id), mode: :mutable
-  input decoded_term_validated
+  input decoded_term_validated(id: instr_id, func: func_id)
 
   @doc """
   A demonitor call and whether `[:flush]` is present. Flushing removes an already queued `:DOWN`; cancellation alone does not. Unresolved options use `no_flush` so they cannot suppress a finding.
 
   """
-  relation demonitor_call(id: instr_id, func: func_id, flush: symbol), mode: :mutable
-  input demonitor_call
+  input demonitor_call(id: instr_id, func: func_id, flush: symbol)
 
   @doc """
   A process-dictionary put, get, or erase, including Elixir wrappers. `erase/0` uses an unknown key.
 
   """
-  relation dictionary_operation(id: instr_id, func: func_id, operation: symbol, key: symbol),
-    mode: :mutable
-
-  input dictionary_operation
+  input dictionary_operation(id: instr_id, func: func_id, operation: symbol, key: symbol)
 
   @doc """
   A source stored under `key` in the running process's dictionary. Reads of the same `dict` source in that process may resolve to it (`clientlib/processes.dl`).
 
   """
-  relation dictionary_put(id: instr_id, func: func_id, key: symbol, source: source),
-    mode: :mutable
-
-  input dictionary_put
+  input dictionary_put(id: instr_id, func: func_id, key: symbol, source: source)
 
   @doc """
   An exported function the Docs chunk hides from the module's users: `@doc false`, `@impl true` without a `@doc`, or any function of a `@moduledoc false` module (`Argus.Extractors.Docs`). `unsafe_input.dl` does not count it as a way in for a caller's data. A beam without a Docs chunk hides nothing.
 
   """
-  relation doc_hidden(func: func_id), mode: :mutable
-  input doc_hidden
+  input doc_hidden(func: func_id)
 
   @doc """
   A runtime child added by `DynamicSupervisor.start_child/2`. Makes dynamic workers visible alongside static supervision children.
 
   """
-  relation dynamic_child(supervisor: module, child_mod: module_name, caller_func: func_id),
-    mode: :mutable
-
-  input dynamic_child
+  input dynamic_child(supervisor: module, child_mod: module_name, caller_func: func_id)
 
   @doc """
   The restart policy stated by a dynamic child's explicit spec or `Supervisor.child_spec/2` override. Known maps without `:restart` use `permanent`. Shorthand forms have no row here; `dynamic_restart` in `clientlib/supervision.dl` also resolves their module-defined policy.
 
   """
-  relation dynamic_child_restart(
-             supervisor: module,
-             child_mod: module_name,
-             caller_func: func_id,
-             restart: symbol
-           ),
-           mode: :mutable
-
-  input dynamic_child_restart
+  input dynamic_child_restart(
+          supervisor: module,
+          child_mod: module_name,
+          caller_func: func_id,
+          restart: symbol
+        )
 
   @doc """
   A send or external runtime effect controlled by a test on the source. Includes process, port, file, network, and node effects classified by `Argus.EffectModel`; excludes logging. Project calls use `call_decided`. Function-level.
 
   """
-  relation effect_decided(func: func_id, origin: origin), mode: :mutable
-  input effect_decided
+  input effect_decided(func: func_id, origin: origin)
 
   @doc """
   A library call (`Enum.map/2`, `Enum.reduce/3`, `Map.new/2`, `:lists.foldl/3`, ...) running `fun` on each element in the calling process (`Argus.Extractors.TermFlow.Library`). `fun` is handed the elements (a map's `{key, value}` pairs, a fold's accumulator) as `element` value_args; when the call's answer holds what `fun` answers, a `call_result_var` row names `fun` as its callee. Otherwise (`Enum.each/2`, `Enum.filter/2`, ...) what `fun` answers is dropped.
 
   """
-  relation element_fun(id: instr_id, caller: func_id, fun: func_id, answers: symbol),
-    mode: :mutable
-
-  input element_fun
+  input element_fun(id: instr_id, caller: func_id, fun: func_id, answers: symbol)
 
   @doc """
   A call the function makes only once a value matched an error: on the branch a test of `:error` or `{:error, _}` takes, and what that branch dominates (`Argus.Extractors.ErrorHandling.ErrorBranch`). A timer armed there is a retry.
 
   """
-  relation error_branch_call(id: instr_id, func: func_id), mode: :mutable
-  input error_branch_call
+  input error_branch_call(id: instr_id, func: func_id)
 
   @doc """
   Every path reaching this call excludes ETF's 131,80 compressed prefix for the exact bytes decoded. A local predicate's accepted result may establish the exclusion when compressed input cannot return that result. Binary match contexts require a known restored zero position to retain byte identity. Byte-size caps and decoded-term shape checks alone do not establish this.
 
   """
-  relation etf_compression_rejected(id: instr_id, func: func_id), mode: :mutable
-  input etf_compression_rejected
+  input etf_compression_rejected(id: instr_id, func: func_id)
 
   @doc """
   A call that decodes ETF bytes from argument `bytes`. Includes binary_to_term, executable-term rejecting wrappers, and transparent same-module delegates. A private delegate with local callers is represented at its callers, preserving their argument guards. Exported delegates retain their independent external-input finding. Options such as safe do not prevent allocation.
 
   """
-  relation etf_decode_site(id: instr_id, func: func_id, api: symbol, bytes: number),
-    mode: :mutable
-
-  input etf_decode_site
+  input etf_decode_site(id: instr_id, func: func_id, api: symbol, bytes: number)
 
   @doc """
   A call argument's identity, named as `ets_key` names a key. Translates a callee's parameter-based insert key into the caller's terms.
 
   """
-  relation ets_call_arg(id: instr_id, callee: func_id, pos: number, value: ident), mode: :mutable
-  input ets_call_arg
+  input ets_call_arg(id: instr_id, callee: func_id, pos: number, value: ident)
 
   @doc """
   Two ordered effects within one function iteration. At least one is an insert or a same-module call that inserts. Excludes loop back edges so writes in a loop are ordered within an iteration, not in both directions.
 
   """
-  relation ets_effect_order(func: func_id, first: instr_id, then: instr_id), mode: :mutable
-  input ets_effect_order
+  input ets_effect_order(func: func_id, first: instr_id, then: instr_id)
 
   @doc """
   The identity of an ETS key operand; for `insert` and `insert_new`, the object's first element. Two operations with the same `key` name the same row.
 
   """
-  relation ets_key(id: instr_id, key: ident), mode: :mutable
-  input ets_key
+  input ets_key(id: instr_id, key: ident)
 
   @doc """
   An element of a tuple key `ets_key` names `tuple`, named as `ets_key` names a key (`Identity.key_elements/4`). Every element has a row: a key of n elements has rows at positions 0 to n - 1. Not emitted for match patterns.
 
   """
-  relation ets_key_element(id: instr_id, pos: number, element: ident), mode: :mutable
-  input ets_key_element
+  input ets_key_element(id: instr_id, pos: number, element: ident)
 
   @doc """
   Every creation of a named table in the function follows a lookup of that same table returning `:undefined`. Includes same-module creation helpers. A creation reachable without the absence check removes the row.
 
   """
-  relation ets_made_when_absent(func: func_id, name: symbol, witness: instr_id), mode: :mutable
-  input ets_made_when_absent
+  input ets_made_when_absent(func: func_id, name: symbol, witness: instr_id)
 
   @doc "ETS table creation point."
-  relation ets_new(id: instr_id, func: func_id, name: symbol), mode: :mutable
-  input ets_new
+  input ets_new(id: instr_id, func: func_id, name: symbol)
 
   @doc "ETS read/write/delete operation."
-  relation ets_operation(
-             id: instr_id,
-             func: func_id,
-             table_ref: symbol,
-             operation: symbol,
-             kind: symbol
-           ),
-           mode: :mutable
-
-  input ets_operation
+  input ets_operation(
+          id: instr_id,
+          func: func_id,
+          table_ref: symbol,
+          operation: symbol,
+          kind: symbol
+        )
 
   @doc "The table operand of an ETS operation is the function's own parameter."
-  relation ets_operation_param(id: instr_id, pos: number), mode: :mutable
-  input ets_operation_param
+  input ets_operation_param(id: instr_id, pos: number)
 
   @doc "Parsed option from :ets.new/2."
-  relation ets_option(id: instr_id, key: symbol, value: symbol), mode: :mutable
-  input ets_option
+  input ets_option(id: instr_id, key: symbol, value: symbol)
 
   @doc """
   An `:ets.new/2` whose complete options list is known. Only then does a missing `ets_option` row prove an option absent. Partial or runtime lists have no row here; an unreadable `keypos` is `dynamic`, never the default.
 
   """
-  relation ets_options_known(id: instr_id), mode: :mutable
-  input ets_options_known
+  input ets_options_known(id: instr_id)
 
   @doc """
   An ETS read reached only after confirming the table exists or creating it, directly or through a same-module ensure helper. Every path must establish presence; reads on an unchecked or still-absent path have no row.
 
   """
-  relation ets_read_when_present(read: instr_id, witness: instr_id), mode: :mutable
-  input ets_read_when_present
+  input ets_read_when_present(read: instr_id, witness: instr_id)
 
   @doc """
   An ETS table operand that defaults to literal `name` when the call at `site` returns `undefined`, `nil`, or `false`; otherwise it uses that call's result. The literal also appears in `ets_table_path`.
 
   """
-  relation ets_table_default(id: instr_id, name: symbol, site: instr_id), mode: :mutable
-  input ets_table_default
+  input ets_table_default(id: instr_id, name: symbol, site: instr_id)
 
   @doc """
   The struct or map field an ETS table operand was read from: the last key of each of its `ets_table_path` paths that has one (`db.dedup_table` and `state.db.dedup_table` both read `:dedup_table`). Tells apart the tables one `:ets.new/2` site makes, one per element, when they are kept under different fields.
 
   """
-  relation ets_table_field(id: instr_id, field: symbol), mode: :mutable
-  input ets_table_field
+  input ets_table_field(id: instr_id, field: symbol)
 
   @doc """
   An ETS table operand's root and map access path (`Resolve.access_path/4`). Distinguishes tables stored under different keys of one map. Conflicting writers have no row; a fallback expression such as `cfg.table || @default` has a path for each arm.
 
   """
-  relation ets_table_path(id: instr_id, root: ident, path: symbol), mode: :mutable
-  input ets_table_path
+  input ets_table_path(id: instr_id, root: ident, path: symbol)
 
   @doc """
   A call or closure capture receiving a table reference returned by `:ets.new/2` in the caller. Unnamed tables use their creation name so parameter-based operations can join `ets_new`. Function-level, like `call_arg`.
 
   """
-  relation ets_tid_arg(caller: func_id, callee: func_id, arg_pos: number, name: symbol),
-    mode: :mutable
-
-  input ets_tid_arg
+  input ets_tid_arg(caller: func_id, callee: func_id, arg_pos: number, name: symbol)
 
   @doc """
   An identifiable non-key element written by ETS `insert` or `insert_new`, named as `ets_key` names a key. Supports joins where one table stores another table's key. Unresolved elements are omitted.
 
   """
-  relation ets_value(id: instr_id, pos: number, value: ident), mode: :mutable
-  input ets_value
+  input ets_value(id: instr_id, pos: number, value: ident)
 
   @doc """
   No path from the side of a test of the read's answer that found no row reaches the write: the write follows the read only where it found the row (`Argus.Extractor.AnswerSides`). An upsert refused only while the table is full and the key is new writes there; a claim writes where the read found none. A read whose answer is not tested first has no rows.
 
   """
-  relation ets_written_when_found(read: instr_id, write: instr_id), mode: :mutable
-  input ets_written_when_found
+  input ets_written_when_found(read: instr_id, write: instr_id)
 
   @doc """
   A comparison between tuple element `pos` of one source and data derived from another. Comparisons with untracked values have no row. Function-level.
 
   """
-  relation field_compared(func: func_id, origin: origin, pos: number, other: origin),
-    mode: :mutable
-
-  input field_compared
+  input field_compared(func: func_id, origin: origin, pos: number, other: origin)
 
   @doc """
   A test on tuple element `pos` of the source, or data derived from that element. Shape-only tests do not count. Key comparisons use the key position; `:ets.lookup_element/3` results use position 1. Function-level.
 
   """
-  relation field_decides(func: func_id, origin: origin, pos: number), mode: :mutable
-  input field_decides
+  input field_decides(func: func_id, origin: origin, pos: number)
 
   @doc """
   A load reading selector `sel` from a source, including field access, tuple extraction, pattern matching, and `Map.get/2`.
 
   """
-  relation field_load(func: func_id, load: symbol, field: symbol, source: source), mode: :mutable
-  input field_load
+  input field_load(func: func_id, load: symbol, field: symbol, source: source)
 
   @doc """
   The tuple element load `load` runs only once a match established its source a tuple of `arity` elements, tagged `tag`.
 
   """
-  relation field_load_match(load: symbol, tag: symbol, arity: symbol), mode: :mutable
-  input field_load_match
+  input field_load_match(load: symbol, tag: symbol, arity: symbol)
 
   @doc """
   A test comparing map field `key` with `nil` or `undefined`, or testing it for a reference (`is_reference`), whose side with the field holding something calls nothing. Supports checks for timers armed only when no reference is stored.
 
   """
-  relation field_nil_test(func: func_id, key: symbol), mode: :mutable
-  input field_nil_test
+  input field_nil_test(func: func_id, key: symbol)
 
   @doc "The field `sel` of `obj` may hold the source."
-  relation field_store(func: func_id, term: object, field: symbol, source: source), mode: :mutable
-  input field_store
+  input field_store(func: func_id, term: object, field: symbol, source: source)
 
   @doc """
   A test comparing map field `key` with a literal. `field_nil_test` is the subset for `nil` or `undefined`.
 
   """
-  relation field_value_test(func: func_id, key: symbol, value: symbol), mode: :mutable
-  input field_value_test
+  input field_value_test(func: func_id, key: symbol, value: symbol)
 
   @doc """
   Every completion after `site` either stops the process or returns state that excludes all values admitted by the site's `state_gate` rows. Includes local-helper returns and try handlers. Unchanged or unresolved state does not close the gate; neither does `throw`, whose value GenServer uses as the callback result.
 
   """
-  relation gate_closed(site: instr_id, func: func_id, key: symbol), mode: :mutable
-  input gate_closed
+  input gate_closed(site: instr_id, func: func_id, key: symbol)
 
   @doc """
   A module's `handle_continue(tag, _)` clause. Paired with `init_continues_to` to identify continuation bodies reachable from init.
 
   """
-  relation handle_continue_clause(mod: module_name, tag: symbol, func_id: func_id), mode: :mutable
-  input handle_continue_clause
+  input handle_continue_clause(mod: module_name, tag: symbol, func_id: func_id)
 
   @doc """
   A file, socket, or port handle dropped on some non-raising path without being closed or transferred. Reading, writing, sending data, or testing the handle does not transfer ownership. Error-result paths that never extract a handle are excluded. The resource remains owned until the process exits (`Argus.Extractors.Handles`).
 
   """
-  relation handle_dropped(id: instr_id, func: func_id, api: symbol, drop: instr_id),
-    mode: :mutable
-
-  input handle_dropped
+  input handle_dropped(id: instr_id, func: func_id, api: symbol, drop: instr_id)
 
   @doc """
   Every reaching argument is safe in its modeled output context: HTML text escaping with inert inline highlighting, a fully checked JavaScript string inside a script. Named external renderers do not establish safety. Proofs follow local returns and all known private callers. Regex escaping, unchecked safe tuples, unknown callers, and context-inappropriate escaping do not establish safety.
 
   """
-  relation html_input_escaped(id: instr_id, func: func_id, pos: number), mode: :mutable
-  input html_input_escaped
+  input html_input_escaped(id: instr_id, func: func_id, pos: number)
 
   @doc """
   Raw HTML marking or an HTML response body. A send_resp call qualifies only when this connection is the returned value of a known HTML content-type setter. This relation makes no assertion about attacker control.
 
   """
-  relation html_output_site(id: instr_id, func: func_id, api: symbol, pos: number), mode: :mutable
-  input html_output_site
+  input html_output_site(id: instr_id, func: func_id, api: symbol, pos: number)
 
   @doc """
   A route from `Phoenix.Router.__routes__/0`. Pipeline information is compiled into dispatch code, so this relation alone cannot establish authentication.
 
   """
-  relation http_route(
-             router: module_name,
-             verb: symbol,
-             path: symbol,
-             plug: symbol,
-             action: symbol
-           ),
-           mode: :mutable
-
-  input http_route
+  input http_route(router: module_name, verb: symbol, path: symbol, plug: symbol, action: symbol)
 
   @doc "Call to function returning tagged tuple where result is not pattern matched."
-  relation ignored_error_result(id: instr_id, func: func_id, callee: symbol), mode: :mutable
-  input ignored_error_result
+  input ignored_error_result(id: instr_id, func: func_id, callee: symbol)
 
   @doc """
   A declared behaviour in `inspect/1` format. Rules use `behaves_as` in `behaviours.dl`, which also incorporates `started_as`.
 
   """
-  relation implements_behaviour(mod: module_name, behaviour: module_name), mode: :mutable
-  input implements_behaviour
+  input implements_behaviour(mod: module_name, behaviour: module_name)
 
   @doc """
   An extractor fallback to `dynamic` or a skipped fact. Emitted only with imprecision tracing, enabled by the `coverage` analysis. The versioned `category` vocabulary is documented in `lib/argus/extractor/helpers.ex`; changes are recorded in CHANGELOG for coverage-diff consumers.
 
   """
-  relation imprecision(category: symbol, func: func_id, relation: symbol, reason: symbol),
-    mode: :mutable
-
-  input imprecision
+  input imprecision(category: symbol, func: func_id, relation: symbol, reason: symbol)
 
   @doc """
   A call that every continuing path through a `handle_info/2` clause for atom `tag` must execute. Excludes `{:stop, ...}` returns. Distinguishes timers rearmed on every iteration from retries rearmed on only some branches. Computed for atom tags only.
 
   """
-  relation info_clause_always(id: instr_id, func: func_id, tag: symbol), mode: :mutable
-  input info_clause_always
+  input info_clause_always(id: instr_id, func: func_id, tag: symbol)
 
   @doc """
   A GenServer return scheduling `handle_continue/2` from `init/1` or a handler. Used to identify deferred work reachable during startup.
 
   """
-  relation init_continues_to(mod: module_name, tag: symbol), mode: :mutable
-  input init_continues_to
+  input init_continues_to(mod: module_name, tag: symbol)
 
   @doc """
   A derived Inspect implementation, including Ecto's redaction derive. `inspect_shows` determines the visible fields. Hand-written implementations have no row.
 
   """
-  relation inspect_derived(mod: module_name), mode: :mutable
-  input inspect_derived
+  input inspect_derived(mod: module_name)
 
   @doc """
   A field visible through derived Inspect after `except:` and `only:` filtering. For an `inspect_derived` struct, absent fields are hidden.
 
   """
-  relation inspect_shows(mod: module_name, field: symbol), mode: :mutable
-  input inspect_shows
+  input inspect_shows(mod: module_name, field: symbol)
 
   @doc """
   The value of an integer an argument holds, at any depth, for the ones of at most 64 bits (kind `int`).
 
   """
-  relation integer_text(text: symbol, value: int64), mode: :mutable
-  input integer_text
+  input integer_text(text: symbol, value: int64)
 
   @doc """
   A send that is a tail call or is followed only by returns, with no intervening call, send, or receive. Identifies completion notifications. Functions containing `try` or `catch` are excluded (`Argus.Extractors.OTP`).
 
   """
-  relation last_send(id: instr_id, func: func_id), mode: :mutable
-  input last_send
+  input last_send(id: instr_id, func: func_id)
 
   @doc """
   An Ecto schema whose `__schema__/1` has only line-0 markers. Findings for such generated embedded schemas anchor at the embedding schema.
 
   """
-  relation lineless_schema(mod: module_name), mode: :mutable
-  input lineless_schema
+  input lineless_schema(mod: module_name)
 
   @doc """
   A function generated by a macro, a `generated: true` marker, or an OTP header. Elixir uses definition metadata; Erlang uses abstract-code file attributes, falling back to `yecc*` names for parsers without abstract code. The origin identifies library-generated call sites.
 
   """
-  relation macro_generated(func: func_id, by: symbol), mode: :mutable
-  input macro_generated
+  input macro_generated(func: func_id, by: symbol)
 
   @doc """
   A function whose every clause is generated by a macro, generation marker, OTP header, or yecc (`Argus.Extractors.Generated`). Unlike `macro_generated`, checks all clauses rather than the first clause's metadata.
 
   """
-  relation macro_written(func: func_id), mode: :mutable
-  input macro_written
+  input macro_written(func: func_id)
 
   @doc """
   A call that can introduce non-request messages into the caller's mailbox, including task replies, `:DOWN`, timers, subscription broadcasts, and self-sends.
 
   """
-  relation mailbox_writer(id: instr_id, func: func_id, kind: symbol), mode: :mutable
-  input mailbox_writer
+  input mailbox_writer(id: instr_id, func: func_id, kind: symbol)
 
   @doc """
   A function matching `:DOWN` in an argument or projected value, or the tag a monitor taken in the function's own module names. Includes private helpers as well as callbacks. A tag a monitor of another module names is not known here: a rule that asks for its handler joins `monitor_option`'s tag with the clause's.
 
   """
-  relation matches_down(func: func_id), mode: :mutable
-  input matches_down
+  input matches_down(func: func_id)
 
   @doc """
   A Mnesia dirty operation's table and key, outside transaction serialization. Single-argument forms derive both from `{table, key}` or the first two record elements.
 
   """
-  relation mnesia_operation(
-             id: instr_id,
-             func: func_id,
-             operation: symbol,
-             kind: symbol,
-             table: ident,
-             key: ident
-           ),
-           mode: :mutable
-
-  input mnesia_operation
+  input mnesia_operation(
+          id: instr_id,
+          func: func_id,
+          operation: symbol,
+          kind: symbol,
+          table: ident,
+          key: ident
+        )
 
   @doc """
   Two Mnesia writes ordered within one function iteration, excluding loop back edges (`Argus.Extractors.Mnesia`). Writes ordered in neither direction lie on mutually exclusive paths.
 
   """
-  relation mnesia_write_order(func: func_id, first: instr_id, then: instr_id), mode: :mutable
-  input mnesia_write_order
+  input mnesia_write_order(func: func_id, first: instr_id, then: instr_id)
 
   @doc """
   No path from the side of a test of the read's answer that found no record reaches the write: the write follows the read only where it found the record (`Argus.Extractor.AnswerSides`). A read whose answer is not tested first has no rows.
 
   """
-  relation mnesia_written_when_found(read: instr_id, write: instr_id), mode: :mutable
-  input mnesia_written_when_found
+  input mnesia_written_when_found(read: instr_id, write: instr_id)
 
   @doc """
   Every possible call result supplying the monitored pid, at payload `depth` (`Argus.Extractor.Answers`). Rows are all-or-nothing across paths. `clientlib/answers.dl` determines whether the calls start processes. Deeper nested pids, such as `{:error, {:already_started, pid}}`, leave the site without rows.
 
   """
-  relation monitor_answer(id: instr_id, func: func_id, call: instr_id, depth: number),
-    mode: :mutable
-
-  input monitor_answer
+  input monitor_answer(id: instr_id, func: func_id, call: instr_id, depth: number)
 
   @doc """
   Where a monitor reference or monitored pid is stored: a returned state `field`, an ETS operation (`table`), or a returned value (`returned`, optionally a tuple element). `holds` distinguishes a stored reference from a pid-only record. Pid storage requires the whole pid, not another part of its source message. `returns_from` and `returned_field_from` trace storage through helpers.
 
   """
-  relation monitor_kept(id: instr_id, func: func_id, kind: symbol, where: symbol, holds: symbol),
-    mode: :mutable
-
-  input monitor_kept
+  input monitor_kept(id: instr_id, func: func_id, kind: symbol, where: symbol, holds: symbol)
 
   @doc """
   What the options a monitor was taken with change of it. A `tag` replaces `:DOWN` in the message of the monitor's end; an `alias` of `reply_demonitor` ends the monitor when a reply sent to the alias is received. `unknown` marks options that are not one literal list: the monitor may answer to another tag or end at a reply. A monitor taken with no options has no row.
 
   """
-  relation monitor_option(id: instr_id, func: func_id, option: symbol, value: symbol),
-    mode: :mutable
-
-  input monitor_option
+  input monitor_option(id: instr_id, func: func_id, option: symbol, value: symbol)
 
   @doc """
   A monitor reference overwritten before its first read, at the monitor or in a caller the monitoring function hands it back to: one caller that drops it is enough, whatever the others keep. On that path the program cannot demonitor using the reference.
 
   """
-  relation monitor_ref_dropped(id: instr_id, func: func_id), mode: :mutable
-  input monitor_ref_dropped
+  input monitor_ref_dropped(id: instr_id, func: func_id)
 
   @doc """
   Every returning path after `call` releases its monitor by consuming the matching `:DOWN`, demonitoring its reference, or calling a same-module helper recognized as collecting on every return. Other receive clauses and timeout arms leave the monitor live. Demonitoring need not flush; queued messages are checked separately. Raising paths, closures, and cross-module waits are excluded.
 
   """
-  relation monitor_released_after(func: func_id, call: instr_id), mode: :mutable
-  input monitor_released_after
+  input monitor_released_after(func: func_id, call: instr_id)
 
   @doc """
   A process-name lookup, its name identity, and whether the result is checked for `nil` or `[]` before use. Joins creating operations on the same name. `Process.registered/0` and `:erlang.registered/0` look up `any()`.
 
   """
-  relation name_lookup(
-             id: instr_id,
-             func: func_id,
-             api: symbol,
-             scope: symbol,
-             key: ident,
-             checked: symbol
-           ),
-           mode: :mutable
-
-  input name_lookup
+  input name_lookup(
+          id: instr_id,
+          func: func_id,
+          api: symbol,
+          scope: symbol,
+          key: ident,
+          checked: symbol
+        )
 
   @doc """
   A `Process.unregister/1` or `:erlang.unregister/1` call. Raises if the name is already unregistered, including when a preceding lookup becomes stale.
 
   """
-  relation name_release(id: instr_id, func: func_id, api: symbol, key: ident), mode: :mutable
-  input name_release
+  input name_release(id: instr_id, func: func_id, api: symbol, key: ident)
 
   @doc "Named process registration detected in code."
-  relation named_process(mod: module_name, name: symbol), mode: :mutable
-  input named_process
+  input named_process(mod: module_name, name: symbol)
 
   @doc """
   The failure class of a first use of an unchecked `whereis` result: `error` for sends or BIFs, `exit` for calls, `none` for casts, and `any` when unknown. A handler must catch this class to cover an unregistered name. A result its private function returns is used in the module's callers, each of which says (none when it tests the result against nil); one an exported function returns is used where it is returned (`any`).
 
   """
-  relation nil_use(id: instr_id, func: func_id, use: instr_id, fails: symbol), mode: :mutable
-  input nil_use
+  input nil_use(id: instr_id, func: func_id, use: instr_id, fails: symbol)
 
   @doc """
   Which nodes a `:global` call's node-list argument names: `local` for a list of only the local node, `cluster` for one that holds the connected nodes, `unknown` for anything else (`Argus.Extractor.Resolve.node_list/3`).
 
   """
-  relation node_list_arg(id: instr_id, pos: number, nodes: symbol), mode: :mutable
-  input node_list_arg
+  input node_list_arg(id: instr_id, pos: number, nodes: symbol)
 
   @doc """
   The string an atom is made of at `id` is, on every reaching path, an option's value: the second element of a list's pair whose first element the function compares to literal atoms, or what a lookup in an option list (proplists, Keyword) answers under a literal atom key (`Argus.Extractors.OptionValues`).
 
   """
-  relation option_value(id: instr_id, func: func_id), mode: :mutable
-  input option_value
+  input option_value(id: instr_id, func: func_id)
 
   @doc """
   A call, subscription, or monitor controlled by a test on parameter `pos`, one of its fields, or a call result derived from it (`Argus.Extractors.LiveView`). Tests whose alternative paths only raise do not count. For a state parameter, this identifies state-dependent calls.
 
   """
-  relation param_decided(id: instr_id, func: func_id, pos: number), mode: :mutable
-  input param_decided
+  input param_decided(id: instr_id, func: func_id, pos: number)
 
   @doc "A call made after Supervisor.start_link returned, in the same function."
-  relation post_start_call(func: func_id, site: instr_id, callee: func_id), mode: :mutable
-  input post_start_call
+  input post_start_call(func: func_id, site: instr_id, callee: func_id)
 
   @doc """
   A possible target source or literal name for a call, cast, or info send. Resolves targets recorded as `dynamic` by `sync_call`.
 
   """
-  relation process_call_var(id: instr_id, func: func_id, api_kind: symbol, source: source),
-    mode: :mutable
-
-  input process_call_var
+  input process_call_var(id: instr_id, func: func_id, api_kind: symbol, source: source)
 
   @doc """
   A possible source for a call, cast, or send message. Flows to the corresponding handler of the server resolved by the same site's `process_call_var` rows.
 
   """
-  relation process_message_var(id: instr_id, func: func_id, api_kind: symbol, source: source),
-    mode: :mutable
-
-  input process_message_var
+  input process_message_var(id: instr_id, func: func_id, api_kind: symbol, source: source)
 
   @doc """
   A local-only process operation receiving a possible source; remote pids can raise `badarg`. Includes such BIFs passed as per-element funs to `Enum` or `:lists`. Excludes sites restricted to the branch where `node(pid)` matches the compared node; other branches and joined paths remain.
 
   """
-  relation process_probe_var(id: instr_id, func: func_id, bif: symbol, source: source),
-    mode: :mutable
-
-  input process_probe_var
+  input process_probe_var(id: instr_id, func: func_id, bif: symbol, source: source)
 
   @doc "Process name registration."
-  relation process_register(id: instr_id, func: func_id, name: symbol, method: symbol),
-    mode: :mutable
-
-  input process_register
+  input process_register(id: instr_id, func: func_id, name: symbol, method: symbol)
 
   @doc "The call at `id` registers the source under `name` (Process.register/2, :erlang.register/2)."
-  relation process_register_var(id: instr_id, func: func_id, name: symbol, source: source),
-    mode: :mutable
-
-  input process_register_var
+  input process_register_var(id: instr_id, func: func_id, name: symbol, source: source)
 
   @doc """
   A call producing potentially remote pids or passing them to a fun. Covers distributed registries and groups, `$callers`, process links, and global conflict resolvers. Reverse, sort, and uniq preserve remote-pid lists. The source is `remote`, named by call site; it represents no allocation and has no points-to target.
 
   """
-  relation process_remote_var(id: instr_id, func: func_id, api: symbol), mode: :mutable
-  input process_remote_var
+  input process_remote_var(id: instr_id, func: func_id, api: symbol)
 
   @doc """
   A send target variable: a pid's, a literal name (`literal`), or a name no literal spells (`name`). Keyed by send site for finding anchors.
 
   """
-  relation process_send_var(id: instr_id, func: func_id, message: symbol, source: source),
-    mode: :mutable
-
-  input process_send_var
+  input process_send_var(id: instr_id, func: func_id, message: symbol, source: source)
 
   @doc """
   A target source for an exit signal, monitor, link, unlink, or process stop, including supervisor termination by pid.
 
   """
-  relation process_signal_var(id: instr_id, func: func_id, signal: symbol, source: source),
-    mode: :mutable
-
-  input process_signal_var
+  input process_signal_var(id: instr_id, func: func_id, signal: symbol, source: source)
 
   @doc """
   A process allocation at start site `id`. Spawns use the resolved entry function; server and child-spec starts use the literal callback module.
 
   """
-  relation process_start(id: instr_id, func: func_id, process: object, kind: symbol, runs: runs),
-    mode: :mutable
-
-  input process_start
+  input process_start(id: instr_id, func: func_id, process: object, kind: symbol, runs: runs)
 
   @doc """
   A subscription, unsubscription, group join, or group leave. Includes PubSub and `:pg` APIs, module subscription wrappers (`via`), and dynamic module calls (`apply`), as recognized by `Argus.Extractors.LiveView`.
 
   """
-  relation pubsub_call(id: instr_id, func: func_id, operation: symbol, via: symbol),
-    mode: :mutable
-
-  input pubsub_call
+  input pubsub_call(id: instr_id, func: func_id, operation: symbol, via: symbol)
 
   @doc """
   A remote call in a quote's literal or a macro's rebuilt return value (`Argus.Extractors.Quoted`). It runs where the quote expands, not where the beams call: `unsafe_input.dl` keeps a hidden helper a generated function calls as a way in, and does not count a `__name__` hook only expansions call as one.
 
   """
-  relation quoted_call(
-             func: func_id,
-             mod: module_name,
-             name: symbol,
-             arity: number,
-             context: symbol
-           ),
-           mode: :mutable
-
-  input quoted_call
+  input quoted_call(func: func_id, mod: module_name, name: symbol, arity: number, context: symbol)
 
   @doc """
   A way `func` can raise that no try taking every class covers: an instruction of its own, a failing clause head included (`own_code()`), a call through a fun or an apply (`dynamic_callee()`), or a call to `via`, which raises out of `func` when it raises. A function with no row raises nothing; whether its callees do is the rules' question (`Argus.Extractors.ErrorHandling.RaiseSources`).
 
   """
-  relation raise_source(func: func_id, via: via), mode: :mutable
-  input raise_source
+  input raise_source(func: func_id, via: via)
 
   @doc """
   A receive clause accepting every reason for `:DOWN` from a monitor created in the same function. The pinned reference must come from that monitor on every path, with no intervening demonitor. Other restrictions on the message disqualify it. The receive cannot outlast the monitored process.
 
   """
-  relation receive_down(id: instr_id, func: func_id, monitor: instr_id), mode: :mutable
-  input receive_down
+  input receive_down(id: instr_id, func: func_id, monitor: instr_id)
 
   @doc """
   A receive reached only after the earlier `cancel_timer` at `cancel` returns `false`. Every path must take that result's false branch. An unchecked cancellation does not qualify because a successful cancellation prevents message delivery.
 
   """
-  relation receive_flush(id: instr_id, func: func_id, cancel: instr_id), mode: :mutable
-  input receive_flush
+  input receive_flush(id: instr_id, func: func_id, cancel: instr_id)
 
   @doc """
   The compiler's receive marker for the reference a call answers (`recv_marker_bind`, `recv_marker_use`): `bound` where the function binds the answer to a marker, `used` where a receive of the function starts from the mark of it. The compiler marks only a reference a receive matches, in the function or in a caller it is handed back to: bound and not used, the wait for it is a caller's.
 
   """
-  relation receive_marker(call: instr_id, func: func_id, how: symbol), mode: :mutable
-  input receive_marker
+  input receive_marker(call: instr_id, func: func_id, how: symbol)
 
   @doc """
   A receive clause's literal atom pattern, or `any` for other patterns. Used to check whether a flush after `cancel_timer/1` accepts the timer message.
 
   """
-  relation receive_pattern(id: instr_id, func: func_id, message: symbol), mode: :mutable
-  input receive_pattern
+  input receive_pattern(id: instr_id, func: func_id, message: symbol)
 
   @doc """
   A waiting receive clause's complete message shape: atom, tagged tuple, tuple with a pinned first element, map, arbitrary tuple, or `any`. Unlike `receive_pattern`, reads the whole head. Excludes `after 0` polls (`Argus.Extractors.CallbackTag.MessageClauses.receive_shapes/2`).
 
   """
-  relation receive_shape(id: instr_id, func: func_id, shape: symbol), mode: :mutable
-  input receive_shape
+  input receive_shape(id: instr_id, func: func_id, shape: symbol)
 
   @doc """
   A receive clause accepting every exit reason for a pinned monitor reference (`down`, including custom tags) or sender (`exit`). The pinned value may come from outside the function. A possible preceding demonitor excludes `down` rows. The receive is bounded by the target's lifetime while the monitor or link remains active.
 
   """
-  relation receive_signal(id: instr_id, func: func_id, signal: symbol), mode: :mutable
-  input receive_signal
+  input receive_signal(id: instr_id, func: func_id, signal: symbol)
 
   @doc """
   A receive clause with fixed tag `:DOWN`, regardless of restrictions on reference, object, or reason. Catch-alls do not qualify.
 
   """
-  relation receive_takes_down(id: instr_id, func: func_id), mode: :mutable
-  input receive_takes_down
+  input receive_takes_down(id: instr_id, func: func_id)
 
   @doc """
   A receive clause that may accept a trapped exit: its head fixes tag `:EXIT` or leaves the tag unrestricted. Atom patterns and other fixed tags are excluded. Tuple arity is not checked.
 
   """
-  relation receive_takes_exit(id: instr_id, func: func_id), mode: :mutable
-  input receive_takes_exit
+  input receive_takes_exit(id: instr_id, func: func_id)
 
   @doc """
   A receive whose `after` timeout is the function's parameter `param` on every path. `receive_start` calls it timed; a caller passing `:infinity` there (`infinity_arg`) makes it wait with no timeout. A literal `:infinity` compiles to an untimed wait and needs no row.
 
   """
-  relation receive_timeout_param(id: instr_id, func: func_id, param: number), mode: :mutable
-  input receive_timeout_param
+  input receive_timeout_param(id: instr_id, func: func_id, param: number)
 
   @doc """
   An Ecto field marked `redact: true`. Ecto hides it from inspection unless a separately derived Inspect implementation controls the output. Redaction defaults to off; consumers check for absence.
 
   """
-  relation redacted_field(mod: module_name, field: symbol), mode: :mutable
-  input redacted_field
+  input redacted_field(mod: module_name, field: symbol)
 
   @doc """
   A function named for a release (`close`, `stop`, `delete`, ...) whose clause heads cannot fail to match: no FunctionClauseError for its caller's bug.
 
   """
-  relation release_function(func: func_id), mode: :mutable
-  input release_function
+  input release_function(func: func_id)
 
   @doc """
   A bare rescue whose handler returns `error` or an `{:error, _}` tuple: the caller learns that the guarded code failed, though not why (`Argus.Extractors.ErrorHandling.Release`).
 
   """
-  relation rescue_returns_error(id: instr_id, func: func_id), mode: :mutable
-  input rescue_returns_error
+  input rescue_returns_error(id: instr_id, func: func_id)
 
   @doc """
   Call to a function returning a tagged tuple, or to Task.Supervisor.start_child, whose result is lost (`Argus.Extractor.ResultFate`): read on no path here, whole or in a term built of it, or handed back to callers in the module of which one loses it, whatever the others keep — a closure Enum.each runs, a comprehension whose list is dropped, a helper one of whose callers drops it.
 
   """
-  relation result_lost(id: instr_id, func: func_id, callee: symbol), mode: :mutable
-  input result_lost
+  input result_lost(id: instr_id, func: func_id, callee: symbol)
 
   @doc """
   How a non-runtime call's result is used when the function never compares with `:badrpc`: shape-matched with a possible clause-less exit, boolean-tested, or returned. Extends `rpc_result` to wrappers. Excludes compiler-generated callees and predicates ending in `?`, whose RPC sites are reported directly.
 
   """
-  relation result_tested(id: instr_id, func: func_id, callee: func_id, how: symbol),
-    mode: :mutable
-
-  input result_tested
+  input result_tested(id: instr_id, func: func_id, callee: func_id, how: symbol)
 
   @doc "`func` may return the source, directly or by a tail call."
-  relation return_var(func: func_id, source: source), mode: :mutable
-  input return_var
+  input return_var(func: func_id, source: source)
 
   @doc """
   A returned state field derived from the result of call `site`. Records the whole result, tuple element `{i}`, a deeper `part`, or dependence through another call's `argument`. Local calls follow `returns_from`. Used to locate stored monitor records and removal results (`Argus.Extractor.StateFields`).
 
   """
-  relation returned_field_from(func: func_id, key: symbol, site: instr_id, how: symbol),
-    mode: :mutable
-
-  input returned_field_from
+  input returned_field_from(func: func_id, key: symbol, site: instr_id, how: symbol)
 
   @doc """
   A field set in returned state, including maps or records inside callback return tuples. Init sets every field it constructs; an unrecognized replacement state uses key `*`. One row per first-argument clause tag. Used by field-gate and restart-state rules.
 
   """
-  relation returned_update(func: func_id, key: symbol, value: symbol, tag: symbol), mode: :mutable
-  input returned_update
+  input returned_update(func: func_id, key: symbol, value: symbol, tag: symbol)
 
   @doc """
   A function returning a callee's result, by tail call or a subsequent return. Supports chains of result-forwarding wrappers.
 
   """
-  relation returns_call(func: func_id, callee: func_id), mode: :mutable
-  input returns_call
+  input returns_call(func: func_id, callee: func_id)
 
   @doc """
   A return value dependent on the source, such as a parameter or call result.
 
   """
-  relation returns_depends(func: func_id, origin: origin), mode: :mutable
-  input returns_depends
+  input returns_depends(func: func_id, origin: origin)
 
   @doc """
   A return containing all or part of call `site`'s result. Includes tail calls and, for remote tail calls, their arguments. Traces results through helpers; `returned_field_from` identifies the caller's storage field.
 
   """
-  relation returns_from(func: func_id, site: instr_id), mode: :mutable
-  input returns_from
+  input returns_from(func: func_id, site: instr_id)
 
   @doc """
   The data-only subset of `returns_depends`: the return contains data from the source. Returning a status selected by a test on the source does not qualify.
 
   """
-  relation returns_reads(func: func_id, origin: origin), mode: :mutable
-  input returns_reads
+  input returns_reads(func: func_id, origin: origin)
 
   @doc """
   How an RPC result is used: compared with `:badrpc`, tested as a boolean, matched by shape, matched by wildcard, returned, or passed on unchecked. Shape matching in a function with a clause-less exit may raise on `{:badrpc, _}`; boolean tests treat that tuple as truthy.
 
   """
-  relation rpc_result(id: instr_id, func: func_id, handling: symbol), mode: :mutable
-  input rpc_result
+  input rpc_result(id: instr_id, func: func_id, handling: symbol)
 
   @doc """
   A module a local or remote call names that belongs to the runtime every program runs on (ERTS, Kernel, STDLIB, Elixir, Logger) and not to the program.
 
   """
-  relation runtime_module(mod: module_name), mode: :mutable
-  input runtime_module
+  input runtime_module(mod: module_name)
 
   @doc """
   An Ecto field and its type from `__schema__/1,2`. Datalog rules do not read the type; `Argus.Priors.Questions.Sensitivity` uses it to classify the field.
 
   """
-  relation schema_field(mod: module_name, field: symbol, type: symbol), mode: :mutable
-  input schema_field
+  input schema_field(mod: module_name, field: symbol, type: symbol)
 
   @doc """
   A branch before this call bounds byte_size of this exact argument on every path to the call. The bound applies to input bytes, not decompressed size or allocations made by decoding them. A check after use proves nothing here.
 
   """
-  relation security_arg_limit(
-             id: instr_id,
-             func: func_id,
-             pos: number,
-             kind: symbol,
-             limit: int64
-           ),
-           mode: :mutable
-
-  input security_arg_limit
+  input security_arg_limit(id: instr_id, func: func_id, pos: number, kind: symbol, limit: int64)
 
   @doc """
   Every reaching value has the named property. html_text means literal text or the output of HTML text escaping, not JavaScript, URL or attribute safety. path_basename means the returned value of Path.basename/1,2 or filename:basename/1,2, not containment: dot components need separate handling. Unknown calls, one guarded branch, and checks of another value do not prove safety. Phoenix.HTML.html_escape requires known binary input because safe tuples pass through it unchanged.
 
   """
-  relation security_arg_safe(id: instr_id, func: func_id, pos: number, property: symbol),
-    mode: :mutable
-
-  input security_arg_safe
+  input security_arg_safe(id: instr_id, func: func_id, pos: number, property: symbol)
 
   @doc """
   A call argument with one identity on every reaching path. Copies retain the identity; different values at a join and unsupported projections have none. Identities name values, not attacker control or a safety property.
 
   """
-  relation security_arg_value(id: instr_id, func: func_id, pos: number, value: symbol),
-    mode: :mutable
-
-  input security_arg_value
+  input security_arg_value(id: instr_id, func: func_id, pos: number, value: symbol)
 
   @doc "A call with a statically known target, retaining its invocation identity."
-  relation security_result(id: instr_id, func: func_id, callee: func_id), mode: :mutable
-  input security_result
+  input security_result(id: instr_id, func: func_id, callee: func_id)
 
   @doc """
   The result and its copies are discarded without being read on the linear path following this call. A branch, unsupported instruction, projection, test or forwarding operation ends this proof. Absence is not evidence that the result was checked.
 
   """
-  relation security_result_discarded(id: instr_id, func: func_id, at: instr_id), mode: :mutable
-  input security_result_discarded
+  input security_result_discarded(id: instr_id, func: func_id, at: instr_id)
 
   @doc """
   Every path to this use crosses an edge excluding this exact literal from the same result field. Exact inequality and a select's default provide exclusions. Excluding false proves true only with a separate guarantee that the result is boolean; arbitrary truthy values are not true.
 
   """
-  relation security_result_exclusion(
-             id: instr_id,
-             func: func_id,
-             use: instr_id,
-             path: symbol,
-             value: symbol
-           ),
-           mode: :mutable
-
-  input security_result_exclusion
+  input security_result_exclusion(
+          id: instr_id,
+          func: func_id,
+          use: instr_id,
+          path: symbol,
+          value: symbol
+        )
 
   @doc """
   Every path to this specific use crosses a branch edge establishing that this exact result field equals the literal. Tuple shape alone, another invocation, a later check or a check on only one incoming path does not establish this fact. Supported checks are exact equality, tagged tuples and literal select arms; this is a local proof, not a callee contract.
 
   """
-  relation security_result_precondition(
-             id: instr_id,
-             func: func_id,
-             use: instr_id,
-             path: symbol,
-             value: symbol
-           ),
-           mode: :mutable
-
-  input security_result_precondition
+  input security_result_precondition(
+          id: instr_id,
+          func: func_id,
+          use: instr_id,
+          path: symbol,
+          value: symbol
+        )
 
   @doc """
   An exact call result or field is read by a non-copy, non-projection instruction. value consumes a projected field; forward consumes the whole result (including returning or wrapping it); test examines shape or value without establishing a successful verdict by itself. raise passes a value to a raising instruction or known error/throw/exit API. A tail call forwards its result at its own site. Missing identity is unknown, not unused.
 
   """
-  relation security_result_use(
-             id: instr_id,
-             func: func_id,
-             use: instr_id,
-             path: symbol,
-             kind: symbol
-           ),
-           mode: :mutable
-
-  input security_result_use
+  input security_result_use(
+          id: instr_id,
+          func: func_id,
+          use: instr_id,
+          path: symbol,
+          kind: symbol
+        )
 
   @doc """
   An exact field projection, preserving the containing value's identity. Equal key names in different maps and distinct fields of one call result do not alias. Nested projections form a chain.
 
   """
-  relation security_value_field(value: symbol, parent: symbol, kind: symbol, key: symbol),
-    mode: :mutable
-
-  input security_value_field
+  input security_value_field(value: symbol, parent: symbol, kind: symbol, key: symbol)
 
   @doc """
   An identity's root. A call root names its instruction, so two invocations of the same API remain distinct. Local roots describe supported single writes but make no claim about their contents. Literals use Terms.spell/1.
 
   """
-  relation security_value_origin(value: symbol, func: func_id, kind: symbol, source: symbol),
-    mode: :mutable
-
-  input security_value_origin
+  input security_value_origin(value: symbol, func: func_id, kind: symbol, source: symbol)
 
   @doc """
   A `send` instruction (`send/2`, which compiles to one rather than a call) whose message is derived from a parameter of the sending function, with call_arg_param's data-flow semantics. A send through a call (`Process.send/3`) has call_arg_param rows instead.
 
   """
-  relation send_arg_param(id: instr_id, func: func_id, param_pos: number), mode: :mutable
-  input send_arg_param
+  input send_arg_param(id: instr_id, func: func_id, param_pos: number)
 
   @doc """
   A send of a behaviour envelope identified by tag and size: `$gen_call`, `$gen_cast`, or `system`. Adds shape information beyond `process_send_var`'s tuple tag.
 
   """
-  relation send_envelope(id: instr_id), mode: :mutable
-  input send_envelope
+  input send_envelope(id: instr_id)
 
   @doc "Call arguments retain local origins and stable unary normalization for shared row identity."
-  relation shared_store_argument(
-             site: instr_id,
-             caller: func_id,
-             callee: func_id,
-             position: number,
-             transform: some_func,
-             value: ident
-           ),
-           mode: :mutable
-
-  input shared_store_argument
+  input shared_store_argument(
+          site: instr_id,
+          caller: func_id,
+          callee: func_id,
+          position: number,
+          transform: some_func,
+          value: ident
+        )
 
   @doc "A synchronous isolation callback returns its verdict to this caller."
-  relation shared_store_callback(caller: func_id, callback: func_id), mode: :mutable
-  input shared_store_callback
+  input shared_store_callback(caller: func_id, callback: func_id)
 
   @doc "This call is reached only through an equality branch of this exact call result."
-  relation shared_store_gate(
-             site: instr_id,
-             func: func_id,
-             kind: symbol,
-             source: instr_id,
-             value: symbol
-           ),
-           mode: :mutable
-
-  input shared_store_gate
+  input shared_store_gate(
+          site: instr_id,
+          func: func_id,
+          kind: symbol,
+          source: instr_id,
+          value: symbol
+        )
 
   @doc "The cache/key pair ConCache.isolated serializes, translated to the closure's parameters."
-  relation shared_store_lock(func: func_id, store: ident, key: ident), mode: :mutable
-  input shared_store_lock
+  input shared_store_lock(func: func_id, store: ident, key: ident)
 
   @doc "An individual shared-cache read or non-atomic write, identified by store and key."
-  relation shared_store_operation(
-             site: instr_id,
-             func: func_id,
-             operation: symbol,
-             store: ident,
-             key: ident
-           ),
-           mode: :mutable
-
-  input shared_store_operation
+  input shared_store_operation(
+          site: instr_id,
+          func: func_id,
+          operation: symbol,
+          store: ident,
+          key: ident
+        )
 
   @doc "A wrapper maps a required result to a literal return; used to retain absence polarity."
-  relation shared_store_return_choice(
-             func: func_id,
-             kind: symbol,
-             source: instr_id,
-             tested: symbol,
-             returned: symbol
-           ),
-           mode: :mutable
-
-  input shared_store_return_choice
+  input shared_store_return_choice(
+          func: func_id,
+          kind: symbol,
+          source: instr_id,
+          tested: symbol,
+          returned: symbol
+        )
 
   @doc "Transparent call-result returns; copied fields or control-selected data do not qualify."
-  relation shared_store_returned_call(func: func_id, kind: symbol, source: instr_id),
-    mode: :mutable
-
-  input shared_store_returned_call
+  input shared_store_returned_call(func: func_id, kind: symbol, source: instr_id)
 
   @doc "A deterministic key expression whose equal input identities produce the same key."
-  relation shared_store_transform(func: func_id), mode: :mutable
-  input shared_store_transform
+  input shared_store_transform(func: func_id)
 
   @doc """
   A shorthand child start and its argument shape. Covers static, dynamic, and added children. `options` means a fully known keyword list or atom-keyed map, with entries in `shorthand_option`; other arguments use `dynamic`. Bare modules use `[]`.
 
   """
-  relation shorthand_arg(supervisor: module, child_mod: module_name, at: symbol, shape: symbol),
-    mode: :mutable
-
-  input shorthand_arg
+  input shorthand_arg(supervisor: module, child_mod: module_name, at: symbol, shape: symbol)
 
   @doc "An option a shorthand start's `options` argument holds (`shorthand_arg`)."
-  relation shorthand_option(
-             supervisor: module,
-             child_mod: module_name,
-             at: symbol,
-             key: symbol,
-             value: symbol
-           ),
-           mode: :mutable
-
-  input shorthand_option
+  input shorthand_option(
+          supervisor: module,
+          child_mod: module_name,
+          at: symbol,
+          key: symbol,
+          value: symbol
+        )
 
   @doc """
   A function with calls excluded when parameter `pos` is `:shutdown`. The extractor walks every path with that parameter fixed; unreadable tests retain all reachable calls (`Argus.Extractor.Dispatch.reached_holding/3`). No row means no call is excluded for that parameter.
 
   """
-  relation shutdown_chooses(func: func_id, pos: number), mode: :mutable
-  input shutdown_chooses
+  input shutdown_chooses(func: func_id, pos: number)
 
   @doc """
   A call reachable with parameter `pos` equal to `:shutdown` that forwards it unchanged to argument `arg` on every reaching path. Runtime calls are excluded.
 
   """
-  relation shutdown_handed(id: instr_id, func: func_id, pos: number, arg: number), mode: :mutable
-  input shutdown_handed
+  input shutdown_handed(id: instr_id, func: func_id, pos: number, arg: number)
 
   @doc """
   A call reachable with parameter `pos` fixed to `:shutdown`, for a function in `shutdown_chooses`. Calls without rows are unreachable under that value.
 
   """
-  relation shutdown_runs(id: instr_id, func: func_id, pos: number), mode: :mutable
-  input shutdown_runs
+  input shutdown_runs(id: instr_id, func: func_id, pos: number)
 
   @doc """
   A sink argument restricted on every path to at most 1,024 values, through literal tests, allowlists, bounded integers, or combinations of bounded values (`Argus.Extractors.ParamFlow.Bounded`). Combined bounds multiply. A list parameter is a bound only when callers pass literal lists (`call_arg_allowlist`). At atom sinks, `list_param` value `atoms` means existing-atom input; this is bounded only if outsiders cannot choose the atoms and newly created atoms cannot feed back. Value `atom` means the argument is exactly an existing atom's name on every path (`Atom.to_string/1` of one, read back in the same encoding): the conversion returns that atom and makes none.
 
   """
-  relation sink_arg_bounded(id: instr_id, func: func_id, arg_pos: number, list_param: symbol),
-    mode: :mutable
-
-  input sink_arg_bounded
+  input sink_arg_bounded(id: instr_id, func: func_id, arg_pos: number, list_param: symbol)
 
   @doc """
   A sink argument derived from an existing-atom lookup in the same function. Caller-selected existing atoms can produce new atoms that later lookups select, so this does not establish a bound on atom creation.
 
   """
-  relation sink_arg_chosen(id: instr_id, func: func_id, arg_pos: number), mode: :mutable
-  input sink_arg_chosen
+  input sink_arg_chosen(id: instr_id, func: func_id, arg_pos: number)
 
   @doc """
   A sink argument derived from a read of the application environment in the same function (`Application.get_env/2,3` and kin): the host's configuration. It may hold other data as well; this names one origin, not the only one.
 
   """
-  relation sink_arg_config(id: instr_id, func: func_id, arg_pos: number), mode: :mutable
-  input sink_arg_config
+  input sink_arg_config(id: instr_id, func: func_id, arg_pos: number)
 
   @doc """
   Parameter-derived data at an atom-creation, deserialization, or code-execution sink, keyed by site. Chains with `call_arg_derived` to establish data flow from request parameters.
 
   """
-  relation sink_arg_derived(id: instr_id, func: func_id, arg_pos: number, param_pos: number),
-    mode: :mutable
-
-  input sink_arg_derived
+  input sink_arg_derived(id: instr_id, func: func_id, arg_pos: number, param_pos: number)
 
   @doc """
   A sink call with an earlier call to the same API on the same source line in the same function. Identifies compiler duplication of a body shared by clause heads.
 
   """
-  relation sink_copy(id: instr_id, func: func_id, first: instr_id), mode: :mutable
-  input sink_copy
+  input sink_copy(id: instr_id, func: func_id, first: instr_id)
 
   @doc """
   A sink argument's data sources (`Argus.Extractors.Dependence`). Follows data through runtime calls beyond the propagators recognized by `sink_arg_derived`, such as `Macro.underscore/1` before atom creation.
 
   """
-  relation sink_reads(site: instr_id, func: func_id, arg_pos: number, origin: origin),
-    mode: :mutable
-
-  input sink_reads
+  input sink_reads(site: instr_id, func: func_id, arg_pos: number, origin: origin)
 
   @doc """
   An operation controlled by a test on the source or receiving data derived from it. A site source is another shared-state operation's result, such as the check in a check-then-act sequence.
 
   """
-  relation site_depends(site: instr_id, func: func_id, origin: origin), mode: :mutable
-  input site_depends
+  input site_depends(site: instr_id, func: func_id, origin: origin)
 
   @doc """
   The data-only subset of `site_depends`: operation arguments contain data from the source. Running an operation because of a test on the source does not qualify.
 
   """
-  relation site_reads(site: instr_id, func: func_id, origin: origin), mode: :mutable
-  input site_reads
+  input site_reads(site: instr_id, func: func_id, origin: origin)
 
   @doc """
   An enabled socket transport from an endpoint's compiled `__sockets__/0`. Records only present, non-false transports, matching Phoenix.
 
   """
-  relation socket_transport(endpoint: module_name, path: symbol, transport: symbol),
-    mode: :mutable
-
-  input socket_transport
+  input socket_transport(endpoint: module_name, path: symbol, transport: symbol)
 
   @doc """
   Normalized return claims from `@spec` (`Argus.Specs`): `can_fail`, `total`, `constant`, `no_return`, or `returns_pid`. Failure values include `{:error, _}`, `:error`, `nil`, `false`, `:undefined`, and `{:EXIT, _}`. A function may have several shapes; no row means unknown. Specs come from analyzed BEAMs or the code path, with `clientlib/specs.dl` preferring analyzed definitions. Rules use these unverified claims only to confirm or suppress findings.
 
   """
-  relation spec_return(func: func_id, shape: symbol, origin: symbol), mode: :mutable
-  input spec_return
+  input spec_return(func: func_id, shape: symbol, origin: symbol)
 
   @doc """
   Parameter-derived bytes in the first argument of a query/query! call. This is only a candidate: the callee must independently be proven to implement a generated SQL adapter API before this becomes a sink. The dialect is unknown; bound-value arguments are excluded.
 
   """
-  relation sql_call_input(
-             id: instr_id,
-             func: func_id,
-             callee: func_id,
-             context: symbol,
-             param: number
-           ),
-           mode: :mutable
-
-  input sql_call_input
+  input sql_call_input(
+          id: instr_id,
+          func: func_id,
+          callee: func_id,
+          context: symbol,
+          param: number
+        )
 
   @doc """
   Every alternative of this candidate call argument protects the stated SQL context under an unknown dialect, with the same proof requirements as sql_input_safe. Callee identity is part of the proof.
 
   """
-  relation sql_call_input_safe(
-             id: instr_id,
-             func: func_id,
-             callee: func_id,
-             context: symbol,
-             param: number
-           ),
-           mode: :mutable
-
-  input sql_call_input_safe
+  input sql_call_input_safe(
+          id: instr_id,
+          func: func_id,
+          callee: func_id,
+          context: symbol,
+          param: number
+        )
 
   @doc """
   A parameter contributes bytes to an SQL statement, quoted identifier, string, comment, or dollar-quoted block. Query API bound parameters are excluded. Query callback tuples require a recognized SQL prefix. A Postgrex.Stream's persisted comment option is a deferred SQL comment boundary. State fields count as input because previously supplied names can survive in state.
 
   """
-  relation sql_input(id: instr_id, func: func_id, context: symbol, param: number), mode: :mutable
-  input sql_input
+  input sql_input(id: instr_id, func: func_id, context: symbol, param: number)
 
   @doc """
   Every alternative of this input at this construction protects this SQL context. Double-quote doubling protects identifiers only in a known PostgreSQL or SQLite dialect; it does not protect an enclosing dollar quote. A fresh dollar delimiter must be selected by testing absence from this same body; the body's own SQL construction remains checked. Unknown reaching alternatives establish no safety. Comment validation must reject both null bytes and */ for the same option before it is persisted, on every returning path. Arbitrary replacement establishes no safety.
 
   """
-  relation sql_input_safe(id: instr_id, func: func_id, context: symbol, param: number),
-    mode: :mutable
-
-  input sql_input_safe
+  input sql_input_safe(id: instr_id, func: func_id, context: symbol, param: number)
 
   @doc """
   A call or receive dominated by `:proc_lib.init_ack/1,2` in the same function. The starter is released before this site, so later waits belong to the running process rather than startup. Acknowledgements in helpers are not detected.
 
   """
-  relation start_acked(id: instr_id, func: func_id), mode: :mutable
-  input start_acked
+  input start_acked(id: instr_id, func: func_id)
 
   @doc """
   An atom compared anywhere in the function, used to recognize handling of a lost start race. Unrelated comparisons can also suppress the race finding.
 
   """
-  relation start_error_compared(func: func_id, atom: symbol), mode: :mutable
-  input start_error_compared
+  input start_error_compared(func: func_id, atom: symbol)
 
   @doc """
   An `:erlang.start_timer/3,4` and its destination. `self` requires `self()` on every path. Its `{:timeout, ref, msg}` message carries a reference, so it is excluded from `timer_arm` flush checks.
 
   """
-  relation start_timer_arm(id: instr_id, func: func_id, target: symbol), mode: :mutable
-  input start_timer_arm
+  input start_timer_arm(id: instr_id, func: func_id, target: symbol)
 
   @doc """
   A GenServer handler call or send unreachable when input state field `key` equals atom `value`, but reachable for another value (`Argus.Extractors.StateGate`).
 
   """
-  relation state_excluded(site: instr_id, func: func_id, key: symbol, value: symbol),
-    mode: :mutable
-
-  input state_excluded
+  input state_excluded(site: instr_id, func: func_id, key: symbol, value: symbol)
 
   @doc """
   A GenServer handler call or send allowed only when input state field `key` holds one of the recorded atom values. Every reaching path must enforce the restriction. Nested fields, fields read via calls, and `__struct__` are excluded (`Argus.Extractors.StateGate`).
 
   """
-  relation state_gate(site: instr_id, func: func_id, key: symbol, value: symbol), mode: :mutable
-  input state_gate
+  input state_gate(site: instr_id, func: func_id, key: symbol, value: symbol)
 
   @doc """
   A possible returned value for state field `key` in clause `clause`, including init, handlers, `code_change/3`, and local helpers. Only keys used by the module's state gates are tracked. Unchanged fields and process termination have no rows; a `throw` yields `dynamic`.
 
   """
-  relation state_return(func: func_id, clause: symbol, key: symbol, value: symbol), mode: :mutable
-  input state_return
+  input state_return(func: func_id, clause: symbol, key: symbol, value: symbol)
 
   @doc "A {:call, from} clause returns without a reply action, without postponing, and without keeping `from`: the caller stays blocked. Pattern tests carry the previous clause's line, so `tag` is what a consumer with the source finds the clause head by; a clause taking the call by `_` has no line of its own."
-  relation statem_call_unreplied(mod: module_name, func: func_id, site: instr_id, tag: symbol),
-    mode: :mutable
-
-  input statem_call_unreplied
+  input statem_call_unreplied(mod: module_name, func: func_id, site: instr_id, tag: symbol)
 
   @doc "The machine runs state enter calls (`state_enter` in its callback mode), and every enter call into this state stops it or raises: no other event reaches the state."
-  relation statem_enter_stops(mod: module_name, func: func_id), mode: :mutable
-  input statem_enter_stops
+  input statem_enter_stops(mod: module_name, func: func_id)
 
   @doc "Some clause of the callback accepts any event: a body is reachable from the entry by failure branches alone."
-  relation statem_event_catchall(mod: module_name, func: func_id), mode: :mutable
-  input statem_event_catchall
+  input statem_event_catchall(mod: module_name, func: func_id)
 
   @doc """
   A possible event type handled by a gen_statem callback. Counts every comparison of the first argument, so consumers use it to check for missing handlers.
 
   """
-  relation statem_event_clause(mod: module_name, func: func_id, event_type: symbol),
-    mode: :mutable
-
-  input statem_event_clause
+  input statem_event_clause(mod: module_name, func: func_id, event_type: symbol)
 
   @doc """
   A helper's `next_state` or `stop` return on behalf of an unresolved caller state. `keep_state` is omitted because it represents the caller's self-loop.
 
   """
-  relation statem_helper_transition(mod: module_name, func: func_id, to_state: symbol),
-    mode: :mutable
-
-  input statem_helper_transition
+  input statem_helper_transition(mod: module_name, func: func_id, to_state: symbol)
 
   @doc """
   A gen_statem clause accepting any content for `:info`. After establishing that event type, its body is reachable without a successful test on another register.
 
   """
-  relation statem_info_catchall(mod: module_name, func: func_id), mode: :mutable
-  input statem_info_catchall
+  input statem_info_catchall(mod: module_name, func: func_id)
 
   @doc """
   A non-catch-all clause accepting gen_statem event content by shape without testing its value or tag. Equivalent to `callback_open` for the content register `{x, 1}`.
 
   """
-  relation statem_info_open(mod: module_name, func: func_id, shape: symbol), mode: :mutable
-  input statem_info_open
+  input statem_info_open(mod: module_name, func: func_id, shape: symbol)
 
   @doc """
   An atom compared anywhere in a gen_statem callback. Over-approximates content tags among event types and state names; consumers check for missing tags.
 
   """
-  relation statem_info_tag(mod: module_name, func: func_id, tag: symbol), mode: :mutable
-  input statem_info_tag
+  input statem_info_tag(mod: module_name, func: func_id, tag: symbol)
 
   @doc """
   A literal initial state returned by `init/1`, one row per resolvable clause. Computed states have no row. Gives reachability analysis an explicit entry state.
 
   """
-  relation statem_initial(mod: module_name, state: symbol), mode: :mutable
-  input statem_initial
+  input statem_initial(mod: module_name, state: symbol)
 
   @doc """
   A constructed or literal `{:next_event, type, content}` action, whether returned or not. These events run before mailbox messages and are the source of `:internal` events. `{:call, from}` uses type `:call`; unresolved type or content uses `*`. Recorded per clause, using event type/content tags in event functions, for `clientlib/runs.dl`.
 
   """
-  relation statem_insert(
-             id: instr_id,
-             func: func_id,
-             clause: symbol,
-             type: symbol,
-             content: symbol
-           ),
-           mode: :mutable
-
-  input statem_insert
+  input statem_insert(id: instr_id, func: func_id, clause: symbol, type: symbol, content: symbol)
 
   @doc "Module implementing gen_statem behaviour."
-  relation statem_module(mod: module_name, callback_mode: symbol), mode: :mutable
-  input statem_module
+  input statem_module(mod: module_name, callback_mode: symbol)
 
   @doc """
   A function of a `state_functions` machine that may return a callee's result. Local calls name the callee; remote calls, applies, and throws are `dynamic_callee()`. gen_statem treats a thrown value as the callback result.
 
   """
-  relation statem_returns_call(mod: module_name, func: func_id, callee: via), mode: :mutable
-  input statem_returns_call
+  input statem_returns_call(mod: module_name, func: func_id, callee: via)
 
   @doc "State in a gen_statem state machine."
-  relation statem_state(mod: module_name, state: symbol, site: symbol), mode: :mutable
-  input statem_state
+  input statem_state(mod: module_name, state: symbol, site: symbol)
 
   @doc """
   A helper's `{:next_state, target, ...}` whose target is its parameter at `pos`, directly or through a helper it hands that parameter on to. Its callers name the state (the values stage's `param_origin`); no transition of its own is emitted.
 
   """
-  relation statem_target_param(mod: module_name, func: func_id, pos: symbol), mode: :mutable
-  input statem_target_param
+  input statem_target_param(mod: module_name, func: func_id, pos: symbol)
 
   @doc "Timeout set in a gen_statem state."
-  relation statem_timeout(mod: module_name, state: symbol, type: symbol, value: symbol),
-    mode: :mutable
-
-  input statem_timeout
+  input statem_timeout(mod: module_name, state: symbol, type: symbol, value: symbol)
 
   @doc "State transition in a gen_statem."
-  relation statem_transition(
-             mod: module_name,
-             from_state: symbol,
-             event: symbol,
-             to_state: symbol
-           ),
-           mode: :mutable
-
-  input statem_transition
+  input statem_transition(mod: module_name, from_state: symbol, event: symbol, to_state: symbol)
 
   @doc "Module that implements the Supervisor behaviour."
-  relation supervisor(mod: module_name, strategy: symbol), mode: :mutable
-  input supervisor
+  input supervisor(mod: module_name, strategy: symbol)
 
   @doc """
   A supervisor child specification. Shorthand forms use restart `own`, resolved from `child_spec_restart` or argument-dependent `child_spec_option`, unless `Supervisor.child_spec/2` overrides it.
 
   """
-  relation supervisor_child(
-             supervisor: module_name,
-             position: number,
-             child_mod: module_name,
-             restart: symbol,
-             type: symbol
-           ),
-           mode: :mutable
-
-  input supervisor_child
+  input supervisor_child(
+          supervisor: module_name,
+          position: number,
+          child_mod: module_name,
+          restart: symbol,
+          type: symbol
+        )
 
   @doc """
   Whether a child type is explicit or an extractor default. Maps and OTP tuples determine the type, including the map default `worker`. Shorthand forms defer to `Module.child_spec/1`, so their provisional type must not be trusted without this relation.
 
   """
-  relation supervisor_child_form(supervisor: module_name, position: number, form: symbol),
-    mode: :mutable
-
-  input supervisor_child_form
+  input supervisor_child_form(supervisor: module_name, position: number, form: symbol)
 
   @doc """
   An atom registration name in a child spec's `:name` option, keyed by supervisor and position. Resolves named `DynamicSupervisor.start_child` targets to the registering child. Via and global names are excluded.
 
   """
-  relation supervisor_child_name(supervisor: module_name, position: number, name: symbol),
-    mode: :mutable
-
-  input supervisor_child_name
+  input supervisor_child_name(supervisor: module_name, position: number, name: symbol)
 
   @doc """
   A child list with an unresolved element or tail. Its `supervisor_child` rows and positions are partial; unseen children may start after any listed child. Fully resolved lists retain source order (`Argus.Extractors.Supervision`).
 
   """
-  relation supervisor_children_open(supervisor: module_name), mode: :mutable
-  input supervisor_children_open
+  input supervisor_children_open(supervisor: module_name)
 
   @doc """
   A DynamicSupervisor `max_children` cap. A finite value is recorded directly; incomplete options use `dynamic`. Fully known options without a cap have no row, reflecting the default `:infinity`.
 
   """
-  relation supervisor_max_children(supervisor: module_name, limit: symbol), mode: :mutable
-  input supervisor_max_children
+  input supervisor_max_children(supervisor: module_name, limit: symbol)
 
   @doc "Anchor site of a supervisor's tree definition — positional."
-  relation supervisor_site(mod: module_name, site: where), mode: :mutable
-  input supervisor_site
+  input supervisor_site(mod: module_name, site: where)
 
   @doc """
   An ETS allocation represented as a `table` points-to source. Its reference or registered name flows through parameters, returns, fields, and server state.
 
   """
-  relation table_allocation(id: instr_id, func: func_id, table: object), mode: :mutable
-  input table_allocation
+  input table_allocation(id: instr_id, func: func_id, table: object)
 
   @doc """
   An ETS operation's table source, resolved to possible allocations by `clientlib/tables.dl`.
 
   """
-  relation table_use(id: instr_id, func: func_id, source: source), mode: :mutable
-  input table_use
+  input table_use(id: instr_id, func: func_id, source: source)
 
   @doc """
   A possible source for the task, or the term holding the tasks, a Task operation is handed, including one the library runs on each element of a list (`Enum.map(tasks, &Task.await/1)`).
 
   """
-  relation task_operation_var(id: instr_id, func: func_id, operation: symbol, source: source),
-    mode: :mutable
-
-  input task_operation_var
+  input task_operation_var(id: instr_id, func: func_id, operation: symbol, source: source)
 
   @doc """
   A Task.Supervisor start and its cap, from child specs, PartitionSupervisor options, or direct start/child-spec calls. Records capped and uncapped starts. A cap can produce `{:error, :max_children}`; an unavailable supervisor instead exits the caller. No row means the start is not visible.
 
   """
-  relation task_supervisor_cap(supervisor: module, limit: symbol), mode: :mutable
-  input task_supervisor_cap
+  input task_supervisor_cap(supervisor: module, limit: symbol)
 
   @doc """
   A Task.Supervisor task start and its API, supplementing `dynamic_child`. Stream APIs run up to `max_concurrency` tasks per enumerating process; other APIs start one task per call. Supervisor names join `task_supervisor_cap`.
 
   """
-  relation task_supervisor_start(
-             id: instr_id,
-             func: func_id,
-             operation: symbol,
-             supervisor: module
-           ),
-           mode: :mutable
-
-  input task_supervisor_start
+  input task_supervisor_start(id: instr_id, func: func_id, operation: symbol, supervisor: module)
 
   @doc """
   A term containing a source, identified by its construction instruction. Includes maps, tuples, lists, records, and calls with known result shapes such as process starts or `Map.put/3`.
 
   """
-  relation term_allocation(
-             func: func_id,
-             term: object,
-             shape: symbol,
-             tag: symbol,
-             arity: symbol
-           ),
-           mode: :mutable
-
-  input term_allocation
+  input term_allocation(func: func_id, term: object, shape: symbol, tag: symbol, arity: symbol)
 
   @doc """
   An element of a tuple or of a list an argument holds, at any depth. An improper list's elements are those before its tail (`term_tail`).
 
   """
-  relation term_element(term: symbol, index: number, kind: symbol, value: symbol), mode: :mutable
-  input term_element
+  input term_element(term: symbol, index: number, kind: symbol, value: symbol)
 
   @doc "The function an external fun (`&Mod.fun/1`) an argument holds names."
-  relation term_fun(term: symbol, mod: module_name, name: symbol, arity: number), mode: :mutable
-  input term_fun
+  input term_fun(term: symbol, mod: module_name, name: symbol, arity: number)
 
   @doc """
   The number of elements of a tuple or a proper list an argument holds. A list whose last element is unknown has no row: it may be a list consed onto a tail nobody read (`[x | rest]`), of any length.
 
   """
-  relation term_size(term: symbol, size: number), mode: :mutable
-  input term_size
+  input term_size(term: symbol, size: number)
 
   @doc "What an improper list ends in, in place of the empty list."
-  relation term_tail(term: symbol, kind: symbol, value: symbol), mode: :mutable
-  input term_tail
+  input term_tail(term: symbol, kind: symbol, value: symbol)
 
   @doc """
   An object's base source. Fields absent from `term_update_overwrites` retain the source's values; a cons cell's base is its tail.
 
   """
-  relation term_update_base(func: func_id, term: object, source: source), mode: :mutable
-  input term_update_base
+  input term_update_base(func: func_id, term: object, source: source)
 
   @doc "The update `obj` sets `sel`, shadowing its base's field."
-  relation term_update_overwrites(term: object, field: symbol), mode: :mutable
-  input term_update_overwrites
+  input term_update_overwrites(term: object, field: symbol)
 
   @doc """
   A return arming a callback's idle timeout, including unresolved timeout values. Excludes `:infinity`, `:hibernate`, and continuations. The runtime sends `:timeout` only if no other message arrives first. Recorded in helpers as well as callbacks, once per enclosing clause; unlike `callback_timeout`, does not require a literal integer.
 
   """
-  relation timeout_return(id: instr_id, func: func_id, clause: symbol), mode: :mutable
-  input timeout_return
+  input timeout_return(id: instr_id, func: func_id, clause: symbol)
 
   @doc """
   An armed timer, its destination, and message source: a fixed literal (`bare`), caller parameter (`param`, resolved via the values stage's `param_value`), or computed value (`dynamic`). Refines `mailbox_writer` timer kinds.
 
   """
-  relation timer_arm(
-             id: instr_id,
-             func: func_id,
-             target: symbol,
-             message: symbol,
-             param: number,
-             literal: symbol
-           ),
-           mode: :mutable
-
-  input timer_arm
+  input timer_arm(
+          id: instr_id,
+          func: func_id,
+          target: symbol,
+          message: symbol,
+          param: number,
+          literal: symbol
+        )
 
   @doc """
   The source of a cancelled timer reference: a map field, a parameter resolved through `call_arg_field`, a local `send_after` site, or unknown.
 
   """
-  relation timer_cancel(id: instr_id, func: func_id, ref: ident), mode: :mutable
-  input timer_cancel
+  input timer_cancel(id: instr_id, func: func_id, ref: ident)
 
   @doc """
   A call to a same-module timer helper whose result is discarded before any read. Follows `returns_call` wrappers to helpers with `timer_ref` value `returned`. The discarded reference cannot be used to cancel the timer.
 
   """
-  relation timer_dropped(site: instr_id, func: func_id, callee: func_id), mode: :mutable
-  input timer_dropped
+  input timer_dropped(site: instr_id, func: func_id, callee: func_id)
 
   @doc """
   Where a timer reference goes: returned, stored under a literal map key, discarded before any read, or unknown. Discarded references cannot be used to cancel the timer.
 
   """
-  relation timer_ref(id: instr_id, func: func_id, flow: symbol, key: symbol), mode: :mutable
-  input timer_ref
+  input timer_ref(id: instr_id, func: func_id, flow: symbol, key: symbol)
 
   @doc """
   A map update storing a call result under `key`. Combined with `returns_call`, identifies the state field holding a timer reference.
 
   """
-  relation timer_store(func: func_id, key: symbol, callee: func_id), mode: :mutable
-  input timer_store
+  input timer_store(func: func_id, key: symbol, callee: func_id)
 
   @doc """
   A timer message's atom tag and arity: 0 for an atom, tuple size otherwise. `:erlang.start_timer/3,4` uses tag `:timeout` and arity 3. Unresolved or other message shapes have no row. Unlike `timer_arm.literal`, this identifies the tag rather than the whole term.
 
   """
-  relation timer_tag(id: instr_id, tag: symbol, arity: number), mode: :mutable
-  input timer_tag
+  input timer_tag(id: instr_id, tag: symbol, arity: number)
 
   @doc """
   A TLS connection call. Unresolved options remain `dynamic` and do not establish insecure configuration.
 
   """
-  relation tls_connect(id: instr_id, func: func_id, api: symbol, options: symbol), mode: :mutable
-  input tls_connect
+  input tls_connect(id: instr_id, func: func_id, api: symbol, options: symbol)
 
   @doc """
   A verification setting used only for a TLS server, including listener or handshake calls and options flowing exclusively to them. Here `verify_none` disables client-certificate requests; it does not describe verification of a remote server.
 
   """
-  relation tls_server_side(id: instr_id, func: func_id), mode: :mutable
-  input tls_server_side
+  input tls_server_side(id: instr_id, func: func_id)
 
   @doc """
   TLS peer-verification mode from literal options or bare atoms. `absent` means known options omit `verify`, so the library default applies. Erlang `:ssl` clients before OTP 26 defaulted to no verification.
 
   """
-  relation tls_verification(id: instr_id, func: func_id, setting: symbol), mode: :mutable
-  input tls_verification
+  input tls_verification(id: instr_id, func: func_id, setting: symbol)
 
   @doc """
   A module identified as developer tooling or test support by its name or compile path (`Argus.Extractors.Tooling`). `clientlib/tooling.dl` lowers finding severity there; the tooling prior classifies unresolved modules.
 
   """
-  relation tooling_module(mod: module_name, basis: symbol), mode: :mutable
-  input tooling_module
+  input tooling_module(mod: module_name, basis: symbol)
 
   @doc """
   A try protecting only external-state operations and non-raising instructions, or only log construction and emission. A catch-all here handles peer, port, registration, or logging failures rather than errors in arbitrary application code (`Argus.Extractors.ErrorHandling.Boundary`).
 
   """
-  relation try_boundary(id: instr_id, func: func_id), mode: :mutable
-  input try_boundary
+  input try_boundary(id: instr_id, func: func_id)
 
   @doc """
   A peer call protected by the try, whose failure the handler classifies. The finding anchors at `call` because the try instruction may carry an earlier source line.
 
   """
-  relation try_call(
-             id: instr_id,
-             func: func_id,
-             callee: func_id,
-             call: instr_id,
-             guard_end: span_end
-           ),
-           mode: :mutable
-
-  input try_call
+  input try_call(
+          id: instr_id,
+          func: func_id,
+          callee: func_id,
+          call: instr_id,
+          guard_end: span_end
+        )
 
   @doc """
   A call reachable from the try at `id` before its `try_end`. Nested protected calls belong to both tries; calls in a nested handler belong only to the outer try. `catch_total` and `catch_tag` describe the handler at the same `id`.
 
   """
-  relation try_covers(id: instr_id, func: func_id, call: instr_id, kind: symbol), mode: :mutable
-  input try_covers
+  input try_covers(id: instr_id, func: func_id, call: instr_id, kind: symbol)
 
   @doc """
   Every use of a closure value invokes or passes it to a call within the try's protected region. The closure may be constructed outside the try, but cannot escape through a return, store, or send. Rules separately check whether execution moves to another process; `fun_handed` alone cannot prove exclusive use here.
 
   """
-  relation try_covers_closure(id: instr_id, func: func_id, closure: func_id), mode: :mutable
-  input try_covers_closure
+  input try_covers_closure(id: instr_id, func: func_id, closure: func_id)
 
   @doc """
   Every call a try protects is a pure runtime function (`Argus.EffectModel`): what it raises is a runtime function's verdict on its input.
 
   """
-  relation try_pure_runtime(id: instr_id, func: func_id), mode: :mutable
-  input try_pure_runtime
+  input try_pure_runtime(id: instr_id, func: func_id)
 
   @doc """
   A try protecting only releases, boundary operations and non-raising instructions, where `call` calls a function of the program or a dependency named for a release (`close`, `stop`, `delete`, ...): a release when its callee is a `release_function`.
 
   """
-  relation try_release_call(id: instr_id, func: func_id, call: instr_id), mode: :mutable
-  input try_release_call
+  input try_release_call(id: instr_id, func: func_id, call: instr_id)
 
   @doc """
   A try protecting nothing but the runtime's releases of a resource (a close, a delete, a cancelled timer), boundary operations and non-raising instructions (`Argus.Extractors.ErrorHandling.Release`).
 
   """
-  relation try_releases(id: instr_id, func: func_id), mode: :mutable
-  input try_releases
+  input try_releases(id: instr_id, func: func_id)
 
   @doc """
   A try containing only boundary operations, non-raising instructions, and named calls, including `call`. If every named callee is a `boundary_function`, the try also qualifies as a boundary handler.
 
   """
-  relation try_wrapper_call(id: instr_id, func: func_id, call: instr_id), mode: :mutable
-  input try_wrapper_call
+  input try_wrapper_call(id: instr_id, func: func_id, call: instr_id)
 
   @doc """
   A source handed where value flow does not follow it: an argument of a library call `Argus.Extractors.TermFlow.Library` does not model (a send, `:ets.insert/2`, `Agent.update/2`, `Enum.chunk_while/4`, a call running a fun the table does not know), or of a dynamic `fun.(...)` or `apply`. What holds it may be kept, sent or dropped where no summary says.
 
   """
-  relation unmodeled_use(id: instr_id, func: func_id, source: source), mode: :mutable
-  input unmodeled_use
+  input unmodeled_use(id: instr_id, func: func_id, source: source)
 
   @doc """
   Every modeled occurrence of this filename in this operation's path has passed through basename and remains the final path component, with no unknown reaching alternative. Only file-leaf operations qualify: a final dot or dot-dot names a directory and those operations fail. This is not a general path-containment or symlink proof, and does not clear operations accepting directories, appended suffixes, or arbitrary path normalization.
 
   """
-  relation upload_path_leaf_safe(id: instr_id, func: func_id, source: symbol), mode: :mutable
-  input upload_path_leaf_safe
+  input upload_path_leaf_safe(id: instr_id, func: func_id, source: symbol)
 
   @doc """
   A filesystem path contains client_name from parameter one of a known consume_uploaded_entries callback. Other fields, unrelated parameters and arbitrary configurable paths do not create upload origins. The operation's actual source/destination argument is retained while tracing the path.
 
   """
-  relation upload_path_use(
-             id: instr_id,
-             func: func_id,
-             api: symbol,
-             source: symbol,
-             shape: symbol
-           ),
-           mode: :mutable
-
-  input upload_path_use
+  input upload_path_use(id: instr_id, func: func_id, api: symbol, source: symbol, shape: symbol)
 
   @doc """
   The `binary_to_term` call is reached only when a cryptographic verification the function performs succeeds: a boolean verify or constant-time compare (`Plug.Crypto.secure_compare/2`, `:crypto.hash_equals/2`, `:crypto.verify`, `:public_key.verify`) tested against `true`/`false`, or a MAC/HMAC digest (`:crypto.mac`, `:crypto.hmac`) compared for equality against the supplied digest, with the decode on the accepting edge (`Argus.Extractors.VerificationGate`). A gated decode is re-ranked below an ungated one, never dropped: the secret's strength and whether the gate covers these exact bytes stay unproven.
 
   """
-  relation verification_gated(id: instr_id, func: func_id), mode: :mutable
-  input verification_gated
+  input verification_gated(id: instr_id, func: func_id)
 end
