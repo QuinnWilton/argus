@@ -565,12 +565,15 @@ defmodule Argus.Rules.Analyses.Failure do
 
   @doc """
   An rpc answers a gone node with {:badrpc, _}, and the code matches the
-  answer by shape with no clause for it.
+  answer by shape with no clause for it. Not a multicall: it always
+  answers the pair `{results, bad_nodes}`, so taking the pair apart has
+  no `{:badrpc, _}` clause to be missing (`wrapped_answer`).
   """
   relation badrpc_unmatched(func: func_id, rpc: instr_id, variant: symbol)
 
   rule badrpc_unmatched(func, rpc, variant) do
     may_answer_badrpc(rpc, func, variant)
+    wrapped_answer(variant)
     matched_by_shape(rpc, func)
   end
 
