@@ -33,4 +33,22 @@ defmodule Argus.Kinds.DecodeOptionsTest do
   test "options spelled without it", %{found: found} do
     assert decodes(found, Fixture.OptionsSpelledWithout) == [@sink]
   end
+
+  @compressed "compressed_etf_from_input"
+
+  test "an unsafe decode behind a delegate is reported once", %{found: found} do
+    assert kinds(found, Fixture.WithoutBehindADelegate) == [@sink]
+  end
+
+  test "a safe decode behind a delegate still allocates what compressed input says",
+       %{found: found} do
+    assert Enum.sort(kinds(found, Fixture.SafeBehindADelegate)) == [@compressed, @sink <> "_safe"]
+    assert_reports(found, Fixture.SafeBehindADelegate, {:decode, 1}, @compressed)
+  end
+
+  test "a delegate that takes the bytes second is a delegate, and a helper that does more is none",
+       %{found: found} do
+    assert_reports(found, Fixture.SafeBehindALabelledDelegate, {:decode, 1}, @compressed)
+    assert_reports(found, Fixture.NoDelegate, {:checked, 1}, @compressed)
+  end
 end

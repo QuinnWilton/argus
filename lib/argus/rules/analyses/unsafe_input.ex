@@ -1702,6 +1702,48 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     exposed_sink(id: id)
   end
 
+  # A decode behind a delegate is the delegate's caller's decode
+  # (etf_decode_site stands at the caller), and its deserialization is
+  # reported at the delegate: the compressed form is not said again one
+  # call up.
+  rule unsafe_decode_reported(id) do
+    etf_decode_site(id: id)
+    local_call(id: id, target: delegate)
+    reported_decode_in(delegate)
+  end
+
+  @doc """
+  A delegate of a decode: the function a decode site calls, and the delegate that one
+  calls in turn. A delegate makes its one call and nothing else
+  (`Argus.Extractors.EtfAllocation`).
+  """
+  relation decode_delegate(func: func_id)
+
+  rule decode_delegate(g) do
+    etf_decode_site(id: id)
+    local_call(id: id, target: g)
+  end
+
+  rule decode_delegate(h) do
+    decode_delegate(g)
+    local_call(caller: g, target: h)
+  end
+
+  @doc "The decode a delegate makes, itself or through the delegate it calls, is reported."
+  relation reported_decode_in(func: func_id)
+
+  rule reported_decode_in(f) do
+    decode_delegate(f)
+    remote_call(id: id, caller: f)
+    unsafe_decode_reported(id)
+  end
+
+  rule reported_decode_in(f) do
+    decode_delegate(f)
+    local_call(caller: f, target: g)
+    reported_decode_in(g)
+  end
+
   # A signature-gated decode is reported by secret_gated_decode, whose risk text covers
   # the compressed form; the separate compressed-ETF finding is left out, as it is for
   # an ungated reported decode.

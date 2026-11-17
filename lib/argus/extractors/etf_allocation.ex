@@ -20,9 +20,10 @@ defmodule Argus.Extractors.EtfAllocation do
 
   import Argus.Extractor.Facts, only: [add_fact: 3]
 
-  # The decoders, each with the name a finding calls it by: the facts of
-  # `allocation_decoder_api`.
-  @apis Argus.Apis.allocation_decoders()
+  # The decoders, each with the name a finding calls it by and the
+  # argument that holds the bytes, which is the first of every one: the
+  # facts of `allocation_decoder_api`.
+  @apis Map.new(Argus.Apis.allocation_decoders(), fn {call, api} -> {call, {api, 0}} end)
 
   @impl true
   def relations, do: [:etf_decode_site, :etf_compression_rejected]
@@ -58,10 +59,12 @@ defmodule Argus.Extractors.EtfAllocation do
         id = InstrId.mint(site.func_id, site.idx)
         fun = Map.fetch!(functions, site.func_id)
 
-        facts =
-          add_fact(facts, :etf_decode_site, [id, site.func_id, Map.fetch!(targets, site.mfa)])
+        {api, bytes} = Map.fetch!(targets, site.mfa)
 
-        if rejects_compressed?(site, fun, functions),
+        facts =
+          add_fact(facts, :etf_decode_site, [id, site.func_id, api, Integer.to_string(bytes)])
+
+        if rejects_compressed?(site, bytes, fun, functions),
           do: add_fact(facts, :etf_compression_rejected, [id, site.func_id]),
           else: facts
       end)
@@ -85,25 +88,32 @@ defmodule Argus.Extractors.EtfAllocation do
     end)
   end
 
+  # A delegate makes one call, a tail call, and nothing else but moves:
+  # of a decoder, or of a delegate of one, with one of its own
+  # parameters where the callee takes the bytes. Which parameter is the
+  # delegate's own business (`decode(options, bytes)` is as much a
+  # delegate as `decode(bytes, options)`), and is where its callers'
+  # bytes are.
   defp decoder_targets(data, calls) do
     delegates =
       for {:function, name, arity, _, instrs} <- data.functions,
           func = InstrId.func_id(data.module, name, arity),
           [site] <- [Enum.filter(calls, &(&1.func_id == func))],
           Instr.tail_call?(Enum.at(instrs, site.idx)),
-          SecurityValues.identity_at(instrs, site.idx, {:x, 0}) == {:param, 0},
           Enum.all?(instrs, &delegate_instruction?/1),
-          do: {{data.module, name, arity}, site.mfa}
+          do: {{data.module, name, arity}, site, instrs}
 
     grow_targets(delegates, @apis)
   end
 
   defp grow_targets(delegates, targets) do
     next =
-      Enum.reduce(delegates, targets, fn {func, callee}, acc ->
-        case Map.fetch(targets, callee) do
-          {:ok, api} -> Map.put(acc, func, api)
-          :error -> acc
+      Enum.reduce(delegates, targets, fn {func, site, instrs}, acc ->
+        with {:ok, {api, bytes}} <- Map.fetch(targets, site.mfa),
+             {:param, param} <- SecurityValues.identity_at(instrs, site.idx, {:x, bytes}) do
+          Map.put(acc, func, {api, param})
+        else
+          _ -> acc
         end
       end)
 
@@ -113,14 +123,22 @@ defmodule Argus.Extractors.EtfAllocation do
   defp delegate_instruction?(instr) do
     Instr.tail_call?(instr) or
       (is_tuple(instr) and
-         elem(instr, 0) in [:label, :line, :debug_line, :executable_line, :func_info, :move])
+         elem(instr, 0) in [
+           :label,
+           :line,
+           :debug_line,
+           :executable_line,
+           :func_info,
+           :move,
+           :swap
+         ])
   end
 
-  defp rejects_compressed?(_site, %{states: :unknown}, _functions), do: false
+  defp rejects_compressed?(_site, _bytes, %{states: :unknown}, _functions), do: false
 
-  defp rejects_compressed?(site, fun, functions) do
+  defp rejects_compressed?(site, bytes, fun, functions) do
     with state when is_map(state) <- Map.get(fun.states, site.idx),
-         value when value != nil <- Prefix.value(state, {:x, 0}) do
+         value when value != nil <- Prefix.value(state, {:x, bytes}) do
       unreachable_with_prefix?(fun, site.idx, value) or
         accepted_predicate_excludes?(fun, site.idx, value, functions)
     else

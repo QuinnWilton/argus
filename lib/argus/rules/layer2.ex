@@ -680,10 +680,12 @@ defmodule Argus.Rules.Layer2 do
   input etf_compression_rejected
 
   @doc """
-  A call that decodes ETF bytes from argument zero. Includes binary_to_term, executable-term rejecting wrappers, and transparent same-module delegates. A private delegate with local callers is represented at its callers, preserving their argument guards. Exported delegates retain their independent external-input finding. Options such as safe do not prevent allocation.
+  A call that decodes ETF bytes from argument `bytes`. Includes binary_to_term, executable-term rejecting wrappers, and transparent same-module delegates. A private delegate with local callers is represented at its callers, preserving their argument guards. Exported delegates retain their independent external-input finding. Options such as safe do not prevent allocation.
 
   """
-  relation etf_decode_site(id: instr_id, func: func_id, api: symbol), mode: :mutable
+  relation etf_decode_site(id: instr_id, func: func_id, api: symbol, bytes: number),
+    mode: :mutable
+
   input etf_decode_site
 
   @doc """

@@ -10,8 +10,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput.EtfAllocation do
   instance etf_source = ParamReach
 
   rule etf_source.seed(func, param, id) do
-    etf_decode_site(id: id, func: func)
-    call_arg_param(id: id, func: func, arg_pos: 0, param_pos: param)
+    etf_decode_site(id: id, func: func, bytes: bytes)
+    call_arg_param(id: id, func: func, arg_pos: bytes, param_pos: param)
   end
 
   @doc """
@@ -38,7 +38,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.EtfAllocation do
   output compressed_etf_from_input
 
   rule compressed_etf_from_input(id, func, api) do
-    etf_decode_site(id, func, api)
+    etf_decode_site(id: id, func: func, api: api)
     etf_has_external_input(id)
     not etf_compression_rejected(id, func)
     not unsafe_decode_reported(id)

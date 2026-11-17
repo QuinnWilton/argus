@@ -5,6 +5,11 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `compressed_etf_from_input` is no longer reported at the caller of a
+  private delegate whose decode is itself reported as unsafe, and a
+  decode's delegate is one whichever of its parameters holds the bytes
+  (`etf_decode_site` gains the column `bytes`).
+
 - **Fixes from the line-level reviews of what earlier reviews left
   unread.** Each has a fixture pair under `test/fixtures/kinds/`.
   Findings that no longer appear:

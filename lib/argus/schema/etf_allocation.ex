@@ -11,10 +11,11 @@ defmodule Argus.Schema.EtfAllocation do
         fields: [
           {:id, :instr_id, "decoder call instruction ID"},
           {:func, :func_id, "calling function ID"},
-          {:api, :symbol, "ETF decoding API, through a transparent local delegate when present"}
+          {:api, :symbol, "ETF decoding API, through a transparent local delegate when present"},
+          {:bytes, :number, "the argument holding the bytes: 0, or a delegate's parameter"}
         ],
         doc: """
-        A call that decodes ETF bytes from argument zero. Includes binary_to_term, \
+        A call that decodes ETF bytes from argument `bytes`. Includes binary_to_term, \
         executable-term rejecting wrappers, and transparent same-module delegates. \
         A private delegate with local callers is represented at its callers, \
         preserving their argument guards. Exported delegates retain their independent \

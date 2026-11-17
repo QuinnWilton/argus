@@ -315,8 +315,12 @@
       "AttributedByTag.AsksInInit",
       "CachedSiblingPid.Together.Client",
       "CallForms.OnEach",
+      "DecodeOptions.NoDelegate",
       "DecodeOptions.OptionsSpelledSafe",
       "DecodeOptions.OptionsSpelledWithout",
+      "DecodeOptions.SafeBehindADelegate",
+      "DecodeOptions.SafeBehindALabelledDelegate",
+      "DecodeOptions.WithoutBehindADelegate",
       "DemonitorFlushPaths.FlushesOnOnePath",
       "DictionaryPid.RegisteredUnderSecondName",
       "DictionaryPid.Server",
@@ -366,17 +370,6 @@
         "write no claim is looked for in the function that reads, and is in a helper.",
     modules: [
       "TupleKeyLonger.ShorterRival"
-    ]
-  },
-  %{
-    relation: :extract_calls,
-    moved: [":erlang.binary_to_term/2"],
-    reason:
-      "A double report: the compressed-ETF finding is withheld where the unsafe " <>
-        "decode is reported at the same call. A decode behind a delegate is reported " <>
-        "at the delegate, and again, as compressed ETF, at the delegate's caller.",
-    modules: [
-      "DecodeOptions.OptionsHandedIn"
     ]
   },
   %{
