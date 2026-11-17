@@ -433,6 +433,7 @@ defmodule Herbrand.Pass.DemandTest do
 
     for {title, written} <- [
           {"a name alone", "demand: asked"},
+          {"a relation named apart", "demand: asked(x)"},
           {"a column the relation does not have", "demand: [:y]"},
           {"a column twice", "demand: [:x, :x]"},
           {"another scope's relation", "demand: walk.asked(x)"},

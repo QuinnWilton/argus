@@ -1122,13 +1122,6 @@ defmodule Herbrand.Rules do
     {{asked(name), columns}, %IR.Relation{name: asked(name), fields: keys}}
   end
 
-  # A demand relation declared apart, read until the rule modules
-  # written so are rewritten.
-  defp relation_demand({:ok, {relation, _meta, columns}}, _name, _fields, env)
-       when is_atom(relation) and is_list(columns) do
-    {{relation_name(relation, env), Enum.map(columns, &field_name(elem(&1, 0), env))}, nil}
-  end
-
   defp relation_demand({:ok, other}, name, _fields, env) do
     fail(
       env,
