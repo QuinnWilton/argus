@@ -156,15 +156,17 @@ defmodule Argus.Extractors.Reply do
   # which every copy was overwritten unread goes on with none, and can
   # no longer use it.
   defp emit_dropped_from(facts, func_id, "handle_call", instrs, %Cfg.Function{} = fun, shapes) do
-    built = for {idx, [{:atom, :noreply} | _]} <- shapes, into: MapSet.new(), do: idx
+    # A map and not a set, which dialyzer cannot see into.
+    built = for {idx, [{:atom, :noreply} | _]} <- shapes, into: %{}, do: {idx, true}
 
-    if MapSet.size(built) == 0 do
+    if built == %{} do
       facts
     else
       code = List.to_tuple(instrs)
       arrivals = unused_arrivals(fun, code, built)
 
       built
+      |> Map.keys()
       |> Enum.sort()
       |> Enum.filter(fn idx ->
         Enum.any?(Map.get(arrivals, idx, []), &returned_unused?(fun, code, idx, &1))
@@ -181,20 +183,20 @@ defmodule Argus.Extractors.Reply do
   # `from` with which a path from the entry reaches it unused.
   defp unused_arrivals(fun, code, built) do
     start = {Dispatch.entry_index(Tuple.to_list(code)), [@from_register]}
-    arrive([start], fun, code, built, MapSet.new(), %{})
+    arrive([start], fun, code, built, %{}, %{})
   end
 
   defp arrive([], _fun, _code, _built, _seen, arrivals), do: arrivals
 
   defp arrive([{idx, holding} = point | rest], fun, code, built, seen, arrivals) do
-    if idx == nil or idx >= tuple_size(code) or MapSet.member?(seen, point) do
+    if idx == nil or idx >= tuple_size(code) or is_map_key(seen, point) do
       arrive(rest, fun, code, built, seen, arrivals)
     else
-      seen = MapSet.put(seen, point)
+      seen = Map.put(seen, point, true)
       instr = elem(code, idx)
 
       arrivals =
-        if MapSet.member?(built, idx),
+        if is_map_key(built, idx),
           do: Map.update(arrivals, idx, [holding], &[holding | &1]),
           else: arrivals
 
@@ -225,17 +227,17 @@ defmodule Argus.Extractors.Reply do
     else
       held = Enum.sort(Instr.carry(instr, holding))
       starts = for at <- Walk.successors(fun, idx), do: {at, reg, held}
-      returns?(starts, fun, code, MapSet.new())
+      returns?(starts, fun, code, %{})
     end
   end
 
   defp returns?([], _fun, _code, _seen), do: false
 
   defp returns?([{idx, reg, holding} = point | rest], fun, code, seen) do
-    if idx >= tuple_size(code) or MapSet.member?(seen, point) do
+    if idx >= tuple_size(code) or is_map_key(seen, point) do
       returns?(rest, fun, code, seen)
     else
-      seen = MapSet.put(seen, point)
+      seen = Map.put(seen, point, true)
       instr = elem(code, idx)
 
       cond do
