@@ -2172,8 +2172,22 @@ defmodule Argus.Extractors.TermFlow do
     ])
   end
 
-  defp emit_table(facts, at, ictx, {:ets, _func, arity}) when arity > 0 do
-    sources(facts, at, :table_use, [site(at.fun, at.idx), at.fun.func_id], val(ictx, {:x, 0}))
+  # The table is the argument the call names it in: the third of a
+  # fold, and none of a call that takes a continuation or a file.
+  defp emit_table(facts, at, ictx, {:ets, _func, _arity} = mfa) do
+    case Argus.Extractors.ETS.table_argument(mfa) do
+      nil ->
+        facts
+
+      position ->
+        sources(
+          facts,
+          at,
+          :table_use,
+          [site(at.fun, at.idx), at.fun.func_id],
+          val(ictx, {:x, position})
+        )
+    end
   end
 
   defp emit_table(facts, _at, _ictx, _mfa), do: facts

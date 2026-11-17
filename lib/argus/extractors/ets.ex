@@ -124,6 +124,39 @@ defmodule Argus.Extractors.ETS do
   # and a value sit early in every calling convention.
   @max_args 4
 
+  # The calls of `:ets` that name no table: they take a continuation, a
+  # match specification, a file, or nothing.
+  @tableless [
+    all: 0,
+    i: 0,
+    fun2ms: 1,
+    is_compiled_ms: 1,
+    match_spec_compile: 1,
+    match_spec_run: 2,
+    test_ms: 2,
+    file2tab: 1,
+    file2tab: 2,
+    tabfile_info: 1,
+    repair_continuation: 2,
+    match: 1,
+    match_object: 1,
+    select: 1,
+    select_reverse: 1
+  ]
+
+  @doc """
+  The argument of an `:ets` call that names its table, 0-based: the
+  first of most, the third of `foldl/3` and `foldr/3` (`foldl(Fun, Acc,
+  Table)`), and `nil` for a call that names none (a continuation's
+  `select/1`, `match_spec_run/2`, `file2tab/1`).
+  """
+  @spec table_argument(mfa()) :: non_neg_integer() | nil
+  def table_argument({:ets, fold, 3}) when fold in [:foldl, :foldr], do: 2
+  def table_argument({:ets, _func, 0}), do: nil
+
+  def table_argument({:ets, func, arity}),
+    do: if({func, arity} in @tableless, do: nil, else: 0)
+
   @impl true
   def relations,
     do: [
@@ -593,21 +626,29 @@ defmodule Argus.Extractors.ETS do
     |> track_dynamic(table_name, ctx, :ets_table_name_new, :ets_new)
     |> add_fact(:ets_new, [id, ctx.func_id, table_name])
     |> options(id, ctx)
-    |> table_path(id, ctx)
+    |> table_path(id, Map.put(ctx, :table, {:x, 0}))
   end
 
-  defp handle_call(facts, ctx, {:ets, func, arity}, fields) do
-    id = InstrId.mint(ctx.func_id, ctx.idx)
-    table_ref = resolve_table(ctx, fields)
+  defp handle_call(facts, ctx, {:ets, func, arity} = mfa, fields) do
+    case table_argument(mfa) do
+      # A call that names no table is no operation on one.
+      nil ->
+        facts
 
-    facts
-    |> track_dynamic(table_ref, ctx, :ets_table_ref_op, :ets_operation)
-    |> ops(id, ctx.func_id, table_ref, func, arity)
-    |> maybe_table_param(id, table_ref, ctx)
-    |> table_path(id, ctx)
-    |> table_default(id, ctx)
-    |> maybe_key(id, ctx, func)
-    |> maybe_values(id, ctx, func)
+      position ->
+        ctx = Map.put(ctx, :table, {:x, position})
+        id = InstrId.mint(ctx.func_id, ctx.idx)
+        table_ref = resolve_table(ctx, fields)
+
+        facts
+        |> track_dynamic(table_ref, ctx, :ets_table_ref_op, :ets_operation)
+        |> ops(id, ctx.func_id, table_ref, func, arity)
+        |> maybe_table_param(id, table_ref, ctx)
+        |> table_path(id, ctx)
+        |> table_default(id, ctx)
+        |> maybe_key(id, ctx, func)
+        |> maybe_values(id, ctx, func)
+    end
   end
 
   defp handle_call(facts, _ctx, _mfa, _fields), do: facts
@@ -671,7 +712,7 @@ defmodule Argus.Extractors.ETS do
   # one key always splits the same way, so two operations under one
   # field still agree, and two keys that end alike only look alike.
   defp table_path(facts, id, ctx) do
-    paths = access_paths(ctx.instrs, ctx.idx, {:x, 0}, ctx.func_id)
+    paths = access_paths(ctx.instrs, ctx.idx, ctx.table, ctx.func_id)
 
     facts =
       for {source, root, path} <- paths, reduce: facts do
@@ -695,7 +736,7 @@ defmodule Argus.Extractors.ETS do
   @unset [:undefined, nil, false]
 
   defp table_default(facts, id, ctx) do
-    for {name, site} <- defaults(ctx.instrs, ctx.idx, {:x, 0}, 4), reduce: facts do
+    for {name, site} <- defaults(ctx.instrs, ctx.idx, ctx.table, 4), reduce: facts do
       acc -> add_fact(acc, :ets_table_default, [id, name, InstrId.mint(ctx.func_id, site)])
     end
   end
@@ -845,7 +886,7 @@ defmodule Argus.Extractors.ETS do
   # A dynamic table operand that is the function's own parameter: the
   # name arrives from a caller, which `call_arg` can supply.
   defp maybe_table_param(facts, id, "dynamic", ctx) do
-    case resolve_to_arg_or_atom(ctx.instrs, ctx.idx, {:x, 0}) do
+    case resolve_to_arg_or_atom(ctx.instrs, ctx.idx, ctx.table) do
       {:arg, pos} -> add_fact(facts, :ets_operation_param, [id, to_string(pos)])
       _ -> facts
     end
@@ -853,7 +894,7 @@ defmodule Argus.Extractors.ETS do
 
   defp maybe_table_param(facts, _id, _table_ref, _ctx), do: facts
 
-  # Resolve the table operand (x0) of an ETS operation.
+  # Resolve the table operand of an ETS operation (`table_argument/1`).
   #
   # The common miss is a table REFERENCE: `t = :ets.new(:cache, opts)`
   # followed by `:ets.insert(t, ...)` — x0 holds an opaque ref, not the
@@ -866,9 +907,9 @@ defmodule Argus.Extractors.ETS do
   # table in init/1 and uses it in its callbacks. Anything else stays
   # "dynamic".
   defp resolve_table(ctx, fields) do
-    case resolve_atom(ctx.instrs, ctx.idx, {:x, 0}) do
+    case resolve_atom(ctx.instrs, ctx.idx, ctx.table) do
       "dynamic" ->
-        case call_result_origin(ctx.instrs, ctx.idx, {:x, 0}) do
+        case call_result_origin(ctx.instrs, ctx.idx, ctx.table) do
           {:ok, {:ets, :new, 2}, new_idx} -> resolve_atom(ctx.instrs, new_idx, {:x, 0})
           _ -> field_table(ctx, fields)
         end
@@ -879,7 +920,7 @@ defmodule Argus.Extractors.ETS do
   end
 
   defp field_table(ctx, fields) do
-    with {:ok, key} <- map_field_of(ctx.instrs, ctx.idx, {:x, 0}),
+    with {:ok, key} <- map_field_of(ctx.instrs, ctx.idx, ctx.table),
          {:ok, name} <- Map.fetch(fields, key) do
       name
     else
