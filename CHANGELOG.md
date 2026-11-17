@@ -5,6 +5,65 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Fixes from the line-level reviews of what earlier reviews left
+  unread.** Each has a fixture pair under `test/fixtures/kinds/`.
+  Findings that no longer appear:
+  - `unhandled_info` for a timer or a send whose message is an element
+    of another call's answer (`{:ok, message} = Keyword.fetch(conf,
+    :message)`), which was read as a literal tuple tagged `:call_field`.
+  - `unhandled_failure` (rpc, `case`) for taking the pair of
+    `:rpc.multicall` apart: it never answers `{:badrpc, _}`.
+  - `unbounded_effect_in_init` (`recv`) for a socket read after
+    `:proc_lib.init_ack` in the acknowledging function.
+  - `timer_loop_rearmed` for a loop whose timer references are kept in a
+    map under a computed key.
+  - `unhandled_exit_signal` for a server whose `trap_exit` is set in a
+    helper that a spawned closure calls: that process traps, not the
+    server.
+  - a `sink_reachable` fed by "the request" for a verified cookie read
+    with `Map.fetch!/2`.
+
+  Findings that now appear:
+  - `unhandled_info` where a `:DOWN` is flushed on one of two paths
+    only, and where the one receive in the server's own code waits for
+    another message (`{:ack, ^ref}` no longer answers for every
+    message the server is sent).
+  - `dual_restart_authority` where the `:DOWN` clause follows a clause
+    for a wider tuple, and `partial_noproc_catch` where the guarded
+    call is in an arm that raises.
+  - `reply_defect` (`dropped_from`) where one branch after the clause's
+    first call returns `{:noreply, state}` without `from` and a sibling
+    keeps it.
+  - `timer_loop_rearmed` where the reference is stored by a put that
+    is a function's last expression, and `timer_cancel` of a timer read
+    with `Map.fetch!/2` is the field's.
+  - `call_chain` (`budget`) through a task awaited with no bound.
+  - `unbounded_effect_in_init` (`connect`) where the module's only
+    deferral never connects again.
+  - the route of a sink a controller action holds itself, and of a code
+    or command sink.
+  - races with a task started in a `handle_call/3` clause asked for only
+    by `:gen_server.send_request`, `multi_call` or `abcast`
+    (`opaque_request_api`).
+
+  Facts: `literal_value` spells the empty list `[]` (it was `nil`, as
+  the atom is); `term_size` has no row for a list whose last element is
+  unknown; `:ets.foldl/3` and `foldr/3` are operations on their third
+  argument and a call that names no table is none; a spawn's arity is
+  its argument cells; a put under a key with an unknown part overwrites
+  no field. An Erlang module named `tr` is extracted.
+  `keyed_read_api` and `propagator_api` name what the bytecode holds
+  (`:erlang.is_map_key/2`, `:erlang.map_get/2`,
+  `:erlang.insert_element/3`), and `call_instruction` says which calls
+  a compiler writes as an instruction: `:maps.put/3` is a map update
+  under OTP 28.
+  - `mix argus.flowlog facts` refuses a directory that holds more than
+    facts; `mix argus.priors` refuses an option it does not have;
+    `mix argus.corpus accept` fails where a checkout kept its old
+    baseline.
+  - `Herbrand.Dl.Printer.print/2` writes a type's members, makers and
+    limit, a union and a list.
+
 - **`receive_marker` (schema).** A new relation of the monitor
   extractor: the compiler's receive marker for the reference a call
   answers, `bound` where the function binds the answer to a marker and
