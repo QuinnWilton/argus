@@ -1010,7 +1010,6 @@ defmodule Herbrand.Check do
 
     constructors(flat, ctx) ++
       lowered_alike(flat, own, names, ctx) ++
-      gates(flat, own, ctx) ++
       for {what, name, origin} <- declared,
           {_prefix, type} <-
             Enum.filter(prefixes, &String.starts_with?(String.downcase(name), elem(&1, 0)))
@@ -1062,37 +1061,6 @@ defmodule Herbrand.Check do
       }
 
       diagnostic(:error, fault, origin, ctx)
-    end
-  end
-
-  # A relation named as a gate's relations are, in a program whose
-  # limits may be gated: one that holds values as ids and holds
-  # something to a number (`Herbrand.FlowLog.Gate` names what it makes
-  # for a limited relation `r` as `r__allowed`, `r__wanted`, `r__held`).
-  defp gates(flat, own, ctx) do
-    limited? =
-      flat.limits != [] or
-        Enum.any?(flat.types, fn {%IR.TypeDecl{limit: limit}, _origin} -> limit != nil end)
-
-    for relation <- flat.relations,
-        map_size(own) > 0 and limited?,
-        suffix <- ["__allowed", "__wanted", "__held"],
-        String.ends_with?(String.downcase(relation.name), suffix) do
-      fault = %{
-        code: "H111",
-        message:
-          "relation `#{relation.name}` has a name that confirming a limit makes " <>
-            "(`...#{suffix}`)",
-        at: {[], relation.name},
-        notes: [
-          "a limit reached in a program that holds values as ids is confirmed by solving " <>
-            "the program with its limits gated, each by relations named for the relation " <>
-            "it limits"
-        ],
-        help: "name `#{relation.name}` otherwise"
-      }
-
-      diagnostic(:error, fault, %{id: relation.id, via: relation.via}, ctx)
     end
   end
 

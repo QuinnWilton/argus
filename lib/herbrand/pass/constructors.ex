@@ -234,10 +234,13 @@ defmodule Herbrand.Pass.Constructors do
   # (`counted/4`), so that solve ends and answers the collision. The
   # relation a recursion builds into cannot wait for that answer, and
   # neither can a relation's own limit: an engine counts both as it
-  # solves, and a solve stopped at either has written no output. Such a
-  # stop is provisional, and is confirmed by solving the lowered program
-  # with its limits gated (`Herbrand.FlowLog.Gate`,
-  # `Herbrand.FlowLog.confirm/3`), where a collision is always read.
+  # solves. A solve stopped at either ends its recursions where they
+  # are and writes what it holds, the collisions among it, and the stop
+  # is read with them (`Herbrand.FlowLog.answer/2`). That reading needs
+  # the collisions derived outside any recursion: one that began after
+  # the stop holds its first round only, and would miss a collision
+  # among rows that are there. `Herbrand.Pass.lower/3` holds the
+  # lowered program to it.
   #
   # The values counted are those of rows a rule derives. So in a rule
   # that builds a value of a type with a bound, a head's computed value

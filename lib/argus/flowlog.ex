@@ -746,16 +746,11 @@ defmodule Argus.FlowLog do
   was written (`t:Herbrand.FlowLog.answer/0`): every output's rows,
   typed and sorted, with ids read back as values, or the limit or bound
   the solve reached, named as the program names it. It is the answer
-  `Herbrand.Reference.solve/3` gives, from the engine. A limit the
-  engine stops at in a program that holds values is confirmed before
-  it is answered (`Herbrand.FlowLog.confirm/3`): the program is solved
-  again with its limits gated, over the same inputs, so the answer is
-  the collision where two values under one id made the stop. The gated
-  program is solved once for each layer of rows its limited relations
-  hold below their limits, in one engine that is given only the rows
-  each layer adds: a recursion that builds one value a step to a
-  `limit:` of a thousand is two engines and a thousand commits, not a
-  thousand engines.
+  `Herbrand.Reference.solve/3` gives, from the engine. An engine a
+  limit stops writes what it had derived, and in a program that holds
+  values the collisions among it: where two values under one id made
+  the stop the answer is the collision, read from that one solve
+  (`Herbrand.FlowLog.answer/2`).
 
   `program` is a rule module (`Herbrand.Rules`), which is the program
   linked from it, a whole program (what `Herbrand.Link.link!/1` or
@@ -768,20 +763,13 @@ defmodule Argus.FlowLog do
 
   ## Options
 
-  Those of `run/3` (`:workers`, `:profile`, which is of the first
-  solve), those of `engine/2` (`:engine`), and:
+  Those of `run/3` (`:workers`, `:profile`), those of `engine/2`
+  (`:engine`), and:
 
-    * `:timeout` — milliseconds the call's solves may run together, the
-      first and every one that confirms it (default five minutes, or
-      `:infinity`): a call out of time is `{:error, :flowlog_timeout}`,
-      whichever solve it was in. Lowering the program and starting an
-      engine are not cut short, and count;
-    * `:confirm` — `false` solves nothing again, and answers a stop of
-      a program that holds values as `{:provisional, stop}`
-      (`Herbrand.FlowLog.answer/2`): the limit or the bound the engine
-      named, which a collision of two values under one id may have
-      made. For a host whose limit is higher than it wants to pay
-      commits for;
+    * `:timeout` — milliseconds the solve may run (default five
+      minutes, or `:infinity`): a call out of time is `{:error,
+      :flowlog_timeout}`. Lowering the program and starting an engine
+      are not cut short, and a call with no time left starts none;
     * `:values` — how union values and lists are lowered to ids
       (`t:Herbrand.FlowLog.option/0`); ignored for a prepared program,
       which was lowered with its own.

@@ -268,6 +268,7 @@ defmodule Herbrand.Pass do
           lowered
         end)
         |> distinct!()
+        |> collisions_apart!()
     end
   end
 
@@ -295,7 +296,7 @@ defmodule Herbrand.Pass do
       |> Enum.sort_by(fn {_statement, index} -> index end)
       |> Enum.unzip()
 
-    if lowered != linked.program, do: distinct!(lowered)
+    if lowered != linked.program, do: lowered |> distinct!() |> collisions_apart!()
 
     %{
       linked
@@ -331,6 +332,55 @@ defmodule Herbrand.Pass do
     end
 
     program
+  end
+
+  # The output of collisions is derived outside any recursion. An
+  # engine a limit stops ends every recursion where it is and derives
+  # the rest of the program once, and the collisions it writes then are
+  # read as every collision among the rows it holds
+  # (`Herbrand.FlowLog.answer/2`). A recursion that began after the stop
+  # holds its first round only, so collisions derived in one could miss
+  # two values that are both there. The constructor pass writes them as
+  # joins of the constructors' relations, which nothing of a constructor
+  # reads back; a lowering that changed that would be a fault here, and
+  # is refused as one, not as the caller's program.
+  @doc false
+  @spec collisions_apart!(IR.Program.t()) :: IR.Program.t()
+  def collisions_apart!(%IR.Program{statements: statements} = program) do
+    collision = String.downcase(Constructors.collision())
+    scopes = [statements | for(%IR.Component{body: body} <- statements, do: body)]
+
+    reads =
+      for scope <- scopes,
+          %IR.Rule{heads: heads, body: body} <- scope,
+          %IR.Atom{relation: head} <- heads,
+          {_how, read} <- IR.body_references(body),
+          reduce: %{} do
+        reads ->
+          Map.update(reads, String.downcase(head), [String.downcase(read)], fn others ->
+            [String.downcase(read) | others]
+          end)
+      end
+
+    if reaches?(reads, Map.get(reads, collision, []), collision, %{}) do
+      raise "the lowered program derives `#{Constructors.collision()}` inside a recursion: " <>
+              "an engine stopped at a limit would write only the first round of it, and a " <>
+              "stop read from it could miss two values under one id"
+    end
+
+    program
+  end
+
+  # Whether `target` is among `frontier` or what its relations read, at
+  # any depth.
+  defp reaches?(_reads, [], _target, _seen), do: false
+  defp reaches?(_reads, [target | _rest], target, _seen), do: true
+
+  defp reaches?(reads, [relation | rest], target, seen) when is_map_key(seen, relation),
+    do: reaches?(reads, rest, target, seen)
+
+  defp reaches?(reads, [relation | rest], target, seen) do
+    reaches?(reads, Map.get(reads, relation, []) ++ rest, target, Map.put(seen, relation, true))
   end
 
   @doc """

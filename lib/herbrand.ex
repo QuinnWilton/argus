@@ -119,8 +119,7 @@ defmodule Herbrand do
     * `Herbrand.IR`, the program as data;
     * `Herbrand.Pass` (`lower/3`, `boundary/3`, `refusal/4`,
       `flat_name/1`) and `Herbrand.Values`;
-    * `Herbrand.FlowLog.Emit`, and `Herbrand.FlowLog.Gate`, the program
-      a limit is confirmed by;
+    * `Herbrand.FlowLog.Emit`, FlowLog's text of a lowered program;
     * `Herbrand.Dl.Parser` and `Herbrand.Dl.Printer`, FlowLog's text
       read as a program and a program written as rule modules;
     * `Herbrand.Conformance`, the cases an engine is held to;

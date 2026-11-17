@@ -5,6 +5,35 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A stop is read from the one solve that made it (breaking).** A limit
+  an engine stops at in a program that holds values as ids may be the work
+  of two values under one id. It was settled by solving the program again
+  with its limits gated, a commit for each layer of rows below the limit.
+  The engine now writes what it held as it stopped, the collisions among
+  it, and `Herbrand.FlowLog.answer/2` reads them from that solve: a row
+  there is `{:collision, type}`, and none is the limit or the bound, now
+  the definition's (`docs/herbrand/semantics.md`, "Bounds", has the
+  argument).
+  - `t:Herbrand.FlowLog.solved/0` is `{:ok, files}`, `{:stopped, exceeded,
+    published}` or `{:error, reason}`; `published` holds every output's
+    standing and the rows of the files `Herbrand.FlowLog.stop_files/1`
+    names, which is all a host reads of a stop. `{:limit, exceeded}` is
+    no longer a thing an engine did.
+  - `Herbrand.FlowLog.Gate`, `confirm/3` and `provisional?/2` are gone,
+    with the checker's refusal of the names a gate made (`...__allowed`,
+    `...__wanted`, `...__held`) and `Argus.FlowLog.solve/3`'s `:confirm`.
+  - `{:provisional, stop}` stays, for one case: the engine withheld its
+    output of collisions, which it does where a rule that builds a value
+    negates or counts a relation the stop cut short. Nothing then says
+    whose the stop is, and it is not answered as the definition's.
+  - `Herbrand.Reference.solve/3` takes `stopped: :published` and answers
+    a stop as such an engine does (`{:stopped, exceeded, published}`,
+    each relation with its standing), so code that reads an engine's stop
+    is held to it with no engine.
+  - `Herbrand.Pass.lower/3` refuses a lowering that derives the
+    collisions inside a recursion: a recursion that begins after a stop
+    holds its first round only.
+
 - **An engine a `.limitsize` stops writes what it had derived.** The
   FlowLog fork (pinned at `e5276f7`) ends a commit past a limit by
   cutting every loop at a round and deriving the rest of the program
@@ -492,17 +521,6 @@ which a change appeared; older names and APIs may have changed since then.
   out) as rows by relation; each relation named holds those rows as facts
   and reads no file. The program with other rows is another text, so a
   host that keys a solve by the program keys it by the rows.
-
-- **`Argus.FlowLog.solve/3` confirms a stop in one engine.** A limit the
-  engine stops at in a program that holds values is confirmed by solves of
-  the program with its limits gated, one for each layer of rows below the
-  limits, and each started an engine of its own: a recursion that builds a
-  value a step to a `limit:` of two thousand was two thousand engines, and
-  did not answer in a quarter of an hour. The gated solves are now commits
-  to one engine, which is given only the rows each layer adds. `:timeout`
-  bounds the call's solves together (it bounded each alone), and
-  `confirm: false` reads a stop as the limit or bound it names without
-  solving again.
 
 - **Breaking: a function is the value `mfa(mod, name, arity)`.** `func_id`
   was a subtype of `symbol` that held the text `"Mod:name/arity"`, built and
@@ -1146,24 +1164,10 @@ which a change appeared; older names and APIs may have changed since then.
   or a bound is answered only by a solve that found none. The two stops the
   entry below left open are closed: the limit on the relation a recursion
   builds a limited type's values into, and a relation's own `limit`. An
-  engine counts both as it solves and writes nothing once it stops, so the
-  stop alone cannot say; it is settled by solves of the program with its
-  limits gated. New surface:
-  - `Herbrand.FlowLog.confirm/3` reads what an engine did as `answer/2` does,
-    and for a stop that may be a collision's (`provisional?/2`) calls the
-    host's function to solve the gated program until it has the answer;
-  - `Herbrand.FlowLog.Gate` (`gate/1`, `settle/2`) is the gated program: no
-    `.limitsize`, each limited relation derived only for the rows an input
-    allows (`relation__allowed`), the rows it wants and holds written out
-    (`relation__wanted`, `relation__held`), and a rule that reads a relation
-    as complete held back until the limited relations below it want nothing
-    more (`herbrand__done`).
-
-  `Argus.FlowLog.solve/3` confirms. `Herbrand.FlowLog.answer/2` is unchanged
-  and reads a stop as the limit it names, which is what the query graph does
-  for an analysis that outgrows a row budget: wrong only where two values of
-  64-bit ids collide and the rows they make pass the budget. No lowered text
-  changes. Found by `Herbrand.ValuesGivenTest`'s property at seed 707060;
+  engine counts both as it solves, and the stop alone cannot say; it is
+  read with the collisions the engine wrote as it stopped (see "A stop is
+  read from the one solve that made it", above). Found by
+  `Herbrand.ValuesGivenTest`'s property at seed 707060;
   `Herbrand.Test.GenerateValues.limited/0` generates a limit in every
   program, a relation's own among them, and `Herbrand.ValuesLimitsTest` holds
   the three places a limit sits.
@@ -2417,11 +2421,6 @@ which a change appeared; older names and APIs may have changed since then.
   A cast to a record or a list type that holds a sealed type is a cast
   to it too, a cast and `made_by:` in a component are scoped to the
   instance, and a maker that is no relation is said in the fault.
-- **`Herbrand.FlowLog.answer/2` marks a stop it did not confirm
-  (breaking).** A limit or a bound an engine stopped at in a program
-  that holds values as ids is answered `{:provisional, stop}`, since two
-  values under one id may have made it; `confirm/3` settles it and
-  never answers one.
 - **`Herbrand.FlowLog.inputs/2` takes an instance's input by the name
   the program gives it, and refuses rows for no input (breaking).**
   Rows given as `walk.edge` were dropped where lowering names the

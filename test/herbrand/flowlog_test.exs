@@ -90,17 +90,23 @@ defmodule Herbrand.FlowLogTest do
           {name, files |> Map.fetch!(file) |> Enum.map(&FlowLog.typed(&1, columns))}
         end)
 
-      solved =
-        case Reference.solve(prepared.lowered, given) do
-          {:ok, rows} ->
-            {:ok,
-             Map.new(manifest.outputs, fn %{name: name, file: file} ->
-               # Unsorted, as nothing promises an engine's order.
-               {file, rows |> Map.get(name, []) |> Enum.map(&FlowLog.text/1) |> Enum.reverse()}
-             end)}
+      # Unsorted, as nothing promises an engine's order.
+      files = fn rows ->
+        for %{name: name, file: file} <- manifest.outputs, is_map_key(rows, name), into: %{} do
+          {file, rows[name] |> Enum.map(&FlowLog.text/1) |> Enum.reverse()}
+        end
+      end
 
-          {:limit, exceeded} ->
-            {:limit, exceeded}
+      # An engine that stops at a limit writes what it holds, each output
+      # with its standing.
+      solved =
+        case Reference.solve(prepared.lowered, given, stopped: :published) do
+          {:ok, rows} ->
+            {:ok, files.(rows)}
+
+          {:stopped, exceeded, %{standing: standing, rows: rows}} ->
+            by_file = Map.new(manifest.outputs, &{&1.file, standing[&1.name]})
+            {:stopped, exceeded, %{standing: by_file, files: files.(rows)}}
         end
 
       FlowLog.answer(prepared, solved)
@@ -382,7 +388,11 @@ defmodule Herbrand.FlowLogTest do
             {"walk__near__value", "walk.near"},
             {"upto", "upto"}
           ] do
-        assert FlowLog.answer(prepared, {:limit, %{relation: counted, limit: 1, rows: 2}}) ==
+        # The program holds no value, so nothing of the stop is read.
+        assert FlowLog.stop_files(prepared) == []
+        stop = {:stopped, %{relation: counted, limit: 1, rows: 2}, %{standing: %{}, files: %{}}}
+
+        assert FlowLog.answer(prepared, stop) ==
                  {:limit, %{relation: written, limit: 1, rows: 2}}
       end
     end
@@ -456,12 +466,18 @@ defmodule Herbrand.FlowLogTest do
                Reference.solve(prepared.lowered, inputs)
 
       # The program holds values as ids, so the stop alone does not say
-      # the definition passed the bound: it is answered as provisional.
+      # the definition passed the bound: the collisions the engine wrote
+      # as it stopped do, and here there are none.
       assert Reference.solve(program, inputs) == {:bound, "trail"}
-      assert hosted(prepared, inputs) == {:provisional, {:bound, "trail"}}
+      assert hosted(prepared, inputs) == {:bound, "trail"}
 
-      assert FlowLog.answer(prepared, {:limit, %{relation: counted, limit: 4, rows: 9}}) ==
-               {:provisional, {:bound, "trail"}}
+      [collisions] = FlowLog.stop_files(prepared)
+      exceeded = %{relation: counted, limit: 4, rows: 9}
+      stop = &{:stopped, exceeded, %{standing: %{collisions => &1}, files: %{collisions => &2}}}
+
+      assert FlowLog.answer(prepared, stop.(:prefix, [])) == {:bound, "trail"}
+      assert FlowLog.answer(prepared, stop.(:prefix, [["trail"]])) == {:collision, "trail"}
+      assert FlowLog.answer(prepared, stop.(:withheld, [])) == {:provisional, {:bound, "trail"}}
     end
 
     test "answers a limit as the reference engine does, of the relation the program limits" do
@@ -472,7 +488,7 @@ defmodule Herbrand.FlowLogTest do
                Reference.solve(program, inputs)
 
       assert hosted(prepared(program), inputs) ==
-               {:provisional, {:limit, %{relation: "sized", limit: 1, rows: rows}}}
+               {:limit, %{relation: "sized", limit: 1, rows: rows}}
     end
 
     test "hands the host's own error back" do

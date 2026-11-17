@@ -734,36 +734,39 @@ How each stop keeps to the rule:
   finds a collision, so its limit is passed only in a solve that found none.
 - The limit on the relation a recursion builds a limited type's values into,
   and a relation's own limit ("Limits"), are counted by the engine while it
-  solves, and stop it: that is what ends a recursion that would not end. An
-  engine that stops writes no output, the output of collisions among them, so
-  the stop alone is provisional: it says a relation passed its limit, and not
-  whether the rows that passed it were the definition's.
+  solves, and stop it: that is what ends a recursion that would not end. The
+  stop alone says a relation passed its limit, and not whether the rows that
+  passed it were the definition's.
 
-A provisional stop is confirmed by solving the program again with its limits
-gated (`Herbrand.FlowLog.confirm/3`, `Herbrand.FlowLog.Gate`). In the gated
-program no engine counts anything: a limited relation is derived only for the
-rows an input allows it, and the rows its rules would derive are an output.
-Such a solve always ends and writes every output. It is solved with nothing
-allowed, then with what the last solve wanted, and so on, until a solve finds
-a collision (the answer is `collision`), a relation holds more rows than its
-limit in a solve that found none (the limit or the bound, now the
-definition's), or no relation wants a row more (the program ends within its
-limits after all, and the rows are its answer). A rule that reads a relation
-as complete (it negates or counts it, or reads a lattice's final value) is
-held back in a gated solve until every limited relation that one depends on
-wants nothing more, so every row of a gated solve that found no collision is
-a row of the definition.
+**What a stopped solve wrote says which.** An engine that stops at a limit
+ends every recursion at the round it has reached, derives the rest of the
+program once from what it holds, and writes that, each output with a
+*standing*: `whole` (the output's rows), `prefix` (rows of the output and no
+others, some perhaps missing), `bound` (a lattice's values, each at least as
+good in the whole output) or `withheld` (its rules negate or count a relation
+cut short: the engine writes none of it). The output of collisions is read
+from the stop where it stands whole or as a prefix
+(`Herbrand.FlowLog.answer/2`), and nothing else of the stop is read:
 
-A host that reads a stop without confirming it (`Herbrand.FlowLog.answer/2`)
-is answered the limit or the bound the stop names, marked as provisional
-(`{:provisional, stop}`), so that no caller takes it for the definition's
-unawares. The stop it names is wrong only
-where two values shared an id and the rows they made passed the limit: at 64
-bits, with the chances "Identity" gives. Confirming costs a solve for each
-layer of rows a limited relation gains below its limit. An engine that, on
-passing a limit, ended its loops and wrote its outputs over what it had
-derived would let one solve answer: the output of collisions would be there
-to read beside the stop.
+- A row there is a row of the whole solve, so two values did share an id, and
+  the answer is `collision`.
+- No row there, and the limit is the definition's. The rows that passed the
+  limit are among what the engine holds, with every row they were derived
+  from: a recursion is cut only in what it feeds back, never in what a rule
+  derives, and what was derived before the recursion is whole. The collisions
+  are derived outside any recursion, by joins of the constructors' relations
+  (`Herbrand.Pass.lower/3` refuses a lowering in which they are not), so the
+  one round the engine derives of them finds every two values under one id
+  among the rows it holds. None found, each id there stands for one value;
+  the rows are the definition's, and so is their count.
+
+The engine withholds the output of collisions where a rule that builds a
+value negates or counts a relation the stop cut short: it then vouches for no
+row of that value's constructor, and so for none of the collisions read from
+it. Such a stop is answered as `{:provisional, stop}`, the limit or the bound
+it names marked so that no caller takes it for the definition's. It is wrong
+only where two values shared an id and the rows they made passed the limit:
+at 64 bits, with the chances "Identity" gives.
 
 ## Identity
 

@@ -7,7 +7,8 @@ defmodule Herbrand.Test.Answers do
   An answer is `Herbrand.Reference.solve/3`'s and
   `Herbrand.FlowLog.answer/2`'s, made comparable across engines
   (`comparable/1`): `{:ok, rows}`, `{:limit, %{relation:, limit:}}`,
-  `{:bound, type}`, `{:collision, type}` or `{:error, reason}`.
+  `{:bound, type}`, `{:collision, type}`, `{:provisional, stop}` or
+  `{:error, reason}`.
 
   Nothing here needs an engine but the reference.
   """
@@ -22,6 +23,8 @@ defmodule Herbrand.Test.Answers do
           | {:limit, %{relation: String.t(), limit: non_neg_integer()}}
           | {:bound, String.t()}
           | {:collision, String.t()}
+          | {:provisional, {:limit, %{relation: String.t(), limit: non_neg_integer()}}}
+          | {:provisional, {:bound, String.t()}}
           | {:error, term()}
 
   @doc "The program a text spells."
@@ -43,6 +46,7 @@ defmodule Herbrand.Test.Answers do
   def comparable({:limit, %{relation: relation, limit: limit}}),
     do: {:limit, %{relation: relation, limit: limit}}
 
+  def comparable({:provisional, stop}), do: {:provisional, comparable(stop)}
   def comparable({:error, %Reference.Error{kind: kind}}), do: {:error, kind}
   def comparable(answer), do: answer
 
@@ -96,47 +100,53 @@ defmodule Herbrand.Test.Answers do
   @doc """
   The written program's answer from its lowered program, solved by the
   reference engine in an engine's place: lowered for FlowLog with
-  `values`, given its inputs as ids, and read back as
-  `Herbrand.FlowLog.confirm/3` reads an engine, so that a limit the
-  solve stops at is confirmed by solves of the gated program
-  (`Herbrand.FlowLog.Gate`). `edit` changes each lowered program before
-  it is solved, for a test of what a rule of the lowering is worth.
+  `values`, given its inputs as ids, solved as an engine that publishes
+  what it holds at a limit (`stopped: :published`), and read back by
+  `Herbrand.FlowLog.answer/2`, so that a limit the solve stops at is
+  read with the collisions it wrote. `edit` changes the lowered program
+  before it is solved, for a test of what a rule of the lowering is
+  worth.
   """
-  @spec confirmed(IR.Program.t(), Reference.rows(), keyword(), (IR.Program.t() -> IR.Program.t())) ::
+  @spec hosted(IR.Program.t(), Reference.rows(), keyword(), (IR.Program.t() -> IR.Program.t())) ::
           answer()
-  def confirmed(%IR.Program{} = program, inputs, values \\ [], edit \\ & &1) do
+  def hosted(%IR.Program{} = program, inputs, values \\ [], edit \\ & &1) do
     {:ok, prepared} = Herbrand.FlowLog.prepare(program, values: values)
 
     with {:ok, given} <- given(inputs, prepared.boundary) do
-      solve = fn gated, files -> solved(gated, given, files, edit) end
-
       prepared
-      |> Herbrand.FlowLog.confirm(solve.(prepared, %{}), solve)
+      |> Herbrand.FlowLog.answer(solved(prepared, given, edit))
       |> comparable()
     end
   end
 
-  # The reference engine's solve of a prepared program's lowered
-  # program, as an engine's (`t:Herbrand.FlowLog.solved/0`): `given` is
-  # the inputs' rows typed, `files` rows of text for more inputs by file.
-  defp solved(prepared, given, files, edit) do
-    manifest = prepared.manifest
+  @doc """
+  The reference engine's solve of a prepared program's lowered program
+  over `given`, the inputs' rows typed, as an engine's
+  (`t:Herbrand.FlowLog.solved/0`): every file it wrote, or at a limit
+  each output's standing and the rows of every output it did not
+  withhold.
+  """
+  @spec solved(Herbrand.FlowLog.Prepared.t(), Reference.rows(), (IR.Program.t() ->
+                                                                   IR.Program.t())) ::
+          Herbrand.FlowLog.solved()
+  def solved(prepared, given, edit \\ & &1) do
+    outputs = prepared.manifest.outputs
 
-    more =
-      for %{name: name, file: file, columns: columns} <- manifest.inputs,
-          is_map_key(files, file),
-          into: %{},
-          do: {name, Enum.map(files[file], &Herbrand.FlowLog.typed(&1, columns))}
+    files = fn rows ->
+      for %{name: name, file: file} <- outputs, is_map_key(rows, name), into: %{} do
+        {file, Enum.map(rows[name], &Herbrand.FlowLog.text/1)}
+      end
+    end
 
-    case Reference.solve(edit.(prepared.lowered), Map.merge(given, more), check: false) do
+    lowered = edit.(prepared.lowered)
+
+    case Reference.solve(lowered, given, check: false, stopped: :published) do
       {:ok, rows} ->
-        {:ok,
-         Map.new(manifest.outputs, fn %{name: name, file: file} ->
-           {file, rows |> Map.get(name, []) |> Enum.map(&Herbrand.FlowLog.text/1)}
-         end)}
+        {:ok, files.(rows)}
 
-      {:limit, exceeded} ->
-        {:limit, exceeded}
+      {:stopped, exceeded, %{standing: standing, rows: rows}} ->
+        by_file = Map.new(outputs, fn %{name: name, file: file} -> {file, standing[name]} end)
+        {:stopped, exceeded, %{standing: by_file, files: files.(rows)}}
 
       {:error, error} ->
         {:error, error}

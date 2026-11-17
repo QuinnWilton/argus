@@ -28,8 +28,8 @@ end
 defmodule Argus.FlowLogTest.Chain do
   @moduledoc """
   A recursion that does not end: each round builds one value more of a
-  type with a `limit:`, so the solve stops at the limit, and confirming
-  the stop takes a gated solve for each value below it.
+  type with a `limit:`, so the solve stops at the limit, and the stop is
+  read from what the engine wrote as it stopped.
   """
   use Herbrand.Rules
 
@@ -849,7 +849,7 @@ defmodule Argus.FlowLogTest do
       %{linked | statements: statements}
     end
 
-    test "a stop is confirmed in one engine, however many layers the limit is deep" do
+    test "a stop is read from the one solve, however deep the limit" do
       inputs = %{"seed" => [["a"]]}
 
       for limit <- [6, 60] do
@@ -858,22 +858,30 @@ defmodule Argus.FlowLogTest do
 
         {answer, counted} = counting(fn -> FlowLog.solve(program, inputs, engine: :generic) end)
 
+        # The engine wrote its collisions as it stopped, and there were
+        # none: the bound is the definition's, and nothing is solved
+        # again to say so. A stopped commit is not one the engine
+        # answered as done.
         assert answer == {:bound, "chain"}
-        # The solve that stopped, and the gated program's.
-        assert counted.engines == 2
-        # A gated solve for each value the limit lets the recursion build.
-        assert counted.commits > limit
+        assert counted == %{engines: 1, commits: 0}
       end
     end
 
-    test "confirm: false reads the stop as it is, and solves nothing again" do
-      {answer, counted} =
-        counting(fn ->
-          FlowLog.solve(__MODULE__.Chain, %{"seed" => [["a"]]}, engine: :generic, confirm: false)
-        end)
+    test "a stop two values under one id made is the collision, from the same solve" do
+      alias Herbrand.Test.LimitCases
 
-      assert answer == {:provisional, {:bound, "chain"}}
-      assert counted == %{engines: 1, commits: 0}
+      for name <- LimitCases.names() do
+        program = LimitCases.program(name)
+        values = LimitCases.values(name)
+
+        {answer, counted} =
+          counting(fn ->
+            FlowLog.solve(program, LimitCases.rows(name), engine: :generic, values: values)
+          end)
+
+        assert answer == {:collision, LimitCases.collides(name)}, "#{name}"
+        assert counted.engines == 1, "#{name}"
+      end
     end
 
     test "a call with no time left solves nothing" do

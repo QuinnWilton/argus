@@ -758,41 +758,6 @@ defmodule Herbrand.CheckValuesTest do
                []
     end
 
-    test "a relation is not named as a gate's are, where a limit may be gated" do
-      shape = fn limit ->
-        %IR.TypeDecl{name: "shape", kind: :alias, type: {:union, [{"dot", []}]}, limit: limit}
-      end
-
-      gate = fn name ->
-        [
-          %IR.Relation{name: name, fields: [%IR.Field{name: "x", type: :int32}]},
-          %IR.Output{relation: name},
-          %IR.Rule{
-            heads: [%IR.Atom{relation: name, args: [%IR.Var{name: "x"}]}],
-            body: [%IR.Atom{relation: "n", args: [%IR.Var{name: "x"}]}]
-          }
-        ]
-      end
-
-      limit = [%IR.Limit{relation: "made", rows: 5}]
-
-      for name <- ["made__held", "made__allowed", "other__Wanted"] do
-        assert [message] =
-                 reserved_messages(
-                   program([shape.(nil)], built("made", "shape", gate.(name) ++ limit))
-                 )
-
-        assert message =~ "relation `#{name}` has a name that confirming a limit makes"
-
-        assert [_message] =
-                 reserved_messages(program([shape.(4)], built("made", "shape", gate.(name))))
-
-        # With nothing held to a number no limit is ever gated.
-        assert reserved_messages(program([shape.(nil)], built("made", "shape", gate.(name)))) ==
-                 []
-      end
-    end
-
     test "a rule that only gives its head a union value or a list is a fact, as one of a number is" do
       shape = %IR.TypeDecl{
         name: "shape",

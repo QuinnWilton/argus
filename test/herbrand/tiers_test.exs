@@ -39,7 +39,6 @@ defmodule Herbrand.TiersTest do
     Herbrand.Dl.Printed,
     Herbrand.Dl.Printer,
     Herbrand.FlowLog.Emit,
-    Herbrand.FlowLog.Gate,
     Herbrand.IR,
     Herbrand.Nominal,
     Herbrand.Pass,

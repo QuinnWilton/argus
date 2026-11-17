@@ -59,12 +59,16 @@ defmodule Herbrand.FlowLog do
       # prepared.manifest.outputs as rows of text.
       Herbrand.FlowLog.answer(prepared, {:ok, written})
 
-  An engine that stops at a limit has written nothing, and in a program
-  that holds values as ids the stop may be the work of two values under
-  one id. `confirm/3` reads what the engine did as `answer/2` does and
-  settles such a stop, by solving the program again with its limits
-  gated (`Herbrand.FlowLog.Gate`); the host hands it the function that
-  solves.
+  An engine that stops at a limit ends every recursion where it is and
+  writes what it holds, each output with a standing (`t:standing/0`).
+  In a program that holds values as ids the stop may be the work of two
+  values under one id, and what the engine wrote says whether it was:
+  `answer/2` reads the output of collisions from the stop, and nothing
+  else of it. The host reads the files `stop_files/1` names and hands
+  them over with the standings. Where the engine withheld that output
+  (a value of the program is built under a negation or a count of a
+  relation the stop cut short), the stop is answered as
+  `{:provisional, stop}`: nothing says whose it is.
 
   The answer is the written program's, in the shape the reference engine
   answers in (`Herbrand.Reference.solve/3`), so the two engines can be
@@ -78,7 +82,6 @@ defmodule Herbrand.FlowLog do
   """
 
   alias Herbrand.FlowLog.Emit
-  alias Herbrand.FlowLog.Gate
   alias Herbrand.FlowLog.Prepared
   alias Herbrand.IR
   alias Herbrand.Link.Linked
@@ -96,11 +99,40 @@ defmodule Herbrand.FlowLog do
 
     * `{:ok, files}` — it solved, and wrote these rows to each output's
       file (`prepared.manifest.outputs`). A file left out has no rows;
-    * `{:limit, exceeded}` — a relation of the program it was given (the
-      lowered one) outgrew its `.limitsize`;
+    * `{:stopped, exceeded, published}` — a relation of the program it
+      was given (the lowered one) outgrew its `.limitsize`, and the
+      engine ended the solve there and wrote what it held
+      (`t:published/0`);
     * `{:error, reason}` — anything else, in the host's words.
   """
-  @type solved :: {:ok, files()} | {:limit, Reference.exceeded()} | {:error, term()}
+  @type solved ::
+          {:ok, files()}
+          | {:stopped, Reference.exceeded(), published()}
+          | {:error, term()}
+
+  @typedoc """
+  What an output's file is worth after a stop, as FlowLog says it
+  (`docs/design/limitsize.md` in the engine's sources):
+
+    * `:whole` — the output's rows, all of them;
+    * `:prefix` — rows of the output and no others, some perhaps missing;
+    * `:bound` — a lattice output: each row's value is one the rules
+      derived for its key, where the whole output holds that key with
+      that value or a better one;
+    * `:withheld` — nothing: its rules negate or count a relation cut
+      short, and the engine wrote no row of it.
+
+  Nothing follows from a row that is missing in an output that is not
+  `:whole`.
+  """
+  @type standing :: :whole | :prefix | :bound | :withheld
+
+  @typedoc """
+  What an engine wrote when a limit stopped it: every output's standing
+  by its file, and the rows of the files the host read, which need be no
+  more than `stop_files/1` names.
+  """
+  @type published :: %{standing: %{String.t() => standing()}, files: files()}
 
   @typedoc """
   The answer of a program run on FlowLog:
@@ -113,13 +145,15 @@ defmodule Herbrand.FlowLog do
       its `max:`, or the solve built more values of the type than its
       `limit:`, and there are no rows;
     * `{:collision, type}` — two values of the type were given one id, so
-      no row of the solve means anything: lower the program again with
-      another salt or more bits (`values:`);
+      no row of the solve means anything, and neither does a limit it
+      stopped at: lower the program again with another salt or more
+      bits (`values:`);
     * `{:provisional, stop}` — an engine stopped at a limit or a bound
-      (`stop` is `{:limit, exceeded}` or `{:bound, type}`) in a program
-      whose stop two values under one id may have made, and nothing
-      has found out whether they did (`provisional?/2`): `answer/2`
-      alone answers it, and `confirm/3` never does;
+      (`stop` is `{:limit, exceeded}` or `{:bound, type}`) and withheld
+      its output of collisions, so nothing says whether two values
+      under one id made the stop or the definition passes it. Wrong
+      only where two values shared an id and the rows they made passed
+      the limit ("Identity" gives the chances);
     * `{:error, reason}` — the program could not be lowered for FlowLog
       (`{:unlowered, message}`), or the host's own error.
 
@@ -267,26 +301,30 @@ defmodule Herbrand.FlowLog do
   manifest does not name it: it is answered with no rows, as the
   reference engine answers it. An output of a component's instance is
   answered as `instance.relation`, whatever name the lowering gave it.
-  A limit the engine reports is of a
-  relation of the lowered program, and is answered as the limit of the
-  relation the written program limits, or as the bound of a type whose
-  values that relation holds (`Herbrand.Pass.refusal/4`). Where
-  `provisional?/2` holds it is answered as `{:provisional, stop}`, so
-  that no caller takes it for the definition's: `confirm/3` is what
-  tells a limit the definition passes from one that two values under
-  one id made.
+
+  A limit the engine stopped at is of a relation of the lowered program,
+  and is answered as the limit of the relation the written program
+  limits, or as the bound of a type whose values that relation holds
+  (`Herbrand.Pass.refusal/4`), unless two values under one id made it:
+  a program that holds values as ids has an output of collisions, and a
+  row the engine wrote there at the stop is the answer, `{:collision,
+  type}`. That output is all that is read of a stop, and only where it
+  stands `:whole` or as a `:prefix`: its rows are then rows of the whole
+  solve whichever recursion was cut, so one found is a collision of the
+  solve; and where none is found, the rows that passed the limit are the
+  definition's, so the limit is too (`docs/herbrand/semantics.md`,
+  "Bounds", has the argument). An engine withholds the output where a
+  rule that builds a value negates or counts a relation the stop cut
+  short, since it then vouches for no row of that value's constructor.
+  Such a stop is answered `{:provisional, stop}`, and never as the
+  definition's.
+
+  Raises `ArgumentError` for a stop whose output of collisions stands
+  whole or as a prefix and whose rows the host did not hand over
+  (`stop_files/1`), or whose standing the host did not say.
   """
   @spec answer(Prepared.t(), solved()) :: answer()
-  def answer(%Prepared{} = prepared, solved) do
-    if provisional?(prepared, solved),
-      do: {:provisional, read(prepared, solved)},
-      else: read(prepared, solved)
-  end
-
-  # What an engine did as the written program's answer, a stop read as
-  # the limit or the bound it names: final where the stop is confirmed
-  # or no collision can have made it.
-  defp read(%Prepared{manifest: manifest} = prepared, {:ok, files}) when is_map(files) do
+  def answer(%Prepared{manifest: manifest} = prepared, {:ok, files}) when is_map(files) do
     rows =
       Map.new(manifest.outputs, fn %{name: name, file: file, columns: columns} ->
         {name, files |> Map.get(file, []) |> Enum.map(&typed(&1, columns)) |> Enum.sort()}
@@ -297,70 +335,82 @@ defmodule Herbrand.FlowLog do
     end
   end
 
-  defp read(
-         %Prepared{program: program, values: values},
-         {:limit, %{relation: relation} = exceeded}
-       ) do
-    case Pass.refusal(program, relation, :flowlog, values) do
-      {:limit, name} -> {:limit, %{exceeded | relation: name}}
-      {:bound, type} -> {:bound, type}
+  def answer(
+        %Prepared{program: program, values: values} = prepared,
+        {:stopped, %{relation: relation} = exceeded, %{standing: standing, files: files}}
+      )
+      when is_map(standing) and is_map(files) do
+    stop =
+      case Pass.refusal(program, relation, :flowlog, values) do
+        {:limit, name} -> {:limit, %{exceeded | relation: name}}
+        {:bound, type} -> {:bound, type}
+      end
+
+    case collided(prepared, standing, files) do
+      nil -> stop
+      :withheld -> {:provisional, stop}
+      type -> {:collision, type}
     end
   end
 
-  defp read(%Prepared{}, {:error, reason}), do: {:error, reason}
+  def answer(%Prepared{}, {:error, reason}), do: {:error, reason}
 
   @doc """
-  Whether a limit an engine stopped at may be the work of two values
-  under one id, and not the program's own: the program holds values as
-  ids, and its solve looks for two under one.
-
-  An engine that stops at a limit writes no output, so it cannot say
-  whether the rows that passed the limit were rows of the definition
-  (`docs/herbrand/semantics.md`, "Bounds"). `answer/2` answers such a
-  stop as `{:provisional, stop}`; `confirm/3` finds out.
+  The files of a stopped solve that `answer/2` reads
+  (`t:published/0`): the output of collisions, for a program whose solve
+  looks for them, and none for any other. A host need read no other
+  file of a stop, and must not take one for the output's rows.
   """
-  @spec provisional?(Prepared.t(), solved()) :: boolean()
-  def provisional?(%Prepared{boundary: %Values.Boundary{collision: collision}}, {:limit, _}),
-    do: collision != nil
+  @spec stop_files(Prepared.t()) :: [String.t()]
+  def stop_files(%Prepared{} = prepared) do
+    case collisions(prepared) do
+      nil -> []
+      file -> [file]
+    end
+  end
 
-  def provisional?(%Prepared{}, _solved), do: false
+  # The file of the output of collisions, or `nil` for a program whose
+  # solve looks for none or can derive none (FlowLog writes no file for
+  # an output nothing derives, and the manifest does not name it).
+  defp collisions(%Prepared{boundary: %Values.Boundary{collision: collision}} = prepared)
+       when collision != nil do
+    Enum.find_value(prepared.manifest.outputs, fn %{name: name, file: file} ->
+      if String.downcase(name) == String.downcase(collision), do: file
+    end)
+  end
 
-  @doc """
-  What an engine did (`t:solved/0`) as the written program's answer, as
-  `answer/2` gives it, with a limit the engine stopped at confirmed.
+  defp collisions(%Prepared{}), do: nil
 
-  Where the stop is one two values under one id may have made
-  (`provisional?/2`), the program is solved again with its limits
-  gated (`Herbrand.FlowLog.Gate`), as many times as it takes: `solve`
-  is given the gated program and the rows of the gates' input files,
-  and solves it over those and the inputs the first solve read. The
-  answer is then `{:collision, type}` where a solve finds two values
-  under one id, the limit or the bound where a relation holds more
-  rows than its limit and none do, and the rows where the program ends
-  within its limits after all. Any other answer is `answer/2`'s, and
-  `solve` is not called. It never answers `{:provisional, stop}`.
+  # The type two of whose values the stopped solve found under one id,
+  # the first by name; `nil` where it found none; or `:withheld` where
+  # the engine vouches for no row of the output that would say.
+  defp collided(prepared, standing, files) do
+    with file when file != nil <- collisions(prepared) do
+      case {Map.get(standing, file), files} do
+        # The collisions are derived outside any recursion
+        # (`Herbrand.Pass.Constructors`), so a prefix of them is every
+        # collision among the rows the stop holds.
+        {held, %{^file => []}} when held in [:whole, :prefix] ->
+          nil
 
-  A stop costs as many solves as the limited relations have layers of
-  rows below their limits, and each is the last one's with the rows a
-  gate newly allows: a host whose engine keeps a program's rows between
-  solves gives it those rows alone (`solve` is called with the same
-  gated program every time), and one that starts an engine for each
-  pays a start a layer. A host that can live with the chances
-  "Identity" gives reads a stop with `answer/2` alone, and takes the
-  stop out of `{:provisional, stop}` itself.
-  """
-  @spec confirm(Prepared.t(), solved(), Gate.solve()) :: answer()
-  def confirm(%Prepared{} = prepared, solved, solve) when is_function(solve, 2) do
-    if provisional?(prepared, solved) do
-      gate = Gate.gate(prepared)
+        {held, %{^file => rows}} when held in [:whole, :prefix] ->
+          rows |> Enum.map(&hd/1) |> Enum.min()
 
-      # A stop the gated solves settled on is the definition's.
-      case Gate.settle(gate, solve) do
-        {:ok, files} -> read(gate.prepared, {:ok, files})
-        other -> read(prepared, other)
+        {held, _unread} when held in [:whole, :prefix] ->
+          raise ArgumentError,
+                "the engine stopped at a limit and the rows of its output of collisions " <>
+                  "`#{file}` were not handed over (`Herbrand.FlowLog.stop_files/1` names it)"
+
+        # A relation is no lattice's, so `:bound` is none of its
+        # standings; read as withheld, it claims nothing.
+        {held, _files} when held in [:withheld, :bound] ->
+          :withheld
+
+        {nil, _files} ->
+          raise ArgumentError,
+                "the engine stopped at a limit and the standing of its output of collisions " <>
+                  "`#{file}` was not handed over"
       end
-    else
-      read(prepared, solved)
     end
   end
 

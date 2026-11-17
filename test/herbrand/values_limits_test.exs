@@ -2,16 +2,16 @@ defmodule Herbrand.ValuesLimitsTest do
   @moduledoc """
   A limit and two values under one id in one solve
   (`docs/herbrand/semantics.md`, "Bounds"): an engine that stops at a
-  limit cannot say which of the two made it stop, and
-  `Herbrand.FlowLog.confirm/3` finds out, by solves of the program with
-  its limits gated (`Herbrand.FlowLog.Gate`). The reference engine
-  solves the lowered programs here in an engine's place
-  (`Herbrand.Test.Answers.confirmed/4`).
+  limit writes what it holds, the collisions among it, and
+  `Herbrand.FlowLog.answer/2` reads the stop with them. The reference
+  engine solves the lowered programs here in an engine's place, as one
+  that publishes at a limit (`Herbrand.Test.Answers.hosted/4`).
 
   The answer is held in the three places a limit sits
   (`Herbrand.Test.LimitCases`) and on generated programs that all hold
   something to a number, at ids of a few bits: the definition's answer
-  or a collision, and never a limit, a bound or rows the definition
+  or a collision, a stop marked provisional where the engine withheld
+  its collisions, and never a limit, a bound or rows the definition
   does not give.
   """
 
@@ -19,9 +19,9 @@ defmodule Herbrand.ValuesLimitsTest do
   use ExUnitProperties
 
   alias Herbrand.FlowLog
-  alias Herbrand.FlowLog.Gate
   alias Herbrand.IR
   alias Herbrand.Link
+  alias Herbrand.Pass
   alias Herbrand.Test.Answers
   alias Herbrand.Test.GenerateValues
   alias Herbrand.Test.LimitCases
@@ -86,27 +86,30 @@ defmodule Herbrand.ValuesLimitsTest do
     rule out(s), do: made(s, _)
   end
 
-  defmodule Flagged do
+  # A value built where a rule negates the relation a limit stops: the
+  # engine vouches for no row of the value's constructor then, and so
+  # for none of the collisions.
+  defmodule Lonely do
     @moduledoc false
     use Herbrand.Rules
 
-    type names :: list(symbol)
-    type flag :: bool
+    type where :: at(site: symbol)
 
-    relation seen(s: symbol), mode: :mutable
-    input seen
-    relation made(names: names, on: flag)
-    limit made, 1
-    relation out(names: names)
-    output out
+    relation edge(from: symbol, to: symbol), mode: :mutable
+    input edge
+    relation reach(from: symbol, to: symbol)
+    limit reach, 2
+    relation lonely(where: where)
+    output lonely
 
-    rule made([s], true), do: seen(s)
-    rule out(n), do: made(n, _)
+    rule reach(a, b), do: edge(a, b)
+    rule reach(a, c), do: reach(a, b) and edge(b, c)
+    rule lonely({:at, a}), do: edge(a, _) and not reach(_, a)
   end
 
-  # The lowered program's answer as an engine's stop is read without
-  # being confirmed (`Herbrand.FlowLog.answer/2`).
-  defp unconfirmed(program, inputs, values) do
+  # The lowered program's answer with a stop read as the limit it names
+  # and its collisions not looked at.
+  defp stop_alone(program, inputs, values) do
     {:ok, prepared} = FlowLog.prepare(program, values: values)
 
     with {:ok, given} <- Answers.given(inputs, prepared.boundary) do
@@ -119,7 +122,7 @@ defmodule Herbrand.ValuesLimitsTest do
 
   describe "a limit that only two values under one id pass" do
     for name <- LimitCases.names(), given <- [:checked, :unchecked] do
-      test "is a collision once confirmed: #{name}, #{given}" do
+      test "is a collision, read from the stop: #{name}, #{given}" do
         name = unquote(name)
         program = LimitCases.program(name)
         inputs = LimitCases.rows(name)
@@ -128,17 +131,17 @@ defmodule Herbrand.ValuesLimitsTest do
         # The definition is within the limit, and has rows.
         assert {:ok, rows} = Answers.reference(program, inputs)
 
-        # The engine's stop, read as it is, names the limit.
-        assert unconfirmed(program, inputs, values) in [
+        # The engine's stop, read alone, names the limit.
+        assert stop_alone(program, inputs, values) in [
                  LimitCases.passed(name),
                  {:collision, LimitCases.collides(name)}
                ]
 
-        assert Answers.confirmed(program, inputs, values) ==
+        assert Answers.hosted(program, inputs, values) ==
                  {:collision, LimitCases.collides(name)}
 
         # With room for every value, the answer is the definition's.
-        assert Answers.confirmed(program, inputs, given: unquote(given)) == {:ok, rows}
+        assert Answers.hosted(program, inputs, given: unquote(given)) == {:ok, rows}
       end
 
       test "is the limit where the definition passes it: #{name}, #{given}" do
@@ -148,7 +151,7 @@ defmodule Herbrand.ValuesLimitsTest do
 
         assert Answers.reference(program, inputs) == LimitCases.passed(name)
 
-        assert Answers.confirmed(program, inputs, given: unquote(given)) ==
+        assert Answers.hosted(program, inputs, given: unquote(given)) ==
                  LimitCases.passed(name)
       end
     end
@@ -162,7 +165,7 @@ defmodule Herbrand.ValuesLimitsTest do
         # Every limit of the lowered program, as `Herbrand.Pass.refusal/4` reads a stop at it.
         types =
           for %IR.Limit{relation: relation} <- prepared.lowered.statements,
-              {:bound, type} <- [Herbrand.Pass.refusal(program, relation, :flowlog, values)],
+              {:bound, type} <- [Pass.refusal(program, relation, :flowlog, values)],
               into: %{},
               do: {relation, type}
 
@@ -175,38 +178,45 @@ defmodule Herbrand.ValuesLimitsTest do
       end
     end
 
-    test "the stop alone is read as the limit, which is what confirming is for" do
+    test "the stop alone is read as the limit, which is what its collisions are read for" do
       for name <- LimitCases.names() do
         values = [given: :unchecked] ++ LimitCases.values(name)
 
-        assert unconfirmed(LimitCases.program(name), LimitCases.rows(name), values) ==
+        assert stop_alone(LimitCases.program(name), LimitCases.rows(name), values) ==
                  LimitCases.passed(name)
       end
     end
 
-    test "a limit passed with no two values under one id is confirmed as the limit" do
+    test "a limit passed with no two values under one id is the limit" do
       # `Below` and `Budget` pass their limits with one value of the
       # type that collides elsewhere: the narrow ids change nothing.
       for name <- [:below, :budget], given <- [:checked, :unchecked] do
         values = [given: given] ++ LimitCases.values(name)
 
-        assert Answers.confirmed(LimitCases.program(name), LimitCases.past(name), values) ==
+        assert Answers.hosted(LimitCases.program(name), LimitCases.past(name), values) ==
                  LimitCases.passed(name)
       end
     end
   end
 
-  describe "confirm/3" do
-    test "solves nothing again for an answer that is no stop" do
-      program = LimitCases.program(:budget)
-      {:ok, prepared} = FlowLog.prepare(program)
-      never = fn _gated, _files -> flunk("solved again") end
+  describe "answer/2 of a stop" do
+    setup do
+      {:ok, prepared} = FlowLog.prepare(LimitCases.program(:budget))
+      [file] = FlowLog.stop_files(prepared)
+      exceeded = %{relation: "pairs", limit: 1, rows: 2}
 
-      assert FlowLog.confirm(prepared, {:error, :down}, never) == {:error, :down}
-      refute FlowLog.provisional?(prepared, {:error, :down})
+      stopped = fn standing, files ->
+        {:stopped, exceeded, %{standing: Map.new(standing), files: Map.new(files)}}
+      end
+
+      %{prepared: prepared, collisions: file, exceeded: exceeded, stopped: stopped}
     end
 
-    test "solves nothing again for a program that holds no value" do
+    test "is not asked of an answer that is no stop", %{prepared: prepared} do
+      assert FlowLog.answer(prepared, {:error, :down}) == {:error, :down}
+    end
+
+    test "a program that holds no value has no collisions to read" do
       program =
         Answers.parse("""
         .decl edge(a: symbol, b: symbol) mutable
@@ -219,198 +229,126 @@ defmodule Herbrand.ValuesLimitsTest do
         """)
 
       {:ok, prepared} = FlowLog.prepare(program)
-      stop = {:limit, %{relation: "reach", limit: 1, rows: 2}}
-      never = fn _gated, _files -> flunk("solved again") end
+      exceeded = %{relation: "reach", limit: 1, rows: 2}
 
-      refute FlowLog.provisional?(prepared, stop)
-      assert FlowLog.confirm(prepared, stop, never) == stop
+      assert FlowLog.stop_files(prepared) == []
+
+      # Whatever the engine wrote of the program's own output, none of
+      # it is read: a prefix of `reach` is no answer.
+      stop = {:stopped, exceeded, %{standing: %{"reach.csv" => :prefix}, files: %{}}}
+      assert FlowLog.answer(prepared, stop) == {:limit, exceeded}
     end
 
-    test "a stop of a program whose solve looks for collisions is provisional" do
-      {:ok, prepared} = FlowLog.prepare(LimitCases.program(:budget))
-      stop = {:limit, %{relation: "pairs", limit: 1, rows: 2}}
+    test "is the limit where the collisions written hold no row", ctx do
+      %{prepared: prepared, collisions: file, exceeded: exceeded, stopped: stopped} = ctx
 
-      assert FlowLog.provisional?(prepared, stop)
-      refute FlowLog.provisional?(prepared, {:ok, %{}})
-    end
-
-    test "a provisional stop is answered as one, and never as the definition's" do
-      {:ok, prepared} = FlowLog.prepare(LimitCases.program(:budget))
-      stop = {:limit, %{relation: "pairs", limit: 1, rows: 2}}
-
-      assert FlowLog.answer(prepared, stop) == {:provisional, stop}
-
-      assert Herbrand.Conformance.answer(FlowLog.answer(prepared, stop)) ==
-               {:refused, {:provisional, {:limit, "pairs", 1}}}
-
-      # A stop no collision can have made is final as it is read.
-      plain =
-        Answers.parse("""
-        .decl edge(a: number, b: number) mutable
-        .input edge
-        .decl reach(a: number, b: number)
-        .output reach
-        .limitsize reach(n=1)
-        reach(a, b) :- edge(a, b).
-        """)
-
-      {:ok, unvalued} = FlowLog.prepare(plain)
-      final = {:limit, %{relation: "reach", limit: 1, rows: 2}}
-      assert FlowLog.answer(unvalued, final) == final
-    end
-
-    test "a confirmed stop is never provisional" do
-      for name <- LimitCases.names(), inputs <- [LimitCases.rows(name), LimitCases.past(name)] do
-        program = LimitCases.program(name)
-
-        for values <- [[], LimitCases.values(name)] do
-          answer = Answers.confirmed(program, inputs, values)
-          refute match?({:provisional, _stop}, answer), inspect({name, inputs, values})
-        end
+      for standing <- [:whole, :prefix] do
+        assert FlowLog.answer(prepared, stopped.([{file, standing}], [{file, []}])) ==
+                 {:limit, exceeded}
       end
+    end
+
+    test "is the collision where they hold one, the first type by name", ctx do
+      %{prepared: prepared, collisions: file, stopped: stopped} = ctx
+
+      for standing <- [:whole, :prefix] do
+        assert FlowLog.answer(prepared, stopped.([{file, standing}], [{file, [["where"]]}])) ==
+                 {:collision, "where"}
+
+        rows = [["where"], ["other"], ["where"]]
+
+        assert FlowLog.answer(prepared, stopped.([{file, standing}], [{file, rows}])) ==
+                 {:collision, "other"}
+      end
+    end
+
+    test "is provisional where the engine withheld them, and never the definition's", ctx do
+      %{prepared: prepared, collisions: file, exceeded: exceeded, stopped: stopped} = ctx
+
+      answer = FlowLog.answer(prepared, stopped.([{file, :withheld}], []))
+      assert answer == {:provisional, {:limit, exceeded}}
+
+      assert Herbrand.Conformance.answer(answer) ==
+               {:refused, {:provisional, {:limit, "pairs", 1}}}
+    end
+
+    test "is refused where the host handed over no rows or no standing of them", ctx do
+      %{prepared: prepared, collisions: file, stopped: stopped} = ctx
+
+      assert_raise ArgumentError, ~r/were not handed over/, fn ->
+        FlowLog.answer(prepared, stopped.([{file, :prefix}], []))
+      end
+
+      assert_raise ArgumentError, ~r/standing .* was not handed over/, fn ->
+        FlowLog.answer(prepared, stopped.([], [{file, []}]))
+      end
+    end
+
+    test "a value built under a negation of the relation stopped is withheld, and its stop provisional" do
+      program = Link.link!(Lonely)
+      inputs = %{"edge" => [["a", "b"], ["b", "c"], ["c", "d"]]}
+
+      assert Answers.reference(program, inputs) == {:limit, %{relation: "reach", limit: 2}}
+
+      {:ok, prepared} = FlowLog.prepare(program)
+      {:ok, given} = Answers.given(inputs, prepared.boundary)
+      [file] = FlowLog.stop_files(prepared)
+
+      assert {:stopped, %{relation: "reach"}, %{standing: %{^file => :withheld}, files: files}} =
+               Answers.solved(prepared, given)
+
+      refute is_map_key(files, file)
+
+      assert Answers.hosted(program, inputs) ==
+               {:provisional, {:limit, %{relation: "reach", limit: 2}}}
+
+      # Within the limit, the same program answers its rows.
+      short = %{"edge" => [["a", "b"]]}
+      assert Answers.hosted(program, short) == Answers.reference(program, short)
     end
   end
 
-  describe "the gated program" do
-    test "has no limit, and derives a limited relation only where a row is allowed" do
+  describe "the lowered program" do
+    test "derives its collisions outside any recursion" do
+      for name <- LimitCases.names(), given <- [:checked, :unchecked] do
+        {:ok, prepared} = FlowLog.prepare(LimitCases.program(name), values: [given: given])
+        assert Pass.collisions_apart!(prepared.lowered) == prepared.lowered
+      end
+    end
+
+    test "is refused where a collision is derived from the collisions" do
       {:ok, prepared} = FlowLog.prepare(LimitCases.program(:budget))
-      gate = Gate.gate(prepared)
+      collision = Pass.Constructors.collision()
+      found = %IR.Atom{relation: collision, args: [%IR.Var{name: "type"}]}
 
-      assert [
-               %{
-                 relation: "pairs",
-                 limit: 1,
-                 allowed: "pairs__allowed.facts",
-                 wanted: "pairs__wanted.csv",
-                 held: "pairs__held.csv",
-                 needs: [],
-                 below: []
-               }
-             ] = gate.relations
+      # Through another relation, as a recursion a lowering might make.
+      again = [
+        %IR.Relation{name: "again", fields: [%IR.Field{name: "type", type: :symbol}]},
+        %IR.Rule{heads: [%{found | relation: "again"}], body: [found]},
+        %IR.Rule{heads: [found], body: [%{found | relation: "again"}]}
+      ]
 
-      statements = gate.prepared.lowered.statements
-      assert [] == for(%IR.Limit{} = limit <- statements, do: limit)
-      assert gate.prepared.manifest.limits == []
+      looped = %{prepared.lowered | statements: prepared.lowered.statements ++ again}
 
-      assert [[%IR.Atom{relation: "pairs__allowed", args: [%IR.Var{}, %IR.Var{}]}]] =
-               for(
-                 %IR.Rule{heads: [%IR.Atom{relation: "pairs"}], body: body} <- statements,
-                 do: Enum.filter(body, &match?(%IR.Atom{relation: "pairs__allowed"}, &1))
-               )
-
-      assert Enum.any?(
-               statements,
-               &match?(%IR.Rule{heads: [%IR.Atom{relation: "pairs__wanted"}]}, &1)
-             )
-
-      # Nothing waits: no rule reads `pairs` as complete.
-      assert gate.done == nil
-      assert gate.prepared.text =~ "pairs__allowed"
+      assert_raise RuntimeError, ~r/inside a recursion/, fn -> Pass.collisions_apart!(looped) end
     end
 
-    test "holds back a rule that reads a limited relation as complete" do
-      # The relation that counts a type's values negates the collisions,
-      # which depend on the relation the recursion builds into.
-      {:ok, prepared} = FlowLog.prepare(LimitCases.program(:below))
-      gate = Gate.gate(prepared)
-
-      assert gate.done == "herbrand__done.facts"
-
-      assert [counted, built] = Enum.sort_by(gate.relations, &length(&1.needs), :desc)
-      assert counted.relation == "chain__ids"
-      assert counted.needs == [built.relation]
-      assert counted.below == [built.relation]
-      assert built.needs == []
-
-      waits =
-        for %IR.Rule{heads: [%IR.Atom{relation: "chain__ids"}], body: body} <-
-              gate.prepared.lowered.statements,
-            %IR.Atom{relation: "herbrand__done", args: [%IR.Str{value: name}]} <- body,
-            uniq: true,
-            do: name
-
-      assert waits == [built.relation]
-    end
-
-    test "a relation of one recursion with another is done with it, and not before" do
+    test "a relation of one recursion with another stops as the definition does" do
       program = Link.link!(Turns)
-
-      {:ok, prepared} = FlowLog.prepare(program)
-      gate = Gate.gate(prepared)
-
-      assert [%{relation: "even", needs: ["odd"], below: []}, %{relation: "odd", below: []}] =
-               gate.relations
-
       inputs = %{"seed" => [[{:at, "s"}]]}
-      assert Answers.confirmed(program, inputs) == Answers.reference(program, inputs)
+      assert Answers.hosted(program, inputs) == Answers.reference(program, inputs)
+
+      many = %{"seed" => for(n <- 1..7, do: [{:at, "s#{n}"}])}
+      assert {:limit, _exceeded} = Answers.reference(program, many)
+      assert Answers.hosted(program, many) == Answers.reference(program, many)
     end
 
-    test "a record's components are columns of a gate's files" do
-      program = Link.link!(Records)
-
-      {:ok, prepared} = FlowLog.prepare(program)
-
-      columns =
-        for %IR.Relation{name: "made__allowed", fields: fields} <-
-              Gate.gate(prepared).prepared.lowered.statements,
-            field <- fields,
-            do: field.name
-
-      assert columns == ["s", "r__n", "r__held"]
-
-      for inputs <- [%{"seen" => [["a"]]}, %{"seen" => [["a"], ["b"]]}] do
-        assert Answers.confirmed(program, inputs) == Answers.reference(program, inputs)
+    test "a limited relation that holds a record stops as the definition does" do
+      for module <- [Records, Renamed],
+          inputs <- [%{"seen" => [["a"]]}, %{"seen" => [["a"], ["b"]]}] do
+        program = Link.link!(module)
+        assert Answers.hosted(program, inputs) == Answers.reference(program, inputs)
       end
-    end
-
-    test "a record is one through a name of a name of it" do
-      program = Link.link!(Renamed)
-      {:ok, prepared} = FlowLog.prepare(program)
-      gated = Gate.gate(prepared).prepared
-
-      columns =
-        for %IR.Relation{name: "made__allowed", fields: fields} <- gated.lowered.statements,
-            field <- fields,
-            do: field.name
-
-      assert columns == ["s", "r__n", "r__held"]
-
-      # Every column of a gate's files is text or a number.
-      for %{name: "made__" <> _, columns: types} <-
-            gated.manifest.inputs ++ gated.manifest.outputs do
-        assert Enum.all?(types, &(&1 in ["symbol", "number", "uint64"])), inspect(types)
-      end
-
-      for inputs <- [%{"seen" => [["a"]]}, %{"seen" => [["a"], ["b"]]}] do
-        assert Answers.confirmed(program, inputs) == Answers.reference(program, inputs)
-      end
-    end
-
-    test "a program that declares a relation under a gate's name is refused, not merged" do
-      # The checker refuses the name (`H111`); unchecked, the gate would
-      # declare `pairs__held` a second time.
-      %IR.Program{statements: statements} = program = LimitCases.program(:budget)
-
-      named = %IR.Relation{name: "pairs__held", fields: [%IR.Field{name: "x", type: :int32}]}
-      taken = %{program | statements: statements ++ [named]}
-
-      assert "H111" in for(d <- Herbrand.Check.check(taken, interface: false), do: d.code)
-
-      {:ok, prepared} = FlowLog.prepare(taken)
-
-      assert_raise Herbrand.Pass.Error, ~r/declares the relation `pairs__held` twice/, fn ->
-        Gate.gate(prepared)
-      end
-    end
-
-    test "a boolean key column is refused where the gate is made, under a name of `bool` too" do
-      {:ok, prepared} = FlowLog.prepare(Link.link!(Flagged))
-
-      assert_raise ArgumentError,
-                   ~r/`made` is held to a limit and its column `on` is a boolean/,
-                   fn ->
-                     Gate.gate(prepared)
-                   end
     end
   end
 
@@ -425,6 +363,8 @@ defmodule Herbrand.ValuesLimitsTest do
       end
     end
 
+    # A stop whose collisions the engine withheld is the definition's
+    # stop at this width, marked: no two values share an id.
     property "at 64 bits an answer is the definition's, checked or not" do
       check all(
               %{program: program, inputs: inputs} <- GenerateValues.limited(),
@@ -433,12 +373,13 @@ defmodule Herbrand.ValuesLimitsTest do
             ) do
         direct = Answers.reference(program, inputs, check: false)
 
-        assert Answers.confirmed(program, inputs, given: given) == direct,
+        assert Answers.hosted(program, inputs, given: given) in [direct, {:provisional, direct}],
                "#{Property.show(program, :values)}\ninputs: #{inspect(inputs, limit: :infinity)}"
       end
     end
 
-    property "at a few bits an answer is the definition's or a collision, checked or not" do
+    property "at a few bits an answer is the definition's, a collision or a stop marked " <>
+               "provisional, checked or not" do
       check all(
               %{program: program, inputs: inputs} <- GenerateValues.limited(),
               bits <- StreamData.integer(1..5),
@@ -448,9 +389,10 @@ defmodule Herbrand.ValuesLimitsTest do
         direct = Answers.reference(program, inputs, check: false)
 
         for given <- [:checked, :unchecked] do
-          lowered = Answers.confirmed(program, inputs, given: given, bits: bits, salt: salt)
+          lowered = Answers.hosted(program, inputs, given: given, bits: bits, salt: salt)
 
-          assert match?({:collision, _type}, lowered) or lowered == direct,
+          assert match?({:collision, _type}, lowered) or match?({:provisional, _stop}, lowered) or
+                   lowered == direct,
                  """
                  given: #{given}, bits: #{bits}, salt: #{salt}
                  #{Property.show(program, :values)}
@@ -463,12 +405,14 @@ defmodule Herbrand.ValuesLimitsTest do
     end
 
     # What the property above is worth: the same programs with a stop
-    # read as it is. Some of them then answer a limit or a bound the
+    # read alone. Some of them then answer a limit or a bound the
     # definition does not, at each of these widths (a few of the three
     # hundred: most solves that collide say so before any limit), and
-    # confirmed none does; so a reading that left a stop unconfirmed would not pass the
-    # property by the luck of a seed.
-    test "read without confirming, some stops are limits the definition never passes" do
+    # read with its collisions none does; so a reading that ignored them
+    # would not pass the property by the luck of a seed. A stop marked
+    # provisional is few of them: were it most, the property would hold
+    # of a reading that marked every stop.
+    test "read without its collisions, some stops are limits the definition never passes" do
       :rand.seed(:exsss, {7, 8, 9})
       choices = fn -> for _ <- 1..500, do: :rand.uniform(256) - 1 end
       made = for _ <- 1..300, do: GenerateValues.build_limited(choices.())
@@ -479,15 +423,19 @@ defmodule Herbrand.ValuesLimitsTest do
             direct = Answers.reference(program, inputs, check: false)
             values = [given: :unchecked, bits: bits, salt: rem(salt, 51)]
             right? = &(match?({:collision, _type}, &1) or &1 == direct)
+            hosted = Answers.hosted(program, inputs, values)
 
-            {right?.(Answers.confirmed(program, inputs, values)),
-             right?.(unconfirmed(program, inputs, values))}
+            {right?.(hosted) or match?({:provisional, _stop}, hosted),
+             right?.(stop_alone(program, inputs, values)), match?({:provisional, _stop}, hosted)}
           end
 
-        assert Enum.all?(answers, &elem(&1, 0)), "confirmed, at #{bits} bits"
+        assert Enum.all?(answers, &elem(&1, 0)), "read with its collisions, at #{bits} bits"
 
         assert Enum.any?(answers, &(not elem(&1, 1))),
-               "no program at #{bits} bits tells a stop read unconfirmed from a confirmed one"
+               "no program at #{bits} bits tells a stop read alone from one read with its collisions"
+
+        assert Enum.count(answers, &elem(&1, 2)) * 10 < length(answers),
+               "at #{bits} bits, too many stops are marked provisional to mean anything"
       end
     end
   end

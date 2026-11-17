@@ -54,7 +54,8 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
   # them no rows are answered that the definition does not give.
   @tag :flowlog
   @tag timeout: @flowlog_timeout
-  property "FlowLog answers a checked program's rows or a collision, and never other rows" do
+  property "FlowLog answers a checked program's answer, a collision or a stop marked " <>
+             "provisional, and never other rows" do
     check all(
             %{program: program, inputs: inputs} <- GenerateValues.program(),
             bits <- StreamData.member_of([1, 2, 3, 5, 64]),
@@ -65,7 +66,9 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
       values = [given: :checked, bits: bits, salt: salt]
       flowlog = Engines.flowlog(program, inputs, timeout: 30_000, values: values)
 
-      assert flowlog == reference or (bits < 64 and match?({:collision, _type}, flowlog)),
+      assert flowlog in [reference, {:provisional, reference}] or
+               (bits < 64 and
+                  (match?({:collision, _type}, flowlog) or match?({:provisional, _stop}, flowlog))),
              """
              bits: #{bits}, salt: #{salt}
              #{Property.show(program, :values)}
@@ -152,12 +155,15 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
   end
 
   # A limit and two values under one id in one solve: the engine stops
-  # at the limit and writes nothing, and the stop is confirmed by solves
-  # of the gated program (`Herbrand.FlowLog.confirm/3`, which
-  # `Argus.FlowLog.solve/3` reads its engine through).
+  # at the limit and writes what it holds, the collisions among it, and
+  # the stop is read with them (`Herbrand.FlowLog.answer/2`, which
+  # `Argus.FlowLog.solve/3` reads its engine through). Where the engine
+  # withheld its collisions the stop is marked provisional: at 64 bits
+  # it is the definition's, marked.
   @tag :flowlog
   @tag timeout: @flowlog_timeout
-  property "FlowLog answers a limited program's answer or a collision, and never another limit" do
+  property "FlowLog answers a limited program's answer, a collision or a stop marked " <>
+             "provisional, and never another limit" do
     check all(
             %{program: program, inputs: inputs} <- GenerateValues.limited(),
             given <- StreamData.member_of([:checked, :unchecked]),
@@ -169,7 +175,9 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
       values = [given: given, bits: bits, salt: salt]
       flowlog = Engines.flowlog(program, inputs, timeout: 30_000, values: values)
 
-      assert flowlog == reference or (bits < 64 and match?({:collision, _type}, flowlog)),
+      assert flowlog in [reference, {:provisional, reference}] or
+               (bits < 64 and
+                  (match?({:collision, _type}, flowlog) or match?({:provisional, _stop}, flowlog))),
              """
              given: #{given}, bits: #{bits}, salt: #{salt}
              #{Property.show(program, :values)}

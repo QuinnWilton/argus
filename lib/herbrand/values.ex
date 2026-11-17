@@ -191,7 +191,8 @@ defmodule Herbrand.Values do
   type's values, which `Herbrand.Pass.refusal/4` reads back as the
   type. A solve in which two values share an id answers the collision
   and never a bound: an engine's stop is read so by
-  `Herbrand.FlowLog.confirm/3`.
+  `Herbrand.FlowLog.answer/2`, from the collisions the engine wrote as
+  it stopped.
 
   ## Stability
 

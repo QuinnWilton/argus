@@ -913,7 +913,7 @@ defmodule Herbrand.Pass.DemandTest do
 
       assert Answers.reference(apart.program, @inputs) == expected
       # Lowered for an engine, values as ids, and read back.
-      assert Answers.confirmed(apart.program, @inputs) == expected
+      assert Answers.hosted(apart.program, @inputs) == expected
 
       # The guard is the demand relation's atom over the key, then the
       # key taken apart, ahead of what the author wrote.

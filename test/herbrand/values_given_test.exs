@@ -351,7 +351,7 @@ defmodule Herbrand.ValuesGivenTest do
   # solved by the reference engine: the inputs encoded, which may answer
   # for them, then the solve's.
   defp answer(program, inputs, values, edit \\ & &1),
-    do: Answers.confirmed(program, inputs, values, edit)
+    do: Answers.hosted(program, inputs, values, edit)
 
   # A lowered program without the rules that hold compared terms apart
   # from the values a solve holds: those that read a relation of them.
@@ -791,12 +791,15 @@ defmodule Herbrand.ValuesGivenTest do
             ) do
         direct = Answers.reference(program, inputs, check: false)
 
-        assert answer(program, inputs, given: :checked) == direct,
+        # A stop whose collisions the engine withheld is the
+        # definition's stop at this width, marked.
+        assert answer(program, inputs, given: :checked) in [direct, {:provisional, direct}],
                "#{Property.show(program, :values)}\ninputs: #{inspect(inputs, limit: :infinity)}"
       end
     end
 
-    property "at a few bits an answer is the definition's or a collision, checked or not" do
+    property "at a few bits an answer is the definition's, a collision or a stop marked " <>
+               "provisional, checked or not" do
       check all(
               %{program: program, inputs: inputs} <- GenerateValues.program(),
               bits <- StreamData.integer(1..6),
@@ -808,7 +811,8 @@ defmodule Herbrand.ValuesGivenTest do
         for given <- [:checked, :unchecked] do
           lowered = answer(program, inputs, given: given, bits: bits, salt: salt)
 
-          assert match?({:collision, _type}, lowered) or lowered == direct,
+          assert match?({:collision, _type}, lowered) or match?({:provisional, _stop}, lowered) or
+                   lowered == direct,
                  """
                  given: #{given}, bits: #{bits}, salt: #{salt}
                  #{Property.show(program, :values)}

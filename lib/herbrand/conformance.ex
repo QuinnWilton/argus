@@ -203,8 +203,9 @@ defmodule Herbrand.Conformance do
   engine's `solve` returns. How many rows a relation held when the solve
   stopped at its limit is the engine's own and no part of what the
   semantics say, and a collision of ids is a refusal of the inputs, as
-  any error is. A stop nothing confirmed (`{:provisional, stop}`) is no
-  answer of the semantics either, and is a refusal that says so.
+  any error is. A stop whose collisions the engine withheld
+  (`{:provisional, stop}`) is no answer of the semantics either, and is
+  a refusal that says so.
   """
   @spec answer(Herbrand.FlowLog.answer()) :: Case.answer()
   def answer({:ok, rows}), do: {:ok, rows}
