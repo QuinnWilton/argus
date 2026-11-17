@@ -357,7 +357,7 @@ defmodule Argus.Findings do
   (`Argus.Sites`). Left out, an ID is read as it is spelled, which is
   what an embedder with rows and no program has to go by.
   """
-  @spec build(module(), %{String.t() => [[String.t()]]}, Argus.Sites.t()) :: [finding()]
+  @spec build(module(), Analysis.result(), Argus.Sites.t()) :: [finding()]
   def build(mod, results, sites \\ Argus.Sites.spelled())
       when is_atom(mod) and is_map(results) do
     {findings, _failures} = Build.build(mod, results, sites)
@@ -370,7 +370,7 @@ defmodule Argus.Findings do
   (encore, planchette) go through it, or their counts drift from
   `run/2`'s.
   """
-  @spec dedupe_rows(Analysis.output_relation(), [[String.t()]]) :: [[String.t()]]
+  @spec dedupe_rows(Analysis.output_relation(), [Analysis.row()]) :: [Analysis.row()]
   defdelegate dedupe_rows(relation, rows), to: Rows, as: :dedupe
 
   # ── Finding construction (used by analysis modules' finding/2) ─────

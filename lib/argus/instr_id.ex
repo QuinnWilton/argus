@@ -19,7 +19,7 @@ defmodule Argus.InstrId do
 
   `mint/2` and `func_id/2,3` are the only places that construct these
   strings, and `parse/1` and `parse_func/1` are their inverses. Everything
-  that emits an ID — `Normalize` for Layer 1, eight Layer-2 extractors, and
+  that emits an ID — `Normalize` for Layer 1, the Layer-2 extractors, and
   `format/1` itself — goes through them.
 
   That matters because the ID scheme is the single most invasive thing in
@@ -29,8 +29,8 @@ defmodule Argus.InstrId do
   `:instr_id` column, and the symbol columns that hold one beside a
   sentinel or inside a longer spelling). Any future change to how
   instructions are named — content-derived keys, block-relative addressing —
-  has to be able to move one definition rather than nineteen interpolations
-  scattered across the extractors.
+  has to be able to move one definition rather than an interpolation in
+  every extractor that names an instruction.
   """
 
   @enforce_keys [:module, :func, :arity, :idx]

@@ -153,8 +153,8 @@ defmodule Argus.Analysis do
   `Argus.FlowLog.solve/3`, which solves a rule module over rows or a
   facts directory without the graph, answers every column typed: a
   number an integer, a function `{:mfa, "Mod", "name", 1}`, a module
-  `{:mod, "Mod"}`. `Argus.Values.spelled/2` reads the four types above
-  back from their text, and `String.to_integer/1` a number; there is no
+  `{:mod, "Mod"}`. `Argus.Values.spelled/2` reads the types the table
+  says are held as text back from it, and `String.to_integer/1` a number; there is no
   converter of a whole row.
 
   ### With an extractor and options of its own
@@ -378,7 +378,8 @@ defmodule Argus.Analysis do
   Converts one output-relation row into finding attributes.
 
   Receives the relation name (as declared in `output_relations/0`) and the
-  raw row (a list of strings, one per declared field). Implementations
+  row (`t:row/0`: an element for each declared field, text for most and
+  the value for a column of a union or a list type). Implementations
   assign a severity, write title/detail prose, and attach the most precise
   anchor the row allows — see `Argus.Findings` for the construction
   helpers. Optional: analyses without it fall back to a generic
@@ -400,13 +401,13 @@ defmodule Argus.Analysis do
   (`nil`, say) is a fault of the builder, reported for that row as a
   raise is.
   """
-  @callback finding(relation :: atom(), row :: [String.t()]) :: Argus.Findings.attrs() | :skip
+  @callback finding(relation :: atom(), row :: row()) :: Argus.Findings.attrs() | :skip
 
   @doc """
   Converts one row of an evidence relation into a related frame of the
   finding it joins (see the `:evidence` key of `t:output_relation/0`).
   """
-  @callback evidence(relation :: atom(), row :: [String.t()]) :: Argus.Findings.related()
+  @callback evidence(relation :: atom(), row :: row()) :: Argus.Findings.related()
 
   @doc """
   What tells one row's finding from the other kinds of finding its
@@ -437,7 +438,13 @@ defmodule Argus.Analysis do
   a list type, which holds the value (see "What a row holds" in the
   module's documentation).
   """
-  @type result :: %{String.t() => [[String.t() | Herbrand.Values.value()]]}
+  @type result :: %{String.t() => [row()]}
+
+  @typedoc """
+  One row of an output relation: an element for each column, text for
+  every column but one of a union or a list type, which holds the value.
+  """
+  @type row :: [String.t() | Herbrand.Values.value()]
 
   # ── Concerns and sets (Argus.Analysis.Sets) ─────────────────────────
 

@@ -51,7 +51,7 @@ defmodule Argus.Findings.Build do
   (`Argus.Sites`): the program's, when the rows are a program's, and by
   default the IDs' own spelling, for rows with no program behind them.
   """
-  @spec build(module(), %{String.t() => [[String.t()]]}, Sites.t()) ::
+  @spec build(module(), Argus.Analysis.result(), Sites.t()) ::
           {[Findings.finding()], [failure()]}
   def build(mod, results, sites \\ Sites.spelled()) do
     Scope.with_sites(sites, fn -> build_in_scope(mod, results) end)

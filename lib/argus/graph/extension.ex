@@ -33,10 +33,11 @@ defmodule Argus.Graph.Extension do
   the facts' rows together with those of every stage it reads
   (`Argus.Graph.Solve`).
 
-  Nothing argus ships sets an extension, and no shipped program holds a
-  value: it is set for a run that names a package's extractors or
-  analyses (`Argus.Run`, `Argus.Driver`), and by the tests of that
-  machinery.
+  Nothing argus ships sets an extension: it is set for a run that
+  names a package's extractors or analyses (`Argus.Run`,
+  `Argus.Driver`), and by the tests of that machinery. The shipped
+  programs hold values of the schema's own types without one
+  (`Argus.Rules.tree/1`, `Argus.Graph.Solve`).
   """
 
   alias Roux.Runtime

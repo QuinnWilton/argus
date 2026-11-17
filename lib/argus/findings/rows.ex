@@ -50,7 +50,7 @@ defmodule Argus.Findings.Rows do
       iex> Argus.Findings.Rows.dedupe(relation, [["B", "2"], ["A", "9"], ["A", "1"]])
       [["A", "1"], ["B", "2"]]
   """
-  @spec dedupe(Analysis.output_relation(), [[String.t()]]) :: [[String.t()]]
+  @spec dedupe(Analysis.output_relation(), [Analysis.row()]) :: [Analysis.row()]
   def dedupe(%{key: key} = relation, rows) when is_list(key) or is_tuple(key) do
     rows
     |> Enum.group_by(row_key(relation))

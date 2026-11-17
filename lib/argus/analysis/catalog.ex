@@ -162,7 +162,7 @@ defmodule Argus.Analysis.Catalog do
   # What it is written from is the rule modules it reaches, the code
   # that links and lowers them, and the rows given it
   # (`Argus.FlowLog.identity/2`). The store remembers the directory
-  # under that, so a warm run links and lowers nothing: thirteen
+  # under that, so a warm run links and lowers nothing: a package's
   # analyses over one program cost one lookup each, where each cost a
   # link and a lowering of the whole program. A directory since
   # collected is written again.

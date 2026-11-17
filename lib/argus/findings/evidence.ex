@@ -88,7 +88,7 @@ defmodule Argus.Findings.Evidence do
   @spec frames(
           module(),
           %{String.t() => Analysis.output_relation()},
-          %{String.t() => [[String.t()]]},
+          Argus.Analysis.result(),
           joins(),
           guard(),
           MapSet.t({atom(), [String.t()]}) | nil

@@ -3,7 +3,9 @@ defmodule Argus.Dl.Program do
   A Datalog program as a solve reads it: its files (the program and
   every file it `.include`s, transitively, resolved as FlowLog resolves
   an include, relative to the including file), and digests of them
-  that name what decides a solve's outputs.
+  that name what decides a solve's outputs. A program argus ships is
+  one file that includes nothing (`Argus.Rules`); the includes are
+  followed for a caller's own `.dl` text (`{:custom, path}`).
 
   `declared_digest/2` counts the declaration of an input relation only
   when the program loads the relation. A program argus ships is one
