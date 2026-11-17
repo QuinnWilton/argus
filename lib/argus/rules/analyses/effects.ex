@@ -40,8 +40,9 @@ defmodule Argus.Rules.Analyses.Effects do
   end
 
   # Postgrex and Ecto.Multi reach the same place by another route.
-  rule transaction_site(id, caller, "Postgrex") do
-    remote_call(id: id, caller: caller, mod: "Postgrex", func: "transaction")
+  rule transaction_site(id, caller, repo) do
+    remote_call(id: id, caller: caller, mod: repo, func: "transaction")
+    repo = "Postgrex"
   end
 
   # Transaction body

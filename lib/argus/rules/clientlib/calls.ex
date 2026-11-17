@@ -249,13 +249,16 @@ defmodule Argus.Rules.Clientlib.Calls do
   """
   relation unresolved_target(target: module), inline: true
 
-  rule unresolved_target(t), do: (t = {:dynamic_module}) or (t = {:mod, ":dynamic"})
+  rule unresolved_target(t), do: t = {:dynamic_module}
   rule unresolved_target(t), do: t = {:via_registry, _}
 
-  # A registry's name that came as text (`spelled_module`).
+  # The atom `:dynamic` written as a module, or a registry's name that came
+  # as text (`spelled_module`): no module by its spelling. The name is
+  # tested by a pattern and not stated, since a rule that wrote the name
+  # out in a target would be making a module (`module_name` is sealed).
   rule unresolved_target(t) do
     t = {:mod, m}
-    match("via:.*", m)
+    match(":dynamic|via:.*", m)
   end
 
   @doc """

@@ -122,8 +122,9 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
     child != "Task"
   end
 
-  rule outlives_starter(sup, "Task", start) do
-    dynamic_child(sup, "Task", start)
+  rule outlives_starter(sup, child, start) do
+    dynamic_child(sup, child, start)
+    child = "Task"
     task_supervisor_start(func: start, operation: op)
     (op = "start_child") or (op = "async_nolink")
   end

@@ -1913,7 +1913,12 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   """
   relation waits_for_child(via: func_id, child: module_name)
 
-  rule waits_for_child(via, child), do: stream_only(via, child)
+  # A stream's tasks are the children the function starts as `Task`.
+  rule waits_for_child(via, child) do
+    stream_only(via)
+    dynamic_child(child_mod: child, caller_func: via)
+    child = "Task"
+  end
 
   rule waits_for_child(via, child) do
     dynamic_child(child_mod: child, caller_func: via)
@@ -1926,9 +1931,9 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   starting tasks through other APIs remains reportable because dynamic_child is
   function-level.
   """
-  relation stream_only(via: func_id, child: module_name)
+  relation stream_only(via: func_id)
 
-  rule stream_only(via, "Task") do
+  rule stream_only(via) do
     task_supervisor_start(func: via, operation: op)
     task_supervisor_operation(op, "stream")
     not starts_tasks_otherwise(via)
