@@ -49,6 +49,7 @@ defmodule Herbrand.FlowLog.Gate do
   alias Herbrand.IR
   alias Herbrand.Program
   alias Herbrand.Values
+  alias Herbrand.Values.Schema
 
   @done "herbrand__done"
 
@@ -104,7 +105,7 @@ defmodule Herbrand.FlowLog.Gate do
           into: %{},
           do: {key(name), relation}
 
-    types = for %IR.TypeDecl{name: name, type: type} <- statements, into: %{}, do: {name, type}
+    schema = Schema.new(prepared.lowered)
 
     derived =
       for %IR.Rule{heads: heads} <- statements,
@@ -117,7 +118,7 @@ defmodule Herbrand.FlowLog.Gate do
           is_map_key(derived, key(name)),
           %IR.Relation{} = relation <- [declared[key(name)]],
           into: %{} do
-        {key(name), %{relation: relation, limit: rows, keys: keys(relation, types)}}
+        {key(name), %{relation: relation, limit: rows, keys: keys(relation, schema)}}
       end
 
     gated = Enum.flat_map(statements, &gated(&1, limited))
@@ -318,36 +319,35 @@ defmodule Herbrand.FlowLog.Gate do
   # files hold text and numbers, so a record's components are columns
   # of their own there: each key column is its leaves, by where each
   # stands in it.
-  defp keys(%IR.Relation{name: name, fields: fields}, types) do
+  defp keys(%IR.Relation{name: name, fields: fields}, schema) do
     for {%IR.Field{name: field, type: type}, index} <- Enum.with_index(fields),
         not match?({kind, _of} when kind in [:min, :max], type) do
-      {index, shape(type, field, types, name)}
+      {index, shape(type, field, schema, name)}
     end
   end
 
   # A column as a gate's files hold it: `{:leaf, field}` for one that
   # is text or a number, `{:record, shapes}` for a record's components.
-  defp shape({:named, named} = type, field, types, relation) do
-    case Map.get(types, named) do
-      {:tuple, _components} = tuple -> shape(tuple, field, types, relation)
-      _other -> {:leaf, %IR.Field{name: field, type: type}}
+  # What a type is, is the schema's to say, as it is for every other
+  # reader: a name of a name of a record is a record, and a name of
+  # `bool` is a boolean.
+  defp shape(type, field, schema, relation) do
+    case Schema.kind(schema, type) do
+      {:tuple, components} ->
+        {:record,
+         for {component, type} <- components do
+           shape(type, field <> "__" <> component, schema, relation)
+         end}
+
+      {:scalar, :bool} ->
+        raise ArgumentError,
+              "`#{relation}` is held to a limit and its column `#{field}` is a boolean, " <>
+                "which no file of an engine holds: its limit cannot be gated"
+
+      _text_or_number ->
+        {:leaf, %IR.Field{name: field, type: type}}
     end
   end
-
-  defp shape({:tuple, components}, field, types, relation) do
-    {:record,
-     for {component, type} <- components do
-       shape(type, field <> "__" <> component, types, relation)
-     end}
-  end
-
-  defp shape(:bool, field, _types, relation) do
-    raise ArgumentError,
-          "`#{relation}` is held to a limit and its column `#{field}` is a boolean, " <>
-            "which no file of an engine holds: its limit cannot be gated"
-  end
-
-  defp shape(type, field, _types, _relation), do: {:leaf, %IR.Field{name: field, type: type}}
 
   defp flat({:leaf, field}), do: [field]
   defp flat({:record, shapes}), do: Enum.flat_map(shapes, &flat/1)

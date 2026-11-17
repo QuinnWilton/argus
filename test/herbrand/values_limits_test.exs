@@ -64,6 +64,46 @@ defmodule Herbrand.ValuesLimitsTest do
     rule out(s), do: made(s, _)
   end
 
+  # The record as `Records` has it, reached through a name of a name of
+  # it.
+  defmodule Renamed do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type names :: list(symbol)
+    type rec :: record(n: number, held: names)
+    type pair :: rec
+    type held :: pair
+
+    relation seen(s: symbol), mode: :mutable
+    input seen
+    relation made(s: symbol, r: held)
+    limit made, 1
+    relation out(s: symbol)
+    output out
+
+    rule made(s, {1, [s]}), do: seen(s)
+    rule out(s), do: made(s, _)
+  end
+
+  defmodule Flagged do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type names :: list(symbol)
+    type flag :: bool
+
+    relation seen(s: symbol), mode: :mutable
+    input seen
+    relation made(names: names, on: flag)
+    limit made, 1
+    relation out(names: names)
+    output out
+
+    rule made([s], true), do: seen(s)
+    rule out(n), do: made(n, _)
+  end
+
   # The lowered program's answer as an engine's stop is read without
   # being confirmed (`Herbrand.FlowLog.answer/2`).
   defp unconfirmed(program, inputs, values) do
@@ -321,6 +361,39 @@ defmodule Herbrand.ValuesLimitsTest do
       for inputs <- [%{"seen" => [["a"]]}, %{"seen" => [["a"], ["b"]]}] do
         assert Answers.confirmed(program, inputs) == Answers.reference(program, inputs)
       end
+    end
+
+    test "a record is one through a name of a name of it" do
+      program = Link.link!(Renamed)
+      {:ok, prepared} = FlowLog.prepare(program)
+      gated = Gate.gate(prepared).prepared
+
+      columns =
+        for %IR.Relation{name: "made__allowed", fields: fields} <- gated.lowered.statements,
+            field <- fields,
+            do: field.name
+
+      assert columns == ["s", "r__n", "r__held"]
+
+      # Every column of a gate's files is text or a number.
+      for %{name: "made__" <> _, columns: types} <-
+            gated.manifest.inputs ++ gated.manifest.outputs do
+        assert Enum.all?(types, &(&1 in ["symbol", "number", "uint64"])), inspect(types)
+      end
+
+      for inputs <- [%{"seen" => [["a"]]}, %{"seen" => [["a"], ["b"]]}] do
+        assert Answers.confirmed(program, inputs) == Answers.reference(program, inputs)
+      end
+    end
+
+    test "a boolean key column is refused where the gate is made, under a name of `bool` too" do
+      {:ok, prepared} = FlowLog.prepare(Link.link!(Flagged))
+
+      assert_raise ArgumentError,
+                   ~r/`made` is held to a limit and its column `on` is a boolean/,
+                   fn ->
+                     Gate.gate(prepared)
+                   end
     end
   end
 
