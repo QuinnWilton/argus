@@ -24,9 +24,9 @@
   %{
     relation: :inline,
     reason:
-      "B5, not triaged past the kind: the sink is reported as reached from the " <>
-        "request and, once its helper is inlined into the callback, also as a sink no " <>
-        "request reaches.",
+      "By design (B5): the helper that holds the sink is exported, so once it is " <>
+        "inlined into the callback its original stays in the module with no request " <>
+        "reaching it, and is reported as that beside the callback's copy.",
     modules: [
       "RequestReach.ControllerDecodes",
       "RequestReach.LiveCode",
@@ -36,8 +36,9 @@
   %{
     relation: :inline,
     reason:
-      "B5, a miss: the claim is not reported once the helper that reads or decides it " <>
-        "is inlined into the claiming function.",
+      "B5, a miss: the claim is not reported once the helpers that read, mark or " <>
+        "normalize are inlined into the claiming function, though the inlined " <>
+        "function is the plain form of the same claim. Not traced to a rule.",
     modules: [
       "SharedClaimShapes.FixedKey",
       "SharedClaimShapes.NormalizedByCaller",
@@ -47,8 +48,10 @@
   %{
     relation: :inline,
     reason:
-      "B5, a false positive: a state is reported unreachable once the helper that " <>
-        "builds the transition is inlined.",
+      "By design (B5): through the helper the module is kept quiet, because one " <>
+        "call hands it an atom that names no state function. Inlined, each transition " <>
+        "is spelled where it is made, and the state nothing moves to is reported, " <>
+        "which is right.",
     modules: [
       "StatemTargets.NamesNoState"
     ]
@@ -56,8 +59,10 @@
   %{
     relation: :inline,
     reason:
-      "B5, a miss: the exit signal is not reported once the closure's helper is " <>
-        "inlined.",
+      "B5, a miss: the inlined helper leaves a closure applied in the function that " <>
+        "makes it, which is not followed as running on that function's stack. The " <>
+        "same code written by hand (`fun = fn -> ... end; fun.()` in `init/1`) is " <>
+        "missed too.",
     modules: [
       "TrapInClosure.SetsInClosure"
     ]
