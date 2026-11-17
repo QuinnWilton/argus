@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A monitor released in a helper beside the one that stops the
+  process is released.** `kills_monitored_child` looked for the
+  `Process.demonitor` in the function that stops the process, in its
+  callers and in what it calls. A clause that calls one helper to stop
+  the process and another to release the monitor was reported; the
+  release in a function the stop's caller calls now counts.
+
 - **`GenServer.stop/2` and a monitor taken with options are calls whose
   failure is their peer's.** `boundary_call_api` listed
   `GenServer.stop/1,3` and `:erlang.monitor/2` (what

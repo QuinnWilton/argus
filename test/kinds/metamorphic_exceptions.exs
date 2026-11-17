@@ -177,6 +177,7 @@
       "MonitorOfAnswer.WrapperTakesPayload",
       "MonitorReleased.CalleeReleases",
       "MonitorReleased.CallerReleases",
+      "MonitorReleased.SiblingReleases",
       "RpcAnswers.AppsOnPeer",
       "RpcAnswers.FileOnPeer",
       "RpcAnswers.RelaysWithin",

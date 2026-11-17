@@ -2,7 +2,8 @@ defmodule Argus.Kinds.MonitorReleasedTest do
   @moduledoc """
   A server that stops a process it monitors is reported where nothing
   near the stop releases the monitor, and not where the release is in
-  the caller of the function that stops, or in a function it calls.
+  the caller of the function that stops, in a function it calls, or in
+  another function its caller calls.
   """
 
   use ExUnit.Case, async: true
@@ -26,5 +27,9 @@ defmodule Argus.Kinds.MonitorReleasedTest do
 
   test "the stopping function calls one that releases the monitor", %{found: found} do
     refute_reports(found, Fixture.CalleeReleases)
+  end
+
+  test "the clause calls one helper that stops and another that releases", %{found: found} do
+    refute_reports(found, Fixture.SiblingReleases)
   end
 end

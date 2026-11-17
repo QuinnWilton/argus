@@ -156,8 +156,8 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   end
 
   @doc """
-  A demonitor in the kill's function, a caller, or a callee can release the monitor on
-  that path. Unrelated callbacks do not qualify.
+  A demonitor in the kill's function, a caller, a callee, or another function the caller
+  calls can release the monitor on that path. Unrelated callbacks do not qualify.
   """
   relation released_with_kill(kill: instr_id)
 
@@ -175,6 +175,16 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   rule released_with_kill(k) do
     kill_call(k, g)
     call_edge(g, h)
+    demonitor_call(func: h)
+  end
+
+  # The stop in one helper and the release in another, both called by the same function
+  # (Anubis's session server stops a task in one helper and forgets it, demonitoring, in
+  # the next).
+  rule released_with_kill(k) do
+    kill_call(k, g)
+    call_edge(c, g)
+    call_edge(c, h)
     demonitor_call(func: h)
   end
 
