@@ -1061,5 +1061,59 @@ defmodule Herbrand.ProgramTest do
 
       assert refused.(%{walked: [[["x" | "y"]]]}) =~ "which `walked.trail` holds"
     end
+
+    test "a value the checker would refuse as a constant is refused as a row" do
+      [{module, _binary}] =
+        Code.compile_string("""
+        defmodule Herbrand.ProgramTest.Held#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+
+          type restart :: one_of("permanent", "transient")
+          type again :: subtype(restart)
+          type few :: list(symbol, max: 2)
+
+          relation narrow(small: uint8, big: uint32, signed: int8), mode: :mutable
+          input narrow
+          relation spec(restart: again), mode: :mutable
+          input spec
+          relation listed(few: few), mode: :mutable
+          input listed
+
+          relation out(small: uint8)
+          output out
+          rule out(s), do: narrow(s, _, _) and spec(_) and listed(_)
+        end
+        """)
+
+      program = Herbrand.Link.link!(module)
+
+      refused = fn rows ->
+        assert_raise(ArgumentError, fn -> Program.given(program, rows) end).message
+      end
+
+      assert refused.(%{narrow: [[300, 0, 0]]}) =~ "300 is outside the width of the type `uint8`"
+      assert refused.(%{narrow: [[0, -1, 0]]}) =~ "-1 is outside the width of the type `uint32`"
+      assert refused.(%{narrow: [[0, 0, 128]]}) =~ "128 is outside the width of the type `int8`"
+
+      assert refused.(%{spec: [["permanet"]]}) =~
+               ~s|"permanet" is no member of the closed type `restart`|
+
+      assert refused.(%{listed: [[["a", "b", "c"]]]}) =~ "a list of at most 2"
+
+      assert refused.(%{"spec" => [["permanent"]], "SPEC" => [["transient"]]}) =~
+               "which are one relation"
+
+      assert refused.(%{spec: "permanent"}) =~ "the rows given to `spec` are a list of rows"
+
+      # What is within each is given as before.
+      given =
+        Program.given(program, %{
+          narrow: [[255, 4_294_967_295, -128]],
+          spec: [["transient"]],
+          listed: [[["a", "b"]], [[]]]
+        })
+
+      assert Herbrand.Reference.solve(given, %{}) == {:ok, %{"out" => [[255]]}}
+    end
   end
 end

@@ -772,12 +772,38 @@ defmodule Herbrand.Program do
   fields' values for a record's. A relation given no rows holds none.
 
   Raises `ArgumentError` for a name that is no input the program
-  declares outside its components, a row with a column too many or too
-  few, and a term that is no value of its column's type.
+  declares outside its components, rows that are no list, a relation
+  given twice under names that differ only in case, a row with a column
+  too many or too few, and a term that is no value of its column's
+  type: a number outside the type's width, a string that is no member
+  of a closed type, and a list longer than its type's `max:` among
+  them.
   """
   @spec given(IR.Program.t(), %{optional(atom() | String.t()) => [[term()]]}) :: IR.Program.t()
   def given(%IR.Program{statements: statements} = program, rows) when is_map(rows) do
-    rows = Map.new(rows, fn {name, rows} -> {key(to_string(name)), {to_string(name), rows}} end)
+    rows =
+      Enum.reduce(rows, %{}, fn {name, rows}, given ->
+        name = to_string(name)
+
+        if not is_list(rows) or List.improper?(rows) do
+          raise ArgumentError,
+                "the rows given to `#{name}` are a list of rows, not #{inspect(rows)}"
+        end
+
+        # Names are matched without regard to case, so two that differ
+        # only by it are one relation given twice.
+        key = key(name)
+
+        case given do
+          %{^key => {other, _rows}} ->
+            raise ArgumentError,
+                  "rows are given to `#{other}` and to `#{name}`, which are one relation"
+
+          _first ->
+            Map.put(given, key, {name, rows})
+        end
+      end)
+
     inputs = for %IR.Input{relation: name} <- statements, into: %{}, do: {key(name), true}
 
     declared =
@@ -839,12 +865,41 @@ defmodule Herbrand.Program do
     %IR.Fact{relation: name, args: args}
   end
 
-  # A value as the constant a fact holds, by the type of its place.
-  defp given_value(value, type, schema, place),
-    do: given_value(Schema.kind(schema, type), value, type, schema, place)
+  # A value as the constant a fact holds, by the type of its place. It
+  # is held to what the checker holds a constant written there to (the
+  # width of a number, the members of a closed type, the bound of a
+  # list): the program was checked before the rows were known, and
+  # nothing reads the facts they become again.
+  defp given_value(value, type, schema, place) do
+    kind = Schema.kind(schema, type)
 
-  defp given_value({:scalar, :symbol}, text, _type, _schema, _place) when is_binary(text),
-    do: %IR.Str{value: text}
+    with {:list, name, _element} <- kind,
+         true <- is_list(value) and not List.improper?(value),
+         max when is_integer(max) <- Schema.max(schema, name),
+         true <- length(value) > max do
+      raise ArgumentError,
+            "#{inspect(value)} is a list of #{length(value)}, and `#{name}`, which #{place} " <>
+              "holds, is a list of at most #{max}"
+    end
+
+    given_value(kind, value, type, schema, place)
+  end
+
+  defp given_value({:scalar, :symbol}, text, type, schema, place) when is_binary(text) do
+    case closed_members(schema, type) do
+      {closed, members} ->
+        if text not in members do
+          raise ArgumentError,
+                "#{inspect(text)} is no member of the closed type `#{closed}`, which #{place} " <>
+                  "holds (it is one of #{Enum.map_join(members, ", ", &inspect/1)})"
+        end
+
+      nil ->
+        :ok
+    end
+
+    %IR.Str{value: text}
+  end
 
   defp given_value({:scalar, :bool}, bool, _type, _schema, _place) when is_boolean(bool),
     do: %IR.Bool{value: bool}
@@ -853,9 +908,15 @@ defmodule Herbrand.Program do
        when float in [:f32, :f64] and is_float(number),
        do: %IR.Float{text: :erlang.float_to_binary(number, [:short])}
 
-  defp given_value({:scalar, integer}, number, _type, _schema, _place)
-       when integer not in [:symbol, :bool, :f32, :f64] and is_integer(number),
-       do: %IR.Int{value: number}
+  defp given_value({:scalar, integer}, number, _type, _schema, place)
+       when integer not in [:symbol, :bool, :f32, :f64] and is_integer(number) do
+    if not Herbrand.Reference.Value.fits?(number, integer) do
+      raise ArgumentError,
+            "#{number} is outside the width of the type `#{integer}`, which #{place} holds"
+    end
+
+    %IR.Int{value: number}
+  end
 
   defp given_value({:union, union, constructors}, term, _type, schema, place)
        when is_tuple(term) and tuple_size(term) > 0 do
@@ -899,6 +960,29 @@ defmodule Herbrand.Program do
     do: no_value!(value, "the type `#{name}`", place)
 
   defp given_value(_kind, value, _type, _schema, place), do: no_value!(value, "its type", place)
+
+  # The closed type a column's type is or descends from, with its
+  # members, or `nil` for a type that lists none.
+  defp closed_members(schema, {lattice, type}) when lattice in [:min, :max, :witness],
+    do: closed_members(schema, type)
+
+  defp closed_members(schema, {:named, name}), do: closed_members(schema, name, [])
+  defp closed_members(_schema, _unnamed), do: nil
+
+  defp closed_members(%Schema{types: types} = schema, name, seen) do
+    key = key(name)
+
+    case types do
+      %{^key => %IR.TypeDecl{name: declared, members: [_ | _] = members}} ->
+        {declared, members}
+
+      %{^key => %IR.TypeDecl{type: {:named, parent}}} ->
+        if key in seen, do: nil, else: closed_members(schema, parent, [key | seen])
+
+      _open_or_undeclared ->
+        nil
+    end
+  end
 
   defp no_value!(value, type, place) do
     raise ArgumentError, "#{inspect(value)} is no value of #{type}, which #{place} holds"
