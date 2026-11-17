@@ -225,6 +225,62 @@ defmodule Herbrand.ValuesHandedTest do
     assert Values.id({:at, "s"}, stage) != Values.id({:at, "s"}, reader)
   end
 
+  defmodule Names do
+    use Herbrand.Rules
+
+    type names :: list(symbol)
+    relation edge(from: symbol, to: symbol), mode: :mutable
+    input edge
+    relation path(names: names)
+    output path
+
+    rule path([a, b]), do: edge(a, b)
+  end
+
+  defmodule BoundedNames do
+    use Herbrand.Rules
+
+    type names :: list(symbol, max: 3)
+    relation path(names: names), mode: :mutable
+    input path
+    relation first(name: symbol)
+    output first
+
+    rule first(a), do: path([a | _])
+  end
+
+  defmodule LongerNames do
+    use Herbrand.Rules
+
+    type names :: list(symbol, max: 5)
+    relation edge(from: symbol, to: symbol), mode: :mutable
+    input edge
+    relation path(names: names)
+    output path
+
+    rule path([a, b, a, b]), do: edge(a, b)
+  end
+
+  test "a list type the two programs bound differently is refused" do
+    # A bounded list's id holds its length in its low byte, and an
+    # unbounded one's holds bits of its hash there: the same list is
+    # another id to the reader, and the length the reader reads off the
+    # stage's id is no length.
+    {_stage, from} = lowered(Names)
+    {_reader, to} = lowered(BoundedNames)
+    assert Values.handed(from, to) == {:error, {:declared, "names"}}
+    assert Values.handed(to, to) == {:ok, %{}}
+
+    stage = Values.type(program(Names), "names")
+    reader = Values.type(program(BoundedNames), "names")
+    assert Values.id(["a", "b"], stage) != Values.id(["a", "b"], reader)
+
+    # Under two bounds a list has one id, and one within the greater
+    # bound may be past the lesser, which no solve of the reader counts.
+    {_longer, longer} = lowered(LongerNames)
+    assert Values.handed(longer, to) == {:error, {:declared, "names"}}
+  end
+
   test "a solve that found a collision has nothing to hand on" do
     {stage, from} = lowered(Stage, bits: 1)
 

@@ -603,7 +603,10 @@ defmodule Herbrand.Values do
       `{salt, bits}`: an id of one is no id of the other;
     * `{:error, {:declared, type}}` — the constructor's columns differ
       between the two, or its place among the type's constructors does
-      (an id carries it), so a row of one is no row of the other.
+      (an id carries it), or the two bound the length of the list type
+      differently (a bounded list's id carries its length, and a list
+      within one bound may be past the other), so a row of one is no
+      row of the other.
   """
   @spec handed(Boundary.t(), Boundary.t()) ::
           {:ok, %{String.t() => String.t()}}
@@ -647,9 +650,16 @@ defmodule Herbrand.Values do
 
   # What makes a constructor's row of one program a row of another: how
   # its id says its constructor (the place among the type's, which the
-  # order they are declared in gives), and what each column holds.
-  defp declared(schema, constructor),
-    do: {Schema.tag(schema, constructor), column_types(schema, constructor)}
+  # order they are declared in gives), the bound of a list type, and
+  # what each column holds. A list type that bounds its length keeps the
+  # length in the id's low byte, where one that bounds none keeps the
+  # hash's bits; and a list within one program's bound may be past the
+  # other's, which the reader's solve does not look for in a row it is
+  # handed.
+  defp declared(schema, constructor) do
+    {Schema.tag(schema, constructor), Schema.max(schema, constructor.type),
+     column_types(schema, constructor)}
+  end
 
   # What each column of a constructor's relation holds: a scalar's kind,
   # or the name of the union or list type whose ids it holds.
