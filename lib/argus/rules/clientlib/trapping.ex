@@ -272,7 +272,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   rule enters_loop_of.seed(g, mod) do
     call_arg(caller: g, callee: callee, arg_pos: 0, value: mod)
     callee = {:mfa, m, "enter_loop", _}
-    match(":gen_(server|statem)", m)
+    matches?(m, ":gen_(server|statem)")
   end
 
   @doc """

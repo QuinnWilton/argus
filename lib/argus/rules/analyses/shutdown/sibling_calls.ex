@@ -572,7 +572,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
     teardown_touches_sibling(phase: "terminate", via: via, handler: t)
     function_def(func: t, mod: m, name: n, arity: a)
     via = {:mfa, m, vn, _}
-    contains("-" <> n <> "/" <> to_string(a) <> "-fun-", vn)
+    contains?(vn, "-" <> n <> "/" <> to_string(a) <> "-fun-")
   end
 
   @doc """

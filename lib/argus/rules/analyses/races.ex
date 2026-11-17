@@ -466,7 +466,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule table_per_element(n) do
     ets_new(id: n, func: f)
     function_def(func: f, name: name)
-    match("-.*", name)
+    matches?(name, "-.*")
   end
 
   rule table_per_element(n) do
@@ -992,7 +992,7 @@ defmodule Argus.Rules.Analyses.Races do
   # A literal that is no tuple, and a tuple: one a write spells, or one its caller builds.
   rule keys_apart(key, rival) do
     key = {:literal, k}
-    not match("[{].*", k)
+    not matches?(k, "[{].*")
     rival_write(key: rival)
     (rival = {:keyed, {:tuple, _}}) or (rival = {:caller_tuple})
   end
@@ -1000,7 +1000,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule keys_apart(key, {:keyed, {:literal, k2}}) do
     key = {:tuple, _}
     rival_write(key: {:keyed, {:literal, k2}})
-    not match("[{].*", k2)
+    not matches?(k2, "[{].*")
   end
 
   rule keys_apart(key, {:keyed, {:self}}) do

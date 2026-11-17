@@ -94,7 +94,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule many_instances({:entry_process, p}) do
       spawned(process: p, starter: s)
       s = {:mfa, _, n, _}
-      match("-.*-fun-[0-9]+-", n)
+      matches?(n, "-.*-fun-[0-9]+-")
     end
 
     rule many_instances({:entry_process, p}) do
@@ -473,7 +473,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       request(id, f, kind)
       process_message_var(id: id, func: f, api_kind: kind, source: {:param, q})
       call_arg(caller: c, callee: f, arg_pos: n, value: tag)
-      match(":.*", tag)
+      matches?(tag, ":.*")
       q = to_string(n)
     end
 
@@ -564,7 +564,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule spelled_arg(c, f, to_string(n)) do
       call_arg(caller: c, callee: f, arg_pos: n, value: v)
-      match(":.*", v)
+      matches?(v, ":.*")
       not call_arg(caller: c, callee: f, arg_pos: n, value: "dynamic")
     end
 

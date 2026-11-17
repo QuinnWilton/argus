@@ -135,13 +135,13 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   rule asked_mode(t, x, "n") do
     active_pair(term: t, index: x, kind: k, value: digits)
     (k = "int") or (k = "bigint")
-    match("[1-9][0-9]*", digits)
+    matches?(digits, "[1-9][0-9]*")
   end
 
   rule asked_mode(t, x, "false") do
     active_pair(term: t, index: x, kind: k, value: digits)
     (k = "int") or (k = "bigint")
-    not match("[1-9][0-9]*", digits)
+    not matches?(digits, "[1-9][0-9]*")
   end
 
   @doc """

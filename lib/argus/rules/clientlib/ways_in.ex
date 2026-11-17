@@ -16,7 +16,7 @@ defmodule Argus.Rules.Clientlib.WaysIn do
 
   rule api_export(f) do
     function_def(func: f, name: n, arity: a, exported: 1)
-    not match("MACRO-.*", n)
+    not matches?(n, "MACRO-.*")
     not reflection(n, a)
     n != "module_info"
   end
@@ -30,7 +30,7 @@ defmodule Argus.Rules.Clientlib.WaysIn do
 
   rule reflection(n, 0) do
     function_def(name: n, arity: 0, exported: 1)
-    match("__.*__", n)
+    matches?(n, "__.*__")
   end
 
   facts reflection: [

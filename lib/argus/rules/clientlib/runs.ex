@@ -320,7 +320,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     call_arg(caller: f, callee: g, arg_pos: 1, value: t)
     t != "dynamic"
     g = {:mfa, m, "start_async", a}
-    match("Phoenix.(LiveView|LiveComponent)(.Async)?", m)
+    matches?(m, "Phoenix.(LiveView|LiveComponent)(.Async)?")
     (a = 3) or (a = 4)
   end
 
@@ -328,7 +328,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     func_text(f, site)
     call_arg(caller: f, callee: g, arg_pos: 1, value: "dynamic")
     g = {:mfa, m, "start_async", a}
-    match("Phoenix.(LiveView|LiveComponent)(.Async)?", m)
+    matches?(m, "Phoenix.(LiveView|LiveComponent)(.Async)?")
     (a = 3) or (a = 4)
   end
 
@@ -429,7 +429,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   rule publishes_param(f, k) do
     call_arg_forward(caller: f, callee: g, forward_pos: k)
     g = {:mfa, "Phoenix.PubSub", n, a}
-    match("(local_|direct_)?broadcast(_from)?!?", n)
+    matches?(n, "(local_|direct_)?broadcast(_from)?!?")
     a >= 3
     a <= 5
   end
@@ -453,7 +453,7 @@ defmodule Argus.Rules.Clientlib.Runs do
       call_arg_tuple(callee: g, index: 0, value: {:literal, t})
 
     g = {:mfa, "Phoenix.PubSub", n, a}
-    match("(local_|direct_)?broadcast(_from)?!?", n)
+    matches?(n, "(local_|direct_)?broadcast(_from)?!?")
     a >= 3
     a <= 5
   end

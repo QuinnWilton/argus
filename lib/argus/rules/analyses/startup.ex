@@ -824,22 +824,22 @@ defmodule Argus.Rules.Analyses.Startup do
 
   rule connect_api(api) do
     impure_call(api: api, category: "network")
-    match(":gen_tcp.connect/.*", api)
+    matches?(api, ":gen_tcp.connect/.*")
   end
 
   rule connect_api(api) do
     impure_call(api: api, category: "network")
-    match(":ssl.connect/.*", api)
+    matches?(api, ":ssl.connect/.*")
   end
 
   rule connect_api(api) do
     impure_call(api: api, category: "network")
-    match(":gen_udp.open/.*", api)
+    matches?(api, ":gen_udp.open/.*")
   end
 
   rule connect_api(api) do
     impure_call(api: api, category: "network")
-    match(":httpc.request/.*", api)
+    matches?(api, ":httpc.request/.*")
   end
 
   @doc """
@@ -1490,7 +1490,7 @@ defmodule Argus.Rules.Analyses.Startup do
     global_operation(id: lock, func: holder)
     function_def(func: init, mod: m, name: n, arity: a)
     holder = {:mfa, m, hn, _}
-    contains("-" <> n <> "/" <> to_string(a) <> "-fun-", hn)
+    contains?(hn, "-" <> n <> "/" <> to_string(a) <> "-fun-")
   end
 
   # ── Distributed operations in init ───────────────────────────────
@@ -1619,8 +1619,8 @@ defmodule Argus.Rules.Analyses.Startup do
   rule ignored_start(func, callee) do
     ignores_result(func, callee)
     # Delimited `.start_link/` and `.start/` names in the rendered callee, so names
-    # such as restart_link do not match (`contains(needle, haystack)`).
-    contains(".start_link/", callee) or contains(".start/", callee)
+    # such as restart_link do not match (`contains?(haystack, needle)`).
+    contains?(callee, ".start_link/") or contains?(callee, ".start/")
   end
 
   @doc """

@@ -211,8 +211,9 @@ Body literals:
   `(x = y) or ...`;
 - comparisons `!=`, `<`, `<=`, `>`, `>=`, and equality as `=` or `==`: both are
   the one equality, which binds a variable as well as tests it;
-- `match("regex", s)`, which holds when the whole string matches, and
-  `contains(needle, haystack)`, and `not` of either.
+- `matches?(text, "regex")`, which holds when the whole of `text` matches, and
+  `contains?(text, part)`, and `not` of either. Both take the text first, as
+  `String.contains?/2` does.
 
 Values are variables, integers and strings; `+`, `-` and `*`; `a <> b`
 concatenates; `to_string(n)`, and `strlen(s)`, which counts characters;

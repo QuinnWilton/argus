@@ -243,7 +243,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   rule request_shape(id, tag, 0) do
     server_request(id: id)
     arg_term(id: id, pos: 1, kind: "atom", value: tag)
-    match(":.*", tag)
+    matches?(tag, ":.*")
   end
 
   rule request_shape(id, tag, n) do
@@ -256,7 +256,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     server_request(id: id)
     def_use(write_id, id)
     literal_value(write_id, "x1", tag)
-    match(":.*", tag)
+    matches?(tag, ":.*")
   end
 
   rule call_tag(id: id, caller: caller, kind: kind, tag: tag) do
@@ -561,7 +561,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     global_site(id: i, retries: p)
     arg_term(id: i, pos: p, kind: k, value: digits)
     (k = "int") or (k = "bigint")
-    match("[1-9][0-9]*", digits)
+    matches?(digits, "[1-9][0-9]*")
   end
 
   rule read_retries(i, "infinity") do

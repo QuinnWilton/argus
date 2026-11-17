@@ -39,7 +39,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.Verification do
 
   rule verification_payload_used(id, func, use) do
     security_result_use(id: id, func: func, use: use, path: path, kind: "value")
-    match("^tuple:1/.*", path)
+    matches?(path, "^tuple:1/.*")
   end
 
   @doc """
@@ -149,6 +149,6 @@ defmodule Argus.Rules.Analyses.UnsafeInput.Verification do
   rule authenticated_payload_path(path) do
     decoded_bytes_value(param: -1, callee: {:func, api}, path: path)
     authenticated_payload_api(api)
-    (path = "tuple:1") or match("tuple:1/.*", path)
+    (path = "tuple:1") or matches?(path, "tuple:1/.*")
   end
 end

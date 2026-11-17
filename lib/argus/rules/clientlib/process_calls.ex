@@ -129,7 +129,7 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
   rule monitor_type(i, type) do
     monitor_site(id: i, type: p)
     arg_term(id: i, pos: p, kind: "atom", value: kind)
-    match(":.*", kind)
+    matches?(kind, ":.*")
     atom_name(kind, type)
   end
 
@@ -144,7 +144,7 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
 
   rule erlang_atom_arg(i, p) do
     arg_term(id: i, pos: p, kind: "atom", value: v)
-    match(":.*", v)
+    matches?(v, ":.*")
   end
 
   # ── Behaviour starts ───────────────────────────────────────────────

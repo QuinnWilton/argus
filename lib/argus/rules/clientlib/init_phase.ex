@@ -25,7 +25,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
   rule acked_edge(f, g) do
     call_edge(f, g)
     g = {:mfa, m, "enter_loop", _}
-    match(":gen_(server|statem)", m)
+    matches?(m, ":gen_(server|statem)")
   end
 
   relation unacked_call(func: func_id, callee: func_id)

@@ -63,7 +63,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   rule named_for_secret(mod, field, kind) do
     schema_field(mod: mod, field: field)
     secret_kind(fragment, kind)
-    contains(fragment, field)
+    contains?(field, fragment)
     not secret_boolean(mod, field)
     not secret_metadata(field)
   end
@@ -73,7 +73,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   rule named_for_secret(mod, ":token", "token") do
     schema_field(mod: mod, field: ":token")
     not secret_boolean(mod, ":token")
-    match(".*Token", mod)
+    matches?(mod, ".*Token")
   end
 
   @doc """
@@ -92,7 +92,7 @@ defmodule Argus.Rules.Analyses.Exposure do
 
   rule secret_metadata(field) do
     schema_field(field: field)
-    match(".*_(at|on|date|time|count|expires|expiry|expiration|ttl|set|length|version)", field)
+    matches?(field, ".*_(at|on|date|time|count|expires|expiry|expiration|ttl|set|length|version)")
   end
 
   # A suffix that names or describes the secret holds that, not the secret: its id (a
@@ -103,9 +103,9 @@ defmodule Argus.Rules.Analyses.Exposure do
   rule secret_metadata(field) do
     schema_field(field: field)
 
-    match(
-      ".*_(jti|id|ids|uuid|type|kind|scope|scopes|prefix|hint|last4|last_four|fingerprint|name|label|path)",
-      field
+    matches?(
+      field,
+      ".*_(jti|id|ids|uuid|type|kind|scope|scopes|prefix|hint|last4|last_four|fingerprint|name|label|path)"
     )
   end
 

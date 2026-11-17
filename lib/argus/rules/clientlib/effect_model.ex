@@ -42,12 +42,12 @@ defmodule Argus.Rules.Clientlib.EffectModel do
 
   rule structural_call(api) do
     unknown_call(api: api)
-    match("Kernel\\..*", api)
+    matches?(api, "Kernel\\..*")
   end
 
   rule structural_call(api) do
     unknown_call(api: api)
-    match("Access\\..*", api)
+    matches?(api, "Access\\..*")
   end
 
   @doc """

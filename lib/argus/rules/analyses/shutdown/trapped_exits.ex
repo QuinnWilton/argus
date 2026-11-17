@@ -89,8 +89,8 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
 
   rule may_link(f) do
     remote_call(caller: f, func: name)
-    match(".*link.*", name)
-    not match("unlink.*", name)
+    matches?(name, ".*link.*")
+    not matches?(name, "unlink.*")
   end
 
   rule may_link(f) do
@@ -110,7 +110,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
 
   rule may_link(f) do
     impure_call(caller: f, api: api, category: "io")
-    match("(File|:file)\\.open.*", api)
+    matches?(api, "(File|:file)\\.open.*")
   end
 
   rule may_link(f) do

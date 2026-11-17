@@ -1308,7 +1308,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     not program_module(m)
     # Named like a start: `start*`, `spawn*`, or a client library's `open`
     # (`:gun.open`).
-    match("start.*", name) or match("spawn.*", name) or (name = "open")
+    matches?(name, "start.*") or matches?(name, "spawn.*") or (name = "open")
   end
 
   @doc """
@@ -3201,7 +3201,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     info_message(server: {:mod, m}, message: msg)
     server_side(m, g)
     receive_shape(func: g, shape: "tuple")
-    match("[{].*", msg)
+    matches?(msg, "[{].*")
   end
 
   # A clause's shape is `{:tag, …}`, which is how a tuple message is
@@ -3280,7 +3280,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule info_taken(h, msg) do
     info_fallback(message: msg, handler: h)
-    match("[{].*", msg)
+    matches?(msg, "[{].*")
     callback_open(func: h, callback: "handle_info", shape: "tuple")
   end
 
@@ -3454,7 +3454,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule statem_takes(m, msg) do
     info_message(server: {:mod, m}, message: msg)
-    match("[{].*", msg)
+    matches?(msg, "[{].*")
     statem_info_open(mod: m, shape: "tuple")
   end
 
@@ -3620,7 +3620,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule self_arm_tag(site: a, func: f, literal: lit, tag: lit) do
     armed_literal(site: a, func: f, target: "self", message: lit)
     not timer_tag(id: a)
-    not match("[{].*", lit)
+    not matches?(lit, "[{].*")
   end
 
   @doc "A literal message some timer of the module's arms for its own process."

@@ -676,7 +676,7 @@ defmodule Argus.Rules.Analyses.Failure do
 
   rule named_as_predicate(func) do
     function_def(func: func, name: name)
-    match(".*\\?", name)
+    matches?(name, ".*\\?")
   end
 
   @doc "An :erpc call that waits for its answer."
@@ -1274,7 +1274,7 @@ defmodule Argus.Rules.Analyses.Failure do
 
   rule start_result_owned(site) do
     ignored_error_result(id: site, callee: callee)
-    contains(".start_link/", callee) or contains(".start/", callee)
+    contains?(callee, ".start_link/") or contains?(callee, ".start/")
   end
 
   @doc """
@@ -1379,7 +1379,7 @@ defmodule Argus.Rules.Analyses.Failure do
     call_result(callee: c, target: t)
     sends(c)
     t != ""
-    not match("[{].*", t)
+    not matches?(t, "[{].*")
   end
 
   @doc """

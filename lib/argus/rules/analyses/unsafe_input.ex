@@ -616,7 +616,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule comprehension_loop(f, f) do
     call_edge(f, f)
     function_def(func: f, name: n)
-    match("-.*-l[b]?c[$].*", n)
+    matches?(n, "-.*-l[b]?c[$].*")
   end
 
   @doc "A closure handed to a fold, which calls it with its own last answer."
@@ -844,7 +844,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule template_function(f) do
     function_def(func: f, name: name, arity: 1)
-    match(".*[.](html|heex|eex|json|text|xml|js|txt)", name)
+    matches?(name, ".*[.](html|heex|eex|json|text|xml|js|txt)")
   end
 
   @doc "The sink's argument is made of a template's assigns."
@@ -1455,7 +1455,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule internal_export(f) do
     quoted_call_to(f, "expansion")
     function_def(func: f, name: n)
-    match("__.+__", n)
+    matches?(n, "__.+__")
     not quoted_call_to(f, "function")
     not runtime_caller(f)
   end
@@ -1479,7 +1479,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule runtime_caller(f) do
     call_edge(c, f)
     function_def(func: c, name: n)
-    not match("MACRO-.*", n)
+    not matches?(n, "MACRO-.*")
   end
 
   # A protocol implementation is an external entry when the program defines and exposes
@@ -1502,8 +1502,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule implements_protocol(m, p) do
     function_def(mod: m, name: "__impl__", arity: 1)
     function_def(mod: p, name: "__protocol__", arity: 1)
-    match(p <> "[.].*", m)
-    contains(p <> ".", m)
+    matches?(m, p <> "[.].*")
+    contains?(m, p <> ".")
   end
 
   @doc """
@@ -1678,7 +1678,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule command_entry(f) do
     closure_def(closure_func: f)
     function_def(func: f, name: n)
-    not match("-.*-fun-[0-9]+-", n)
+    not matches?(n, "-.*-fun-[0-9]+-")
   end
 
   @doc """
