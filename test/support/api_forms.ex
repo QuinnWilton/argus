@@ -26,7 +26,9 @@ defmodule Argus.Test.ApiForms do
   all of them are compiled and solved once, and a form's verdict is
   whether a call of the table's relation is found in its function
   (`verdicts/1`): the call the compiler emitted for it, joined with the
-  table as the rules join it. A listed form with no such call names a
+  table as the rules join it, or the instruction a compiler writes for
+  a call of the table's where it writes no call (`call_instruction`:
+  `:maps.put/3` is a map update under OTP 28). A listed form with no such call names a
   call the compiler never emits under that name; a sibling or a twin
   with none is a spelling the table does not know.
 
@@ -359,6 +361,12 @@ defmodule Argus.Test.ApiForms do
                   rule api_form_hit(unquote(relation), f) do
                     api_form_call(func: f, mod: m, name: n)
                     unquote(table)(mod: m, name: n, arity: -1)
+                  end
+
+                  rule api_form_hit(unquote(relation), f) do
+                    unquote(table)(mod: m, name: n, arity: a)
+                    call_instruction(mod: m, name: n, arity: a, op: op)
+                    instruction(func: f, op: op)
                   end
                 end
               end

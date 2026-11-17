@@ -11,10 +11,7 @@ defmodule Argus.Rules.Clientlib.KeyedReads do
   positions in an order of its own. `keyed_read_api` is the one list.
   A walk is a reader with a name, and reads the calls of the classes
   (the store a call reads and the way it answers) that
-  `keyed_read_reader` gives it, but for the calls
-  `keyed_read_uncounted` takes out: a row there is a call the walk's
-  list did not hold with nothing to say why, kept so that no walk
-  answers differently than it did, and there to be removed.
+  `keyed_read_reader` gives it.
 
   The host's views are generated from the facts here when argus is
   compiled (`Argus.KeyedReads`), and a fact a package adds does not
@@ -44,6 +41,16 @@ defmodule Argus.Rules.Clientlib.KeyedReads do
   value}` and `:error`; `boolean` `true` and `false`; `tuple_or_false`
   the tuple found and `false`; `rows` the list of rows found, empty
   without it. `default` is -1 for every other answer.
+
+  A row names what the bytecode holds, not what the source spells.
+  `Map.has_key?/2` and `:maps.is_key/2` are compiled to the
+  `is_map_key` BIF and `Map.fetch!/2` and `:maps.get/2` to `map_get`,
+  so those two rows are the BIFs': a `bif` instruction and no call,
+  its operands in the argument order, which a walk reads in a clause
+  of its own. `:maps.get/3` has no row: the compiler writes it out as
+  a map match whose miss moves the default in, which the walks that
+  read a map match read as that (the timer's field, a term's field, a
+  cookie) and the walk of absent keys does not read as an ask.
   """
   relation keyed_read_api(
              mod: symbol,
@@ -68,14 +75,11 @@ defmodule Argus.Rules.Clientlib.KeyedReads do
           {"Enum", "__in__", 2, "list", 1, 0, "boolean", -1},
           {"Enum", "member?", 2, "list", 0, 1, "boolean", -1},
           {":lists", "member", 2, "list", 1, 0, "boolean", -1},
-          {"Map", "has_key?", 2, "map", 0, 1, "boolean", -1},
-          {":maps", "is_key", 2, "map", 1, 0, "boolean", -1},
+          {":erlang", "is_map_key", 2, "map", 1, 0, "boolean", -1},
           {"Map", "get", 3, "map", 0, 1, "default", 2},
-          {":maps", "get", 3, "map", 1, 0, "default", 2},
           {"Map", "fetch", 2, "map", 0, 1, "ok_or_error", -1},
           {":maps", "find", 2, "map", 1, 0, "ok_or_error", -1},
-          {"Map", "fetch!", 2, "map", 0, 1, "raises", -1},
-          {":maps", "get", 2, "map", 1, 0, "raises", -1},
+          {":erlang", "map_get", 2, "map", 1, 0, "raises", -1},
           {"Map", "get", 2, "map", 0, 1, "value", -1},
           {":proplists", "get_value", 3, "proplist", 1, 0, "default", 2},
           {":proplists", "get_value", 2, "proplist", 1, 0, "undefined", -1},
@@ -151,20 +155,6 @@ defmodule Argus.Rules.Clientlib.KeyedReads do
         ]
 
   @doc """
-  A call of a class a reader reads that the reader does not read: its
-  list did not hold it.
-
-  `absent` does not ask `Map.has_key?/2`, which the compiler inlines.
-  `security_values` reads `:maps.get/2` alone.
-  """
-  relation keyed_read_uncounted(reader: symbol, mod: symbol, name: symbol, arity: number)
-
-  facts keyed_read_uncounted: [
-          {"absent", "Map", "has_key?", 2},
-          {"security_values", "Map", "fetch!", 2}
-        ]
-
-  @doc """
   A call that sets a field of a map: the arguments holding the map,
   the key and the value.
   """
@@ -178,4 +168,31 @@ defmodule Argus.Rules.Clientlib.KeyedReads do
            )
 
   facts keyed_write_api: [{"Map", "put", 3, 0, 1, 2}, {":maps", "put", 3, 2, 0, 1}]
+
+  @doc """
+  A call that one compiler writes as a call and another as an
+  instruction that calls nothing: the instruction's name, as
+  `instruction` spells its `op`.
+
+  `:maps.put/3` is a call under OTP 29 and, under OTP 28, the map
+  update `put_map_assoc` behind an `is_map` test whose other side
+  raises `{:badmap, _}`. `:maps.get/3` is a map match whose miss moves
+  the default in. A walk that reads a table naming such a call reads
+  the instruction as the same thing: the write of a field
+  (`keyed_write_api`), a result made of its operands
+  (`propagator_api`), an option put into a list (`option_merge_api`).
+  The kinds fixtures that turn on a `Map.put/3` hold the walks to it
+  on both toolchains, and the check of every form of a table's calls
+  takes the instruction for the call where this names it.
+
+  A table whose walk does not read the instruction as the call does
+  not list the call: `keyed_read_api` has no `:maps.get/3`.
+  """
+  relation call_instruction(op: symbol, mod: symbol, name: symbol, arity: number)
+
+  facts call_instruction: [
+          {"put_map_assoc", "Map", "put", 3},
+          {"put_map_assoc", ":maps", "put", 3},
+          {"get_map_elements", ":maps", "get", 3}
+        ]
 end

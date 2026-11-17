@@ -6,21 +6,6 @@
 [
   %{
     reason:
-      "The compiler emits another call for this one, and the table does not name " <>
-        "that call: the row matches no code compiled by this Elixir and OTP. Whether " <>
-        "the emitted call belongs in the table is not judged.",
-    forms: [
-      "keyed_read_api: Map.has_key?/2",
-      "keyed_read_api: :maps.is_key/2",
-      "keyed_read_api: :maps.get/3",
-      "keyed_read_api: Map.fetch!/2",
-      "keyed_read_api: :maps.get/2",
-      "propagator_api: :maps.get/3",
-      "propagator_api: Tuple.insert_at/3"
-    ]
-  },
-  %{
-    reason:
       "By design: this arity of the start takes no name or options argument for the " <>
         "table to read.",
     forms: [

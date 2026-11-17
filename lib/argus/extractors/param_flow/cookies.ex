@@ -79,7 +79,18 @@ defmodule Argus.Extractors.ParamFlow.Cookies do
     end
   end
 
-  defp writes(_instrs, _instr, _idx), do: []
+  # `Map.fetch!(conn.cookies, "name")` is the `map_get` BIF once
+  # compiled: the read of a verified key writes the BIF's register.
+  defp writes(instrs, instr, idx) do
+    with {:ok, _read, map, key, dst} <- Argus.KeyedReads.bif(:cookies, instr),
+         {:ok, keys} <- verified(instrs, idx, map),
+         true <- literal_key(key) in keys,
+         spelled when spelled != nil <- Instr.spell_slot(dst) do
+      [spelled]
+    else
+      _ -> []
+    end
+  end
 
   # The keys verified in the cookies map `reg` holds at `idx`: the field
   # `cookies` of a conn fetch_cookies/2 returned, on every way in.

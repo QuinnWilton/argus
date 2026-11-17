@@ -801,8 +801,12 @@ defmodule Argus.Extractors.ErrorHandling do
       {{:atom, atom}, _} when atom in [nil, :undefined] ->
         [:default]
 
-      _ ->
-        [:no]
+      # `Map.fetch!(state, :timer)` is the `map_get` BIF once compiled.
+      {nil, bif} ->
+        case Argus.KeyedReads.bif(:timer_field, bif) do
+          {:ok, _read, _map, {:atom, key}, _dst} -> [{:key, inspect(key)}]
+          _ -> [:no]
+        end
     end
   end
 

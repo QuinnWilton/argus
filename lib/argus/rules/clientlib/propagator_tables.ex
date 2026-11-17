@@ -33,6 +33,12 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
   missing row costs a finding and not a false one. The positions are
   the OTP and Elixir signatures': `:maps.get(Key, Map)` carries its
   map, position 1.
+
+  A row names the call the bytecode holds. `Tuple.insert_at/3` is
+  `:erlang.insert_element/3` once compiled, the index first, and is
+  listed as that. `:maps.get/3` is written out as a map match whose
+  miss moves the default in (`call_instruction`), and the walk carries
+  both as it carries any match and any move.
   """
   relation propagator_api(mod: symbol, name: symbol, arity: number, from: number)
 
@@ -226,8 +232,8 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
           {"Keyword", "merge", 2, 1},
           {"Tuple", "to_list", -1, 0},
           {"Tuple", "delete_at", -1, 0},
-          {"Tuple", "insert_at", 3, 0},
-          {"Tuple", "insert_at", 3, 2},
+          {":erlang", "insert_element", 3, 1},
+          {":erlang", "insert_element", 3, 2},
           {"Tuple", "append", 2, 0},
           {"Tuple", "append", 2, 1},
           {"String.Chars", "to_string", 1, 0},
