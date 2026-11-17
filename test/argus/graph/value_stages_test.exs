@@ -374,6 +374,23 @@ defmodule Argus.Graph.ValueStagesTest do
     assert Argus.FlowLog.describe_error(reason) =~ "the values of the stage"
   end
 
+  test "a stage whose program cannot be read fails its reader with the stage's reason",
+       %{tmp_dir: dir} do
+    broken = Path.join(dir, "stage_a.dl")
+    File.write!(broken, ".decl unfinished(")
+    reader = write!(dir, Reader)
+    db = Graph.new_db(paths(), store: :temporary)
+    assert Argus.Graph.extend(db, producers: [Extractor], stages: [broken])
+
+    # What the stage would publish is unknown, so the reader's input is
+    # not called a relation nobody writes: the stage is named, with why
+    # it has no program.
+    assert {:error, {{:custom, ^broken}, reason}} =
+             Findings.results(db, :test, {:custom, reader})
+
+    refute match?(%Argus.MissingRelationError{}, reason)
+  end
+
   test "without the extension the producer's relations are nobody's to write", %{tmp_dir: dir} do
     direct = write!(dir, Direct)
     db = Graph.new_db(paths(), store: :temporary)

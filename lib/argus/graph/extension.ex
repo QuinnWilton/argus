@@ -167,6 +167,35 @@ defmodule Argus.Graph.Extension do
     end
   end
 
+  @doc """
+  The first of the extension's stages before `reader` whose program
+  cannot be read, with the reason (`{:error, {{:custom, path},
+  reason}}`, as a stage that failed is named to its readers), or `:none`.
+
+  What such a stage publishes is unknown, so `stage_of/3` finds none of
+  its files: an input of a later program that nothing else writes may be
+  one of them, and whoever would call the input unwritten asks here
+  first.
+  """
+  @spec unreadable_stage(Roux.Database.t(), term()) ::
+          {:error, {{:custom, Path.t()}, term()}} | :none
+  def unreadable_stage(db, reader) do
+    case get(db) do
+      %{stages: [_ | _] = stages} ->
+        stages
+        |> before(reader)
+        |> Enum.find_value(:none, fn path ->
+          case Runtime.query(db, :program_io, {:custom, path}) do
+            {:ok, _io} -> nil
+            {:error, reason} -> {:error, {{:custom, path}, reason}}
+          end
+        end)
+
+      _none ->
+        :none
+    end
+  end
+
   defp publishes?(db, path, file) do
     case Runtime.query(db, :program_io, {:custom, path}) do
       {:ok, %{outputs: outputs}} -> Enum.any?(outputs, fn {_name, written} -> written == file end)

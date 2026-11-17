@@ -292,7 +292,7 @@ defmodule Argus.Graph.Solve do
   defp input(db, program, reader, relation, file) do
     case stage_of(db, reader, file) do
       {:ok, stage} -> stage_input(db, program, stage, file)
-      :error -> relation_input(db, program, relation, file)
+      :error -> relation_input(db, program, reader, relation, file)
     end
   end
 
@@ -327,7 +327,12 @@ defmodule Argus.Graph.Solve do
   # A relation the graph hands to no solve (`Relations.left_out/0`:
   # `line_info`) has no digest a solve could be keyed by, and would be
   # read the same way: without rows. Refused by its name too.
-  defp relation_input(db, program, name, file) do
+  #
+  # A stage of the session's own whose program cannot be read publishes
+  # nothing anyone can see, so an input nobody else writes may be its:
+  # the reader fails with that stage's reason, which says what to mend,
+  # where "unwritten" would send its author looking for a misspelling.
+  defp relation_input(db, program, reader, name, file) do
     case schema_relation(db, name) do
       {:ok, relation} ->
         if relation in Relations.left_out(),
@@ -336,7 +341,9 @@ defmodule Argus.Graph.Solve do
           else: {:ok, {:relation, relation, Runtime.query(db, :relation, {program, relation})}}
 
       :error ->
-        {:error, %Argus.MissingRelationError{relation: name, path: file, reason: :unwritten}}
+        with :none <- Extension.unreadable_stage(db, reader) do
+          {:error, %Argus.MissingRelationError{relation: name, path: file, reason: :unwritten}}
+        end
     end
   end
 

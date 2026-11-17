@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A stage that cannot be read fails its readers with its own reason.**
+  A stage of a session's own (`Argus.Graph.extend/2`, `stages:`) whose
+  program does not compile publishes nothing, and a program that read
+  one of its relations was told the relation is nobody's to write
+  (`Argus.MissingRelationError`, `:unwritten`). It now fails with
+  `{{:custom, path}, reason}`, the stage and why it has no program.
+
 - **A program's own type may be named `object`, `module`, `runs` or
   `func_id`.** A solve's values of a type of one of those names were
   read back as the text argus holds its own such type as, whatever the
