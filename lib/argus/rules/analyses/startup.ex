@@ -528,27 +528,36 @@ defmodule Argus.Rules.Analyses.Startup do
 
   @doc """
   An infinite socket read timeout, omitted by arity, given literally, or forwarded
-  through a wrapper parameter (infinity_into_receive).
+  through a wrapper parameter (infinity_into_receive), at a site the function has
+  not acknowledged its start before. A read after `:proc_lib.init_ack` in the
+  acknowledging function is the running process's, as a receive after it is
+  (receives_without_timeout).
   """
-  relation reads_socket_without_timeout(func: func_id), inline: true
+  relation reads_socket_without_timeout(func: func_id)
 
   rule reads_socket_without_timeout(f) do
-    call_arg(caller: f, callee: {:mfa, ":gen_tcp", "recv", 3}, arg_pos: 2, value: ":infinity")
+    unbounded_socket_read(f, id)
+    not start_acked(id, f)
   end
 
-  rule reads_socket_without_timeout(f) do
-    call_arg(caller: f, callee: {:mfa, ":ssl", "recv", 3}, arg_pos: 2, value: ":infinity")
+  @doc """
+  A socket read with no timeout, at its call: `recv/2`; `recv/3` in a function that
+  hands one `:infinity`; or the call that spells `:infinity` into a wrapper's timeout.
+  """
+  relation unbounded_socket_read(func: func_id, site: instr_id)
+
+  rule unbounded_socket_read(f, id) do
+    remote_call(id: id, caller: f, mod: m, func: "recv", arity: 3)
+    (m = ":gen_tcp") or (m = ":ssl")
+    call_arg(caller: f, callee: {:mfa, as(m, symbol), "recv", 3}, arg_pos: 2, value: ":infinity")
   end
 
-  rule reads_socket_without_timeout(f) do
-    remote_call(caller: f, mod: ":gen_tcp", func: "recv", arity: 2)
+  rule unbounded_socket_read(f, id) do
+    remote_call(id: id, caller: f, mod: m, func: "recv", arity: 2)
+    (m = ":gen_tcp") or (m = ":ssl")
   end
 
-  rule reads_socket_without_timeout(f) do
-    remote_call(caller: f, mod: ":ssl", func: "recv", arity: 2)
-  end
-
-  rule reads_socket_without_timeout(f), do: infinity_into_receive(func: f)
+  rule unbounded_socket_read(f, id), do: infinity_into_receive(f, id)
 
   @doc """
   `func` spells :infinity at `site` into the timeout of a wrapper's socket recv,
