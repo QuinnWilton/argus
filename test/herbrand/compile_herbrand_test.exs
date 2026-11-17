@@ -6,7 +6,11 @@ defmodule Herbrand.CompileHerbrandTest do
   program they make.
 
   The Mix project stack and the working directory are the VM's, so this
-  module is not async: it runs when no other test does.
+  module is not async: it runs when no other test does. It runs in the
+  VM of whatever suite holds it, a host's too, so it leaves that VM as
+  it found it: the project consolidates no protocol (consolidating
+  purges every protocol the VM has loaded), only the project's own
+  tasks are run again, and the code path is put back.
   """
 
   use ExUnit.Case, async: false
@@ -61,6 +65,7 @@ defmodule Herbrand.CompileHerbrandTest do
           version: "0.1.0",
           elixir: "~> 1.18",
           compilers: Mix.compilers() ++ [:herbrand],
+          consolidate_protocols: false,
           deps: []
         ]
       end
@@ -78,12 +83,22 @@ defmodule Herbrand.CompileHerbrandTest do
     }
   end
 
-  defp in_project({app, dir}, fun),
-    do: Mix.Project.in_project(app, dir, fn _module -> fun.() end)
+  defp in_project({app, dir}, fun) do
+    paths = :code.get_path()
 
-  # `mix compile`, with what the `:herbrand` compiler said.
+    try do
+      Mix.Project.in_project(app, dir, fn _module -> fun.() end)
+    after
+      Enum.each(:code.get_path() -- paths, &:code.del_path/1)
+    end
+  end
+
+  # `mix compile`, with what the `:herbrand` compiler said. The tasks a
+  # compile runs are let run again for this project alone:
+  # `Mix.Task.clear/0` would forget what the suite's own project ran.
   defp compile! do
-    Mix.Task.clear()
+    compilers = for compiler <- Mix.Project.config()[:compilers], do: "compile.#{compiler}"
+    Enum.each(["compile", "compile.all" | compilers], &Mix.Task.reenable/1)
 
     {{{status, diagnostics}, _stdout}, _stderr} =
       ExUnit.CaptureIO.with_io(:stderr, fn ->
