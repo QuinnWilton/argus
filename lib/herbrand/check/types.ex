@@ -359,10 +359,14 @@ defmodule Herbrand.Check.Types do
   that rule's.
   """
   @spec sealed_constants(
-          %{relation: String.t(), args: [Normal.value()], head: Normal.path()},
+          %{
+            required(:relation) => String.t(),
+            required(:args) => [Normal.value()],
+            required(:head) => Normal.path(),
+            optional(atom()) => term()
+          },
           env()
-        ) ::
-          [fault()]
+        ) :: [fault()]
   def sealed_constants(%{relation: relation, args: args, head: head}, env) do
     sealed = Map.get(env, :sealed, %{})
 

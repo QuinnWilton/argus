@@ -22,8 +22,8 @@ defmodule Herbrand.ReferencePropertyTest do
 
   alias Herbrand.Check
   alias Herbrand.FlowLog.Emit
-  alias Herbrand.Test.Answers
   alias Herbrand.Reference
+  alias Herbrand.Test.Answers
   alias Herbrand.Test.Generate
   alias Herbrand.Test.GenerateFloats
   alias Herbrand.Test.Property
