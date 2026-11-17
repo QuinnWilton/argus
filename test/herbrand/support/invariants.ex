@@ -461,7 +461,7 @@ defmodule Herbrand.Test.Invariants do
         end
 
     for held <- Enum.uniq(held) do
-      whole = Pass.lower(Herbrand.Test.Answers.check!(program), held)
+      whole = Pass.lower(Herbrand.TestCheck.check!(program), held)
       lowered = whole.program
 
       hold!(
@@ -472,7 +472,7 @@ defmodule Herbrand.Test.Invariants do
       )
 
       hold!(
-        Pass.lower(Herbrand.Test.Answers.check!(lowered), held).program == lowered,
+        Pass.lower(Herbrand.TestCheck.check!(lowered), held).program == lowered,
         shown,
         "lowered twice for an engine that holds #{inspect(held)} is not lowered once"
       )

@@ -44,7 +44,7 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
       for {kase, index} <- Enum.with_index(Conformance.cases(@features)),
           not match?({:rejected, _code}, kase.expect),
           into: %{} do
-        case Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Conformance.program(kase))) do
+        case Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Conformance.program(kase))) do
           {:ok, prepared} ->
             # Named as a solve names it (`Argus.FlowLog.solve/3`), so
             # that the solve's program is the one built here.

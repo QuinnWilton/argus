@@ -770,21 +770,21 @@ defmodule Herbrand.Pass.ConstructorsTest do
 
     test "is a program the checker accepts, with no value left in it" do
       for module <- [Chain, Pairs, Cases.Records, Cases.Levels, Cases.Negated, Cases.Counted] do
-        lowered = Pass.lower(Herbrand.Test.Answers.check!(Link.link!(module)), :flowlog).program
+        lowered = Pass.lower(Herbrand.TestCheck.check!(Link.link!(module)), :flowlog).program
         assert Pass.used(lowered) == []
         assert Check.errors?(Check.diagnostics(lowered)) == false, inspect(module)
-        assert Pass.lower(Herbrand.Test.Answers.check!(lowered), :flowlog).program == lowered
+        assert Pass.lower(Herbrand.TestCheck.check!(lowered), :flowlog).program == lowered
       end
     end
 
     test "is the written one for an engine that holds values, and for a program with none" do
       program = Link.link!(Chain)
-      assert Pass.lower(Herbrand.Test.Answers.check!(program), :reference).program == program
+      assert Pass.lower(Herbrand.TestCheck.check!(program), :reference).program == program
       assert :constructors in Pass.used(program)
       refute :constructors in Pass.features(:flowlog)
 
       plain = Herbrand.Conformance.program(hd(Herbrand.Conformance.cases([:recursion])))
-      assert Pass.lower(Herbrand.Test.Answers.check!(plain), :flowlog).program == plain
+      assert Pass.lower(Herbrand.TestCheck.check!(plain), :flowlog).program == plain
     end
 
     @tag :flowlog
@@ -1032,7 +1032,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
                "trail__start(id, at) :-\n  trail__start__given(id, at)."
 
       assert Herbrand.Lowered.stop(
-               Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog),
+               Pass.lower(Herbrand.TestCheck.check!(program), :flowlog),
                "trail__ids"
              ) ==
                {:bound, "trail"}
@@ -1118,13 +1118,13 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert rule(text, ~s|trail__ids(id, "step")|) =~ "trail__step(id, _, _)"
 
       assert Herbrand.Lowered.stop(
-               Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog),
+               Pass.lower(Herbrand.TestCheck.check!(program), :flowlog),
                "trail__ids"
              ) ==
                {:bound, "trail"}
 
       assert Herbrand.Lowered.stop(
-               Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog),
+               Pass.lower(Herbrand.TestCheck.check!(program), :flowlog),
                "went"
              ) == {:limit, "went"}
 
@@ -1157,7 +1157,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert text =~ ".limitsize trail__step(n=4)"
 
       assert Herbrand.Lowered.stop(
-               Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog),
+               Pass.lower(Herbrand.TestCheck.check!(program), :flowlog),
                "trail__step"
              ) ==
                {:bound, "trail"}
@@ -1440,7 +1440,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
                commit.(kept, chain.(4), "over")
 
       assert Herbrand.Lowered.stop(
-               Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog),
+               Pass.lower(Herbrand.TestCheck.check!(program), :flowlog),
                relation
              ) == {:bound, "trail"}
 

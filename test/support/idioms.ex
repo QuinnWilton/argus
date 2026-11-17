@@ -42,7 +42,7 @@ defmodule Argus.Test.Idioms do
       unread -> raise ArgumentError, "the program reads no #{Enum.join(unread, ", ")}"
     end
 
-    {:ok, rows} = Reference.solve(Herbrand.Test.Answers.check!(program), inputs)
+    {:ok, rows} = Reference.solve(Herbrand.TestCheck.check!(program), inputs)
     Map.new(rows, fn {name, rows} -> {name, for(row <- rows, do: Enum.map(row, &id/1))} end)
   end
 

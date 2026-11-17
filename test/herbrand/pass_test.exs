@@ -88,16 +88,16 @@ defmodule Herbrand.PassTest do
 
   test "only the passes an engine needs run, and a program that needs none is itself" do
     program = program()
-    assert Pass.lower(Herbrand.Test.Answers.check!(program), :reference).program == program
+    assert Pass.lower(Herbrand.TestCheck.check!(program), :reference).program == program
 
-    lowered = Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog).program
+    lowered = Pass.lower(Herbrand.TestCheck.check!(program), :flowlog).program
     assert Pass.used(lowered) == [:components]
 
-    flat = Pass.lower(Herbrand.Test.Answers.check!(program), []).program
+    flat = Pass.lower(Herbrand.TestCheck.check!(program), []).program
     assert Pass.used(flat) == []
     refute Enum.any?(flat.statements, &is_struct(&1, IR.Component))
 
-    assert Pass.lower(Herbrand.Test.Answers.check!(lowered), :flowlog).program == lowered
+    assert Pass.lower(Herbrand.TestCheck.check!(lowered), :flowlog).program == lowered
   end
 
   test "a lowered program that would declare a relation twice is refused by name" do
@@ -148,13 +148,13 @@ defmodule Herbrand.PassTest do
     end
 
     witnessed =
-      Pass.lower(Herbrand.Test.Answers.check!(program()), [:components, :prefer]).program
+      Pass.lower(Herbrand.TestCheck.check!(program()), [:components, :prefer]).program
 
     refute Pass.Witness.used?(witnessed)
 
     assert_raise ArgumentError, ~r/`site` has a preference/, fn -> Emit.emit(witnessed) end
 
-    assert Emit.emit(Pass.lower(Herbrand.Test.Answers.check!(program()), :flowlog).program) =~
+    assert Emit.emit(Pass.lower(Herbrand.TestCheck.check!(program()), :flowlog).program) =~
              "site__tier1"
   end
 
@@ -162,7 +162,7 @@ defmodule Herbrand.PassTest do
     test "checks as written and is lowered with every statement in its module", %{linked: linked} do
       assert Herbrand.Check.diagnostics(linked) == []
 
-      lowered = Pass.lower(Herbrand.Test.Answers.check!(linked), :flowlog)
+      lowered = Pass.lower(Herbrand.TestCheck.check!(linked), :flowlog)
       assert Pass.used(lowered.program) == []
       assert tuple_size(lowered.origins.statements) == length(lowered.program.statements)
 
@@ -197,7 +197,7 @@ defmodule Herbrand.PassTest do
           Emit.files(
             [
               Herbrand.Lowered.linked(
-                Pass.lower(Herbrand.Test.Answers.check!(linked), :flowlog),
+                Pass.lower(Herbrand.TestCheck.check!(linked), :flowlog),
                 linked
               )
             ],

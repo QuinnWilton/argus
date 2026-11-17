@@ -54,7 +54,7 @@ defmodule Herbrand.Test.Surface do
   def lower(linked),
     do:
       linked
-      |> Herbrand.Test.Answers.check!()
+      |> Herbrand.TestCheck.check!()
       |> Pass.lower(:flowlog, given: :checked)
       |> Herbrand.Lowered.linked(linked)
 

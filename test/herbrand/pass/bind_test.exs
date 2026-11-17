@@ -159,7 +159,7 @@ defmodule Herbrand.Pass.BindTest do
   test "an engine that holds components is given each binding as its rule", %{given: given} do
     # No inline relation, so nothing instantiates the components.
     program = %{given.program | statements: Enum.map(given.program.statements, &computed/1)}
-    lowered = Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog).program
+    lowered = Pass.lower(Herbrand.TestCheck.check!(program), :flowlog).program
 
     assert Enum.any?(lowered.statements, &is_struct(&1, IR.Component))
     refute Pass.Bind.used?(lowered)
@@ -176,7 +176,7 @@ defmodule Herbrand.Pass.BindTest do
 
   test "instantiated, a member a binding alone fills is read as the relation it is given",
        %{given: given} do
-    lowered = Pass.lower(Herbrand.Test.Answers.check!(given), :flowlog)
+    lowered = Pass.lower(Herbrand.TestCheck.check!(given), :flowlog)
     names = for %IR.Relation{name: name} <- lowered.program.statements, do: name
 
     # `walk`'s three members are gone, and `twice.inner`'s with them.

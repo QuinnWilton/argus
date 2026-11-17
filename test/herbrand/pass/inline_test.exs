@@ -371,7 +371,7 @@ defmodule Herbrand.Pass.InlineTest do
       for program <- [
             plain,
             program,
-            Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog).program
+            Pass.lower(Herbrand.TestCheck.check!(program), :flowlog).program
           ] do
         assert {:ok, %{"o" => keys}} = Answers.reference(program, rows)
         List.flatten(keys)

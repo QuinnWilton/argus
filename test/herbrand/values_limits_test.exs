@@ -110,7 +110,7 @@ defmodule Herbrand.ValuesLimitsTest do
   # The lowered program's answer with a stop read as the limit it names
   # and its collisions not looked at.
   defp stop_alone(program, inputs, values) do
-    {:ok, prepared} = FlowLog.prepare(Herbrand.Test.Answers.check!(program), values: values)
+    {:ok, prepared} = FlowLog.prepare(Herbrand.TestCheck.check!(program), values: values)
 
     with {:ok, given} <- Answers.given(inputs, prepared.boundary) do
       prepared.lowered.program
@@ -160,7 +160,7 @@ defmodule Herbrand.ValuesLimitsTest do
       for name <- LimitCases.names(), given <- [:checked, :unchecked] do
         program = LimitCases.program(name)
         values = [given: given]
-        {:ok, prepared} = FlowLog.prepare(Herbrand.Test.Answers.check!(program), values: values)
+        {:ok, prepared} = FlowLog.prepare(Herbrand.TestCheck.check!(program), values: values)
 
         # Every limit of the lowered program, as `Herbrand.Lowered.stop/2` reads a stop at it.
         types =
@@ -201,7 +201,7 @@ defmodule Herbrand.ValuesLimitsTest do
 
   describe "answer/2 of a stop" do
     setup do
-      {:ok, prepared} = FlowLog.prepare(Herbrand.Test.Answers.check!(LimitCases.program(:budget)))
+      {:ok, prepared} = FlowLog.prepare(Herbrand.TestCheck.check!(LimitCases.program(:budget)))
       [file] = FlowLog.stop_files(prepared)
       exceeded = %{relation: "pairs", limit: 1, rows: 2}
 
@@ -228,7 +228,7 @@ defmodule Herbrand.ValuesLimitsTest do
         reach(a, c) :- reach(a, b), edge(b, c).
         """)
 
-      {:ok, prepared} = FlowLog.prepare(Herbrand.Test.Answers.check!(program))
+      {:ok, prepared} = FlowLog.prepare(Herbrand.TestCheck.check!(program))
       exceeded = %{relation: "reach", limit: 1, rows: 2}
 
       assert FlowLog.stop_files(prepared) == []
@@ -290,7 +290,7 @@ defmodule Herbrand.ValuesLimitsTest do
 
       assert Answers.reference(program, inputs) == {:limit, %{relation: "reach", limit: 2}}
 
-      {:ok, prepared} = FlowLog.prepare(Herbrand.Test.Answers.check!(program))
+      {:ok, prepared} = FlowLog.prepare(Herbrand.TestCheck.check!(program))
       {:ok, given} = Answers.given(inputs, prepared.boundary)
       [file] = FlowLog.stop_files(prepared)
 
@@ -312,7 +312,7 @@ defmodule Herbrand.ValuesLimitsTest do
     test "derives its collisions outside any recursion" do
       for name <- LimitCases.names(), given <- [:checked, :unchecked] do
         {:ok, prepared} =
-          FlowLog.prepare(Herbrand.Test.Answers.check!(LimitCases.program(name)),
+          FlowLog.prepare(Herbrand.TestCheck.check!(LimitCases.program(name)),
             values: [given: given]
           )
 
@@ -321,7 +321,7 @@ defmodule Herbrand.ValuesLimitsTest do
     end
 
     test "is refused where a collision is derived from the collisions" do
-      {:ok, prepared} = FlowLog.prepare(Herbrand.Test.Answers.check!(LimitCases.program(:budget)))
+      {:ok, prepared} = FlowLog.prepare(Herbrand.TestCheck.check!(LimitCases.program(:budget)))
       collision = Pass.Constructors.collision()
       found = %IR.Atom{relation: collision, args: [%IR.Var{name: "type"}]}
 

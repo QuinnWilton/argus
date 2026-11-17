@@ -107,7 +107,7 @@ defmodule Herbrand.CheckGateTest do
       Map.new(linked, fn {name, program} ->
         {name,
          Herbrand.Lowered.linked(
-           Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog),
+           Pass.lower(Herbrand.TestCheck.check!(program), :flowlog),
            program
          )}
       end)

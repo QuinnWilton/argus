@@ -431,7 +431,7 @@ defmodule Herbrand.ValuesSharedNamesTest do
       assert message =~ "H107"
 
       assert_raise ArgumentError, ~r/`given:`/, fn ->
-        Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(with_rule([])),
+        Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(with_rule([])),
           values: [given: :maybe]
         )
       end

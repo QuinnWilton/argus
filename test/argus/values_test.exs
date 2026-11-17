@@ -30,7 +30,7 @@ defmodule Argus.ValuesTest do
 
   defp boundary(values) do
     {:ok, prepared} =
-      Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(Copies)),
+      Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(Copies)),
         values: values
       )
 
@@ -105,7 +105,7 @@ defmodule Argus.ValuesTest do
     theirs = given(boundary([]))
 
     {:ok, returned} =
-      Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(Returned)))
+      Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(Returned)))
 
     sources = given(returned.boundary)
 

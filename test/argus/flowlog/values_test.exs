@@ -97,7 +97,7 @@ defmodule Argus.FlowLog.ValuesTest do
 
   setup_all do
     {:ok, prepared} =
-      Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(Shapes)))
+      Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(Shapes)))
 
     %{boundary: prepared.boundary, plan: Hosted.plan(prepared.boundary)}
   end
@@ -152,10 +152,10 @@ defmodule Argus.FlowLog.ValuesTest do
 
   test "a plan says which types' given values its program takes as checked" do
     program = Herbrand.Link.link!(Shapes)
-    {:ok, unchecked} = Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(program))
+    {:ok, unchecked} = Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(program))
 
     {:ok, checked} =
-      Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(program), values: [given: :checked])
+      Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(program), values: [given: :checked])
 
     assert Values.checked(Hosted.plan(unchecked.boundary)) == []
     assert Values.checked(Hosted.plan(checked.boundary)) == ["corners", "names", "shape"]
@@ -276,7 +276,7 @@ defmodule Argus.FlowLog.ValuesTest do
 
     setup do
       {:ok, prepared} =
-        Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(Shapes)),
+        Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(Shapes)),
           values: [given: :checked]
         )
 
@@ -330,7 +330,7 @@ defmodule Argus.FlowLog.ValuesTest do
 
   test "a program's own type under a name argus spells as text is read back as its value" do
     {:ok, prepared} =
-      Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(Named)))
+      Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(Named)))
 
     plan = Hosted.plan(prepared.boundary)
     row = [{:thing, "a"}, {:unit, "b", 2}, {:slow, 3}, {:lambda, "c"}]
@@ -366,7 +366,7 @@ defmodule Argus.FlowLog.ValuesTest do
 
     defp boundary(module, values \\ []) do
       {:ok, prepared} =
-        Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Herbrand.Link.link!(module)),
+        Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(module)),
           values: values
         )
 

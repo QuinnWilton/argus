@@ -124,7 +124,7 @@ defmodule Herbrand.Pass.OriginsTest do
   setup_all do
     %{
       linked: Link.trace!(Entry),
-      lowered: Pass.lower(Herbrand.Test.Answers.check!(Link.trace!(Entry)), :flowlog)
+      lowered: Pass.lower(Herbrand.TestCheck.check!(Link.trace!(Entry)), :flowlog)
     }
   end
 
@@ -214,7 +214,7 @@ defmodule Herbrand.Pass.OriginsTest do
 
       linked = Link.trace!(module)
       refute Herbrand.Check.errors?(Herbrand.Check.diagnostics(linked))
-      lowered = Pass.lower(Herbrand.Test.Answers.check!(linked), :flowlog)
+      lowered = Pass.lower(Herbrand.TestCheck.check!(linked), :flowlog)
       write([Herbrand.Lowered.linked(lowered, linked)], dir)
 
       read = Parser.parse_file!(Path.join(dir, path(module))).program

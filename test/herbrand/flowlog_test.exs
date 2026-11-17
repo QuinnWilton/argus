@@ -78,7 +78,7 @@ defmodule Herbrand.FlowLogTest do
 
   defp prepared(program, opts \\ []) do
     assert {:ok, %Prepared{} = prepared} =
-             FlowLog.prepare(Herbrand.Test.Answers.check!(program), opts)
+             FlowLog.prepare(Herbrand.TestCheck.check!(program), opts)
 
     prepared
   end
@@ -102,7 +102,7 @@ defmodule Herbrand.FlowLogTest do
       # An engine that stops at a limit writes what it holds, each output
       # with its standing.
       solved =
-        case Reference.solve(Herbrand.Test.Answers.check!(prepared.lowered.program), given,
+        case Reference.solve(Herbrand.TestCheck.check!(prepared.lowered.program), given,
                stopped: :published
              ) do
           {:ok, rows} ->
@@ -147,8 +147,8 @@ defmodule Herbrand.FlowLogTest do
     test "takes a linked program as it takes its IR" do
       linked = Link.trace!(Pairs)
       assert %Link.Linked{} = linked
-      {:ok, traced} = FlowLog.prepare(Herbrand.Test.Answers.check!(linked))
-      {:ok, bare} = FlowLog.prepare(Herbrand.Test.Answers.check!(linked.program))
+      {:ok, traced} = FlowLog.prepare(Herbrand.TestCheck.check!(linked))
+      {:ok, bare} = FlowLog.prepare(Herbrand.TestCheck.check!(linked.program))
 
       # A linked program keeps where each statement was written, and is
       # the same program otherwise.
@@ -232,7 +232,7 @@ defmodule Herbrand.FlowLogTest do
       prepared = prepared(Link.link!(Bounds.GivenWalk))
       inputs = %{"n" => [], "edge" => [], "from" => [["n9", ~w(a b c d)]]}
 
-      assert Reference.solve(Herbrand.Test.Answers.check!(prepared.program), inputs) ==
+      assert Reference.solve(Herbrand.TestCheck.check!(prepared.program), inputs) ==
                {:bound, "names"}
 
       assert FlowLog.inputs(prepared, inputs) == {:bound, "names"}
@@ -267,7 +267,7 @@ defmodule Herbrand.FlowLogTest do
       }
 
       assert hosted(prepared(program), inputs) ==
-               Reference.solve(Herbrand.Test.Answers.check!(program), inputs)
+               Reference.solve(Herbrand.TestCheck.check!(program), inputs)
     end
 
     test "answers an output the engine writes no file for with no rows" do
@@ -320,7 +320,7 @@ defmodule Herbrand.FlowLogTest do
       assert {:ok, %{"walk.reach" => [[1, 2], [1, 3], [2, 3]]}} =
                answer = hosted(prepared, inputs)
 
-      assert answer == Reference.solve(Herbrand.Test.Answers.check!(program), inputs)
+      assert answer == Reference.solve(Herbrand.TestCheck.check!(program), inputs)
     end
 
     # A component that declares its own input and limits its own
@@ -385,7 +385,7 @@ defmodule Herbrand.FlowLogTest do
       assert {:ok, %{"walk.reach" => [[1, 2], [1, 3], [2, 3]]}} =
                answer = hosted(prepared, inputs)
 
-      assert answer == Reference.solve(Herbrand.Test.Answers.check!(program), inputs)
+      assert answer == Reference.solve(Herbrand.TestCheck.check!(program), inputs)
     end
 
     test "names an instance's limit as the program does, where lowering flattens it" do
@@ -394,7 +394,7 @@ defmodule Herbrand.FlowLogTest do
       inputs = %{"walk.edge" => [[1, 2], [2, 3]]}
 
       assert {:limit, %{relation: named}} =
-               Reference.solve(Herbrand.Test.Answers.check!(program), inputs)
+               Reference.solve(Herbrand.TestCheck.check!(program), inputs)
 
       assert named in ["walk.reach", "walk.near"]
       assert {:limit, %{relation: ^named}} = hosted(prepared, inputs)
@@ -425,7 +425,7 @@ defmodule Herbrand.FlowLogTest do
 
       assert [1, {:circle, 1}] in made
       assert [2, {:square, 2}] in made
-      assert answer == Reference.solve(Herbrand.Test.Answers.check!(program), inputs)
+      assert answer == Reference.solve(Herbrand.TestCheck.check!(program), inputs)
     end
 
     test "answers a collision, and rows once another salt parts the values" do
@@ -443,7 +443,7 @@ defmodule Herbrand.FlowLogTest do
                {:collision, "shape"}
 
       assert hosted(prepared(program, values: [bits: 4, salt: clean]), inputs) ==
-               Reference.solve(Herbrand.Test.Answers.check!(program), inputs)
+               Reference.solve(Herbrand.TestCheck.check!(program), inputs)
     end
 
     test "answers a collision of a list's cell with the empty list" do
@@ -467,10 +467,10 @@ defmodule Herbrand.FlowLogTest do
 
       short = %{"n" => [], "edge" => chain(3)}
       assert {:ok, %{"path" => [_ | _]}} = answer = hosted(prepared, short)
-      assert answer == Reference.solve(Herbrand.Test.Answers.check!(program), short)
+      assert answer == Reference.solve(Herbrand.TestCheck.check!(program), short)
 
       long = %{"n" => [], "edge" => chain(4)}
-      assert Reference.solve(Herbrand.Test.Answers.check!(program), long) == {:bound, "names"}
+      assert Reference.solve(Herbrand.TestCheck.check!(program), long) == {:bound, "names"}
       assert hosted(prepared, long) == {:bound, "names"}
     end
 
@@ -482,12 +482,12 @@ defmodule Herbrand.FlowLogTest do
       # The engine stops at the limit of a relation the lowering made,
       # which is read back as the type.
       assert {:limit, %{relation: "trail__" <> _ = counted, limit: 4}} =
-               Reference.solve(Herbrand.Test.Answers.check!(prepared.lowered.program), inputs)
+               Reference.solve(Herbrand.TestCheck.check!(prepared.lowered.program), inputs)
 
       # The program holds values as ids, so the stop alone does not say
       # the definition passed the bound: the collisions the engine wrote
       # as it stopped do, and here there are none.
-      assert Reference.solve(Herbrand.Test.Answers.check!(program), inputs) == {:bound, "trail"}
+      assert Reference.solve(Herbrand.TestCheck.check!(program), inputs) == {:bound, "trail"}
       assert hosted(prepared, inputs) == {:bound, "trail"}
 
       [collisions] = FlowLog.stop_files(prepared)
@@ -504,7 +504,7 @@ defmodule Herbrand.FlowLogTest do
       inputs = %{"n" => [[1]], "edge" => []}
 
       assert {:limit, %{relation: "sized", limit: 1, rows: rows}} =
-               Reference.solve(Herbrand.Test.Answers.check!(program), inputs)
+               Reference.solve(Herbrand.TestCheck.check!(program), inputs)
 
       assert hosted(prepared(program), inputs) ==
                {:limit, %{relation: "sized", limit: 1, rows: rows}}

@@ -532,7 +532,7 @@ defmodule Herbrand.RulesTest do
 
       assert {:ok, %{"on_axis" => axis, "written" => written}} =
                Herbrand.Reference.solve(
-                 Herbrand.Test.Answers.check!(Herbrand.Link.link!(Records)),
+                 Herbrand.TestCheck.check!(Herbrand.Link.link!(Records)),
                  rows
                )
 

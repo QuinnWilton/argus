@@ -104,7 +104,7 @@ defmodule Herbrand.ReferencePropertyTest do
         assert Enum.filter(Check.diagnostics(program), &Herbrand.Diagnostic.error?/1) == [], name
 
         assert {:ok, %{^name => _rows}} =
-                 Reference.solve(Herbrand.Test.Answers.check!(program), inputs),
+                 Reference.solve(Herbrand.TestCheck.check!(program), inputs),
                name
       end
     end
@@ -114,11 +114,11 @@ defmodule Herbrand.ReferencePropertyTest do
         errors = program |> Check.diagnostics() |> Enum.filter(&Herbrand.Diagnostic.error?/1)
         assert errors == [], shown(made)
 
-        assert {:ok, semi_naive} = Reference.solve(Herbrand.Test.Answers.check!(program), inputs),
+        assert {:ok, semi_naive} = Reference.solve(Herbrand.TestCheck.check!(program), inputs),
                shown(made)
 
         assert {:ok, naive} =
-                 Reference.solve(Herbrand.Test.Answers.check!(program), inputs, mode: :naive)
+                 Reference.solve(Herbrand.TestCheck.check!(program), inputs, mode: :naive)
 
         assert semi_naive === naive, shown(made)
       end
@@ -128,7 +128,7 @@ defmodule Herbrand.ReferencePropertyTest do
       check all(
               %{program: program, inputs: inputs, types: types} = made <- GenerateFloats.program()
             ) do
-        assert {:ok, answer} = Reference.solve(Herbrand.Test.Answers.check!(program), inputs)
+        assert {:ok, answer} = Reference.solve(Herbrand.TestCheck.check!(program), inputs)
 
         for {name, rows} <- answer, row <- rows, {value, type} <- Enum.zip(row, types[name]) do
           assert GenerateFloats.held?(value, type), "#{name}: #{inspect(row)} of #{shown(made)}"
@@ -138,9 +138,9 @@ defmodule Herbrand.ReferencePropertyTest do
 
     property "an answer does not depend on how an input's floats are spelled" do
       check all(%{program: program, inputs: inputs} = made <- GenerateFloats.program()) do
-        assert Reference.solve(Herbrand.Test.Answers.check!(program), inputs) ===
+        assert Reference.solve(Herbrand.TestCheck.check!(program), inputs) ===
                  Reference.solve(
-                   Herbrand.Test.Answers.check!(program),
+                   Herbrand.TestCheck.check!(program),
                    GenerateFloats.normal(inputs)
                  ),
                shown(made)
@@ -149,9 +149,9 @@ defmodule Herbrand.ReferencePropertyTest do
 
     property "an answer does not depend on the case a term spells its constructor in" do
       check all(%{program: program, inputs: inputs} = made <- GenerateFloats.program()) do
-        assert Reference.solve(Herbrand.Test.Answers.check!(program), inputs) ===
+        assert Reference.solve(Herbrand.TestCheck.check!(program), inputs) ===
                  Reference.solve(
-                   Herbrand.Test.Answers.check!(GenerateFloats.respelled(program)),
+                   Herbrand.TestCheck.check!(GenerateFloats.respelled(program)),
                    inputs
                  ),
                shown(made)

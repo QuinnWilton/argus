@@ -542,7 +542,7 @@ defmodule Herbrand.ValuesGivenTest do
 
     test "refuses another word for `given:`" do
       assert_raise ArgumentError, ~r/`given:` is `:checked` or `:unchecked`/, fn ->
-        Herbrand.Pass.lower(Herbrand.Test.Answers.check!(Link.link!(Carries)), :flowlog,
+        Herbrand.Pass.lower(Herbrand.TestCheck.check!(Link.link!(Carries)), :flowlog,
           given: :maybe
         )
       end
@@ -553,11 +553,11 @@ defmodule Herbrand.ValuesGivenTest do
 
       for opts <- [[bits: 0], [bits: 65], [bits: :all], [salt: -1], [salt: "pepper"]] do
         assert_raise ArgumentError, ~r/`(bits|salt):` is a number/, fn ->
-          Herbrand.Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog, opts)
+          Herbrand.Pass.lower(Herbrand.TestCheck.check!(program), :flowlog, opts)
         end
 
         assert_raise ArgumentError, ~r/`(bits|salt):` is a number/, fn ->
-          Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(program), values: opts)
+          Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(program), values: opts)
         end
       end
     end

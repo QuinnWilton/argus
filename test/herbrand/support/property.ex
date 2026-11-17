@@ -47,7 +47,7 @@ defmodule Herbrand.Test.Property do
 
     Enum.join(marks, "\n") <>
       "\nlowered:\n" <>
-      Emit.emit(Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog).program)
+      Emit.emit(Pass.lower(Herbrand.TestCheck.check!(program), :flowlog).program)
   end
 
   # The program as its lowered text, with what the text does not say.
@@ -56,12 +56,12 @@ defmodule Herbrand.Test.Property do
 
     written =
       Emit.emit(
-        Pass.lower(Herbrand.Test.Answers.check!(program), [:components, :range]).program
+        Pass.lower(Herbrand.TestCheck.check!(program), [:components, :range]).program
         |> unranged()
       )
 
     "inline: #{inspect(inline)}\nwith inline relations written in (`range_` is `range`):\n#{written}\nlowered:\n" <>
-      Emit.emit(Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog).program)
+      Emit.emit(Pass.lower(Herbrand.TestCheck.check!(program), :flowlog).program)
   rescue
     error -> "(not shown: #{Exception.message(error)})"
   end

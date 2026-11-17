@@ -36,22 +36,20 @@ defmodule Herbrand.ReferenceTest do
 
   describe "solve/3" do
     test "answers every output's rows, sorted" do
-      assert Reference.solve(Herbrand.Test.Answers.check!(parse(@reach)), @edges) ==
+      assert Reference.solve(Herbrand.TestCheck.check!(parse(@reach)), @edges) ==
                {:ok, %{"far" => [["c"], ["d"]]}}
     end
 
     test "both modes give one answer" do
       program = parse(@reach)
 
-      assert Reference.solve(Herbrand.Test.Answers.check!(program), @edges, mode: :naive) ==
-               Reference.solve(Herbrand.Test.Answers.check!(program), @edges)
+      assert Reference.solve(Herbrand.TestCheck.check!(program), @edges, mode: :naive) ==
+               Reference.solve(Herbrand.TestCheck.check!(program), @edges)
     end
 
     test "answers every relation an output depends on when asked" do
       assert {:ok, rows} =
-               Reference.solve(Herbrand.Test.Answers.check!(parse(@reach)), @edges,
-                 relations: :all
-               )
+               Reference.solve(Herbrand.TestCheck.check!(parse(@reach)), @edges, relations: :all)
 
       assert Map.keys(rows) == ["edge", "far", "reach"]
       assert length(rows["reach"]) == 6
@@ -62,8 +60,8 @@ defmodule Herbrand.ReferenceTest do
       program = parse(@reach)
       inputs = Map.put(@edges, "unread", [[1], [2]])
 
-      assert Reference.solve(Herbrand.Test.Answers.check!(program), inputs) ==
-               Reference.solve(Herbrand.Test.Answers.check!(program), @edges)
+      assert Reference.solve(Herbrand.TestCheck.check!(program), inputs) ==
+               Reference.solve(Herbrand.TestCheck.check!(program), @edges)
     end
 
     test "arithmetic over float constants alone is computed in floats" do
@@ -81,7 +79,7 @@ defmodule Herbrand.ReferenceTest do
           o(#{value}) :- a(_), 1.5 + 2.5 < 5.0.
           """)
 
-        assert Reference.solve(Herbrand.Test.Answers.check!(program), %{"a" => [["k"]]}) ==
+        assert Reference.solve(Herbrand.TestCheck.check!(program), %{"a" => [["k"]]}) ==
                  {:ok, %{"o" => [[expected]]}},
                value
       end
@@ -136,7 +134,7 @@ defmodule Herbrand.ReferenceTest do
       end
 
       for spelled <- ["circle", "Circle"], limit <- [nil, 10] do
-        assert Reference.solve(Herbrand.Test.Answers.check!(shapes.(spelled, limit)), %{
+        assert Reference.solve(Herbrand.TestCheck.check!(shapes.(spelled, limit)), %{
                  "given" => [[{:circle, 3}]]
                }) ==
                  {:ok, %{"made" => [[{:circle, 7}], [{:circle, 9}]], "radius" => [[3]]}},
@@ -164,12 +162,12 @@ defmodule Herbrand.ReferenceTest do
 
       rows = for(k <- 1..50, do: [k, 5]) ++ for(k <- 1..50, do: [k, 1])
 
-      assert Reference.solve(Herbrand.Test.Answers.check!(program), %{"e" => rows}) ==
+      assert Reference.solve(Herbrand.TestCheck.check!(program), %{"e" => rows}) ==
                {:ok, %{"o" => for(k <- 1..50, do: [k, 1]), "one" => [[1]]}}
     end
 
     test "names resolve without regard to case" do
-      assert Reference.solve(Herbrand.Test.Answers.check!(parse(@reach)), %{
+      assert Reference.solve(Herbrand.TestCheck.check!(parse(@reach)), %{
                "EDGE" => [["a", "b"], ["b", "c"]]
              }) ==
                {:ok, %{"far" => [["c"]]}}
@@ -178,7 +176,7 @@ defmodule Herbrand.ReferenceTest do
     test "an output is named as its relation is declared, however the directive spells it" do
       program = parse(String.replace(@reach, ".output far", ".output FAR"))
 
-      assert Reference.solve(Herbrand.Test.Answers.check!(program), @edges) ==
+      assert Reference.solve(Herbrand.TestCheck.check!(program), @edges) ==
                {:ok, %{"far" => [["c"], ["d"]]}}
     end
 
@@ -186,12 +184,12 @@ defmodule Herbrand.ReferenceTest do
       program = parse(String.replace(@reach, ".decl far", ".limitsize reach(n=5)\n.decl far"))
 
       assert {:limit, %{relation: "reach", limit: 5, rows: rows}} =
-               Reference.solve(Herbrand.Test.Answers.check!(program), @edges)
+               Reference.solve(Herbrand.TestCheck.check!(program), @edges)
 
       assert rows > 5
 
       assert {:limit, %{relation: "reach"}} =
-               Reference.solve(Herbrand.Test.Answers.check!(program), @edges, mode: :naive)
+               Reference.solve(Herbrand.TestCheck.check!(program), @edges, mode: :naive)
     end
   end
 
@@ -275,7 +273,7 @@ defmodule Herbrand.ReferenceTest do
     test "is given up after the solve's rounds, in either mode" do
       for mode <- [:naive, :semi_naive] do
         assert {:error, %Error{kind: :no_fixpoint, message: message}} =
-                 Reference.solve(Herbrand.Test.Answers.check!(parse(@growing)), %{},
+                 Reference.solve(Herbrand.TestCheck.check!(parse(@growing)), %{},
                    mode: mode,
                    max_rounds: 20
                  )
@@ -286,7 +284,7 @@ defmodule Herbrand.ReferenceTest do
 
       # The default is a number of rounds too: the solve returns.
       assert {:error, %Error{kind: :no_fixpoint}} =
-               Reference.solve(Herbrand.Test.Answers.check!(parse(@growing)), %{})
+               Reference.solve(Herbrand.TestCheck.check!(parse(@growing)), %{})
     end
 
     test "a recursion that ends within the rounds is not given up" do
@@ -294,27 +292,27 @@ defmodule Herbrand.ReferenceTest do
       program = parse(@reach)
 
       assert {:ok, answer} =
-               Reference.solve(Herbrand.Test.Answers.check!(program), %{"edge" => chain},
+               Reference.solve(Herbrand.TestCheck.check!(program), %{"edge" => chain},
                  relations: :all
                )
 
       assert length(answer["reach"]) == div(30 * 31, 2)
 
       for mode <- [:naive, :semi_naive] do
-        assert Reference.solve(Herbrand.Test.Answers.check!(program), %{"edge" => chain},
+        assert Reference.solve(Herbrand.TestCheck.check!(program), %{"edge" => chain},
                  mode: mode,
                  max_rounds: 40,
                  relations: :all
                ) == {:ok, answer}
 
         assert {:error, %Error{kind: :no_fixpoint}} =
-                 Reference.solve(Herbrand.Test.Answers.check!(program), %{"edge" => chain},
+                 Reference.solve(Herbrand.TestCheck.check!(program), %{"edge" => chain},
                    mode: mode,
                    max_rounds: 5
                  )
 
         assert {:ok, ^answer} =
-                 Reference.solve(Herbrand.Test.Answers.check!(program), %{"edge" => chain},
+                 Reference.solve(Herbrand.TestCheck.check!(program), %{"edge" => chain},
                    mode: mode,
                    max_rounds: :infinity,
                    relations: :all
@@ -335,18 +333,18 @@ defmodule Herbrand.ReferenceTest do
             %{mode: :naive}
           ] do
         assert_raise ArgumentError, fn ->
-          Reference.solve(Herbrand.Test.Answers.check!(parse(@reach)), @edges, opts)
+          Reference.solve(Herbrand.TestCheck.check!(parse(@reach)), @edges, opts)
         end
       end
 
       assert_raise ArgumentError, ~r/`:chek` is no option/, fn ->
-        Reference.solve(Herbrand.Test.Answers.check!(parse(@reach)), @edges, chek: false)
+        Reference.solve(Herbrand.TestCheck.check!(parse(@reach)), @edges, chek: false)
       end
     end
 
     test "inputs that are no map raise" do
       assert_raise ArgumentError, fn ->
-        Reference.solve(Herbrand.Test.Answers.check!(parse(@reach)), [{"edge", []}])
+        Reference.solve(Herbrand.TestCheck.check!(parse(@reach)), [{"edge", []}])
       end
     end
   end
@@ -388,7 +386,7 @@ defmodule Herbrand.ReferenceTest do
     test "rows for a relation that is no input" do
       assert {:error, %Error{kind: :bad_input, message: message}} =
                Reference.solve(
-                 Herbrand.Test.Answers.check!(parse(@reach)),
+                 Herbrand.TestCheck.check!(parse(@reach)),
                  Map.put(@edges, "reach", [["a", "b"]])
                )
 
@@ -396,7 +394,7 @@ defmodule Herbrand.ReferenceTest do
 
       assert {:error, %Error{kind: :bad_input}} =
                Reference.solve(
-                 Herbrand.Test.Answers.check!(parse(@reach)),
+                 Herbrand.TestCheck.check!(parse(@reach)),
                  Map.put(@edges, "nothing", [])
                )
     end
@@ -410,12 +408,12 @@ defmodule Herbrand.ReferenceTest do
             %{"edge" => [["a", "b"]], "EDGE" => [["b", "c"]]}
           ] do
         assert {:error, %Error{kind: :bad_input}} =
-                 Reference.solve(Herbrand.Test.Answers.check!(parse(@reach)), inputs),
+                 Reference.solve(Herbrand.TestCheck.check!(parse(@reach)), inputs),
                inspect(inputs)
       end
 
       assert {:error, %Error{message: message}} =
-               Reference.solve(Herbrand.Test.Answers.check!(parse(@reach)), %{
+               Reference.solve(Herbrand.TestCheck.check!(parse(@reach)), %{
                  "edge" => [],
                  "Edge" => []
                })
@@ -425,7 +423,7 @@ defmodule Herbrand.ReferenceTest do
 
     test "a string that is not text" do
       assert {:error, %Error{kind: :bad_input}} =
-               Reference.solve(Herbrand.Test.Answers.check!(parse(@reach)), %{
+               Reference.solve(Herbrand.TestCheck.check!(parse(@reach)), %{
                  "edge" => [[<<255, 97>>, "b"]]
                })
     end
@@ -433,14 +431,14 @@ defmodule Herbrand.ReferenceTest do
     test "a row that is not of its relation's columns" do
       for row <- [["a"], ["a", 1], ["a", "b", "c"], "ab", [:a, :b]] do
         assert {:error, %Error{kind: :bad_input}} =
-                 Reference.solve(Herbrand.Test.Answers.check!(parse(@reach)), %{"edge" => [row]}),
+                 Reference.solve(Herbrand.TestCheck.check!(parse(@reach)), %{"edge" => [row]}),
                inspect(row)
       end
     end
 
     test "an input an output depends on that is not given" do
       assert {:error, %Error{kind: :missing_input, message: message}} =
-               Reference.solve(Herbrand.Test.Answers.check!(parse(@reach)), %{})
+               Reference.solve(Herbrand.TestCheck.check!(parse(@reach)), %{})
 
       assert message =~ "`edge`"
     end
@@ -505,7 +503,7 @@ defmodule Herbrand.ReferenceTest do
           ]
         }
 
-        Reference.solve(Herbrand.Test.Answers.check!(program), %{"given" => rows})
+        Reference.solve(Herbrand.TestCheck.check!(program), %{"given" => rows})
       end
 
       assert shapes.([[[{:dot}, {:circle, 3}]], [[{:circle, 1}]], [[]]]) ==
@@ -568,7 +566,7 @@ defmodule Herbrand.ReferenceTest do
       }
 
       assert {:ok, rows} =
-               Reference.solve(Herbrand.Test.Answers.check!(program), %{
+               Reference.solve(Herbrand.TestCheck.check!(program), %{
                  "given" => [[{:at, -0.0}], [{:at, 0.0}], [{:at, 0.1}]],
                  "listed" => [[[-0.0]], [[0.0, 0.1]]],
                  "a" => [[0.0], [0.1]]
@@ -826,32 +824,32 @@ defmodule Herbrand.ReferenceTest do
 
     test "is asked for: a limit alone answers no row" do
       assert {:limit, %{relation: "reach", limit: 5, rows: rows} = exceeded} =
-               Reference.solve(Herbrand.Test.Answers.check!(parse(@limited)), @chain)
+               Reference.solve(Herbrand.TestCheck.check!(parse(@limited)), @chain)
 
       assert rows > 5
 
       assert {:stopped, ^exceeded, %{standing: _, rows: _}} =
-               Reference.solve(Herbrand.Test.Answers.check!(parse(@limited)), @chain,
+               Reference.solve(Herbrand.TestCheck.check!(parse(@limited)), @chain,
                  stopped: :published
                )
 
       # A solve within its limits is the same either way.
       short = %{"edge" => [[1, 2]], "node" => [[1]]}
 
-      assert Reference.solve(Herbrand.Test.Answers.check!(parse(@limited)), short,
+      assert Reference.solve(Herbrand.TestCheck.check!(parse(@limited)), short,
                stopped: :published
              ) ==
-               Reference.solve(Herbrand.Test.Answers.check!(parse(@limited)), short)
+               Reference.solve(Herbrand.TestCheck.check!(parse(@limited)), short)
 
       assert_raise ArgumentError, ~r/`:stopped` takes/, fn ->
-        Reference.solve(Herbrand.Test.Answers.check!(parse(@limited)), short, stopped: true)
+        Reference.solve(Herbrand.TestCheck.check!(parse(@limited)), short, stopped: true)
       end
     end
 
     test "gives each relation the standing its rules' reads leave it" do
       for mode <- [:semi_naive, :naive] do
         assert {:stopped, _exceeded, %{standing: standing}} =
-                 Reference.solve(Herbrand.Test.Answers.check!(parse(@limited)), @chain,
+                 Reference.solve(Herbrand.TestCheck.check!(parse(@limited)), @chain,
                    stopped: :published,
                    mode: mode
                  )
@@ -871,11 +869,11 @@ defmodule Herbrand.ReferenceTest do
     end
 
     test "answers rows of the fixpoint for what stands, and none of what is withheld" do
-      {:ok, whole} = Reference.solve(Herbrand.Test.Answers.check!(parse(@stopped)), @chain)
+      {:ok, whole} = Reference.solve(Herbrand.TestCheck.check!(parse(@stopped)), @chain)
 
       for mode <- [:semi_naive, :naive] do
         assert {:stopped, %{rows: held}, %{standing: standing, rows: rows}} =
-                 Reference.solve(Herbrand.Test.Answers.check!(parse(@limited)), @chain,
+                 Reference.solve(Herbrand.TestCheck.check!(parse(@limited)), @chain,
                    stopped: :published,
                    mode: mode
                  )
@@ -929,7 +927,7 @@ defmodule Herbrand.ReferenceTest do
         """)
 
       assert {:stopped, %{relation: "step", rows: 4}, %{standing: standing, rows: rows}} =
-               Reference.solve(Herbrand.Test.Answers.check!(program), Map.take(@chain, ["edge"]),
+               Reference.solve(Herbrand.TestCheck.check!(program), Map.take(@chain, ["edge"]),
                  stopped: :published
                )
 
@@ -948,7 +946,7 @@ defmodule Herbrand.ReferenceTest do
 
     test "answers the relations asked for" do
       assert {:stopped, _exceeded, %{standing: standing, rows: rows}} =
-               Reference.solve(Herbrand.Test.Answers.check!(parse(@limited)), @chain,
+               Reference.solve(Herbrand.TestCheck.check!(parse(@limited)), @chain,
                  stopped: :published,
                  relations: :all
                )
@@ -966,17 +964,17 @@ defmodule Herbrand.ReferenceTest do
       chain = fn count -> for i <- 1..count//1, do: ["n#{i}", "n#{i + 1}"] end
 
       assert {:ok, %{"path" => [_ | _]}} =
-               Reference.solve(Herbrand.Test.Answers.check!(walk), %{
+               Reference.solve(Herbrand.TestCheck.check!(walk), %{
                  "n" => [],
                  "edge" => chain.(3)
                })
 
-      assert Reference.solve(Herbrand.Test.Answers.check!(walk), %{"n" => [], "edge" => chain.(4)}) ==
+      assert Reference.solve(Herbrand.TestCheck.check!(walk), %{"n" => [], "edge" => chain.(4)}) ==
                {:bound, "names"}
 
       trail = Herbrand.Link.link!(Bounds.Trail)
 
-      assert Reference.solve(Herbrand.Test.Answers.check!(trail), %{
+      assert Reference.solve(Herbrand.TestCheck.check!(trail), %{
                "n" => [],
                "edge" => chain.(4)
              }) == {:bound, "trail"}
@@ -987,7 +985,7 @@ defmodule Herbrand.ReferenceTest do
 
       for module <- [Bounds.Walk, Bounds.Trail], mode <- [:semi_naive, :naive] do
         assert {:bound, _type} =
-                 Reference.solve(Herbrand.Test.Answers.check!(Herbrand.Link.link!(module)), round,
+                 Reference.solve(Herbrand.TestCheck.check!(Herbrand.Link.link!(module)), round,
                    mode: mode
                  )
       end
@@ -1012,7 +1010,7 @@ defmodule Herbrand.ReferenceTest do
         ]
       }
 
-      solve = &Reference.solve(Herbrand.Test.Answers.check!(program), %{"given" => &1})
+      solve = &Reference.solve(Herbrand.TestCheck.check!(program), %{"given" => &1})
 
       assert solve.([[["a", "b"]], [["b"]], [[]]]) ==
                {:ok, %{"out" => [[[]], [["a", "b"]], [["b"]]]}}

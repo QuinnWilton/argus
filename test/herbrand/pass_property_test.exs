@@ -104,7 +104,7 @@ defmodule Herbrand.PassPropertyTest do
 
   property "semi-naive evaluation equals naive evaluation, before lowering and after" do
     check all(%{program: program, inputs: inputs} <- Generate.featured(), max_runs: runs(100)) do
-      lowered = Pass.lower(Herbrand.Test.Answers.check!(program), :flowlog).program
+      lowered = Pass.lower(Herbrand.TestCheck.check!(program), :flowlog).program
 
       for solved <- [program, lowered] do
         assert Answers.reference(solved, inputs, check: false) ==

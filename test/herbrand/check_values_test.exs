@@ -792,7 +792,7 @@ defmodule Herbrand.CheckValuesTest do
 
         assert {:ok, %{"stated" => [^row]}} =
                  Herbrand.Reference.solve(
-                   Herbrand.Test.Answers.check!(%IR.Program{statements: statements}),
+                   Herbrand.TestCheck.check!(%IR.Program{statements: statements}),
                    %{"n" => [[1]]}
                  )
       end

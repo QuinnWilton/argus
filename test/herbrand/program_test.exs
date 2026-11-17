@@ -666,7 +666,7 @@ defmodule Herbrand.ProgramTest do
       program = Parser.parse_string!(@typed_walk).program
       assert Herbrand.Check.diagnostics(program) == []
 
-      assert Herbrand.Reference.solve(Herbrand.Test.Answers.check!(program), %{
+      assert Herbrand.Reference.solve(Herbrand.TestCheck.check!(program), %{
                "start" => [["f", "n", 3]]
              }) ==
                {:ok, %{"found" => [["f", "n", 3]]}}
@@ -1020,11 +1020,11 @@ defmodule Herbrand.ProgramTest do
       inputs = Map.new(rows, fn {name, rows} -> {Atom.to_string(name), rows} end)
 
       assert {:ok, %{"kept" => [["b", "c"]], "site" => [["s1", 2]], "first" => [["x"]]}} =
-               answer = Herbrand.Reference.solve(Herbrand.Test.Answers.check!(given), @edges)
+               answer = Herbrand.Reference.solve(Herbrand.TestCheck.check!(given), @edges)
 
       assert answer ==
                Herbrand.Reference.solve(
-                 Herbrand.Test.Answers.check!(options()),
+                 Herbrand.TestCheck.check!(options()),
                  Map.merge(@edges, inputs)
                )
     end
@@ -1035,7 +1035,7 @@ defmodule Herbrand.ProgramTest do
       assert Enum.map(Program.manifest!(given).inputs, & &1.name) == ["edge", "skipped"]
 
       assert Herbrand.Reference.solve(
-               Herbrand.Test.Answers.check!(given),
+               Herbrand.TestCheck.check!(given),
                Map.put(@edges, "skipped", [])
              ) ==
                {:ok, %{"kept" => [["a", "b"]], "site" => [], "first" => []}}
@@ -1044,7 +1044,7 @@ defmodule Herbrand.ProgramTest do
     test "other rows are another program's text" do
       text = fn rows ->
         {:ok, prepared} =
-          Herbrand.FlowLog.prepare(Herbrand.Test.Answers.check!(Program.given(options(), rows)))
+          Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Program.given(options(), rows)))
 
         prepared.text
       end
@@ -1124,7 +1124,7 @@ defmodule Herbrand.ProgramTest do
           listed: [[["a", "b"]], [[]]]
         })
 
-      assert Herbrand.Reference.solve(Herbrand.Test.Answers.check!(given), %{}) ==
+      assert Herbrand.Reference.solve(Herbrand.TestCheck.check!(given), %{}) ==
                {:ok, %{"out" => [[255]]}}
     end
   end

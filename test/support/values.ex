@@ -608,6 +608,6 @@ defmodule Argus.Test.Values do
   def solve(module, inputs) do
     program = Herbrand.Link.link!(module)
     read = for name <- Herbrand.Program.manifest!(program).inputs, do: name.name
-    Herbrand.Reference.solve(Herbrand.Test.Answers.check!(program), Map.take(inputs, read))
+    Herbrand.Reference.solve(Herbrand.TestCheck.check!(program), Map.take(inputs, read))
   end
 end
