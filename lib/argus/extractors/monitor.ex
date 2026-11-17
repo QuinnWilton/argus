@@ -385,15 +385,19 @@ defmodule Argus.Extractors.Monitor do
   #
   # Clauses are laid out one after another, each body's calls between
   # one head and the next, so the scan is linear over the function: a
-  # call clobbers the x registers it tracks, and the fail label of a head
-  # test starts the next clause, where the arguments are live again.
+  # call clobbers the x registers it tracks, and a label a head's test
+  # or select branches to starts the next clause, where the registers
+  # hold what they held at the branch. Every arm of a select is such a
+  # label, not its fail label alone: the compiler lays the arms out one
+  # after another, and the second is reached from the select, not from
+  # the end of the first arm's body.
   defp head_matches_down?(instrs, arity, tags) do
     args = MapSet.new(for i <- 0..(arity - 1)//1, do: {:x, i})
     down = Enum.map(tags, &{:atom, &1})
 
     {found?, _tracked, _heads} =
-      Enum.reduce_while(instrs, {false, args, MapSet.new()}, fn instr, {_, tracked, heads} ->
-        case head_step(instr, tracked, heads, {args, down}) do
+      Enum.reduce_while(instrs, {false, args, %{}}, fn instr, {_, tracked, heads} ->
+        case head_step(instr, tracked, heads, down) do
           :down -> {:halt, {true, tracked, heads}}
           {tracked, heads} -> {:cont, {false, tracked, heads}}
         end
@@ -402,48 +406,52 @@ defmodule Argus.Extractors.Monitor do
     found?
   end
 
-  defp head_step({:test, :is_eq_exact, {:f, l}, [a, b]}, tracked, heads, {_args, down}) do
+  defp head_step({:test, :is_eq_exact, {:f, l}, [a, b]}, tracked, heads, down) do
     cond do
       (tracked?(a, tracked) and b in down) or (tracked?(b, tracked) and a in down) ->
         :down
 
       tracked?(a, tracked) or tracked?(b, tracked) ->
-        {tracked, MapSet.put(heads, l)}
+        {tracked, branch_to(heads, l, tracked)}
 
       true ->
         {tracked, heads}
     end
   end
 
-  defp head_step({:test, :is_tagged_tuple, {:f, l}, [src, _n, tag]}, tracked, heads, {_, down}) do
+  defp head_step({:test, :is_tagged_tuple, {:f, l}, [src, _n, tag]}, tracked, heads, down) do
     cond do
       tracked?(src, tracked) and tag in down -> :down
-      tracked?(src, tracked) -> {tracked, MapSet.put(heads, l)}
+      tracked?(src, tracked) -> {tracked, branch_to(heads, l, tracked)}
       true -> {tracked, heads}
     end
   end
 
-  defp head_step({:test, _op, {:f, l}, args}, tracked, heads, _args) when is_list(args) do
+  defp head_step({:test, _op, {:f, l}, args}, tracked, heads, _down) when is_list(args) do
     if Enum.any?(args, &tracked?(&1, tracked)),
-      do: {tracked, MapSet.put(heads, l)},
+      do: {tracked, branch_to(heads, l, tracked)},
       else: {tracked, heads}
   end
 
-  defp head_step({:test, _op, {:f, l}, src, _fields}, tracked, heads, _args) do
-    if tracked?(src, tracked), do: {tracked, MapSet.put(heads, l)}, else: {tracked, heads}
+  defp head_step({:test, _op, {:f, l}, src, _fields}, tracked, heads, _down) do
+    if tracked?(src, tracked), do: {tracked, branch_to(heads, l, tracked)}, else: {tracked, heads}
   end
 
-  defp head_step({:select_val, src, {:f, l}, {:list, pairs}}, tracked, heads, {_args, down}) do
+  defp head_step({:select_val, src, {:f, l}, {:list, pairs}}, tracked, heads, down) do
     cond do
       tracked?(src, tracked) and Enum.any?(Enum.take_every(pairs, 2), &(&1 in down)) -> :down
-      tracked?(src, tracked) -> {tracked, MapSet.put(heads, l)}
+      tracked?(src, tracked) -> {tracked, arms(heads, l, pairs, tracked)}
       true -> {tracked, heads}
     end
   end
 
-  defp head_step({:label, l}, tracked, heads, {args, _down}) do
-    if MapSet.member?(heads, l), do: {args, heads}, else: {tracked, heads}
+  defp head_step({:select_tuple_arity, src, {:f, l}, {:list, pairs}}, tracked, heads, _down) do
+    if tracked?(src, tracked),
+      do: {tracked, arms(heads, l, pairs, tracked)},
+      else: {tracked, heads}
   end
+
+  defp head_step({:label, l}, tracked, heads, _down), do: {Map.get(heads, l, tracked), heads}
 
   defp head_step({:move, src, dst}, tracked, heads, _args), do: {track(tracked, src, dst), heads}
 
@@ -467,6 +475,17 @@ defmodule Argus.Extractors.Monitor do
     do: {MapSet.new(Instr.carry(instr, tracked)), heads}
 
   defp drop_x(tracked), do: MapSet.reject(tracked, &match?({:x, _}, &1))
+
+  # A label a head branches to, with the registers tracked at the
+  # branch: two branches to one label each bring theirs.
+  defp branch_to(heads, label, tracked),
+    do: Map.update(heads, label, tracked, &MapSet.union(&1, tracked))
+
+  # A select's fail label and each of its arms' labels.
+  defp arms(heads, fail, pairs, tracked) do
+    labels = for {:f, l} <- pairs, do: l
+    Enum.reduce([fail | labels], heads, &branch_to(&2, &1, tracked))
+  end
 
   # A copy or projection of a tracked register is tracked; anything else
   # written into `dst`, a literal included, is not.
