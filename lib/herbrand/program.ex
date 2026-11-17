@@ -180,6 +180,21 @@ defmodule Herbrand.Program do
         description: "a program names its entry module: `use Herbrand.Program, entry: Some.Rules`"
     end
 
+    # An option misspelt would be left at its default, and the program
+    # checked as another program than the one its author wrote.
+    case Keyword.keys(opts) -- [:entry, :name, :interface, :closed, :lints] do
+      [] ->
+        :ok
+
+      unknown ->
+        raise CompileError,
+          file: env.file,
+          line: env.line,
+          description:
+            "a program's options are `entry:`, `name:`, `interface:`, `closed:` and `lints:`, " <>
+              "not " <> Enum.map_join(unknown, ", ", &"`#{&1}:`")
+    end
+
     # A module named in full: an alias is not expanded, so the program
     # module depends on neither its rules nor its lints at compile time.
     named = fn option, ast ->

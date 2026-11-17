@@ -944,6 +944,25 @@ defmodule Herbrand.ProgramTest do
         compile.(", entry: Some.Rules, name: :atom")
       end
     end
+
+    test "refuses an option it does not have, which would be left at its default" do
+      compile = fn opts ->
+        Code.compile_string("""
+        defmodule Herbrand.ProgramTest.Bad#{System.unique_integer([:positive])} do
+          use Herbrand.Program, entry: Some.Rules, #{opts}
+        end
+        """)
+      end
+
+      assert_raise CompileError, ~r/not `closd:`/, fn -> compile.("closd: false") end
+
+      assert_raise CompileError, ~r/not `interfce:`, `lint:`/, fn ->
+        compile.("interfce: false, closed: false, lint: [Some.Lint]")
+      end
+
+      assert [{module, _}] = compile.(~s(name: "p", interface: false, closed: false, lints: []))
+      assert %{closed: false, interface: false} = module.__herbrand_program__()
+    end
   end
 
   describe "given/2" do
