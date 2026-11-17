@@ -375,15 +375,69 @@ defmodule Argus.Schema do
     """
   end
 
+  # The relations of facts that write a library's modules by name, in the
+  # order of the rule modules that declare them.
+  @module_tables [
+    # Argus.Rules.Stage0
+    :anchor_api,
+    # Argus.Rules.Clientlib.Behaviours
+    :behaviour_alias,
+    # Argus.Rules.Clientlib.Calls
+    :peer_call,
+    :peer_cast,
+    :side_api,
+    # Argus.Rules.Clientlib.EffectModel
+    :config_write_api,
+    :ets_raises_without_row,
+    :removal_api,
+    :raises_nothing,
+    # Argus.Rules.Clientlib.RunsElsewhere
+    :fun_sink,
+    :task_start_api,
+    # Argus.Rules.Analyses.Blocking
+    :unnamed_start,
+    :never_returns,
+    :quick_api,
+    :self_bounded_api,
+    :answers_from_os,
+    :computes_only,
+    # Argus.Rules.Analyses.Ets
+    :starts_server_api,
+    # Argus.Rules.Analyses.Failure
+    :erpc_call_api,
+    :sends,
+    :fails_on_missing_table,
+    # Argus.Rules.Analyses.Races
+    :minting_call,
+    # Argus.Rules.Analyses.UnsafeInput
+    :fold_api,
+    # Argus.Rules.Analyses.UnsafeInput.Verification
+    :verification_payload_api,
+    :verification_boolean_api,
+    :authenticated_payload_api
+  ]
+
   @doc """
   The nominal types that are sealed, each with the relations whose rules
-  may read a value as the type (`Herbrand.Rules`, `made_by:`): a
-  `module_name` comes from a fact's column, and from text only through
-  `module_named` (`Argus.Rules.Clientlib.Functions`), which holds the
-  word `"dynamic"` to be no module's name.
+  and facts may state a value of the type (`Herbrand.Rules`, `made_by:`).
+
+  A `module_name` comes from a fact's column. Text is read as one only
+  through `module_named` (`Argus.Rules.Clientlib.Functions`), which holds
+  the word `"dynamic"` to be no module's name. A name is written out only
+  in a table: a relation whose facts list the modules of a library argus
+  models, each named here. No rule of a table casts (a test holds each to
+  that), so text becomes a name in `module_named` alone, and a rule that
+  means one module reads it from a column and tests it (`m = "Task"`).
   """
   @spec sealed() :: [{atom(), [atom()]}]
-  def sealed, do: Reads.record("sealed", module_name: [:module_named])
+  def sealed, do: Reads.record("sealed", module_name: [:module_named | @module_tables])
+
+  @doc """
+  The tables that write modules' names out: the makers of `module_name`
+  beside `module_named`.
+  """
+  @spec module_tables() :: [atom()]
+  def module_tables, do: @module_tables
 
   defp datalog_decl(rel) do
     fields_str =

@@ -15,6 +15,7 @@ defmodule Argus.Rules.ModuleNamesTest do
 
   alias Herbrand.Check
   alias Herbrand.Diagnostic
+  alias Herbrand.IR
   alias Herbrand.Link
 
   # A rule module over argus's own relations, and the codes of its faults.
@@ -155,6 +156,50 @@ defmodule Argus.Rules.ModuleNamesTest do
       assert length(Enum.uniq(checked)) > 10
     end
   end
+
+  describe "a table that writes modules' names out" do
+    # A maker's rules may cast as `module_named`'s does, so a table whose
+    # rule cast a text would be a second way from text to a name. Each
+    # is held to names written out: facts, and rules that cast nothing.
+    test "states facts, and no rule of it casts" do
+      statements =
+        Argus.Rules.modules()
+        |> Enum.flat_map(& &1.__herbrand__(:ir).statements)
+        |> Enum.flat_map(&flatten/1)
+
+      tables = Enum.map(Argus.Schema.module_tables(), &Atom.to_string/1)
+      assert tables != []
+
+      stated = for %IR.Fact{relation: name} <- statements, into: MapSet.new(), do: name
+
+      casting =
+        for %IR.Rule{heads: heads} = rule <- statements,
+            casts?(rule),
+            %IR.Atom{relation: name} <- heads,
+            into: MapSet.new(),
+            do: name
+
+      for table <- tables do
+        assert table in stated, "`#{table}` is a maker of module_name and states no fact"
+        refute table in casting, "`#{table}` is a maker of module_name and a rule of it casts"
+      end
+
+      assert Argus.Schema.sealed()[:module_name] == [:module_named | Argus.Schema.module_tables()]
+    end
+  end
+
+  # Whether a cast stands anywhere in a piece of the IR.
+  defp casts?(%IR.Cast{}), do: true
+  defp casts?(%_struct{} = node), do: node |> Map.from_struct() |> Map.values() |> casts?()
+  defp casts?(nodes) when is_list(nodes), do: Enum.any?(nodes, &casts?/1)
+  defp casts?(nodes) when is_tuple(nodes), do: nodes |> Tuple.to_list() |> casts?()
+  defp casts?(_leaf), do: false
+
+  # A module's statements with those of its components.
+  defp flatten(%IR.Component{body: body} = component),
+    do: [component | Enum.flat_map(body, &flatten/1)]
+
+  defp flatten(statement), do: [statement]
 
   # The atom a text spells as `inspect/1` would, or the text itself where
   # it spells none.
