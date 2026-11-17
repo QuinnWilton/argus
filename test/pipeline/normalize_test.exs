@@ -49,6 +49,20 @@ defmodule Argus.Pipeline.NormalizeTest do
       assert {:gc_bif, :+, {:f, 0}, 1, [{:x, 0}, {:integer, 1}], {:x, 0}} = instr
     end
 
+    # A local call's target and a fun's function are `{module, name,
+    # arity}`: in a module named `tr` they look like a typed register.
+    test "leaves the target of a call in a module named tr" do
+      func =
+        {:function, :a, 1, 2,
+         [
+           {:call, 1, {:tr, :b, 1}},
+           {:make_fun3, {:tr, :b, 1}, 0, 37_226_396, {:x, 0}, {:list, []}}
+         ]}
+
+      assert [{_, {:call, 1, {:tr, :b, 1}}}, {_, {:make_fun3, {:tr, :b, 1}, 0, _, {:x, 0}, _}}] =
+               Normalize.normalize_function(:tr, func)
+    end
+
     test "survives improper lists in literal operands" do
       # `is_list/1` is true for `[a | b]`, but `Enum.map/2` raises on it.
       # Poison ships a literal of this shape, which took the whole

@@ -58,8 +58,12 @@ defmodule Argus.Pipeline.Normalize do
 
   defp normalize_instruction(other), do: other
 
-  # Typed register → plain register.
-  defp normalize_operand({:tr, reg, _type}), do: reg
+  # Typed register → plain register. Only where the second element is a
+  # register: a local call's target and a fun's function are the
+  # three-tuple `{module, name, arity}`, and a module may be named `tr`.
+  defp normalize_operand({:tr, {kind, n} = reg, _type})
+       when kind in [:x, :y, :fr] and is_integer(n),
+       do: reg
 
   # A literal's value is data, kept as the compiler wrote it: a literal
   # `{:tr, a, b}` is a three-tuple, not a typed register to strip.

@@ -17,6 +17,15 @@ defmodule Argus.Pipeline.ExtractModuleTest do
     extraction
   end
 
+  test "a module named as the disassembler tags a typed register is extracted" do
+    assert %{status: :ok, facts: %{base: base}} = extract!(:tr, [:base])
+
+    refute Map.has_key?(base, :extraction_error)
+    # The call of `b/1` in `a/1`, and the fun made of `b/1` in `c/1`.
+    assert IO.iodata_to_binary(base.local_call) =~ ":tr:a/1#"
+    assert IO.iodata_to_binary(base.closure_def) != ""
+  end
+
   test "a module that outlives the timeout is lost, its one row the base's, asked or not" do
     for producers <- [[:base, Argus.Extractors.Specs], [Argus.Extractors.Specs]] do
       assert %{status: :lost, facts: facts} =
