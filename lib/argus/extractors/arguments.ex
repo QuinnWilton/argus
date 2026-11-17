@@ -19,8 +19,8 @@ defmodule Argus.Extractors.Arguments do
   - `arg_term`, `arg_param`, `arg_result`, `arg_cells`: an argument
     that is one term, the caller's parameter, an earlier call's result,
     a list of known length. An argument that is a parameter every
-    caller hands one term (`Argus.Extractor.Handed`) is that term, and
-    not the parameter
+    caller hands one term (`Argus.Extractor.Handed`) is both that term
+    and the parameter
   - `arg_field`, `arg_element`, `arg_row_key`, `arg_tuple`: an argument
     read from a map under a key, taken out of a parameter, matched out
     of a row a read found, and what a tuple argument's first elements
@@ -94,22 +94,23 @@ defmodule Argus.Extractors.Arguments do
     end)
   end
 
-  # An argument that is the function's parameter is the term every
+  # An argument that is the function's parameter is also the term every
   # caller hands that parameter, where they agree on one
-  # (`Argus.Extractor.Handed`): `arg_term` in place of `arg_param`, so a
-  # rule that reads a call's options, name or module reads them in a
-  # helper handed them, as it would were they written there. Not beside
-  # `arg_param`: a rule that follows a forwarded argument to the callers
-  # would then say of each caller what the helper's own row says once.
+  # (`Argus.Extractor.Handed`): `arg_term` beside `arg_param`, so a rule
+  # that reads a call's options, name or module reads them in a helper
+  # handed them, as it would were they written there. Beside it, and
+  # not in its place: the parameter row is what says two arguments are
+  # one value of the caller's (a record handed whole and by its
+  # elements), which the term every caller hands does not. A rule that
+  # reads a term at the call and also follows a forwarded argument to
+  # the callers then says of a caller what it says of the helper.
   defp handed(rows, instrs) do
     rows
     |> Map.get(:arg_param, [])
-    |> Enum.reduce(rows, fn {id, pos, param} = forwarded, rows ->
+    |> Enum.reduce(rows, fn {id, pos, param}, rows ->
       case Handed.param(instrs, param) do
         {:ok, value} ->
-          rows
-          |> Map.update!(:arg_param, &List.delete(&1, forwarded))
-          |> Map.merge(Kernels.Arguments.term_rows(id, pos, value), fn _relation, own, more ->
+          Map.merge(rows, Kernels.Arguments.term_rows(id, pos, value), fn _relation, own, more ->
             Enum.uniq(own ++ more)
           end)
 

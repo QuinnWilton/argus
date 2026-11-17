@@ -23,7 +23,7 @@ which a change appeared; older names and APIs may have changed since then.
   rpc's options spelled by the caller are the call's. Callers that
   differ, a caller out of view and a term nothing resolves leave the
   parameter unknown, as before. An argument that is such a parameter
-  has an `arg_term` row and no `arg_param` row. Findings appear at
+  has an `arg_term` row beside its `arg_param` row. Findings appear at
   calls made through such helpers, and a finding that named the caller
   who spells a table's or a server's name now names the helper that
   uses it when every caller spells the same name.
