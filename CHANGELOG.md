@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A dropped result is reported at every arity of the calls whose
+  result is to be checked.** `checked_result_api` listed
+  `Agent.start/1,2` and `Agent.start_link/1,2` and not the module and
+  function forms (`/3`, `/4`), `GenServer.stop/1,3` and not `/2`,
+  `File.open/1,2` and not `/3`, `File.read/1` and `:file.read_file/1`
+  and not the arities that take options, `:file.write_file/2` and not
+  `/3`, and `:gen_tcp.connect/3,4` and not the socket address form
+  (`/2`). A result dropped at one of those was not reported
+  (`unchecked_result`), by how the call was spelled.
+
 - **A port closed by `Port.close/1` counts as released.** The table of
   releasing calls (`release_api`) listed `Port.close/1`, which Elixir
   compiles to `:erlang.port_close/1`, and not that call, so no compiled

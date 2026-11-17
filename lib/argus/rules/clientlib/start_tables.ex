@@ -173,7 +173,9 @@ defmodule Argus.Rules.Clientlib.StartTables do
   to be checked (`Argus.Extractors.ErrorHandling`): `ignored` where a
   result dropped in place is reported and so is one lost every way it
   goes on, `lost` where only the second is. Only widely used calls are
-  listed: starts, stops, files and sockets.
+  listed: starts, stops, files and sockets, each at every arity it has
+  (an Agent started from a module and function, a file read or written
+  with options, a connect to a socket address).
 
   The starts here are a part of `start_api`'s: `start` and `start_link`
   of `GenServer`, `:gen_server`, `Supervisor` and `Agent`, and no
@@ -184,11 +186,17 @@ defmodule Argus.Rules.Clientlib.StartTables do
   facts checked_result_api: [
           {"Agent", "start", 1, "ignored"},
           {"Agent", "start", 2, "ignored"},
+          {"Agent", "start", 3, "ignored"},
+          {"Agent", "start", 4, "ignored"},
           {"Agent", "start_link", 1, "ignored"},
           {"Agent", "start_link", 2, "ignored"},
+          {"Agent", "start_link", 3, "ignored"},
+          {"Agent", "start_link", 4, "ignored"},
           {"File", "open", 1, "ignored"},
           {"File", "open", 2, "ignored"},
+          {"File", "open", 3, "ignored"},
           {"File", "read", 1, "ignored"},
+          {"File", "read", 2, "ignored"},
           {"File", "write", 2, "ignored"},
           {"File", "write", 3, "ignored"},
           {"GenServer", "start", 2, "ignored"},
@@ -196,16 +204,20 @@ defmodule Argus.Rules.Clientlib.StartTables do
           {"GenServer", "start_link", 2, "ignored"},
           {"GenServer", "start_link", 3, "ignored"},
           {"GenServer", "stop", 1, "ignored"},
+          {"GenServer", "stop", 2, "ignored"},
           {"GenServer", "stop", 3, "ignored"},
           {"Supervisor", "start_link", 2, "ignored"},
           {"Supervisor", "start_link", 3, "ignored"},
           {":file", "open", 2, "ignored"},
           {":file", "read_file", 1, "ignored"},
+          {":file", "read_file", 2, "ignored"},
           {":file", "write_file", 2, "ignored"},
+          {":file", "write_file", 3, "ignored"},
           {":gen_server", "start", 3, "ignored"},
           {":gen_server", "start", 4, "ignored"},
           {":gen_server", "start_link", 3, "ignored"},
           {":gen_server", "start_link", 4, "ignored"},
+          {":gen_tcp", "connect", 2, "ignored"},
           {":gen_tcp", "connect", 3, "ignored"},
           {":gen_tcp", "connect", 4, "ignored"},
           {":gen_tcp", "listen", 2, "ignored"},
