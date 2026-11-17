@@ -38,6 +38,20 @@ defmodule Argus.CorpusTaskTest do
     end
   end
 
+  describe "mix argus.corpus accept" do
+    test "fails, naming them, where a checkout was left with the baseline it had" do
+      taken = {%{name: "a-1111111"}, {:ok, [], []}}
+      degraded = {%{name: "b-2222222"}, {:ok, [], [:races]}}
+      failed = {%{name: "c-3333333"}, {:error, "no beams"}}
+
+      assert CorpusTask.refuse_left([taken]) == :ok
+
+      assert_raise Mix.Error, ~r/2 checkout\(s\) were not taken.*: b-2222222, c-3333333/s, fn ->
+        CorpusTask.refuse_left([taken, degraded, failed])
+      end
+    end
+  end
+
   describe "mix argus.corpus diff" do
     test "fails on a degraded analysis unless --allow-degraded, and always on the rest" do
       degraded = %{

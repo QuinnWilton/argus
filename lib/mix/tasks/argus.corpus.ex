@@ -224,9 +224,10 @@ defmodule Mix.Tasks.Argus.Corpus do
   # it would record its findings as gone.
   defp accept do
     commit = commit_dir(:say)
+    results = analyzed(Corpus.targets())
 
     accepted =
-      for {co, {:ok, records, []}} <- analyzed(Corpus.targets()) do
+      for {co, {:ok, records, []}} <- results do
         Baseline.write!(co, records, commit: commit, inputs: Corpus.inputs(co))
       end
 
@@ -235,6 +236,26 @@ defmodule Mix.Tasks.Argus.Corpus do
     case commit do
       nil -> :ok
       dir -> Mix.shell().info("argus: and as this commit's, in #{dir}")
+    end
+
+    refuse_left(results)
+  end
+
+  @doc false
+  # A checkout `accept` left out keeps the baseline it had, and the next
+  # `diff` compares that old baseline with new findings: say which, and
+  # fail, as `conclude/2` does for a comparison that could not look.
+  @spec refuse_left([{%{name: String.t()}, term()}]) :: :ok
+  def refuse_left(results) do
+    case for({co, result} <- results, not match?({:ok, _records, []}, result), do: co.name) do
+      [] ->
+        :ok
+
+      left ->
+        Mix.raise(
+          "argus: #{length(left)} checkout(s) were not taken, an analysis of theirs having " <>
+            "degraded or failed, and keep the baseline they had: #{Enum.join(left, ", ")}"
+        )
     end
   end
 
