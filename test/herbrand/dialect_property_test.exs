@@ -118,7 +118,7 @@ defmodule Herbrand.DialectPropertyTest do
              )
            ) > 20
 
-    assert reads_inline.(:aggregate) > 15
+    assert reads_inline.(:aggregate) > 8
     assert count.(&match?(%IR.Relation{fields: [%IR.Field{type: :f64} | _], mode: nil}, &1)) > 200
     assert count.(&match?(%IR.Fact{args: [%IR.Float{} | _]}, &1)) > 15
 
@@ -177,7 +177,9 @@ defmodule Herbrand.DialectPropertyTest do
     check all(
             %{program: program, inputs: inputs, standalone?: standalone?} <-
               GenerateDialect.program(),
-            max_runs: runs(100)
+            # Enough that a fault in the rarer readings is met at most seeds: an
+            # inline fact read with a constant, a column left unread.
+            max_runs: runs(300)
           ) do
       direct = Answers.reference(program, inputs, check: false)
       assert match?({:ok, _rows}, direct), show(program)

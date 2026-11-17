@@ -201,8 +201,9 @@ defmodule Herbrand.Test.GenerateDialect do
   # An inline relation over numbers. `standalone?` says its rules bind
   # both of their head's variables themselves, `gives?` that each gives
   # its second column a value where its reader gives the first,
-  # `predicate?` that each only tests what it is given, and `small?`
-  # that the second column is small wherever the first is.
+  # `predicate?` that each only tests what it is given, `partial?` that
+  # some rule computes a second column that may have no value,
+  # `stated?` that some rule is a fact, and `small?` that the second column is small wherever the first is.
   defp inline_relation(index, sources, earlier, st) do
     name = "q#{index}"
     small = Enum.filter(sources, &(&1.type == :int32 and &1.small?))
@@ -217,6 +218,8 @@ defmodule Herbrand.Test.GenerateDialect do
        standalone?: Enum.all?(rules, & &1.standalone?),
        gives?: Enum.all?(rules, & &1.gives?),
        predicate?: Enum.all?(rules, & &1.predicate?),
+       partial?: Enum.any?(rules, & &1.partial?),
+       stated?: Enum.any?(rules, & &1.stated?),
        # A fact or a head expression may give a column that no bound on
        # the reader's own columns bounds: only a relation every rule of
        # which copies small columns is small.
@@ -304,6 +307,10 @@ defmodule Herbrand.Test.GenerateDialect do
        gives?: gives?,
        # The kinds whose rules hold no atom and no value that may have none.
        predicate?: kind in [2, 4, 9, 10],
+       # The kind whose second column some rows of its source do not have.
+       partial?: kind == 11,
+       # The kind that is a fact.
+       stated?: kind == 4,
        small?: true
      }, st}
   end
@@ -367,7 +374,7 @@ defmodule Herbrand.Test.GenerateDialect do
     do: %{rules: [%IR.Rule{heads: [atom(ctx.name, head)], body: body}], small?: small?}
 
   defp int_rule(ctx, st) do
-    {kind, st} = pick(st, if(ctx.inline == [], do: 9, else: 14))
+    {kind, st} = pick(st, if(ctx.inline == [], do: 9, else: 15))
     {x, y} = {v("x"), v("y")}
 
     case kind do
@@ -450,12 +457,23 @@ defmodule Herbrand.Test.GenerateDialect do
         {source, st} = one_of(st, small(ctx))
         {inline, st} = one_of(st, ctx.inline)
         {c, st} = one_of(st, [1, 0, 2])
+        asked = [atom(inline.name, [x, int(c)])]
         unread = if inline.gives?, do: [atom(inline.name, [y, wild()])], else: []
-        body = [atom(source.name, [x, y]), atom(inline.name, [x, int(c)])] ++ unread
-        {rule(ctx, [x, y], body, true), st}
+
+        # Both, the unread column alone, or both columns asked for by
+        # constants: a rule whose head holds them is then all that
+        # decides the row.
+        stated = Enum.find(ctx.inline, inline, & &1.stated?)
+        constants = [atom(stated.name, [int(1), int(c)])]
+        alone = if unread == [], do: asked, else: unread
+        {literals, st} = one_of(st, [asked ++ unread, alone, constants])
+        {rule(ctx, [x, y], [atom(source.name, [x, y]) | literals], true), st}
 
       13 ->
         negated_test(ctx, st)
+
+      14 ->
+        unread(ctx, st)
     end
   end
 
@@ -581,6 +599,25 @@ defmodule Herbrand.Test.GenerateDialect do
             body = [atom(source.name, [x, wild()]), is(:eq, total, count(inline.name, x))]
             {rule(ctx, [x, total], body, true), st}
         end
+    end
+  end
+
+  # An inline relation read for its first column alone, of a value its
+  # source has rows for: the row stands where the unread column has a
+  # value, and nothing else decides it. One whose column may have none
+  # is taken first.
+  defp unread(ctx, st) do
+    {source, st} = one_of(st, small(ctx))
+    {x, y} = {v("x"), v("y")}
+
+    case Enum.sort_by(Enum.filter(ctx.inline, & &1.gives?), &(not &1.partial?)) do
+      [] ->
+        inlined(ctx, st)
+
+      giving ->
+        {inline, st} = one_of(st, giving)
+        body = [atom(source.name, [x, y]), atom(inline.name, [x, wild()])]
+        {rule(ctx, [x, y], body, true), st}
     end
   end
 

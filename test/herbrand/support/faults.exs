@@ -17,9 +17,11 @@
 # It edits `lib/`, so it runs in a scratch export of the package
 # (`export.sh`) and nowhere else: it refuses a tree that holds a host's
 # code, and it is no part of the suite. A property is run at its default
-# number of runs unless `HERBRAND_PROPERTY_RUNS` says otherwise, and at
-# one seed (`HERBRAND_FAULT_SEED`, 1 unless given), so a fault a property
-# catches at some seeds only is reported as it fell at that one.
+# number of runs unless `HERBRAND_PROPERTY_RUNS` says otherwise. A
+# generated program meets a fault or does not, so a fault is run at one
+# seed after another (`HERBRAND_FAULT_SEEDS`, "1 2 3" unless given) until
+# a property fails, and the report says at which: a fault caught only at
+# a later seed is one the generators seldom reach.
 
 defmodule Herbrand.Faults do
   @moduledoc false
@@ -194,37 +196,53 @@ defmodule Herbrand.Faults do
     File.write!(file, String.replace(source, old, new))
 
     try do
-      seed = System.get_env("HERBRAND_FAULT_SEED", "1")
+      seeds = "HERBRAND_FAULT_SEEDS" |> System.get_env("1 2 3") |> String.split()
 
-      only = if all?, do: [], else: ["--only", "property"]
-
-      {output, _status} =
-        System.cmd("mix", ["test", "--seed", seed] ++ only,
-          env: [{"MIX_ENV", "test"}],
-          stderr_to_stdout: true
-        )
-
-      File.mkdir_p!("tmp/faults")
-      File.write!("tmp/faults/#{name}.log", output)
-
-      if output =~ ~r/Compilation error|== Compilation error/ do
-        raise "#{name}: the fault does not compile (tmp/faults/#{name}.log)"
-      end
-
-      for [_all, kind, failed] <- Regex.scan(~r/^\s+\d+\) (property|test) (.+)$/m, output),
-          do: {String.to_atom(kind), failed}
+      Enum.reduce_while(seeds, [], fn seed, _none ->
+        failed = failed(name, seed, all?)
+        if properties(failed) == [], do: {:cont, failed}, else: {:halt, [{:seed, seed} | failed]}
+      end)
     after
       File.write!(file, source)
     end
+  end
+
+  # What fails at one seed with the fault in place.
+  defp failed(name, seed, all?) do
+    only = if all?, do: [], else: ["--only", "property"]
+
+    {output, _status} =
+      System.cmd("mix", ["test", "--seed", seed] ++ only,
+        env: [{"MIX_ENV", "test"}],
+        stderr_to_stdout: true
+      )
+
+    File.mkdir_p!("tmp/faults")
+    File.write!("tmp/faults/#{name}-#{seed}.log", output)
+
+    if output =~ "Compilation error" do
+      raise "#{name}: the fault does not compile (tmp/faults/#{name}-#{seed}.log)"
+    end
+
+    for [_all, kind, failed] <- Regex.scan(~r/^\s+\d+\) (property|test) (.+)$/m, output),
+        do: {String.to_atom(kind), failed}
   end
 
   defp report(results) do
     IO.puts("")
 
     for {fault, caught} <- results do
-      held = if properties(caught) == [], do: "NOT CAUGHT", else: "caught    "
+      held =
+        case Keyword.fetch(caught, :seed) do
+          {:ok, seed} -> "caught at seed #{seed}"
+          :error -> "NOT CAUGHT"
+        end
+
       IO.puts("#{held}  #{fault.name}: #{fault.what}")
-      for {kind, failed} <- caught, do: IO.puts("              #{kind} #{failed}")
+
+      for {kind, failed} <- caught,
+          kind != :seed,
+          do: IO.puts("                  #{kind} #{failed}")
     end
 
     missed = Enum.count(results, fn {_fault, caught} -> properties(caught) == [] end)
