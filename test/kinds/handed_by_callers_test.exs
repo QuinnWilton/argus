@@ -3,7 +3,10 @@ defmodule Argus.Kinds.HandedByCallersTest do
   A call a private helper makes with what it is handed is read with the
   term every caller hands it, and with nothing where the callers
   differ, one is out of view, or the helper changes the term on its way
-  round a loop.
+  round a loop. A decode's options are what is handed here; a server
+  started by a helper handed its module is a shape of the scenarios
+  (`Argus.Test.Scenarios`, `start: :helper`), and the fixture's two
+  servers are held by the relations alone.
   """
 
   use ExUnit.Case, async: true
@@ -16,10 +19,7 @@ defmodule Argus.Kinds.HandedByCallersTest do
   @sink "sink_without_request_path/deserialization"
 
   setup_all do
-    %{
-      decodes: found(nested(Fixture), :unsafe_input),
-      messages: found(nested(Fixture), :mailbox)
-    }
+    %{decodes: found(nested(Fixture), :unsafe_input)}
   end
 
   defp decodes(found, module),
@@ -35,14 +35,5 @@ defmodule Argus.Kinds.HandedByCallersTest do
     test "#{module}: the options are not known", %{decodes: found} do
       assert decodes(found, Module.concat(Fixture, unquote(module))) == [@sink <> "_dynamic"]
     end
-  end
-
-  test "a server started by a helper handed its module is that module's", %{messages: found} do
-    assert_reports(found, Fixture.StartsThroughHelper, {:init, 1}, "unhandled_info/sent/crash")
-  end
-
-  test "a helper that starts whatever it is handed starts no server that can be read",
-       %{messages: found} do
-    refute_reports(found, Fixture.HelperStartsAny, "unhandled_info")
   end
 end
