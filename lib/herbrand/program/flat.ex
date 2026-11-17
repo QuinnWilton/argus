@@ -385,8 +385,9 @@ defmodule Herbrand.Program.Flat do
   # rules read. A rule with nothing left to test is a fact of its
   # relation. `Herbrand.Check.Normal` makes FlowLog's rewrites.
   defp folded(%IR.Rule{} = rule, resolve) do
-    rule
-    |> unnamed()
+    # A linked program names no argument by its field: only a program
+    # read before it is linked does, and only then is the rule rebuilt.
+    if(named?(rule), do: unnamed(rule), else: rule)
     |> Normal.expand()
     |> Enum.reduce({[], []}, fn normal, {rules, facts} ->
       verdict =
@@ -425,6 +426,25 @@ defmodule Herbrand.Program.Flat do
 
   defp unnamed(list) when is_list(list), do: Enum.map(list, &unnamed/1)
   defp unnamed(leaf), do: leaf
+
+  # Whether an atom of a rule, at any depth, names its arguments.
+  defp named?(%IR.Rule{heads: heads, body: body}),
+    do: Enum.any?(heads, &named_literal?/1) or Enum.any?(body, &named_literal?/1)
+
+  defp named_literal?(%IR.Atom{args: {:named, _named}}), do: true
+  defp named_literal?(%IR.Atom{args: args}), do: Enum.any?(args, &named_value?/1)
+  defp named_literal?(%IR.Not{literal: literal}), do: named_literal?(literal)
+
+  defp named_literal?(%IR.Or{alternatives: alternatives}),
+    do: Enum.any?(alternatives, fn all -> Enum.any?(all, &named_literal?/1) end)
+
+  defp named_literal?(%{left: left, right: right}),
+    do: named_value?(left) or named_value?(right)
+
+  defp named_value?(%IR.Aggregate{target: target, body: body}),
+    do: (target != nil and named_value?(target)) or Enum.any?(body, &named_literal?/1)
+
+  defp named_value?(value), do: value |> IR.parts() |> Enum.any?(&named_value?/1)
 
   # Every relation a rewritten body reads, an aggregate's included.
   defp read(body) do
