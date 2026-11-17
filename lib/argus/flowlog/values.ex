@@ -474,6 +474,7 @@ defmodule Argus.FlowLog.Values do
   @spec decode(plan(), rows()) :: {:ok, %{String.t() => [[value()]]}} | {:error, term()}
   def decode(%{outputs: outputs} = plan, rows) when is_map(rows) do
     with :ok <- refused(plan, rows) do
+      plan = Map.put(plan, :spelled, spelled(plan))
       tables = tables(plan, rows)
 
       {:ok,
@@ -495,6 +496,24 @@ defmodule Argus.FlowLog.Values do
   defp read_row(name, row, columns, _plan, _tables) do
     raise ArgumentError,
           "relation #{name} expects #{length(columns)} fields, got row #{inspect(row)}"
+  end
+
+  # The types of the plan that host code holds as text, by name: the
+  # schema's own (`Argus.Values.spelled_type/2`), and none that only
+  # has one's name.
+  defp spelled(%{types: types}) do
+    for {name, %{list: false, constructors: constructors}} <- types,
+        outline = for(%{name: name, fields: fields} <- constructors, do: {name, kinds(fields)}),
+        type = Argus.Values.spelled_type(name, outline),
+        into: %{},
+        do: {name, type}
+  end
+
+  defp kinds(fields) do
+    Enum.map(fields, fn
+      {:leaf, _index, kind} -> kind
+      {:record, _shapes} -> :record
+    end)
   end
 
   # Each type's rows by id (as the text the engine wrote): the
@@ -534,25 +553,11 @@ defmodule Argus.FlowLog.Values do
 
           # A function is its ID to whoever reads rows, and a module
           # and an object its text (`Argus.Values`, "A function", "A
-          # module", "An object").
-          type == "func_id" ->
-            Argus.Values.spelling(:func_id, List.to_tuple([:mfa | fields]))
-
-          type == "module" ->
+          # module", "An object"): the schema's own types, and not a
+          # program's own under one of their names.
+          is_map_key(plan.spelled, type) ->
             Argus.Values.spelling(
-              :module,
-              List.to_tuple([String.to_atom(constructor.name) | fields])
-            )
-
-          type == "runs" ->
-            Argus.Values.spelling(
-              :runs,
-              List.to_tuple([String.to_atom(constructor.name) | fields])
-            )
-
-          type == "object" ->
-            Argus.Values.spelling(
-              :object,
+              Map.fetch!(plan.spelled, type),
               List.to_tuple([String.to_atom(constructor.name) | fields])
             )
 

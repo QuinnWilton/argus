@@ -5,6 +5,14 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A program's own type may be named `object`, `module`, `runs` or
+  `func_id`.** A solve's values of a type of one of those names were
+  read back as the text argus holds its own such type as, whatever the
+  program declared, and a rule module with a type of its own under the
+  name crashed where its rows were read. Only a type declared as the
+  schema declares it is read as text (`Argus.Values.spelled_type/2`);
+  any other is read as its value, like every type.
+
 - **A row of the wrong width is refused when read.**
   `Argus.Values.decode/2` and `Argus.FlowLog.Values.decode/2` read a
   row column by column and stopped at the shorter of the row and its

@@ -236,6 +236,37 @@ defmodule Argus.FlowLog.ValuesTest do
       assert {:error, {:unreadable_given, ^path, _reason}} = Values.check_dir(plan, dir)
     end
   end
+
+  defmodule Named do
+    @moduledoc """
+    A program of a caller's own whose types have the names of the types
+    argus holds as text, and are none of argus's.
+    """
+    use Herbrand.Rules
+
+    type object :: thing(name: symbol) | nothing()
+    type module :: unit(name: symbol, size: number)
+    type runs :: fast() | slow(by: number)
+    type func_id :: lambda(name: symbol)
+
+    relation held(object: object, module: module, runs: runs, func: func_id), mode: :mutable
+    input held
+    relation kept(object: object, module: module, runs: runs, func: func_id)
+    output kept
+
+    rule kept(object: o, module: m, runs: r, func: f),
+      do: held(object: o, module: m, runs: r, func: f)
+  end
+
+  test "a program's own type under a name argus spells as text is read back as its value" do
+    {:ok, prepared} = Herbrand.FlowLog.prepare(Herbrand.Link.link!(Named))
+    plan = Hosted.plan(prepared.boundary)
+    row = [{:thing, "a"}, {:unit, "b", 2}, {:slow, 3}, {:lambda, "c"}]
+    typed = solved([row], prepared.boundary)
+
+    assert {:ok, %{"kept" => [^row]}} = Values.decode(plan, text(typed))
+  end
+
   describe "handed/2" do
     alias Argus.Test.Values.{Direct, Reader, StageA, StageB}
 

@@ -488,6 +488,47 @@ defmodule Argus.Values do
   def spelled?(type), do: type in @spelled
 
   @doc """
+  The type host code holds as text (`spelled/2`) that a program's type
+  is, or `nil`: the type of that name among the schema's, when the
+  program declares it as the schema does. `constructors` are the
+  program's, in order, each by its name and what each of its fields
+  holds: text, a number, or a value of the type named.
+
+  A name alone does not say so. A program of a caller's own may declare
+  a type `object` or `module` that is none of argus's, and its values
+  are read back as any other type's.
+
+      iex> Argus.Values.spelled_type("module", [{"mod", [:text]}, {"via_registry", [:text]}, {"dynamic_module", []}])
+      :module
+
+      iex> Argus.Values.spelled_type("module", [{"unit", [:text, :number]}])
+      nil
+
+      iex> Argus.Values.spelled_type("where", [{"at", [:text]}])
+      nil
+  """
+  @spec spelled_type(String.t(), [{String.t(), [:text | :number | {:value, String.t()} | term()]}]) ::
+          :func_id | :module | :runs | :object | nil
+  def spelled_type(name, constructors) when is_binary(name) and is_list(constructors) do
+    Enum.find_value(Argus.Schema.types(), fn %{name: type, constructors: declared} ->
+      if type in @spelled and Atom.to_string(type) == name and
+           constructors == Enum.map(declared, &outline/1),
+         do: type
+    end)
+  end
+
+  defp outline(%{name: name, fields: fields}) do
+    {Atom.to_string(name),
+     Enum.map(fields, fn {_field, kind} ->
+       case type_of(kind) do
+         nil when kind in [:number, :int64, :label] -> :number
+         nil -> :text
+         type -> {:value, Atom.to_string(type)}
+       end
+     end)}
+  end
+
+  @doc """
   What an extractor declares of its own: `%{types: [], relations: []}`
   for one that declares nothing.
   """
