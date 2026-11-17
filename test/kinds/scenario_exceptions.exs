@@ -29,29 +29,6 @@
         "either operation in place, or a caller of the claim in view, it is reported."
   },
   %{
-    name: "a stop by another name than GenServer.stop",
-    property: :planted,
-    knobs: %{
-      class: :kills_monitored,
-      stop: [
-        {"Agent", "stop", 1},
-        {"Agent", "stop", 2},
-        {"Agent", "stop", 3},
-        {":gen_server", "stop", 1},
-        {":gen_server", "stop", 3},
-        {":gen_statem", "stop", 1},
-        {":gen_statem", "stop", 3},
-        {":proc_lib", "stop", 1},
-        {":proc_lib", "stop", 3},
-        {":supervisor", "terminate_child", 2}
-      ]
-    },
-    reason:
-      "A miss the scenarios found: `kill_call` (shutdown/monitored_children.ex) names " <>
-        "`GenServer.stop` and Elixir's `terminate_child` itself, beside the table " <>
-        "of stops (`process_stop_api`), which lists these too."
-  },
-  %{
     name: "an exit signal sent to a monitored process",
     property: :planted,
     knobs: %{class: :kills_monitored, stop: :exit_kill},

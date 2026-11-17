@@ -5,6 +5,10 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `kills_monitored_child` reads a stop from the table of stops: a
+  monitored process stopped with `Agent.stop`, `:gen_server.stop`,
+  `:gen_statem.stop`, `:proc_lib.stop` or `:supervisor.terminate_child`
+  is reported as one stopped with `GenServer.stop` was.
 - `effect_in_context` follows a transaction's body through a wrapper: a
   function that hands its own parameter to `transaction/1,2` (or to
   such a wrapper) opens the transaction for the closure its caller

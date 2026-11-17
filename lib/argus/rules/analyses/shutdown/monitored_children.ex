@@ -59,11 +59,19 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
     not terminate_callback(func: func, mod: mod)
   end
 
-  @doc "A stop of a process: a supervisor's terminate_child, GenServer.stop."
+  @doc """
+  A stop of a process: a supervisor's terminate_child, and every call `process_stop_api`
+  lists (`GenServer.stop`, and the stops of `Agent`, `:gen_server`, `:gen_statem` and
+  `:proc_lib`, which are the same stop by other names).
+  """
   relation kill_call(site: instr_id, func: func_id), inline: true
 
   rule kill_call(x, g), do: supervisor_call(id: x, func: g, operation: "terminate_child")
-  rule kill_call(x, g), do: remote_call(id: x, caller: g, mod: "GenServer", func: "stop")
+
+  rule kill_call(x, g) do
+    remote_call(id: x, caller: g, mod: mod, func: name, arity: arity)
+    process_stop_api(mod: mod, name: name, arity: arity)
+  end
 
   @doc """
   Pair a kill with a monitor when their targets overlap or either is unresolved.

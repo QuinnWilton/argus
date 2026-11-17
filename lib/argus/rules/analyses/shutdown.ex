@@ -11,6 +11,7 @@ defmodule Argus.Rules.Analyses.Shutdown do
 
   include Argus.Rules.Clientlib.Imports
   include Argus.Rules.Clientlib.Otp
+  include Argus.Rules.Clientlib.ProcessTables
   include Argus.Rules.Clientlib.ProcessStatem
   include Argus.Rules.Clientlib.Signals
   include Argus.Rules.Clientlib.Vocabulary

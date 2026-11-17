@@ -7,7 +7,8 @@ defmodule Argus.Rules.Clientlib.ProcessTables do
 
   The calls the rules join are in `Argus.Rules.Clientlib.ApiTables`
   (`sync_call_api`, `async_cast_api`, `exit_api`, `monitor_api`,
-  `link_api`). The relations here are what the host alone asks, and
+  `link_api`). The relations here are what the host alone asks, but
+  for `process_stop_api`, which the shutdown rules join as well; and
   where a walk's list was those tables' calls and more, only the more
   is stated here. The host's views are generated from the facts when
   argus is compiled (`Argus.ProcessTable`), and a fact a package adds
