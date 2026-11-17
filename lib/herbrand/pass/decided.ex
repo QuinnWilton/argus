@@ -214,26 +214,14 @@ defmodule Herbrand.Pass.Decided do
           ),
         %IR.Atom{relation: relation} <- heads,
         reduce: %{} do
-      acc -> Map.update(acc, key(relation), MapSet.new(read), &MapSet.union(&1, MapSet.new(read)))
+      acc -> Map.update(acc, key(relation), read, &(read ++ &1))
     end
   end
 
   # Whether `relation` is derived from `target`: in `target`'s
   # recursion, for a relation `target` is derived from.
-  defp inside?(relation, target, reads), do: reaches?([relation], target, reads, %{})
-
-  defp reaches?([], _target, _reads, _seen), do: false
-
-  defp reaches?([next | rest], target, reads, seen) do
-    read = reads |> Map.get(next, MapSet.new()) |> MapSet.to_list()
-
-    if target in read do
-      true
-    else
-      new = Enum.reject(read, &is_map_key(seen, &1))
-      reaches?(new ++ rest, target, reads, Map.merge(seen, Map.from_keys(new, true)))
-    end
-  end
+  defp inside?(relation, target, reads),
+    do: Herbrand.Graph.reaches?(Map.get(reads, relation, []), target, reads)
 
   # ---------------------------------------------------------------------------
   # One relation's plan

@@ -569,18 +569,13 @@ defmodule Herbrand.Reference.Plan do
   end
 
   defp needed(outputs, rules) do
-    by_head = Enum.group_by(rules, & &1.relation)
-    reach(Enum.map(outputs, &elem(&1, 1)), by_head, %{})
-  end
+    read =
+      Enum.reduce(rules, %{}, fn rule, acc ->
+        read = for {_how, relation} <- reads(rule.body), do: relation
+        Map.update(acc, rule.relation, read, &(read ++ &1))
+      end)
 
-  defp reach([], _by_head, seen), do: seen
-
-  defp reach([relation | rest], by_head, seen) when is_map_key(seen, relation),
-    do: reach(rest, by_head, seen)
-
-  defp reach([relation | rest], by_head, seen) do
-    read = for rule <- Map.get(by_head, relation, []), {_how, r} <- reads(rule.body), do: r
-    reach(read ++ rest, by_head, Map.put(seen, relation, true))
+    Graph.reachable(Enum.map(outputs, &elem(&1, 1)), read)
   end
 
   # The strongly connected components of the graph of relations, each

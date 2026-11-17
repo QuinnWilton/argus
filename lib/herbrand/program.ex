@@ -1711,34 +1711,23 @@ defmodule Herbrand.Program do
         end)
       end)
 
-    rules = List.to_tuple(linked.rules)
-
     seeds =
       for {output, _params} <- linked.outputs,
           Map.has_key?(deriving, output) or MapSet.member?(linked.facts, output) or
             Map.has_key?(linked.inputs, output),
           do: output
 
-    # Plain maps as sets: dialyzer reads a `MapSet` threaded through this
-    # recursion as a broken opaque term.
-    seeds
-    |> Enum.flat_map(&Map.get(deriving, &1, []))
-    |> reach(rules, deriving, %{}, Map.from_keys(seeds, true))
-    |> Map.keys()
-    |> MapSet.new()
-  end
+    # One graph of both: a relation reads the rules that derive it, and
+    # a rule the relations of its body.
+    edges =
+      for {rule, index} <- Enum.with_index(linked.rules),
+          into:
+            Map.new(deriving, fn {head, indexes} -> {head, Enum.map(indexes, &{:rule, &1})} end),
+          do: {{:rule, index}, rule.body}
 
-  @spec reach([non_neg_integer()], tuple(), map(), map(), map()) :: map()
-  defp reach([], _rules, _deriving, _done, needed), do: needed
-
-  defp reach([index | rest], rules, deriving, done, needed) do
-    if is_map_key(done, index) do
-      reach(rest, rules, deriving, done, needed)
-    else
-      body = elem(rules, index).body
-      needed = Enum.reduce(body, needed, &Map.put(&2, &1, true))
-      next = Enum.flat_map(body, &Map.get(deriving, &1, []))
-      reach(next ++ rest, rules, deriving, Map.put(done, index, true), needed)
-    end
+    for {relation, true} <- Herbrand.Graph.reachable(seeds, edges),
+        is_binary(relation),
+        into: MapSet.new(),
+        do: relation
   end
 end

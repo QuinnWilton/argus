@@ -214,6 +214,7 @@ defmodule Herbrand.Check do
   alias Herbrand.Elaborate
   alias Herbrand.Elaborated
   alias Herbrand.FlowLog.Names
+  alias Herbrand.Graph
   alias Herbrand.IR
   alias Herbrand.Link
   alias Herbrand.Link.Linked
@@ -1961,25 +1962,20 @@ defmodule Herbrand.Check do
           is_map_key(deriving, key) or is_map_key(facts, key) or is_map_key(io.inputs, key),
           do: key
 
-    {rules, relations} =
-      seeds
-      |> Enum.flat_map(&Map.get(deriving, &1, []))
-      |> reach(reads, deriving, %{}, Map.from_keys(seeds, true))
+    # One graph of both: a relation reads the rules that derive it, and
+    # a rule the relations of its body.
+    edges =
+      for {relation, indexes} <- deriving,
+          into: Map.new(reads, fn {index, read} -> {{:rule, index}, read} end),
+          do: {relation, Enum.map(indexes, &{:rule, &1})}
+
+    reached = Graph.reachable(seeds, edges)
+    rules = for {{:rule, index}, true} <- reached, into: %{}, do: {index, true}
+
+    relations =
+      for {relation, true} <- reached, is_binary(relation), into: %{}, do: {relation, true}
 
     %{rules: rules, relations: relations, deriving: deriving}
-  end
-
-  @spec reach([non_neg_integer()], map(), map(), map(), map()) :: {map(), map()}
-  defp reach([], _reads, _deriving, done, needed), do: {done, needed}
-
-  defp reach([index | rest], reads, deriving, done, needed) when is_map_key(done, index),
-    do: reach(rest, reads, deriving, done, needed)
-
-  defp reach([index | rest], reads, deriving, done, needed) do
-    read = Map.fetch!(reads, index)
-    needed = Enum.reduce(read, needed, &Map.put(&2, &1, true))
-    next = Enum.flat_map(read, &Map.get(deriving, &1, []))
-    reach(next ++ rest, reads, deriving, Map.put(done, index, true), needed)
   end
 
   # ---------------------------------------------------------------------------
