@@ -1176,7 +1176,7 @@ defmodule Herbrand.RulesTest do
             "derives.ex"
           )
 
-        for diagnostic <- Herbrand.Check.check(Herbrand.Link.trace!(module)),
+        for diagnostic <- Herbrand.Check.diagnostics(Herbrand.Link.trace!(module)),
             Herbrand.Diagnostic.error?(diagnostic),
             do: diagnostic.code
       end

@@ -230,7 +230,8 @@ defmodule Herbrand.Conformance do
     pin = Map.get(kase.pins, engine)
 
     codes =
-      for %Diagnostic{severity: :error, code: code} <- Check.check(program, interface: false),
+      for %Diagnostic{severity: :error, code: code} <-
+            Check.diagnostics(program, interface: false),
           uniq: true,
           do: code
 

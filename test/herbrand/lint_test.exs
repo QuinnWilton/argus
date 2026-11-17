@@ -374,7 +374,9 @@ defmodule Herbrand.LintTest do
             end)
       }
 
-      errors = &(&1 |> Herbrand.Check.check() |> Enum.filter(fn d -> Diagnostic.error?(d) end))
+      errors =
+        &(&1 |> Herbrand.Check.diagnostics() |> Enum.filter(fn d -> Diagnostic.error?(d) end))
+
       assert errors.(linked.program) == []
       assert errors.(inlined) == []
 

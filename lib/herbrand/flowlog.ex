@@ -6,7 +6,8 @@ defmodule Herbrand.FlowLog.Prepared do
     * `manifest` — what a solve of that text reads and writes: each input
       and output with its file and its columns' types, and the limits
       (`Herbrand.Program.Manifest`);
-    * `program` — the program as written;
+    * `program` — the program as written and elaborated
+      (`Herbrand.Elaborated`);
     * `lowered` — the program the text spells, with what reads a solve
       of it back (`Herbrand.Lowered`, from `Herbrand.Pass.lower/3`);
     * `inputs`, `outputs` — every input and every output the written
@@ -48,7 +49,8 @@ defmodule Herbrand.FlowLog do
   owns a FlowLog engine runs a program in four steps, three of them
   here:
 
-      {:ok, prepared} = Herbrand.FlowLog.prepare(program)
+      {:ok, checked} = Herbrand.Check.check(program)
+      {:ok, prepared} = Herbrand.FlowLog.prepare(checked)
 
       # The host writes prepared.text where its engine reads a program,
       # and each of these files, a row to a line, where it reads facts.
@@ -80,6 +82,7 @@ defmodule Herbrand.FlowLog do
   it is the engine's.
   """
 
+  alias Herbrand.Elaborated
   alias Herbrand.FlowLog.Emit
   alias Herbrand.FlowLog.Prepared
   alias Herbrand.IR
@@ -154,8 +157,9 @@ defmodule Herbrand.FlowLog do
       under one id made the stop or the definition passes it. Wrong
       only where two values shared an id and the rows they made passed
       the limit ("Identity" gives the chances);
-    * `{:error, reason}` — the program could not be lowered for FlowLog
-      (`{:unlowered, message}`), or the host's own error.
+    * `{:error, reason}` — the program does not check (`{:unchecked,
+      errors}`) or could not be lowered for FlowLog (`{:unlowered,
+      message}`), or the host's own error.
 
   It is `Herbrand.Reference.solve/3`'s answer but for the collision and
   the provisional stop, which only an engine that holds values as ids
@@ -182,19 +186,30 @@ defmodule Herbrand.FlowLog do
   @doc """
   Lowers a whole program for FlowLog and writes its text and manifest.
 
-  The program is a whole one: what `Herbrand.Link.link!/1` gives, or
-  `Herbrand.Link.trace!/1`, which keeps where each statement was
-  written. It is expected to be checked (`Herbrand.Check.check/2`). One
-  a pass refuses (`Herbrand.Pass.Error`) is
-  `{:error, {:unlowered, message}}`, whichever step meets it.
+  The program is one the checker accepted (`Herbrand.Check.check/2`).
+  A linked program, or a bare one, is checked first, for the program
+  alone (`interface: false`): one the checker refuses is
+  `{:error, {:unchecked, errors}}`. One a pass refuses all the same
+  (`Herbrand.Pass.Error`) is `{:error, {:unlowered, message}}`,
+  whichever step meets it.
   """
-  @spec prepare(IR.Program.t() | Linked.t(), [option()]) ::
-          {:ok, Prepared.t()} | {:error, {:unlowered, String.t()}}
+  @spec prepare(Elaborated.t() | Linked.t() | IR.Program.t(), [option()]) ::
+          {:ok, Prepared.t()}
+          | {:error, {:unlowered, String.t()} | {:unchecked, [Herbrand.Diagnostic.t()]}}
   def prepare(program, opts \\ [])
-  def prepare(%Linked{program: program}, opts), do: prepare(program, opts)
 
-  def prepare(%IR.Program{} = program, opts) when is_list(opts) do
-    lowered = Pass.lower(program, :flowlog, Keyword.get(opts, :values, []))
+  def prepare(%struct{} = program, opts) when struct in [IR.Program, Linked] and is_list(opts) do
+    case Herbrand.Check.check(program, interface: false) do
+      {:ok, elaborated} ->
+        prepare(elaborated, opts)
+
+      {:error, diagnostics} ->
+        {:error, {:unchecked, Enum.filter(diagnostics, &Herbrand.Diagnostic.error?/1)}}
+    end
+  end
+
+  def prepare(%Elaborated{program: program} = elaborated, opts) when is_list(opts) do
+    lowered = Pass.lower(elaborated, :flowlog, Keyword.get(opts, :values, []))
     %{inputs: inputs, outputs: outputs} = declared(program)
 
     {:ok,

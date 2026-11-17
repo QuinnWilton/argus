@@ -52,7 +52,7 @@ defmodule Herbrand.Test.Oracle do
   """
   @spec herbrand(Linked.t() | IR.Program.t()) :: :accept | {:reject, [String.t()]}
   def herbrand(program) do
-    case Enum.filter(Check.check(program), &(&1.severity == :error and &1.code not in @own)) do
+    case Enum.filter(Check.diagnostics(program), &(&1.severity == :error and &1.code not in @own)) do
       [] -> :accept
       errors -> {:reject, Enum.map(errors, &"#{&1.code} #{&1.message}")}
     end
@@ -74,7 +74,7 @@ defmodule Herbrand.Test.Oracle do
     ir = if is_struct(program, Linked), do: program.program, else: program
 
     misread? =
-      Enum.any?(Check.check(program), &(&1.severity == :error and &1.code in @misread))
+      Enum.any?(Check.diagnostics(program), &(&1.severity == :error and &1.code in @misread))
 
     case {flowlog(tool, ir, path), herbrand(program)} do
       _misread when misread? ->

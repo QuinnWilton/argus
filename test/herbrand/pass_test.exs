@@ -119,18 +119,25 @@ defmodule Herbrand.PassTest do
         witness: %{"lo" => ["why"]}
       )
 
-    assert "H090" in for(d <- Herbrand.Check.check(twice, interface: false), do: d.code)
+    assert "H090" in for(d <- Herbrand.Check.diagnostics(twice, interface: false), do: d.code)
+
+    # A program is checked where it is lowered, so the fault is the
+    # checker's to say.
+    assert_raise Pass.Error, ~r/does not check: H090/, fn -> Pass.lower(twice, :flowlog) end
+    assert {:error, {:unchecked, [%{code: "H090"}]}} = Herbrand.FlowLog.prepare(twice)
+
+    unchecked = Herbrand.Elaborated.unchecked(twice)
 
     assert_raise Pass.Error, ~r/declares the relation `lo__value` twice/, fn ->
-      Pass.lower(twice, :flowlog)
+      Pass.lower(unchecked, :flowlog)
     end
 
-    assert {:error, {:unlowered, message}} = Herbrand.FlowLog.prepare(twice)
+    assert {:error, {:unlowered, message}} = Herbrand.FlowLog.prepare(unchecked)
     assert message =~ "`lo__value` twice"
 
     # A program no pass touches is returned as it is, whatever it declares.
     plain = Parser.parse_string!(".decl p(x: number)\n.decl p(x: number)\n").program
-    assert Pass.lower(plain, :flowlog).program == plain
+    assert Pass.lower(Herbrand.Elaborated.unchecked(plain), :flowlog).program == plain
   end
 
   test "FlowLog's text is not written from a program that has not been lowered" do
@@ -148,7 +155,7 @@ defmodule Herbrand.PassTest do
 
   describe "a linked program" do
     test "checks as written and is lowered with every statement in its module", %{linked: linked} do
-      assert Herbrand.Check.check(linked) == []
+      assert Herbrand.Check.diagnostics(linked) == []
 
       lowered = Pass.lower(linked, :flowlog)
       assert Pass.used(lowered.program) == []

@@ -633,7 +633,7 @@ defmodule Herbrand.CheckDiagnosticsTest do
 
     diagnostics =
       case Link.trace(Module.concat(__MODULE__, entry)) do
-        {:ok, linked} -> Check.check(linked)
+        {:ok, linked} -> Check.diagnostics(linked)
         {:error, error} -> [Check.link_error(error)]
       end
 

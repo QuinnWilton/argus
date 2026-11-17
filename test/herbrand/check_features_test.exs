@@ -287,7 +287,7 @@ defmodule Herbrand.CheckFeaturesTest do
     do: Conformance.mark(Parser.parse_string!(@base <> added).program, marks)
 
   defp errors(program) do
-    for %Diagnostic{severity: :error, code: code} <- Check.check(program, interface: false),
+    for %Diagnostic{severity: :error, code: code} <- Check.diagnostics(program, interface: false),
         do: code
   end
 
@@ -332,7 +332,7 @@ defmodule Herbrand.CheckFeaturesTest do
         )
 
       assert [%Diagnostic{code: "H071", message: message}, %Diagnostic{code: "H071"}] =
-               Check.check(program, interface: false)
+               Check.diagnostics(program, interface: false)
 
       assert message =~ "`here.site` has a preference and a lattice column"
     end

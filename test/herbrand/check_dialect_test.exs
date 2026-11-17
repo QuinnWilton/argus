@@ -233,7 +233,7 @@ defmodule Herbrand.CheckDialectTest do
     file = "lib/rules/#{Macro.underscore(entry)}.ex"
     Code.compile_string(source, file)
     {:ok, linked} = Link.trace(Module.concat(__MODULE__, entry))
-    {Enum.filter(Check.check(linked), &Diagnostic.error?/1), %{file => source}}
+    {Enum.filter(Check.diagnostics(linked), &Diagnostic.error?/1), %{file => source}}
   end
 
   for {title, entry, source} <- @cases, is_map_key(@expected, entry) do
@@ -286,7 +286,7 @@ defmodule Herbrand.CheckDialectTest do
 
     Code.compile_string(source, "lib/rules/clean.ex")
     {:ok, linked} = Link.trace(Herbrand.CheckDialectTest.Clean)
-    assert Check.check(linked) == []
+    assert Check.diagnostics(linked) == []
   end
 
   test "an inline rule's values are of its head's columns, where only its reader binds them" do
@@ -332,6 +332,6 @@ defmodule Herbrand.CheckDialectTest do
 
     Code.compile_string(source, "lib/rules/given.ex")
     {:ok, linked} = Link.trace(Herbrand.CheckDialectTest.Given)
-    assert Check.check(linked) == []
+    assert Check.diagnostics(linked) == []
   end
 end

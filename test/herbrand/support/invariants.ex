@@ -178,7 +178,7 @@ defmodule Herbrand.Test.Invariants do
   @spec refusal(IR.Program.t(), MapSet.t(String.t())) ::
           :accepted | :unbounded | {:refused, [String.t()]}
   def refusal(%IR.Program{} = program, table) do
-    diagnostics = Check.check(program)
+    diagnostics = Check.diagnostics(program)
 
     for %Diagnostic{} = diagnostic <- diagnostics do
       assert diagnostic.code in table, "a code of no table: #{inspect(diagnostic)}"
@@ -266,10 +266,13 @@ defmodule Herbrand.Test.Invariants do
   The reference engine's answer for a checked program, every relation's
   rows and not the outputs' alone, held to be no error.
   """
-  @spec solved!(IR.Program.t(), Reference.rows(), shown()) ::
+  @spec solved!(IR.Program.t() | Herbrand.Elaborated.t(), Reference.rows(), shown()) ::
           {:ok, Reference.rows()} | {:limit, map()} | {:bound, String.t()}
-  def solved!(%IR.Program{} = program, inputs, shown) do
-    answer = Reference.solve(program, inputs, check: false, relations: :all)
+  def solved!(%IR.Program{} = program, inputs, shown),
+    do: solved!(Herbrand.Elaborated.unchecked(program), inputs, shown)
+
+  def solved!(%Herbrand.Elaborated{program: program} = elaborated, inputs, shown) do
+    answer = Reference.solve(elaborated, inputs, relations: :all)
 
     hold!(
       match?({:ok, _}, answer) or match?({:limit, _}, answer) or match?({:bound, _}, answer),
@@ -319,12 +322,20 @@ defmodule Herbrand.Test.Invariants do
   """
   @spec runs!(IR.Program.t(), Reference.rows(), shown()) :: :ok
   def runs!(%IR.Program{} = program, inputs, shown) do
-    written = solved!(program, inputs, shown)
-    outputs = Answers.reference(program, inputs, check: false)
+    # Checked once: every reader below is given the elaborated program.
+    elaborated =
+      case Check.check(program, interface: false) do
+        {:ok, elaborated} -> elaborated
+        {:error, found} -> flunk("not accepted: #{inspect(found)}\n#{shown.()}")
+      end
+
+    typed!(elaborated, shown)
+    written = solved!(elaborated, inputs, shown)
+    outputs = Answers.reference(elaborated, inputs)
 
     # For an engine that holds nothing but values, which are given as
     # ids only where a host prepares them (below).
-    bare = Pass.lower(program, [:constructors])
+    bare = Pass.lower(elaborated, [:constructors])
     lowered = bare.program |> solved!(inputs, shown) |> outputs(program) |> written(bare)
 
     hold!(
@@ -335,12 +346,12 @@ defmodule Herbrand.Test.Invariants do
     )
 
     prepared =
-      case Herbrand.FlowLog.prepare(program) do
+      case Herbrand.FlowLog.prepare(elaborated) do
         {:ok, prepared} -> prepared
         refused -> flunk("not prepared for FlowLog: #{inspect(refused)}\n#{shown.()}")
       end
 
-    errors = prepared.lowered.program |> Check.check() |> Enum.filter(&Diagnostic.error?/1)
+    errors = prepared.lowered.program |> Check.diagnostics() |> Enum.filter(&Diagnostic.error?/1)
     hold!(errors == [], shown, "lowered for FlowLog it is refused: #{inspect(errors)}")
 
     # A program that holds values is solved as ids and read back; one
@@ -361,6 +372,47 @@ defmodule Herbrand.Test.Invariants do
   end
 
   @doc """
+  An elaborated program types every variable an atom holds, in every
+  instance of every rule: what a pass or an engine declares a relation
+  for, or computes at a width, it reads off `Herbrand.Typing` and has
+  no second way to find.
+  """
+  @spec typed!(Herbrand.Elaborated.t(), shown()) :: :ok
+  def typed!(%Herbrand.Elaborated{program: program}, shown) do
+    flat = Herbrand.Program.instantiate(program)
+
+    ctx =
+      Herbrand.Typing.context(
+        Schema.new(for({decl, _origin} <- flat.types, do: decl)),
+        for(relation <- flat.relations, do: {relation.name, relation.fields})
+      )
+
+    for {%IR.Rule{heads: heads, body: body}, _origin} <- flat.rules do
+      env = Herbrand.Typing.variables(heads ++ body, ctx)
+
+      untyped =
+        for %IR.Atom{args: args} <- heads ++ atoms(body),
+            %IR.Var{name: name} <- args,
+            not is_map_key(env, name),
+            uniq: true,
+            do: name
+
+      hold!(untyped == [], shown, "nothing types #{inspect(untyped)} in an elaborated rule")
+    end
+
+    :ok
+  end
+
+  defp atoms(body) do
+    Enum.flat_map(body, fn
+      %IR.Atom{} = atom -> [atom]
+      %IR.Not{literal: %IR.Atom{} = atom} -> [atom]
+      %IR.Or{alternatives: alternatives} -> Enum.flat_map(alternatives, &atoms/1)
+      _other -> []
+    end)
+  end
+
+  @doc """
   A program the checker accepted that no generator vouches for (a
   mutant), run as `runs!/3` runs one. What the checker does not
   promise of it is left out: that its inputs' rows are still rows of
@@ -370,7 +422,7 @@ defmodule Herbrand.Test.Invariants do
   """
   @spec mutant_runs!(IR.Program.t(), Reference.rows(), shown()) :: :ok | :not_run
   def mutant_runs!(%IR.Program{} = program, inputs, shown) do
-    case Reference.solve(program, inputs, check: false, max_rounds: 60) do
+    case Reference.solve(Herbrand.Elaborated.unchecked(program), inputs, max_rounds: 60) do
       {:error, %Reference.Error{kind: kind}} when kind in [:bad_input, :no_fixpoint] ->
         :not_run
 

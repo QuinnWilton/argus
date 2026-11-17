@@ -741,6 +741,16 @@ defmodule Herbrand.IR do
   def map_parts(%Cast{expr: inner} = cast, fun), do: %{cast | expr: fun.(inner)}
   def map_parts(leaf, _fun), do: leaf
 
+  @doc "A value with `parts` in the place of its own (`parts/1`), in their order."
+  @spec put_parts(expr(), [expr()]) :: expr()
+  def put_parts(%BinOp{} = op, [left, right]), do: %{op | left: left, right: right}
+  def put_parts(%Call{} = call, args), do: %{call | args: args}
+  def put_parts(%Tuple{} = tuple, elements), do: %{tuple | elements: elements}
+  def put_parts(%Construct{} = term, args), do: %{term | args: args}
+  def put_parts(%Cons{} = cell, [head, tail]), do: %{cell | head: head, tail: tail}
+  def put_parts(%Cast{} = cast, [inner]), do: %{cast | expr: inner}
+  def put_parts(leaf, []), do: leaf
+
   @doc "Whether a value term stands anywhere in an expression, aggregates' bodies apart."
   @spec holds_term?(expr()) :: boolean()
   def holds_term?(expr), do: term?(expr) or Enum.any?(parts(expr), &holds_term?/1)

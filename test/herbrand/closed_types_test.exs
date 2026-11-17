@@ -70,7 +70,7 @@ defmodule Herbrand.ClosedTypesTest do
     Link.link!(module)
   end
 
-  defp errors(program), do: program |> Check.check() |> Enum.filter(&Diagnostic.error?/1)
+  defp errors(program), do: program |> Check.diagnostics() |> Enum.filter(&Diagnostic.error?/1)
   # The faults of the rules themselves: a program whose one rule is at
   # fault has no output anything derives, which is said too (`H023`).
   defp codes(source),

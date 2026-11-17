@@ -162,7 +162,7 @@ defmodule Herbrand.FlowLog.NamesTest do
                {:ok, %{"out" => [["a", "a"]]}}
 
       assert "H062" in for(
-               %{severity: :error, code: code} <- Herbrand.Check.check(meant),
+               %{severity: :error, code: code} <- Herbrand.Check.diagnostics(meant),
                do: code
              )
     end

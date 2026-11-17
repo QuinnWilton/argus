@@ -43,7 +43,7 @@ defmodule Argus.Rules.ModuleNamesTest do
     codes =
       module
       |> Link.link!()
-      |> Check.check()
+      |> Check.diagnostics()
       |> Enum.filter(&Diagnostic.error?/1)
       |> Enum.map(& &1.code)
       |> Enum.uniq()

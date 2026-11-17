@@ -63,8 +63,12 @@ defmodule Herbrand do
   `Herbrand.Check.check/2` a linked program:
 
       MyApp.Rules.Reach |> Herbrand.Link.trace!() |> Herbrand.Check.check()
+      #=> {:ok, %Herbrand.Elaborated{}} or {:error, diagnostics}
 
-  Each fault is a `Herbrand.Diagnostic`; `Herbrand.Diagnostic.format/2`
+  A program the checker accepts comes back elaborated
+  (`Herbrand.Elaborated`), which is what everything after the checker
+  reads: the reference engine, lowering, FlowLog's preparation. Each
+  fault is a `Herbrand.Diagnostic`; `Herbrand.Diagnostic.format/2`
   prints one as a source frame.
 
   ## Running on the reference engine
@@ -105,8 +109,9 @@ defmodule Herbrand do
       answers (`__herbrand__/1`);
     * `Herbrand.Program`, `Herbrand.Program.Manifest`;
     * `Herbrand.Link`, `Herbrand.Link.Linked`, `Herbrand.Link.Error`;
-    * `Herbrand.Check.check/2` and `Herbrand.Check.errors?/1`, the
-      diagnostic codes, and `Herbrand.Diagnostic`;
+    * `Herbrand.Check.check/2`, `Herbrand.Check.diagnostics/2` and
+      `Herbrand.Check.errors?/1`, `Herbrand.Elaborated`, the diagnostic
+      codes, and `Herbrand.Diagnostic`;
     * `Herbrand.Reference.solve/3`;
     * `Herbrand.FlowLog`;
     * `Herbrand.Lint`, the behaviour of a project's own checks;

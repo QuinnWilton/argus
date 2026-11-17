@@ -223,7 +223,9 @@ defmodule Herbrand.ReferenceTest do
           ],
           mode <- [:naive, :semi_naive] do
         assert {:error, %Error{kind: :no_fixpoint, message: message}} =
-                 Reference.solve(parse(text), %{"edge" => edges}, check: false, mode: mode)
+                 Reference.solve(Herbrand.Elaborated.unchecked(parse(text)), %{"edge" => edges},
+                   mode: mode
+                 )
 
         assert message =~ "never settles"
       end
@@ -238,7 +240,7 @@ defmodule Herbrand.ReferenceTest do
       final = [["a", 0], ["b", 1], ["c", 2], ["d", 3]]
 
       for mode <- [:naive, :semi_naive] do
-        assert Reference.solve(parse(@copied), inputs, check: false, mode: mode) ==
+        assert Reference.solve(Herbrand.Elaborated.unchecked(parse(@copied)), inputs, mode: mode) ==
                  {:ok, %{"dist" => final, "seen" => final}}
       end
     end
@@ -335,7 +337,8 @@ defmodule Herbrand.ReferenceTest do
       assert error.message =~ "does not check"
 
       # Unchecked, the same fault is found when the rule is put in order.
-      assert {:error, %Error{kind: :unsafe}} = Reference.solve(program, @edges, check: false)
+      assert {:error, %Error{kind: :unsafe}} =
+               Reference.solve(Herbrand.Elaborated.unchecked(program), @edges)
     end
 
     test "a lattice value read in its own recursion in a way that is not monotone" do
@@ -412,7 +415,7 @@ defmodule Herbrand.ReferenceTest do
           """)
 
         assert {:error, %Error{kind: :unsupported}} =
-                 Reference.solve(program, @edges, check: false),
+                 Reference.solve(Herbrand.Elaborated.unchecked(program), @edges),
                value
       end
     end
@@ -576,7 +579,10 @@ defmodule Herbrand.ReferenceTest do
       }
 
       for seen <- [[], [[{:circle, 5}]]] do
-        assert Reference.solve(program, %{"n" => [[0], [1]], "seen" => seen}, check: false) ==
+        assert Reference.solve(Herbrand.Elaborated.unchecked(program), %{
+                 "n" => [[0], [1]],
+                 "seen" => seen
+               }) ==
                  {:ok, %{"unseen" => [[0]]}},
                inspect(seen)
       end
@@ -594,13 +600,15 @@ defmodule Herbrand.ReferenceTest do
         ]
       }
 
-      assert {:error, %Error{kind: :unresolved}} = Reference.solve(program, %{}, check: false)
+      assert {:error, %Error{kind: :unresolved}} =
+               Reference.solve(Herbrand.Elaborated.unchecked(program), %{})
 
       assert {:error, %Error{kind: :unresolved}} =
                Reference.solve(
-                 %IR.Program{statements: [%IR.Init{name: "i", component: "Missing"}]},
-                 %{},
-                 check: false
+                 Herbrand.Elaborated.unchecked(%IR.Program{
+                   statements: [%IR.Init{name: "i", component: "Missing"}]
+                 }),
+                 %{}
                )
     end
 
@@ -615,12 +623,15 @@ defmodule Herbrand.ReferenceTest do
         """)
 
       assert {:error, %Error{kind: :unstratified}} =
-               Reference.solve(program, @edges, check: false)
+               Reference.solve(Herbrand.Elaborated.unchecked(program), @edges)
     end
 
     test "a program that is not whole raises" do
       program = %IR.Program{statements: [%IR.Include{unit: "other.dl"}]}
-      assert_raise ArgumentError, fn -> Reference.solve(program, %{}, check: false) end
+
+      assert_raise ArgumentError, fn ->
+        Reference.solve(Herbrand.Elaborated.unchecked(program), %{})
+      end
     end
   end
 

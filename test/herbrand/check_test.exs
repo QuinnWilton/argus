@@ -22,7 +22,7 @@ defmodule Herbrand.CheckTest do
   @cases CheckCases.cases()
 
   defp check(source, opts \\ []) do
-    Check.check(Parser.parse_string!(@base <> source).program, opts)
+    Check.diagnostics(Parser.parse_string!(@base <> source).program, opts)
   end
 
   defp codes(diagnostics, severity) do
@@ -53,7 +53,7 @@ defmodule Herbrand.CheckTest do
   # The base program with statements no file can spell.
   defp with_statements(statements) do
     %IR.Program{statements: base} = Parser.parse_string!(@base).program
-    Check.check(%IR.Program{statements: base ++ statements})
+    Check.diagnostics(%IR.Program{statements: base ++ statements})
   end
 
   describe "a float negated" do
@@ -80,28 +80,37 @@ defmodule Herbrand.CheckTest do
 
       linked = Herbrand.Link.trace!(module)
 
-      errors =
-        for %Diagnostic{severity: :error} = diagnostic <- Check.check(linked, interface: false),
-            do: diagnostic
-
-      {errors, linked.program}
+      {:ok, elaborated} = Check.check(linked, interface: false)
+      elaborated
     end
 
-    test "as a whole number is, is a fault said of what the author wrote" do
-      assert {[%Diagnostic{code: "H016", message: message, label: label, help: help, span: span}],
-              _program} = negating("-w")
+    @weights %{"weight" => [["a", 1.5, 2], ["b", -0.25, -3]]}
+    @negated {:ok, %{"neg" => [["a", -1.5], ["b", 0.25]], "whole" => [["a", -2], ["b", 3]]}}
 
-      assert message == "a `f64` is negated as a whole number is"
-      assert label =~ "`-x` is read as `0 - x`"
-      assert help == "write `0.0 - w`"
-      assert span.token == "w"
+    # `-w` is written `0 - w`, and which zero is meant follows from the
+    # type of `w`: the elaborated program says it, so every reader after
+    # the checker reads one text.
+    test "is negated as a float, and a whole number as a whole number" do
+      elaborated = negating("-w")
+
+      zeros =
+        for %IR.Rule{heads: [%IR.Atom{args: [_, %IR.BinOp{op: :sub, left: zero}]}]} <-
+              elaborated.program.statements,
+            do: zero
+
+      assert zeros == [%IR.Float{text: "0.0"}, %IR.Int{value: 0}]
+
+      assert Herbrand.Reference.solve(elaborated, @weights) == @negated
+
+      assert Herbrand.Test.Answers.hosted(elaborated.program, @weights) == @negated
+
+      assert Herbrand.FlowLog.Emit.emit(Herbrand.Pass.lower(elaborated, :flowlog).program) =~
+               "0.0 - w"
     end
 
-    test "from a float zero is no fault, and a whole number is negated as before" do
-      assert {[], program} = negating("0.0 - w")
-
-      assert Herbrand.Reference.solve(program, %{"weight" => [["a", 1.5, 2], ["b", -0.25, -3]]}) ==
-               {:ok, %{"neg" => [["a", -1.5], ["b", 0.25]], "whole" => [["a", -2], ["b", 3]]}}
+    test "is the same program with the float's zero written out" do
+      assert Herbrand.Reference.solve(negating("0.0 - w"), @weights) == @negated
+      assert negating("0.0 - w").program == negating("-w").program
     end
   end
 
@@ -325,8 +334,8 @@ defmodule Herbrand.CheckTest do
             ]
       }
 
-      assert Enum.filter(Check.check(program, interface: false), &Diagnostic.error?/1) == []
-      assert ["H060", "H061"] = program |> Check.check() |> codes(:error) |> Enum.sort()
+      assert Enum.filter(Check.diagnostics(program, interface: false), &Diagnostic.error?/1) == []
+      assert ["H060", "H061"] = program |> Check.diagnostics() |> codes(:error) |> Enum.sort()
     end
 
     test "a `_` in a head is a column nothing derives" do
@@ -450,7 +459,7 @@ defmodule Herbrand.CheckTest do
       {module, warned} = compile.(source.(", inline: true"))
       # Whatever tests beside this one warn of, nothing is said of this module.
       refute warned =~ inspect(module)
-      assert Check.check(Herbrand.Link.trace!(module)) == []
+      assert Check.diagnostics(Herbrand.Link.trace!(module)) == []
 
       # A computed relation derives every column, and neither has a value.
       assert_raise CompileError, ~r/the head's variable `x` is bound by no literal/, fn ->
@@ -505,16 +514,19 @@ defmodule Herbrand.CheckTest do
 
     test "is at least one input and one output that something depends on" do
       program = Parser.parse_string!(".decl r(x: number)\n.output r\nr(1).\n").program
-      assert [%Diagnostic{message: message, span: nil}] = found(Check.check(program), "H023")
+
+      assert [%Diagnostic{message: message, span: nil}] =
+               found(Check.diagnostics(program), "H023")
+
       assert message == "the program reads no input relation that anything depends on"
-      assert Check.check(program, interface: false) == []
+      assert Check.diagnostics(program, interface: false) == []
     end
 
     test "is no use to a program with no output at all" do
       program = Parser.parse_string!(".decl r(x: number)\nr(1).\n").program
 
       assert [%Diagnostic{message: "the program has no output" <> _} | _] =
-               found(Check.check(program, interface: false), "H023")
+               found(Check.diagnostics(program, interface: false), "H023")
     end
   end
 
@@ -523,10 +535,13 @@ defmodule Herbrand.CheckTest do
       statements: [%IR.Fact{relation: "edge", args: {:named, [{"from", %IR.Str{value: "a"}}]}}]
     }
 
-    assert_raise ArgumentError, ~r/`edge` names its arguments/, fn -> Check.check(named) end
+    assert_raise ArgumentError, ~r/`edge` names its arguments/, fn -> Check.diagnostics(named) end
 
     including = Parser.parse_string!(~s(.include "other.dl"\n), includes: :keep).program
-    assert_raise ArgumentError, ~r/still includes "other.dl"/, fn -> Check.check(including) end
+
+    assert_raise ArgumentError, ~r/still includes "other.dl"/, fn ->
+      Check.diagnostics(including)
+    end
   end
 
   test "a program that was not linked from modules has diagnostics with no place" do

@@ -101,14 +101,14 @@ defmodule Herbrand.ReferencePropertyTest do
 
       for name <- GenerateFloats.outputs() do
         %{program: program} = GenerateFloats.build([name], inputs)
-        assert Enum.filter(Check.check(program), &Herbrand.Diagnostic.error?/1) == [], name
+        assert Enum.filter(Check.diagnostics(program), &Herbrand.Diagnostic.error?/1) == [], name
         assert {:ok, %{^name => _rows}} = Reference.solve(program, inputs), name
       end
     end
 
     property "a generated program checks, and its two modes agree" do
       check all(%{program: program, inputs: inputs} = made <- GenerateFloats.program()) do
-        errors = program |> Check.check() |> Enum.filter(&Herbrand.Diagnostic.error?/1)
+        errors = program |> Check.diagnostics() |> Enum.filter(&Herbrand.Diagnostic.error?/1)
         assert errors == [], shown(made)
 
         assert {:ok, semi_naive} = Reference.solve(program, inputs), shown(made)

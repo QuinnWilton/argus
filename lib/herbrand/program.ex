@@ -277,13 +277,19 @@ defmodule Herbrand.Program do
   The program a program module declares, linked and lowered for an
   engine (`Herbrand.Pass.lower/3`): what `Herbrand.FlowLog.Emit` writes
   for FlowLog, each statement still with the module it was written in.
-  The program is lowered as linked, so check it first (`check/1`): a
-  pass is given a program the checker accepts.
+  The program is checked as it declares itself (`interface:`,
+  `closed:`), since a pass is given a program the checker accepts: one
+  that does not link is the linker's error, and one the checker refuses
+  is its diagnostics.
   """
   @spec lower(module(), Herbrand.Pass.engine()) ::
-          {:ok, Herbrand.Lowered.t()} | {:error, Link.Error.t()}
+          {:ok, Herbrand.Lowered.t()} | {:error, Link.Error.t() | [Diagnostic.t()]}
   def lower(module, engine) when is_atom(module) and is_atom(engine) do
-    with {:ok, linked} <- link(module), do: {:ok, Herbrand.Pass.lower(linked, engine)}
+    %{interface: interface, closed: closed} = declared!(module)
+
+    with {:ok, linked} <- link(module),
+         {:ok, elaborated} <- Check.check(linked, interface: interface, closed: closed),
+         do: {:ok, Herbrand.Pass.lower(elaborated, engine)}
   end
 
   @doc """
@@ -299,7 +305,7 @@ defmodule Herbrand.Program do
     missing_lints(module, lints) ++
       case link(module) do
         {:ok, linked} ->
-          found = Check.check(linked, interface: interface, closed: closed)
+          found = Check.diagnostics(linked, interface: interface, closed: closed)
 
           if Check.errors?(found) do
             found

@@ -140,7 +140,11 @@ defmodule Herbrand.NominalTest do
 
   test "the fixture's programs are ones the checker accepts as declared" do
     for entry <- [Stage, Reader] do
-      assert [] = entry |> Link.trace!() |> Check.check() |> Enum.filter(&(&1.severity == :error))
+      assert [] =
+               entry
+               |> Link.trace!()
+               |> Check.diagnostics()
+               |> Enum.filter(&(&1.severity == :error))
     end
   end
 

@@ -122,7 +122,7 @@ defmodule Herbrand.CheckGateTest do
     test "have no error", %{linked: linked} do
       errors =
         for {name, program} <- linked,
-            %{severity: :error} = diagnostic <- Check.check(program),
+            %{severity: :error} = diagnostic <- Check.diagnostics(program),
             do: {name, diagnostic.code, diagnostic.message}
 
       assert errors == []
@@ -130,7 +130,7 @@ defmodule Herbrand.CheckGateTest do
 
     test "each warn only of the relations it does not read", %{linked: linked} do
       codes =
-        for {_name, program} <- linked, diagnostic <- Check.check(program), uniq: true do
+        for {_name, program} <- linked, diagnostic <- Check.diagnostics(program), uniq: true do
           diagnostic.code
         end
 
@@ -140,7 +140,7 @@ defmodule Herbrand.CheckGateTest do
     test "read as one project, have no warning at all", %{linked: linked} do
       checked =
         for {name, program} <- linked, into: %{} do
-          {name, {Map.keys(program.modules), Check.check(program)}}
+          {name, {Map.keys(program.modules), Check.diagnostics(program)}}
         end
 
       assert for({name, [_ | _] = found} <- Check.project(checked), do: {name, found}) == []
@@ -149,7 +149,7 @@ defmodule Herbrand.CheckGateTest do
     test "say where every warning is", %{linked: linked} do
       unplaced =
         for {name, program} <- linked,
-            %{span: nil} = diagnostic <- Check.check(program),
+            %{span: nil} = diagnostic <- Check.diagnostics(program),
             do: {name, diagnostic.code, diagnostic.message}
 
       assert unplaced == []

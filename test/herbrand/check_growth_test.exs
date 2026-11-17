@@ -40,7 +40,7 @@ defmodule Herbrand.CheckGrowthTest do
 
     Code.compile_string(source, "lib/rules/growth.ex")
     {:ok, linked} = Link.trace(Module.concat([name]))
-    diagnostics = Check.check(linked)
+    diagnostics = Check.diagnostics(linked)
     assert Enum.filter(diagnostics, &Diagnostic.error?/1) == []
     {for(%Diagnostic{code: "H110"} = found <- diagnostics, do: found), source}
   end

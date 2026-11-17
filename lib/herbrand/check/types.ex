@@ -1752,6 +1752,8 @@ defmodule Herbrand.Check.Types do
   def merge(other, :float_lit) when other in [:f32, :f64], do: other
   def merge(_one, _other), do: nil
 
+  defp float?(kind), do: kind in [:f32, :f64, :float_lit]
+
   @doc "Whether a value of `kind` can stand where `expected` is held."
   @spec fits?(kind(), data()) :: boolean()
   def fits?(:int_lit, expected), do: integer?(expected)
@@ -1775,19 +1777,10 @@ defmodule Herbrand.Check.Types do
     l = infer(left, bindings, path)
     r = infer(right, bindings, path)
 
-    # `-w` is read as `0 - w` (`Herbrand.Rules`), and that zero is a whole
-    # number: of a float it is this fault, said of what the author wrote
-    # and not of a `0` the source does not hold.
-    if op == :sub and match?(%IR.Int{value: 0}, left) and defaulted(r) in [:f32, :f64] do
-      fault(%{
-        code: "H016",
-        message: "a `#{name(defaulted(r))}` is negated as a whole number is",
-        at: {path, spelled(right)},
-        label: "`-x` is read as `0 - x`, and `0` is no `#{name(defaulted(r))}`",
-        notes: ["nothing converts between types: `number` and `f64` do not subtract"],
-        help: "write `0.0 - #{spelled(right) || "x"}`"
-      })
-    end
+    # `-w` is read as `0 - w` (`Herbrand.Rules`), and of a float that zero
+    # is the float's: the negation is of the type of what is negated
+    # (`Herbrand.Elaborate` writes the zero out).
+    l = if op == :sub and match?(%IR.Int{value: 0}, left) and float?(r), do: r, else: l
 
     if l != nil and r != nil and merge(l, r) == nil do
       fault(%{

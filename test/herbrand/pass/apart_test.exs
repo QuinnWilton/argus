@@ -146,7 +146,7 @@ defmodule Herbrand.Pass.ApartTest do
       else: %IR.Compare{op: :ne, left: var("s"), right: pattern}
   end
 
-  defp errors(program), do: program |> Check.check() |> Enum.filter(&Diagnostic.error?/1)
+  defp errors(program), do: program |> Check.diagnostics() |> Enum.filter(&Diagnostic.error?/1)
 
   defp codes(program), do: program |> errors() |> Enum.map(& &1.code) |> Enum.uniq()
 

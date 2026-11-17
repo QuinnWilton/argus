@@ -210,7 +210,7 @@ defmodule Argus.Rules do
       linked = Link.trace!(entry)
       # Lowered with each statement where its module wrote it (a traced
       # program keeps that order, `Herbrand.Pass`): FlowLog plans by it.
-      lowered = Pass.lower(linked, :flowlog, values)
+      lowered = linked |> checked!() |> Pass.lower(:flowlog, values)
       program = {path(entry), header(entry) <> Emit.emit(lowered.program)}
 
       with %Herbrand.Values.Boundary{} = boundary <- lowered.boundary,
@@ -222,6 +222,24 @@ defmodule Argus.Rules do
       end
     end)
     |> Enum.sort()
+  end
+
+  # The shipped programs check: the `:herbrand` compiler holds each to
+  # the checker where it is compiled, and a tree is never written from
+  # one it refuses.
+  defp checked!(linked) do
+    case Herbrand.Check.check(linked, interface: false) do
+      {:ok, elaborated} ->
+        elaborated
+
+      {:error, diagnostics} ->
+        errors =
+          for %{severity: :error, code: code, message: message} <- diagnostics,
+              do: "#{code} #{message}"
+
+        raise ArgumentError,
+              "#{inspect(linked.entry)} does not check: " <> Enum.join(errors, "; ")
+    end
   end
 
   defp header(module) do

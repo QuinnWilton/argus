@@ -32,9 +32,23 @@ defmodule Herbrand.Test.Answers do
   def parse(text), do: Parser.parse_string!(text).program
 
   @doc "The reference engine's answer (`Herbrand.Reference.solve/3`), comparable."
-  @spec reference(IR.Program.t(), Reference.rows(), [Reference.option()]) :: answer()
-  def reference(%IR.Program{} = program, inputs, opts \\ []),
-    do: program |> Reference.solve(inputs, opts) |> comparable()
+  @spec reference(
+          IR.Program.t() | Herbrand.Elaborated.t() | Herbrand.Lowered.t(),
+          Reference.rows(),
+          [Reference.option() | {:check, boolean()}]
+        ) :: answer()
+  def reference(program, inputs, opts \\ []) do
+    # `check: false` solves the program as it is written, unchecked: a
+    # program a pass made, or one the checker refuses.
+    {check?, opts} = Keyword.pop(opts, :check, true)
+
+    program =
+      if check? or not is_struct(program, IR.Program),
+        do: program,
+        else: Herbrand.Elaborated.unchecked(program)
+
+    program |> Reference.solve(inputs, opts) |> comparable()
+  end
 
   @doc """
   An engine's answer as two engines can be held to each other on it. How
@@ -140,7 +154,7 @@ defmodule Herbrand.Test.Answers do
 
     lowered = edit.(prepared.lowered.program)
 
-    case Reference.solve(lowered, given, check: false, stopped: :published) do
+    case Reference.solve(Herbrand.Elaborated.unchecked(lowered), given, stopped: :published) do
       {:ok, rows} ->
         {:ok, files.(rows)}
 

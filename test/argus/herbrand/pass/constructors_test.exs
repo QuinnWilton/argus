@@ -666,7 +666,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert text =~ ~r/\nshape__circle__at0\(\d+, 0\)\.\n/
       assert rule(text, "tagged_out(") =~ "shape__circle(circle, d)."
 
-      assert Check.check(elem(Constructors.lower(Link.link!(Cases.Settled)), 0),
+      assert Check.diagnostics(elem(Constructors.lower(Link.link!(Cases.Settled)), 0),
                interface: false
              ) == []
     end
@@ -772,7 +772,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       for module <- [Chain, Pairs, Cases.Records, Cases.Levels, Cases.Negated, Cases.Counted] do
         lowered = Pass.lower(Link.link!(module), :flowlog).program
         assert Pass.used(lowered) == []
-        assert Check.errors?(Check.check(lowered)) == false, inspect(module)
+        assert Check.errors?(Check.diagnostics(lowered)) == false, inspect(module)
         assert Pass.lower(lowered, :flowlog).program == lowered
       end
     end

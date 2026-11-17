@@ -664,7 +664,7 @@ defmodule Herbrand.ProgramTest do
 
     test "each such instance is checked and solved with its own type" do
       program = Parser.parse_string!(@typed_walk).program
-      assert Herbrand.Check.check(program) == []
+      assert Herbrand.Check.diagnostics(program) == []
 
       assert Herbrand.Reference.solve(program, %{"start" => [["f", "n", 3]]}) ==
                {:ok, %{"found" => [["f", "n", 3]]}}
@@ -678,7 +678,7 @@ defmodule Herbrand.ProgramTest do
         )
 
       assert [%{code: "H019", message: message}] =
-               Herbrand.Check.check(Parser.parse_string!(mistyped).program)
+               Herbrand.Check.diagnostics(Parser.parse_string!(mistyped).program)
 
       assert message =~ "numbers.seed.target"
     end

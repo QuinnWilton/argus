@@ -199,7 +199,7 @@ defmodule Herbrand.CompileHerbrandTest do
       linked = Herbrand.Link.trace!(module)
 
       assert [%Herbrand.Diagnostic{span: span} = diagnostic | _] =
-               Enum.filter(Herbrand.Check.check(linked), &Herbrand.Diagnostic.error?/1)
+               Enum.filter(Herbrand.Check.diagnostics(linked), &Herbrand.Diagnostic.error?/1)
 
       assert span.file == "deps/shared/lib/shared.ex"
 

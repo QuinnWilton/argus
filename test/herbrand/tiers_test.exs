@@ -13,6 +13,7 @@ defmodule Herbrand.TiersTest do
     Herbrand,
     Herbrand.Check,
     Herbrand.Diagnostic,
+    Herbrand.Elaborated,
     Herbrand.Diagnostic.Label,
     Herbrand.Diagnostic.Span,
     Herbrand.FlowLog,

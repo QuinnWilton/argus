@@ -210,7 +210,7 @@ defmodule Herbrand.Pass.OriginsTest do
       """)
 
       linked = Link.trace!(module)
-      refute Herbrand.Check.errors?(Herbrand.Check.check(linked))
+      refute Herbrand.Check.errors?(Herbrand.Check.diagnostics(linked))
       lowered = Pass.lower(linked, :flowlog)
       write([Herbrand.Lowered.linked(lowered, linked)], dir)
 

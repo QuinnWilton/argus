@@ -77,17 +77,17 @@ defmodule Herbrand.ClosedTest do
                  span: %{module: Orphan, token: "ghost"},
                  help: help
                }
-             ] = Check.check(linked, closed: true) |> Enum.filter(&(&1.severity == :error))
+             ] = Check.diagnostics(linked, closed: true) |> Enum.filter(&(&1.severity == :error))
 
       assert help =~ "shared: true"
     end
 
     test "is none where FlowLog's own rules are asked, and none of a relation nothing reads" do
-      found = Check.check(Link.trace!(Orphan))
+      found = Check.diagnostics(Link.trace!(Orphan))
       refute Check.errors?(found)
 
       # `seen` is declared, underived and unread: a warning (H051) at most.
-      closed = Check.check(Link.trace!(Orphan), closed: true)
+      closed = Check.diagnostics(Link.trace!(Orphan), closed: true)
       assert [%{code: "H051"}] = Enum.filter(closed, &(&1.message =~ "`seen`"))
     end
 
@@ -104,8 +104,8 @@ defmodule Herbrand.ClosedTest do
       other = Link.trace!(Ghosts)
 
       checked = %{
-        Orphan => {Map.keys(linked.modules), Check.check(linked, closed: true)},
-        Ghosts => {Map.keys(other.modules), Check.check(other, closed: true)}
+        Orphan => {Map.keys(linked.modules), Check.diagnostics(linked, closed: true)},
+        Ghosts => {Map.keys(other.modules), Check.diagnostics(other, closed: true)}
       }
 
       assert [%{notes: notes}] =

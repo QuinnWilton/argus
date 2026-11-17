@@ -147,8 +147,8 @@ defmodule Herbrand.Pass.BindTest do
 
   test "the program checks, and answers as the one with each binding written as its rule",
        %{given: given, ruled: ruled} do
-    assert Check.check(given) == []
-    assert Check.check(ruled) == []
+    assert Check.diagnostics(given) == []
+    assert Check.diagnostics(ruled) == []
 
     expected = Answers.reference(ruled.program, @inputs)
     assert {:ok, %{"out" => [_ | _] = rows}} = expected
@@ -283,7 +283,7 @@ defmodule Herbrand.Pass.BindTest do
       rule out(x, d), do: l.least(x, d)
       """)
 
-    assert Check.check(program) |> Enum.filter(&Diagnostic.error?/1) == []
+    assert Check.diagnostics(program) |> Enum.filter(&Diagnostic.error?/1) == []
     read = program |> Instantiate.traced!(bindings: :read) |> elem(0)
     names = for %IR.Relation{name: name} <- read.statements, do: name
     assert Enum.all?(~w[l.given l.shown l.capped], &(&1 in names))
@@ -335,7 +335,7 @@ defmodule Herbrand.Pass.BindTest do
       {:ok, linked} = Link.trace(Module.concat(__MODULE__, "Fault#{unquote(index)}"))
 
       assert [%Diagnostic{code: unquote(code)} = diagnostic] =
-               Enum.filter(Check.check(linked), &Diagnostic.error?/1)
+               Enum.filter(Check.diagnostics(linked), &Diagnostic.error?/1)
 
       assert diagnostic.span.line == 9
       assert diagnostic.message =~ unquote(message)

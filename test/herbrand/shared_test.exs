@@ -255,7 +255,7 @@ defmodule Herbrand.SharedTest do
         """).program
 
       assert Program.manifest!(Link.link!(Reader)) == Program.manifest!(by_hand)
-      assert Check.check(Link.trace!(Reader), closed: true) == []
+      assert Check.diagnostics(Link.trace!(Reader), closed: true) == []
     end
 
     test "the manifest lists it like any input, and prunes one nothing reads" do
@@ -268,7 +268,7 @@ defmodule Herbrand.SharedTest do
 
       assert "link" in linked.computed
       assert "link" in inputs(linked.program)
-      assert Check.check(linked, closed: true) == []
+      assert Check.diagnostics(linked, closed: true) == []
     end
   end
 

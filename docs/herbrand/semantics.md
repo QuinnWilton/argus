@@ -617,7 +617,8 @@ tells the two zeros apart, or two NaNs.
   it is written into, and is an `f32` where nothing says.
 - <a id="float.mixed"></a>Arithmetic, a comparison, `min` and `max` are of values of one type: a
   float and an integer do not mix, and neither do the two widths
-  (`H015`, `H016`, `H017`). `to_float` and `ftoi` convert.
+  (`H015`, `H016`, `H017`). `to_float` and `ftoi` convert. `-x` is zero
+  less `x` at the type of `x`: `0.0 - x` of a float.
 - <a id="float.to-string"></a>`to_string(x)` is the shortest decimal that reads back as the same float of
   its type, and of two as short the nearer; written out in full with no
   exponent (`0.1`, `100`, `0.0000001`); `0` for zero; and `inf`, `-inf` and

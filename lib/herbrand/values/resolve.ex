@@ -241,16 +241,8 @@ defmodule Herbrand.Values.Resolve do
     {parts, found} =
       Enum.map_reduce(IR.parts(value), found, &value(&1, inner, env, ctx, &2))
 
-    {put_parts(value, parts), found}
+    {IR.put_parts(value, parts), found}
   end
-
-  defp put_parts(%IR.BinOp{} = op, [left, right]), do: %{op | left: left, right: right}
-  defp put_parts(%IR.Call{} = call, args), do: %{call | args: args}
-  defp put_parts(%IR.Tuple{} = tuple, elements), do: %{tuple | elements: elements}
-  defp put_parts(%IR.Construct{} = term, args), do: %{term | args: args}
-  defp put_parts(%IR.Cons{} = cell, [head, tail]), do: %{cell | head: head, tail: tail}
-  defp put_parts(%IR.Cast{} = cast, [inner]), do: %{cast | expr: inner}
-  defp put_parts(leaf, []), do: leaf
 
   defp fields(args, fields, env, ctx, found) do
     args

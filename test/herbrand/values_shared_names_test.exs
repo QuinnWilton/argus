@@ -212,7 +212,7 @@ defmodule Herbrand.ValuesSharedNamesTest do
 
   defp sorted({:ok, rows}), do: Map.new(rows, fn {name, rows} -> {name, Enum.sort(rows)} end)
 
-  defp errors(program), do: program |> Check.check() |> Enum.filter(&Diagnostic.error?/1)
+  defp errors(program), do: program |> Check.diagnostics() |> Enum.filter(&Diagnostic.error?/1)
 
   defp var(name), do: %IR.Var{name: name}
   defp term(name, args), do: %IR.Construct{constructor: name, args: args}
@@ -419,14 +419,19 @@ defmodule Herbrand.ValuesSharedNamesTest do
       program =
         with_rule([%IR.Compare{op: :ne, left: term("nowhere", []), right: term("nowhere", [])}])
 
+      unchecked = Herbrand.Elaborated.unchecked(program)
+
       assert_raise Herbrand.Pass.Error, ~r/H107/, fn ->
-        Herbrand.Pass.lower(program, :flowlog)
+        Herbrand.Pass.lower(unchecked, :flowlog)
       end
 
       # It is the program's fault and is answered as one, where an option
       # that is no option is the caller's and raises.
-      assert {:error, {:unlowered, message}} = Herbrand.FlowLog.prepare(program)
+      assert {:error, {:unlowered, message}} = Herbrand.FlowLog.prepare(unchecked)
       assert message =~ "H107"
+
+      # Checked where it is prepared, it is the checker's fault to say.
+      assert {:error, {:unchecked, [%{code: "H107"} | _]}} = Herbrand.FlowLog.prepare(program)
 
       assert_raise ArgumentError, ~r/`given:`/, fn ->
         Herbrand.FlowLog.prepare(with_rule([]), values: [given: :maybe])

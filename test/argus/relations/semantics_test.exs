@@ -15,7 +15,7 @@ defmodule Argus.Relations.SemanticsTest do
   # that reads it, the rules that specify `Argus.Instr`.
   test "a program that reads the table checks" do
     program = Link.link!(Argus.Test.Twin.Flow)
-    assert Enum.filter(Check.check(program), &Diagnostic.error?/1) == []
+    assert Enum.filter(Check.diagnostics(program), &Diagnostic.error?/1) == []
   end
 
   test "every form a fact reads is a form of the table" do

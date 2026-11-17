@@ -362,7 +362,7 @@ defmodule Herbrand.Pass.DemandTest do
     }
   end
 
-  defp errors(program), do: program |> Check.check() |> Enum.filter(&Diagnostic.error?/1)
+  defp errors(program), do: program |> Check.diagnostics() |> Enum.filter(&Diagnostic.error?/1)
 
   defp module(name, body) do
     module = Module.concat(__MODULE__, name)
@@ -433,7 +433,7 @@ defmodule Herbrand.Pass.DemandTest do
   describe "a program with demands" do
     test "checks, and answers as the one with each guard written by hand",
          %{declared: declared, by_hand: by_hand} do
-      assert Check.check(declared) == []
+      assert Check.diagnostics(declared) == []
       assert errors(by_hand) == []
 
       expected = Answers.reference(by_hand.program, @inputs)
@@ -531,7 +531,7 @@ defmodule Herbrand.Pass.DemandTest do
   describe "a demand in a component" do
     test "checks, and answers as the guards written by hand",
          %{walks: walks, walks_by_hand: by_hand} do
-      assert Check.check(walks) == []
+      assert Check.diagnostics(walks) == []
       assert errors(by_hand) == []
 
       expected = Answers.reference(by_hand.program, @inputs)
@@ -798,7 +798,7 @@ defmodule Herbrand.Pass.DemandTest do
             """
         )
 
-      assert Check.check(linked) == []
+      assert Check.diagnostics(linked) == []
       inputs = %{"n" => [["a"]], "size" => [["a", 1], ["b", 2]]}
       assert Answers.reference(linked.program, inputs) == {:ok, %{"out" => [["a"]]}}
       assert lowered_answer(linked.program, inputs) == {:ok, %{"out" => [["a"]]}}
@@ -820,7 +820,7 @@ defmodule Herbrand.Pass.DemandTest do
             """
         )
 
-      assert Check.check(linked) == []
+      assert Check.diagnostics(linked) == []
       inputs = %{"n" => [["a"]], "size" => [["a", 1], ["b", 2], ["c", 3]]}
       expected = {:ok, %{"out" => [["aall"], ["asize"], ["ball"], ["bsize"]]}}
       assert Answers.reference(linked.program, inputs) == expected
@@ -845,7 +845,9 @@ defmodule Herbrand.Pass.DemandTest do
             """
         )
 
-      assert [%Diagnostic{code: "H174", severity: :warning} = diagnostic] = Check.check(linked)
+      assert [%Diagnostic{code: "H174", severity: :warning} = diagnostic] =
+               Check.diagnostics(linked)
+
       assert diagnostic.span.line == 14
       assert diagnostic.message == "this rule writes the guard of `o` itself"
       assert Diagnostic.format(diagnostic, sources: sources) =~ "drop the literal"
@@ -891,7 +893,7 @@ defmodule Herbrand.Pass.DemandTest do
             """
         )
 
-      assert Check.check(linked) == []
+      assert Check.diagnostics(linked) == []
 
       assert Answers.reference(linked.program, %{"n" => [["a"], ["b"]], "size" => [["a", 1]]}) ==
                {:ok, %{"out" => [["b"]]}}
@@ -900,7 +902,7 @@ defmodule Herbrand.Pass.DemandTest do
     test "a key the head takes apart is bound by the guard, as the guard by hand binds it" do
       apart = Link.trace!(Apart)
       by_hand = Link.trace!(ApartByHand)
-      assert Check.check(apart) == []
+      assert Check.diagnostics(apart) == []
       assert errors(by_hand) == []
 
       assert {:ok, %{"joined" => joined, "area" => area, "backed" => back}} =
@@ -953,7 +955,9 @@ defmodule Herbrand.Pass.DemandTest do
             """
         )
 
-      assert [%Diagnostic{code: "H174", severity: :warning} = diagnostic] = Check.check(linked)
+      assert [%Diagnostic{code: "H174", severity: :warning} = diagnostic] =
+               Check.diagnostics(linked)
+
       assert diagnostic.message == "this rule writes the guard of `o` itself"
 
       # Another key than the head's is another question, and no fault.
@@ -977,7 +981,7 @@ defmodule Herbrand.Pass.DemandTest do
             """
         )
 
-      assert Check.check(linked) == []
+      assert Check.diagnostics(linked) == []
     end
 
     test "leaves a variable inside a key's computation to the body" do

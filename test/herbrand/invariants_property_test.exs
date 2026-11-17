@@ -113,7 +113,7 @@ defmodule Herbrand.InvariantsPropertyTest do
         # relation to compare.
         with :accepted <- Invariants.refusal(program, table),
              {:ok, %{^relation => _rows} = whole} <-
-               Reference.solve(written, inputs, check: false, relations: :all) do
+               Reference.solve(Herbrand.Elaborated.unchecked(written), inputs, relations: :all) do
           keys = whole |> Map.fetch!(relation) |> Enum.map(&Enum.at(&1, key)) |> Enum.uniq()
 
           # Asked for every key it has, the relation is the relation: the
@@ -129,7 +129,7 @@ defmodule Herbrand.InvariantsPropertyTest do
           asked = Enum.take_every(keys, part + 1)
           some = Map.put(inputs, Demanded.asked(), Enum.map(asked, &[&1]))
 
-          case Reference.solve(program, some, check: false, relations: :all) do
+          case Reference.solve(Herbrand.Elaborated.unchecked(program), some, relations: :all) do
             {:ok, rows} ->
               held = Map.get(rows, relation, [])
               expected = Demanded.restricted(Map.fetch!(whole, relation), key, asked)

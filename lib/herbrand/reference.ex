@@ -22,7 +22,7 @@ defmodule Herbrand.Reference.Error do
       solve's rounds (`:max_rounds`): one that builds new strings or
       improves a lattice value for ever. Also a recursion through a
       lattice that comes back to rows it held, in a program solved
-      unchecked (`check: false`): the checker refuses the reads that
+      unchecked (`Herbrand.Elaborated.unchecked/1`): the checker refuses the reads that
       cause one (`H042`).
   """
 
@@ -141,7 +141,8 @@ defmodule Herbrand.Reference do
   monotone reads in recursion among them, and a host with a FlowLog
   engine holds both to it on the same programs.
 
-  A program solved with `check: false` is outside the guarantee. Where
+  A program solved unchecked (`Herbrand.Elaborated.unchecked/1`) is
+  outside the guarantee. Where
   a read is not monotone, a program can have more than one set of
   relations that its rules derive from themselves, or none that rounds
   reach: the naive mode is the definition, and answers `:no_fixpoint`
@@ -191,7 +192,10 @@ defmodule Herbrand.Reference do
   """
 
   alias Herbrand.Check
+  alias Herbrand.Elaborated
   alias Herbrand.IR
+  alias Herbrand.Link.Linked
+  alias Herbrand.Lowered
   alias Herbrand.Reference.Error
   alias Herbrand.Reference.Plan
   alias Herbrand.Reference.Value
@@ -248,8 +252,6 @@ defmodule Herbrand.Reference do
     * `:mode` — `:semi_naive` (the default) or `:naive`;
     * `:relations` — `:outputs` (the default) to answer the program's
       outputs, or `:all` for every relation an output depends on;
-    * `:check` — whether to refuse a program `Herbrand.Check` finds an
-      error in (default `true`);
     * `:max_rounds` — how many rounds a stratum's recursion may take
       before the solve gives it up as `:no_fixpoint`: a positive number
       (the default is #{@max_rounds}), or `:infinity` for no end;
@@ -261,12 +263,17 @@ defmodule Herbrand.Reference do
   @type option ::
           {:mode, :semi_naive | :naive}
           | {:relations, :outputs | :all}
-          | {:check, boolean()}
           | {:max_rounds, pos_integer() | :infinity}
           | {:stopped, :limit | :published}
 
   @doc """
   Solves `program` over `inputs`: each output's rows, sorted.
+
+  The program is one the checker accepted (`Herbrand.Elaborated`), or a
+  lowered one (`Herbrand.Lowered`), which is solved as it is. A linked
+  program, or a bare one, is checked first, for the program alone
+  (`interface: false`), and one the checker refuses is the error
+  `:unchecked` with its diagnostics.
 
   `inputs` holds every input relation's rows by the relation's name.
   An input no output depends on may be left out, and is not read.
@@ -278,13 +285,35 @@ defmodule Herbrand.Reference do
   Raises `ArgumentError` for inputs that are no map, and for an option
   it does not have or a value an option does not take.
   """
-  @spec solve(IR.Program.t(), rows(), [option()]) ::
+  @spec solve(IR.Program.t() | Linked.t() | Elaborated.t() | Lowered.t(), rows(), [option()]) ::
           {:ok, rows()}
           | {:limit, exceeded()}
           | {:stopped, exceeded(), published()}
           | {:bound, String.t()}
           | {:error, Error.t()}
-  def solve(%IR.Program{} = program, inputs, opts \\ []) do
+  def solve(program, inputs, opts \\ [])
+
+  def solve(%struct{} = program, inputs, opts) when struct in [IR.Program, Linked] do
+    options!(opts)
+
+    case Check.check(program, interface: false) do
+      {:ok, elaborated} ->
+        solve(elaborated, inputs, opts)
+
+      {:error, diagnostics} ->
+        errors = Enum.filter(diagnostics, &Herbrand.Diagnostic.error?/1)
+
+        {:error,
+         %Error{
+           kind: :unchecked,
+           diagnostics: errors,
+           message: "the program does not check: " <> Enum.map_join(errors, "; ", & &1.message)
+         }}
+    end
+  end
+
+  def solve(%struct{program: %IR.Program{} = program}, inputs, opts)
+      when struct in [Elaborated, Lowered] do
     opts = options!(opts)
 
     if not is_map(inputs) or is_struct(inputs) do
@@ -295,7 +324,6 @@ defmodule Herbrand.Reference do
 
     ctx = %{naive: opts.mode == :naive, max_rounds: opts.max_rounds}
 
-    if opts.check, do: check!(program)
     plan = Plan.build(program)
 
     # A bound reached ends the solve from wherever a row is found.
@@ -466,7 +494,6 @@ defmodule Herbrand.Reference do
   @options %{
     mode: {:semi_naive, "`:semi_naive` or `:naive`"},
     relations: {:outputs, "`:outputs` or `:all`"},
-    check: {true, "a boolean"},
     max_rounds: {@max_rounds, "a positive integer or `:infinity`"},
     stopped: {:limit, "`:limit` or `:published`"}
   }
@@ -499,23 +526,10 @@ defmodule Herbrand.Reference do
 
   defp option?(:mode, value), do: value in [:semi_naive, :naive]
   defp option?(:relations, value), do: value in [:outputs, :all]
-  defp option?(:check, value), do: is_boolean(value)
   defp option?(:stopped, value), do: value in [:limit, :published]
 
   defp option?(:max_rounds, value),
     do: value == :infinity or (is_integer(value) and value > 0)
-
-  defp check!(program) do
-    errors =
-      program |> Check.check(interface: false) |> Enum.filter(&Herbrand.Diagnostic.error?/1)
-
-    if errors != [] do
-      raise Error,
-        kind: :unchecked,
-        diagnostics: errors,
-        message: "the program does not check: " <> Enum.map_join(errors, "; ", & &1.message)
-    end
-  end
 
   # ---------------------------------------------------------------------------
   # Relations

@@ -446,7 +446,7 @@ defmodule Herbrand.Rules do
   (on integers `/` truncates toward zero and `rem` has the sign of `a`,
   as Elixir's do); `band(a, b)`, `bor`, `bxor`, `bshl`, `bshr`, `bshru`
   and `bnot(a)` on integers, with Elixir's `&&&`, `|||`, `<<<`, `>>>`,
-  `bsl` and `bsr` as other spellings of the same; `-x` is `0 - x`;
+  `bsl` and `bsr` as other spellings of the same; `-x` is `0 - x`, of a float `0.0 - x`;
   `a <> b` concatenates; `to_string(x)`, `strlen(x)` (a count of
   characters), `min(a, b)`, `max(a, b)`, `to_float(x)`, `ftoi(x)` and
   any other function by name; `x = range(a, b)` gives `x` each whole
@@ -1855,7 +1855,9 @@ defmodule Herbrand.Rules do
   defp expr({:-, _meta, [value]}, _env) when is_float(value), do: %IR.Float{text: decimal(-value)}
   defp expr({:+, _meta, [value]}, _env) when is_float(value), do: %IR.Float{text: decimal(value)}
 
-  # `-x` is `0 - x`, of whichever integer type `x` is.
+  # `-x` is `0 - x`, of whichever integer type `x` is. Of a float the
+  # zero is the float's, which the checker's elaboration writes out
+  # (`Herbrand.Elaborate`): the type is not known here.
   defp expr({:-, _meta, [value]}, env),
     do: %IR.BinOp{op: :sub, left: %IR.Int{value: 0}, right: expr(value, env)}
 

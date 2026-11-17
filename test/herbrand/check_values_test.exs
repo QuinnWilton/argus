@@ -625,7 +625,7 @@ defmodule Herbrand.CheckValuesTest do
         Code.with_diagnostics(fn -> Code.compile_string(source, file) end)
         {:ok, linked} = Link.trace(Module.concat(__MODULE__, unquote(entry)))
 
-        assert [diagnostic] = Enum.filter(Check.check(linked), &Diagnostic.error?/1)
+        assert [diagnostic] = Enum.filter(Check.diagnostics(linked), &Diagnostic.error?/1)
         rendered = Diagnostic.format(diagnostic, sources: Map.new([@shapes, {file, source}]))
         assert unpadded(rendered) <> "\n" == unquote(expected)
       end
@@ -635,7 +635,7 @@ defmodule Herbrand.CheckValuesTest do
   describe "programs as data" do
     defp codes(statements, opts \\ [interface: false]) do
       for %Diagnostic{severity: :error, code: code} <-
-            Check.check(%IR.Program{statements: statements}, opts),
+            Check.diagnostics(%IR.Program{statements: statements}, opts),
           uniq: true,
           do: code
     end
@@ -658,7 +658,7 @@ defmodule Herbrand.CheckValuesTest do
     # for another, and none a program declares.
     defp reserved_messages(statements) do
       for %Diagnostic{code: "H111", message: message} <-
-            Check.check(%IR.Program{statements: statements}, interface: false),
+            Check.diagnostics(%IR.Program{statements: statements}, interface: false),
           do: message
     end
 
@@ -899,7 +899,7 @@ defmodule Herbrand.CheckValuesTest do
 
       assert [%Diagnostic{code: "H105", message: message, help: help}] =
                Enum.filter(
-                 Check.check(%IR.Program{statements: program([list])}, interface: false),
+                 Check.diagnostics(%IR.Program{statements: program([list])}, interface: false),
                  &Diagnostic.error?/1
                )
 

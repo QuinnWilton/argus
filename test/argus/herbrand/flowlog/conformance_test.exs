@@ -35,7 +35,12 @@ defmodule Herbrand.FlowLog.ConformanceTest do
         _other -> []
       end
 
-    case Argus.FlowLog.solve(program, inputs, [engine: :generic, progress: false] ++ opts) do
+    # A case the checker refuses pins what the engine does with it all
+    # the same, so the engine is given the program unchecked.
+    with {:ok, prepared} <- Herbrand.FlowLog.prepare(Herbrand.Elaborated.unchecked(program)) do
+      Argus.FlowLog.solve(prepared, inputs, [engine: :generic, progress: false] ++ opts)
+    end
+    |> case do
       {:error, :flowlog_timeout} -> :diverges
       answer -> Conformance.answer(answer)
     end

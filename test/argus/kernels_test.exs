@@ -218,7 +218,7 @@ defmodule Argus.KernelsTest do
       end
 
       program = Herbrand.Link.link!(Reads)
-      assert Enum.filter(Herbrand.Check.check(program), &Herbrand.Diagnostic.error?/1) == []
+      assert Enum.filter(Herbrand.Check.diagnostics(program), &Herbrand.Diagnostic.error?/1) == []
 
       inputs = Enum.map(Herbrand.Program.manifest!(program).inputs, & &1.name)
       assert Enum.sort(inputs) == ~w(back_edge block_of idom reaches)

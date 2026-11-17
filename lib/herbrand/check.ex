@@ -211,6 +211,8 @@ defmodule Herbrand.Check do
   alias Herbrand.Diagnostic
   alias Herbrand.Diagnostic.Label
   alias Herbrand.Diagnostic.Span
+  alias Herbrand.Elaborate
+  alias Herbrand.Elaborated
   alias Herbrand.FlowLog.Names
   alias Herbrand.IR
   alias Herbrand.Link
@@ -247,19 +249,57 @@ defmodule Herbrand.Check do
           | {:of, atom() | [atom()] | (module() -> boolean())}
 
   @doc """
-  Every fault of a linked program, in the order of the files and lines
-  they are at. A bare `Herbrand.IR.Program` is checked as one with no
-  record of where it was written, and its diagnostics have no spans.
+  A linked program checked: the program elaborated
+  (`Herbrand.Elaborated`), with what was found that is no error among
+  its `warnings`, or every diagnostic of a program that has an error
+  (`diagnostics/2`).
+
+  The elaborated program is the only one the readers after the checker
+  take (`Herbrand.Pass.lower/3`, `Herbrand.FlowLog.prepare/2`,
+  `Herbrand.Reference.solve/3`), so a program none of them can read is
+  refused here, with a code, and nowhere later.
+
+  An error at a rule module `:of` leaves out refuses the program too:
+  the diagnostics answered are then those asked for, which may hold no
+  error.
+  """
+  @spec check(Linked.t() | IR.Program.t(), [option()]) ::
+          {:ok, Elaborated.t()} | {:error, [Diagnostic.t()]}
+  def check(program, opts \\ [])
+  def check(%IR.Program{} = program, opts), do: check(Linked.new(program), opts)
+
+  def check(%Linked{} = linked, opts) do
+    case checked(linked, opts) do
+      {%Elaborated{} = elaborated, diagnostics} ->
+        {:ok, %{elaborated | warnings: of(diagnostics, Keyword.get(opts, :of))}}
+
+      {nil, diagnostics} ->
+        {:error, of(diagnostics, Keyword.get(opts, :of))}
+    end
+  end
+
+  @doc """
+  Every fault of a linked program, errors and warnings, in the order of
+  the files and lines they are at. A bare `Herbrand.IR.Program` is
+  checked as one with no record of where it was written, and its
+  diagnostics have no spans.
 
   The program is whole: it holds no include and no named argument
   (`Herbrand.Link` makes such a program from rule modules, and
   `Herbrand.Dl.Parser` from a file).
   """
-  @spec check(Linked.t() | IR.Program.t(), [option()]) :: [Diagnostic.t()]
-  def check(program, opts \\ [])
-  def check(%IR.Program{} = program, opts), do: check(Linked.new(program), opts)
+  @spec diagnostics(Linked.t() | IR.Program.t(), [option()]) :: [Diagnostic.t()]
+  def diagnostics(program, opts \\ [])
+  def diagnostics(%IR.Program{} = program, opts), do: diagnostics(Linked.new(program), opts)
 
-  def check(%Linked{program: program, origins: origins}, opts) do
+  def diagnostics(%Linked{} = linked, opts) do
+    {_elaborated, diagnostics} = checked(linked, opts)
+    of(diagnostics, Keyword.get(opts, :of))
+  end
+
+  # The program elaborated, where nothing found is an error, and every
+  # diagnostic.
+  defp checked(%Linked{program: program, origins: origins} = linked, opts) do
     ctx = %{
       program: program,
       origins: origins,
@@ -269,22 +309,60 @@ defmodule Herbrand.Check do
 
     whole!(program.statements)
 
-    diagnostics =
+    {flat, diagnostics} =
       try do
-        program |> Program.instantiate() |> flat(ctx)
+        flat = Program.instantiate(program)
+        {flat, flat(flat, ctx)}
       rescue
-        error in Program.Error -> [structure(error, ctx)]
+        error in Program.Error -> {nil, [structure(error, ctx)]}
+      end
+
+    {elaborated, diagnostics} =
+      if errors?(diagnostics) do
+        {nil, diagnostics}
+      else
+        case Elaborate.program(program, flat) do
+          {:ok, elaborated} ->
+            {%Elaborated{
+               program: elaborated,
+               entry: linked.entry,
+               origins: origins,
+               modules: linked.modules
+             }, diagnostics}
+
+          {:error, faults} ->
+            {nil, diagnostics ++ Enum.map(faults, &diagnostic(:error, negated(), &1, ctx))}
+        end
       end
 
     # A component's rule is checked in every instance, and found at fault
     # in each: it is reported once, as an error if it is one anywhere.
-    diagnostics
-    |> Enum.sort_by(&(&1.severity != :error))
-    |> Enum.uniq_by(
-      &{&1.code, &1.message, &1.span && {&1.span.file, &1.span.line, &1.span.token}}
-    )
-    |> Enum.sort_by(&{&1.span == nil, &1.span && &1.span.file, &1.span && &1.span.line})
-    |> of(Keyword.get(opts, :of))
+    diagnostics =
+      diagnostics
+      |> Enum.sort_by(&(&1.severity != :error))
+      |> Enum.uniq_by(
+        &{&1.code, &1.message, &1.span && {&1.span.file, &1.span.line, &1.span.token}}
+      )
+      |> Enum.sort_by(&{&1.span == nil, &1.span && &1.span.file, &1.span && &1.span.line})
+
+    {elaborated, diagnostics}
+  end
+
+  # A component's rule that negates a float in one instance and a whole
+  # number in another (`Herbrand.Elaborate`).
+  defp negated do
+    %{
+      code: "H016",
+      message:
+        "a value is negated as a float in one instance of its component and as a whole " <>
+          "number in another",
+      at: {[], nil},
+      notes: [
+        "`-x` is `0.0 - x` of a float and `0 - x` of a whole number, and a component's " <>
+          "rule is one text in every instance"
+      ],
+      help: "write the zero out: `0.0 - x` or `0 - x`"
+    }
   end
 
   # The diagnostics at the rule modules asked for (`:of`), and those at

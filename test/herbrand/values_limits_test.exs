@@ -362,7 +362,7 @@ defmodule Herbrand.ValuesLimitsTest do
       for _ <- 1..100 do
         choices = for _ <- 1..500, do: :rand.uniform(256) - 1
         %{program: program} = GenerateValues.build_limited(choices)
-        assert [] == for(d <- Herbrand.Check.check(program), d.severity == :error, do: d)
+        assert [] == for(d <- Herbrand.Check.diagnostics(program), d.severity == :error, do: d)
       end
     end
 

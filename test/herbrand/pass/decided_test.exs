@@ -24,7 +24,7 @@ defmodule Herbrand.Pass.DecidedTest do
 
   defp program(text, marks), do: Conformance.mark(Parser.parse_string!(text).program, marks)
 
-  defp errors(program), do: program |> Check.check() |> Enum.filter(&Diagnostic.error?/1)
+  defp errors(program), do: program |> Check.diagnostics() |> Enum.filter(&Diagnostic.error?/1)
 
   @inputs """
   .decl start(f: symbol, s: symbol) mutable

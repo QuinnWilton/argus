@@ -143,7 +143,18 @@ defmodule Herbrand.FlowLogTest do
     test "takes a linked program as it takes its IR" do
       linked = Link.trace!(Pairs)
       assert %Link.Linked{} = linked
-      assert FlowLog.prepare(linked) == FlowLog.prepare(linked.program)
+      {:ok, traced} = FlowLog.prepare(linked)
+      {:ok, bare} = FlowLog.prepare(linked.program)
+
+      # A linked program keeps where each statement was written, and is
+      # the same program otherwise.
+      assert traced.lowered.origins != nil and bare.lowered.origins == nil
+      assert Enum.sort(traced.manifest.inputs) == Enum.sort(bare.manifest.inputs)
+      assert Enum.sort(traced.manifest.outputs) == Enum.sort(bare.manifest.outputs)
+      assert traced.boundary == bare.boundary
+
+      assert Enum.sort(traced.lowered.program.statements) ==
+               Enum.sort(bare.lowered.program.statements)
     end
 
     test "lowers values with the options it is given, and keeps them" do

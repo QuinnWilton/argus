@@ -137,6 +137,7 @@ defmodule Herbrand.Pass do
   `~> 0.1.0` (see `Herbrand`, "What is promised").
   """
 
+  alias Herbrand.Elaborated
   alias Herbrand.IR
   alias Herbrand.Link.Linked
   alias Herbrand.Link.Origins
@@ -239,7 +240,8 @@ defmodule Herbrand.Pass do
     do: for(pass <- @passes, pass.used?(program), do: pass.feature())
 
   @doc """
-  The program lowered for an engine, or for whatever holds the given
+  An elaborated program (`Herbrand.Check.check/2`; a lowered program is
+  one too) lowered for an engine, or for whatever holds the given
   features: every feature it uses and the engine does not hold is
   rewritten away, each by its pass, in the passes' order. A program that
   uses none of them is lowered to itself.
@@ -250,21 +252,45 @@ defmodule Herbrand.Pass do
   made from), how values cross to ids and back, and what a limit of the
   lowered program is of the written one.
 
+  A linked program, or a bare one, is checked first, for the program
+  alone (`interface: false`), and one the checker refuses raises
+  `Herbrand.Pass.Error`: a pass is given an elaborated program and no
+  other.
+
   `opts` are the constructor pass's (`t:Herbrand.Values.id_option/0`,
   `t:Herbrand.Values.given_option/0`), and the pass's alone.
   """
-  @spec lower(IR.Program.t() | Linked.t(), engine() | [feature()], [Constructors.option()]) ::
+  @spec lower(
+          Elaborated.t() | Lowered.t() | Linked.t() | IR.Program.t(),
+          engine() | [feature()],
+          [Constructors.option()]
+        ) ::
           Lowered.t()
   def lower(program, engine, opts \\ [])
 
   def lower(program, engine, opts) when is_atom(engine),
     do: lower(program, features(engine), opts)
 
-  def lower(%IR.Program{} = program, held, opts) when is_list(held),
-    do: lower(program, nil, held, opts)
+  def lower(%struct{program: program, origins: origins}, held, opts)
+      when struct in [Elaborated, Lowered] and is_list(held),
+      do: lower(program, origins, held, opts)
 
-  def lower(%Linked{program: program, origins: origins}, held, opts) when is_list(held),
-    do: lower(program, origins, held, opts)
+  def lower(%struct{} = program, held, opts)
+      when struct in [IR.Program, Linked] and is_list(held) do
+    case Herbrand.Check.check(program, interface: false) do
+      {:ok, elaborated} ->
+        lower(elaborated, held, opts)
+
+      {:error, diagnostics} ->
+        raise Herbrand.Pass.Error, "the program does not check: " <> errors(diagnostics)
+    end
+  end
+
+  defp errors(diagnostics) do
+    diagnostics
+    |> Enum.filter(&Herbrand.Diagnostic.error?/1)
+    |> Enum.map_join("; ", &"#{&1.code} #{&1.message}")
+  end
 
   defp lower(%IR.Program{statements: written} = program, origins, held, opts) do
     passes = needed(program, held)

@@ -30,7 +30,7 @@ test runs it again. What Herbrand's own constructs mean is in
 | `x / y`, `x % y` | `x / y`, `rem(x, y)` | Both truncate toward zero; a remainder has its dividend's sign. **tested** |
 | `band`, `bor`, `bxor`, `bshl`, `bshr`, `bshru` (or `&`, `\|`, `<<`, `>>`, `>>>`) | `band(a, b)`, `bor(a, b)`, `bxor(a, b)`, `bshl(a, n)`, `bshr(a, n)`, `bshru(a, n)` | Elixir's `&&&`, `\|\|\|`, `<<<`, `>>>` are accepted too. **tested** |
 | `bnot x`, `~x` | `bnot(x)` | Signed types. **tested** |
-| `-x` | `-x` | It is `0 - x`. |
+| `-x` | `-x` | It is `0 - x`, and `0.0 - x` of a float. |
 | `min(a, b)`, `max(a, b, c)` | `min(a, b)`, `max(a, b, c)` | Numbers only: see "Functions" below. **tested** |
 | `to_float(n)`, `to_float(s)` | `to_float(n)`, `to_float(s)` | The value is an `f64`. **tested** |
 | `to_number(x)` of a float | `ftoi(x)` | **tested** |
