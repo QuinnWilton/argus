@@ -5,7 +5,11 @@
 # fixtures name them, under `Argus.Test.Fixtures.Kinds`. `moved` names the
 # calls whose move alone changes a listed module (found by moving one
 # call at a time, `Argus.Test.Morph.extract_calls/2`): it is for a
-# reader, and nothing checks it.
+# reader, and nothing checks it. A reason that says "reproduced by hand"
+# was confirmed with a program written for it. The others say which
+# call's move changes the module, which is measured, and what of the call
+# the finding reads there, which is read off the fixture and the rule's
+# doc and not traced through the rule.
 [
   %{
     relation: :inline,
@@ -59,6 +63,7 @@
     modules: [
       "HandedByCallers.CallerOutOfView",
       "HandedByCallers.CallersDiffer",
+      "HandedByCallers.ConnectsWithEither",
       "HandedByCallers.HandedAsAFun",
       "HandedByCallers.HelperStartsAny"
     ]
@@ -103,7 +108,7 @@
       "A miss, reproduced by hand: a timer armed for a process the function is " <>
         "handed is a timer for some other process, though every caller hands " <>
         "`self()`. With `self()` asked for in the helper the same loop is reported. " <>
-        "What a parameter is handed is followed for terms (Argus.Extractor.Handed), " <>
+        "What a parameter is handed is followed for terms (`Argus.Extractor.Handed`), " <>
         "and `self()` is no term.",
     modules: [
       "CompiledMapCalls.ResetCancelsFetched",
@@ -174,33 +179,6 @@
       "MonitorReleased.CalleeReleases",
       "MonitorReleased.CallerReleases",
       "MonitorReleased.SiblingReleases"
-    ]
-  },
-  %{
-    relation: :extract_calls,
-    moved: ["Port.open/2"],
-    reason:
-      "A false positive behind a helper: a port opened by a helper and handed to " <>
-        "another process is still read as its opener's, and its data as sent to the " <>
-        "opener.",
-    modules: [
-      "HandsOff.HandsEachPortOff",
-      "HandsOff.HandsPortOff"
-    ]
-  },
-  %{
-    relation: :extract_calls,
-    moved: [":ssl.connect/3", ":ssl.handshake/2"],
-    reason:
-      "An imprecision: which of `:ssl.connect/3`'s forms a call is (a host and a " <>
-        "port, or a socket and its options) is read from the arguments' types where " <>
-        "the call is made, and a helper's parameters have none. The same for the " <>
-        "options of `:ssl.handshake/2`.",
-    modules: [
-      "HandsOff.HandsEachTlsOff",
-      "HandsOff.HandsTlsOff",
-      "HandsOff.KeepsTls",
-      "SocketForms"
     ]
   },
   %{
@@ -313,6 +291,33 @@
     modules: [
       "SharedClaimShapes.FixedKey",
       "SharedClaimShapes.NormalizedByCaller"
+    ]
+  },
+  %{
+    relation: :extract_calls,
+    moved: ["Port.open/2", ":ssl.connect/3"],
+    reason:
+      "A false positive behind a helper: a port or a socket opened by a helper and " <>
+        "handed to another process is still read as its opener's, and what it " <>
+        "delivers as sent to the opener.",
+    modules: [
+      "HandsOff.HandsEachPortOff",
+      "HandsOff.HandsEachTlsOff",
+      "HandsOff.HandsPortOff",
+      "HandsOff.HandsTlsOff"
+    ]
+  },
+  %{
+    relation: :extract_calls,
+    moved: [":ssl.handshake/2"],
+    reason:
+      "A false positive behind a helper: `verify: :verify_none` spelled at a " <>
+        "server's handshake is the server's option, which asks its clients for no " <>
+        "certificate. Spelled in a function that hands it to a helper, it is a " <>
+        "mention of `verify_none` with no call beside it to say whose it is, and is " <>
+        "reported as verification turned off.",
+    modules: [
+      "SocketForms"
     ]
   },
   %{

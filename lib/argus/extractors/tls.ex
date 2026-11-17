@@ -77,6 +77,7 @@ defmodule Argus.Extractors.Tls do
 
   @behaviour Argus.Extractor
 
+  alias Argus.Extractor.Handed
   alias Argus.Extractors.Tls.Options
   alias Argus.Instr
   alias Argus.Instr.Reaching
@@ -369,6 +370,24 @@ defmodule Argus.Extractors.Tls do
       {:move, _src, ^register} -> :dynamic
       _ -> false
     end)
+    |> case do
+      :dynamic -> handed_options(instrs, call_idx, register)
+      literal -> literal
+    end
+  end
+
+  # The options a helper is handed, where they are its own parameter
+  # and every caller hands the same list, all of it known
+  # (`Argus.Extractor.Handed`): the caller's literal, one call on.
+  defp handed_options(instrs, call_idx, register) do
+    with [{:param, param}] <- Reaching.sources(instrs, call_idx, register),
+         {:ok, opts} when is_list(opts) <- Handed.param(instrs, param),
+         true <- proper_list?(opts),
+         false <- value_contains?(opts, &(&1 == :dynamic)) do
+      {:ok, opts}
+    else
+      _ -> :dynamic
+    end
   end
 
   defp verification_of(opts) do

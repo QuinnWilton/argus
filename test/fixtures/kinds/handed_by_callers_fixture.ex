@@ -5,8 +5,8 @@ defmodule Argus.Test.Fixtures.Kinds.HandedByCallers do
   as it would be written in the caller. Where the callers differ, or
   one of them is out of view, the helper's parameter is not known.
 
-  A decode's options are what is handed here, and once a server's
-  callback module.
+  A decode's options are what is handed here, a TLS connect's, and
+  once a server's callback module.
   """
 
   defmodule OneCaller do
@@ -130,5 +130,28 @@ defmodule Argus.Test.Fixtures.Kinds.HandedByCallers do
 
     @impl true
     def handle_info(:tick, state), do: {:noreply, state}
+  end
+
+  defmodule ConnectsThroughHelper do
+    @moduledoc """
+    Reported: the helper's one caller spells TLS options that name no
+    verification, and the helper connects with them.
+    """
+
+    def connect(host), do: dial(host, 443, active: false)
+
+    defp dial(host, port, options), do: :ssl.connect(host, port, options)
+  end
+
+  defmodule ConnectsWithEither do
+    @moduledoc """
+    Quiet: one caller spells options that verify and the other does
+    not, so what the helper connects with is not one list to read.
+    """
+
+    def connect(host), do: dial(host, 443, active: false)
+    def connect_verified(host), do: dial(host, 443, verify: :verify_peer)
+
+    defp dial(host, port, options), do: :ssl.connect(host, port, options)
   end
 end

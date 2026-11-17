@@ -20,7 +20,8 @@ which a change appeared; older names and APIs may have changed since then.
   term (`Argus.Extractor.Handed`): a server started by
   `defp start(module, arg), do: GenServer.start_link(module, arg)` is
   the module its one caller names, and a decode's, a socket's or an
-  rpc's options spelled by the caller are the call's. Callers that
+  rpc's options spelled by the caller are the call's, as a TLS
+  connect's are. Callers that
   differ, a caller out of view and a term nothing resolves leave the
   parameter unknown, as before. An argument that is such a parameter
   has an `arg_term` row beside its `arg_param` row. Findings appear at

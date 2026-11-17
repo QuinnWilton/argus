@@ -19,6 +19,8 @@ defmodule Argus.Kinds.ScenariosTest do
   alias Argus.Test.Scenarios
 
   @moduletag :flowlog
+  # `mix test --exclude scenarios` is the suite without this layer.
+  @moduletag :scenarios
 
   exceptions = Path.expand("scenario_exceptions.exs", __DIR__)
   regressions = Path.expand("scenario_regressions.exs", __DIR__)
