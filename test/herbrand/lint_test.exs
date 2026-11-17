@@ -129,7 +129,32 @@ defmodule Herbrand.LintTest do
       lints: [Herbrand.LintTest.NoBanned, Herbrand.LintTest.Together]
   end
 
+  defmodule NoLint do
+    @moduledoc false
+    def programs(_program), do: []
+  end
+
+  defmodule Misnamed do
+    use Herbrand.Program,
+      entry: Herbrand.LintTest.Clean,
+      lints: [Herbrand.LintTest.NoBaned, Herbrand.LintTest.NoLint, Herbrand.LintTest.NoBanned]
+  end
+
   describe "a program's lints" do
+    test "that check nothing are an error, where they would be skipped without a word" do
+      assert [unloaded, callbackless] = Program.check(Misnamed)
+
+      assert %Diagnostic{severity: :error, code: "H161", message: message} = unloaded
+      assert message =~ "Herbrand.LintTest.NoBaned"
+      assert message =~ "is no module that can be loaded"
+
+      assert %Diagnostic{severity: :error, code: "H161", message: message} = callbackless
+      assert message =~ "Herbrand.LintTest.NoLint"
+      assert message =~ "neither `program/1` nor `project/1`"
+
+      assert Program.check(CleanProgram) == []
+    end
+
     test "are the modules it names, in full" do
       assert CleanProgram.__herbrand_program__().lints == [NoBanned, Together]
       assert Unlinted.__herbrand_program__().lints == []

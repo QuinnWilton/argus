@@ -296,25 +296,57 @@ defmodule Herbrand.Program do
   def check(module) when is_atom(module) do
     %{interface: interface, closed: closed, lints: lints} = declaration = declared!(module)
 
-    case link(module) do
-      {:ok, linked} ->
-        found = Check.check(linked, interface: interface, closed: closed)
+    missing_lints(module, lints) ++
+      case link(module) do
+        {:ok, linked} ->
+          found = Check.check(linked, interface: interface, closed: closed)
 
-        if Check.errors?(found) do
-          found
-        else
-          program = lint_program(module, declaration, linked)
+          if Check.errors?(found) do
+            found
+          else
+            program = lint_program(module, declaration, linked)
 
-          found ++
-            for lint <- lints,
-                Code.ensure_loaded?(lint),
-                function_exported?(lint, :program, 1),
-                diagnostic <- lint.program(program),
-                do: diagnostic
-        end
+            found ++
+              for lint <- lints,
+                  Code.ensure_loaded?(lint),
+                  function_exported?(lint, :program, 1),
+                  diagnostic <- lint.program(program),
+                  do: diagnostic
+          end
 
-      {:error, error} ->
-        [Check.link_error(error)]
+        {:error, error} ->
+          [Check.link_error(error)]
+      end
+  end
+
+  # A lint a program names that checks nothing: a module that does not
+  # load (a name misspelt), or one with neither of a lint's callbacks.
+  # It would be skipped without a word, and the project's rule with it.
+  defp missing_lints(module, lints) do
+    for lint <- lints,
+        why = missing_lint(lint),
+        do: %Diagnostic{
+          severity: :error,
+          code: "H161",
+          message: "#{inspect(module)} names the lint #{inspect(lint)}, which #{why}",
+          notes: [
+            "a lint is a module that defines `program/1`, `project/1` or both " <>
+              "(`Herbrand.Lint`), named in full in `lints:`"
+          ],
+          help: "name a lint's module, or take #{inspect(lint)} out of `lints:`"
+        }
+  end
+
+  defp missing_lint(lint) do
+    cond do
+      not Code.ensure_loaded?(lint) ->
+        "is no module that can be loaded"
+
+      not function_exported?(lint, :program, 1) and not function_exported?(lint, :project, 1) ->
+        "defines neither `program/1` nor `project/1`, and so checks nothing"
+
+      true ->
+        nil
     end
   end
 

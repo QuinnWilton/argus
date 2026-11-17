@@ -119,6 +119,10 @@ defmodule Herbrand.Check do
       relation is checked with the guard in its body
       (`Herbrand.Pass.Demand`), and a fault in the guard is at the
       rule, with a note that writes the guard.
+    * **A program's lints** — `H161` a lint a program names
+      (`lints:`) that is no module that can be loaded, or that defines
+      neither of a lint's callbacks, and so would check nothing
+      (`Herbrand.Program.check/1`).
     * **A project's programs together** — `H160` a relation name two
       rule modules of a project declare, where no program includes
       both for the linker to see (`Herbrand.Program.declared_twice/1`,
