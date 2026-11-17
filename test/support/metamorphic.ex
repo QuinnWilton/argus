@@ -160,6 +160,93 @@ defmodule Argus.Test.Metamorphic do
     }
   end
 
+  @typedoc """
+  A toolchain other than the one the suite runs on, as asdf names its
+  two parts (`asdf list erlang`, `asdf list elixir`).
+  """
+  @type toolchain :: %{erlang: String.t(), elixir: String.t()}
+
+  @doc """
+  `build/3`, compiled by another toolchain's own `elixirc` and not in
+  this VM: each family's source named under `Argus.Morph.<label>` is
+  written to a file and compiled in one run of the compiler `asdf exec`
+  starts for `toolchain`, the beams written under `dir`. The fixtures
+  use nothing but Elixir's own modules, so they compile with no
+  project around them.
+
+  Raises with the compiler's output when it fails, and says how to
+  install the toolchain when asdf has none of that name.
+  """
+  @spec build_with(toolchain(), [{family(), String.t()}], String.t(), Path.t()) :: Program.t()
+  def build_with(%{erlang: erlang, elixir: elixir}, families, label, dir) do
+    root = "Argus.Morph." <> label
+    out = Path.join(dir, label)
+    sources = Path.join(out, "src")
+    File.mkdir_p!(sources)
+
+    rewritten = for {family, source} <- families, do: {family, rooted(source, root)}
+
+    files =
+      for {family, source} <- rewritten do
+        path = Path.join(sources, family <> ".ex")
+        File.write!(path, source)
+        path
+      end
+
+    # Through `asdf exec`, never the `elixirc` on the path: under a
+    # Mix that asdf started, the path leads with the running
+    # toolchain's own directories, and its compiler would answer.
+    asdf =
+      System.find_executable("asdf") ||
+        raise "no asdf on the path: the other toolchain is run through it"
+
+    # The running toolchain's own directories are taken off the path as
+    # well, so that the `erl` the other Elixir starts is asdf's choice.
+    path =
+      System.get_env("PATH", "")
+      |> String.split(":")
+      |> Enum.reject(&String.contains?(&1, "/installs/"))
+      |> Enum.join(":")
+
+    env = [{"ASDF_ERLANG_VERSION", erlang}, {"ASDF_ELIXIR_VERSION", elixir}, {"PATH", path}]
+    run = fn args -> System.cmd(asdf, ["exec" | args], env: env, stderr_to_stdout: true) end
+
+    install =
+      "If asdf has no such version: `asdf install erlang #{erlang}` and " <>
+        "`asdf install elixir #{elixir}`."
+
+    # The compiler that answers must be the one asked for, or the
+    # comparison is of a toolchain with itself.
+    probe =
+      "IO.write(System.version() <> \" \" <> List.to_string(:erlang.system_info(:otp_release)))"
+
+    wanted = (elixir |> String.split("-") |> hd()) <> " " <> (erlang |> String.split(".") |> hd())
+
+    case run.(["elixir", "-e", probe]) do
+      {^wanted, 0} ->
+        :ok
+
+      {answer, status} ->
+        raise "asked asdf for Elixir and Erlang/OTP #{inspect(wanted)} and got " <>
+                "#{inspect(answer)} (status #{status}). " <> install
+    end
+
+    {output, status} = run.(["elixirc", "--ignore-module-conflict", "-o", out | files])
+
+    if status != 0 do
+      raise "compiling the fixtures with Erlang #{erlang} and Elixir #{elixir} failed " <>
+              "(status #{status}). " <> install <> "\n" <> output
+    end
+
+    %Program{
+      label: label,
+      root: root,
+      sources: Map.new(rewritten),
+      beams: Path.wildcard(Path.join(out, "*.beam")),
+      warnings: %{}
+    }
+  end
+
   @doc "A fixture's source with its modules named under `root`."
   @spec rooted(String.t(), String.t()) :: String.t()
   def rooted(source, root) do

@@ -22,12 +22,16 @@ defmodule Argus.Test.Metamorphic.Relations do
   alias Argus.Test.Metamorphic.Program
   alias Argus.Test.Morph
 
-  @typedoc "A relation: its name, what it says, and how its two reports are compared."
+  @typedoc """
+  A relation: its name, what it says, and how its two reports are
+  compared. One that is `tagged` runs only when its tag is asked for.
+  """
   @type t :: %{
-          name: atom(),
-          says: String.t(),
-          expect: :holds | :design,
-          by: :function | :module
+          required(:name) => atom(),
+          required(:says) => String.t(),
+          required(:expect) => :holds | :design,
+          required(:by) => :function | :module,
+          optional(:tagged) => atom()
         }
 
   @relations [
@@ -90,6 +94,15 @@ defmodule Argus.Test.Metamorphic.Relations do
       by: :function
     },
     %{
+      name: :toolchain,
+      says: "compiling the fixtures with the other supported Erlang and Elixir moves no finding",
+      expect: :holds,
+      by: :function,
+      # Asked for by name (`mix test --only toolchains`): it needs the
+      # other toolchain installed.
+      tagged: :toolchains
+    },
+    %{
       name: :add_modules,
       says: "adding modules that call nothing of the program loses and adds no finding in it",
       expect: :holds,
@@ -136,8 +149,10 @@ defmodule Argus.Test.Metamorphic.Relations do
     label = Macro.camelize(Atom.to_string(name))
     observed = observe(name, Metamorphic.families(), label, dir, base.program)
 
-    # A renaming of the families renames them in the compiler's words too.
-    if name != :rename, do: Metamorphic.same_warnings!(base.program, observed.program)
+    # A renaming of the families renames them in the compiler's words
+    # too, and another compiler warns of what it will.
+    if name not in [:rename, :toolchain],
+      do: Metamorphic.same_warnings!(base.program, observed.program)
 
     Metamorphic.check!(%{
       relation: name,
@@ -356,6 +371,11 @@ defmodule Argus.Test.Metamorphic.Relations do
     observed(base, findings |> in_program(base) |> Metamorphic.places(base.root))
   end
 
+  def observe(:toolchain, families, label, dir, _base) do
+    program = Metamorphic.build_with(other_toolchain(), families, label, dir)
+    observed(program, places(program))
+  end
+
   # A finding at the code `dead_code` adds is argus's to make: the
   # relation is about the functions there were (`read_back/2`).
   def observe(name, families, label, dir, _base)
@@ -414,6 +434,32 @@ defmodule Argus.Test.Metamorphic.Relations do
     Enum.filter(findings, fn
       %{mfa: {module, _function, _arity}} -> String.contains?(inspect(module), root <> ".")
       _other -> false
+    end)
+  end
+
+  # ── The other toolchain ────────────────────────────────────────────
+
+  # The two toolchains argus supports, as asdf names them: the floor and
+  # the one new work is done on.
+  @toolchains [
+    %{erlang: "28.3", elixir: "1.19.4-otp-28"},
+    %{erlang: "29.1.1", elixir: "1.20.4-otp-29"}
+  ]
+
+  @doc """
+  The supported toolchain the suite is not running on: the floor
+  (Erlang/OTP 28.3 with Elixir 1.19.4) when it runs on the default, the
+  default (29.1.1 with 1.20.4) when it runs on the floor. Told apart by
+  the running Elixir's version. The relation is meant to be run from
+  the default toolchain: the floor's runtime is not promised to read
+  what a later compiler writes.
+  """
+  @spec other_toolchain() :: Metamorphic.toolchain()
+  def other_toolchain do
+    running = System.version()
+
+    Enum.find(@toolchains, fn %{elixir: elixir} ->
+      not String.starts_with?(elixir, running <> "-")
     end)
   end
 

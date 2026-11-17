@@ -145,8 +145,11 @@ if System.get_env("ARGUS_FLOWLOG_BUILD_PROFILE", "") == "",
 # long as its program does not change, and a warm run builds nothing.
 timeout = if Argus.FlowLog.available?(), do: 1_200_000, else: 60_000
 
+# `:toolchains` compiles the kinds fixtures with another Erlang and Elixir
+# than the suite runs on, through asdf (`test/kinds/toolchain_test.exs`):
+# `mix test --only toolchains`, where both are installed.
 ExUnit.start(
-  exclude: [:parity, :corpus, :escript, :rebar3, :gleam | exclude],
+  exclude: [:parity, :corpus, :escript, :rebar3, :gleam, :toolchains | exclude],
   formatters: formatters,
   timeout: timeout
 )

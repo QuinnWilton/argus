@@ -19,6 +19,7 @@ for relation <- Relations.all() do
 
     use ExUnit.Case, async: true
     @moduletag :flowlog
+    if tag = relation[:tagged], do: @moduletag(tag)
 
     @external_resource exceptions
     @exceptions Metamorphic.read_exceptions(exceptions)
