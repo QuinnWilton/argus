@@ -1415,8 +1415,16 @@ defmodule Herbrand.Pass.ConstructorsTest do
       chain = fn count -> for i <- 1..count//1, do: ["n#{i}", "n#{i + 1}"] end
       kept = start.()
 
-      assert {{:error, {:limitsize, relation, _rows, 4}}, _out} = commit.(kept, chain.(4), "over")
+      assert {{:stopped, %{relation: relation, limit: 4} = stop}, _out} =
+               commit.(kept, chain.(4), "over")
+
       assert Pass.refusal(program, relation) == {:bound, "trail"}
+
+      # The relation that counts the type's values is past its limit
+      # outside any recursion: every output stands whole, the output of
+      # collisions among them, and holds no row.
+      assert stop.standing["herbrand__collision.csv"] == :whole
+      assert stop.sizes["herbrand__collision.csv"] == 0
       assert {{:error, _stopped}, _out} = commit.(kept, chain.(3), "after")
       Engine.stop(kept)
 
