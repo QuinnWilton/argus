@@ -296,6 +296,15 @@ defmodule Argus.Analysis.Package do
     _raised -> false
   end
 
+  @doc """
+  What a run of `packages` has beyond argus's own: the extractors they
+  name, each once, and their modules (`Argus.Graph.run_extension/3`).
+  """
+  @spec extension([t()]) :: {[module()], [module()]}
+  def extension(packages) when is_list(packages) do
+    {packages |> Enum.flat_map(& &1.extractors) |> Enum.uniq(), Enum.map(packages, & &1.module)}
+  end
+
   @doc "What the query graph knows the analysis by (`t:key/0`)."
   @spec key(t()) :: key()
   def key(%__MODULE__{module: module, program: program}), do: {module, program}

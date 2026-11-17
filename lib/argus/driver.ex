@@ -216,7 +216,10 @@ defmodule Argus.Driver do
   # Beside them, the microseconds each program took to write.
   #
   # A kept session may hold the extension of a run before, which a
-  # configuration that names no package's analysis any more clears.
+  # configuration that names no package's analysis any more clears
+  # (`Argus.Graph.run_extension/3`, as `Argus.Run` sets its own). A run
+  # without the engines sets none: it demands nothing that reads one,
+  # and clearing a kept one would only cost the next run what it kept.
   defp packaged(db, config) do
     named = for name <- config.analyses, spec = config.packaged[name], do: {name, spec}
     loaded = Package.load_each(Enum.map(named, &elem(&1, 1)), store: db.blob)
@@ -231,13 +234,8 @@ defmodule Argus.Driver do
       end
 
     packages = Enum.reverse(packages)
-
-    if packages != [] or Graph.Extension.get(db) != nil do
-      Graph.extend(db,
-        producers: packages |> Enum.flat_map(& &1.extractors) |> Enum.uniq(),
-        analyses: Enum.map(packages, & &1.module)
-      )
-    end
+    {producers, analyses} = Package.extension(packages)
+    _moved = Graph.run_extension(db, producers, analyses)
 
     keys = Map.new(packages, &{&1.name, Package.key(&1)})
 

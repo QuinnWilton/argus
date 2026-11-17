@@ -429,8 +429,7 @@ defmodule Argus.Run do
           )
 
         # A kept session may hold the extension of the call before.
-        if extractors != [] or own != [] or Graph.Extension.get(db) != nil,
-          do: Graph.extend(db, producers: extractors, analyses: own)
+        _moved = Graph.run_extension(db, extractors, own)
 
         :ok = Graph.set_priors(db, @program, priors(opts))
         :ok = Graph.set_dependencies(db, @program, Keyword.get(opts, :dependencies, []))
@@ -443,10 +442,7 @@ defmodule Argus.Run do
     end
   end
 
-  defp extension([%Package{} | _] = packages),
-    do:
-      {packages |> Enum.flat_map(& &1.extractors) |> Enum.uniq(), Enum.map(packages, & &1.module)}
-
+  defp extension([%Package{} | _] = packages), do: Package.extension(packages)
   defp extension(extractors), do: {extractors, []}
 
   defp priors(opts) do

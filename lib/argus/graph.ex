@@ -393,6 +393,24 @@ defmodule Argus.Graph do
 
     Argus.Graph.Solve.stage_notices(db, program, Enum.uniq(programs))
   end
+
+  @doc """
+  Sets the extension of a run that names these extractors and analysis
+  modules of packages' own (`extend/2`), and clears the one a kept
+  session holds from a run before when it names none. A session that
+  holds none and is given none is left as it is, with no input set.
+  Returns whether anything moved.
+
+  Every run sets its session's extension here, so that what a kept
+  session runs is what this run named and never what the last one did.
+  """
+  @spec run_extension(Roux.Database.t(), [module()], [module()]) :: boolean()
+  def run_extension(db, producers, analyses) when is_list(producers) and is_list(analyses) do
+    if producers != [] or analyses != [] or Extension.get(db) != nil,
+      do: extend(db, producers: producers, analyses: analyses),
+      else: false
+  end
+
   @doc """
   Sets how the session's facts hold union values: the salt and the
   width of their ids (`t:Argus.Values.ids/0`, or the options a lowering
