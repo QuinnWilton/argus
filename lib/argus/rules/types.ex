@@ -19,36 +19,7 @@ defmodule Argus.Rules.Types do
   type label :: subtype(number)
 
   # A module's name as `inspect/1` spells it, and no word for none.
-  type module_name :: subtype(symbol),
-    made_by: [
-      module_named,
-      anchor_api,
-      behaviour_alias,
-      peer_call,
-      peer_cast,
-      side_api,
-      config_write_api,
-      ets_raises_without_row,
-      removal_api,
-      raises_nothing,
-      fun_sink,
-      task_start_api,
-      unnamed_start,
-      never_returns,
-      quick_api,
-      self_bounded_api,
-      answers_from_os,
-      computes_only,
-      starts_server_api,
-      erpc_call_api,
-      sends,
-      fails_on_missing_table,
-      minting_call,
-      fold_api,
-      verification_payload_api,
-      verification_boolean_api,
-      authenticated_payload_api
-    ]
+  type module_name :: subtype(symbol), made_by: [module_named]
 
   # A function, defined in the program or only called by it: its module as
   # `inspect/1` spells it (`Demo`, `:lists`), its name and its arity.

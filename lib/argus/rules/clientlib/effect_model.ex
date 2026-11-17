@@ -137,7 +137,13 @@ defmodule Argus.Rules.Clientlib.EffectModel do
           {"List", "delete"}
         ]
 
-  rule removal_api(":ets", op), do: ets_removal_operation(op)
+  # The module the ETS operations above are functions of, stated once: a
+  # rule writes no module's name out (`module_name` is sealed).
+  relation ets_module(mod: module_name)
+
+  fact ets_module(":ets")
+
+  rule removal_api(m, op), do: ets_module(m) and ets_removal_operation(op)
 
   @doc """
   Resource releases treated as automatic on owner exit: monitors, links, owned timers,
