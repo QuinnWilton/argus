@@ -165,7 +165,7 @@ defmodule Argus.Kernels.Arguments do
   end
 
   defp walked(rows, instrs, idx, id, pos, register) do
-    case Resolve.resolve_register(instrs, idx, register) do
+    case Resolve.resolve_with_call_fields(instrs, idx, register) do
       {:ok, value} ->
         {{kind, name}, rows} = term(value, rows)
 

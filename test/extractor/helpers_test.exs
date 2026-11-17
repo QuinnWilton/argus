@@ -478,7 +478,7 @@ defmodule Argus.Extractor.HelpersTest do
     end
   end
 
-  describe "resolve_register/3 — call_field shape" do
+  describe "resolve_with_call_fields/3 — call_field shape" do
     test "resolves get_tuple_element of remote call result to {:call_field, mfa, idx}" do
       # Mimics `{:ok, val} = File.read(path); use(val)`. We ask for the value
       # of x2 at the point of `use` — by then x2 has been written by the
@@ -493,8 +493,28 @@ defmodule Argus.Extractor.HelpersTest do
         {:call_ext, 1, {:extfunc, IO, :inspect, 1}}
       ]
 
-      assert Resolve.resolve_register(instrs, 6, {:x, 2}) ==
+      assert Resolve.resolve_with_call_fields(instrs, 6, {:x, 2}) ==
                {:ok, {:call_field, "File:read/1", 1}}
+
+      # The marker is no value: the plain resolver answers unknown.
+      assert Resolve.resolve_register(instrs, 6, {:x, 2}) == :dynamic
+    end
+
+    test "a marker inside a term the code builds is the unknown placeholder" do
+      # `{:ok, val} = File.read(path); send(pid, {:loaded, val})`.
+      instrs = [
+        {:func_info, {:atom, MyMod}, {:atom, :read_file}, 1},
+        {:label, 1},
+        {:call_ext, 1, {:extfunc, File, :read, 1}},
+        {:get_tuple_element, {:x, 0}, 1, {:x, 2}},
+        {:put_tuple2, {:x, 1}, {:list, [{:atom, :loaded}, {:x, 2}]}},
+        {:call_ext, 2, {:extfunc, :erlang, :send, 2}}
+      ]
+
+      assert Resolve.resolve_register(instrs, 5, {:x, 1}) == {:ok, {:loaded, :dynamic}}
+
+      assert Resolve.resolve_with_call_fields(instrs, 5, {:x, 1}) ==
+               {:ok, {:loaded, {:call_field, "File:read/1", 1}}}
     end
 
     test "a field of a call's field is unknown, not an element of the marker" do
@@ -523,7 +543,7 @@ defmodule Argus.Extractor.HelpersTest do
         {:call_ext, 1, {:extfunc, IO, :inspect, 1}}
       ]
 
-      assert Resolve.resolve_register(instrs, 5, {:x, 1}) ==
+      assert Resolve.resolve_with_call_fields(instrs, 5, {:x, 1}) ==
                {:ok, {:call_field, "GenServer:start_link/2", 0}}
     end
 

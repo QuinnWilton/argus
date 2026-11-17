@@ -171,13 +171,53 @@ defmodule Argus.Extractor.Resolve do
   structures use `:dynamic` as a placeholder for unknown components
   (e.g. `{:ok, {:heir, :dynamic, nil}}`).
 
-  Function parameters and pattern-matched-destructure-of-call-result are
-  represented via separate helpers (`arg_position/3` and the
-  `{:call_field, mfa, idx}` shape returned for `get_tuple_element` of a
-  call result) to keep this function's value contract free of markers.
+  A function parameter and an element of a call's result are no values:
+  each is unknown here, and is asked for by its own function
+  (`arg_position/3`, `resolve_with_call_fields/3`), so that no reader
+  takes a marker for a term the code wrote.
   """
   @spec resolve_register([term()], non_neg_integer(), register()) :: {:ok, term()} | :dynamic
   def resolve_register(instrs, call_idx, register) do
+    case resolve_with_call_fields(instrs, call_idx, register) do
+      {:ok, value} ->
+        case unmarked(value) do
+          :dynamic -> :dynamic
+          value -> {:ok, value}
+        end
+
+      :dynamic ->
+        :dynamic
+    end
+  end
+
+  # A value with every call-field marker in it made the unknown
+  # placeholder: the marker names where a value comes from and is none.
+  defp unmarked({:call_field, callee, index}) when is_binary(callee) and is_integer(index),
+    do: :dynamic
+
+  defp unmarked([head | tail]), do: [unmarked(head) | unmarked(tail)]
+
+  defp unmarked(tuple) when is_tuple(tuple),
+    do: tuple |> Tuple.to_list() |> Enum.map(&unmarked/1) |> List.to_tuple()
+
+  defp unmarked(map) when is_map(map),
+    do: Map.new(map, fn {key, value} -> {unmarked(key), unmarked(value)} end)
+
+  defp unmarked(other), do: other
+
+  @doc """
+  `resolve_register/3`, with an element of a remote call's result named
+  where it stands: `{:call_field, callee, index}`, the callee as a
+  function's ID and the index 0-based (`{:ok, value} = File.read(path)`
+  makes `value` `{:call_field, "File:read/1", 1}`). An element of such
+  an element is unknown.
+
+  The marker is a tuple, so a reader of this function must tell it from
+  a tuple the code built before it reads any tuple.
+  """
+  @spec resolve_with_call_fields([term()], non_neg_integer(), register()) ::
+          {:ok, term()} | :dynamic
+  def resolve_with_call_fields(instrs, call_idx, register) do
     case walk(fn -> value(instrs, call_idx, Instr.register(register)) end) do
       # Partial resolution can surface the `:dynamic` placeholder itself as
       # the top-level value (hd of a half-known list, element of a
