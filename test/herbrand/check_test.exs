@@ -56,6 +56,48 @@ defmodule Herbrand.CheckTest do
     Check.check(%IR.Program{statements: base ++ statements})
   end
 
+  describe "two relations at fault together" do
+    # Enough outputs that a map of them is no longer in its keys' order.
+    @fillers Enum.map_join(1..40, fn i ->
+               ".decl filler#{i}(x: number)\n.output filler#{i}\nfiller#{i}(x) :- e(x, _).\n"
+             end)
+
+    test "are named in the order they are declared, however many the program declares" do
+      for {first, second} <- [{"zed_1", "zed1"}, {"zed1", "zed_1"}, {"a_1", "a1"}, {"a1", "a_1"}] do
+        found =
+          check(
+            @fillers <>
+              """
+              .decl #{first}(x: number)
+              .output #{first}
+              #{first}(x) :- e(x, _).
+              .decl #{second}(x: number)
+              .output #{second}
+              #{second}(x) :- e(x, _).
+              """
+          )
+
+        assert [%Diagnostic{message: message}] = found(found, "H061")
+        assert message =~ "both `#{first}` and `#{second}`"
+      end
+    end
+
+    test "two outputs written to one file are one fault" do
+      found =
+        check("""
+        .decl one(x: number)
+        .output one(filename="same.csv")
+        one(x) :- e(x, _).
+        .decl other(x: number)
+        .output other(filename="same.csv")
+        other(x) :- e(x, _).
+        """)
+
+      assert [%Diagnostic{message: message}] = found(found, "H023")
+      assert message =~ "two output relations are written to `same.csv`"
+    end
+  end
+
   describe "what no file can hold" do
     test "a name that is a word of FlowLog's" do
       relation = %IR.Relation{

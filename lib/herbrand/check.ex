@@ -2227,10 +2227,16 @@ defmodule Herbrand.Check do
   defp interface(%{} = _state, _flat, _variables, %{interface?: false}), do: []
 
   defp interface(state, flat, variables, ctx) do
+    # In the order the directives are written: of two relations at fault
+    # together the later is where the fault is reported, and a map's
+    # order is its keys' hashes once it is large.
     kept = fn io ->
-      for {key, {statement, origin}} <- io, is_map_key(state.live.relations, key) do
+      for({key, {statement, origin}} <- io, is_map_key(state.live.relations, key)) do
         {Map.fetch!(state.relations, key), statement, origin}
       end
+      |> Enum.sort_by(fn {relation, _statement, origin} ->
+        {origin.via, origin.id, relation.name}
+      end)
     end
 
     inputs = kept.(state.io.inputs)
@@ -2430,11 +2436,14 @@ defmodule Herbrand.Check do
       end
 
     with_facts =
-      for {key, true} <- state.facts,
-          is_map_key(state.live.relations, key),
-          not is_map_key(state.io.inputs, key),
-          relation = Map.fetch!(state.relations, key),
-          do: {relation, relation.origin}
+      for(
+        {key, true} <- state.facts,
+        is_map_key(state.live.relations, key),
+        not is_map_key(state.io.inputs, key),
+        relation = Map.fetch!(state.relations, key),
+        do: {relation, relation.origin}
+      )
+      |> Enum.sort_by(fn {relation, origin} -> {origin.via, origin.id, relation.name} end)
 
     typed =
       (for({relation, _input, _origin} <- inputs, do: {relation, relation.origin}) ++
