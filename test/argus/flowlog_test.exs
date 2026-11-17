@@ -823,14 +823,17 @@ defmodule Argus.FlowLogTest do
                {:ok, %{"path" => [["a", "b"], ["a", "c"], ["b", "c"]]}}
     end
 
-    test "answers a limit as the reference engine does, with the rows the engine counted" do
+    test "answers a limit as the reference engine does, with the rows the relation held" do
       assert {:limit, %{relation: "reach", limit: 2, rows: rows}} =
                FlowLog.solve(written(2), @inputs, engine: :generic)
 
       assert rows > 2
 
-      assert {:limit, %{relation: "reach", limit: 2}} =
-               Herbrand.Reference.solve(written(2), @inputs)
+      # A limit is tested against the rows a relation holds at a round,
+      # which is the reference engine's test too: the count is the
+      # program's, and the two agree on it.
+      assert Herbrand.Reference.solve(written(2), @inputs) ==
+               {:limit, %{relation: "reach", limit: 2, rows: rows}}
     end
 
     test "answers a bound and a collision as answers, not errors" do
