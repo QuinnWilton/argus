@@ -105,15 +105,33 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
   # A subtype's declaration with the relations that make its values.
   defp seal({type, makers}, source) do
     declared = "  type #{type} :: subtype("
-    [before, rest] = String.split(source, declared, parts: 2)
-    [parent, rest] = String.split(rest, ")\n", parts: 2)
-    made_by = Enum.map_join(makers, ", ", &Atom.to_string/1)
-    before <> declared <> parent <> "), made_by: [#{made_by}]\n" <> rest
+
+    with [before, rest] <- String.split(source, declared, parts: 2),
+         [parent, rest] <- String.split(rest, ")\n", parts: 2) do
+      made_by = Enum.map_join(makers, ", ", &Atom.to_string/1)
+      before <> declared <> parent <> "), made_by: [#{made_by}]\n" <> rest
+    else
+      _unprinted ->
+        Mix.raise(
+          "argus.gen.rules: `Argus.Schema.sealed/0` seals the type #{type}, and the types' " <>
+            "printed module declares no `type #{type} :: subtype(...)` to seal"
+        )
+    end
   end
 
   # The union types, written before the module's `end`.
   defp declare(source, types) do
-    {body, ["end", ""]} = source |> String.split("\n") |> Enum.split(-2)
+    body =
+      case source |> String.split("\n") |> Enum.split(-2) do
+        {body, ["end", ""]} ->
+          body
+
+        {_body, ending} ->
+          Mix.raise(
+            "argus.gen.rules: the types' printed module ends with #{inspect(ending)}, not " <>
+              "with its `end` and a newline: the union types have nowhere to be written"
+          )
+      end
 
     declarations =
       Enum.flat_map(types, fn %{name: name, constructors: constructors} = type ->
