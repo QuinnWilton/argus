@@ -865,7 +865,9 @@ defmodule Herbrand.Check.Normal do
     * `{:keep, rule}` — a rule still;
     * `:drop` — a comparison of constants is false, so it derives nothing;
     * `:fact` — nothing is left to test and its head is constants, so it
-      is a fact of its relation;
+      is a fact of its relation. A union value or a list of constants
+      is a constant, as it is in a fact (`H024`); a record is not, and
+      a fact holds none;
     * `:no_rows` — nothing is left to test and its head is not constants.
   """
   @spec fold(rule()) :: {:keep, rule()} | :drop | :fact | :no_rows
@@ -873,7 +875,7 @@ defmodule Herbrand.Check.Normal do
     args = Enum.map(args, &fold_value/1)
     body = fold_body(body)
     verdicts = Enum.map(body, &constant_compare/1)
-    constant_head? = Enum.all?(args, &constant?/1)
+    constant_head? = Enum.all?(args, &(constant?(&1) or (IR.term?(&1) and ground?(&1))))
 
     cond do
       body == [] and constant_head? -> :fact

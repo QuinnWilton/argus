@@ -793,6 +793,48 @@ defmodule Herbrand.CheckValuesTest do
       end
     end
 
+    test "a rule that only gives its head a union value or a list is a fact, as one of a number is" do
+      shape = %IR.TypeDecl{
+        name: "shape",
+        kind: :alias,
+        type: {:union, [{"circle", [{"r", :int32}]}, {"dot", []}]}
+      }
+
+      sizes = %IR.TypeDecl{name: "sizes", kind: :alias, type: {:list, :int32, nil}}
+      x = %IR.Var{name: "x"}
+
+      stated = fn type, value ->
+        [
+          %IR.Relation{name: "stated", fields: [%IR.Field{name: "x", type: type}]},
+          %IR.Output{relation: "stated"},
+          %IR.Rule{
+            heads: [%IR.Atom{relation: "stated", args: [x]}],
+            body: [%IR.Compare{op: :eq, left: x, right: value}]
+          }
+        ]
+      end
+
+      circle = %IR.Construct{constructor: "circle", args: [%IR.Int{value: 1}]}
+      ones = %IR.Cons{head: %IR.Int{value: 1}, tail: %IR.Nil{}}
+
+      for {type, value, row} <- [
+            {:int32, %IR.Int{value: 1}, [1]},
+            {{:named, "shape"}, circle, [{:circle, 1}]},
+            {{:named, "sizes"}, ones, [[1]]}
+          ] do
+        statements = program([shape, sizes], stated.(type, value))
+        assert codes(statements) == [], inspect(value)
+
+        assert {:ok, %{"stated" => [^row]}} =
+                 Herbrand.Reference.solve(%IR.Program{statements: statements}, %{"n" => [[1]]})
+      end
+
+      # A value that reads a variable nothing binds is no constant.
+      open = %IR.Construct{constructor: "circle", args: [%IR.Var{name: "r"}]}
+
+      assert codes(program([shape], stated.({:named, "shape"}, open))) != []
+    end
+
     test "a value given to a variable that nothing reads is held to its type" do
       shape = %IR.TypeDecl{
         name: "shape",
