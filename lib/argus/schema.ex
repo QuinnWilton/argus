@@ -432,13 +432,6 @@ defmodule Argus.Schema do
   @spec sealed() :: [{atom(), [atom()]}]
   def sealed, do: Reads.record("sealed", module_name: [:module_named | @module_tables])
 
-  @doc """
-  The tables that write modules' names out: the makers of `module_name`
-  beside `module_named`.
-  """
-  @spec module_tables() :: [atom()]
-  def module_tables, do: @module_tables
-
   defp datalog_decl(rel) do
     fields_str =
       Enum.map_join(rel.fields, ", ", fn {fname, ftype, _doc} ->

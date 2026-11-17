@@ -19,8 +19,16 @@ defmodule Argus.Rules.BlockingTiersTest do
 
     include Argus.Rules.Analyses.Blocking
 
-    relation given_edge(from_mod: module_name, to_mod: module_name, witness: func_id),
-      mode: :mutable
+    # The ring's two modules are columns of the input: a module's name
+    # is sealed, and a rule here that wrote one out would be making it.
+    relation given_edge(
+               a: module_name,
+               b: module_name,
+               from_mod: module_name,
+               to_mod: module_name,
+               witness: func_id
+             ),
+             mode: :mutable
 
     input given_edge
     relation given_tag(witness: func_id, to_mod: module_name), mode: :mutable
@@ -28,8 +36,8 @@ defmodule Argus.Rules.BlockingTiersTest do
     relation given_site(witness: func_id, to_mod: module_name, site: instr_id), mode: :mutable
     input given_site
 
-    rule ring_edge(a: "A", b: "B", from_mod: from, to_mod: to, witness: w) do
-      given_edge(from, to, w)
+    rule ring_edge(a: a, b: b, from_mod: from, to_mod: to, witness: w) do
+      given_edge(a: a, b: b, from_mod: from, to_mod: to, witness: w)
     end
 
     rule reaches_tag_dependency(w, to), do: given_tag(w, to)
@@ -40,8 +48,8 @@ defmodule Argus.Rules.BlockingTiersTest do
     rows =
       Idioms.solve(Seeded, %{
         "given_edge" => [
-          [from_mod: "A", to_mod: "B", witness: "A:ask/0"],
-          [from_mod: "B", to_mod: "A", witness: "B:ask/0"]
+          [a: "A", b: "B", from_mod: "A", to_mod: "B", witness: "A:ask/0"],
+          [a: "A", b: "B", from_mod: "B", to_mod: "A", witness: "B:ask/0"]
         ],
         "given_tag" => [[witness: "A:ask/0", to_mod: "B"]],
         "given_site" => [

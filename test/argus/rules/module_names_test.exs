@@ -167,7 +167,9 @@ defmodule Argus.Rules.ModuleNamesTest do
         |> Enum.flat_map(& &1.__herbrand__(:ir).statements)
         |> Enum.flat_map(&flatten/1)
 
-      tables = Enum.map(Argus.Schema.module_tables(), &Atom.to_string/1)
+      # Every maker but the one relation that reads text as a name.
+      assert [:module_named | makers] = Argus.Schema.sealed()[:module_name]
+      tables = Enum.map(makers, &Atom.to_string/1)
       assert tables != []
 
       stated = for %IR.Fact{relation: name} <- statements, into: MapSet.new(), do: name
@@ -183,8 +185,6 @@ defmodule Argus.Rules.ModuleNamesTest do
         assert table in stated, "`#{table}` is a maker of module_name and states no fact"
         refute table in casting, "`#{table}` is a maker of module_name and a rule of it casts"
       end
-
-      assert Argus.Schema.sealed()[:module_name] == [:module_named | Argus.Schema.module_tables()]
     end
   end
 
