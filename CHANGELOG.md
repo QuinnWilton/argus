@@ -18,6 +18,30 @@ which a change appeared; older names and APIs may have changed since then.
   `timer_cancel_without_flush` and a timer's unhandled message are
   reported through `defp arm(pid), do: Process.send_after(pid, :tick,
   1_000)` as they are with `self()` spelled in place.
+- **Herbrand's surface, before it is first released.** Rule modules written
+  against an earlier tip change as follows; `Herbrand.Rules` says each form.
+  - An input is one statement: `input name(field: type, ...)`. `relation
+    ..., mode: :mutable` and a bare `input name` are refused.
+  - A string test takes its text first: `matches?(text, pattern)` and
+    `contains?(text, part)`, for `match(pattern, text)` and
+    `contains(part, text)`. A float's whole part is `trunc(x)`, for
+    `ftoi(x)`.
+  - `use Herbrand.Program, complete:` (was `closed:`), `type ..., bound: n`
+    (was `limit: n`), `rule ..., derives_input: true` (was
+    `extends_input:`).
+  - A demanded relation declares the relation of the keys asked of it:
+    `relation r(...), demand: [:key]` declares `r_asked(key)`, and a demand
+    relation is declared nowhere else. A demanded relation that is read and
+    that nothing asks for is an error, and a negation or a count of one at
+    a key the rule does not ask for is a warning.
+  - A closed type's values are its members: a cast of a value to one, and a
+    computed string where one is held, are errors.
+  - Every diagnostic is in one table, `Herbrand.Diagnostic.Codes`, with
+    what to write instead and a program that shows it. The codes are
+    renumbered by family, four digits (`H0101`), and several that meant
+    more than one mistake are split.
+  - `Herbrand.check/2`, `Herbrand.solve/3` and `Herbrand.explain/1` take a
+    program from its module's name.
 - `kills_monitored_child` reads a stop from the table of stops: a
   monitored process stopped with `Agent.stop`, `:gen_server.stop`,
   `:gen_statem.stop`, `:proc_lib.stop` or `:supervisor.terminate_child`

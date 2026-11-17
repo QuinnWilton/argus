@@ -44,12 +44,150 @@ defmodule Herbrand.Rules do
   declaration here. `Herbrand.Link` joins modules into a whole program and
   does that.
 
-  ## A library module
+  ## Statements
 
-  `use Herbrand.Rules, library: true` says the module is written for
-  programs outside the project too, such as components a user's own
-  program instantiates over its own relations. Every relation it
-  declares is a library relation, as though each said `library: true`.
+  A module holds these, in any order. Each feature named here has a
+  section of its own below.
+
+    * `include Some.Module` — that module's statements, in this place.
+      The name is taken as written: aliases are not expanded.
+    * `relation name(field: type, ...)` — a relation that rules and
+      facts derive. An `@doc` just before it is the relation's, not a
+      function's. Its options:
+
+        * `library: true` — the relation is vocabulary for programs
+          outside the project (tests, a user's own program): the
+          project's check does not report that no output depends on
+          it, and its columns keep the types they are declared with
+          (`Herbrand.Nominal`);
+        * `shared: true` — one program derives it and others read what
+          that one wrote ("A shared relation");
+        * `prefer: [by: [:field, ...]]` — a preference among its rules'
+          tiers ("Preference");
+        * `inline: true` — it is written into the rules that read it
+          ("Inline relations");
+        * `demand: [:key, ...]` — it is derived only for the keys asked
+          of it, and declares the relation `name_asked` of those keys
+          ("Demand").
+
+    * `input name(field: type, ...)` — a relation read from outside the
+      program, declared where it is said to be an input. No rule derives
+      it, and it takes `library: true` as a relation does.
+    * `output name`, `output name, file: "rows.csv"` — a relation a
+      solve writes. `limit name, rows` stops a solve as the relation
+      outgrows that many rows.
+    * `type name :: ...` — a named type, written as the program
+      declares it (`EtsTable`, or `ets_table`):
+
+        * `record(field: type, ...)` — a record, built and taken apart
+          as a tuple;
+        * `subtype(symbol)` — a nominal subtype: the same values as its
+          parent's, and a type of its own. A column of one subtype
+          never joins a column of another, and takes a value of its
+          parent only through `as/2`;
+        * `one_of("permanent", "transient")` — a closed type: a subtype
+          of `symbol` whose values are the members it lists. A string
+          written where the type is held and misspelt is an error
+          (`H0505`) and not a rule that never fires, and no rule makes
+          a value of it by a cast of a value or by a computation
+          (`H0508`);
+        * `subtype(symbol), made_by: [relation, ...]` — a sealed
+          subtype: a value of it is given by an input, stated by a
+          fact, or made by a rule of a relation named, which alone may
+          write `as(value, name)` or a constant where its head holds
+          the type (`H0507`). `made_by: []` leaves its values to the
+          inputs and the facts;
+        * `circle(r: number) | square(side: number)` — a union, and
+          `list(symbol)` a list ("Union values and lists"), either with
+          `bound: n` for how many values of it a solve may build.
+
+    * `rule head do ... end` — one body literal per line. `rule head, do:
+      literal` for a one-line body, `rule [head, head] do ... end` for
+      several heads. `rule head, derives_input: true do ... end` says the
+      rule adds rows to an input relation on purpose, which is otherwise
+      a warning; say why in a comment above it. `rule head, tier: 1 do
+      ... end` puts the rule in a later tier of its relation's
+      preference.
+    * `fact name(args)`, and `facts name: [{...}, {...}]` for consecutive
+      rows of one relation. Both are the same facts in the same order.
+    * `component Name do ... end` and `component Name, extends: Parent do
+      ... end` hold relations, types, rules, facts and instances.
+      `instance walk = Name` instantiates one, and its relations are
+      `walk.reaches(f, t)`, nested `runs.walk.reaches(e, h)`.
+      `instance walk = Name, edge: calls` gives the component's `edge`
+      the rows of `calls` ("Giving an instance its relations").
+
+  A column's type is `symbol`, `number`, `int64` or another of FlowLog's
+  primitives, a declared type's name, or `record(field: type, ...)`; a
+  lattice column is `min(type)` or `max(type)`, and a column typed
+  `witness(type)` is carried with the relation's lattice value
+  ("Witnesses").
+
+  ## Atoms
+
+  `spawn_call(caller: f, kind: "spawn_link")` names its fields; a field
+  left out is a wildcard, and `ready()` reads no field at all.
+  `reaches(f, t)` gives every field by position, which the linker allows
+  for relations of at most three columns. An atom never mixes the two.
+
+  ## Literals
+
+    * an atom, or `not atom`;
+    * `a or b`, and `a and b` inside a group, with parentheses as needed
+      (Elixir's `=` binds more loosely than `or`, so an equality in a
+      group is written `(x = y) or ...`);
+    * comparisons `!= < <= > >=`, and equality as `=` or `==`: both are
+      the one equality, which binds as well as tests;
+    * `matches?(text, "regex")` (the whole of `text` matches the regular
+      expression, not a part of it) and `contains?(text, part)`, and
+      `not` of either. Both take the text first, as `String.contains?/2`
+      does.
+
+  ## Expressions
+
+  Variables, integers, floats (`1.5`, written out by the macro with no
+  exponent), strings, `true` and `false`; `+ - * /` and `**`, with
+  `div(a, b)` the same division as `/` and `rem(a, b)` its remainder
+  (on integers `/` truncates toward zero and `rem` has the sign of `a`,
+  as Elixir's do); `band(a, b)`, `bor`, `bxor`, `bshl`, `bshr`, `bshru`
+  and `bnot(a)` on integers, with Elixir's `&&&`, `|||`, `<<<`, `>>>`,
+  `bsl` and `bsr` as other spellings of the same; `-x` is `0 - x`, of a float `0.0 - x`;
+  `a <> b` concatenates; `to_string(x)`, `strlen(x)` (a count of
+  characters), `min(a, b)`, `max(a, b)`, `to_float(x)`, `trunc(x)` (a float's
+  whole part) and
+  any other function by name; `x = range(a, b)` gives `x` each whole
+  number from `a` toward `b`, and not `b`; `{a, b}` builds a tuple or
+  takes one apart, where `_` skips a component, and as an argument of
+  a positive atom it takes apart the record the column holds
+  (`row({table, _, key})` is `row(record)` and `record = {table, _,
+  key}`, the variable named for the field where the argument names
+  one, and a record inside it taken apart by an equality of its own);
+  `{:name, a, b}` is a
+  union value and `[a | rest]` a list (see "Union values and lists"
+  below); `count(atom(...))` counts an atom's matches, as in `n =
+  count(edge(from: f))`, and `sum`, `min` and `max` take `over:` (see
+  "Aggregates" below); `as(x, type)` is `x` read
+  as another type of the same representation, which a nominal subtype
+  needs where two of them meet on purpose (`v = as(f, instr_id)`).
+
+  ## Aggregates
+
+  An aggregate is a value over the matches of a body of its own: atoms,
+  comparisons and string tests joined by `and`.
+
+      n = count(edge(from: f, to: t))
+      total = sum(w, over: employee(dept: d, wage: w) and w > 0)
+      first = min(rank, over: breaks(site, kind, other) and type_order(other, rank))
+      last = max(l, over: joined(site: s, last: l))
+
+  A variable the body shares with the rest of the rule picks the group
+  that is counted. Every other variable the body names is one of the
+  things counted: two matches are two only where they give those
+  variables different values, and `_` is no variable. So `count(edge(f,
+  _))` is 0 or 1, and `count(edge(f, t))` counts the edges.
+
+  `min(a, b)` and `max(a, b)` of two values or more are no aggregates:
+  they are the least and the greatest of the values given.
 
   ## A shared relation
 
@@ -77,6 +215,13 @@ defmodule Herbrand.Rules do
   and nothing derives, is a fault in a program declared with
   `Herbrand.Program` (`H0312`): it would be empty in every solve, which
   is what a declaration left out of step looks like.
+
+  ## A library module
+
+  `use Herbrand.Rules, library: true` says the module is written for
+  programs outside the project too, such as components a user's own
+  program instantiates over its own relations. Every relation it
+  declares is a library relation, as though each said `library: true`.
 
   ## Preference
 
@@ -349,141 +494,6 @@ defmodule Herbrand.Rules do
   A binding costs nothing where the program's instances are made for
   the engine (`Herbrand.Pass`): a member that a binding alone fills is
   not kept, and the instance reads the relation itself.
-
-  ## Aggregates
-
-  An aggregate is a value over the matches of a body of its own: atoms,
-  comparisons and string tests joined by `and`.
-
-      n = count(edge(from: f, to: t))
-      total = sum(w, over: employee(dept: d, wage: w) and w > 0)
-      first = min(rank, over: breaks(site, kind, other) and type_order(other, rank))
-      last = max(l, over: joined(site: s, last: l))
-
-  A variable the body shares with the rest of the rule picks the group
-  that is counted. Every other variable the body names is one of the
-  things counted: two matches are two only where they give those
-  variables different values, and `_` is no variable. So `count(edge(f,
-  _))` is 0 or 1, and `count(edge(f, t))` counts the edges.
-
-  `min(a, b)` and `max(a, b)` of two values or more are no aggregates:
-  they are the least and the greatest of the values given.
-
-  ## Statements
-
-    * `include Some.Module` — that module's statements, in this place. The
-      name is taken as written: aliases are not expanded.
-    * `relation name(field: type, ...)` — a relation. Types are `symbol`,
-      `number`, `int64` and FlowLog's other primitives, a declared type's
-      name, or `record(field: type, ...)`; a lattice column is
-      `min(type)` or `max(type)`. `library: true` says the
-      relation is vocabulary for programs outside the project (tests, a
-      user's own program): the project's check does not report that no
-      output depends on it, and its columns keep the types they are
-      declared with (`Herbrand.Nominal`), since those programs are
-      written against them. `shared: true` says the relation is declared
-      once for the program whose rules derive it and for the programs
-      that read what that one wrote (see "A shared relation" below).
-      `prefer: [by: [:field, ...]]` gives the relation a preference, and
-      a column typed `witness(type)` is carried with the relation's
-      lattice value (see "Preference" and "Witnesses" below).
-      `inline: true` says the relation is written into the rules that
-      read it (see "Inline relations" above). `demand: [:key, ...]`
-      says the relation is derived only for the keys asked of it, and
-      declares the relation `name_asked` of those keys (see "Demand"
-      above). An `@doc` just before it
-      is the relation's, not a function's.
-    * `type Name :: record(field: type, ...)` — a named type. A name is
-      written as the program declares it: `EtsTable`, or `ets_table`.
-      `type func_id :: subtype(symbol)` declares a nominal subtype: the
-      same values as its parent's, and a type of its own. A column of
-      one subtype never joins a column of another, and takes a value of
-      its parent only through `as/2`. `type restart ::
-      one_of("permanent", "transient", "temporary")` declares a closed
-      type: a subtype of `symbol` whose values are the members it
-      lists. A string written where the type is held and misspelt is an
-      error of the check (`H0505`) and not a rule that never fires, and
-      no rule makes a value of the type by a cast of a value or by a
-      computation (`H0508`): one is written as a member or read from a
-      column of the type. Rows are as they were: the type is a `symbol`
-      to an engine. `type name ::
-      subtype(symbol), made_by: [spelled]` declares a sealed subtype: a
-      value of it is given by an input, stated by a fact (of any
-      relation: a fact is the author's own row and needs no licence),
-      or made by a rule of a relation named, which alone may write
-      `as(value, name)` or a constant where its head holds the type;
-      in any other rule the cast, the constant, and a computed value
-      written where the type is held, is an error of the check
-      (`H0507`). `made_by: []` leaves its values to the inputs and the
-      facts. `type shape :: circle(r: number) |
-      square(side: number)` declares a union and `type names ::
-      list(symbol)` a list (see "Union values and lists" above).
-    * `input name(field: type, ...)` — a relation read from outside the
-      program, declared where it is said to be an input. No rule derives
-      it, and it takes `library: true` as a relation does.
-    * `output name`, `output name, file: "rows.csv"`, `limit name, rows`.
-    * `rule head do ... end` — one body literal per line. `rule head, do:
-      literal` for a one-line body, `rule [head, head] do ... end` for
-      several heads. `rule head, derives_input: true do ... end` says the
-      rule adds rows to an input relation on purpose, which is otherwise
-      a warning; say why in a comment above it. `rule head, tier: 1 do
-      ... end` puts the rule in a later tier of its relation's
-      preference.
-    * `fact name(args)`, and `facts name: [{...}, {...}]` for consecutive
-      rows of one relation. Both are the same facts in the same order.
-    * `component Name do ... end` and `component Name, extends: Parent do
-      ... end` hold relations, types, rules, facts and instances.
-      `instance walk = Name` instantiates one, and its relations are
-      `walk.reaches(f, t)`, nested `runs.walk.reaches(e, h)`.
-      `instance walk = Name, edge: calls` gives the component's `edge`
-      the rows of `calls` (see "Giving an instance its relations").
-
-  ## Atoms
-
-  `spawn_call(caller: f, kind: "spawn_link")` names its fields; a field
-  left out is a wildcard, and `ready()` reads no field at all.
-  `reaches(f, t)` gives every field by position, which the linker allows
-  for relations of at most three columns. An atom never mixes the two.
-
-  ## Literals
-
-    * an atom, or `not atom`;
-    * `a or b`, and `a and b` inside a group, with parentheses as needed
-      (Elixir's `=` binds more loosely than `or`, so an equality in a
-      group is written `(x = y) or ...`);
-    * comparisons `!= < <= > >=`, and equality as `=` or `==`: both are
-      the one equality, which binds as well as tests;
-    * `matches?(text, "regex")` (the whole of `text` matches the regular
-      expression, not a part of it) and `contains?(text, part)`, and
-      `not` of either. Both take the text first, as `String.contains?/2`
-      does.
-
-  ## Expressions
-
-  Variables, integers, floats (`1.5`, written out by the macro with no
-  exponent), strings, `true` and `false`; `+ - * /` and `**`, with
-  `div(a, b)` the same division as `/` and `rem(a, b)` its remainder
-  (on integers `/` truncates toward zero and `rem` has the sign of `a`,
-  as Elixir's do); `band(a, b)`, `bor`, `bxor`, `bshl`, `bshr`, `bshru`
-  and `bnot(a)` on integers, with Elixir's `&&&`, `|||`, `<<<`, `>>>`,
-  `bsl` and `bsr` as other spellings of the same; `-x` is `0 - x`, of a float `0.0 - x`;
-  `a <> b` concatenates; `to_string(x)`, `strlen(x)` (a count of
-  characters), `min(a, b)`, `max(a, b)`, `to_float(x)`, `trunc(x)` (a float's
-  whole part) and
-  any other function by name; `x = range(a, b)` gives `x` each whole
-  number from `a` toward `b`, and not `b`; `{a, b}` builds a tuple or
-  takes one apart, where `_` skips a component, and as an argument of
-  a positive atom it takes apart the record the column holds
-  (`row({table, _, key})` is `row(record)` and `record = {table, _,
-  key}`, the variable named for the field where the argument names
-  one, and a record inside it taken apart by an equality of its own);
-  `{:name, a, b}` is a
-  union value and `[a | rest]` a list (see "Union values and lists"
-  above); `count(atom(...))` counts an atom's matches, as in `n =
-  count(edge(from: f))`, and `sum`, `min` and `max` take `over:` (see
-  "Aggregates" above); `as(x, type)` is `x` read
-  as another type of the same representation, which a nominal subtype
-  needs where two of them meet on purpose (`v = as(f, instr_id)`).
 
   ## What is checked here
 
