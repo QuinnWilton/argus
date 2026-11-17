@@ -895,6 +895,18 @@ defmodule Argus.Rules.Clientlib.Calls do
     reaches_sync_dependency_timeout(g, m, ms)
   end
 
+  # A task f awaits is not detached: f waits for what the task waits for, as
+  # the three walks above hold. For as long as the task does only where the
+  # await itself has no bound; an await with a timeout bounds f by its own,
+  # which is no wait on `m` of `ms`, and is left out.
+  rule reaches_sync_dependency_timeout(f, m, ms) do
+    task_handled(func: f, site: wait, operation: op, process: p)
+    task_wait(op)
+    arg_term(id: wait, pos: 1, kind: "atom", value: ":infinity")
+    process_start(process: p, kind: "spawn", runs: {:runs_function, g})
+    reaches_sync_dependency_timeout(g, m, ms)
+  end
+
   @doc """
   Private process dependencies
 
