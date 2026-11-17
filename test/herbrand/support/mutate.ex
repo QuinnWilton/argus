@@ -1,8 +1,10 @@
 defmodule Herbrand.Test.Mutate do
   @moduledoc """
   One small change to a whole program's IR, of a kind that a checker may
-  or may not have to refuse: the mutations of the test that holds
-  `Herbrand.Check` to FlowLog's verdict.
+  or may not have to refuse: the mutations of the property that a
+  mutant is refused with a code or runs (`Herbrand.InvariantsPropertyTest`),
+  and of the host's test that holds `Herbrand.Check` to FlowLog's
+  verdict.
 
   A mutation is chosen by its kind and a number. The number picks, among
   the places of the program the kind applies to, the one to change, so
@@ -191,7 +193,13 @@ defmodule Herbrand.Test.Mutate do
   # ---------------------------------------------------------------------------
 
   defp change(:second_lattice, {_id, %IR.Relation{fields: fields} = relation}, _program, pick) do
-    plain = for {field, index} <- Enum.with_index(fields), not lattice?(field), do: index
+    # A witness column holds a type as a lattice column does: one made a
+    # lattice too would be a type no program spells.
+    plain =
+      for {field, index} <- Enum.with_index(fields),
+          not lattice?(field),
+          not match?(%IR.Field{type: {:witness, _}}, field),
+          do: index
 
     case plain do
       [] ->
