@@ -20,6 +20,11 @@ defmodule Argus.CorpusTaskTest do
     System.delete_env("ARGUS_CORPUS_SETS")
     Mix.shell(Mix.Shell.Process)
 
+    # Mix names the application before the first line a project prints,
+    # once: which test that line falls to turns on the order of the run.
+    # Asking for the name is what marks it printed.
+    _ = Mix.Shell.printable_app_name()
+
     on_exit(fn ->
       Mix.shell(shell)
 
