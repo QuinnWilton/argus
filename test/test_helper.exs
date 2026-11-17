@@ -148,8 +148,20 @@ timeout = if Argus.FlowLog.available?(), do: 1_200_000, else: 60_000
 # `:toolchains` compiles the kinds fixtures with another Erlang and Elixir
 # than the suite runs on, through asdf (`test/kinds/toolchain_test.exs`):
 # `mix test --only toolchains`, where both are installed.
+#
+# `:scenarios_full` checks every combination of every scenario class's
+# shape knobs, where an ordinary run checks a slice by its seed
+# (`test/kinds/scenarios_test.exs`): `mix test --include scenarios_full`.
 ExUnit.start(
-  exclude: [:parity, :corpus, :escript, :rebar3, :gleam, :toolchains | exclude],
+  exclude: [
+    :parity,
+    :corpus,
+    :escript,
+    :rebar3,
+    :gleam,
+    :toolchains,
+    :scenarios_full | exclude
+  ],
   formatters: formatters,
   timeout: timeout
 )

@@ -110,13 +110,49 @@ defmodule Argus.Test.Scenarios do
     :kills_monitored
   ]
 
-  # The analyses the classes' findings are of: a program of scenarios
-  # is solved by these alone.
-  @analyses [:mailbox, :races, :startup, :shutdown]
+  # The modules that hold further classes, an analysis each
+  # (`Argus.Test.Scenarios.Class`).
+  @class_modules []
 
   @doc "The flaws a scenario can plant."
   @spec classes() :: [atom()]
-  def classes, do: @classes
+  def classes, do: @classes ++ Enum.flat_map(@class_modules, & &1.classes())
+
+  @doc "The analyses the classes' findings are of."
+  @spec analyses() :: [atom()]
+  def analyses do
+    classes() |> Enum.map(&class_analysis/1) |> Enum.uniq() |> Enum.sort()
+  end
+
+  @doc "The classes whose findings are `analysis`'s."
+  @spec classes(atom()) :: [atom()]
+  def classes(analysis), do: Enum.filter(classes(), &(class_analysis(&1) == analysis))
+
+  # Every scenario of a class is of one analysis: its plainest says which.
+  defp class_analysis(class), do: expectation(hd(every(class))).analysis
+
+  @doc """
+  The scenarios an ordinary run checks of `analysis`'s classes, chosen
+  by `seed`: a slice of each class (`sample/2`), and for each of
+  `exceptions` the plainest scenario it is about, so that an exception
+  is asked to fail by every run.
+  """
+  @spec slice(atom(), integer(), [exception()]) :: [knobs()]
+  def slice(analysis, seed, exceptions \\ []) do
+    for class <- classes(analysis),
+        every = every(class),
+        excepted = for(e <- exceptions, s = Enum.find(every, &matches?(e, &1)), do: s),
+        scenario <- Enum.uniq(sample(class, seed) ++ excepted),
+        do: scenario
+  end
+
+  # The module that holds `class`, or nil for one written here.
+  defp home(class) when class in @classes, do: nil
+
+  defp home(class) do
+    Enum.find(@class_modules, &(class in &1.classes())) ||
+      raise ArgumentError, "no scenario class #{inspect(class)}"
+  end
 
   @doc "The noise knobs at their plainest."
   @spec plain_noise() :: noise()
@@ -207,7 +243,7 @@ defmodule Argus.Test.Scenarios do
 
   @doc "The shape knobs of `class` and the values each takes, plainest first."
   @spec shapes(atom()) :: keyword([term()])
-  def shapes(class) do
+  def shapes(class) when class in @classes do
     for {knob, values} <- Map.fetch!(@shapes, class) do
       {knob,
        case values do
@@ -218,9 +254,11 @@ defmodule Argus.Test.Scenarios do
     end
   end
 
+  def shapes(class), do: home(class).shapes(class)
+
   @doc "Knobs for a scenario of any class."
   @spec knobs() :: StreamData.t(knobs())
-  def knobs, do: one_of(Enum.map(@classes, &knobs/1))
+  def knobs, do: one_of(Enum.map(classes(), &knobs/1))
 
   @doc "Knobs for a scenario of `class`."
   @spec knobs(atom()) :: StreamData.t(knobs())
@@ -241,6 +279,77 @@ defmodule Argus.Test.Scenarios do
     |> Enum.reduce([%{class: class, noise: @plain_noise}], fn {knob, values}, scenarios ->
       for value <- values, scenario <- scenarios, do: Map.put(scenario, knob, value)
     end)
+  end
+
+  @doc """
+  A slice of `class`'s scenarios with no noise, chosen by `seed`: every
+  pair of values of two of its shape knobs is in some scenario of the
+  slice, and so is every value of a knob that lists an API table's
+  forms. Another seed is another slice, so the whole product
+  (`every/1`) is covered over a few runs, and by one run that asks for
+  it.
+  """
+  @spec sample(atom(), integer()) :: [knobs()]
+  def sample(class, seed) do
+    shapes = shapes(class)
+    # A knob that lists a table's forms is too long to pair with every
+    # other knob's values: its forms go round the slice's scenarios.
+    {long, short} = Enum.split_with(shapes, fn {_knob, values} -> length(values) > 6 end)
+    rand = :rand.seed_s(:exsss, {seed, :erlang.phash2(class), 1})
+
+    {product, rand} =
+      short
+      |> Enum.reverse()
+      |> Enum.reduce([%{}], fn {knob, values}, rows ->
+        for value <- values, row <- rows, do: Map.put(row, knob, value)
+      end)
+      |> shuffle(rand)
+
+    rows = pairwise(product, short)
+    longest = long |> Enum.map(fn {_knob, values} -> length(values) end) |> Enum.max(fn -> 0 end)
+    rows = rows ++ Enum.take(Stream.cycle(product), max(longest - length(rows), 0))
+
+    {long, _rand} =
+      Enum.map_reduce(long, rand, fn {knob, values}, rand ->
+        {values, rand} = shuffle(values, rand)
+        {{knob, values}, rand}
+      end)
+
+    for {row, index} <- Enum.with_index(rows) do
+      Enum.reduce(long, row, fn {knob, values}, row ->
+        Map.put(row, knob, Enum.at(values, rem(index, length(values))))
+      end)
+      |> Map.merge(%{class: class, noise: @plain_noise})
+    end
+  end
+
+  defp shuffle(list, rand) do
+    {keyed, rand} =
+      Enum.map_reduce(list, rand, fn item, rand ->
+        {key, rand} = :rand.uniform_s(rand)
+        {{key, item}, rand}
+      end)
+
+    {keyed |> Enum.sort() |> Enum.map(&elem(&1, 1)), rand}
+  end
+
+  # Rows of `product`, taken greedily in its order, that between them
+  # hold every pair of values of two knobs.
+  defp pairwise(product, knobs) do
+    pairs = fn row ->
+      for {a, _} <- knobs, {b, _} <- knobs, a < b, into: MapSet.new(), do: {a, row[a], b, row[b]}
+    end
+
+    {rows, _covered} =
+      Enum.reduce(product, {[], MapSet.new()}, fn row, {rows, covered} ->
+        new = pairs.(row)
+
+        if rows == [] or not MapSet.subset?(new, covered),
+          do: {[row | rows], MapSet.union(covered, new)},
+          else: {rows, covered}
+      end)
+
+    Enum.reverse(rows)
   end
 
   defp noise do
@@ -437,10 +546,14 @@ defmodule Argus.Test.Scenarios do
     }
   end
 
-  defp callback_arity(:init), do: 1
-  defp callback_arity(:handle_call), do: 3
+  def expectation(%{class: class} = knobs), do: home(class).expectation(knobs)
 
-  defp callback_arity(callback) when callback in [:handle_cast, :handle_info, :handle_continue],
+  @doc "The arity of a server's callback."
+  @spec callback_arity(atom()) :: arity()
+  def callback_arity(:init), do: 1
+  def callback_arity(:handle_call), do: 3
+
+  def callback_arity(callback) when callback in [:handle_cast, :handle_info, :handle_continue],
     do: 2
 
   @doc """
@@ -454,9 +567,15 @@ defmodule Argus.Test.Scenarios do
     fillers = fillers(noise.fillers)
     {first, last} = if noise.fillers_first, do: {fillers, ""}, else: {"", fillers}
 
+    own =
+      case knobs.class do
+        class when class in @classes -> body(knobs, variant == :planted, tag)
+        class -> home(class).body(knobs, variant == :planted, tag)
+      end
+
     "defmodule #{name} do\n" <>
       first <>
-      body(knobs, variant == :planted, tag) <>
+      own <>
       last <>
       if(noise.dead, do: dead_code(), else: "") <>
       "end\n"
@@ -473,7 +592,9 @@ defmodule Argus.Test.Scenarios do
     "_ = Enum.map([1, 2, 3], fn x -> x * 2 end)"
   ]
 
-  defp pre(%{noise: %{pre: count}}),
+  @doc "The statements the noise puts before a scenario's flaw, indented as a function's body."
+  @spec pre(knobs()) :: String.t()
+  def pre(%{noise: %{pre: count}}),
     do: @statements |> Enum.take(count) |> Enum.map_join("", &("    " <> &1 <> "\n"))
 
   @fillers [
@@ -500,9 +621,12 @@ defmodule Argus.Test.Scenarios do
     """
   end
 
-  # Clauses of `handle_cast/2` for requests the scenario is not about,
-  # before the scenario's own clauses or after them.
-  defp cast_clauses(%{noise: %{clauses: count, clauses_first: first?}}, own) do
+  @doc """
+  `own`, a scenario's clauses of `handle_cast/2`, with the noise's
+  clauses for requests the scenario is not about before or after them.
+  """
+  @spec cast_clauses(knobs(), String.t()) :: String.t()
+  def cast_clauses(%{noise: %{clauses: count, clauses_first: first?}}, own) do
     extra =
       for n <- 1..count//1, into: "" do
         "  def handle_cast({:noise_note_#{n}, _value}, state), do: {:noreply, state}\n"
@@ -1016,9 +1140,50 @@ defmodule Argus.Test.Scenarios do
   """
   @spec check!([knobs()], keyword()) :: :ok
   def check!(scenarios, opts \\ []) do
-    exceptions = Keyword.get(opts, :exceptions, [])
+    case failing(scenarios, opts) do
+      [] ->
+        :ok
+
+      failures ->
+        raise ExUnit.AssertionError,
+          message: Enum.map_join(failures, "\n\n", fn {_knobs, _property, text} -> text end)
+    end
+  end
+
+  @doc """
+  What `check!/2` fails by: each scenario and property that does not
+  hold as the exceptions say, with the failure's text. Empty when all
+  hold.
+  """
+  @spec failing([knobs()], keyword()) :: [{knobs(), property(), String.t()}]
+  def failing(scenarios, opts \\ []) do
+    built = build(scenarios, opts)
+    analyses = scenarios |> Enum.map(&expectation(&1).analysis) |> Enum.uniq() |> Enum.sort()
+
+    # The program is solved by the analyses its scenarios' findings are
+    # of, and no others.
+    findings = Metamorphic.findings(built.program, analyses: analyses)
+    judge(built, findings, opts)
+  end
+
+  @typedoc "Scenarios compiled as one program (`build/2`), and each module's source."
+  @type built :: %{
+          scenarios: [knobs()],
+          program: Metamorphic.Program.t(),
+          rendered: %{
+            {non_neg_integer(), :planted | :repaired, :noisy | :plain} => {String.t(), String.t()}
+          }
+        }
+
+  @doc """
+  `scenarios` as one program: each scenario's planted and repaired
+  modules, and both again with the noise at its plainest where it is
+  not, compiled (`opts` as `check!/2`'s) and not yet solved.
+  """
+  @spec build([knobs()], keyword()) :: built()
+  def build(scenarios, opts \\ []) do
     label = "Scenario#{System.unique_integer([:positive])}"
-    dir = Argus.Test.Files.tmp_dir!("argus_scenarios")
+    dir = Keyword.get_lazy(opts, :dir, fn -> Argus.Test.Files.tmp_dir!("argus_scenarios") end)
 
     rendered =
       for {knobs, index} <- Enum.with_index(scenarios),
@@ -1051,40 +1216,65 @@ defmodule Argus.Test.Scenarios do
            "the scenarios compile with warnings, which is the generator's fault:\n" <>
              inspect(program.warnings, pretty: true) <> "\n\n" <> source
 
+    %{scenarios: scenarios, program: program, rendered: rendered}
+  end
+
+  @doc """
+  What `findings`, argus's report of a built program, fail the
+  scenarios' properties by (`failing/2`). Findings of other programs
+  solved beside it are not read.
+  """
+  @spec judge(built(), [Argus.Findings.finding()], keyword()) ::
+          [{knobs(), property(), String.t()}]
+  def judge(%{scenarios: scenarios, program: program, rendered: rendered}, findings, opts \\ []) do
+    exceptions = Keyword.get(opts, :exceptions, [])
+
+    # A scenario's module may hold modules of its own (a supervisor
+    # beside its children): what is reported of any of them is
+    # reported of the scenario.
     places =
-      program
-      |> Metamorphic.findings(analyses: @analyses)
+      findings
       |> Metamorphic.places(program.root)
       |> Enum.reject(fn {_analysis, _kind, _module, function, _arity} ->
         String.starts_with?(Atom.to_string(function), @noise_prefix)
       end)
-      |> Enum.group_by(&elem(&1, 2), fn {analysis, kind, _module, function, arity} ->
-        {analysis, kind, function, arity}
-      end)
+      |> Enum.group_by(
+        fn {_analysis, _kind, module, _function, _arity} ->
+          module |> String.split(".") |> Enum.take(2) |> Enum.join(".")
+        end,
+        fn {analysis, kind, _module, function, arity} ->
+          {analysis, kind, unnumbered(function), arity}
+        end
+      )
 
     at = fn index, variant, noise ->
       {local, _text} = Map.fetch!(rendered, {index, variant, noise})
       places |> Map.get(local, []) |> Enum.sort()
     end
 
-    failures =
-      for {knobs, index} <- Enum.with_index(scenarios),
-          {property, failed?, detail} <- verdicts(knobs, index, at),
-          excepted = Enum.filter(exceptions, &(&1.property == property and matches?(&1, knobs))),
-          failed? != (excepted != []) do
-        text = fn variant ->
-          {_local, text} = Map.fetch!(rendered, {index, variant, :noisy})
-          text
-        end
-
-        failure(knobs, property, failed?, detail, excepted, text)
+    for {knobs, index} <- Enum.with_index(scenarios),
+        {property, failed?, detail} <- verdicts(knobs, index, at),
+        excepted = Enum.filter(exceptions, &(&1.property == property and matches?(&1, knobs))),
+        failed? != (excepted != []) do
+      text = fn variant ->
+        {_local, text} = Map.fetch!(rendered, {index, variant, :noisy})
+        text
       end
 
-    if failures != [] do
-      raise ExUnit.AssertionError, message: Enum.join(failures, "\n\n")
+      {knobs, property, failure(knobs, property, failed?, detail, excepted, text)}
     end
+  end
 
-    :ok
+  # A closure's name without its number among its function's closures:
+  # a statement of the noise that makes a closure numbers the
+  # scenario's own one later.
+  defp unnumbered(function) do
+    name = Atom.to_string(function)
+
+    case Regex.replace(~r/-fun-\d+-$/, name, "-fun-") do
+      ^name -> function
+      other -> String.to_atom(other)
+    end
   end
 
   defp variants(%{noise: noise}) do
