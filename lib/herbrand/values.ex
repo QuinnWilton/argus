@@ -407,6 +407,14 @@ defmodule Herbrand.Values do
       when is_integer(number) and primitive not in [:symbol, :bool, :f32, :f64] ->
         {number, given}
 
+      # A float as its column, field or element holds it, which is what
+      # an engine reads the text of a row as: the one zero, and an `f32`
+      # the nearest of its width.
+      {{:scalar, primitive}, float}
+      when primitive in [:f32, :f64] and
+             (is_float(float) or float in [:infinity, :neg_infinity, :nan]) ->
+        {Herbrand.Reference.Value.float(float, primitive), given}
+
       {{:list, _name, _element}, []} ->
         {0, given}
 
