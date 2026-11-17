@@ -994,7 +994,7 @@ defmodule Argus.Rules.Layer2 do
   input mailbox_writer
 
   @doc """
-  A function matching `:DOWN` in an argument or projected value. Includes private helpers as well as callbacks.
+  A function matching `:DOWN` in an argument or projected value, or the tag a monitor taken in the function's own module names. Includes private helpers as well as callbacks. A tag a monitor of another module names is not known here: a rule that asks for its handler joins `monitor_option`'s tag with the clause's.
 
   """
   relation matches_down(func: func_id), mode: :mutable

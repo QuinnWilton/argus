@@ -946,12 +946,25 @@ defmodule Argus.Rules.Analyses.Coupling do
     call_site(id: start, callee_mod: "DynamicSupervisor", callee_func: "start_child")
   end
 
-  @doc "A function of mod that handles a :DOWN message (matches_down)."
+  @doc """
+  A function of mod that handles the message of a monitor's end: a
+  `:DOWN`, or the tag a monitor of its own module names
+  (`matches_down`), or a `handle_info/2` clause for a five-tuple headed
+  by the tag a monitor taken in any module names. `matches_down` is read
+  one module at a time, and a client helper that monitors with `tag:
+  :worker_down` is seldom in the server's module.
+  """
   relation down_handler(mod: module_name, handler: func_id)
 
   rule down_handler(mod, handler) do
     function_def(func: handler, mod: mod)
     matches_down(handler)
+  end
+
+  rule down_handler(mod, handler) do
+    monitor_option(option: "tag", value: tag)
+    callback_tag_shape(func: handler, callback: "handle_info", tag: tag, arity: 5)
+    function_def(func: handler, mod: mod)
   end
 
   @doc """

@@ -93,8 +93,10 @@ defmodule Argus.Schema.Monitors do
         layer: 2,
         fields: [{:func, :func_id, "a function whose clause heads compare an argument to :DOWN"}],
         doc: """
-        A function matching `:DOWN` in an argument or projected value. Includes private \
-        helpers as well as callbacks.
+        A function matching `:DOWN` in an argument or projected value, or the tag a monitor \
+        taken in the function's own module names. Includes private helpers as well as \
+        callbacks. A tag a monitor of another module names is not known here: a rule that \
+        asks for its handler joins `monitor_option`'s tag with the clause's.
         """
       },
       %{

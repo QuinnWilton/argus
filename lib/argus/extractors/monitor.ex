@@ -115,6 +115,13 @@ defmodule Argus.Extractors.Monitor do
   release a monitor). `receive_down`, which names its monitor, asks for
   that monitor's own tag.
 
+  This is a limit: an extractor reads one module, so the tag of a
+  monitor taken in another module (a client helper that monitors, the
+  server module that handles) is not among them, and the server's
+  clause for it has no `matches_down` row. The tag is a fact
+  (`monitor_option`), and a rule that asks which function handles a
+  monitor's end joins it with the clause heads' tags.
+
   `{:alias, :reply_demonitor}` makes the ref an alias and ends the
   monitor when a message sent to the alias is received: the reply ends
   it, as its `:DOWN` would have. A receive clause that is no `:DOWN`
