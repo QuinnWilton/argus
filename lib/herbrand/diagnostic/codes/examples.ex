@@ -640,6 +640,23 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
       """,
       says: "`as` makes a `module_name` of a value, and `module_name` is sealed"
     },
+    closed_value: %{
+      whole?: false,
+      wrong: ~S"""
+      type restart :: one_of("permanent", "transient")
+      relation policy(node: symbol, restart: restart)
+      output policy
+      rule policy(n, as(m, restart)), do: edge(n, m)
+      """,
+      right: ~S"""
+      type restart :: one_of("permanent", "transient")
+      relation policy(node: symbol, restart: restart)
+      output policy
+      rule policy(n, "permanent"), do: edge(n, "permanent")
+      rule policy(n, "transient"), do: edge(n, "transient")
+      """,
+      says: "`as` makes a `restart` of a value, and `restart` is closed"
+    },
     unbound_head: %{
       whole?: false,
       wrong: ~S"""

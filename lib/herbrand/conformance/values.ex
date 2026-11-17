@@ -1080,9 +1080,36 @@ defmodule Herbrand.Conformance.Values do
     rule lasting(n), do: spec(n, "permanent")
     rule all(n, r), do: spec(n, r)
     rule all(n, "temporary"), do: raw(n, "once")
-    rule all(n, as(t, restart)), do: raw(n, t) and t != "once"
 
     output lasting
+    output all
+  end
+
+  defmodule ClosedCast do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type restart :: one_of("permanent", "transient", "temporary")
+
+    input raw(name: symbol, text: symbol)
+    relation all(name: symbol, restart: restart)
+
+    rule all(n, as(t, restart)), do: raw(n, t)
+
+    output all
+  end
+
+  defmodule ClosedComputed do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type restart :: one_of("permanent", "transient", "temporary")
+
+    input spec(name: symbol, restart: restart)
+    relation all(name: symbol, restart: restart)
+
+    rule all(n, r <> "ly"), do: spec(n, r)
+
     output all
   end
 
@@ -1653,7 +1680,7 @@ defmodule Herbrand.Conformance.Values do
         program: Closed,
         inputs: %{
           "spec" => [["a", "permanent"], ["b", "transient"], ["c", "given"]],
-          "raw" => [["d", "once"], ["e", "cast"]]
+          "raw" => [["d", "once"], ["e", "other"]]
         },
         expect:
           {:ok,
@@ -1663,10 +1690,25 @@ defmodule Herbrand.Conformance.Values do
                ["a", "permanent"],
                ["b", "transient"],
                ["c", "given"],
-               ["d", "temporary"],
-               ["e", "cast"]
+               ["d", "temporary"]
              ]
            }}
+      },
+      %Case{
+        name: "a cast of a value to a closed type is refused: it could be any string",
+        rules: ~w[value.closed],
+        features: [:nominal_type],
+        program: ClosedCast,
+        inputs: %{"raw" => []},
+        expect: {:rejected, "H0508"}
+      },
+      %Case{
+        name: "a computed string is refused where a closed type is held",
+        rules: ~w[value.closed],
+        features: [:nominal_type],
+        program: ClosedComputed,
+        inputs: %{"spec" => []},
+        expect: {:rejected, "H0508"}
       },
       %Case{
         name: "a string that is no member of a closed type is refused where the type is held",

@@ -25,7 +25,9 @@ defmodule Argus.Rules.UnsafeInputTiersTest do
 
     input given_value(func: func_id, sink: symbol, source: symbol, permille: number)
     input given_caller(id: instr_id)
-    input given_reach(id: instr_id, func: func_id, evidence: symbol)
+    # The evidence is of the analysis's closed type: a rule here that cast a
+    # string to it would be making one.
+    input given_reach(id: instr_id, func: func_id, evidence: evidence)
     input given_reads(func: func_id, source: symbol, permille: number)
 
     rule exposed_sink(id: id, func: f, api: "Api.call/1", sink: s, safety: "unsafe") do
@@ -38,7 +40,7 @@ defmodule Argus.Rules.UnsafeInputTiersTest do
 
     rule caller_input(id), do: given_caller(id)
 
-    rule request_reached_sink(id: id, func: f, entry: f, kind: "plug", evidence: as(e, evidence)) do
+    rule request_reached_sink(id: id, func: f, entry: f, kind: "plug", evidence: e) do
       given_reach(id, f, e)
     end
 

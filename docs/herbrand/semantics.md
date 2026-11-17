@@ -64,12 +64,16 @@ each column's type.
 - <a id="value.subtype"></a>A subtype (`.type Id <: symbol`) has its parent's values. A cast changes no
   value.
 - <a id="value.closed"></a>A closed type (`type restart :: one_of("permanent", "transient")`) is a
-  subtype of `symbol` that lists its members. A program writes only members
-  where the type is held: a string there that is none is refused (`H0505`), in
-  an atom, a head, a fact, a term, a record, under a cast to the type, or
-  compared with a value of it. Nothing else is different: a row holds the
-  string, an input's rows are whatever they are given, and a plain `symbol`
-  is read as the type through a cast, as for any subtype.
+  subtype of `symbol` that lists its members, and its values are those. A
+  program writes only members where the type is held: a string there that is
+  none is refused (`H0505`), in an atom, a head, a fact, a term, a record,
+  under a cast to the type, or compared with a value of it. And no rule makes
+  a value of it any other way: a cast of a value to the type, and a computed
+  string where the type is held, could be any string and are refused
+  (`H0508`), in every rule. So a value of the type that a rule derives is a
+  member written out, or one read from a column of the type. A row holds the
+  string, and an input's rows are whatever they are given: who gives them
+  answers for their being members, as for a sealed type's.
 - <a id="value.sealed"></a>A sealed subtype (`type name :: subtype(symbol), made_by: [spelled]`) is a
   subtype whose values a rule does not make by saying so. A value of it is
   given, stated or made: given in an input's rows, stated by a fact of any

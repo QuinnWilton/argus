@@ -54,6 +54,15 @@ defmodule Herbrand.Faults do
         new: ""
       },
       %{
+        name: "closed-type-open",
+        what:
+          "a closed type is no seal: a cast of a value and a computed string make a " <>
+            "value of it that is no member",
+        file: "lib/herbrand/check/types.ex",
+        old: "    Map.merge(closed, Map.get(env, :sealed, %{}))",
+        new: "    Map.merge(Map.take(closed, []), Map.get(env, :sealed, %{}))"
+      },
+      %{
         name: "inline-negated-test-opposite",
         what: "a negated test `not (a < b)` is written `a > b`, which forgets `a = b`",
         file: "lib/herbrand/pass/inline.ex",

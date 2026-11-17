@@ -386,10 +386,13 @@ defmodule Herbrand.Rules do
       one subtype never joins a column of another, and takes a value of
       its parent only through `as/2`. `type restart ::
       one_of("permanent", "transient", "temporary")` declares a closed
-      type: a subtype of `symbol` that lists its members, so that a
-      string written where the type is held and misspelt is an error of
-      the check (`H0505`) and not a rule that never fires. Rows are as
-      they were: the type is a `symbol` to an engine. `type name ::
+      type: a subtype of `symbol` whose values are the members it
+      lists. A string written where the type is held and misspelt is an
+      error of the check (`H0505`) and not a rule that never fires, and
+      no rule makes a value of the type by a cast of a value or by a
+      computation (`H0508`): one is written as a member or read from a
+      column of the type. Rows are as they were: the type is a `symbol`
+      to an engine. `type name ::
       subtype(symbol), made_by: [spelled]` declares a sealed subtype: a
       value of it is given by an input, stated by a fact (of any
       relation: a fact is the author's own row and needs no licence),

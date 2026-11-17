@@ -314,7 +314,7 @@ defmodule Herbrand.Check.Types do
   """
   @spec sealed_casts(Normal.rule(), env()) :: [fault()]
   def sealed_casts(%{relation: relation, args: args, head: head, body: body}, env) do
-    sealed = Map.get(env, :sealed, %{})
+    sealed = guarded(env)
 
     # What the rule's atoms say of its variables: a value that is of the
     # sealed type already is made by no cast. A rule whose atoms do not
@@ -331,23 +331,66 @@ defmodule Herbrand.Check.Types do
         {:ok, %{tid: tid}} <- [named(type, env)],
         {type, makers, made} <- made(inner, tid, env, sealed, bindings),
         relation not in makers,
+        # A member written out is a closed type's own value, and is held
+        # to the type's members where it stands (`closed_member`).
+        not (closed_only?(type, env) and member_written?(made || inner)),
         uniq: true do
-      %{
-        code: :sealed_value,
-        message: "`as` makes a `#{name(type)}` of a value, and `#{name(type)}` is sealed",
-        at: {path, spelled(made) || spelled(inner) || "as"},
-        label: "read as a `#{name(tid)}` here",
-        notes: sealed_notes(type, makers, env),
-        help:
-          case makers do
-            [] ->
-              "read the value from a column of `#{name(type)}`"
+      if closed_only?(type, env) do
+        %{
+          code: :closed_value,
+          message: "`as` makes a `#{name(type)}` of a value, and `#{name(type)}` is closed",
+          at: {path, spelled(made) || spelled(inner) || "as"},
+          label: "read as a `#{name(tid)}` here",
+          notes: [closed_note(type, env)],
+          help:
+            "read the value from a column of `#{name(type)}`, or write the member meant " <>
+              "where each case is told apart"
+        }
+      else
+        %{
+          code: :sealed_value,
+          message: "`as` makes a `#{name(type)}` of a value, and `#{name(type)}` is sealed",
+          at: {path, spelled(made) || spelled(inner) || "as"},
+          label: "read as a `#{name(tid)}` here",
+          notes: sealed_notes(type, makers, env),
+          help:
+            case makers do
+              [] ->
+                "read the value from a column of `#{name(type)}`"
 
-            _some ->
-              "read the value from a column of `#{name(type)}`, or through #{makers(makers, env)}"
-          end
-      }
+              _some ->
+                "read the value from a column of `#{name(type)}`, or through #{makers(makers, env)}"
+            end
+        }
+      end
     end
+  end
+
+  # The types whose values no rule but a maker's makes: the sealed
+  # types, each with its makers, and the closed types, which have none.
+  # A closed type's values are its members, so a cast of a value and a
+  # computed string are held out of it as they are out of a seal; a
+  # member written out is not, in any rule.
+  defp guarded(env) do
+    closed = for {tid, _members} <- Map.get(env, :members, %{}), into: %{}, do: {tid, []}
+    Map.merge(closed, Map.get(env, :sealed, %{}))
+  end
+
+  # A closed type that no `made_by:` seals.
+  defp closed_only?(tid, env),
+    do:
+      is_map_key(Map.get(env, :members, %{}), tid) and
+        not is_map_key(Map.get(env, :sealed, %{}), tid)
+
+  defp member_written?(%IR.Str{}), do: true
+  defp member_written?(%IR.Cast{expr: inner}), do: member_written?(inner)
+  defp member_written?(_other), do: false
+
+  defp closed_note(type, env) do
+    members = env |> Map.get(:members, %{}) |> Map.get(type, [])
+
+    "a `#{name(type)}` is one of #{Enum.map_join(members, ", ", &inspect/1)}: a value of it " <>
+      "is read from a column of the type or written as a member, and nothing computes one"
   end
 
   @doc """
@@ -2506,18 +2549,23 @@ defmodule Herbrand.Check.Types do
         every =
           "every `#{name(expected)}` is a `#{name(found)}`, and not every `#{name(found)}` is a `#{name(expected)}`"
 
-        # A cast to a sealed type is `H0507`: the way to one is a
-        # relation that makes it.
-        case sealing(expected, env, Map.get(env, :sealed, %{})) do
+        # A cast to a sealed type is `H0507` and one to a closed type
+        # `H0508`: the way to one is a relation that holds it.
+        case sealing(expected, env, guarded(env)) do
           [] ->
             {[every],
              "read `#{value}` from a column that is `#{name(expected)}`, or write " <>
                "`as(#{value}, #{name(expected)})` if it is one"}
 
           [{type, makers} | _] ->
-            {[every | sealed_notes(type, makers, env)],
+            {notes, kind} =
+              if closed_only?(type, env),
+                do: {[closed_note(type, env)], "closed"},
+                else: {sealed_notes(type, makers, env), "sealed"}
+
+            {[every | notes],
              "read `#{value}` from a column that is `#{name(expected)}`: " <>
-               "`as(#{value}, #{name(expected)})` is refused, since `#{name(type)}` is sealed"}
+               "`as(#{value}, #{name(expected)})` is refused, since `#{name(type)}` is #{kind}"}
         end
       else
         {[same_representation(found, expected, env)], relate(found, expected, value, env)}
@@ -2660,21 +2708,33 @@ defmodule Herbrand.Check.Types do
   defp computed?(%IR.Var{name: name}, env), do: not is_map_key(Map.get(env, :given, %{}), name)
   defp computed?(_other, _env), do: false
 
-  defp sealed?(tid, env), do: sealing(tid, env, Map.get(env, :sealed, %{})) != []
+  defp sealed?(tid, env), do: sealing(tid, env, guarded(env)) != []
 
   @spec computed!(Normal.value(), tid(), map(), column(), env()) :: no_return()
   defp computed!(value, expected, rule, column, env) do
-    [{type, makers} | _] = sealing(expected, env, Map.get(env, :sealed, %{}))
+    [{type, makers} | _] = sealing(expected, env, guarded(env))
 
-    fault(%{
-      code: :sealed_value,
-      message:
-        "a computed value is derived where `#{rule.name}.#{column.name}` holds " <>
-          "`#{name(expected)}`, and `#{name(type)}` is sealed",
-      at: {rule.head, spelled(value)},
-      label: "no column of `#{name(type)}` gave this",
-      notes: sealed_notes(type, makers, env)
-    })
+    if closed_only?(type, env) do
+      fault(%{
+        code: :closed_value,
+        message:
+          "a computed value is derived where `#{rule.name}.#{column.name}` holds " <>
+            "`#{name(expected)}`, and `#{name(type)}` is closed",
+        at: {rule.head, spelled(value)},
+        label: "no column of `#{name(type)}` gave this",
+        notes: [closed_note(type, env)]
+      })
+    else
+      fault(%{
+        code: :sealed_value,
+        message:
+          "a computed value is derived where `#{rule.name}.#{column.name}` holds " <>
+            "`#{name(expected)}`, and `#{name(type)}` is sealed",
+        at: {rule.head, spelled(value)},
+        label: "no column of `#{name(type)}` gave this",
+        notes: sealed_notes(type, makers, env)
+      })
+    end
   end
 
   defp widens?(same, same, _env), do: true

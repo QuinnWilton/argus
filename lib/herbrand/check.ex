@@ -1107,7 +1107,9 @@ defmodule Herbrand.Check do
   # The casts a rule writes to a sealed type its head's relation does not
   # make (`H0507`), read where the rule is written: a cast that an inline
   # relation's rule wrote is that rule's, whichever rule reads it.
-  defp sealed_casts(_rule, _origin, %{sealed: sealed}, _ctx) when map_size(sealed) == 0, do: []
+  defp sealed_casts(_rule, _origin, %{sealed: sealed, members: members}, _ctx)
+       when map_size(sealed) == 0 and map_size(members) == 0,
+       do: []
 
   defp sealed_casts(rule, origin, env, ctx) do
     rule

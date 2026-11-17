@@ -128,8 +128,7 @@ defmodule Herbrand.ClosedTypesTest do
             ~s|rule policy(n, {:always, "permanet"}), do: raw(n, _)|,
             ~s|rule out(n), do: policy(n, {:always, "permanet"})|,
             ~s|rule out(n), do: policy(n, p) and p != {:always, "permanet"}|,
-            ~s|rule out(n), do: spec(n, r) and ((r = "permanent") or (r = "permanet"))|,
-            ~s|rule out(n), do: raw(n, t) and (as(t, restart) = "permanet")|
+            ~s|rule out(n), do: spec(n, r) and ((r = "permanent") or (r = "permanet"))|
           ] do
         assert codes(source) == ["H0505"], source
       end
@@ -137,9 +136,16 @@ defmodule Herbrand.ClosedTypesTest do
   end
 
   describe "a variable" do
-    test "of plain `symbol` reaches the type through a cast, as for any subtype" do
+    test "of plain `symbol` reaches the type by no cast: it could be any string" do
       assert codes("rule default(t), do: raw(_, t)") == ["H0503"]
-      assert codes("rule default(as(t, restart)), do: raw(_, t)") == []
+      assert codes("rule default(as(t, restart)), do: raw(_, t)") == ["H0508"]
+      assert codes(~s|rule out(n), do: raw(n, t) and (as(t, restart) = "permanent")|) == ["H0508"]
+      assert codes(~s|rule default(r <> "ly"), do: spec(_, r)|) == ["H0508"]
+
+      # A member written out is the type's own value, under a cast too, and
+      # a value of the type is carried and compared as it is.
+      assert codes(~s|rule default(as("transient", restart)), do: raw(_, _)|) == []
+      assert codes(~s|rule out(n), do: raw(n, t) and spec(n, r) and (t = as(r, symbol))|) == []
     end
   end
 

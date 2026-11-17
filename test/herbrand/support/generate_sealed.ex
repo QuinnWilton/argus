@@ -1,24 +1,23 @@
 defmodule Herbrand.Test.GenerateSealed do
   @moduledoc """
   A generator of programs over a sealed type and a closed type, for the
-  property that neither gains a value the program was not given.
+  property that neither gains a value the program was not given: a
+  sealed type's values are its makers', and a closed type's its members.
 
   Every program holds the same declarations (`Menu`): a sealed `name`
   with one maker, a subtype of it, a closed `kind`, a union and a list
   that hold names, inputs, tables of facts, and the maker's rules. What
   differs is which of the menu's other rules it keeps, and its inputs.
-  The menu's rules are of three sorts, told apart by the relation each
+  The menu's rules are of two sorts, told apart by the relation each
   derives:
 
     * `out_…` — a rule that carries values of the two types from where
       they are given to where they are held, in every way the checker
       allows;
     * `forge_…` — a rule that would make a value of one from text, a
-      constant or a computation outside the maker, each of which the
-      checker is to refuse;
-    * `open_…` — a rule that gives the closed type a value by a cast or
-      a computation, which the checker allows: a closed type lists what
-      a program may *write*, and is no seal.
+      constant or a computation outside the maker, or give the closed
+      type a value by a cast or a computation, each of which the
+      checker is to refuse.
 
   A program that keeps a `forge_…` rule is one the checker refuses, and
   the rest are accepted, so the generated programs exercise both.
@@ -116,10 +115,13 @@ defmodule Herbrand.Test.GenerateSealed do
     rule forge_kind(k), do: raw(_) and (k = "purple")
     rule forge_kind(t), do: raw(t)
 
-    relation open_kind(kind: kind)
+    # A closed type is given a value by no cast of text and no
+    # computation, in any rule.
+    relation forge_made_kind(kind: kind)
 
-    rule open_kind(as(t, kind)), do: raw(t)
-    rule open_kind(k <> "ish"), do: palette(k)
+    rule forge_made_kind(as(t, kind)), do: raw(t)
+    rule forge_made_kind(k <> "ish"), do: palette(k)
+    rule forge_made_kind(k), do: raw(t) and k = as(t, kind)
 
     output out_name
     output out_local
@@ -132,10 +134,10 @@ defmodule Herbrand.Test.GenerateSealed do
     output forge_kind
     output forge_target
     output forge_names
-    output open_kind
+    output forge_made_kind
   end
 
-  @type sort :: :out | :forge | :open
+  @type sort :: :out | :forge
 
   @type generated :: %{
           program: IR.Program.t(),
@@ -162,7 +164,6 @@ defmodule Herbrand.Test.GenerateSealed do
 
   defp sort("out_" <> _), do: :out
   defp sort("forge_" <> _), do: :forge
-  defp sort("open_" <> _), do: :open
   defp sort(_maker), do: nil
 
   @doc """
@@ -178,7 +179,6 @@ defmodule Herbrand.Test.GenerateSealed do
     kept =
       StreamData.bind(StreamData.integer(0..9), fn
         0 -> some(carrying ++ others ++ others)
-        1 -> some(carrying ++ for({:open, rule} <- menu, do: {:open, rule}))
         _plain -> some(carrying)
       end)
 

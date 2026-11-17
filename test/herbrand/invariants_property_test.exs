@@ -69,26 +69,27 @@ defmodule Herbrand.InvariantsPropertyTest do
 
             assert GenerateSealed.held(program, rows, :sealed) -- names == [], shown.()
 
-            # A kind is a member or an input's, unless a rule the checker
-            # allows opens the type with a cast or a computation.
-            if :open not in kept do
-              kinds = GenerateSealed.members() ++ GenerateSealed.held(program, inputs, :closed)
-              assert GenerateSealed.held(program, rows, :closed) -- kinds == [], shown.()
-            end
+            # A kind is a member or an input's: no rule makes another.
+            kinds = GenerateSealed.members() ++ GenerateSealed.held(program, inputs, :closed)
+            assert GenerateSealed.held(program, rows, :closed) -- kinds == [], shown.()
 
             Invariants.runs!(program, inputs, shown)
         end
       end
     end
 
-    test "the generated programs are refused and accepted, and open the closed type" do
+    test "the generated programs are refused and accepted, and some would make a value of the closed type" do
       programs = Enum.take(GenerateSealed.program(), 400)
       count = fn sort -> Enum.count(programs, &(sort in &1.kept)) end
 
       # Each is some of the programs, by margins no run of the
       # generator comes near.
       assert count.(:forge) > 0
-      assert count.(:open) > 0
+
+      assert Enum.any?(GenerateSealed.menu(), fn {sort, rule} ->
+               sort == :forge and hd(rule.heads).relation == "forge_made_kind"
+             end)
+
       assert Enum.count(programs, &(&1.kept == [:out])) > 200
       assert Enum.any?(GenerateSealed.menu(), &match?({:forge, _}, &1))
     end

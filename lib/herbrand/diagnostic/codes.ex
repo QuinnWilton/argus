@@ -195,7 +195,11 @@ defmodule Herbrand.Diagnostic.Codes do
        {"H0507", :sealed_value, :error,
         "a rule outside a sealed subtype's makers makes a value of it",
         "A sealed subtype (`made_by: [...]`) has the values its inputs give, its facts state and its makers' rules make, and no other.",
-        "read the value from a relation that holds the type, or name this rule's relation in the type's `made_by:`"}
+        "read the value from a relation that holds the type, or name this rule's relation in the type's `made_by:`"},
+       {"H0508", :closed_value, :error,
+        "a rule makes a value of a closed type that is no member written out",
+        "A closed type's values are its members. A cast of a value and a computed string could be any string, so neither makes one: a value of the type is read from a column of it, or written as a member.",
+        "write the member meant, in a rule for each case, or read the value from a column of the type"}
      ]},
     {"Safety", "A rule whose variables are not all bound by what may bind them.",
      [
