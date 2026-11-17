@@ -1,15 +1,22 @@
 defmodule Herbrand.Pass.RangeTest do
   @moduledoc """
-  What `Herbrand.Pass.Range` writes for each shape of range: the
-  numbers as facts, ends an atom holds, ends that are computed, and a
-  value that is only tested; and that what asks for a range is the
-  part of the rule joined to its ends, with the rows the definition
-  gives.
+  What `Herbrand.Pass.Range` makes for each shape of range: the numbers
+  as facts, ends an atom holds, ends that are computed, and a value that
+  is only tested; and that what asks for a range is the part of the
+  rule joined to its ends, with the rows the definition gives.
+
+  Nothing here reads the lowered program's text. That a lowered program
+  answers as the written one is a property of every generated program
+  (`Herbrand.InvariantsPropertyTest`), and is held here too, over
+  generated rows. What these tests add is what no answer shows: which
+  relations the pass makes, which rows it asks for, and what a rule it
+  makes reads. Those are the cost of a range, and are said as rows and
+  as reads.
   """
 
   use ExUnit.Case, async: true
 
-  alias Herbrand.FlowLog.Emit
+  alias Herbrand.IR
   alias Herbrand.Pass.Range
   alias Herbrand.Test.Answers
   alias Herbrand.Test.Invariants
@@ -17,43 +24,54 @@ defmodule Herbrand.Pass.RangeTest do
 
   @inputs RangeCases.declarations()
 
-  # The lowered program's text. Whatever the text, the lowered program
-  # gives the rows the written one gives, over generated rows.
-  defp lowered(text) do
+  # The lowered program, held to give the rows the written one gives,
+  # over generated rows that derive some.
+  defp lowered(text, agreement \\ :ok) do
     program = Answers.parse(@inputs <> text)
     {lowered, sources} = Range.lower(program)
     assert length(sources) == length(lowered.statements)
     refute Range.used?(lowered)
-    assert Invariants.rows_agree!(program, lowered) in [:ok, :nothing_derived]
-    Emit.emit(lowered)
+    assert Invariants.rows_agree!(program, lowered) == agreement
+    lowered
+  end
+
+  # Every relation's rows, the pass's own among them.
+  defp rows(lowered, inputs) do
+    assert {:ok, rows} = Answers.reference(lowered, inputs, check: false, relations: :all)
+    rows
+  end
+
+  # The relations the rules of `name` read, and the relations of the
+  # program named with `prefix`.
+  defp reads(%IR.Program{statements: statements}, name) do
+    Enum.sort(
+      for %IR.Rule{heads: [%IR.Atom{relation: ^name}], body: body} <- statements,
+          {_how, read} <- IR.body_references(body),
+          uniq: true,
+          do: read
+    )
+  end
+
+  defp made(%IR.Program{statements: statements}, prefix) do
+    for %IR.Relation{name: name} <- statements, String.starts_with?(name, prefix), do: name
   end
 
   test "a range of two constants is its numbers, as facts" do
-    text =
+    lowered =
       lowered("""
       .decl o(v: number)
       .output o
       o(v) :- n(v, _), v = range(2, -1).
       """)
 
-    assert text =~ """
-           .decl herbrand__range0(value: number)
-           herbrand__range0(2).
-           herbrand__range0(1).
-           herbrand__range0(0).
-           """
-
-    assert text =~ """
-           o(v) :-
-             n(v, _),
-             herbrand__range0(v).
-           """
-
-    refute text =~ "herbrand__pow2"
+    # Stated, not derived: no rule, no demand, no power of two.
+    assert made(lowered, "herbrand__") == ["herbrand__range0"]
+    assert reads(lowered, "herbrand__range0") == []
+    assert rows(lowered, %{"n" => []})["herbrand__range0"] == [[0], [1], [2]]
   end
 
   test "ends an atom holds are asked for by the part of the rule joined to them" do
-    text =
+    lowered =
       lowered("""
       .decl o(x: number, v: number)
       .output o
@@ -63,83 +81,49 @@ defmodule Herbrand.Pass.RangeTest do
     # The demand reads the atom that binds the ends and the test of what
     # it binds, and neither the other atom, which shares no variable
     # with it, nor the test of the number.
-    assert text =~ """
-           herbrand__range0__demand(x, y) :-
-             n(x, y),
-             x < y.
-           """
+    assert reads(lowered, "herbrand__range0__demand") == ["n"]
 
-    assert text =~ """
-           o(x, v) :-
-             n(x, y),
-             s(t),
-             herbrand__range0(x, y, v),
-             x < y,
-             strlen(t) > v.
-           """
+    rows = rows(lowered, %{"n" => [[0, 3], [2, 1], [5, 5]], "s" => []})
+    assert rows["herbrand__range0__demand"] == [[0, 3]]
+    assert rows["herbrand__range0"] == [[0, 3, 0], [0, 3, 1], [0, 3, 2]]
 
-    assert text =~ """
-           herbrand__range0(l, u, x + p) :-
-             herbrand__range0(l, u, x),
-             herbrand__pow2__int32(p),
-             l < u,
-             x - l < p,
-             x + p < u.
-           """
-
-    assert text =~ "herbrand__pow2__int32(1073741824)."
-    refute text =~ "herbrand__pow2__int32(2147483648)."
+    # The powers a range doubles by are those its type holds: FlowLog
+    # has no `int32` past the last of them.
+    assert List.last(rows["herbrand__pow2__int32"]) == [Integer.pow(2, 30)]
   end
 
   test "computed ends are derived beside every variable they are computed from" do
-    text =
+    lowered =
       lowered("""
       .decl o(t: symbol, v: number)
       .output o
       o(t, v) :- s(t), n(x, y), v = range(min(x, 1), strlen(t) - y).
       """)
 
-    assert text =~
-             ".decl herbrand__range0__site(x: number, t: symbol, y: number, low: number, high: number)"
+    # The ends are computed once, where both atoms are joined, and asked
+    # for by their values alone.
+    assert reads(lowered, "herbrand__range0__site") == ["n", "s"]
+    assert reads(lowered, "herbrand__range0__demand") == ["herbrand__range0__site"]
+    assert "herbrand__range0__site" in reads(lowered, "o")
 
-    assert text =~ """
-           herbrand__range0__site(x, t, y, min(x, 1), strlen(t) - y) :-
-             s(t),
-             n(x, y).
-           """
-
-    assert text =~ """
-           herbrand__range0__demand(low, high) :-
-             herbrand__range0__site(_, _, _, low, high).
-           """
-
-    assert text =~ """
-           o(t, v) :-
-             s(t),
-             n(x, y),
-             herbrand__range0__site(x, t, y, low, high),
-             herbrand__range0(low, high, v).
-           """
+    rows = rows(lowered, %{"n" => [[0, 1], [4, 1], [7, 2]], "s" => [["abc"]]})
+    assert rows["herbrand__range0__demand"] == [[0, 2], [1, 1], [1, 2]]
+    assert rows["o"] == [["abc", 0], ["abc", 1]]
   end
 
   test "a value that is no variable is held equal to the range's number" do
-    text =
+    lowered =
       lowered("""
       .decl o(x: number)
       .output o
       o(x) :- n(x, y), y + 1 = range(0, x).
       """)
 
-    assert text =~ """
-           o(x) :-
-             n(x, y),
-             herbrand__range0(0, x, number),
-             number = y + 1.
-           """
+    assert rows(lowered, %{"n" => [[3, 1], [3, 2], [3, 5], [0, -1]]})["o"] == [[3]]
   end
 
   test "an int64 range has the powers of its own type" do
-    text =
+    lowered =
       lowered("""
       .decl wide(a: int64, b: int64) mutable
       .input wide
@@ -148,8 +132,14 @@ defmodule Herbrand.Pass.RangeTest do
       o(v) :- wide(a, b), v = range(a, b).
       """)
 
-    assert text =~ ".decl herbrand__range0(low: int64, high: int64, value: int64)"
-    assert text =~ "herbrand__pow2__int64(4611686018427387904)."
+    assert [%IR.Relation{fields: fields}] =
+             for(%IR.Relation{name: "herbrand__range0"} = made <- lowered.statements, do: made)
+
+    assert Enum.map(fields, & &1.type) == [:int64, :int64, :int64]
+
+    rows = rows(lowered, %{"wide" => [[1, 3]]})
+    assert List.last(rows["herbrand__pow2__int64"]) == [Integer.pow(2, 62)]
+    assert made(lowered, "herbrand__pow2__int32") == []
   end
 
   describe "what asks for a range" do
@@ -168,44 +158,31 @@ defmodule Herbrand.Pass.RangeTest do
       }
     end
 
-    test "is every atom joined to the ends, and every test of what they bind" do
-      text = lowered(RangeCases.rules(:trims))
-
-      assert text =~ """
-             herbrand__range0__demand(0, r) :-
-               instr(i, "trim"),
-               u(i, 0, n),
-               u(i, 1, r).
-             """
+    test "reads every atom joined to the ends, and no atom that is not" do
+      # Generated rows hold no `"trim"`, so they derive nothing of the
+      # first: the case's own inputs hold it to rows (below).
+      # `instr` and both atoms of `u` are joined to the end by `i`.
+      assert reads(
+               lowered(RangeCases.rules(:trims), :nothing_derived),
+               "herbrand__range0__demand"
+             ) ==
+               ["instr", "u"]
 
       # An atom that shares no variable with the ends is not joined to
       # them, and a negation of what a joined atom binds is a test.
-      text = lowered(RangeCases.rules(:kept))
-
-      assert text =~ """
-             herbrand__range0__demand(0, r) :-
-               u(i, 1, r),
-               instr(i, op),
-               !skip(op),
-               r < 2000.
-             """
+      assert reads(lowered(RangeCases.rules(:kept)), "herbrand__range0__demand") ==
+               ["instr", "skip", "u"]
     end
 
     test "leaves out an atom derived from the rule's own head unless it binds an end" do
-      text = lowered(RangeCases.rules(:recursive))
+      lowered = lowered(RangeCases.rules(:recursive))
 
-      # `reach` only narrows here, and the rule derives it.
-      assert text =~ """
-             herbrand__range0__demand(0, r) :-
-               n(x, r).
-             """
+      # `reach` only narrows here, and the rule derives it: a demand that
+      # read it would be asked for inside the recursion.
+      assert reads(lowered, "herbrand__range0__demand") == ["n"]
 
       # `far` binds the end, and `n` is derived apart from `far`.
-      assert text =~ """
-             herbrand__range1__site(r, r, r + 2) :-
-               n(x, _),
-               far(x, r).
-             """
+      assert reads(lowered, "herbrand__range1__site") == ["far", "n"]
     end
 
     test "asks for no range of a row another atom of the rule excludes" do

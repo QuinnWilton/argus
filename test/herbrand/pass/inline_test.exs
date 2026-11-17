@@ -1,16 +1,21 @@
 defmodule Herbrand.Pass.InlineTest do
   @moduledoc """
-  What `Herbrand.Pass.Inline` writes, for each shape of inline rule and
-  of reader: a program with no inline relation that gives the rows the
-  written one gives (the reference engine reads both). The first test
-  shows the text; the others hold only what a reader would see in rows,
-  and a fragment where the shape of the text is the point.
+  What `Herbrand.Pass.Inline` makes that no generated program holds it
+  to. That a program with inline relations answers as its lowering is a
+  property (`Herbrand.DialectPropertyTest`,
+  `Herbrand.InvariantsPropertyTest`): the reference engine reads an
+  inline relation from its definition and through no pass, and the
+  generated programs hold rules of every shape read in every way. What
+  is here is the rest: the names a written-in variable takes, a reader
+  with a disjunction, which relations are kept, the ends of a type's
+  width, and rows worked out by hand.
   """
 
   use ExUnit.Case, async: true
 
   alias Herbrand.Conformance
   alias Herbrand.FlowLog.Emit
+  alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Pass.Inline
   alias Herbrand.Test.Answers
@@ -24,8 +29,8 @@ defmodule Herbrand.Pass.InlineTest do
   # holds of some rows and fails of others.
   @grid for x <- -2..11, y <- -2..11, do: [x, y]
 
-  # The lowered program's text. Whatever the text, the lowered program
-  # holds no inline relation and gives the rows the written one gives.
+  # The lowered program. Whatever it holds, it holds no inline relation
+  # and gives the rows the written one gives.
   defp lowered(text, inline) do
     program = Conformance.mark(Answers.parse(@inputs <> text), inline: inline)
     {lowered, sources} = Inline.lower(program)
@@ -35,19 +40,28 @@ defmodule Herbrand.Pass.InlineTest do
     assert {:ok, _rows} = written = Answers.reference(program, %{"e" => @grid})
     assert Answers.reference(lowered, %{"e" => @grid}) == written
 
-    lowered |> Emit.emit() |> String.replace_prefix(@inputs, "")
+    lowered
   end
 
+  defp text(lowered), do: lowered |> Emit.emit() |> String.replace_prefix(@inputs, "")
+
+  defp declared(lowered), do: for(%IR.Relation{name: name} <- lowered.statements, do: name)
+
+  # The one text: a written-in variable's name is what a reader of the
+  # lowered program, and of a diagnostic at an inline atom, is shown. A
+  # rule's own variable is its name and the number of the reading.
   test "a rule is written in with its own variables renamed and its head's the reader's" do
-    assert lowered(
-             """
-             .decl hop(x: number, z: number)
-             hop(x, z) :- e(x, y), e(y, z).
-             .decl o(a: number, y: number)
-             .output o
-             o(a, y) :- e(a, y), hop(y, a).
-             """,
-             ["hop"]
+    assert text(
+             lowered(
+               """
+               .decl hop(x: number, z: number)
+               hop(x, z) :- e(x, y), e(y, z).
+               .decl o(a: number, y: number)
+               .output o
+               o(a, y) :- e(a, y), hop(y, a).
+               """,
+               ["hop"]
+             )
            ) == """
            .decl o(a: number, y: number)
            .output o
@@ -59,21 +73,17 @@ defmodule Herbrand.Pass.InlineTest do
            """
   end
 
-  test "a column neither the reader nor the rule reads is `_` in the rule's atom" do
-    lowered(
-      """
-      .decl from(x: number, y: number)
-      from(x, y) :- e(x, y).
-      .decl twice(x: number, y: number)
-      twice(x, y) :- e(x, y), e(y, _).
-      .decl o(a: number)
-      .output o
-      o(a) :- from(a, _), twice(a, _).
-      """,
-      ["from", "twice"]
+  # How the rules of `name` read each relation they read.
+  defp reads(lowered, name) do
+    Enum.sort(
+      for %IR.Rule{heads: [%IR.Atom{relation: ^name}], body: body} <- lowered.statements,
+          read <- IR.body_references(body),
+          uniq: true,
+          do: read
     )
   end
 
+  # No generated reader holds a disjunction beside an inline atom.
   test "a variable only one alternative of the reader read is `_` in the others" do
     lowered(
       """
@@ -87,53 +97,8 @@ defmodule Herbrand.Pass.InlineTest do
     )
   end
 
-  test "a relation of several rules makes a rule for each, and a head's value an equality" do
-    lowered(
-      """
-      .decl near(x: number, y: number)
-      near(x, y) :- e(x, y).
-      near(x, x + 1) :- e(_, x).
-      near(7, 8).
-      .decl o(a: number, b: number)
-      .output o
-      o(a, b) :- near(a, b), b > 2.
-      """,
-      ["near"]
-    )
-  end
-
-  test "a rule whose head holds another constant than the atom asks for is left out" do
-    lowered(
-      """
-      .decl kind(x: number, k: symbol)
-      kind(1, "one").
-      kind(x, "even") :- e(x, _), x % 2 = 0.
-      .decl o(a: number)
-      .output o
-      o(a) :- e(a, _), kind(a, "even").
-      .decl p(a: number)
-      .output p
-      p(a) :- e(a, _), kind(a, "odd").
-      """,
-      ["kind"]
-    )
-  end
-
-  test "a constant and `_` as arguments, and a variable a head names twice" do
-    lowered(
-      """
-      .decl same(x: number, y: number)
-      same(x, x) :- e(x, _).
-      .decl o(a: number)
-      .output o
-      o(a) :- e(a, _), same(a, 5), same(_, a).
-      """,
-      ["same"]
-    )
-  end
-
   test "a relation a negation or a count reads is kept, and still written into what reads it positively" do
-    text =
+    lowered =
       lowered(
         """
         .decl src(x: number)
@@ -150,68 +115,56 @@ defmodule Herbrand.Pass.InlineTest do
         ["src", "small"]
       )
 
-    assert text =~ "!src(y)"
-    assert text =~ ".decl src(x: number)"
-    refute text =~ "small"
+    assert "src" in declared(lowered)
+    refute "small" in declared(lowered)
+    assert reads(lowered, "o") == [{:negative, "src"}, {:positive, "e"}]
+    assert reads(lowered, "p") == [{:positive, "e"}]
   end
 
   describe "a negated relation of tests" do
-    test "is each of its rules failing, a comparison by its opposite" do
-      lowered(
-        """
-        .decl odd(x: number)
-        odd(x) :- x % 2 = 1.
-        odd(7).
-        .decl o(x: number, y: number)
-        .output o
-        o(x, y) :- e(x, y), z = y + 1, !odd(x), !odd(z).
-        """,
-        ["odd"]
-      )
-    end
-
-    test "is a rule of the reader for each way its rules fail together" do
-      lowered(
-        """
-        .decl mid(x: number, y: number)
-        mid(x, y) :- x < y, y < 10.
-        mid(x, y) :- (x = 0 ; x = y).
-        .decl o(x: number, y: number)
-        .output o
-        o(x, y) :- e(x, y), !mid(x, y).
-        """,
-        ["mid"]
-      )
-    end
-
     test "that holds of everything makes no rule of its reader, and one of nothing no test" do
-      text =
-        lowered(
-          """
-          .decl any(x: number)
-          any(x) :- x = x.
-          any(x) :- x < 3.
-          .decl three(x: number)
-          three(3).
-          .decl o(x: number)
-          .output o
-          o(x) :- e(x, _), !three(4).
-          .decl p(x: number)
-          .output p
-          p(x) :- e(x, _).
-          .decl q(x: number)
-          .output q
-          q(x) :- e(x, _), !any(x).
-          """,
-          ["any", "three"]
+      program =
+        Conformance.mark(
+          Answers.parse(
+            @inputs <>
+              """
+              .decl any(x: number)
+              any(x) :- x = x.
+              any(x) :- x < 3.
+              .decl three(x: number)
+              three(3).
+              .decl o(x: number)
+              .output o
+              o(x) :- e(x, _), !three(4).
+              .decl q(x: number)
+              .output q
+              q(x) :- e(x, _), !any(x).
+              """
+          ),
+          inline: ["any", "three"]
         )
 
-      assert text =~ "o(x) :-\n  e(x, _).\n"
-      assert text =~ "q(x) :-\n  e(x, _),\n  x != x,\n  x >= 3.\n"
+      {lowered, _sources} = Inline.lower(program)
+      every = Enum.map(-2..11, &[&1])
+
+      # `three` holds of no 4, so its negation holds of everything, and
+      # `any` holds of everything, so its negation holds of nothing: by
+      # the reference engine, which asks each rule, and by the lowering.
+      for solved <- [program, lowered] do
+        assert Answers.reference(solved, %{"e" => @grid}, check: false) ==
+                 {:ok, %{"o" => every, "q" => []}}
+      end
+
+      # A negation that holds of everything is no literal of its reader.
+      assert [%IR.Rule{body: [%IR.Atom{relation: "e"}]}] =
+               for(
+                 %IR.Rule{heads: [%IR.Atom{relation: "o"}]} = rule <- lowered.statements,
+                 do: rule
+               )
     end
 
     test "with a column given no value, or a rule that reads an atom, is read as a relation" do
-      text =
+      lowered =
         lowered(
           """
           .decl under(x: number, y: number)
@@ -223,8 +176,8 @@ defmodule Herbrand.Pass.InlineTest do
           ["under"]
         )
 
-      assert text =~ ".decl under(x: number, y: number)\n"
-      assert text =~ "!under(x, _)"
+      assert "under" in declared(lowered)
+      assert {:negative, "under"} in reads(lowered, "o")
     end
 
     test "and the relation itself split a relation in two, as the reference engine reads them" do

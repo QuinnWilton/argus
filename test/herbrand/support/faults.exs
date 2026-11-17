@@ -59,6 +59,83 @@ defmodule Herbrand.Faults do
         new: "  defp total?(%IR.Aggregate{}), do: true"
       },
       %{
+        name: "inline-same-constant-never",
+        what:
+          "an inline rule whose head holds the constant its reader asks for is taken " <>
+            "for one that holds another",
+        file: "lib/herbrand/pass/inline.ex",
+        old: "    do: if(a == b, do: :same, else: :differ)",
+        new: "    do: if(a != b, do: :same, else: :differ)"
+      },
+      %{
+        name: "inline-blanks-named-twice",
+        what: "the inline pass writes `_` for a variable its rule names twice",
+        file: "lib/herbrand/pass/inline.ex",
+        old: "if counts[name] == 1, do: %IR.Wildcard{}, else: var",
+        new: "if counts[name] <= 2, do: %IR.Wildcard{}, else: var"
+      },
+      %{
+        name: "range-includes-its-high-end",
+        what: "a range found by doubling holds the number it runs toward",
+        file: "lib/herbrand/pass/range.ex",
+        old: "          is.(:lt, op.(:add, number, p), u)",
+        new: "          is.(:le, op.(:add, number, p), u)"
+      },
+      %{
+        name: "demand-guard-left-off",
+        what: "a rule of more than one literal is given no guard of its demand",
+        file: "lib/herbrand/pass/demand.ex",
+        old: "      [literals] -> {:ok, rule, literals}",
+        new:
+          "      [literals] -> if(length(rule.body) > 1, do: :none, else: {:ok, rule, literals})"
+      },
+      %{
+        name: "prefer-waits-on-no-tier",
+        what: "a tier's rows stand whatever an earlier tier derived",
+        file: "lib/herbrand/pass/prefer.ex",
+        old: "          for before <- tiers, before < tier do",
+        new: "          for before <- tiers, before < tier, before < 0 do"
+      },
+      %{
+        name: "witness-left-for-flowlog",
+        what: "FlowLog is taken to hold witness columns, and is given no pass for them",
+        file: "lib/herbrand/pass.ex",
+        old: "    flowlog: [:components]",
+        new: "    flowlog: [:components, :witness]"
+      },
+      %{
+        name: "apart-asks-the-wrong-constructor",
+        what: "a value held apart from a term is asked for the constructor after the term's",
+        file: "lib/herbrand/pass/constructors.ex",
+        old:
+          "        right: %IR.Int{value: Bitwise.bsl(1, width) - 1}\n      },\n" <>
+            "      right: %IR.Int{value: place}",
+        new:
+          "        right: %IR.Int{value: Bitwise.bsl(1, width) - 1}\n      },\n" <>
+            "      right: %IR.Int{value: place + 1}"
+      },
+      %{
+        name: "value-not-held-to-width",
+        what: "the reference engine keeps a sum that leaves its type's width",
+        file: "lib/herbrand/reference/value.ex",
+        old: "  defp settle(value, type), do: if(fits?(value, type), do: value, else: :none)",
+        new: "  defp settle(value, _type), do: value"
+      },
+      %{
+        name: "unbound-head-unchecked",
+        what: "a head's variable that no literal binds is accepted (`H030`)",
+        file: "lib/herbrand/check/safety.ex",
+        old: "          else: unbound_head(var, path, body)",
+        new: "          else: nil"
+      },
+      %{
+        name: "sealed-head-constant-unchecked",
+        what: "a rule that is no maker writes a constant of a sealed type in its head (`H180`)",
+        file: "lib/herbrand/check.ex",
+        old: "      Types.sealed_casts(normal, env) ++ sealed_constants(normal, env)",
+        new: "      Types.sealed_casts(normal, env)"
+      },
+      %{
         name: "decided-condition-tied",
         what:
           "a preference inside a recursion is taken for decided where the earlier " <>

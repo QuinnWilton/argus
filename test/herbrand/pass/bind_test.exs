@@ -10,7 +10,6 @@ defmodule Herbrand.Pass.BindTest do
 
   alias Herbrand.Check
   alias Herbrand.Diagnostic
-  alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Link
   alias Herbrand.Pass
@@ -167,9 +166,20 @@ defmodule Herbrand.Pass.BindTest do
     assert for(%IR.Init{name: "walk"} = init <- lowered.statements, do: init) ==
              [%IR.Init{name: "walk", component: "Walk"}]
 
-    text = IO.iodata_to_binary(Emit.emit(lowered))
-    assert text =~ ".init walk = Walk\n\nwalk.edge(from, to) :-\n  calls(from, to).\n"
-    assert text =~ "  .init inner = Walk\n\n  inner.edge(from, to) :-\n    edge(from, to).\n"
+    # The rule stands after its instance, in the scope that makes it:
+    # the top level, and the body of the component.
+    assert [%IR.Init{name: "walk"}, edge | _] =
+             Enum.drop_while(lowered.statements, &(not match?(%IR.Init{name: "walk"}, &1)))
+
+    assert copies?(edge, "walk.edge", "calls")
+
+    %IR.Component{body: body} =
+      Enum.find(lowered.statements, &match?(%IR.Component{name: "Twice"}, &1))
+
+    assert [%IR.Init{name: "inner"}, inner | _] =
+             Enum.drop_while(body, &(not match?(%IR.Init{name: "inner"}, &1)))
+
+    assert copies?(inner, "inner.edge", "edge")
 
     assert Answers.reference(lowered, @inputs) == Answers.reference(given.program, @inputs)
   end
@@ -190,11 +200,18 @@ defmodule Herbrand.Pass.BindTest do
     assert "all__seed" in names
     assert "twice__none" in names
 
-    text = IO.iodata_to_binary(Emit.emit(lowered.program))
-    assert text =~ "walk__reaches(t) :-\n  walk__reaches(f),\n  calls(f, t),\n  !skipped(f, t)."
-    assert text =~ "walk__degree(n, count : calls(n, _)) :-"
-    assert text =~ "all__seed(node) :-\n  entry(node)."
-    assert text =~ "twice__inner__reaches(n) :-\n  walk__reaches(n)."
+    # A reader of such a member reads the relation it was given: no
+    # copy is derived, in a body, a negation or a count.
+    assert reads(lowered.program, "walk__reaches") == [
+             {:negative, "skipped"},
+             {:positive, "calls"},
+             {:positive, "entry"},
+             {:positive, "walk__reaches"}
+           ]
+
+    assert {:aggregate, "calls"} in reads(lowered.program, "walk__degree")
+    assert {:positive, "entry"} in reads(lowered.program, "all__seed")
+    assert {:positive, "walk__reaches"} in reads(lowered.program, "twice__inner__reaches")
 
     assert Answers.reference(lowered.program, @inputs) ==
              Answers.reference(given.program, @inputs)
@@ -358,6 +375,23 @@ defmodule Herbrand.Pass.BindTest do
 
       assert_raise CompileError, ~r/#{Regex.escape(said)}/, fn -> Code.compile_string(source) end
     end
+  end
+
+  # Whether a rule copies `from` into `to`, column for column.
+  defp copies?(%IR.Rule{heads: [head], body: [%IR.Atom{} = read]}, to, from),
+    do: head.relation == to and read.relation == from and head.args == read.args
+
+  defp copies?(_other, _to, _from), do: false
+
+  # How the rules of `name` read each relation they read.
+  defp reads(%IR.Program{statements: statements}, name) do
+    Enum.sort(
+      for %IR.Rule{heads: heads, body: body} <- statements,
+          Enum.any?(heads, &(&1.relation == name)),
+          read <- IR.body_references(body) ++ IR.head_references(heads),
+          uniq: true,
+          do: read
+    )
   end
 
   # A relation as a computed one: `inline:` taken off.

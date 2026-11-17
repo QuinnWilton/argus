@@ -109,7 +109,14 @@ defmodule Herbrand.DialectPropertyTest do
                Enum.any?(rule.body, &match?(%IR.Compare{right: %IR.Aggregate{op: :max}}, &1)) and
                  match?(%IR.Rule{heads: [%IR.Atom{relation: "q" <> _}]}, rule)
              end)
-           ) > 40
+           ) > 20
+
+    assert count.(
+             &match?(
+               %IR.Rule{heads: [%IR.Atom{relation: "q" <> _, args: [_, %IR.Aggregate{}]}]},
+               &1
+             )
+           ) > 20
 
     assert reads_inline.(:aggregate) > 15
     assert count.(&match?(%IR.Relation{fields: [%IR.Field{type: :f64} | _], mode: nil}, &1)) > 200

@@ -3,9 +3,11 @@ defmodule Herbrand.Pass.DecidedTest do
   A preference inside a recursion, decided below it
   (`Herbrand.Pass.Decided`): which programs are read so, that the
   reading is the preference's own meaning wherever a preference has
-  one (outside a recursion), that inside one it is the negation an
-  author would write by hand, and what the checker says of a program
-  that does not fit.
+  one (outside a recursion), that inside one the reference engine,
+  which solves the recursion in rounds and reads no rule's shape,
+  answers as the lowered program and as the negation an author would
+  write by hand, and what the checker says of a program that does not
+  fit.
   """
 
   use ExUnit.Case, async: true
@@ -15,7 +17,6 @@ defmodule Herbrand.Pass.DecidedTest do
   alias Herbrand.Conformance
   alias Herbrand.Diagnostic
   alias Herbrand.Dl.Parser
-  alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Pass.Decided
@@ -143,28 +144,37 @@ defmodule Herbrand.Pass.DecidedTest do
     end
   end
 
-  test "the reading is the negation an author would write" do
+  property "inside a recursion the program means the negation an author would write" do
     {_title, rules, marks} = List.keyfind(@shapes, "three tiers, each asking of its own", 0)
-    {read, _sources} = Decided.rewrite(program(@recursive <> rules, marks))
+    written = program(@recursive <> rules, marks)
 
+    # No preference and no pass: the conditions as relations of the
+    # author's own, negated where a later tier would have waited.
     by_hand =
       program(
         @recursive <>
           """
-          .decl site__decided0(s: symbol)
-          site__decided0(s) :- clause(s, _).
-          .decl site__decided1(f: symbol)
-          site__decided1(f) :- bad(f).
+          .decl has_clause(s: symbol)
+          has_clause(s) :- clause(s, _).
+          .decl is_bad(f: symbol)
+          is_bad(f) :- bad(f).
           site(f, s, t) :- asked(f, s), clause(s, t).
-          site(f, s, "bad") :- asked(f, s), bad(f), !site__decided0(s).
-          site(f, s, "any") :- asked(f, s), !site__decided0(s), !site__decided1(f).
+          site(f, s, "bad") :- asked(f, s), bad(f), !has_clause(s).
+          site(f, s, "any") :- asked(f, s), !has_clause(s), !is_bad(f).
           """,
         []
       )
 
-    assert Enum.sort(read.statements) == Enum.sort(by_hand.statements)
+    check all(inputs <- inputs(), max_runs: Property.runs(100)) do
+      assert {:ok, _rows} = answer = Answers.reference(written, inputs)
+      assert Answers.reference(by_hand, inputs) == answer
+    end
+  end
 
-    # What decides a relation stands where the relation is declared.
+  test "what decides a relation stands where the relation is declared" do
+    {_title, rules, marks} = List.keyfind(@shapes, "three tiers, each asking of its own", 0)
+    {read, _sources} = Decided.rewrite(program(@recursive <> rules, marks))
+
     assert [
              %IR.Relation{name: "site", prefer: nil},
              %IR.Relation{name: "site__decided0"},
@@ -178,13 +188,12 @@ defmodule Herbrand.Pass.DecidedTest do
   test "a preference outside a recursion is lowered tier by tier, as before" do
     {_title, rules, marks} = List.first(@shapes)
 
-    text =
-      Emit.emit(
-        Pass.lower(Herbrand.TestCheck.check!(program(@flat <> rules, marks)), :flowlog).program
-      )
+    lowered =
+      Pass.lower(Herbrand.TestCheck.check!(program(@flat <> rules, marks)), :flowlog).program
 
-    assert text =~ "site__tier0"
-    refute text =~ "site__decided"
+    names = for %IR.Relation{name: name} <- lowered.statements, do: name
+    assert "site__tier0" in names
+    refute Enum.any?(names, &Decided.made?(&1, "site"))
   end
 
   test "a program with components is instantiated for a preference inside a recursion" do

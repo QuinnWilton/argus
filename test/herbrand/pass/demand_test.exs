@@ -460,14 +460,12 @@ defmodule Herbrand.Pass.DemandTest do
       lowered = Pass.lower(Herbrand.TestCheck.check!(declared), :flowlog)
       refute Demand.used?(lowered.program)
 
-      text = IO.iodata_to_binary(Emit.emit(lowered.program))
-      assert text =~ "reaches(f, t) :-\n  asked(f),\n  edge(f, m),\n  reaches(m, t)."
-      assert text =~ ~s|reaches("b", "fact") :-\n  asked("b").|
-
-      assert text =~
-               ~s|named(cat(n, ""), n) :-\n  asked(demand),\n  demand = cat(n, ""),\n  edge(n, _).|
-
-      assert text =~ ~s|hop(f, "far", t) :-\n  kind_asked("far", f),\n  reaches(f, t).|
+      # A guard is the first literal of its rule: an engine that joins a
+      # body in the order written asks before it derives. What each
+      # guard holds is the hand-written program's to say (below).
+      for {relation, guard} <- [{"reaches", "asked"}, {"named", "asked"}, {"hop", "kind_asked"}] do
+        assert Enum.uniq(guards(lowered.program.statements, relation)) == [guard]
+      end
 
       assert lowered_answer(declared.program, @inputs) ==
                Answers.reference(by_hand.program, @inputs)
@@ -510,6 +508,13 @@ defmodule Herbrand.Pass.DemandTest do
       assert "want" in Enum.map(manifest.inputs, & &1.name)
       assert "asked" in Enum.map(manifest.relations, & &1.name)
     end
+  end
+
+  # The relation the first literal of each rule of `name` reads, among
+  # `statements`.
+  defp guards(statements, name) do
+    for %IR.Rule{heads: [%IR.Atom{relation: ^name} | _], body: [first | _]} <- statements,
+        do: Map.get(first, :relation)
   end
 
   defp rename(rules, from, to) do
@@ -555,15 +560,21 @@ defmodule Herbrand.Pass.DemandTest do
       assert Enum.any?(lowered.statements, &is_struct(&1, IR.Component))
       refute Demand.used?(lowered)
 
-      text =
-        IO.iodata_to_binary(
-          Emit.emit(Pass.lower(Herbrand.TestCheck.check!(walks.program), :flowlog).program)
-        )
+      # Each guard is the first literal of its rule, named as the scope
+      # the rule is written in names it: a component's own, an instance
+      # it makes, and the program's instance.
+      for_flowlog = Pass.lower(Herbrand.TestCheck.check!(walks.program), :flowlog).program
+      assert Enum.any?(for_flowlog.statements, &is_struct(&1, IR.Component))
 
-      assert text =~ "  hop(f, t) :-\n    asked(f),\n    hop(f, m),\n    step(m, t)."
-      assert text =~ "  hop(n, n) :-\n    asked(n),\n    step(n, _)."
-      assert text =~ ~s|  inner.hop(n, "seed") :-\n    inner.asked(n),\n    seed(n).|
-      assert text =~ ~s|far.hop(n, "end") :-\n  far.asked(n),\n  edge(_, n),\n  !edge(n, _).|
+      within =
+        Enum.flat_map(for_flowlog.statements, fn
+          %IR.Component{body: body} -> body
+          _other -> []
+        end)
+
+      assert Enum.uniq(guards(within, "hop")) == ["asked"]
+      assert Enum.uniq(guards(within, "inner.hop")) == ["inner.asked"]
+      assert Enum.uniq(guards(for_flowlog.statements, "far.hop")) == ["far.asked"]
 
       expected = Answers.reference(by_hand.program, @inputs)
       assert Answers.reference(lowered, @inputs, check: false) == expected

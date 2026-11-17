@@ -280,7 +280,10 @@ defmodule Herbrand.Test.GenerateDialect do
             body: [atom(source.name, [x, w]), is(:lt, w, int(c))]
           }
 
-          {[x, y], [atom(source.name, [x, wild()]), is(:eq, y, greatest)], true, true}
+          # In the head, or in a variable of the body the head holds.
+          if rem(c, 2) == 0,
+            do: {[x, greatest], [atom(source.name, [x, wild()])], true, true},
+            else: {[x, y], [atom(source.name, [x, wild()]), is(:eq, y, greatest)], true, true}
 
         12 ->
           other(hd(earlier), source, x, y, z)

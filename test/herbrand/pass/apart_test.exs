@@ -308,20 +308,12 @@ defmodule Herbrand.Pass.ApartTest do
       [own] = Enum.filter(rules, &(read.(&1) == ["rect"]))
       assert Enum.any?(own, &match?(%IR.Compare{op: :ne}, &1))
 
-      # The rule of every other constructor reads no relation: `rect` is
-      # the second of the type's five, and the place is in the id's low
-      # three bits.
+      # The rule of every other constructor reads no relation: it tests
+      # the value's own id, once. How an id says its constructor is
+      # `Herbrand.Values`' to say, and the rows hold it (above).
       [other] = Enum.filter(rules, &(read.(&1) == []))
-
-      assert %IR.Compare{
-               op: :ne,
-               left: %IR.BinOp{
-                 op: :band,
-                 left: %IR.Cast{expr: %IR.Var{name: "s"}, type: :uint64},
-                 right: %IR.Int{value: 7}
-               },
-               right: %IR.Int{value: 1}
-             } in other
+      assert [%IR.Compare{op: :ne} = test] = Enum.filter(other, &is_struct(&1, IR.Compare))
+      assert "s" in Herbrand.Check.Normal.vars(test.left)
 
       # No relation of the other constructors' ids is made.
       refute Enum.any?(
@@ -357,14 +349,11 @@ defmodule Herbrand.Pass.ApartTest do
       # Three tests of the one id, and no relation of the type's read.
       assert for(%IR.Atom{relation: "shape__" <> read} <- body, do: read) == []
 
-      assert Enum.sort(
-               for %IR.Compare{
-                     op: :ne,
-                     left: %IR.BinOp{op: :band, right: %IR.Int{value: 7}},
-                     right: %IR.Int{value: place}
-                   } <- body,
-                   do: place
-             ) == [0, 1, 2]
+      assert [%IR.Compare{op: :ne}, %IR.Compare{op: :ne}, %IR.Compare{op: :ne}] =
+               tests = Enum.filter(body, &is_struct(&1, IR.Compare))
+
+      # Each asks of another constructor.
+      assert tests |> Enum.map(& &1.right) |> Enum.uniq() |> length() == 3
 
       shapes = [
         {:circle, 1},
@@ -387,19 +376,15 @@ defmodule Herbrand.Pass.ApartTest do
       program = Link.link!(Levels)
       {:ok, lowered, _boundary} = Answers.lowered(program)
 
-      # `go` is the second of three: two bits tell them apart.
+      # One test of the id, and the same one at both levels.
       tests = fn head ->
         for %IR.Rule{heads: [%IR.Atom{relation: ^head} | _], body: body} <- lowered.statements,
-            %IR.Compare{
-              op: :ne,
-              left: %IR.BinOp{op: :band, right: %IR.Int{value: 3}},
-              right: %IR.Int{value: place}
-            } <- body,
-            do: place
+            %IR.Compare{op: :ne, left: left, right: right} <- body,
+            do: {left, right}
       end
 
-      assert tests.("low") == [1]
-      assert tests.("high") == [1]
+      assert [test] = tests.("low")
+      assert tests.("high") == [test]
 
       refute Enum.any?(
                lowered.statements,
