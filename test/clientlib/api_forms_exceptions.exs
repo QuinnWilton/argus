@@ -107,9 +107,7 @@
       "rpc_forward_api: :erpc.call/2",
       "rpc_forward_api: :erpc.call/3",
       "rpc_forward_api: :erpc.multicall/2",
-      "rpc_forward_api: :erpc.multicall/3",
-      "rpc_forward_api: :rpc.multicall/3",
-      "rpc_forward_api: :rpc.multicall/4"
+      "rpc_forward_api: :erpc.multicall/3"
     ]
   },
   %{
@@ -119,6 +117,8 @@
         "an accumulator) and belong in the table with other columns, or not at all.",
     forms: [
       "rpc_api: :rpc.nb_yield/1",
+      "rpc_forward_api: :rpc.multicall/4",
+      "rpc_forward_api: :rpc.multicall/3",
       "start_name_api: Supervisor.start_link/2",
       "start_result_api: Supervisor.start_link/2",
       "node_operation_api: Node.monitor/3",
