@@ -1167,7 +1167,7 @@ defmodule Herbrand.Check.Types do
     if counted? and (IR.holds_term?(left) or IR.holds_term?(right)),
       do: counted_term!(left, right, path)
 
-    if is_atom(op) and (IR.term?(left) or IR.term?(right)),
+    if is_atom(op) and (holds_term?(left) or holds_term?(right)),
       do: compare_terms(op, left, right, path, bindings),
       else: compare(op, left, right, path, bindings)
   end
@@ -1182,6 +1182,11 @@ defmodule Herbrand.Check.Types do
 
     check_body(inner, env, bindings, true)
   end
+
+  # A term, or a record written in place that holds one: a value typed
+  # by the other side of its comparison, part by part.
+  defp holds_term?(%IR.Tuple{} = tuple), do: IR.holds_term?(tuple)
+  defp holds_term?(value), do: IR.term?(value)
 
   # A record that a term holds is laid in the columns of the term's
   # constructor (`Herbrand.Values.Schema`), so a variable that a term
@@ -1664,6 +1669,10 @@ defmodule Herbrand.Check.Types do
        ) do
     tuple!(elements, types, "`#{relation}.#{column.name}`", path, b)
   end
+
+  # A record where the column holds none: no value of the column's type.
+  defp head_arg(%IR.Tuple{} = tuple, column, relation, path, bindings),
+    do: value!(tuple, column.data, bindings, path, "`#{relation}.#{column.name}`")
 
   defp head_arg(%struct{} = term, column, relation, path, bindings)
        when struct in [IR.Construct, IR.Cons, IR.Nil],

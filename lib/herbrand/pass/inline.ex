@@ -251,13 +251,50 @@ defmodule Herbrand.Pass.Inline do
   end
 
   # The inline relations read as relations: by an aggregate, or by a
-  # negated atom that is not a negated test written in.
+  # negated atom that is not a negated test written in. Only a rule the
+  # program keeps reads anything: a rule of a relation that is not
+  # inline, and a rule of an inline relation such a rule reaches. An
+  # inline relation nothing reaches is gone with its rules, and what
+  # they would have read is read by nothing.
   defp tested(statements, inline, tests) do
-    for %IR.Rule{heads: heads, body: body} <- statements,
+    rules = for %IR.Rule{heads: heads, body: body} <- statements, do: {heads, body}
+
+    reads = fn {heads, body} ->
+      for {_how, name} <- IR.body_references(body) ++ IR.head_references(heads),
+          is_map_key(inline, key(name)),
+          do: key(name)
+    end
+
+    of_inline? = fn {heads, _body} ->
+      Enum.all?(heads, &is_map_key(inline, key(&1.relation)))
+    end
+
+    {own, others} = Enum.split_with(rules, of_inline?)
+    reached = reached(Enum.flat_map(others, reads), own, reads, %{})
+
+    for {heads, body} = rule <- rules,
+        not of_inline?.(rule) or Enum.any?(heads, &is_map_key(reached, key(&1.relation))),
         name <- as_relation(body, tests) ++ aggregated(heads),
         is_map_key(inline, key(name)),
         into: %{},
         do: {key(name), true}
+  end
+
+  # The inline relations among `frontier` and what their rules read, at
+  # any depth.
+  defp reached([], _own, _reads, seen), do: seen
+
+  defp reached([name | rest], own, reads, seen) when is_map_key(seen, name),
+    do: reached(rest, own, reads, seen)
+
+  defp reached([name | rest], own, reads, seen) do
+    read =
+      for {heads, _body} = rule <- own,
+          Enum.any?(heads, &(key(&1.relation) == name)),
+          more <- reads.(rule),
+          do: more
+
+    reached(read ++ rest, own, reads, Map.put(seen, name, true))
   end
 
   # The relations a body reads other than by a positive atom, less the

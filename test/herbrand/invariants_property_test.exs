@@ -13,7 +13,7 @@ defmodule Herbrand.InvariantsPropertyTest do
   alias Herbrand.Test.Demanded
   alias Herbrand.Test.GenerateSealed
   alias Herbrand.Test.Invariants
-  alias Herbrand.Test.KnownFailures
+  alias Herbrand.Test.Regressions
   alias Herbrand.Test.Mutate
   alias Herbrand.Test.Property
 
@@ -192,8 +192,7 @@ defmodule Herbrand.InvariantsPropertyTest do
             Mutate.mutate(generated.program, kind, pick)
           end)
 
-        with {:ok, what, mutant} <- mutated,
-             nil <- Invariants.excepted(mutant, kind) do
+        with {:ok, what, mutant} <- mutated do
           shown = Invariants.show(%{generated | program: mutant}, what)
 
           Invariants.within(3, shown, fn ->
@@ -207,19 +206,20 @@ defmodule Herbrand.InvariantsPropertyTest do
       end
     end
 
-    # A fault that is fixed leaves its exception behind unless something
-    # says so: the least program of each is accepted and does not run,
-    # and one that runs, or is refused, fails here.
-    test "each known failure still fails, and is taken out when it does not" do
-      table = Invariants.codes()
+    # The least program of each fault the property found, held to it
+    # by name whatever the generators come to make.
+    for name <- Regressions.names() do
+      test "the regression #{name} is refused with a code, or accepted and runs" do
+        table = Invariants.codes()
+        {program, inputs} = Regressions.program(unquote(name))
+        shown = fn -> "the regression #{unquote(name)}" end
 
-      for exception <- Invariants.exceptions() do
-        {program, inputs} = KnownFailures.program(exception.name)
-        assert exception.is?.(program), "#{exception.name} is not the exception it pins"
-
-        assert Invariants.fails?(program, inputs, table),
-               "#{exception.name} fails no more (#{exception.why}): take it out of " <>
-                 "`Herbrand.Test.Invariants.exceptions/0` and `Herbrand.Test.KnownFailures`"
+        Invariants.within(3, shown, fn ->
+          case Invariants.refusal(program, table) do
+            {:refused, _codes} -> :ok
+            :accepted -> Invariants.mutant_runs!(program, inputs, shown)
+          end
+        end)
       end
     end
   end

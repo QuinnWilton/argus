@@ -1,10 +1,9 @@
-defmodule Herbrand.Test.KnownFailures do
+defmodule Herbrand.Test.Regressions do
   @moduledoc """
-  The least program of each known failure of the mutation property
-  (`Herbrand.Test.Invariants.exceptions/0`), written out: the checker
-  accepts each, and each does not run. A fault that is fixed makes its
-  program run or be refused, which `Herbrand.InvariantsPropertyTest`
-  reports as an exception to take out.
+  Programs the mutation property once failed on, each the least program
+  of a fault since fixed: the checker accepted it and a lowering could
+  not run it. `Herbrand.InvariantsPropertyTest` holds each to the
+  property still, by name, whatever the generators come to make.
   """
 
   defmodule ValueColumnRetyped do
@@ -61,7 +60,39 @@ defmodule Herbrand.Test.KnownFailures do
     output out
   end
 
-  @doc "The program of the exception named, with inputs it is solved over."
+  defmodule RecordCompared do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type names :: list(symbol)
+
+    relation edge(from: symbol, to: symbol), mode: :mutable
+    input edge
+
+    # A record that holds a list, held apart from a string.
+    relation out(to: symbol)
+    rule out(to), do: edge("b", to) and to != {2, ["a"]}
+    output out
+  end
+
+  @doc "The regressions' names."
+  @spec names() :: [atom(), ...]
+  def names,
+    do: [:value_left_unlowered, :cast_value_compared, :inline_range_negated, :record_compared]
+
+  @doc """
+  The program of the regression named, with inputs it is solved over:
+
+    * `:value_left_unlowered` — a record written where a column holds a
+      union, which the checker now refuses (`H102`);
+    * `:cast_value_compared` — a variable cast to its own type and held
+      apart from a term, beside a negated atom of a value;
+    * `:inline_range_negated` — an inline relation nothing reads, whose
+      rule negates an inline relation that tests a range;
+    * `:record_compared` — a record that holds a list, compared with a
+      value of another type (a variable renamed), which the checker now
+      refuses (`H102`).
+  """
   @spec program(atom()) :: {Herbrand.IR.Program.t(), Herbrand.Reference.rows()}
   def program(:value_left_unlowered),
     do: {Herbrand.Link.link!(ValueColumnRetyped), %{"seen" => [["a"]]}}
@@ -71,4 +102,7 @@ defmodule Herbrand.Test.KnownFailures do
 
   def program(:inline_range_negated),
     do: {Herbrand.Link.link!(InlineRangeNegated), %{"pair" => [[1, 2], [2, 3]]}}
+
+  def program(:record_compared),
+    do: {Herbrand.Link.link!(RecordCompared), %{"edge" => [["b", "c"]]}}
 end

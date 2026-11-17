@@ -1920,6 +1920,12 @@ defmodule Herbrand.Pass.Constructors do
   # one bound to it.
   defp subject(%IR.Var{} = var, state), do: {%{var: var, before: []}, state}
 
+  # A variable cast to the type it is compared at is the variable: an
+  # id is the same id at every name of its type, and a variable can
+  # stand in an atom that only tests where a value computed cannot.
+  defp subject(%IR.Cast{expr: %IR.Var{name: name} = var, type: type}, state),
+    do: {%{var: var, before: []}, put_type(state, name, type)}
+
   defp subject(value, state) do
     {name, state} = fresh(state, "value")
     var = %IR.Var{name: name}
