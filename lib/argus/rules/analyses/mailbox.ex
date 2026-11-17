@@ -3138,14 +3138,53 @@ defmodule Argus.Rules.Analyses.Mailbox do
     msg = "{" <> tag <> ", …}"
   end
 
-  @doc "A receive in the server's own code that could take the message."
-  relation server_receives(mod: symbol, message: symbol)
+  @doc """
+  A receive in the server's own code with a clause that could take the
+  message: a clause for the message's own atom; one that takes any
+  term; one for a tuple with the message's tag; or one for a tuple of
+  no known first element, where the message is a tuple.
+
+  A clause for another tag (`{:ack, ^ref}`) or for a tuple headed by a
+  value held at run time (`{^ref, reply}`) takes no other message, so
+  one hand-written wait for a reply does not answer for every message
+  the server is sent.
+  """
+  relation server_receives(mod: module_name, message: symbol)
 
   rule server_receives(m, msg) do
     info_message(server: {:mod, m}, message: msg)
     server_side(m, g)
-    receive_pattern(func: g, message: x)
-    (x = msg) or (x = "any")
+    receive_pattern(func: g, message: msg)
+  end
+
+  rule server_receives(m, msg) do
+    info_message(server: {:mod, m}, message: msg)
+    server_side(m, g)
+    receive_shape(func: g, shape: "any")
+  end
+
+  rule server_receives(m, msg) do
+    info_message(server: {:mod, m}, message: msg)
+    server_side(m, g)
+    receive_shape(func: g, shape: "tuple")
+    match("[{].*", msg)
+  end
+
+  # A clause's shape is `{:tag, …}`, which is how a tuple message is
+  # spelled where it was built.
+  rule server_receives(m, msg) do
+    info_message(server: {:mod, m}, message: msg)
+    server_side(m, g)
+    receive_shape(func: g, shape: msg)
+  end
+
+  # A timer's literal tuple is spelled whole (`{:tag, 1}`): by its tag.
+  rule server_receives(m, msg) do
+    info_message(server: {:mod, m}, site: id, message: msg, source: "timer")
+    timer_tag(id: id, tag: tag)
+    server_side(m, g)
+    receive_shape(func: g, shape: shape)
+    shape = "{" <> tag <> ", …}"
   end
 
   @doc "Where the message goes instead of a clause of its own."
