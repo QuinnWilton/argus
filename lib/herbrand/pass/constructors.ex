@@ -269,6 +269,7 @@ defmodule Herbrand.Pass.Constructors do
 
   alias Herbrand.Check.Normal
   alias Herbrand.FlowLog.Names
+  alias Herbrand.Graph
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Pass.Instantiate
@@ -808,8 +809,9 @@ defmodule Herbrand.Pass.Constructors do
         acc -> Map.update(acc, key(head), reads, &(reads ++ &1))
       end
 
-    live = reach(for(%IR.Output{relation: name} <- statements, do: key(name)), edges, %{})
-    components = components(Map.keys(live), edges)
+    read = Map.new(edges, fn {relation, reads} -> {relation, Enum.map(reads, &elem(&1, 1))} end)
+    live = Graph.reachable(for(%IR.Output{relation: name} <- statements, do: key(name)), read)
+    components = Graph.components(Map.keys(live), read)
 
     of =
       for {members, at} <- Enum.with_index(components),
@@ -857,66 +859,6 @@ defmodule Herbrand.Pass.Constructors do
         into: %{},
         do: {member, of[member]}
   end
-
-  defp reach([], _edges, seen), do: seen
-  defp reach([node | rest], edges, seen) when is_map_key(seen, node), do: reach(rest, edges, seen)
-
-  defp reach([node | rest], edges, seen) do
-    next = for {_how, read} <- Map.get(edges, node, []), do: read
-    reach(next ++ rest, edges, Map.put(seen, node, true))
-  end
-
-  # Tarjan's algorithm: the strongly connected components, each after
-  # every component it reads.
-  defp components(nodes, edges) do
-    state = %{index: 0, stack: [], on: %{}, indexes: %{}, low: %{}, found: []}
-
-    nodes
-    |> Enum.sort()
-    |> Enum.reduce(state, fn node, state ->
-      if is_map_key(state.indexes, node), do: state, else: connect(node, edges, state)
-    end)
-    |> Map.fetch!(:found)
-    |> Enum.reverse()
-  end
-
-  defp connect(node, edges, state) do
-    state = %{
-      state
-      | index: state.index + 1,
-        indexes: Map.put(state.indexes, node, state.index),
-        low: Map.put(state.low, node, state.index),
-        stack: [node | state.stack],
-        on: Map.put(state.on, node, true)
-    }
-
-    state =
-      edges
-      |> Map.get(node, [])
-      |> Enum.reduce(state, fn {_how, read}, state ->
-        cond do
-          not is_map_key(state.indexes, read) ->
-            state = connect(read, edges, state)
-            lowest(state, node, state.low[read])
-
-          is_map_key(state.on, read) ->
-            lowest(state, node, state.indexes[read])
-
-          true ->
-            state
-        end
-      end)
-
-    if state.low[node] == state.indexes[node] do
-      {members, [^node | stack]} = Enum.split_while(state.stack, &(&1 != node))
-      members = [node | members]
-      %{state | stack: stack, on: Map.drop(state.on, members), found: [members | state.found]}
-    else
-      state
-    end
-  end
-
-  defp lowest(state, node, low), do: %{state | low: Map.update!(state.low, node, &min(&1, low))}
 
   # ---------------------------------------------------------------------------
   # Facts

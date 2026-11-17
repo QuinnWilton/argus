@@ -35,6 +35,7 @@ defmodule Herbrand.Reference.Plan do
   # added.
 
   alias Herbrand.Check.Normal
+  alias Herbrand.Graph
   alias Herbrand.IR
   alias Herbrand.Pass.Decided
   alias Herbrand.Pass.Demand
@@ -582,24 +583,16 @@ defmodule Herbrand.Reference.Plan do
     reach(read ++ rest, by_head, Map.put(seen, relation, true))
   end
 
-  # Tarjan's algorithm: the strongly connected components of the graph of
-  # relations, each after every component it reads.
+  # The strongly connected components of the graph of relations, each
+  # after every component it reads (`Herbrand.Graph`).
   defp strata(relations, rules) do
     edges =
       rules
       |> Enum.group_by(& &1.relation, fn rule -> reads(rule.body) end)
       |> Map.new(fn {relation, reads} -> {relation, reads |> List.flatten() |> Enum.uniq()} end)
 
-    state = %{index: 0, stack: [], on_stack: %{}, indexes: %{}, low: %{}, components: []}
-
-    state =
-      relations
-      |> Enum.sort()
-      |> Enum.reduce(state, fn relation, state ->
-        if is_map_key(state.indexes, relation), do: state, else: connect(relation, edges, state)
-      end)
-
-    components = Enum.reverse(state.components)
+    read = Map.new(edges, fn {relation, reads} -> {relation, Enum.map(reads, &elem(&1, 1))} end)
+    components = relations |> Graph.components(read) |> Enum.map(&Enum.sort/1)
     component_of = for members <- components, member <- members, into: %{}, do: {member, members}
 
     for {relation, reads} <- edges,
@@ -614,51 +607,6 @@ defmodule Herbrand.Reference.Plan do
 
     components
   end
-
-  defp connect(relation, edges, state) do
-    state = %{
-      state
-      | index: state.index + 1,
-        indexes: Map.put(state.indexes, relation, state.index),
-        low: Map.put(state.low, relation, state.index),
-        stack: [relation | state.stack],
-        on_stack: Map.put(state.on_stack, relation, true)
-    }
-
-    state =
-      edges
-      |> Map.get(relation, [])
-      |> Enum.reduce(state, fn {_how, read}, state ->
-        cond do
-          not is_map_key(state.indexes, read) ->
-            state = connect(read, edges, state)
-            lower(state, relation, state.low[read])
-
-          is_map_key(state.on_stack, read) ->
-            lower(state, relation, state.indexes[read])
-
-          true ->
-            state
-        end
-      end)
-
-    if state.low[relation] == state.indexes[relation] do
-      {members, [^relation | stack]} = Enum.split_while(state.stack, &(&1 != relation))
-      members = Enum.sort([relation | members])
-
-      %{
-        state
-        | stack: stack,
-          on_stack: Map.drop(state.on_stack, members),
-          components: [members | state.components]
-      }
-    else
-      state
-    end
-  end
-
-  defp lower(state, relation, low),
-    do: %{state | low: Map.update!(state.low, relation, &min(&1, low))}
 
   # ---------------------------------------------------------------------------
   # One rule: its variables' types, its body's order, its expressions

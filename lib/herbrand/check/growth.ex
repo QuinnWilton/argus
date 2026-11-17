@@ -54,6 +54,7 @@ defmodule Herbrand.Check.Growth do
   alias Herbrand.Check.Normal
   alias Herbrand.Check.Stratify
   alias Herbrand.Check.Types
+  alias Herbrand.Graph
   alias Herbrand.IR
 
   @typedoc """
@@ -273,17 +274,11 @@ defmodule Herbrand.Check.Growth do
 
   # The types on a cycle with `type`: those it reaches that reach it.
   defp cycle(type, holds) do
-    reached = reach(Map.get(holds, type, []), holds, %{})
+    reached = Graph.reachable(Map.get(holds, type, []), holds)
 
     for {other, true} <- reached,
-        other == type or is_map_key(reach(Map.get(holds, other, []), holds, %{}), type),
+        other == type or Graph.reaches?(Map.get(holds, other, []), type, holds),
         into: %{},
         do: {other, true}
   end
-
-  defp reach([], _holds, seen), do: seen
-  defp reach([type | rest], holds, seen) when is_map_key(seen, type), do: reach(rest, holds, seen)
-
-  defp reach([type | rest], holds, seen),
-    do: reach(Map.get(holds, type, []) ++ rest, holds, Map.put(seen, type, true))
 end

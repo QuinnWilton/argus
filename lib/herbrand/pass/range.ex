@@ -103,6 +103,7 @@ defmodule Herbrand.Pass.Range do
 
   import Bitwise
 
+  alias Herbrand.Graph
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Typing
@@ -527,16 +528,8 @@ defmodule Herbrand.Pass.Range do
   # included.
   defp tied(heads, read_by) do
     heads = for %IR.Atom{relation: relation} <- heads, do: String.downcase(relation)
-    reach(heads, read_by, %{})
+    Graph.reachable(heads, read_by)
   end
-
-  defp reach([], _read_by, seen), do: seen
-
-  defp reach([relation | rest], read_by, seen) when is_map_key(seen, relation),
-    do: reach(rest, read_by, seen)
-
-  defp reach([relation | rest], read_by, seen),
-    do: reach(Map.get(read_by, relation, []) ++ rest, read_by, Map.put(seen, relation, true))
 
   # Every relation a literal reads, negated or inside an aggregate too.
   defp relations_read(%IR.Atom{relation: relation, args: args}),

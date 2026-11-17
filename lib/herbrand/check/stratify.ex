@@ -17,6 +17,7 @@ defmodule Herbrand.Check.Stratify do
   # circles as the graph of rules alone and far fewer edges.
 
   alias Herbrand.Check.Normal
+  alias Herbrand.Graph
 
   @typedoc "A rule with the index it is known by."
   @type entry :: {non_neg_integer(), Normal.rule()}
@@ -155,70 +156,16 @@ defmodule Herbrand.Check.Stratify do
   defp steps([], index, relation), do: [{index, relation}]
 
   # ---------------------------------------------------------------------------
-  # Strongly connected components (Tarjan)
+  # Strongly connected components
   # ---------------------------------------------------------------------------
 
   # The component of every node that is on a circle, by a number; a node
   # on none has no entry, so two such nodes are never "the same".
   defp components(edges) do
-    state = %{index: %{}, low: %{}, stack: [], on: %{}, next: 0, component: %{}}
-
-    edges
-    |> Map.keys()
-    |> Enum.reduce(state, fn node, state ->
-      if is_map_key(state.index, node), do: state, else: visit(node, edges, state)
-    end)
-    |> Map.fetch!(:component)
-  end
-
-  defp visit(node, edges, state) do
-    at = state.next
-
-    state = %{
-      state
-      | index: Map.put(state.index, node, at),
-        low: Map.put(state.low, node, at),
-        stack: [node | state.stack],
-        on: Map.put(state.on, node, true),
-        next: at + 1
-    }
-
-    state =
-      edges
-      |> Map.get(node, [])
-      |> Enum.reduce(state, fn next, state ->
-        cond do
-          not is_map_key(state.index, next) ->
-            state = visit(next, edges, state)
-            lower(state, node, state.low[next])
-
-          is_map_key(state.on, next) ->
-            lower(state, node, state.index[next])
-
-          true ->
-            state
-        end
-      end)
-
-    if state.low[node] == at, do: close(node, edges, state), else: state
-  end
-
-  defp lower(state, node, value) do
-    if value < state.low[node], do: put_in(state.low[node], value), else: state
-  end
-
-  # A component of one node is a circle only if the node reads itself.
-  defp close(node, edges, state) do
-    {members, [^node | stack]} = Enum.split_while(state.stack, &(&1 != node))
-    members = [node | members]
-    on = Map.drop(state.on, members)
-    circle? = members != [node] or node in Map.get(edges, node, [])
-
-    component =
-      if circle?,
-        do: Enum.reduce(members, state.component, &Map.put(&2, &1, state.index[node])),
-        else: state.component
-
-    %{state | stack: stack, on: on, component: component}
+    for {members, at} <- edges |> Map.keys() |> Graph.components(edges) |> Enum.with_index(),
+        Graph.recursive?(members, edges),
+        member <- members,
+        into: %{},
+        do: {member, at}
   end
 end

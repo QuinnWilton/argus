@@ -446,25 +446,13 @@ defmodule Herbrand.Pass do
           end)
       end
 
-    if reaches?(reads, Map.get(reads, collision, []), collision, %{}) do
+    if Herbrand.Graph.reaches?(Map.get(reads, collision, []), collision, reads) do
       raise "the lowered program derives `#{Constructors.collision()}` inside a recursion: " <>
               "an engine stopped at a limit would write only the first round of it, and a " <>
               "stop read from it could miss two values under one id"
     end
 
     program
-  end
-
-  # Whether `target` is among `frontier` or what its relations read, at
-  # any depth.
-  defp reaches?(_reads, [], _target, _seen), do: false
-  defp reaches?(_reads, [target | _rest], target, _seen), do: true
-
-  defp reaches?(reads, [relation | rest], target, seen) when is_map_key(seen, relation),
-    do: reaches?(reads, rest, target, seen)
-
-  defp reaches?(reads, [relation | rest], target, seen) do
-    reaches?(reads, Map.get(reads, relation, []) ++ rest, target, Map.put(seen, relation, true))
   end
 
   @doc """
