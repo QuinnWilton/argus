@@ -25,6 +25,16 @@ defmodule Herbrand.Test.Property do
     end
   end
 
+  @doc """
+  The steps a failing program of a property over whole programs is
+  shrunk by. A program is some hundreds of choices and each step runs
+  the property again, so an uncapped shrink of a slow property is
+  minutes: this many steps shortens the program to a few rules, and the
+  report comes in seconds.
+  """
+  @spec shrinks() :: pos_integer()
+  def shrinks, do: 60
+
   @doc "A generated program as text a reader can run, with what the text does not say."
   @spec show(IR.Program.t(), kind()) :: String.t()
   def show(program, :plain), do: Emit.emit(program)

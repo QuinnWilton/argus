@@ -1,0 +1,539 @@
+defmodule Herbrand.Test.Invariants do
+  @moduledoc """
+  What the properties of whole programs share
+  (`Herbrand.InvariantsPropertyTest`): one generator over every family
+  of generated program, and the judgements a property makes of a program
+  and of its answer, none of which names a row or a text.
+
+    * `programs/1` — a program of any family, with its inputs and the
+      family it is of;
+    * `refusal/1` — what the checker says of a program: accepted, or the
+      codes it is refused with, each held to the library's own table
+      (`codes/0`). A checker that raises is a failure of whoever asked;
+    * `untyped/2` — the values of an answer that are no value of the
+      column they stand in, by the program's declarations;
+    * `runs!/2` — an accepted program solved, lowered and solved again:
+      nothing raises, no answer is an error, and no row is outside its
+      relation's types.
+  """
+
+  import ExUnit.Assertions
+
+  alias Herbrand.Check
+  alias Herbrand.Diagnostic
+  alias Herbrand.IR
+  alias Herbrand.Pass
+  alias Herbrand.Reference
+  alias Herbrand.Reference.Plan
+  alias Herbrand.Reference.Value
+  alias Herbrand.Test.Answers
+  alias Herbrand.Test.Generate
+  alias Herbrand.Test.GenerateDialect
+  alias Herbrand.Test.GenerateFloats
+  alias Herbrand.Test.GenerateValues
+  alias Herbrand.Test.Property
+  alias Herbrand.Values.Schema
+
+  @typedoc "The family a generated program is of: which generator made it."
+  @type family :: :plain | :featured | :dialect | :values | :floats | :sealed | :demand
+
+  @type generated :: %{
+          required(:program) => IR.Program.t(),
+          required(:inputs) => Reference.rows(),
+          required(:family) => family(),
+          optional(atom()) => term()
+        }
+
+  @families [:plain, :featured, :dialect, :values, :floats]
+
+  @doc "Every family of generated program."
+  @spec families() :: [family(), ...]
+  def families, do: @families
+
+  @doc "A generator of programs of the families named, each with its inputs and its family."
+  @spec programs([family()]) :: StreamData.t(generated())
+  def programs(families \\ @families) do
+    families
+    |> Enum.map(fn family ->
+      StreamData.map(family(family), &Map.put(&1, :family, family))
+    end)
+    |> StreamData.one_of()
+  end
+
+  defp family(:plain), do: Generate.program()
+  defp family(:featured), do: Generate.featured()
+  defp family(:dialect), do: GenerateDialect.program()
+  defp family(:values), do: GenerateValues.program()
+  defp family(:floats), do: GenerateFloats.program()
+
+  @typedoc "A failing program's text, made only when a property fails."
+  @type shown :: (-> String.t())
+
+  @doc """
+  A generated program as a reader can run it
+  (`Herbrand.Test.Property.show/2`), made when asked for: a property
+  shows only the program that fails it. A mutant may be one no lowering
+  takes, and is then shown as its statements.
+  """
+  @spec show(generated(), String.t()) :: shown()
+  def show(%{program: program, family: family, inputs: inputs}, what \\ "") do
+    fn ->
+      kind = if family in [:floats, :sealed, :demand], do: :values, else: family
+
+      written = inspect(program.statements, limit: :infinity, printable_limit: :infinity)
+
+      # Showing a program lowers it, and a program that fails a
+      # property may be one a lowering does not come back from.
+      task =
+        Task.async(fn ->
+          try do
+            Property.show(program, kind)
+          rescue
+            _unlowered -> "(not shown"
+          end
+        end)
+
+      text =
+        case Task.yield(task, 2000) || Task.shutdown(task, :brutal_kill) do
+          {:ok, "(not shown" <> _ = unlowered} -> unlowered <> "\n" <> written
+          {:ok, shown} -> shown
+          _not_done -> written
+        end
+
+      "#{what}\n#{family}:\n#{text}\ninputs: #{inspect(inputs, limit: :infinity)}"
+    end
+  end
+
+  @doc """
+  What `run` answers, held to answer within `seconds`: a program of a
+  few rules over a few rows that is not checked, solved and lowered by
+  then is one something loops on, which a property reports as it
+  reports a crash.
+  """
+  @spec within(pos_integer(), shown(), (-> result)) :: result when result: term()
+  def within(seconds, shown, run) do
+    task =
+      Task.async(fn ->
+        try do
+          {:done, run.()}
+        rescue
+          error -> {:raised, error, __STACKTRACE__}
+        end
+      end)
+
+    case Task.yield(task, seconds * 1000) do
+      {:ok, {:done, result}} ->
+        result
+
+      {:ok, {:raised, %ExUnit.AssertionError{} = error, stacktrace}} ->
+        reraise error, stacktrace
+
+      {:ok, {:raised, error, stacktrace}} ->
+        flunk("it raised\n" <> Exception.format(:error, error, stacktrace) <> "\n" <> shown.())
+
+      {:exit, reason} ->
+        exit(reason)
+
+      nil ->
+        at = Process.info(task.pid, :current_stacktrace)
+        Task.shutdown(task, :brutal_kill)
+        flunk("not done in #{seconds} s, at #{inspect(at, limit: 12)}\n" <> shown.())
+    end
+  end
+
+  # An assertion whose message is made only where it fails.
+  defp hold!(true, _shown, _what), do: :ok
+  defp hold!(false, shown, what), do: flunk(what <> "\n" <> shown.())
+
+  @doc """
+  The diagnostic codes the library gives, read off its source as
+  `Herbrand.CodesTest` reads them: every `"H…"` a module of it spells.
+  """
+  @spec codes() :: MapSet.t(String.t())
+  def codes do
+    root = Herbrand.module_info(:compile)[:source] |> List.to_string() |> Path.dirname()
+
+    for file <- Path.wildcard(Path.join(root, "herbrand/**/*.ex")),
+        [code] <- Regex.scan(~r/"(H\d{3})"/, File.read!(file), capture: :all_but_first),
+        into: MapSet.new(),
+        do: code
+  end
+
+  # The warning of a recursion that builds values with no bound: a
+  # solve of the program may never be done, the checker says.
+  @unbounded "H110"
+
+  @doc """
+  What the checker says of a program: `:accepted`, or `{:refused,
+  codes}` with every error a diagnostic of a code of `table`, a message
+  and a place to say it. The checker raising is the caller's failure.
+
+  `:unbounded` is a program accepted with the warning that a solve of
+  it may never be done (`H110`): no property solves one. The reference
+  engine counts a recursion's rounds and not the size of the values it
+  builds, and a value that doubles each round is past any memory, or
+  any time to hash it, long before the rounds run out.
+  """
+  @spec refusal(IR.Program.t(), MapSet.t(String.t())) ::
+          :accepted | :unbounded | {:refused, [String.t()]}
+  def refusal(%IR.Program{} = program, table) do
+    diagnostics = Check.check(program)
+
+    for %Diagnostic{} = diagnostic <- diagnostics do
+      assert diagnostic.code in table, "a code of no table: #{inspect(diagnostic)}"
+      assert is_binary(diagnostic.message) and diagnostic.message != ""
+    end
+
+    case Enum.filter(diagnostics, &Diagnostic.error?/1) do
+      [] ->
+        if Enum.any?(diagnostics, &(&1.code == @unbounded)), do: :unbounded, else: :accepted
+
+      errors ->
+        {:refused, errors |> Enum.map(& &1.code) |> Enum.uniq()}
+    end
+  end
+
+  @doc """
+  The values of `rows` that are no value of their column's declared
+  type, each with its relation and its row. A relation of the answer
+  that the program does not hold is one too.
+  """
+  @spec untyped(IR.Program.t(), Reference.rows()) :: [{String.t(), term()}]
+  def untyped(%IR.Program{} = program, rows) do
+    plan = Plan.build(program)
+    by_name = Map.new(plan.relations, fn {_key, relation} -> {relation.name, relation} end)
+
+    for {name, rows} <- rows, row <- rows, fault <- row_faults(by_name[name], row, plan) do
+      {name, fault}
+    end
+  end
+
+  defp row_faults(nil, row, _plan), do: [{:no_relation, row}]
+
+  defp row_faults(%{types: types}, row, plan) do
+    if is_list(row) and length(row) == length(types) do
+      for {value, type} <- Enum.zip(row, types),
+          not of?(value, type, plan),
+          do: {value, type, row}
+    else
+      [{:width, row}]
+    end
+  end
+
+  # Whether a value is one of a type, as the semantics hold it: an
+  # integer in its width, a float as its type holds it, text that is
+  # UTF-8, a term of a constructor its union declares.
+  defp of?(value, :symbol, _plan), do: is_binary(value) and String.valid?(value)
+  defp of?(value, :bool, _plan), do: is_boolean(value)
+
+  defp of?(value, type, _plan) when type in [:f32, :f64],
+    do: Value.float?(value) and Value.float(value, type) === value
+
+  defp of?(value, {:tuple, types}, plan) do
+    is_tuple(value) and tuple_size(value) == length(types) and
+      value |> Tuple.to_list() |> Enum.zip(types) |> Enum.all?(fn {v, t} -> of?(v, t, plan) end)
+  end
+
+  defp of?(value, {:union, name}, plan) when is_tuple(value) and tuple_size(value) > 0 do
+    [tag | given] = Tuple.to_list(value)
+
+    case Enum.find(Schema.constructors(plan.schema, name), &(Atom.to_string(tag) == &1.name)) do
+      %{fields: fields} when length(fields) == length(given) ->
+        given
+        |> Enum.zip(fields)
+        |> Enum.all?(fn {v, {_field, type}} -> of?(v, Plan.type(plan, type), plan) end)
+
+      _none ->
+        false
+    end
+  end
+
+  defp of?(_value, {:union, _name}, _plan), do: false
+
+  defp of?(value, {:list, name}, plan) when is_list(value) do
+    [%{fields: [{_head, element}, _tail]}] = Schema.constructors(plan.schema, name)
+    element = Plan.type(plan, element)
+    Enum.all?(value, &of?(&1, element, plan))
+  end
+
+  defp of?(_value, {:list, _name}, _plan), do: false
+
+  defp of?(value, type, _plan) when is_atom(type),
+    do: is_integer(value) and Value.fits?(value, type)
+
+  @doc """
+  The reference engine's answer for a checked program, every relation's
+  rows and not the outputs' alone, held to be no error.
+  """
+  @spec solved!(IR.Program.t(), Reference.rows(), shown()) ::
+          {:ok, Reference.rows()} | {:limit, map()} | {:bound, String.t()}
+  def solved!(%IR.Program{} = program, inputs, shown) do
+    answer = Reference.solve(program, inputs, check: false, relations: :all)
+
+    hold!(
+      match?({:ok, _}, answer) or match?({:limit, _}, answer) or match?({:bound, _}, answer),
+      shown,
+      "a checked program answers #{inspect(answer)}"
+    )
+
+    with {:ok, rows} <- answer do
+      faults = untyped(program, rows)
+      hold!(faults == [], shown, "values of no type of their columns: #{inspect(faults)}")
+      answer
+    end
+  end
+
+  # An answer over every relation as the answer over the outputs.
+  defp outputs({:ok, rows}, program) do
+    names = for %IR.Output{relation: name} <- flat(program.statements), do: name
+    {:ok, Map.take(rows, names)}
+  end
+
+  defp outputs(stop, _program), do: Answers.comparable(stop)
+
+  # A limit the lowered program reached, as the written program's: the
+  # relation a pass counts the rows in is one it made.
+  defp written({:limit, %{relation: relation} = exceeded}, program) do
+    case Pass.refusal(program, relation, [:constructors], []) do
+      {:limit, name} -> {:limit, %{exceeded | relation: name}}
+      {:bound, type} -> {:bound, type}
+    end
+  end
+
+  defp written(answer, _program), do: answer
+
+  defp flat(statements) do
+    Enum.flat_map(statements, fn
+      %IR.Component{} -> []
+      statement -> [statement]
+    end)
+  end
+
+  @doc """
+  An accepted program run every way a host runs one: solved as written,
+  lowered for an engine that holds nothing and for FlowLog, prepared
+  with its values as ids, and each lowered program checked and solved.
+  Nothing raises, nothing answers an error, every row is of its
+  relation's types, and the lowered programs answer as the written one.
+  """
+  @spec runs!(IR.Program.t(), Reference.rows(), shown()) :: :ok
+  def runs!(%IR.Program{} = program, inputs, shown) do
+    written = solved!(program, inputs, shown)
+    outputs = Answers.reference(program, inputs, check: false)
+
+    # For an engine that holds nothing but values, which are given as
+    # ids only where a host prepares them (below).
+    bare = Pass.lower(program, [:constructors])
+    lowered = bare |> solved!(inputs, shown) |> outputs(program) |> written(program)
+
+    hold!(
+      lowered == outputs,
+      shown,
+      "lowered for an engine that holds nothing it answers #{inspect(lowered)}, " <>
+        "and as written #{inspect(outputs)}"
+    )
+
+    prepared =
+      case Herbrand.FlowLog.prepare(program) do
+        {:ok, prepared} -> prepared
+        refused -> flunk("not prepared for FlowLog: #{inspect(refused)}\n#{shown.()}")
+      end
+
+    errors = prepared.lowered |> Check.check() |> Enum.filter(&Diagnostic.error?/1)
+    hold!(errors == [], shown, "lowered for FlowLog it is refused: #{inspect(errors)}")
+
+    # A program that holds values is solved as ids and read back; one
+    # that holds none is its lowered program over the same rows. Where
+    # the written program stops at a limit, which stop the lowered one
+    # reaches first is `Herbrand.ValuesLimitsTest`'s to say.
+    if match?({:ok, _rows}, written) do
+      hosted = Answers.hosted(program, inputs)
+
+      hold!(
+        hosted == outputs,
+        shown,
+        "prepared for FlowLog it answers #{inspect(hosted)}, and as written #{inspect(outputs)}"
+      )
+    end
+
+    :ok
+  end
+
+  @doc """
+  A program the checker accepted that no generator vouches for (a
+  mutant), run as `runs!/3` runs one. What the checker does not
+  promise of it is left out: that its inputs' rows are still rows of
+  its inputs (a column retyped), and that its recursions end within the
+  rounds given, which the checker holds only for the growth it knows
+  (`:no_fixpoint` is the reference engine's answer, not a crash).
+  """
+  @spec mutant_runs!(IR.Program.t(), Reference.rows(), shown()) :: :ok | :not_run
+  def mutant_runs!(%IR.Program{} = program, inputs, shown) do
+    case Reference.solve(program, inputs, check: false, max_rounds: 60) do
+      {:error, %Reference.Error{kind: kind}} when kind in [:bad_input, :no_fixpoint] ->
+        :not_run
+
+      {:error, error} ->
+        flunk("an accepted program answers #{inspect(error)}\n#{shown.()}")
+
+      _answer ->
+        runs!(program, inputs, shown)
+    end
+  end
+
+  @typedoc """
+  A kind of mutant the mutation property does not run, because it fails
+  it for a reason that is known and not yet fixed: its name, why, and
+  which mutants it is.
+  """
+  @type exception :: %{
+          name: atom(),
+          family: family(),
+          kinds: [atom(), ...],
+          why: String.t(),
+          is?: (IR.Program.t() -> boolean())
+        }
+
+  @doc """
+  The known failures of the mutation property, each a fault of the
+  library's and no property of mutants. `Herbrand.InvariantsPropertyTest`
+  holds each to fail still, so that the one who fixes a fault is told
+  to take its exception out.
+  """
+  @spec exceptions() :: [exception(), ...]
+  def exceptions do
+    [
+      %{
+        name: :value_left_unlowered,
+        family: :values,
+        kinds: [:retype_column, :rename_variable],
+        why:
+          "a record written where a column holds a union (a column retyped), or a variable " <>
+            "that stands for two values (one renamed), is accepted by the checker in a " <>
+            "program of values, and the lowering leaves a list for the emitter to refuse",
+        is?: &(:constructors in Pass.used(&1))
+      },
+      %{
+        name: :cast_value_compared,
+        family: :values,
+        kinds: [:add_cast],
+        why:
+          "a rule that compares a cast value with a term and negates an atom of a value " <>
+            "is accepted, and its lowering for FlowLog is refused (`H035`)",
+        is?: &(:constructors in Pass.used(&1))
+      },
+      %{
+        name: :inline_range_negated,
+        family: :dialect,
+        kinds: [:negate_atom],
+        why:
+          "an inline relation nothing reads, whose rule negates an inline relation that " <>
+            "tests a range, is accepted, and the range pass finds nothing that gives the " <>
+            "range's end a value",
+        is?: &negates_inline?/1
+      }
+    ]
+  end
+
+  defp negates_inline?(%IR.Program{statements: statements}) do
+    inline = for %IR.Relation{name: name, inline: true} <- statements, do: name
+
+    Enum.any?(statements, fn
+      %IR.Rule{body: body} ->
+        Enum.any?(IR.body_references(body), fn {how, name} ->
+          how == :negative and name in inline
+        end)
+
+      _other ->
+        false
+    end)
+  end
+
+  @doc "The exception a mutant of `kind` is, if it is one."
+  @spec excepted(IR.Program.t(), atom()) :: exception() | nil
+  def excepted(%IR.Program{} = mutant, kind),
+    do: Enum.find(exceptions(), &(kind in &1.kinds and &1.is?.(mutant)))
+
+  @doc """
+  Whether a mutant fails the mutation property: the checker raises, or
+  it is accepted and does not run.
+  """
+  @spec fails?(IR.Program.t(), Reference.rows(), MapSet.t(String.t())) :: boolean()
+  def fails?(%IR.Program{} = mutant, inputs, table) do
+    within(3, fn -> "" end, fn ->
+      case refusal(mutant, table) do
+        :accepted -> mutant_runs!(mutant, inputs, fn -> "" end)
+        _refused_or_unbounded -> :ok
+      end
+    end)
+
+    false
+  rescue
+    ExUnit.AssertionError -> true
+  end
+
+  @doc """
+  Every way a program's passes are run, each held to the written
+  program's answer on the reference engine: each feature the program
+  uses lowered alone (an engine that holds every other), all of them
+  lowered together, and FlowLog's choice. Lowering a lowered program
+  again changes nothing.
+
+  Values are left as they are: a program lowered to ids is given ids,
+  which `runs!/3` holds through a host's preparation.
+  """
+  # A pass that reads what another leaves: a range is lowered in a
+  # program whose inline relations are written in (`Herbrand.Pass`), so
+  # the one is run alone with the other.
+  @needs %{range: [:inline]}
+
+  @spec passes_agree!(IR.Program.t(), Reference.rows(), shown()) :: :ok
+  def passes_agree!(%IR.Program{} = program, inputs, shown) do
+    written = Answers.reference(program, inputs, check: false)
+    used = Pass.used(program)
+
+    held =
+      [[:constructors], Enum.uniq([:constructors | Pass.features(:flowlog)])] ++
+        for feature <- used, feature != :constructors do
+          Enum.uniq([:constructors | used]) -- [feature | Map.get(@needs, feature, [])]
+        end
+
+    for held <- Enum.uniq(held) do
+      lowered = Pass.lower(program, held)
+
+      hold!(
+        Pass.used(lowered) -- held == [],
+        shown,
+        "lowered for an engine that holds #{inspect(held)} it still uses " <>
+          inspect(Pass.used(lowered) -- held)
+      )
+
+      hold!(
+        Pass.lower(lowered, held) == lowered,
+        shown,
+        "lowered twice for an engine that holds #{inspect(held)} is not lowered once"
+      )
+
+      answer =
+        case Answers.reference(lowered, inputs, check: false) do
+          {:limit, %{relation: relation} = exceeded} ->
+            case Pass.refusal(program, relation, held, []) do
+              {:limit, name} -> {:limit, %{exceeded | relation: name}}
+              {:bound, type} -> {:bound, type}
+            end
+
+          answer ->
+            answer
+        end
+
+      hold!(
+        answer == written,
+        shown,
+        "lowered for an engine that holds #{inspect(held)} it answers #{inspect(answer)}, " <>
+          "and as written #{inspect(written)}"
+      )
+    end
+
+    :ok
+  end
+end
