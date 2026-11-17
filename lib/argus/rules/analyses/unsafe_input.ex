@@ -1889,8 +1889,10 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   # What the plug runs for every action reaches the sink for every
-  # route: `call/2` and the `action/2` Phoenix generates, which hands a
-  # result that is no conn to the controller's fallback.
+  # route: `call/2`, which runs the controller's own plugs before the
+  # action (RoutedSink.AtomInControllerPlug), and the `action/2` Phoenix
+  # generates, which hands a result that is no conn to the controller's
+  # fallback.
   rule sink_endpoint(sink: sink, verb: verb, path: path, plug: plug) do
     http_route(verb: verb, path: path, plug: plug)
     function_def(func: entry, mod: plug, name: name, arity: 2)

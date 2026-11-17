@@ -37,6 +37,18 @@ defmodule Argus.Test.Fixtures.Kinds.RoutedSink do
           verb: :post,
           plug: Argus.Test.Fixtures.Kinds.RoutedSink.CodeInAction,
           plug_opts: :create
+        },
+        %{
+          path: "/reports",
+          verb: :get,
+          plug: Argus.Test.Fixtures.Kinds.RoutedSink.AtomInControllerPlug,
+          plug_opts: :index
+        },
+        %{
+          path: "/reports/:id",
+          verb: :get,
+          plug: Argus.Test.Fixtures.Kinds.RoutedSink.AtomInControllerPlug,
+          plug_opts: :show
         }
       ]
     end
@@ -104,5 +116,30 @@ defmodule Argus.Test.Fixtures.Kinds.RoutedSink do
       do: apply(__MODULE__, name, [conn, conn.params])
 
     def create(conn, %{"kind" => kind}), do: {conn, String.to_atom(kind)}
+  end
+
+  defmodule AtomInControllerPlug do
+    @moduledoc """
+    Reported with both routes to the controller: the atom is made by a
+    plug of the controller's own, which its pipeline runs before every
+    action, so each route reaches it whichever action it names.
+    """
+
+    @behaviour Plug
+
+    def init(opts), do: opts
+    def call(conn, opts), do: phoenix_controller_pipeline(conn, opts)
+
+    def phoenix_controller_pipeline(conn, opts),
+      do: conn |> put_format(conn.params) |> action(opts)
+
+    def action(%{private: %{phoenix_action: name}} = conn, _opts),
+      do: apply(__MODULE__, name, [conn, conn.params])
+
+    def index(conn, _params), do: conn
+    def show(conn, %{"id" => id}), do: {conn, id}
+
+    defp put_format(conn, %{"format" => format}),
+      do: Map.put(conn, :format, String.to_atom(format))
   end
 end

@@ -63,4 +63,15 @@ defmodule Argus.Kinds.RoutedSinkTest do
 
     assert finding.related == []
   end
+
+  test "a plug the controller runs before every action is behind every route to it",
+       %{found: found} do
+    assert [finding] =
+             Enum.filter(found, fn %{mfa: {module, _name, _arity}, kind: kind} ->
+               module == Fixture.AtomInControllerPlug and
+                 String.starts_with?(kind, "sink_reachable/atom")
+             end)
+
+    assert [_index_route, _show_route] = finding.related
+  end
 end
