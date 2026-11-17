@@ -69,6 +69,7 @@ traces and reverse dependency tracking needed for extraction.
 | Change | Additional checks |
 |---|---|
 | Analysis rules | A fixture module that is reported beside the nearest one that is not, under `test/fixtures/kinds/`, and a test in `test/kinds/` that names the finding's kind (`Argus.Test.Kinds`: `assert_reports found, Module, {:fun, 1}, "relation/kind"`, `refute_reports found, Neighbour`); add a corpus pair for a new bug class. |
+| A table of calls (`lib/argus/rules/clientlib/*_tables.ex`) | `mix test test/clientlib/api_forms_test.exs` asks argus about every form of each call a table names (each exported arity, what the compiler emits for it, the module it is also listed under) and fails on a form the table does not cover: add the row, or list the form with its reason in `test/clientlib/api_forms_exceptions.exs`. |
 | Schema, cache keys or producer dependencies | `mix test --include identity_verify`; use `ARGUS_NO_CACHE=1` to compare fresh results when needed. |
 | Query graph or incrementality, or a rule that reads across modules | `mix test --only parity`: incremental against batch, and each kinds fixture family alone against the family among the others (`test/kinds/isolation_test.exs`). |
 | Frontends or packaging | `mix test --include escript --include rebar3 --include gleam` with the relevant tools installed. |

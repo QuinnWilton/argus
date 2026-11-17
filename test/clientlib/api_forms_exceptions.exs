@@ -1,0 +1,261 @@
+# The forms of a call that argus does not see as their table's
+# (test/clientlib/api_forms_test.exs, `Argus.Test.ApiForms`), by reason.
+# A form listed here must still disagree: the test fails when it stops,
+# and the line is then removed. A form is spelled as the test's failure
+# spells it: its table's relation, then the call.
+[
+  %{
+    reason:
+      "The compiler emits another call for this one, and the table does not name " <>
+        "that call: the row matches no code compiled by this Elixir and OTP. Whether " <>
+        "the emitted call belongs in the table is not judged.",
+    forms: [
+      "release_api: Port.close/1",
+      "keyed_read_api: Map.has_key?/2",
+      "keyed_read_api: :maps.is_key/2",
+      "keyed_read_api: :maps.get/3",
+      "keyed_read_api: Map.fetch!/2",
+      "keyed_read_api: :maps.get/2",
+      "propagator_api: :maps.get/3",
+      "propagator_api: Tuple.insert_at/3"
+    ]
+  },
+  %{
+    reason:
+      "By design: this arity of the start takes no name or options argument for the " <>
+        "table to read.",
+    forms: [
+      "name_site_api: :gen_event.start/0",
+      "name_site_api: :gen_event.start_link/0",
+      "name_site_api: :gen_server.start/3",
+      "name_site_api: :gen_server.start_link/3",
+      "name_site_api: :gen_statem.start/3",
+      "name_site_api: :gen_statem.start_link/3",
+      "name_site_api: :supervisor.start_link/2",
+      "name_site_api: Agent.start/1",
+      "name_site_api: Agent.start/3",
+      "name_site_api: Agent.start_link/1",
+      "name_site_api: Agent.start_link/3",
+      "name_site_api: GenServer.start/2",
+      "name_site_api: GenServer.start_link/2",
+      "start_name_api: :gen_server.start/3",
+      "start_name_api: :gen_server.start_link/3",
+      "start_name_api: :gen_server.start_monitor/3",
+      "start_name_api: :gen_statem.start/3",
+      "start_name_api: :gen_statem.start_link/3",
+      "start_name_api: :gen_statem.start_monitor/3",
+      "start_name_api: :supervisor.start_link/2",
+      "start_name_api: Agent.start/1",
+      "start_name_api: Agent.start/3",
+      "start_name_api: Agent.start_link/1",
+      "start_name_api: Agent.start_link/3",
+      "start_name_api: GenServer.start/2",
+      "start_name_api: GenServer.start_link/2",
+      "start_name_api: GenStage.start/2",
+      "start_name_api: GenStage.start_link/2"
+    ]
+  },
+  %{
+    reason:
+      "By design: this arity takes no device or socket, and writes to or reads from " <>
+        "the group leader.",
+    forms: [
+      "handle_use_api: :io.format/1",
+      "handle_use_api: :io.format/2",
+      "handle_use_api: :io.fwrite/1",
+      "handle_use_api: :io.fwrite/2",
+      "handle_use_api: :io.get_line/1",
+      "handle_use_api: :io.put_chars/1",
+      "handle_use_api: IO.binread/1",
+      "handle_use_api: IO.binwrite/1",
+      "handle_use_api: IO.gets/1",
+      "handle_use_api: IO.inspect/3",
+      "handle_use_api: IO.puts/1",
+      "handle_use_api: IO.read/1",
+      "handle_use_api: IO.write/1"
+    ]
+  },
+  %{
+    reason: "By design: this arity names no key, and reads every entry.",
+    forms: [
+      "config_read_api: :erlang.get/0",
+      "config_read_api: :os.getenv/0",
+      "config_read_api: :persistent_term.get/0",
+      "config_read_api: Process.get/0",
+      "config_read_api: System.get_env/0",
+      "dictionary_api: :erlang.get/0",
+      "dictionary_api: Process.get/0"
+    ]
+  },
+  %{
+    reason: "By design: this arity names no node.",
+    forms: [
+      "node_operation_api: :erlang.spawn/1",
+      "node_operation_api: :erlang.spawn/3",
+      "node_operation_api: :erlang.spawn_link/1",
+      "node_operation_api: :erlang.spawn_link/3",
+      "node_operation_api: :erlang.spawn_monitor/1",
+      "node_operation_api: :erlang.spawn_monitor/3",
+      "node_operation_api: :erlang.spawn_opt/2",
+      "node_operation_api: :erlang.spawn_opt/4"
+    ]
+  },
+  %{
+    reason:
+      "By design: this arity takes a fun, not the module and function the table " <>
+        "reads.",
+    forms: [
+      "rpc_forward_api: :erpc.call/2",
+      "rpc_forward_api: :erpc.call/3",
+      "rpc_forward_api: :erpc.multicall/2",
+      "rpc_forward_api: :erpc.multicall/3",
+      "rpc_forward_api: :rpc.multicall/3",
+      "rpc_forward_api: :rpc.multicall/4"
+    ]
+  },
+  %{
+    reason:
+      "An arity the module exports that the table does not list. Not judged: it may " <>
+        "take other arguments (a node first, a fun in place of a module and function, " <>
+        "an accumulator) and belong in the table with other columns, or not at all.",
+    forms: [
+      "rpc_api: :rpc.nb_yield/1",
+      "start_name_api: Supervisor.start_link/2",
+      "start_result_api: Supervisor.start_link/2",
+      "node_operation_api: Node.monitor/3",
+      "element_call_api: Enum.find/3",
+      "element_call_api: Enum.group_by/3",
+      "element_call_api: Enum.into/2",
+      "element_call_api: Enum.sort_by/3",
+      "element_call_api: Map.new/0",
+      "element_call_api: Map.new/1",
+      "process_flag_api: :erlang.process_flag/3",
+      "process_flag_api: Process.flag/3",
+      "exit_api: :erlang.exit/3",
+      "link_api: :erlang.link/2",
+      "start_api: DynamicSupervisor.start_link/1",
+      "list_append_api: :lists.append/1",
+      "pure_arity: :erlang.node/0",
+      "pure_arity: Kernel.node/0",
+      "file_read_api: :file.read_file/2",
+      "file_read_api: File.read/2",
+      "file_read_api: File.read!/2",
+      "path_argument_api: File.read/2",
+      "path_argument_api: File.read!/2",
+      "handle_open_api: :gen_tcp.connect/2",
+      "handle_open_api: :socket.open/1",
+      "handle_open_api: File.open/3",
+      "handle_open_api: File.open!/3",
+      "handle_use_api: :file.sendfile/2",
+      "handle_use_api: :socket.getopt/3",
+      "handle_use_api: :socket.setopt/4",
+      "release_api: :ets.delete/2",
+      "release_api: :file.delete/2",
+      "resolver_registration_api: :global.re_register_name/2",
+      "resolver_registration_api: :global.register_name/2",
+      "process_probe_api: :erlang.garbage_collect/0",
+      "never_nil_call_api: :erlang.group_leader/2",
+      "never_nil_call_api: :erlang.node/1",
+      "never_nil_call_api: Process.group_leader/2",
+      "boundary_call_api: :erlang.exit/1",
+      "boundary_call_api: :erlang.exit/3",
+      "boundary_call_api: :erlang.link/2",
+      "boundary_call_api: :erlang.monitor/3",
+      "boundary_call_api: GenServer.stop/2",
+      "propagator_api: :lists.zip/3",
+      "propagator_api: Enum.map_join/2",
+      "propagator_api: Kernel.struct/1",
+      "propagator_api: Kernel.struct!/1",
+      "propagator_api: Keyword.merge/3",
+      "propagator_api: Map.new/0",
+      "propagator_api: Map.new/2",
+      "counted_call_literal: :lists.enumerate/1",
+      "counted_call_literal: Enum.with_index/1",
+      "counted_call_literal: Stream.with_index/1",
+      "fun_result_api: Enum.group_by/3",
+      "fun_result_api: Enum.into/2",
+      "fun_result_api: Map.new/0",
+      "fun_result_api: Map.new/1",
+      "bounded_call_api: :erlang.binary_to_list/3",
+      "bounded_call_api: Macro.unescape_string/2",
+      "digest_encoding_api: :base64.decode/2",
+      "digest_encoding_api: :base64.encode/2",
+      "selection_api: :lists.sort/1",
+      "selection_api: Enum.sort/1",
+      "raising_call: :erlang.exit/2",
+      "raising_call: :erlang.exit/3",
+      "socket_option_api: :gen_tcp.connect/2",
+      "socket_wait_api: :gen_tcp.connect/2",
+      "spawn_api: :erlang.spawn_opt/3",
+      "spawn_api: :erlang.spawn_opt/5",
+      "spawn_api: :proc_lib.spawn/2",
+      "spawn_api: :proc_lib.spawn/4",
+      "spawn_api: :proc_lib.spawn_link/2",
+      "spawn_api: :proc_lib.spawn_link/4",
+      "spawn_api: :proc_lib.spawn_opt/2",
+      "spawn_api: :proc_lib.spawn_opt/3",
+      "spawn_api: :proc_lib.spawn_opt/5",
+      "spawn_api: :timer.apply_after/2",
+      "spawn_api: :timer.apply_after/3",
+      "spawn_api: :timer.apply_interval/2",
+      "spawn_api: :timer.apply_interval/3",
+      "spawn_api: :timer.apply_repeatedly/2",
+      "spawn_api: :timer.apply_repeatedly/3",
+      "checked_result_api: :file.read_file/2",
+      "checked_result_api: :file.write_file/3",
+      "checked_result_api: :gen_tcp.connect/2",
+      "checked_result_api: Agent.start/3",
+      "checked_result_api: Agent.start/4",
+      "checked_result_api: Agent.start_link/3",
+      "checked_result_api: Agent.start_link/4",
+      "checked_result_api: File.open/3",
+      "checked_result_api: File.read/2",
+      "checked_result_api: GenServer.stop/2",
+      "tls_api: :ssl.connect/2",
+      "tls_api: :ssl.handshake/1",
+      "option_merge_api: :lists.append/1",
+      "option_merge_api: Enum.concat/1",
+      "option_merge_api: Keyword.merge/3",
+      "option_merge_api: Map.merge/3",
+      "inspect_renderer_api: Inspect.Any.inspect/2",
+      "inspect_renderer_api: Inspect.Map.inspect/2"
+    ]
+  },
+  %{
+    reason:
+      "A call the table lists under one module, exported by another module the " <>
+        "table lists a like call under. Not judged.",
+    forms: [
+      "supervisor_call_api: PartitionSupervisor.stop/1",
+      "supervisor_call_api: PartitionSupervisor.stop/2",
+      "supervisor_call_api: PartitionSupervisor.stop/3",
+      "handle_open_api: :socket.connect/3",
+      "handle_open_api: :socket.listen/2",
+      "handle_use_api: :inet.send/2",
+      "name_site_api: :supervisor.start_child/2",
+      "name_site_api: DynamicSupervisor.start_link/2",
+      "name_site_api: DynamicSupervisor.start_link/3",
+      "never_nil_call_api: Process.spawn/2",
+      "never_nil_call_api: Process.spawn/4",
+      "boundary_call_api: :gen.stop/1",
+      "boundary_call_api: :gen.stop/3",
+      "boundary_call_api: Supervisor.start_child/2",
+      "propagator_api: Keyword.new/1",
+      "propagator_api: Keyword.put_new/3",
+      "propagator_api: Keyword.update/4",
+      "propagator_api: Stream.into/2",
+      "propagator_api: Stream.into/3",
+      "spawn_api: :erlang.spawn/1",
+      "spawn_api: :erlang.spawn/3",
+      "spawn_api: :erlang.spawn_link/1",
+      "spawn_api: :erlang.spawn_link/3",
+      "checked_result_api: :file.write/2",
+      "checked_result_api: :gen_server.stop/1",
+      "checked_result_api: :gen_server.stop/3",
+      "checked_result_api: Agent.stop/1",
+      "checked_result_api: Agent.stop/3",
+      "checked_result_api: Supervisor.stop/1",
+      "checked_result_api: Supervisor.stop/3"
+    ]
+  }
+]
