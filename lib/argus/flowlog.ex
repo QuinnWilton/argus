@@ -774,11 +774,12 @@ defmodule Argus.FlowLog do
       `:infinity`): a call out of time is `{:error, :flowlog_timeout}`,
       whichever solve it was in. Lowering the program and starting an
       engine are not cut short, and count;
-    * `:confirm` — `false` reads a stop as the limit or the bound it
-      names and solves nothing again (`Herbrand.FlowLog.answer/2`): for
-      a host that can live with the chances that two values share an id
-      (`docs/herbrand/semantics.md`, "Identity"), or whose limit is
-      higher than it wants to pay commits for;
+    * `:confirm` — `false` solves nothing again, and answers a stop of
+      a program that holds values as `{:provisional, stop}`
+      (`Herbrand.FlowLog.answer/2`): the limit or the bound the engine
+      named, which a collision of two values under one id may have
+      made. For a host whose limit is higher than it wants to pay
+      commits for;
     * `:values` — how union values and lists are lowered to ids
       (`t:Herbrand.FlowLog.option/0`); ignored for a prepared program,
       which was lowered with its own.

@@ -845,7 +845,7 @@ defmodule Argus.FlowLogTest do
           FlowLog.solve(__MODULE__.Chain, %{"seed" => [["a"]]}, engine: :generic, confirm: false)
         end)
 
-      assert answer == {:bound, "chain"}
+      assert answer == {:provisional, {:bound, "chain"}}
       assert counted == %{engines: 1, commits: 0}
     end
 
