@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Why an analysis did not run is said in words.**
+  `Argus.FlowLog.describe_error/1`, which every report's degradation
+  notice goes through, fell back to `inspect/1` for the errors a
+  package's author meets first: an input nobody writes
+  (`Argus.MissingRelationError`, shown as a struct), a stage of the
+  session's own that failed, a program that cannot be written, an
+  output the solve did not write, an analysis that raised. Each reason
+  the code on a solve's path answers now has a description, and the
+  suite fails on one that has none.
+
 - **A package's analysis whose program cannot be written degrades
   alone in `Argus.run_analyses/2` too.** The call answered `{:error,
   {:rules_not_written, module, reason}}` for the whole selection,

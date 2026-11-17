@@ -133,7 +133,14 @@ defmodule Argus.FlowLog do
   end
 
   @doc """
-  A one-line description of an engine error, for a report.
+  A description of an error a solve or a run answers, for a report:
+  the engine's own, a stage's as its readers are answered it, and what
+  writing a program, reading its values or keeping its outputs can
+  fail with. An exception is its message.
+
+  A reason no clause knows is `inspect/1` of itself. The reasons the
+  code on a solve's path answers each have a clause, which the suite
+  holds it to.
   """
   @spec describe_error(term()) :: String.t()
   def describe_error({:flowlog_unavailable, reason}), do: Toolchain.describe(reason)
@@ -223,7 +230,170 @@ defmodule Argus.FlowLog do
   def describe_error({:flowlog_stale_engine, exe, wanted, got}),
     do: "the engine #{exe} was built for program #{got}, not #{wanted}; remove it to rebuild"
 
+  # ── What a run answers beyond the engine's own errors ────────────────
+
+  # An error that is an exception says itself (`Argus.MissingRelationError`
+  # for an input nobody writes, with what to do about it).
+  def describe_error(%{__exception__: true} = error), do: Exception.message(error)
+
+  def describe_error({:crashed, banner}) when is_binary(banner), do: "it raised: " <> banner
+
+  # A stage that failed, as its readers are answered it.
+  def describe_error({{:custom, path}, reason}),
+    do: "the stage #{path} failed: " <> describe_error(reason)
+
+  def describe_error({:stage0, reason}),
+    do: "stage 0 (the call graph) failed: " <> describe_error(reason)
+
+  def describe_error({:arguments, reason}),
+    do: "the arguments stage failed: " <> describe_error(reason)
+
+  def describe_error({:points_to, reason}),
+    do: "the points-to stage failed: " <> describe_error(reason)
+
+  def describe_error({:values, reason}),
+    do: "the values stage failed: " <> describe_error(reason)
+
+  def describe_error({:over_budget, over}) when is_list(over) do
+    reached =
+      Enum.map_join(over, ", ", fn {relation, rows, budget} ->
+        "#{relation} reached #{rows} rows, over #{budget}"
+      end)
+
+    "the stage outgrew its budget in every form it runs in (#{reached})"
+  end
+
+  def describe_error({:missing_output, file}),
+    do: "its solve did not write #{file}, which the program declares as an output"
+
+  def describe_error({:missing_entry, digest}),
+    do:
+      "the store no longer holds an entry a kept solve names (#{digest}); the next run " <>
+        "solves again"
+
+  def describe_error({:flowlog_previous_missing, relation}),
+    do:
+      "the engine no longer holds the rows it was last given for #{relation}; the next " <>
+        "solve gives it every row again"
+
+  def describe_error({:input_failed, name, reason}),
+    do: "the input #{name} could not be handed to the engine: " <> describe_error(reason)
+
+  def describe_error({:adopt_failed, file, reason}),
+    do: "the output #{file} could not be kept in the store: " <> describe_error(reason)
+
+  def describe_error({:relation_write_failed, relation, reason}),
+    do: "the facts of #{relation} could not be written: " <> describe_error(reason)
+
+  def describe_error({:hand_on_failed, relation, reason}),
+    do:
+      "the values a stage wrote of #{relation} could not be handed on to the facts " <>
+        "directory: " <> describe_error(reason)
+
+  def describe_error({:publish_failed, name, reason}),
+    do: "the stage's relation #{name} could not be put in the facts directory: " <> posix(reason)
+
+  def describe_error({:link_failed, relation, reason}),
+    do: "the facts of #{relation} could not be linked into the facts directory: " <> posix(reason)
+
+  def describe_error({:write_failed, what, reason}),
+    do: "#{what} could not be written: " <> posix(reason)
+
+  def describe_error({:mkdir_failed, reason}),
+    do: "a directory for the facts could not be made: " <> posix(reason)
+
+  def describe_error({:mkdir_failed, dir, reason}),
+    do: "the directory #{dir} could not be made: " <> posix(reason)
+
+  def describe_error({:unreadable, path}), do: "the program's file #{path} cannot be read"
+
+  def describe_error({:unreadable_values, path, reason}),
+    do:
+      "the sidecar #{path} of the program cannot be read (#{posix(reason)}): write the " <>
+        "program again (`Argus.FlowLog.write/3`)"
+
+  def describe_error({:unreadable_given, path, reason}),
+    do: "the given values in #{path} cannot be read: " <> posix(reason)
+
+  def describe_error({:rules_not_found, path}), do: "there is no program at #{path}"
+
+  def describe_error({:unknown_analysis, name}),
+    do:
+      "#{inspect(name)} names no analysis (`Argus.Analysis.builtin_analyses/0` lists argus's own)"
+
+  def describe_error({:rules_not_written, module, reason}),
+    do: "#{inspect(module)} could not be written as a program: " <> describe_error(reason)
+
+  def describe_error({:unlowered, message}) when is_binary(message),
+    do: "the program cannot be lowered for FlowLog: #{message}"
+
+  def describe_error({:not_found, module}),
+    do: "no compiled module #{inspect(module)} was found to analyze"
+
+  def describe_error({:external, module}),
+    do: "#{inspect(module)} is none of the program's modules"
+
+  def describe_error({:no_beam, module}),
+    do:
+      "the code of #{inspect(module)} is not on the code path, so nothing can be versioned by it"
+
+  def describe_error({:blob_missing, digest}),
+    do: "the store no longer holds the facts kept under #{digest}; the next run extracts again"
+
+  def describe_error({:facts_lost, beam, digest, reason}),
+    do:
+      "the facts kept for #{inspect(beam)} (#{digest}) cannot be read back " <>
+        "(#{describe_error(reason)}); the next run extracts again"
+
+  def describe_error({:not_reproduced, _made}),
+    do: "extracting the module again did not give the facts that were kept for it"
+
+  def describe_error({:build_crashed, reason}),
+    do: "the engine's build stopped before it finished (#{inspect(reason)})"
+
+  def describe_error({:plan_timeout, path}),
+    do: "FlowLog did not plan #{path} in time"
+
+  def describe_error({:plan_exit, path, status}),
+    do: "the FlowLog tool exited with status #{status} while planning #{path}"
+
+  def describe_error({:plan_refused, path, refused}),
+    do: "the FlowLog tool refused to plan #{path}: #{inspect(refused)}"
+
+  def describe_error(:flowlog_engine_down), do: "the engine stopped and answers nothing more"
+
+  def describe_error(:solver_unset),
+    do: "the session's engine settings are not set (`Argus.Graph.set_environment/2`)"
+
+  # Why there is no toolchain, when it is answered without its wrapper.
+  def describe_error({:rust_missing, _} = reason), do: Toolchain.describe(reason)
+  def describe_error({:rust_too_old, _, _} = reason), do: Toolchain.describe(reason)
+  def describe_error({:untrusted_root, _, _} = reason), do: Toolchain.describe(reason)
+  def describe_error({:unwritable_root, _, _} = reason), do: Toolchain.describe(reason)
+  def describe_error({:no_engines, _, _} = reason), do: Toolchain.describe(reason)
+
+  # A file error by its code, in words.
+  def describe_error(reason) when is_atom(reason) and reason not in [nil, true, false] do
+    case posix_text(reason) do
+      nil -> inspect(reason)
+      text -> text
+    end
+  end
+
+  # A reason nothing above knows. `Argus.FlowLog.DescribeErrorTest`
+  # holds every reason a solve or a run answers to a clause of its own.
   def describe_error(reason), do: inspect(reason)
+
+  # A file error's code in words, any other reason as it describes itself.
+  defp posix(reason) when is_atom(reason), do: posix_text(reason) || inspect(reason)
+  defp posix(reason), do: describe_error(reason)
+
+  defp posix_text(code) do
+    case :file.format_error(code) do
+      ~c"unknown POSIX error" ++ _ -> nil
+      text -> "#{text} (#{code})"
+    end
+  end
 
   defp program_name(path) when is_binary(path), do: path
   defp program_name(program), do: inspect(program)
