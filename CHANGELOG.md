@@ -5,6 +5,14 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A package's analysis whose program cannot be written degrades
+  alone in `Argus.run_analyses/2` too.** The call answered `{:error,
+  {:rules_not_written, module, reason}}` for the whole selection,
+  where a project's run (`mix argus`, the `:argus` compiler) reported
+  that analysis as degraded and the others as usual. The library call
+  now does the same: the analysis is in the result's `degraded` with
+  the reason, and every other analysis runs and reports.
+
 - **`Argus.run_analyses/2` says when a stage did not run in full.** Its
   result has `notices` (`t:Argus.Findings.notice/0`): the points-to
   stage ran selective or field-insensitive, with the objects it

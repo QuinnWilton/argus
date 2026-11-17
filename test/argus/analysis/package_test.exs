@@ -116,6 +116,30 @@ defmodule Argus.Analysis.PackageTest.Analysis do
   end
 end
 
+defmodule Argus.Analysis.PackageTest.Unwritten do
+  @moduledoc "An analysis whose program cannot be written: it names no rule module."
+
+  @behaviour Argus.Analysis
+
+  @impl true
+  def name, do: :unwritten
+
+  @impl true
+  def description, do: "an analysis with no program"
+
+  @impl true
+  def rules, do: String
+
+  @impl true
+  def extractors, do: []
+
+  @impl true
+  def output_relations, do: []
+
+  @impl true
+  def finding(_relation, _row), do: :skip
+end
+
 defmodule Argus.Analysis.PackageTest.Named do
   @moduledoc "An analysis that takes the name of one of argus's own."
 
@@ -857,6 +881,31 @@ defmodule Argus.Analysis.PackageTest do
                Argus.Config.load(analyses: Enum.drop(same, 1) ++ [:structure])
 
       assert :ok = Analysis.Package.same_rows!(Argus.Package.expand(same))
+    end
+  end
+
+  describe "an analysis whose program cannot be written" do
+    @describetag timeout: 300_000
+
+    test "degrades alone, in a library call as in a project's run", %{tmp_dir: dir} do
+      analysis = {__MODULE__.Analysis, inputs: %{at_least: [[3]]}}
+      selection = [:failure, __MODULE__.Unwritten, analysis]
+
+      assert {:ok, found} = Argus.run_analyses(@modules, analyses: selection)
+      assert [%{analysis: :unwritten, reason: reason, detail: detail}] = found.degraded
+      assert Enum.sort(Enum.map(found.ran, & &1.analysis)) == [:failure, :wide]
+      assert is_binary(detail)
+
+      root = Argus.Test.Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
+      {:ok, project} = Argus.Project.load(:rebar3, root)
+      result = Argus.Driver.run(Argus.Config.load(analyses: selection), project: project)
+
+      # The same analysis for the same reason, and the others reported.
+      assert %{failure: {:ok, _}, wide: {:ok, _}, unwritten: {:error, ^reason}} = result.located
+
+      # Alone, it is still an answer and no error of the whole call.
+      assert {:ok, %Argus.Findings{ran: [], degraded: [%{analysis: :unwritten}]}} =
+               Argus.run_analyses(@modules, analyses: [__MODULE__.Unwritten])
     end
   end
 

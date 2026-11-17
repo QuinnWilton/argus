@@ -106,32 +106,48 @@ defmodule Argus.Run do
     case Selection.resolve(selection) do
       {:ok, %Selection{analyses: names, packaged: packaged}} ->
         {own, builtin} = Enum.split_with(names, &is_map_key(packaged, &1))
-        run_selected(modules, builtin, Enum.map(own, &Map.fetch!(packaged, &1)), opts)
+        run_selected(modules, builtin, Enum.map(own, &{&1, Map.fetch!(packaged, &1)}), opts)
 
       {:error, fault} ->
         Selection.error(fault)
     end
   end
 
+  # `own` is the analyses of packages' own, each by its name. One whose
+  # program cannot be written degrades with the reason, as one whose
+  # solve fails does, and the others still report: what a project's run
+  # does too (`Argus.Driver`).
   defp run_selected(modules, builtin, own, opts) do
     with_store(opts, fn store, opts ->
       with {:ok, requests} <- Sets.resolve(builtin),
-           {:ok, packages} <- Package.load_all(own, store: store),
            :ok <- ensure_engine() do
+        loaded = Package.load_each(Enum.map(own, &elem(&1, 1)), store: store)
+        packages = for {:ok, package} <- loaded, do: package
+
+        unwritten =
+          for {{name, _spec}, {:error, reason}} <- Enum.zip(own, loaded) do
+            %{analysis: name, reason: reason, detail: Degradation.detail(name, reason)}
+          end
+
         # Each analysis by its name, what the graph knows it by, and
         # the time its program took to write.
         entries =
           Enum.map(requests, &{&1.name(), &1.name(), 0}) ++
             Enum.map(packages, &{&1.name, Package.key(&1), &1.load_us})
 
-        if entries == [] do
-          {:ok, %Findings{}}
-        else
-          programs = Enum.map(packages, & &1.program)
+        found =
+          if entries == [] do
+            {:ok, %Findings{}}
+          else
+            programs = Enum.map(packages, & &1.program)
 
-          in_session(modules, programs, packages, opts, fn db ->
-            findings(db, entries, opts)
-          end)
+            in_session(modules, programs, packages, opts, fn db ->
+              findings(db, entries, opts)
+            end)
+          end
+
+        with {:ok, %Findings{degraded: degraded} = found} <- found do
+          {:ok, %{found | degraded: unwritten ++ degraded}}
         end
       end
     end)

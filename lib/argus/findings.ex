@@ -54,8 +54,12 @@ defmodule Argus.Findings do
     (past `:timeout`, or past its row budget even field-insensitive)
     grounds the analyses that read it. A points-to stage that runs
     selective or field-insensitive is no failure: which stage runs is a function of the facts,
-    not of time (`Argus.Analysis.Extraction.derive_points_to/2`), and a
-    warning says so.
+    not of time (`Argus.Analysis.Extraction.derive_points_to/2`), and
+    the result says so in `notices` (`t:notice/0`), as it does of a
+    values stage that ran knowing no value; a warning is logged too.
+  - A package's analysis whose program cannot be written (its rule
+    module is none, or the lowering refuses it) → a `degraded` entry
+    for that analysis, and every other analysis still runs and reports.
   - A finding builder raising on a row it did not expect → that row is
     reported with its raw columns (a generic finding, or a generic frame
     for an evidence row, whose help says so) and the analysis gets a
