@@ -2156,10 +2156,13 @@ defmodule Argus.Rules.Analyses.Blocking do
   @doc """
   Peer calls catching :noproc but not peer shutdown
 
-  A catch for `{:noproc, _}` may miss a peer stopping during the call. Check both
-  `{:normal, _}` and `{{:shutdown, reason}, _}`. The latter uses `catch_inner_tag`;
-  `catch_tuple_tag` for `{:shutdown, _}` covers only the bare shutdown reason.
-  Unrestricted tuple or exit catches cover both.
+  A catch for `{:noproc, _}` may miss a peer stopping during the call. A handler that
+  takes either stop the peer makes itself, `{:normal, _}` or `{{:shutdown, reason}, _}`,
+  has thought of the peer stopping and is left alone (takes_peer_stop): one that names
+  `{:normal, _}` alone still dies of a shutdown, and is not asked for the other. The
+  shutdown uses `catch_inner_tag`; `catch_tuple_tag` for `{:shutdown, _}` covers only
+  the bare shutdown reason, which is no stop of the peer's own. Unrestricted tuple or
+  exit catches cover both.
   """
   relation partial_noproc_catch(
              func: func_id,
