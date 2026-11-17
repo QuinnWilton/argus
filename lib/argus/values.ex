@@ -306,7 +306,8 @@ defmodule Argus.Values do
   An object's name is read strictly. Raises `ArgumentError` for text
   that is none an extractor writes: the names the rules' own objects
   are spelled with (`"start Demo:run/1#3"`) are not read back, and such
-  an object is handed as its value.
+  an object is handed as its value. So is a name that reads as two
+  objects (an instruction's ID that is also one with a path after it).
 
       iex> Argus.Values.spelled(:module, "Demo.Server")
       {:mod, "Demo.Server"}
@@ -373,8 +374,18 @@ defmodule Argus.Values do
   # a call builds, a slash and its path inside the result. A path's
   # steps may name other terms, so the instruction is the shortest
   # beginning of the text that is one and that a slash follows.
+  #
+  # A function's name may hold a slash and a number sign, so a text can
+  # be both an instruction's ID and one with a path after it
+  # (`"Demo:run/1#3/0.Demo:new/0#2"`). Either reading spells back as
+  # the text, so neither is taken: such a name is refused, and whoever
+  # writes one hands the value (`{:part, site, path}`).
   defp site_object(text) do
-    if site?(text), do: {:alloc, text}, else: part_object(text, 0)
+    case {site?(text), part_object(text, 0)} do
+      {true, nil} -> {:alloc, text}
+      {false, part} -> part
+      {true, {:part, _site, _path}} -> raise ArgumentError, two_objects(text)
+    end
   end
 
   defp part_object(text, from) do
@@ -402,6 +413,11 @@ defmodule Argus.Values do
       {:ok, %Argus.InstrId{module: module}} -> not String.contains?(module, " ")
       :error -> false
     end
+  end
+
+  defp two_objects(text) do
+    "#{inspect(text)} names two objects, a term built at an instruction and a part of what " <>
+      "a call builds: hand the value itself (`{:alloc, site}` or `{:part, site, path}`)"
   end
 
   defp no_object(text) do

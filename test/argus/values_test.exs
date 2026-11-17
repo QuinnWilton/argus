@@ -338,6 +338,18 @@ defmodule Argus.ValuesTest do
       end
     end
 
+    # A function's name may hold a slash and a number sign, so this is
+    # an instruction of `run/1#3/0.Demo:new/0` and a part of what the
+    # call at `Demo:run/1#3` builds. Neither is chosen for the writer.
+    both = "Demo:run/1#3/0.Demo:new/0#2"
+    assert {:ok, %Argus.InstrId{}} = Argus.InstrId.parse(both)
+    assert_raise ArgumentError, fn -> Values.spelled(:object, both) end
+
+    # Handed as the value, either is itself.
+    for value <- [{:alloc, both}, {:part, "Demo:run/1#3", "0.Demo:new/0#2"}] do
+      assert Values.spelling(:object, value) == both
+    end
+
     # So a producer that writes such a name fails by it.
     types = Map.new(Argus.Schema.types(), &{&1.name, &1})
     declared = %{types: types, columns: %{holds: [site: :symbol, object: {:value, :object}]}}
