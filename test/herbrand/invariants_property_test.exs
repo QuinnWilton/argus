@@ -13,9 +13,9 @@ defmodule Herbrand.InvariantsPropertyTest do
   alias Herbrand.Test.Demanded
   alias Herbrand.Test.GenerateSealed
   alias Herbrand.Test.Invariants
-  alias Herbrand.Test.Regressions
   alias Herbrand.Test.Mutate
   alias Herbrand.Test.Property
+  alias Herbrand.Test.Regressions
 
   defp runs(default), do: Property.runs(default)
 

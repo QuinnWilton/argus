@@ -445,11 +445,7 @@ defmodule Herbrand.Pass.Constructors do
     ctx = %{
       schema: schema,
       relations: relations,
-      typing:
-        Typing.context(
-          schema,
-          for({_key, %IR.Relation{name: name, fields: fields}} <- relations, do: {name, fields})
-        ),
+      typing: typing(schema, relations),
       level: level,
       recursive: recursive,
       limits: for(%IR.Limit{relation: name} <- flat.statements, into: %{}, do: {key(name), true}),
@@ -550,6 +546,14 @@ defmodule Herbrand.Pass.Constructors do
       # of it, those it builds itself.
       collide: if(checked?, do: made, else: Map.new(builders, fn {c, _} -> {c, true} end))
     }
+  end
+
+  # What a rule's variables are typed against (`Herbrand.Typing`).
+  defp typing(schema, relations) do
+    Typing.context(
+      schema,
+      for({_key, %IR.Relation{name: name, fields: fields}} <- relations, do: {name, fields})
+    )
   end
 
   # The types whose values the solve counts against their `limit:`,
