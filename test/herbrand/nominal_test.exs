@@ -234,6 +234,28 @@ defmodule Herbrand.NominalTest do
     assert "exported.func" not in all
   end
 
+  describe "a program the inference cannot read" do
+    test "one with no record of where it was written, or an input it does not declare, is refused" do
+      linked = Link.trace!(Stage)
+
+      assert_raise ArgumentError, ~r/keeps no record of where its statements were written/, fn ->
+        Nominal.infer([Herbrand.Link.Linked.new(linked.program)])
+      end
+
+      undeclared = %{
+        linked
+        | program: %{
+            linked.program
+            | statements: linked.program.statements ++ [%Herbrand.IR.Input{relation: "nowhere"}]
+          }
+      }
+
+      assert_raise ArgumentError, ~r/reads an input `nowhere` that it does not declare/, fn ->
+        Nominal.infer([undeclared])
+      end
+    end
+  end
+
   describe "a closed type" do
     defmodule Words do
       use Herbrand.Rules

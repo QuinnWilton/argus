@@ -138,8 +138,26 @@ defmodule Herbrand.Nominal do
   # Reading the programs
   # ---------------------------------------------------------------------------
 
+  # The inference reports each column at its declaration, so it reads
+  # programs that kept where their statements were written.
+  defp read(%Linked{origins: nil}) do
+    raise ArgumentError,
+          "the inference reads programs traced from their rule modules " <>
+            "(`Herbrand.Link.trace!/1`): this one keeps no record of where its statements " <>
+            "were written"
+  end
+
   defp read(%Linked{program: program, origins: origins}) do
     flat = Program.instantiate(program)
+
+    declared = Map.new(flat.relations, &{&1.key, true})
+
+    for {%IR.Input{relation: relation}, _origin} <- flat.inputs,
+        not is_map_key(declared, String.downcase(relation)) do
+      raise ArgumentError,
+            "the program reads an input `#{relation}` that it does not declare: the " <>
+              "inference reads programs the checker accepts (`Herbrand.Check`, `H001`)"
+    end
 
     site = fn id ->
       %{file: file, line: line} = Origins.place(origins, id)
