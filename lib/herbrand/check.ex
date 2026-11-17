@@ -189,7 +189,10 @@ defmodule Herbrand.Check do
   `link_error/1` turns a `Herbrand.Link.Error` into a diagnostic: `H002`
   an unknown field, `H004` a wide relation read by position, `H005` a
   head or fact that leaves a field out, `H006` modules that are not rule
-  modules or include each other in a circle.
+  modules or include each other in a circle, `H009` a rule module of a
+  stale build (compiled against another build of Herbrand than the one
+  loaded). The others it gives are the checker's too: `H001`, `H003`,
+  `H007`.
   """
 
   alias Herbrand.Check.Demand
@@ -2740,7 +2743,8 @@ defmodule Herbrand.Check do
     not_rules: "H006",
     circular_include: "H006",
     ambiguous_relation: "H007",
-    unresolved: "H007"
+    unresolved: "H007",
+    stale: "H009"
   }
 
   @doc """
@@ -2764,12 +2768,17 @@ defmodule Herbrand.Check do
         error.file && error.line &&
           %Span{file: error.file, line: error.line, module: error.module, token: token},
       label: link_label(error),
-      help: error.name && kind in [:unknown_field, :unknown_relation] && suggestion(error)
+      help: suggestion(error)
     }
   end
 
-  defp suggestion(%Link.Error{name: name, candidates: candidates}),
-    do: Types.nearest(name, candidates) || nil
+  # The nearest name, where a relation or a field was not found and one
+  # is near: `nil` otherwise, and never `false`.
+  defp suggestion(%Link.Error{kind: kind, name: name, candidates: candidates})
+       when kind in [:unknown_field, :unknown_relation] and is_binary(name),
+       do: Types.nearest(name, candidates) || nil
+
+  defp suggestion(%Link.Error{}), do: nil
 
   defp link_message(%Link.Error{kind: :unknown_field, relation: relation, name: field}),
     do: "relation `#{relation}` has no field `#{field}`"
