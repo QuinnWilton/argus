@@ -86,6 +86,19 @@
   %{
     relation: :extract_calls,
     reason:
+      "B3, a miss: `monitor_leak` follows a monitor into its caller's wait only where " <>
+        "the helper's monitor call is a tail call, and where the caller's receive " <>
+        "matches the reference the compiler binds a receive marker after the call, so " <>
+        "it never is one. Asking instead whether the helper returns the reference " <>
+        "reports a caller that waits for another monitor: the fix needs the marker as " <>
+        "a fact.",
+    modules: [
+      "MonitorWait.LeavesMonitor"
+    ]
+  },
+  %{
+    relation: :extract_calls,
+    reason:
       "An imprecision: the call's options are spelled where the call was and are the " <>
         "helper's parameter where it is, and are read as options not known.",
     modules: [
