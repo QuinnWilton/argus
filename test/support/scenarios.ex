@@ -105,6 +105,7 @@ defmodule Argus.Test.Scenarios do
     :unhandled_message,
     :ets_claim,
     :timer_cancel,
+    :timer_rearmed,
     :dropped_start,
     :kills_monitored
   ]
@@ -151,9 +152,11 @@ defmodule Argus.Test.Scenarios do
       # The table: named, kept under a field of a struct the module
       # makes, or one of two a per-element `:ets.new/2` makes.
       table: [:named, :field, :sliced],
-      # A `run/1` that makes the tables and claims from two processes.
-      # Without it the claim is a library function, its callers out of view.
-      driver: [true, false],
+      # A `run/1` that makes the tables and claims from two processes,
+      # and may read the module's other table as well, which is what
+      # tells the two tables of a per-element site apart. Without it
+      # the claim is a library function, its callers out of view.
+      driver: [true, :reads_both, false],
       check: [:lookup, :member],
       # The read, the write or both in a helper handed the table.
       helper: [:inline, :act, :check, :both],
@@ -169,6 +172,16 @@ defmodule Argus.Test.Scenarios do
       # The cancel in the callback, or in a helper handed the state.
       where: [:inline, :helper],
       callback: [:handle_cast, :handle_call]
+    ],
+    timer_rearmed: [
+      # What becomes of the loop's timer reference: dropped, or put in
+      # the state by the arming function's last expression, by a
+      # helper's, or after a helper armed the timer. Repaired by
+      # keeping each reference under the key it was armed for, where it
+      # was dropped, and by cancelling the stored one before arming
+      # again, where it was stored.
+      keep: [:dropped, :put_last, :helper_puts_last, :schedule_helper],
+      arm: [:process_send_after, :erlang_send_after]
     ],
     dropped_start: [
       # Every start `checked_result_api` lists (`start_forms/0`).
@@ -394,6 +407,15 @@ defmodule Argus.Test.Scenarios do
       kind: "timer_cancel_without_flush",
       family: "timer_cancel_without_flush",
       function: if(where == :helper, do: :any, else: {callback, callback_arity(callback)})
+    }
+  end
+
+  def expectation(%{class: :timer_rearmed}) do
+    %{
+      analysis: :mailbox,
+      kind: "timer_loop_rearmed",
+      family: "timer_loop_rearmed",
+      function: {:handle_cast, 2}
     }
   end
 
@@ -669,16 +691,18 @@ defmodule Argus.Test.Scenarios do
           else: ""
         )
 
+    owner = if k.driver == :reads_both, do: "    :ets.lookup(#{other}, key)\n", else: ""
+
     driver =
       cond do
-        not k.driver ->
+        k.driver == false ->
           ""
 
         k.table == :named ->
-          "  def run(key) do\n    new()\n    spawn(fn -> claim(key) end)\n    claim(key)\n  end\n"
+          "  def run(key) do\n    new()\n    spawn(fn -> claim(key) end)\n#{owner}    claim(key)\n  end\n"
 
         true ->
-          "  def run(key) do\n    db = new()\n    spawn(fn -> claim(db, key) end)\n    claim(db, key)\n  end\n"
+          "  def run(key) do\n    db = new()\n    spawn(fn -> claim(db, key) end)\n#{owner}    claim(db, key)\n  end\n"
       end
 
     new <> driver <> claim <> helpers
@@ -687,11 +711,7 @@ defmodule Argus.Test.Scenarios do
   # A server that cancels a timer it armed for itself and does not take
   # the message the timer may already have sent.
   defp body(%{class: :timer_cancel} = k, planted?, _tag) do
-    arm =
-      case k.arm do
-        :process_send_after -> "Process.send_after(self(), :tick, 1_000)"
-        :erlang_send_after -> ":erlang.send_after(1_000, self(), :tick)"
-      end
+    arm = timer_arm(k.arm)
 
     cancel =
       case k.cancel do
@@ -752,6 +772,62 @@ defmodule Argus.Test.Scenarios do
       "  defp arm(state), do: Map.put(state, :timer, #{armed})\n" <>
       schedule <>
       release
+  end
+
+  # A periodic timer armed again by a cast while the loop it belongs to
+  # still runs: a second loop, which nothing can stop where the first
+  # one's reference was dropped or written over.
+  defp body(%{class: :timer_rearmed, keep: :dropped} = k, planted?, _tag) do
+    arm = timer_arm(k.arm)
+
+    arming =
+      if planted? do
+        "  defp arm(%{timers: %{}} = state, _key) do\n    #{arm}\n    state\n  end\n"
+      else
+        "  defp arm(%{timers: %{} = timers} = state, key) do\n    ref = #{arm}\n" <>
+          "    %{state | timers: Map.put(timers, key, ref)}\n  end\n"
+      end
+
+    "  use GenServer\n" <>
+      "  def start_link(arg), do: GenServer.start_link(__MODULE__, arg)\n" <>
+      "  def init(_arg), do: {:ok, arm(%{timers: %{}}, :first)}\n" <>
+      cast_clauses(
+        k,
+        "  def handle_cast({:watch, key}, state) do\n#{pre(k)}    {:noreply, arm(state, key)}\n  end\n"
+      ) <>
+      "  def handle_info(:tick, state), do: {:noreply, arm(state, :again)}\n" <>
+      arming
+  end
+
+  defp body(%{class: :timer_rearmed} = k, planted?, _tag) do
+    arm = timer_arm(k.arm)
+
+    arming =
+      case k.keep do
+        :put_last ->
+          "  defp arm(state), do: Map.put(state, :timer, #{arm})\n"
+
+        :helper_puts_last ->
+          "  defp arm(state), do: put_timer(state, #{arm})\n" <>
+            "  defp put_timer(state, ref), do: Map.put(state, :timer, ref)\n"
+
+        :schedule_helper ->
+          "  defp arm(state), do: Map.put(state, :timer, schedule())\n" <>
+            "  defp schedule, do: #{arm}\n"
+      end
+
+    cancel =
+      if planted?, do: "", else: "    if state.timer, do: Process.cancel_timer(state.timer)\n"
+
+    "  use GenServer\n" <>
+      "  def start_link(arg), do: GenServer.start_link(__MODULE__, arg)\n" <>
+      "  def init(_arg), do: {:ok, arm(%{timer: nil})}\n" <>
+      cast_clauses(
+        k,
+        "  def handle_cast(:reset, state) do\n#{pre(k)}#{cancel}    {:noreply, arm(state)}\n  end\n"
+      ) <>
+      "  def handle_info(:tick, state), do: {:noreply, arm(state)}\n" <>
+      arming
   end
 
   # A start whose answer is dropped: the process that did not start is
@@ -847,6 +923,9 @@ defmodule Argus.Test.Scenarios do
     #{helpers}
     """
   end
+
+  defp timer_arm(:process_send_after), do: "Process.send_after(self(), :tick, 1_000)"
+  defp timer_arm(:erlang_send_after), do: ":erlang.send_after(1_000, self(), :tick)"
 
   defp monitor_call(:process_monitor), do: "Process.monitor(pid)"
   defp monitor_call(:erlang_monitor), do: ":erlang.monitor(:process, pid)"
