@@ -530,4 +530,127 @@ defmodule Herbrand.Pass.ApartTest do
       assert codes(program(compare)) != []
     end
   end
+
+  describe "two terms of constants held apart" do
+    # Whether two terms of constants are one value is asked of the
+    # values they spell: a cast is the value under it, a constructor is
+    # the one its union declares however the term spells it, and a
+    # float is its number at its field's width.
+    defp spelling(literals) do
+      field = &%IR.Field{name: &1, type: &2}
+      term = &%IR.Construct{constructor: &1, args: &2}
+
+      rules =
+        for {literal, k} <- Enum.with_index(literals) do
+          %IR.Rule{
+            heads: [%IR.Atom{relation: "out", args: [var("s"), %IR.Int{value: k}]}],
+            body: [
+              %IR.Atom{relation: "seen", args: [var("s")]},
+              %IR.Atom{relation: "held", args: [var("x")]},
+              literal.(term)
+            ]
+          }
+        end
+
+      %IR.Program{
+        statements:
+          [
+            %IR.TypeDecl{
+              name: "u",
+              kind: :alias,
+              type: {:union, [{"a", [{"n", :int32}]}, {"b", []}]}
+            },
+            %IR.TypeDecl{
+              name: "w",
+              kind: :alias,
+              type: {:union, [{"f", [{"x", :f32}]}, {"g", [{"y", :f64}]}]}
+            },
+            %IR.TypeDecl{name: "ns", kind: :alias, type: {:list, :int32, nil}},
+            %IR.Relation{name: "seen", fields: [field.("s", :symbol)], mode: :mutable},
+            %IR.Input{relation: "seen"},
+            %IR.Relation{name: "held", fields: [field.("l", {:named, "ns"})], mode: :mutable},
+            %IR.Input{relation: "held"},
+            %IR.Relation{name: "out", fields: [field.("s", :symbol), field.("k", :int32)]},
+            %IR.Output{relation: "out"}
+          ] ++ rules
+      }
+    end
+
+    defp lowered_rows(program, inputs) do
+      {:ok, lowered, boundary} = Answers.lowered(program)
+      {:ok, given} = Answers.given(inputs, boundary)
+      lowered |> Answers.reference(given, check: false) |> Answers.decoded(boundary)
+    end
+
+    test "are one value or two by what they spell, lowered as the definition reads them" do
+      int = &%IR.Int{value: &1}
+      float = &%IR.Float{text: &1}
+      ne = &%IR.Compare{op: :ne, left: &1, right: &2}
+      list = fn elements -> List.foldr(elements, %IR.Nil{}, &%IR.Cons{head: &1, tail: &2}) end
+
+      cases = [
+        # One value: the rule derives nothing.
+        {false,
+         &ne.(%IR.Cast{expr: &1.("a", [int.(1)]), type: {:named, "u"}}, &1.("a", [int.(1)]))},
+        {false, &ne.(&1.("A", [int.(1)]), &1.("a", [int.(1)]))},
+        {false, &ne.(&1.("f", [float.("1.0")]), &1.("f", [float.("1.00")]))},
+        {false, &ne.(&1.("f", [float.("0.1")]), &1.("f", [float.("0.10000000001")]))},
+        {false,
+         fn _term ->
+           ones = %IR.Cast{expr: list.([int.(1)]), type: {:named, "ns"}}
+           ne.(ones, ones)
+         end},
+        # Two values: the rule derives its row.
+        {true, &ne.(&1.("a", [int.(1)]), &1.("a", [int.(2)]))},
+        {true, &ne.(&1.("b", []), &1.("a", [int.(1)]))},
+        {true, &ne.(&1.("g", [float.("0.1")]), &1.("g", [float.("0.10000000001")]))},
+        {true, &ne.(&1.("f", [float.("1.0")]), &1.("f", [float.("2.0")]))},
+        # A list says its type by a cast, on either side of a variable.
+        {true,
+         fn _term -> ne.(var("x"), %IR.Cast{expr: list.([int.(1)]), type: {:named, "ns"}}) end},
+        {true,
+         fn _term ->
+           ne.(
+             %IR.Cast{expr: list.([int.(1)]), type: {:named, "ns"}},
+             %IR.Cast{expr: list.([int.(2)]), type: {:named, "ns"}}
+           )
+         end}
+      ]
+
+      program = spelling(Enum.map(cases, &elem(&1, 1)))
+      assert codes(program) == []
+
+      expected = for {{true, _literal}, k} <- Enum.with_index(cases), do: ["s", k]
+      inputs = %{"seen" => [["s"]], "held" => [[[1]], [[2]]]}
+
+      assert Answers.reference(program, inputs) == {:ok, %{"out" => expected}}
+      assert lowered_rows(program, inputs) == {:ok, %{"out" => expected}}
+    end
+
+    test "an equality of two terms takes them apart whatever case names the constructor" do
+      eq = &%IR.Compare{op: :eq, left: &1, right: &2}
+
+      # `v` is given a term by its first equality, so the second holds
+      # two terms equal: `{:A, n} = {:a, 1}`.
+      program =
+        spelling([
+          fn term ->
+            %IR.Or{
+              alternatives: [
+                [
+                  eq.(var("x"), %IR.Cons{head: var("n"), tail: %IR.Wildcard{}}),
+                  eq.(var("v"), term.("A", [var("n")])),
+                  eq.(var("v"), term.("a", [%IR.Int{value: 1}]))
+                ]
+              ]
+            }
+          end
+        ])
+
+      assert codes(program) == []
+      inputs = %{"seen" => [["s"]], "held" => [[[1]], [[2]]]}
+      assert Answers.reference(program, inputs) == {:ok, %{"out" => [["s", 0]]}}
+      assert lowered_rows(program, inputs) == {:ok, %{"out" => [["s", 0]]}}
+    end
+  end
 end

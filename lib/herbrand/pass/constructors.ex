@@ -1145,7 +1145,7 @@ defmodule Herbrand.Pass.Constructors do
   # place, each with its level, and the relations made for its negated
   # and counted atoms.
   defp conjunction(%IR.Rule{} = rule, at, helpers, ctx) do
-    case rule |> settle() |> others(ctx.schema) do
+    case rule |> settle(ctx.schema) |> others(ctx.schema) do
       :never ->
         {held(hd(rule.heads).relation, ctx), helpers}
 
@@ -1490,8 +1490,8 @@ defmodule Herbrand.Pass.Constructors do
   # tuples that hold terms taken field by field. `:never` for a rule
   # with an equality of two terms of different shapes, or an inequality
   # of one term of constants with itself.
-  defp settle(%IR.Rule{heads: [head], body: body} = rule) do
-    case Enum.reduce_while(body, [], &split/2) do
+  defp settle(%IR.Rule{heads: [head], body: body} = rule, schema) do
+    case Enum.reduce_while(body, [], &split(&1, &2, schema)) do
       :never ->
         :never
 
@@ -1505,11 +1505,14 @@ defmodule Herbrand.Pass.Constructors do
           {at, name, term} ->
             replace = &substitute(&1, name, term)
 
-            settle(%{
-              rule
-              | heads: [%{head | args: Enum.map(head.args, replace)}],
-                body: body |> List.delete_at(at) |> Enum.map(&substitute_literal(&1, replace))
-            })
+            settle(
+              %{
+                rule
+                | heads: [%{head | args: Enum.map(head.args, replace)}],
+                  body: body |> List.delete_at(at) |> Enum.map(&substitute_literal(&1, replace))
+              },
+              schema
+            )
         end
     end
   end
@@ -1546,19 +1549,19 @@ defmodule Herbrand.Pass.Constructors do
 
   # `_` beside a field is no comparison: it matches whatever the field
   # holds.
-  defp split(%IR.Compare{op: :eq, left: %IR.Wildcard{}}, acc), do: {:cont, acc}
-  defp split(%IR.Compare{op: :eq, right: %IR.Wildcard{}}, acc), do: {:cont, acc}
+  defp split(%IR.Compare{op: :eq, left: %IR.Wildcard{}}, acc, _schema), do: {:cont, acc}
+  defp split(%IR.Compare{op: :eq, right: %IR.Wildcard{}}, acc, _schema), do: {:cont, acc}
 
-  defp split(%IR.Compare{op: :eq, left: left, right: right} = compare, acc) do
+  defp split(%IR.Compare{op: :eq, left: left, right: right} = compare, acc, schema) do
     if structured?(left) and structured?(right) and
          (IR.holds_term?(left) or IR.holds_term?(right)) do
-      case zip(left, right) do
+      case zip(left, right, schema) do
         :never ->
           {:halt, :never}
 
         pairs ->
-          Enum.reduce_while(pairs, {:cont, acc}, fn pair, {:cont, acc} ->
-            case split(%IR.Compare{op: :eq, left: elem(pair, 0), right: elem(pair, 1)}, acc) do
+          Enum.reduce_while(pairs, {:cont, acc}, fn {left, right}, {:cont, acc} ->
+            case split(%IR.Compare{op: :eq, left: left, right: right}, acc, schema) do
               {:halt, :never} -> {:halt, {:halt, :never}}
               {:cont, acc} -> {:cont, {:cont, acc}}
             end
@@ -1573,38 +1576,115 @@ defmodule Herbrand.Pass.Constructors do
   # inequality of two says nothing, and of one never holds. The rule is
   # then left out, not given a comparison of constants to fail: an
   # engine folds one away, and with it an output that no other rule
-  # derives.
-  defp split(%IR.Compare{op: :ne, left: left, right: right} = compare, acc) do
-    cond do
-      not (IR.holds_term?(left) and Normal.ground?(left) and Normal.ground?(right)) ->
-        {:cont, [compare | acc]}
-
-      left == right ->
-        {:halt, :never}
-
-      true ->
-        {:cont, acc}
+  # derives. Which it is, is asked of the values the terms spell and not
+  # of their spelling (`spelled/3`); where that cannot be told here the
+  # comparison is left for the ids to answer.
+  defp split(%IR.Compare{op: :ne, left: left, right: right} = compare, acc, schema) do
+    if IR.holds_term?(left) and Normal.ground?(uncast(left)) and Normal.ground?(uncast(right)) do
+      case spelled(left, right, schema) do
+        :same -> {:halt, :never}
+        :apart -> {:cont, acc}
+        :unknown -> {:cont, [compare | acc]}
+      end
+    else
+      {:cont, [compare | acc]}
     end
   end
 
-  defp split(literal, acc), do: {:cont, [literal | acc]}
+  defp split(literal, acc, _schema), do: {:cont, [literal | acc]}
 
   defp structured?(%struct{}), do: struct in [IR.Tuple, IR.Construct, IR.Cons, IR.Nil]
 
-  defp zip(%IR.Tuple{elements: left}, %IR.Tuple{elements: right})
+  defp zip(%IR.Tuple{elements: left}, %IR.Tuple{elements: right}, _schema)
        when length(left) == length(right),
        do: Enum.zip(left, right)
 
-  defp zip(%IR.Construct{constructor: name, args: left}, %IR.Construct{
-         constructor: name,
-         args: right
-       })
+  defp zip(%IR.Construct{args: left} = one, %IR.Construct{args: right} = other, schema)
        when length(left) == length(right),
-       do: Enum.zip(left, right)
+       do: if(same_constructor?(one, other, schema), do: Enum.zip(left, right), else: :never)
 
-  defp zip(%IR.Cons{head: h1, tail: t1}, %IR.Cons{head: h2, tail: t2}), do: [{h1, h2}, {t1, t2}]
-  defp zip(%IR.Nil{}, %IR.Nil{}), do: []
-  defp zip(_left, _right), do: :never
+  defp zip(%IR.Cons{head: h1, tail: t1}, %IR.Cons{head: h2, tail: t2}, _schema),
+    do: [{h1, h2}, {t1, t2}]
+
+  defp zip(%IR.Nil{}, %IR.Nil{}, _schema), do: []
+  defp zip(_left, _right, _schema), do: :never
+
+  # Whether two terms name one constructor: the constructor each names
+  # as its union declares it, since a name is matched without regard to
+  # case and one term may say its union where the other need not.
+  defp same_constructor?(%IR.Construct{} = one, %IR.Construct{} = other, schema) do
+    case {Schema.constructor(schema, one), Schema.constructor(schema, other)} do
+      {{:ok, found}, {:ok, also}} ->
+        {key(found.type), key(found.name)} == {key(also.type), key(also.name)}
+
+      # A term that names no constructor is the checker's to refuse.
+      _unresolved ->
+        key(one.constructor) == key(other.constructor)
+    end
+  end
+
+  # Whether two values of constants are one value (`:same`) or two
+  # (`:apart`), by what they spell: a cast is the value under it, a
+  # constructor is the one its union declares, and a float is its
+  # number. `:unknown` where the spelling does not say: two floats that
+  # differ as an `f64` and are one as an `f32`, of a width nothing here
+  # knows, and any value that is no constant.
+  defp spelled(%IR.Cast{expr: inner}, other, schema), do: spelled(inner, other, schema)
+  defp spelled(one, %IR.Cast{expr: inner}, schema), do: spelled(one, inner, schema)
+
+  defp spelled(%struct{value: one}, %struct{value: other}, _schema)
+       when struct in [IR.Int, IR.Str, IR.Bool],
+       do: if(one == other, do: :same, else: :apart)
+
+  defp spelled(%IR.Float{text: one}, %IR.Float{text: other}, _schema) do
+    held = fn text, type ->
+      case Herbrand.Reference.Value.float_of_decimal(text, type) do
+        {:ok, value} -> value
+        :error -> {:unread, text}
+      end
+    end
+
+    cond do
+      held.(one, :f64) === held.(other, :f64) -> :same
+      held.(one, :f32) === held.(other, :f32) -> :unknown
+      true -> :apart
+    end
+  end
+
+  defp spelled(%IR.Construct{args: left} = one, %IR.Construct{args: right} = other, schema) do
+    if length(left) == length(right) and same_constructor?(one, other, schema),
+      do: all_spelled(Enum.zip(left, right), schema),
+      else: :apart
+  end
+
+  defp spelled(%IR.Tuple{elements: left}, %IR.Tuple{elements: right}, schema)
+       when length(left) == length(right),
+       do: all_spelled(Enum.zip(left, right), schema)
+
+  defp spelled(%IR.Cons{head: h1, tail: t1}, %IR.Cons{head: h2, tail: t2}, schema),
+    do: all_spelled([{h1, h2}, {t1, t2}], schema)
+
+  defp spelled(%IR.Nil{}, %IR.Nil{}, _schema), do: :same
+  defp spelled(%IR.Nil{}, %IR.Cons{}, _schema), do: :apart
+  defp spelled(%IR.Cons{}, %IR.Nil{}, _schema), do: :apart
+  defp spelled(_one, _other, _schema), do: :unknown
+
+  # A value with its casts taken off, at any depth: a cast says a type
+  # and changes no value.
+  defp uncast(%IR.Cast{expr: inner}), do: uncast(inner)
+  defp uncast(value), do: IR.map_parts(value, &uncast/1)
+
+  # Values of several parts are one where every part is, and two where
+  # any part is.
+  defp all_spelled(pairs, schema) do
+    verdicts = Enum.map(pairs, fn {one, other} -> spelled(one, other, schema) end)
+
+    cond do
+      :apart in verdicts -> :apart
+      :unknown in verdicts -> :unknown
+      true -> :same
+    end
+  end
 
   # The first equality that gives a variable nothing else binds a value
   # that holds a term: its place, the variable and the value.
@@ -2283,6 +2363,12 @@ defmodule Herbrand.Pass.Constructors do
         {tuple, state}
     end
   end
+
+  # A cast around a term says which type the term is of (the way to say
+  # it of a list, which names none), and the value is the term's id.
+  defp value(%IR.Cast{expr: %struct{} = term, type: cast}, _type, how, state)
+       when struct in [IR.Construct, IR.Cons, IR.Nil],
+       do: value(term, cast, how, state)
 
   defp value(other, _type, _how, state), do: {other, state}
 
