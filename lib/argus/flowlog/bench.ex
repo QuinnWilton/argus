@@ -189,7 +189,7 @@ defmodule Argus.FlowLog.Bench do
             failed(reason, micros / 1000)
         end
 
-      {:error, {:limitsize, relation, rows, limit}} ->
+      {:stopped, %{relation: relation, rows: rows, limit: limit}} ->
         counted =
           case Keyword.fetch!(opts, :values) do
             %{limited: %{^relation => type}} -> "the values of `#{type}`"
