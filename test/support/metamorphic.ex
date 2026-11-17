@@ -232,6 +232,37 @@ defmodule Argus.Test.Metamorphic do
   end
 
   @doc """
+  Holds that compiling `rewritten` warned of nothing that compiling
+  `original` did not, family by family, with each program's root read
+  out of the messages. A rewriting that leaves a variable unused or a
+  function unreachable has changed the program, and what argus then
+  reports of it says nothing of argus.
+  """
+  @spec same_warnings!(Program.t(), Program.t()) :: :ok
+  def same_warnings!(%Program{} = original, %Program{} = rewritten) do
+    added =
+      for {family, warnings} <- rewritten.warnings,
+          before = for(w <- Map.get(original.warnings, family, []), do: unrooted(w, original)),
+          new = for(w <- warnings, unrooted(w, rewritten) not in before, do: w),
+          new != [],
+          do: {family, new}
+
+    if added != [] do
+      raise ExUnit.AssertionError,
+        message:
+          "the #{rewritten.label} program compiles with warnings the program as written " <>
+            "does not have, which is the transformation's fault, not argus's:\n" <>
+            Enum.map_join(added, "\n", fn {family, new} ->
+              "  #{family}: " <> Enum.join(new, "\n    ")
+            end)
+    end
+
+    :ok
+  end
+
+  defp unrooted(message, %Program{root: root}), do: String.replace(message, root, "")
+
+  @doc """
   What the built-in analyses report of `beams`, in the run's throwaway
   store (`store/0`). `opts` are `Argus.run_analyses/2`'s; a `:store`
   given is used instead and left as it is.

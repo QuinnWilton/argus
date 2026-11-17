@@ -136,6 +136,9 @@ defmodule Argus.Test.Metamorphic.Relations do
     label = Macro.camelize(Atom.to_string(name))
     observed = observe(name, Metamorphic.families(), label, dir, base.program)
 
+    # A renaming of the families renames them in the compiler's words too.
+    if name != :rename, do: Metamorphic.same_warnings!(base.program, observed.program)
+
     Metamorphic.check!(%{
       relation: name,
       differences: differences(relation, expected(name, base.places), observed.places),
@@ -217,6 +220,8 @@ defmodule Argus.Test.Metamorphic.Relations do
         Enum.reduce(chain, source, &step(&1, &2, root))
       end)
 
+    if :rename not in chain, do: Metamorphic.same_warnings!(alone.program, program)
+
     places = Enum.reduce(chain, places(program), &read_back/2)
 
     Metamorphic.check!(%{
@@ -285,11 +290,15 @@ defmodule Argus.Test.Metamorphic.Relations do
     end)
   end
 
-  @typedoc "A report read back: its places as the base program names them, and the sources to show."
+  @typedoc """
+  A report read back: its places as the base program names them, the
+  rewritten program, and its sources and root to show.
+  """
   @type observed :: %{
           places: MapSet.t(Metamorphic.place()),
           sources: %{Metamorphic.family() => String.t()},
-          root: String.t()
+          root: String.t(),
+          program: Program.t()
         }
 
   @doc """
@@ -398,7 +407,7 @@ defmodule Argus.Test.Metamorphic.Relations do
   defp places(program), do: program |> Metamorphic.findings() |> Metamorphic.places(program.root)
 
   defp observed(program, places),
-    do: %{places: places, sources: program.sources, root: program.root}
+    do: %{places: places, sources: program.sources, root: program.root, program: program}
 
   # The findings in the modules of one program of several solved together.
   defp in_program(findings, %Program{root: root}) do
