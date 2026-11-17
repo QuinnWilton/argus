@@ -134,6 +134,41 @@ defmodule Argus.Analysis.PackageStoreTest do
     assert Path.wildcard(Path.join(tmp, "roux-blob-*")) == []
   end
 
+  test "a program written without a cache and without a store is not in the default store",
+       %{tmp_dir: _dir} do
+    peer = Peer.start!(store: :own, env: [{"ARGUS_NO_CACHE", "1"}])
+
+    {default, path, again, text?} =
+      Peer.run(peer, fn ->
+        rules = {:rules, Package.Rules}
+        {:ok, {:custom, path}} = Argus.Analysis.Catalog.written(rules)
+        {:ok, again} = Argus.Analysis.Catalog.rules_path(rules)
+        {Argus.Graph.store_root(), path, again, File.regular?(path)}
+      end)
+
+    # Still a file its caller can read, and the same one each time.
+    assert text?
+    assert again == path
+    refute File.exists?(default)
+    refute String.starts_with?(path, default <> "/")
+  end
+
+  test "extract_facts/3 leaves no directory behind when a step of it fails", %{tmp_dir: _dir} do
+    # A store of its own, so that every solve runs, against a deadline
+    # none can meet.
+    peer = Peer.start!(store: :own)
+    modules = @modules
+
+    {result, left} =
+      Peer.run(peer, fn ->
+        result = Argus.Analysis.extract_facts(modules, [:failure], timeout: 1)
+        {result, Path.wildcard(Path.join(System.tmp_dir!(), "argus_[0-9]*"))}
+      end)
+
+    assert {:error, _reason} = result
+    assert left == []
+  end
+
   test "the driver keeps a project's run in the store its configuration names", %{tmp_dir: dir} do
     root = Argus.Test.Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
 

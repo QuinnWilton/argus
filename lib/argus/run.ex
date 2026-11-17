@@ -590,18 +590,31 @@ defmodule Argus.Run do
       end)
 
     with :ok <- values_checked(db, types),
-         {:ok, work} <- work_dir(),
-         dir = Path.join(work, "facts"),
-         :ok <- File.mkdir_p(dir),
-         {:ok, files} <-
-           Graph.Relations.files(db, @program, Enum.reverse(relations), producers),
-         :ok <- link_all(db, files, dir),
-         :ok <- empty_files(empty, dir),
-         :ok <- stage(db, :stage0, dir),
-         :ok <- stage(db, :arguments, dir),
-         :ok <- points_to(db, analyses, dir, opts),
-         :ok <- values(db, analyses, dir) do
-      {:ok, dir}
+         {:ok, work} <- work_dir() do
+      dir = Path.join(work, "facts")
+
+      filled =
+        with :ok <- File.mkdir_p(dir),
+             {:ok, files} <-
+               Graph.Relations.files(db, @program, Enum.reverse(relations), producers),
+             :ok <- link_all(db, files, dir),
+             :ok <- empty_files(empty, dir),
+             :ok <- stage(db, :stage0, dir),
+             :ok <- stage(db, :arguments, dir),
+             :ok <- points_to(db, analyses, dir, opts) do
+          values(db, analyses, dir)
+        end
+
+      # The caller removes the directory it is answered. One that a
+      # failed step left half written is nobody's, and goes here.
+      case filled do
+        :ok ->
+          {:ok, dir}
+
+        {:error, _} = error ->
+          _ = File.rm_rf(work)
+          error
+      end
     end
   end
 

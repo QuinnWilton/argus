@@ -116,7 +116,9 @@ defmodule Argus.Analysis.Catalog do
   `store:` is the blob store the program is written under (a
   `Roux.Blob`, or the root of one): the store of the run that solves
   it, so that a run over a store of its own writes nothing in another.
-  Without one it is the default store (`Argus.Graph.store_root/0`).
+  Without one it is the default store (`Argus.Graph.store_root/0`), and
+  under `ARGUS_NO_CACHE`, which keeps nothing there, a temporary store
+  that lasts as long as the VM's script.
   """
   @spec written(Analysis.analysis(), Analysis.inputs() | nil, store: Roux.Blob.t() | Path.t()) ::
           {:ok, atom() | {:custom, Path.t()}} | {:error, term()}
@@ -254,9 +256,37 @@ defmodule Argus.Analysis.Catalog do
   # The store a program is written under. A root is opened as a store
   # first, so that it is made, and judged, as one, and so is the
   # default.
-  defp store(nil), do: Argus.Dirs.open_store()
+  defp store(nil), do: if(Argus.Dirs.keep?(), do: Argus.Dirs.open_store(), else: unkept_store())
   defp store(%Roux.Blob{} = store), do: store
   defp store(root) when is_binary(root), do: Roux.Blob.open!(root)
+
+  # Under `ARGUS_NO_CACHE` nothing is kept in the default store, and a
+  # call that names no store is still answered a file to read after it
+  # returns: the program is written in a temporary store of the VM's
+  # own, one for every such call, removed when the VM's script ends
+  # (`System.at_exit/1`: a Mix task, an escript). A call that can remove
+  # what it wrote names a store of its own (`Argus.Run`,
+  # `Argus.Analysis.run_rules/3`).
+  defp unkept_store do
+    key = {__MODULE__, :unkept_store}
+
+    :global.trans(
+      {key, self()},
+      fn ->
+        case :persistent_term.get(key, nil) do
+          nil ->
+            store = Roux.Blob.temporary()
+            System.at_exit(fn _status -> Roux.Blob.destroy(store) end)
+            :persistent_term.put(key, store)
+            store
+
+          %Roux.Blob{} = store ->
+            store
+        end
+      end,
+      [node()]
+    )
+  end
 
   defp rules_dir(%Roux.Blob{root: root}), do: Path.join([root, "dl", "rules"])
 

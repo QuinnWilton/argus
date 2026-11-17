@@ -5,6 +5,20 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`ARGUS_NO_CACHE` holds for a program written with no store named.**
+  `Argus.Analysis.Catalog.written/3` and `rules_path/2` without
+  `store:` (and `Argus.Analysis.Package.load/2`, `Argus.Debug.capture!/4`
+  through them) wrote a rule module's program in the default store
+  whatever the environment said. Under `ARGUS_NO_CACHE` they write it
+  in a temporary store of the VM's own, removed when a Mix task or an
+  escript ends.
+
+- **`Argus.Analysis.extract_facts/3` leaves nothing behind when it
+  fails.** It made its directory before the stages were solved, and a
+  stage that failed answered `{:error, reason}` with the half-written
+  directory still in the system's temporary directory, where no caller
+  knew to remove it.
+
 - **`mix argus.facts diff` refuses what it was silently wrong about.**
   `--extractor` with a name that is no compiled module, or a module
   with no `declarations/0`, was the same as no `--extractor`: the
