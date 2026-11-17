@@ -265,13 +265,14 @@ defmodule Herbrand.Pass do
   def lower(program, engine, opts) when is_atom(engine),
     do: lower(program, features(engine), opts)
 
-  def lower(%Elaborated{program: program, origins: origins}, held, opts) when is_list(held),
-    do: lower(program, origins, held, opts)
+  def lower(%Elaborated{} = elaborated, held, opts) when is_list(held),
+    do: lowered(elaborated, held, opts)
 
   def lower(other, held, _opts) when is_list(held),
     do: Elaborated.required!(other, "Herbrand.Pass.lower/3")
 
-  defp lower(%IR.Program{statements: written} = program, origins, held, opts) do
+  defp lowered(%Elaborated{program: program, origins: origins} = elaborated, held, opts) do
+    %IR.Program{statements: written} = program
     passes = needed(program, held)
     # Each statement beside the index of the written statement it came from.
     start = %{program: program, from: Enum.to_list(0..(length(written) - 1)//1), made: %{}}
@@ -313,7 +314,7 @@ defmodule Herbrand.Pass do
       origins: origins(origins, from),
       sources: from,
       boundary: made[:boundary],
-      stops: stops(program, lowered, Map.get(made, :counted, %{}), Witness in passes)
+      stops: stops(elaborated, lowered, Map.get(made, :counted, %{}), Witness in passes)
     }
   end
 
@@ -329,7 +330,7 @@ defmodule Herbrand.Pass do
         %{}
 
       limited ->
-        %{relations: relations} = Herbrand.Program.instantiate(written)
+        %{relations: relations} = Elaborated.declared(written)
         declared = Map.new(relations, &{Lowered.key(&1.name), &1})
 
         Map.new(limited, fn relation ->

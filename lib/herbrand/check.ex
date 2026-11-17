@@ -325,12 +325,17 @@ defmodule Herbrand.Check do
       else
         case Elaborate.program(program, flat) do
           {:ok, elaborated} ->
-            {%Elaborated{
-               program: elaborated,
-               entry: linked.entry,
-               origins: origins,
-               modules: linked.modules
-             }, diagnostics}
+            # The declarations are as instantiated here: an elaboration
+            # rewrites values in rules, and no name.
+            {Elaborated.put_declared(
+               %Elaborated{
+                 program: elaborated,
+                 entry: linked.entry,
+                 origins: origins,
+                 modules: linked.modules
+               },
+               flat
+             ), diagnostics}
 
           {:error, faults} ->
             {nil, diagnostics ++ Enum.map(faults, &Report.diagnostic(:error, negated(), &1, ctx))}

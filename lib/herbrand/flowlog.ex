@@ -195,7 +195,7 @@ defmodule Herbrand.FlowLog do
 
   def prepare(%Elaborated{program: program} = elaborated, opts) when is_list(opts) do
     lowered = Pass.lower(elaborated, :flowlog, Keyword.get(opts, :values, []))
-    %{inputs: inputs, outputs: outputs} = declared(program)
+    %{inputs: inputs, outputs: outputs} = declared(elaborated)
 
     {:ok,
      %Prepared{
@@ -219,8 +219,8 @@ defmodule Herbrand.FlowLog do
 
   # An input or an output is named as its relation is declared, however
   # the directive spells it, in a component's instance or out of one.
-  defp declared(program) do
-    %{relations: relations, inputs: inputs, outputs: outputs} = Program.instantiate(program)
+  defp declared(elaborated) do
+    %{relations: relations, inputs: inputs, outputs: outputs} = Elaborated.declared(elaborated)
     names = Map.new(relations, &{&1.key, &1.name})
     named = &Map.get(names, Herbrand.Name.key(&1), &1)
 

@@ -78,6 +78,11 @@ which a change appeared; older names and APIs may have changed since then.
   `:unstratified`.
   `Herbrand.Program.Manifest.build/1` and `build!/1` build a program's
   manifest; `Herbrand.Program.manifest/1` and `manifest!/1` are those.
+  A `Herbrand.Elaborated` carries the program's declarations as the
+  checker instantiated them (`Herbrand.Elaborated.declared/1`), so a
+  prepare of a checked program does not instantiate the written program
+  again. `Herbrand.IR.column_type/1` is the type a column holds under a
+  lattice.
 
 - **Fixes from the line-level reviews of what earlier reviews left
   unread.** Each has a fixture pair under `test/fixtures/kinds/`.

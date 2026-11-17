@@ -22,7 +22,9 @@ defmodule Herbrand.Elaborated do
     * `entry`, `origins`, `modules` — as the linked program it was
       checked from says them (`Herbrand.Link.Linked`): where each
       statement was written, and the rule modules it was linked from;
-    * `warnings` — what the checker found that is no error.
+    * `warnings` — what the checker found that is no error;
+    * `declared` — the program's declarations with its components
+      instantiated, as the checker read them (`declared/1`).
 
   A program lowered (`Herbrand.Lowered`) is elaborated too: a pass is
   given an elaborated program and leaves one.
@@ -32,17 +34,55 @@ defmodule Herbrand.Elaborated do
   alias Herbrand.IR
   alias Herbrand.Link.Linked
   alias Herbrand.Link.Origins
+  alias Herbrand.Program
 
   @enforce_keys [:program]
-  defstruct [:program, entry: nil, origins: nil, modules: %{}, warnings: []]
+  defstruct [:program, entry: nil, origins: nil, modules: %{}, warnings: [], declared: nil]
+
+  @typedoc """
+  A program's declarations with its components instantiated: every
+  relation and type under the name it has in the flat program, and the
+  directives with their references resolved
+  (`Herbrand.Program.instantiate/2`, less the rules and facts, which an
+  elaboration may rewrite).
+  """
+  @type declared :: %{
+          relations: [Program.declared()],
+          types: [{IR.TypeDecl.t(), Program.origin()}],
+          inputs: [{IR.Input.t(), Program.origin()}],
+          outputs: [{IR.Output.t(), Program.origin()}],
+          limits: [{IR.Limit.t(), Program.origin()}]
+        }
 
   @type t :: %__MODULE__{
           program: IR.Program.t(),
           entry: module() | nil,
           origins: Origins.t() | nil,
           modules: %{module() => binary()},
-          warnings: [Diagnostic.t()]
+          warnings: [Diagnostic.t()],
+          declared: declared() | nil
         }
+
+  @declared [:relations, :types, :inputs, :outputs, :limits]
+
+  @doc """
+  The program's declarations with its components instantiated
+  (`t:declared/0`): what a reader after the checker names an input, an
+  output or a limited relation by. The checker instantiates a program
+  to check it and keeps this of what it found, so a checked program is
+  not instantiated again for it. One taken unchecked is instantiated
+  here.
+  """
+  @spec declared(t()) :: declared()
+  def declared(%__MODULE__{declared: nil, program: program}),
+    do: program |> Program.instantiate() |> Map.take(@declared)
+
+  def declared(%__MODULE__{declared: declared}), do: declared
+
+  @doc false
+  @spec put_declared(t(), Program.instantiated()) :: t()
+  def put_declared(%__MODULE__{} = elaborated, flat),
+    do: %{elaborated | declared: Map.take(flat, @declared)}
 
   @doc """
   A program taken as elaborated without a check, as it is written.
