@@ -71,6 +71,9 @@ defmodule Argus.Analyses.Shutdown do
       Argus.Extractors.GenStatem,
       Argus.Extractors.Monitor,
       Argus.Extractors.Reply,
+      # The clause a call is reached under: a monitor's release beside the
+      # stop counts in the stop's clause, not in another message's.
+      Argus.Extractors.ClauseCall,
       # What a function runs, and hands on, when a parameter holds the
       # :shutdown a supervisor's stop passes terminate/2.
       Argus.Extractors.ShutdownReason,
