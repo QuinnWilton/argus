@@ -30,6 +30,19 @@ defmodule Argus.InstrIdTest do
     assert InstrId.parse(":func/1#0") == :error
   end
 
+  test "an ID has one text: a sign or a leading zero in its numbers is no ID" do
+    assert {:ok, id} = InstrId.parse("Demo:run/1#3")
+
+    for other <- ["Demo:run/1#+3", "Demo:run/1#03", "Demo:run/+1#3", "Demo:run/01#3"] do
+      # Each would parse to the same ID, and an ID is compared as text.
+      assert InstrId.parse(other) == :error, "#{other} parsed as #{inspect(id)}"
+    end
+
+    assert InstrId.parse("Demo:run/0#-0") == :error
+    assert InstrId.parse_func("Demo:run/+1") == :error
+    assert InstrId.func_id_of("Demo:run/1#+3") == :error
+  end
+
   test "a function named nil keeps its name (gleam@dynamic:nil/0)" do
     id = InstrId.mint(InstrId.func_id(:gleam@dynamic, nil, 0), 5)
     assert id == ":gleam@dynamic:nil/0#5"

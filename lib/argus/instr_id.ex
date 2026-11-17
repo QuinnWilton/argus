@@ -189,10 +189,13 @@ defmodule Argus.InstrId do
   def fa(%__MODULE__{func: func, arity: arity}), do: {func, arity}
 
   # Split on the LAST occurrence of `sep`, requiring a non-negative integer
-  # after it.
+  # after it, written as `mint/2` and `func_id/3` write one: digits alone.
+  # `Integer.parse/1` also reads a sign and leading zeros (`"+3"`, `"-0"`,
+  # `"03"`), and each would be a second text for an ID that has one.
   defp split_trailing_int(string, sep) do
     with {:ok, left, right} <- split_last(string, sep),
-         {int, ""} when int >= 0 <- Integer.parse(right) do
+         {int, ""} when int >= 0 <- Integer.parse(right),
+         ^right <- Integer.to_string(int) do
       {:ok, left, int}
     else
       _ -> :error
