@@ -425,14 +425,16 @@ defmodule Herbrand.Pass.Constructors do
           raise ArgumentError, "`given:` is `:checked` or `:unchecked`, not #{inspect(other)}"
       end
 
+    {salt, bits} = Values.id_options!(opts)
+
     ctx = %{
       schema: schema,
       relations: relations,
       level: level,
       recursive: recursive,
       limits: for(%IR.Limit{relation: name} <- flat.statements, into: %{}, do: {key(name), true}),
-      salt: Keyword.get(opts, :salt, 0),
-      bits: Keyword.get(opts, :bits, 64)
+      salt: salt,
+      bits: bits
     }
 
     # Each statement as what takes its place, constructor relations

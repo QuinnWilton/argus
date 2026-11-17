@@ -545,6 +545,24 @@ defmodule Herbrand.ValuesGivenTest do
         Herbrand.Pass.lower(Link.link!(Carries), :flowlog, given: :maybe)
       end
     end
+
+    test "refuses bits no id has and a salt that is no number, wherever ids are computed" do
+      program = Link.link!(Carries)
+
+      for opts <- [[bits: 0], [bits: 65], [bits: :all], [salt: -1], [salt: "pepper"]] do
+        assert_raise ArgumentError, ~r/`(bits|salt):` is a number/, fn ->
+          Herbrand.Pass.lower(program, :flowlog, opts)
+        end
+
+        assert_raise ArgumentError, ~r/`(bits|salt):` is a number/, fn ->
+          Herbrand.Pass.boundary(program, :flowlog, opts)
+        end
+
+        assert_raise ArgumentError, ~r/`(bits|salt):` is a number/, fn ->
+          Herbrand.FlowLog.prepare(program, values: opts)
+        end
+      end
+    end
   end
 
   describe "two given values under one id" do

@@ -305,12 +305,29 @@ defmodule Herbrand.Values do
       raise ArgumentError, "the program declares no type #{inspect(type)}"
     end
 
-    %Type{
-      type: type,
-      schema: schema,
-      salt: Keyword.get(opts, :salt, 0),
-      bits: Keyword.get(opts, :bits, 64)
-    }
+    {salt, bits} = id_options!(opts)
+    %Type{type: type, schema: schema, salt: salt, bits: bits}
+  end
+
+  # How ids are computed, as `opts` say (`t:id_option/0`): the salt and
+  # the bits kept. Whoever reads the options reads them here, so a value
+  # an option does not take is refused before any id is computed with it:
+  # no 64-bit engine reads the mask of more bits, and none is kept by 0.
+  @doc false
+  @spec id_options!(keyword()) :: {salt :: non_neg_integer(), bits :: 1..64}
+  def id_options!(opts) when is_list(opts) do
+    salt = Keyword.get(opts, :salt, 0)
+    bits = Keyword.get(opts, :bits, 64)
+
+    if not (is_integer(salt) and salt >= 0) do
+      raise ArgumentError, "`salt:` is a number that is not negative, not #{inspect(salt)}"
+    end
+
+    if not (is_integer(bits) and bits in 1..64) do
+      raise ArgumentError, "`bits:` is a number from 1 to 64, not #{inspect(bits)}"
+    end
+
+    {salt, bits}
   end
 
   @doc """
