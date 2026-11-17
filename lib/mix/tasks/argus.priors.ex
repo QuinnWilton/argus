@@ -21,6 +21,9 @@ defmodule Mix.Tasks.Argus.Priors do
 
   alias Argus.Priors.Cache
 
+  @usage "usage: mix argus.priors status | clear [--generation DIR] | " <>
+           "export PATH [--key K] | import PATH"
+
   @impl Mix.Task
   def run(args) do
     Mix.Task.run("app.config")
@@ -39,9 +42,7 @@ defmodule Mix.Tasks.Argus.Priors do
         import_cassette(path)
 
       _ ->
-        Mix.raise(
-          "usage: mix argus.priors status | clear [--generation DIR] | export PATH [--key K] | import PATH"
-        )
+        Mix.raise(@usage)
     end
   end
 
@@ -58,17 +59,63 @@ defmodule Mix.Tasks.Argus.Priors do
     end
   end
 
+  # A mistyped option must not widen what is cleared: `clear --generaton
+  # G`, read with the option dropped, clears every generation.
   defp clear(args) do
-    {opts, _, _} = OptionParser.parse(args, strict: [generation: :string])
-    {:ok, n} = Cache.clear(Cache.root(), Keyword.take(opts, [:generation]))
+    opts = options!(args, generation: :string)
+
+    case Keyword.fetch(opts, :generation) do
+      {:ok, generation} -> generation!(generation)
+      :error -> :ok
+    end
+
+    {:ok, n} = files(fn -> Cache.clear(Cache.root(), Keyword.take(opts, [:generation])) end)
     Mix.shell().info("removed #{n} entries")
   end
 
   defp export(path, args) do
-    {opts, _, _} = OptionParser.parse(args, strict: [key: :keep])
-    keys = Keyword.get_values(opts, :key)
-    {:ok, n} = Cache.export(Cache.root(), path, if(keys == [], do: [], else: [keys: keys]))
+    keys = args |> options!(key: :keep) |> Keyword.get_values(:key)
+
+    {:ok, n} =
+      files(fn ->
+        Cache.export(Cache.root(), path, if(keys == [], do: [], else: [keys: keys]))
+      end)
+
     Mix.shell().info("wrote #{n} entries to #{path}")
+  end
+
+  @doc false
+  # The options of a command, or the usage where an option is not one
+  # of the command's or an argument is left over.
+  @spec options!([String.t()], keyword()) :: keyword()
+  def options!(args, strict) do
+    case OptionParser.parse(args, strict: strict) do
+      {opts, [], []} ->
+        opts
+
+      {_opts, extra, invalid} ->
+        unknown = Enum.map(invalid, &elem(&1, 0)) ++ extra
+        Mix.raise("argus.priors: not understood: #{Enum.join(unknown, " ")}\n#{@usage}")
+    end
+  end
+
+  # A generation is a directory of the cache, named as `status` lists it:
+  # a path out of the cache (`..`) would clear another directory's files.
+  defp generation!(generation) do
+    if generation in Map.keys(Cache.entries()) do
+      :ok
+    else
+      Mix.raise(
+        "argus.priors: no generation is named #{generation}; `mix argus.priors status` lists them"
+      )
+    end
+  end
+
+  # The cache's functions raise on a file they cannot remove or write.
+  defp files(fun) do
+    fun.()
+  rescue
+    error in File.Error -> Mix.raise("argus.priors: #{Exception.message(error)}")
   end
 
   defp import_cassette(path) do
