@@ -75,13 +75,6 @@ defmodule Herbrand.ReferencePropertyTest do
   defp rules(%Herbrand.IR.Component{body: body}), do: Enum.flat_map(body, &rules/1)
   defp rules(_other), do: []
 
-  property "a generated program checks" do
-    check all(%{program: program} <- Generate.program(), max_runs: runs(100)) do
-      errors = program |> Check.check() |> Enum.filter(&Herbrand.Diagnostic.error?/1)
-      assert errors == [], Emit.emit(program)
-    end
-  end
-
   property "semi-naive evaluation equals naive evaluation" do
     check all(%{program: program, inputs: inputs} <- Generate.program(), max_runs: runs(100)) do
       semi_naive = Answers.reference(program, inputs, check: false)

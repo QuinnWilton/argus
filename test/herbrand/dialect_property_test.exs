@@ -19,7 +19,6 @@ defmodule Herbrand.DialectPropertyTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
-  alias Herbrand.Check
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Test.Answers
@@ -40,9 +39,6 @@ defmodule Herbrand.DialectPropertyTest do
 
     %{program | statements: statements}
   end
-
-  defp errors(program),
-    do: program |> Check.check() |> Enum.filter(&Herbrand.Diagnostic.error?/1)
 
   test "generated programs use what they are for, in the shapes the passes take apart" do
     # The same programs on every run: the choices come from a fixed seed.
@@ -140,16 +136,6 @@ defmodule Herbrand.DialectPropertyTest do
 
     assert {:ok, rows} = Answers.reference(program, inputs)
     assert rows |> Map.values() |> Enum.map(&length/1) |> Enum.sum() < 1_000
-  end
-
-  property "a generated program checks, and lowered it checks and holds no range and no inline relation" do
-    check all(%{program: program} <- GenerateDialect.program(), max_runs: runs(100)) do
-      assert errors(program) == [], show(program)
-
-      lowered = Pass.lower(program, :flowlog)
-      assert Pass.used(lowered) == []
-      assert errors(lowered) == [], show(program)
-    end
   end
 
   property "the reference engine gives a program, its lowering and its plain form the same rows" do

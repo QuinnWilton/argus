@@ -10,6 +10,11 @@ defmodule Herbrand.PassPropertyTest do
   definition's. FlowLog, which holds neither feature, solves the lowered
   program and must give the same rows.
 
+  That a program checks, and that it and its lowering give the same
+  rows, is held over every family of generated program at once
+  (`Herbrand.InvariantsPropertyTest`). Here are what the family is made
+  of, and the two ways of evaluating one.
+
   FlowLog is held to the same programs where there is an engine
   (`Herbrand.FlowLog.PassPropertyTest`, in the engine's host).
   """
@@ -17,7 +22,6 @@ defmodule Herbrand.PassPropertyTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
-  alias Herbrand.Check
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Test.Answers
@@ -27,9 +31,6 @@ defmodule Herbrand.PassPropertyTest do
   defp runs(default), do: Property.runs(default)
 
   defp show(program), do: Property.show(program, :featured)
-
-  defp errors(program),
-    do: program |> Check.check() |> Enum.filter(&Herbrand.Diagnostic.error?/1)
 
   defp statements(%IR.Program{statements: statements}) do
     Enum.flat_map(statements, fn
@@ -99,32 +100,6 @@ defmodule Herbrand.PassPropertyTest do
 
     assert limited.(&Enum.any?(&1.fields, witness?)) > 10
     assert limited.(&(&1.prefer != nil)) > 10
-  end
-
-  property "a generated program checks, and lowered it checks and uses neither feature" do
-    check all(%{program: program} <- Generate.featured(), max_runs: runs(100)) do
-      assert errors(program) == [], show(program)
-      assert Pass.used(program) -- [:components] != []
-
-      lowered = Pass.lower(program, :flowlog)
-      assert Pass.used(lowered) -- [:components] == []
-      assert errors(lowered) == [], show(program)
-    end
-  end
-
-  property "the reference engine gives a program and its lowering the same rows" do
-    check all(%{program: program, inputs: inputs} <- Generate.featured(), max_runs: runs(100)) do
-      lowered = Pass.lower(program, :flowlog)
-      direct = Answers.reference(program, inputs, check: false)
-
-      assert not match?({:error, _}, direct), show(program)
-
-      after_pass =
-        lowered |> Answers.reference(inputs, check: false) |> Answers.written(program, [])
-
-      assert direct == after_pass,
-             "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
-    end
   end
 
   property "semi-naive evaluation equals naive evaluation, before lowering and after" do

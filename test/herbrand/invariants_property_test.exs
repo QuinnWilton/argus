@@ -166,7 +166,7 @@ defmodule Herbrand.InvariantsPropertyTest do
     property "each pass alone, all together and FlowLog's choice keep a program's answers" do
       check all(
               generated <- Invariants.programs([:plain, :featured, :dialect, :values]),
-              max_runs: runs(150),
+              max_runs: runs(400),
               max_shrinking_steps: Property.shrinks()
             ) do
         Invariants.passes_agree!(generated.program, generated.inputs, Invariants.show(generated))

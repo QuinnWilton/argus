@@ -20,10 +20,8 @@ defmodule Herbrand.ValuesPropertyTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
-  alias Herbrand.Check
   alias Herbrand.Check.Normal
   alias Herbrand.IR
-  alias Herbrand.Pass
   alias Herbrand.Test.Answers
   alias Herbrand.Test.GenerateValues
   alias Herbrand.Test.Property
@@ -31,9 +29,6 @@ defmodule Herbrand.ValuesPropertyTest do
   defp runs(default), do: Property.runs(default)
 
   defp show(program), do: Property.show(program, :values)
-
-  defp errors(program),
-    do: program |> Check.check() |> Enum.filter(&Herbrand.Diagnostic.error?/1)
 
   defp lowered_answer(program, inputs, opts \\ []) do
     {:ok, lowered, boundary} = Answers.lowered(program)
@@ -231,17 +226,6 @@ defmodule Herbrand.ValuesPropertyTest do
     assert differs.(fn _left, right -> Normal.ground?(right) end) > 60
     assert differs.(fn _left, right -> not Normal.ground?(right) end) > 60
     assert differs.(fn left, _right -> IR.term?(left) end) > 20
-  end
-
-  property "a generated program checks, and lowered it checks and holds no value" do
-    check all(%{program: program} <- GenerateValues.program(), max_runs: runs(100)) do
-      assert errors(program) == [], show(program)
-      assert :constructors in Pass.used(program)
-
-      {:ok, lowered, _boundary} = Answers.lowered(program)
-      assert Pass.used(lowered) -- [:components] == []
-      assert errors(lowered) == [], show(program)
-    end
   end
 
   property "an input's values are encoded the same with each value's id kept and without" do
