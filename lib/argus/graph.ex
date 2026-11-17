@@ -375,6 +375,25 @@ defmodule Argus.Graph do
   end
 
   @doc """
+  What the stages the analyses read ran as, where one did not run in
+  full (`Argus.Graph.Solve.stage_notices/3`). `analyses` are named as
+  `located/4` takes them: a built-in's name, or a package's analysis by
+  its name and its key.
+  """
+  @spec stage_notices(Roux.Database.t(), term(), [
+          atom() | {atom(), Argus.Analysis.Package.key()}
+        ]) :: [Argus.Findings.notice()]
+  def stage_notices(db, program, analyses) do
+    programs =
+      Enum.map(analyses, fn
+        {_name, {_module, analysis}} -> analysis
+        {_name, name} when is_atom(name) -> name
+        name when is_atom(name) -> name
+      end)
+
+    Argus.Graph.Solve.stage_notices(db, program, Enum.uniq(programs))
+  end
+  @doc """
   Sets how the session's facts hold union values: the salt and the
   width of their ids (`t:Argus.Values.ids/0`, or the options a lowering
   takes). Every producer that hands a value writes its ids so, and a

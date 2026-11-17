@@ -160,8 +160,11 @@ defmodule Argus.Driver do
           {entries, unwritten, loads} = packaged(db, config)
           {located, took} = Graph.located_timed(db, @program, entries)
 
+          # Of the stages the analyses that reported read.
+          reported = Enum.filter(entries, &match?({:ok, _}, located[entry_name(&1)]))
+
           {Map.merge(located, unwritten), timings(config.analyses, located, took, loads),
-           extraction_notices(db, discovered) ++ points_to_notices(db)}
+           extraction_notices(db, discovered) ++ Graph.stage_notices(db, @program, reported)}
         else
           {%{}, [], [:engine_unavailable]}
         end
@@ -197,6 +200,9 @@ defmodule Argus.Driver do
       }
     end
   end
+
+  defp entry_name({name, _key}), do: name
+  defp entry_name(name) when is_atom(name), do: name
 
   defp configured_store(%Argus.Config{store: nil}, _project), do: nil
   defp configured_store(%Argus.Config{store: dir}, project), do: Path.expand(dir, project.root)
@@ -268,32 +274,6 @@ defmodule Argus.Driver do
       name = if error.module == nil and module != nil, do: inspect(module), else: error.source
 
       {:extraction_error, %{module: module, name: name, step: error.step, reason: error.reason}}
-    end
-  end
-
-  # The points-to stage ran selective or field-insensitive, when an
-  # analysis read it: the hub objects its field-insensitive pass
-  # resolved. The values stage ran knowing no value.
-  defp points_to_notices(db) do
-    values =
-      case Roux.Memo.get(db, {:stage, {@program, :values}}) do
-        {:ok, %Roux.Memo.Entry{value: {:ok, %{mode: :unknown}}}} -> [:values_unknown]
-        _ -> []
-      end
-
-    values ++ points_to_mode_notices(db)
-  end
-
-  defp points_to_mode_notices(db) do
-    case Roux.Memo.get(db, {:stage, {@program, :points_to}}) do
-      {:ok, %Roux.Memo.Entry{value: {:ok, %{mode: {:selective, hubs}}}}} ->
-        [{:points_to_selective, hubs}]
-
-      {:ok, %Roux.Memo.Entry{value: {:ok, %{mode: {:field_insensitive, objects}}}}} ->
-        [{:points_to_field_insensitive, objects}]
-
-      _ ->
-        []
     end
   end
 

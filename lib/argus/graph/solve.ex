@@ -236,6 +236,69 @@ defmodule Argus.Graph.Solve do
   defp inside({:leaf, _index, _kind}), do: []
   defp inside({:record, shapes}), do: Enum.flat_map(shapes, &inside/1)
 
+  @doc """
+  What the stages `analyses` read ran as, where one did not run in full
+  (`t:Argus.Findings.notice/0`): the points-to stage selective or
+  field-insensitive, with the objects it resolved so, and the values
+  stage knowing no value.
+
+  `analyses` are the programs of the analyses a run reports for (a
+  built-in's name, a program's `{:custom, path}`). The stages they
+  read are found from the programs, a stage's own reads among them, and
+  each is asked of the graph: an answer the analyses' solves already
+  demanded. A stage none of them reads is not asked, and so is neither
+  solved for the notice nor reported from a run before; one that
+  failed says nothing here, since its readers degraded with its reason.
+  """
+  @spec stage_notices(Roux.Database.t(), term(), [Argus.Analysis.analysis()]) ::
+          [Argus.Findings.notice()]
+  def stage_notices(db, program, analyses) when is_list(analyses) do
+    read = stages_read(db, analyses, MapSet.new())
+
+    values =
+      with true <- MapSet.member?(read, :values),
+           {:ok, %{mode: :unknown}} <- Runtime.query(db, :stage, {program, :values}) do
+        [:values_unknown]
+      else
+        _full_or_unread -> []
+      end
+
+    points_to =
+      with true <- MapSet.member?(read, :points_to),
+           {:ok, %{mode: mode}} <- Runtime.query(db, :stage, {program, :points_to}) do
+        case mode do
+          {:selective, hubs} -> [{:points_to_selective, hubs}]
+          {:field_insensitive, objects} -> [{:points_to_field_insensitive, objects}]
+          _full -> []
+        end
+      else
+        _failed_or_unread -> []
+      end
+
+    values ++ points_to
+  end
+
+  # The shipped stages the programs read, and those the stages read in
+  # turn: a stage is named as the program it runs in full.
+  defp stages_read(_db, [], seen), do: seen
+
+  defp stages_read(db, [reader | rest], seen) do
+    stages =
+      case Runtime.query(db, :program_io, reader) do
+        {:ok, %{inputs: inputs}} ->
+          for {_name, file} <- inputs,
+              {:ok, stage} <- [Staged.stage_of_file(file)],
+              not MapSet.member?(seen, stage),
+              uniq: true,
+              do: stage
+
+        {:error, _reason} ->
+          []
+      end
+
+    stages_read(db, stages ++ rest, Enum.into(stages, seen))
+  end
+
   defquery :stage_values, key: {program, stage} do
     case Runtime.query(db, :stage, {program, stage}) do
       {:ok, staged} -> {:ok, Map.get(staged, :values)}

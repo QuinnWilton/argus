@@ -37,6 +37,10 @@ defmodule Argus.Driver.Result do
       every object (`objects`) resolved that way.
     * `:values_unknown` — the values stage outgrew its budget and ran
       knowing no value.
+
+  The last three are what a stage the analyses read ran as
+  (`t:Argus.Findings.notice/0`), and `Argus.run_analyses/2` answers the
+  same ones in its result's `notices`.
   """
 
   @enforce_keys [:located, :notices, :changed?]
@@ -57,9 +61,7 @@ defmodule Argus.Driver.Result do
           :engine_unavailable
           | {:extraction_error, extraction_error()}
           | {:duplicate, duplicate()}
-          | {:points_to_selective, [String.t()]}
-          | {:points_to_field_insensitive, [String.t()]}
-          | :values_unknown
+          | Argus.Findings.notice()
 
   @type t :: %__MODULE__{
           located: %{optional(atom()) => {:ok, [Argus.Located.t()]} | {:error, term()}},

@@ -77,7 +77,7 @@ defmodule Argus.Findings do
   alias Argus.Findings.Rows
   alias Argus.InstrId
 
-  defstruct findings: [], ran: [], degraded: [], extraction_errors: []
+  defstruct findings: [], ran: [], degraded: [], extraction_errors: [], notices: []
 
   @typedoc "Finding severity, in decreasing order of urgency."
   @type severity :: :error | :warning | :info
@@ -222,11 +222,30 @@ defmodule Argus.Findings do
           reason: String.t()
         }
 
+  @typedoc """
+  What a stage the analyses read ran as, where it did not run in full:
+  no failure, and something a reader of the findings should know.
+
+    * `{:points_to_selective, hubs}` — the points-to stage outgrew its
+      budget and ran selective, resolving the hub objects `hubs`
+      field-insensitively (a sound superset of their full rows).
+    * `{:points_to_field_insensitive, objects}` — the selective stage
+      outgrew the budget too, and the stage ran field-insensitive:
+      every object (`objects`) resolved that way.
+    * `:values_unknown` — the values stage outgrew its budget and ran
+      knowing no value.
+  """
+  @type notice ::
+          {:points_to_selective, [String.t()]}
+          | {:points_to_field_insensitive, [String.t()]}
+          | :values_unknown
+
   @type t :: %__MODULE__{
           findings: [finding()],
           ran: [ran_entry()],
           degraded: [degradation()],
-          extraction_errors: [extraction_error()]
+          extraction_errors: [extraction_error()],
+          notices: [notice()]
         }
 
   @severities [:error, :warning, :info]

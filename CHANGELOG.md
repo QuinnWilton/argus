@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`Argus.run_analyses/2` says when a stage did not run in full.** Its
+  result has `notices` (`t:Argus.Findings.notice/0`): the points-to
+  stage ran selective or field-insensitive, with the objects it
+  resolved so, or the values stage ran knowing no value. A library
+  caller learned of it only from a logged warning, where a project's
+  run reported it (`Argus.Driver.Result`). Both ask the graph the same
+  way (`Argus.Graph.stage_notices/3`), of the stages the analyses that
+  reported read: a project's run no longer reports a stage that a run
+  before solved and this one's analyses do not read.
+
 - **`ARGUS_NO_CACHE` keeps nothing of a project's run either.** `mix
   argus`, the `:argus` compiler and the escript still wrote the
   project's manifest, which then named entries of a temporary store

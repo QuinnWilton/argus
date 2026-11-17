@@ -480,7 +480,16 @@ defmodule Argus.Run do
       end)
 
     errors = Graph.Findings.extraction_errors(db, @program)
-    {:ok, %{collect(outcomes) | extraction_errors: errors}}
+
+    # Of the stages the analyses that reported read.
+    reported =
+      for {:ran, %{analysis: name}, _findings} <- outcomes,
+          {^name, key, _load_us} <- entries,
+          uniq: true,
+          do: {name, key}
+
+    notices = Graph.stage_notices(db, @program, reported)
+    {:ok, %{collect(outcomes) | extraction_errors: errors, notices: notices}}
   end
 
   # One analysis, by its name and what the graph knows it by: a
