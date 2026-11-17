@@ -843,12 +843,21 @@ defmodule Argus.Rules.Analyses.Startup do
   end
 
   @doc """
-  A later retry path via timer, self-message, handle_continue or gen_statem timeout.
-  See deferral_path.
+  A later retry path: a timer, self-message or handle_continue of the module
+  (deferral_path) with a callback other than init/1 that reaches a connect on its own
+  stack, or a gen_statem timeout, whose state functions are not asked which of them
+  connects. A deferral that never connects again (a metrics tick) retries nothing.
   """
   relation retries_later(mod: module_name)
 
-  rule retries_later(mod), do: deferral_path(mod: mod)
+  rule retries_later(mod) do
+    deferral_path(mod: mod)
+    callback_function(mod, callback, later)
+    callback != "init"
+    connects_in_process(later, _)
+  end
+
+  rule retries_later(mod), do: deferral_path(mod, "statem_timeout")
 
   rule init_effect(mod: mod, kind: "connect", api: api, site: {:nowhere}) do
     connect_without_retry(mod, api)
