@@ -1009,13 +1009,17 @@ defmodule Herbrand.Conformance.Values do
     @moduledoc false
     use Herbrand.Rules
 
-    type name :: subtype(symbol), made_by: [spelled]
+    type name :: subtype(symbol), made_by: [spelled, stated]
     type target :: named(name: name) | unknown()
 
     relation known(name: name), mode: :mutable
     input known
     relation raw(text: symbol), mode: :mutable
     input raw
+
+    # A maker states a name as a constant.
+    relation stated(name: name)
+    fact stated("written")
 
     # The one relation that reads a string as a name: `"dynamic"` is none.
     relation spelled(text: symbol, target: target), inline: true
@@ -1033,7 +1037,7 @@ defmodule Herbrand.Conformance.Values do
     relation target(target: target)
     rule target({:named, n}), do: known(n)
     rule target(t), do: raw(text) and spelled(text, t)
-    rule target({:named, "written"}), do: known(_)
+    rule target({:named, n}), do: stated(n)
 
     # A column of the type joins a column of its parent.
     relation both(name: name)
@@ -1053,6 +1057,20 @@ defmodule Herbrand.Conformance.Values do
     input raw
     relation named(name: name)
     rule named(as(text, name)), do: raw(text)
+    output named
+  end
+
+  defmodule Unstated do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type name :: subtype(symbol), made_by: [stated]
+
+    relation raw(text: symbol), mode: :mutable
+    input raw
+    relation stated(name: name)
+    relation named(name: name)
+    rule named("written"), do: raw(_)
     output named
   end
 
@@ -1685,7 +1703,7 @@ defmodule Herbrand.Conformance.Values do
          }}
       ),
       %Case{
-        name: "a sealed subtype's values are a column's, a constant, or its makers'",
+        name: "a sealed subtype's values are a column's or its makers', a constant among them",
         rules: ~w[value.sealed],
         features: [:nominal_type],
         program: Sealed,
@@ -1711,6 +1729,15 @@ defmodule Herbrand.Conformance.Values do
         rules: ~w[value.sealed],
         features: [:nominal_type],
         program: Unsealed,
+        inputs: %{"raw" => []},
+        expect: {:rejected, "H180"}
+      },
+      %Case{
+        name:
+          "a constant written into a sealed subtype outside the relations that make it is refused",
+        rules: ~w[value.sealed],
+        features: [:nominal_type],
+        program: Unstated,
         inputs: %{"raw" => []},
         expect: {:rejected, "H180"}
       },

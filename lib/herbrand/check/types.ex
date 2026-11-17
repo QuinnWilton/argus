@@ -37,15 +37,18 @@ defmodule Herbrand.Check.Types do
   #
   # `type name :: subtype(symbol), made_by: [spelled]` is a subtype
   # whose values a rule cannot make from its parent's by saying so: a
-  # value of it is read from a column of the type, written as a
-  # constant, or made by a rule of a relation named, where `as(value,
-  # name)` stands. Anywhere else the cast is `H180`
-  # (`sealed_casts/2`, over the rule as written: a cast an inline
-  # relation's rule wrote is that rule's). A computed value has no
-  # nominal type and fills any other column of its representation; where
-  # a sealed type is held it is `H180` too, in a head's column or a
-  # field of a term built there. With that and `H028`, the columns of
-  # the type hold what the inputs and the makers gave and nothing else.
+  # value of it is read from a column of the type, or made by a rule or
+  # a fact of a relation named, where `as(value, name)` or a constant
+  # stands. Anywhere else the cast is `H180` (`sealed_casts/2`, over the
+  # rule as written: a cast an inline relation's rule wrote is that
+  # rule's), and so is a constant written where the type is held, in a
+  # head's column or a fact's (`sealed_constants/2`): a constant is as
+  # much the author's word as a cast, and a word outside the makers is
+  # what the seal refuses. A computed value has no nominal type and
+  # fills any other column of its representation; where a sealed type
+  # is held it is `H180` too, in a head's column or a field of a term
+  # built there. With those and `H028`, the columns of the type hold
+  # what the inputs and the makers gave and nothing else.
   #
   # ## Closed types
   #
@@ -229,6 +232,13 @@ defmodule Herbrand.Check.Types do
 
           member!(arg, column.tid, env, %{}, [])
         end
+
+        # A fact writes constants, and a sealed type takes them from its
+        # makers alone.
+        case sealed_constants(%{relation: key, args: args, head: []}, env) do
+          [] -> :ok
+          [fault | _] -> fault(fault)
+        end
       end)
     end
   end
@@ -337,6 +347,100 @@ defmodule Herbrand.Check.Types do
     end
   end
 
+  @doc """
+  The constants a rule or a fact writes where a sealed type is held, in
+  a column of its head or a field of a term or a record written there,
+  that its relation does not make: each an `H180`. `args` are the
+  head's as the rule is written, with the values its own equalities
+  give its variables written in (`Herbrand.Check.Normal.substitute/1`),
+  and no inline relation's: a constant an inline maker's rule wrote is
+  that rule's.
+  """
+  @spec sealed_constants(
+          %{relation: String.t(), args: [Normal.value()], head: Normal.path()},
+          env()
+        ) ::
+          [fault()]
+  def sealed_constants(%{relation: relation, args: args, head: head}, env) do
+    sealed = Map.get(env, :sealed, %{})
+
+    case env.relations do
+      %{^relation => %{name: name, columns: columns}} when map_size(sealed) > 0 ->
+        for {arg, column} <- Enum.zip(args, columns),
+            {constant, tid} <- constants(arg, column.tid, env),
+            {type, makers} <- sealing(tid, env, sealed),
+            relation not in makers,
+            uniq: true do
+          %{
+            code: "H180",
+            message:
+              "a constant is written where `#{name}.#{column.name}` holds `#{name(tid)}`, " <>
+                "and `#{name(type)}` is sealed",
+            at: {head, spelled(constant)},
+            label: "`#{name}` is no maker of `#{name(type)}`",
+            notes: [made_by(type, makers, env)],
+            help:
+              case makers do
+                [] ->
+                  "read the value from a column of `#{name(type)}`, or name a relation that " <>
+                    "states it in the type's `made_by:`"
+
+                _some ->
+                  "state the constant in a rule or a fact of #{makers(makers, env)}, and " <>
+                    "read it from there"
+              end
+          }
+        end
+
+      _undeclared_or_nothing_sealed ->
+        []
+    end
+  end
+
+  # Every constant written in a value where the type `tid` is held, with
+  # the named type its own place holds: the value itself, or the
+  # constants of a record's components, a term's fields and a list's
+  # elements. A cast says its own type, and is `sealed_casts/2`'s.
+  defp constants(%struct{} = constant, tid, _env)
+       when struct in [IR.Str, IR.Int, IR.Float, IR.Bool],
+       do: if(tid, do: [{constant, tid}], else: [])
+
+  defp constants(%IR.Tuple{elements: elements}, tid, env) do
+    case env.tuples do
+      %{^tid => components} when length(components) == length(elements) ->
+        elements
+        |> Enum.zip(components)
+        |> Enum.flat_map(fn {element, component} -> constants(element, component, env) end)
+
+      _unknown ->
+        []
+    end
+  end
+
+  defp constants(%IR.Construct{args: args} = term, tid, env) do
+    case tid && constructor(env, term, held(tid, env)) do
+      {:ok, %{fields: fields}} when length(fields) == length(args) ->
+        args
+        |> Enum.zip(fields)
+        |> Enum.flat_map(fn {arg, field} -> constants(arg, field.tid, env) end)
+
+      _unknown ->
+        []
+    end
+  end
+
+  defp constants(%IR.Cons{head: head, tail: tail}, {:type, name} = tid, env) do
+    case Map.get(env, :lists, %{}) do
+      %{{:list, ^name} => element} ->
+        constants(head, element.tid, env) ++ constants(tail, tid, env)
+
+      _unknown ->
+        []
+    end
+  end
+
+  defp constants(_other, _tid, _env), do: []
+
   # Whether a cast's operand is of the sealed type already.
   defp held?(%IR.Cast{type: type}, sealed, env, _bindings) do
     case named(type, env) do
@@ -390,14 +494,12 @@ defmodule Herbrand.Check.Types do
   end
 
   defp made_by(type, [], _env),
-    do:
-      "a `#{name(type)}` is read from a column of the type or written as a constant: " <>
-        "no relation makes one"
+    do: "a `#{name(type)}` is read from a column of the type: no relation makes one"
 
   defp made_by(type, makers, env),
     do:
-      "a `#{name(type)}` is read from a column of the type, written as a constant, or made " <>
-        "by a rule of #{makers(makers, env)}"
+      "a `#{name(type)}` is read from a column of the type, or made by a rule of " <>
+        "#{makers(makers, env)}, where alone a cast or a constant gives one"
 
   defp makers(makers, env) do
     makers

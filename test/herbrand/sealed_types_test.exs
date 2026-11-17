@@ -1,11 +1,12 @@
 defmodule Herbrand.SealedTypesTest do
   @moduledoc """
   Sealed subtypes (`type name :: subtype(symbol), made_by: [spelled]`): a
-  value of one is a column's, a constant, or made by a rule of a relation
+  value of one is a column's, or made by a rule or a fact of a relation
   the type names. The checker refuses every other way a rule could make
-  one (`H180`: a cast elsewhere, a computed value; `H028`: a value of the
-  parent type), through a term, an equality and an inline relation alike,
-  and the type is a plain subtype to everything after the checker.
+  one (`H180`: a cast or a constant elsewhere, a computed value; `H028`:
+  a value of the parent type), through a term, a record, an equality and
+  an inline relation alike, and the type is a plain subtype to
+  everything after the checker.
   """
 
   use ExUnit.Case, async: true
@@ -22,7 +23,7 @@ defmodule Herbrand.SealedTypesTest do
     @moduledoc false
     use Herbrand.Rules
 
-    type name :: subtype(symbol), made_by: [spelled, read_name]
+    type name :: subtype(symbol), made_by: [spelled, read_name, stated]
     type local :: subtype(name)
     type target :: named(name: name) | unknown()
     type place :: record(name: name, line: number)
@@ -51,6 +52,11 @@ defmodule Herbrand.SealedTypesTest do
     # A maker that is a relation of its own.
     relation read_name(text: symbol, name: name)
     rule read_name(text, as(text, name)), do: raw(text) and text != "dynamic"
+
+    # A maker that states names as constants, by a fact and by a rule.
+    relation stated(name: name)
+    fact stated("stated")
+    rule stated("written"), do: known(_)
 
     # Either way round: the name a target holds, or the target of a name.
     relation target_name(target: target, name: symbol), inline: true
@@ -93,20 +99,31 @@ defmodule Herbrand.SealedTypesTest do
     do: (source |> program() |> errors() |> Enum.map(& &1.code) |> Enum.uniq()) -- ["H023"]
 
   describe "a value of a sealed type" do
-    test "is a column's, a constant, or its makers', in every place" do
+    test "is a column's or its makers', in every place" do
       assert codes("""
              rule name(n), do: known(n)
-             rule name("written"), do: known(_)
+             rule name(n), do: stated(n)
              rule name(n), do: read_name(_, n)
              rule name(n), do: target({:named, n})
              rule name(n), do: place({n, _})
              rule target({:named, n}), do: known(n)
-             rule target({:named, "written"}), do: known(_)
+             rule target({:named, n}), do: stated(n)
              rule target(t), do: raw(text) and spelled(text, t)
              rule target(t), do: known(n) and (t = {:named, n})
              rule place({n, 1}), do: known(n)
              rule local(as(n, local)), do: known(n) and raw(n)
-             fact name("stated")
+             rule stated(n), do: known(n) and (n = "held")
+             fact stated("more")
+             """) == []
+    end
+
+    test "is compared with a constant by any rule: a test makes nothing" do
+      assert codes("""
+             rule name(n), do: known(n) and n != "dynamic"
+             rule name(n), do: known(n) and (n = "main")
+             rule text("found"), do: known("main")
+             rule text("none"), do: raw(_) and not known("main")
+             rule text(t), do: target(tt) and (tt = {:named, "main"}) and raw(t)
              """) == []
     end
 
@@ -121,6 +138,72 @@ defmodule Herbrand.SealedTypesTest do
     end
   end
 
+  describe "a constant written where a sealed type is held" do
+    test "is refused outside the relations that make it, in a head, a term, a record and a fact" do
+      for source <- [
+            ~s|rule name("written"), do: known(_)|,
+            ~s|rule target({:named, "written"}), do: known(_)|,
+            ~s|rule place({"written", 1}), do: known(_)|,
+            ~s|rule name(n), do: raw(_) and (n = "written")|,
+            ~s|rule target(t), do: raw(_) and (t = {:named, "written"})|,
+            ~s|rule local("written"), do: known(_)|,
+            ~s|rule serial(7), do: raw(_)|,
+            ~s|fact name("stated")|,
+            ~s|fact target({:named, "stated"})|,
+            ~s|fact serial(7)|
+          ] do
+        assert codes(source) == ["H180"], source
+      end
+    end
+
+    test "says where the type's constants are stated" do
+      assert [
+               %Diagnostic{
+                 code: "H180",
+                 message: message,
+                 label: label,
+                 notes: [note],
+                 help: help
+               }
+             ] =
+               errors(program(~s|rule name("written"), do: known(_)|))
+
+      assert message ==
+               "a constant is written where `name.name` holds `name`, and `name` is sealed"
+
+      assert label == "`name` is no maker of `name`"
+      assert note =~ "made by a rule of `spelled`, `read_name` or `stated`"
+
+      assert help =~
+               "state the constant in a rule or a fact of `spelled`, `read_name` or `stated`"
+
+      assert [%Diagnostic{code: "H180", notes: [note], help: help} | _] =
+               errors(program("fact serial(7)"))
+
+      assert note =~ "no relation makes one"
+      assert help =~ "name a relation that states it in the type's `made_by:`"
+    end
+
+    test "written by an inline maker's rule is that rule's, whichever rule reads it" do
+      [{module, _binary}] =
+        Code.compile_string("""
+        defmodule #{inspect(__MODULE__)}.Wild#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+          type name :: subtype(symbol), made_by: [wild]
+          relation raw(text: symbol), mode: :mutable
+          input raw
+          relation wild(name: name), inline: true
+          rule wild(n), do: n = "*"
+          relation name(name: name)
+          rule name(n), do: raw(_) and wild(n)
+          output name
+        end
+        """)
+
+      assert errors(Link.link!(module)) == []
+    end
+  end
+
   describe "a cast to a sealed type" do
     test "is refused outside the relations that make it" do
       assert [%Diagnostic{code: "H180", message: message, notes: [note], help: help}] =
@@ -129,10 +212,11 @@ defmodule Herbrand.SealedTypesTest do
       assert message == "`as` makes a `name` of a value, and `name` is sealed"
 
       assert note ==
-               "a `name` is read from a column of the type, written as a constant, or made by " <>
-                 "a rule of `spelled` or `read_name`"
+               "a `name` is read from a column of the type, or made by a rule of `spelled`, " <>
+                 "`read_name` or `stated`, where alone a cast or a constant gives one"
 
-      assert help == "read the value from a column of `name`, or through `spelled` or `read_name`"
+      assert help ==
+               "read the value from a column of `name`, or through `spelled`, `read_name` or `stated`"
     end
 
     test "is refused wherever a rule writes it" do
@@ -203,7 +287,7 @@ defmodule Herbrand.SealedTypesTest do
       assert [%Diagnostic{code: "H028", notes: notes, help: help} | _] =
                errors(program("rule name(text), do: raw(text)"))
 
-      assert Enum.any?(notes, &(&1 =~ "made by a rule of `spelled` or `read_name`"))
+      assert Enum.any?(notes, &(&1 =~ "made by a rule of `spelled`, `read_name` or `stated`"))
       assert help =~ "read `text` from a column that is `name`"
       assert help =~ "`as(text, name)` is refused, since `name` is sealed"
     end
@@ -249,7 +333,7 @@ defmodule Herbrand.SealedTypesTest do
       assert message ==
                "a computed value is derived where `name.name` holds `name`, and `name` is sealed"
 
-      assert note =~ "made by a rule of `spelled` or `read_name`"
+      assert note =~ "made by a rule of `spelled`, `read_name` or `stated`"
     end
 
     test "fills a column of a subtype that is not sealed, as before" do
@@ -275,7 +359,11 @@ defmodule Herbrand.SealedTypesTest do
     test "is a subtype that names its makers" do
       decls = for %IR.TypeDecl{} = decl <- Base.__herbrand__(:ir).statements, do: decl
 
-      assert %IR.TypeDecl{kind: :subtype, type: :symbol, made_by: ["spelled", "read_name"]} =
+      assert %IR.TypeDecl{
+               kind: :subtype,
+               type: :symbol,
+               made_by: ["spelled", "read_name", "stated"]
+             } =
                Enum.find(decls, &(&1.name == "name"))
 
       assert %IR.TypeDecl{made_by: []} = Enum.find(decls, &(&1.name == "serial"))
@@ -297,8 +385,10 @@ defmodule Herbrand.SealedTypesTest do
         end
         """)
 
+      # The cast, the constant that is no member, and that constant
+      # again as one no relation makes.
       assert module |> Link.link!() |> errors() |> Enum.map(& &1.code) |> Enum.sort() ==
-               ["H150", "H180"]
+               ["H150", "H180", "H180"]
     end
 
     test "says how it is written when it is not" do

@@ -34,8 +34,8 @@ defmodule Herbrand.Check do
       of them meeting in one variable; `H027` two of them compared;
       `H028` a head column given its parent type or another subtype;
       `H029` a cast between types of different representations; `H180` a
-      sealed subtype (`made_by: [...]`) given a value by a cast outside
-      the relations that make it, or a computed value.
+      sealed subtype (`made_by: [...]`) given a value by a cast or a
+      constant outside the relations that make it, or a computed value.
     * **Safety** (`Herbrand.Check.Safety`) — `H030` a head variable and
       `H031` a negated or compared variable that nothing binds; `H032` a
       rule with no positive atom; `H033` a `_` where a value is needed;
@@ -1704,9 +1704,23 @@ defmodule Herbrand.Check do
   defp sealed_casts(rule, origin, env, ctx) do
     rule
     |> Normal.expand()
-    |> Enum.flat_map(&Types.sealed_casts(canonical(&1), env))
+    |> Enum.flat_map(fn normal ->
+      normal = canonical(normal)
+      Types.sealed_casts(normal, env) ++ sealed_constants(normal, env)
+    end)
     |> Enum.uniq()
     |> Enum.map(&diagnostic(:error, &1, origin, ctx))
+  end
+
+  # The constants a rule writes where a sealed type is held and its
+  # head's relation does not make (`H180`), read as the casts are: in
+  # the rule as written, a variable its own equality gives a constant
+  # being that constant. A rule at fault otherwise says nothing here.
+  defp sealed_constants(normal, env) do
+    case Normal.substitute(normal) do
+      {:ok, substituted} -> Types.sealed_constants(substituted, env)
+      {:error, _fault} -> []
+    end
   end
 
   defp undeclared(%IR.Rule{heads: heads, body: body}, relations) do

@@ -72,13 +72,13 @@ each column's type.
   is read as the type through a cast, as for any subtype.
 - <a id="value.sealed"></a>A sealed subtype (`type name :: subtype(symbol), made_by: [spelled]`) is a
   subtype whose values a rule does not make by saying so. A value of it is
-  read from a column of the type, written as a constant, or made by a rule
-  of a relation the type names, where `as(value, name)` stands; in any other
-  rule that cast is refused (`H180`), and so is a computed value (`a <> b`,
-  a count) derived where the type is held, in a head's column or in a field
-  of a term built there. A column of the type still joins a column of its
-  parent, and the variable is then of the type. Nothing else is different: a
-  row holds the value, and an input's rows are whatever they are given.
+  read from a column of the type, or made by a rule or a fact of a relation
+  the type names, where `as(value, name)` or a constant stands; in any other
+  rule that cast is refused (`H180`), and so are a constant written where
+  the type is held and a computed value (`a <> b`, a count) derived there,
+  in a head's column or in a field of a term or a record built there. A
+  column of the type still joins a column of its parent, and the variable
+  is then of the type. Nothing else is different: a row holds the value, and an input's rows are whatever they are given.
 - <a id="value.union"></a>A union type names its constructors, each with typed fields. A value of the
   type is one constructor and a value for each of its fields.
   Two unions may declare a constructor of one name; they are two
