@@ -164,8 +164,12 @@ defmodule Herbrand.Pass.OriginsTest do
   end
 
   @tag :tmp_dir
-  test "the files read back are the lowered program", %{lowered: lowered, tmp_dir: dir} do
-    write([lowered], dir)
+  test "the files read back are the lowered program", %{
+    linked: linked,
+    lowered: lowered,
+    tmp_dir: dir
+  } do
+    write([Herbrand.Lowered.linked(lowered, linked)], dir)
     refute File.read!(Path.join(dir, "lib.dl")) =~ ".comp"
     refute File.read!(Path.join(dir, "entry.dl")) =~ ".init"
 
@@ -179,9 +183,9 @@ defmodule Herbrand.Pass.OriginsTest do
     lowered: lowered,
     tmp_dir: dir
   } do
-    write([lowered], dir)
+    write([Herbrand.Lowered.linked(lowered, linked)], dir)
     read = Parser.parse_file!(Path.join(dir, "entry.dl")).program
-    boundary = Pass.boundary(linked.program, :flowlog)
+    boundary = lowered.boundary
     assert {:ok, given} = Answers.given(@inputs, boundary)
 
     expected = Answers.reference(linked.program, @inputs)
@@ -208,12 +212,12 @@ defmodule Herbrand.Pass.OriginsTest do
       linked = Link.trace!(module)
       refute Herbrand.Check.errors?(Herbrand.Check.check(linked))
       lowered = Pass.lower(linked, :flowlog)
-      write([lowered], dir)
+      write([Herbrand.Lowered.linked(lowered, linked)], dir)
 
       read = Parser.parse_file!(Path.join(dir, path(module))).program
       assert read.statements == lowered.program.statements
 
-      boundary = Pass.boundary(linked.program, :flowlog)
+      boundary = lowered.boundary
       assert {:ok, given} = Answers.given(@inputs, boundary)
 
       assert read |> Answers.reference(given) |> Answers.decoded(boundary) ==

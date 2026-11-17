@@ -499,7 +499,7 @@ defmodule Herbrand.SealedTypesTest do
 
       # Lowered with its components instantiated, the cast still names
       # the instance's type.
-      lowered = Pass.lower(program, [])
+      lowered = Pass.lower(program, []).program
       assert errors(lowered) == []
     end
 
@@ -583,7 +583,7 @@ defmodule Herbrand.SealedTypesTest do
       program = program("rule target(t), do: raw(text) and spelled(text, t)")
       assert :sealed in Pass.used(program)
 
-      lowered = Pass.lower(program, :flowlog)
+      lowered = Pass.lower(program, :flowlog).program
       assert :sealed not in Pass.used(lowered)
       refute Enum.any?(lowered.statements, &match?(%IR.TypeDecl{made_by: [_ | _]}, &1))
 
@@ -592,7 +592,7 @@ defmodule Herbrand.SealedTypesTest do
       assert Herbrand.Dl.Parser.parse_string!(text).program == lowered
 
       # The reference engine holds sealed types, and is given the program as written.
-      assert Pass.lower(program, :reference) == program
+      assert Pass.lower(program, :reference).program == program
     end
 
     test "rows are as they were: a cast converts nothing, and an input's rows are not held" do

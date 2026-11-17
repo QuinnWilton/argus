@@ -27,7 +27,7 @@ defmodule Herbrand.Pass do
   The language has features an engine may not hold. Each such feature
   has one pass, which rewrites a program that uses the feature into a
   program that means the same and does not. The passes run in one fixed
-  order, and an engine names the features it holds itself, so `lower/2`
+  order, and an engine names the features it holds itself, so `lower/3`
   runs the passes of the others:
 
   | Feature | Pass | What is left |
@@ -74,7 +74,8 @@ defmodule Herbrand.Pass do
   Lowering union values and lists takes options, how ids are computed
   (`t:Herbrand.Values.id_option/0`), and has a second half: the
   lowered program answers ids, which `Herbrand.Values.decode/2` reads
-  back as values with what `boundary/3` says of the program.
+  back as values with the boundary `lower/3` answers beside the program
+  (`Herbrand.Lowered`).
 
   A pass is given a program `Herbrand.Check` accepts, and the program it
   gives back is one too. One it cannot lower raises `Herbrand.Pass.Error`. The checker reads the program as written, so
@@ -87,9 +88,9 @@ defmodule Herbrand.Pass do
   witness relation's rows are counted where its values are solved
   (`Herbrand.Pass.Witness`), and the values of a type with a `limit:`
   are counted in relations of the constructor pass. An engine that
-  stops at one names the relation it counted. `refusal/4` reads that
-  name back as the written program's answer: the relation the program
-  limits, or the type whose bound was reached.
+  stops at one names the relation it counted. `Herbrand.Lowered.stop/2`
+  reads that name back as the written program's answer: the relation
+  the program limits, or the type whose bound was reached.
 
   ## Where a lowered statement came from
 
@@ -139,6 +140,7 @@ defmodule Herbrand.Pass do
   alias Herbrand.IR
   alias Herbrand.Link.Linked
   alias Herbrand.Link.Origins
+  alias Herbrand.Lowered
   alias Herbrand.Pass.Bind
   alias Herbrand.Pass.Closed
   alias Herbrand.Pass.Constructors
@@ -240,69 +242,125 @@ defmodule Herbrand.Pass do
   The program lowered for an engine, or for whatever holds the given
   features: every feature it uses and the engine does not hold is
   rewritten away, each by its pass, in the passes' order. A program that
-  uses none of them is returned as it is.
+  uses none of them is lowered to itself.
 
-  A linked program comes back linked, each statement with the origin of
-  the statement it was made from.
+  The answer is everything one run of the passes says
+  (`Herbrand.Lowered`): the program, where each statement was written
+  (for a linked program, each with the origin of the statement it was
+  made from), how values cross to ids and back, and what a limit of the
+  lowered program is of the written one.
 
   `opts` are the constructor pass's (`t:Herbrand.Values.id_option/0`,
   `t:Herbrand.Values.given_option/0`), and the pass's alone.
   """
-  @spec lower(IR.Program.t(), engine() | [feature()], [Constructors.option()]) ::
-          IR.Program.t()
-  @spec lower(Linked.t(), engine() | [feature()], [Constructors.option()]) :: Linked.t()
+  @spec lower(IR.Program.t() | Linked.t(), engine() | [feature()], [Constructors.option()]) ::
+          Lowered.t()
   def lower(program, engine, opts \\ [])
 
   def lower(program, engine, opts) when is_atom(engine),
     do: lower(program, features(engine), opts)
 
-  def lower(%IR.Program{} = program, held, opts) when is_list(held) do
-    case needed(program, held) do
-      [] ->
-        program
+  def lower(%IR.Program{} = program, held, opts) when is_list(held),
+    do: lower(program, nil, held, opts)
 
-      passes ->
-        passes
-        |> Enum.reduce(program, fn pass, program ->
-          {lowered, _sources} = run(pass, program, opts, held)
-          lowered
-        end)
-        |> distinct!()
-        |> collisions_apart!()
-    end
-  end
+  def lower(%Linked{program: program, origins: origins}, held, opts) when is_list(held),
+    do: lower(program, origins, held, opts)
 
-  def lower(%Linked{program: %IR.Program{statements: written}} = linked, held, opts)
-      when is_list(held) do
+  defp lower(%IR.Program{statements: written} = program, origins, held, opts) do
+    passes = needed(program, held)
     # Each statement beside the index of the written statement it came from.
-    start = Enum.to_list(0..(length(written) - 1)//1)
+    start = %{program: program, from: Enum.to_list(0..(length(written) - 1)//1), made: %{}}
 
-    {lowered, from} =
-      Enum.reduce(needed(linked.program, held), {linked.program, start}, fn pass,
-                                                                            {program, from} ->
-        {lowered, sources} = run(pass, program, opts, held)
+    %{program: lowered, from: from, made: made} =
+      Enum.reduce(passes, start, fn pass, %{program: program, from: from} = state ->
+        {lowered, sources, made} = run(pass, program, opts, held)
         from = List.to_tuple(from)
-        {lowered, Enum.map(sources, &elem(from, &1))}
+
+        %{
+          program: lowered,
+          from: Enum.map(sources, &elem(from, &1)),
+          made: Map.merge(state.made, made)
+        }
       end)
+
+    if passes != [], do: lowered |> distinct!() |> collisions_apart!()
 
     # A pass that instantiates components declares what the instances
     # hold ahead of the rules. Put back in the order of what each
-    # statement came from, the program is its modules' files read in
-    # order (`Herbrand.FlowLog.Emit.files/2`); what one statement
-    # became keeps the order its pass gave it.
+    # statement came from, a linked program is its modules' files read
+    # in order (`Herbrand.FlowLog.Emit.files/2`); what one statement
+    # became keeps the order its pass gave it. A program linked from no
+    # module keeps the order its passes give it.
     {statements, from} =
-      lowered.statements
-      |> Enum.zip(from)
-      |> Enum.sort_by(fn {_statement, index} -> index end)
-      |> Enum.unzip()
+      if origins == nil do
+        {lowered.statements, from}
+      else
+        lowered.statements
+        |> Enum.zip(from)
+        |> Enum.sort_by(fn {_statement, index} -> index end)
+        |> Enum.unzip()
+      end
 
-    if lowered != linked.program, do: lowered |> distinct!() |> collisions_apart!()
+    lowered = %{lowered | statements: statements}
 
-    %{
-      linked
-      | program: %{lowered | statements: statements},
-        origins: origins(linked.origins, from)
+    %Lowered{
+      program: lowered,
+      origins: origins(origins, from),
+      sources: from,
+      boundary: made[:boundary],
+      stops: stops(program, lowered, Map.get(made, :counted, %{}), Witness in passes)
     }
+  end
+
+  # What each limit of the lowered program is of the written one: the
+  # bound of the type whose values the limited relation counts
+  # (`Herbrand.Pass.Constructors`), or the limit of the relation the
+  # program limits.
+  defp stops(written, %IR.Program{statements: statements}, counted, witnesses?) do
+    scopes = [statements | for(%IR.Component{body: body} <- statements, do: body)]
+
+    case for(scope <- scopes, %IR.Limit{relation: relation} <- scope, do: relation) do
+      [] ->
+        %{}
+
+      limited ->
+        %{relations: relations} = Herbrand.Program.instantiate(written)
+        declared = Map.new(relations, &{Lowered.key(&1.name), &1})
+
+        Map.new(limited, fn relation ->
+          stop =
+            case Map.fetch(counted, String.downcase(relation)) do
+              {:ok, type} -> {:bound, type}
+              :error -> {:limit, limited(declared, relation, witnesses?)}
+            end
+
+          {Lowered.key(relation), stop}
+        end)
+    end
+  end
+
+  # The relation of the program as written that a limit on `relation` of
+  # the lowered program is the limit of, by the name the program
+  # declares it with: an instance's relation as `instance.relation`,
+  # whatever name the lowering gave it, and a witness relation for the
+  # relation that counts its rows.
+  defp limited(declared, relation, witnesses?) do
+    key = Lowered.key(relation)
+    stem = if witnesses?, do: Witness.counted(key)
+
+    case declared do
+      %{^key => %{name: name}} ->
+        name
+
+      %{^stem => %{name: name, fields: fields}} ->
+        # Only a relation with witnesses has its rows counted elsewhere.
+        if Enum.any?(fields, &match?(%IR.Field{type: {:witness, _type}}, &1)),
+          do: name,
+          else: relation
+
+      _made_by_a_pass ->
+        relation
+    end
   end
 
   # A lowered program declares each relation once. The passes name what
@@ -384,97 +442,6 @@ defmodule Herbrand.Pass do
   end
 
   @doc """
-  What a limit reached in the lowered program is of the program as
-  written: `relation` is the relation an engine names as it stops, and
-  the answer is `{:limit, name}`, the relation of the written program
-  whose limit that is, or `{:bound, type}` when the relation counts the
-  values of a type that limits them (`Herbrand.Pass.Constructors`).
-
-  `engine` and `opts` are those the program was lowered with (`lower/3`).
-  """
-  @spec refusal(IR.Program.t(), String.t(), engine() | [feature()], [Constructors.option()]) ::
-          {:limit, String.t()} | {:bound, String.t()}
-  def refusal(program, relation, engine \\ :flowlog, opts \\ [])
-
-  def refusal(program, relation, engine, opts) when is_atom(engine),
-    do: refusal(program, relation, features(engine), opts)
-
-  def refusal(%IR.Program{} = program, relation, held, opts)
-      when is_binary(relation) and is_list(held) do
-    passes = needed(program, held)
-
-    bound =
-      if Constructors in passes,
-        do:
-          program
-          |> before_constructors(passes, opts, held)
-          |> Constructors.bounded(relation, opts)
-
-    if bound != nil,
-      do: {:bound, bound},
-      else: {:limit, limited(program, relation, Witness in passes)}
-  end
-
-  # The relation of the program as written that a limit on `relation` of
-  # the lowered program is the limit of, by the name the program
-  # declares it with: an instance's relation as `instance.relation`,
-  # whatever name the lowering gave it, and a witness relation for the
-  # relation that counts its rows.
-  defp limited(program, relation, witnesses?) do
-    %{relations: relations} = Herbrand.Program.instantiate(program)
-    written = Map.new(relations, &{String.downcase(flat_name(&1.name)), &1})
-    key = String.downcase(flat_name(relation))
-    stem = if witnesses?, do: Witness.counted(key)
-
-    case written do
-      %{^key => %{name: name}} ->
-        name
-
-      %{^stem => %{name: name, fields: fields}} ->
-        # Only a relation with witnesses has its rows counted elsewhere.
-        if Enum.any?(fields, &match?(%IR.Field{type: {:witness, _type}}, &1)),
-          do: name,
-          else: relation
-
-      _made_by_a_pass ->
-        relation
-    end
-  end
-
-  @doc """
-  What reads the lowered program's answer back as the values of the
-  program as written (`Herbrand.Values.decode/2`), or `nil` when
-  lowering leaves the program's values to the engine: for an engine
-  that holds them, and for a program with no union or list type.
-
-  `engine` and `opts` are those the program was lowered with (`lower/3`).
-  """
-  @spec boundary(IR.Program.t(), engine() | [feature()], [Constructors.option()]) ::
-          Herbrand.Values.Boundary.t() | nil
-  def boundary(program, engine \\ :flowlog, opts \\ [])
-
-  def boundary(program, engine, opts) when is_atom(engine),
-    do: boundary(program, features(engine), opts)
-
-  def boundary(%IR.Program{} = program, held, opts) when is_list(held) do
-    passes = needed(program, held)
-
-    if Constructors in passes,
-      do: program |> before_constructors(passes, opts, held) |> Constructors.boundary(opts)
-  end
-
-  # The constructor pass reads the program the passes before it leave:
-  # an inline relation's rule written into its reader, where the reader
-  # says what types its values are of, and each relation under the name
-  # it has by then.
-  defp before_constructors(program, passes, opts, held) do
-    Enum.reduce(passes -- [Constructors], program, fn pass, program ->
-      {lowered, _sources} = run(pass, program, opts, held)
-      lowered
-    end)
-  end
-
-  @doc """
   The name an instance's relation has in a program lowered for an
   engine that holds components, where a pass before had to instantiate
   them: `walk.reaches` is `walk__reaches`. A relation of no instance
@@ -484,22 +451,35 @@ defmodule Herbrand.Pass do
   def flat_name(relation) when is_binary(relation),
     do: String.replace(relation, ".", @flat_separator)
 
-  defp run(Constructors, program, opts, _held), do: Constructors.lower(program, opts)
+  # A pass's program and sources, and what else it says of the lowering.
+  defp run(Constructors, program, opts, _held) do
+    %{program: lowered, sources: sources} = made = Constructors.lowered(program, opts)
+    {lowered, sources, Map.take(made, [:boundary, :counted])}
+  end
 
   # An engine that holds components reads a program's text, which names
   # no relation with a dot.
   defp run(Instantiate, program, _opts, held) do
-    if :components in held,
-      do: Instantiate.traced!(program, separator: @flat_separator, bindings: :read),
-      else: Instantiate.lower(program)
+    {lowered, sources} =
+      if :components in held,
+        do: Instantiate.traced!(program, separator: @flat_separator, bindings: :read),
+        else: Instantiate.lower(program)
+
+    {lowered, sources, %{}}
   end
 
   # An inline relation's rule is written into readers that ask for
   # other columns than its own, so a term of a name two unions declare
   # says which it is of before any is.
-  defp run(Inline, program, _opts, _held), do: program |> Resolve.program() |> Inline.lower()
+  defp run(Inline, program, _opts, _held) do
+    {lowered, sources} = program |> Resolve.program() |> Inline.lower()
+    {lowered, sources, %{}}
+  end
 
-  defp run(pass, program, _opts, _held), do: pass.lower(program)
+  defp run(pass, program, _opts, _held) do
+    {lowered, sources} = pass.lower(program)
+    {lowered, sources, %{}}
+  end
 
   # Each pass leaves the features of the passes after it as they are,
   # so what is needed can be told before any has run.

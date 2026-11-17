@@ -51,7 +51,8 @@ defmodule Herbrand.Test.Surface do
   the tree, or to one argus ships, is lowered here.
   """
   @spec lower(Link.Linked.t()) :: Link.Linked.t()
-  def lower(linked), do: Pass.lower(linked, :flowlog, given: :checked)
+  def lower(linked),
+    do: linked |> Pass.lower(:flowlog, given: :checked) |> Herbrand.Lowered.linked(linked)
 
   defp header(module) do
     "Written from #{inspect(module)} (#{module.__herbrand__(:file)}). Do not edit:\n" <>

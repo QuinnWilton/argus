@@ -159,7 +159,7 @@ defmodule Herbrand.Pass.BindTest do
   test "an engine that holds components is given each binding as its rule", %{given: given} do
     # No inline relation, so nothing instantiates the components.
     program = %{given.program | statements: Enum.map(given.program.statements, &computed/1)}
-    lowered = Pass.lower(program, :flowlog)
+    lowered = Pass.lower(program, :flowlog).program
 
     assert Enum.any?(lowered.statements, &is_struct(&1, IR.Component))
     refute Pass.Bind.used?(lowered)

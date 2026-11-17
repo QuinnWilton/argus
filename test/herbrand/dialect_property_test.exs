@@ -92,7 +92,7 @@ defmodule Herbrand.DialectPropertyTest do
 
     # Lowered, the programs reach every shape the range pass makes: the
     # numbers as facts, ends an atom holds, and ends that are computed.
-    lowered = Enum.map(programs, &Pass.lower(&1, :flowlog))
+    lowered = Enum.map(programs, &Pass.lower(&1, :flowlog).program)
 
     made? = fn suffix ->
       &(match?(%IR.Relation{name: "herbrand__range" <> rest} when rest != "", &1) and
@@ -147,7 +147,8 @@ defmodule Herbrand.DialectPropertyTest do
       direct = Answers.reference(program, inputs, check: false)
       assert match?({:ok, _rows}, direct), show(program)
 
-      after_pass = program |> Pass.lower(:flowlog) |> Answers.reference(inputs, check: false)
+      after_pass =
+        Pass.lower(program, :flowlog).program |> Answers.reference(inputs, check: false)
 
       assert direct == after_pass,
              "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"
@@ -164,7 +165,7 @@ defmodule Herbrand.DialectPropertyTest do
             %{program: program, inputs: inputs} <- GenerateDialect.program(),
             max_runs: runs(60)
           ) do
-      for solved <- [program, Pass.lower(program, :flowlog)] do
+      for solved <- [program, Pass.lower(program, :flowlog).program] do
         assert Answers.reference(solved, inputs, check: false) ==
                  Answers.reference(solved, inputs, check: false, mode: :naive),
                "#{show(program)}\ninputs: #{inspect(inputs, limit: :infinity)}"

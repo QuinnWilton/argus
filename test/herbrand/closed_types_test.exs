@@ -195,7 +195,7 @@ defmodule Herbrand.ClosedTypesTest do
   describe "after the checker" do
     test "the type is a `symbol`: FlowLog's text names it a subtype and no member" do
       program = program(~s|rule out(n), do: spec(n, "permanent")|)
-      text = program |> Pass.lower(:flowlog) |> Emit.emit() |> IO.iodata_to_binary()
+      text = Pass.lower(program, :flowlog).program |> Emit.emit() |> IO.iodata_to_binary()
 
       assert text =~ ".type restart <: symbol"
       refute text =~ "transient"
@@ -205,7 +205,7 @@ defmodule Herbrand.ClosedTypesTest do
       program = Link.link!(Plain)
       assert Pass.used(program) == [:closed]
 
-      lowered = Pass.lower(program, :flowlog)
+      lowered = Pass.lower(program, :flowlog).program
       assert :closed not in Pass.used(lowered)
 
       # Nothing but the members is different, and what the checker held
@@ -224,7 +224,7 @@ defmodule Herbrand.ClosedTypesTest do
       assert Herbrand.Dl.Parser.parse_string!(text).program == lowered
 
       # The reference engine holds closed types, and is given the program as written.
-      assert Pass.lower(program, :reference) == program
+      assert Pass.lower(program, :reference).program == program
     end
 
     test "a linked program lowered keeps each statement's module" do

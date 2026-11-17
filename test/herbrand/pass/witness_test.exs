@@ -206,10 +206,10 @@ defmodule Herbrand.Pass.WitnessTest do
 
     # An engine that stops there names the relation it counted, which is
     # read back as the relation the program limits.
-    written = program(source, marks)
-    assert Herbrand.Pass.refusal(written, "priced__value") == {:limit, "priced__value"}
-    assert Herbrand.Pass.refusal(written, "cheapest__value") == {:limit, "cheapest"}
-    assert Herbrand.Pass.refusal(written, "offer") == {:limit, "offer"}
+    written = Herbrand.Pass.lower(program(source, marks), :flowlog)
+    assert Herbrand.Lowered.stop(written, "priced__value") == {:limit, "priced__value"}
+    assert Herbrand.Lowered.stop(written, "cheapest__value") == {:limit, "cheapest"}
+    assert Herbrand.Lowered.stop(written, "offer") == {:limit, "offer"}
   end
 
   test "names what it will make" do

@@ -268,7 +268,7 @@ defmodule Herbrand.Pass.InlineTest do
       assert is == Enum.filter(rows, near?)
 
       # The lowered program, which holds no inline relation, says the same.
-      lowered = Pass.lower(program, :flowlog)
+      lowered = Pass.lower(program, :flowlog).program
       assert Pass.used(lowered) == []
 
       assert Answers.reference(lowered, %{"e" => rows}) ==
@@ -326,7 +326,7 @@ defmodule Herbrand.Pass.InlineTest do
 
       assert isnt == Enum.sort(@ends -- [[1, 2]])
 
-      lowered = Pass.lower(program, :flowlog)
+      lowered = Pass.lower(program, :flowlog).program
       assert Pass.used(lowered) == []
 
       assert Answers.reference(lowered, %{"e" => @ends}) ==
@@ -381,7 +381,7 @@ defmodule Herbrand.Pass.InlineTest do
       program = Conformance.mark(plain, inline: ["least"])
       assert Herbrand.Check.check(program, interface: false) == []
 
-      for program <- [plain, program, Pass.lower(program, :flowlog)] do
+      for program <- [plain, program, Pass.lower(program, :flowlog).program] do
         assert {:ok, %{"o" => keys}} = Answers.reference(program, rows)
         List.flatten(keys)
       end
@@ -422,7 +422,7 @@ defmodule Herbrand.Pass.InlineTest do
       )
 
     assert Pass.used(program) == [:inline, :range]
-    lowered = Pass.lower(program, :flowlog)
+    lowered = Pass.lower(program, :flowlog).program
     assert Pass.used(lowered) == []
     assert Emit.emit(lowered) =~ "herbrand__range0(0, x, v)"
   end

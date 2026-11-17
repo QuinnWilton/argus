@@ -306,7 +306,7 @@ defmodule Herbrand.CheckFeaturesTest do
     for {name, [], added, marks} <- @cases do
       test "lowers to one it accepts: #{name}" do
         program = program(unquote(added), unquote(Macro.escape(marks)))
-        lowered = Herbrand.Pass.lower(program, :flowlog)
+        lowered = Herbrand.Pass.lower(program, :flowlog).program
         assert Herbrand.Pass.used(lowered) == []
         assert errors(lowered) == []
       end

@@ -213,8 +213,7 @@ defmodule Argus.Rules do
       lowered = Pass.lower(linked, :flowlog, values)
       program = {path(entry), header(entry) <> Emit.emit(lowered.program)}
 
-      with %Herbrand.Values.Boundary{} = boundary <-
-             Pass.boundary(linked.program, :flowlog, values),
+      with %Herbrand.Values.Boundary{} = boundary <- lowered.boundary,
            plan = Argus.FlowLog.Hosted.plan(boundary),
            true <- Values.holds?(plan) do
         [program, {Values.sidecar(path(entry)), Values.pack(plan)}]

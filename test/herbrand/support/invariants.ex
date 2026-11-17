@@ -22,6 +22,7 @@ defmodule Herbrand.Test.Invariants do
   alias Herbrand.Check
   alias Herbrand.Diagnostic
   alias Herbrand.IR
+  alias Herbrand.Lowered
   alias Herbrand.Pass
   alias Herbrand.Reference
   alias Herbrand.Reference.Plan
@@ -293,14 +294,14 @@ defmodule Herbrand.Test.Invariants do
 
   # A limit the lowered program reached, as the written program's: the
   # relation a pass counts the rows in is one it made.
-  defp written({:limit, %{relation: relation} = exceeded}, program) do
-    case Pass.refusal(program, relation, [:constructors], []) do
+  defp written({:limit, %{relation: relation} = exceeded}, %Lowered{} = lowered) do
+    case Lowered.stop(lowered, relation) do
       {:limit, name} -> {:limit, %{exceeded | relation: name}}
       {:bound, type} -> {:bound, type}
     end
   end
 
-  defp written(answer, _program), do: answer
+  defp written(answer, _lowered), do: answer
 
   defp flat(statements) do
     Enum.flat_map(statements, fn
@@ -324,7 +325,7 @@ defmodule Herbrand.Test.Invariants do
     # For an engine that holds nothing but values, which are given as
     # ids only where a host prepares them (below).
     bare = Pass.lower(program, [:constructors])
-    lowered = bare |> solved!(inputs, shown) |> outputs(program) |> written(program)
+    lowered = bare.program |> solved!(inputs, shown) |> outputs(program) |> written(bare)
 
     hold!(
       lowered == outputs,
@@ -339,7 +340,7 @@ defmodule Herbrand.Test.Invariants do
         refused -> flunk("not prepared for FlowLog: #{inspect(refused)}\n#{shown.()}")
       end
 
-    errors = prepared.lowered |> Check.check() |> Enum.filter(&Diagnostic.error?/1)
+    errors = prepared.lowered.program |> Check.check() |> Enum.filter(&Diagnostic.error?/1)
     hold!(errors == [], shown, "lowered for FlowLog it is refused: #{inspect(errors)}")
 
     # A program that holds values is solved as ids and read back; one
@@ -499,7 +500,8 @@ defmodule Herbrand.Test.Invariants do
         end
 
     for held <- Enum.uniq(held) do
-      lowered = Pass.lower(program, held)
+      whole = Pass.lower(program, held)
+      lowered = whole.program
 
       hold!(
         Pass.used(lowered) -- held == [],
@@ -509,7 +511,7 @@ defmodule Herbrand.Test.Invariants do
       )
 
       hold!(
-        Pass.lower(lowered, held) == lowered,
+        Pass.lower(lowered, held).program == lowered,
         shown,
         "lowered twice for an engine that holds #{inspect(held)} is not lowered once"
       )
@@ -517,7 +519,7 @@ defmodule Herbrand.Test.Invariants do
       answer =
         case Answers.reference(lowered, inputs, check: false) do
           {:limit, %{relation: relation} = exceeded} ->
-            case Pass.refusal(program, relation, held, []) do
+            case Lowered.stop(whole, relation) do
               {:limit, name} -> {:limit, %{exceeded | relation: name}}
               {:bound, type} -> {:bound, type}
             end

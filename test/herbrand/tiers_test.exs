@@ -40,6 +40,7 @@ defmodule Herbrand.TiersTest do
     Herbrand.Dl.Printer,
     Herbrand.FlowLog.Emit,
     Herbrand.IR,
+    Herbrand.Lowered,
     Herbrand.Nominal,
     Herbrand.Pass,
     Herbrand.Values,
@@ -115,12 +116,10 @@ defmodule Herbrand.TiersTest do
       end
 
     assert Enum.sort(shown) == [
-             boundary: 3,
              features: 1,
              flat_name: 1,
              lower: 3,
-             passes: 0,
-             refusal: 4
+             passes: 0
            ]
   end
 end

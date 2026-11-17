@@ -88,16 +88,16 @@ defmodule Herbrand.PassTest do
 
   test "only the passes an engine needs run, and a program that needs none is itself" do
     program = program()
-    assert Pass.lower(program, :reference) == program
+    assert Pass.lower(program, :reference).program == program
 
-    lowered = Pass.lower(program, :flowlog)
+    lowered = Pass.lower(program, :flowlog).program
     assert Pass.used(lowered) == [:components]
 
-    flat = Pass.lower(program, [])
+    flat = Pass.lower(program, []).program
     assert Pass.used(flat) == []
     refute Enum.any?(flat.statements, &is_struct(&1, IR.Component))
 
-    assert Pass.lower(lowered, :flowlog) == lowered
+    assert Pass.lower(lowered, :flowlog).program == lowered
   end
 
   test "a lowered program that would declare a relation twice is refused by name" do
@@ -130,7 +130,7 @@ defmodule Herbrand.PassTest do
 
     # A program no pass touches is returned as it is, whatever it declares.
     plain = Parser.parse_string!(".decl p(x: number)\n.decl p(x: number)\n").program
-    assert Pass.lower(plain, :flowlog) == plain
+    assert Pass.lower(plain, :flowlog).program == plain
   end
 
   test "FlowLog's text is not written from a program that has not been lowered" do
@@ -138,12 +138,12 @@ defmodule Herbrand.PassTest do
       Emit.emit(program())
     end
 
-    witnessed = Pass.lower(program(), [:components, :prefer])
+    witnessed = Pass.lower(program(), [:components, :prefer]).program
     refute Pass.Witness.used?(witnessed)
 
     assert_raise ArgumentError, ~r/`site` has a preference/, fn -> Emit.emit(witnessed) end
 
-    assert Emit.emit(Pass.lower(program(), :flowlog)) =~ "site__tier1"
+    assert Emit.emit(Pass.lower(program(), :flowlog).program) =~ "site__tier1"
   end
 
   describe "a linked program" do
@@ -180,7 +180,10 @@ defmodule Herbrand.PassTest do
         (module |> Module.split() |> List.last() |> Macro.underscore()) <> ".dl"
       end
 
-      files = Map.new(Emit.files([Pass.lower(linked, :flowlog)], path: path))
+      files =
+        Map.new(
+          Emit.files([Herbrand.Lowered.linked(Pass.lower(linked, :flowlog), linked)], path: path)
+        )
 
       assert files["sites.dl"] =~ ".decl site__any0(func: symbol)\n"
       assert files["sites.dl"] =~ "site__tier0(f, s) :-\n  call(f, s).\n"

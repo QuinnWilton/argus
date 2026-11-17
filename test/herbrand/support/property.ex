@@ -45,16 +45,16 @@ defmodule Herbrand.Test.Property do
     marks =
       for statement <- program.statements, line <- marks(statement), do: line
 
-    Enum.join(marks, "\n") <> "\nlowered:\n" <> Emit.emit(Pass.lower(program, :flowlog))
+    Enum.join(marks, "\n") <> "\nlowered:\n" <> Emit.emit(Pass.lower(program, :flowlog).program)
   end
 
   # The program as its lowered text, with what the text does not say.
   def show(program, :dialect) do
     inline = for %IR.Relation{name: name, inline: true} <- program.statements, do: name
-    written = Emit.emit(program |> Pass.lower([:components, :range]) |> unranged())
+    written = Emit.emit(Pass.lower(program, [:components, :range]).program |> unranged())
 
     "inline: #{inspect(inline)}\nwith inline relations written in (`range_` is `range`):\n#{written}\nlowered:\n" <>
-      Emit.emit(Pass.lower(program, :flowlog))
+      Emit.emit(Pass.lower(program, :flowlog).program)
   rescue
     error -> "(not shown: #{Exception.message(error)})"
   end

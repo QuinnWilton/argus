@@ -555,10 +555,6 @@ defmodule Herbrand.ValuesGivenTest do
         end
 
         assert_raise ArgumentError, ~r/`(bits|salt):` is a number/, fn ->
-          Herbrand.Pass.boundary(program, :flowlog, opts)
-        end
-
-        assert_raise ArgumentError, ~r/`(bits|salt):` is a number/, fn ->
           Herbrand.FlowLog.prepare(program, values: opts)
         end
       end

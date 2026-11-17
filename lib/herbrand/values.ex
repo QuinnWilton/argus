@@ -22,7 +22,7 @@ defmodule Herbrand.Values.Boundary do
   @moduledoc """
   What stands between a program with union and list values and an
   engine that holds each value as an id
-  (`Herbrand.Pass.Constructors.boundary/2`): which relations of the
+  (`Herbrand.Pass.lower/3`, in its `Herbrand.Lowered`): which relations of the
   lowered program hold the constructors' rows, and what each output's
   columns hold, so that an answer of ids can be read back as values
   (`Herbrand.Values.decode/2`).
@@ -44,7 +44,7 @@ defmodule Herbrand.Values.Boundary do
     * `limited` — for each relation of the lowered program that is held
       to a type's `limit:` (it counts the type's values), by its name,
       the type: an engine that stops at one names the relation, and the
-      stop is the type's (`Herbrand.Pass.refusal/4`);
+      stop is the type's (`Herbrand.Lowered.stop/2`);
     * `uncounted` — for a program lowered to take its given values as
       checked, each type with a `limit:` that an input's values may be
       of and the program builds no value of, with the limit: every value
@@ -188,7 +188,7 @@ defmodule Herbrand.Values do
   rows (`docs/herbrand/semantics.md`, "Bounds"). The lowered program
   says the first in an output of its own, which `decode/2` reads, and
   the second by stopping at a limit on a relation that counts the
-  type's values, which `Herbrand.Pass.refusal/4` reads back as the
+  type's values, which `Herbrand.Lowered.stop/2` reads back as the
   type. A solve in which two values share an id answers the collision
   and never a bound: an engine's stop is read so by
   `Herbrand.FlowLog.answer/2`, from the collisions the engine wrote as
@@ -555,7 +555,7 @@ defmodule Herbrand.Values do
   `type` under one id: no row of such a solve means anything. Answers
   `{:bound, type}` when a rule of the solve would have built a list of
   `type` longer than the type's `max:`: the solve has no rows, as one
-  that reaches a type's `limit:` has none (`Herbrand.Pass.refusal/4`).
+  that reaches a type's `limit:` has none (`Herbrand.Lowered.stop/2`).
   """
   @spec decode(%{String.t() => [[value()]]}, Boundary.t()) ::
           {:ok, %{String.t() => [[value()]]}}

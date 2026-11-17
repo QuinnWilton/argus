@@ -7,36 +7,35 @@ defmodule Herbrand.FlowLog.Prepared do
       and output with its file and its columns' types, and the limits
       (`Herbrand.Program.Manifest`);
     * `program` — the program as written;
-    * `lowered` — the program the text spells (`Herbrand.Pass.lower/3`);
+    * `lowered` — the program the text spells, with what reads a solve
+      of it back (`Herbrand.Lowered`, from `Herbrand.Pass.lower/3`);
     * `inputs`, `outputs` — every input and every output the written
       program declares, by the name its relation is declared with (an
       instance's as `instance.relation`);
     * `boundary` — how the written program's values cross to the lowered
       program's ids and back (`Herbrand.Values.Boundary`), or `nil` for a
-      program with no union or list type;
-    * `values` — the options the program was lowered with.
+      program with no union or list type.
 
   The first two are what a host reads. The others are what
   `Herbrand.FlowLog.inputs/2` and `Herbrand.FlowLog.answer/2` read.
   """
 
   alias Herbrand.IR
+  alias Herbrand.Lowered
   alias Herbrand.Program.Manifest
-  alias Herbrand.Values
   alias Herbrand.Values.Boundary
 
-  @enforce_keys [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary, :values]
-  defstruct [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary, :values]
+  @enforce_keys [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary]
+  defstruct [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary]
 
   @type t :: %__MODULE__{
           text: String.t(),
           manifest: Manifest.t(),
           program: IR.Program.t(),
-          lowered: IR.Program.t(),
+          lowered: Lowered.t(),
           inputs: [String.t()],
           outputs: [String.t()],
-          boundary: Boundary.t() | nil,
-          values: [Values.id_option() | Values.given_option()]
+          boundary: Boundary.t() | nil
         }
 end
 
@@ -85,6 +84,7 @@ defmodule Herbrand.FlowLog do
   alias Herbrand.FlowLog.Prepared
   alias Herbrand.IR
   alias Herbrand.Link.Linked
+  alias Herbrand.Lowered
   alias Herbrand.Pass
   alias Herbrand.Program
   alias Herbrand.Reference
@@ -194,20 +194,18 @@ defmodule Herbrand.FlowLog do
   def prepare(%Linked{program: program}, opts), do: prepare(program, opts)
 
   def prepare(%IR.Program{} = program, opts) when is_list(opts) do
-    values = Keyword.get(opts, :values, [])
-    lowered = Pass.lower(program, :flowlog, values)
+    lowered = Pass.lower(program, :flowlog, Keyword.get(opts, :values, []))
     %{inputs: inputs, outputs: outputs} = declared(program)
 
     {:ok,
      %Prepared{
-       text: Emit.emit(lowered),
-       manifest: Program.manifest!(lowered),
+       text: Emit.emit(lowered.program),
+       manifest: Program.manifest!(lowered.program),
        program: program,
        lowered: lowered,
        inputs: inputs,
        outputs: outputs,
-       boundary: Pass.boundary(program, :flowlog, values),
-       values: values
+       boundary: lowered.boundary
      }}
   rescue
     # A pass says so by name when it is the program it cannot lower. Any
@@ -305,7 +303,7 @@ defmodule Herbrand.FlowLog do
   A limit the engine stopped at is of a relation of the lowered program,
   and is answered as the limit of the relation the written program
   limits, or as the bound of a type whose values that relation holds
-  (`Herbrand.Pass.refusal/4`), unless two values under one id made it:
+  (`Herbrand.Lowered.stop/2`), unless two values under one id made it:
   a program that holds values as ids has an output of collisions, and a
   row the engine wrote there at the stop is the answer, `{:collision,
   type}`. That output is all that is read of a stop, and only where it
@@ -336,12 +334,12 @@ defmodule Herbrand.FlowLog do
   end
 
   def answer(
-        %Prepared{program: program, values: values} = prepared,
+        %Prepared{lowered: lowered} = prepared,
         {:stopped, %{relation: relation} = exceeded, %{standing: standing, files: files}}
       )
       when is_map(standing) and is_map(files) do
     stop =
-      case Pass.refusal(program, relation, :flowlog, values) do
+      case Lowered.stop(lowered, relation) do
         {:limit, name} -> {:limit, %{exceeded | relation: name}}
         {:bound, type} -> {:bound, type}
       end

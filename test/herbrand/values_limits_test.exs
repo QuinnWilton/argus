@@ -113,7 +113,7 @@ defmodule Herbrand.ValuesLimitsTest do
     {:ok, prepared} = FlowLog.prepare(program, values: values)
 
     with {:ok, given} <- Answers.given(inputs, prepared.boundary) do
-      prepared.lowered
+      prepared.lowered.program
       |> Answers.reference(given, check: false)
       |> Answers.decoded(prepared.boundary)
       |> Answers.written(program, values)
@@ -162,10 +162,10 @@ defmodule Herbrand.ValuesLimitsTest do
         values = [given: given]
         {:ok, prepared} = FlowLog.prepare(program, values: values)
 
-        # Every limit of the lowered program, as `Herbrand.Pass.refusal/4` reads a stop at it.
+        # Every limit of the lowered program, as `Herbrand.Lowered.stop/2` reads a stop at it.
         types =
-          for %IR.Limit{relation: relation} <- prepared.lowered.statements,
-              {:bound, type} <- [Pass.refusal(program, relation, :flowlog, values)],
+          for %IR.Limit{relation: relation} <- prepared.lowered.program.statements,
+              {:bound, type} <- [Herbrand.Lowered.stop(prepared.lowered, relation)],
               into: %{},
               do: {relation, type}
 
@@ -312,7 +312,7 @@ defmodule Herbrand.ValuesLimitsTest do
     test "derives its collisions outside any recursion" do
       for name <- LimitCases.names(), given <- [:checked, :unchecked] do
         {:ok, prepared} = FlowLog.prepare(LimitCases.program(name), values: [given: given])
-        assert Pass.collisions_apart!(prepared.lowered) == prepared.lowered
+        assert Pass.collisions_apart!(prepared.lowered.program) == prepared.lowered.program
       end
     end
 
@@ -328,7 +328,10 @@ defmodule Herbrand.ValuesLimitsTest do
         %IR.Rule{heads: [found], body: [%{found | relation: "again"}]}
       ]
 
-      looped = %{prepared.lowered | statements: prepared.lowered.statements ++ again}
+      looped = %{
+        prepared.lowered.program
+        | statements: prepared.lowered.program.statements ++ again
+      }
 
       assert_raise RuntimeError, ~r/inside a recursion/, fn -> Pass.collisions_apart!(looped) end
     end

@@ -100,7 +100,7 @@ defmodule Herbrand.FlowLogTest do
       # An engine that stops at a limit writes what it holds, each output
       # with its standing.
       solved =
-        case Reference.solve(prepared.lowered, given, stopped: :published) do
+        case Reference.solve(prepared.lowered.program, given, stopped: :published) do
           {:ok, rows} ->
             {:ok, files.(rows)}
 
@@ -127,7 +127,7 @@ defmodule Herbrand.FlowLogTest do
     test "writes the lowered program's text and manifest" do
       prepared = prepared(parse(@reach))
 
-      assert prepared.text == Herbrand.FlowLog.Emit.emit(prepared.lowered)
+      assert prepared.text == Herbrand.FlowLog.Emit.emit(prepared.lowered.program)
       assert prepared.text =~ "reach(x, z) :-"
       assert prepared.boundary == nil
       assert prepared.outputs == ["reach", "heavy"]
@@ -150,7 +150,6 @@ defmodule Herbrand.FlowLogTest do
       program = Link.link!(Pairs)
       prepared = prepared(program, values: [salt: 7, bits: 12])
 
-      assert prepared.values == [salt: 7, bits: 12]
       assert %Values.Boundary{salt: 7, bits: 12} = prepared.boundary
       assert prepared.text != prepared(program).text
     end
@@ -463,7 +462,7 @@ defmodule Herbrand.FlowLogTest do
       # The engine stops at the limit of a relation the lowering made,
       # which is read back as the type.
       assert {:limit, %{relation: "trail__" <> _ = counted, limit: 4}} =
-               Reference.solve(prepared.lowered, inputs)
+               Reference.solve(prepared.lowered.program, inputs)
 
       # The program holds values as ids, so the stop alone does not say
       # the definition passed the bound: the collisions the engine wrote

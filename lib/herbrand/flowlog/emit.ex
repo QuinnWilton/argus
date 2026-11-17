@@ -430,7 +430,7 @@ defmodule Herbrand.FlowLog.Emit do
   defp unlowered!(what) do
     raise ArgumentError,
           "#{what}, which FlowLog's text does not spell; lower the program first " <>
-            "(`Herbrand.Pass.lower/2`)"
+            "(`Herbrand.Pass.lower/3`)"
   end
 
   defp mode(nil), do: []

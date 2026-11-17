@@ -225,7 +225,7 @@ defmodule Herbrand.Pass.Constructors do
   # the rule that holds it, which puts the constructor's relation inside
   # the recursion, and that relation is held to the limit too: an engine
   # counts it as it grows, and stops. Either stop is read back as the
-  # type (`bounded/3`, `Herbrand.Pass.refusal/4`).
+  # type (`lowered/2`, `Herbrand.Lowered.stop/2`).
   #
   # Two values under one id make a solve derive rows the definition
   # does not, and what those rows build would be counted: the limit
@@ -257,13 +257,13 @@ defmodule Herbrand.Pass.Constructors do
   #
   # An output with a column of a union or list type holds ids. The pass
   # makes an output of each constructor relation those types reach, and
-  # `boundary/2` says which, so that an answer is read back as values.
+  # The boundary says which, so that an answer is read back as values.
   #
   # ## Components
   #
   # A program with components is instantiated first, its instances'
   # relations named with `__` for the dot (`walk__reaches`), since levels
-  # are of the whole program. `boundary/2` keeps the names.
+  # are of the whole program. The boundary keeps the names.
 
   @behaviour Herbrand.Pass
 
@@ -301,46 +301,56 @@ defmodule Herbrand.Pass.Constructors do
   @spec collision() :: String.t()
   def collision, do: @collision
 
-  @doc """
-  The type whose values `relation` counts in the lowered program, for
-  a relation the pass holds to a type's `limit:`, or `nil` for any
-  other relation. The options are `lower/2`'s.
-  """
-  @spec bounded(IR.Program.t(), String.t(), [option()]) :: String.t() | nil
-  def bounded(%IR.Program{} = program, relation, opts \\ []) when is_binary(relation) do
-    if used?(program), do: Map.get(plan(program, opts).counted, key(relation))
-  end
-
   @doc "The name of the output that holds the list types a rule would have built past their bound."
   @spec bound() :: String.t()
   def bound, do: @bound
 
   @impl true
-  def lower(%IR.Program{} = program), do: lower(program, [])
-
-  @doc """
-  The program with no union or list type, and where each of its
-  statements came from: what an instance of a component declares or
-  derives came from the statement that made the instance
-  (`Herbrand.Pass.Instantiate.traced!/2`). Raises `Herbrand.Pass.Error` for a program
-  `Herbrand.Check` refuses.
-  """
-  @spec lower(IR.Program.t(), [option()]) :: {IR.Program.t(), Pass.sources() | nil}
-  def lower(%IR.Program{} = program, opts) do
-    plan = plan(program, opts)
-    {statements, sources} = plan |> statements() |> Enum.unzip()
-    {%IR.Program{statements: statements}, Enum.map(sources, &elem(plan.placed, &1))}
+  def lower(%IR.Program{} = program) do
+    %{program: lowered, sources: sources} = lowered(program, [])
+    {lowered, sources}
   end
 
-  @doc """
-  What reads the lowered program's answer back as the written
-  program's (`Herbrand.Values.decode/2`) and writes the written
-  program's inputs as the lowered program's
-  (`Herbrand.Values.encode/2`), for the same options as `lower/2`.
+  @typedoc """
+  What one run of the pass answers:
+
+    * `program`, `sources` — the program with no union or list type,
+      and where each of its statements came from: what an instance of a
+      component declares or derives came from the statement that made
+      the instance (`Herbrand.Pass.Instantiate.traced!/2`);
+    * `boundary` — what reads the lowered program's answer back as the
+      written program's (`Herbrand.Values.decode/2`) and writes the
+      written program's inputs as the lowered program's
+      (`Herbrand.Values.encode/2`);
+    * `counted` — the type whose values each relation the pass holds to
+      a type's `limit:` counts, by the relation's name in lower case.
   """
-  @spec boundary(IR.Program.t(), [option()]) :: Boundary.t()
-  def boundary(%IR.Program{} = program, opts \\ []) do
+  @type lowered :: %{
+          program: IR.Program.t(),
+          sources: Pass.sources(),
+          boundary: Boundary.t(),
+          counted: %{String.t() => String.t()}
+        }
+
+  @doc """
+  The program lowered, with everything a reader of its solve needs
+  (`t:lowered/0`), from one plan. Raises `Herbrand.Pass.Error` for a
+  program `Herbrand.Check` refuses.
+  """
+  @spec lowered(IR.Program.t(), [option()]) :: lowered()
+  def lowered(%IR.Program{} = program, opts) do
     plan = plan(program, opts)
+    {statements, sources} = plan |> statements() |> Enum.unzip()
+
+    %{
+      program: %IR.Program{statements: statements},
+      sources: Enum.map(sources, &elem(plan.placed, &1)),
+      boundary: boundary(plan),
+      counted: plan.counted
+    }
+  end
+
+  defp boundary(plan) do
     schema = plan.schema
 
     outputs =

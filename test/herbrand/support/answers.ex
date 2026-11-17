@@ -60,7 +60,7 @@ defmodule Herbrand.Test.Answers do
           {:ok, IR.Program.t(), Values.Boundary.t() | nil} | {:error, term()}
   def lowered(%IR.Program{} = program, values \\ []) do
     with {:ok, prepared} <- Herbrand.FlowLog.prepare(program, values: values),
-         do: {:ok, prepared.lowered, prepared.boundary}
+         do: {:ok, prepared.lowered.program, prepared.boundary}
   end
 
   @doc """
@@ -85,11 +85,11 @@ defmodule Herbrand.Test.Answers do
   @doc """
   An answer of the lowered program as the written program's, where it
   is a limit reached: the limit is of the relation the written program
-  limits, or is the bound of a type (`Herbrand.Pass.refusal/4`).
+  limits, or is the bound of a type (`Herbrand.Lowered.stop/2`).
   """
   @spec written(answer(), IR.Program.t(), keyword()) :: answer()
   def written({:limit, %{relation: relation} = exceeded}, %IR.Program{} = program, values) do
-    case Herbrand.Pass.refusal(program, relation, :flowlog, values) do
+    case Herbrand.Lowered.stop(Herbrand.Pass.lower(program, :flowlog, values), relation) do
       {:limit, name} -> {:limit, %{exceeded | relation: name}}
       {:bound, type} -> {:bound, type}
     end
@@ -138,7 +138,7 @@ defmodule Herbrand.Test.Answers do
       end
     end
 
-    lowered = edit.(prepared.lowered)
+    lowered = edit.(prepared.lowered.program)
 
     case Reference.solve(lowered, given, check: false, stopped: :published) do
       {:ok, rows} ->

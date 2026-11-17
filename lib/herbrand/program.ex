@@ -275,13 +275,13 @@ defmodule Herbrand.Program do
 
   @doc """
   The program a program module declares, linked and lowered for an
-  engine (`Herbrand.Pass.lower/2`): what `Herbrand.FlowLog.Emit` writes
+  engine (`Herbrand.Pass.lower/3`): what `Herbrand.FlowLog.Emit` writes
   for FlowLog, each statement still with the module it was written in.
   The program is lowered as linked, so check it first (`check/1`): a
   pass is given a program the checker accepts.
   """
   @spec lower(module(), Herbrand.Pass.engine()) ::
-          {:ok, Link.Linked.t()} | {:error, Link.Error.t()}
+          {:ok, Herbrand.Lowered.t()} | {:error, Link.Error.t()}
   def lower(module, engine) when is_atom(module) and is_atom(engine) do
     with {:ok, linked} <- link(module), do: {:ok, Herbrand.Pass.lower(linked, engine)}
   end
