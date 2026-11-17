@@ -64,6 +64,11 @@ defmodule Argus.Extractors.Monitor do
   - `receive_down(id, func, monitor)` — a receive with a clause that takes
     the `:DOWN` of the monitor its function took at `monitor`, so it ends
     no later than the monitored process does
+  - `receive_marker(call, func, how)` — the compiler marked a receive
+    with the reference the call at `call` answers: `bound` where `func`
+    binds the answer to a marker, `used` where a receive of `func`
+    starts from the mark of it. Bound and not used, the reference is
+    handed to a caller whose receive matches it
   - `matches_down(func)` — the function's clause heads (or a `case` on an
     argument, before any call) compare to `:DOWN`, so it is (part of) a
     :DOWN handler; unlike `callback_tag` this is emitted for every
@@ -224,6 +229,7 @@ defmodule Argus.Extractors.Monitor do
       :monitor_kept,
       :receive_down,
       :receive_flush,
+      :receive_marker,
       :receive_signal,
       :receive_takes_down,
       :receive_takes_exit,
@@ -244,7 +250,37 @@ defmodule Argus.Extractors.Monitor do
     |> emit_receive_takes_down(mod, functions, tags)
     |> emit_receive_flush(module_data)
     |> emit_receive_timeout_param(mod, functions)
+    |> emit_receive_markers(mod, functions)
   end
+
+  # ── The reference a receive is marked with ───────────────────────────
+
+  # Where a receive matches a reference made just before it, the
+  # compiler marks the message queue at the call that makes the
+  # reference: it reserves a marker before the call, binds the call's
+  # answer to it (`recv_marker_bind`), and has the receive start from
+  # the mark (`recv_marker_use`). It does so across a call too: a
+  # helper that makes the reference and hands it back binds it, and the
+  # caller's receive uses it. So the two instructions say, of a call's
+  # answer, what no reading of the registers says as surely: a receive
+  # matches this very reference, here (`used`) or in whoever is handed
+  # it (`bound`, and not used here).
+  defp emit_receive_markers(facts, mod, functions) do
+    rows =
+      for {:function, name, arity, _entry, instrs} <- functions,
+          {instr, idx} <- Enum.with_index(instrs),
+          {how, ref} <- marker(instr),
+          {:ok, _mfa, call} <- [Resolve.call_result_origin(instrs, idx, register(ref))],
+          func_id = InstrId.func_id(mod, name, arity),
+          uniq: true,
+          do: [InstrId.mint(func_id, call), func_id, how]
+
+    Enum.reduce(rows, facts, &add_fact(&2, :receive_marker, &1))
+  end
+
+  defp marker({:recv_marker_bind, _marker, ref}), do: [{"bound", ref}]
+  defp marker({:recv_marker_use, ref}), do: [{"used", ref}]
+  defp marker(_instr), do: []
 
   # ── A receive whose timeout is a parameter ──────────────────────────
 

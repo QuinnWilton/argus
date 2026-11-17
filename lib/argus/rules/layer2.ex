@@ -1249,6 +1249,13 @@ defmodule Argus.Rules.Layer2 do
   input receive_flush
 
   @doc """
+  The compiler's receive marker for the reference a call answers (`recv_marker_bind`, `recv_marker_use`): `bound` where the function binds the answer to a marker, `used` where a receive of the function starts from the mark of it. The compiler marks only a reference a receive matches, in the function or in a caller it is handed back to: bound and not used, the wait for it is a caller's.
+
+  """
+  relation receive_marker(call: instr_id, func: func_id, how: symbol), mode: :mutable
+  input receive_marker
+
+  @doc """
   A receive clause's literal atom pattern, or `any` for other patterns. Used to check whether a flush after `cancel_timer/1` accepts the timer message.
 
   """

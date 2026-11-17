@@ -1407,7 +1407,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
   #
   # A reachable receive accepts :DOWN, but some returning path leaves the monitor active:
   # a timeout, another clause, or a path skipping the receive. If the monitor reference
-  # is tail-returned, the wait may belong to the caller.
+  # is tail-returned, the wait may belong to the caller, and it does where the caller's
+  # receive is marked with the reference the helper bound (receive_marker).
   instance down_wait = BackwardSet
 
   rule down_wait.edge(f, g) do
@@ -1430,6 +1431,39 @@ defmodule Argus.Rules.Analyses.Mailbox do
     call_edge(g, f)
     not runs_elsewhere(g, f)
     down_wait.reaches(g)
+  end
+
+  # The helper's monitor is no tail call where a caller's receive
+  # matches the reference: the compiler binds a receive marker to the
+  # monitor's answer before it returns, and the caller's receive starts
+  # from the mark of what the call into the helper answered
+  # (receive_marker). That is the caller waiting for this monitor, and
+  # not for another one it holds.
+  rule waits_for_down(s) do
+    answers_marked_ref(h, s)
+    local_call(id: c, caller: g, target: h)
+    receive_marker(c, g, "used")
+    not runs_elsewhere(g, h)
+    down_wait.reaches(g)
+  end
+
+  @doc """
+  `func` answers the reference of the monitor at `monitor` with a
+  receive marker bound to it: the function that takes the monitor and
+  binds the marker, or one whose last call is to such a function.
+  """
+  relation answers_marked_ref(func: func_id, monitor: instr_id)
+
+  rule answers_marked_ref(f, s) do
+    monitor_call(id: s, func: f)
+    receive_marker(s, f, "bound")
+    not receive_marker(s, f, "used")
+  end
+
+  rule answers_marked_ref(g, s) do
+    answers_marked_ref(f, s)
+    local_call(id: c, caller: g, target: f)
+    tail_call(c)
   end
 
   # Discarded references without state checks

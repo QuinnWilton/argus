@@ -23,4 +23,12 @@ defmodule Argus.Kinds.MonitorWaitTest do
   test "the wait releases the monitor when it times out", %{found: found} do
     refute_reports(found, Fixture.ReleasesOnTimeout)
   end
+
+  test "the monitor is a helper's, and its caller's wait times out", %{found: found} do
+    assert_reports(found, Fixture.LeavesMonitorByHelper, {:watch, 1}, "monitor_leak/wait")
+  end
+
+  test "the monitor is a helper's, and its caller releases it", %{found: found} do
+    refute_reports(found, Fixture.ReleasesByHelperOnTimeout)
+  end
 end

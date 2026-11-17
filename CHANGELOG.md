@@ -5,6 +5,17 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`receive_marker` (schema).** A new relation of the monitor
+  extractor: the compiler's receive marker for the reference a call
+  answers, `bound` where the function binds the answer to a marker and
+  `used` where a receive of the function starts from the mark of it.
+  The compiler marks only a reference a receive matches, in the
+  function or in the caller it is handed back to, so a monitor taken in
+  a one-line helper whose caller waits for its `:DOWN` is now followed
+  into that wait (`monitor_leak`, kind `wait`), which it was only where
+  the helper's monitor was a tail call, and with the caller's receive
+  matching the reference it never is.
+
 - **A solve a limit stops answers the collision that made it.** A run
   of argus's own programs read a stop as the limit it named: an
   analysis whose row budget two values under one id had filled was

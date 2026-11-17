@@ -89,6 +89,23 @@ defmodule Argus.Schema.Monitors do
         """
       },
       %{
+        name: :receive_marker,
+        layer: 2,
+        fields: [
+          {:call, :instr_id, "the call whose answer is the reference"},
+          {:func, :func_id, "the function holding the call"},
+          {:how, :symbol, "'bound' | 'used'"}
+        ],
+        doc: """
+        The compiler's receive marker for the reference a call answers \
+        (`recv_marker_bind`, `recv_marker_use`): `bound` where the function binds the \
+        answer to a marker, `used` where a receive of the function starts from the mark \
+        of it. The compiler marks only a reference a receive matches, in the function \
+        or in a caller it is handed back to: bound and not used, the wait for it is a \
+        caller's.
+        """
+      },
+      %{
         name: :matches_down,
         layer: 2,
         fields: [{:func, :func_id, "a function whose clause heads compare an argument to :DOWN"}],
