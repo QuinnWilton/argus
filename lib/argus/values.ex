@@ -941,6 +941,9 @@ defmodule Argus.Values do
   its value (`value/3`), every other column as it is: `encode/3`'s
   inverse over the relations `declared` knows. The given relations are
   read (`tables/2`) and are not in the answer.
+
+  Raises `ArgumentError` for a row whose width is not its relation's,
+  as `encode/3` does.
   """
   @spec decode(%{atom() => [[String.t()]]}, declared()) :: %{atom() => [list()]}
   def decode(rows, %{types: types, columns: columns} = declared) when is_map(rows) do
@@ -953,15 +956,24 @@ defmodule Argus.Values do
           {relation, rows}
 
         fields ->
-          {relation,
-           Enum.map(rows, fn row ->
-             Enum.zip_with(row, fields, fn
-               column, {_name, {:value, type}} -> value(column, type, tables)
-               column, _field -> column
-             end)
-           end)}
+          {relation, Enum.map(rows, &decode_row(relation, &1, fields, tables))}
       end
     end
+  end
+
+  # A row of another width was written under another schema: read
+  # column by column it would lose a column, or read one as another
+  # type's id. Refused as `encode/3` refuses one.
+  defp decode_row(_relation, row, fields, tables) when length(row) == length(fields) do
+    Enum.zip_with(row, fields, fn
+      column, {_name, {:value, type}} -> value(column, type, tables)
+      column, _field -> column
+    end)
+  end
+
+  defp decode_row(relation, row, fields, _tables) do
+    raise ArgumentError,
+          "relation #{relation} expects #{length(fields)} fields, got row #{inspect(row)}"
   end
 
   # ── Spelling ────────────────────────────────────────────────────────

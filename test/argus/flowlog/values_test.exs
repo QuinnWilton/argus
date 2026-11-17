@@ -192,6 +192,17 @@ defmodule Argus.FlowLog.ValuesTest do
     end
   end
 
+  test "a row of another width than its output's is refused", %{boundary: boundary, plan: plan} do
+    typed = solved([["k1", {:nothing}, 1]], boundary)
+    %{"kept" => [[key, id, count]]} = rows = text(typed)
+
+    assert {:ok, %{"kept" => [["k1", {:nothing}, "1"]]}} = Values.decode(plan, rows)
+
+    for row <- [[key, id], [key, id, count, "more"]] do
+      assert_raise ArgumentError, fn -> Values.decode(plan, %{rows | "kept" => [row]}) end
+    end
+  end
+
   describe "check_dir/2" do
     @describetag :tmp_dir
 

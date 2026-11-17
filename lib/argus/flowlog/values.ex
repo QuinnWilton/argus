@@ -468,7 +468,8 @@ defmodule Argus.FlowLog.Values do
   `rows` holds the outputs read, by relation name, the constructors'
   among them; an output of the program that is not among them is not
   answered. Raises `ArgumentError` for an id no constructor's row
-  holds: the solve's outputs do not hold the value it stands for.
+  holds (the solve's outputs do not hold the value it stands for), and
+  for a row whose width is not its output's.
   """
   @spec decode(plan(), rows()) :: {:ok, %{String.t() => [[value()]]}} | {:error, term()}
   def decode(%{outputs: outputs} = plan, rows) when is_map(rows) do
@@ -479,10 +480,21 @@ defmodule Argus.FlowLog.Values do
        for {name, {relation, columns}} <- outputs, is_map_key(rows, relation), into: %{} do
          {name,
           for row <- Map.fetch!(rows, relation) do
-            Enum.zip_with(row, columns, &column(&1, &2, plan, tables))
+            read_row(name, row, columns, plan, tables)
           end}
        end}
     end
+  end
+
+  # A row of another width is no row of the program the plan was made
+  # for: read column by column it would lose a column, or read one as
+  # another type's id.
+  defp read_row(_name, row, columns, plan, tables) when length(row) == length(columns),
+    do: Enum.zip_with(row, columns, &column(&1, &2, plan, tables))
+
+  defp read_row(name, row, columns, _plan, _tables) do
+    raise ArgumentError,
+          "relation #{name} expects #{length(columns)} fields, got row #{inspect(row)}"
   end
 
   # Each type's rows by id (as the text the engine wrote): the

@@ -385,6 +385,23 @@ defmodule Argus.ValuesTest do
     end
   end
 
+  test "a row of another width than its relation's is refused when read, as when written" do
+    declared = Values.declared([Extractor])
+    value = {:aimed, "M:f/0#1", {:known, "M", "g", 1}}
+    encoded = Values.encode(%{value_call: [["M:f/0", value]]}, declared)
+    [[func, id]] = encoded.value_call
+
+    assert %{value_call: [["M:f/0", ^value]]} = Values.decode(encoded, declared)
+
+    # Read column by column, the short row would lose its value and the
+    # long one would pass for a row of the relation.
+    for row <- [[func], [func, id, "more"]] do
+      assert_raise ArgumentError, fn ->
+        Values.decode(%{encoded | value_call: [row]}, declared)
+      end
+    end
+  end
+
   defmodule Apart do
     @moduledoc false
     def declarations do

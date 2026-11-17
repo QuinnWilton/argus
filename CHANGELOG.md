@@ -5,6 +5,14 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A row of the wrong width is refused when read.**
+  `Argus.Values.decode/2` and `Argus.FlowLog.Values.decode/2` read a
+  row column by column and stopped at the shorter of the row and its
+  relation's columns: facts written under another schema lost a column
+  or had one read as another type's id, with no error. Both raise
+  `ArgumentError` naming the relation and the row, as
+  `Argus.Values.encode/3` does.
+
 - **A facts directory's given values are read by the files the program's
   plan names.** `Argus.FlowLog.Values.check_dir/2` looked for a type's
   given files by the type's name as a prefix, so a type `a` was held to
