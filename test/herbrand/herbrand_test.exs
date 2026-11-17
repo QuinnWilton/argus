@@ -1,0 +1,119 @@
+defmodule HerbrandTest do
+  @moduledoc """
+  The calls an author starts with: a program checked, solved on the
+  reference engine, and a code explained, each from a module's name.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Herbrand.Diagnostic
+  alias Herbrand.Diagnostic.Codes
+  alias Herbrand.Elaborated
+
+  defmodule Reach do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input edge(from: symbol, to: symbol)
+    relation reaches(from: symbol, to: symbol)
+    output reaches
+
+    rule reaches(f, t), do: edge(f, t)
+
+    rule reaches(f, t) do
+      reaches(f, m)
+      edge(m, t)
+    end
+  end
+
+  defmodule Constant do
+    @moduledoc false
+    use Herbrand.Rules
+
+    relation known(node: symbol)
+    fact known("a")
+    relation out(node: symbol)
+    output out
+    rule out(n), do: known(n)
+  end
+
+  defmodule Hosted do
+    @moduledoc false
+    use Herbrand.Program, entry: HerbrandTest.Constant
+  end
+
+  defmodule Unhosted do
+    @moduledoc false
+    use Herbrand.Program, entry: HerbrandTest.Constant, interface: false
+  end
+
+  defmodule Misspelt do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input edge(from: symbol, to: symbol)
+    relation out(node: symbol)
+    output out
+    rule out(n), do: edg(n, _)
+  end
+
+  describe "check/2" do
+    test "links a rule module and answers its program elaborated" do
+      assert {:ok, %Elaborated{entry: Reach, warnings: []}} = Herbrand.check(Reach)
+      assert {:ok, %Elaborated{}} = Reach |> Herbrand.Link.trace!() |> Herbrand.check()
+    end
+
+    test "checks a program module as it declares, and as the options say" do
+      # It reads nothing from outside, which a program an engine hosts must.
+      assert {:error, [%Diagnostic{code: code}]} = Herbrand.check(Hosted)
+      assert code == Codes.code(:no_live_input)
+      assert {:ok, %Elaborated{}} = Herbrand.check(Unhosted)
+      assert {:ok, %Elaborated{}} = Herbrand.check(Hosted, interface: false)
+      assert {:error, [_]} = Herbrand.check(Constant)
+    end
+
+    test "answers rule modules that do not link as a program's faults are answered" do
+      assert {:error, [%Diagnostic{severity: :error, code: code, help: help}]} =
+               Herbrand.check(Misspelt)
+
+      assert code == Codes.code(:unknown_relation)
+      assert help == "did you mean `edge`?"
+    end
+
+    test "is of a rule module or a program module" do
+      assert_raise ArgumentError, ~r/neither a rule module/, fn -> Herbrand.check(Enum) end
+    end
+  end
+
+  describe "solve/3" do
+    test "checks and solves on the reference engine, inputs named by atoms or strings" do
+      expected = {:ok, %{"reaches" => [["a", "b"], ["a", "c"], ["b", "c"]]}}
+
+      assert Herbrand.solve(Reach, %{edge: [["a", "b"], ["b", "c"]]}) == expected
+      assert Herbrand.solve(Reach, %{"edge" => [["a", "b"], ["b", "c"]]}) == expected
+
+      {:ok, elaborated} = Herbrand.check(Reach)
+      assert Herbrand.solve(elaborated, %{edge: [["a", "b"], ["b", "c"]]}) == expected
+    end
+
+    test "solves a program no engine could host, and one a program module declares" do
+      assert Herbrand.solve(Constant, %{}) == {:ok, %{"out" => [["a"]]}}
+      assert Herbrand.solve(Hosted, %{}) == {:ok, %{"out" => [["a"]]}}
+    end
+
+    test "answers the diagnostics of a program the checker refuses" do
+      assert {:error, [%Diagnostic{}]} = Herbrand.solve(Misspelt, %{})
+    end
+
+    test "answers what the reference engine answers of rows that are not the program's" do
+      assert {:error, %Herbrand.Reference.Error{kind: :bad_input}} =
+               Herbrand.solve(Reach, %{nowhere: [["a"]]})
+    end
+  end
+
+  test "explain/1 says what a code means" do
+    code = Codes.code(:unknown_relation)
+    assert Herbrand.explain(code) =~ "Write instead:"
+    assert Herbrand.explain(code) == Codes.explain(:unknown_relation)
+  end
+end

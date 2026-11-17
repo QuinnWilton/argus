@@ -9,9 +9,10 @@ defmodule Herbrand do
   with this package alone; a host that owns a FlowLog engine runs the
   same program incrementally.
 
-  ## Writing rules
+  ## 1. Write rules
 
-  A rule module holds declarations and rules (`Herbrand.Rules`):
+  A rule module holds declarations and rules (`Herbrand.Rules`, which
+  says every statement):
 
       defmodule MyApp.Rules.Reach do
         use Herbrand.Rules
@@ -30,22 +31,50 @@ defmodule Herbrand do
         end
       end
 
-  Modules `include` one another, and a program is the modules reached
-  from an entry (`Herbrand.Program`):
-
-      defmodule MyApp.Reachability do
-        use Herbrand.Program, entry: MyApp.Rules.Reach
-      end
-
-  The statement macros are written without parentheses. A project's
-  `.formatter.exs` takes them from the package:
+  Modules `include` one another. The statement macros are written
+  without parentheses, and a project's `.formatter.exs` takes them from
+  the package:
 
       [import_deps: [:herbrand], ...]
 
   What a program means, row for row, is `docs/herbrand/semantics.md`
   ("The meaning of a Herbrand program").
 
-  ## Checking
+  ## 2. Check them
+
+  `check/2` links a rule module with what it includes and checks the
+  program:
+
+      Herbrand.check(MyApp.Rules.Reach)
+      #=> {:ok, %Herbrand.Elaborated{}} or {:error, diagnostics}
+
+  Each fault is a `Herbrand.Diagnostic`, with a code, the place it is
+  at, and what to write instead; `Herbrand.Diagnostic.format/2` prints
+  one as a source frame, and `explain/1` says what a code means, with a
+  program that shows it. Every code is in one table,
+  `Herbrand.Diagnostic.Codes`.
+
+  A program the checker accepts comes back elaborated
+  (`Herbrand.Elaborated`), which is what everything after the checker
+  reads: the reference engine, lowering, FlowLog's preparation.
+
+  ## 3. Solve them
+
+  `solve/3` checks a program and solves it over its inputs' rows, on the
+  reference engine (`Herbrand.Reference`): the written semantics made to
+  run, slow, and the answer every other engine is held to.
+
+      Herbrand.solve(MyApp.Rules.Reach, %{edge: [["a", "b"], ["b", "c"]]})
+      #=> {:ok, %{"reaches" => [["a", "b"], ["a", "c"], ["b", "c"]]}}
+
+  ## 4. Make it a project's
+
+  A program a project ships is declared once (`Herbrand.Program`), by
+  the rule module it is linked from:
+
+      defmodule MyApp.Reachability do
+        use Herbrand.Program, entry: MyApp.Rules.Reach
+      end
 
   Add the `:herbrand` compiler after the compilers that build the
   modules (`Mix.Tasks.Compile.Herbrand`):
@@ -56,37 +85,14 @@ defmodule Herbrand do
 
   `mix compile` then links and checks every program the project
   defines, and reports each fault as a compiler diagnostic at the rule
-  it is in, with the code `Herbrand.Check` lists (`H0401`, `H0311`, ...).
+  it is in. `Herbrand.Lint` is a project's own checks of its programs.
 
-  By hand, `Herbrand.Program.check/1` checks a program module, and
-  `Herbrand.Check.check/2` a linked program:
-
-      MyApp.Rules.Reach |> Herbrand.Link.trace!() |> Herbrand.Check.check()
-      #=> {:ok, %Herbrand.Elaborated{}} or {:error, diagnostics}
-
-  A program the checker accepts comes back elaborated
-  (`Herbrand.Elaborated`), which is what everything after the checker
-  reads: the reference engine, lowering, FlowLog's preparation. Each
-  fault is a `Herbrand.Diagnostic`; `Herbrand.Diagnostic.format/2`
-  prints one as a source frame.
-
-  ## Running on the reference engine
-
-  `Herbrand.Reference.solve/3` solves a linked program over its inputs'
-  rows. It is the written semantics made to run: slow, and the answer
-  every other engine is held to.
-
-      program = Herbrand.Link.link!(MyApp.Rules.Reach)
-
-      Herbrand.Reference.solve(program, %{"edge" => [["a", "b"], ["b", "c"]]})
-      #=> {:ok, %{"reaches" => [["a", "b"], ["a", "c"], ["b", "c"]]}}
-
-  ## Running on FlowLog
+  ## 5. Run on FlowLog
 
   FlowLog (https://github.com/flowlog-rs/flowlog) is an incremental
   Datalog engine. Herbrand holds everything about running on it but the
-  engine: `Herbrand.FlowLog.prepare/2` lowers a program to the features
-  FlowLog has and writes its text and manifest,
+  engine: `Herbrand.FlowLog.prepare/2` lowers a checked program to the
+  features FlowLog has and writes its text and manifest,
   `Herbrand.FlowLog.inputs/2` writes the inputs' rows as the engine
   reads them, and `Herbrand.FlowLog.answer/2` reads what the engine
   wrote back as the program's answer, in the shape the reference engine
@@ -104,6 +110,7 @@ defmodule Herbrand do
   **Stable.** What a rule author and a host call. A change that breaks a
   caller of these is a new minor version, and is in the changelog:
 
+    * `check/2`, `solve/3` and `explain/1` here;
     * `Herbrand.Rules` and its statement macros, and what a rule module
       answers (`__herbrand__/1`);
     * `Herbrand.Program`, `Herbrand.Program.Manifest`;
@@ -134,4 +141,125 @@ defmodule Herbrand do
   the passes, the reference engine's plan and values. They change
   without notice.
   """
+
+  alias Herbrand.Check
+  alias Herbrand.Diagnostic
+  alias Herbrand.Elaborated
+  alias Herbrand.Link
+  alias Herbrand.Link.Linked
+  alias Herbrand.Program
+  alias Herbrand.Reference
+
+  @typedoc """
+  A program to check or to solve: a rule module (`Herbrand.Rules`),
+  linked with what it includes; a program module (`Herbrand.Program`),
+  linked from its entry and checked as it declares; or rule modules
+  linked already.
+  """
+  @type program :: module() | Linked.t()
+
+  @typedoc """
+  Rows for a program's inputs, by relation: each row a list of its
+  columns' values, as `Herbrand.Reference.solve/3` takes one. A relation
+  is named by an atom or a string.
+  """
+  @type inputs :: %{optional(atom() | String.t()) => [Reference.row()]}
+
+  @doc """
+  A program linked and checked: the program elaborated, with its
+  warnings (`Herbrand.Elaborated`), or every diagnostic of a program
+  that has an error.
+
+  Rule modules that do not link are answered as a program's faults are:
+  one diagnostic, with the code of what stopped them.
+
+  The options are `Herbrand.Check.check/2`'s (`t:Herbrand.Check.option/0`):
+  `interface: false` for a program no engine is to host, `complete:
+  true` for one whose every relation is derived or given, `:of` for the
+  diagnostics of some applications alone. A program module is checked
+  with what it declares, where the options do not say otherwise. Its
+  lints are the project's check, `Herbrand.Program.check/1`.
+
+  Raises `ArgumentError` for a module that is neither a rule module nor
+  a program module.
+  """
+  @spec check(program(), [Check.option()]) :: {:ok, Elaborated.t()} | {:error, [Diagnostic.t()]}
+  def check(program, opts \\ [])
+
+  def check(%Linked{} = linked, opts) when is_list(opts), do: Check.check(linked, opts)
+
+  def check(module, opts) when is_atom(module) and is_list(opts) do
+    {entry, declared} = declared!(module)
+
+    case Link.trace(entry) do
+      {:ok, linked} -> Check.check(linked, Keyword.merge(declared, opts))
+      {:error, %Link.Error{} = error} -> {:error, [Check.link_error(error)]}
+    end
+  end
+
+  # The module a program is linked from, and what the program declares
+  # of its check.
+  defp declared!(module) do
+    cond do
+      Program.program?(module) ->
+        %{entry: entry, interface: interface, complete: complete} = module.__herbrand_program__()
+        {entry, [interface: interface, complete: complete]}
+
+      Herbrand.Rules.rules?(module) ->
+        {module, []}
+
+      true ->
+        raise ArgumentError,
+              "#{inspect(module)} is neither a rule module (`use Herbrand.Rules`) nor a " <>
+                "program module (`use Herbrand.Program`)"
+    end
+  end
+
+  @doc """
+  A program checked and solved on the reference engine over its inputs'
+  rows: what `Herbrand.Reference.solve/3` answers (`{:ok, rows}` by
+  output relation, or the limit or bound a solve stopped at), or
+  `{:error, diagnostics}` for a program the checker refuses.
+
+      Herbrand.solve(MyApp.Rules.Reach, %{edge: [["a", "b"]]})
+      #=> {:ok, %{"reaches" => [["a", "b"]]}}
+
+  The reference engine hosts any program that checks, so the program is
+  checked with `interface: false`: it need have no input, and its
+  columns may be of any type. An elaborated program (`check/2`'s) is
+  solved as it is. The options are the reference engine's
+  (`t:Herbrand.Reference.option/0`).
+  """
+  @spec solve(program() | Elaborated.t(), inputs(), [Reference.option()]) ::
+          {:ok, Reference.rows()}
+          | {:limit, Reference.exceeded()}
+          | {:stopped, Reference.exceeded(), Reference.published()}
+          | {:bound, String.t()}
+          | {:error, Reference.Error.t() | [Diagnostic.t()]}
+  def solve(program, inputs, opts \\ [])
+
+  def solve(%Elaborated{} = elaborated, inputs, opts) when is_map(inputs) and is_list(opts) do
+    Reference.solve(
+      elaborated,
+      Map.new(inputs, fn {name, rows} -> {to_string(name), rows} end),
+      opts
+    )
+  end
+
+  def solve(program, inputs, opts) when is_map(inputs) and is_list(opts) do
+    with {:ok, elaborated} <- check(program, interface: false),
+         do: solve(elaborated, inputs, opts)
+  end
+
+  @doc """
+  What a diagnostic code means, as text: what it says, why, what to
+  write instead, and a program that shows it
+  (`Herbrand.Diagnostic.Codes.explain/1`).
+
+      IO.puts(Herbrand.explain("H0101"))
+
+  Raises `ArgumentError` for a code that is not Herbrand's.
+  """
+  @spec explain(String.t() | atom()) :: String.t()
+  defdelegate explain(code), to: Herbrand.Diagnostic.Codes
 end
