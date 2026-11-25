@@ -386,16 +386,22 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     code_execution_api(mod: m, name: n, arity: 1, unless: "always")
   end
 
-  # A source run on each element of a collection is no literal.
+  # Code run on each element of a collection is no literal.
   rule code_execution(i, f, m <> "." <> n <> "/1") do
     element_site(id: i, func: f, mod: m, name: n)
-    code_execution_api(mod: m, name: n, arity: 1, unless: "literal_source")
+    code_execution_api(mod: m, name: n, arity: 1, unless: "literal_code")
   end
 
-  # A literal source is trusted even when its bindings hold caller
+  # A literal template is trusted even when its bindings hold caller
   # data; an unknown source remains a sink.
   rule code_execution(i, f, api) do
     code_site(id: i, func: f, api: api, unless: "literal_source")
+    not arg_term(id: i, pos: 0, kind: "binary")
+  end
+
+  # Literal code holds no caller's text.
+  rule code_execution(i, f, api) do
+    code_site(id: i, func: f, api: api, unless: "literal_code")
     not arg_term(id: i, pos: 0, kind: "binary")
   end
 

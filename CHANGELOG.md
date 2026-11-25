@@ -26,9 +26,8 @@ which a change appeared; older names and APIs may have changed since then.
 - `Code.eval_string/1,2,3` and `Code.compile_string/1,2` handed a
   literal string are no code execution sink, as `EEx.eval_string` of a
   literal template already was not: text the program spells holds no
-  caller's. An evaluator run on each element of a collection
-  (`Enum.map(sources, &EEx.eval_string/1)`) is a sink, which the
-  `literal_source` rows were not.
+  caller's (`literal_code` in `code_execution_api`). Run on each
+  element of a collection they are a sink, as before.
 - **A store that has lost what a kept manifest names is solved again in
   the run that finds it so.** With a manifest kept and two modules or
   more, a store that was removed, or collected past the period it keeps

@@ -29,8 +29,8 @@ defmodule Argus.Apis do
 
   # The sinks whose rows read no argument: the ones a higher-order call
   # runs on each element are reported at that call, whose registers are
-  # its own and not the sink's. A source that is harmless when literal
-  # is one of them: an element is no literal.
+  # its own and not the sink's. Code that is harmless when literal is
+  # one of them: an element is no literal.
   element_sinks =
     Enum.uniq(
       atom_sinks ++
@@ -42,7 +42,7 @@ defmodule Argus.Apis do
         Enum.map(table["decompression_api"], pattern) ++
         for(
           [_m, _n, _a, unless] = row <- table["code_execution_api"],
-          unless in ["always", "literal_source"],
+          unless in ["always", "literal_code"],
           do: pattern.(row)
         )
     )

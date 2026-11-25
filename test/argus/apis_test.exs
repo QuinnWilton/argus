@@ -52,7 +52,9 @@ defmodule Argus.ApisTest do
     end
 
     for {call, [unless]} <- facts("code_execution_api") do
-      assert Apis.element_sink?(call) == (unless == "always"), inspect(call)
+      # Code that is harmless when literal is one too: an element is
+      # no literal.
+      assert Apis.element_sink?(call) == unless in ["always", "literal_code"], inspect(call)
       assert Apis.command_call?(call) == (unless == "static_command"), inspect(call)
     end
 

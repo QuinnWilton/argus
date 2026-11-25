@@ -601,7 +601,9 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   # The handler hands the pid to a helper of its module, which calls it.
   rule calls_unknown_pid(func) do
-    local_call(caller: func, target: helper)
+    call_edge(func, helper)
+    in_module(func, mod)
+    in_module(helper, mod)
     sync_call(helper, {:dynamic_module}) or async_cast(helper, {:dynamic_module})
   end
 
