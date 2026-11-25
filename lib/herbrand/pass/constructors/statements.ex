@@ -14,20 +14,18 @@ defmodule Herbrand.Pass.Constructors.Statements do
 
   alias Herbrand.IR
   alias Herbrand.Pass.Constructors.Made
+  alias Herbrand.Pass.Constructors.Plan
   alias Herbrand.Values.Schema
 
   @collision Made.collision()
   @bound Made.bound()
-
-  @typedoc "The plan `Herbrand.Pass.Constructors` makes of a program, which its statements are read off."
-  @type plan :: map()
 
   # ---------------------------------------------------------------------------
   # The lowered program's statements, each with its source
   # ---------------------------------------------------------------------------
 
   @doc false
-  @spec statements(plan()) :: [{IR.statement(), non_neg_integer()}]
+  @spec statements(Plan.t()) :: [{IR.statement(), non_neg_integer()}]
   def statements(plan) do
     schema = plan.schema
     builders = plan.builders
@@ -89,7 +87,7 @@ defmodule Herbrand.Pass.Constructors.Statements do
               end
 
             if nil in body or unheld? do
-              for {:held, relation} <- held(hd(heads).relation, plan),
+              for {:held, relation} <- held(hd(heads).relation, plan.limits),
                   do: {{:built, keeper(relation, plan)}, index}
             else
               heads =
@@ -115,7 +113,7 @@ defmodule Herbrand.Pass.Constructors.Statements do
           field <- fields,
           type <- Schema.reached(schema, IR.column_type(field.type)),
           constructor <- Schema.constructors(schema, type),
-          relation = final(plan, constructor),
+          relation = final(plan.builders, constructor),
           relation != nil,
           uniq: true,
           do: {relation, index}
@@ -193,7 +191,7 @@ defmodule Herbrand.Pass.Constructors.Statements do
   end
 
   @doc false
-  @spec counted_types(plan()) :: [{String.t(), String.t()}]
+  @spec counted_types(Plan.t()) :: [{String.t(), String.t()}]
   def counted_types(plan) do
     for type <- plan.counts |> Map.keys() |> Enum.sort(), do: {ids(type), type}
   end
@@ -298,7 +296,7 @@ defmodule Herbrand.Pass.Constructors.Statements do
   # Whether the lowered program has rules that look for two values
   # under one id, and so the output that says they found some.
   @doc false
-  @spec collides?(plan()) :: boolean()
+  @spec collides?(Plan.t()) :: boolean()
   def collides?(plan) do
     Enum.any?(collisions(plan, %{}), &match?({%IR.Output{relation: @collision}, _index}, &1))
   end
@@ -506,7 +504,7 @@ defmodule Herbrand.Pass.Constructors.Statements do
   # fact that would build a list past its type's `max:`, or the rule
   # that reads the count of a type that limits its values (`counted/4`).
   @doc false
-  @spec reached?(plan()) :: boolean()
+  @spec reached?(Plan.t()) :: boolean()
   def reached?(plan) do
     counted_types(plan) != [] or
       Enum.any?(plan.lowered, fn {_index, made} ->
@@ -522,10 +520,9 @@ defmodule Herbrand.Pass.Constructors.Statements do
   # and a relation is held to its limit when a rule derives it: the
   # relation keeps one, which derives nothing.
   @doc false
-  @spec held(term(), %{:limits => map(), optional(atom()) => term()}) ::
-          [{:held, String.t()}]
-  def held(relation, ctx) when is_binary(relation),
-    do: if(is_map_key(ctx.limits, key(relation)), do: [{:held, relation}], else: [])
+  @spec held(term(), %{String.t() => true}) :: [{:held, String.t()}]
+  def held(relation, limits) when is_binary(relation),
+    do: if(is_map_key(limits, key(relation)), do: [{:held, relation}], else: [])
 
-  def held(_constructor, _ctx), do: []
+  def held(_constructor, _limits), do: []
 end

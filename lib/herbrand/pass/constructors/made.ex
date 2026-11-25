@@ -82,8 +82,7 @@ defmodule Herbrand.Pass.Constructors.Made do
   end
 
   @doc false
-  @spec final(%{:builders => builders(), optional(atom()) => term()}, constructor()) ::
-          String.t() | nil
-  def final(plan, constructor),
-    do: if(is_map_key(plan.builders, constructor), do: base(constructor))
+  @spec final(builders(), constructor()) :: String.t() | nil
+  def final(plan_builders, constructor),
+    do: if(is_map_key(plan_builders, constructor), do: base(constructor))
 end

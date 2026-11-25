@@ -268,6 +268,7 @@ defmodule Herbrand.Pass.Constructors do
   @behaviour Herbrand.Pass
 
   import Herbrand.Name, only: [key: 1]
+  import Herbrand.Pass.Constructors.Lowering, only: [fresh: 2, put_type: 3]
   import Herbrand.Pass.Constructors.Made, except: [collision: 0, bound: 0]
 
   import Herbrand.Pass.Constructors.Statements,
@@ -277,7 +278,10 @@ defmodule Herbrand.Pass.Constructors do
   alias Herbrand.Graph
   alias Herbrand.IR
   alias Herbrand.Pass
+  alias Herbrand.Pass.Constructors.Context
+  alias Herbrand.Pass.Constructors.Lowering
   alias Herbrand.Pass.Constructors.Made
+  alias Herbrand.Pass.Constructors.Plan
   alias Herbrand.Typing
   alias Herbrand.Values
   alias Herbrand.Values.Boundary
@@ -390,7 +394,7 @@ defmodule Herbrand.Pass.Constructors do
         Map.new(reached, fn type ->
           {type,
            for constructor <- Schema.constructors(schema, type) do
-             %{constructor: constructor, relation: final(plan, constructor)}
+             %{constructor: constructor, relation: final(plan.builders, constructor)}
            end}
         end),
       collision: if(collides?(plan), do: @collision),
@@ -443,7 +447,7 @@ defmodule Herbrand.Pass.Constructors do
 
     {salt, bits} = Values.id_options!(opts)
 
-    ctx = %{
+    ctx = %Context{
       schema: schema,
       relations: relations,
       typing: typing(schema, relations),
@@ -523,7 +527,7 @@ defmodule Herbrand.Pass.Constructors do
           into: Map.new(joined, fn {relation, type} -> {key(relation), type} end),
           do: {key(ids(type)), type}
 
-    %{
+    %Plan{
       flat: flat,
       written: written,
       schema: schema,
@@ -695,12 +699,12 @@ defmodule Herbrand.Pass.Constructors do
   # its rule built so, and again, for the constructors a recursion takes
   # apart alone, where that built one ahead for another.
   defp lower_program(statements, live, ctx, recursive) do
-    first = lower_statements(statements, live, Map.put(ctx, :apart, :every))
+    first = lower_statements(statements, live, %{ctx | apart: :every})
     apart = apart(statements, first, recursive)
 
     if Enum.all?(hoisted_constructors(first), &MapSet.member?(apart, &1)),
       do: first,
-      else: lower_statements(statements, live, Map.put(ctx, :apart, apart))
+      else: lower_statements(statements, live, %{ctx | apart: apart})
   end
 
   # Every statement lowered, each with its place in the program.
@@ -826,7 +830,8 @@ defmodule Herbrand.Pass.Constructors do
   defp fact(%IR.Fact{relation: relation, args: args} = fact, live, ctx) do
     if is_list(args) and Enum.any?(args, &IR.holds_term?/1) do
       %IR.Relation{fields: fields} = Map.fetch!(ctx.relations, key(relation))
-      state = state(%IR.Rule{heads: [%IR.Atom{relation: relation, args: []}], body: []}, 0, ctx)
+
+      state = Lowering.fact(ctx)
 
       {args, state} =
         args
@@ -865,7 +870,7 @@ defmodule Herbrand.Pass.Constructors do
           # A value held apart from a term that spells every value of
           # its type: the rule derives nothing.
           [] ->
-            {Enum.flat_map(heads, &held(&1.relation, ctx)), helpers}
+            {Enum.flat_map(heads, &held(&1.relation, ctx.limits)), helpers}
 
           conjunctions ->
             conjunctions
@@ -1033,44 +1038,16 @@ defmodule Herbrand.Pass.Constructors do
 
   defp expr_holds?(expr), do: IR.term?(expr) or Enum.any?(IR.parts(expr), &expr_holds?/1)
 
-  # What one rule is lowered with: the names it has given out, each
-  # variable's type where it matters, the id of each term it has taken
-  # apart or built, and what it adds to the body and the heads.
-  defp state(rule, helpers, ctx) do
-    %{
-      rule: rule,
-      taken: [],
-      types: %{},
-      memo: %{},
-      extra: [],
-      pending: [],
-      heads: [],
-      joined: [],
-      bounds: [],
-      strict?: false,
-      over?: false,
-      lengths: %{},
-      fact?: rule.body == [],
-      facts: [],
-      made: [],
-      compared: [],
-      mutual: [],
-      apart: [],
-      helpers: helpers,
-      ctx: ctx
-    }
-  end
-
   # A rule of one head and one conjunction: the rules that take its
   # place, each with its level, and the relations made for its negated
   # and counted atoms.
   defp conjunction(%IR.Rule{} = rule, at, helpers, ctx) do
     case rule |> settle(ctx.schema) |> others(ctx.schema) do
       :never ->
-        {held(hd(rule.heads).relation, ctx), helpers}
+        {held(hd(rule.heads).relation, ctx.limits), helpers}
 
       %IR.Rule{heads: [head], body: body} = rule ->
-        state = types(body, state(rule, helpers, ctx))
+        state = types(body, Lowering.rule(rule, helpers, ctx))
         {first, state} = matches(body, state)
         # What the terms gave types to may give more, through equalities.
         state = carry(body, state)
@@ -1123,7 +1100,7 @@ defmodule Herbrand.Pass.Constructors do
         # builds nothing: what is left of it says the bound is reached.
         rules =
           if state.over?,
-            do: held(head.relation, ctx),
+            do: held(head.relation, ctx.limits),
             else: hoisted ++ building ++ [{:rule, at, unnamed(lowered)}]
 
         # A compared term is held apart wherever the body is read: by
@@ -1821,8 +1798,6 @@ defmodule Herbrand.Pass.Constructors do
     {%{var: var, before: [%IR.Compare{op: :eq, left: var, right: value}]}, state}
   end
 
-  defp put_type(state, name, type), do: %{state | types: Map.put_new(state.types, name, type)}
-
   defp take([], done, state, _body), do: {done, state}
 
   defp take(waiting, done, state, body) do
@@ -2139,13 +2114,7 @@ defmodule Herbrand.Pass.Constructors do
 
     declared = %IR.Relation{name: name, fields: columns}
     made = %IR.Rule{heads: [%IR.Atom{relation: name, args: row}], body: [atom]}
-    typing = state.ctx.typing
-
-    ctx = %{
-      state.ctx
-      | relations: Map.put(state.ctx.relations, key(name), declared),
-        typing: %{typing | relations: Map.put(typing.relations, key(name), declared.fields)}
-    }
+    ctx = Context.declare(state.ctx, declared)
 
     at = Map.get(ctx.level, key(relation), 0)
     {rules, helpers} = conjunction(made, at, state.helpers + 1, ctx)
@@ -2219,8 +2188,7 @@ defmodule Herbrand.Pass.Constructors do
       _new ->
         constructor = constructor!(term, type, state)
         {columns, state} = columns(term, constructor, how, state)
-        {before, state} = Map.get_and_update!(state, :pending, &{&1, []})
-        state = %{state | extra: before ++ state.extra}
+        state = %{state | extra: state.pending ++ state.extra, pending: []}
 
         {id, state} =
           if Enum.all?(columns, &constant?/1),
@@ -2709,14 +2677,6 @@ defmodule Herbrand.Pass.Constructors do
   end
 
   defp ground?(value), do: Normal.ground?(value)
-  # ---------------------------------------------------------------------------
-  # Names of a rule's own
-  # ---------------------------------------------------------------------------
-
-  defp fresh(state, stem) do
-    name = Pass.fresh(stem, state.rule, state.taken)
-    {name, %{state | taken: [name | state.taken]}}
-  end
 
   defp stem(%IR.Construct{constructor: name}), do: variable(name)
   defp stem(%IR.Cons{}), do: "list"
