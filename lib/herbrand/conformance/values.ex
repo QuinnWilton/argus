@@ -854,6 +854,37 @@ defmodule Herbrand.Conformance.Values do
     output inner
   end
 
+  # A float inside a value: a given one's id is computed where the rows
+  # are given, and a built one's by the engine, from the float's bits.
+  defmodule GivenFloats do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type reading :: at(x: f64) | pair(low: f32, high: f64) | none()
+
+    input given(tag: symbol, reading: reading)
+    input level(tag: symbol, x: f64)
+    input narrow(tag: symbol, x: f32)
+
+    relation built(tag: symbol, reading: reading)
+    relation same(built: symbol, given: symbol)
+
+    rule built(t, {:at, x}), do: level(t, x)
+
+    rule built(t, {:pair, low, x + 0.5}) do
+      narrow(t, low)
+      level(t, x)
+    end
+
+    rule same(a, b) do
+      built(a, v)
+      given(b, v)
+    end
+
+    output built
+    output same
+  end
+
   defmodule GivenLists do
     @moduledoc false
     use Herbrand.Rules
@@ -1609,6 +1640,31 @@ defmodule Herbrand.Conformance.Values do
            ],
            "same" => [["a", "b"]],
            "inner" => [["c", "s"]]
+         }}
+      ),
+      c(
+        "a given value that holds a float is the value a rule builds from the same float",
+        ~w[value.given build.term],
+        [:inputs, :floats],
+        GivenFloats,
+        %{
+          "given" => [
+            ["g", {:at, 1.5}],
+            ["h", {:at, 0.1}],
+            ["i", {:pair, 0.25, 2.0}],
+            ["j", {:none}]
+          ],
+          "level" => [["l", 1.5], ["m", 2.25]],
+          "narrow" => [["l", 0.25]]
+        },
+        {:ok,
+         %{
+           "built" => [
+             ["l", {:at, 1.5}],
+             ["l", {:pair, 0.25, 2.0}],
+             ["m", {:at, 2.25}]
+           ],
+           "same" => [["l", "g"], ["l", "i"]]
          }}
       ),
       c(
