@@ -336,6 +336,19 @@ defmodule Herbrand.Conformance do
   defp show(answer), do: inspect(answer, limit: :infinity, printable_limit: :infinity)
 
   @doc """
+  A case with the pin an engine's test gives it (`use
+  Herbrand.Conformance, pins:`), under the engine's name, or the case
+  as it is where the test pins none of its name.
+  """
+  @spec pinned(Case.t(), atom(), %{String.t() => Case.pin()}) :: Case.t()
+  def pinned(%Case{name: name} = kase, engine, pins) when is_atom(engine) and is_map(pins) do
+    case pins do
+      %{^name => pin} -> %{kase | pins: %{engine => pin}}
+      _unpinned -> kase
+    end
+  end
+
+  @doc """
   Defines one test for each case the engine's features cover
   (see the module's documentation). Options:
 
@@ -366,13 +379,10 @@ defmodule Herbrand.Conformance do
       for %{name: name} <- Herbrand.Conformance.cases(features) do
         @tag conformance: name
         test "conformance: " <> name, context do
-          kase = Herbrand.Conformance.fetch!(context.conformance)
-
           kase =
-            case Map.fetch(@herbrand_conformance_pins, kase.name) do
-              {:ok, pin} -> %{kase | pins: %{unquote(engine) => pin}}
-              :error -> kase
-            end
+            context.conformance
+            |> Herbrand.Conformance.fetch!()
+            |> Herbrand.Conformance.pinned(unquote(engine), @herbrand_conformance_pins)
 
           solve = fn program, inputs, kase ->
             unquote(solve).(program, inputs, Map.put(context, :case, kase))
