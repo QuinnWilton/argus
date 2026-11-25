@@ -123,6 +123,56 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
       """,
       says: "no component is named `Nowhere`"
     },
+    type_parameter_missing: %{
+      whole?: false,
+      wrong: ~S"""
+      component Walk do
+        type node
+        relation seen(n: node), library: true
+      end
+
+      instance walk = Walk
+      """,
+      right: ~S"""
+      component Walk do
+        type node
+        relation seen(n: node), library: true
+      end
+
+      instance walk = Walk[node: symbol]
+      """,
+      says: "the instance `walk` gives the component `Walk` no type for its parameter `node`"
+    },
+    type_parameter_unknown: %{
+      whole?: false,
+      wrong: ~S"""
+      component Walk do
+        type node, default: symbol
+        relation seen(n: node), library: true
+      end
+
+      instance walk = Walk[nod: symbol]
+      """,
+      right: ~S"""
+      component Walk do
+        type node, default: symbol
+        relation seen(n: node), library: true
+      end
+
+      instance walk = Walk[node: symbol]
+      """,
+      says: "the component `Walk` has no type parameter `nod` (it has `node`)"
+    },
+    type_parameter_outside: %{
+      whole?: false,
+      wrong: ~S"""
+      type node
+      """,
+      right: ~S"""
+      type node :: subtype(symbol)
+      """,
+      says: "the type parameter `node` is declared outside any component"
+    },
     circular_inheritance: %{
       whole?: false,
       wrong: ~S"""

@@ -106,6 +106,13 @@ which a change appeared; older names and APIs may have changed since then.
     the program), `Herbrand.Program.instantiate/2`'s `demand:` option
     (`Herbrand.Pass.Demand.read/1`) and `Herbrand.Program.resolutions/1`
     are gone with them.
+  - A component takes type parameters. `type node` in a component is a
+    type its instances give, `instance walk = Reach[node: func_id]`, and
+    `type node, default: symbol` one an instance may leave out.
+    `extends:` stays for a component that adds members to another. An
+    instance that gives a parameter no type, a parameter the component
+    does not have, and a parameter outside a component are `H0208` to
+    `H0210`.
 - `kills_monitored_child` reads a stop from the table of stops: a
   monitored process stopped with `Agent.stop`, `:gen_server.stop`,
   `:gen_statem.stop`, `:proc_lib.stop` or `:supervisor.terminate_child`

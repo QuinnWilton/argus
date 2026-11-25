@@ -697,6 +697,11 @@ defmodule Herbrand.Dl.Printer do
   # A declaration is written with all it holds: a closed type's members,
   # a sealed one's makers and a bounded one's limit are the checker's
   # and the solve's, and a type printed without them is another type.
+  defp statement(%IR.TypeDecl{name: name, kind: :param, type: default} = decl, entry, ctx) do
+    default = if default, do: [", default: ", type(default, ctx, entry.start)], else: []
+    {decl, ["type ", type_name(name, ctx, entry.start), default, "\n"], []}
+  end
+
   defp statement(%IR.TypeDecl{name: name, kind: kind, type: type} = decl, entry, ctx) do
     type =
       case {kind, decl.members} do
@@ -783,6 +788,18 @@ defmodule Herbrand.Dl.Printer do
       name(ctx, entry.start, name, "an instance"),
       " = ",
       component_name(component, ctx, entry.start),
+      case init.types do
+        [] ->
+          []
+
+        types ->
+          given =
+            Enum.map_intersperse(types, ", ", fn {parameter, type} ->
+              [parameter, ": ", type(type, ctx, entry.start)]
+            end)
+
+          ["[", given, "]"]
+      end,
       for {member, relation} <- init.bindings do
         [", ", member, ": ", reference(ctx, entry.start, relation)]
       end,

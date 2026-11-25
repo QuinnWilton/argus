@@ -105,7 +105,9 @@ defmodule Herbrand.Conformance do
   A program with the features put on it that FlowLog's text does not
   spell (`t:Herbrand.Conformance.Case.marks/0`): a relation's preference,
   its rules' tiers, which of its columns are witnesses, which
-  relations are inline, which are demanded, and what an instance gives its members. A relation is
+  relations are inline, which are demanded, which of a component's
+  types are parameters, and what an instance gives its members and
+  those parameters. A relation is
   named as its declaration names it, in a component or out of one, and a
   rule is a relation's when its first head, as spelled, is that name.
   """
@@ -118,6 +120,10 @@ defmodule Herbrand.Conformance do
     {statements, left} = mark(statements, prefer, witness, Keyword.get(marks, :tiers, %{}))
     statements = inline(statements, Keyword.get(marks, :inline, []))
     statements = binds(statements, Keyword.get(marks, :binds, %{}))
+
+    statements =
+      params(statements, Keyword.get(marks, :params, %{}), Keyword.get(marks, :types, %{}))
+
     statements = demand(statements, Keyword.get(marks, :demand, %{}))
 
     case for({name, [_ | _]} <- left, do: name) do
@@ -133,6 +139,33 @@ defmodule Herbrand.Conformance do
       %IR.Component{body: body} = component -> %{component | body: binds(body, binds)}
       %IR.Init{name: name} = init -> %{init | bindings: Map.get(binds, name, [])}
       other -> other
+    end)
+  end
+
+  defp params(statements, params, types) when params == %{} and types == %{}, do: statements
+
+  defp params(statements, params, types) do
+    Enum.map(statements, fn
+      %IR.Component{name: name, body: body} = component ->
+        open = Map.get(params, name, %{})
+
+        body =
+          Enum.map(body, fn
+            %IR.TypeDecl{name: type} = decl when is_map_key(open, type) ->
+              default = if open[type] == :default, do: decl.type
+              %IR.TypeDecl{name: type, kind: :param, type: default}
+
+            member ->
+              member
+          end)
+
+        %{component | body: params(body, params, types)}
+
+      %IR.Init{name: name} = init ->
+        %{init | types: Map.get(types, name, [])}
+
+      other ->
+        other
     end)
   end
 

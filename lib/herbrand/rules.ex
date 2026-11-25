@@ -111,12 +111,18 @@ defmodule Herbrand.Rules do
       preference.
     * `fact name(args)`, and `facts name: [{...}, {...}]` for consecutive
       rows of one relation. Both are the same facts in the same order.
-    * `component Name do ... end` and `component Name, extends: Parent do
-      ... end` hold relations, types, rules, facts and instances.
-      `instance walk = Name` instantiates one, and its relations are
-      `walk.reaches(f, t)`, nested `runs.walk.reaches(e, h)`.
-      `instance walk = Name, edge: calls` gives the component's `edge`
-      the rows of `calls` ("Giving an instance its relations").
+    * `component Name do ... end` holds relations, types, rules, facts
+      and instances. `instance walk = Name` instantiates one, and its
+      relations are `walk.reaches(f, t)`, nested
+      `runs.walk.reaches(e, h)`. A component leaves two kinds of thing
+      to its instance. A relation: `instance walk = Name, edge: calls`
+      gives the component's `edge` the rows of `calls` ("Giving an
+      instance its relations"). And a type: `type node` in a component
+      is a type parameter, which `instance walk = Name[node: func_id]`
+      gives a type, and `type node, default: symbol` one an instance
+      may leave out. `component Name, extends: Parent do ... end` is
+      `Parent` with more members: the parent's statements, then its
+      own.
 
   A column's type is `symbol`, `number`, `int64` or another of FlowLog's
   primitives, a declared type's name, or `record(field: type, ...)`; a
@@ -852,11 +858,43 @@ defmodule Herbrand.Rules do
   number)`) or a list (`type names :: list(symbol)`).
 
   A list may bound its length (`list(symbol, max: 6)`), and a union or
-  a list may limit how many distinct values of it a solve builds
-  (`type shape :: circle(r: number) | square(side: number), limit:
+  a list may bound how many distinct values of it a solve builds
+  (`type shape :: circle(r: number) | square(side: number), bound:
   1_000`).
+
+  In a component, a name alone declares a type parameter, a type the
+  component leaves to each instance (`type node`, given by `instance
+  walk = Reach[node: func_id]`), and `type node, default: symbol` one
+  an instance may leave out.
   """
-  defmacro type(declaration, opts \\ []) do
+  defmacro type(declaration, opts \\ [])
+
+  # A type parameter: a name with no type of its own.
+  defmacro type({name, _meta, context} = parameter, opts)
+           when is_atom(name) and is_atom(context) do
+    env = __CALLER__
+
+    default =
+      case opts do
+        [] ->
+          nil
+
+        [default: type] ->
+          type_ref(type, env)
+
+        other ->
+          fail(
+            env,
+            "a type parameter is declared `type name`, or with the type an instance that " <>
+              "gives none holds it at, `type name, default: symbol`, not with " <>
+              "`#{Macro.to_string(other)}`"
+          )
+      end
+
+    push(%IR.TypeDecl{name: type_name(parameter, env), kind: :param, type: default}, env)
+  end
+
+  defmacro type(declaration, opts) do
     env = __CALLER__
     {made_by, opts} = type_makers(opts, env)
     bound = type_bound(opts, env)
@@ -1210,17 +1248,26 @@ defmodule Herbrand.Rules do
   @doc """
   Instantiates a component: `instance walk = Reach`, or with members
   given to relations, `instance walk = Reach, edge: calls, seed: entry`.
+
+  A component's type parameters (`type node`) are given in brackets
+  after its name, `instance walk = Reach[node: func_id], edge: calls`:
+  the instance's relations hold that type wherever the component names
+  the parameter. A parameter declared with a default (`type node,
+  default: symbol`) may be left out, and is then that type.
   """
   defmacro instance(binding, bindings \\ []) do
     env = __CALLER__
 
     case binding do
-      {:=, _meta, [{name, _, context}, component]} when is_atom(name) and is_atom(context) ->
+      {:=, _meta, [{name, _, context}, applied]} when is_atom(name) and is_atom(context) ->
+        {component, types} = applied(applied, env)
+
         push(
           %IR.Init{
             name: identifier(name, env, "an instance"),
             component: component_name(component, env),
-            bindings: bindings(bindings, env)
+            bindings: bindings(bindings, env),
+            types: types
           },
           env
         )
@@ -1232,6 +1279,30 @@ defmodule Herbrand.Rules do
         )
     end
   end
+
+  # A component as an instance names it, with the types it is given:
+  # `Reach`, or `Reach[node: func_id, target: symbol]`.
+  defp applied({{:., _, [Access, :get]}, _meta, [component, types]}, env) do
+    if not (Keyword.keyword?(types) and types != []) do
+      fail(
+        env,
+        "an instance gives its component's type parameters types as " <>
+          "`Component[parameter: type]`, not `[#{Macro.to_string(types)}]`"
+      )
+    end
+
+    for {parameter, [_, _ | _]} <- Enum.group_by(types, &elem(&1, 0)) do
+      fail(env, "an instance gives the type parameter `#{parameter}` a type twice")
+    end
+
+    {component,
+     for(
+       {parameter, type} <- types,
+       do: {type_name({parameter, [], nil}, env), type_ref(type, env)}
+     )}
+  end
+
+  defp applied(component, _env), do: {component, []}
 
   # What an instance gives its members: `member: relation`, each member once.
   defp bindings(bindings, env) do

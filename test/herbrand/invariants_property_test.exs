@@ -42,6 +42,75 @@ defmodule Herbrand.InvariantsPropertyTest do
     end
   end
 
+  describe "type parameters" do
+    property "a component's type left to its instances and given there is the type written in" do
+      table = Invariants.codes()
+
+      check all(
+              generated <- Invariants.programs([:plain, :featured]),
+              pick <- integer(0..7),
+              max_runs: runs(200),
+              max_shrinking_steps: Property.shrinks()
+            ) do
+        %{program: program, inputs: inputs} = generated
+
+        case Invariants.parameterized(program, pick) do
+          :none ->
+            :ok
+
+          opened ->
+            shown = fn ->
+              Invariants.show(generated).() <> "\nwith a type left open:\n" <> inspect(opened)
+            end
+
+            verdict = Invariants.refusal(program, table)
+
+            assert Invariants.refusal(opened, table) == verdict,
+                   "with a type left open it is #{inspect(Invariants.refusal(opened, table))} " <>
+                     "and written #{inspect(verdict)}\n" <> shown.()
+
+            if verdict == :accepted do
+              # The instance holds the parameter as an alias of the type
+              # it was given, and nothing else of the program moves.
+              written = Herbrand.TestCheck.check!(program).program.statements
+              given = Herbrand.TestCheck.check!(opened).program.statements
+
+              aliases =
+                for %IR.TypeDecl{kind: :alias, name: name, type: type} <- given,
+                    name =~ ~r/\.left_open_\w+$/,
+                    into: %{},
+                    do: {{:named, name}, type}
+
+              assert aliases != %{}, shown.()
+
+              closed =
+                for statement <- given,
+                    not match?(
+                      %IR.TypeDecl{name: name} when is_map_key(aliases, {:named, name}),
+                      statement
+                    ) do
+                  case statement do
+                    %IR.Relation{fields: fields} = relation ->
+                      fields = Enum.map(fields, &%{&1 | type: Map.get(aliases, &1.type, &1.type)})
+                      %{relation | fields: fields}
+
+                    other ->
+                      other
+                  end
+                end
+
+              assert closed == written, shown.()
+
+              assert Answers.reference(opened, inputs) == Answers.reference(program, inputs),
+                     shown.()
+
+              Invariants.runs!(opened, inputs, shown)
+            end
+        end
+      end
+    end
+  end
+
   describe "sealed and closed types" do
     property "a forging rule is refused, a given kind that is no member is refused, and an accepted program holds only what it was given" do
       table = Invariants.codes()

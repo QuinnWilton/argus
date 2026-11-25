@@ -260,6 +260,12 @@ defmodule Herbrand.IR do
     the type is a `symbol`, and FlowLog's text has no word for its
     members.
 
+    A type parameter (`kind: :param`) is a type a component leaves to
+    whoever instantiates it (`Herbrand.IR.Init`): `type` is the type an
+    instance that gives none holds it at, or `nil` where every instance
+    must give one. It stands in a component alone, and an instance
+    holds it as an alias of the type it was given.
+
     `made_by` makes a subtype a sealed one: the relations whose rules
     may read a value as the type with `as` or write a constant of it in
     a head, each by its name, or `nil` for a type any rule may. A
@@ -272,8 +278,8 @@ defmodule Herbrand.IR do
 
     @type t :: %__MODULE__{
             name: String.t(),
-            kind: :alias | :subtype,
-            type: Herbrand.IR.type(),
+            kind: :alias | :subtype | :param,
+            type: Herbrand.IR.type() | nil,
             bound: integer() | nil,
             members: [String.t()] | nil,
             made_by: [String.t()] | nil
@@ -364,15 +370,20 @@ defmodule Herbrand.IR do
     the scope the instance is made in, each as the member's name and the
     relation's as spelled: `{"edge", "calls"}` on an instance `walk`
     means the rule `walk.edge(from, to) :- calls(from, to)`, with a
-    variable for each of the member's columns, named as the column is. FlowLog's text has no word for it.
+    variable for each of the member's columns, named as the column is.
+    `types` gives the component's type parameters
+    (`Herbrand.IR.TypeDecl`) types of that scope, each as the
+    parameter's name and the type. FlowLog's text has no word for
+    either.
     """
     @enforce_keys [:name, :component]
-    defstruct [:name, :component, bindings: []]
+    defstruct [:name, :component, bindings: [], types: []]
 
     @type t :: %__MODULE__{
             name: String.t(),
             component: String.t(),
-            bindings: [{member :: String.t(), relation :: String.t()}]
+            bindings: [{member :: String.t(), relation :: String.t()}],
+            types: [{parameter :: String.t(), Herbrand.IR.type()}]
           }
   end
 

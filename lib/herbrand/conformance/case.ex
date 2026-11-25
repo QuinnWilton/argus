@@ -37,6 +37,12 @@ defmodule Herbrand.Conformance.Case do
     * `inline:` — the relations that are inline;
     * `binds:` — by instance, as its `.init` names it, the members it
       gives relations, each with the relation;
+    * `params:` — by component, the types it declares that are type
+      parameters: `:default` for one an instance may leave out, which
+      is then the type the text declares, and `:open` for one every
+      instance gives;
+    * `types:` — by instance, the type parameters it gives types, each
+      with the type;
     * `demand:` — by relation, its demand relation and the columns that
       are its key.
   """
@@ -46,6 +52,8 @@ defmodule Herbrand.Conformance.Case do
           witness: %{String.t() => [String.t()]},
           inline: [String.t()],
           binds: %{String.t() => [{String.t(), String.t()}]},
+          params: %{String.t() => %{String.t() => :default | :open}},
+          types: %{String.t() => [{String.t(), Herbrand.IR.type()}]},
           demand: %{String.t() => {String.t(), [String.t()]}}
         ]
 

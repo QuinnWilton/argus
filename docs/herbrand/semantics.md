@@ -35,10 +35,13 @@ relation `walk.reach`. <a id="component.scope"></a>A component's statements foll
 it inherits. Inside a component a name is the component's own relation if it
 declares one, else a relation of an enclosing instance, else a global one. A
 type a component declares is its instance's own, as a relation is
-(`walk.target`), and a component may name a type it leaves to the components
-that inherit it: each of them declares the type, and its instances hold the
-inherited relations at it, so one walk carries a name in one instance and a
-number in another. A
+(`walk.target`). <a id="component.parameter"></a>A type parameter is a type a component names and leaves to
+its instances (`type target`): an instance gives it a type of the scope the
+instance is made in (`instance walk = Reach[target: symbol]`), and holds it as
+an alias of that type, so one walk carries a name in one instance and a number
+in another. A parameter declared with a type (`type node, default: symbol`) is
+that type in an instance that gives none, and an instance that gives no type
+to a parameter with none is refused (`H0208`). A
 program means what it means with every instance written out
 (`Herbrand.Program.flat/1`), which is the program the checker elaborates and
 every reader after it reads. <a id="component.bind"></a>An instance may give a member of its component a

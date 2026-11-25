@@ -523,6 +523,101 @@ defmodule Herbrand.Test.Invariants do
 
   defp flat_names(other), do: other
 
+  @doc """
+  The program with a type of each component's columns left to its
+  instances: the `pick`th type the component's relations declare
+  becomes a type parameter of the component, wherever a column of its
+  relations holds it, and every instance of the component gives the
+  parameter that type. `:none` where the program has no component whose
+  relations declare a column.
+
+  A parameter given a type is that type, so the program means what it
+  meant: it is accepted where it was, and answers the same.
+  """
+  @spec parameterized(IR.Program.t(), non_neg_integer()) :: IR.Program.t() | :none
+  def parameterized(%IR.Program{statements: statements} = program, pick) do
+    opened =
+      for %IR.Component{name: name, body: body} <- statements,
+          types = column_types(body),
+          types != [],
+          into: %{},
+          do: {name, Enum.at(types, rem(pick, length(types)))}
+
+    if opened == %{} do
+      :none
+    else
+      parents =
+        for %IR.Component{name: name, parent: parent} <- statements, into: %{}, do: {name, parent}
+
+      # What each component's instance gives: its own parameter, and
+      # those of the components it inherits.
+      given =
+        Map.new(parents, fn {name, _parent} ->
+          {name,
+           for(
+             ancestor <- lineage(name, parents, []),
+             type = opened[ancestor],
+             do: {parameter(ancestor), type}
+           )}
+        end)
+
+      %{program | statements: Enum.map(statements, &parameterize(&1, opened, given))}
+    end
+  end
+
+  defp lineage(nil, _parents, seen), do: seen
+
+  defp lineage(name, parents, seen) do
+    if name in seen, do: seen, else: lineage(parents[name], parents, [name | seen])
+  end
+
+  defp parameter(component), do: "left_open_" <> component
+
+  defp column_types(body) do
+    Enum.uniq(
+      for %IR.Relation{fields: fields} <- body, %IR.Field{type: type} <- fields, plain?(type) do
+        type
+      end
+    )
+  end
+
+  # A column a parameter can stand for whole: no lattice's and no
+  # witness, which say how a column is merged beside what it holds.
+  defp plain?({kind, _type}) when kind in [:min, :max, :witness], do: false
+  defp plain?(_type), do: true
+
+  defp parameterize(%IR.Component{name: name, body: body} = component, opened, given) do
+    body = Enum.map(body, &parameterize(&1, opened, given))
+
+    case opened do
+      %{^name => type} ->
+        body =
+          Enum.map(body, fn
+            %IR.Relation{fields: fields} = relation ->
+              fields =
+                Enum.map(fields, fn
+                  %IR.Field{type: ^type} = field -> %{field | type: {:named, parameter(name)}}
+                  field -> field
+                end)
+
+              %{relation | fields: fields}
+
+            member ->
+              member
+          end)
+
+        %{component | body: [%IR.TypeDecl{name: parameter(name), kind: :param, type: nil} | body]}
+
+      _closed ->
+        %{component | body: body}
+    end
+  end
+
+  defp parameterize(%IR.Init{component: component} = init, _opened, given),
+    do: %{init | types: Map.get(given, component, [])}
+
+  defp parameterize(statement, _opened, _given), do: statement
+
   @symbols ~w[a b c k]
   @numbers [0, 1, 2, 3, -1]
 

@@ -2440,6 +2440,43 @@ defmodule Herbrand.Conformance.Cases do
          }}
       ),
       c(
+        "a type parameter is the type its instance gives, and its own where the instance gives none",
+        ~w[component.parameter component.instance],
+        [:component, :recursion],
+        @graph <>
+          """
+          .decl weight(x: symbol, n: number) mutable
+          .input weight
+          .comp Carry {
+            .type what = symbol
+            .decl seed(x: symbol, w: what)
+            .decl at(x: symbol, w: what)
+            at(x, w) :- seed(x, w).
+            at(y, w) :- at(x, w), edge(x, y).
+          }
+          .init named = Carry
+          .init weighed = Carry
+          named.seed(x, x) :- edge(x, _).
+          weighed.seed(x, n) :- weight(x, n).
+          .decl o(x: symbol, w: symbol)
+          .output o
+          o(x, w) :- named.at(x, w).
+          .decl p(x: symbol, n: number)
+          .output p
+          p(x, n + 1) :- weighed.at(x, n).
+          """,
+        %{"edge" => [["a", "b"], ["b", "c"]], "weight" => [["a", 3]]},
+        {:ok,
+         %{
+           "o" => [["a", "a"], ["b", "a"], ["b", "b"], ["c", "a"], ["c", "b"]],
+           "p" => [["a", 4], ["b", 4], ["c", 4]]
+         }},
+        marks: [
+          params: %{"Carry" => %{"what" => :default}},
+          types: %{"weighed" => [{"what", :int32}]}
+        ]
+      ),
+      c(
         "a component inherits its parent's statements, makes instances of its own, and shadows a global",
         ~w[component.scope lattice.read.test],
         [:component, :lattice],

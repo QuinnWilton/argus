@@ -18,6 +18,9 @@ defmodule Herbrand.Program.Error do
           | :unresolved_instance
           | :unknown_type
           | :recursive_type
+          | :type_parameter_missing
+          | :type_parameter_unknown
+          | :type_parameter_outside
 
   @type t :: %__MODULE__{
           kind: kind(),

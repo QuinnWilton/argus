@@ -69,7 +69,19 @@ defmodule Herbrand.Diagnostic.Codes do
        {"H0207", :binding_derived_member, :error,
         "an instance binds a member that its component derives itself",
         "A binding fills a relation the component reads and leaves to whoever instantiates it.",
-        "bind a member the component does not derive, or add rows with a rule of your own (`rule walk.member(...)`)"}
+        "bind a member the component does not derive, or add rows with a rule of your own (`rule walk.member(...)`)"},
+       {"H0208", :type_parameter_missing, :error,
+        "an instance gives a type parameter of its component no type",
+        "A component's `type node` is a type each instance gives, `instance walk = Reach[node: symbol]`, and its relations hold that type wherever the component names the parameter.",
+        "give the type in brackets after the component's name, or declare the parameter with the type it is when none is given (`type node, default: symbol`)"},
+       {"H0209", :type_parameter_unknown, :error,
+        "an instance gives a type to a parameter its component does not have",
+        "The names in brackets after a component's name are the type parameters the component declares.",
+        "name one of the component's type parameters, or declare the parameter in the component (`type node`)"},
+       {"H0210", :type_parameter_outside, :error,
+        "a type parameter is declared outside any component",
+        "A type with no type of its own is what a component leaves to its instances. At the top level nothing gives it one.",
+        "say the type (`type node :: subtype(symbol)`), or declare the parameter in the component that uses it"}
      ]},
     {"Declarations", "Relations, types, directives and facts that are not declared whole.",
      [

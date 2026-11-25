@@ -68,7 +68,8 @@ defmodule Herbrand.Program.Flat do
       |> Enum.reduce(state, fn
         {%IR.Component{name: name}, index}, state when not is_map_key(instantiated, index) ->
           init = %IR.Init{name: "?" <> name, component: name}
-          instantiate(state, "", top_instances(statements), %{}, {init, [index]}, [])
+          given = %{retype: & &1, open?: true}
+          instantiate(state, "", top_instances(statements), %{}, {init, [index]}, [], given)
 
         _other, state ->
           state
@@ -361,8 +362,15 @@ defmodule Herbrand.Program.Flat do
 
       {%IR.Init{} = init, index}, state ->
         state
-        |> instantiate("", instances, %{}, {init, [index]}, [])
+        |> instantiate("", instances, %{}, {init, [index]}, [], %{retype: & &1, open?: false})
         |> bind(init, [index], [], & &1)
+
+      {%IR.TypeDecl{kind: :param, name: name}, index}, _state ->
+        raise Error,
+          kind: :type_parameter_outside,
+          name: name,
+          id: [index],
+          message: "the type parameter `#{name}` is declared outside any component"
 
       {%IR.Component{}, _index}, state ->
         state
@@ -492,8 +500,19 @@ defmodule Herbrand.Program.Flat do
   end
 
   # One instance: the instances its component makes first, then its own
-  # relations, then its rules, facts and directives.
-  defp instantiate(state, parent_prefix, enclosing_instances, enclosing_relations, made, making) do
+  # relations, then its rules, facts and directives. `given` reads a
+  # type the instance gives a parameter in the scope the instance is
+  # made in (`retype`), and says whether a parameter given nothing is
+  # left open (a component read with no instance of it) or is a fault.
+  defp instantiate(
+         state,
+         parent_prefix,
+         enclosing_instances,
+         enclosing_relations,
+         made,
+         making,
+         given
+       ) do
     {init, init_id} = made
     prefix = qualify(parent_prefix, init.name)
     members = members_of(state.components, init, init_id)
@@ -530,26 +549,58 @@ defmodule Herbrand.Program.Flat do
         acc -> Map.put(acc, key(name), qualify(prefix, name))
       end
 
+    parameters = for {%IR.TypeDecl{kind: :param, name: name}, _id} <- members, do: name
+
+    for {name, _type} <- init.types, name not in parameters do
+      declared =
+        if parameters == [],
+          do: "",
+          else: " (it has #{Enum.map_join(parameters, ", ", &"`#{&1}`")})"
+
+      raise Error,
+        kind: :type_parameter_unknown,
+        name: name,
+        id: init_id,
+        message: "the component `#{init.component}` has no type parameter `#{name}`" <> declared
+    end
+
+    # An instance's types are declared ahead of those of the instances
+    # it makes, which may be given them.
+    state =
+      for {%IR.TypeDecl{name: name, type: type} = decl, id} <- members, reduce: state do
+        state ->
+          scoped =
+            case decl do
+              # A parameter is, in an instance, an alias of the type the
+              # instance gives it, read in the scope that makes the
+              # instance, or of its own default, read in the component's.
+              %IR.TypeDecl{kind: :param} ->
+                %IR.TypeDecl{
+                  name: qualify(prefix, name),
+                  kind: :alias,
+                  type: parameter(init, init_id, name, type, scope, given)
+                }
+
+              # A sealed type's makers are relations of the component's
+              # scope, as its rules' are.
+              _declared ->
+                %{
+                  decl
+                  | name: qualify(prefix, name),
+                    type: scoped_type(type, scope),
+                    made_by: decl.made_by && Enum.map(decl.made_by, &scoped_relation(&1, scope))
+                }
+            end
+
+          %{state | type_decls: [{scoped, id, via} | state.type_decls]}
+      end
+
     state =
       for {%IR.Init{}, _id} = nested <- members, reduce: state do
         state ->
           making = {[init.component | making], via}
-          instantiate(state, prefix, inner_instances, inner_relations, nested, making)
-      end
-
-    state =
-      for {%IR.TypeDecl{name: name, type: type} = decl, id} <- members, reduce: state do
-        state ->
-          # A sealed type's makers are relations of the component's
-          # scope, as its rules' are.
-          scoped = %{
-            decl
-            | name: qualify(prefix, name),
-              type: scoped_type(type, scope),
-              made_by: decl.made_by && Enum.map(decl.made_by, &scoped_relation(&1, scope))
-          }
-
-          %{state | type_decls: [{scoped, id, via} | state.type_decls]}
+          inside = %{given | retype: &scoped_type(&1, scope)}
+          instantiate(state, prefix, inner_instances, inner_relations, nested, making, inside)
       end
 
     state =
@@ -596,6 +647,30 @@ defmodule Herbrand.Program.Flat do
         statement = retype(statement, &scoped_type(&1, scope))
         reference(state, statement, {id, via}, &scoped_relation(&1, scope))
     end)
+  end
+
+  # The type an instance holds a parameter at.
+  defp parameter(init, init_id, name, default, scope, given) do
+    case List.keyfind(init.types, name, 0) do
+      {^name, type} ->
+        given.retype.(type)
+
+      nil when default != nil ->
+        scoped_type(default, scope)
+
+      # A component read with no instance of it, for its names alone.
+      nil when given.open? ->
+        :symbol
+
+      nil ->
+        raise Error,
+          kind: :type_parameter_missing,
+          name: name,
+          id: init_id,
+          message:
+            "the instance `#{init.name}` gives the component `#{init.component}` no type " <>
+              "for its parameter `#{name}`"
+    end
   end
 
   # A statement with the type of every cast in it rewritten by `fun`.

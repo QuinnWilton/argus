@@ -155,6 +155,15 @@ defmodule Herbrand.Faults do
         new: "flat.rules ++ flat.inputs ++ flat.outputs ++ flat.limits do"
       },
       %{
+        name: "type-parameter-ungiven",
+        what:
+          "a type parameter is `symbol` in every instance, whatever type the instance " <>
+            "gives it",
+        file: "lib/herbrand/program/flat.ex",
+        old: "        given.retype.(type)\n",
+        new: "        :symbol\n"
+      },
+      %{
         name: "demand-guard-left-off",
         what: "a rule of more than one literal is given no guard of its demand",
         file: "lib/herbrand/pass/demand.ex",
