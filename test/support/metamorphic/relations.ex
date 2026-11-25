@@ -156,12 +156,29 @@ defmodule Argus.Test.Metamorphic.Relations do
 
     Metamorphic.check!(%{
       relation: name,
-      differences: differences(relation, expected(name, base.places), observed.places),
+      differences:
+        differences(
+          relation,
+          held(name, expected(name, base.places)),
+          held(name, observed.places)
+        ),
       exceptions: exceptions,
       sources: observed.sources,
       root: observed.root
     })
   end
+
+  # The generated family (`Argus.Test.Scenarios.family/0`) is not held
+  # to stand beside a copy of itself: every class that names a table,
+  # a process or a supervisor then has a rival of the same name, by
+  # design.
+  defp held(:duplicate, places) do
+    places
+    |> Enum.reject(fn place -> String.starts_with?(elem(place, 2), "Scenario.") end)
+    |> MapSet.new()
+  end
+
+  defp held(_name, places), do: places
 
   defp differences(%{by: :function}, expected, got), do: Metamorphic.differences(expected, got)
 

@@ -75,12 +75,19 @@ defmodule Argus.Test.Metamorphic do
           }
   end
 
-  @doc "The kinds fixtures, as they are written: each family and its source."
+  @doc """
+  The seed corpus: the kinds fixtures as they are written, each family
+  and its source, and one family more that is generated, the plainest
+  scenario of every class (`Argus.Test.Scenarios.family/0`).
+  """
   @spec families() :: [{family(), String.t()}]
   def families do
-    for path <- @fixtures |> Path.join("*_fixture.ex") |> Path.wildcard() |> Enum.sort() do
-      {Path.basename(path, "_fixture.ex"), File.read!(path)}
-    end
+    kinds =
+      for path <- @fixtures |> Path.join("*_fixture.ex") |> Path.wildcard() |> Enum.sort() do
+        {Path.basename(path, "_fixture.ex"), File.read!(path)}
+      end
+
+    kinds ++ [Argus.Test.Scenarios.family()]
   end
 
   @doc """

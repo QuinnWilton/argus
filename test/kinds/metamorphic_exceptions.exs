@@ -130,7 +130,9 @@
         "read as arming over a timer it never cancelled, and is reported as the loop " <>
         "armed again in place of the cancel without a flush.",
     modules: [
-      "CompiledMapCalls.ResetCancelsFetched"
+      "CompiledMapCalls.ResetCancelsFetched",
+      "Scenario.TimerCancel.Planted",
+      "Scenario.TimerCancel.Repaired"
     ]
   },
   %{
@@ -147,6 +149,7 @@
       "DictionaryTable.HandedToSpawn",
       "FieldNamesake.Front",
       "FieldNamesake.Keeps",
+      "Scenario.RowRival.Planted",
       "TableHandedToHelper.SameOfTwo",
       "TupleKeyLonger.SameRival"
     ]
@@ -162,6 +165,7 @@
     modules: [
       "AwaitedBudget.FrontOfBounded",
       "AwaitedBudget.FrontOfUnbounded",
+      "Scenario.OrphanedProgram.Planted",
       "TransactionRoutes.ThroughAMulti"
     ]
   },
@@ -191,7 +195,9 @@
       "MonitorOfAnswer.WrapperTakesPayload",
       "MonitorReleased.CalleeReleases",
       "MonitorReleased.CallerReleases",
-      "MonitorReleased.SiblingReleases"
+      "MonitorReleased.SiblingReleases",
+      "Scenario.DownUnflushed.Repaired",
+      "Scenario.RestartedTwice.Repaired"
     ]
   },
   %{
@@ -210,7 +216,8 @@
       "CachedSiblingPid.Kept.Client",
       "DownAfterArm.InfoArmAfterCast",
       "DownAfterArm.WiderClauseFirst",
-      "RemotePidField.GlobalHolder"
+      "RemotePidField.GlobalHolder",
+      "Scenario.RestartedTwice.Planted"
     ]
   },
   %{
@@ -224,12 +231,19 @@
     modules: [
       "GuardedArmLayout.RaisingArm",
       "LookupCaught.CallCatchingExit",
+      "Scenario.ExitUncaught.Planted",
+      "Scenario.LookupUnchecked.Repaired",
+      "Scenario.NoprocPartial.Planted",
       "StaticRenderHooks.ConnectedHook"
     ]
   },
   %{
     relation: :extract_calls,
-    moved: ["Supervisor.init/2", "Supervisor.start_link/2"],
+    moved: [
+      "Supervisor.init/2",
+      "Supervisor.start_link/2",
+      "ConsumerSupervisor.init/2"
+    ],
     reason:
       "A miss: a supervisor's children and its start are read from the call in " <>
         "`init/1` and in `start_link`, where the child list is built, and a list " <>
@@ -237,7 +251,13 @@
     modules: [
       "KeptByHelper.Sup",
       "LateConfig.AllEnvAfterStart",
-      "LateConfig.EnvAfterStart"
+      "LateConfig.EnvAfterStart",
+      "Scenario.ConsumerPermanent.Planted",
+      "Scenario.LateConfig.Planted",
+      "Scenario.RegistrationLost.Planted",
+      "Scenario.SiblingNotRestarted.Planted",
+      "Scenario.SiblingPidKept.Planted.Client",
+      "Scenario.TasksOutliveOwner.Planted.Owner"
     ]
   },
   %{
@@ -249,7 +269,9 @@
         "acknowledgement or the read is in a helper.",
     modules: [
       "ReadAfterAck.ReadsAfterAck",
-      "ReadAfterAck.ReadsBeforeAck"
+      "ReadAfterAck.ReadsBeforeAck",
+      "Scenario.ReadHoldsStart.Planted",
+      "Scenario.ReadHoldsStart.Repaired"
     ]
   },
   %{
@@ -331,6 +353,31 @@
         "reported as verification turned off.",
     modules: [
       "SocketForms"
+    ]
+  },
+  %{
+    relation: :extract_calls,
+    moved: ["GenServer.start_link/3"],
+    reason:
+      "A miss: a table a server's `start_link` makes is the starting process's where " <>
+        "the function that makes it also starts the server. With the start moved " <>
+        "into a helper the function makes a table and calls a helper, and " <>
+        "`ets_created_in_start` is lost (measured: the start alone, moved).",
+    modules: [
+      "Scenario.TableInStart.Planted"
+    ]
+  },
+  %{
+    relation: :extract_calls,
+    moved: [":global.register_name/2", ":global.register_name/3"],
+    reason:
+      "A miss: `init/1` blocks on its peers where it registers with `:global` " <>
+        "itself. With the registration moved into a helper `blocks_on_peer/init_remote` " <>
+        "is lost (measured: the registration alone, moved), though the structure " <>
+        "analysis still reports the name's risk at the helper.",
+    modules: [
+      "Scenario.GlobalUnresolved.Planted",
+      "Scenario.GlobalUnresolved.Repaired"
     ]
   },
   %{
