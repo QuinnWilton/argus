@@ -1212,56 +1212,13 @@ defmodule Herbrand.Check do
   # What preference and witnesses ask of the rules. A relation's tiers
   # are read off every rule, and its recursions off the rules FlowLog
   # keeps, as stratification is.
-  # A preference derived inside a recursion is no fault where what
-  # decides it lies below the recursion (`Herbrand.Pass.Decided`), and
-  # where it does not the fault says which two rules are in the way.
-  defp decided([], _entries, _ctx), do: []
-
-  defp decided(faults, entries, ctx) do
-    verdicts =
-      try do
-        {flat, _sources} = Program.Flat.program(ctx.program, ctx.flat)
-        {flat, _sources} = Pass.Demand.lower(flat)
-
-        {written, _sources} =
-          if Pass.Inline.used?(flat), do: Pass.Inline.lower(flat), else: {flat, []}
-
-        Pass.Decided.verdicts(written)
-      rescue
-        # A program at fault elsewhere is not read further here. A pass
-        # says so by name: any other exception is a fault of the pass,
-        # and is not to pass for a preference nobody explains.
-        _error in [Pass.Error, Program.Error] -> %{}
-      end
-
-    Enum.flat_map(faults, fn {index, fault} ->
-      case verdicts[Map.fetch!(entries, index).rule.relation] do
-        :ok ->
-          []
-
-        {:error, {later, earlier, reason}} ->
-          notes = [
-            "inside a recursion a preference stands only where what decides it lies below " <>
-              "the recursion: each earlier rule's body is literals the later rule's body " <>
-              "holds too and a condition that reads nothing the recursion derives",
-            "of a rule of tier #{later} and one of tier #{earlier}: #{reason}"
-          ]
-
-          [{index, %{fault | notes: fault.notes ++ notes}}]
-
-        nil ->
-          [{index, fault}]
-      end
-    end)
-  end
-
   defp features({live, graph}, state, ctx) do
     entries = Map.new(state.entries)
     sound = for {index, _rule} = entry <- live, Map.fetch!(entries, index).ok?, do: entry
 
     by_rule =
       Features.tiers(state.entries, state.relations, state.io.inputs) ++
-        decided(Features.recursive(live, graph, state.relations), entries, ctx) ++
+        Features.recursive(live, graph, state.relations) ++
         Features.carried(sound, graph, state.relations)
 
     inputs =

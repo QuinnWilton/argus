@@ -535,32 +535,13 @@ is no lattice relation.
 rows it holds. A row a later tier derived for a group an earlier tier
 reaches is in no reader's sight.
 
-<a id="prefer.decided"></a>Which rows stand is decided from tiers that are complete, and inside a
-recursion that derives the relation no tier is complete. A preference stands
-there in one case: every rule of a later tier and every rule of an earlier
-one are such that the earlier rule's body is literals the later rule's body
-holds too (once the earlier rule's variables are renamed, those of its head's
-grouping columns to the later head's) and a condition, which reads no
-relation the recursion derives and shares with the rest of the body only
-variables of the grouping columns. Where the later rule derives a row of a
-group, the earlier rule derives one exactly where its condition holds of the
-group, so the program means what it means with the preference taken off and
-each later rule holding the negation of each earlier rule's condition
-(`Herbrand.Pass.Decided`). Outside a recursion that reading and the one
-above give the same rows.
-
-<a id="prefer.rounds"></a>Said without the rules' shape: a recursion that derives a relation with a
-preference is solved in rounds, each round's relations being what the rules
-derive from the round before, and of the relation with the preference the
-rows "keeps" above keeps of them. Where the preference is decided below the
-recursion, a round keeps a later tier's row exactly where no earlier rule's
-condition holds of its group, whatever the round, so the rounds end at the
-relations of the reading with negations. The reference engine solves such a
-recursion so, and `Herbrand.Pass.Decided` is held to it.
-
-<a id="prefer.refused"></a>`Herbrand.Check` refuses any other relation with a preference that is derived
-inside a recursion
-(`H0805`), one that also has a lattice or witness column (`H0802`), a preference
+<a id="prefer.refused"></a>Which rows stand is decided from tiers that are complete, and inside a
+recursion that derives the relation no tier is complete. `Herbrand.Check`
+refuses a relation with a preference that is derived inside a recursion
+(`H0805`). Where what sets an earlier tier apart lies below the recursion,
+the program says so with no preference: the later tier's rule holds the
+negation of it, which stratifies. `Herbrand.Check` also refuses a relation
+with a preference that has a lattice or witness column (`H0802`), a preference
 grouped by what is no column of the relation (`H0801`), and a rule in a later
 tier that derives an input relation (`H0803`) or a relation with no preference
 (`H0804`).
@@ -568,9 +549,7 @@ tier that derives an input relation (`H0803`) or a relation with no preference
 FlowLog has no preference. `Herbrand.Pass.Prefer` rewrites a program with one
 into a program that means the same: each tier derives a relation of its own,
 and a tier's rows reach the relation where the earlier tiers have no row of
-the group, which is a negation in the next stratum. A preference inside a
-recursion is rewritten to the negations of its conditions, each a relation
-of the strata below.
+the group, which is a negation in the next stratum.
 
 ## Integers
 

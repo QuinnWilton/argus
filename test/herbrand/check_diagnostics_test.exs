@@ -464,9 +464,8 @@ defmodule Herbrand.CheckDiagnosticsTest do
         ╰─────
           note: which rows of `heir` stand is decided from tiers that are complete, and a recursion through `heir` is not complete until `heir` is
           note: a `min` or `max` column chooses among rows inside a recursion
-          note: inside a recursion a preference stands only where what decides it lies below the recursion: each earlier rule's body is literals the later rule's body holds too and a condition that reads nothing the recursion derives
-          note: of a rule of tier 1 and one of tier 0: the earlier rule reads `heir`, which is derived inside the recursion, where the later rule does not read it of the same values
-          help: make each later tier's rule the earlier one's with literals left out, and what the earlier one adds read only relations below the recursion; or write the negation yourself
+          note: where what sets the first tier apart lies below the recursion, the later tier's rule says so itself: it negates that
+          help: derive the relation below the recursion; or drop the preference and give the later tier's rule the negation of what sets the earlier tier apart, read from below the recursion
      """},
     {"a witness joined on inside the recursion that derives it", Oldest,
      [

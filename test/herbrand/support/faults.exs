@@ -227,6 +227,15 @@ defmodule Herbrand.Faults do
         new: "      Types.sealed_casts(normal, env)"
       },
       %{
+        name: "prefer-in-recursion-accepted",
+        what:
+          "a relation with a preference that a recursion derives is accepted: no tier " <>
+            "of it is complete where the preference is decided",
+        file: "lib/herbrand/check.ex",
+        old: "        Features.recursive(live, graph, state.relations) ++\n",
+        new: ""
+      },
+      %{
         name: "apart-field-untyped",
         what:
           "a field read out of a value to be held apart is compared with no type said: " <>
@@ -236,15 +245,6 @@ defmodule Herbrand.Faults do
         old:
           "    if Schema.value(schema, type), do: %IR.Cast{expr: field, type: type}, else: field",
         new: "    if false and Schema.value(schema, type), do: field, else: field"
-      },
-      %{
-        name: "decided-condition-tied",
-        what:
-          "a preference inside a recursion is taken for decided where the earlier " <>
-            "rule's condition shares a variable that is no grouping column with the rest",
-        file: "lib/herbrand/pass/decided.ex",
-        old: "    if in_common -- group == [] and named -- bound == [] do",
-        new: "    if named -- bound == [] do"
       }
     ]
   end

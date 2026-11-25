@@ -14,10 +14,10 @@ defmodule Herbrand.InvariantsPropertyTest do
   alias Herbrand.Test.Answers
   alias Herbrand.Test.Demanded
   alias Herbrand.Test.DemandNegated
-  alias Herbrand.Test.GenerateDecided
   alias Herbrand.Test.GenerateSealed
   alias Herbrand.Test.Invariants
   alias Herbrand.Test.Mutate
+  alias Herbrand.Test.PreferRecursive
   alias Herbrand.Test.Property
   alias Herbrand.Test.Regressions
 
@@ -399,58 +399,84 @@ defmodule Herbrand.InvariantsPropertyTest do
   end
 
   describe "a preference inside a recursion" do
-    property "is refused, or is solved in rounds as written and answers as its lowering" do
+    property "is refused where a recursion derives the relation and nowhere else, and the " <>
+               "negation written in its place runs" do
       table = Invariants.codes()
 
       check all(
-              generated <- GenerateDecided.program(),
-              max_runs: runs(300),
+              generated <- PreferRecursive.program(),
+              max_runs: runs(200),
               max_shrinking_steps: Property.shrinks()
             ) do
-        %{program: program, inputs: inputs} = generated
+        %{program: program, twin: twin, inputs: inputs, way: way} = generated
         shown = Invariants.show(Map.put(generated, :family, :featured))
+        shown_twin = Invariants.show(%{program: twin, inputs: inputs, family: :plain})
 
-        # The reference engine reads no rule's shape: it keeps, round by
-        # round, the rows the preference keeps. So a shape the checker
-        # takes for decided and that is not is a solve that does not
-        # settle, or one the lowered program does not answer as.
-        case Invariants.refusal(program, table) do
-          {:refused, codes} ->
-            assert codes == ["H0805"], shown.()
+        if PreferRecursive.recursive?(way) do
+          assert Invariants.refusal(program, table) == {:refused, ["H0805"]}, shown.()
+        else
+          assert Invariants.refusal(program, table) == :accepted, shown.()
+          Invariants.runs!(program, inputs, shown)
+          Invariants.passes_agree!(program, inputs, shown)
 
-          :accepted ->
-            Invariants.runs!(program, inputs, shown)
-            Invariants.passes_agree!(program, inputs, shown)
+          # Above a recursion a preference is the negations an author
+          # would write: each later tier where no earlier one derives.
+          assert Answers.reference(program, inputs) == Answers.reference(twin, inputs),
+                 shown.() <> "\nthe twin:\n" <> shown_twin.()
         end
+
+        # The program written with no preference stands inside the
+        # recursion and out of it.
+        assert Invariants.refusal(twin, table) == :accepted, shown_twin.()
+        Invariants.runs!(twin, inputs, shown_twin)
       end
     end
 
-    test "the generated programs fit and do not, in two tiers and in three" do
-      table = Invariants.codes()
-      made = Property.draw(GenerateDecided.program(), 600)
+    test "the generated programs derive `asked` each way, and the preference decides rows" do
+      made = Property.draw(PreferRecursive.program(), 600)
 
-      {accepted, refused} =
-        Enum.split_with(made, &(Invariants.refusal(&1.program, table) == :accepted))
+      for way <- PreferRecursive.ways() do
+        assert Enum.count(made, &(&1.way == way and length(&1.tiers) > 1)) > 40
+      end
 
-      tiers = fn count -> Enum.count(accepted, &(length(Enum.uniq(&1.tiers)) == count)) end
+      # Some program above a recursion keeps a row of a later tier, and
+      # some loses one to an earlier tier.
+      rows = fn program, inputs ->
+        {:ok, %{"site" => rows}} = Answers.reference(program, inputs, check: false)
+        Enum.sort(rows)
+      end
 
-      assert length(accepted) > 60
-      assert length(refused) > 60
-      assert tiers.(2) > 20
-      assert tiers.(3) > 5
+      decided =
+        for %{way: way, program: program, inputs: inputs} <- made,
+            not PreferRecursive.recursive?(way) do
+          kept = rows.(program, inputs)
 
-      # Some accepted program derives a row in a later tier and some
-      # loses one to an earlier tier: the preference decides something.
-      later =
-        Enum.count(accepted, fn %{program: program, inputs: inputs} ->
-          {:ok, %{"site" => rows}} = Answers.reference(program, inputs)
-          Enum.any?(rows, fn [_f, _s, t] -> t in ~w[any own bad] end)
-        end)
+          every =
+            rows.(
+              %{
+                program
+                | statements:
+                    Enum.map(program.statements, fn
+                      %IR.Relation{prefer: by} = relation when by != nil ->
+                        %{relation | prefer: nil}
 
-      # The draw is the suite's seed's (`Property.draw/2`): over the
-      # sweep's seeds one of this size derives such a row some seventy
-      # times.
-      assert later > 20
+                      %IR.Rule{} = rule ->
+                        %{rule | tier: 0}
+
+                      statement ->
+                        statement
+                    end)
+              },
+              inputs
+            )
+
+          %{later?: Enum.any?(kept, fn [_f, _s, t] -> t in ~w[own any] end), lost?: kept != every}
+        end
+
+      # The draw is the suite's seed's (`Property.draw/2`), so a count
+      # that falls short does so again at its seed.
+      assert Enum.count(decided, & &1.later?) > 40
+      assert Enum.count(decided, & &1.lost?) > 20
     end
   end
 

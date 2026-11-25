@@ -37,7 +37,7 @@ defmodule Herbrand.Pass do
   | `:inline` | `Herbrand.Pass.Inline` | each inline relation's rules, written into its readers |
   | `:range` | `Herbrand.Pass.Range` | a relation of each range's numbers |
   | `:witness` | `Herbrand.Pass.Witness` | lattice relations of one column, joined after their fixpoint |
-  | `:prefer` | `Herbrand.Pass.Prefer` | a negation in the next stratum, or of what decides a recursive one below it |
+  | `:prefer` | `Herbrand.Pass.Prefer` | a negation in the next stratum |
   | `:constructors` | `Herbrand.Pass.Constructors` | ids, and a relation for each constructor |
   | `:closed` | `Herbrand.Pass.Closed` | a closed type as the subtype of `symbol` it is, its members left out |
   | `:sealed` | `Herbrand.Pass.Sealed` | a sealed subtype as the subtype it is, its makers left out |
@@ -56,13 +56,10 @@ defmodule Herbrand.Pass do
   it (`Herbrand.Reference.Inline`: each atom as its rules' bodies with
   an equality for each column, a negated predicate as each rule holding
   in no way), by no code of `Herbrand.Pass.Inline`, which is held to
-  it. A demanded relation (`demand:`, `Herbrand.Pass.Demand`) and a
-  preference inside a recursion (`Herbrand.Pass.Decided`) it holds
+  it. A demanded relation (`demand:`, `Herbrand.Pass.Demand`) it holds
   itself too: it derives a demanded relation at the keys its demand
-  relation holds, and solves the recursion in rounds that keep what the
-  preference keeps. (The checker reads a demanded relation's rules and
-  an inline relation's through the passes, and asks the decided pass
-  which preferences stand.)
+  relation holds. (The checker reads a demanded relation's rules and
+  an inline relation's through the passes.)
 
   FlowLog holds none. It is given text, and its text declares no name
   with a dot: an instance's relation is named with two underscores

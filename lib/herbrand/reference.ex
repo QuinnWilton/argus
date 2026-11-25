@@ -424,11 +424,9 @@ defmodule Herbrand.Reference do
         read ->
           {reads, needs} = read(rule.full, {[], []})
           # A preference keeps a row where an earlier tier has none of
-          # its group: what it reads, it needs whole. Inside its own
-          # recursion it stands only where what lies below decides it
-          # (`prefer.decided`), so a row kept of a round cut short is a
-          # row of the relation, and what it reads of the recursion it
-          # only reads.
+          # its group: what it reads, it needs whole. What it reads of
+          # its own recursion (in a program the checker did not hold,
+          # `prefer.refused`) it only reads.
           {reads, needs} =
             if rule.head in stratum.prefer do
               {own, below} = Enum.split_with(reads, &(&1 in stratum.relations))
@@ -965,13 +963,10 @@ defmodule Herbrand.Reference do
   # group. `base` is the stratum's relations before any round: their
   # input rows and facts, which are of tier 0.
   #
-  # Inside a recursion this is the whole of how a preference is solved:
-  # nothing here asks whether what lies below decides it. Where it does
-  # (`prefer.decided`, which `Herbrand.Check` holds a program to), each
-  # round keeps what the conditions' negations would, so the rounds end
-  # at the relations of that reading, and `Herbrand.Pass.Decided` is held
-  # to them. Where it does not, the rounds may never settle, and the
-  # solve says so (`:no_fixpoint`).
+  # The checker refuses a preference derived inside a recursion
+  # (`prefer.refused`). Of a program it did not hold, the rounds are
+  # all there is: they may never settle, and the solve says so
+  # (`:no_fixpoint`).
   defp preferred_round(stratum, db, base, plan) do
     by_tier =
       stratum.rules

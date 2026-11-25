@@ -123,6 +123,13 @@ which a change appeared; older names and APIs may have changed since then.
     unions name says no type of its own: the lowering refused the
     program ("nothing says which list type a list is of") though the
     checker had accepted it.
+  - A relation with a preference that a recursion derives is refused
+    (`H0805`), whatever decides it. `Herbrand.Pass.Decided`, which read
+    such a preference as negations where what set the first tier apart
+    lay below the recursion, is gone: it served two relations of
+    argus's (`site_clause`, `clause_of`), and each is now the negation
+    an author writes, `not clause_at(...)` in the fallback's rule. No
+    row of either moved.
   - A component takes type parameters. `type node` in a component is a
     type its instances give, `instance walk = Reach[node: func_id]`, and
     `type node, default: symbol` one an instance may leave out. It

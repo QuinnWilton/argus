@@ -45,11 +45,9 @@ defmodule Herbrand.Pass.Prefer do
   # only its `prefer:` goes.
   #
   # A relation with a preference that is derived inside a recursion has
-  # no complete tier to decide from. Where what decides it lies below
-  # the recursion it is read as the negations of that
-  # (`Herbrand.Pass.Decided`), before anything above, and has no
-  # `r__tier<n>`: `r__decided<k>` holds the groups an earlier rule's
-  # condition holds of.
+  # no complete tier to decide from, and the checker refuses it
+  # (`H0805`): what the pass makes of one would negate through the
+  # recursion.
   #
   # What the pass makes stands where the relation was declared, and a
   # rule keeps its place.
@@ -60,7 +58,6 @@ defmodule Herbrand.Pass.Prefer do
 
   alias Herbrand.IR
   alias Herbrand.Pass
-  alias Herbrand.Pass.Decided
 
   @impl true
   def feature, do: :prefer
@@ -92,15 +89,6 @@ defmodule Herbrand.Pass.Prefer do
 
   @impl true
   def lower(%IR.Program{} = program) do
-    # A preference inside a recursion is read as negations of what
-    # decides it below the recursion (`Herbrand.Pass.Decided`).
-    {read, from} = Decided.rewrite(program)
-    {lowered, sources} = tiered(read)
-    from = List.to_tuple(from)
-    {lowered, Enum.map(sources, &elem(from, &1))}
-  end
-
-  defp tiered(%IR.Program{} = program) do
     tiers = tiers(program)
 
     # Whether a reference is to a relation the pass splits by tier.

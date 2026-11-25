@@ -23,8 +23,7 @@ defmodule Herbrand.Check.Features do
   #   * `H0804` — a rule in a later tier whose relation has no preference;
   #   * `H0805` — a relation with a preference that is derived inside a
   #     recursion: which rows stand is decided from tiers that are
-  #     complete. `Herbrand.Check` lifts it where what decides the
-  #     preference lies below the recursion (`Herbrand.Pass.Decided`).
+  #     complete.
   #
   # ## Witnesses
   #
@@ -224,7 +223,9 @@ defmodule Herbrand.Check.Features do
         notes: [
           "which rows of `#{name}` stand is decided from tiers that are complete, and " <>
             "a recursion through `#{name}` is not complete until `#{name}` is",
-          "a `min` or `max` column chooses among rows inside a recursion"
+          "a `min` or `max` column chooses among rows inside a recursion",
+          "where what sets the first tier apart lies below the recursion, the later " <>
+            "tier's rule says so itself: it negates that"
         ]
       }
 
@@ -398,7 +399,7 @@ defmodule Herbrand.Check.Features do
 
     made =
       for {key, %{name: name, prefer: by, columns: columns} = relation} <- Enum.sort(relations),
-          made <- taken(name, by, columns, Map.get(tiers, key, []), relations),
+          made <- taken(name, by, columns, Map.get(tiers, key, [])),
           taken <- Enum.uniq([made, Map.get(flat, Pass.flat_name(made), made)]),
           taken != key,
           %{name: other} <- [Map.get(relations, taken)] do
@@ -423,16 +424,9 @@ defmodule Herbrand.Check.Features do
   end
 
   # The keys of the declared relations named as lowering `name` names
-  # its parts: a tier's, a witness's, and a relation of what decides a
-  # preference inside a recursion, of whatever number.
-  defp taken(name, by, columns, tiers, relations) do
-    decided =
-      if by != nil and match?([_, _ | _], Enum.uniq(tiers)),
-        do: for({key, %{name: other}} <- relations, Pass.Decided.made?(other, name), do: key),
-        else: []
-
-    Enum.map(made(name, by, columns, tiers), &Herbrand.Name.key/1) ++ Enum.sort(decided)
-  end
+  # its parts: a tier's and a witness's.
+  defp taken(name, by, columns, tiers),
+    do: Enum.map(made(name, by, columns, tiers), &Herbrand.Name.key/1)
 
   defp made(name, by, columns, tiers) do
     preferred = if by, do: Pass.Prefer.generated(name, tiers), else: []
