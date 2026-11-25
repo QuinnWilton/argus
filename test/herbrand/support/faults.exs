@@ -197,7 +197,7 @@ defmodule Herbrand.Faults do
       %{
         name: "apart-asks-the-wrong-constructor",
         what: "a value held apart from a term is asked for the constructor after the term's",
-        file: "lib/herbrand/pass/constructors.ex",
+        file: "lib/herbrand/pass/constructors/term.ex",
         old:
           "        right: %IR.Int{value: Bitwise.bsl(1, width) - 1}\n      },\n" <>
             "      right: %IR.Int{value: place}",

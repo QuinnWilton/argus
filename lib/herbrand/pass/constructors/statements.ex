@@ -10,6 +10,7 @@ defmodule Herbrand.Pass.Constructors.Statements do
   # the written program it stands for.
 
   import Herbrand.Name, only: [key: 1]
+  import Herbrand.Pass.Constructors.Lowering, only: [held: 2]
   import Herbrand.Pass.Constructors.Made, except: [collision: 0, bound: 0]
 
   alias Herbrand.IR
@@ -306,7 +307,8 @@ defmodule Herbrand.Pass.Constructors.Statements do
   # list's id. Rows of two constructors never share one.
   # `plan.collide` holds the constructors whose rows the solve itself
   # holds to one for each id: every one it has rows of, or, where its
-  # given rows were checked ahead of it (`needed/8`), those it builds.
+  # given rows were checked ahead of it
+  # (`Herbrand.Pass.Constructors.Plan`), those it builds.
   # A program with none has no collision output.
   defp collisions(plan, declared) do
     schema = plan.schema
@@ -515,14 +517,4 @@ defmodule Herbrand.Pass.Constructors.Statements do
         end)
       end)
   end
-
-  # A rule the pass leaves out was still a rule of its head's relation,
-  # and a relation is held to its limit when a rule derives it: the
-  # relation keeps one, which derives nothing.
-  @doc false
-  @spec held(term(), %{String.t() => true}) :: [{:held, String.t()}]
-  def held(relation, limits) when is_binary(relation),
-    do: if(is_map_key(limits, key(relation)), do: [{:held, relation}], else: [])
-
-  def held(_constructor, _limits), do: []
 end

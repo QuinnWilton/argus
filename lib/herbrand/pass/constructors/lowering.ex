@@ -14,6 +14,8 @@ defmodule Herbrand.Pass.Constructors.Lowering do
   # relations of its negated and counted atoms, and which of its
   # comparisons hold terms apart.
 
+  import Herbrand.Name, only: [key: 1]
+
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Pass.Constructors.Context
@@ -147,4 +149,14 @@ defmodule Herbrand.Pass.Constructors.Lowering do
   @spec put_type(t(), String.t(), IR.type()) :: t()
   def put_type(%__MODULE__{} = state, name, type),
     do: %{state | types: Map.put_new(state.types, name, type)}
+
+  # A rule the pass leaves out was still a rule of its head's relation,
+  # and a relation is held to its limit when a rule derives it: the
+  # relation keeps one, which derives nothing.
+  @doc false
+  @spec held(term(), %{String.t() => true}) :: [entry()]
+  def held(relation, limits) when is_binary(relation),
+    do: if(is_map_key(limits, key(relation)), do: [{:held, relation}], else: [])
+
+  def held(_constructor, _limits), do: []
 end
