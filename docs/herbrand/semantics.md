@@ -329,10 +329,14 @@ nothing for any other. `demand: [:x]` on `reaches(x, y)` makes
 - <a id="demand.read"></a>A rule that reads a demanded relation reads the rows it holds. Where a
   key is not asked for there is none, so a negation holds there and a count
   is 0, as of any relation with no such row. A rule that negates or counts a
-  demanded relation at a key it does not itself ask for is warned of
-  (`H1007`), since it then holds where nothing asked: beside the negation
-  stands the demand relation's atom at that key, an atom of the demanded
-  relation at it, or an atom that a rule of the demand relation asks by.
+  demanded relation at a key it brings and does not itself say is asked for is
+  warned of (`H1007`), since it then holds where nothing asked: beside the
+  negation, or inside the count, stands the demand relation's atom at that
+  key, an atom of the demanded relation at it, or an atom that a rule of the
+  demand relation asks by. Inside a count the demand relation's atom changes
+  no answer. A count that ranges over the key, whose variable stands nowhere
+  else in the rule, brings no key: it counts the rows there are, and is not
+  warned of.
 - <a id="demand.refused"></a>A key column is no lattice's and no witness (`H1002`). An input is not
   demanded, since no rule derives its rows (`H1003`), and an instance gives a
   demanded member no relation (`H1004`). A rule of several heads derives a

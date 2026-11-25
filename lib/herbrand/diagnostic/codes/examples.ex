@@ -1120,14 +1120,30 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
       rule reach(f, t), do: edge(f, t)
       rule reach_asked(f), do: size(f, _)
       rule out(n), do: edge(_, n) and not reach(n, _)
+
+      relation fanout(node: symbol, n: number)
+      output fanout
+
+      rule fanout(n, c) do
+        edge(_, n)
+        c = count(reach(n, _))
+      end
       """,
       right: ~S"""
       relation reach(from: symbol, to: symbol), demand: [:from]
       rule reach(f, t), do: edge(f, t)
       rule reach_asked(f), do: size(f, _)
       rule out(n), do: reach_asked(n) and not reach(n, _)
+
+      relation fanout(node: symbol, n: number)
+      output fanout
+
+      rule fanout(n, c) do
+        edge(_, n)
+        c = count(reach(n, _) and reach_asked(n))
+      end
       """,
-      says: "`reach` is negated at a key this rule does not ask for"
+      says: "`reach` is negated at a key this rule does not say is asked for"
     },
     guard_written: %{
       whole?: false,

@@ -461,11 +461,24 @@ defmodule Herbrand.Rules do
   is asked for that no rule asks for.
 
   A rule that reads a demanded relation at a key nothing asked for
-  reads no row, so `not site_request(f, _, _)` holds there. A rule that
-  negates or counts a demanded relation therefore asks in its own body,
-  and is warned of where it does not (`H1007`): beside the negation
-  stands `site_request_asked(f)`, an atom of `site_request` at `f`, or
-  the atom a rule of `site_request_asked` asks by.
+  reads no row, so `not site_request(f, _, _)` holds there, and a count
+  of `site_request` at `f` is 0. A rule that negates or counts a
+  demanded relation at a key it brings therefore says in its own body
+  that the key is asked for, and is warned of where it does not
+  (`H1007`): beside the negation stands `site_request_asked(f)`, an
+  atom of `site_request` at `f`, or the atom a rule of
+  `site_request_asked` asks by. Reading `site_request_asked(f)` asks
+  for nothing: it holds the rule to the functions something asked for.
+
+  For a count the literal goes inside it, `count(site_request(f, s, _)
+  and site_request_asked(f))`, which counts the same rows, since
+  `site_request` holds none at any other `f`. Beside the count it would
+  hold the whole rule to the keys asked for, and where the count ranges
+  over the key it would also make the key the rule's, one row for each
+  where there was one count of all: another rule. A count that ranges
+  over the key (`count(handler(h) and site_request(h, _, _))`, `h`
+  nowhere else in the rule) counts the rows there are, and is not
+  warned of.
 
   A rule of the relation leaves the guard to the declaration (`H1008`
   warns of one that writes it beside other literals), and may leave a

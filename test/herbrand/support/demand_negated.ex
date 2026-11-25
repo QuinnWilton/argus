@@ -10,13 +10,16 @@ defmodule Herbrand.Test.DemandNegated do
   demanded relation `d` asked for the keys `seen` holds, and a second
   demanded relation `p` whose keys are `d`'s. What differs is which of
   `d`'s rules it keeps, which one of the menu's readers, and its
-  inputs. The readers are of two sorts, told apart by the relation each
-  derives:
+  inputs. The readers are of three sorts, told apart by the relation
+  each derives:
 
     * `asked_…` — a rule that says in its own body that the key it
       negates or counts `d` at is asked for, in each way the checker
       reads;
-    * `unasked_…` — a rule that does not.
+    * `unasked_…` — a rule that does not;
+    * `ranging_…` — a rule whose count ranges over the key: it brings
+      no key to the count, counts the rows `d` holds, and is not
+      warned of.
 
   Each program comes with its twin: the same program, demands and
   all, but that what the reader negates or counts is `d_all`, which is
@@ -29,6 +32,11 @@ defmodule Herbrand.Test.DemandNegated do
   Every rule of `d` derives a row from rows of its own key alone, so
   the demanded `d` is `d_all` at the keys asked for, and where a reader
   answers otherwise in the twin can be said from the rows of `d_all`.
+
+  A reader that counts also comes as the warning's help would have it
+  (`helped/2`): with the atom of the keys asked for written inside the
+  count. That changes no answer, which is what makes it help and not
+  another rule.
   """
 
   alias Herbrand.IR
@@ -64,6 +72,8 @@ defmodule Herbrand.Test.DemandNegated do
     relation unasked_not(x: symbol)
     relation unasked_any_key(x: symbol)
     relation unasked_count(x: symbol, c: number)
+    relation ranging_count(x: symbol, c: number)
+    relation ranging_any_key(x: symbol, c: number)
 
     rule asked_by_keys(x), do: n(x) and d_asked(x) and not d(x, _)
     rule asked_by_row(x), do: d(x, "a") and not d(x, "b")
@@ -83,6 +93,18 @@ defmodule Herbrand.Test.DemandNegated do
       c = count(d(x, _))
     end
 
+    # The key is the count's own: for each `x`, the keys `base` gives it
+    # at which `d` holds a row.
+    rule ranging_count(x, c) do
+      n(x)
+      c = count(base(x, k) and d(k, _))
+    end
+
+    rule ranging_any_key(x, c) do
+      n(x)
+      c = count(d(_, x))
+    end
+
     output asked_by_keys
     output asked_by_row
     output asked_by_rule
@@ -91,9 +113,11 @@ defmodule Herbrand.Test.DemandNegated do
     output unasked_not
     output unasked_any_key
     output unasked_count
+    output ranging_count
+    output ranging_any_key
   end
 
-  @type sort :: :asked | :unasked
+  @type sort :: :asked | :unasked | :ranging
 
   @type generated :: %{
           program: IR.Program.t(),
@@ -117,6 +141,7 @@ defmodule Herbrand.Test.DemandNegated do
 
   defp sort("asked_" <> _), do: :asked
   defp sort("unasked_" <> _), do: :unasked
+  defp sort("ranging_" <> _), do: :ranging
   defp sort(_other), do: nil
 
   # The rules of `d` a program chooses among.
@@ -208,6 +233,40 @@ defmodule Herbrand.Test.DemandNegated do
     do: %{compare | right: %{aggregate | body: Enum.map(body, &renamed/1)}}
 
   defp tested(literal), do: literal
+
+  @doc """
+  The program as the warning's help for a count would have it, or `nil`
+  for a reader that counts nothing or counts `d` at no variable: the
+  reader's count with the atom of the keys asked for inside it, at the
+  key the count reads `d` at.
+  """
+  @spec helped(IR.Program.t(), String.t()) :: IR.Program.t() | nil
+  def helped(%IR.Program{statements: statements} = program, reader) do
+    {statements, helped?} =
+      Enum.map_reduce(statements, false, fn
+        %IR.Rule{heads: [%IR.Atom{relation: ^reader}], body: body} = rule, helped? ->
+          {body, found?} = Enum.map_reduce(body, false, &inside/2)
+          {%{rule | body: body}, helped? or found?}
+
+        statement, helped? ->
+          {statement, helped?}
+      end)
+
+    if helped?, do: %{program | statements: statements}
+  end
+
+  defp inside(%IR.Compare{right: %IR.Aggregate{body: body} = aggregate} = compare, found?) do
+    case for(%IR.Atom{relation: "d", args: [%IR.Var{} = key, _]} <- body, do: key) do
+      [key] ->
+        asked = %IR.Atom{relation: "d_asked", args: [key]}
+        {%{compare | right: %{aggregate | body: body ++ [asked]}}, true}
+
+      _none ->
+        {compare, found?}
+    end
+  end
+
+  defp inside(literal, found?), do: {literal, found?}
 
   @doc """
   Whether `inputs` hold a key at which the reader reads `d` and that

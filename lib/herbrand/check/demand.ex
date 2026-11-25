@@ -118,14 +118,20 @@ defmodule Herbrand.Check.Demand do
 
   # A demanded relation holds no row at a key nothing asked for, so a
   # negation of it holds there and a count of it is 0. A rule that
-  # negates or counts one therefore says, in its own body, that the key
-  # is asked: beside the atom stands a positive atom of the relation of
-  # the keys asked, at the same key; or of the demanded relation itself,
-  # which holds a row only where its key is asked; or an atom that some
-  # rule asks by, alone and at the same key (`r_asked(k) :- seen(k)`
-  # beside a reader's `seen(k)`). Anything else is warned of: the keys
-  # may all be asked by rules this reading does not follow, and the
-  # rule then means what it reads as.
+  # negates or counts one at a key it brings therefore says, in its own
+  # body, that the key is asked for: beside the atom stands a positive
+  # atom of the relation of the keys asked, at the same key; or of the
+  # demanded relation itself, which holds a row only where its key is
+  # asked; or an atom that some rule asks by, alone and at the same key
+  # (`r_asked(k) :- seen(k)` beside a reader's `seen(k)`). Anything else
+  # is warned of: the keys may all be asked by rules this reading does
+  # not follow, and the rule then means what it reads as.
+  #
+  # A count that ranges over the key is not warned of. Where a key's
+  # variable stands nowhere in the rule outside the count (or the key is
+  # `_`), the rule brings no key to the count: it counts the rows the
+  # relation holds, which are those asked for, and there is no key at
+  # which it reads "none" for "nothing asked".
   defp negated(%{rules: rules} = flat, sound) do
     asked_keys =
       Map.new(sound, fn {_key, {relation, _entry}} -> {key(relation.demand.relation), true} end)
@@ -146,30 +152,67 @@ defmodule Herbrand.Check.Demand do
 
     asking = shared(asking, flat, asked_keys)
 
-    for {%IR.Rule{body: body}, origin} <- rules,
+    for {%IR.Rule{heads: heads, body: body}, origin} <- rules,
+        brought = MapSet.new(IR.outer_variables(heads) ++ IR.outer_variables(body)),
         {path, %IR.Atom{relation: name, args: args}, how, positives} <- tests(body, [], []),
         {relation, entry} <- List.wrap(sound[key(name)]),
         length(args) == length(entry.columns),
         keys = keys(args, relation, entry),
+        how == :negated or brought?(keys, brought),
         not asked?(keys, relation, positives, asking, sound) do
       local = last(relation.name)
       spelled = last(relation.demand.spelled)
-      shown = Enum.map_join(keys, ", ", &(Types.spelled(&1) || "_"))
+      asked = "#{spelled}(#{Enum.map_join(keys, ", ", &(Types.spelled(&1) || "_"))})"
 
-      fault = %{
-        code: :demand_negated,
-        message: "`#{local}` is #{how} at a key this rule does not ask for",
-        at: {path, local},
-        label: "at a key nothing asked for this holds: `#{local}` has no row there",
-        notes: [
-          "`#{local}` is declared `demand: #{said(relation.demand.columns)}`, and holds rows " <>
-            "only for the keys `#{spelled}` holds"
-        ],
-        help: "ask in this rule: read `#{spelled}(#{shown})` beside it"
-      }
+      fault =
+        %{
+          code: :demand_negated,
+          at: {path, local},
+          notes: [
+            "`#{local}` is declared `demand: #{said(relation.demand.columns)}`, and holds rows " <>
+              "only for the keys `#{spelled}` holds"
+          ]
+        }
+        |> Map.merge(said(how, local, asked))
 
       {:warning, fault, origin}
     end
+  end
+
+  # What the warning says of a negation and of a count. Each help names
+  # the literal that says the key is asked for, and where it goes. For a
+  # count that is inside the count, where it changes no answer: the
+  # relation holds rows only at keys asked for, so the count is of the
+  # same rows. Beside the count the literal would hold the rule itself
+  # to the keys asked for, which is another rule, and is said as such.
+  defp said(:negated, local, asked) do
+    %{
+      message: "`#{local}` is negated at a key this rule does not say is asked for",
+      label: "at a key nothing asked for this holds: `#{local}` has no row there",
+      help: "say the key is asked for: write `#{asked}` beside the negation"
+    }
+  end
+
+  defp said(:counted, local, asked) do
+    %{
+      message: "`#{local}` is counted at a key this rule does not say is asked for",
+      label: "at a key nothing asked for this counts none: `#{local}` has no row there",
+      help:
+        "if counting none there is meant, say so inside the count, which counts the same " <>
+          "rows: `count(#{local}(...) and #{asked})`; to leave such keys out of the rule, " <>
+          "write `#{asked}` beside the count instead"
+    }
+  end
+
+  # Whether a count is at a key the rule brings to it: no key is `_`,
+  # and every key that is a variable stands somewhere in the rule
+  # outside an aggregate.
+  defp brought?(keys, brought) do
+    Enum.all?(keys, fn
+      %IR.Wildcard{} -> false
+      %IR.Var{name: name} -> MapSet.member?(brought, name)
+      _constant -> true
+    end)
   end
 
   # One relation's keys are often another's: `b_asked(k) :- a_asked(k)`
@@ -207,7 +250,7 @@ defmodule Herbrand.Check.Demand do
       own =
         case literal do
           %IR.Not{literal: %IR.Atom{} = atom} ->
-            [{at, atom, "negated", positives}]
+            [{at, atom, :negated, positives}]
 
           %IR.Or{alternatives: alternatives} ->
             alternatives
@@ -225,7 +268,7 @@ defmodule Herbrand.Check.Demand do
         for %IR.Aggregate{body: inner} <- aggregates(literal),
             inside = for(%IR.Atom{} = atom <- inner, do: atom),
             atom <- inside,
-            do: {at, atom, "counted", (inside -- [atom]) ++ positives}
+            do: {at, atom, :counted, (inside -- [atom]) ++ positives}
 
       own ++ counted
     end)

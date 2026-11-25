@@ -5,6 +5,17 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`H1007` no longer warns of a count that ranges over the key, and
+  its help for a count is one that changes no answer.** A demanded
+  relation counted at a key the rule brings is still warned of where
+  the rule does not say the key is asked for; the help now puts the
+  literal inside the count (`count(r(k, _) and r_asked(k))`), which
+  counts the same rows, where "beside it" could be followed into a
+  rule that counts something else. A count whose key variable stands
+  nowhere else in the rule, or whose key is `_`, counts the rows there
+  are and is not warned of. The messages say "does not say is asked
+  for": reading `r_asked(k)` asks for nothing.
+
 - **`argus_beam` exports the formatter's list of Herbrand's statement
   macros.** A project that writes rules takes them with `import_deps:
   [:argus_beam]` in its `.formatter.exs`, where it had to copy

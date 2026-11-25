@@ -751,23 +751,61 @@ defmodule Herbrand.Pass.DemandTest do
           """
       end
 
-      warned = fn name, reader ->
+      found = fn name, reader ->
         {linked, _sources} = module(name, source.(reader))
-        for %Diagnostic{code: "H1007"} = found <- Check.diagnostics(linked), do: found.message
+        for %Diagnostic{code: "H1007"} = found <- Check.diagnostics(linked), do: found
       end
+
+      warned = fn name, reader -> Enum.map(found.(name, reader), & &1.message) end
 
       # Nothing in the rule says `x` is asked for: where it is not, the
       # negation holds because nothing asked.
       assert warned.("Unasked", "rule out(x), do: n(x) and not o(x, _)") ==
-               ["`o` is negated at a key this rule does not ask for"]
+               ["`o` is negated at a key this rule does not say is asked for"]
 
-      assert warned.("UnaskedCount", """
+      assert [counted] =
+               found.("UnaskedCount", """
+               rule out(x) do
+                 n(x)
+                 c = count(o(x, _))
+                 c == 0
+               end
+               """)
+
+      assert counted.message == "`o` is counted at a key this rule does not say is asked for"
+
+      # The help for a count puts the literal inside it, where it
+      # changes no answer, and says what it does beside it.
+      assert counted.help =~ "inside the count"
+      assert counted.help =~ "count(o(...) and o_asked(x))"
+
+      # Followed, it ends the warning.
+      assert warned.("HelpedCount", """
              rule out(x) do
                n(x)
-               c = count(o(x, _))
+               c = count(o(x, _) and o_asked(x))
                c == 0
              end
-             """) == ["`o` is counted at a key this rule does not ask for"]
+             """) == []
+
+      # A count that ranges over the key brings no key to it: it counts
+      # the rows there are, whether the key is a variable of its own or
+      # `_`.
+      assert warned.("RangingCount", """
+             rule out(x) do
+               n(x)
+               c = count(size(k, _) and o(k, x))
+               c == 0
+             end
+             """) == []
+
+      assert warned.("AnyKeyCount", """
+             rule out(x) do
+               n(x)
+               c = count(o(_, x))
+               c == 0
+             end
+             """) == []
 
       # A count is of one binding of the rule's variables: what asks
       # beside it asks for the key it counts at.

@@ -91,6 +91,26 @@ defmodule Herbrand.Faults do
         new: "          [],\n"
       },
       %{
+        name: "demand-count-ranging-warned",
+        what:
+          "a count that ranges over the key of a demanded relation is warned of, though " <>
+            "the rule brings no key to it and the literal that ends the warning " <>
+            "restricts nothing",
+        file: "lib/herbrand/check/demand.ex",
+        old: "        how == :negated or brought?(keys, brought),\n",
+        new: ""
+      },
+      %{
+        name: "demand-count-help-beside",
+        what:
+          "a count of a demanded relation is read with the atoms beside it alone, so " <>
+            "the help for a count, the atom of the keys asked for inside it, does not " <>
+            "end the warning",
+        file: "lib/herbrand/check/demand.ex",
+        old: "(inside -- [atom]) ++ positives}",
+        new: "positives}"
+      },
+      %{
         name: "demand-count-beside-unread",
         what:
           "a count of a demanded relation is not read with the atoms beside it, so a " <>

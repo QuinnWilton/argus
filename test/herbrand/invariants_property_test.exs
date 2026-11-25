@@ -355,6 +355,30 @@ defmodule Herbrand.InvariantsPropertyTest do
 
             assert demanded != plain == unasked?,
                    "a key nothing asked for: #{unasked?}\n" <> shown.()
+
+          # A count that ranges over the key counts the rows the
+          # demanded relation holds: it is held to nothing of the
+          # relation with no demand.
+          :ranging ->
+            :ok
+        end
+
+        # The help for a count, followed: the atom of the keys asked for
+        # inside the count. It is said of the rule that is warned of,
+        # where it ends the warning, and it changes no answer of any
+        # rule that counts, warned of or not.
+        if helped = DemandNegated.helped(program, reader) do
+          assert Invariants.refusal(helped, table) == :accepted, shown.()
+
+          refute Enum.any?(
+                   Herbrand.Check.diagnostics(helped, interface: false),
+                   &(&1.code == warning)
+                 ),
+                 "the help followed is still warned of\n" <> shown.()
+
+          assert {:ok, %{^reader => ^demanded}} =
+                   Answers.reference(helped, inputs, check: false),
+                 "the help followed answers otherwise\n" <> shown.()
         end
 
         Invariants.passes_agree!(program, inputs, shown)
@@ -364,7 +388,11 @@ defmodule Herbrand.InvariantsPropertyTest do
     test "the generated readers ask and do not, and the inputs hold a key nothing asked for or none" do
       generated = Property.draw(DemandNegated.program(), 600)
       sorts = Enum.frequencies_by(generated, & &1.sort)
-      assert sorts.asked > 50 and sorts.unasked > 50
+      assert sorts.asked > 50 and sorts.unasked > 50 and sorts.ranging > 50
+
+      # The help can be followed for every reader that counts at a key.
+      counting = Enum.count(generated, &(DemandNegated.helped(&1.program, &1.reader) != nil))
+      assert counting > 50
 
       # Every reader of the menu is drawn.
       assert generated |> Enum.map(& &1.reader) |> Enum.uniq() |> Enum.sort() ==
