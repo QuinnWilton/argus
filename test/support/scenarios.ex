@@ -130,7 +130,14 @@ defmodule Argus.Test.Scenarios do
     Argus.Test.Scenarios.Failure,
     Argus.Test.Scenarios.Blocking,
     Argus.Test.Scenarios.Races,
-    Argus.Test.Scenarios.Shutdown
+    Argus.Test.Scenarios.Shutdown,
+    Argus.Test.Scenarios.Coupling,
+    Argus.Test.Scenarios.Effects,
+    Argus.Test.Scenarios.Ets,
+    Argus.Test.Scenarios.Exposure,
+    Argus.Test.Scenarios.StateMachine,
+    Argus.Test.Scenarios.Structure,
+    Argus.Test.Scenarios.UnsafeInput
   ]
 
   @doc "The flaws a scenario can plant."
@@ -1251,7 +1258,15 @@ defmodule Argus.Test.Scenarios do
         toolchain -> Metamorphic.build_with(toolchain, families, label, dir)
       end
 
-    assert program.warnings |> Map.values() |> List.flatten() == [],
+    # A derived protocol compiled in a running VM is told that the
+    # protocol is consolidated, which a project's own build is not.
+    warnings =
+      program.warnings
+      |> Map.values()
+      |> List.flatten()
+      |> Enum.reject(&String.contains?(&1, "has already been consolidated"))
+
+    assert warnings == [],
            "the scenarios compile with warnings, which is the generator's fault:\n" <>
              inspect(program.warnings, pretty: true) <> "\n\n" <> source
 
@@ -1274,6 +1289,7 @@ defmodule Argus.Test.Scenarios do
     places =
       findings
       |> Metamorphic.places(program.root)
+      |> Enum.concat(module_places(findings, program.root))
       |> Enum.reject(fn {_analysis, _kind, _module, function, _arity} ->
         String.starts_with?(Atom.to_string(function), @noise_prefix)
       end)
@@ -1323,6 +1339,16 @@ defmodule Argus.Test.Scenarios do
 
       {knobs, property, failure(knobs, property, failed?, detail, excepted, text)}
     end
+  end
+
+  # A finding of a module and no function of it (a supervisor listed
+  # as a worker) has no place as `Argus.Test.Metamorphic` reads one:
+  # here it is at the function `:module`, which no program defines by
+  # that arity.
+  defp module_places(findings, root) do
+    for %{analysis: analysis, kind: kind, mfa: nil, module: module} <- findings,
+        module != nil,
+        do: {analysis, kind, Metamorphic.local_name(module, root), :module, -1}
   end
 
   # A closure's name without its number among its function's closures:

@@ -52,5 +52,31 @@
         "alone the caller's wait is bounded too and nothing is reported " <>
         "(`RpcAnswers.RelaysWithin`), and with one on the caller's alone the closure's " <>
         "is still reported."
+  },
+  %{
+    name: "a name registered with :global by a start",
+    property: :planted,
+    knobs: %{class: :global_unresolved, form: :start_name},
+    reason:
+      "A miss, left: `GenServer.start_link(m, arg, name: {:global, name})` registers " <>
+        "with `:global.register_name/2` and its default resolver, which kills one " <>
+        "holder at random after a partition heals, as the call spelled out does. " <>
+        "`global_register_risk` reads `global_register`, the fact of a call of " <>
+        "`:global.register_name/2,3`, and a start's name is `process_register`'s. A " <>
+        "start has no resolver to name, so the finding's remedy (name one) is not " <>
+        "this form's; reporting it would say of every globally named server that " <>
+        "it should register by hand."
+  },
+  %{
+    name: "TLS options that say nothing of verification, built by a helper",
+    property: :planted,
+    knobs: %{class: :verify_unsaid, options: :helper},
+    reason:
+      "A miss, a stated limit of `unstated_verification` (exposure.ex): only an " <>
+        "option list that is a literal in the connecting function is read as leaving " <>
+        "`:verify` out, since options built elsewhere may add it out of the " <>
+        "extractor's view. A list bound to a variable first is read. " <>
+        "`verify: :verify_none` in a helper's list is reported, at the helper: a " <>
+        "setting that is there is evidence where one that is absent is not."
   }
 ]
