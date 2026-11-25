@@ -103,6 +103,25 @@ defmodule Herbrand do
   `Argus.FlowLog.solve(program, inputs, opts)`, which is those three
   functions around one run of its engine.
 
+  ## Which engines
+
+  Herbrand targets FlowLog, and says so: the program as data
+  (`Herbrand.IR`) is FlowLog's dialect with the features FlowLog lacks
+  added to it, what `Herbrand.Dl.Parser` reads and
+  `Herbrand.FlowLog.Emit` writes is FlowLog's text, and each lowering
+  pass exists because FlowLog does not hold a feature. There is no
+  engine behaviour to implement, because there are not two engines to
+  abstract over: the reference engine evaluates a program in this
+  process, and a FlowLog engine is a process a host keeps.
+
+  What another engine needs is here all the same, as two things that
+  do not name FlowLog. `Herbrand.Pass.lower/3` lowers for whatever
+  holds the features it is given, so an engine that holds lattices,
+  say, is given them. And `Herbrand.Conformance` is the contract: an
+  engine's own test file runs every case its features cover with one
+  line, and a case the engine is known to get wrong carries a pin for
+  it.
+
   ## What is promised
 
   Herbrand is 0.x, and its modules are in three tiers.
@@ -135,6 +154,8 @@ defmodule Herbrand do
     * `Herbrand.Dl.Parser` and `Herbrand.Dl.Printer`, FlowLog's text
       read as a program and a program written as rule modules;
     * `Herbrand.Conformance`, the cases an engine is held to;
+    * `Herbrand.Souffle`, a value as Soufflé prints it, for a port
+      from Soufflé;
     * `Herbrand.Nominal` and `mix herbrand.nominal`.
 
   **Internal.** Every module with no documentation: the checker's parts,

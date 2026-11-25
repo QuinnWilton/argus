@@ -489,14 +489,16 @@ defmodule Herbrand.ValuesTest do
 
   describe "souffle/1" do
     test "spells a value as Soufflé prints one" do
-      assert Values.souffle({:called, "s", {:canonical, "f"}}) == "$Called(s, $Canonical(f))"
-      assert Values.souffle({:nowhere}) == "$Nowhere"
-      assert Values.souffle([]) == "nil"
-      assert Values.souffle(["a", "b"]) == "[a, [b, nil]]"
-      assert Values.souffle({2, []}) == "[2, nil]"
-      assert Values.souffle([{{2, ["n"]}, "rows"}]) == "[[2, [n, nil]], rows, nil]"
-      assert Values.souffle({:integer, -3}) == "$Integer(-3)"
-      assert Values.souffle({:some_thing, [{:nowhere}]}) == "$SomeThing([$Nowhere, nil])"
+      assert Herbrand.Souffle.print({:called, "s", {:canonical, "f"}}) ==
+               "$Called(s, $Canonical(f))"
+
+      assert Herbrand.Souffle.print({:nowhere}) == "$Nowhere"
+      assert Herbrand.Souffle.print([]) == "nil"
+      assert Herbrand.Souffle.print(["a", "b"]) == "[a, [b, nil]]"
+      assert Herbrand.Souffle.print({2, []}) == "[2, nil]"
+      assert Herbrand.Souffle.print([{{2, ["n"]}, "rows"}]) == "[[2, [n, nil]], rows, nil]"
+      assert Herbrand.Souffle.print({:integer, -3}) == "$Integer(-3)"
+      assert Herbrand.Souffle.print({:some_thing, [{:nowhere}]}) == "$SomeThing([$Nowhere, nil])"
     end
   end
 
@@ -545,30 +547,30 @@ defmodule Herbrand.ValuesTest do
     test "lays a record written in a list's declaration in the cell", %{schema: s, named: named} do
       axes = [{{2, ["n"]}, "rows"}, {{3, []}, "nil"}]
 
-      assert Values.souffle(axes, named.("axes"), s) ==
+      assert Herbrand.Souffle.print(axes, named.("axes"), s) ==
                "[[2, [n, nil]], rows, [[3, nil], nil, nil]]"
 
-      assert Values.souffle([], named.("axes"), s) == "nil"
+      assert Herbrand.Souffle.print([], named.("axes"), s) == "nil"
     end
 
     test "holds a named record whole in its list's cell", %{schema: s, named: named} do
       tensor = {[], [{{2, []}, "rows"}]}
-      assert Values.souffle(tensor, named.("tensor"), s) == "[nil, [[2, nil], rows, nil]]"
+      assert Herbrand.Souffle.print(tensor, named.("tensor"), s) == "[nil, [[2, nil], rows, nil]]"
 
-      assert Values.souffle([tensor, {[], []}], named.("tensors"), s) ==
+      assert Herbrand.Souffle.print([tensor, {[], []}], named.("tensors"), s) ==
                "[[nil, [[2, nil], rows, nil]], [[nil, nil], nil]]"
 
       # Read without its type, the cell is laid flat, which is not what Soufflé prints.
-      assert Values.souffle([tensor]) == "[nil, [[2, nil], rows, nil], nil]"
+      assert Herbrand.Souffle.print([tensor]) == "[nil, [[2, nil], rows, nil], nil]"
     end
 
     test "names a constructor as Soufflé does", %{schema: s, named: named} do
       value = named.("value")
-      assert Values.souffle({:tensor, {[], []}}, value, s) == "$Tensor([nil, nil])"
-      assert Values.souffle({:nothing}, value, s) == "$Nothing"
-      assert Values.souffle({:plain_number, -3}, value, s) == "$PlainNumber(-3)"
+      assert Herbrand.Souffle.print({:tensor, {[], []}}, value, s) == "$Tensor([nil, nil])"
+      assert Herbrand.Souffle.print({:nothing}, value, s) == "$Nothing"
+      assert Herbrand.Souffle.print({:plain_number, -3}, value, s) == "$PlainNumber(-3)"
 
-      assert Values.souffle({:plain_number, -3}, value, s, %{"plain_number" => "Number"}) ==
+      assert Herbrand.Souffle.print({:plain_number, -3}, value, s, %{"plain_number" => "Number"}) ==
                "$Number(-3)"
     end
   end

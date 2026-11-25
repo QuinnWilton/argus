@@ -45,6 +45,7 @@ defmodule Herbrand.TiersTest do
     Herbrand.Lowered,
     Herbrand.Nominal,
     Herbrand.Pass,
+    Herbrand.Souffle,
     Herbrand.Values,
     Herbrand.Values.Boundary,
     Herbrand.Values.Type,

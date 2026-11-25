@@ -106,6 +106,9 @@ which a change appeared; older names and APIs may have changed since then.
     the program), `Herbrand.Program.instantiate/2`'s `demand:` option
     (`Herbrand.Pass.Demand.read/1`) and `Herbrand.Program.resolutions/1`
     are gone with them.
+  - `Herbrand.Values.souffle/1,4` is `Herbrand.Souffle.print/1,4`: the
+    one thing of Soufflé's in the library is in a module of its own.
+    Herbrand targets FlowLog and says so (`Herbrand`, "Which engines").
   - A component takes type parameters. `type node` in a component is a
     type its instances give, `instance walk = Reach[node: func_id]`, and
     `type node, default: symbol` one an instance may leave out. It
