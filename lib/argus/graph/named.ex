@@ -66,8 +66,12 @@ defmodule Argus.Graph.Named do
             for({file, _places} <- holders, do: file)
         )
 
+      # What the answer is made from: the files read, and what the plan
+      # says of them. Two programs may write the same bytes under the
+      # same names and hold values in other columns.
       key =
-        {__MODULE__, :narrow, for(file <- Enum.sort(read), do: {file, Map.fetch!(written, file)})}
+        {__MODULE__, :narrow, Enum.sort(constructors), Enum.sort(holders),
+         for(file <- Enum.sort(read), do: {file, Map.fetch!(written, file)})}
 
       with :miss <- recalled(store, key),
            {:ok, contents} <- contents(store, read, written),
@@ -102,8 +106,10 @@ defmodule Argus.Graph.Named do
     end)
   end
 
-  # A row's fields as they are written: an id is digits, which no
-  # escape of `Argus.Tsv` touches, and no field holds a raw tab.
+  # A row's fields as they are written: an id is a number in decimal
+  # (`Argus.Values`, "Ids"), which no escape of `Argus.Tsv` touches, and
+  # no field holds a raw tab. An id is compared as that text, as
+  # `Argus.FlowLog.Values.decode/2` compares it.
   defp lines(content) do
     for line <- :binary.split(content, "\n", [:global]), line != "" do
       {line, :binary.split(line, "\t", [:global])}

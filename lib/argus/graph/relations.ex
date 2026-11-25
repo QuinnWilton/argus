@@ -380,10 +380,10 @@ defmodule Argus.Graph.Relations do
   One relation of `program` as the facts hold it (`Argus.Tsv.decode/1`),
   through the graph: every column text, and a column of a union type
   the value's id, which means something only beside the type's given
-  relations. For what hands the rows on as
-  they are (the priors' questions, a facts directory) and for a test of
-  the ids; anything that reads a row reads `rows/3`. Depends on the
-  relation's digest when called in a query.
+  relations. For what hands the rows on as they are (the priors'
+  questions, a facts directory) and for a test of the ids; anything
+  that reads a row reads `rows/3`. Depends on the relation's digest
+  when called in a query.
   """
   @spec raw_rows(Roux.Database.t(), term(), atom()) :: [[String.t()]]
   def raw_rows(db, program, relation) do
