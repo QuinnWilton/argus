@@ -798,6 +798,16 @@ defmodule Herbrand.Pass.DemandTest do
              end
              """) == ["`o` is counted at a key this rule does not ask for"]
 
+      # A count is of one binding of the rule's variables: what asks
+      # beside it asks for the key it counts at.
+      assert warned.("AskedCount", """
+             rule out(x) do
+               asked(x)
+               c = count(o(x, _))
+               c == 0
+             end
+             """) == []
+
       # `_` for the key asks for nothing.
       assert [_] = warned.("AnyKey", "rule out(x), do: n(x) and not o(_, x)")
 

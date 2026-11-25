@@ -218,11 +218,14 @@ defmodule Herbrand.Check.Demand do
             []
         end
 
+      # What is counted is counted for one binding of the rule's
+      # variables: the atoms beside the count hold there, as the others
+      # inside it do.
       counted =
         for %IR.Aggregate{body: inner} <- aggregates(literal),
             inside = for(%IR.Atom{} = atom <- inner, do: atom),
             atom <- inside,
-            do: {at, atom, "counted", inside -- ([atom] ++ positives)}
+            do: {at, atom, "counted", (inside -- [atom]) ++ positives}
 
       own ++ counted
     end)
