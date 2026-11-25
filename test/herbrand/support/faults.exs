@@ -72,6 +72,24 @@ defmodule Herbrand.Faults do
         new: ""
       },
       %{
+        name: "demand-negated-unwarned",
+        what:
+          "a rule that negates or counts a demanded relation at a key it does not ask " <>
+            "for is not warned of: there it holds because nothing asked",
+        file: "lib/herbrand/check/demand.ex",
+        old: "          negated(flat, sound),\n",
+        new: "          [],\n"
+      },
+      %{
+        name: "demand-count-beside-unread",
+        what:
+          "a count of a demanded relation is not read with the atoms beside it, so a " <>
+            "rule that asks for the key it counts at is warned of",
+        file: "lib/herbrand/check/demand.ex",
+        old: "(inside -- [atom]) ++ positives}",
+        new: "inside -- [atom]}"
+      },
+      %{
         name: "inline-negated-test-opposite",
         what: "a negated test `not (a < b)` is written `a > b`, which forgets `a = b`",
         file: "lib/herbrand/pass/inline.ex",

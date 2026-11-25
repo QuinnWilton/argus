@@ -12,6 +12,7 @@ defmodule Herbrand.InvariantsPropertyTest do
   alias Herbrand.Reference
   alias Herbrand.Test.Answers
   alias Herbrand.Test.Demanded
+  alias Herbrand.Test.DemandNegated
   alias Herbrand.Test.GenerateDecided
   alias Herbrand.Test.GenerateSealed
   alias Herbrand.Test.Invariants
@@ -184,6 +185,80 @@ defmodule Herbrand.InvariantsPropertyTest do
           end
         end
       end
+    end
+
+    property "a negation or a count of a demanded relation answers as of the relation with no demand where its rule asks, and otherwise at a key it does not ask for" do
+      table = Invariants.codes()
+      warning = Herbrand.Diagnostic.Codes.code(:demand_negated)
+
+      check all(
+              generated <- DemandNegated.program(),
+              max_runs: runs(300),
+              max_shrinking_steps: Property.shrinks()
+            ) do
+        %{program: program, twin: twin, inputs: inputs, reader: reader, sort: sort} = generated
+
+        shown = Invariants.show(%{program: program, inputs: inputs, family: :demand}, reader)
+        assert Invariants.refusal(program, table) == :accepted, shown.()
+
+        # The checker warns of the rule that does not ask, and of no
+        # rule that does.
+        warned? =
+          Enum.any?(Herbrand.Check.diagnostics(program, interface: false), &(&1.code == warning))
+
+        assert warned? == (sort == :unasked), "warned: #{warned?}\n" <> shown.()
+
+        assert {:ok, %{^reader => demanded}} = Answers.reference(program, inputs, check: false)
+
+        # The twin: the same program, where what the reader negates or
+        # counts is the relation with no demand.
+        assert {:ok, %{^reader => plain} = rows} =
+                 Reference.solve(Herbrand.Elaborated.unchecked(twin), inputs, relations: :all)
+
+        all = Map.get(rows, DemandNegated.all(), [])
+
+        case sort do
+          # A rule that asks negates or counts the demanded relation
+          # only where it holds what the relation with no demand does.
+          :asked ->
+            assert demanded == plain, shown.()
+
+          # A rule that does not ask answers otherwise exactly where the
+          # inputs hold a key it reads and nothing asked for, at which
+          # the relation has a row: there the negation holds, and the
+          # count is of none, because nothing asked.
+          :unasked ->
+            unasked? = DemandNegated.unasked_key?(reader, inputs, all)
+
+            assert demanded != plain == unasked?,
+                   "a key nothing asked for: #{unasked?}\n" <> shown.()
+        end
+
+        Invariants.passes_agree!(program, inputs, shown)
+      end
+    end
+
+    test "the generated readers ask and do not, and the inputs hold a key nothing asked for or none" do
+      generated = Enum.take(DemandNegated.program(), 300)
+      sorts = Enum.frequencies_by(generated, & &1.sort)
+      assert sorts.asked > 50 and sorts.unasked > 50
+
+      # Every reader of the menu is drawn.
+      assert generated |> Enum.map(& &1.reader) |> Enum.uniq() |> Enum.sort() ==
+               DemandNegated.readers() |> Enum.map(&elem(&1, 0)) |> Enum.sort()
+
+      met =
+        for %{sort: :unasked} = made <- generated do
+          {:ok, rows} =
+            Reference.solve(Herbrand.Elaborated.unchecked(made.twin), made.inputs,
+              relations: :all
+            )
+
+          DemandNegated.unasked_key?(made.reader, made.inputs, rows[DemandNegated.all()])
+        end
+
+      assert Enum.count(met, & &1) > 20
+      assert Enum.count(met, &(not &1)) > 20
     end
 
     test "the generated programs demand relations of every sort, and most are accepted" do
