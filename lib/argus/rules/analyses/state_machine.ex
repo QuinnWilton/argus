@@ -262,6 +262,14 @@ defmodule Argus.Rules.Analyses.StateMachine do
     statem_state(mod: mod, state: state)
   end
 
+  # The same of a state whose transitions are all a helper's, handed
+  # their targets.
+  rule initial_state(mod, state), tier: 1 do
+    handed_target(mod: mod, caller: c)
+    state_function(mod, state, c)
+    not has_way_in(mod, state)
+  end
+
   # ── A way out ────────────────────────────────────────────────────
 
   @doc """

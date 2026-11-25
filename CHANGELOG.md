@@ -5,6 +5,11 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `unreachable_state` takes a state with no way in for a possible
+  first state, where `init/1` computes the first, also in a machine
+  whose transitions all go through a helper handed its target: such a
+  state was reported though the same machine with one transition
+  spelled in place was not.
 - `terminal_without_stop` reads a state function's bare `:stop` as the
   machine stopped: a state whose way out is `def closed(:cast, :quit,
   _data), do: :stop` was reported as one that never stops, where
