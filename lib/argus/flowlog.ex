@@ -764,6 +764,10 @@ defmodule Argus.FlowLog do
       :flowlog_timeout}`. Lowering the program and starting an engine
       are not cut short, and a call with no time left starts none.
 
+  Any other option raises `ArgumentError`, naming it and these: an
+  option that was removed, or misspelled, is not taken for one that
+  holds.
+
   No query of the graph solves this way: a query's program is a shipped
   one, already written and lowered. The work is in a module of its own
   (`Argus.FlowLog.Hosted`), reached from here by no call a query's code
@@ -779,6 +783,8 @@ defmodule Argus.FlowLog do
           keyword()
         ) :: Herbrand.FlowLog.answer()
   def solve(program, inputs, opts \\ []) do
+    known!(opts, [:engine, :profile, :progress, :timeout, :workers], "solve/3")
+
     # A query of the graph is versioned by the code this module reaches
     # (`Roux.Code` reads each module's remote calls), and this module is
     # in every solve's version. Herbrand's lowering must not be: its
@@ -808,7 +814,7 @@ defmodule Argus.FlowLog do
   (`Herbrand.Program.given/2`): they are written into the program as
   facts, and it reads no file for those relations. A program not yet
   prepared takes it, and it raises `ArgumentError` as that function
-  does.
+  does. Any other option raises `ArgumentError`, naming it.
   """
   @spec write(
           module()
@@ -820,6 +826,8 @@ defmodule Argus.FlowLog do
           keyword()
         ) :: {:ok, Path.t()} | {:error, term()}
   def write(program, path, opts \\ []) do
+    known!(opts, [:given], "write/3")
+
     # Named at run time, as in `solve/3`.
     hosted = Module.concat(__MODULE__, "Hosted")
     hosted.write(program, path, opts)
@@ -836,13 +844,38 @@ defmodule Argus.FlowLog do
 
   `:error` when it cannot be told without linking: a module that
   reaches one that is no rule module, or code with no object file to
-  read (a rule module compiled in memory still has its digest).
+  read (a rule module compiled in memory still has its digest). Any
+  option but `:store` raises `ArgumentError`, naming it.
   """
   @spec identity(module(), keyword()) :: {:ok, term()} | :error
   def identity(module, opts \\ []) when is_atom(module) do
+    known!(opts, [:store], "identity/2")
+
     # Named at run time, as in `solve/3`.
     hosted = Module.concat(__MODULE__, "Hosted")
     hosted.identity(module, opts)
+  end
+
+  # An option a function does not know is refused where it is given: one
+  # read by nobody changes nothing, and a caller that passes it (an
+  # option since removed, a misspelling) goes on believing it does.
+  defp known!(opts, known, function) do
+    unless Keyword.keyword?(opts) do
+      raise ArgumentError,
+            "Argus.FlowLog.#{function} takes its options as a keyword list, not " <>
+              inspect(opts)
+    end
+
+    case Enum.uniq(Keyword.keys(opts)) -- known do
+      [] ->
+        :ok
+
+      unknown ->
+        raise ArgumentError,
+              "Argus.FlowLog.#{function} takes no option " <>
+                Enum.map_join(unknown, ", ", &"`#{inspect(&1)}`") <>
+                ": its options are " <> Enum.map_join(known, ", ", &"`#{inspect(&1)}`")
+    end
   end
 
   @doc """

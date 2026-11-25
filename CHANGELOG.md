@@ -83,6 +83,12 @@ which a change appeared; older names and APIs may have changed since then.
   argus calls; gloss attributes source constructs by it, and lowdown,
   planchette and encore through gloss.
 
+- `Argus.FlowLog.solve/3`, `write/3` and `identity/2` refuse an option
+  they do not take, with an `ArgumentError` that names it and the ones
+  there are. An option nobody read was accepted in silence, so a
+  caller that went on passing one that had been removed (`confirm:`)
+  kept tests that passed for no reason.
+
 - **A value's id is 128 bits, and nothing looks for two values under
   one.** A union value, a list and a function are held by an engine as
   an id computed from their contents. The id was 64 bits of a SHA-256,
