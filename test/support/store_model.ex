@@ -19,15 +19,26 @@ defmodule Argus.Test.StoreModel do
   again with other rules), and nothing needed is lost (a store
   collected, a session killed in the middle of a solve).
 
-  One exception is modelled as argus documents it, not as it should
-  be. Where the store has lost what the manifest names (the store
-  removed, or collected past its roots' period), the first run over a
-  program of two modules or more reports nothing and says every
-  analysis degraded for a missing entry, and the run after it is
-  right. The model takes that one run for what it is and holds the
-  next to the invariant, so that a second degraded run, or a degraded
-  run for another reason, fails. A run that recovered at once would
-  pass too.
+  There is no exception to it. A store that has lost what the manifest
+  names (the store removed, or collected past its roots' period) is
+  answered from scratch in the run that finds it so: a run that
+  degrades differs from the model, as any other does.
+
+  ## What a sequence is made of
+
+  Something kept goes stale only where it was kept, and is seen only
+  by an asking that reads it before something else puts it right. A
+  digest kept by a file's path is kept by an asking without the
+  manifest and read by the next such asking; the manifest's own stamps
+  by an asking with it; and either is as good as new once the store is
+  removed, or the module flipped back. So an asking goes both ways
+  unless it says otherwise (`:both`: the manifest's answer and the
+  store's alone, each held to the one answer from scratch), and every
+  sequence opens the same way: two modules, an asking, one of the
+  modules flipped (which moves a finding), an asking. Then come the
+  commands drawn freely, and a last asking. A fault that serves a
+  rewritten module's old facts, either way, is met by every sequence,
+  where commands drawn freely met it in a run out of a few.
 
   A sequence is a list of `t:command/0`. A command that names a module
   takes its index modulo the modules there are, and does nothing when
@@ -56,8 +67,9 @@ defmodule Argus.Test.StoreModel do
       planted and the reverse.
     * `{:remove, index}`, and `{:touch, index}`: the same bytes
       written again.
-    * `{:analyze, analyses, :manifest | :store}`: ask, with the kept
-      manifest or as a caller that keeps none, and compare.
+    * `{:analyze, analyses, :manifest | :store | :both}`: ask, with
+      the kept manifest, as a caller that keeps none, or the one way
+      and then the other, and compare.
     * `:analyze_twice`: ask twice; the answers are alike, and right.
     * `:analyze_parallel`: two sessions at once over the one store,
       the whole program and the program without its first module.
@@ -67,9 +79,7 @@ defmodule Argus.Test.StoreModel do
       `:collect_during`: a collection with the store's own periods
       beside a run; `:collect_all`: a collection after every period
       has run out, the roots' too, which removes what the manifest
-      still names. The run after that one may degrade, saying the
-      store lost an entry, and the run after it must be right
-      (`Argus.FlowLog.describe_error/1`, `:missing_entry`).
+      still names.
     * `:drop_manifest`, and `:drop_store`, after which the manifest
       names entries that are gone, as after `:collect_all`.
     * `{:rules, variant}`: the rule module of an analysis compiled
@@ -78,7 +88,11 @@ defmodule Argus.Test.StoreModel do
   """
   @type command :: tuple() | atom()
 
-  @doc "A sequence of commands: a program asked about, what is done to it, and a last asking."
+  @doc """
+  A sequence of commands: a program asked about, a module of it
+  flipped and the program asked about again, what else is done to it,
+  and a last asking.
+  """
   @spec commands() :: StreamData.t([command()])
   def commands do
     index = integer(0..20)
@@ -91,6 +105,8 @@ defmodule Argus.Test.StoreModel do
         &(&1 |> Enum.uniq() |> Enum.sort())
       )
 
+    how = member_of([:manifest, :store, :both])
+
     command =
       frequency([
         {5, tuple({constant(:add), knobs, boolean()})},
@@ -98,7 +114,7 @@ defmodule Argus.Test.StoreModel do
         {3, tuple({constant(:flip), index})},
         {2, tuple({constant(:remove), index})},
         {1, tuple({constant(:touch), index})},
-        {5, tuple({constant(:analyze), analyses, member_of([:manifest, :store])})},
+        {5, tuple({constant(:analyze), analyses, how})},
         {1, constant(:analyze_twice)},
         {1, constant(:analyze_parallel)},
         {2, tuple({constant(:kill), integer(0..400)})},
@@ -110,18 +126,25 @@ defmodule Argus.Test.StoreModel do
         {2, tuple({constant(:rules), one_of([constant(:written), integer(0..2_000)])})}
       ])
 
-    # Every sequence starts with a program that has been asked about,
-    # so that something is kept for its commands to go stale, and ends
-    # by asking, or it compares nothing.
+    # Every sequence starts with a program that has been asked about
+    # both ways, so that something is kept each way to go stale; then
+    # flips a module of it, so that something does, and asks again
+    # before anything else can put it right (the store removed, the
+    # module flipped back or deleted); and ends by asking.
+    #
+    # A flip, since it always moves a finding: another scenario written
+    # over a repaired module may report as little as it did.
     start =
       fixed_list([
         tuple({constant(:add), knobs, boolean()}),
         tuple({constant(:add), knobs, boolean()}),
-        tuple({constant(:analyze), constant(all), member_of([:manifest, :store])})
+        constant({:analyze, all, :both}),
+        tuple({constant(:flip), index}),
+        constant({:analyze, all, :both})
       ])
 
-    map({start, list_of(command, min_length: 1, max_length: 10)}, fn {start, commands} ->
-      start ++ commands ++ [{:analyze, all, :manifest}]
+    map({start, list_of(command, min_length: 1, max_length: 8)}, fn {start, commands} ->
+      start ++ commands ++ [{:analyze, all, :both}]
     end)
   end
 
@@ -147,10 +170,7 @@ defmodule Argus.Test.StoreModel do
       manifest: Path.join(root, "manifest"),
       modules: [],
       next: 0,
-      checks: 0,
-      # Whether a collection since the last run removed what the
-      # manifest names.
-      lost?: false
+      checks: 0
     }
 
     result =
@@ -173,28 +193,22 @@ defmodule Argus.Test.StoreModel do
 
   # ── Commands ───────────────────────────────────────────────────────
 
-  # After a collection that took what the manifest names, a command
-  # that asks in a way of its own first asks plainly: the one run that
-  # may degrade is checked as that, and the command sees a system that
-  # has recovered.
-  defp apply_command(command, %{lost?: true} = state)
-       when command in [:analyze_twice, :analyze_parallel, :collect_during] or
-              elem(command, 0) in [:kill, :rules] do
-    all = Scenarios.analyses()
-
-    with {:ok, state} <- check(state, all, system(state, all, :manifest)) do
-      apply_command(command, %{state | lost?: false})
-    end
-  end
-
   defp apply_command({:add, knobs, planted?}, state) do
     module = %{index: state.next, knobs: knobs, planted?: planted?}
     write(module, state)
     {:ok, %{state | modules: state.modules ++ [module], next: state.next + 1}}
   end
 
+  # One answer from scratch holds both ways of asking.
+  defp apply_command({:analyze, analyses, :both}, state) do
+    expected = model(state, analyses)
+
+    with {:ok, state} <- check(state, system(state, analyses, :manifest), expected),
+         do: check(state, system(state, analyses, :store), expected)
+  end
+
   defp apply_command({:analyze, analyses, how}, state),
-    do: check(state, analyses, system(state, analyses, how))
+    do: check(state, system(state, analyses, how), model(state, analyses))
 
   defp apply_command(:drop_manifest, state) do
     File.rm_rf!(state.manifest)
@@ -205,7 +219,7 @@ defmodule Argus.Test.StoreModel do
   # that are gone.
   defp apply_command(:drop_store, state) do
     File.rm_rf!(state.store)
-    {:ok, %{state | lost?: true}}
+    {:ok, state}
   end
 
   # No grace and nothing kept for its use: whatever no live root names
@@ -228,7 +242,7 @@ defmodule Argus.Test.StoreModel do
       _stats = Roux.Blob.gc(store, grace: 0, keep: 0, roots: 0)
     end
 
-    {:ok, %{state | lost?: true}}
+    {:ok, state}
   end
 
   defp apply_command({:rules, variant}, state), do: rules(variant, state)
@@ -267,7 +281,7 @@ defmodule Argus.Test.StoreModel do
     second = system(state, all, :manifest)
 
     if first == second,
-      do: check(state, all, second),
+      do: check(state, second, model(state, all)),
       else: {:error, {:asked_twice_differs, diff(first, second)}}
   end
 
@@ -286,7 +300,7 @@ defmodule Argus.Test.StoreModel do
     part = Task.await(part, :infinity)
     File.rm_rf!(state.manifest <> ".part")
 
-    with {:ok, state} <- check(state, all, whole) do
+    with {:ok, state} <- check(state, whole, model(state, all)) do
       expected = fresh(rest, state, &run_argus(&1, all, store: &2))
 
       if rest == [] or part == expected,
@@ -322,7 +336,7 @@ defmodule Argus.Test.StoreModel do
 
     if File.dir?(state.store), do: Roux.Blob.gc(Roux.Blob.open!(state.store))
 
-    check(state, all, Task.await(run, :infinity))
+    check(state, Task.await(run, :infinity), model(state, all))
   end
 
   # ── A rule module compiled again ───────────────────────────────────
@@ -378,33 +392,16 @@ defmodule Argus.Test.StoreModel do
 
   defp system(state, analyses, :store), do: run_argus(paths(state), analyses, store: state.store)
 
-  defp check(%{modules: []} = state, _analyses, _got), do: {:ok, state}
+  # What argus from scratch answers of the program as it stands.
+  defp model(state, analyses), do: fresh(paths(state), state, &run_argus(&1, analyses, store: &2))
 
-  defp check(state, analyses, got) do
-    expected = fresh(paths(state), state, &run_argus(&1, analyses, store: &2))
+  defp check(%{modules: []} = state, _got, _expected), do: {:ok, state}
 
-    cond do
-      got == expected ->
-        {:ok, %{state | checks: state.checks + 1, lost?: false}}
-
-      # The one run that may degrade: the first after a collection
-      # took what the manifest names, and only by saying so. The next
-      # must be right.
-      state.lost? and lost_entry?(got) ->
-        check(%{state | lost?: false}, analyses, system(state, analyses, :manifest))
-
-      true ->
-        {:error, {:differs_from_scratch, diff(got, expected)}}
-    end
+  defp check(state, got, expected) do
+    if got == expected,
+      do: {:ok, %{state | checks: state.checks + 1}},
+      else: {:error, {:differs_from_scratch, diff(got, expected)}}
   end
-
-  defp lost_entry?({:failed, {:ok, %Argus.Findings{degraded: [_ | _] = degraded}}}) do
-    Enum.all?(degraded, fn %{reason: reason} ->
-      inspect(reason) =~ "Roux.Blob.MissingError" or inspect(reason) =~ "missing_entry"
-    end)
-  end
-
-  defp lost_entry?(_got), do: false
 
   # `solve` over copies of `paths` and a store nothing was kept in.
   defp fresh(paths, state, solve) do

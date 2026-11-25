@@ -2,9 +2,9 @@ defmodule Argus.Graph.StoreModelTest do
   @moduledoc """
   The store and the manifest against a model (`Argus.Test.StoreModel`):
   after any sequence of edits, removals, runs with and without the
-  manifest, collections, a killed session and a rule module compiled
-  again, argus answers as it does from scratch over the program as it
-  then stands.
+  manifest, collections, a store removed under its manifest, a killed
+  session and a rule module compiled again, argus answers as it does
+  from scratch over the program as it then stands.
 
   Each run has a store and a manifest of its own under the system's
   temporary directory, removed with the run; the suite's store is
@@ -25,12 +25,13 @@ defmodule Argus.Graph.StoreModelTest do
 
     check all(
             commands <- StoreModel.commands(),
-            # A run is a dozen commands and some four solves from scratch:
-            # half the runs a one-solve property is given.
+            # A run is a dozen commands and some five solves from scratch:
+            # half the runs a one-solve property is given. Every run
+            # meets a module rewritten between two askings, so the count
+            # buys the commands drawn freely, not that.
             max_runs: div(Runs.property_runs() + 1, 2),
             max_shrinking_steps: Runs.shrinking_steps(),
-            # A sequence of the first sizes is a command or two, which
-            # compares nothing with anything kept.
+            # A sequence of the first sizes draws a command or two.
             initial_size: 12
           ) do
       root = Path.join(dir, "run-#{System.unique_integer([:positive])}")
