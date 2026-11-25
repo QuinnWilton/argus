@@ -5,6 +5,23 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A module added beside a program builds no analysis's findings
+  again.** Since functions and instructions became values and opaque
+  IDs, a session that kept the graph (an editor on `Argus.Graph`, a
+  project's manifest) built every analysis's findings again whenever a
+  module, or a function, was added or removed anywhere, though no
+  solve answered another row. Two things of the whole program stood in
+  what `findings` reads. A solve's value held each constructor's
+  relation whole, a row for every function of the program among them
+  (`func_id__mfa.csv`); it now holds the rows its outputs name
+  (`Argus.Graph.Named`), which are the rows that read them back. And
+  the lookup the findings are anchored by read every module's fence;
+  it now asks the graph for each instruction (`site({program, id})`),
+  whose answer moves only when the instruction does. The solves
+  themselves still run when a module is added: each reads the
+  functions' given rows, which hold the new module's. No finding
+  moves.
+
 - **A value's id is 128 bits, and nothing looks for two values under
   one.** A union value, a list and a function are held by an engine as
   an id computed from their contents. The id was 64 bits of a SHA-256,

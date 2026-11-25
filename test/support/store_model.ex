@@ -24,6 +24,12 @@ defmodule Argus.Test.StoreModel do
   answered from scratch in the run that finds it so: a run that
   degrades differs from the model, as any other does.
 
+  A second invariant is about work, where the first is about answers
+  (`:bystander`): a module added beside the program, or taken away,
+  runs again nothing past a solve that answers the rows it answered.
+  Each solve's value holds what its rows say and nothing of the rest
+  of the program, so the graph cuts off there.
+
   ## What a sequence is made of
 
   Something kept goes stale only where it was kept, and is seen only
@@ -48,9 +54,12 @@ defmodule Argus.Test.StoreModel do
 
   import StreamData
 
+  alias Argus.Graph.Solve
+  alias Argus.Test.Graph
   alias Argus.Test.Metamorphic
   alias Argus.Test.Mutation
   alias Argus.Test.Scenarios
+  alias Roux.Runtime
 
   # The analysis whose rule module the `:rules` command compiles
   # again, as written and with one rule changed.
@@ -82,6 +91,11 @@ defmodule Argus.Test.StoreModel do
       still names.
     * `:drop_manifest`, and `:drop_store`, after which the manifest
       names entries that are gone, as after `:collect_all`.
+    * `:bystander`: a module that calls nothing and nothing calls,
+      added to the program and taken away again, in a session of its
+      own over the system's store. Each time, an analysis that
+      answers the rows it answered has the solve it had, and its
+      findings are not built again.
     * `{:rules, variant}`: the rule module of an analysis compiled
       again under one name, as written (`:written`) or with its nth
       mutant's change, and solved in the system's store.
@@ -123,6 +137,7 @@ defmodule Argus.Test.StoreModel do
         {1, constant(:collect_during)},
         {1, constant(:drop_manifest)},
         {1, constant(:drop_store)},
+        {1, constant(:bystander)},
         {2, tuple({constant(:rules), one_of([constant(:written), integer(0..2_000)])})}
       ])
 
@@ -130,7 +145,8 @@ defmodule Argus.Test.StoreModel do
     # both ways, so that something is kept each way to go stale; then
     # flips a module of it, so that something does, and asks again
     # before anything else can put it right (the store removed, the
-    # module flipped back or deleted); and ends by asking.
+    # module flipped back or deleted); then meets a bystander, while
+    # every solve is kept; and ends by asking.
     #
     # A flip, since it always moves a finding: another scenario written
     # over a repaired module may report as little as it did.
@@ -140,7 +156,8 @@ defmodule Argus.Test.StoreModel do
         tuple({constant(:add), knobs, boolean()}),
         constant({:analyze, all, :both}),
         tuple({constant(:flip), index}),
-        constant({:analyze, all, :both})
+        constant({:analyze, all, :both}),
+        constant(:bystander)
       ])
 
     map({start, list_of(command, min_length: 1, max_length: 8)}, fn {start, commands} ->
@@ -337,6 +354,104 @@ defmodule Argus.Test.StoreModel do
     if File.dir?(state.store), do: Roux.Blob.gc(Roux.Blob.open!(state.store))
 
     check(state, Task.await(run, :infinity), model(state, all))
+  end
+
+  # ── A bystander ────────────────────────────────────────────────────
+
+  # A module beside the program moves every relation that holds a row
+  # for each function, so every solve that reads one runs again. What
+  # is held is where that stops: a solve that answers the rows it
+  # answered has the value it had, so nothing that reads it runs. A
+  # solve's value that held anything of the whole program (a row for
+  # each function, an id counted over the modules) would move here.
+  defp apply_command(:bystander, state) do
+    analyses = Scenarios.analyses()
+    beams = paths(state)
+
+    bystander =
+      Metamorphic.build(
+        [
+          {"bystander",
+           "defmodule Argus.Test.Fixtures.Kinds.Bystander do\n  @moduledoc false\n  def note, do: :noted\nend\n"}
+        ],
+        "#{state.label}Bystander#{System.unique_integer([:positive])}",
+        Path.join(state.root, "bystander")
+      ).beams
+
+    db = Graph.new_db(Map.new(beams, &{&1, &1}), store: Roux.Blob.open!(state.store))
+    log = Roux.QueryLog.start(db)
+
+    try do
+      alone = answers(db, analyses)
+      Roux.QueryLog.reset(log)
+      Graph.sync!(db, Map.new(beams ++ bystander, &{&1, &1}))
+      beside = answers(db, analyses)
+      added = moved(alone, beside, log)
+      Roux.QueryLog.reset(log)
+      remove(db, beams)
+      removed = moved(beside, answers(db, analyses), log)
+
+      case {added, removed} do
+        {[], []} -> {:ok, %{state | checks: state.checks + 1}}
+        moved -> {:error, {:bystander_moved_solves, moved}}
+      end
+    after
+      Roux.QueryLog.stop(log)
+      Roux.Database.shutdown(db)
+    end
+  end
+
+  # The program as `beams`, and every other beam's input deleted.
+  #
+  # By `Roux.Input.delete/3` and not as a session's sync removes a file
+  # that is gone (`Roux.GC.mark_input_removed/3`, as `Graph.sync!/3`
+  # does): in roux 0.3.6 that one advances the revision outside the
+  # reverse dependencies, after which every query of the database runs
+  # again and none is cut off, whatever argus keeps. What is held here
+  # is argus's part, which the tracked removal shows.
+  defp remove(db, beams) do
+    keys = Argus.Graph.set_program(db, :test, beams)
+
+    for key <- Roux.Input.keys(db, :beam), key not in keys do
+      :ok = Roux.Input.delete(db, :beam, key)
+    end
+
+    :ok
+  end
+
+  # What each analysis's solve is kept as, the rows it answers, as the
+  # program as written answers them, and its findings asked for.
+  defp answers(db, analyses) do
+    for analysis <- analyses, into: %{} do
+      key = {:test, analysis}
+
+      with {:ok, value} <- Runtime.query(db, :solve, key),
+           {:ok, io} <- Runtime.query(db, :program_io, analysis),
+           {:ok, rows} <- Solve.read_outputs(db, value, Map.keys(value)),
+           {:ok, rows} <- written(io.values, rows) do
+        _findings = Argus.Graph.Findings.findings(db, key)
+        {analysis, {:ok, value, rows}}
+      else
+        {:error, reason} -> {analysis, {:error, reason}}
+      end
+    end
+  end
+
+  defp written(nil, rows), do: {:ok, rows}
+  defp written(plan, rows), do: Argus.FlowLog.Values.decode(plan, rows)
+
+  # The analyses that answer the rows they answered, and whose solve
+  # has another value or whose findings were built again.
+  defp moved(before, later, log) do
+    built = Roux.QueryLog.executions(log, :findings)
+
+    for {analysis, {:ok, value, rows}} <- before,
+        {:ok, value_later, rows_later} <- [Map.fetch!(later, analysis)],
+        rows == rows_later,
+        value != value_later or {:test, analysis} in built do
+      files = for {file, digest} <- value_later, value[file] != digest, do: file
+      {analysis, %{files: files, findings_built: {:test, analysis} in built}}
+    end
   end
 
   # ── A rule module compiled again ───────────────────────────────────

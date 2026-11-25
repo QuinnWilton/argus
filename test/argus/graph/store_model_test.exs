@@ -4,7 +4,9 @@ defmodule Argus.Graph.StoreModelTest do
   after any sequence of edits, removals, runs with and without the
   manifest, collections, a store removed under its manifest, a killed
   session and a rule module compiled again, argus answers as it does
-  from scratch over the program as it then stands.
+  from scratch over the program as it then stands; and a module added
+  beside the program or taken away builds again no findings of a solve
+  that answers the rows it answered.
 
   Each run has a store and a manifest of its own under the system's
   temporary directory, removed with the run; the suite's store is
